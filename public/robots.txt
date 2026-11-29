@@ -8,6 +8,7 @@ Allow: /contacts.html
 Allow: /privacy.html
 Allow: /terms.html
 Allow: /our-objects.html
+Allow: /yandex_bf1e930f40c739ae.html
 Disallow: /api/
 Disallow: /login
 Disallow: /register

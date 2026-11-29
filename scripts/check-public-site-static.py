@@ -30,6 +30,8 @@ REQUIRED_PAGES = [
     "robots.txt",
     "sitemap.xml",
     "manifest.json",
+    "yandex_bf1e930f40c739ae.html",
+    "yandex-metrika.js",
 ]
 
 PUBLIC_URLS = [
