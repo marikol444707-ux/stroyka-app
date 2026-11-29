@@ -32,8 +32,10 @@ def verify_public_search(build_dir: Path) -> None:
     index = (build_dir / "index.html").read_text(encoding="utf-8")
     if 'name="google-site-verification"' not in index or "SC0SP3cIkU1TjR_1mFCmENZ7Mbzd2NNg5MeSC0DqEIs" not in index:
         raise ValueError("В собранном index.html нет подтверждения Google Search Console")
-    if "yandex-metrika.js" not in index or "114768413" not in index:
+    if "yandex-metrika.js" not in index:
         raise ValueError("В собранном index.html нет счётчика Яндекс.Метрики")
+    if "mc.yandex.ru/watch" in index:
+        raise ValueError("В собранном index.html есть пиксель Метрики без проверки маршрута")
     verification = (build_dir / "yandex_bf1e930f40c739ae.html").read_text(encoding="utf-8")
     if "Verification: bf1e930f40c739ae" not in verification:
         raise ValueError("Сборка не содержит файл проверки Яндекса")

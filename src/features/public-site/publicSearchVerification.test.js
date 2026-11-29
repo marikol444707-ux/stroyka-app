@@ -104,7 +104,7 @@ test('webmaster verification file, Google meta and public Metrika counter are pr
   expect(head).toContain('<meta name="google-site-verification" content="SC0SP3cIkU1TjR_1mFCmENZ7Mbzd2NNg5MeSC0DqEIs" />');
   expect(head).toContain('src="%PUBLIC_URL%/yandex-metrika.js"');
   expect(head).not.toContain('data-public-page');
-  expect(index).toContain('https://mc.yandex.ru/watch/114768413');
+  expect(index).not.toContain('https://mc.yandex.ru/watch/114768413');
 
   const metrika = read('public/yandex-metrika.js');
   expect(metrika).toContain('https://mc.yandex.ru/metrika/tag.js?id=114768413');
@@ -131,6 +131,15 @@ test('webmaster verification file, Google meta and public Metrika counter are pr
   expect(privacy).toContain('Яндекс.Метрику');
   expect(privacy).toContain('cookies');
   expect(privacy).toContain('обезличенную');
+  expect(privacy).toContain('посещения не попадает');
+
+  const leadForm = read('src/components/PublicSitePage.jsx');
+  expect(leadForm).toContain('<textarea className="ym-disable-keys ym-hide-content" value={lead.comment}');
+  expect(leadForm).toContain('<input className="ym-disable-keys ym-hide-content" value={lead.name}');
+  expect(leadForm).toContain('className="ym-disable-keys ym-hide-content"\n              value={lead.phone}');
+  expect((leadForm.match(/ym-disable-keys ym-hide-content/g) || []).length).toBe(10);
+  expect(read('src/features/public-site/PublicLayoutRequestEditor.jsx')).toContain('className="ym-disable-keys ym-hide-content"');
+  expect(read('src/features/public-site/PublicProjectFilePicker.jsx')).toContain('className="ym-hide-content"');
   expect(read('scripts/publish-frontend.sh')).toContain("--exclude='/index.html'");
   expect(read('scripts/publish-frontend.sh')).not.toContain('yandex_bf1e930f40c739ae.html');
 });

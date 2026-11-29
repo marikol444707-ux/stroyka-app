@@ -105,6 +105,13 @@ class FrontendFeatureBuildTests(unittest.TestCase):
             '<img src="https://mc.yandex.ru/watch/114768413">',
             encoding='utf-8',
         )
+        with self.assertRaisesRegex(ValueError, 'пиксель Метрики'):
+            module.verify_public_search(root)
+        (root / 'index.html').write_text(
+            '<meta name="google-site-verification" content="SC0SP3cIkU1TjR_1mFCmENZ7Mbzd2NNg5MeSC0DqEIs">'
+            '<script src="/yandex-metrika.js"></script>',
+            encoding='utf-8',
+        )
         (root / 'yandex_bf1e930f40c739ae.html').write_text(
             'Verification: bf1e930f40c739ae', encoding='utf-8')
         (root / 'yandex-metrika.js').write_text(
