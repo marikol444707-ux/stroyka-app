@@ -485,7 +485,7 @@ const autoFixtures = (room) => {
   if (label.includes('сануз') || label.includes('ванн')) return [{ type: 'bath', x: .12, y: .18, w: .72, h: .58 }];
   if (label.includes('душ')) return [{ type: 'shower', x: .12, y: .18, w: .34, h: .46 }, { type: 'wc', x: .58, y: .19, w: .24, h: .36 }];
   if (label.includes('постир') || label.includes('хоз')) return [{ type: 'laundry', x: .16, y: .22, w: .58, h: .46 }];
-  if (label.includes('open space')) return [{ type: 'desks', x: .08, y: .16, w: .82, h: .64, rows: room.rows || 2, cols: room.cols || 4 }];
+  if (label.includes('общий зал')) return [{ type: 'desks', x: .08, y: .16, w: .82, h: .64, rows: room.rows || 2, cols: room.cols || 4 }];
   if (label.includes('переговор')) return [{ type: 'meeting', x: .16, y: .24, w: .68, h: .42 }];
   return [];
 };
@@ -1049,7 +1049,7 @@ addSmallRoom('kit-03', 'Кухня-гостиная в доме 55 м2', '55 м2
 
 const addOffice = (slug, title, area, width, height, rooms) => addHome(slug, title, area, 'коммерция', width, height, rooms, [], { note: 'План офиса: рабочие места, переговорные и клиентские зоны' });
 
-addOffice('off-01', 'Офис open space 120 м2', '120 м2', 13, 8.5, [
+addOffice('off-01', 'Офис с общим залом 120 м2', '120 м2', 13, 8.5, [
   r(0, 0, 2.6, 2.2, 'Ресепшен', 'work', { fixtures: [{ type: 'desks', x: .18, y: .25, w: .58, h: .38, rows: 1, cols: 1 }] }),
   r(2.6, 0, 3.2, 2.2, 'Переговорная', 'work', { fixtures: [{ type: 'meeting', x: .14, y: .25, w: .72, h: .42 }] }),
   r(5.8, 0, 1.9, 2.2, 'Кухня', 'kitchen'),

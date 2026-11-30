@@ -1369,7 +1369,7 @@ def check_crm(crm_token, foreign_company_id):
                 "page": "public-site-partners" if case["partnerType"] else "public-site",
                 "partnerType": case["partnerType"],
                 "consentAccepted": True,
-                "consentVersion": "smoke",
+                "consentVersion": "soglasie-v1-2026-11-30",
             },
         )
         public_lead_id = public_lead.get("id")

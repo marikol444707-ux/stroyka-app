@@ -27,6 +27,8 @@ def register_account_registration_module(app, deps):
         password = (data.get("password") or "").strip()
         if not code or not name or not email or not password:
             raise HTTPException(status_code=400, detail="Заполните имя, email, пароль и код приглашения")
+        from .password_policy import ensure_new_password
+        password = ensure_new_password(password)
         conn = get_db()
         conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)

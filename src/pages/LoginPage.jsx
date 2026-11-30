@@ -1,4 +1,6 @@
 import React, {useState} from 'react';
+import { generateQR } from '../utils/appRuntimeUtils';
+import { passwordTooShort, SHORT_PASSWORD_MESSAGE } from '../features/auth/passwordPolicy';
 
 const isLocalHost = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
 const API = process.env.REACT_APP_API_URL || (isLocalHost ? 'http://localhost:8001' : '');
@@ -28,8 +30,6 @@ const LoginPage = ({email, setEmail, password, setPassword, handleLogin, handleT
   const [twoFactor, setTwoFactor] = useState(null);
   const [twoFactorCode, setTwoFactorCode] = useState('');
   const [twoFactorErr, setTwoFactorErr] = useState('');
-
-  const qrSrc = text => `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(text || '')}`;
 
   const submitLogin = async () => {
     setTwoFactorErr('');
@@ -82,7 +82,7 @@ const LoginPage = ({email, setEmail, password, setPassword, handleLogin, handleT
   const doReset = async () => {
     setForgotErr(''); setForgotMsg('');
     if(!resetCode||!newPass){setForgotErr('Заполни код и новый пароль');return;}
-    if(newPass.length<5){setForgotErr('Пароль не короче 5 символов');return;}
+    if(passwordTooShort(newPass)){setForgotErr(SHORT_PASSWORD_MESSAGE);return;}
     try {
       const res = await fetch(API+'/password-reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,code:resetCode,newPassword:newPass})});
       const d = await res.json();
@@ -112,7 +112,7 @@ const LoginPage = ({email, setEmail, password, setPassword, handleLogin, handleT
             <input type='text' value={resetCode} onChange={e=>setResetCode(e.target.value)} placeholder='123456' maxLength={6} style={{background:'none',border:'none',outline:'none',color:'#e5e5ea',fontSize:'18px',letterSpacing:'4px',width:'100%'}}/>
           </div>
           <div style={{background:'#2c2c2e',borderRadius:'11px',padding:'11px 14px',marginBottom:'10px'}}>
-            <span style={{fontSize:'11px',color:'#636366',display:'block',marginBottom:'2px'}}>Новый пароль (≥5 символов)</span>
+            <span style={{fontSize:'11px',color:'#636366',display:'block',marginBottom:'2px'}}>Новый пароль (не короче 8 символов)</span>
             <input type='password' value={newPass} onChange={e=>setNewPass(e.target.value)} placeholder='••••••' style={{background:'none',border:'none',outline:'none',color:'#e5e5ea',fontSize:'14px',width:'100%'}}/>
           </div>
           <button onClick={doReset} style={{width:'100%',padding:'15px 18px',borderRadius:'12px',border:'none',cursor:'pointer',background:'linear-gradient(135deg,#FF6000 0%,#FF8000 45%,#FF6A00 100%)',color:'white',fontSize:'15px',fontWeight:'700'}}>Сменить пароль</button>
@@ -141,7 +141,7 @@ const LoginPage = ({email, setEmail, password, setPassword, handleLogin, handleT
           <div style={{marginBottom:'14px'}}>
             <div style={{display:'flex',justifyContent:'center',marginBottom:'12px'}}>
               <div style={{background:'#fff',padding:'10px',borderRadius:'14px'}}>
-                <img src={qrSrc(twoFactor.otpauthUri)} alt='QR 2FA' style={{display:'block',width:'180px',height:'180px'}}/>
+                <img src={generateQR(twoFactor.otpauthUri, 180)} alt='QR 2FA' style={{display:'block',width:'180px',height:'180px'}}/>
               </div>
             </div>
             <div style={{background:'#252527',border:'1px solid #3a3a3c',borderRadius:'12px',padding:'12px',marginBottom:'10px'}}>

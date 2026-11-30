@@ -19,6 +19,8 @@ from ..crm.lead_notifications import enqueue_lead_owner_notification
 from ..crm.writer_ownership import resolve_public_lead_owner
 
 
+CURRENT_PUBLIC_CONSENT_VERSION = "soglasie-v1-2026-11-30"
+
 SITE_PRICE_GROUP_LABELS = {
     "house_wall": "Дом: материал стен",
     "house_package": "Дом: комплектация",

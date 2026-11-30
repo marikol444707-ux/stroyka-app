@@ -186,8 +186,8 @@ def register_password_reset_module(app, deps):
         new_password = (data.get("newPassword") or "").strip()
         if not email or not code or not new_password:
             raise HTTPException(status_code=400, detail="Заполните email, код и новый пароль")
-        if len(new_password) < 5:
-            raise HTTPException(status_code=400, detail="Пароль должен быть не короче 5 символов")
+        from backend.features.account_registration.password_policy import ensure_new_password
+        new_password = ensure_new_password(new_password)
         conn = get_db()
         cur = conn.cursor()
         cur.execute("SELECT id, reset_token, reset_token_expires FROM users WHERE LOWER(email)=%s", (email,))

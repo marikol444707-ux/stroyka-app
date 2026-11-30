@@ -4258,6 +4258,18 @@
   text-underline-offset: 3px;
 }
 
+.public-consent-policy {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.public-consent-policy a {
+  color: var(--site-green);
+  font-weight: 900;
+}
+
 .public-form-success {
   color: var(--site-green) !important;
   font-weight: 800;

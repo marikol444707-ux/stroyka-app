@@ -271,8 +271,9 @@ def register_staff_module(app, deps):
             raise HTTPException(status_code=400, detail="Недопустимая системная роль: " + role)
         from ..company_users.access import require_role
         require_role(actor, role)
-        if password and len(password) < 5:
-            raise HTTPException(status_code=400, detail="Пароль минимум 5 символов")
+        if password:
+            from ..account_registration.password_policy import ensure_new_password
+            password = ensure_new_password(password)
 
         lock_company(cur, company_id)
         assigned_projects = safe_project_list(s.assignedProjects or [])

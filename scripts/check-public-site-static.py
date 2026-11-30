@@ -22,6 +22,7 @@ REQUIRED_PAGES = [
     "project-catalog.json",
     "contacts.html",
     "privacy.html",
+    "soglasie.html",
     "terms.html",
     "our-objects.html",
     "our-objects.css",
@@ -41,6 +42,7 @@ PUBLIC_URLS = [
     "https://stroyka26.pro/project-catalog.json",
     "https://stroyka26.pro/contacts.html",
     "https://stroyka26.pro/privacy.html",
+    "https://stroyka26.pro/soglasie.html",
     "https://stroyka26.pro/terms.html",
     "https://stroyka26.pro/our-objects.html",
 ]
@@ -139,7 +141,7 @@ def check_sitemap_robots_llms():
         if url not in sitemap:
             fail(f"sitemap missing {url}")
 
-    for page in ["features.html", "project-catalog.html", "project-catalog.json", "contacts.html", "privacy.html", "terms.html", "our-objects.html"]:
+    for page in ["features.html", "project-catalog.html", "project-catalog.json", "contacts.html", "privacy.html", "soglasie.html", "terms.html", "our-objects.html"]:
         if f"Allow: /{page}" not in robots:
             fail(f"robots missing Allow for /{page}")
         if page not in llms:
@@ -556,7 +558,7 @@ def check_index_jsonld():
 def check_build_copy_if_present():
     if not BUILD.exists():
         return
-    for name in ["project-catalog.html", "project-catalog.json", "features.html", "contacts.html", "privacy.html", "terms.html", "our-objects.html"]:
+    for name in ["project-catalog.html", "project-catalog.json", "features.html", "contacts.html", "privacy.html", "soglasie.html", "terms.html", "our-objects.html"]:
         if not (BUILD / name).exists():
             fail(f"build missing copied public page: {name}")
 

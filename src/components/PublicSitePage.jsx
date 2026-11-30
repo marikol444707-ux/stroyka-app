@@ -45,6 +45,7 @@ import { PublicLayoutRequestEditor } from '../features/public-site/PublicLayoutR
 import { PublicProjectPackageSelector } from '../features/public-site/PublicProjectPackageSelector';
 import { PublicProjectPaymentSchedule } from '../features/public-site/PublicProjectPaymentSchedule';
 import { PublicProjectFinancing } from '../features/public-site/PublicProjectFinancing.jsx';
+import PublicLeadConsent from '../features/public-site/PublicLeadConsent';
 import {
   getPublicProjectHousePackage,
   getPublicProjectPaymentSchedule,
@@ -618,13 +619,14 @@ const PublicSitePage = ({ onLogin }) => {
         <div className="public-section-head">
           <p className="public-eyebrow dark">Что делаем</p>
           <h2>Берём объект от расчёта до гарантии</h2>
+          <p>Срок и условия гарантии — в договоре.</p>
         </div>
         <div className="public-service-row">
           {[
             ['Строительство домов', 'Коробка, тёплый контур, под ключ'],
             ['Ремонт и реконструкция', 'Квартиры, дома, коммерческие помещения'],
             ['Инженерные системы', 'Электрика, вода, отопление, вентиляция'],
-            ['Контроль объекта', 'Фото, этапы, материалы, гарантия'],
+            ['Контроль объекта', 'Фото, этапы, материалы, гарантия. Срок и условия — в договоре'],
           ].map(([title, text]) => (
             <article className="public-service" key={title}>
               <Settings size={20} />
@@ -1139,7 +1141,7 @@ const PublicSitePage = ({ onLogin }) => {
             ))}
           <article className="public-work-card public-design-document-card">
             <img src="/site-assets/illustrations/generated/project-dossier.jpg" alt="Иллюстрация: чертежи, фотографии этапов строительства и планшет с документами объекта" loading="lazy" />
-            <div><span><ShieldCheck size={15}/> Документы</span><h3>История вашего объекта</h3><p>Смета, акты, фото и гарантийные сведения собраны в цифровом паспорте.</p></div>
+            <div><span><ShieldCheck size={15}/> Документы</span><h3>История вашего объекта</h3><p>Смета, акты, фото и гарантийные сведения собраны в цифровом паспорте. Срок и условия гарантии — в договоре.</p></div>
           </article></div>
         </div>
 
@@ -1239,7 +1241,7 @@ const PublicSitePage = ({ onLogin }) => {
             ['1', 'Заявка', 'Клиент оставляет расчёт и контакты'],
             ['2', 'Смета', 'Команда уточняет объём и стоимость'],
             ['3', 'Стройка', 'Фиксируем этапы, материалы и фотоотчёты'],
-            ['4', 'Паспорт и гарантия', 'Передаём документы и историю выполненных работ'],
+            ['4', 'Паспорт и гарантия', 'Передаём документы и историю выполненных работ. Срок и условия гарантии — в договоре'],
           ].map(([num, title, text]) => (
             <article className="public-process-item" key={title}>
               <b>{num}</b>
@@ -1337,28 +1339,7 @@ const PublicSitePage = ({ onLogin }) => {
             Комментарий
             <textarea className="ym-disable-keys ym-hide-content" value={lead.comment} onChange={(event) => setLead({ ...lead, comment: event.target.value })} placeholder="Адрес, сроки, что нужно построить" />
           </label>
-          <label className="public-consent">
-            <input
-              type="checkbox"
-              checked={leadConsent}
-              onChange={(event) => setLeadConsent(event.target.checked)}
-            />
-            <span>
-              Даю согласие на обработку имени, телефона, комментария, параметров расчёта,
-              приложенных файлов и технических сведений формы для ответа на заявку. С{' '}
-              <button
-                className="public-consent-link"
-                type="button"
-                onClick={(event) => {
-                  event.preventDefault();
-                  scrollTo('privacy');
-                }}
-              >
-                политикой обработки персональных данных
-              </button>{' '}
-              ознакомлен.
-            </span>
-          </label>
+          <PublicLeadConsent checked={leadConsent} onChange={setLeadConsent} />
           <button className="public-primary" type="submit" disabled={leadSending || !leadConsent}>
             {leadSending ? 'Отправляем...' : 'Отправить заявку'}
           </button>
@@ -1428,19 +1409,7 @@ const PublicSitePage = ({ onLogin }) => {
             Дополнительная информация
             <textarea className="ym-disable-keys ym-hide-content" value={partnerLead.comment} onChange={(event) => setPartnerLead({ ...partnerLead, comment: event.target.value })} placeholder="Опыт, условия работы, примеры объектов" />
           </label>
-          <label className="public-consent">
-            <input
-              type="checkbox"
-              checked={partnerConsent}
-              onChange={(event) => setPartnerConsent(event.target.checked)}
-            />
-            <span>
-              Даю согласие на обработку имени, телефона, email, ИНН (если указаны), региона,
-              специализации, комментария, приложенных файлов и технических сведений формы для
-              рассмотрения партнёрской заявки.
-              Кабинет не создаётся автоматически. Подробнее — в <a href="/privacy.html">политике</a>.
-            </span>
-          </label>
+          <PublicLeadConsent checked={partnerConsent} onChange={setPartnerConsent} />
           <button className="public-primary" type="submit" disabled={partnerSending || !partnerConsent}>
             {partnerSending ? 'Отправляем...' : 'Отправить на проверку'}
           </button>
@@ -1508,13 +1477,14 @@ const PublicSitePage = ({ onLogin }) => {
           <span>Заявки: {PUBLIC_SITE_OPERATOR.leadEmail}</span>
           <span><a href="/our-objects.html">Наши объекты</a></span>
           <span><a href="/project-catalog.html">Каталог проектов</a></span>
-          <span><a href="/privacy.html">Политика</a></span>
+          <span><a href="/privacy.html" target="_blank" rel="noopener noreferrer">Политика</a></span>
+          <span><a href="/soglasie.html" target="_blank" rel="noopener noreferrer">Согласие</a></span>
           <span><a href="/terms.html">Условия</a></span>
           <span><a href="/contacts.html">Контакты</a></span>
         </div>
       </section></div></details>
 
-<footer className="public-design-footer"><div><strong>Строй<span>Ка</span></strong><p>Строительство с понятным планом.</p></div><div><a href={'tel:+' + PUBLIC_SITE_OPERATOR.phone.replace(/\D/g, '')}>{PUBLIC_SITE_OPERATOR.phone}</a><a href={'mailto:' + PUBLIC_SITE_OPERATOR.leadEmail}>{PUBLIC_SITE_OPERATOR.leadEmail}</a><a href="/our-objects.html">Наши объекты</a><a href="/contacts.html">Контакты и реквизиты</a><a href="/privacy.html">Политика обработки данных</a></div><small>{PUBLIC_SITE_OPERATOR.name}<br/>ИНН {PUBLIC_SITE_OPERATOR.inn} · ОГРНИП {PUBLIC_SITE_OPERATOR.ogrnip}</small></footer>
+<footer className="public-design-footer"><div><strong>Строй<span>Ка</span></strong><p>Строительство с понятным планом.</p></div><div><a href={'tel:+' + PUBLIC_SITE_OPERATOR.phone.replace(/\D/g, '')}>{PUBLIC_SITE_OPERATOR.phone}</a><a href={'mailto:' + PUBLIC_SITE_OPERATOR.leadEmail}>{PUBLIC_SITE_OPERATOR.leadEmail}</a><a href="/our-objects.html">Наши объекты</a><a href="/contacts.html">Контакты и реквизиты</a><a href="/privacy.html">Политика обработки данных</a><a href="/soglasie.html">Согласие на обработку данных</a><button type="button" className="stroyka-cookie-settings" data-cookie-settings="1" onClick={() => window.stroykaOpenCookieSettings?.()}>Настройки cookies</button></div><small>{PUBLIC_SITE_OPERATOR.name}<br/>ИНН {PUBLIC_SITE_OPERATOR.inn} · ОГРНИП {PUBLIC_SITE_OPERATOR.ogrnip}</small></footer>
 
 {showMobileActions ? (
         <nav className="public-mobile-actions" aria-label="Быстрые действия">

@@ -60,17 +60,25 @@ class LeadNotificationTests(unittest.TestCase):
         self.assertTrue(queued)
         inserts = [params for sql, params in cursor.calls if sql.startswith("INSERT INTO messenger_outbox")]
         self.assertEqual([params[1] for params in inserts], ["telegram", "max"])
+        telegram, max_message = inserts
+        self.assertEqual(telegram[5], "Новая заявка №15")
+        self.assertEqual(telegram[6], "https://stroyka26.pro/app?page=crm&lead=15")
+        telegram_text = " ".join((telegram[5], telegram[6], telegram[7]))
+        self.assertNotIn("Иван", telegram_text)
+        self.assertNotIn("+79990000000", telegram_text)
+        self.assertNotIn("Ставрополь", telegram_text)
+        self.assertNotIn("Дом", telegram_text)
+        self.assertEqual(max_message[5], "Новая заявка")
+        max_body = max_message[6]
+        self.assertIn("Имя: Иван", max_body)
+        self.assertIn("Телефон: +79990000000", max_body)
+        self.assertIn("Что нужно: Дом", max_body)
+        self.assertIn("Адрес: Ставрополь", max_body)
+        self.assertIn("Источник: Сайт / Нетипичный Ставрополь", max_body)
+        self.assertIn("https://stroyka26.pro/app?page=crm&lead=15", max_body)
         for params in inserts:
             self.assertEqual(params[0], 4)
             self.assertEqual(params[4], 15)
-            self.assertEqual(params[5], "Новая заявка")
-            body = params[6]
-            self.assertIn("Имя: Иван", body)
-            self.assertIn("Телефон: +79990000000", body)
-            self.assertIn("Что нужно: Дом", body)
-            self.assertIn("Адрес: Ставрополь", body)
-            self.assertIn("Источник: Сайт / Нетипичный Ставрополь", body)
-            self.assertIn("https://stroyka26.pro/app?page=crm&lead=15", body)
             self.assertEqual(json.loads(params[7])["companyId"], 4)
 
     def test_skips_another_company_when_owner_company_is_configured(self):
@@ -100,8 +108,8 @@ class LeadNotificationTests(unittest.TestCase):
             "id": 9,
             "company_id": 4,
             "chat_id": "1001",
-            "title": "Новая заявка",
-            "body": "Имя: Иван",
+            "title": "Новая заявка №15",
+            "body": "https://stroyka26.pro/app?page=crm&lead=15",
             "attempts": 0,
         }])
         sent_to = []
@@ -121,8 +129,8 @@ class LeadNotificationTests(unittest.TestCase):
             "id": 9,
             "company_id": 4,
             "chat_id": "1001",
-            "title": "Новая заявка",
-            "body": "Имя: Иван",
+            "title": "Новая заявка №15",
+            "body": "https://stroyka26.pro/app?page=crm&lead=15",
             "attempts": 1,
         }])
 

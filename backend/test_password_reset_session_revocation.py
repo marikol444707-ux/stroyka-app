@@ -102,6 +102,29 @@ class PasswordResetSessionRevocationTests(unittest.TestCase):
         self.assertTrue(cursor.closed)
         self.assertTrue(connection.closed)
 
+    def test_short_replacement_password_is_rejected_before_the_database(self):
+        def get_db():
+            raise AssertionError("database should stay closed")
+
+        reset = _password_reset_function({
+            "app": _App(),
+            "HTTPException": HTTPException,
+            "get_db": get_db,
+            "_verify_password_reset_token": lambda *_args: True,
+            "hash_password": lambda value: "hash:" + value,
+            "_close_password_reset_task": lambda *_args: None,
+            "_revoke_user_sessions": lambda *_args: None,
+            "log_audit": lambda **_kwargs: None,
+        })
+        with self.assertRaises(HTTPException) as raised:
+            reset({
+                "email": "user@example.test",
+                "code": "123456",
+                "newPassword": "short",
+            })
+        self.assertEqual(raised.exception.status_code, 400)
+        self.assertIn("8", raised.exception.detail)
+
 
 if __name__ == "__main__":
     unittest.main()

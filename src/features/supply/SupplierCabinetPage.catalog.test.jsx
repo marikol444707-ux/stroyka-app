@@ -12,7 +12,6 @@ it('does not add a rejected imported row to the displayed catalog', async () => 
   ]), 'Каталог');
   const bytes = XLSX.write(book, { type: 'array', bookType: 'xlsx' });
   global.fetch = jest.fn(async (url, options) => {
-    if (String(url).includes('corsproxy')) return { ok: true, blob: async () => new Blob([bytes]) };
     if (!options?.method) return { ok: true, json: async () => [] };
     return { ok: false, status: 403, json: async () => ({ detail: 'Нет доступа к каталогу' }) };
   });
@@ -23,10 +22,12 @@ it('does not add a rejected imported row to the displayed catalog', async () => 
       supplierTab="catalog" suppliers={[{ id: 1, userId: 7, name: 'Поставщик',canonicalSupplierId:12,relatedSupplierIds:[1,12] },{id:12,userId:7,name:'Поставщик',canonicalSupplierId:12,relatedSupplierIds:[1,12]}]}
       supplierRequisites={{ priceUrl: 'https://example.test/price.xlsx' }}
       supplierCatalog={[]} setSupplierCatalog={setSupplierCatalog} setSupplierRequisites={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: 'По ссылке' }));
+    expect(screen.getByText(/Автозагрузка прайса по ссылке отключена/)).toBeInTheDocument();
+    const file = new File([bytes], 'price.xlsx');
+    fireEvent.change(screen.getByLabelText('Файл каталога'), { target: { files: [file] } });
+    const confirm = await screen.findByRole('button', { name: /Импортировать/ });
+    fireEvent.click(confirm);
     await waitFor(() => {
-      const confirm = screen.queryByRole('button', { name: /Импортировать/ });
-      if (confirm) fireEvent.click(confirm);
       expect(global.fetch.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(true);
     });
     await screen.findByText(/Подтверждено сохранений: 0/);

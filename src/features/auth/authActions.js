@@ -1,4 +1,5 @@
 import { clearLegacyBrowserAuthToken, normalizeStoredUser } from '../../utils/appRuntimeUtils';
+import { passwordTooShort, SHORT_PASSWORD_MESSAGE } from './passwordPolicy';
 
 export const createAuthActions = ({
   API,
@@ -104,6 +105,10 @@ export const createAuthActions = ({
   const handleRegister = async () => {
     if (!regName || !regEmail || !regPassword || !regCode) {
       setLoginError('Заполните все поля');
+      return;
+    }
+    if (passwordTooShort(regPassword)) {
+      setLoginError(SHORT_PASSWORD_MESSAGE);
       return;
     }
     try {

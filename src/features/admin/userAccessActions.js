@@ -1,4 +1,5 @@
 import { createUserForm } from '../personnel/personnelInitialForms';
+import { passwordTooShort, SHORT_PASSWORD_MESSAGE } from '../auth/passwordPolicy';
 
 export const createUserAccessActions = ({
   API,
@@ -50,6 +51,10 @@ export const createUserAccessActions = ({
     if (!cleanUser.name || !cleanUser.email) return;
     if (!editingItem && !cleanUser.password) {
       alert('Укажите пароль');
+      return;
+    }
+    if (cleanUser.password && passwordTooShort(cleanUser.password)) {
+      alert(SHORT_PASSWORD_MESSAGE);
       return;
     }
     if (editingItem) {

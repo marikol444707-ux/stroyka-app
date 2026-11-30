@@ -1,0 +1,88 @@
+.stroyka-cookie {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 80;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
+  background: #0f172a;
+  color: #f8fafc;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28);
+}
+
+.stroyka-cookie-inner {
+  max-width: 1100px;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.stroyka-cookie p {
+  margin: 0;
+  flex: 1 1 280px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.stroyka-cookie a {
+  color: #fdba74;
+}
+
+.stroyka-cookie-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.stroyka-cookie button {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.stroyka-cookie-accept {
+  border: 0;
+  background: #f97316;
+  color: #fff;
+}
+
+.stroyka-cookie-reject {
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: transparent;
+  color: #fff;
+}
+
+body.stroyka-cookie-open {
+  padding-top: 108px;
+}
+
+button[data-cookie-settings],
+a[data-cookie-settings] {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (max-width: 720px) {
+  .stroyka-cookie p {
+    font-size: 13px;
+  }
+
+  .stroyka-cookie button {
+    flex: 1 1 120px;
+  }
+
+  body.stroyka-cookie-open {
+    padding-top: 168px;
+  }
+}

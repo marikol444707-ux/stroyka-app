@@ -115,7 +115,8 @@ class FrontendFeatureBuildTests(unittest.TestCase):
         (root / 'yandex_bf1e930f40c739ae.html').write_text(
             'Verification: bf1e930f40c739ae', encoding='utf-8')
         (root / 'yandex-metrika.js').write_text(
-            'tag.js?id=114768413 function stroykaShouldInitMetrika', encoding='utf-8')
+            'tag.js?id=114768413 function stroykaShouldInitMetrika Принять stroyka_cookie_consent',
+            encoding='utf-8')
         for name in module.PUBLIC_METRIKA_PAGES:
             (root / name).write_text(
                 '<script src="/yandex-metrika.js"></script>114768413', encoding='utf-8')

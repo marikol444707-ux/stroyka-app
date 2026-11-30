@@ -54,7 +54,9 @@ def register_company_users(app,deps):
     @app.post('/users')
     def create(data:UserModel,user:dict=Depends(authenticated),request:Request=None):
         values=data.model_dump();name=data.name.strip();email=data.email.strip().lower();password=data.password.strip()
-        if not name or not email or len(password)<5:raise HTTPException(400,'Укажите имя, email и пароль не короче 5 символов')
+        from ..account_registration.password_policy import ensure_new_password
+        if not name or not email:raise HTTPException(400,'Укажите имя, email и пароль не короче 8 символов')
+        password = ensure_new_password(password)
         with transaction(deps,user,request,True) as (cur,actor,company):
             require_role(actor,data.role)
             if data.active is not False:require_user_capacity(cur,company)
@@ -89,7 +91,9 @@ def register_company_users(app,deps):
             raise HTTPException(409,'Учётная запись используется в других компаниях. Здесь можно менять только доступ в выбранной компании.')
         if not shared:
             if not name or not email:raise HTTPException(400,'Укажите имя и email')
-            if password and len(password)<5:raise HTTPException(400,'Пароль минимум 5 символов')
+            if password:
+                from ..account_registration.password_policy import ensure_new_password
+                password = ensure_new_password(password)
             cur.execute('SELECT id FROM users WHERE LOWER(email)=%s AND id<>%s',(email,user_id))
             if cur.fetchone():raise HTTPException(409,'Email уже зарегистрирован')
             cur.execute('''UPDATE users SET name=%s,email=%s,role=%s,project_id=%s,project_name=%s,

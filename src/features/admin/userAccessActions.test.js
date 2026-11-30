@@ -7,6 +7,13 @@ test('access commands carry selected company and do not refresh after rejected w
  expect(fetch.mock.calls[0][1].headers).toMatchObject({'X-Company-Id':'7','X-Company-Mode':'company'});
  expect(props.refreshData).not.toHaveBeenCalled();expect(alert).toHaveBeenCalledWith('Нет доступа');
 });
+test('a new password shorter than 8 characters is refused before the request', async () => {
+ const props = setup({ newUser: { name: 'Person', email: 'p@example.test', password: 'short', role: 'бухгалтер' } });
+ global.fetch = jest.fn();
+ await createUserAccessActions(props).saveUser();
+ expect(fetch).not.toHaveBeenCalled();
+ expect(alert).toHaveBeenCalledWith('Пароль должен быть не короче 8 символов');
+});
 test('successful user creation is company scoped',async()=>{
  const props=setup();global.fetch=jest.fn(async()=>({ok:true,json:async()=>({id:8})}));
  await createUserAccessActions(props).saveUser();

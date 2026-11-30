@@ -24,6 +24,7 @@ PUBLIC_METRIKA_PAGES = (
     "contacts.html",
     "our-objects.html",
     "privacy.html",
+    "soglasie.html",
     "terms.html",
 )
 
@@ -42,10 +43,14 @@ def verify_public_search(build_dir: Path) -> None:
     metrika = (build_dir / "yandex-metrika.js").read_text(encoding="utf-8")
     if "tag.js?id=114768413" not in metrika or "stroykaShouldInitMetrika" not in metrika:
         raise ValueError("Сборка не содержит ограничение счётчика Яндекс.Метрики")
+    if "Принять" not in metrika or "stroyka_cookie_consent" not in metrika:
+        raise ValueError("Сборка включает Яндекс.Метрику без согласия на cookie")
     for name in PUBLIC_METRIKA_PAGES:
         page = (build_dir / name).read_text(encoding="utf-8")
-        if "yandex-metrika.js" not in page or "114768413" not in page:
+        if "yandex-metrika.js" not in page:
             raise ValueError(f"Публичная страница собрана без Яндекс.Метрики: {name}")
+        if "mc.yandex.ru" in page:
+            raise ValueError(f"Публичная страница загружает Метрику без согласия: {name}")
 
 
 def verify(build_dir: Path, build_environment: str) -> None:

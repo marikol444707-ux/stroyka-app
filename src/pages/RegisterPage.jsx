@@ -1,4 +1,5 @@
 import React from 'react';
+import { passwordTooShort, SHORT_PASSWORD_MESSAGE } from '../features/auth/passwordPolicy';
 
 export default function RegisterPage({
   C,
@@ -24,6 +25,19 @@ export default function RegisterPage({
 }) {
   const isTeamInvite = Boolean(regInviteInfo?.supplierTeam);
   const isSupplierInvite = regInviteInfo?.role === 'поставщик' && !isTeamInvite;
+  const [pdConsent, setPdConsent] = React.useState(false);
+  const submitRegistration = () => {
+    if (typeof setLoginError === 'function') setLoginError('');
+    if (!pdConsent) {
+      setLoginError('Подтвердите согласие на обработку персональных данных.');
+      return;
+    }
+    if (passwordTooShort(regPassword)) {
+      setLoginError(SHORT_PASSWORD_MESSAGE);
+      return;
+    }
+    handleRegister();
+  };
 
   return (
     <div className="safe-page" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', backgroundColor: C.bg, '--safe-pad-top': '20px', '--safe-pad-x': '20px', '--safe-pad-bottom': '20px' }}>
@@ -56,7 +70,7 @@ export default function RegisterPage({
 
         <input placeholder={isSupplierInvite ? 'ФИО контактного лица' : 'Ваше имя'} value={regName} onChange={(e) => setRegName(e.target.value)} style={inp} />
         <input type="email" placeholder="Email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} style={inp} />
-        <input type="password" placeholder="Пароль (минимум 5 символов)" value={regPassword} onChange={(e) => setRegPassword(e.target.value)} style={inp} />
+        <input type="password" placeholder="Пароль (не короче 8 символов)" value={regPassword} onChange={(e) => setRegPassword(e.target.value)} style={inp} />
         <input placeholder="КОД ПРИГЛАШЕНИЯ" value={regCode} onChange={(e) => setRegCode(e.target.value.toUpperCase())} style={{ ...inp, letterSpacing: '4px', textAlign: 'center', fontSize: '18px', fontWeight: '700' }} />
 
         {isSupplierInvite && (
@@ -81,9 +95,26 @@ export default function RegisterPage({
           </div>
         )}
 
+        <label style={{ display: 'grid', gridTemplateColumns: '20px minmax(0, 1fr)', gap: '10px', alignItems: 'start', marginTop: '12px', color: C.textSec, fontSize: '13px', lineHeight: 1.45 }}>
+          <input
+            type="checkbox"
+            checked={pdConsent}
+            onChange={(event) => setPdConsent(event.target.checked)}
+            required
+            aria-label="Согласие на обработку персональных данных"
+            style={{ width: '18px', height: '18px', marginTop: '2px' }}
+          />
+          <span>
+            Даю согласие на обработку персональных данных на условиях{' '}
+            <a href="/soglasie.html" target="_blank" rel="noopener noreferrer">Согласия</a>.{' '}
+            <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Политика обработки персональных данных</a>.{' '}
+            <a href="/terms.html" target="_blank" rel="noopener noreferrer">Условия использования</a>.
+          </span>
+        </label>
+
         {loginError && <p style={{ color: C.danger, fontSize: '13px', marginTop: '12px', marginBottom: 0 }}>{loginError}</p>}
 
-        <button onClick={handleRegister} style={{ ...btnO, width: '100%', padding: '13px', justifyContent: 'center', fontSize: '15px', marginTop: '12px', marginBottom: '10px' }}>
+        <button onClick={submitRegistration} style={{ ...btnO, width: '100%', padding: '13px', justifyContent: 'center', fontSize: '15px', marginTop: '12px', marginBottom: '10px' }}>
           Зарегистрироваться
         </button>
 
