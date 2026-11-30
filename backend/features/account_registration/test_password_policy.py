@@ -4,7 +4,9 @@ from fastapi import HTTPException
 
 from backend.features.account_registration.password_policy import (
     MIN_PASSWORD_LENGTH,
+    REGISTRATION_CONSENT_VERSION,
     ensure_new_password,
+    require_registration_consent,
 )
 from backend.features.public_site.routes import CURRENT_PUBLIC_CONSENT_VERSION
 
@@ -22,6 +24,24 @@ class PasswordPolicyTests(unittest.TestCase):
         self.assertEqual(ensure_new_password("   ", allow_empty=True), "")
         with self.assertRaises(HTTPException):
             ensure_new_password("")
+
+    def test_registration_without_current_consent_is_refused(self):
+        self.assertEqual(
+            require_registration_consent({
+                "consentAccepted": True,
+                "consentVersion": REGISTRATION_CONSENT_VERSION,
+            }),
+            REGISTRATION_CONSENT_VERSION,
+        )
+        with self.assertRaises(HTTPException) as missing:
+            require_registration_consent({"consentAccepted": False})
+        self.assertEqual(missing.exception.status_code, 400)
+        with self.assertRaises(HTTPException) as stale:
+            require_registration_consent({
+                "consentAccepted": True,
+                "consentVersion": "public-site-pd-v2-2026-11-01",
+            })
+        self.assertIn("актуальное согласие", stale.exception.detail)
 
     def test_public_consent_version_matches_the_published_document(self):
         from pathlib import Path

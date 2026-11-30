@@ -202,7 +202,8 @@ class CompanyDirectoryPostgresTests(unittest.TestCase):
         before = self.sql('SELECT user_id FROM suppliers WHERE id=%s', (sid,))
         self.sql("INSERT INTO invite_codes(code,role,supplier_id,created_by,company_id,platform_account_id) VALUES('CATALOG-NO-TAKEOVER','поставщик',%s,'Synthetic',2,1)", (sid,))
         response = self.client.post('/register', json={'code': 'CATALOG-NO-TAKEOVER', 'name': 'Attacker',
-            'email': 'new-supplier@example.invalid', 'password': 'Synthetic-only-Password123!'})
+            'email': 'new-supplier@example.invalid', 'password': 'Synthetic-only-Password123!',
+            'consentAccepted': True, 'consentVersion': 'soglasie-v1-2026-11-30'})
         self.assertEqual(response.status_code, 409)
         self.assertEqual(self.sql('SELECT user_id FROM suppliers WHERE id=%s', (sid,)), before)
         self.assertEqual(self.sql("SELECT COUNT(*) FROM users WHERE email='new-supplier@example.invalid'"), [(0,)])
@@ -211,7 +212,8 @@ class CompanyDirectoryPostgresTests(unittest.TestCase):
         self.sql("INSERT INTO invite_codes(code,role,created_by,company_id,platform_account_id) VALUES('CATALOG-NEW-SUPPLIER','поставщик','Synthetic',2,1)")
         response = self.client.post('/register', json={'code': 'CATALOG-NEW-SUPPLIER', 'name': 'New supplier',
             'companyName': 'New independent supplier', 'inn': '7722223333',
-            'email': 'new-independent@example.invalid', 'password': 'Synthetic-only-Password123!'})
+            'email': 'new-independent@example.invalid', 'password': 'Synthetic-only-Password123!',
+            'consentAccepted': True, 'consentVersion': 'soglasie-v1-2026-11-30'})
         self.assertEqual(response.status_code, 200, response.text)
         rows = self.sql("SELECT u.id,u.company_id,u.platform_account_id,s.id FROM users u JOIN suppliers s ON s.user_id=u.id WHERE u.email='new-independent@example.invalid'")
         self.assertEqual(len(rows), 1)

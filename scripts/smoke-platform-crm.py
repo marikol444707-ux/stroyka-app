@@ -943,6 +943,8 @@ def check_platform_roles(system_token, platform_result):
             "name": f"{PREFIX} Account Owner",
             "email": CLIENT_ACCOUNT_EMAILS["account_owner"],
             "password": account_owner_password,
+            "consentAccepted": True,
+            "consentVersion": "soglasie-v1-2026-11-30",
         },
     )
     registered_owner = complete_2fa_setup(registered_owner)

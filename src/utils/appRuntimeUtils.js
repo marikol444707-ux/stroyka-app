@@ -129,7 +129,7 @@ export const generateQR = (text, size = 150) => {
   const cells = [];
   for (let y = 0; y < count; y += 1) {
     for (let x = 0; x < count; x += 1) {
-      if (qr.modules.get(x, y)) cells.push(`<rect x="${x}" y="${y}" width="1" height="1"/>`);
+      if (qr.modules.get(y, x)) cells.push(`<rect x="${x}" y="${y}" width="1" height="1"/>`);
     }
   }
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${count} ${count}" width="${size}" height="${size}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/>${cells.join('')}</svg>`;

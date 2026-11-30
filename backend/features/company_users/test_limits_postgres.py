@@ -44,7 +44,7 @@ class CompanyLimitsTests(unittest.TestCase):
             self.api(director,'POST','/staff',{'name':'Over limit staff','email':'over-limit-staff@company.test','password':'test-password','systemRole':'бухгалтер'},expected=409)
             self.assertEqual(self.sql("SELECT COUNT(*) FROM staff WHERE name='Over limit staff'"),[(0,)])
             self.sql("INSERT INTO invite_codes(code,role,company_id) VALUES('LIMITINVITETEST','бухгалтер',2)")
-            response=self.client.post('/register',json={'code':'LIMITINVITETEST','name':'Over limit','email':'over-limit-register@company.test','password':'test-password'})
+            response=self.client.post('/register',json={'code':'LIMITINVITETEST','name':'Over limit','email':'over-limit-register@company.test','password':'test-password','consentAccepted':True,'consentVersion':'soglasie-v1-2026-11-30'})
             self.assertEqual(response.status_code,409,response.text)
             self.assertEqual(self.sql("SELECT COUNT(*) FROM users WHERE email LIKE 'over-limit%%'")[0][0],0)
             self.assertEqual(self.sql("SELECT used FROM invite_codes WHERE code='LIMITINVITETEST'"),[(False,)])

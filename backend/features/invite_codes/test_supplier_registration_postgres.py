@@ -45,7 +45,8 @@ class SupplierRegistrationPostgresTests(unittest.TestCase):
     def registration(self, invite, **extra):
         name = 'INVITE ' + secrets.token_hex(8)
         return dict(code=invite['code'], name=name, companyName=name,
-                    email=secrets.token_hex(8) + '@local.invalid', password=secrets.token_urlsafe(25), **extra)
+                    email=secrets.token_hex(8) + '@local.invalid', password=secrets.token_urlsafe(25),
+                    consentAccepted=True, consentVersion='soglasie-v1-2026-11-30', **extra)
 
     def test_signup_catalog_and_no_workforce_membership(self):
         invite = self.invite()
