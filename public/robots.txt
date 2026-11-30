@@ -6,6 +6,7 @@ Allow: /project-catalog.html
 Allow: /project-catalog.json
 Allow: /contacts.html
 Allow: /privacy.html
+Allow: /soglasie.html
 Allow: /terms.html
 Allow: /our-objects.html
 Allow: /yandex_bf1e930f40c739ae.html

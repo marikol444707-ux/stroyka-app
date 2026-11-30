@@ -11,7 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 
-export const PUBLIC_CONSENT_VERSION = 'public-site-pd-v2-2026-11-01';
+export const PUBLIC_CONSENT_VERSION = 'soglasie-v1-2026-11-30';
 export const PUBLIC_SITE_OPERATOR = {
   brand: 'СтройКа',
   name: 'Индивидуальный предприниматель Буцыкин Николай Сергеевич',
@@ -352,7 +352,7 @@ export const referenceDirections = [
       'Таунхаус для молодой семьи',
       'Таунхаус с общей архитектурной линией фасада',
       'Таунхаус с отдельными входными группами',
-      'Таунхаус с отделкой white box',
+      'Таунхаус с предчистовой отделкой',
     ],
   },
   {
@@ -706,9 +706,9 @@ export const readyProjectCardsByDirection = {
     { code: 'KIT-03', title: 'Кухня-гостиная в доме 55 м2', area: '55 м2', floors: 'дом', layout: 'Остров, камин/ТВ-зона, выход на террасу.', visuals: 'Интерьер + план.', calcPatch: { type: 'repair', repairObject: 'privateHouse', repairLevel: 'designer', area: 55, rooms: 1, bathrooms: 0 } },
   ],
   office: [
-    { code: 'OFF-01', title: 'Офис open space 120 м2', area: '120 м2', floors: 'коммерция', layout: '18 рабочих мест, переговорная, кухня, санузел.', visuals: 'Интерьер офиса + план рабочих мест.', calcPatch: { type: 'commerce', commerceType: 'office', commerceLevel: 'opening', area: 120, rooms: 4 } },
+    { code: 'OFF-01', title: 'Офис с общим залом 120 м2', area: '120 м2', floors: 'коммерция', layout: '18 рабочих мест, переговорная, кухня, санузел.', visuals: 'Интерьер офиса + план рабочих мест.', calcPatch: { type: 'commerce', commerceType: 'office', commerceLevel: 'opening', area: 120, rooms: 4 } },
     { code: 'OFF-02', title: 'Кабинетный офис 180 м2', area: '180 м2', floors: 'коммерция', layout: '8 кабинетов, ресепшен, переговорная, архив.', visuals: 'Интерьер + план.', calcPatch: { type: 'commerce', commerceType: 'office', commerceLevel: 'opening', area: 180, rooms: 10 } },
-    { code: 'OFF-03', title: 'Офис 260 м2 с клиентской зоной', area: '260 м2', floors: 'коммерция', layout: 'Ресепшен, open space, кабинеты, переговорные.', visuals: 'Интерьер + план зонирования.', calcPatch: { type: 'commerce', commerceType: 'office', commerceLevel: 'opening', area: 260, rooms: 12 } },
+    { code: 'OFF-03', title: 'Офис 260 м2 с клиентской зоной', area: '260 м2', floors: 'коммерция', layout: 'Ресепшен, общий зал, кабинеты, переговорные.', visuals: 'Интерьер + план зонирования.', calcPatch: { type: 'commerce', commerceType: 'office', commerceLevel: 'opening', area: 260, rooms: 12 } },
   ],
 };
 
@@ -1002,7 +1002,7 @@ export const referenceHouseObjectCardPackages = {
     accent: 'секции / компактно',
     summary: ({ title, rooms }) => `${title}: компактная секция, ${rooms} комн., с отдельным входом, понятным первым этажом и приватной зоной на втором этаже.`,
     stages: ['Секция и участок', 'Планы этажей', 'Фасадная линия', 'Смета секции'],
-    deliverables: ['Фасад секции', 'Планы 1/2 этажа', 'Схема парковки', 'Расчет white box'],
+    deliverables: ['Фасад секции', 'Планы 1/2 этажа', 'Схема парковки', 'Расчет предчистовой отделки'],
   },
 };
 

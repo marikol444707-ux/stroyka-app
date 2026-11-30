@@ -36,22 +36,6 @@ export default function SupplierCatalogImport({ API, supplierId, supplierName, p
     finally { running.current = false; if (active.current) setBusy(false); }
   }
 
-  async function readLink() {
-    if (running.current) return;
-    running.current = true; setBusy(true); setPreview(null); setMessage('');
-    let file;
-    try {
-      const url = new URL(priceUrl);
-      if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Для прайса нужна ссылка http или https');
-      const response = await fetch('https://corsproxy.io/?' + encodeURIComponent(url.href));
-      if (!response.ok) throw new Error(`Не удалось загрузить прайс (${response.status})`);
-      const blob = await response.blob();
-      file = new File([blob], 'Прайс по ссылке');
-    } catch (error) { if (active.current) setMessage(error.message); }
-    finally { running.current = false; if (active.current) setBusy(false); }
-    if (file && active.current) await readFile(file);
-  }
-
   async function save() {
     if (running.current || !preview || preview.errors.length || !preview.items.length) return;
     if (lock.current) { setMessage('Дождитесь завершения другой операции с каталогом.'); return; }
@@ -90,7 +74,7 @@ export default function SupplierCatalogImport({ API, supplierId, supplierName, p
           onChange={event => { const file = event.target.files[0]; event.target.value = ''; readFile(file); }}
           style={{ display: 'block', width: '100%', minWidth: 0, maxWidth: '100%', marginTop: 4 }} />
       </label>
-      {priceUrl && <button style={buttonStyle} disabled={busy || !supplierId} onClick={readLink}>По ссылке</button>}
+      {priceUrl && <p role="status">Автозагрузка прайса по ссылке отключена. Сохраните файл на компьютер и загрузите его кнопкой «Excel / CSV».</p>}
       {busy && <span role="status">Обработка каталога…</span>}
     </div>
     <p style={{ fontSize: 12 }}>Первый лист, первая строка — заголовки: Наименование; Ед.; Цена; Мин. партия; Поставка; Примечание. До 500 позиций, 5 МБ. CSV — в UTF-8.</p>

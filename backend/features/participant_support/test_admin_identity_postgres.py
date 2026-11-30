@@ -213,7 +213,8 @@ class AdminIdentityPostgresTests(unittest.TestCase):
         email = f'competing-registration-{source}@local.invalid'
         payload = dict(code=invite['code'], name='Synthetic competing registration',
                        companyName='Synthetic competing registration', inn=inn,
-                       email=email, password='Synthetic-local-only!2026')
+                       email=email, password='Synthetic-local-only!2026',
+                       consentAccepted=True, consentVersion='soglasie-v1-2026-11-30')
         token = self.main.create_auth_token(self.fixture['users']['admin'], two_factor_passed=True)
         locked, release = Event(), Event()
         holder = []

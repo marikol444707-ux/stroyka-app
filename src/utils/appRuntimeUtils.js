@@ -1,3 +1,4 @@
+import QRCode from 'qrcode';
 import {sanitizeDocumentHtml} from './safeHtml';
 
 export const normalizeStoredUser = (value) => {
@@ -121,9 +122,18 @@ export const doPrint = (content) => {
   setTimeout(() => { iframe.contentWindow.focus(); iframe.contentWindow.print(); setTimeout(() => document.body.removeChild(iframe), 2000); }, 300);
 };
 
-export const generateQR = (text) => {
-  const size = 150;
-  return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(text)}`;
+export const generateQR = (text, size = 150) => {
+  const value = String(text || ' ');
+  const qr = QRCode.create(value, { errorCorrectionLevel: 'M' });
+  const count = qr.modules.size;
+  const cells = [];
+  for (let y = 0; y < count; y += 1) {
+    for (let x = 0; x < count; x += 1) {
+      if (qr.modules.get(y, x)) cells.push(`<rect x="${x}" y="${y}" width="1" height="1"/>`);
+    }
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${count} ${count}" width="${size}" height="${size}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/>${cells.join('')}</svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 };
 
 export const createFileSrc = (apiBase = '') => (url) => {

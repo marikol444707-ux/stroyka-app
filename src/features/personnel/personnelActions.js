@@ -99,7 +99,7 @@ export const createPersonnelActions = ({
     }
     const existing = linked || emailOwner;
     if (!existing && !cleanPassword) throw new Error('Для нового пользователя нужен пароль');
-    if (cleanPassword && cleanPassword.length < 5) throw new Error('Пароль минимум 5 символов');
+    if (cleanPassword && cleanPassword.length < 8) throw new Error('Пароль должен быть не короче 8 символов');
     const project = projectName || staffRow.project || existing?.projectName || existing?.project_name || '';
     const projectRow = (projects||[]).find(p=>String(p.name||'')===String(project||''));
     const payload = {

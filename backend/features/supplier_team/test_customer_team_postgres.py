@@ -77,7 +77,8 @@ class CustomerTeamPostgresTests(unittest.TestCase):
 
     def signup(self,invite):
         return self.client.post('/register',json={'code':invite['code'],'name':'Test manager','email':str(uuid4())+'@local.invalid','password':'Local-Test-Password-739!',
-                                                 'companyId':3,'supplierId':999,'companyName':'Do not create company'})
+                                                 'companyId':3,'supplierId':999,'companyName':'Do not create company',
+                                                 'consentAccepted':True,'consentVersion':'soglasie-v1-2026-11-30'})
 
     def test_invite_joins_existing_supplier_and_is_not_buyer_invite(self):
         invite=self.command('invite_manager')

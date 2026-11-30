@@ -55,9 +55,11 @@ def lead_crm_link(lead_id, public_url) -> str:
     return f"{str(public_url or 'https://stroyka26.pro').rstrip('/')}/app?page=crm&lead={int(lead_id)}"
 
 
-def lead_notification_parts(*, lead_id, name, phone, work_type, address, source, public_url) -> tuple[str, str, str]:
+def lead_notification_parts(*, lead_id, name, phone, work_type, address, source, public_url) -> dict[str, tuple[str, str, str]]:
+    """MAX keeps the request details. Telegram gets only the number and CRM link."""
     link = lead_crm_link(lead_id, public_url)
-    body = "\n".join((
+    number = int(lead_id)
+    max_body = "\n".join((
         f"Имя: {name or 'не указано'}",
         f"Телефон: {phone or 'не указан'}",
         f"Что нужно: {work_type or 'не указано'}",
@@ -65,7 +67,10 @@ def lead_notification_parts(*, lead_id, name, phone, work_type, address, source,
         f"Источник: {source or 'не указан'}",
         f"CRM: {link}",
     ))
-    return "Новая заявка", body, link
+    return {
+        "max": ("Новая заявка", max_body, link),
+        "telegram": (f"Новая заявка №{number}", link, link),
+    }
 
 
 def enqueue_lead_owner_notification(
@@ -90,7 +95,7 @@ def enqueue_lead_owner_notification(
         return False
     if allowed_company and allowed_company != owner_company_id:
         return False
-    title, body, link = lead_notification_parts(
+    parts = lead_notification_parts(
         lead_id=lead_number,
         name=str(name or "")[:255],
         phone=str(phone or "")[:80],
@@ -101,12 +106,13 @@ def enqueue_lead_owner_notification(
     )
     channels = []
     if telegram:
-        channels.append(("telegram", telegram))
+        channels.append(("telegram", telegram, parts["telegram"]))
     if max_chat:
-        channels.append(("max", max_chat))
+        channels.append(("max", max_chat, parts["max"]))
     try:
         cursor.execute(f"SAVEPOINT {NOTIFY_SAVEPOINT}")
-        for provider, chat_id in channels:
+        for provider, chat_id, message in channels:
+            title, body, link = message
             cursor.execute(
                 """
                 INSERT INTO messenger_outbox

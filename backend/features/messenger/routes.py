@@ -2956,6 +2956,8 @@ def register_messenger_module(app, deps):
         password = str(data.get("password") or "").strip()
         if not code or not email or not password:
             raise HTTPException(status_code=400, detail="Нужны код приглашения, email и пароль")
+        from ..account_registration.password_policy import ensure_new_password
+        password = ensure_new_password(password)
         conn = get_db()
         conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)

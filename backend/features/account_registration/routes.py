@@ -27,6 +27,9 @@ def register_account_registration_module(app, deps):
         password = (data.get("password") or "").strip()
         if not code or not name or not email or not password:
             raise HTTPException(status_code=400, detail="Заполните имя, email, пароль и код приглашения")
+        from .password_policy import ensure_new_password, require_registration_consent
+        password = ensure_new_password(password)
+        consent_version = require_registration_consent(data)
         conn = get_db()
         conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
@@ -128,6 +131,19 @@ def register_account_registration_module(app, deps):
                 from backend.features.invite_codes.supplier_relationship import link_registered_supplier
                 link_registered_supplier(cur, invite, supplier_id, user, supplier_payload)
             cur.execute("UPDATE invite_codes SET used=TRUE WHERE code=%s", (code,))
+            cur.execute(
+                """INSERT INTO audit_log(user_id,user_name,user_role,action,entity_type,entity_id,description,owner_scope,company_id)
+                   VALUES(%s,%s,%s,'pd_consent_accepted','user',%s,%s,%s,%s)""",
+                (
+                    user["id"],
+                    name,
+                    role,
+                    user["id"],
+                    "Согласие на обработку персональных данных, версия " + consent_version,
+                    "company" if company_id else "platform",
+                    company_id,
+                ),
+            )
             session_token = None
             if _user_requires_2fa(user):
                 secret = user.get("two_factor_secret") or _generate_totp_secret()

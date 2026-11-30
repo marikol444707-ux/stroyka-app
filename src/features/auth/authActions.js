@@ -1,4 +1,5 @@
 import { clearLegacyBrowserAuthToken, normalizeStoredUser } from '../../utils/appRuntimeUtils';
+import { passwordTooShort, REGISTRATION_CONSENT_VERSION, SHORT_PASSWORD_MESSAGE } from './passwordPolicy';
 
 export const createAuthActions = ({
   API,
@@ -106,8 +107,19 @@ export const createAuthActions = ({
       setLoginError('Заполните все поля');
       return;
     }
+    if (passwordTooShort(regPassword)) {
+      setLoginError(SHORT_PASSWORD_MESSAGE);
+      return;
+    }
     try {
-      const body = {name: regName, email: regEmail, password: regPassword, code: regCode};
+      const body = {
+        name: regName,
+        email: regEmail,
+        password: regPassword,
+        code: regCode,
+        consentAccepted: true,
+        consentVersion: REGISTRATION_CONSENT_VERSION,
+      };
       if (regInviteInfo?.role === 'поставщик' && !regInviteInfo?.supplierTeam) {
         Object.assign(body, regSupplierData);
       }

@@ -1,4 +1,23 @@
-import {doPrint, loadStoredUser} from './appRuntimeUtils';
+import QRCode from 'qrcode';
+import {doPrint, generateQR, loadStoredUser} from './appRuntimeUtils';
+
+test('builds a QR image in the browser without a foreign service', () => {
+  const image = generateQR('otpauth://totp/Stroyka:person@example.test?secret=LOCALONLY', 180);
+  expect(image.startsWith('data:image/svg+xml')).toBe(true);
+  expect(image).not.toContain('qrserver');
+  expect(decodeURIComponent(image)).toContain('<svg');
+  const qr = QRCode.create('otpauth://totp/Stroyka:person@example.test?secret=LOCALONLY', { errorCorrectionLevel: 'M' });
+  let dark = null;
+  for (let row = 0; row < qr.modules.size && !dark; row += 1) {
+    for (let column = 0; column < qr.modules.size; column += 1) {
+      if (qr.modules.get(row, column)) {
+        dark = { row, column };
+        break;
+      }
+    }
+  }
+  expect(decodeURIComponent(image)).toContain(`<rect x="${dark.column}" y="${dark.row}"`);
+});
 
 describe('loadStoredUser cookie session boundary', () => {
   afterEach(() => localStorage.clear());

@@ -40,6 +40,7 @@ JSON каталога проектных карточек: https://stroyka26.pro
 Контакты: https://stroyka26.pro/contacts.html
 Фотографии объектов: https://stroyka26.pro/our-objects.html
 Политика персональных данных: https://stroyka26.pro/privacy.html
+Согласие на обработку персональных данных: https://stroyka26.pro/soglasie.html
 Условия использования: https://stroyka26.pro/terms.html
 
 На публичной странице можно выбрать направление работ, открыть примеры проектов, рассчитать ориентировочную стоимость и отправить заявку. Заявка не даёт доступ к ERP-данным.
