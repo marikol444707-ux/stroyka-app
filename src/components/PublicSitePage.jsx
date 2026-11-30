@@ -1320,12 +1320,13 @@ const PublicSitePage = ({ onLogin }) => {
           </label>
           <label className="public-request-contact-field">
             Имя
-            <input value={lead.name} onChange={(event) => setLead({ ...lead, name: event.target.value })} placeholder="Как к вам обращаться" />
+            <input className="ym-disable-keys ym-hide-content" value={lead.name} onChange={(event) => setLead({ ...lead, name: event.target.value })} placeholder="Как к вам обращаться" />
           </label>
           <label className="public-request-contact-field">
             Телефон
             <input
               ref={requestPhoneInputRef}
+              className="ym-disable-keys ym-hide-content"
               value={lead.phone}
               onChange={(event) => setLead({ ...lead, phone: event.target.value })}
               placeholder="+7"
@@ -1334,7 +1335,7 @@ const PublicSitePage = ({ onLogin }) => {
           </label>
           <label>
             Комментарий
-            <textarea value={lead.comment} onChange={(event) => setLead({ ...lead, comment: event.target.value })} placeholder="Адрес, сроки, что нужно построить" />
+            <textarea className="ym-disable-keys ym-hide-content" value={lead.comment} onChange={(event) => setLead({ ...lead, comment: event.target.value })} placeholder="Адрес, сроки, что нужно построить" />
           </label>
           <label className="public-consent">
             <input
@@ -1401,31 +1402,31 @@ const PublicSitePage = ({ onLogin }) => {
           </label>
           <label>
             Компания или ФИО
-            <input value={partnerLead.name} onChange={(event) => setPartnerLead({ ...partnerLead, name: event.target.value })} placeholder="Название или имя" />
+            <input className="ym-disable-keys ym-hide-content" value={partnerLead.name} onChange={(event) => setPartnerLead({ ...partnerLead, name: event.target.value })} placeholder="Название или имя" />
           </label>
           <label>
             Телефон
-            <input value={partnerLead.phone} onChange={(event) => setPartnerLead({ ...partnerLead, phone: event.target.value })} placeholder="+7" required />
+            <input className="ym-disable-keys ym-hide-content" value={partnerLead.phone} onChange={(event) => setPartnerLead({ ...partnerLead, phone: event.target.value })} placeholder="+7" required />
           </label>
           <label>
             Email
-            <input type="email" value={partnerLead.email} onChange={(event) => setPartnerLead({ ...partnerLead, email: event.target.value })} placeholder="mail@company.ru" />
+            <input className="ym-disable-keys ym-hide-content" type="email" value={partnerLead.email} onChange={(event) => setPartnerLead({ ...partnerLead, email: event.target.value })} placeholder="mail@company.ru" />
           </label>
           <label>
             ИНН
-            <input inputMode="numeric" value={partnerLead.inn} onChange={(event) => setPartnerLead({ ...partnerLead, inn: event.target.value })} placeholder="Для проверки компании или ИП" />
+            <input className="ym-disable-keys ym-hide-content" inputMode="numeric" value={partnerLead.inn} onChange={(event) => setPartnerLead({ ...partnerLead, inn: event.target.value })} placeholder="Для проверки компании или ИП" />
           </label>
           <label>
             Регион работы
-            <input value={partnerLead.region} onChange={(event) => setPartnerLead({ ...partnerLead, region: event.target.value })} placeholder="Ставропольский край" />
+            <input className="ym-disable-keys ym-hide-content" value={partnerLead.region} onChange={(event) => setPartnerLead({ ...partnerLead, region: event.target.value })} placeholder="Ставропольский край" />
           </label>
           <label>
             Специализация
-            <input value={partnerLead.specialization} onChange={(event) => setPartnerLead({ ...partnerLead, specialization: event.target.value })} placeholder="Материалы или виды работ" />
+            <input className="ym-disable-keys ym-hide-content" value={partnerLead.specialization} onChange={(event) => setPartnerLead({ ...partnerLead, specialization: event.target.value })} placeholder="Материалы или виды работ" />
           </label>
           <label>
             Дополнительная информация
-            <textarea value={partnerLead.comment} onChange={(event) => setPartnerLead({ ...partnerLead, comment: event.target.value })} placeholder="Опыт, условия работы, примеры объектов" />
+            <textarea className="ym-disable-keys ym-hide-content" value={partnerLead.comment} onChange={(event) => setPartnerLead({ ...partnerLead, comment: event.target.value })} placeholder="Опыт, условия работы, примеры объектов" />
           </label>
           <label className="public-consent">
             <input

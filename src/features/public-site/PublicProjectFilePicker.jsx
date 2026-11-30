@@ -28,6 +28,7 @@ export const PublicProjectFilePicker = ({ files = [], error = '', onChoose, onRe
             {hasFiles ? <Plus size={16} /> : <Upload size={16} />}
             {hasFiles ? 'Добавить ещё' : 'Выбрать файлы'}
             <input
+              className="ym-hide-content"
               type="file"
               accept="application/pdf,image/jpeg,image/png,image/webp"
               multiple
@@ -46,7 +47,7 @@ export const PublicProjectFilePicker = ({ files = [], error = '', onChoose, onRe
           {files.map((file, index) => {
             const isPdf = file.type === 'application/pdf';
             return (
-              <li key={`${file.name}-${file.size}-${file.lastModified}`}>
+              <li className="ym-hide-content" key={`${file.name}-${file.size}-${file.lastModified}`}>
                 <span aria-hidden="true">{isPdf ? <FileText size={17} /> : <Image size={17} />}</span>
                 <div>
                   <strong>{file.name}</strong>

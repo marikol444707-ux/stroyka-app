@@ -18,6 +18,36 @@ class FeatureBuildMetadata(HTMLParser):
             self.values.append(values.get("content"))
 
 
+PUBLIC_METRIKA_PAGES = (
+    "features.html",
+    "project-catalog.html",
+    "contacts.html",
+    "our-objects.html",
+    "privacy.html",
+    "terms.html",
+)
+
+
+def verify_public_search(build_dir: Path) -> None:
+    index = (build_dir / "index.html").read_text(encoding="utf-8")
+    if 'name="google-site-verification"' not in index or "SC0SP3cIkU1TjR_1mFCmENZ7Mbzd2NNg5MeSC0DqEIs" not in index:
+        raise ValueError("В собранном index.html нет подтверждения Google Search Console")
+    if "yandex-metrika.js" not in index:
+        raise ValueError("В собранном index.html нет счётчика Яндекс.Метрики")
+    if "mc.yandex.ru/watch" in index:
+        raise ValueError("В собранном index.html есть пиксель Метрики без проверки маршрута")
+    verification = (build_dir / "yandex_bf1e930f40c739ae.html").read_text(encoding="utf-8")
+    if "Verification: bf1e930f40c739ae" not in verification:
+        raise ValueError("Сборка не содержит файл проверки Яндекса")
+    metrika = (build_dir / "yandex-metrika.js").read_text(encoding="utf-8")
+    if "tag.js?id=114768413" not in metrika or "stroykaShouldInitMetrika" not in metrika:
+        raise ValueError("Сборка не содержит ограничение счётчика Яндекс.Метрики")
+    for name in PUBLIC_METRIKA_PAGES:
+        page = (build_dir / name).read_text(encoding="utf-8")
+        if "yandex-metrika.js" not in page or "114768413" not in page:
+            raise ValueError(f"Публичная страница собрана без Яндекс.Метрики: {name}")
+
+
 def verify(build_dir: Path, build_environment: str) -> None:
     flags = dict(
         line.split("=", 1)
@@ -152,7 +182,9 @@ def verify(build_dir: Path, build_environment: str) -> None:
 
 if __name__ == "__main__":
     try:
-        verify(Path(sys.argv[1]), sys.stdin.read())
+        build_dir = Path(sys.argv[1])
+        verify_public_search(build_dir)
+        verify(build_dir, sys.stdin.read())
     except (OSError, ValueError, json.JSONDecodeError) as error:
         print(str(error), file=sys.stderr)
         sys.exit(2)

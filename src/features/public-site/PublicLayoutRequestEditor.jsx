@@ -71,6 +71,7 @@ export const PublicLayoutRequestEditor = ({
       <label className="public-layout-request-notes">
         <span>Дополнительные пожелания</span>
         <textarea
+          className="ym-disable-keys ym-hide-content"
           value={notes}
           onChange={(event) => setNotes(event.target.value)}
           maxLength={800}
