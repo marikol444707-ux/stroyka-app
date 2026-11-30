@@ -39,6 +39,7 @@ URL: https://stroyka26.pro/
 JSON каталога проектных карточек: https://stroyka26.pro/project-catalog.json
 Контакты: https://stroyka26.pro/contacts.html
 Фотографии объектов: https://stroyka26.pro/our-objects.html
+Кейс, автомоечный комплекс с кафе: https://stroyka26.pro/our-objects/avtomoyka-kafe.html
 Политика персональных данных: https://stroyka26.pro/privacy.html
 Согласие на обработку персональных данных: https://stroyka26.pro/soglasie.html
 Условия использования: https://stroyka26.pro/terms.html

@@ -13,6 +13,7 @@
     '/project-catalog.html': true,
     '/contacts.html': true,
     '/our-objects.html': true,
+    '/our-objects/avtomoyka-kafe.html': true,
     '/privacy.html': true,
     '/terms.html': true,
     '/soglasie.html': true

@@ -69,6 +69,137 @@
   line-height: 1.35;
 }
 
+.case-feature {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(260px, 0.9fr);
+  margin-top: 22px;
+  overflow: hidden;
+  border: 1px solid #dfe7e4;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 16px 42px rgba(16, 24, 40, 0.08);
+}
+
+.case-feature-media {
+  display: flex;
+  min-width: 0;
+  background: #e7eeeb;
+}
+
+.case-feature-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.case-feature-media:focus-visible {
+  outline: 3px solid #f97316;
+  outline-offset: -3px;
+}
+
+.case-feature-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 28px 26px 24px;
+}
+
+.case-feature-body .eyebrow {
+  margin: 0;
+}
+
+.case-hero .eyebrow {
+  margin: 0 0 12px;
+}
+
+.case-hero h1 {
+  margin-bottom: 14px;
+}
+
+.case-feature-body h2 {
+  margin: 0;
+  color: #0f172a;
+  font-size: clamp(26px, 3vw, 34px);
+  line-height: 1.15;
+}
+
+.case-feature-body p,
+.case-hero p {
+  margin: 0;
+  max-width: 62ch;
+}
+
+.case-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.case-tags li {
+  border: 1px solid #cde8dc;
+  border-radius: 999px;
+  background: #eef8f4;
+  color: #0f5f4a;
+  padding: 5px 10px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.case-feature-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin-top: 4px;
+}
+
+.case-photo-count {
+  color: #667085;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.gallery-follow {
+  margin: 26px 0 0;
+  color: #667085;
+  font-size: 15px;
+  font-weight: 750;
+  line-height: 1.4;
+}
+
+.case-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -8px 0 8px;
+  color: #0f5f4a;
+  font-size: 15px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.case-back:hover {
+  text-decoration: underline;
+}
+
+.case-back:focus-visible {
+  outline: 3px solid #f97316;
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.case-hero .case-tags {
+  margin-top: 16px;
+}
+
 .object-lightbox {
   width: min(1040px, calc(100vw - 24px));
   max-height: calc(100vh - 24px);
@@ -176,6 +307,27 @@
 
   .object-caption {
     font-size: 15px;
+  }
+
+  .case-feature {
+    grid-template-columns: 1fr;
+  }
+
+  .case-feature-media img {
+    height: auto;
+  }
+
+  .case-feature-body {
+    padding: 16px;
+  }
+
+  .case-feature-body h2 {
+    font-size: 26px;
+  }
+
+  .gallery-follow {
+    margin-top: 22px;
+    font-size: 14px;
   }
 
   .lightbox-panel img {

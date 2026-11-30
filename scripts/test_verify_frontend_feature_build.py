@@ -118,7 +118,9 @@ class FrontendFeatureBuildTests(unittest.TestCase):
             'tag.js?id=114768413 function stroykaShouldInitMetrika Принять stroyka_cookie_consent',
             encoding='utf-8')
         for name in module.PUBLIC_METRIKA_PAGES:
-            (root / name).write_text(
+            target = root / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(
                 '<script src="/yandex-metrika.js"></script>114768413', encoding='utf-8')
         module.verify_public_search(root)
 
