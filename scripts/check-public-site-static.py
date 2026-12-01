@@ -642,6 +642,35 @@ def check_index_jsonld():
         fail("index noscript/footer should link to project catalog")
 
 
+def check_brand_lockup():
+    light = "/site-assets/brand/logo-c2.svg"
+    icon = "/site-assets/brand/logo-c2-icon.svg"
+    for name in [
+        "features.html",
+        "contacts.html",
+        "privacy.html",
+        "soglasie.html",
+        "terms.html",
+        "project-catalog.html",
+        "our-objects.html",
+        "our-objects/avtomoyka-kafe.html",
+    ]:
+        page = read(PUBLIC / name)
+        if light not in page or icon not in page or 'class="brand"' not in page:
+            fail(f"static header missing the СтройКа logo: {name}")
+        if "Строй<strong>Ка</strong>" in page:
+            fail(f"static header still uses the text wordmark: {name}")
+    for asset in ("logo-c2.svg", "logo-c2-dark.svg", "logo-c2-icon.svg"):
+        if not (PUBLIC / "site-assets" / "brand" / asset).is_file():
+            fail(f"missing brand asset: {asset}")
+    hero = read(ROOT / "src/features/public-site/PublicSiteHero.jsx")
+    if light not in hero or icon not in hero:
+        fail("public site header missing the СтройКа logo")
+    css = read(PUBLIC / "static-site.css")
+    if ".brand-lockup" not in css or ".brand-mark" not in css:
+        fail("static header CSS missing the logo sizes")
+
+
 def check_build_copy_if_present():
     if not BUILD.exists():
         return
@@ -652,6 +681,7 @@ def check_build_copy_if_present():
 
 def main():
     check_public_files()
+    check_brand_lockup()
     check_sitemap_robots_llms()
     check_catalog_assets()
     check_catalog_matches_react_source()

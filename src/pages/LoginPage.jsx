@@ -186,10 +186,7 @@ const LoginPage = ({email, setEmail, password, setPassword, handleLogin, handleT
             </svg>
           </div>
           <p style={{fontSize:'10px',letterSpacing:'1.5px',color:'#5a5a5e',textTransform:'uppercase',fontWeight:'500',marginBottom:'8px',position:'relative',zIndex:2}}>СИСТЕМА УПРАВЛЕНИЯ СТРОИТЕЛЬСТВОМ</p>
-          <div style={{fontSize:'56px',fontWeight:'900',lineHeight:1,letterSpacing:'-2px',position:'relative',zIndex:2,fontStyle:'italic',display:'flex',alignItems:'baseline'}}>
-            <span style={{color:'#ffffff'}}>СТРОЙ</span>
-            <span style={{color:'#FF6A00',textShadow:'0 0 30px rgba(255,106,0,0.7)'}}>КА</span>
-          </div>
+          <img src="/site-assets/brand/logo-c2-dark.svg" alt="СтройКа" width="158" height="44" style={{display:'block',height:'44px',width:'auto',position:'relative',zIndex:2}} />
         </div>
         <div style={{padding:'16px 28px 28px'}}>
           <div style={{background:'#2c2c2e',borderRadius:'11px',padding:'11px 14px 11px 14px',marginBottom:'10px'}}>

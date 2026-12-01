@@ -313,7 +313,7 @@ export default function SupplierCabinetPage({
       <div className="safe-page" style={{minHeight:'100vh',backgroundColor:C.bg,'--safe-pad-top':'20px','--safe-pad-x':'20px','--safe-pad-bottom':'20px'}}>
         <div className="supplier-workspace">
           <nav className="supplier-workspace-nav" aria-label="Кабинет поставщика">
-            <strong>СТРОЙКА</strong>
+            <img className="supplier-brand" src="/site-assets/brand/logo-c2-dark.svg" alt="СтройКа" width="130" height="36" />
             {SUPPLIER_TABS.map(t=><button key={t.id} type="button" aria-current={supplierTab===t.id?'page':undefined} onClick={()=>setSupplierTab(t.id)}>{t.label}</button>)}
           </nav>
           <main className="supplier-workspace-main">
