@@ -1137,7 +1137,7 @@ export default function MasterCabinetPage(props) {
       <div style={{ flex: 1, overflowY: 'auto', minWidth: 0, paddingBottom: isMobile ? 'calc(90px + var(--safe-bottom))' : 'calc(15px + var(--safe-bottom))' }}>
         <div className="safe-sticky-header" style={{ '--safe-pad-top': '15px', '--safe-pad-x': '15px', '--safe-sticky-bg': C.bg || '#f9fafb', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', gap: '8px' }}>
           <div>
-            <h2 style={{ margin: 0, color: C.text, fontSize: '20px', fontWeight: '800' }}>СтройКа</h2>
+            <h2 style={{ margin: 0 }}><img src="/site-assets/brand/logo-c2.svg" alt="СтройКа" width="130" height="36" style={{ display: 'block', height: '36px', width: 'auto' }} /></h2>
             <p style={{ margin: 0, color: C.textSec, fontSize: '12px' }}>{user.name + ' — ' + (ROLE_LABELS[user.role] || user.role)}</p>
           </div>
           <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>

@@ -44,7 +44,7 @@ export default function RegisterPage({
       <div style={{ ...card, padding: '30px', width: isSupplierInvite ? '560px' : '420px', maxWidth: '100%', boxShadow: '0 20px 60px rgba(0,0,0,0.08)', maxHeight: '95vh', overflowY: 'auto' }}>
         <div style={{ textAlign: 'center', marginBottom: '24px' }}>
           <div style={{ fontSize: '42px', marginBottom: '8px' }}>{isSupplierInvite ? '🏭' : '🏗️'}</div>
-          <h2 style={{ margin: 0, color: C.text, fontSize: '22px', fontWeight: '800' }}>СтройКа</h2>
+          <img src="/site-assets/brand/logo-c2.svg" alt="СтройКа" width="144" height="40" style={{ display: 'block', height: '40px', width: 'auto', margin: '0 auto' }} />
           <p style={{ color: C.textSec, fontSize: '13px', margin: '8px 0 0' }}>
             {isTeamInvite ? 'Присоединиться к команде поставщика' : isSupplierInvite ? 'Регистрация поставщика' : 'Регистрация по коду приглашения'}
           </p>

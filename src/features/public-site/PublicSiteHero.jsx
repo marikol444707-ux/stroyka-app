@@ -13,7 +13,7 @@ export function PublicSiteHero({ onLogin, scrollTo, onChooseDirection }) {
   };
   return (<section className="public-hero public-design-hero" id="top">
   <header className="public-design-nav" onKeyDown={closeMenuOnEscape}>
-    <button type="button" className="public-design-brand" onClick={() => scrollTo('top')} aria-label="СтройКа — наверх"><span className="public-design-brand-icon" aria-hidden="true">▰</span>Строй<span>Ка</span><small>СТРОИТЕЛЬСТВО И РЕМОНТ</small></button>
+    <button type="button" className="public-design-brand" onClick={() => scrollTo('top')} aria-label="СтройКа — наверх"><img className="public-design-brand-lockup" src="/site-assets/brand/logo-c2.svg" alt="" /><img className="public-design-brand-mark" src="/site-assets/brand/logo-c2-icon.svg" alt="" /></button>
     <button type="button" ref={menuButton} className="public-design-menu" aria-expanded={menuOpen} aria-controls="public-design-navigation" onClick={()=>setMenuOpen(!menuOpen)}>{menuOpen ? 'Закрыть ×' : 'Меню ☰'}</button>
     <nav id="public-design-navigation" className={menuOpen?'public-design-navigation expanded':'public-design-navigation'} aria-label="Основная навигация">
       {[['directions','Проекты'],['calculator','Калькулятор'],['process','Как работаем'],['suppliers','Партнёрам']].map(([id,label])=><button type="button" key={id} onClick={()=>{setMenuOpen(false);scrollTo(id)}}>{label}</button>)}

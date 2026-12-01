@@ -28,14 +28,32 @@ a {
 }
 
 .brand {
-  color: #111827;
-  font-size: 25px;
-  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
   text-decoration: none;
 }
 
-.brand strong {
-  color: #f97316;
+.brand .brand-lockup {
+  display: block;
+  height: 40px;
+  width: auto;
+}
+
+.brand .brand-mark {
+  display: none;
+  height: 40px;
+  width: 40px;
+}
+
+@media (max-width: 720px) {
+  .brand .brand-lockup {
+    display: none;
+  }
+
+  .brand .brand-mark {
+    display: block;
+  }
 }
 
 .nav {

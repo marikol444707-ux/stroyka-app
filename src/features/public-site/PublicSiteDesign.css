@@ -95,38 +95,22 @@ body.public-site-document {
 }
 
 .public-site .public-design-brand {
-  position: relative;
   border: 0;
   background: none;
-  padding: 0 0 15px 32px;
-  color: #172a32;
-  font-size: 29px;
-  font-weight: 850;
-  letter-spacing: -1.2px;
-  line-height: 1;
+  padding: 0;
+  line-height: 0;
 }
 
-.public-site .public-design-brand>span:not(.public-design-brand-icon) {
-  color: #bd4c0b;
+.public-site .public-design-brand .public-design-brand-lockup {
+  display: block;
+  height: 40px;
+  width: auto;
 }
 
-.public-site .public-design-brand small {
-  position: absolute;
-  bottom: 0;
-  left: 32px;
-  font-size: 7px;
-  letter-spacing: .11em;
-  white-space: nowrap;
-  font-weight: 600;
-}
-
-.public-site .public-design-brand-icon {
-  position: absolute;
-  top: 0;
-  left: 0;
-  color: #ff7825;
-  font-size: 30px;
-  transform: rotate(-30deg);
+.public-site .public-design-brand .public-design-brand-mark {
+  display: none;
+  height: 40px;
+  width: 40px;
 }
 
 .public-site .public-design-navigation {
@@ -1184,8 +1168,12 @@ body.public-site-document {
     position: relative;
   }
 
-  .public-site .public-design-brand {
-    font-size: 27px;
+  .public-site .public-design-brand .public-design-brand-lockup {
+    display: none;
+  }
+
+  .public-site .public-design-brand .public-design-brand-mark {
+    display: block;
   }
 
   .public-site .public-design-menu {
@@ -1639,11 +1627,8 @@ body.public-site-document {
 
 }
 
-.public-site .public-design-brand {
-  font-size: 29px;
-  font-weight: 850;
-  line-height: 1;
-  letter-spacing: -1.2px;
+.public-site .public-design-brand-lockup {
+  height: 40px;
 }
 
 .public-site .public-design-navigation button,
@@ -1661,10 +1646,13 @@ body.public-site-document {
 }
 
 @media (max-width:600px) {
-  .public-site .public-design-brand {
-    font-size: 25px;
+  .public-site .public-design-brand .public-design-brand-lockup {
+    display: none;
   }
 
+  .public-site .public-design-brand .public-design-brand-mark {
+    display: block;
+  }
 }
 
 .public-site .public-project-decision-bar {
