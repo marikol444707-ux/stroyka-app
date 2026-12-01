@@ -9,6 +9,7 @@ Allow: /privacy.html
 Allow: /soglasie.html
 Allow: /terms.html
 Allow: /our-objects.html
+Allow: /our-objects/avtomoyka-kafe.html
 Allow: /yandex_bf1e930f40c739ae.html
 Disallow: /api/
 Disallow: /login

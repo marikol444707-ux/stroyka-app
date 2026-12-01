@@ -23,6 +23,7 @@ PUBLIC_METRIKA_PAGES = (
     "project-catalog.html",
     "contacts.html",
     "our-objects.html",
+    "our-objects/avtomoyka-kafe.html",
     "privacy.html",
     "soglasie.html",
     "terms.html",

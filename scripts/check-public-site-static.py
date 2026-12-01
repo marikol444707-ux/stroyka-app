@@ -25,6 +25,7 @@ REQUIRED_PAGES = [
     "soglasie.html",
     "terms.html",
     "our-objects.html",
+    "our-objects/avtomoyka-kafe.html",
     "our-objects.css",
     "our-objects.js",
     "llms.txt",
@@ -45,6 +46,7 @@ PUBLIC_URLS = [
     "https://stroyka26.pro/soglasie.html",
     "https://stroyka26.pro/terms.html",
     "https://stroyka26.pro/our-objects.html",
+    "https://stroyka26.pro/our-objects/avtomoyka-kafe.html",
 ]
 
 EXPECTED_PROJECT_STATUS = "Проект-идея / пример для расчета"
@@ -141,7 +143,7 @@ def check_sitemap_robots_llms():
         if url not in sitemap:
             fail(f"sitemap missing {url}")
 
-    for page in ["features.html", "project-catalog.html", "project-catalog.json", "contacts.html", "privacy.html", "soglasie.html", "terms.html", "our-objects.html"]:
+    for page in ["features.html", "project-catalog.html", "project-catalog.json", "contacts.html", "privacy.html", "soglasie.html", "terms.html", "our-objects.html", "our-objects/avtomoyka-kafe.html"]:
         if f"Allow: /{page}" not in robots:
             fail(f"robots missing Allow for /{page}")
         if page not in llms:
@@ -476,6 +478,87 @@ def webp_size(path):
     fail(f"unsupported webp chunk {chunk!r}: {path.relative_to(ROOT)}")
 
 
+CASE_CAPTIONS = [
+    "Готовый фасад автомоечного комплекса с кафе",
+    "Фундамент и плита автомоечного комплекса",
+    "Металлокаркас автомоечного комплекса",
+    "Коробка автомоечного комплекса",
+    "Тёплый пол в автомоечном комплексе",
+    "Витражное остекление автомоечного комплекса",
+    "Кассетный фасад автомоечного комплекса",
+    "Готовый автомоечный комплекс с кафе, общий вид",
+]
+
+CASE_STAGES = [
+    "Фундамент и плита",
+    "Металлокаркас",
+    "Коробка",
+    "Тёплый пол",
+    "Витражное остекление",
+    "Кассетный фасад",
+]
+
+
+def check_avtomoyka_case():
+    listing = read(PUBLIC / "our-objects.html")
+    page = read(PUBLIC / "our-objects" / "avtomoyka-kafe.html")
+    case_url = "https://stroyka26.pro/our-objects/avtomoyka-kafe.html"
+    title = "Автомоечный комплекс с кафе"
+    description = "Построили под ключ: автомоечный комплекс с кафе на втором этаже, лифтом и протирочной зоной."
+
+    if 'href="/our-objects/avtomoyka-kafe.html"' not in listing or "Смотреть кейс" not in listing or "8 фото" not in listing:
+        fail("our-objects listing missing the case card link")
+    if title not in listing or "Построили под ключ" not in listing:
+        fail("our-objects listing missing the case heading")
+    if "/site-assets/our-objects/avtomoyka-kafe_01.webp" not in listing:
+        fail("case cover must be the first photo")
+    if f"<h1>{title}</h1>" not in page or description not in page:
+        fail("case page missing title or description")
+    if "← Наши объекты" not in page or 'href="/our-objects.html"' not in page:
+        fail("case page missing the back link")
+    if 'id="object-lightbox"' not in page or 'src="/our-objects.js"' not in page:
+        fail("case page missing the shared lightbox")
+    if page.count('class="object-card"') != len(CASE_CAPTIONS):
+        fail("case lightbox should include the eight case photos")
+
+    gallery = re.search(r'<ul class="object-grid">(.*?)</ul>', page, re.S)
+    if not gallery or gallery.group(1).count("<li>") != len(CASE_CAPTIONS):
+        fail("case gallery should list 8 photos")
+
+    for stage in CASE_STAGES:
+        if f"<li>{stage}</li>" not in listing or f"<li>{stage}</li>" not in page:
+            fail(f"case stage missing: {stage}")
+
+    for index, caption in enumerate(CASE_CAPTIONS, start=1):
+        slug = f"avtomoyka-kafe_{index:02d}"
+        full = PUBLIC / "site-assets" / "our-objects" / f"{slug}.webp"
+        thumb = PUBLIC / "site-assets" / "our-objects" / "thumbs" / f"{slug}.webp"
+        if not full.exists() or not thumb.exists():
+            fail(f"case image missing: {slug}")
+        if f'data-caption="{caption}"' not in page or f'alt="{caption}"' not in page:
+            fail(f"case caption missing: {slug}")
+        if f"/site-assets/our-objects/thumbs/{slug}.webp" not in page:
+            fail(f"case thumb not referenced: {slug}")
+        if f"/site-assets/our-objects/{slug}.webp" not in page:
+            fail(f"case full image not referenced: {slug}")
+        if webp_size(full) != (1600, 1200) or webp_size(thumb) != (600, 450):
+            fail(f"case image size mismatch: {slug}")
+
+    sensitive = re.compile(r"м²|₽|руб\.|заказчик|площад|стоимост|(?:19|20)\d{2}")
+    feature = re.search(r'<article class="case-feature".*?</article>', listing, re.S)
+    if not feature or sensitive.search(feature.group(0)) or sensitive.search(page):
+        fail("case copy must stay free of place, client, date, area and amount")
+
+    sitemap = read(PUBLIC / "sitemap.xml")
+    block = re.search(
+        r"<url>\s*<loc>" + re.escape(case_url) + r"</loc>.*?</url>",
+        sitemap,
+        re.S,
+    )
+    if not block or "lastmod" in block.group(0):
+        fail("case sitemap entry must exist without a date")
+
+
 def check_our_objects():
     page = read(PUBLIC / "our-objects.html")
     if "Наши объекты" not in page:
@@ -484,8 +567,11 @@ def check_our_objects():
         fail("our-objects gallery missing keyboard lightbox")
     if 'loading="lazy"' not in page:
         fail("our-objects gallery images should lazy-load")
-    if page.count("<li>") != len(OUR_OBJECT_CAPTIONS):
+    gallery = re.search(r'<ul class="object-grid">(.*?)</ul>', page, re.S)
+    if not gallery or gallery.group(1).count("<li>") != len(OUR_OBJECT_CAPTIONS):
         fail(f"our-objects gallery should list {len(OUR_OBJECT_CAPTIONS)} photos")
+    if page.count('class="object-card"') != len(OUR_OBJECT_CAPTIONS):
+        fail("our-objects lightbox should stay on the current photo grid")
 
     total = 0
     for slug, caption in OUR_OBJECT_CAPTIONS.items():
@@ -518,6 +604,7 @@ def check_our_objects():
     index = read(PUBLIC / "index.html")
     if 'href="/our-objects.html"' not in index:
         fail("index noscript should link to our-objects.html")
+    check_avtomoyka_case()
 
 
 def check_index_jsonld():
@@ -558,7 +645,7 @@ def check_index_jsonld():
 def check_build_copy_if_present():
     if not BUILD.exists():
         return
-    for name in ["project-catalog.html", "project-catalog.json", "features.html", "contacts.html", "privacy.html", "soglasie.html", "terms.html", "our-objects.html"]:
+    for name in ["project-catalog.html", "project-catalog.json", "features.html", "contacts.html", "privacy.html", "soglasie.html", "terms.html", "our-objects.html", "our-objects/avtomoyka-kafe.html"]:
         if not (BUILD / name).exists():
             fail(f"build missing copied public page: {name}")
 
