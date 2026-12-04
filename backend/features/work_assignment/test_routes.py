@@ -245,6 +245,39 @@ class WorkAssignmentTenantRouteTests(unittest.TestCase):
         self.assertIn("source_type", item_sql)
         self.assertEqual(item_params[10:], ("estimate", 71, 0, 0, "work-1"))
 
+    def test_unresolved_executor_is_not_saved(self):
+        connection = FakeConnection()
+        app = FakeApp()
+
+        def resolve_estimate_mutation_actor(conn, user, estimate_id, roles, **headers):
+            return (
+                {"id": user["id"], "role": "директор", "companyId": 4, "company_id": 4},
+                {"id": estimate_id, "companyId": 4, "projectId": 19, "projectName": "Лицей", "workPackage": "Отделка"},
+            )
+
+        register_work_assignment_module(app, {
+            "get_db": lambda: connection,
+            "get_current_user": lambda: None,
+            "resolve_estimate_mutation_actor": resolve_estimate_mutation_actor,
+            "resolve_brigade_contractor_user": lambda *args, **kwargs: None,
+            "grant_brigade_contractor_scope": lambda *args, **kwargs: None,
+            "ensure_estimate_snapshot_lineages": lambda *args, **kwargs: [],
+            "assign_roles": ("директор",),
+            "project_scoped_roles": ("мастер",),
+            "package_required_roles": ("мастер",),
+        })
+        handler = app.routes["/estimates/{estimate_id}/work-assignment"]
+        with self.assertRaises(HTTPException) as raised:
+            handler(9, {
+                "assignee": {"contractorId": 41, "brigadeName": "Иван Иванов", "contractorRef": {"type": "user", "id": 41}},
+                "items": [{"sectionIndex": 0, "itemIndex": 0, "estimateItemKey": "work-1"}],
+            }, x_company_id="4", x_company_mode="company", current_user={"id": 5, "role": "директор"})
+        self.assertEqual(raised.exception.status_code, 400)
+        self.assertIn("не увидит задание", raised.exception.detail)
+        self.assertFalse(connection.committed)
+        self.assertTrue(connection.rolled_back)
+        self.assertFalse(any("INSERT INTO brigade_contracts" in call[0] for call in connection.cursor_value.calls))
+
     def test_resolver_rejection_rolls_back_and_closes_connection(self):
         connection = FakeConnection()
 

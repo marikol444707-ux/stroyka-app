@@ -119,7 +119,11 @@ _LEGACY_REFERENCE = object()
 def resolve_brigade_contractor_user(cur, company_id, contractor_id=None, contractor_name="", *, contractor_ref=_LEGACY_REFERENCE, project_id=None, work_package=None):
     """Resolve an optional contractor user without crossing the selected-company boundary."""
     if contractor_ref is not _LEGACY_REFERENCE:
-        from ..contractor_identity.selection import resolve_selected_user
+        from ..contractor_identity.selection import require_named_performer, resolve_selected_user
+        if isinstance(contractor_ref, dict) and contractor_ref.get('type') == 'manual':
+            from ..contractor_identity.manual import manual_request_id
+            manual_request_id(contractor_ref, contractor_id)
+            return require_named_performer(cur, _positive_int(company_id), contractor_name)
         return resolve_selected_user(cur, company_id, contractor_ref, contractor_id,
                                      project_id=project_id, work_package=work_package)
     normalized_company_id = _positive_int(company_id)

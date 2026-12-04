@@ -109,27 +109,14 @@ def register_work_assignment_module(app, deps):
             reference = assignee.get('contractorRef', data.get('contractorRef'))
             manual_command = None
             if isinstance(reference, dict) and reference.get('type') == 'manual':
-                from ..contractor_identity.manual import command_evidence, find_manual_retry, record_manual_origin
-                resolve_brigade_contractor_user(cur, company_id, contractor_id, brigade_name, contractor_ref=reference)
-                manual_command = command_evidence(reference, company_id=company_id, project_id=project_id,
-                    actor_id=actor['id'], command='estimate_assignment:'+str(estimate_id), payload=data)
-                manual_retry = find_manual_retry(cur, company_id, project_id,
-                    estimate_scope.get('workPackage') or 'Основная', *manual_command)
-                if manual_retry:
-                    # A committed command is only acknowledged. Do not resolve
-                    # today's estimate snapshot or issue any additional rows.
-                    cur.execute('SELECT brigade_name FROM brigade_contracts WHERE id=%s', (manual_retry,))
-                    saved_name = cur.fetchone()[0]
-                    cur.execute('''SELECT COUNT(*) FROM brigade_contract_items i
-                        JOIN estimate_versions v ON v.id=i.source_estimate_version_id
-                        WHERE i.contract_id=%s AND v.estimate_id=%s''', (manual_retry, estimate_id))
-                    count = cur.fetchone()[0]
-                    conn.rollback()
-                    return {'ok': True, 'contractId': manual_retry, 'createdContract': False,
-                        'inserted': 0, 'updated': 0, 'reused': count, 'brigadeName': saved_name,
-                        'contractorId': None, 'companyId': company_id, 'projectId': project_id,
-                        'workPackage': estimate_scope.get('workPackage') or 'Основная',
-                        'manualRequestId': manual_command[0]}
+                matched_user = resolve_brigade_contractor_user(
+                    cur, company_id, contractor_id, brigade_name, contractor_ref=reference,
+                )
+                contractor_id = matched_user
+                reference = {'type': 'user', 'id': int(matched_user)}
+                assignee = dict(assignee)
+                assignee['contractorId'] = contractor_id
+                assignee['contractorRef'] = reference
             coordinates = []
             for assignment in assignments:
                 if not isinstance(assignment, dict):
@@ -177,6 +164,11 @@ def register_work_assignment_module(app, deps):
                 brigade_name,
                 **selection,
             )
+            if not contractor_user_id:
+                raise HTTPException(
+                    status_code=400,
+                    detail='У исполнителя нет входа в программу. Мастер не увидит задание. Выберите учётную запись мастера или создайте ему вход.',
+                )
             reference = selection.get('contractor_ref') or {}
             selected_contract_id = int(reference['id']) if reference.get('type') == 'contract' else None
             if manual_command:
