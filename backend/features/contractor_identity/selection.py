@@ -16,6 +16,63 @@ def _id(value):
         raise HTTPException(400, 'Некорректный идентификатор исполнителя')
 
 
+NO_CABINET_ACCESS = (
+    'У исполнителя нет входа в программу. Мастер не увидит задание. '
+    'Выберите учётную запись мастера или создайте ему вход.'
+)
+AMBIGUOUS_PERFORMER = (
+    'В выбранной компании несколько учётных записей с таким ФИО. '
+    'Выберите точного мастера из списка.'
+)
+
+
+def company_performer_ids(cur, company_id, name):
+    """Active performer logins in this company only, matched by exact name."""
+    name = str(name or '').strip()
+    if not name:
+        return []
+    roles = sorted(PERFORMER_ROLES)
+    cur.execute('''SELECT u.id FROM users u
+        JOIN user_company_roles m ON m.user_id=u.id
+        WHERE m.company_id=%s AND m.active IS TRUE
+            AND u.active IS TRUE AND u.role=ANY(%s) AND m.role=ANY(%s)
+            AND LOWER(TRIM(COALESCE(u.name,'')))=LOWER(TRIM(%s))
+        ORDER BY u.id''', (company_id, roles, roles, name))
+    found = []
+    for row in cur.fetchall() or []:
+        user_id = row['id'] if isinstance(row, dict) else row[0]
+        if user_id not in found:
+            found.append(user_id)
+    return found
+
+
+def lock_named_performer(cur, company_id, user_id):
+    """Lock the membership that was just matched, and refuse it if it is gone."""
+    roles = sorted(PERFORMER_ROLES)
+    cur.execute('''SELECT u.id FROM users u JOIN user_company_roles m ON m.user_id=u.id
+        WHERE u.id=%s AND u.active IS TRUE AND u.role=ANY(%s)
+            AND m.company_id=%s AND m.active IS TRUE AND m.role=ANY(%s)
+        ORDER BY m.id FOR UPDATE OF m''',
+        (user_id, roles, company_id, roles))
+    found = []
+    for row in cur.fetchall() or []:
+        matched = row['id'] if isinstance(row, dict) else row[0]
+        if matched not in found:
+            found.append(matched)
+    if found == [user_id]:
+        return user_id
+    raise HTTPException(400, NO_CABINET_ACCESS)
+
+
+def require_named_performer(cur, company_id, name):
+    matches = company_performer_ids(cur, company_id, name)
+    if len(matches) == 1:
+        return lock_named_performer(cur, company_id, matches[0])
+    if len(matches) > 1:
+        raise HTTPException(400, AMBIGUOUS_PERFORMER)
+    raise HTTPException(400, NO_CABINET_ACCESS)
+
+
 def resolve_selected_user(cur, company_id, reference, legacy_id=None, *, project_id=None, work_package=None):
     company_id = _id(company_id)
     if isinstance(reference, dict) and reference.get('type') == 'manual':
@@ -38,11 +95,13 @@ def resolve_selected_user(cur, company_id, reference, legacy_id=None, *, project
             ORDER BY m.id FOR UPDATE OF m''',
             (selected_id, roles, company_id, roles))
     else:
-        cur.execute('''SELECT id FROM staff WHERE id=%s AND company_id=%s
+        cur.execute('''SELECT name FROM staff WHERE id=%s AND company_id=%s
             AND company_scope_verified IS TRUE AND COALESCE(status,'Активен')='Активен' ''',
             (selected_id, company_id))
-        if not cur.fetchone():
+        staff_row = cur.fetchone()
+        if not staff_row:
             raise HTTPException(409, 'Карточка исполнителя недоступна. Обновите список')
+        staff_name = staff_row['name'] if isinstance(staff_row, dict) else staff_row[0]
         cur.execute('''SELECT u.id FROM users u
             JOIN user_company_roles m ON m.user_id=u.id
             WHERE m.company_id=%s AND m.staff_id=%s AND m.active IS TRUE
@@ -50,9 +109,17 @@ def resolve_selected_user(cur, company_id, reference, legacy_id=None, *, project
             ORDER BY u.id,m.id FOR UPDATE OF m''', (company_id, selected_id, roles, roles))
     rows = cur.fetchall()
     user_ids={_id(row['id'] if isinstance(row,dict) else row[0]) for row in rows}
-    if len(user_ids) != 1:
+    if len(user_ids) > 1:
         raise HTTPException(409, 'Для выбранного исполнителя нужен один действующий доступ. Проверьте карточку сотрудника')
-    return user_ids.pop()
+    if len(user_ids) == 1:
+        return user_ids.pop()
+    if reference['type'] == 'staff':
+        cur.execute('''SELECT 1 FROM user_company_roles
+            WHERE company_id=%s AND staff_id=%s LIMIT 1''', (company_id, selected_id))
+        if cur.fetchone():
+            raise HTTPException(409, 'Для выбранного исполнителя нужен один действующий доступ. Проверьте карточку сотрудника')
+        return require_named_performer(cur, company_id, staff_name)
+    raise HTTPException(409, 'Для выбранного исполнителя нужен один действующий доступ. Проверьте карточку сотрудника')
 
 
 def _resolve_contract_user(cur, company_id, contract_id, legacy_id, project_id, work_package):

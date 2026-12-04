@@ -67,6 +67,24 @@ describe('work assignment performers', () => {
       expect(JSON.parse(fetch.mock.calls[1][1].body).assignee).toEqual(first);
     }finally{global.fetch=original;}
   });
+  it('shows that a text brigade without a login will not appear for the master', async () => {
+    const original = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      json: async () => ({detail: 'У исполнителя нет входа в программу. Мастер не увидит задание. Выберите учётную запись мастера или создайте ему вход.'}),
+    });
+    try {
+      render(<WorkAssignmentModal user={{id:9}} companyContext={{mode:'company',selectedCompanyId:4}} show onClose={jest.fn()}
+        selectedEstimate={{id:25,projectId:17,sections:[{name:'Монтаж',items:[{name:'Кабель',unit:'м',quantity:5,priceWork:100,estimateItemKey:'manual-key'}]}]}}
+        staff={[]} users={[{id:11,name:'Иван',role:'мастер'}]}
+        API="/api" loadAll={jest.fn()} C={{}} card={{}} inp={{}} btnO={{}} btnG={{}} btnB={{}} isMobile={false}/>);
+      typeManualBrigade('Бригада без входа');
+      fireEvent.click(screen.getByRole('button',{name:'Выдать в работу'}));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Мастер не увидит задание');
+      expect(screen.getByPlaceholderText('Название бригады')).toHaveValue('Бригада без входа');
+    } finally { global.fetch = original; }
+  });
   it('keeps each same-name contract beside the user and submits its exact contract ID',async()=>{
     const original=global.fetch;
     global.fetch=jest.fn().mockResolvedValue({ok:false,json:async()=>({detail:'Проверка договора'})});

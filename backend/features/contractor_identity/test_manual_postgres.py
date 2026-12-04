@@ -86,22 +86,38 @@ class ManualBrigadePostgresTests(unittest.TestCase):
         self.create({**payload,'contractorId':self.collision},expected=400)
         self.assertEqual(before,self.state())
 
-    def test_assignment_retry_and_explicit_manual_contract_reuse_preserve_item_prices(self):
-        reference = {'type':'manual','requestId':str(uuid4())}
-        payload = self.assignment(reference)
-        result = self.assign(payload)
-        selected = result['contractId']
+    def test_text_assignment_without_one_login_is_rejected_and_unique_name_is_bound(self):
+        from .selection import NO_CABINET_ACCESS
+        payload = self.assignment({'type':'manual','requestId':str(uuid4())})
         before = self.state()
-        retry = self.assign(payload)
-        self.assertEqual((retry['contractId'],retry['inserted'],retry['reused']),(selected,0,1))
-        self.assertEqual(before,self.state())
-        self.assign({**payload,'coefficient':0.9},expected=409)
-        self.assertEqual(before,self.state())
-        exact = {**payload,'coefficient':0.9,'assignee':{**payload['assignee'],
-            'contractorRef':{'type':'contract','id':selected}}}
-        reused = self.assign(exact)
-        self.assertEqual((reused['contractId'],reused['inserted']),(selected,0))
-        self.assertEqual(before,self.state())
+        denied = self.request('POST', f"/estimates/{self.f['estimateId']}/work-assignment", payload, actor='director')
+        self.assertEqual(denied.status_code, 400, denied.text)
+        self.assertIn('несколько учётных записей', denied.json()['detail'])
+        self.assertEqual(before, self.state())
+        solo_name = 'Один мастер ' + self.tag
+        solo = self.sql("""INSERT INTO users(name,email,role,active,company_id)
+            VALUES(%s,%s,'мастер',TRUE,2) RETURNING id""", (solo_name, 'solo-'+self.tag+'@local.invalid'))[0][0]
+        self.sql("""INSERT INTO user_company_roles(user_id,company_id,role,active,assigned_projects,assigned_packages)
+            VALUES(%s,2,'мастер',TRUE,'[]','[]')""", (solo,))
+        self.sql("""INSERT INTO users(name,email,role,active,company_id)
+            VALUES(%s,%s,'мастер',TRUE,3)""", (solo_name, 'foreign-'+self.tag+'@local.invalid'))
+        key = 'manual-work-' + self.tag
+        request_id = str(uuid4())
+        bound = self.assign({'assignee': {'contractorRef': {'type':'manual','requestId':request_id},
+            'contractorId': None, 'brigadeName': solo_name},
+            'priceMode': 'coefficient', 'coefficient': 0.6,
+            'items': [{'sectionIndex': 0, 'itemIndex': 0, 'estimateItemKey': key}]})
+        self.assertEqual(bound['contractorId'], solo)
+        self.assertEqual(bound['manualRequestId'], request_id)
+        self.assertEqual(self.sql('SELECT contractor_id FROM brigade_contracts WHERE id=%s', (bound['contractId'],)), [(solo,)])
+        self.f['users']['solo'] = {'id': solo, 'name': solo_name, 'role': 'мастер', 'companyId': 2, 'company_id': 2}
+        visible = self.api('solo', 'GET', f"/brigade-contract-items/{bound['contractId']}")
+        self.assertEqual([row['name'] for row in visible], ['Manual work'])
+        missing = self.assignment({'type':'manual','requestId':str(uuid4())})
+        missing['assignee']['brigadeName'] = 'Никто ' + self.tag
+        empty = self.request('POST', f"/estimates/{self.f['estimateId']}/work-assignment", missing, actor='director')
+        self.assertEqual(empty.status_code, 400, empty.text)
+        self.assertEqual(empty.json()['detail'], NO_CABINET_ACCESS)
 
     def test_real_user_selection_never_adopts_same_name_manual_or_legacy_unlinked_contract(self):
         manual = self.create()['id']

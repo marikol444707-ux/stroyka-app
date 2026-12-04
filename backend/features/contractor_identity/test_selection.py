@@ -20,12 +20,31 @@ class TypedContractorSelectionTests(unittest.TestCase):
             contractor_ref={'type':'user','id':23}),23)
         self.assertEqual(len(cur.calls),1)
 
-    def test_missing_or_ambiguous_staff_links_do_not_guess_by_name_or_email(self):
-        for matches in ([], [(41,),(42,)]):
+    def test_missing_staff_link_binds_one_company_name_and_rejects_none_or_many(self):
+        from .selection import NO_CABINET_ACCESS
+        cursor = SequencedCursor(one=[('Иван',)], many=[[], [(41,)], [(41,)]])
+        bound = resolve_brigade_contractor_user(cursor, 4, 23, 'Иван', contractor_ref={'type': 'staff', 'id': 23})
+        self.assertEqual(bound, 41)
+        self.assertTrue(any('FOR UPDATE OF m' in sql and params[2] == 4 for sql, params in cursor.calls))
+        revoked = SequencedCursor(one=[('Иван',)], many=[[], [(41,)], []])
+        with self.assertRaises(HTTPException) as raised:
+            resolve_brigade_contractor_user(revoked, 4, 23, 'Иван', contractor_ref={'type': 'staff', 'id': 23})
+        self.assertEqual(raised.exception.status_code, 400)
+        self.assertEqual(raised.exception.detail, NO_CABINET_ACCESS)
+        for matches, detail in (([], NO_CABINET_ACCESS), ([(41,), (42,)], 'несколько учётных записей')):
+            cursor = SequencedCursor(one=[('Иван',)], many=[[], matches])
             with self.subTest(matches=matches), self.assertRaises(HTTPException) as raised:
-                resolve_brigade_contractor_user(SequencedCursor(one=[(23,)],many=[matches]),4,23,'Иван',
-                    contractor_ref={'type':'staff','id':23})
-            self.assertEqual(raised.exception.status_code,409)
+                resolve_brigade_contractor_user(cursor, 4, 23, 'Иван', contractor_ref={'type': 'staff', 'id': 23})
+            self.assertEqual(raised.exception.status_code, 400)
+            self.assertIn(detail, raised.exception.detail)
+            self.assertTrue(any('m.company_id=%s' in sql for sql, _params in cursor.calls))
+
+    def test_several_staff_links_do_not_guess_by_name_or_email(self):
+        cursor = SequencedCursor(one=[('Иван',)], many=[[(41,), (42,)]])
+        with self.assertRaises(HTTPException) as raised:
+            resolve_brigade_contractor_user(cursor, 4, 23, 'Иван', contractor_ref={'type': 'staff', 'id': 23})
+        self.assertEqual(raised.exception.status_code, 409)
+        self.assertNotIn('LOWER', ' '.join(sql for sql, _params in cursor.calls))
 
     def test_invalid_reference_cannot_downgrade_to_the_legacy_resolver(self):
         for reference in (None,{},[],{'type':'contractor','id':23},{'type':'user','id':True},

@@ -108,28 +108,36 @@ def register_work_assignment_module(app, deps):
                 raise HTTPException(status_code=409, detail="Смета не привязана к точному объекту выбранной компании")
             reference = assignee.get('contractorRef', data.get('contractorRef'))
             manual_command = None
+            manual_retry = None
             if isinstance(reference, dict) and reference.get('type') == 'manual':
-                from ..contractor_identity.manual import command_evidence, find_manual_retry, record_manual_origin
-                resolve_brigade_contractor_user(cur, company_id, contractor_id, brigade_name, contractor_ref=reference)
+                from ..contractor_identity.manual import command_evidence, find_manual_retry
+                from ..contractor_identity.linked_assignment import find_linked_assignment
+                from ..contractor_identity.selection import require_named_performer
+                command_package = estimate_scope.get('workPackage') or 'Основная'
                 manual_command = command_evidence(reference, company_id=company_id, project_id=project_id,
                     actor_id=actor['id'], command='estimate_assignment:'+str(estimate_id), payload=data)
-                manual_retry = find_manual_retry(cur, company_id, project_id,
-                    estimate_scope.get('workPackage') or 'Основная', *manual_command)
-                if manual_retry:
-                    # A committed command is only acknowledged. Do not resolve
-                    # today's estimate snapshot or issue any additional rows.
-                    cur.execute('SELECT brigade_name FROM brigade_contracts WHERE id=%s', (manual_retry,))
+                manual_retry = find_manual_retry(cur, company_id, project_id, command_package, *manual_command)
+                linked_receipt = None if manual_retry else find_linked_assignment(
+                    cur, company_id, project_id, command_package, *manual_command)
+                saved_id = manual_retry or (linked_receipt[0] if linked_receipt else None)
+                if saved_id:
+                    cur.execute('SELECT brigade_name FROM brigade_contracts WHERE id=%s', (saved_id,))
                     saved_name = cur.fetchone()[0]
                     cur.execute('''SELECT COUNT(*) FROM brigade_contract_items i
                         JOIN estimate_versions v ON v.id=i.source_estimate_version_id
-                        WHERE i.contract_id=%s AND v.estimate_id=%s''', (manual_retry, estimate_id))
+                        WHERE i.contract_id=%s AND v.estimate_id=%s''', (saved_id, estimate_id))
                     count = cur.fetchone()[0]
+                    saved_contractor = None if manual_retry else linked_receipt[1]
                     conn.rollback()
-                    return {'ok': True, 'contractId': manual_retry, 'createdContract': False,
+                    return {'ok': True, 'contractId': saved_id, 'createdContract': False,
                         'inserted': 0, 'updated': 0, 'reused': count, 'brigadeName': saved_name,
-                        'contractorId': None, 'companyId': company_id, 'projectId': project_id,
-                        'workPackage': estimate_scope.get('workPackage') or 'Основная',
-                        'manualRequestId': manual_command[0]}
+                        'contractorId': saved_contractor, 'companyId': company_id, 'projectId': project_id,
+                        'workPackage': command_package, 'manualRequestId': manual_command[0]}
+                matched_user = require_named_performer(cur, company_id, brigade_name)
+                contractor_id = matched_user
+                assignee = dict(assignee)
+                assignee['contractorId'] = contractor_id
+                assignee['contractorRef'] = {'type': 'user', 'id': int(matched_user)}
             coordinates = []
             for assignment in assignments:
                 if not isinstance(assignment, dict):
@@ -177,15 +185,16 @@ def register_work_assignment_module(app, deps):
                 brigade_name,
                 **selection,
             )
+            if not contractor_user_id:
+                raise HTTPException(
+                    status_code=400,
+                    detail='У исполнителя нет входа в программу. Мастер не увидит задание. Выберите учётную запись мастера или создайте ему вход.',
+                )
             reference = selection.get('contractor_ref') or {}
             selected_contract_id = int(reference['id']) if reference.get('type') == 'contract' else None
-            if manual_command:
-                selected_contract_id = manual_retry
-                existing_id = manual_retry
-            else:
-                existing_id = selected_contract_id or find_existing_brigade_contract_id(
-                    cur, company_id, project_id, work_package, contractor_user_id, brigade_name,
-                )
+            existing_id = selected_contract_id or find_existing_brigade_contract_id(
+                cur, company_id, project_id, work_package, contractor_user_id, brigade_name,
+            )
             created_contract = False
             if selected_contract_id:
                 contract_id = selected_contract_id
@@ -225,8 +234,6 @@ def register_work_assignment_module(app, deps):
                 )
                 contract_id = cur.fetchone()[0]
                 created_contract = True
-                if manual_command:
-                    record_manual_origin(cur, contract_id, company_id, project_id, *manual_command, actor['id'])
 
             inserted = 0
             updated = 0
@@ -326,6 +333,10 @@ def register_work_assignment_module(app, deps):
                    WHERE id=%s AND company_id=%s AND project_id=%s""",
                 (contract_id, contract_id, company_id, project_id),
             )
+            if manual_command:
+                from ..contractor_identity.linked_assignment import record_linked_assignment
+                record_linked_assignment(cur, contract_id, company_id, project_id, contractor_user_id,
+                    *manual_command, actor['id'])
             grant_brigade_contractor_scope(
                 cur,
                 company_id,
