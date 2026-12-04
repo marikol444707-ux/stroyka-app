@@ -741,6 +741,7 @@ from backend.features.supplier_access.delivery_diagnostics import (
 
 
 LEADERSHIP_ROLES = ("директор", "зам_директора")
+JOURNAL_REVIEW_ROLES = (*LEADERSHIP_ROLES, "прораб", "главный_инженер")
 SYSTEM_PROJECT_NAME = "Система"
 FINANCE_ROLES = ("директор", "зам_директора", "бухгалтер")
 PLATFORM_STAFF_ROLES = ("system_owner", "platform_admin", "platform_support", "billing_admin")
@@ -12399,12 +12400,13 @@ def _apply_work_material_delta(cur, work_row: dict, old_items, new_items, curren
         else:
             _restore_material_work_writeoff(cur, project, material, work_row, date_value, current_user.get("name") or "")
 
-def _work_journal_duplicate(cur, project, room_id=None, room_name="", estimate_item_key="", description="", work_package="", exclude_id=None, company_id=None):
+def _work_journal_duplicate(cur, project, room_id=None, room_name="", estimate_item_key="", description="", work_package="", exclude_id=None, company_id=None, on_date=None):
     project = (project or "").strip()
     room_name = (room_name or "").strip()
     estimate_item_key = (estimate_item_key or "").strip()
     description = (description or "").strip()
     work_package = (work_package or "").strip()
+    on_date = str(on_date or "").strip()[:10]
     if not project or (not room_id and not room_name) or (not estimate_item_key and not description):
         return None
 
@@ -12414,6 +12416,13 @@ def _work_journal_duplicate(cur, project, room_id=None, room_name="", estimate_i
     package_params = [work_package] if work_package else []
     company_sql = " AND company_id=%s" if company_id else ""
     company_params = [company_id] if company_id else []
+    # A confirmed report from another day is the next volume. A report still
+    # waiting for review, and a confirmed report of this same day, stay duplicates.
+    open_sql = " AND COALESCE(status,'') NOT IN ('Отклонено','Аннулировано')"
+    open_params = []
+    if on_date:
+        open_sql += " AND NOT (COALESCE(status,'')='Подтверждено' AND LEFT(COALESCE(date,''),10)<>%s)"
+        open_params.append(on_date)
 
     target_sql = "COALESCE(estimate_item_key,'')=%s" if estimate_item_key else "LOWER(TRIM(description))=LOWER(TRIM(%s))"
     target_value = estimate_item_key if estimate_item_key else description
@@ -12421,8 +12430,8 @@ def _work_journal_duplicate(cur, project, room_id=None, room_name="", estimate_i
     if room_id:
         cur.execute(f"""SELECT id, master_name, status, room_name, work_package, master_id FROM work_journal
                        WHERE project=%s AND room_id=%s AND {target_sql}
-                         AND COALESCE(status,'') NOT IN ('Отклонено','Аннулировано'){company_sql}{package_sql}{exclude_sql}
-                       LIMIT 1""", [project, room_id, target_value] + company_params + package_params + exclude_params)
+                         {open_sql}{company_sql}{package_sql}{exclude_sql}
+                       LIMIT 1""", [project, room_id, target_value] + open_params + company_params + package_params + exclude_params)
         duplicate = cur.fetchone()
         if duplicate:
             return duplicate
@@ -12430,27 +12439,13 @@ def _work_journal_duplicate(cur, project, room_id=None, room_name="", estimate_i
     if room_name:
         cur.execute(f"""SELECT id, master_name, status, room_name, work_package, master_id FROM work_journal
                        WHERE project=%s AND LOWER(TRIM(COALESCE(room_name,'')))=LOWER(TRIM(%s)) AND {target_sql}
-                         AND COALESCE(status,'') NOT IN ('Отклонено','Аннулировано'){company_sql}{package_sql}{exclude_sql}
-                       LIMIT 1""", [project, room_name, target_value] + company_params + package_params + exclude_params)
+                         {open_sql}{company_sql}{package_sql}{exclude_sql}
+                       LIMIT 1""", [project, room_name, target_value] + open_params + company_params + package_params + exclude_params)
         duplicate = cur.fetchone()
         if duplicate:
             return duplicate
 
     return None
-
-def _work_journal_duplicate_is_pending_for_actor(duplicate, current_user: dict) -> bool:
-    if not duplicate or not current_user:
-        return False
-    status = str(_row_get(duplicate, "status", 2, "") or "").strip()
-    if status not in ("", "Новый", "Черновик", "На проверке"):
-        return False
-    duplicate_master_id = _row_get(duplicate, "master_id", 5, None)
-    user_id = current_user.get("id")
-    if duplicate_master_id not in (None, "", 0, "0") and user_id not in (None, "", 0, "0"):
-        return str(duplicate_master_id) == str(user_id)
-    duplicate_master_name = str(_row_get(duplicate, "master_name", 1, "") or "").strip()
-    user_name = str(current_user.get("name") or "").strip()
-    return bool(duplicate_master_name and user_name and duplicate_master_name == user_name)
 
 def _project_has_rooms(cur, project_name: str, company_id=None, project_id=None) -> bool:
     company_id = _positive_int_or_none(company_id)
@@ -12479,21 +12474,27 @@ def _project_has_rooms(cur, project_name: str, company_id=None, project_id=None)
 def _raise_work_journal_duplicate(duplicate):
     if not duplicate:
         return
-    row_id = duplicate.get("id") if isinstance(duplicate, dict) else duplicate[0]
-    master_name = duplicate.get("master_name") if isinstance(duplicate, dict) else duplicate[1]
-    room_name = duplicate.get("room_name") if isinstance(duplicate, dict) and duplicate.get("room_name") else ""
+    row_id = _row_get(duplicate, "id", 0)
+    master_name = _row_get(duplicate, "master_name", 1, "") or "исполнитель"
+    status = str(_row_get(duplicate, "status", 2, "") or "").strip()
+    room_name = _row_get(duplicate, "room_name", 3, "") or ""
     room_part = (" в помещении «" + str(room_name) + "»") if room_name else " по выбранному помещению"
-    raise HTTPException(
-        status_code=409,
-        detail="Эта работа уже заведена" + room_part + ". Запись ЖПР №" + str(row_id) + " (" + str(master_name or "исполнитель") + ")"
-    )
+    marker = ". Запись №" + str(row_id) + " (" + str(master_name) + ")"
+    if status in ("", "Новый", "Черновик", "На проверке"):
+        detail = "Эта работа уже отправлена и ждёт проверки" + room_part + ". Дождитесь решения прораба или директора" + marker
+    elif status == "Подтверждено":
+        detail = "За этот день работа уже принята" + room_part + ". Следующий объём можно сдать в другой день" + marker
+    else:
+        detail = "Эта работа уже заведена" + room_part + marker
+    raise HTTPException(status_code=409, detail=detail)
 
-def _room_work_duplicate(cur, project, room_id=None, room_name="", estimate_item_key="", description="", work_package="", exclude_work_journal_id=None, family_journal_ids=None, *, company_id):
+def _room_work_duplicate(cur, project, room_id=None, room_name="", estimate_item_key="", description="", work_package="", exclude_work_journal_id=None, family_journal_ids=None, *, company_id, on_date=None):
     project = (project or "").strip()
     room_name = (room_name or "").strip()
     estimate_item_key = (estimate_item_key or "").strip()
     description = (description or "").strip()
     work_package = (work_package or "").strip()
+    on_date = str(on_date or "").strip()[:10]
     if not project or (not room_id and not room_name) or (not estimate_item_key and not description):
         return None
 
@@ -12503,6 +12504,11 @@ def _room_work_duplicate(cur, project, room_id=None, room_name="", estimate_item
     package_params = [work_package] if work_package else []
     exclude_sql = " AND COALESCE(work_journal_id,0)<>%s" if exclude_work_journal_id else ""
     exclude_params = [exclude_work_journal_id] if exclude_work_journal_id else []
+    open_sql = " AND COALESCE(status,'') NOT IN ('Отклонено','Аннулировано')"
+    open_params = []
+    if on_date:
+        open_sql += " AND NOT (COALESCE(status,'')='Подтверждено' AND LEFT(COALESCE(date,''),10)<>%s)"
+        open_params.append(on_date)
 
     if family_journal_ids:
         exclude_sql += " AND COALESCE(work_journal_id,0)<>ALL(%s)"
@@ -12515,8 +12521,8 @@ def _room_work_duplicate(cur, project, room_id=None, room_name="", estimate_item
     if room_id:
         cur.execute(f"""SELECT id, master_name, status, room_name, work_package FROM room_works
                         WHERE project=%s AND company_id=%s AND room_id=%s AND {target_sql}
-                          AND COALESCE(status,'') NOT IN ('Отклонено','Аннулировано'){package_sql}{exclude_sql}
-                        LIMIT 1""", [project, owner_company_id, room_id, target_value] + package_params + exclude_params)
+                          {open_sql}{package_sql}{exclude_sql}
+                        LIMIT 1""", [project, owner_company_id, room_id, target_value] + open_params + package_params + exclude_params)
         duplicate = cur.fetchone()
         if duplicate:
             return duplicate
@@ -12524,8 +12530,8 @@ def _room_work_duplicate(cur, project, room_id=None, room_name="", estimate_item
     if room_name:
         cur.execute(f"""SELECT id, master_name, status, room_name, work_package FROM room_works
                         WHERE project=%s AND company_id=%s AND LOWER(TRIM(COALESCE(room_name,'')))=LOWER(TRIM(%s)) AND {target_sql}
-                          AND COALESCE(status,'') NOT IN ('Отклонено','Аннулировано'){package_sql}{exclude_sql}
-                        LIMIT 1""", [project, owner_company_id, room_name, target_value] + package_params + exclude_params)
+                          {open_sql}{package_sql}{exclude_sql}
+                        LIMIT 1""", [project, owner_company_id, room_name, target_value] + open_params + package_params + exclude_params)
         duplicate = cur.fetchone()
         if duplicate:
             return duplicate
@@ -12565,6 +12571,7 @@ def _sync_room_work_from_journal(cur, work_row: dict, *, family_journal_ids=None
         exclude_work_journal_id=work_journal_id,
         family_journal_ids=family_journal_ids,
         company_id=owner["companyId"],
+        on_date=str(work_row.get("date") or "")[:10],
     )
     if duplicate:
         _raise_work_journal_duplicate(duplicate)
@@ -12899,6 +12906,7 @@ def create_work_journal(
             description=journal_description,
             work_package=journal_work_package,
             company_id=journal_company_id,
+            on_date=str(w.date or "")[:10],
         ))
         used = _force_work_material_package(used, journal_work_package)
         if use_material_v2:
@@ -13146,12 +13154,11 @@ def _update_work_journal_with_connection(conn, id, data, x_company_id, x_company
         raise HTTPException(status_code=409, detail=HIDDEN_WORK_PHOTO_REQUIRED_DETAIL)
     target_room_id = data.get("roomId", project_row.get("room_id") if project_row else None)
     target_room_name = data.get("roomName", project_row.get("room_name") if project_row else "")
-    confirm_roles = set(LEADERSHIP_ROLES) | {"прораб", "главный_инженер"}
     if (
         str(data.get("status") or "").strip() == "Подтверждено"
         or "confirmedBy" in data
         or "confirmedAt" in data
-    ) and role not in confirm_roles:
+    ) and role not in JOURNAL_REVIEW_ROLES:
         cur.close(); conn.close()
         raise HTTPException(status_code=403, detail="Подтверждать ЖПР может директор, замдиректора, прораб или главный инженер")
     if target_status != "Отклонено" and (target_status == "Подтверждено" or (project_row and project_row.get("estimate_item_key"))) and not target_room_id and not str(target_room_name or "").strip():
@@ -13163,7 +13170,7 @@ def _update_work_journal_with_connection(conn, id, data, x_company_id, x_company
             conn.rollback()
             cur.close(); conn.close()
             return {"ok": True, "alreadyRejected": True}
-        if role not in set(LEADERSHIP_ROLES) | {"прораб", "главный_инженер"}:
+        if role not in JOURNAL_REVIEW_ROLES:
             conn.rollback()
             cur.close(); conn.close()
             raise HTTPException(status_code=403, detail="Отклонять ЖПР может директор, зам, прораб или главный инженер")
@@ -13288,6 +13295,7 @@ def _update_work_journal_with_connection(conn, id, data, x_company_id, x_company
             work_package=data.get("workPackage", project_row.get("work_package") if project_row else ""),
             exclude_id=id,
             company_id=owner_row.get("company_id"),
+            on_date=str((project_row.get("date") if project_row else "") or "")[:10],
         ))
     try:
         if new_materials is not None:
@@ -13382,7 +13390,7 @@ def delete_work_journal(
     cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     try:
         _current_user, journal_project, owner_row = _resolve_work_journal_mutation(
-            cur, _current_user, id, "delete", x_company_id, x_company_mode, ("директор",),
+            cur, _current_user, id, "delete", x_company_id, x_company_mode, JOURNAL_REVIEW_ROLES,
         )
         cur.execute("""SELECT company_id,project, master_id, master_name, date, status, comment, materials_used,
                               work_package, quantity, contract_item_id, description, estimate_id, material_accounting_version,
@@ -17347,10 +17355,10 @@ def _update_estimate_with_connection(conn, id, data, x_company_id, x_company_mod
                     estimate_item_key=estimate_item_key,
                     description=it.get("name",""),
                     work_package=work_package_for_journal,
+                    company_id=estimate_scope["companyId"],
+                    on_date=journal_date,
                 )
                 if duplicate_work:
-                    if not use_material_v2 and _current_user.get("role") in WORKER_EXECUTION_ROLES and _work_journal_duplicate_is_pending_for_actor(duplicate_work, _current_user):
-                        continue
                     _raise_work_journal_duplicate(duplicate_work)
                 used_materials = _force_work_material_package(used_materials, work_package_for_journal)
                 material_project = {"id": estimate_scope["projectId"], "companyId": estimate_scope["companyId"], "name": project_name}
