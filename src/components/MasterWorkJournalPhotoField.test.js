@@ -62,7 +62,7 @@ describe('MasterWorkJournalPhotoField', () => {
     await waitFor(() => expect(appendPhotos).toHaveBeenCalledWith(
       '',
       [file],
-      {projectName: 'Тестовый объект', context: 'work-journal'},
+      {projectName: 'Тестовый объект', context: 'work-journal', surfaceError: true},
     ));
     expect(onChange).toHaveBeenCalledWith('/uploads/company-1/master-work.png');
   });

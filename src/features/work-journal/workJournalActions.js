@@ -51,6 +51,15 @@ export const createWorkJournalActions = ({
   updateProjectProgress,
   user,
 }) => {
+  const selectedCompanyHeaders = () => {
+    const headers = {'Content-Type': 'application/json'};
+    const companyId = Number(companyContext?.selectedCompanyId);
+    if (Number.isSafeInteger(companyId) && companyId > 0) {
+      headers['X-Company-Id'] = String(companyId);
+      headers['X-Company-Mode'] = 'company';
+    }
+    return headers;
+  };
   const confirmSources = groups => {
     const rows = groups.flat();
     return !rows.length || window.confirm('При отправке работы будет списано:\n\n' + rows.map(row =>
@@ -143,7 +152,7 @@ export const createWorkJournalActions = ({
         ] });
       } catch (error) { alert(error.message); return; }
     } else {
-    const res = await fetch(API+'/estimates/'+est.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(updated)});
+    const res = await fetch(API+'/estimates/'+est.id,{method:'PUT',headers:selectedCompanyHeaders(),body:JSON.stringify(updated)});
     if (!res.ok) {
       const er = await res.json().catch(()=>({}));
       alert('Не удалось отправить работу: '+(er.detail?.message||er.detail||res.status));
@@ -244,7 +253,7 @@ export const createWorkJournalActions = ({
       const usedMats=(preparedGroups ? preparedGroups[groupIndex++] : workData.materials||[]).filter(m=>m.name&&toNum(m.quantity)>0).map(m=>{const over=toNum(m.normQuantity)>0&&toNum(m.quantity)>toNum(m.normQuantity)*1.1;return {...m,name:m.name,quantity:toNum(m.quantity),unit:m.unit||'шт',workPackage:m.workPackage||'Прайс',normQuantity:toNum(m.normQuantity),normSource:m.normSource||'',normRuleId:m.normRuleId||m.ruleId||'',normThicknessMm:m.normThicknessMm||m.thicknessMm||'',autoNorm:!!m.autoNorm,overNorm:over,overNormReason:over?reason:''};});
       const workPayload = {contractItemId:contractLine?.id || null,masterId:user.id,masterName:user.name,project:project.name,description:item.name,unit:item.unit,quantity:workQty,pricePerUnit:ppu,total,customerPricePerUnit:ppu,customerTotal:total,executionPricePerUnit:ppu,executionTotal:total,executionPriceMode:'pricelist',date:now.toISOString().split('T')[0],comment:workData.comment||'',photoUrl:workData.photoUrl||'',materialsUsed:usedMats,workPackage:'Прайс',roomId:workData.roomId?Number(workData.roomId):null,roomName:workData.roomName||'',surface:workData.surface||'Стены',estimateItemName:item.name};
       if (workMaterialAccountingEnabled()) { commands.push({ path: '/work-journal', method: 'POST', payload: workPayload, drafts:[{kind:'pricelist',key:itemId,selection:selectedWorks[itemId]}] }); continue; }
-      const wjRes = await fetch(API+'/work-journal', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(workPayload)});
+      const wjRes = await fetch(API+'/work-journal', {method:'POST', headers:selectedCompanyHeaders(), body:JSON.stringify(workPayload)});
       if(!wjRes.ok){const er=await wjRes.json().catch(()=>({}));alert('Не удалось отправить работу: '+(er.detail||'ошибка'));return;}
     }
     if (!hasWork) { alert('Введите количество хотя бы для одной работы'); return; }

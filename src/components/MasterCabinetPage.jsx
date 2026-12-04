@@ -104,6 +104,11 @@ export default function MasterCabinetPage(props) {
   const [dailyWorkError, setDailyWorkError] = React.useState('');
   const [dailyWorkSubmitting, setDailyWorkSubmitting] = React.useState(false);
   const [estimateWorkVisibleLimit, setEstimateWorkVisibleLimit] = React.useState(MASTER_WORKS_INITIAL_VISIBLE);
+  const [workPhotoUploads, setWorkPhotoUploads] = React.useState(0);
+  const onWorkPhotoBusy = React.useCallback(busy => {
+    setWorkPhotoUploads(count => Math.max(0, count + (busy ? 1 : -1)));
+  }, []);
+  const selectedCompanyId = props.companyContext?.selectedCompanyId || '';
   const [dailyWorkActDraft, setDailyWorkActDraft] = React.useState({
     date: new Date().toISOString().split('T')[0],
     comment: '',
@@ -1117,6 +1122,8 @@ export default function MasterCabinetPage(props) {
               context="daily-work-act"
               title="Общий фотоотчет"
               protectedPreview
+              companyId={selectedCompanyId}
+              onBusyChange={onWorkPhotoBusy}
             />
             <textarea
               placeholder="Комментарий прорабу или директору"
@@ -1126,8 +1133,8 @@ export default function MasterCabinetPage(props) {
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap' }}>
               <button onClick={() => setDailyWorkReview(null)} disabled={dailyWorkSubmitting} style={btnG}>Отмена</button>
-              <button onClick={submitDailyEstimateWorkReview} disabled={dailyWorkSubmitting} style={{ ...btnO, opacity: dailyWorkSubmitting ? 0.7 : 1 }}>
-                {dailyWorkSubmitting ? 'Отправляем...' : 'Отправить на проверку'}
+              <button onClick={submitDailyEstimateWorkReview} disabled={dailyWorkSubmitting || workPhotoUploads > 0} style={{ ...btnO, opacity: dailyWorkSubmitting || workPhotoUploads > 0 ? 0.7 : 1 }}>
+                {dailyWorkSubmitting ? 'Отправляем...' : (workPhotoUploads > 0 ? 'Ждём фото…' : 'Отправить на проверку')}
               </button>
             </div>
           </div>
@@ -1613,7 +1620,7 @@ export default function MasterCabinetPage(props) {
                                 const targetDisplay = safeNormalizeMeasure(done + safeDenormalizeMeasure(liveDraft, item.unit), item.unit).qty;
                                 return submitEstimateWorkDone(item, targetDisplay, estimateDraftValueRef);
                               }}
-                              disabled={missingExecutionPrice}
+                              disabled={missingExecutionPrice || workPhotoUploads > 0}
                               style={{ ...(!missingExecutionPrice ? btnO : btnG), padding: '5px 9px', fontSize: '11px', opacity: !missingExecutionPrice ? 1 : 0.65 }}
                             />
                           </div>
@@ -1630,6 +1637,8 @@ export default function MasterCabinetPage(props) {
                               projectName={project?.name || projectName}
                               title={Boolean(item.hiddenWork || item.hidden_work) ? 'Фото скрытой работы — обязательно' : 'Фото работы / помещения'}
                               compact
+                              companyId={selectedCompanyId}
+                              onBusyChange={onWorkPhotoBusy}
                             />
                           </div>
                           {project && (
@@ -1861,6 +1870,8 @@ export default function MasterCabinetPage(props) {
                                   setShowPhotoModal={setShowPhotoModal}
                                   projectName={project?.name || ''}
                                   title="Фото работы / помещения"
+                                  companyId={selectedCompanyId}
+                                  onBusyChange={onWorkPhotoBusy}
                                 />
                                 {(() => {
                                   const scopedPackage = userAssignedPackages.length === 1 ? userAssignedPackages[0] : '';
@@ -1949,7 +1960,7 @@ export default function MasterCabinetPage(props) {
                       })}
                     </div>
                   ))}
-                  <button onClick={addMasterWorks} style={{ ...btnO, width: '100%', padding: '12px', justifyContent: 'center' }}>Отправить работы</button>
+                  <button onClick={addMasterWorks} disabled={workPhotoUploads > 0} style={{ ...btnO, width: '100%', padding: '12px', justifyContent: 'center', opacity: workPhotoUploads > 0 ? 0.7 : 1 }}>{workPhotoUploads > 0 ? 'Ждём фото…' : 'Отправить работы'}</button>
                 </>
               )}
             </div>

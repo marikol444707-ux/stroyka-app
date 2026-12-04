@@ -106,8 +106,36 @@ describe('PhotoAttachmentField protected preview opt-in', () => {
     await waitFor(() => expect(appendPhotos).toHaveBeenCalledWith(
       '',
       [file],
-      {projectName: 'Тестовый объект', context: 'work-journal'},
+      {projectName: 'Тестовый объект', context: 'work-journal', surfaceError: true},
     ));
     expect(onChange).toHaveBeenCalledWith('/uploads/company-1/new-photo.png');
+  });
+
+  it('shows a Russian upload error and keeps the photo that was already saved', async () => {
+    const onChange = jest.fn();
+    const appendPhotos = jest.fn().mockRejectedValue(Object.assign(
+      new Error('Не удалось загрузить фото. Проверьте связь и повторите.'),
+      {partialValue: '/tenant-files/4/content'},
+    ));
+    const {container} = render(
+      <PhotoAttachmentField
+        value="/tenant-files/4/content"
+        appendPhotos={appendPhotos}
+        onChange={onChange}
+        projectName="Лицей"
+        companyId={8}
+      />,
+    );
+    fireEvent.change(container.querySelector('input[capture]'), {
+      target: {files: [new File(['camera'], 'camera.jpg', {type: 'image/jpeg'})]},
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Проверьте связь');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('img')).toHaveAttribute('src', '/tenant-files/4/content');
+    expect(appendPhotos).toHaveBeenCalledWith('/tenant-files/4/content', expect.any(Array), expect.objectContaining({
+      companyId: 8,
+      surfaceError: true,
+      projectName: 'Лицей',
+    }));
   });
 });

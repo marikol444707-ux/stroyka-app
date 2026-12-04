@@ -88,9 +88,13 @@ export default function PhotoAttachmentField({
   emptyText = 'Фото не прикреплены',
   compact = false,
   protectedPreview = false,
+  companyId = '',
+  onBusyChange,
 }) {
   const galleryRef = React.useRef(null);
   const cameraRef = React.useRef(null);
+  const [busy, setBusy] = React.useState(false);
+  const [uploadError, setUploadError] = React.useState('');
   const urls = String(value || '').split(',').map(url => url.trim()).filter(Boolean);
   const baseButton = btnG || {
     border: '1px solid #cbd5e1',
@@ -101,9 +105,25 @@ export default function PhotoAttachmentField({
   };
   const handleFiles = async files => {
     const list = Array.from(files || []).filter(Boolean);
-    if (!list.length || !appendPhotos) return;
-    const nextValue = await appendPhotos(value, list, {projectName, context});
-    if (nextValue !== undefined && onChange) onChange(nextValue || '');
+    if (!list.length || !appendPhotos || busy) return;
+    setBusy(true);
+    setUploadError('');
+    if (typeof onBusyChange === 'function') onBusyChange(true);
+    try {
+      const nextValue = await appendPhotos(value, list, {
+        projectName,
+        context,
+        ...(companyId ? {companyId} : {}),
+        surfaceError: true,
+      });
+      if (nextValue !== undefined && onChange) onChange(nextValue || '');
+    } catch (error) {
+      if (error?.partialValue && error.partialValue !== value && onChange) onChange(error.partialValue);
+      setUploadError(error?.message || 'Не удалось загрузить фото. Проверьте связь и повторите.');
+    } finally {
+      setBusy(false);
+      if (typeof onBusyChange === 'function') onBusyChange(false);
+    }
   };
 
   const removePhoto = index => {
@@ -115,16 +135,22 @@ export default function PhotoAttachmentField({
       <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: urls.length ? '8px' : 0}}>
         <b style={{fontSize: compact ? '11px' : '12px', color: C?.text || '#0f172a'}}>{title}{urls.length ? ' (' + urls.length + ')' : ''}</b>
         <div style={{display: 'flex', gap: '6px', flexWrap: 'wrap'}}>
-          <button type="button" onClick={() => galleryRef.current?.click()} style={{...baseButton, padding: compact ? '5px 8px' : '6px 10px', fontSize: compact ? '10px' : '11px', display: 'inline-flex', alignItems: 'center', gap: '5px'}}>
+          <button type="button" disabled={busy} onClick={() => galleryRef.current?.click()} style={{...baseButton, padding: compact ? '5px 8px' : '6px 10px', fontSize: compact ? '10px' : '11px', display: 'inline-flex', alignItems: 'center', gap: '5px'}}>
             <ImageIcon size={12}/>Галерея
           </button>
-          <button type="button" onClick={() => cameraRef.current?.click()} style={{...baseButton, padding: compact ? '5px 8px' : '6px 10px', fontSize: compact ? '10px' : '11px', display: 'inline-flex', alignItems: 'center', gap: '5px'}}>
+          <button type="button" disabled={busy} onClick={() => cameraRef.current?.click()} style={{...baseButton, padding: compact ? '5px 8px' : '6px 10px', fontSize: compact ? '10px' : '11px', display: 'inline-flex', alignItems: 'center', gap: '5px'}}>
             <Camera size={12}/>Камера
           </button>
         </div>
       </div>
       <input ref={galleryRef} type="file" accept="image/*" multiple style={{display: 'none'}} onChange={async event => { await handleFiles(event.target.files); event.target.value = ''; }}/>
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" style={{display: 'none'}} onChange={async event => { await handleFiles(event.target.files); event.target.value = ''; }}/>
+      {busy && (
+        <p role="status" style={{color: C?.textSec || '#334155', fontSize: '12px', margin: '8px 0 0'}}>Фото загружается… Отправка работы ждёт этот снимок.</p>
+      )}
+      {uploadError && (
+        <p role="alert" style={{color: C?.danger || '#b91c1c', fontSize: '12px', margin: '8px 0 0'}}>{uploadError}</p>
+      )}
       {urls.length === 0 ? (
         <p style={{color: C?.textMuted || '#64748b', fontSize: '11px', margin: compact ? '6px 0 0' : '8px 0 0'}}>{emptyText}</p>
       ) : (
