@@ -742,8 +742,8 @@ def register_estimate_changes_module(app, deps):
                         cur.execute(
                             """INSERT INTO work_journal
                                (company_id,master_id,master_name,project,description,unit,quantity,
-                                price_per_unit,total,date,status,comment,unexpected_work_id)
-                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                                price_per_unit,total,date,status,comment,unexpected_work_id,project_id)
+                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                                RETURNING id""",
                             (
                                 company_id,
@@ -763,6 +763,7 @@ def register_estimate_changes_module(app, deps):
                                 + str(row.get("change_type") or "Работа вне сметы")
                                 + ")",
                                 id,
+                                project_id,
                             ),
                         )
                         auto_journal_id = _row_id(cur.fetchone())

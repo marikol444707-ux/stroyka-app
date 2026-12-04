@@ -54,6 +54,10 @@ def create_rework(cur, work, project, review_id, remaining, accepted_totals):
     child = {field: work[field] for field in fields}
     child.update(quantity=remaining, status='На доработке', material_accounting_version=2,
                  photo_url='', materials_used='[]', comment='')
+    if project.get('id'):
+        child['project_id'] = project['id']
+        if project.get('name'):
+            child['project'] = project['name']
     child.update({field: Decimal(str(work[field] or 0)) - accepted_totals[field] for field in accepted_totals})
     cur.execute('INSERT INTO work_journal (' + ','.join(child) + ') VALUES (' + ','.join(['%s'] * len(child)) + ') RETURNING id', tuple(child.values()))
     child_id = cur.fetchone()['id']

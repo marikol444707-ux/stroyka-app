@@ -404,6 +404,7 @@ export default function ProjectsPage({ ctx }) {
                       <ProjectWorkJournalPanel
                         API={API} companyContext={ctx.companyContext} user={user} onChanged={refreshData}
                         project={p}
+                        projects={projects}
                         workJournal={workJournal}
                         workJournalPage={workJournalPage}
                         loadWorkJournalPage={loadWorkJournalPage}
@@ -663,6 +664,7 @@ export default function ProjectsPage({ ctx }) {
                       hiddenActs={hiddenActs}
                       prescriptionsList={prescriptionsList}
                       project={p}
+                      projects={projects}
                       projectJournalDiagnostics={projectJournalDiagnostics}
                       setActiveProjectTab={setActiveProjectTab}
                       tbJournal={tbJournal}

@@ -1,0 +1,65 @@
+import { buildPendingMasterReportNotifications } from './masterReportNotifications';
+
+const report = {
+  id: 41,
+  companyId: 4,
+  projectId: 17,
+  project: 'Лицей',
+  masterId: 12,
+  masterName: 'Иванов',
+  description: 'Штукатурка',
+  status: 'На проверке',
+  date: '2026-12-04',
+};
+
+test('a foreman and a director see a new master report in the bell', () => {
+  const companyContext = { mode: 'company', selectedCompanyId: 4 };
+  const foreman = buildPendingMasterReportNotifications({
+    user: { id: 3, role: 'прораб', name: 'Петров', companyId: 4 },
+    workJournal: [report],
+    companyContext,
+  });
+  const director = buildPendingMasterReportNotifications({
+    user: { id: 1, role: 'директор', name: 'Директор', companyId: 4 },
+    workJournal: [report],
+    companyContext,
+  });
+  expect(foreman).toHaveLength(1);
+  expect(foreman[0].type).toBe('work');
+  expect(foreman[0].recipientUserId).toBe(3);
+  expect(foreman[0].text).toContain('Иванов');
+  expect(foreman[0].text).toContain('Лицей');
+  expect(director).toHaveLength(1);
+});
+
+test('the master, another company and a named other foreman do not receive it', () => {
+  const companyContext = { mode: 'company', selectedCompanyId: 4 };
+  expect(buildPendingMasterReportNotifications({
+    user: { id: 12, role: 'мастер', name: 'Иванов', companyId: 4 },
+    workJournal: [report],
+    companyContext,
+  })).toEqual([]);
+  expect(buildPendingMasterReportNotifications({
+    user: { id: 8, role: 'прораб', name: 'Чужой', companyId: 9 },
+    workJournal: [report],
+    companyContext: { mode: 'company', selectedCompanyId: 9 },
+  })).toEqual([]);
+  expect(buildPendingMasterReportNotifications({
+    user: { id: 5, role: 'прораб', name: 'Сидоров', companyId: 4 },
+    workJournal: [{ ...report, responsibleItr: 'Петров' }],
+    companyContext,
+  })).toEqual([]);
+  expect(buildPendingMasterReportNotifications({
+    user: { id: 3, role: 'прораб', name: 'Петров', companyId: 4 },
+    workJournal: [{ ...report, responsibleItr: 'Петров' }],
+    companyContext,
+  })).toHaveLength(1);
+});
+
+test('an accepted report does not stay in the bell', () => {
+  expect(buildPendingMasterReportNotifications({
+    user: { id: 1, role: 'директор', name: 'Директор', companyId: 4 },
+    workJournal: [{ ...report, status: 'Подтверждено' }],
+    companyContext: { mode: 'company', selectedCompanyId: 4 },
+  })).toEqual([]);
+});

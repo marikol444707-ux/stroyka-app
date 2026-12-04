@@ -2,11 +2,16 @@ import unittest
 
 from fastapi import HTTPException
 
+from pathlib import Path
+
 from backend.features.work_journal.service import (
     mask_work_journal_money,
     require_work_journal_parent_owner,
     resolve_work_journal_create_scope,
     resolve_work_journal_mutation_scope,
+    sync_work_journal_project_rename,
+    work_journal_project_conditions,
+    work_journal_project_join_sql,
     work_journal_visibility_filter,
 )
 
@@ -182,6 +187,146 @@ class WorkJournalCreateScopeTests(unittest.TestCase):
                 deps=deps,
             )
         self.assertEqual(raised.exception.status_code, 404)
+
+    def test_mutation_uses_stored_project_id_without_a_stale_name(self):
+        seen = {}
+
+        class Cursor:
+            def execute(self, sql, _params=()):
+                seen["sql"] = sql
+
+            def fetchone(self):
+                return {
+                    "id": 7, "company_id": 4, "project": "Старое", "project_id": 14,
+                    "work_package": "Основная", "master_id": 3, "master_name": "Иванов",
+                }
+
+        def resolve(_cur, _actor, **kwargs):
+            seen["resolve"] = kwargs
+            return {"id": 14, "companyId": 4, "name": "Новое"}
+
+        deps = {
+            "resolve_work_company_context": lambda *_args, **_kwargs: {},
+            "effective_company_actors": lambda *_args: [{"companyId": 4, "role": "директор"}],
+            "require_project_write_actor": lambda actors, _roles: actors[0],
+            "resolve_project_parent": resolve,
+            "require_project_parent_access": lambda *_args: None,
+            "full_view_roles": ("директор",),
+        }
+        resolve_work_journal_mutation_scope(
+            Cursor(), {}, 7,
+            action_mode="update",
+            x_company_id="4",
+            x_company_mode="company",
+            allowed_roles=("директор",),
+            deps=deps,
+        )
+        self.assertIn("project_id", seen["sql"])
+        self.assertEqual(seen["resolve"]["project_id"], 14)
+        self.assertEqual(seen["resolve"]["project_name"], "")
+
+    def test_ambiguous_legacy_marker_is_not_guessed_by_name(self):
+        class Cursor:
+            def execute(self, *_args):
+                pass
+
+            def fetchone(self):
+                return {"id": 7, "company_id": 4, "project": "Лицей", "project_id": 0, "work_package": "Основная"}
+
+        deps = {
+            "resolve_work_company_context": lambda *_args, **_kwargs: {},
+            "effective_company_actors": lambda *_args: [{"companyId": 4, "role": "директор"}],
+            "require_project_write_actor": lambda actors, _roles: actors[0],
+            "resolve_project_parent": lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("name must not be guessed")),
+            "require_project_parent_access": lambda *_args: None,
+            "full_view_roles": ("директор",),
+        }
+        with self.assertRaises(HTTPException) as raised:
+            resolve_work_journal_mutation_scope(
+                Cursor(), {}, 7,
+                action_mode="update",
+                x_company_id="4",
+                x_company_mode="company",
+                allowed_roles=("директор",),
+                deps=deps,
+            )
+        self.assertEqual(raised.exception.status_code, 409)
+
+
+class WorkJournalProjectLinkTests(unittest.TestCase):
+    def test_list_joins_by_project_id_and_company(self):
+        sql = work_journal_project_join_sql()
+        self.assertIn("p.company_id = wj.company_id", sql)
+        self.assertIn("wj.project_id IS NOT NULL AND p.id = wj.project_id", sql)
+        self.assertIn("wj.project_id IS NULL", sql)
+        self.assertIn("same_name.company_id = wj.company_id", sql)
+        self.assertIn("same_name.id <> p.id", sql)
+        self.assertNotIn("HAVING COUNT(*)=1", sql)
+
+    def test_exact_project_id_wins_over_a_shared_name(self):
+        clauses, params = work_journal_project_conditions(18, "Лицей")
+        self.assertEqual(clauses, ["p.id=%s"])
+        self.assertEqual(params, [18])
+
+    def test_name_request_stays_empty_when_the_name_is_shared(self):
+        clauses, params = work_journal_project_conditions(None, "Лицей")
+        self.assertEqual(params, ["Лицей"])
+        self.assertIn("NOT EXISTS", clauses[0])
+        self.assertIn("same_name.company_id = p.company_id", clauses[0])
+
+    def test_journal_list_in_main_uses_the_project_id_join(self):
+        source = (Path(__file__).resolve().parents[3] / "backend" / "main.py").read_text(encoding="utf-8")
+        self.assertIn("work_journal_project_join_sql()", source)
+        self.assertIn("work_journal_project_conditions(project_id, project_name)", source)
+        self.assertNotIn("GROUP BY company_id,name", source)
+
+    def test_rename_attaches_only_a_unique_old_name_inside_the_company(self):
+        class Cursor:
+            def __init__(self, count):
+                self.count = count
+                self.calls = []
+                self.rowcount = 1
+
+            def execute(self, sql, params=()):
+                self.calls.append((" ".join(sql.split()), tuple(params)))
+
+            def fetchone(self):
+                return {"same_name_count": self.count}
+
+        unique = Cursor(1)
+        sync_work_journal_project_rename(
+            unique, company_id=4, project_id=17, old_name="Старое", new_name="Новое",
+        )
+        legacy = next(call for call in unique.calls if "project_id IS NULL" in call[0])
+        self.assertEqual(legacy[1], ("Новое", 17, 4, "Старое"))
+        self.assertIn("company_id=%s", legacy[0])
+        linked = unique.calls[-1]
+        self.assertIn("project_id=%s", linked[0])
+        self.assertEqual(linked[1], ("Новое", 4, 17, "Новое"))
+        self.assertNotIn(8, legacy[1] + linked[1])
+
+        shared = Cursor(2)
+        sync_work_journal_project_rename(
+            shared, company_id=4, project_id=17, old_name="Лицей", new_name="Лицей 2",
+        )
+        frozen = next(call for call in shared.calls if "project_id=0" in call[0])
+        self.assertEqual(frozen[1], (4, "Лицей"))
+        self.assertIn("project_id IS NULL", frozen[0])
+        self.assertFalse(any(params[:2] == ("Лицей 2", 17) for _sql, params in shared.calls))
+        self.assertIn("project_id=%s", shared.calls[-1][0])
+
+    def test_rename_does_not_touch_rows_when_the_name_or_company_is_missing(self):
+        class Cursor:
+            def execute(self, *_args):
+                raise AssertionError("rename must not query")
+
+        for kwargs in (
+            {"company_id": None, "project_id": 17, "old_name": "Старое", "new_name": "Новое"},
+            {"company_id": 4, "project_id": None, "old_name": "Старое", "new_name": "Новое"},
+            {"company_id": 4, "project_id": 17, "old_name": "Лицей", "new_name": "Лицей"},
+            {"company_id": 4, "project_id": 17, "old_name": "Лицей", "new_name": "  "},
+        ):
+            self.assertEqual(sync_work_journal_project_rename(Cursor(), **kwargs), {"linked": 0, "legacy": 0})
 
 
 if __name__ == "__main__":

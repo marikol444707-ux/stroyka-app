@@ -27,6 +27,7 @@ import {
 } from '../../utils/appRuntimeUtils';
 import { normalizeEstimateList } from '../../utils/estimateUtils';
 import { buildHiddenWorkPhotoNotifications } from '../hidden-works/hiddenWorkPhotoNotifications';
+import { buildPendingMasterReportNotifications } from '../work-journal/masterReportNotifications';
 import { fmtMeasure, toNum } from '../../utils/measureUtils';
 import { unreadCompanyMessagesCount } from './appShellSelectors';
 import {
@@ -143,6 +144,11 @@ export function useAppCoreRuntime({
     brigadeContractItems: allBrigadeItems,
     workJournal,
   }), [currentUser, estimatesList, brigadeContracts, allBrigadeItems, workJournal]);
+  const pendingMasterReportNotifications = useMemo(() => buildPendingMasterReportNotifications({
+    user: currentUser,
+    workJournal,
+    companyContext,
+  }), [currentUser, workJournal, companyContext]);
 
   const { askDirectorAgent, sendAiMessage } = createAiAssistantActions({
     API,
@@ -181,6 +187,7 @@ export function useAppCoreRuntime({
     API,
     activePage,
     hiddenWorkPhotoNotifications,
+    pendingMasterReportNotifications,
     loadAuditLog,
     notifications,
     pushEnabled,

@@ -7,6 +7,7 @@ export const createNotificationActions = ({
   API,
   activePage,
   hiddenWorkPhotoNotifications = [],
+  pendingMasterReportNotifications = [],
   loadAuditLog,
   notifications,
   pushEnabled,
@@ -19,7 +20,11 @@ export const createNotificationActions = ({
   const getNotifPage = (type) => notificationPageForType(type);
 
   const myNotifications = (notifs) => {
-    const merged = [...hiddenWorkPhotoNotifications, ...(notifs || [])];
+    const merged = [
+      ...hiddenWorkPhotoNotifications,
+      ...pendingMasterReportNotifications,
+      ...(notifs || []),
+    ];
     const seen = new Set();
     return notificationsForUser(merged, user).filter(item => {
       const key = String(item.id ?? item.text ?? '');
