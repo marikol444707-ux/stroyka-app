@@ -1,3 +1,5 @@
+import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
+
 export const projectMaterialCost = (project, materialControlSummaryForProject) => (
   Number(materialControlSummaryForProject?.(project)?.suppliedSum || 0)
 );
@@ -88,7 +90,7 @@ export const projectFactSpentValue = ({
 } = {}) => {
   if (!project) return { works: 0, materials: 0, total: 0 };
   const journal = (workJournal || [])
-    .filter(work => work.project === project.name)
+    .filter(work => journalRowMatchesProject(work, project))
     .reduce((sum, work) => sum + Number(work.total || 0), 0);
   const brigades = (allBrigadeItems || [])
     .filter(item => item.projectName === project.name && Number(item.doneQuantity || 0) > 0)
@@ -115,7 +117,7 @@ export const buildProjectEconomy = ({
   const packages = [...new Set(activeEstimates.map(est => estimatePackage(est)).filter(Boolean))];
   const materialSummary = materialControlSummaryForProject(project);
   const spent = projectBudgetSpent(project);
-  const projectWorks = (workJournal || []).filter(work => work.project === project.name);
+  const projectWorks = (workJournal || []).filter(work => journalRowMatchesProject(work, project));
   const confirmedWorks = projectWorks.filter(work => work.status === 'Подтверждено');
   const pendingWorks = projectWorks.filter(work => !work.status || work.status === 'На проверке' || work.status === 'Автоматически из сметы');
   const executionConfirmed = confirmedWorks.reduce((sum, work) => sum + workExecutionTotalValue(work), 0);

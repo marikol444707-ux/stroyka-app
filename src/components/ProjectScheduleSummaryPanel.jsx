@@ -1,4 +1,5 @@
 import React from 'react';
+import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
 
 const parseDate = (value) => {
   if (!value) return null;
@@ -44,7 +45,7 @@ export default function ProjectScheduleSummaryPanel({
   }).length;
   const deadline = parseDate(project.deadline);
   const deadlineDelta = deadline && today ? daysBetween(today, deadline) : null;
-  const projectWorks = (workJournal || []).filter(work => work.project === projectName);
+  const projectWorks = (workJournal || []).filter(work => journalRowMatchesProject(work, project));
   const workDate = (work) => parseDate(work.date || work.confirmedAt || work.createdAt);
   const workDateMs = (work) => {
     const date = workDate(work);

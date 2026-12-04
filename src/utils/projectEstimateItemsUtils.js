@@ -1,3 +1,4 @@
+import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
 import {
   estimateItemDoneTotal,
   estimateItemTotal,
@@ -42,7 +43,7 @@ export const ks2ItemsFromActiveEstimates = ({ project = {}, activeEstimates = []
     fallbackByName[nameKey] = fallbackByName[nameKey] || row;
   })));
 
-  const linkedJournal = (workJournal || []).filter(j => j.project === project.name && !j.unexpectedWorkId && j.estimateItemKey);
+  const linkedJournal = (workJournal || []).filter(j => journalRowMatchesProject(j, project) && !j.unexpectedWorkId && j.estimateItemKey);
   if (linkedJournal.length > 0) {
     const grouped = {};
     linkedJournal.filter(j => j.status === 'Подтверждено').forEach(j => {

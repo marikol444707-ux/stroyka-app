@@ -60,6 +60,13 @@ def work_journal_project_conditions(project_id=None, project_name=""):
     return [], []
 
 
+def work_journal_status_condition(status=""):
+    value = str(status or "").strip()
+    if not value:
+        return [], []
+    return ["wj.status=%s"], [value]
+
+
 def _name_count(row):
     if isinstance(row, dict):
         value = row.get("same_name_count", row.get("count"))
@@ -134,6 +141,7 @@ def resolve_work_journal_create_scope(
     x_company_id,
     x_company_mode,
     deps,
+    project_id=None,
 ):
     context = deps["resolve_work_company_context"](
         cur,
@@ -150,6 +158,7 @@ def resolve_work_journal_create_scope(
     project = deps["resolve_project_parent"](
         cur,
         actor,
+        project_id=project_id,
         project_name=str(project_name or "").strip(),
     )
     deps["require_project_parent_access"](

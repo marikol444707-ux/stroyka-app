@@ -1,3 +1,4 @@
+import { journalRowMatchesProject } from '../work-journal/journalProjectMatch';
 import { buildPerformerContractHtml } from '../../utils/contractTemplates';
 import { buildInvoicePrintPayload } from '../../utils/accountingInvoices';
 import { qualityJournalLoadIssue, resolveQualityJournalProject } from '../../utils/qualityJournalScope';
@@ -155,7 +156,7 @@ export const createDocumentActions = ({
 
   const showKS2 = (project) => {
     let sourceItems = ks2ItemsFromEstimate(project);
-    const confirmedWorks = workJournal.filter(j => j.project === project.name && j.status === 'Подтверждено');
+    const confirmedWorks = workJournal.filter(j => journalRowMatchesProject(j, project) && j.status === 'Подтверждено');
     if (sourceItems.length === 0) sourceItems = confirmedWorks.filter(j => !j.unexpectedWorkId);
     const additionalVolumeItems = estimateChangeRowsForDocs(project.name, 'additional');
     const outsideEstimateItems = estimateChangeRowsForDocs(project.name, 'outside');

@@ -44,6 +44,27 @@ function addressedToUser(row, user) {
   return sameText(responsible, user.name);
 }
 
+export async function loadAllPendingMasterReports(loadPage, { pageLimit = 200, maxPages = 50 } = {}) {
+  const rows = [];
+  const seen = new Set();
+  const limit = Number(pageLimit) > 0 ? Number(pageLimit) : 200;
+  for (let page = 0; page < maxPages; page += 1) {
+    const offset = page * limit;
+    const batch = await loadPage({ status: 'На проверке', limit, offset });
+    const list = Array.isArray(batch) ? batch : [];
+    list.forEach(row => {
+      const id = row && row.id;
+      if (id != null) {
+        if (seen.has(id)) return;
+        seen.add(id);
+      }
+      rows.push(row);
+    });
+    if (list.length < limit) break;
+  }
+  return rows;
+}
+
 export function buildPendingMasterReportNotifications({
   user,
   workJournal = [],

@@ -1,5 +1,5 @@
 import { isSupportWorkspaceUser } from '../participant-support/workspaceMode';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createAiAssistantActions } from '../ai-assistant/aiAssistantActions';
 import { createAuthActions } from '../auth/authActions';
 import { createChatActions } from '../chat/chatActions';
@@ -27,7 +27,7 @@ import {
 } from '../../utils/appRuntimeUtils';
 import { normalizeEstimateList } from '../../utils/estimateUtils';
 import { buildHiddenWorkPhotoNotifications } from '../hidden-works/hiddenWorkPhotoNotifications';
-import { buildPendingMasterReportNotifications } from '../work-journal/masterReportNotifications';
+import { buildPendingMasterReportNotifications, loadAllPendingMasterReports } from '../work-journal/masterReportNotifications';
 import { fmtMeasure, toNum } from '../../utils/measureUtils';
 import { unreadCompanyMessagesCount } from './appShellSelectors';
 import {
@@ -144,11 +144,34 @@ export function useAppCoreRuntime({
     brigadeContractItems: allBrigadeItems,
     workJournal,
   }), [currentUser, estimatesList, brigadeContracts, allBrigadeItems, workJournal]);
+  const [pendingMasterReports, setPendingMasterReports] = useState({ ready: false, rows: [] });
+  useEffect(() => {
+    const role = currentUser?.role;
+    if (!currentUser || !['прораб', 'директор', 'зам_директора', 'главный_инженер'].includes(role)) {
+      setPendingMasterReports({ ready: true, rows: [] });
+      return undefined;
+    }
+    let cancelled = false;
+    setPendingMasterReports(previous => ({ ready: false, rows: previous.rows }));
+    loadAllPendingMasterReports(async ({ status, limit, offset }) => {
+      const path = buildPagedPath('/work-journal', { status, limit, offset });
+      const response = await fetch(API + path, { credentials: 'include' });
+      if (!response.ok) throw new Error('Не удалось загрузить отчёты на проверке');
+      const data = await response.json();
+      if (!Array.isArray(data)) throw new Error('Не удалось загрузить отчёты на проверке');
+      return data;
+    }, { pageLimit: WORK_JOURNAL_PAGE_LIMIT }).then(rows => {
+      if (!cancelled) setPendingMasterReports({ ready: true, rows });
+    }).catch(() => {
+      if (!cancelled) setPendingMasterReports({ ready: false, rows: [] });
+    });
+    return () => { cancelled = true; };
+  }, [API, currentUser, companyContext?.mode, companyContext?.selectedCompanyId, initialDataLoaded, workJournal, WORK_JOURNAL_PAGE_LIMIT]);
   const pendingMasterReportNotifications = useMemo(() => buildPendingMasterReportNotifications({
     user: currentUser,
-    workJournal,
+    workJournal: pendingMasterReports.ready ? pendingMasterReports.rows : workJournal,
     companyContext,
-  }), [currentUser, workJournal, companyContext]);
+  }), [currentUser, pendingMasterReports, workJournal, companyContext]);
 
   const { askDirectorAgent, sendAiMessage } = createAiAssistantActions({
     API,

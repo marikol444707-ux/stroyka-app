@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { journalRowMatchesProject } from '../work-journal/journalProjectMatch';
 
 export default function ProjectOverviewTab({
   budgetSpent,
@@ -68,6 +69,7 @@ export default function ProjectOverviewTab({
     visibleEstimatesForCurrentUser,
     workExecutionTotal,
     workJournal,
+    projects,
   } = ctx;
 
   const p = project;
@@ -139,7 +141,7 @@ export default function ProjectOverviewTab({
       })()}
 
       {(() => {
-        const wj = (workJournal || []).filter(w => w.project === p.name);
+        const wj = (workJournal || []).filter(w => journalRowMatchesProject(w, p, projects));
         const pending = wj.filter(w => !w.status || w.status === 'На проверке' || w.status === 'Автоматически из сметы');
         const confirmed = wj.filter(w => w.status === 'Подтверждено');
         const rejected = wj.filter(w => w.status === 'Отклонено');

@@ -12,6 +12,7 @@ from backend.features.work_journal.service import (
     sync_work_journal_project_rename,
     work_journal_project_conditions,
     work_journal_project_join_sql,
+    work_journal_status_condition,
     work_journal_visibility_filter,
 )
 
@@ -41,6 +42,28 @@ class WorkJournalCreateScopeTests(unittest.TestCase):
         self.assertEqual(actor["role"], "прораб")
         self.assertEqual(project, {"id": 14, "companyId": 4, "name": "Лицей"})
         self.assertEqual(calls, [("create", {"x_company_id": "4", "x_company_mode": "company"})])
+
+    def test_shared_project_name_is_resolved_by_the_submitted_id(self):
+        seen = {}
+        deps = {
+            "resolve_work_company_context": lambda *_args, **_kwargs: {},
+            "effective_company_actors": lambda *_args: [{"companyId": 4, "role": "мастер"}],
+            "require_project_write_actor": lambda actors, _roles: actors[0],
+            "resolve_project_parent": lambda _cur, _actor, **kwargs: seen.update(kwargs) or {"id": 18, "companyId": 4, "name": "Лицей"},
+            "require_project_parent_access": lambda *_args: None,
+            "journal_write_roles": ("мастер",),
+            "full_view_roles": ("директор",),
+        }
+        _actor, project = resolve_work_journal_create_scope(
+            object(), {}, "Лицей",
+            x_company_id="4",
+            x_company_mode="company",
+            project_id=18,
+            deps=deps,
+        )
+        self.assertEqual(seen["project_id"], 18)
+        self.assertEqual(seen["project_name"], "Лицей")
+        self.assertEqual(project["id"], 18)
 
     def test_aggregate_company_mode_stops_before_project_lookup(self):
         project_calls = []
@@ -267,6 +290,10 @@ class WorkJournalProjectLinkTests(unittest.TestCase):
         clauses, params = work_journal_project_conditions(18, "Лицей")
         self.assertEqual(clauses, ["p.id=%s"])
         self.assertEqual(params, [18])
+
+    def test_pending_status_filter_is_exact(self):
+        self.assertEqual(work_journal_status_condition(""), ([], []))
+        self.assertEqual(work_journal_status_condition("  На проверке  "), (["wj.status=%s"], ["На проверке"]))
 
     def test_name_request_stays_empty_when_the_name_is_shared(self):
         clauses, params = work_journal_project_conditions(None, "Лицей")

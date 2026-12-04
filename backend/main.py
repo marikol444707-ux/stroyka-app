@@ -5912,6 +5912,7 @@ class WorkJournalModel(BaseModel):
     masterId: int
     masterName: str
     project: str
+    projectId: Optional[int] = None
     description: str
     unit: str
     quantity: float
@@ -11554,6 +11555,7 @@ def get_work_journal(
     offset: int = 0,
     project_id: Optional[int] = None,
     project_name: str = "",
+    status: str = "",
     search: str = "",
     date_from: str = "",
     date_to: str = "",
@@ -11569,6 +11571,7 @@ def get_work_journal(
                 mask_work_journal_money,
                 work_journal_project_conditions,
                 work_journal_project_join_sql,
+                work_journal_status_condition,
                 work_journal_visibility_filter,
             )
         except ModuleNotFoundError:
@@ -11576,6 +11579,7 @@ def get_work_journal(
                 mask_work_journal_money,
                 work_journal_project_conditions,
                 work_journal_project_join_sql,
+                work_journal_status_condition,
                 work_journal_visibility_filter,
             )
         context = _resolve_work_company_context(
@@ -11618,6 +11622,9 @@ def get_work_journal(
         project_clauses, project_params = work_journal_project_conditions(project_id, project_name)
         conditions.extend(project_clauses)
         params.extend(project_params)
+        status_clauses, status_params = work_journal_status_condition(status)
+        conditions.extend(status_clauses)
+        params.extend(status_params)
         search_filter = str(search or "").strip()
         if search_filter:
             conditions.append("""(
@@ -12819,6 +12826,7 @@ def create_work_journal(
             w.project,
             x_company_id=x_company_id,
             x_company_mode=x_company_mode,
+            project_id=w.projectId,
             deps={
                 "resolve_work_company_context": _resolve_work_company_context,
                 "effective_company_actors": effective_company_actors,

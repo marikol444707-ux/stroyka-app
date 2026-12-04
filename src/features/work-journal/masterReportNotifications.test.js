@@ -1,4 +1,4 @@
-import { buildPendingMasterReportNotifications } from './masterReportNotifications';
+import { buildPendingMasterReportNotifications, loadAllPendingMasterReports } from './masterReportNotifications';
 
 const report = {
   id: 41,
@@ -54,6 +54,19 @@ test('the master, another company and a named other foreman do not receive it', 
     workJournal: [{ ...report, responsibleItr: 'Петров' }],
     companyContext,
   })).toHaveLength(1);
+});
+
+test('the bell loader keeps paging until every pending report is loaded', async () => {
+  const loadPage = jest.fn(async ({ status, limit, offset }) => {
+    expect(status).toBe('На проверке');
+    expect(limit).toBe(2);
+    if (offset === 0) return [{ id: 1 }, { id: 2 }];
+    if (offset === 2) return [{ id: 3 }];
+    return [];
+  });
+  const rows = await loadAllPendingMasterReports(loadPage, { pageLimit: 2 });
+  expect(rows.map(row => row.id)).toEqual([1, 2, 3]);
+  expect(loadPage).toHaveBeenCalledTimes(2);
 });
 
 test('an accepted report does not stay in the bell', () => {
