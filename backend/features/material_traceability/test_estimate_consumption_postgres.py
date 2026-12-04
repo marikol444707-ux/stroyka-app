@@ -52,20 +52,20 @@ class EstimateConsumptionPostgresTests(unittest.TestCase):
                  (f["workPackage"], self.work_key, self.contract_item))
         self.path = "/estimates/" + str(f["estimateId"])
 
-    def estimate_payload(self, quantity=2):
+    def estimate_payload(self, quantity=2, *, done=1, day="2026-09-18"):
         return {
             "expectedRevision": self.sql(
                 "SELECT revision FROM estimates WHERE id=%s AND company_id=2",
                 (self.f["estimateId"],),
             )[0][0],
             "sections": [{"name": self.f["workPackage"], "items": [
-                {**self.work_item, "doneQuantity": 1},
+                {**self.work_item, "doneQuantity": done},
             ]}],
             "_workJournalParams": {self.work_key: {
                 "contractItemId": self.contract_item,
                 "estimateItemKey": self.work_key,
                 "workPackage": self.f["workPackage"],
-                "date": "2026-09-18", "roomName": "Synthetic room",
+                "date": day, "roomName": "Synthetic room",
             }},
             "_workJournalMaterials": {self.work_key: [{
                 "name": self.f["materialName"], "unit": self.f["unit"],
@@ -92,10 +92,56 @@ class EstimateConsumptionPostgresTests(unittest.TestCase):
         self.assertEqual(self.sql("SELECT quantity FROM materials WHERE company_id=2"), [(0,)])
         self.assertEqual(self.sql("SELECT company_id,estimate_id,master_id,status FROM work_journal"),
                          [(2, self.f["estimateId"], self.f["users"]["worker"]["id"], "На проверке")])
-        response = self.api("worker", "PUT", self.path, self.estimate_payload())
-        self.assertEqual(response["journalEntries"], 0)
+        denied = self.api("worker", "PUT", self.path, self.estimate_payload(), expected=409)
+        self.assertIn("ждёт проверки", denied["detail"])
         self.assertEqual(self.sql("SELECT count(*) FROM work_journal"), [(1,)])
         self.assertEqual(self.balance(), dict(issued=2, used=2, returned=0, available=0))
+
+    def test_accepted_report_allows_the_next_day_and_blocks_the_same_day(self):
+        first = self.api("worker", "PUT", self.path, self.estimate_payload(0))
+        self.assertEqual(first["journalEntries"], 1)
+        waiting = self.api("worker", "PUT", self.path, self.estimate_payload(0), expected=409)
+        self.assertIn("ждёт проверки", waiting["detail"])
+        self.assertEqual(self.sql("SELECT count(*) FROM work_journal"), [(1,)])
+
+        journal_id = self.sql("SELECT id FROM work_journal")[0][0]
+        accepted = self.api("foreman", "PUT", "/work-journal/" + str(journal_id), {
+            "status": "Подтверждено",
+            "confirmedBy": self.f["users"]["foreman"]["name"],
+        })
+        self.assertEqual(accepted.get("ok"), True)
+        self.assertEqual(self.sql("SELECT status FROM work_journal WHERE id=%s", (journal_id,)),
+                         [("Подтверждено",)])
+
+        same_day = self.api("worker", "PUT", self.path,
+                            self.estimate_payload(0, done=2, day="2026-09-18"), expected=409)
+        self.assertIn("уже принята", same_day["detail"])
+        self.assertEqual(self.sql("SELECT count(*) FROM work_journal"), [(1,)])
+
+        nxt = self.api("worker", "PUT", self.path, self.estimate_payload(0, done=2, day="2026-09-19"))
+        self.assertEqual(nxt["journalEntries"], 1)
+        self.assertEqual(self.sql("SELECT date, status FROM work_journal ORDER BY id"), [
+            ("2026-09-18", "Подтверждено"),
+            ("2026-09-19", "На проверке"),
+        ])
+
+    def test_foreman_can_return_report_and_another_company_cannot(self):
+        self.api("worker", "PUT", self.path, self.estimate_payload(0))
+        journal_id = self.sql("SELECT id FROM work_journal")[0][0]
+        path = "/work-journal/" + str(journal_id)
+        self.api("stranger", "PUT", path, {"status": "Отклонено", "comment": "чужая компания"}, expected=404)
+        self.assertEqual(self.sql("SELECT status FROM work_journal WHERE id=%s", (journal_id,)),
+                         [("На проверке",)])
+
+        returned = self.api("foreman", "PUT", path, {"status": "Отклонено", "comment": "переделать"})
+        self.assertEqual(returned.get("cancelled"), True)
+        self.assertEqual(self.sql("SELECT status FROM work_journal WHERE id=%s", (journal_id,)),
+                         [("Отклонено",)])
+
+        again = self.api("worker", "PUT", self.path, self.estimate_payload(0))
+        self.assertEqual(again["journalEntries"], 1)
+        self.assertEqual(self.sql("SELECT status FROM work_journal ORDER BY id"),
+                         [("Отклонено",), ("На проверке",)])
 
     def test_repeated_material_rows_cannot_overconsume_within_one_estimate_work(self):
         payload = self.estimate_payload()

@@ -130,6 +130,7 @@ def register_room_works_module(app, deps):
                 work_package=w.workPackage,
                 exclude_work_journal_id=w.workJournalId,
                 company_id=parent["companyId"],
+                on_date=str(w.date or "")[:10],
             ))
             cur.execute("""INSERT INTO room_works
                            (room_id,project,room_name,master_id,master_name,description,surface,unit,quantity,price_per_unit,total,date,photo_url,work_journal_id,work_package,estimate_item_key,company_id,project_id)
