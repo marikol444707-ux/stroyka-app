@@ -108,4 +108,41 @@ describe('createWorkJournalActions hidden-work photo rule', () => {
       Object.defineProperty(window, 'crypto', {configurable:true,value:previousCrypto});
     }
   });
+
+  it('sends the selected company with an ordinary estimate submission', async () => {
+    global.fetch.mockResolvedValue({ok: true, json: async () => ({ok: true, journalEntries: 1})});
+    const item = {id: 'paint', name: 'Покраска', quantity: 10, doneQuantity: 0, unit: 'м²', executionPricePerUnit: 10};
+    const actions = createWorkJournalActions({
+      API: 'https://api.test',
+      companyContext: {selectedCompanyId: 4},
+      GENERAL_WORK_ROOM_NAME: 'Без помещения',
+      denormalizeMeasure: Number,
+      estimatePackage: () => 'Основная',
+      estimateWorkKey: () => '7:0:0',
+      estimateWorkParams: {},
+      estimateWorkMaterials: {},
+      estimatesList: [{id: 7, sections: [{name: 'Раздел', items: [item]}]}],
+      fmtMeasure: String,
+      isPersonalMaterialRole: () => false,
+      autoFillNormMaterialsForWork: () => [],
+      materialNormOverrunReason: () => '',
+      applyMaterialOverNormReason: (_project, rows) => rows,
+      materialWriteoffBlockMessage: () => '',
+      masterProjectId: '3',
+      projects: [{id: 3, name: 'Лицей'}],
+      rooms: [],
+      toNum: Number,
+      setEstimatesList: jest.fn(),
+      setEstimateDoneDrafts: jest.fn(),
+      setEstimateWorkMaterials: jest.fn(),
+      setEstimateWorkParams: jest.fn(),
+      refreshData: jest.fn(),
+      notify: jest.fn(),
+    });
+    await actions.submitEstimateWorkDone({...item, estId: 7, sectionIdx: 0, itemIdx: 0}, 2);
+    expect(global.fetch).toHaveBeenCalledWith('https://api.test/estimates/7', expect.objectContaining({
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json', 'X-Company-Id': '4', 'X-Company-Mode': 'company'},
+    }));
+  });
 });
