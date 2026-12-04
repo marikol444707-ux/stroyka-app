@@ -1,4 +1,5 @@
 import { positiveStoredId } from '../features/estimates/projectEstimateOwnership';
+import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
 import { qualityJournalLoadIssue } from './qualityJournalScope';
 
 export const qualityJournalOwnerId = (row, ...keys) => {
@@ -75,7 +76,7 @@ export const buildProjectObjectLinks = ({
   const missingRooms = roomChecks.filter(item => item.status === 'Не хватает данных').length;
   const measurementDocs = projectRows(projectMeasurements);
   const measurementDrafts = projectRows(measurementRoomDrafts).filter(draft => draft.status === 'Черновик ИИ');
-  const projectWorks = (workJournal || []).filter(work => work.project === projectName);
+  const projectWorks = (workJournal || []).filter(work => journalRowMatchesProject(work, project));
   const pendingWorks = projectWorks.filter(work => !work.status || work.status === 'На проверке' || work.status === 'Автоматически из сметы').length;
   const hiddenCount = projectRows(hiddenActs).length;
   const qualityScope = { project, companyContext, qualityJournalLoadState, user };

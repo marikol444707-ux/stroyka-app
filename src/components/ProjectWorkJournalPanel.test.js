@@ -53,6 +53,48 @@ const buildProps = (photoUrl, overrides = {}) => ({
 });
 
 
+describe('ProjectWorkJournalPanel object identity', () => {
+  const row = (id, description, extra = {}) => ({
+    id,
+    companyId: 4,
+    project: 'Лицей',
+    date: '2026-07-11',
+    masterName: 'Мастер',
+    description,
+    quantity: 1,
+    unit: 'м2',
+    status: 'На проверке',
+    ...extra,
+  });
+
+  it('does not mix same-named objects and keeps a report after rename', async () => {
+    const renamed = { id: 17, companyId: 4, name: 'Новый лицей' };
+    const projects = [renamed, { id: 18, companyId: 4, name: 'Лицей' }, { id: 19, companyId: 4, name: 'Лицей' }];
+    const loadWorkJournalPage = jest.fn();
+    render(<ProjectWorkJournalPanel {...buildProps('', {
+      project: renamed,
+      projects,
+      workJournal: [
+        row(1, 'Свой отчёт', { projectId: 17, project: 'Старое имя' }),
+        row(2, 'Чужой отчёт', { projectId: 18 }),
+        row(3, 'Старый без номера', { project: 'Лицей' }),
+        row(4, 'Чужая компания', { projectId: 17, companyId: 9, project: 'Новый лицей' }),
+      ],
+      loadWorkJournalPage,
+    })} />);
+
+    expect(screen.getByText('Свой отчёт')).toBeTruthy();
+    expect(screen.queryByText('Чужой отчёт')).toBeNull();
+    expect(screen.queryByText('Старый без номера')).toBeNull();
+    expect(screen.queryByText('Чужая компания')).toBeNull();
+    await waitFor(() => expect(loadWorkJournalPage).toHaveBeenCalledWith(expect.objectContaining({
+      projectId: 17,
+      projectName: 'Новый лицей',
+      offset: 0,
+    })));
+  });
+});
+
 describe('ProjectWorkJournalPanel protected photo preview', () => {
   const originalFetch = global.fetch;
   const originalCreateObjectUrl = global.URL.createObjectURL;

@@ -25,7 +25,7 @@ export default function useProgressData(project, userId, refreshVersion) {
       if (!Array.isArray(rows)) throw new Error('Invalid response');
       return rows;
     };
-    Promise.all([load('/estimates'), load('/work-journal?project_name=' + encodeURIComponent(projectName))])
+    Promise.all([load('/estimates'), load('/work-journal?project_id=' + encodeURIComponent(projectId))])
       .then(([estimates, journal]) => {
         const owner = { id: projectId, companyId };
         if (current) setState({ scope, loading: false,

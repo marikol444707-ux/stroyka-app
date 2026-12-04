@@ -3925,6 +3925,9 @@ def init_db():
         ALTER TABLE materials ADD COLUMN IF NOT EXISTS company_id INT;
         ALTER TABLE warehouse_main ADD COLUMN IF NOT EXISTS company_id INT;
         ALTER TABLE work_journal ADD COLUMN IF NOT EXISTS company_id INT;
+        ALTER TABLE work_journal ADD COLUMN IF NOT EXISTS project_id INT;
+        CREATE INDEX IF NOT EXISTS idx_work_journal_company_project_id
+            ON work_journal(company_id, project_id);
         ALTER TABLE staff ADD COLUMN IF NOT EXISTS company_id INT;
         ALTER TABLE staff ADD COLUMN IF NOT EXISTS telegram_id VARCHAR(100);
         ALTER TABLE staff ADD COLUMN IF NOT EXISTS telegram_chat_id VARCHAR(100);
@@ -5909,6 +5912,7 @@ class WorkJournalModel(BaseModel):
     masterId: int
     masterName: str
     project: str
+    projectId: Optional[int] = None
     description: str
     unit: str
     quantity: float
@@ -11549,7 +11553,9 @@ register_supply_history_module(app, {
 def get_work_journal(
     limit: Optional[int] = None,
     offset: int = 0,
+    project_id: Optional[int] = None,
     project_name: str = "",
+    status: str = "",
     search: str = "",
     date_from: str = "",
     date_to: str = "",
@@ -11563,11 +11569,17 @@ def get_work_journal(
         try:
             from backend.features.work_journal.service import (
                 mask_work_journal_money,
+                work_journal_project_conditions,
+                work_journal_project_join_sql,
+                work_journal_status_condition,
                 work_journal_visibility_filter,
             )
         except ModuleNotFoundError:
             from features.work_journal.service import (
                 mask_work_journal_money,
+                work_journal_project_conditions,
+                work_journal_project_join_sql,
+                work_journal_status_condition,
                 work_journal_visibility_filter,
             )
         context = _resolve_work_company_context(
@@ -11586,7 +11598,7 @@ def get_work_journal(
             customer_roles=("заказчик",),
             package_limit_roles=PACKAGE_LIMIT_ROLES,
         )
-        select_sql = """SELECT wj.id,wj.master_id as "masterId",wj.master_name as "masterName",wj.project,wj.description,wj.unit,wj.quantity,
+        select_sql = """SELECT wj.id,wj.master_id as "masterId",wj.master_name as "masterName",p.name as project,wj.description,wj.unit,wj.quantity,
                               wj.price_per_unit as "pricePerUnit",wj.total,wj.date,wj.status,wj.comment,
                               wj.customer_price_per_unit as "customerPricePerUnit",wj.customer_total as "customerTotal",
                               wj.execution_price_per_unit as "executionPricePerUnit",wj.execution_total as "executionTotal",
@@ -11604,26 +11616,24 @@ def get_work_journal(
                               wj.estimate_item_key as "estimateItemKey",wj.company_id as "_companyId",
                               p.id as "projectId"
                          FROM work_journal wj
-                         JOIN (
-                             SELECT company_id,name,MIN(id) AS id
-                               FROM projects
-                              GROUP BY company_id,name
-                             HAVING COUNT(*)=1
-                         ) p ON p.company_id=wj.company_id AND p.name=wj.project"""
+                         """ + work_journal_project_join_sql()
         conditions = [visibility_sql]
         params = list(visibility_params)
-        project_filter = str(project_name or "").strip()
+        project_clauses, project_params = work_journal_project_conditions(project_id, project_name)
+        conditions.extend(project_clauses)
+        params.extend(project_params)
+        status_clauses, status_params = work_journal_status_condition(status)
+        conditions.extend(status_clauses)
+        params.extend(status_params)
         search_filter = str(search or "").strip()
-        if project_filter:
-            conditions.append("wj.project=%s")
-            params.append(project_filter)
         if search_filter:
             conditions.append("""(
                 COALESCE(wj.description,'') ILIKE %s OR COALESCE(wj.master_name,'') ILIKE %s OR
-                COALESCE(wj.project,'') ILIKE %s OR COALESCE(wj.comment,'') ILIKE %s OR
+                COALESCE(p.name,'') ILIKE %s OR COALESCE(wj.project,'') ILIKE %s OR
+                COALESCE(wj.comment,'') ILIKE %s OR
                 COALESCE(wj.room_name,'') ILIKE %s OR COALESCE(wj.section_name,'') ILIKE %s OR
                 COALESCE(wj.work_package,'') ILIKE %s OR COALESCE(wj.status,'') ILIKE %s)""")
-            params.extend(["%" + search_filter + "%"] * 8)
+            params.extend(["%" + search_filter + "%"] * 9)
         if date_from:
             conditions.append("wj.date >= %s")
             params.append(date_from)
@@ -12816,6 +12826,7 @@ def create_work_journal(
             w.project,
             x_company_id=x_company_id,
             x_company_mode=x_company_mode,
+            project_id=w.projectId,
             deps={
                 "resolve_work_company_context": _resolve_work_company_context,
                 "effective_company_actors": effective_company_actors,
@@ -12983,14 +12994,16 @@ def create_work_journal(
                         estimate_id,section_name,responsible_itr,weather,time_start,time_end,
                         hidden_work,quality_status,normatives,project_docs,
                         work_package,room_id,room_name,surface,estimate_item_name,estimate_item_key,
-                        contract_item_id,customer_price_per_unit,customer_total,execution_price_per_unit,execution_total,execution_price_mode)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
+                        contract_item_id,customer_price_per_unit,customer_total,execution_price_per_unit,execution_total,execution_price_mode,
+                        project_id)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
                     (journal_company_id,w.masterId,w.masterName,w.project,journal_description,journal_unit,w.quantity,execution_price,execution_total,w.date,
                      w.comment,w.photoUrl,materials_json,
                      journal_estimate_id,journal_section_name,w.responsibleItr,w.weather,w.timeStart,w.timeEnd,
                      journal_hidden_work,w.qualityStatus,w.normatives,w.projectDocs,
                      journal_work_package,journal_room_id,journal_room_name,w.surface,w.estimateItemName or journal_description,journal_estimate_item_key,
-                     contract_item_id,customer_price,customer_total,execution_price,execution_total,execution_mode))
+                     contract_item_id,customer_price,customer_total,execution_price,execution_total,execution_mode,
+                     journal_project["id"]))
         row = cur.fetchone()
         if use_material_v2:
             work_material_service.post(cur, journal_project, _current_user, row['id'], material_operation_id, used, w.date)
@@ -17386,8 +17399,9 @@ def _update_estimate_with_connection(conn, id, data, x_company_id, x_company_mod
                                (company_id, master_id, master_name, project, description, unit, quantity, price_per_unit, total, date, status, comment,
                                 photo_url, materials_used, estimate_id, section_name, hidden_work, confirmed_by, confirmed_at,
                                 work_package, room_id, room_name, surface, estimate_item_name, estimate_item_key,
-                                contract_item_id, customer_price_per_unit, customer_total, execution_price_per_unit, execution_total, execution_price_mode)
-                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                                contract_item_id, customer_price_per_unit, customer_total, execution_price_per_unit, execution_total, execution_price_mode,
+                                project_id)
+                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                                RETURNING id""",
                             (estimate_scope["companyId"], _current_user.get("id"), _current_user.get("name") or brigade or "(из сметы)", project_name, it.get("name",""), unit, delta, execution_price, round(delta*execution_price,2), journal_date,
                              auto_journal_status,
@@ -17400,7 +17414,8 @@ def _update_estimate_with_connection(conn, id, data, x_company_id, x_company_mod
                              journal_params.get("surface") or "",
                              journal_params.get("estimateItemName") or it.get("name",""),
                              estimate_item_key,
-                             contract_item_id, customer_price, round(delta*customer_price,2), execution_price, round(delta*execution_price,2), execution_mode))
+                             contract_item_id, customer_price, round(delta*customer_price,2), execution_price, round(delta*execution_price,2), execution_mode,
+                             estimate_scope.get("projectId")))
                 work_journal_id = cur.fetchone()[0]
                 if use_material_v2:
                     work_material_service.post(cur, material_project, _current_user, work_journal_id,

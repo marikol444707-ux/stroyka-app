@@ -271,11 +271,12 @@ export const useAppDataLoaders = (ctx) => {
 
   const workJournalPageState = (params = {}) => createWorkJournalPageState(params, WORK_JOURNAL_PAGE_LIMIT);
 
-  const loadWorkJournalPage = useCallback(async ({projectName = '', search = '', dateFrom = '', dateTo = '', offset = 0} = {}) => {
-    setWorkJournalPage(prev => ({...prev, projectName, search, dateFrom, dateTo, loading:true, error:''}));
+  const loadWorkJournalPage = useCallback(async ({projectId = '', projectName = '', search = '', dateFrom = '', dateTo = '', offset = 0} = {}) => {
+    setWorkJournalPage(prev => ({...prev, projectId, projectName, search, dateFrom, dateTo, loading:true, error:''}));
     try {
       const data = await getApi(pagedPath('/work-journal', {
-        project_name: projectName,
+        project_id: projectId,
+        project_name: projectId ? '' : projectName,
         search,
         date_from: dateFrom,
         date_to: dateTo,
@@ -285,6 +286,7 @@ export const useAppDataLoaders = (ctx) => {
       const rows = Array.isArray(data) ? data : [];
       setWorkJournal(prev => mergeRowsById(prev, rows));
       setWorkJournalPage(workJournalPageState({
+        projectId,
         projectName,
         search,
         dateFrom,

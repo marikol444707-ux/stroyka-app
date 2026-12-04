@@ -15,6 +15,8 @@ test('loads the full journal and filters exact owner before exposing records', a
   expect(screen.getByText(/"id":1/)).toBeTruthy();
   expect(screen.queryByText(/"id":2/)).toBeNull();
   expect(fetch.mock.calls[1][0]).not.toContain('limit=');
+  expect(fetch.mock.calls[1][0]).toContain('project_id=3');
+  expect(fetch.mock.calls[1][0]).not.toContain('project_name=');
   expect(fetch.mock.calls[0][1].headers['X-Company-Id']).toBe('2');
 });
 test('a failed source does not become an empty completed dataset', async () => {

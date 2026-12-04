@@ -195,9 +195,10 @@ export const mergeRowsByIdValue = (current = [], incoming = []) => {
 };
 
 export const createWorkJournalPageState = (
-  { projectName = '', search = '', dateFrom = '', dateTo = '', rows = [], loading = false, error = '' } = {},
+  { projectId = '', projectName = '', search = '', dateFrom = '', dateTo = '', rows = [], loading = false, error = '' } = {},
   pageLimit = 0,
 ) => ({
+  projectId,
   projectName,
   search,
   dateFrom,
