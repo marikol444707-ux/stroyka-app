@@ -46,10 +46,28 @@ def company_performer_ids(cur, company_id, name):
     return found
 
 
+def lock_named_performer(cur, company_id, user_id):
+    """Lock the membership that was just matched, and refuse it if it is gone."""
+    roles = sorted(PERFORMER_ROLES)
+    cur.execute('''SELECT u.id FROM users u JOIN user_company_roles m ON m.user_id=u.id
+        WHERE u.id=%s AND u.active IS TRUE AND u.role=ANY(%s)
+            AND m.company_id=%s AND m.active IS TRUE AND m.role=ANY(%s)
+        ORDER BY m.id FOR UPDATE OF m''',
+        (user_id, roles, company_id, roles))
+    found = []
+    for row in cur.fetchall() or []:
+        matched = row['id'] if isinstance(row, dict) else row[0]
+        if matched not in found:
+            found.append(matched)
+    if found == [user_id]:
+        return user_id
+    raise HTTPException(400, NO_CABINET_ACCESS)
+
+
 def require_named_performer(cur, company_id, name):
     matches = company_performer_ids(cur, company_id, name)
     if len(matches) == 1:
-        return matches[0]
+        return lock_named_performer(cur, company_id, matches[0])
     if len(matches) > 1:
         raise HTTPException(400, AMBIGUOUS_PERFORMER)
     raise HTTPException(400, NO_CABINET_ACCESS)

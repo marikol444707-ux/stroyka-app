@@ -18,8 +18,10 @@ class TypedContractorSelectionPostgresTests(unittest.TestCase):
     def setUpClass(cls):
         support.WorkAcceptanceIntegrationPostgresTests.setUpClass.__func__(cls)
         from .manual_schema import SCHEMA_SQL
+        from .linked_assignment import SCHEMA_SQL as LINKED_SCHEMA_SQL
         before = cls.sql(cls,'SELECT to_jsonb(c) FROM brigade_contracts c ORDER BY id')
         cls.sql(cls, SCHEMA_SQL)
+        cls.sql(cls, LINKED_SCHEMA_SQL)
         if cls.sql(cls,'SELECT to_jsonb(c) FROM brigade_contracts c ORDER BY id') != before:
             raise AssertionError('Manual origin migration modified historical contracts')
         if cls.sql(cls,'SELECT COUNT(*) FROM manual_brigade_contract_origins') != [(0,)]:

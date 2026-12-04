@@ -22,10 +22,15 @@ class TypedContractorSelectionTests(unittest.TestCase):
 
     def test_missing_staff_link_binds_one_company_name_and_rejects_none_or_many(self):
         from .selection import NO_CABINET_ACCESS
-        bound = resolve_brigade_contractor_user(
-            SequencedCursor(one=[('Иван',)], many=[[], [(41,)]]), 4, 23, 'Иван',
-            contractor_ref={'type': 'staff', 'id': 23})
+        cursor = SequencedCursor(one=[('Иван',)], many=[[], [(41,)], [(41,)]])
+        bound = resolve_brigade_contractor_user(cursor, 4, 23, 'Иван', contractor_ref={'type': 'staff', 'id': 23})
         self.assertEqual(bound, 41)
+        self.assertTrue(any('FOR UPDATE OF m' in sql and params[2] == 4 for sql, params in cursor.calls))
+        revoked = SequencedCursor(one=[('Иван',)], many=[[], [(41,)], []])
+        with self.assertRaises(HTTPException) as raised:
+            resolve_brigade_contractor_user(revoked, 4, 23, 'Иван', contractor_ref={'type': 'staff', 'id': 23})
+        self.assertEqual(raised.exception.status_code, 400)
+        self.assertEqual(raised.exception.detail, NO_CABINET_ACCESS)
         for matches, detail in (([], NO_CABINET_ACCESS), ([(41,), (42,)], 'несколько учётных записей')):
             cursor = SequencedCursor(one=[('Иван',)], many=[[], matches])
             with self.subTest(matches=matches), self.assertRaises(HTTPException) as raised:

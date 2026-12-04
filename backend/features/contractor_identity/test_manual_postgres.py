@@ -102,11 +102,13 @@ class ManualBrigadePostgresTests(unittest.TestCase):
         self.sql("""INSERT INTO users(name,email,role,active,company_id)
             VALUES(%s,%s,'мастер',TRUE,3)""", (solo_name, 'foreign-'+self.tag+'@local.invalid'))
         key = 'manual-work-' + self.tag
-        bound = self.assign({'assignee': {'contractorRef': {'type':'manual','requestId':str(uuid4())},
+        request_id = str(uuid4())
+        bound = self.assign({'assignee': {'contractorRef': {'type':'manual','requestId':request_id},
             'contractorId': None, 'brigadeName': solo_name},
             'priceMode': 'coefficient', 'coefficient': 0.6,
             'items': [{'sectionIndex': 0, 'itemIndex': 0, 'estimateItemKey': key}]})
         self.assertEqual(bound['contractorId'], solo)
+        self.assertEqual(bound['manualRequestId'], request_id)
         self.assertEqual(self.sql('SELECT contractor_id FROM brigade_contracts WHERE id=%s', (bound['contractId'],)), [(solo,)])
         self.f['users']['solo'] = {'id': solo, 'name': solo_name, 'role': 'мастер', 'companyId': 2, 'company_id': 2}
         visible = self.api('solo', 'GET', f"/brigade-contract-items/{bound['contractId']}")

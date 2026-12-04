@@ -477,6 +477,100 @@ class WorkAssignmentTenantRouteTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 400)
         self.assertTrue(connection.rolled_back)
 
+    def test_text_brigade_returns_the_request_receipt_and_a_retry_does_not_write(self):
+        from uuid import uuid4
+        from backend.features.contractor_identity.manual import command_evidence
+
+        request_id = str(uuid4())
+        payload = {
+            "assignee": {"contractorId": None, "brigadeName": "Иван Иванов",
+                "contractorRef": {"type": "manual", "requestId": request_id}},
+            "priceMode": "coefficient", "coefficient": 0.6,
+            "items": [{"sectionIndex": 0, "itemIndex": 0, "estimateItemKey": "work-1"}],
+        }
+        evidence = command_evidence(payload["assignee"]["contractorRef"], company_id=4, project_id=19,
+            actor_id=5, command="estimate_assignment:9", payload=payload)
+
+        class PerformerCursor(FakeCursor):
+            def __init__(self, matches, receipt=None):
+                super().__init__()
+                self.matches = matches
+                self.receipt = receipt
+
+            def execute(self, sql, params=()):
+                super().execute(sql, params)
+                normalized = " ".join(sql.split())
+                if "FROM linked_assignment_commands" in normalized and "INSERT" not in normalized:
+                    self.result = self.receipt
+                elif normalized.startswith("SELECT brigade_name FROM brigade_contracts"):
+                    self.result = ("Иван Иванов",)
+                elif "SELECT COUNT(*) FROM brigade_contract_items" in normalized:
+                    self.result = (1,)
+                elif "LOWER(TRIM(COALESCE(u.name" in normalized:
+                    self.rows = list(self.matches)
+                elif "FOR UPDATE OF m" in normalized:
+                    self.rows = list(self.matches)
+
+        def lineage_result(kwargs):
+            sections = [{"name": "Отделка", "items": [{
+                "name": "Штукатурка", "unit": "м2", "quantity": 12, "priceWork": 1000, "estimateItemKey": "work-1",
+            }]}]
+            result = []
+            for coordinate in kwargs["coordinates"]:
+                item = sections[coordinate.section_index]["items"][coordinate.item_index]
+                result.append(EstimateSnapshotLineage(
+                    source_type="estimate", source_estimate_version_id=71,
+                    source_section_index=coordinate.section_index, source_item_index=coordinate.item_index,
+                    source_item_key=coordinate.expected_item_key, sections_sha256="a" * 64,
+                    section=sections[coordinate.section_index], item=item, snapshot_created=True,
+                ))
+            return result
+
+        def register(cursor):
+            app = FakeApp()
+            connection = FakeConnection()
+            connection.cursor_value = cursor
+            lineage_calls = []
+
+            def resolve_actor(conn, user, estimate_id, roles, **headers):
+                return (
+                    {"id": user["id"], "role": "директор", "companyId": 4, "company_id": 4},
+                    {"id": estimate_id, "companyId": 4, "projectId": 19, "projectName": "Лицей", "workPackage": "Отделка"},
+                )
+
+            register_work_assignment_module(app, {
+                "get_db": lambda: connection,
+                "get_current_user": lambda: None,
+                "resolve_estimate_mutation_actor": resolve_actor,
+                "resolve_brigade_contractor_user": lambda *args, **kwargs: 41,
+                "grant_brigade_contractor_scope": lambda *args, **kwargs: None,
+                "ensure_estimate_snapshot_lineages": lambda cur, **kwargs: lineage_calls.append(kwargs) or lineage_result(kwargs),
+                "assign_roles": ("директор",),
+                "project_scoped_roles": ("мастер",),
+                "package_required_roles": ("мастер",),
+            })
+            return app.routes["/estimates/{estimate_id}/work-assignment"], connection, lineage_calls
+
+        handler, connection, _lineage_calls = register(PerformerCursor([(41,)]))
+        response = handler(9, payload, x_company_id="4", x_company_mode="company",
+            current_user={"id": 5, "role": "директор"})
+        self.assertEqual(response["manualRequestId"], request_id)
+        self.assertEqual(response["contractorId"], 41)
+        self.assertTrue(connection.committed)
+        self.assertTrue(any("INSERT INTO linked_assignment_commands" in sql for sql, _params in connection.cursor_value.calls))
+        self.assertFalse(any("INSERT" in sql and "manual_brigade_contract_origins" in sql
+            for sql, _params in connection.cursor_value.calls))
+
+        retry_cursor = PerformerCursor([], (77, evidence[1], 19, "Отделка", 41, "Черновик", 41))
+        retry, retry_connection, retry_lineages = register(retry_cursor)
+        retried = retry(9, payload, x_company_id="4", x_company_mode="company",
+            current_user={"id": 5, "role": "директор"})
+        self.assertEqual((retried["contractId"], retried["manualRequestId"], retried["reused"], retried["inserted"]),
+            (77, request_id, 1, 0))
+        self.assertFalse(retry_connection.committed)
+        self.assertEqual(retry_lineages, [])
+        self.assertFalse(any("INSERT INTO" in sql for sql, _params in retry_connection.cursor_value.calls))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -27,14 +27,22 @@ class ManualRecoveryPostgresTests(unittest.TestCase):
         return {**payload,'expectedCompanyId':2,'expectedActorId':self.f['users']['director']['id']}
 
     def work(self):
+        solo_name = 'Один мастер ' + self.tag
+        solo = self.sql("""INSERT INTO users(name,email,role,active,company_id)
+            VALUES(%s,%s,'мастер',TRUE,2) RETURNING id""", (solo_name, 'recovery-'+self.tag+'@local.invalid'))[0][0]
+        self.sql("""INSERT INTO user_company_roles(user_id,company_id,role,active,assigned_projects,assigned_packages)
+            VALUES(%s,2,'мастер',TRUE,'[]','[]')""", (solo,))
         payload=self.assignment({'type':'manual','requestId':str(uuid4())})
+        payload['assignee']['brigadeName']=solo_name
         payload['items'][0]['expectedSource']={'name':'Manual work','unit':'м','quantity':5,'priceSmeta':100}
+        self.solo=solo
         return self.pinned(payload)
 
     def test_lost_response_retry_after_estimate_change_does_not_issue_a_new_snapshot_or_more_work(self):
         payload=self.work()
         original=self.assign(payload)
         self.assertEqual(original['manualRequestId'],payload['assignee']['contractorRef']['requestId'])
+        self.assertEqual(original['contractorId'],self.solo)
         self.sql('UPDATE estimates SET sections_json=%s WHERE id=%s',(json.dumps([
             {'name':'Changed section','items':[{'name':'Changed work','unit':'м','quantity':20,'priceWork':900,
                 'estimateItemKey':payload['items'][0]['estimateItemKey']}]}]),self.f['estimateId']))
