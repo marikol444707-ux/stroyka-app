@@ -109,9 +109,10 @@ def register_work_assignment_module(app, deps):
             reference = assignee.get('contractorRef', data.get('contractorRef'))
             manual_command = None
             if isinstance(reference, dict) and reference.get('type') == 'manual':
-                matched_user = resolve_brigade_contractor_user(
-                    cur, company_id, contractor_id, brigade_name, contractor_ref=reference,
-                )
+                from ..contractor_identity.manual import manual_request_id
+                from ..contractor_identity.selection import require_named_performer
+                manual_request_id(reference, contractor_id)
+                matched_user = require_named_performer(cur, company_id, brigade_name)
                 contractor_id = matched_user
                 reference = {'type': 'user', 'id': int(matched_user)}
                 assignee = dict(assignee)
