@@ -5,6 +5,7 @@ import useProtectedFileObjectUrl from '../features/uploads/useProtectedFileObjec
 import WorkAcceptancePanel from '../features/work-acceptance/WorkAcceptancePanel';
 import { usesWorkAcceptance } from '../features/work-acceptance/acceptance';
 import WorkMaterialAccountingPanel from '../features/work-material-accounting/WorkMaterialAccountingPanel';
+import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
 
 
 function WorkJournalPhotoPreview({url, fileSrc, onOpen, C}) {
@@ -60,6 +61,7 @@ function WorkJournalPhotoPreview({url, fileSrc, onOpen, C}) {
 export default function ProjectWorkJournalPanel({
   API, companyContext, user, onChanged,
   project,
+  projects,
   workJournal = [],
   workJournalPage = {},
   loadWorkJournalPage,
@@ -89,13 +91,14 @@ export default function ProjectWorkJournalPanel({
   badge,
 }) {
   const projectName = project.name;
+  const projectId = project?.id || '';
   const [dateFrom, setDateFrom] = React.useState('');
   const [dateTo, setDateTo] = React.useState('');
   const [acceptanceJournal, setAcceptanceJournal] = React.useState(null);
   const [materialJournal, setMaterialJournal] = React.useState(null);
   const workExecutionTotal = (work) => Number(work?.executionTotal ?? work?.execution_total ?? 0);
   const workCustomerTotal = (work) => Number(work?.customerTotal ?? work?.customer_total ?? work?.total ?? 0);
-  const projectWorks = workJournal.filter(item => item.project === projectName);
+  const projectWorks = workJournal.filter(item => journalRowMatchesProject(item, project, projects));
   const unexpectedWorks = projectWorks.filter(item => item.unexpectedWorkId);
   const unexpectedTotal = unexpectedWorks.reduce((sum, item) => sum + workExecutionTotal(item), 0);
   const searchValue = String(listSearch || '').trim();
@@ -108,17 +111,18 @@ export default function ProjectWorkJournalPanel({
   const filteredWorks = projectWorks.filter(item => (
     dateMatches(item) && matchSearch(searchValue, item.description, item.masterName || item.master_name, item.roomName, item.sectionName, item.workPackage, item.status)
   ));
-  const queryMatches = workJournalPage.projectName === projectName
+  const queryMatches = String(workJournalPage.projectId || '') === String(projectId || '')
+    && workJournalPage.projectName === projectName
     && (workJournalPage.search || '') === searchValue
     && (workJournalPage.dateFrom || '') === dateFrom
     && (workJournalPage.dateTo || '') === dateTo;
   React.useEffect(() => {
     if (typeof loadWorkJournalPage !== 'function') return undefined;
     const timer = setTimeout(() => {
-      loadWorkJournalPage({projectName, search: searchValue, dateFrom, dateTo, offset: 0});
+      loadWorkJournalPage({projectId, projectName, search: searchValue, dateFrom, dateTo, offset: 0});
     }, searchValue || dateFrom || dateTo ? 300 : 0);
     return () => clearTimeout(timer);
-  }, [projectName, searchValue, dateFrom, dateTo, loadWorkJournalPage]);
+  }, [projectId, projectName, searchValue, dateFrom, dateTo, loadWorkJournalPage]);
 
   const groupedByDate = {};
   filteredWorks.forEach(item => {
@@ -272,7 +276,7 @@ export default function ProjectWorkJournalPanel({
       {typeof loadWorkJournalPage === 'function' && queryMatches && workJournalPage.hasMore && (
         <button
           type="button"
-          onClick={() => loadWorkJournalPage({projectName, search: searchValue, dateFrom, dateTo, offset: filteredWorks.length})}
+          onClick={() => loadWorkJournalPage({projectId, projectName, search: searchValue, dateFrom, dateTo, offset: filteredWorks.length})}
           disabled={workJournalPage.loading}
           style={{...btnB, width:'100%', justifyContent:'center', marginTop:'12px', opacity:workJournalPage.loading ? 0.65 : 1}}
         >

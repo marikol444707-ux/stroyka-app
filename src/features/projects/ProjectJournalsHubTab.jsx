@@ -1,5 +1,6 @@
 import { selectRegulatoryRecords } from '../../utils/regulatoryRecordScope';
 import React from 'react';
+import { journalRowMatchesProject } from '../work-journal/journalProjectMatch';
 
 export default function ProjectJournalsHubTab({
   C,
@@ -7,6 +8,7 @@ export default function ProjectJournalsHubTab({
   hiddenActs,
   prescriptionsList,
   project,
+  projects,
   projectJournalDiagnostics,
   setActiveProjectTab,
   tbJournal,
@@ -15,7 +17,7 @@ export default function ProjectJournalsHubTab({
 }) {
   const diagnostics = projectJournalDiagnostics(project);
   const cards = [
-    { tab: 'Производство работ', icon: '📖', label: 'Производство работ', hint: 'Журнал по форме КС-6а', count: workJournal.filter(row => row.project === project.name).length },
+    { tab: 'Производство работ', icon: '📖', label: 'Производство работ', hint: 'Журнал по форме КС-6а', count: workJournal.filter(row => journalRowMatchesProject(row, project, projects)).length },
     { tab: 'АОСР', icon: '🔒', label: 'АОСР', hint: 'Печатные формы из сметы и журнала работ', count: hiddenActs.filter(act => act.projectName === project.name).length },
     {
       tab: 'Входной контроль',

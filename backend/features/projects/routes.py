@@ -14,6 +14,7 @@ import psycopg2.extras
 from fastapi import Depends, Header, HTTPException
 from pydantic import BaseModel
 from ..company_limits.service import require_project_capacity
+from ..work_journal.service import sync_work_journal_project_rename
 
 
 class ProjectModel(BaseModel):
@@ -229,6 +230,14 @@ def register_projects_module(app, deps):
                 sets.extend(("client_id=%s", "client=%s"))
                 vals.extend((customer["id"], customer["name"]))
         vals.extend([id, project_company_id])
+        if "name" in data:
+            sync_work_journal_project_rename(
+                cur,
+                company_id=project_company_id,
+                project_id=id,
+                old_name=project_row.get("name"),
+                new_name=data.get("name"),
+            )
         cur.execute("UPDATE projects SET " + ", ".join(sets) + " WHERE id=%s AND company_id=%s", vals)
         cur.execute("SELECT id,company_id as \"companyId\",name,COALESCE(archived,false) as archived FROM projects WHERE id=%s AND company_id=%s", (id, project_company_id))
         row = cur.fetchone()

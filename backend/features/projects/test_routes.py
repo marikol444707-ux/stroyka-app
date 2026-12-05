@@ -211,6 +211,27 @@ class ProjectsRoutesTest(unittest.TestCase):
         self.assertEqual(update[1][:2], (8, "ООО Новый заказчик"))
         self.assertTrue(connection.committed)
 
+    def test_rename_keeps_journal_on_the_object_before_the_name_changes(self):
+        cursor = FakeCursor(fetchone_results=[
+            {"company_id": 3, "name": "Старое"},
+            {"same_name_count": 1},
+            {"id": 1, "companyId": 3, "name": "Новое", "archived": False},
+        ])
+        app, connection = build(cursor)
+        result = app.routes[("PUT", "/projects/{id}")](
+            id=1, data={"name": "Новое"},
+            x_company_id="3", x_company_mode="company", current_user={},
+        )
+        self.assertEqual(result, {"ok": True})
+        journal_updates = [call for call in cursor.calls if "UPDATE work_journal" in call[0]]
+        self.assertEqual(len(journal_updates), 2)
+        self.assertIn("project_id IS NULL", journal_updates[0][0])
+        self.assertEqual(journal_updates[0][1], ("Новое", 1, 3, "Старое"))
+        self.assertEqual(journal_updates[1][1], ("Новое", 3, 1, "Новое"))
+        project_update = next(i for i, call in enumerate(cursor.calls) if "UPDATE projects SET" in call[0])
+        self.assertLess(cursor.calls.index(journal_updates[0]), project_update)
+        self.assertTrue(connection.committed)
+
     def test_delete_is_disabled(self):
         app, _conn = build(FakeCursor())
         with self.assertRaises(HTTPException) as ctx:

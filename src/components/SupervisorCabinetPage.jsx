@@ -1,4 +1,5 @@
 import React from 'react';
+import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
 import { selectRegulatoryRecords, saveRegulatoryRecord } from '../utils/regulatoryRecordScope';
 import WorkJournalPhotos from './WorkJournalPhotos';
 import { API } from '../api';
@@ -819,7 +820,7 @@ export default function SupervisorCabinetPage(props) {
             <div style={{ ...card, padding: '20px' }}>
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>📖 Журнал работ</b>
               {workJournal
-                .filter((entry) => entry.project === myProject.name)
+                .filter((entry) => journalRowMatchesProject(entry, myProject))
                 .slice(0, 10)
                 .map((entry) => (
                   <div key={entry.id} style={{ padding: '8px 0', borderBottom: `1px solid ${C.border}` }}>
@@ -829,7 +830,7 @@ export default function SupervisorCabinetPage(props) {
                     </p>
                   </div>
                 ))}
-              {workJournal.filter((entry) => entry.project === myProject.name).length === 0 && (
+              {workJournal.filter((entry) => journalRowMatchesProject(entry, myProject)).length === 0 && (
                 <p style={{ color: C.textMuted, fontSize: '12px' }}>Записей нет</p>
               )}
             </div>

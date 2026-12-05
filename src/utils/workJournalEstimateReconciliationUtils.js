@@ -1,3 +1,4 @@
+import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
 import {
   estimateDiffTextKey,
   estimateItemTotal,
@@ -37,7 +38,7 @@ export const workJournalEstimateRowsFor = (project, { activeEstimates = [], work
   })));
 
   const workRows = (workJournal || [])
-    .filter(w => w.project === project.name && (w.status || '') !== 'Отклонено')
+    .filter(w => journalRowMatchesProject(w, project) && (w.status || '') !== 'Отклонено')
     .map((w, idx) => {
       const normalized = normalizeMeasure(w.quantity, w.unit);
       const workQty = toNum(normalized.qty);
