@@ -54,19 +54,36 @@ def require_reconciled(cur, contract):
     cur.execute('SELECT w.id FROM work_journal w JOIN brigade_contract_items i ON i.id=w.contract_item_id WHERE i.contract_id=%s',
                 (contract['id'],))
     work_ids = {row['id'] for row in cur.fetchall()}
-    cur.execute('''SELECT contract_id,work_journal_ids,master_id FROM interim_acts
-        WHERE project=%s AND COALESCE(NULLIF(work_package,''),'Основная')=%s
-        AND (COALESCE(status,'')<>'Аннулирован' OR COALESCE(paid_amount,0)<>0)
-        AND COALESCE(source_type,'')<>'daily_work' ''',
-                (contract['projectName'], contract['workPackage']))
+    company_id = contract.get('companyId')
+    project_id = contract.get('projectId')
+    if type(company_id) is not int or company_id <= 0 or type(project_id) is not int or project_id <= 0:
+        raise HTTPException(409, 'Объект или компания договора не определены. Нужна сверка')
+    cur.execute('''SELECT ia.contract_id,ia.work_journal_ids,ia.master_id,ia.company_id,ia.project
+        FROM interim_acts ia
+        WHERE COALESCE(NULLIF(ia.work_package,''),'Основная')=%s
+        AND (COALESCE(ia.status,'')<>'Аннулирован' OR COALESCE(ia.paid_amount,0)<>0)
+        AND COALESCE(ia.source_type,'')<>'daily_work'
+        AND (
+            (ia.company_id=%s AND EXISTS (
+                SELECT 1 FROM projects p
+                WHERE p.id=%s AND p.company_id=ia.company_id AND p.name=ia.project))
+            OR ia.company_id IS NULL
+        )''', (contract['workPackage'], company_id, project_id))
     for row in cur.fetchall():
+        legacy = row.get('company_id') is None
+        act_project = row.get('project', contract['projectName'])
+        same_object = act_project == contract['projectName']
         try:
             raw_ids = row['work_journal_ids'] or []
             ids = set(int(value) for value in (json.loads(raw_ids) if isinstance(raw_ids, str) else raw_ids))
         except (ValueError, TypeError):
+            if legacy and not same_object:
+                continue
             raise HTTPException(409, 'В прежних актах найдена неоднозначная связь с работами. Нужна сверка')
         # interim.contract_id belongs to `contracts`, never brigade_contracts.
-        if (work_ids & ids or (not ids and row['master_id'] == contract['contractorId'])):
+        # A row without a company is historical: it still blocks when it lists this
+        # contract's work. A same-name row with no readable work link stays closed.
+        if work_ids & ids or (not ids and row['master_id'] == contract['contractorId'] and (not legacy or same_object)):
             raise HTTPException(409, 'Работы договора уже связаны с прежним актом. Сначала нужна сверка')
 
 

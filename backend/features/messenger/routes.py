@@ -2046,7 +2046,6 @@ def register_messenger_module(app, deps):
     def upsert_max_channel_from_update(cur, update: dict, chat_id: str) -> dict:
         update_type = _text(update.get("update_type") or update.get("updateType"), 80)
         is_channel = bool(update.get("is_channel") or update.get("isChannel"))
-        channel_type = "internal"
         chat = max_nested_dict(update, "chat")
         title = _text(
             update.get("title")
@@ -2066,24 +2065,20 @@ def register_messenger_module(app, deps):
         }
         cur.execute(
             """
-            INSERT INTO messenger_channels
-                (provider,chat_id,title,channel_type,source_label,default_stage,enabled,metadata_json)
-            VALUES
-                ('max',%s,%s,%s,%s,'Новый',TRUE,%s::jsonb)
-            ON CONFLICT (provider, chat_id) DO UPDATE SET
-                title=COALESCE(NULLIF(EXCLUDED.title,''), messenger_channels.title),
-                source_label=COALESCE(NULLIF(messenger_channels.source_label,''), EXCLUDED.source_label),
-                metadata_json=COALESCE(messenger_channels.metadata_json,'{}'::jsonb) || EXCLUDED.metadata_json,
-                enabled=COALESCE(messenger_channels.enabled, TRUE),
-                updated_at=NOW()
+            UPDATE messenger_channels
+               SET title=COALESCE(NULLIF(%s,''), title),
+                   source_label=COALESCE(NULLIF(source_label,''), %s),
+                   metadata_json=COALESCE(metadata_json,'{}'::jsonb) || %s::jsonb,
+                   enabled=COALESCE(enabled, TRUE),
+                   updated_at=NOW()
+             WHERE provider='max' AND chat_id=%s AND company_id IS NOT NULL
             RETURNING *
             """,
             (
-                chat_id,
                 title,
-                channel_type,
                 "MAX внутренний бот",
                 json.dumps(metadata, ensure_ascii=False),
+                chat_id,
             ),
         )
         return cur.fetchone()
@@ -2099,6 +2094,15 @@ def register_messenger_module(app, deps):
             cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
             try:
                 channel = upsert_max_channel_from_update(cur, update, chat_id)
+                if not channel or not channel.get("company_id"):
+                    return {
+                        "ok": True,
+                        "action": "channel_ignored",
+                        "updateType": update_type,
+                        "reason": "company_required",
+                        "detail": "Канал не привязан к компании",
+                        "chatId": chat_id,
+                    }
                 conn.commit()
                 return {"ok": True, "action": "channel_linked", "updateType": update_type, "channel": _public_messenger_channel(channel)}
             except Exception:
@@ -2114,9 +2118,14 @@ def register_messenger_module(app, deps):
             cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
             try:
                 channel = find_messenger_channel(cur, "max", chat_id)
+                if channel and not channel.get("company_id"):
+                    channel = None
                 if not channel:
                     channel = upsert_max_channel_from_update(cur, update, chat_id)
-                    conn.commit()
+                    if channel and channel.get("company_id"):
+                        conn.commit()
+                    else:
+                        channel = None
             finally:
                 cur.close()
                 conn.close()
@@ -2319,8 +2328,33 @@ def register_messenger_module(app, deps):
             leadership_roles=leadership_roles,
         )
 
-    def fetch_channel(cur, channel_id: int):
-        cur.execute("SELECT * FROM messenger_channels WHERE id=%s", (channel_id,))
+    def messenger_company_ids(cur, current_user, x_company_id, x_company_mode, action):
+        if not isinstance(x_company_id, str):
+            x_company_id = None
+        if not isinstance(x_company_mode, str):
+            x_company_mode = None
+        context = resolve_work_company_context(
+            cur,
+            current_user,
+            None,
+            action,
+            x_company_id=x_company_id,
+            x_company_mode=x_company_mode,
+        )
+        company_ids = []
+        for actor in effective_company_actors(current_user, context):
+            company_id = _int_or_none(actor.get("companyId") or actor.get("company_id"))
+            if company_id and company_id not in company_ids:
+                company_ids.append(company_id)
+        if not company_ids:
+            raise HTTPException(status_code=409, detail="Укажите компанию канала")
+        return company_ids
+
+    def fetch_channel(cur, channel_id: int, company_ids):
+        cur.execute(
+            "SELECT * FROM messenger_channels WHERE id=%s AND company_id = ANY(%s)",
+            (channel_id, company_ids),
+        )
         row = cur.fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Канал мессенджера не найден")
@@ -2497,33 +2531,36 @@ def register_messenger_module(app, deps):
         provider: str = Query(default="max"),
         channel_type: str = Query(default=""),
         current_user: dict = Depends(require_roles(*leadership_roles, "менеджер_crm")),
+        x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
     ):
         provider = _text(provider or "max", 40).lower()
         channel_type = _text(channel_type, 80)
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
+            company_ids = messenger_company_ids(cur, current_user, x_company_id, x_company_mode, "read")
             if channel_type:
                 cur.execute(
                     """
                     SELECT *
                       FROM messenger_channels
-                     WHERE provider=%s AND channel_type=%s
+                     WHERE provider=%s AND channel_type=%s AND company_id = ANY(%s)
                      ORDER BY enabled DESC, id DESC
                      LIMIT 500
                     """,
-                    (provider, channel_type),
+                    (provider, channel_type, company_ids),
                 )
             else:
                 cur.execute(
                     """
                     SELECT *
                       FROM messenger_channels
-                     WHERE provider=%s
+                     WHERE provider=%s AND company_id = ANY(%s)
                      ORDER BY enabled DESC, channel_type, id DESC
                      LIMIT 500
                     """,
-                    (provider,),
+                    (provider, company_ids),
                 )
             return {"ok": True, "items": [_public_messenger_channel(row) for row in cur.fetchall()]}
         finally:
@@ -2560,7 +2597,6 @@ def register_messenger_module(app, deps):
                     title=EXCLUDED.title,
                     channel_type=EXCLUDED.channel_type,
                     project_name=EXCLUDED.project_name,
-                    company_id=COALESCE(messenger_channels.company_id,EXCLUDED.company_id),
                     project_id=EXCLUDED.project_id,
                     source_label=EXCLUDED.source_label,
                     campaign_code=EXCLUDED.campaign_code,
@@ -2568,8 +2604,8 @@ def register_messenger_module(app, deps):
                     enabled=EXCLUDED.enabled,
                     metadata_json=EXCLUDED.metadata_json,
                     updated_at=NOW()
-                WHERE messenger_channels.company_id IS NULL
-                   OR messenger_channels.company_id=EXCLUDED.company_id
+                WHERE messenger_channels.company_id=EXCLUDED.company_id
+                  AND EXCLUDED.company_id IS NOT NULL
                 RETURNING *
                 """,
                 (
@@ -2589,7 +2625,7 @@ def register_messenger_module(app, deps):
             )
             row = cur.fetchone()
             if not row:
-                raise HTTPException(status_code=409, detail="MAX-канал уже принадлежит другой компании")
+                raise HTTPException(status_code=409, detail="Нельзя забрать канал другой компании или канал без указанной компании")
             conn.commit()
             return {"ok": True, "channel": _public_messenger_channel(row)}
         except Exception:
@@ -2600,11 +2636,18 @@ def register_messenger_module(app, deps):
             conn.close()
 
     @app.patch("/messenger-channels/{channel_id}")
-    def update_messenger_channel(channel_id: int, data: dict, current_user: dict = Depends(require_roles(*leadership_roles, "менеджер_crm"))):
+    def update_messenger_channel(
+        channel_id: int,
+        data: dict,
+        current_user: dict = Depends(require_roles(*leadership_roles, "менеджер_crm")),
+        x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
+    ):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
-            existing = fetch_channel(cur, channel_id)
+            company_ids = messenger_company_ids(cur, current_user, x_company_id, x_company_mode, "write")
+            existing = fetch_channel(cur, channel_id, company_ids)
             payload = normalize_channel_payload(data or {}, existing)
             cur.execute(
                 """
@@ -2620,7 +2663,7 @@ def register_messenger_module(app, deps):
                        enabled=%s,
                        metadata_json=%s::jsonb,
                        updated_at=NOW()
-                 WHERE id=%s
+                 WHERE id=%s AND company_id = ANY(%s)
              RETURNING *
                 """,
                 (
@@ -2635,9 +2678,12 @@ def register_messenger_module(app, deps):
                     payload["enabled"],
                     json.dumps(payload["metadata"], ensure_ascii=False),
                     channel_id,
+                    company_ids,
                 ),
             )
             row = cur.fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="Канал мессенджера не найден")
             conn.commit()
             return {"ok": True, "channel": _public_messenger_channel(row)}
         except Exception:

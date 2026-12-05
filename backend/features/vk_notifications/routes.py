@@ -38,12 +38,44 @@ def register_vk_notifications_module(app, deps):
 
     @router.post("/vk-notify")
     def vk_notify(data: dict, _current_user: dict = Depends(get_current_user)):
+        caller_id = _current_user.get("id")
+        target_id = data.get("userId")
+        if not caller_id or not target_id:
+            raise HTTPException(status_code=404, detail="Получатель не найден в вашей компании")
         conn = get_db()
         cur = conn.cursor()
-        cur.execute("SELECT vk_id FROM users WHERE id=%s", (data.get("userId"),))
+        cur.execute(
+            """
+            SELECT u.vk_id
+              FROM users u
+             WHERE u.id=%s
+               AND (
+                    EXISTS (
+                        SELECT 1
+                          FROM user_company_roles caller
+                          JOIN user_company_roles recipient
+                            ON recipient.company_id=caller.company_id
+                         WHERE caller.user_id=%s
+                           AND recipient.user_id=u.id
+                           AND COALESCE(caller.active, TRUE)=TRUE
+                           AND COALESCE(recipient.active, TRUE)=TRUE
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                          FROM users caller
+                         WHERE caller.id=%s
+                           AND caller.company_id IS NOT NULL
+                           AND caller.company_id=u.company_id
+                    )
+               )
+            """,
+            (target_id, caller_id, caller_id),
+        )
         row = cur.fetchone()
         cur.close(); conn.close()
-        if row and row[0]:
+        if not row:
+            raise HTTPException(status_code=404, detail="Получатель не найден в вашей компании")
+        if row[0]:
             send_vk_notification(row[0], data.get("message",""))
         return {"ok": True}
 

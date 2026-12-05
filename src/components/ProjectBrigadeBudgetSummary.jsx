@@ -1,13 +1,16 @@
 import React from 'react';
+import { contractsForProject } from '../features/projects/projectContractScope';
 
 export default function ProjectBrigadeBudgetSummary({
+  project,
   projectName,
   brigadeContracts = [],
   smetaTotal = 0,
   C,
   card,
 }) {
-  const projectContracts = brigadeContracts.filter(bc => bc.projectName === projectName && bc.status !== 'Аннулирован');
+  const scope = project || { name: projectName };
+  const projectContracts = contractsForProject(brigadeContracts, scope).filter(bc => bc.status !== 'Аннулирован');
   const brigadeTotal = projectContracts.reduce((sum, bc) => sum + Number(bc.totalAmount || 0), 0);
 
   if (projectContracts.length === 0 || smetaTotal === 0) return null;
