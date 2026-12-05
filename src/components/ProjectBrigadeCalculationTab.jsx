@@ -73,6 +73,7 @@ export default function ProjectBrigadeCalculationTab({
       </div>
 
       <ProjectBrigadeBudgetSummary
+        project={project}
         projectName={project.name}
         brigadeContracts={brigadeContracts}
         smetaTotal={smetaTotal}
@@ -201,6 +202,7 @@ export default function ProjectBrigadeCalculationTab({
         </div>
       ) : (
         <ProjectBrigadesList
+          project={project}
           projectName={project.name}
           brigadeContracts={brigadeContracts}
           openBrigadeContract={openBrigadeContract}

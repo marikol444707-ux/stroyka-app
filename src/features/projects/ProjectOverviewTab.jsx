@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { contractsForProject } from './projectContractScope';
 
 export default function ProjectOverviewTab({
   budgetSpent,
@@ -71,6 +72,7 @@ export default function ProjectOverviewTab({
   } = ctx;
 
   const p = project;
+  const projectContracts = contractsForProject(brigadeContracts, p);
   const _bs = budgetSpent || {};
   const isFinanceUser = typeof isFinanceRole === 'function' ? isFinanceRole() : Boolean(isFinanceRole);
   const isLeadershipUser = typeof isLeadership === 'function' ? isLeadership() : Boolean(isLeadership);
@@ -171,15 +173,15 @@ export default function ProjectOverviewTab({
       <div style={{ ...card, padding: '16px', marginBottom: '12px', backgroundColor: C.accentLight, border: '1.5px solid ' + C.accentBorder }}>
         <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '12px' }}>📊 Бригады и выполнение</b>
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(3,1fr)', gap: '10px', marginBottom: '12px' }}>
-          <div style={{ textAlign: 'center' }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Бригад</p><b style={{ color: C.text, fontSize: '18px' }}>{brigadeContracts.filter(bc => bc.projectName === p.name).length}</b></div>
-          <div style={{ textAlign: 'center' }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>По договорам</p><b style={{ color: C.accent, fontSize: '16px' }}>{brigadeContracts.filter(bc => bc.projectName === p.name).reduce((s, bc) => s + Number(bc.totalAmount || 0), 0).toLocaleString() + ' ₽'}</b></div>
+          <div style={{ textAlign: 'center' }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Бригад</p><b style={{ color: C.text, fontSize: '18px' }}>{projectContracts.length}</b></div>
+          <div style={{ textAlign: 'center' }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>По договорам</p><b style={{ color: C.accent, fontSize: '16px' }}>{projectContracts.reduce((s, bc) => s + Number(bc.totalAmount || 0), 0).toLocaleString() + ' ₽'}</b></div>
           <div style={{ textAlign: 'center' }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Смет</p><b style={{ color: C.text, fontSize: '18px' }}>{visibleEstimatesForCurrentUser(estimatesList).filter(e => e.projectName === p.name || Number(e.projectId) === Number(p.id)).length}</b></div>
         </div>
         <div style={{ marginBottom: '12px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
             <b style={{ fontSize: '12px', color: C.text }}>Выполнение работ бригадами</b>
             <span style={{ fontSize: '12px', color: C.textSec }}>{(() => {
-              const pBrigades = brigadeContracts.filter(bc => bc.projectName === p.name);
+              const pBrigades = projectContracts;
               if (!pBrigades.length) return '0%';
               const totalSmeta = pBrigades.reduce((s, bc) => s + Number(bc.totalAmount || 0), 0);
               const totalDone = pBrigades.reduce((s, bc) => s + Number(bc.doneAmount || 0), 0);
@@ -188,7 +190,7 @@ export default function ProjectOverviewTab({
           </div>
           <div style={{ backgroundColor: C.bgGray, borderRadius: '6px', height: '10px' }}>
             <div style={{ backgroundColor: C.success, width: (() => {
-              const pBrigades = brigadeContracts.filter(bc => bc.projectName === p.name);
+              const pBrigades = projectContracts;
               const totalSmeta = pBrigades.reduce((s, bc) => s + Number(bc.totalAmount || 0), 0);
               const totalDone = pBrigades.reduce((s, bc) => s + Number(bc.doneAmount || 0), 0);
               return Math.min(100, totalSmeta > 0 ? Math.round(totalDone / totalSmeta * 100) : 0) + '%';
@@ -197,7 +199,7 @@ export default function ProjectOverviewTab({
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(2,1fr)', gap: '10px' }}>
           <div style={{ backgroundColor: C.successLight, padding: '10px', borderRadius: '8px', border: '1px solid ' + C.successBorder }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Смета заказчика</p><b style={{ color: C.success, fontSize: '14px' }}>{Math.round(projectPlanDone(p).plan).toLocaleString('ru-RU') + ' ₽'}</b></div>
-          <div style={{ backgroundColor: C.warningLight, padding: '10px', borderRadius: '8px', border: '1px solid ' + C.warningBorder }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Подрядчикам</p><b style={{ color: C.warning, fontSize: '14px' }}>{brigadeContracts.filter(bc => bc.projectName === p.name).reduce((s, bc) => s + Number(bc.totalAmount || 0), 0).toLocaleString() + ' ₽'}</b></div>
+          <div style={{ backgroundColor: C.warningLight, padding: '10px', borderRadius: '8px', border: '1px solid ' + C.warningBorder }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Подрядчикам</p><b style={{ color: C.warning, fontSize: '14px' }}>{projectContracts.reduce((s, bc) => s + Number(bc.totalAmount || 0), 0).toLocaleString() + ' ₽'}</b></div>
         </div>
       </div>
 

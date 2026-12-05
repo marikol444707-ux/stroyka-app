@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Eye, FileText } from 'lucide-react';
 import { uniqueStoredProjectForName } from '../features/estimates/projectEstimateOwnership';
+import { contractsForProject } from '../features/projects/projectContractScope';
 import { projectPaymentOutgoingAmount } from '../utils/projectPaymentUtils';
 
 const DOC_BUTTONS = ['Паспорт', 'КС-2', 'КС-3', 'ЖПР', 'М-29', 'АОСК', 'КС-11', 'КС-14', 'ИГД', '📦 Пакет', '📋 НДС', 'М-2', 'М-8', '📦 Потребность', '🔥 Свар', '🧱 Бет', '⚙️ Монт', '🛡 АКЗ', '❄️ Изол', '⛓ Свай'];
@@ -111,7 +112,7 @@ export default function AccountingDocumentsPanel({
       .reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
     const accExp = (accountablePayments || []).filter(payment => payment.projectName === accountingDocProject).reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
     const supExp = (supplierInvoices || []).filter(invoice => invoice.projectName === accountingDocProject).reduce((sum, invoice) => sum + Number(invoice.paidAmount || 0), 0);
-    const brigExp = (brigadeContracts || []).filter(contract => contract.projectName === accountingDocProject).reduce((sum, contract) => sum + Number(contract.paidAmount || 0), 0);
+    const brigExp = contractsForProject(brigadeContracts, selectedProject).reduce((sum, contract) => sum + Number(contract.paidAmount || 0), 0);
     const paymentJournalOut = (projectPayments || [])
       .filter(payment => payment.projectName === accountingDocProject)
       .reduce((sum, payment) => sum + projectPaymentOutgoingAmount(payment), 0);

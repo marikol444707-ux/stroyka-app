@@ -54,11 +54,16 @@ def require_reconciled(cur, contract):
     cur.execute('SELECT w.id FROM work_journal w JOIN brigade_contract_items i ON i.id=w.contract_item_id WHERE i.contract_id=%s',
                 (contract['id'],))
     work_ids = {row['id'] for row in cur.fetchall()}
-    cur.execute('''SELECT contract_id,work_journal_ids,master_id FROM interim_acts
-        WHERE project=%s AND COALESCE(NULLIF(work_package,''),'Основная')=%s
-        AND (COALESCE(status,'')<>'Аннулирован' OR COALESCE(paid_amount,0)<>0)
-        AND COALESCE(source_type,'')<>'daily_work' ''',
-                (contract['projectName'], contract['workPackage']))
+    company_id = contract.get('companyId')
+    project_id = contract.get('projectId')
+    if type(company_id) is not int or company_id <= 0 or type(project_id) is not int or project_id <= 0:
+        raise HTTPException(409, 'Объект или компания договора не определены. Нужна сверка')
+    cur.execute('''SELECT ia.contract_id,ia.work_journal_ids,ia.master_id FROM interim_acts ia
+        JOIN projects p ON p.id=%s AND p.company_id=ia.company_id AND p.name=ia.project
+        WHERE ia.company_id=%s AND COALESCE(NULLIF(ia.work_package,''),'Основная')=%s
+        AND (COALESCE(ia.status,'')<>'Аннулирован' OR COALESCE(ia.paid_amount,0)<>0)
+        AND COALESCE(ia.source_type,'')<>'daily_work' ''',
+                (project_id, company_id, contract['workPackage']))
     for row in cur.fetchall():
         try:
             raw_ids = row['work_journal_ids'] or []

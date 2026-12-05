@@ -1,9 +1,11 @@
 import {brigadeBalance, balanceMoney} from './brigadeBalance';
+import { contractsForProject } from '../features/projects/projectContractScope';
 import React, { useState } from 'react';
 import { ChevronRight, Trash2, Users } from 'lucide-react';
 import { API } from '../api';
 
 export default function ProjectBrigadesList({
+  project,
   projectName,
   brigadeContracts = [],
   openBrigadeContract,
@@ -14,7 +16,7 @@ export default function ProjectBrigadesList({
 }) {
   const [showHistory, setShowHistory] = useState(false);
   const [deleteError, setDeleteError] = useState('');
-  const projectContracts = brigadeContracts.filter(bc => bc.projectName === projectName);
+  const projectContracts = contractsForProject(brigadeContracts, project || { name: projectName });
   const historical = projectContracts.filter(bc => ['Черновик', 'Аннулирован'].includes(bc.status));
   const contracts = projectContracts.filter(bc => showHistory ? historical.includes(bc) : !historical.includes(bc));
 
