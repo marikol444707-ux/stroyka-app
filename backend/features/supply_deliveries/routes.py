@@ -1,0 +1,183 @@
+"""Routes moved verbatim from backend/main.py."""
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from typing import Optional
+import os
+import psycopg2
+
+def register_supply_deliveries_module(app, deps):
+    CLIENT_ACCOUNT_ROLES = deps["CLIENT_ACCOUNT_ROLES"]
+    DELIVERY_SELECT = deps["DELIVERY_SELECT"]
+    PLATFORM_STAFF_ROLES = deps["PLATFORM_STAFF_ROLES"]
+    WAREHOUSE_ROLES = deps["WAREHOUSE_ROLES"]
+    YANDEX_API_KEY = deps["YANDEX_API_KEY"]
+    YANDEX_FOLDER_ID = deps["YANDEX_FOLDER_ID"]
+    _ensure_supply_runtime_columns = deps["_ensure_supply_runtime_columns"]
+    _float_or_zero = deps["_float_or_zero"]
+    _fulfilment_visibility = deps["_fulfilment_visibility"]
+    authorize_procurement_document = deps["authorize_procurement_document"]
+    current_supplier_access_ids = deps["current_supplier_access_ids"]
+    generate_supply_delivery_check = deps["generate_supply_delivery_check"]
+    get_current_user = deps["get_current_user"]
+    get_db = deps["get_db"]
+    has_package_access = deps["has_package_access"]
+    limit_offset_sql = deps["limit_offset_sql"]
+    require_project_or_warehouse_access = deps["require_project_or_warehouse_access"]
+    resolve_resource_company_actor = deps["resolve_resource_company_actor"]
+    router = APIRouter()
+
+    @router.get("/supply-deliveries")
+    def list_supply_deliveries(
+        limit: Optional[int] = None, offset: int = 0,
+        x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
+        current_user: dict = Depends(get_current_user),
+    ):
+        conn = get_db()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        _ensure_supply_runtime_columns(cur)
+        conn.commit()
+        role = current_user.get("role")
+        page_sql, page_params = limit_offset_sql(limit, offset)
+        if role == "поставщик":
+            supplier_ids = current_supplier_access_ids(cur, current_user)
+            if not supplier_ids:
+                cur.close(); conn.close()
+                return []
+            try:
+                from backend.features.supplier_access.service import supplier_delivery_visibility_filter
+            except ModuleNotFoundError:
+                from features.supplier_access.service import supplier_delivery_visibility_filter
+            visibility, params = supplier_delivery_visibility_filter(supplier_ids, current_user.get('id'))
+            cur.execute(DELIVERY_SELECT + ' WHERE ' + visibility + ' ORDER BY d.id DESC' + page_sql, params + page_params)
+        else:
+            try:
+                scope, params = _fulfilment_visibility(cur, current_user, 'd.company_id',
+                    'd.project', 'd.work_package', x_company_id, x_company_mode)
+                cur.execute(DELIVERY_SELECT + ' WHERE ' + scope + ' ORDER BY d.id DESC' + page_sql, params + page_params)
+            except Exception:
+                cur.close(); conn.close()
+                raise
+        try:
+            rows = [dict(r) for r in cur.fetchall()]
+            try:
+                from backend.features.supply_claim_cases.fulfilment import enrich_deliveries
+            except ModuleNotFoundError:
+                from features.supply_claim_cases.fulfilment import enrich_deliveries
+            enrich_deliveries(cur, rows)
+            try:
+                from backend.features.supplier_offers.delivery_document import enrich_delivery_documents
+            except ModuleNotFoundError:
+                from features.supplier_offers.delivery_document import enrich_delivery_documents
+            enrich_delivery_documents(cur, rows)
+            if os.getenv('SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED') == '1':
+                try:
+                    from backend.features.supplier_deal_parties.payment_deferral import enrich_delivery_deadlines
+                except ModuleNotFoundError:
+                    from features.supplier_deal_parties.payment_deferral import enrich_delivery_deadlines
+                enrich_delivery_deadlines(cur, rows)
+            return rows
+        finally:
+            cur.close(); conn.close()
+
+    @router.put("/supply-deliveries/{id}/receive")
+    def receive_supply_delivery(
+        id: int, data: dict,
+        x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
+        _current_user: dict = Depends(get_current_user),
+    ):
+        raise HTTPException(409, 'Приёмка выполняется через проверку оригинала накладной: откройте «Принять» и загрузите документ')
+
+    @router.post("/supply-deliveries/{id}/ai-check")
+    def ai_check_supply_delivery(
+        id: int, data: dict, request: Request,
+        x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
+        _current_user: dict = Depends(get_current_user),
+    ):
+        try:
+            from backend.features.supplier_access.fulfilment import assert_delivery_chain, save_delivery_check_result
+        except ModuleNotFoundError:
+            from features.supplier_access.fulfilment import assert_delivery_chain, save_delivery_check_result
+        def authorize(cursor, delivery, actor):
+            if data.get('companyId', data.get('company_id')) not in (None, delivery.get('company_id') if delivery else None):
+                raise HTTPException(403, 'Компания не соответствует поставке')
+            return authorize_procurement_document(
+                cursor, delivery, actor, resolve_actor=resolve_resource_company_actor,
+                project_access=require_project_or_warehouse_access, package_access=has_package_access,
+                allowed_roles=WAREHOUSE_ROLES, platform_staff_roles=PLATFORM_STAFF_ROLES,
+                client_account_roles=CLIENT_ACCOUNT_ROLES, x_company_id=x_company_id,
+                x_company_mode=x_company_mode, action_mode='update',
+            )
+        conn = get_db()
+        cur = None
+        try:
+            conn.autocommit = False
+            cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+            cur.execute("SET LOCAL statement_timeout='15s'")
+            cur.execute("SELECT * FROM supply_deliveries WHERE id=%s", (id,))
+            d = cur.fetchone()
+            authorize(cur, d, _current_user)
+            assert_delivery_chain(cur, d)
+        finally:
+            conn.rollback()
+            if cur is not None:
+                cur.close()
+            conn.close()
+        parsed_items = data.get('parsedItems') or []
+        doc_text = data.get('documentText') or ''
+        expected = {
+            "material": d['material_name'],
+            "quantity": _float_or_zero(d['planned_quantity']),
+            "unit": d['unit'] or '',
+            "supplier": d['supplier_name'] or '',
+            "project": d['project'] or '',
+        }
+        result_text = ""
+        try:
+            if parsed_items:
+                best = None
+                exp_name = (expected['material'] or '').lower()
+                for it in parsed_items:
+                    nm = (it.get('name') or it.get('materialName') or '').lower()
+                    if nm and (nm in exp_name or exp_name in nm or any(w in nm for w in exp_name.split()[:2])):
+                        best = it
+                        break
+                if best:
+                    qty = _float_or_zero(best.get('quantity'))
+                    diff = expected['quantity'] - qty
+                    result_text = (
+                        f"В документе найдена похожая позиция: {best.get('name') or best.get('materialName')} "
+                        f"{qty:g} {best.get('unit') or expected['unit']}. "
+                        + ("Количество совпадает." if abs(diff) < 0.0001 else f"Расхождение: {diff:g} {expected['unit']}.")
+                    )
+                else:
+                    result_text = "В распознанном документе не нашёл позицию, похожую на заявку. Проверьте накладную вручную."
+            elif doc_text:
+                prompt = (
+                    "Сверь поставку с текстом накладной. Ожидалось: "
+                    f"{expected['material']} — {expected['quantity']} {expected['unit']}, "
+                    f"поставщик {expected['supplier']}, объект {expected['project']}.\n"
+                    "Текст/заметки документа:\n" + doc_text[:4000] +
+                    "\nОтветь коротко: совпадает ли материал и количество, есть ли риск недопоставки или пересорта."
+                )
+                result_text = generate_supply_delivery_check(
+                    prompt,
+                    "Ты помощник кладовщика на стройке. Проверяешь накладную перед приёмкой.",
+                    YANDEX_API_KEY,
+                    YANDEX_FOLDER_ID,
+                )
+            else:
+                result_text = "Загрузите фото накладной или вставьте текст/позиции документа для AI-сверки."
+        except Exception as e:
+            print("DELIVERY AI CHECK ERROR:", e)
+            result_text = "AI-сверка не сработала, проверьте поставку вручную."
+        # Authentication can expire or be revoked while the model is running.
+        # Resolve the original credential again, then recheck the current document.
+        fresh_user = get_current_user(request, request.headers.get('authorization'))
+        save_delivery_check_result(get_db, d, result_text,
+                                   lambda cursor, current: authorize(cursor, current, fresh_user))
+        return {"ok": True, "result": result_text, "expected": expected}
+
+    app.include_router(router)

@@ -14,7 +14,7 @@ from backend.features.supply_delivery import model
 
 MODEL_PATH = Path(model.__file__)
 BACKEND_ROOT = MODEL_PATH.parents[2]
-MAIN_PATH = BACKEND_ROOT / "main.py"
+ROUTES_PATH = BACKEND_ROOT / "features" / "supply_deliveries" / "routes.py"
 ENV_EXAMPLE_PATH = BACKEND_ROOT / ".env.example"
 
 
@@ -118,11 +118,11 @@ class SupplyDeliveryGatewayCutoverTest(unittest.TestCase):
         self.assertNotIn("model_gateway_enabled", function_source)
 
     def test_route_delegates_without_a_cutover_flag(self):
-        source = MAIN_PATH.read_text(encoding="utf-8")
-        tree = ast.parse(source, filename=str(MAIN_PATH))
+        source = ROUTES_PATH.read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=str(ROUTES_PATH))
         routes = [
             node
-            for node in tree.body
+            for node in ast.walk(tree)
             if isinstance(node, ast.FunctionDef)
             and node.name == "ai_check_supply_delivery"
         ]
