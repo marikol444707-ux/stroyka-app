@@ -1,0 +1,70 @@
+import React from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+
+import ProjectFinancePanel from './ProjectFinancePanel';
+
+const C = new Proxy({}, { get: () => '#111' });
+
+function renderPanel() {
+  return render(
+    <ProjectFinancePanel
+      project={{ id: 17, name: ' Школа ', companyId: 7 }}
+      projectName=" Школа "
+      projectPayments={[
+        { id: 1, projectName: 'Школа', companyId: 7, amount: 12, note: 'старая' },
+        { id: 2, projectName: 'Школа', companyId: 3, amount: 99, note: 'чужая' },
+      ]}
+      accountablePayments={[]}
+      ownExpenses={[]}
+      manualExpenses={[]}
+      expenseCategories={[]}
+      expByCategory={() => ({})}
+      projectPaymentInAmount={pay => Number(pay.amount || 0)}
+      projectPaymentSignedAmount={pay => Number(pay.amount || 0)}
+      formatSignedRub={value => String(value)}
+      user={{ name: 'Директор' }}
+      C={C}
+      card={{}}
+      btnO={{}}
+      btnB={{}}
+      btnG={{}}
+      btnR={{}}
+      inp={{}}
+      showBalanceDetails={false}
+      setShowBalanceDetails={jest.fn()}
+      setAddExpenseProject={jest.fn()}
+      setNewManualExpense={jest.fn()}
+      setShowAccountableForm={jest.fn()}
+      setNewAccountable={jest.fn()}
+      loadAll={jest.fn()}
+      showProfit={false}
+      canAddExpense={false}
+    />
+  );
+}
+
+test('balance keeps this company payment and save sends the object id with the comment', async () => {
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true, id: 5 }) });
+  renderPanel();
+  expect(screen.getByText('12 ₽')).toBeTruthy();
+  expect(screen.queryByText('99 ₽')).toBeNull();
+  expect(screen.queryByText('111 ₽')).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: /Оплата от заказчика/ }));
+  fireEvent.change(screen.getByPlaceholderText('Сумма, ₽'), { target: { value: '500000' } });
+  fireEvent.change(screen.getByPlaceholderText('Договор, счёт или комментарий'), { target: { value: '12' } });
+  fireEvent.change(screen.getByDisplayValue(/\d{4}-\d{2}-\d{2}/), { target: { value: '2026-12-07' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Сохранить оплату' }));
+
+  await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+  const [url, request] = global.fetch.mock.calls[0];
+  expect(String(url)).toContain('/project-payments');
+  expect(JSON.parse(request.body)).toEqual(expect.objectContaining({
+    projectId: 17,
+    projectName: ' Школа ',
+    amount: 500000,
+    note: '12',
+    date: '2026-12-07',
+    addedBy: 'Директор',
+  }));
+});

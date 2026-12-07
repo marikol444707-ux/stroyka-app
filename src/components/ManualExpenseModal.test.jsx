@@ -58,4 +58,34 @@ describe('ManualExpenseModal ownership payload', () => {
     expect(body).not.toHaveProperty('addedBy');
     expect(request.body).not.toContain('Клиентская подмена');
   });
+
+  it('uses the object card id when two objects share the displayed name', async () => {
+    function Pinned() {
+      const [form, setForm] = React.useState(createManualExpenseForm({ projectId: 42, projectName: 'Объект' }));
+      return (
+        <ManualExpenseModal
+          addExpenseProject="Объект"
+          setAddExpenseProject={jest.fn()}
+          C={{text: '#111', textSec: '#666', textMuted: '#888', border: '#ddd', bg: '#fff', accent: '#f60'}}
+          card={{}}
+          inp={{}}
+          btnO={{}}
+          btnG={{}}
+          newManualExpense={form}
+          setNewManualExpense={setForm}
+          isFinanceRole
+          expenseCategories={[{id: 'materials', label: 'Материалы'}]}
+          projects={[{id: 41, name: 'Объект'}, {id: 42, name: 'Объект'}]}
+          visibleActiveProjects={items => items}
+          API=""
+          loadAll={jest.fn()}
+        />
+      );
+    }
+    render(<Pinned />);
+    fireEvent.change(screen.getByPlaceholderText('Сумма (₽) *'), { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('button', { name: /Добавить/ }));
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body).projectId).toBe(42);
+  });
 });

@@ -99,7 +99,9 @@ class ProjectAccessTests(unittest.TestCase):
             for_update=True,
         )
 
-        self.assertEqual(parent, {"id": 17, "companyId": 4, "name": "Лицей"})
+        self.assertEqual(parent, {
+            "id": 17, "companyId": 4, "name": "Лицей", "storedName": "Лицей",
+        })
         self.assertIn("id=%s AND company_id=%s", cur.calls[0][0])
         self.assertTrue(cur.calls[0][0].endswith(" FOR UPDATE"))
         self.assertEqual(cur.calls[0][1], (17, 4))
@@ -113,8 +115,39 @@ class ProjectAccessTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as error:
             resolve_project_parent(cur, {"companyId": 4}, project_name="Лицей")
         self.assertEqual(error.exception.status_code, 409)
-        self.assertIn("company_id=%s AND name=%s", cur.calls[0][0])
+        self.assertIn("company_id=%s AND BTRIM(name)=BTRIM(%s)", cur.calls[0][0])
+        self.assertNotIn("company_id IS NULL", cur.calls[0][0])
         self.assertEqual(cur.calls[0][1], (4, "Лицей"))
+
+    def test_spaced_name_stays_in_the_selected_company_and_keeps_stored_spelling(self):
+        cur = FakeCursor(many=[{"id": 17, "company_id": 4, "name": " Лицей "}])
+        parent = resolve_project_parent(cur, {"companyId": 4}, project_name="Лицей")
+        self.assertEqual(parent["name"], "Лицей")
+        self.assertEqual(parent["storedName"], " Лицей ")
+        self.assertIn("BTRIM(name)=BTRIM(%s)", cur.calls[0][0])
+        self.assertEqual(cur.calls[0][1], (4, "Лицей"))
+
+    def test_id_with_outer_spaces_resolves_inside_the_selected_company(self):
+        cur = FakeCursor(one={"id": 17, "company_id": 4, "name": " Лицей "})
+        parent = resolve_project_parent(
+            cur, {"companyId": 4}, project_id=17, project_name="Лицей",
+        )
+        self.assertEqual(parent["storedName"], " Лицей ")
+        self.assertEqual(parent["companyId"], 4)
+        self.assertEqual(len(cur.calls), 1)
+
+    def test_blank_or_foreign_company_is_not_the_selected_company(self):
+        cur = FakeCursor(one=None)
+        with self.assertRaises(HTTPException) as error:
+            resolve_project_parent(
+                cur, {"companyId": 4}, project_id=17, project_name="Лицей",
+            )
+        self.assertEqual(error.exception.status_code, 404)
+        self.assertEqual(error.exception.detail, "Объект не найден в выбранной компании")
+        self.assertIn("id=%s AND company_id=%s", cur.calls[0][0])
+        self.assertNotIn("company_id IS NULL", cur.calls[0][0])
+        self.assertEqual(cur.calls[0][1], (17, 4))
+        self.assertEqual(len(cur.calls), 1)
 
     def test_parent_resolver_does_not_fall_back_to_another_company(self):
         cur = FakeCursor(one=None)

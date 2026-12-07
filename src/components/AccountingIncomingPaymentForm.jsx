@@ -44,7 +44,8 @@ export default function AccountingIncomingPaymentForm({ C, card, inp, btnO, btnG
       // bypass all-company read-only mode or infer ownership from an object name.
       const response = await fetch(API + '/project-payments', { method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ companyId: Number(company.companyId), projectName: project.name.trim(),
+        body: JSON.stringify({ companyId: Number(company.companyId), projectId: Number(project.id),
+          projectName: project.name.trim(),
           amount, note: form.note, date: form.date || today(), paidBy: user?.name || '' }) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) { setError(typeof result.detail === 'string' ? result.detail : 'Не удалось добавить поступление.'); return; }

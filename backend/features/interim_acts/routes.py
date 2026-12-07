@@ -361,6 +361,7 @@ def register_interim_acts_module(app, deps):
                 x_company_mode=x_company_mode,
                 require_unambiguous_project=True,
             )
+            project = actor.get("resolvedProjectName") or project
             _current_user = actor
             total_amount = advances.money(act[0] or 0)
             current_paid = advances.money(act[1] or 0)
