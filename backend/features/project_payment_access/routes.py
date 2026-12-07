@@ -211,15 +211,18 @@ def register_project_payments_module(app, deps):
             pay_date = data.get("date") or None
             added_by = data.get("addedBy") or data.get("paidBy") or ""
             claimed_company_id = data.get("companyId") if "companyId" in data else data.get("company_id")
-            company_id, _actor = resolve_project_payment_actor(
+            project_id = data.get("projectId") if "projectId" in data else data.get("project_id")
+            company_id, actor = resolve_project_payment_actor(
                 cur,
                 _current_user,
                 project_name,
                 work_package,
+                project_id=project_id,
                 claimed_company_id=claimed_company_id,
                 x_company_id=x_company_id,
                 x_company_mode=x_company_mode,
             )
+            project_name = str(actor.get("resolvedProjectName") or project_name)
             if note:
                 # Serialize the existing duplicate check and INSERT within the
                 # authorized company; release automatically on commit/rollback.

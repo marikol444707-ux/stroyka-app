@@ -27,7 +27,7 @@ test('same-name foreign project is excluded; submission uses selected company', 
   expect(screen.queryByRole('option', { name: /Только просмотр/ })).not.toBeInTheDocument();
   submit();
   await waitFor(() => expect(defaults.onClose).toHaveBeenCalled());
-  expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toMatchObject({ companyId: 2, projectName: 'Жилой комплекс', amount: 1200 });
+  expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toMatchObject({ companyId: 2, projectId: 10, projectName: 'Жилой комплекс', amount: 1200 });
   expect(defaults.refreshData).toHaveBeenCalled();
 });
 
@@ -103,5 +103,5 @@ test('switching company resets form and exposes only the new company project', a
   fireEvent.change(screen.getByLabelText('Сумма, ₽'), { target: { value: '500' } });
   fireEvent.click(screen.getByRole('button', { name: 'Сохранить поступление' }));
   await waitFor(() => expect(defaults.onClose).toHaveBeenCalled());
-  expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toMatchObject({ companyId: 3, amount: 500 });
+  expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toMatchObject({ companyId: 3, projectId: 20, amount: 500 });
 });

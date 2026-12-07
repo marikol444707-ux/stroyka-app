@@ -1,18 +1,42 @@
 import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
 
+const positiveId = value => {
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+};
+
+export const financeRowMatchesProject = (row, project) => {
+  if (!row || !project) return false;
+  const rowProjectId = positiveId(row.projectId ?? row.project_id);
+  const objectId = positiveId(project.id);
+  const rowCompany = positiveId(row.companyId ?? row.company_id);
+  const objectCompany = positiveId(project.companyId ?? project.company_id);
+  if (rowProjectId && objectId) {
+    if (rowProjectId !== objectId) return false;
+    if (rowCompany && objectCompany && rowCompany !== objectCompany) return false;
+    return true;
+  }
+  const rowName = String(row.projectName ?? row.project_name ?? row.project ?? '').trim();
+  const objectName = String(project.name || '').trim();
+  if (!rowName || rowName !== objectName) return false;
+  if (rowCompany && objectCompany && rowCompany !== objectCompany) return false;
+  return true;
+};
+
 export const projectMaterialCost = (project, materialControlSummaryForProject) => (
   Number(materialControlSummaryForProject?.(project)?.suppliedSum || 0)
 );
 
-export const projectLaborCost = ({ projectName, allBrigadeItems = [], staff = [], piecework = [], calcSalary = () => 0 }) => {
+export const projectLaborCost = ({ project, projectName, allBrigadeItems = [], staff = [], piecework = [], calcSalary = () => 0 }) => {
+  const object = project || { name: projectName };
   const brigadeCost = (allBrigadeItems || [])
-    .filter(item => item.projectName === projectName && Number(item.doneQuantity || 0) > 0)
+    .filter(item => financeRowMatchesProject(item, object) && Number(item.doneQuantity || 0) > 0)
     .reduce((sum, item) => sum + Number(item.doneQuantity || 0) * Number(item.priceBrigade || 0), 0);
   const salaryCost = (staff || [])
-    .filter(person => person.project === projectName)
+    .filter(person => financeRowMatchesProject(person, object))
     .reduce((sum, person) => sum + Number(calcSalary(person) || 0), 0);
   const pieceworkCost = (piecework || [])
-    .filter(item => item.project === projectName)
+    .filter(item => financeRowMatchesProject(item, object))
     .reduce((sum, item) => sum + Number(item.total || 0), 0);
   return brigadeCost + salaryCost + pieceworkCost;
 };
@@ -36,16 +60,16 @@ export const projectExpenseCategories = ({
     result[category.id] = 0;
   });
   result.materials = projectMaterialCost(project, materialControlSummaryForProject);
-  result.works = projectLaborCost({ projectName, allBrigadeItems, staff, piecework, calcSalary });
+  result.works = projectLaborCost({ project, projectName, allBrigadeItems, staff, piecework, calcSalary });
 
-  (manualExpenses || []).filter(item => item.project === projectName).forEach(item => {
+  (manualExpenses || []).filter(item => financeRowMatchesProject(item, project || { name: projectName })).forEach(item => {
     const category = String(item.category || 'other').trim() || 'other';
     result[category] = (result[category] || 0) + Number(item.amount || 0);
   });
 
   (unexpectedWorksList || [])
     .filter(item => (
-      item.projectName === projectName
+      financeRowMatchesProject(item, project || { name: projectName })
       && isApprovedEstimateChangeStatus(item.status)
       && item.changeType !== 'Исключение объёма'
       && !item.includedInEstimateId
@@ -54,7 +78,7 @@ export const projectExpenseCategories = ({
       result.unexpected = (result.unexpected || 0) + Number(item.total || 0);
     });
 
-  (accountablePayments || []).filter(item => item.projectName === projectName).forEach(item => {
+  (accountablePayments || []).filter(item => financeRowMatchesProject(item, project || { name: projectName })).forEach(item => {
     result.accountable = (result.accountable || 0) + Number(item.spentAmount || 0);
   });
 
@@ -93,11 +117,11 @@ export const projectFactSpentValue = ({
     .filter(work => journalRowMatchesProject(work, project))
     .reduce((sum, work) => sum + Number(work.total || 0), 0);
   const brigades = (allBrigadeItems || [])
-    .filter(item => item.projectName === project.name && Number(item.doneQuantity || 0) > 0)
+    .filter(item => financeRowMatchesProject(item, project) && Number(item.doneQuantity || 0) > 0)
     .reduce((sum, item) => sum + Number(item.doneQuantity || 0) * Number(item.priceSmeta || 0), 0);
   const works = Math.max(journal, brigades);
   const materialTotal = (materials || [])
-    .filter(material => material.project === project.name)
+    .filter(material => financeRowMatchesProject(material, project))
     .reduce((sum, material) => sum + Number(material.quantity || 0) * Number(material.price || 0), 0);
   return { works, materials: materialTotal, total: works + materialTotal };
 };

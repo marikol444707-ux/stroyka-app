@@ -202,6 +202,9 @@ class AccountablePaymentsRoutesTest(unittest.TestCase):
                 "projectId": 99, "givenToId": 23, "amount": 5000, "paymentKind": "expense",
             })
         self.assertEqual(caught.exception.status_code, 404)
+        self.assertEqual(caught.exception.detail, "Объект не найден в выбранной компании")
+        self.assertIn("id=%s AND company_id=%s", cursor.calls[0][0])
+        self.assertNotIn("company_id IS NULL", cursor.calls[0][0])
         self.assertEqual(connection.rollbacks, 1)
         self.assertFalse(any("INSERT INTO public.accountable_payments" in sql for sql, _ in cursor.calls))
 
