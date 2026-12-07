@@ -2,11 +2,27 @@
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel
-import psycopg2
+import psycopg2.extras
 try:
     from backend.auth import _create_auth_session, _generate_totp_secret, _set_auth_session_cookie, _two_factor_challenge_response, _two_factor_setup_response, _user_requires_2fa, _verify_signed_flow_token, _verify_totp_code, hash_password, is_legacy_password, verify_password
+    from backend.features.auth_login.attempt_limits import (
+        LOGIN_RATE_LIMIT_DETAIL,
+        clear_account_failures,
+        client_ip,
+        pair_is_waiting,
+        record_account_failure,
+        reserve_ip_attempt,
+    )
 except ModuleNotFoundError:
     from auth import _create_auth_session, _generate_totp_secret, _set_auth_session_cookie, _two_factor_challenge_response, _two_factor_setup_response, _user_requires_2fa, _verify_signed_flow_token, _verify_totp_code, hash_password, is_legacy_password, verify_password
+    from features.auth_login.attempt_limits import (
+        LOGIN_RATE_LIMIT_DETAIL,
+        clear_account_failures,
+        client_ip,
+        pair_is_waiting,
+        record_account_failure,
+        reserve_ip_attempt,
+    )
 
 def register_auth_login_module(app, deps):
     enrich_worker_project_links = deps['enrich_worker_project_links']
@@ -29,22 +45,16 @@ def register_auth_login_module(app, deps):
 
     @router.post("/login")
     def login(data: LoginModel, response: Response, request: Request):
-        from datetime import datetime as _dt, timedelta as _td
+        from datetime import datetime as _dt
         email = (data.email or "").strip().lower()
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        # Проверяем не заблокирован ли пользователь
-        cur.execute("SELECT id, failed_login_count, locked_until FROM users WHERE LOWER(email)=LOWER(%s)", (email,))
-        user_check = cur.fetchone()
-        if user_check and user_check.get('locked_until'):
-            if user_check['locked_until'] > _dt.now():
-                mins_left = int((user_check['locked_until'] - _dt.now()).total_seconds() / 60) + 1
-                conn.close()
-                raise HTTPException(status_code=429, detail="Аккаунт временно заблокирован после 5 неверных попыток. Попробуйте через "+str(mins_left)+" мин.")
-            else:
-                # Срок блокировки истёк — сбрасываем
-                cur.execute("UPDATE users SET failed_login_count=0, locked_until=NULL WHERE id=%s", (user_check['id'],))
-                conn.commit()
+        # Пауза считается по адресу и паре адрес+почта. Чужой адрес не закрывает вход.
+        now = _dt.now()
+        ip = client_ip(request)
+        if reserve_ip_attempt(conn, cur, ip, now) or pair_is_waiting(cur, ip, email, now):
+            conn.close()
+            raise HTTPException(status_code=429, detail=LOGIN_RATE_LIMIT_DETAIL)
         # Логинимся: пароль проверяем в Python, чтобы поддержать хеши и старые plaintext-пароли.
         cur.execute("SELECT * FROM users WHERE LOWER(email)=LOWER(%s)", (email,))
         user = cur.fetchone()
@@ -52,20 +62,12 @@ def register_auth_login_module(app, deps):
             conn.close()
             raise HTTPException(status_code=403, detail="Аккаунт отключён. Обратитесь к администратору.")
         if not user or not verify_password(data.password, user.get("password") or ""):
-            # Увеличиваем счётчик неудачных попыток
-            if user_check:
-                new_count = (user_check.get('failed_login_count') or 0) + 1
-                if new_count >= 5:
-                    lock_until = _dt.now() + _td(minutes=15)
-                    cur.execute("UPDATE users SET failed_login_count=%s, locked_until=%s WHERE id=%s", (new_count, lock_until, user_check['id']))
-                    conn.commit()
-                    conn.close()
-                    raise HTTPException(status_code=429, detail="Превышено количество попыток. Аккаунт заблокирован на 15 минут.")
-                else:
-                    cur.execute("UPDATE users SET failed_login_count=%s WHERE id=%s", (new_count, user_check['id']))
-                    conn.commit()
+            blocked = record_account_failure(conn, cur, ip, email, now)
             conn.close()
+            if blocked:
+                raise HTTPException(status_code=429, detail=LOGIN_RATE_LIMIT_DETAIL)
             raise HTTPException(status_code=401, detail="Неверный email или пароль")
+        clear_account_failures(cur, ip, email)
         # Успех — сбрасываем счётчик
         if is_legacy_password(user.get("password") or ""):
             new_hash = hash_password(data.password)
