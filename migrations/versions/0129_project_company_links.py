@@ -2,6 +2,7 @@
 
 The update is idempotent: a project that already has a company is not changed.
 Disagreeing links, a name match alone, and a missing company leave the project blank.
+A row the database itself refuses to change stays blank; the upgrade continues.
 """
 import json
 
@@ -24,6 +25,7 @@ def upgrade():
         cursor.close()
     print("PROJECT_COMPANY_LINKS " + json.dumps({
         "applied": plan["applied"],
+        "skipped": plan.get("skipped", 0),
     }, ensure_ascii=False))
 
 
