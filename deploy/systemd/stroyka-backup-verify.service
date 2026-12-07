@@ -1,0 +1,13 @@
+[Unit]
+Description=Проверить, что последняя копия базы Стройки открывается
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/var/www/stroyka-app
+ExecStart=/usr/bin/python3 /var/www/stroyka-app/scripts/verify_backup_restore.py
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=90min
