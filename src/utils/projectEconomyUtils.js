@@ -1,4 +1,5 @@
 import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
+import { projectPaymentSettlesDirectExpense } from './projectPaymentUtils';
 
 const positiveId = value => {
   const id = Number(value);
@@ -53,6 +54,7 @@ export const projectExpenseCategories = ({
   manualExpenses = [],
   unexpectedWorksList = [],
   accountablePayments = [],
+  projectPayments = [],
   isApprovedEstimateChangeStatus = () => false,
 }) => {
   const result = {};
@@ -61,8 +63,16 @@ export const projectExpenseCategories = ({
   });
   result.materials = projectMaterialCost(project, materialControlSummaryForProject);
   result.works = projectLaborCost({ project, projectName, allBrigadeItems, staff, piecework, calcSalary });
+  const settledOwnExpenseIds = new Set();
+  (projectPayments || []).forEach(payment => {
+    if (!projectPaymentSettlesDirectExpense(payment, manualExpenses)) return;
+    const ownId = positiveId(payment.ownExpenseId ?? payment.own_expense_id);
+    if (ownId) settledOwnExpenseIds.add(ownId);
+  });
 
   (manualExpenses || []).filter(item => financeRowMatchesProject(item, project || { name: projectName })).forEach(item => {
+    const ownId = positiveId(item.ownExpenseId ?? item.own_expense_id);
+    if (ownId && settledOwnExpenseIds.has(ownId)) return;
     const category = String(item.category || 'other').trim() || 'other';
     result[category] = (result[category] || 0) + Number(item.amount || 0);
   });

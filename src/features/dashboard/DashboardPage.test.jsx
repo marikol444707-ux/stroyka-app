@@ -27,6 +27,21 @@ test.each(['Аванс', 'Оплата счёта', 'Оплата бригаде
   expect(mockStatsGrid.mock.calls[0][0].totalExpenses).toBe(0);
 });
 
+test('dashboard counts a linked wagon delivery once', () => {
+  mockStatsGrid.mockClear();
+  render(<DashboardPage ui={{ C: {} }} data={{ initialDataLoaded: true, user: {},
+    manualExpenses: [
+      { id: 15, amount: 15000, source: 'manual' },
+      { id: 16, amount: 15000, source: 'own_expense', ownExpenseId: 4 },
+    ],
+    projectPayments: [{
+      amount: -15000, expenseId: 15, ownExpenseId: 4,
+      note: 'Возмещение «Доставка вагона.» — Директор',
+    }] }}
+    actions={{ projectPaymentSignedAmount: projectPaymentSignedAmountValue }} />);
+  expect(mockStatsGrid.mock.calls[0][0].totalExpenses).toBe(15000);
+});
+
 test('dashboard keeps legacy brigade and act expenses', () => {
   mockStatsGrid.mockClear();
   render(<DashboardPage ui={{ C: {} }} data={{ initialDataLoaded: true, user: {},

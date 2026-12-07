@@ -12,7 +12,7 @@ import {
 import { isOpenAiStatus } from '../../utils/statusMetaUtils';
 import {useLatestDirectorDailyBrief} from './useLatestDirectorDailyBrief';
 import SubscriptionExpiryNotice from './SubscriptionExpiryNotice';
-import { projectPaymentOutgoingAmount } from '../../utils/projectPaymentUtils';
+import { projectPaymentObjectCost } from '../../utils/projectPaymentUtils';
 
 export default function DashboardPage({
   actions = {},
@@ -266,7 +266,7 @@ export default function DashboardPage({
   const dashboardBudgetSpentById = new Map(dashboardBudgetSpent.map(x=>[String(x.projectId),x.spent]));
   const dashboardBudgetSpentByName = new Map(dashboardBudgetSpent.map(x=>[x.projectName,x.spent]));
   const totalDone = dashboardBudgetSpent.reduce((s,x)=>s+Number(x.spent?.total||0),0);
-  const dashboardJournalExpenses = projectPaymentsList.reduce((sum, pay) => sum + projectPaymentOutgoingAmount(pay), 0);
+  const dashboardJournalExpenses = projectPaymentsList.reduce((sum, pay) => sum + projectPaymentObjectCost(pay, manualExpensesList), 0);
   const dashboardDirectExpenses = manualExpensesList
     .filter(expense=>!expense.ownExpenseId&&expense.source!=='own_expense')
     .reduce((sum,expense)=>sum+Number(expense.amount||0),0);

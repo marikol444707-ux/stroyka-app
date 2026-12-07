@@ -1,5 +1,5 @@
 import { projectPaymentSignedAmountValue as signed, projectPaymentIncomingAmount as incoming,
-  projectPaymentOutgoingAmount as outgoing } from './projectPaymentUtils';
+  projectPaymentObjectCost, projectPaymentOutgoingAmount as outgoing } from './projectPaymentUtils';
 
 test.each(['Аванс', 'Оплата бригаде', 'Оплата счёта'])('ledger ignores arbitrary reason %s', note => {
   const payment = { sourceKind: 'supplier_payment_ledger', operationKind: 'payment', amount: 100, note };
@@ -16,3 +16,36 @@ test.each([['Оплата бригаде', 100, -100], ['Выплата испо
   'legacy %s preserves existing interpretation', (note, amount, expected) => {
     expect(signed({ note, amount })).toBe(expected);
   });
+
+const wagonPayment = {
+  companyId: 2, projectId: 127, amount: -15000, ownExpenseId: 4,
+  note: 'Возмещение «Доставка вагона.» — Директор', date: '2026-12-07',
+};
+const wagonDirect = {
+  id: 15, companyId: 2, projectId: 127, amount: 15000, category: 'delivery',
+  note: 'Доставка лесов и вагона', source: 'manual', addedBy: 'Директор', date: '2026-12-07',
+};
+const wagonMirror = {
+  id: 16, companyId: 2, projectId: 127, amount: 15000, source: 'own_expense', ownExpenseId: 4,
+  note: 'Моя трата: Доставка вагона. · сотрудник: Директор',
+};
+
+test('reimbursement linked to an already recorded direct expense is not a second cost', () => {
+  expect(projectPaymentObjectCost({ ...wagonPayment, expenseId: 15 }, [wagonDirect, wagonMirror])).toBe(0);
+  expect(outgoing(wagonPayment)).toBe(15000);
+});
+
+test('reimbursement linked only to its hidden mirror still counts once', () => {
+  expect(projectPaymentObjectCost({ ...wagonPayment, expenseId: 16 }, [wagonDirect, wagonMirror])).toBe(15000);
+});
+
+test('reimbursement without an expense id keeps its historical cost', () => {
+  expect(projectPaymentObjectCost(wagonPayment, [wagonDirect, wagonMirror])).toBe(15000);
+});
+
+test('another company expense id does not cancel this payment', () => {
+  expect(projectPaymentObjectCost(
+    { ...wagonPayment, expenseId: 15 },
+    [{ ...wagonDirect, companyId: 9 }],
+  )).toBe(15000);
+});

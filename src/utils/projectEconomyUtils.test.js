@@ -27,3 +27,20 @@ test('expense totals use the object id and ignore another company with the same 
   expect(categories.other).toBe(150);
   expect(categories.accountable).toBe(20);
 });
+
+test('wagon delivery linked to a direct expense is not also kept as the hidden mirror', () => {
+  const categories = projectExpenseCategories({
+    project: { id: 127, companyId: 2, name: 'Анатолий фасад остров мира' },
+    expenseCategories: [{ id: 'delivery' }, { id: 'other' }],
+    manualExpenses: [
+      { id: 15, projectId: 127, companyId: 2, amount: 15000, category: 'delivery', source: 'manual' },
+      { id: 16, projectId: 127, companyId: 2, amount: 15000, category: 'other', source: 'own_expense', ownExpenseId: 4 },
+    ],
+    projectPayments: [{
+      companyId: 2, amount: -15000, expenseId: 15, ownExpenseId: 4,
+      note: 'Возмещение «Доставка вагона.» — Директор',
+    }],
+  });
+  expect(categories.delivery).toBe(15000);
+  expect(categories.other).toBe(0);
+});

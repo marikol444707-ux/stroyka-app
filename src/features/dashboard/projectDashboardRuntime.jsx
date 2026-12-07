@@ -83,6 +83,7 @@ export function createProjectDashboardRuntime({
     manualExpenses,
     unexpectedWorksList,
     accountablePayments,
+    projectPayments,
     isApprovedEstimateChangeStatus,
   });
 
