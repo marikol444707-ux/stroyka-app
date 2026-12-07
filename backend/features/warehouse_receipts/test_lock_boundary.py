@@ -1,11 +1,26 @@
 """Receipt compatibility lock must precede schema/parent reads in its transaction."""
+import ast
 import unittest
+from pathlib import Path
 from unittest.mock import Mock
 
 import psycopg2.extras
 from fastapi import HTTPException
 
 from backend.features.material_traceability.test_transfer_lock_boundary import load_route
+
+
+def load_supply_delivery_route(name, namespace):
+    path = Path(__file__).resolve().parents[1] / "supply_deliveries" / "routes.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    node = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == name)
+    node.decorator_list = []
+    for arg in node.args.args:
+        arg.annotation = None
+    node.args.defaults = [ast.Constant(None)] * len(node.args.defaults)
+    exec(compile(ast.fix_missing_locations(ast.Module(body=[node], type_ignores=[])),
+                 str(path), "exec"), namespace)
+    return namespace[name]
 
 
 class ReceiptLockBoundaryTests(unittest.TestCase):
@@ -69,7 +84,7 @@ class ReceiptLockBoundaryTests(unittest.TestCase):
                 self.assertEqual(self.invoke(name, fail_lock=True), ['lock'])
 
     def test_old_direct_endpoint_cannot_bypass_document_review(self):
-        route = load_route('receive_supply_delivery', {'HTTPException':HTTPException})
+        route = load_supply_delivery_route('receive_supply_delivery', {'HTTPException':HTTPException})
         with self.assertRaises(HTTPException) as error:
             route(1, {}, _current_user={'role':'директор'})
         self.assertEqual(error.exception.status_code,409)
