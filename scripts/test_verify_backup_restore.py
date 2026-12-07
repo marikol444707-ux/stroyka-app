@@ -1,5 +1,6 @@
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -316,25 +317,48 @@ class RestoreTests(unittest.TestCase):
     def _dump(self, destination, kind):
         env = os.environ.copy()
         env["PGPASSWORD"] = SECRET
+        prefix = self._pg_dump_prefix()
+        command = [
+            *prefix, "--format", "custom" if kind == "custom" else "plain",
+            "--host", "127.0.0.1", "--port", "5432", "--username", ROLE,
+            "--dbname", "stroyka_backup_verify_src",
+        ]
+        completed = subprocess.run(command, capture_output=True, env=env, check=False)
+        detail = (completed.stderr or b"").decode("utf-8", "replace")
+        self.assertEqual(completed.returncode, 0, detail)
+        self.assertNotIn(SECRET, detail)
+        payload = completed.stdout or b""
+        self.assertGreater(len(payload), 0)
         if kind == "custom":
-            command = [
-                "pg_dump", "--format=custom", "--file", str(destination),
-                "--host", "127.0.0.1", "--port", "5432", "--username", ROLE,
-                "--dbname", "stroyka_backup_verify_src",
-            ]
-            completed = subprocess.run(command, capture_output=True, text=True, env=env, check=False)
+            destination.write_bytes(payload)
         else:
-            command = [
-                "pg_dump", "--format=plain", "--host", "127.0.0.1", "--port", "5432",
-                "--username", ROLE, "--dbname", "stroyka_backup_verify_src",
-            ]
-            completed = subprocess.run(command, capture_output=True, env=env, check=False)
-            if completed.returncode == 0:
-                import gzip
-                with gzip.open(destination, "wb") as handle:
-                    handle.write(completed.stdout)
-        self.assertEqual(completed.returncode, 0, (completed.stderr or b"").decode("utf-8", "replace") if isinstance(completed.stderr, bytes) else completed.stderr)
+            import gzip
+            with gzip.open(destination, "wb") as handle:
+                handle.write(payload)
         self.assertGreater(destination.stat().st_size, 0)
+
+    def _pg_dump_prefix(self):
+        with self.admin.cursor() as cursor:
+            cursor.execute("SHOW server_version_num")
+            server_major = int(cursor.fetchone()[0]) // 10000
+        local = subprocess.run(["pg_dump", "--version"], capture_output=True, text=True, check=False)
+        match = re.search(r"(\d+)", local.stdout or "")
+        if match and int(match.group(1)) == server_major:
+            return ["pg_dump"]
+        if shutil.which("docker") is None:
+            self.fail("pg_dump is newer than the database and docker is not available")
+        listed = subprocess.run(
+            ["docker", "ps", "--format", "{{.ID}} {{.Image}}"],
+            capture_output=True, text=True, check=False,
+        )
+        for line in (listed.stdout or "").splitlines():
+            if "postgres" not in line:
+                continue
+            container = line.split()[0]
+            # The copy must be made by the same major version as the server.
+            # A newer pg_dump writes settings the server cannot restore.
+            return ["docker", "exec", "-e", "PGPASSWORD", container, "pg_dump"]
+        self.fail("no running Postgres container has a matching pg_dump")
 
     def _run(self):
         from io import StringIO
