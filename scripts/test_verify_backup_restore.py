@@ -232,6 +232,7 @@ class RestoreTests(unittest.TestCase):
         os.environ["BACKUP_DIR"] = str(self.folder)
         os.environ["STROYKA_DEPLOY_LOCK_FILE"] = str(self.folder / "deploy.lock")
         os.environ["STROYKA_BACKUP_VERIFY_LOCK"] = str(self.folder / "verify.lock")
+        self._use_matching_client()
         with self.admin.cursor() as cursor:
             cursor.execute("DROP DATABASE IF EXISTS stroyka_backup_verify_src")
             cursor.execute("CREATE DATABASE stroyka_backup_verify_src OWNER " + ROLE)
@@ -254,6 +255,8 @@ class RestoreTests(unittest.TestCase):
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
+        if getattr(self, "_previous_path", None) is not None:
+            os.environ["PATH"] = self._previous_path
         self.temporary.cleanup()
 
     def test_custom_and_gzip_dumps_restore_without_touching_the_working_database(self):
@@ -384,6 +387,51 @@ class RestoreTests(unittest.TestCase):
                 handle.write(payload)
         self.assertGreater(destination.stat().st_size, 0)
 
+    def _use_matching_client(self):
+        with self.admin.cursor() as cursor:
+            cursor.execute("SHOW server_version_num")
+            server_major = int(cursor.fetchone()[0]) // 10000
+        local = subprocess.run(["pg_restore", "--version"], capture_output=True, text=True, check=False)
+        match = re.search(r"(\d+)", local.stdout or "")
+        if match and int(match.group(1)) == server_major:
+            return
+        container = self._postgres_container()
+        bin_dir = self.folder / "bin"
+        bin_dir.mkdir()
+        wrapper = """#!/bin/bash
+set -euo pipefail
+tool="$(basename "$0")"
+args=()
+for arg in "$@"; do
+  if [[ -f "$arg" ]]; then
+    remote="/tmp/stroyka-ci-$(basename "$arg")-$$"
+    docker cp "$arg" "$CONTAINER:$remote" >/dev/null
+    args+=("$remote")
+  else
+    args+=("$arg")
+  fi
+done
+exec docker exec -e PGPASSWORD "$CONTAINER" "$tool" "${args[@]}"
+"""
+        for tool in ("pg_dump", "pg_restore", "psql"):
+            path = bin_dir / tool
+            path.write_text(wrapper.replace("$CONTAINER", container), encoding="utf-8")
+            path.chmod(0o755)
+        self._previous_path = os.environ.get("PATH", "")
+        os.environ["PATH"] = str(bin_dir) + os.pathsep + self._previous_path
+
+    def _postgres_container(self):
+        if shutil.which("docker") is None:
+            self.fail("клиент базы новее сервера, а docker недоступен")
+        listed = subprocess.run(
+            ["docker", "ps", "--format", "{{.ID}} {{.Image}} {{.Names}}"],
+            capture_output=True, text=True, check=False,
+        )
+        for line in (listed.stdout or "").splitlines():
+            if "postgres" in line.lower():
+                return line.split()[0]
+        self.fail("нет запущенного контейнера PostgreSQL с подходящими программами")
+
     def _pg_dump_prefix(self):
         with self.admin.cursor() as cursor:
             cursor.execute("SHOW server_version_num")
@@ -395,7 +443,7 @@ class RestoreTests(unittest.TestCase):
         if shutil.which("docker") is None:
             self.fail("pg_dump is newer than the database and docker is not available")
         listed = subprocess.run(
-            ["docker", "ps", "--format", "{{.ID}} {{.Image}}"],
+            ["docker", "ps", "--format", "{{.ID}} {{.Image}} {{.Names}}"],
             capture_output=True, text=True, check=False,
         )
         for line in (listed.stdout or "").splitlines():

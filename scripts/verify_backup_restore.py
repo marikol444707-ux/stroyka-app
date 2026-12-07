@@ -445,7 +445,8 @@ def _check(settings):
         pgpass = write_pgpass(settings)
         env = os.environ.copy()
         env["PGPASSFILE"] = str(pgpass)
-        env.pop("PGPASSWORD", None)
+        if settings["password"]:
+            env["PGPASSWORD"] = settings["password"]
         detail = restore_dump(kind, restored_path, settings, temp_name, env, admin, mode)
         if detail:
             log("Копия не развернулась. Файл не удалён. " + detail[-500:])
