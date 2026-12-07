@@ -11379,7 +11379,7 @@ register_supply_deliveries_module(app, {
     "_fulfilment_visibility": _fulfilment_visibility,
     "authorize_procurement_document": lambda *args, **kwargs: authorize_procurement_document(*args, **kwargs),
     "current_supplier_access_ids": current_supplier_access_ids,
-    "generate_supply_delivery_check": generate_supply_delivery_check,
+    "generate_supply_delivery_check": lambda *args, **kwargs: generate_supply_delivery_check(*args, **kwargs),
     "get_current_user": get_current_user,
     "get_db": get_db,
     "has_package_access": has_package_access,
