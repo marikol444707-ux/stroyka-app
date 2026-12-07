@@ -67,4 +67,18 @@ if systemctl is-active --quiet "$AGENT_JOB_WORKER_UNIT"; then
 fi
 bash scripts/publish-frontend.sh "$FRONTEND_BUILD_DIR" "$APP_ROOT/build"
 bash scripts/prod-smoke-check.sh
+if ! bash scripts/install-backup-verify.sh; then
+  echo "Таймер проверки резервной копии не установлен. Сайт уже обновлён."
+fi
+set +e
+python3 scripts/canonical_nginx.py
+nginx_status=$?
+set -e
+if [[ "$nginx_status" -eq 1 ]]; then
+  echo "Прежнюю настройку nginx вернуть не удалось. Выкладка остановлена." >&2
+  exit 1
+fi
+if [[ "$nginx_status" -ne 0 ]]; then
+  echo "Канонический адрес не включён. Сайт оставлен на прежней настройке nginx."
+fi
 echo "Деплой завершён!"

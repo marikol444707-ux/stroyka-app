@@ -1,0 +1,12 @@
+[Unit]
+Description=Раз в сутки проверять последнюю копию базы Стройки
+
+[Timer]
+OnCalendar=*-*-* 03:40:00
+AccuracySec=5min
+RandomizedDelaySec=20min
+Persistent=false
+Unit=stroyka-backup-verify.service
+
+[Install]
+WantedBy=timers.target
