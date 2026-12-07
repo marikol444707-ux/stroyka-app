@@ -104,10 +104,13 @@ def _row_value(row, key, index):
 def _project_parent(row):
     if not row:
         return None
+    raw_name = _row_value(row, "name", 2)
+    stored_name = "" if raw_name is None else str(raw_name)
     return {
         "id": _positive_int(_row_value(row, "id", 0)),
         "companyId": _positive_int(_row_value(row, "company_id", 1)),
-        "name": str(_row_value(row, "name", 2) or "").strip(),
+        "name": stored_name.strip(),
+        "storedName": stored_name,
     }
 
 
@@ -135,7 +138,7 @@ def resolve_project_parent(cur, actor, *, project_id=None, project_name="", for_
     if not normalized_name:
         raise HTTPException(status_code=400, detail="Укажите projectId или название объекта")
     cur.execute(
-        "SELECT id,company_id,name FROM projects WHERE company_id=%s AND name=%s ORDER BY id" + lock_sql,
+        "SELECT id,company_id,name FROM projects WHERE company_id=%s AND BTRIM(name)=BTRIM(%s) ORDER BY id" + lock_sql,
         (company_id, normalized_name),
     )
     rows = cur.fetchall() or []
@@ -167,7 +170,7 @@ def require_project_parent_access(cur, actor, project, full_view_roles):
         raise HTTPException(status_code=403, detail="Нет доступа к объекту")
 
     cur.execute(
-        "SELECT id FROM projects WHERE company_id=%s AND name=%s ORDER BY id",
+        "SELECT id FROM projects WHERE company_id=%s AND BTRIM(name)=BTRIM(%s) ORDER BY id",
         (project_company_id, project_name),
     )
     project_ids = [

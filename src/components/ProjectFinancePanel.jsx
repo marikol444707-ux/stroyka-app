@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { FileText, Image, Paperclip, Plus } from 'lucide-react';
 import { API } from '../api';
+import { customerPaymentBody } from '../features/payments/customerPaymentRequest';
 import { createAccountablePaymentForm, createManualExpenseForm } from '../features/payments/paymentInitialForms';
+import { financeRowMatchesProject } from '../utils/projectEconomyUtils';
 
 export default function ProjectFinancePanel({
   project,
@@ -47,16 +49,16 @@ export default function ProjectFinancePanel({
   const [customerPaymentBusy, setCustomerPaymentBusy] = useState(false);
   const cat = expByCategory(project);
   const total = Object.values(cat).reduce((sum, value) => sum + value, 0);
-  const projectPays = projectPayments.filter(pay => pay.projectName === projectName);
+  const projectPays = projectPayments.filter(pay => financeRowMatchesProject(pay, project));
   const received = projectPays.reduce((sum, pay) => sum + projectPaymentInAmount(pay), 0);
   const inAccountable = accountablePayments
-    .filter(ac => ac.projectName === projectName)
+    .filter(ac => financeRowMatchesProject(ac, project))
     .reduce((sum, ac) => sum + Math.max(0, Number(ac.amount || 0) - Number(ac.spentAmount || 0)), 0);
   const profit = received - total - inAccountable;
-  const toReimburse = ownExpenses.filter(e => e.projectName === projectName && e.status === 'Ожидает');
+  const toReimburse = ownExpenses.filter(e => financeRowMatchesProject(e, project) && e.status === 'Ожидает');
   const categoryById = new Map(expenseCategories.map(c => [c.id, c]));
   const projectManualExpenses = [...manualExpenses]
-    .filter(expense => expense.project === projectName)
+    .filter(expense => financeRowMatchesProject(expense, project))
     .sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
   const activeCategories = Object.entries(cat)
     .filter(([, value]) => Number(value || 0) > 0)
@@ -98,13 +100,14 @@ export default function ProjectFinancePanel({
       const response = await fetch(API + '/project-payments', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
+        body: JSON.stringify(customerPaymentBody({
+          project,
           projectName,
           amount,
           note: customerPaymentForm.note || '',
           date: customerPaymentForm.date || today(),
           addedBy: user.name,
-        }),
+        })),
       });
       let result = {};
       try {
@@ -151,14 +154,20 @@ export default function ProjectFinancePanel({
         {canAddExpense && (
           <button onClick={() => {
             setAddExpenseProject(projectName);
-            setNewManualExpense(createManualExpenseForm());
+            setNewManualExpense(createManualExpenseForm({
+              projectId: project?.id || '',
+              projectName,
+            }));
           }} style={{...btnB, fontSize: '12px', padding: '7px 14px'}}>
             <Plus size={13}/>Расход по объекту
           </button>
         )}
         <button onClick={() => {
           setShowAccountableForm(true);
-          setNewAccountable(createAccountablePaymentForm({projectName}));
+          setNewAccountable(createAccountablePaymentForm({
+            projectName,
+            projectId: project?.id || '',
+          }));
         }} style={{...btnG, fontSize: '12px', padding: '7px 14px'}}>
           <Plus size={13}/>Выдать деньги сотруднику
         </button>

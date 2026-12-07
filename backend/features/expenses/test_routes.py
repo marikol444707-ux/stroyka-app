@@ -177,6 +177,9 @@ class ExpensesRoutesTest(unittest.TestCase):
                 current_user={"id": 91},
             )
         self.assertEqual(caught.exception.status_code, 404)
+        self.assertEqual(caught.exception.detail, "Объект не найден в выбранной компании")
+        self.assertIn("id=%s AND company_id=%s", cursor.calls[0][0])
+        self.assertNotIn("company_id IS NULL", cursor.calls[0][0])
         self.assertEqual(len(cursor.calls), 1)
         self.assertTrue(connection.rolled_back)
 

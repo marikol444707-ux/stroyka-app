@@ -74,7 +74,7 @@ class FakeConnection:
         self.closed = True
 
 
-def build(cursor, visibility=("pp.company_id=%s", [3])):
+def build(cursor, visibility=("pp.company_id=%s", [3]), resolve_actor=None):
     app = FakeApp()
     connection = FakeConnection(cursor)
 
@@ -90,7 +90,9 @@ def build(cursor, visibility=("pp.company_id=%s", [3])):
         "client_account_roles": ("account_owner",),
         "resolve_work_company_context": lambda cur, user, project, mode, **kw: {"mode": "company", "companyId": 3},
         "effective_company_actors": lambda user, ctx: [{"companyId": 3, "role": "директор", "name": "Тест"}],
-        "resolve_project_payment_actor": lambda cur, user, project, pkg, **kw: (3, {"name": "Тест"}),
+        "resolve_project_payment_actor": resolve_actor or (
+            lambda cur, user, project, pkg, **kw: (3, {"name": "Тест"})
+        ),
         "positive_int_or_none": lambda v: int(v) if v else None,
         "require_project_access": lambda user, project: None,
         "has_package_access": lambda user, pkg: True,
@@ -156,6 +158,55 @@ class ProjectPaymentRoutesTest(unittest.TestCase):
         self.assertEqual(cursor.calls[0], (
             'SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))', ('project-payments:3',)))
         self.assertIn('SELECT id FROM project_payments', cursor.calls[1][0])
+
+    def test_create_uses_project_id_and_stores_the_object_spelling(self):
+        seen = {}
+
+        def resolve(cur, user, project, pkg, **kw):
+            seen["project"] = project
+            seen["project_id"] = kw.get("project_id")
+            return (3, {"name": "Тест", "resolvedProjectName": " Объект "})
+
+        cursor = FakeCursor(fetchone_results=[None, {"id": 9}])
+        app, connection, _visibility = build(cursor, resolve_actor=resolve)
+        result = app.routes[("POST", "/project-payments")](
+            {
+                "projectName": "Объект",
+                "projectId": 17,
+                "amount": 500000,
+                "note": "12",
+                "date": "2026-12-07",
+                "addedBy": "Директор",
+            },
+            x_company_id="3",
+            x_company_mode="company",
+            _current_user={},
+        )
+        self.assertEqual(result["id"], 9)
+        self.assertEqual(seen["project"], "Объект")
+        self.assertEqual(seen["project_id"], 17)
+        insert = [call for call in cursor.calls if "INSERT INTO project_payments" in call[0]][0]
+        self.assertEqual(insert[1][1], " Объект ")
+        self.assertIn(500000, insert[1])
+        self.assertIn("12", insert[1])
+        self.assertTrue(connection.committed)
+
+    def test_missing_object_in_selected_company_does_not_insert(self):
+        def resolve(cur, user, project, pkg, **kw):
+            raise HTTPException(status_code=404, detail="Объект не найден в выбранной компании")
+
+        cursor = FakeCursor()
+        app, connection, _visibility = build(cursor, resolve_actor=resolve)
+        with self.assertRaises(HTTPException) as caught:
+            app.routes[("POST", "/project-payments")](
+                {"projectName": "Объект", "projectId": 17, "amount": 500000, "note": "12"},
+                x_company_id="3",
+                x_company_mode="company",
+                _current_user={},
+            )
+        self.assertEqual(caught.exception.detail, "Объект не найден в выбранной компании")
+        self.assertTrue(connection.rolled_back)
+        self.assertFalse(any("INSERT INTO project_payments" in sql for sql, _params in cursor.calls))
 
     def test_delete_missing_payment_404(self):
         cursor = FakeCursor(fetchone_results=[None])

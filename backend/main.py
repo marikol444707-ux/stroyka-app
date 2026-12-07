@@ -2227,6 +2227,7 @@ def _resolve_project_payment_actor(
     project_name: str,
     work_package: str = "",
     *,
+    project_id=None,
     claimed_company_id=None,
     x_company_id=None,
     x_company_mode=None,
@@ -2259,7 +2260,18 @@ def _resolve_project_payment_actor(
         from backend.features.project_access.service import resolve_project_parent
     except ModuleNotFoundError:
         from features.project_access.service import resolve_project_parent
-    parent = resolve_project_parent(cur, actor, project_name=project_name)
+    normalized_project_id = None
+    if project_id not in (None, ""):
+        normalized_project_id = _positive_int_or_none(project_id)
+        if not normalized_project_id:
+            raise HTTPException(status_code=400, detail="projectId должен быть положительным целым числом")
+    parent = resolve_project_parent(
+        cur,
+        actor,
+        project_id=normalized_project_id,
+        project_name=project_name,
+    )
+    stored_name = str(parent.get("storedName") or parent.get("name") or project_name)
     project_name = parent.get("name") or project_name
     if require_unambiguous_project:
         cur.execute(
@@ -2279,6 +2291,8 @@ def _resolve_project_payment_actor(
     require_project_access(actor, project_name)
     if not has_package_access(actor, work_package or "Основная"):
         raise HTTPException(status_code=403, detail="Нет доступа к пакету платежа")
+    actor = dict(actor)
+    actor["resolvedProjectName"] = stored_name
     return company_id, actor
 
 def _brigade_contract_read_scope(

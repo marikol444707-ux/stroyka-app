@@ -31,9 +31,10 @@ export default function ManualExpenseModal({
     ? visibleActiveProjects(projects || [])
     : (projects || []).filter(project => !project.archived && project.status !== 'Завершён');
   const directProjectMatches = projectOptions.filter(project => project.name === addExpenseProject);
+  const pinnedProject = projectOptions.find(project => String(project.id) === String(newManualExpense.projectId || ''));
   const selectedProjectRecord = isProjectPicker
     ? projectOptions.find(project => String(project.id) === String(newManualExpense.projectId || ''))
-    : (directProjectMatches.length === 1 ? directProjectMatches[0] : null);
+    : (pinnedProject || (directProjectMatches.length === 1 ? directProjectMatches[0] : null));
   const selectedProject = selectedProjectRecord?.name || '';
   const isFinanceUser = typeof isFinanceRole === 'function' ? isFinanceRole() : Boolean(isFinanceRole);
   const allowedCategories = isFinanceUser
