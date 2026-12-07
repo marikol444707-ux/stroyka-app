@@ -164,6 +164,106 @@ def write_pgpass(settings):
     return path
 
 
+UNKNOWN_PARAMETER = re.compile(r'unrecognized configuration parameter "([a-z_][a-z0-9_]*)"')
+
+
+def unrecognized_parameter(output):
+    match = UNKNOWN_PARAMETER.search(output or "")
+    if not match or not re.fullmatch(r"[a-z_][a-z0-9_]*", match.group(1)):
+        return ""
+    return match.group(1)
+
+
+def strip_session_setting(source, destination, parameter):
+    """Drop one session SET from the script header, never from table data."""
+    if not re.fullmatch(r"[a-z_][a-z0-9_]*", parameter):
+        raise RuntimeError("bad parameter")
+    pattern = re.compile(r"(?i)^[ \t]*SET[ \t]+" + re.escape(parameter) + r"\b")
+    removed = False
+    started = False
+    with open(source, "rb") as incoming, open(destination, "wb") as outgoing:
+        for line in incoming:
+            if not started and (
+                line.startswith(b"COPY ") or line.startswith(b"CREATE ") or line.startswith(b"-- Data")
+            ):
+                started = True
+            if not started and pattern.match(line.decode("utf-8", "replace")):
+                removed = True
+                continue
+            outgoing.write(line)
+    return removed
+
+
+def _psql_command(sql_path, settings, temp_name, peer):
+    return restore_command("plain", sql_path, settings, temp_name, peer=peer)
+
+
+def restore_dump(kind, dump_path, settings, temp_name, env, admin, mode):
+    """Restore a dump. A newer client may send a setting this server does not know.
+
+    That setting is removed from a script copy and the restore is tried again.
+    The original dump file is not changed. At most four unknown settings are skipped.
+    """
+    peer = mode == "postgres"
+    command = restore_command(kind, dump_path, settings, temp_name, peer=peer)
+    if peer:
+        command = ["sudo", "-n", "-u", "postgres", *command]
+    completed = subprocess.run(command, capture_output=True, text=True, env=env, check=False)
+    if completed.returncode == 0:
+        return ""
+    script_path = None
+    stripped_paths = []
+    try:
+        current = Path(dump_path)
+        if kind == "custom":
+            parameter = unrecognized_parameter((completed.stderr or "") + (completed.stdout or ""))
+            if not parameter:
+                return (completed.stderr or completed.stdout or "").strip()
+            script = tempfile.NamedTemporaryFile(prefix="stroyka-sql-", delete=False)
+            script.close()
+            script_path = Path(script.name)
+            os.chmod(script_path, 0o600)
+            with script_path.open("wb") as output:
+                exported = subprocess.run(
+                    ["pg_restore", "--no-owner", "--no-privileges", str(dump_path)],
+                    stdout=output, stderr=subprocess.PIPE, env=env, check=False,
+                )
+            if exported.returncode != 0 or script_path.stat().st_size == 0:
+                return (completed.stderr or completed.stdout or "").strip()
+            if not plain_sql_is_safe(script_path):
+                return "скрипт копии содержит команду смены базы"
+            current = script_path
+        seen = []
+        for _attempt in range(4):
+            parameter = unrecognized_parameter((completed.stderr or "") + (completed.stdout or ""))
+            if not parameter or parameter in seen:
+                break
+            seen.append(parameter)
+            stripped = tempfile.NamedTemporaryFile(prefix="stroyka-sql-", delete=False)
+            stripped.close()
+            stripped_path = Path(stripped.name)
+            os.chmod(stripped_path, 0o600)
+            stripped_paths.append(stripped_path)
+            if not strip_session_setting(current, stripped_path, parameter):
+                break
+            drop_temp(admin, temp_name, settings["dbname"])
+            _create_database(admin, settings, temp_name)
+            command = _psql_command(stripped_path, settings, temp_name, peer)
+            if peer:
+                command = ["sudo", "-n", "-u", "postgres", *command]
+            completed = subprocess.run(command, capture_output=True, text=True, env=env, check=False)
+            current = stripped_path
+            if completed.returncode == 0:
+                log("В копии пропущена служебная настройка " + parameter + ". Файл копии не изменён.")
+                return ""
+        return (completed.stderr or completed.stdout or "").strip()
+    finally:
+        if script_path is not None:
+            script_path.unlink(missing_ok=True)
+        for path in stripped_paths:
+            path.unlink(missing_ok=True)
+
+
 def restore_command(kind, dump_path, settings, temp_name, peer=False):
     assert_temp_name(temp_name, settings["dbname"])
     common = [] if peer else [
@@ -346,14 +446,9 @@ def _check(settings):
         env = os.environ.copy()
         env["PGPASSFILE"] = str(pgpass)
         env.pop("PGPASSWORD", None)
-        command = restore_command(kind, restored_path, settings, temp_name, peer=(mode == "postgres"))
-        if mode == "postgres":
-            command = ["sudo", "-n", "-u", "postgres", *command]
-        completed = subprocess.run(command, capture_output=True, text=True, env=env, check=False)
-        if completed.returncode != 0:
-            detail = (completed.stderr or completed.stdout or "").strip().splitlines()
-            tail = " ".join(detail[-5:])
-            log("Копия не развернулась. Файл не удалён. " + tail[-500:])
+        detail = restore_dump(kind, restored_path, settings, temp_name, env, admin, mode)
+        if detail:
+            log("Копия не развернулась. Файл не удалён. " + detail[-500:])
             return 1
         live = connect(settings, settings["dbname"], read_only=True)
         try:

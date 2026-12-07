@@ -68,6 +68,26 @@ class GuardTests(unittest.TestCase):
             os.utime(new, (2, 2))
             self.assertEqual(verify.newest_dump(folder), new)
 
+    def test_session_setting_is_removed_only_from_the_script_header(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "in.sql"
+            target = Path(temporary) / "out.sql"
+            source.write_bytes(
+                b"SET transaction_timeout = 0;\n"
+                b"CREATE TABLE companies (note text);\n"
+                b"COPY companies (note) FROM stdin;\n"
+                b"SET transaction_timeout = 0;\n"
+                b"\\.\n"
+            )
+            self.assertTrue(verify.strip_session_setting(source, target, "transaction_timeout"))
+            text = target.read_text(encoding="utf-8")
+            self.assertNotIn("SET transaction_timeout", text.split("CREATE", 1)[0])
+            self.assertIn("SET transaction_timeout = 0;\n\\.\n", text)
+            self.assertEqual(verify.unrecognized_parameter(
+                'ERROR:  unrecognized configuration parameter "transaction_timeout"'
+            ), "transaction_timeout")
+            self.assertEqual(verify.unrecognized_parameter("password authentication failed"), "")
+
     def test_plain_sql_that_switches_database_is_refused(self):
         with tempfile.TemporaryDirectory() as temporary:
             dump = Path(temporary) / "switch.sql"
@@ -290,6 +310,33 @@ class RestoreTests(unittest.TestCase):
         self.assertEqual(dump.stat().st_size, 24)
         self.assertEqual(self._database_oid(), before)
         self.assertEqual(self._temp_databases(), [])
+
+    def test_newer_client_setting_is_skipped_and_the_dump_stays(self):
+        self._prepare_source()
+        before = self._database_oid()
+        dump = self.folder / "newer.sql"
+        dump.write_text(
+            "SET transaction_timeout = 0;\n"
+            "CREATE TABLE companies (id int);\n"
+            "INSERT INTO companies (id) VALUES (1);\n"
+            "CREATE TABLE projects (id int);\n"
+            "INSERT INTO projects (id) VALUES (1);\n",
+            encoding="utf-8",
+        )
+        original = dump.read_text(encoding="utf-8")
+        output = self._run()
+        self.assertEqual(output["status"], 0, output["text"])
+        self.assertNotIn(SECRET, output["text"])
+        self.assertIn("transaction_timeout", output["text"])
+        self.assertIn("Проверка копии пройдена", output["text"])
+        self.assertEqual(dump.read_text(encoding="utf-8"), original)
+        self.assertEqual(self._database_oid(), before)
+        self.assertEqual(self._temp_databases(), [])
+        with self.source.cursor() as cursor:
+            cursor.execute("SELECT COUNT(*) FROM companies")
+            self.assertEqual(cursor.fetchone()[0], 2)
+            cursor.execute("SELECT note FROM sentinel")
+            self.assertEqual(cursor.fetchone()[0], "live")
 
     def test_dump_that_switches_database_is_not_restored(self):
         self._prepare_source()
