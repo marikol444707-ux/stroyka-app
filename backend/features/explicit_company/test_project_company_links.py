@@ -4,6 +4,7 @@ from pathlib import Path
 
 from backend.features.explicit_company.project_company_links import (
     LINK_TABLES,
+    _assign_project_company,
     apply_project_company_links,
     plan_project_company_links,
 )
@@ -67,6 +68,7 @@ class ProjectCompanyLinkTests(unittest.TestCase):
             def execute(self, sql, params=()):
                 self.last = " ".join(sql.split())
                 self.updates.append((self.last, tuple(params)))
+                self.rowcount = 1 if self.last.startswith("UPDATE") else 0
 
             def fetchall(self):
                 sql = self.last
@@ -100,6 +102,28 @@ class ProjectCompanyLinkTests(unittest.TestCase):
         )])
         self.assertNotIn(13, [params[1] for _sql, params in updates])
         self.assertNotIn(15, [params[1] for _sql, params in updates])
+        lookups = [params for sql, params in cursor.updates if "table_name = ANY" in sql]
+        self.assertEqual(lookups, [(
+            ["companies", "projects", "clients", *LINK_TABLES],
+        )])
+        # psycopg2 sends a tuple as a record ('a','b') and a list as ARRAY[...].
+        # ANY() rejects the record, which is what aborted revision 0129.
+        from psycopg2.extensions import adapt
+        quoted = adapt(lookups[0][0]).getquoted()
+        self.assertTrue(quoted.startswith(b"ARRAY["), quoted)
+        self.assertFalse(quoted.startswith(b"("))
+
+    def test_record_cast_error_still_aborts_the_upgrade(self):
+        class WrongObject(Exception):
+            pgcode = "42809"
+
+        class Cursor:
+            def execute(self, sql, params=()):
+                if str(sql).lstrip().startswith("UPDATE"):
+                    raise WrongObject()
+
+        with self.assertRaises(WrongObject):
+            _assign_project_company(Cursor(), 7, 12)
 
     def test_migration_is_idempotent_and_has_no_downgrade(self):
         source = MIGRATION.read_text(encoding="utf-8")
