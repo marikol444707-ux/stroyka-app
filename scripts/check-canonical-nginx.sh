@@ -80,7 +80,7 @@ CID="$(docker run -d --entrypoint nginx \
   -v "$WORK/redirect.conf:/etc/nginx/nginx.conf:ro" \
   -v "$WORK/certs:/etc/nginx/certs:ro" \
   -v "$WORK/web:/var/www/html:ro" \
-  nginx:1.24-alpine -g 'daemon off;')"
+  nginx:1.24-alpine -c /etc/nginx/nginx.conf)"
 
 ready=0
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
