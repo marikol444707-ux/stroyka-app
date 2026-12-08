@@ -1,0 +1,32 @@
+/*
+  Phone notification sheet. Portaled to the body so the app shell's
+  overflow:hidden cannot clip it or become its containing block.
+  Width is the visual viewport minus 12px gutters, and never under the
+  iPhone safe area. Top and max-height come from measured CSS variables.
+*/
+.notification-panel-mobile {
+  position: fixed;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  right: auto;
+  transform: none;
+  left: max(
+    calc(var(--notification-offset-left, 0px) + 12px),
+    calc(var(--notification-offset-left, 0px) + var(--safe-left, 0px))
+  );
+  width: calc(
+    var(--notification-viewport, 100vw)
+    - max(12px, var(--safe-left, 0px))
+    - max(12px, var(--safe-right, 0px))
+  );
+  max-width: calc(var(--notification-viewport, 100vw) - 24px);
+  top: var(--notification-top, calc(var(--safe-top, 0px) + 8px));
+  max-height: var(
+    --notification-max-height,
+    calc(100dvh - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 24px)
+  );
+  overflow-x: hidden;
+  overflow-y: hidden;
+}
