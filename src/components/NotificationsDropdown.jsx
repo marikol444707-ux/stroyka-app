@@ -1,5 +1,75 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Bell, X } from 'lucide-react';
+import './NotificationsDropdown.css';
+
+const HEADER_GAP = 8;
+const BOTTOM_GAP = 12;
+
+export function notificationPanelFrame({
+  headerBottom = 0,
+  anchorBottom = 0,
+  offsetTop = 0,
+  offsetLeft = 0,
+  viewportWidth = 0,
+  viewportHeight = 0,
+  obstacleTop = null,
+} = {}) {
+  const shiftY = Number(offsetTop) || 0;
+  const visualAnchor = Math.max(Number(headerBottom) || 0, Number(anchorBottom) || 0);
+  const top = Math.ceil(visualAnchor + HEADER_GAP + shiftY);
+  const layoutBottom = shiftY + (Number(viewportHeight) || 0);
+  let limit = layoutBottom;
+  let aboveObstacle = false;
+  if (obstacleTop != null && Number.isFinite(Number(obstacleTop))) {
+    const obstacle = Number(obstacleTop) + shiftY;
+    if (obstacle > top + 80) {
+      limit = Math.min(limit, obstacle);
+      aboveObstacle = true;
+    }
+  }
+  return {
+    top,
+    maxHeight: Math.max(0, Math.floor(limit - top - BOTTOM_GAP)),
+    aboveObstacle,
+    offsetLeft: Number(offsetLeft) || 0,
+    viewportWidth: Math.max(0, Math.round(Number(viewportWidth) || 0)),
+  };
+}
+
+export function mobileNotificationVars(frame) {
+  if (!frame?.viewportWidth) return {};
+  return {
+    '--notification-viewport': `${frame.viewportWidth}px`,
+    '--notification-offset-left': `${Math.round(frame.offsetLeft || 0)}px`,
+    '--notification-top': `${frame.top}px`,
+    '--notification-max-height': frame.aboveObstacle
+      ? `${frame.maxHeight}px`
+      : `calc(${frame.maxHeight}px - var(--safe-bottom, 0px))`,
+  };
+}
+
+function readNotificationFrame(root) {
+  const anchor = root.getBoundingClientRect();
+  const header = typeof root.closest === 'function'
+    ? root.closest('.app-header-bar, .safe-sticky-header')
+    : null;
+  const headerRect = header ? header.getBoundingClientRect() : null;
+  const obstacle = typeof document !== 'undefined'
+    ? document.querySelector('.mobile-bottom-nav, .master-cabinet-nav')
+    : null;
+  const obstacleRect = obstacle ? obstacle.getBoundingClientRect() : null;
+  const viewport = window.visualViewport;
+  return notificationPanelFrame({
+    headerBottom: headerRect && headerRect.height > 0 ? headerRect.bottom : anchor.bottom,
+    anchorBottom: anchor.bottom,
+    offsetTop: viewport?.offsetTop || 0,
+    offsetLeft: viewport?.offsetLeft || 0,
+    viewportWidth: viewport?.width || window.innerWidth || 0,
+    viewportHeight: viewport?.height || window.innerHeight || 0,
+    obstacleTop: obstacleRect && obstacleRect.height > 0 ? obstacleRect.top : null,
+  });
+}
 
 export default function NotificationsDropdown({
   showNotifications,
@@ -29,6 +99,7 @@ export default function NotificationsDropdown({
   showVkConnect = false,
   emptyStyle = {},
 }) {
+  const rootRef = useRef(null);
   const touchCompact = typeof window !== 'undefined'
     && (window.visualViewport?.width || window.innerWidth || 0) < 1100
     && (
@@ -36,35 +107,45 @@ export default function NotificationsDropdown({
       || (typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || ''))
     );
   const compactDropdown = isMobile || touchCompact;
+  const [frame, setFrame] = useState(null);
   const fullListRaw = typeof myNotifications === 'function'
     ? myNotifications(notifications)
     : (Array.isArray(myNotifications) ? myNotifications : []);
   const fullList = Array.isArray(fullListRaw) ? fullListRaw : [];
   const list = fullList.slice(0, compactDropdown ? 20 : 50);
-  const width = dropdownWidth || (compactDropdown ? 'calc(100vw - 24px)' : '360px');
-  const right = dropdownRight !== undefined ? dropdownRight : (compactDropdown ? '-8px' : 0);
-  const dropdownStyle = compactDropdown
-    ? {
-        position: 'fixed',
-        top: 'calc(var(--safe-top) + 76px)',
-        left: 'max(10px, var(--safe-left))',
-        right: 'max(10px, var(--safe-right))',
-        width: 'auto',
-        maxWidth: 'none',
-        maxHeight: 'calc(100dvh - var(--safe-top) - var(--safe-bottom) - 96px)',
-        transform: 'none',
-        boxSizing: 'border-box',
-        contain: 'layout paint',
-        overscrollBehavior: 'contain',
-        WebkitOverflowScrolling: 'touch',
-      }
-    : {
-        position: 'absolute',
-        top: 'calc(100% + 8px)',
-        right,
-        width,
-        maxHeight: '420px',
-      };
+  const width = dropdownWidth || '360px';
+  const right = dropdownRight !== undefined ? dropdownRight : 0;
+
+  useLayoutEffect(() => {
+    if (!showNotifications || !compactDropdown) return undefined;
+    const measure = () => {
+      const root = rootRef.current;
+      if (!root) return;
+      const next = readNotificationFrame(root);
+      setFrame((prev) => {
+        if (
+          prev
+          && prev.top === next.top
+          && prev.maxHeight === next.maxHeight
+          && prev.aboveObstacle === next.aboveObstacle
+          && prev.offsetLeft === next.offsetLeft
+          && prev.viewportWidth === next.viewportWidth
+        ) return prev;
+        return next;
+      });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, true);
+    window.visualViewport?.addEventListener('resize', measure);
+    window.visualViewport?.addEventListener('scroll', measure);
+    return () => {
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure, true);
+      window.visualViewport?.removeEventListener('resize', measure);
+      window.visualViewport?.removeEventListener('scroll', measure);
+    };
+  }, [showNotifications, compactDropdown]);
 
   const markReadAndOpen = (n) => {
     const resolveNotifPage = typeof getNotifPage === 'function' ? getNotifPage : () => 'dashboard';
@@ -92,42 +173,76 @@ export default function NotificationsDropdown({
     }
   };
 
+  const dropdownStyle = compactDropdown
+    ? mobileNotificationVars(frame)
+    : {
+        position: 'absolute',
+        top: 'calc(100% + 8px)',
+        right,
+        width,
+        maxHeight: '420px',
+      };
+
+  const panel = showNotifications ? (
+    <div
+      className={compactDropdown ? 'notification-panel-mobile' : undefined}
+      data-notification-root="1"
+      data-notification-panel="1"
+      style={{
+        ...dropdownStyle,
+        ...(compactDropdown ? {position:'fixed', display:'flex', flexDirection:'column', boxSizing:'border-box', minWidth:0, right:'auto'} : null),
+        backgroundColor: C.bgWhite,
+        border: '1.5px solid ' + C.border,
+        borderRadius: compactDropdown ? '16px' : '14px',
+        boxShadow: '0 8px 40px rgba(0,0,0,0.18)',
+        zIndex: compactDropdown ? 5000 : 3000,
+        overflowX: 'hidden',
+        overflowY: compactDropdown ? 'hidden' : 'auto',
+      }}
+    >
+      <div style={{padding:compactDropdown?'12px':'14px 18px',borderBottom:'1.5px solid '+C.border,display:'flex',justifyContent:'space-between',alignItems:'center',gap:'8px',flexWrap:compactDropdown?'wrap':'nowrap',flex:'0 0 auto',minWidth:0,maxWidth:'100%',boxSizing:'border-box'}}>
+        <b style={{color:C.text,fontSize:compactDropdown?'13px':'14px',minWidth:0,flex:'1 1 auto',overflowWrap:'anywhere',...(compactDropdown?{whiteSpace:'normal'}:{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'})}}>{title}</b>
+        <div style={{display:'flex',gap:'6px',alignItems:'center',marginLeft:'auto',flexWrap:'wrap',justifyContent:'flex-end',minWidth:0,maxWidth:'100%'}}>
+          <button onClick={markMyNotificationsRead} style={{...btnG,fontSize:compactDropdown?'10px':'11px',padding:compactDropdown?'5px 9px':'3px 10px',whiteSpace:compactDropdown?'normal':'nowrap',maxWidth:'100%',boxSizing:'border-box'}}>{markAllText}</button>
+          <button onClick={closeNotifications} title="Свернуть" style={{...btnG,fontSize:'11px',padding:compactDropdown?'5px 8px':'3px 8px',display:'flex',alignItems:'center',justifyContent:'center',flex:'0 0 auto'}}><X size={13}/></button>
+        </div>
+      </div>
+      {fullList.length===0&&<p style={{padding:'20px',textAlign:'center',color:C.textMuted,flex:'0 0 auto',...emptyStyle}}>Нет уведомлений</p>}
+      {showVkConnect&&(
+        <div style={{padding:compactDropdown?'12px':'12px 18px',borderTop:'1.5px solid '+C.border,backgroundColor:C.bg,flex:'0 0 auto',minWidth:0,maxWidth:'100%',boxSizing:'border-box'}}>
+          <p style={{fontSize:'11px',color:C.textSec,margin:'0 0 8px',overflowWrap:'anywhere'}}>📱 Уведомления в ВКонтакте:</p>
+          {user.vkId ? <span style={{fontSize:'12px',color:C.success,overflowWrap:'anywhere'}}>✅ ВК подключён (ID: {user.vkId})</span> :
+          <button onClick={connectVk} style={{...btnO,fontSize:'11px',padding:'5px 12px',width:'100%',maxWidth:'100%',boxSizing:'border-box',justifyContent:'center',whiteSpace:'normal'}}>Подключить ВК</button>}
+        </div>
+      )}
+      <div
+        data-notification-list="1"
+        style={compactDropdown?{overflowY:'auto',overflowX:'hidden',flex:'1 1 auto',minHeight:0,minWidth:0,maxWidth:'100%',WebkitOverflowScrolling:'touch',overscrollBehavior:'contain'}:undefined}
+      >
+        {list.map(n=>(
+          <div key={n.id} onClick={()=>markReadAndOpen(n)} style={{padding:compactDropdown?'12px':'12px 18px',borderBottom:'1px solid '+C.border,backgroundColor:n.read?'transparent':C.accentLight,cursor:'pointer',minWidth:0,maxWidth:'100%',boxSizing:'border-box'}}>
+            <p style={{margin:0,fontSize:compactDropdown?'12px':'13px',lineHeight:1.35,color:C.text,overflowWrap:'anywhere',wordBreak:'break-word',whiteSpace:'normal',maxWidth:'100%'}}>{n.text}</p>
+            <p style={{margin:'4px 0 0',fontSize:'11px',color:C.textMuted,overflowWrap:'anywhere',whiteSpace:'normal'}}>{n.time}</p>
+          </div>
+        ))}
+        {fullList.length>list.length&&(
+          <div style={{padding:'10px 18px',fontSize:'11px',color:C.textMuted,textAlign:'center',overflowWrap:'anywhere'}}>
+            Показаны последние {list.length} из {fullList.length}
+          </div>
+        )}
+      </div>
+    </div>
+  ) : null;
+
   return (
-    <div data-notification-root="1" style={{position:'relative',display:'flex',alignItems:'center'}}>
+    <div ref={rootRef} data-notification-root="1" style={{position:'relative',display:'flex',alignItems:'center'}}>
       <button onClick={toggleNotifications} style={{position:'relative',padding:'8px',backgroundColor:C.bgGray,border:'1.5px solid '+C.border,borderRadius:'10px',cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center',...buttonStyle}}>
         <Bell size={bellSize} color={buttonStyle.color || C.textSec}/>
         {unreadNotifications>0&&<span style={{position:'absolute',top:'-4px',right:'-4px',backgroundColor:C.danger||'#ef4444',color:'white',borderRadius:'50%',padding:'1px 5px',fontSize:'10px',fontWeight:'700'}}>{unreadNotifications>99?'99+':unreadNotifications}</span>}
       </button>
-      {showNotifications&&(
-        <div style={{...dropdownStyle,backgroundColor:C.bgWhite,border:'1.5px solid '+C.border,borderRadius:compactDropdown?'16px':'14px',boxShadow:'0 8px 40px rgba(0,0,0,0.18)',zIndex:compactDropdown?5000:3000,overflowY:'auto',overflowX:'hidden'}}>
-          <div style={{padding:compactDropdown?'12px':'14px 18px',borderBottom:'1.5px solid '+C.border,display:'flex',justifyContent:'space-between',alignItems:'center',gap:'8px',flexWrap:compactDropdown?'wrap':'nowrap'}}>
-            <b style={{color:C.text,fontSize:compactDropdown?'13px':'14px',minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{title}</b>
-            <div style={{display:'flex',gap:'6px',alignItems:'center',marginLeft:'auto',flexShrink:0}}>
-              <button onClick={markMyNotificationsRead} style={{...btnG,fontSize:compactDropdown?'10px':'11px',padding:compactDropdown?'5px 9px':'3px 10px',whiteSpace:'nowrap'}}>{markAllText}</button>
-              <button onClick={closeNotifications} title="Свернуть" style={{...btnG,fontSize:'11px',padding:compactDropdown?'5px 8px':'3px 8px',display:'flex',alignItems:'center',justifyContent:'center'}}><X size={13}/></button>
-            </div>
-          </div>
-          {fullList.length===0&&<p style={{padding:'20px',textAlign:'center',color:C.textMuted,...emptyStyle}}>Нет уведомлений</p>}
-          {showVkConnect&&(
-            <div style={{padding:'12px 18px',borderTop:'1.5px solid '+C.border,backgroundColor:C.bg}}>
-              <p style={{fontSize:'11px',color:C.textSec,margin:'0 0 8px'}}>📱 Уведомления в ВКонтакте:</p>
-              {user.vkId ? <span style={{fontSize:'12px',color:C.success}}>✅ ВК подключён (ID: {user.vkId})</span> :
-              <button onClick={connectVk} style={{...btnO,fontSize:'11px',padding:'5px 12px',width:'100%',justifyContent:'center'}}>Подключить ВК</button>}
-            </div>
-          )}
-          {list.map(n=>(
-            <div key={n.id} onClick={()=>markReadAndOpen(n)} style={{padding:compactDropdown?'12px':'12px 18px',borderBottom:'1px solid '+C.border,backgroundColor:n.read?'transparent':C.accentLight,cursor:'pointer'}}>
-              <p style={{margin:0,fontSize:compactDropdown?'12px':'13px',lineHeight:1.35,color:C.text,overflowWrap:'anywhere',wordBreak:'break-word'}}>{n.text}</p>
-              <p style={{margin:'4px 0 0',fontSize:'11px',color:C.textMuted,overflowWrap:'anywhere'}}>{n.time}</p>
-            </div>
-          ))}
-          {fullList.length>list.length&&(
-            <div style={{padding:'10px 18px',fontSize:'11px',color:C.textMuted,textAlign:'center'}}>
-              Показаны последние {list.length} из {fullList.length}
-            </div>
-          )}
-        </div>
-      )}
+      {panel && compactDropdown && typeof document !== 'undefined'
+        ? createPortal(panel, document.body)
+        : panel}
     </div>
   );
 }
