@@ -1,5 +1,6 @@
 import { projectPaymentSignedAmountValue as signed, projectPaymentIncomingAmount as incoming,
-  projectPaymentObjectCost, projectPaymentOutgoingAmount as outgoing } from './projectPaymentUtils';
+  projectPaymentCostBesideDirectExpenses, projectPaymentObjectCost,
+  projectPaymentOutgoingAmount as outgoing } from './projectPaymentUtils';
 
 test.each(['Аванс', 'Оплата бригаде', 'Оплата счёта'])('ledger ignores arbitrary reason %s', note => {
   const payment = { sourceKind: 'supplier_payment_ledger', operationKind: 'payment', amount: 100, note };
@@ -29,6 +30,17 @@ const wagonMirror = {
   id: 16, companyId: 2, projectId: 127, amount: 15000, source: 'own_expense', ownExpenseId: 4,
   note: 'Моя трата: Доставка вагона. · сотрудник: Директор',
 };
+
+test('a payout stays in the object fact when its expense is not in that fact', () => {
+  expect(projectPaymentCostBesideDirectExpenses(
+    { ...wagonPayment, expenseId: 15 },
+    [],
+  )).toBe(15000);
+  expect(projectPaymentCostBesideDirectExpenses(
+    { ...wagonPayment, expenseId: 15 },
+    [wagonDirect],
+  )).toBe(0);
+});
 
 test('reimbursement linked to an already recorded direct expense is not a second cost', () => {
   expect(projectPaymentObjectCost({ ...wagonPayment, expenseId: 15 }, [wagonDirect, wagonMirror])).toBe(0);
