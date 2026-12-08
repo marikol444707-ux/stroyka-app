@@ -83,7 +83,13 @@ def register_project_payments_module(app, deps):
                 params.append(project_name)
             cur.execute("SELECT to_regclass('public.supplier_payment_operations') IS NOT NULL AS ledger_exists, "
                         "to_regclass('public.supplier_mixed_opening_bindings') IS NOT NULL AS mixed_exists, "
-                        "to_regclass('public.tool_deduction_events') IS NOT NULL AS tool_exists")
+                        "to_regclass('public.tool_deduction_events') IS NOT NULL AS tool_exists, "
+                        "EXISTS (SELECT 1 FROM information_schema.columns "
+                        " WHERE table_schema='public' AND table_name='project_payments' "
+                        " AND column_name='own_expense_id') AS own_expense_link, "
+                        "EXISTS (SELECT 1 FROM information_schema.columns "
+                        " WHERE table_schema='public' AND table_name='project_payments' "
+                        " AND column_name='expense_id') AS expense_link")
             schema = cur.fetchone()
             ledger_exists = schema['ledger_exists']
             mixed_exists = schema.get('mixed_exists', False)
@@ -111,9 +117,14 @@ def register_project_payments_module(app, deps):
                               "ledger.reverses_id,ledger.payer_company_id") if ledger_exists else (
                               "NULL::bigint AS operation_id,NULL::text AS operation_kind,"
                               "NULL::bigint AS reverses_id,NULL::integer AS payer_company_id")
+            if schema.get("own_expense_link") and schema.get("expense_link"):
+                reimbursement_columns = "pp.own_expense_id,pp.expense_id"
+            else:
+                reimbursement_columns = "NULL::integer AS own_expense_id,NULL::integer AS expense_id"
             cur.execute(f"""SELECT id,company_id,project_name,amount,note,date,added_by,
                                    operation_id,operation_kind,reverses_id,payer_company_id,tool_project_id,
-                                   COALESCE(work_package,'') AS work_package
+                                   COALESCE(work_package,'') AS work_package,
+                                   own_expense_id,expense_id
                             FROM (
                                 SELECT DISTINCT ON (
                                     {ledger_identity}
@@ -121,7 +132,8 @@ def register_project_payments_module(app, deps):
                                     pp.amount, COALESCE(pp.note,''), pp.date, COALESCE(pp.added_by,'')
                                 )
                                     pp.id,{resolved_company} AS company_id,pp.project_name,pp.amount,pp.note,pp.date,
-                                    pp.added_by,pp.work_package,{ledger_columns},{tool_project} AS tool_project_id
+                                    pp.added_by,pp.work_package,{ledger_columns},{tool_project} AS tool_project_id,
+                                    {reimbursement_columns}
                                 FROM project_payments pp
                                 {ledger_join}
                                 {tool_join}
@@ -188,6 +200,8 @@ def register_project_payments_module(app, deps):
                 "operationId": row.get('operation_id'),
                 "operationKind": row.get('operation_kind'),
                 "reversesId": row.get('reverses_id'),
+                "ownExpenseId": row.get("own_expense_id"),
+                "expenseId": row.get("expense_id"),
             } for row in visible]
         finally:
             conn.rollback()

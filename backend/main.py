@@ -4586,6 +4586,12 @@ def init_db():
         END
         $project_payment_constraint$;
         ALTER TABLE project_payments ADD COLUMN IF NOT EXISTS work_package VARCHAR(100) DEFAULT '';
+        ALTER TABLE project_payments ADD COLUMN IF NOT EXISTS own_expense_id INT;
+        ALTER TABLE project_payments ADD COLUMN IF NOT EXISTS expense_id INT;
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_project_payments_own_expense_id
+            ON project_payments(own_expense_id) WHERE own_expense_id IS NOT NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_project_payments_settled_expense_id
+            ON project_payments(expense_id) WHERE expense_id IS NOT NULL;
         CREATE INDEX IF NOT EXISTS idx_project_payments_company_id ON project_payments(company_id,id DESC);
         CREATE INDEX IF NOT EXISTS idx_project_payments_company_project ON project_payments(company_id,project_name);
         WITH candidate_pairs AS (
@@ -5833,6 +5839,14 @@ def init_db():
         )
     except Exception as e:
         print("OWN EXPENSE BACKFILL ERROR:", e)
+    try:
+        try:
+            from backend.features.own_expenses.reimbursement_link import apply_reimbursement_links
+        except ModuleNotFoundError:
+            from features.own_expenses.reimbursement_link import apply_reimbursement_links
+        apply_reimbursement_links(cur)
+    except Exception as e:
+        print("REIMBURSEMENT LINK BACKFILL ERROR:", e)
     try:
         from backend.features.explicit_company.company_backfill import DROP_DEFAULTS_SQL
     except ModuleNotFoundError:

@@ -62,6 +62,48 @@ test('a record without company ownership remains visibly unassigned', () => {
   expect(screen.getByText(/Принадлежность записей требует проверки/)).toBeInTheDocument();
 });
 
+test('wagon delivery reimbursement linked to the direct expense is subtracted once', () => {
+  render(<CompanyGroups extra={{
+    projectPayments: [{
+      id: 7, companyId: 2, projectId: 10, projectName: 'Жилой комплекс', amount: -15000,
+      note: 'Возмещение «Доставка вагона.» — Директор', date: '2026-12-07', addedBy: 'Директор',
+      expenseId: 15, ownExpenseId: 4,
+    }],
+    manualExpenses: [
+      { id: 15, companyId: 2, projectId: 10, project: 'Жилой комплекс', amount: 15000,
+        category: 'delivery', note: 'Доставка лесов и вагона', date: '2026-12-07', addedBy: 'Директор', source: 'manual' },
+      { id: 16, companyId: 2, projectId: 10, project: 'Жилой комплекс', amount: 15000,
+        source: 'own_expense', ownExpenseId: 4, note: 'Моя трата: Доставка вагона.' },
+    ],
+    ownExpenses: [{
+      id: 4, companyId: 2, projectId: 10, projectName: 'Жилой комплекс', amount: 15000,
+      status: 'Возмещено', employeeName: 'Директор', description: 'Доставка вагона.', date: '2026-12-07',
+    }],
+  }} />);
+  const group = screen.getByRole('button', { name: /Строй А/ });
+  expect(group).toHaveTextContent('Поступило: 0 ₽ · Оплачено: 15 000 ₽');
+  expect(group).toHaveTextContent('-15 000 ₽');
+  expect(screen.getByText('Расходов оплачено').parentElement).toHaveTextContent('15 000 ₽');
+  fireEvent.click(group);
+  expect(screen.getByText(/Доставка лесов и вагона/)).toBeInTheDocument();
+  expect(screen.getByText(/погашение долга, уже в расходе объекта/)).toBeInTheDocument();
+  expect(screen.getByText(/Директор · Доставка вагона\./)).toBeInTheDocument();
+  expect(screen.queryByText(/Моя трата: Доставка вагона/)).not.toBeInTheDocument();
+});
+
+test('unlinked reimbursement is still counted until an expense id exists', () => {
+  render(<CompanyGroups extra={{
+    projectPayments: [{
+      companyId: 2, projectId: 10, projectName: 'Жилой комплекс', amount: -15000,
+      note: 'Возмещение «Доставка вагона.» — Директор',
+    }],
+    manualExpenses: [{
+      id: 15, companyId: 2, projectId: 10, project: 'Жилой комплекс', amount: 15000, source: 'manual',
+    }],
+  }} />);
+  expect(screen.getByRole('button', { name: /Строй А/ })).toHaveTextContent('Оплачено: 30 000 ₽');
+});
+
 test('mixed accounting collections preserve company totals and expense exclusions', () => {
   render(<CompanyGroups extra={{
     projectPayments: [{ companyId: 2, projectId: 10, projectName: 'Жилой комплекс', amount: 1000 },

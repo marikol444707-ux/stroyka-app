@@ -1,5 +1,5 @@
 import React from 'react';
-import { isSupplierLedgerPayment, projectPaymentOutgoingAmount } from '../utils/projectPaymentUtils';
+import { isSupplierLedgerPayment, projectPaymentObjectCost, projectPaymentOutgoingAmount } from '../utils/projectPaymentUtils';
 import {
   ACCOUNTING_INVOICE_STATUSES,
   accountingStatusGroupLabels,
@@ -27,7 +27,7 @@ export default function AccountingSummaryPanel({
   const totalBudget = (projects || []).reduce((sum, project) => sum + Number(project.budget || 0), 0);
   const totalPayIn = (projectPayments || []).reduce((sum, payment) => sum + (isSupplierLedgerPayment(payment) ? 0 : projectPaymentInAmount(payment)), 0);
   const outgoingProjectPayments = (projectPayments || []).filter(payment => projectPaymentOutgoingAmount(payment) !== 0);
-  const totalProjectPaymentsOut = outgoingProjectPayments.reduce((sum, payment) => sum + projectPaymentOutgoingAmount(payment), 0);
+  const totalProjectPaymentsOut = outgoingProjectPayments.reduce((sum, payment) => sum + projectPaymentObjectCost(payment, manualExpenses), 0);
   const projectPaymentsOutByPurpose = outgoingProjectPayments.reduce((acc, payment) => {
     const note = String(payment?.note || '').trim().toLowerCase();
     const amount = projectPaymentOutgoingAmount(payment);

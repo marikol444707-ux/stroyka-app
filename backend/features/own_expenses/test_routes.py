@@ -330,6 +330,59 @@ class OwnExpensesRoutesTest(unittest.TestCase):
         self.assertEqual(deletes[1][1], (9, 7))
         self.assertTrue(all("company_scope_verified IS TRUE" in call[0] for call in deletes))
 
+    def test_reimbursement_stores_request_and_expense_ids_on_the_payment(self):
+        cursor = FakeCursor(result_sets=[
+            [{
+                "id": 9,
+                "company_id": 7,
+                "project_id": 41,
+                "project_name": "Объект",
+                "employee_id": 23,
+                "employee_name": "Директор",
+                "description": "Доставка вагона.",
+                "amount": 15000,
+                "date": "2026-12-07",
+                "photo_url": "",
+                "status": "Ожидает",
+            }],
+            [{"id": 41, "name": "Анатолий фасад остров мира"}],
+            [],
+            [{"id": 33}],
+        ])
+        app, connection = build(cursor, role="директор")
+        result = app.routes[("PUT", "/own-expenses/{id}")](
+            id=9,
+            data={"status": "Возмещено"},
+            x_company_id="7",
+            x_company_mode="company",
+            current_user={"id": 42},
+        )
+        self.assertEqual(result, {"ok": True})
+        self.assertTrue(connection.committed)
+        payment = next(call for call in cursor.calls if "INSERT INTO project_payments" in call[0])
+        self.assertIn("own_expense_id,expense_id", payment[0])
+        self.assertEqual(
+            payment[1],
+            (
+                7,
+                "Анатолий фасад остров мира",
+                -15000,
+                "Возмещение «Доставка вагона.» — Директор",
+                "Финансист",
+                9,
+                33,
+            ),
+        )
+        mirror_at = next(
+            index for index, (sql, _params) in enumerate(cursor.calls)
+            if sql.startswith("INSERT INTO public.expenses")
+        )
+        payment_at = next(
+            index for index, (sql, _params) in enumerate(cursor.calls)
+            if "INSERT INTO project_payments" in sql
+        )
+        self.assertLess(mirror_at, payment_at)
+
     def test_foreign_update_stops_before_any_mutation(self):
         cursor = FakeCursor(result_sets=[[]])
         app, connection = build(cursor, role="директор")

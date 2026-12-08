@@ -21,6 +21,37 @@ export const projectPaymentIncomingAmount = (payment) => isSupplierLedgerPayment
 export const projectPaymentOutgoingAmount = payment => isSupplierLedgerPayment(payment)
   ? Number(payment.amount || 0) : Math.max(0, -projectPaymentSignedAmountValue(payment));
 
+const positiveId = value => {
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+};
+
+export const isDirectObjectExpense = expense => Boolean(expense)
+  && !positiveId(expense.ownExpenseId ?? expense.own_expense_id)
+  && expense.source !== 'own_expense';
+
+// A payout is debt settlement only when its stored expense id is a direct
+// object cost. A link to the hidden own-expense mirror still counts once,
+// through the payout. Matching notes or descriptions is intentionally absent.
+export const projectPaymentSettlesDirectExpense = (payment, expenses) => {
+  const expenseId = positiveId(payment?.expenseId ?? payment?.expense_id);
+  if (!expenseId || isSupplierLedgerPayment(payment)) return false;
+  const paymentCompany = positiveId(payment?.companyId ?? payment?.company_id);
+  const paymentProject = positiveId(payment?.projectId ?? payment?.project_id);
+  return (expenses || []).some(expense => {
+    if (!isDirectObjectExpense(expense) || positiveId(expense.id) !== expenseId) return false;
+    const expenseCompany = positiveId(expense.companyId ?? expense.company_id);
+    if (paymentCompany && expenseCompany && paymentCompany !== expenseCompany) return false;
+    const expenseProject = positiveId(expense.projectId ?? expense.project_id);
+    if (paymentProject && expenseProject && paymentProject !== expenseProject) return false;
+    return true;
+  });
+};
+
+export const projectPaymentObjectCost = (payment, expenses) => (
+  projectPaymentSettlesDirectExpense(payment, expenses) ? 0 : projectPaymentOutgoingAmount(payment)
+);
+
 export const formatSignedRubValue = (amount) => (
   `${amount >= 0 ? '+' : '-'}${Math.round(Math.abs(amount)).toLocaleString('ru-RU')} ₽`
 );

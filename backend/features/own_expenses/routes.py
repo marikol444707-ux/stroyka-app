@@ -19,6 +19,16 @@ try:
     from backend.config import TELEGRAM_BOT_API_TOKEN
 except ModuleNotFoundError:
     from config import TELEGRAM_BOT_API_TOKEN
+try:
+    from backend.features.own_expenses.reimbursement_link import (
+        reimbursement_payment_note,
+        retarget_reimbursement_payment,
+    )
+except ModuleNotFoundError:
+    from features.own_expenses.reimbursement_link import (
+        reimbursement_payment_note,
+        retarget_reimbursement_payment,
+    )
 
 
 def register_own_expenses_module(app, deps):
@@ -889,13 +899,31 @@ def register_own_expenses_module(app, deps):
                 return {"ok": True}
             if status == "Возмещено" and expense["projectId"] is not None:
                 # Locking the expense serializes retries; payment and status commit together.
+                # The mirror expense is the object cost. The payment stores its id
+                # so later totals can treat the payout as debt settlement.
                 project = _exact_project(cur, actor["companyId"], expense["projectId"], lock=True)
+                mirror_expense_id = _sync_verified_finance_mirror(
+                    cur,
+                    company_id=actor["companyId"],
+                    project=project,
+                    own_expense_id=id,
+                    description=expense["description"],
+                    amount=expense["amount"],
+                    date_value=expense["date"],
+                    employee_name=expense["employeeName"],
+                    photo_url=expense["photoUrl"],
+                )
                 cur.execute("""INSERT INTO project_payments
-                    (company_id,project_name,amount,note,date,added_by,work_package)
-                    VALUES (%s,%s,%s,%s,CURRENT_DATE,%s,'')""",
+                    (company_id,project_name,amount,note,date,added_by,work_package,
+                     own_expense_id,expense_id)
+                    VALUES (%s,%s,%s,%s,CURRENT_DATE,%s,'',%s,%s)
+                    RETURNING id""",
                     (actor["companyId"], project["name"], -expense["amount"],
-                     'Возмещение «' + expense["description"] + '» — ' + expense["employeeName"],
-                     _actor_name(actor)))
+                     reimbursement_payment_note(expense["description"], expense["employeeName"]),
+                     _actor_name(actor), id, mirror_expense_id))
+                retarget_reimbursement_payment(
+                    cur, _positive_int(_row_value(cur.fetchone(), "id", 0))
+                )
             cur.execute(
                 """UPDATE public.own_expenses
                       SET status=%s,approved_by=%s
@@ -917,7 +945,7 @@ def register_own_expenses_module(app, deps):
                           AND company_scope_verified IS TRUE""",
                     (id, actor["companyId"]),
                 )
-            else:
+            elif not (status == "Возмещено" and expense["projectId"] is not None):
                 project = (
                     {"id": expense["projectId"], "name": expense["projectName"]}
                     if expense["projectId"] is not None

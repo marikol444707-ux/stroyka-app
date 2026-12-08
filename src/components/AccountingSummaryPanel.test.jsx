@@ -23,6 +23,26 @@ test('legacy brigade and act expenses retain their category', () => {
 });
 
 
+test('linked wagon reimbursement is not added again to company expense totals', () => {
+  render(<AccountingSummaryPanel C={{}} card={{}} projects={[]} invoices={[]} isLeadership
+    projectPaymentInAmount={projectPaymentIncomingAmount}
+    ownExpenses={[{ amount: 15000, status: 'Возмещено' }]}
+    manualExpenses={[
+      { id: 15, companyId: 2, amount: 15000, source: 'manual' },
+      { id: 16, amount: 15000, source: 'own_expense', ownExpenseId: 4 },
+    ]}
+    projectPayments={[{
+      companyId: 2, amount: -15000, expenseId: 15, ownExpenseId: 4,
+      note: 'Возмещение «Доставка вагона.» — Директор',
+    }]} />);
+  const value = label => screen.getByText(label).parentElement.querySelector('b');
+  expect(value('Платежи по журналу')).toHaveTextContent(/^0 ₽$/);
+  expect(value('Прямые расходы объектов')).toHaveTextContent(/^15 000 ₽$/);
+  expect(value('Возмещено сотрудникам')).toHaveTextContent(/^15 000 ₽$/);
+  expect(value('Всего расходов')).toHaveTextContent(/^15 000 ₽$/);
+  expect(value('Чистая прибыль')).toHaveTextContent(/^-15 000 ₽$/);
+});
+
 test('partial receipt chain shows net supplier cash once after an allocated refund', () => {
   render(<AccountingSummaryPanel C={{}} card={{}} projects={[]} invoices={[]} isLeadership
     supplierInvoices={[{ id: 1, paidAmount: 95 }]}

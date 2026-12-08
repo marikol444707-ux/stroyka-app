@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Eye, FileText } from 'lucide-react';
 import { uniqueStoredProjectForName } from '../features/estimates/projectEstimateOwnership';
 import { contractsForProject } from '../features/projects/projectContractScope';
-import { projectPaymentOutgoingAmount } from '../utils/projectPaymentUtils';
+import { projectPaymentObjectCost } from '../utils/projectPaymentUtils';
 
 const DOC_BUTTONS = ['Паспорт', 'КС-2', 'КС-3', 'ЖПР', 'М-29', 'АОСК', 'КС-11', 'КС-14', 'ИГД', '📦 Пакет', '📋 НДС', 'М-2', 'М-8', '📦 Потребность', '🔥 Свар', '🧱 Бет', '⚙️ Монт', '🛡 АКЗ', '❄️ Изол', '⛓ Свай'];
 
@@ -115,7 +115,7 @@ export default function AccountingDocumentsPanel({
     const brigExp = contractsForProject(brigadeContracts, selectedProject).reduce((sum, contract) => sum + Number(contract.paidAmount || 0), 0);
     const paymentJournalOut = (projectPayments || [])
       .filter(payment => payment.projectName === accountingDocProject)
-      .reduce((sum, payment) => sum + projectPaymentOutgoingAmount(payment), 0);
+      .reduce((sum, payment) => sum + projectPaymentObjectCost(payment, manualExpenses), 0);
     const factCost = accExp + paymentJournalOut + directExp;
     const margin = planDone.done - factCost;
     const materialControl = materialControlSummaryForProject(selectedProject);

@@ -4,7 +4,7 @@ import { ChevronDown, ChevronUp, DollarSign, Plus, Search } from 'lucide-react';
 import AccountingIncomingPaymentForm from './AccountingIncomingPaymentForm';
 import SupplierPaymentDeadline from '../features/supply/SupplierPaymentDeadline';
 import { createAccountingProjectResolver } from '../utils/accountingProjectIdentity';
-import { isSupplierLedgerPayment, projectPaymentOutgoingAmount } from '../utils/projectPaymentUtils';
+import { isSupplierLedgerPayment, projectPaymentObjectCost, projectPaymentOutgoingAmount } from '../utils/projectPaymentUtils';
 
 export default function AccountingPaymentsPanel({
   C,
@@ -70,8 +70,9 @@ export default function AccountingPaymentsPanel({
   };
   (projectPayments || []).forEach(payment => {
     const amountIn = isSupplierLedgerPayment(payment) ? 0 : projectPaymentInAmount(payment);
-    const outgoingAmount = projectPaymentOutgoingAmount(payment);
-    if (amountIn <= 0 && outgoingAmount === 0) return;
+    const shownOut = projectPaymentOutgoingAmount(payment);
+    const outgoingAmount = projectPaymentObjectCost(payment, manualExpenses);
+    if (amountIn <= 0 && shownOut === 0) return;
     const projectName = projectKey(payment, payment.projectName);
     if (!allMovesByProject[projectName]) {
       allMovesByProject[projectName] = {
@@ -91,8 +92,13 @@ export default function AccountingPaymentsPanel({
       allMovesByProject[projectName].incoming.push({ ...payment, _amountIn: amountIn });
       allMovesByProject[projectName].totalIn += amountIn;
     }
-    if (outgoingAmount !== 0) {
-      allMovesByProject[projectName].projectOut.push({ ...payment, _amountOut: outgoingAmount });
+    if (shownOut !== 0) {
+      allMovesByProject[projectName].projectOut.push({
+        ...payment,
+        _amountOut: outgoingAmount,
+        _shownOut: shownOut,
+        _settlesDirectExpense: outgoingAmount === 0,
+      });
       allMovesByProject[projectName].totalOut += outgoingAmount;
     }
   });
@@ -341,8 +347,8 @@ export default function AccountingPaymentsPanel({
                         </summary>
                         {group.projectOut.map((payment, index) => (
                           <div key={payment.id || index} style={{ padding: '4px 10px', color: C.textSec, display: 'flex', justifyContent: 'space-between', gap: '8px', borderBottom: '1px dashed ' + C.border }}>
-                            <span>{(isSupplierLedgerPayment(payment) && payment.operationKind === 'reversal' ? 'Сторно · ' : '') + (payment.date || '—') + workPackageLabel(payment) + (payment.note ? ' · ' + payment.note : '') + (payment.addedBy ? ' · ' + payment.addedBy : '')}</span>
-                            <b style={{ color: C.danger }}>{Math.round(Number(payment._amountOut || 0)).toLocaleString('ru-RU') + ' ₽'}</b>
+                            <span>{(isSupplierLedgerPayment(payment) && payment.operationKind === 'reversal' ? 'Сторно · ' : '') + (payment.date || '—') + workPackageLabel(payment) + (payment.note ? ' · ' + payment.note : '') + (payment.addedBy ? ' · ' + payment.addedBy : '') + (payment._settlesDirectExpense ? ' · погашение долга, уже в расходе объекта' : '')}</span>
+                            <b style={{ color: C.danger }}>{Math.round(Number((payment._shownOut ?? payment._amountOut) || 0)).toLocaleString('ru-RU') + ' ₽'}</b>
                           </div>
                         ))}
                       </details>
