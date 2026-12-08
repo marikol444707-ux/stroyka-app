@@ -3,6 +3,7 @@
 A project that already stores a company is left untouched. A blank project is
 filled only when every linked company id agrees, and that company exists.
 A matching name is not a link. A selected company is not a link.
+A database refusal leaves that one project blank and does not stop the others.
 """
 
 LINK_TABLES = (
@@ -12,6 +13,19 @@ LINK_TABLES = (
     "contracts",
     "brigade_contracts",
 )
+
+# PostgreSQL refuses the whole migration when one project update hits a
+# foreign key or a trigger. Those refusals are data rules, not a broken upgrade.
+_SKIPPABLE_DB_ERRORS = frozenset({
+    "23000",  # integrity_constraint_violation
+    "23001",  # restrict_violation
+    "23502",  # not_null_violation
+    "23503",  # foreign_key_violation
+    "23505",  # unique_violation
+    "23514",  # check_violation
+    "23P01",  # exclusion_violation
+    "P0001",  # raise_exception (identity guards)
+})
 
 
 def _positive(value):
@@ -67,15 +81,42 @@ def _names(cur, sql, params=()):
     return found
 
 
+def _assign_project_company(cur, company_id, project_id):
+    """Return whether the blank project accepted this company.
+
+    Alembic runs the upgrade inside one transaction. A savepoint keeps a single
+    refused row from aborting that transaction and rolling the release back.
+    """
+    cur.execute("SAVEPOINT project_company_link")
+    try:
+        cur.execute(
+            "UPDATE projects SET company_id=%s WHERE id=%s AND company_id IS NULL",
+            (company_id, project_id),
+        )
+        changed = bool(getattr(cur, "rowcount", 0))
+    except Exception as error:
+        pgcode = getattr(error, "pgcode", None)
+        if not pgcode:
+            raise
+        cur.execute("ROLLBACK TO SAVEPOINT project_company_link")
+        cur.execute("RELEASE SAVEPOINT project_company_link")
+        if pgcode not in _SKIPPABLE_DB_ERRORS:
+            raise
+        return False
+    cur.execute("RELEASE SAVEPOINT project_company_link")
+    return changed
+
+
 def apply_project_company_links(cur):
+    # A list, not a tuple: psycopg2 adapts tuple as a record and list as an array.
     present = _names(
         cur,
         """SELECT table_name FROM information_schema.tables
             WHERE table_schema='public' AND table_name = ANY(%s)""",
-        (("companies", "projects", "clients", *LINK_TABLES),),
+        (["companies", "projects", "clients", *LINK_TABLES],),
     )
     if "projects" not in present or "companies" not in present:
-        return {"applied": 0, "assignments": []}
+        return {"applied": 0, "assignments": [], "skipped": 0}
     cur.execute("SELECT id FROM companies ORDER BY id")
     companies = [_row(row, ("id",)) for row in cur.fetchall() or []]
     cur.execute("SELECT id, company_id FROM projects ORDER BY id")
@@ -123,9 +164,12 @@ def apply_project_company_links(cur):
             _row(row, ("project_id", "company_id")) for row in cur.fetchall() or []
         )
     assignments = plan_project_company_links(projects, links, companies)
+    updated = []
     for item in assignments:
-        cur.execute(
-            "UPDATE projects SET company_id=%s WHERE id=%s AND company_id IS NULL",
-            (item["company_id"], item["id"]),
-        )
-    return {"applied": len(assignments), "assignments": assignments}
+        if _assign_project_company(cur, item["company_id"], item["id"]):
+            updated.append(item)
+    return {
+        "applied": len(updated),
+        "assignments": updated,
+        "skipped": len(assignments) - len(updated),
+    }
