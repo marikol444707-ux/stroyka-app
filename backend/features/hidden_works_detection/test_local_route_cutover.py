@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
-MAIN_PATH = BACKEND_ROOT / "main.py"
+MAIN_PATH = BACKEND_ROOT / "features" / "estimates" / "routes.py"
 ENV_EXAMPLE_PATH = BACKEND_ROOT / ".env.example"
 
 
@@ -16,7 +16,7 @@ class HiddenWorksLocalRouteCutoverTest(unittest.TestCase):
         )
         route = next(
             node
-            for node in tree.body
+            for node in ast.walk(tree)
             if isinstance(node, ast.FunctionDef)
             and node.name == "ai_detect_hidden_works"
         )
@@ -45,7 +45,7 @@ class HiddenWorksLocalRouteCutoverTest(unittest.TestCase):
         tree = ast.parse(source, filename=str(MAIN_PATH))
         route = next(
             node
-            for node in tree.body
+            for node in ast.walk(tree)
             if isinstance(node, ast.FunctionDef)
             and node.name == "ai_detect_hidden_works"
         )

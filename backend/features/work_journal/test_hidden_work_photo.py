@@ -43,7 +43,6 @@ class HiddenWorkPhotoRuleTests(unittest.TestCase):
 
     def test_main_routes_enforce_the_rule_and_trust_estimate_hidden_flag(self):
         backend = Path(__file__).resolve().parents[2]
-        main_path = backend / "main.py"
         routes_path = Path(__file__).resolve().parents[0] / "routes.py"
 
         def functions_named(path, names):
@@ -55,13 +54,14 @@ class HiddenWorkPhotoRuleTests(unittest.TestCase):
                 and node.name in names
             }
 
+        estimate_routes_path = backend / "features" / "estimates" / "routes.py"
         functions = {}
         functions.update(functions_named(routes_path, {
             "create_work_journal",
             "update_work_journal",
             "_update_work_journal_with_connection",
         }))
-        functions.update(functions_named(main_path, {
+        functions.update(functions_named(estimate_routes_path, {
             "update_estimate",
             "_update_estimate_with_connection",
         }))

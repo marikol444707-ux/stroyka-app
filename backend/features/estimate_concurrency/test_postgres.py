@@ -153,14 +153,22 @@ class EstimateConcurrencyPostgresTests(unittest.TestCase):
             '_refresh_open_supply_controls_after_estimate_change': lambda *args: None,
             'require_project_access': lambda *args: None,
         }
-        tree = ast.parse((ROOT / 'backend/main.py').read_text(encoding='utf-8'))
-        functions = [node for node in tree.body if isinstance(node, ast.FunctionDef)
-                     and node.name in ('update_estimate', '_update_estimate_with_connection',
-                                       'create_estimate', 'update_estimate_status', 'toggle_estimate_template',
-                                       'delete_estimate', 'ai_detect_hidden_works', '_startup_num',
-                                       '_startup_repair_saved_estimate_adjustments',
-                                       '_recalculate_estimate_item_done_from_work_journal',
-                                       '_estimate_item_key_candidates')]
+        wanted = {
+            'update_estimate', '_update_estimate_with_connection',
+            'create_estimate', 'update_estimate_status', 'toggle_estimate_template',
+            'delete_estimate', 'ai_detect_hidden_works', '_startup_num',
+            '_startup_repair_saved_estimate_adjustments',
+            '_recalculate_estimate_item_done_from_work_journal',
+            '_estimate_item_key_candidates',
+        }
+        functions = []
+        seen = set()
+        for relative in ('backend/features/estimates/routes.py', 'backend/main.py'):
+            tree = ast.parse((ROOT / relative).read_text(encoding='utf-8'))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.FunctionDef) and node.name in wanted and node.name not in seen:
+                    functions.append(node)
+                    seen.add(node.name)
         if len(functions) != 11:
             raise RuntimeError('PUT transaction owner functions not found.')
         for function in functions:
@@ -373,8 +381,8 @@ class EstimateConcurrencyPostgresTests(unittest.TestCase):
     def test_material_v2_commit_tail_persists_final_revision_for_exact_replay(self):
         """Execute actual final persistence statements, without the broad stock workflow."""
         from backend.features.work_material_accounting import runtime
-        tree = ast.parse((ROOT / 'backend/main.py').read_text())
-        route = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
+        tree = ast.parse((ROOT / 'backend/features/estimates/routes.py').read_text())
+        route = next(node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
                      and node.name == '_update_estimate_with_connection')
         final_try = next(node for node in route.body if isinstance(node, ast.Try)
                          and any(isinstance(child, ast.Assign)

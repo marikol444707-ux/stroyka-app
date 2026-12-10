@@ -19,11 +19,11 @@ def _load_estimate_response_mapper():
 
 
 def _main_function(name):
-    main_path = Path(__file__).resolve().parents[2] / "main.py"
-    tree = ast.parse(main_path.read_text(encoding="utf-8"), filename=str(main_path))
+    routes_path = Path(__file__).resolve().parents[1] / "estimates" / "routes.py"
+    tree = ast.parse(routes_path.read_text(encoding="utf-8"), filename=str(routes_path))
     return next(
         node
-        for node in tree.body
+        for node in ast.walk(tree)
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
         and node.name == name
     )
