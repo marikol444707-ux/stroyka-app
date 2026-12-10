@@ -4,18 +4,18 @@ import unittest
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-MAIN_PATH = PROJECT_ROOT / "backend/main.py"
+ROUTES_PATH = PROJECT_ROOT / "backend/features/supplier_invoices/routes.py"
 
 
 class SupplierInvoiceLinkRouteContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tree = ast.parse(
-            MAIN_PATH.read_text(encoding="utf-8"),
-            filename=str(MAIN_PATH),
+            ROUTES_PATH.read_text(encoding="utf-8"),
+            filename=str(ROUTES_PATH),
         )
         cls.function = next(
-            node for node in cls.tree.body
+            node for node in ast.walk(cls.tree)
             if isinstance(node, ast.FunctionDef)
             and node.name == "update_supplier_invoice"
         )
