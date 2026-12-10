@@ -19,7 +19,7 @@ export default function OfferLineSelection({offer, offers, onSelect, C, buttonSt
       </span>
     </label>)}
     <p>Выбрано: {selected.length} · {total.toLocaleString('ru-RU')} ₽</p>
-    <button type="button" style={buttonStyle} disabled={!selected.length || pending} onClick={async () => {setPending(true);setError('');try {await onSelect(offer.id,selected.map(line=>line.requestPosition));} catch (error) {setError('Не удалось утвердить позиции. Обновите КП и повторите.');} finally {setPending(false);}}}>Утвердить выбранные позиции</button>
+    <button type="button" style={buttonStyle} disabled={!selected.length || pending} onClick={async () => {setPending(true);setError('');try {await onSelect(offer.id,selected.map(line=>line.requestPosition));} catch (error) {setError(error?.message || 'Не удалось утвердить позиции. Обновите КП и повторите.');} finally {setPending(false);}}}>Утвердить выбранные позиции</button>
     {error && <p role="alert" style={{color:C.danger}}>{error}</p>}
   </fieldset>;
 }

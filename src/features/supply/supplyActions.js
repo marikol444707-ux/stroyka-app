@@ -484,19 +484,33 @@ export const createSupplyActions = ({
   };
 
   const selectSupplierOffer = async (offerId, itemPositions) => {
-    if (!window.confirm(itemPositions ? 'Заказать выбранные позиции у этого поставщика? Состав заказа будет зафиксирован.' : 'Выбрать это КП? Остальные КП по этой заявке будут отклонены.')) return;
-    const response = await fetch(API + '/supplier-offers/' + offerId, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'select', ...(itemPositions ? {itemPositions} : {}) }),
-    });
+    if (!window.confirm(itemPositions ? 'Заказать выбранные позиции у этого поставщика? Состав заказа будет зафиксирован.' : 'Выбрать это КП? Остальные КП по этой заявке будут отклонены.')) return false;
+    const unconfirmed = 'Сервер не подтвердил выбор КП. Обновите заявку и проверьте статус перед повтором.';
+    const fail = reason => {
+      if (itemPositions) throw new Error(reason);
+      alert('Не удалось утвердить КП: ' + reason);
+      return false;
+    };
+    let response;
+    try {
+      response = await fetch(API + '/supplier-offers/' + offerId, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'select', ...(itemPositions ? {itemPositions} : {}) }),
+      });
+    } catch (_) {
+      return fail(unconfirmed);
+    }
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data?.detail || data?.error) {
-      alert('Не удалось утвердить КП: ' + (data?.detail || data?.error || response.status));
-      return;
+      return fail(data?.detail || data?.error || String(response.status));
+    }
+    if (Number(data?.id) !== Number(offerId) || data?.status !== 'Утверждено') {
+      return fail(unconfirmed);
     }
     notify('КП утверждено директором', 'supply');
     await refreshData();
+    return true;
   };
 
   const rejectSupplierOffer = async (offerId) => {
