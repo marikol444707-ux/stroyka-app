@@ -19,7 +19,7 @@ import SupplierCatalogImport from './SupplierCatalogImport';
 import useSupplierCatalogActions from './useSupplierCatalogActions';
 import useSupplierQuoteResponse from './useSupplierQuoteResponse';
 import { Check, Edit2, Plus, Trash2, X } from 'lucide-react';
-import {requestForOffer} from './offerItemScopes';
+import {requestForOffer, singleLineQuotePrices} from './offerItemScopes';
 import { groupSuppliers, normalizeSupplierPayload, supplierIdentityKeys } from '../../utils/supplierUtils';
 
 const normalizeSupplierIdentity = value => String(value || '')
@@ -580,29 +580,18 @@ export default function SupplierCabinetPage({
                           } else {
                             if (!newKpResponse.pricePerUnit||!newKpResponse.deliveryDays) { alert('Заполните цену и срок'); return; }
                           }
-                          const body = isMulti
-                            ? {
-                                action:'respond',
-                                itemsKp: itemsKp.map(it=>({materialName:it.materialName, quantity:Number(it.quantity)||0, unit:it.unit, workPackage:it.workPackage||it.work_package||req.workPackage||req.work_package||'', pricePerUnit:Number(it.pricePerUnit)||0})),
-                                deliveryDays: Number(newKpResponse.deliveryDays),
-                                paymentTerms: newKpResponse.paymentTerms,
-                                vatIncluded: newKpResponse.vatIncluded,
-                                validUntil: newKpResponse.validUntil||null,
-                                supplierMessage: newKpResponse.supplierMessage,
-                                pdfUrl: newKpResponse.pdfUrl,
-                              }
-                            : {
-                                action:'respond',
-                                pricePerUnit: Number(newKpResponse.pricePerUnit),
-                                quantity: Number(reqItems[0]?.quantity||req.quantity||0),
-                                totalPrice: Number(newKpResponse.pricePerUnit) * Number(reqItems[0]?.quantity||req.quantity||0),
-                                deliveryDays: Number(newKpResponse.deliveryDays),
-                                paymentTerms: newKpResponse.paymentTerms,
-                                vatIncluded: newKpResponse.vatIncluded,
-                                validUntil: newKpResponse.validUntil||null,
-                                supplierMessage: newKpResponse.supplierMessage,
-                                pdfUrl: newKpResponse.pdfUrl,
-                              };
+                          const body = {
+                            action:'respond',
+                            ...(isMulti
+                              ? {itemsKp: itemsKp.map(it=>({materialName:it.materialName, quantity:Number(it.quantity)||0, unit:it.unit, workPackage:it.workPackage||it.work_package||req.workPackage||req.work_package||'', pricePerUnit:Number(it.pricePerUnit)||0}))}
+                              : singleLineQuotePrices(req, o, reqItems[0], newKpResponse.pricePerUnit)),
+                            deliveryDays: Number(newKpResponse.deliveryDays),
+                            paymentTerms: newKpResponse.paymentTerms,
+                            vatIncluded: newKpResponse.vatIncluded,
+                            validUntil: newKpResponse.validUntil||null,
+                            supplierMessage: newKpResponse.supplierMessage,
+                            pdfUrl: newKpResponse.pdfUrl,
+                          };
                           await quoteResponse.submit({ ...body, expectedRespondedAt: newKpResponse.expectedRespondedAt || null });
                         }} style={btnO}><Check size={14}/>{quoteResponse.busy ? 'Отправляем…' : 'Отправить КП'}</button>
                         <button onClick={()=>setRespondingOfferId(null)} style={btnG}><X size={14}/>Отмена</button>
