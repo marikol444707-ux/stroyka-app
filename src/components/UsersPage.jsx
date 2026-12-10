@@ -190,7 +190,7 @@ function UsersPage({
     const assignedProjects = projectName ? [projectName] : [];
     setNewUser({...newUser, projectId, projectName, assignedProjects, assignedPackages: []});
   };
-  const projectScopedRoles = ['заказчик','прораб','главный_инженер','технадзор','стройконтроль','мастер','субподрядчик','бригадир'];
+  const projectScopedRoles = ['снабженец','кладовщик','заказчик','прораб','главный_инженер','технадзор','стройконтроль','мастер','субподрядчик','бригадир'];
   const inviteProject = projects.find(p => String(p.id) === inviteProjectId);
   const invitePackageOptions = Array.from(new Set(estimatesList
     .filter(e => inviteProject && (e.projectName || e.project_name || e.project || '') === inviteProject.name)
@@ -289,7 +289,7 @@ function UsersPage({
             <button onClick={generatePassword} title="Сгенерировать и скопировать пароль" style={{...btnG,padding:'6px 10px',margin:0}}><RefreshCw size={13}/></button>
           </div>
           <select aria-label="Роль сотрудника" value={newUser.role} onChange={e=>handleRoleChange(e.target.value)} style={{...inp,marginBottom:0}}>{companyRoles.map(r=><option key={r} value={r}>{ROLE_LABELS[r]||r}</option>)}</select>
-          {projectScopedRoles.includes(newUser.role)&&(<select value={newUser.projectId} onChange={e=>updateProject(e.target.value)} style={{...inp,marginBottom:0}}><option value=''>Привязать к проекту *</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>)}
+          {projectScopedRoles.includes(newUser.role)&&(<select aria-label="Объект сотрудника" value={newUser.projectId} onChange={e=>updateProject(e.target.value)} style={{...inp,marginBottom:0}}><option value=''>Привязать к проекту *</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>)}
           {packageScopedRoles.includes(newUser.role)&&newUser.projectName&&(
             <div style={{gridColumn:'span 2',border:'1.5px solid '+C.border,borderRadius:'10px',padding:'10px',backgroundColor:C.bg}}>
               <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:'10px',marginBottom:'8px'}}>
