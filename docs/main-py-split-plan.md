@@ -4,7 +4,7 @@
 
 Line ranges below are the pre-move map. Each later pull request shifts the lines under the code it deletes. Sizes are the handler bodies, not the blank lines and already-extracted registrations that sit between them.
 
-Step 1 is merged (`GET /companies` and `GET /material-price-history`). Steps 2–27 are done, including login, the two 2FA routes, supply requests, and startup schema. The next pull request starts at step 28. `POST /pricelists/from-estimate` is still defined in `main.py`.
+Step 1 is merged (`GET /companies` and `GET /material-price-history`). Steps 2–28 are done, including login, the two 2FA routes, supply requests, startup schema, and the last inline route. The next pull request starts at step 29. No HTTP handlers remain defined in `main.py`.
 
 ## What must not change
 
@@ -36,7 +36,9 @@ The whole-file pin was replaced by `warehouse_preview_registration_block` in `ba
 
 `docs/route-access-inventory.json` is the default route set: path, methods, dependency callable name, parameter name and role set (taken from the `require_roles` closure). `backend/features/route_access/test_inventory.py` imports the app with a fake database connection, forces the registration flags off, and compares `app.routes` to that file. A later split that drops a route, changes a method or changes a role set fails the test. Adding a route means updating the inventory in the same pull request.
 
-## Inline handlers still in `main.py`
+## Inline handlers that were in `main.py`
+
+Step 28 moved the last one, `POST /pricelists/from-estimate`. None remain.
 
 Shared names below are module-level helpers or constants the handlers use that other handlers or non-route functions also use. `get_db`, `require_roles` and `get_current_user` are omitted; almost every group needs them.
 
@@ -52,7 +54,7 @@ Shared names below are module-level helpers or constants the handlers use that o
 | warehouse-main | 6906–7033 | 4 | 122 | company-context resolver, warehouse role tuples, `can_see_warehouse_data`, `_norm_base_unit` | `features/warehouse_main` |
 | warehouse-movements | 7036–7391 | 2 | 127 | movement applier, package access, project/warehouse access; span includes helpers between the two routes | `features/warehouse_movements` |
 | warehouse-history | 7394–7532 | 3 | 135 | same warehouse access helpers | `features/warehouse_history` |
-| pricelists CRUD + items + from-estimate | 7644–7745 and 26517–26624 | 7 | 192 | `PRICELIST_MANAGE_ROLES`; from-estimate also uses estimate helpers. The path group is not one contiguous block | `features/pricelists` |
+| pricelists CRUD + items + from-estimate | 7644–7745 and 26517–26624 | 7 | 192 | `PRICELIST_MANAGE_ROLES`; from-estimate also uses estimate helpers. The path group is not one contiguous block | **moved** to `features/pricelists`. `POST /pricelists/from-estimate` is in `features/pricelists/from_estimate_routes.py`. The existing pricelist routes file is unchanged |
 | companies | 7786–7794 | 1 | 9 | none | **moved in this PR** to `features/companies` |
 | supply-requests | 9233–10720 | 10 | 1365 | about 40 shared helpers (estimate control, company context, supplier notify, project company). Nine helpers are exclusive to the group | **moved** to `features/supply_requests`. Shared helpers stay in `main.py` |
 | supply-deliveries | 12170–12590 | 3 | 148 | `DELIVERY_SELECT`, warehouse roles, package access; receive is a thin wrapper | **moved** to `features/supply_deliveries`. `DELIVERY_SELECT` and `_receive_supply_delivery_record` stay in `main.py` |
@@ -114,6 +116,7 @@ Each step stays under roughly 2–3k lines moved and registers at the old locati
 25. **Done.** Estimate routes are in `features/estimates/routes.py`. The ten routes moved: list, summary and detail; create, update, status, template toggle and delete; hidden-work detection and distribution suggestion. The update helper moved with the update route. Response mapping, worker sanitizing, reconciliation totals and the keyword detector stay in `main.py` because other estimate code still calls them. Hidden-work detection is registered where it was. The three reads are registered where the list was. Create, update, status and template toggle are registered where create was. Delete is registered where it was, after estimate versions. The distribution suggestion is registered where it was. `_estimate_item_type_backend` is resolved when the request runs, because its definition stays later in `main.py`. `require_estimate_revision` is resolved when hidden-work detection runs, because that import stays later in `main.py`. `_norm_base_unit` and `_run_project_ai_control_safely` are resolved when a write runs. `log_audit` is resolved when a delete runs. `POST /pricelists/from-estimate` stays in `main.py`. `main.py` was 20,717 lines before this move and 19,397 after.
 26. **Done.** Supply requests are in `features/supply_requests/routes.py`. The ten routes moved in three slices: list, recipients, supplier suggestions and KP comparison; the stock check; then create, update, delete, KP send and email retry. The recipient upsert, visibility error, link hint, MAX queue and recipient notify helpers moved with those routes. Stock, package, company, estimate-control and supplier-match helpers stay in `main.py`. `_dispatch_supply_recipient_email` stays there because messenger registration and the email tests call it. Notification context and text stay there because that dispatch helper still calls them. Names that are defined later, or that tests replace on `main.py`, are resolved when the request runs. `main.py` re-exports the ten handlers because tests call `create_supply_request` and `request_kp_from_suppliers` on `main.py`. `main.py` was 19,397 lines before this move and 17,950 after.
 27. **Done.** `init_db` is in `features/db_startup/schema.py`. `main.py` still calls `init_db()` at import, then `ensure_agent_jobs_schema(get_db)`. The SQL text is unchanged. The startup repair helpers, the default material norms, and the site price-rule defaults moved with it because only `init_db` used them. `OWN_EXPENSE_NO_PROJECT_CATEGORY` moved with them and is re-exported from `main.py` because the expense category map still reads it. `get_db` and `hash_password` are imported in the startup module. `main.py` was 17,950 lines before this move and 15,203 after.
-28. One inline route remains: `POST /pricelists/from-estimate`. Move that before the shared helpers. Then move the remaining shared helpers into `backend/core` (or the feature that owns them) and re-export them from `main.py`.
+28. **Done.** `POST /pricelists/from-estimate` is in `features/pricelists/from_estimate_routes.py`. The existing pricelist routes file is unchanged. `require_estimate_access`, `_estimate_item_type_backend`, `_estimate_scaled_unit` and `_estimate_imported_quantity` stay in `main.py` and are passed in. The route is registered where the handler was, before pricelist generation. `main.py` was 15,203 lines before this move and 15,117 after.
+29. Move the remaining shared helpers into `backend/core` (or the feature that owns them) and re-export them from `main.py`.
 
 Already-extracted packages (prescriptions, pd-consents, pricelist items, projects, rooms, staff, crm, inventory, and the rest of the `register_*_module` calls) stay where they are. This plan covers the handlers that are still defined in `main.py`.
