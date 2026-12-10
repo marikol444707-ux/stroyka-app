@@ -10,7 +10,6 @@ from pathlib import Path
 MAX_VIOLATIONS = 100
 _MAIN_PATH = "backend/main.py"
 _MAIN_FUNCTIONS = {
-    "_generate_material_norm_suggestions",
     "_refresh_open_supply_controls_after_estimate_change",
     "_refresh_open_supply_controls_for_estimate",
     "_run_project_ai_control",
