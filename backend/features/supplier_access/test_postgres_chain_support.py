@@ -260,8 +260,9 @@ def _build_isolated_fixture(settings, *, contract_review=False, document_binding
                 root / "features/marketing/routes.py", stack)
             stack.enter_context(patch.object(marketing, "register_marketing_module", compat.register_marketing_module))
         main_path = root / "main.py"
+        schema_path = root / "features" / "db_startup" / "schema.py"
         schema_runtime = _module_from_source("backend._supply_chain_schema", main_path, stack, before_call="init_db")
-        prerequisites = _initialize_schema(schema_runtime, main_path.read_text(encoding="utf-8"))
+        prerequisites = _initialize_schema(schema_runtime, schema_path.read_text(encoding="utf-8"))
         if contract_review:
             # Execute the existing migration SQL only in the guarded empty test DB.
             from backend.features.supplier_deal_parties.test_migration import migration_statements

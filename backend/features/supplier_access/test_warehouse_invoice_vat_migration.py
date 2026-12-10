@@ -26,7 +26,7 @@ def _load_migration(execute):
 
 
 def _fresh_table_sql():
-    source = (ROOT / "backend/main.py").read_text(encoding="utf-8")
+    source = (ROOT / "backend/features/db_startup/schema.py").read_text(encoding="utf-8")
     return re.search(
         r"CREATE TABLE IF NOT EXISTS warehouse_invoices\s*\(.*?\n        \);",
         source, re.S,

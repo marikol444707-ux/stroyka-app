@@ -163,7 +163,11 @@ class EstimateConcurrencyPostgresTests(unittest.TestCase):
         }
         functions = []
         seen = set()
-        for relative in ('backend/features/estimates/routes.py', 'backend/main.py'):
+        for relative in (
+            'backend/features/estimates/routes.py',
+            'backend/features/db_startup/schema.py',
+            'backend/main.py',
+        ):
             tree = ast.parse((ROOT / relative).read_text(encoding='utf-8'))
             for node in ast.walk(tree):
                 if isinstance(node, ast.FunctionDef) and node.name in wanted and node.name not in seen:

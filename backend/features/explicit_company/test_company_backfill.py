@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[3]
 MIGRATION = ROOT / "migrations" / "versions" / "0123_explicit_company_owner.py"
 BACKFILL = ROOT / "backend" / "features" / "explicit_company" / "company_backfill.py"
 MAIN = ROOT / "backend" / "main.py"
+STARTUP_SCHEMA = ROOT / "backend" / "features" / "db_startup" / "schema.py"
 
 
 def projects_for(*rows):
@@ -118,12 +119,13 @@ class ExplicitCompanyBackfillTests(unittest.TestCase):
             self.assertIn("'" + table + "'", DROP_DEFAULTS_SQL)
 
     def test_startup_schema_no_longer_defaults_company_to_one(self):
-        source = MAIN.read_text(encoding="utf-8")
-        self.assertNotIn("company_id INT DEFAULT 1", source)
-        self.assertNotIn("company_id INT NOT NULL DEFAULT 1", source)
-        self.assertNotIn("ALTER COLUMN company_id SET DEFAULT 1", source)
-        self.assertNotIn("SET company_id=1 WHERE company_id IS NULL", source)
-        self.assertIn("DROP_DEFAULTS_SQL", source)
+        startup = STARTUP_SCHEMA.read_text(encoding="utf-8")
+        for source in (MAIN.read_text(encoding="utf-8"), startup):
+            self.assertNotIn("company_id INT DEFAULT 1", source)
+            self.assertNotIn("company_id INT NOT NULL DEFAULT 1", source)
+            self.assertNotIn("ALTER COLUMN company_id SET DEFAULT 1", source)
+            self.assertNotIn("SET company_id=1 WHERE company_id IS NULL", source)
+        self.assertIn("DROP_DEFAULTS_SQL", startup)
 
     def test_migration_is_the_single_head(self):
         source = MIGRATION.read_text(encoding="utf-8")
