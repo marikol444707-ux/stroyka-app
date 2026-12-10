@@ -10,6 +10,7 @@ from pathlib import Path
 MAX_VIOLATIONS = 100
 _MAIN_PATH = "backend/main.py"
 _ESTIMATE_ROUTES_PATH = "backend/features/estimates/routes.py"
+_SUPPLY_REQUEST_ROUTES_PATH = "backend/features/supply_requests/routes.py"
 _MAIN_FUNCTIONS = {
     "_refresh_open_supply_controls_after_estimate_change",
     "_refresh_open_supply_controls_for_estimate",
@@ -43,7 +44,7 @@ _ALLOWED_WRITERS = Counter({
     # Creation no longer dispatches RFQs or updates the request status: that
     # reviewed writer was removed when dispatch became a separate action gated
     # by the complete human approval chain.
-    (_MAIN_PATH, "create_supply_request", "insert", "supply_requests"): 1,
+    (_SUPPLY_REQUEST_ROUTES_PATH, "create_supply_request", "insert", "supply_requests"): 1,
     (_ESTIMATE_ROUTES_PATH, "update_estimate_status", "update", "estimates"): 2,
     (
         "backend/features/supply_estimate_refresh/service.py",
@@ -72,6 +73,9 @@ def _repository_sources(repo_root):
     estimate_routes = root / _ESTIMATE_ROUTES_PATH
     if estimate_routes.is_file():
         paths.append(estimate_routes)
+    supply_request_routes = root / _SUPPLY_REQUEST_ROUTES_PATH
+    if supply_request_routes.is_file():
+        paths.append(supply_request_routes)
     for prefix in _PACKAGE_PREFIXES:
         directory = root / prefix
         paths.extend(
@@ -107,6 +111,13 @@ def _scoped_functions(path, source, violations):
             for node in ast.walk(tree)
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
             and node.name == "update_estimate_status"
+        ]
+    if path == _SUPPLY_REQUEST_ROUTES_PATH:
+        return [
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name == "create_supply_request"
         ]
     if path.startswith(_PACKAGE_PREFIXES):
         return functions

@@ -1,3 +1,4 @@
+import ast
 import json
 import unittest
 
@@ -83,12 +84,15 @@ class SupplyProjectionAttachmentTests(unittest.TestCase):
     def test_main_attaches_internal_projection_only_for_internal_supply_readers(self):
         from pathlib import Path
 
-        source = (Path(__file__).resolve().parents[2] / "main.py").read_text(
-            encoding="utf-8"
+        source = (
+            Path(__file__).resolve().parents[1] / "supply_requests" / "routes.py"
+        ).read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        node = next(
+            item for item in ast.walk(tree)
+            if isinstance(item, ast.FunctionDef) and item.name == "get_supply_requests"
         )
-        route = source[source.index("def get_supply_requests("):source.index(
-            '@app.post("/supply-requests")'
-        )]
+        route = ast.get_source_segment(source, node)
 
         self.assertIn("if is_internal_supply_reader", route)
         self.assertIn("attach_supply_allocation_projection", route)

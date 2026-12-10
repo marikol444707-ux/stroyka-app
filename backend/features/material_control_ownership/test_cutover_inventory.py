@@ -37,7 +37,7 @@ class MaterialControlCutoverInventoryTests(unittest.TestCase):
     def test_creation_time_rfq_status_writer_is_not_allowlisted(self):
         report = audit_cutover_inventory(
             source_files={
-                "backend/main.py": """
+                "backend/features/supply_requests/routes.py": """
                     def create_supply_request(cur):
                         cur.execute("INSERT INTO supply_requests(id) VALUES (1)")
                         cur.execute(

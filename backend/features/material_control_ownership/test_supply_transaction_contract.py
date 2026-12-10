@@ -5,11 +5,11 @@ from pathlib import Path
 
 class MaterialControlSupplyTransactionContractTests(unittest.TestCase):
     def test_lineage_lock_and_insert_run_with_autocommit_disabled(self):
-        main_path = Path(__file__).resolve().parents[2] / "main.py"
+        main_path = Path(__file__).resolve().parents[1] / "supply_requests" / "routes.py"
         tree = ast.parse(main_path.read_text(encoding="utf-8"), filename=str(main_path))
         function = next(
             node
-            for node in tree.body
+            for node in ast.walk(tree)
             if isinstance(node, ast.FunctionDef)
             and node.name == "create_supply_request"
         )

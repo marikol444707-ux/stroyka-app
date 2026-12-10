@@ -14,7 +14,7 @@ from backend.features.supply_kp_comparison import model
 
 MODEL_PATH = Path(model.__file__)
 BACKEND_ROOT = MODEL_PATH.parents[2]
-MAIN_PATH = BACKEND_ROOT / "main.py"
+MAIN_PATH = BACKEND_ROOT / "features" / "supply_requests" / "routes.py"
 ENV_EXAMPLE_PATH = BACKEND_ROOT / ".env.example"
 
 
@@ -122,7 +122,7 @@ class SupplyKpComparisonGatewayCutoverTest(unittest.TestCase):
         tree = ast.parse(source, filename=str(MAIN_PATH))
         routes = [
             node
-            for node in tree.body
+            for node in ast.walk(tree)
             if isinstance(node, ast.FunctionDef)
             and node.name == "compare_kp_for_request"
         ]

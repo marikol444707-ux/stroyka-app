@@ -298,8 +298,16 @@ class RuntimeHarness:
 class RfqDeliveryRuntimeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        tree = ast.parse(MAIN_PATH.read_text(encoding="utf-8"), filename=str(MAIN_PATH))
-        cls.nodes = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
+        cls.nodes = {}
+        routes_path = MAIN_PATH.parent / "features" / "supply_requests" / "routes.py"
+        for path in (MAIN_PATH, routes_path):
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in tree.body:
+                if isinstance(node, ast.FunctionDef) and node.name not in cls.nodes:
+                    cls.nodes[node.name] = node
+            for node in ast.walk(tree):
+                if isinstance(node, ast.FunctionDef) and node.name not in cls.nodes:
+                    cls.nodes[node.name] = node
 
     def approved_request(self, **overrides):
         return {
