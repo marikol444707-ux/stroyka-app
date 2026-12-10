@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-MAIN_PATH = PROJECT_ROOT / "backend" / "main.py"
+MAIN_PATH = PROJECT_ROOT / "backend" / "features" / "estimates" / "routes.py"
 ESTIMATE_CHANGES_PATH = (
     PROJECT_ROOT / "backend" / "features" / "estimate_changes" / "routes.py"
 )

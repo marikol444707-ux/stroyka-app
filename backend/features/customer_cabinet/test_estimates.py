@@ -33,8 +33,11 @@ class CustomerEstimateRouteTest(unittest.TestCase):
     def setUpClass(cls):
         import ast
         from pathlib import Path
-        cls.path=Path(__file__).resolve().parents[2]/'main.py'
+        backend=Path(__file__).resolve().parents[2]
+        cls.path=backend/'main.py'
+        cls.routes_path=backend/'features'/'estimates'/'routes.py'
         cls.tree=ast.parse(cls.path.read_text())
+        cls.routes_tree=ast.parse(cls.routes_path.read_text())
 
     def response(self, name, role, summary=False):
         import ast
@@ -47,15 +50,17 @@ class CustomerEstimateRouteTest(unittest.TestCase):
         cur=Mock(); cur.fetchall.return_value=[row];cur.fetchone.return_value=row
         conn=Mock();conn.cursor.return_value=cur
         actor={'companyId':1,'role':role}
-        names=[name,'_estimate_response_payload_from_row','_estimate_sections_total_for_summary','_estimate_item_total_for_summary']
+        helper_names={'_estimate_response_payload_from_row','_estimate_sections_total_for_summary','_estimate_item_total_for_summary'}
         functions=[]
-        for original in self.tree.body:
-            if isinstance(original,ast.FunctionDef) and original.name in names:
-                node=copy.deepcopy(original);node.decorator_list=[];node.returns=None
-                for arg in node.args.args+node.args.kwonlyargs: arg.annotation=None
-                if node.name==name:
-                    node.args.defaults=[ast.Constant(None) for _ in node.args.defaults]
-                functions.append(node)
+        sources=((self.routes_tree, {name}), (self.tree, helper_names))
+        for tree, selected in sources:
+            for original in ast.walk(tree):
+                if isinstance(original,ast.FunctionDef) and original.name in selected:
+                    node=copy.deepcopy(original);node.decorator_list=[];node.returns=None
+                    for arg in node.args.args+node.args.kwonlyargs: arg.annotation=None
+                    if node.name==name:
+                        node.args.defaults=[ast.Constant(None) for _ in node.args.defaults]
+                    functions.append(node)
         namespace={
             'get_db':lambda:conn,'psycopg2':SimpleNamespace(extras=SimpleNamespace(RealDictCursor=object)),
             '_resolve_work_company_context':lambda *a,**kw:{},'effective_company_actors':lambda *a:[actor],

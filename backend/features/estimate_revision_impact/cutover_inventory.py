@@ -10,6 +10,7 @@ from pathlib import Path
 MAX_VIOLATIONS = 100
 _A7_PREFIX = "backend/features/estimate_revision_impact/"
 _MAIN_PATH = "backend/main.py"
+_ESTIMATE_ROUTES_PATH = "backend/features/estimates/routes.py"
 _REGISTRY_PATH = "backend/features/agent_jobs/handler_registry.py"
 _RUNNER_PATH = "backend/features/agent_jobs/runner.py"
 _HANDLER_PATH = _A7_PREFIX + "handler.py"
@@ -432,9 +433,29 @@ def _registration_count(tree):
     )
 
 
-def _post_commit_handoffs(tree, violations):
+def _find_estimate_function(trees, symbol):
+    for path in (_ESTIMATE_ROUTES_PATH, _MAIN_PATH):
+        tree = trees.get(path)
+        if tree is None:
+            continue
+        found = _find_definition(tree, symbol)
+        if found is None:
+            found = next(
+                (
+                    node
+                    for name, node in _definitions(tree)
+                    if name.endswith("." + symbol)
+                ),
+                None,
+            )
+        if found is not None:
+            return found
+    return None
+
+
+def _post_commit_handoffs(trees, violations):
     ready = 0
-    wrapper = _find_definition(tree, "update_estimate")
+    wrapper = _find_estimate_function(trees, "update_estimate")
     if wrapper is None or not any(
         isinstance(node, ast.Return) and isinstance(node.value, ast.Call)
         and _call_name(node.value.func) == "_update_estimate_with_connection"
@@ -442,7 +463,7 @@ def _post_commit_handoffs(tree, violations):
     ):
         violations.append({"reasonCode": "estimate_update_delegation_missing"})
     for symbol in _MAIN_HANDOFF_FUNCTIONS:
-        function = _find_definition(tree, symbol)
+        function = _find_estimate_function(trees, symbol)
         if function is None:
             violations.append({
                 "reasonCode": "activation_function_missing",
@@ -551,9 +572,10 @@ def audit_cutover_inventory(
             "actual": registration_count,
         })
 
-    main_tree = trees.get(_MAIN_PATH)
     post_commit_handoffs = (
-        _post_commit_handoffs(main_tree, violations) if main_tree else 0
+        _post_commit_handoffs(trees, violations)
+        if trees.get(_MAIN_PATH) is not None or trees.get(_ESTIMATE_ROUTES_PATH) is not None
+        else 0
     )
 
     present_checks = _integration_names(integration_test_source)

@@ -322,7 +322,7 @@ class EstimateRevisionImpactHandoffTests(unittest.TestCase):
 
     def test_all_three_activation_paths_call_handoff_after_commit(self):
         root = Path(__file__).resolve().parents[3]
-        main_path = root / "backend/main.py"
+        main_path = root / "backend/features/estimates/routes.py"
         tree = ast.parse(main_path.read_text(encoding="utf-8"))
         parent = {}
         for node in ast.walk(tree):
@@ -359,8 +359,8 @@ class EstimateRevisionImpactHandoffTests(unittest.TestCase):
 
     def test_update_route_returns_the_post_commit_helper_result(self):
         root = Path(__file__).resolve().parents[3]
-        tree = ast.parse((root / "backend/main.py").read_text(encoding="utf-8"))
-        route = next(node for node in tree.body
+        tree = ast.parse((root / "backend/features/estimates/routes.py").read_text(encoding="utf-8"))
+        route = next(node for node in ast.walk(tree)
                      if isinstance(node, ast.FunctionDef) and node.name == "update_estimate")
         helper_calls = [
             node for node in ast.walk(route)

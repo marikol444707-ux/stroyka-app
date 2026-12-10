@@ -9,6 +9,7 @@ from pathlib import Path
 
 MAX_VIOLATIONS = 100
 _MAIN_PATH = "backend/main.py"
+_ESTIMATE_ROUTES_PATH = "backend/features/estimates/routes.py"
 _MAIN_FUNCTIONS = {
     "_refresh_open_supply_controls_after_estimate_change",
     "_refresh_open_supply_controls_for_estimate",
@@ -43,7 +44,7 @@ _ALLOWED_WRITERS = Counter({
     # reviewed writer was removed when dispatch became a separate action gated
     # by the complete human approval chain.
     (_MAIN_PATH, "create_supply_request", "insert", "supply_requests"): 1,
-    (_MAIN_PATH, "update_estimate_status", "update", "estimates"): 2,
+    (_ESTIMATE_ROUTES_PATH, "update_estimate_status", "update", "estimates"): 2,
     (
         "backend/features/supply_estimate_refresh/service.py",
         "refresh_open_supply_request_controls",
@@ -68,6 +69,9 @@ _DML_RE = re.compile(
 def _repository_sources(repo_root):
     root = Path(repo_root).resolve()
     paths = [root / _MAIN_PATH]
+    estimate_routes = root / _ESTIMATE_ROUTES_PATH
+    if estimate_routes.is_file():
+        paths.append(estimate_routes)
     for prefix in _PACKAGE_PREFIXES:
         directory = root / prefix
         paths.extend(
@@ -97,6 +101,13 @@ def _scoped_functions(path, source, violations):
     ]
     if path == _MAIN_PATH:
         return [node for node in functions if node.name in _MAIN_FUNCTIONS]
+    if path == _ESTIMATE_ROUTES_PATH:
+        return [
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name == "update_estimate_status"
+        ]
     if path.startswith(_PACKAGE_PREFIXES):
         return functions
     return []

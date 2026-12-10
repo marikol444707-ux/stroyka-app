@@ -5,10 +5,10 @@ from pathlib import Path
 
 class EstimatePostCreateBackgroundTest(unittest.TestCase):
     def test_create_estimate_schedules_ai_after_response(self):
-        source = Path(__file__).resolve().parents[2].joinpath("main.py").read_text()
+        source = Path(__file__).resolve().parents[1].joinpath("estimates", "routes.py").read_text()
         module = ast.parse(source)
         create_estimate = next(
-            node for node in module.body
+            node for node in ast.walk(module)
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "create_estimate"
         )
         direct_calls = [
