@@ -6,7 +6,7 @@ import re
 import unittest
 
 
-MAIN_PATH = Path(__file__).resolve().parents[3] / "backend/main.py"
+MAIN_PATH = Path(__file__).resolve().parents[3] / "backend/features/quality_journals/records.py"
 
 
 class _StockCursor:
