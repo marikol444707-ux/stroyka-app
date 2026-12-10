@@ -20,7 +20,7 @@ class BrigadeContractItemWriterAuditTests(unittest.TestCase):
 
     def test_audit_detects_legacy_quantity_sync_and_missing_source_type(self):
         files = {
-            "backend/main.py": """
+            "backend/features/work_journal/helpers.py": """
                 cur.execute(\"UPDATE brigade_contract_items SET quantity=%s WHERE id=%s\")
                 cur.execute(\"INSERT INTO brigade_contract_items (contract_id) VALUES (%s)\")
             """,

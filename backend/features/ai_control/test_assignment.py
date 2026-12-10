@@ -67,7 +67,7 @@ class AiAssignmentCompanyTests(unittest.TestCase):
         self.assertNotIn("FROM users", body)
 
     def test_daily_interim_act_stores_the_verified_company(self):
-        source = (ROOT / "backend" / "main.py").read_text(encoding="utf-8")
+        source = (ROOT / "backend" / "features" / "work_journal" / "helpers.py").read_text(encoding="utf-8")
         start = source.index("def _sync_daily_interim_act_group(")
         end = source.index("\ndef _sync_daily_interim_act_from_work_journal", start)
         body = source[start:end]

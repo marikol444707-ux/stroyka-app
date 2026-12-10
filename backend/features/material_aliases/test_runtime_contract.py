@@ -21,12 +21,23 @@ class AliasRuntimeContractTests(unittest.TestCase):
         cur.connection.cursor.assert_not_called()
 
     def test_every_alias_consumer_passes_company_explicitly(self):
-        path = Path(__file__).resolve().parents[2] / 'main.py'
-        tree = ast.parse(path.read_text())
+        root = Path(__file__).resolve().parents[2]
+        paths = (
+            root / 'main.py',
+            root / 'features' / 'work_journal' / 'helpers.py',
+        )
         names = {'_material_control_key_resolved', '_resolve_material_alias', '_apply_material_alias_to_invoice_item'}
-        missing = [node.lineno for node in ast.walk(tree) if isinstance(node, ast.Call)
-                   and isinstance(node.func, ast.Name) and node.func.id in names
-                   and 'company_id' not in {kw.arg for kw in node.keywords}]
+        missing = []
+        for path in paths:
+            tree = ast.parse(path.read_text())
+            missing.extend(
+                f"{path.name}:{node.lineno}"
+                for node in ast.walk(tree)
+                if isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id in names
+                and 'company_id' not in {kw.arg for kw in node.keywords}
+            )
         self.assertEqual(missing, [])
 
     def test_invalid_project_never_falls_back_to_name(self):
