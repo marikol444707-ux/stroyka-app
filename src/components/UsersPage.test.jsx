@@ -25,3 +25,15 @@ test('company invitation includes the selected project and excludes platform rol
   fireEvent.click(screen.getByRole('button',{name:'Создать код'}));
   expect(createInvite).toHaveBeenCalledWith({projectId:'7',assignedPackages:[]});
 });
+
+test.each(['снабженец', 'кладовщик'])('director can assign a project to %s', (role) => {
+  const setNewUser = jest.fn();
+  render(<UsersPage C={{}} users={[]} projects={[{id:7,name:'Test object'}]} user={{role:'директор'}}
+    ROLES={ROLES} ROLE_LABELS={ROLE_LABELS} ROLE_GROUPS={ROLE_GROUPS}
+    searchUser="" showForm newUser={{name:'',email:'',password:'',role,projectId:''}}
+    setNewUser={setNewUser} />);
+  fireEvent.change(screen.getByLabelText('Объект сотрудника'), {target:{value:'7'}});
+  expect(setNewUser).toHaveBeenCalledWith(expect.objectContaining({
+    role, projectId:'7', projectName:'Test object', assignedProjects:['Test object'],
+  }));
+});
