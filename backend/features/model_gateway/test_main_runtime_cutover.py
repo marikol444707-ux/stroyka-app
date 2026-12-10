@@ -7,6 +7,7 @@ from backend.features.model_gateway.contract import ModelInputPart
 
 MAIN_PATH = Path(__file__).parents[2] / "main.py"
 INVOICE_SCAN_PATH = MAIN_PATH.parent / "features" / "invoice_scan" / "routes.py"
+INVOICE_SCAN_HELPERS_PATH = MAIN_PATH.parent / "features" / "invoice_scan" / "scan_helpers.py"
 DIRECTOR_PATH = MAIN_PATH.parent / "features" / "director_agent" / "routes.py"
 QUALITY_PATH = MAIN_PATH.parent / "features" / "quality_journals" / "routes.py"
 TB_PATH = MAIN_PATH.parent / "features" / "tb_journal" / "ai_routes.py"
@@ -37,10 +38,10 @@ EXPECTED = {
 
 class MainRuntimeGatewayCutoverTest(unittest.TestCase):
     def _load_invoice_ai_content(self, **overrides):
-        function = _function_node(MAIN_PATH, "_invoice_scan_ai_content")
+        function = _function_node(INVOICE_SCAN_HELPERS_PATH, "_invoice_scan_ai_content")
         namespace = {"ModelInputPart": ModelInputPart, **overrides}
         module = ast.Module(body=[function], type_ignores=[])
-        exec(compile(module, str(MAIN_PATH), "exec"), namespace)
+        exec(compile(module, str(INVOICE_SCAN_HELPERS_PATH), "exec"), namespace)
         return namespace[function.name]
 
     def test_invoice_scan_and_its_retries_use_gateway_only(self):
@@ -64,7 +65,7 @@ class MainRuntimeGatewayCutoverTest(unittest.TestCase):
             self.assertNotIn("gpt://", source)
 
     def test_invoice_pdf_and_images_are_carried_as_provider_neutral_parts(self):
-        source = ast.unparse(_function_node(MAIN_PATH, "_invoice_scan_ai_content"))
+        source = ast.unparse(_function_node(INVOICE_SCAN_HELPERS_PATH, "_invoice_scan_ai_content"))
 
         self.assertNotIn("kind='file_data_url'", source)
         self.assertIn("kind='image_data_url'", source)
