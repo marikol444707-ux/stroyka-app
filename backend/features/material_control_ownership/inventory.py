@@ -16,7 +16,10 @@ EXPECTED_CANDIDATES = {
     ("backend/main.py", "_supply_linked_work_estimate_control"),
     ("backend/main.py", "_run_project_ai_control"),
     ("backend/main.py", "update_estimate_status"),
-    ("backend/main.py", "_generate_material_norm_suggestions"),
+    (
+        "backend/features/material_norm_suggestions/routes.py",
+        "_generate_material_norm_suggestions",
+    ),
     (
         "backend/features/project_budget_adjustments/preview_storage.py",
         "load_budget_adjustment_source",

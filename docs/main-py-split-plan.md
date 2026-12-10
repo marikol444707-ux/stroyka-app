@@ -4,7 +4,7 @@
 
 Line ranges below are the pre-move map. Each later pull request shifts the lines under the code it deletes. Sizes are the handler bodies, not the blank lines and already-extracted registrations that sit between them.
 
-Step 1 is merged (`GET /companies` and `GET /material-price-history`). Steps 2–19 are done, including login and the two 2FA routes. The next pull request starts at step 20.
+Step 1 is merged (`GET /companies` and `GET /material-price-history`). Steps 2–20 are done, including login and the two 2FA routes. The next pull request starts at step 21.
 
 ## What must not change
 
@@ -70,7 +70,7 @@ Shared names below are module-level helpers or constants the handlers use that o
 | supplier-document backfill and dedupe | 21527–21940 | 2 | 412 | finance roles, invoice link columns, company context | `features/supplier_documents` (package exists; these two handlers stayed behind) |
 | workflow invoice preview | 22331–22434 | 1 | 104 | `require_workflow_token` is exclusive; totals/unit helpers are shared | `features/workflow_invoice` |
 | material-norms | 22737–22915 | 8 | 165 | project access, `visible_project_names`, role tuples; four row-mapping helpers are exclusive | `features/material_norms` |
-| material-norm-suggestions | 23850–24525 | 7 | 543 | norm generation helpers are mostly exclusive; supply estimate control and project access are shared | `features/material_norm_suggestions` |
+| material-norm-suggestions | 23850–24525 | 7 | 543 | norm generation helpers are mostly exclusive; supply estimate control and project access are shared | **moved** to `features/material_norm_suggestions`. Shared norm matching stays in `main.py` because work-material norms still call `_norm_rule_matches`. `generate_yandex_text` is resolved when the request runs |
 | material-inspection | 24568–24581 | 3 | 8 | quality-journal reader/writer | `features/quality_journal` |
 | cable-journal | 24585–24598 | 3 | 8 | same quality-journal helpers | `features/quality_journal` |
 | tb-journal AI generate | 24623–24655 | 1 | 33 | `project_record_scope`, `PROJECT_DOCUMENT_ROLES` | `features/tb_journal` |
@@ -106,8 +106,8 @@ Each step stays under roughly 2–3k lines moved and registers at the old locati
 17. **Done.** Supplier-document backfill and dedupe are in `features/supplier_documents/backfill_routes.py`. The existing supplier-document routes file is unchanged.
 18. **Done.** Supply delivery list, the direct receive refusal, and the AI check are in `features/supply_deliveries`. `DELIVERY_SELECT` and `_receive_supply_delivery_record` stay in `main.py` because supplier offers and warehouse receipt confirmation still call them. `authorize_procurement_document` and `generate_supply_delivery_check` are resolved when the request runs: the procurement helper is imported later in `main.py`, and tests replace the check function on `main.py`.
 19. **Done.** `POST /ai-chat` is in `features/ai_chat`. `POST /ai-generate-estimate` is in `features/estimate_generation`. `POST /ai-generate-pricelist` is in `features/pricelists/generate_routes.py`. The existing pricelist routes file is unchanged. `generate_yandex_text` and `_run_project_ai_control_safely` are resolved when the request runs, because the old handlers looked those names up on `main.py` and tests replace them there. `main.py` was 25,017 lines before this move and 24,658 after.
-20. **Next.** Material-norm suggestions (handler body about 540 lines; exclusive generation helpers included, still under the cap).
-21. Material transfers.
+20. **Done.** Material-norm suggestions are in `features/material_norm_suggestions`. The seven routes and the exclusive generation helpers moved. Shared norm matching stays in `main.py` because `_server_work_material_norm` still calls `_norm_rule_matches`. Supply estimate control and project access are injected. `generate_yandex_text` is resolved when the request runs. `main.py` was 24,658 lines before this move and 23,497 after.
+21. **Next.** Material transfers.
 22. Work-journal routes only. Helpers that sit between the routes and are used by estimates or room-works stay in `main.py`.
 23. Warehouse invoices split into list/create/delete and the accounting update.
 24. Supplier invoices. About 850 lines of handlers; stop before pulling shared supplier-match helpers out of `main.py`.

@@ -14,6 +14,7 @@ HIDDEN_WORKS_PATH = MAIN_PATH.parent / "features" / "hidden_works" / "routes.py"
 AI_CHAT_PATH = MAIN_PATH.parent / "features" / "ai_chat" / "routes.py"
 ESTIMATE_GENERATION_PATH = MAIN_PATH.parent / "features" / "estimate_generation" / "routes.py"
 PRICELIST_GENERATION_PATH = MAIN_PATH.parent / "features" / "pricelists" / "generate_routes.py"
+NORM_SUGGESTIONS_PATH = MAIN_PATH.parent / "features" / "material_norm_suggestions" / "routes.py"
 
 
 def _function_node(path, name):
@@ -142,7 +143,7 @@ class MainRuntimeGatewayCutoverTest(unittest.TestCase):
 
     def test_business_callers_use_fixed_gateway_capabilities_and_limits(self):
         locations = {
-            "_enhance_norm_suggestions_with_ai": MAIN_PATH,
+            "_enhance_norm_suggestions_with_ai": NORM_SUGGESTIONS_PATH,
             "ai_suggest_material_inspection": QUALITY_PATH,
             "ai_suggest_cable_journal": QUALITY_PATH,
             "ai_generate_tb_instruction": TB_PATH,
