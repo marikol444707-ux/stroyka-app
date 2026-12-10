@@ -554,7 +554,7 @@ export function SupplyRequestCard(props) {
   const needsSupplierDispatch = ['Утверждена', 'КП запрошены'].includes(request.status) && supplierOffersForRequest.length === 0;
 
   return (
-    <article aria-label={'Заявка #' + request.id} style={{ ...card, padding: '14px', marginBottom: '8px' }}>
+    <article id={'supply-request-' + request.id} aria-label={'Заявка #' + request.id} style={{ ...card, padding: '14px', marginBottom: '8px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', flexWrap: 'wrap' }}>
         <div style={{ flex: '1 1 280px' }}>
           {items.length <= 1 ? (() => {

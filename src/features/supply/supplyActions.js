@@ -312,14 +312,12 @@ export const createSupplyActions = ({
       : ('Заявка «' + valid[0].materialName + '» — объект ' + newSupplyReq.project);
     if (['мастер', 'субподрядчик', 'бригадир'].includes(currentUser.role)) {
       notify('Новая заявка от ' + (currentUser.name || 'пользователя') + ': ' + msg, 'supply');
-    } else if (currentUser.role === 'прораб') {
-      notify('Прораб ' + (currentUser.name || 'пользователь') + ': ' + msg + ' — нужно утвердить', 'supply');
-    } else if (data.id && ['Утверждена', 'КП запрошены'].includes(data.status)) {
+    } else if (currentUser.role !== 'прораб' && ['Утверждена', 'КП запрошены'].includes(data.status)) {
       notify(msg + ' — утверждена директором. Выберите поставщиков для запроса КП.', 'supply');
       await refreshCreatedRequests();
       await openRequestKpModal(data.id);
       return;
-    } else {
+    } else if (currentUser.role !== 'прораб') {
       notify(msg + ' — создана. После утверждения директора поставщиков нужно выбрать через «Запросить КП».', 'supply');
     }
     await refreshCreatedRequests();
@@ -368,12 +366,6 @@ export const createSupplyActions = ({
         return false;
       }
 
-      notify(
-        leadershipFallback
-          ? 'Заявка подтверждена руководителем вместо прораба — теперь требуется отдельное утверждение'
-          : 'Заявка подтверждена прорабом — ждёт директора',
-        'supply',
-      );
       await refreshData();
       return true;
     } catch (_) {
@@ -396,7 +388,6 @@ export const createSupplyActions = ({
       alert('Не удалось утвердить заявку: ' + (data.detail || data.error || r.status));
       return;
     }
-    notify('Заявка утверждена директором', 'supply');
     await refreshData();
   };
 

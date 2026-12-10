@@ -77,10 +77,7 @@ describe('supply request leadership fallback UI', () => {
       actions.confirmSupplyAsProrab(15),
     ).resolves.toBe(true);
 
-    expect(notify).toHaveBeenCalledWith(
-      'Заявка подтверждена руководителем вместо прораба — теперь требуется отдельное утверждение',
-      'supply',
-    );
+    expect(notify).not.toHaveBeenCalled();
     expect(refreshData).toHaveBeenCalledTimes(1);
     expect(JSON.parse(global.fetch.mock.calls[0][1].body).reviewerAbsenceReason)
       .toBe('Ответственный в отпуске');
@@ -110,7 +107,7 @@ describe('supply request leadership fallback UI', () => {
     expect(refreshData).not.toHaveBeenCalled();
   });
 
-  test('foreman keeps the ordinary confirmation message', async () => {
+  test('foreman confirmation does not create a shared browser notification', async () => {
     global.fetch.mockResolvedValue(
       response(true, {
         id: 17,
@@ -124,10 +121,7 @@ describe('supply request leadership fallback UI', () => {
       actions.confirmSupplyAsProrab(17),
     ).resolves.toBe(true);
 
-    expect(notify).toHaveBeenCalledWith(
-      'Заявка подтверждена прорабом — ждёт директора',
-      'supply',
-    );
+    expect(notify).not.toHaveBeenCalled();
     expect(window.prompt).not.toHaveBeenCalled();
   });
 

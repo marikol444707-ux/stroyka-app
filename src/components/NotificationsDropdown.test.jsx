@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import path from 'path';
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import NotificationsDropdown, { mobileNotificationVars, notificationPanelFrame } from './NotificationsDropdown';
 
 const panelCss = readFileSync(path.join(__dirname, 'NotificationsDropdown.css'), 'utf8');
@@ -195,4 +195,13 @@ describe('NotificationsDropdown', () => {
     expect(screen.getByRole('button', { name: 'Подключить ВК' }).style.maxWidth).toBe('100%');
   });
   /* eslint-enable testing-library/no-node-access, testing-library/no-container */
+});
+
+it('opens the exact procurement action instead of the generic supply screen', () => {
+  const navigateTo = jest.fn();
+  const task = {id:'supply-task:4:889:снабженец', type:'supply', supplyRequestId:889,
+    supplyTaskTab:'approved', text:'Заявка №889 — запросить КП'};
+  renderDropdown({navigateTo, getNotifPage:() => 'supply', notifications:[task]});
+  fireEvent.click(screen.getByText(task.text));
+  expect(navigateTo).toHaveBeenCalledWith('supply', task);
 });
