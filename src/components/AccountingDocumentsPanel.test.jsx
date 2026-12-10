@@ -33,6 +33,32 @@ test('document cost counts a linked wagon delivery once', () => {
   expect(screen.getByText('Факт расходов').parentElement.querySelector('b')).toHaveTextContent(/^15 000 ₽$/);
 });
 
+test('object fact keeps one wagon delivery when the stored name differs from the card', () => {
+  const project = { id: 127, companyId: 2, name: 'Анатолий фасад остров мира', budget: 3960000 };
+  render(<AccountingDocumentsPanel C={{}} card={{}} btnO={{}} btnG={{}} btnB={{}}
+    accountingDocProject={project.name} projects={[project]}
+    projectPlanDone={() => ({ done: 0 })} badge={() => null}
+    materialControlSummaryForProject={() => ({ outsideRows: [], stockMismatchRows: [], toBuyRows: [], planSum: 0 })}
+    ownExpenses={[{
+      companyId: 2, projectId: 127, projectName: 'Анатолий фасад остров мира ',
+      amount: 15000, status: 'Возмещено', employeeName: 'Директор', description: 'Доставка вагона.',
+    }]}
+    manualExpenses={[
+      { id: 15, companyId: 2, projectId: 127, project: 'Анатолий фасад остров мира ',
+        amount: 15000, category: 'delivery', note: 'Доставка лесов и вагона', source: 'manual', addedBy: 'Директор' },
+      { id: 16, companyId: 2, projectId: 127, project: 'Анатолий фасад остров мира ',
+        amount: 15000, source: 'own_expense', ownExpenseId: 4 },
+    ]}
+    projectPayments={[{
+      companyId: 2, projectName: project.name, amount: -15000, expenseId: 15, ownExpenseId: 4,
+      note: 'Возмещение «Доставка вагона.» — Директор', date: '2026-12-07',
+    }]} />);
+  expect(screen.getByText('Факт расходов').parentElement.querySelector('b')).toHaveTextContent(/^15 000 ₽$/);
+  expect(screen.getByText(/прямые расходы \(15 000 ₽\)/)).toBeInTheDocument();
+  expect(screen.getByText(/платежный журнал \(0 ₽\)/)).toBeInTheDocument();
+  expect(screen.getByText(/возмещения \(15 000 ₽\)/)).toBeInTheDocument();
+});
+
 test('document cost preserves legacy brigade and act expenses', () => {
   show([{ amount: 20, note: 'Оплата бригаде' }, { amount: 30, note: 'Выплата исполнителю по акту' }]);
   expect(screen.getByText('Факт расходов').parentElement.querySelector('b')).toHaveTextContent(/^50 ₽$/);

@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Eye, FileText } from 'lucide-react';
 import { uniqueStoredProjectForName } from '../features/estimates/projectEstimateOwnership';
 import { contractsForProject } from '../features/projects/projectContractScope';
-import { projectPaymentObjectCost } from '../utils/projectPaymentUtils';
+import { financeRowMatchesProject } from '../utils/projectEconomyUtils';
+import { isDirectObjectExpense, projectPaymentCostBesideDirectExpenses } from '../utils/projectPaymentUtils';
 
 const DOC_BUTTONS = ['Паспорт', 'КС-2', 'КС-3', 'ЖПР', 'М-29', 'АОСК', 'КС-11', 'КС-14', 'ИГД', '📦 Пакет', '📋 НДС', 'М-2', 'М-8', '📦 Потребность', '🔥 Свар', '🧱 Бет', '⚙️ Монт', '🛡 АКЗ', '❄️ Изол', '⛓ Свай'];
 
@@ -103,19 +104,19 @@ export default function AccountingDocumentsPanel({
 
     const planDone = projectPlanDone(selectedProject);
     const budget = Number(selectedProject.budget || 0);
+    const onThisObject = row => financeRowMatchesProject(row, selectedProject);
     const ownExp = (ownExpenses || [])
-      .filter(expense => expense.projectName === accountingDocProject && expense.status === 'Возмещено')
+      .filter(expense => onThisObject(expense) && expense.status === 'Возмещено')
       .reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
-    const directExp = (manualExpenses || [])
-      .filter(expense => expense.project === accountingDocProject)
-      .filter(expense => !expense.ownExpenseId && expense.source !== 'own_expense')
-      .reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
-    const accExp = (accountablePayments || []).filter(payment => payment.projectName === accountingDocProject).reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
-    const supExp = (supplierInvoices || []).filter(invoice => invoice.projectName === accountingDocProject).reduce((sum, invoice) => sum + Number(invoice.paidAmount || 0), 0);
+    const directRows = (manualExpenses || [])
+      .filter(expense => onThisObject(expense) && isDirectObjectExpense(expense));
+    const directExp = directRows.reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
+    const accExp = (accountablePayments || []).filter(onThisObject).reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+    const supExp = (supplierInvoices || []).filter(onThisObject).reduce((sum, invoice) => sum + Number(invoice.paidAmount || 0), 0);
     const brigExp = contractsForProject(brigadeContracts, selectedProject).reduce((sum, contract) => sum + Number(contract.paidAmount || 0), 0);
     const paymentJournalOut = (projectPayments || [])
-      .filter(payment => payment.projectName === accountingDocProject)
-      .reduce((sum, payment) => sum + projectPaymentObjectCost(payment, manualExpenses), 0);
+      .filter(onThisObject)
+      .reduce((sum, payment) => sum + projectPaymentCostBesideDirectExpenses(payment, directRows), 0);
     const factCost = accExp + paymentJournalOut + directExp;
     const margin = planDone.done - factCost;
     const materialControl = materialControlSummaryForProject(selectedProject);

@@ -52,6 +52,17 @@ export const projectPaymentObjectCost = (payment, expenses) => (
   projectPaymentSettlesDirectExpense(payment, expenses) ? 0 : projectPaymentOutgoingAmount(payment)
 );
 
+// Drop the payout only when this same total already includes that direct expense.
+// A link to an expense counted on another screen must not turn every term into zero.
+export const projectPaymentCostBesideDirectExpenses = (payment, countedDirectExpenses) => {
+  const expenseId = positiveId(payment?.expenseId ?? payment?.expense_id);
+  if (!expenseId || isSupplierLedgerPayment(payment)) return projectPaymentOutgoingAmount(payment);
+  const counted = (countedDirectExpenses || []).some(expense => (
+    isDirectObjectExpense(expense) && positiveId(expense.id) === expenseId
+  ));
+  return counted ? 0 : projectPaymentOutgoingAmount(payment);
+};
+
 export const formatSignedRubValue = (amount) => (
   `${amount >= 0 ? '+' : '-'}${Math.round(Math.abs(amount)).toLocaleString('ru-RU')} ₽`
 );
