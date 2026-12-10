@@ -16,6 +16,7 @@ from backend.features.supplier_access.rfq_requester_snapshot import (
 
 
 MAIN_PATH = Path(__file__).resolve().parents[3] / "backend/main.py"
+MATCHING_PATH = MAIN_PATH.parent / "features" / "supplier_matching" / "matching.py"
 
 
 class Cursor:
@@ -48,17 +49,21 @@ class Cursor:
 class RfqNotificationSnapshotRuntimeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        tree = ast.parse(MAIN_PATH.read_text(encoding="utf-8"), filename=str(MAIN_PATH))
-        nodes = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
+        main_tree = ast.parse(MAIN_PATH.read_text(encoding="utf-8"), filename=str(MAIN_PATH))
+        matching_tree = ast.parse(MATCHING_PATH.read_text(encoding="utf-8"), filename=str(MATCHING_PATH))
+        main_nodes = {node.name: node for node in main_tree.body if isinstance(node, ast.FunctionDef)}
+        matching_nodes = {node.name: node for node in matching_tree.body if isinstance(node, ast.FunctionDef)}
         namespace = {
             "json": json,
             "HTTPException": HTTPException,
             "validate_rfq_requester_snapshot": validate_rfq_requester_snapshot,
             "requester_snapshot_identity": requester_snapshot_identity,
         }
-        selected = [copy.deepcopy(nodes[name]) for name in (
-            "_row_get", "_json_list_or_empty", "_supply_request_notification_context",
-        )]
+        selected = [
+            copy.deepcopy(main_nodes["_row_get"]),
+            copy.deepcopy(main_nodes["_json_list_or_empty"]),
+            copy.deepcopy(matching_nodes["_supply_request_notification_context"]),
+        ]
         for node in selected:
             for arg in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs):
                 arg.annotation = None
