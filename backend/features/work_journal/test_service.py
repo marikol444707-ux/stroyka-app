@@ -302,7 +302,7 @@ class WorkJournalProjectLinkTests(unittest.TestCase):
         self.assertIn("same_name.company_id = p.company_id", clauses[0])
 
     def test_journal_list_in_main_uses_the_project_id_join(self):
-        source = (Path(__file__).resolve().parents[3] / "backend" / "main.py").read_text(encoding="utf-8")
+        source = (Path(__file__).resolve().parents[0] / "routes.py").read_text(encoding="utf-8")
         self.assertIn("work_journal_project_join_sql()", source)
         self.assertIn("work_journal_project_conditions(project_id, project_name)", source)
         self.assertNotIn("GROUP BY company_id,name", source)
