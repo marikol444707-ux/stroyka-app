@@ -37,7 +37,7 @@ class RfqApprovalTests(unittest.TestCase):
 
 class DeliveryDiagnosticsTests(unittest.TestCase):
     def test_deleted_supplier_is_distinguished_from_an_unlinked_account(self):
-        source = Path(__file__).resolve().parents[2] / 'main.py'
+        source = Path(__file__).resolve().parents[2] / 'features' / 'supplier_matching' / 'matching.py'
         tree = ast.parse(source.read_text(encoding='utf-8'))
         function = next(node for node in tree.body
                         if isinstance(node, ast.FunctionDef)

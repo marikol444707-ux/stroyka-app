@@ -5,7 +5,9 @@ from pathlib import Path
 
 MAIN_PATH = (
     Path(__file__).resolve().parents[2]
-    / "main.py"
+    / "features"
+    / "supplier_matching"
+    / "matching.py"
 )
 
 ERROR_TEXT = (

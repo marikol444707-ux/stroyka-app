@@ -6,14 +6,14 @@ from fastapi import HTTPException
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-MAIN_PATH = PROJECT_ROOT / "backend/main.py"
+MATCHING_PATH = PROJECT_ROOT / "backend/features/supplier_matching/matching.py"
 WAREHOUSE_INVOICE_ROUTES = PROJECT_ROOT / "backend/features/warehouse_invoices/routes.py"
 
 
 class LinkedInvoiceSupplierResolutionContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        tree = ast.parse(MAIN_PATH.read_text(encoding="utf-8"), filename=str(MAIN_PATH))
+        tree = ast.parse(MATCHING_PATH.read_text(encoding="utf-8"), filename=str(MATCHING_PATH))
         cls.functions = {
             node.name: ast.unparse(node)
             for node in tree.body
@@ -57,7 +57,7 @@ class _Cursor:
 class LinkedInvoiceSupplierResolutionBehaviorTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        tree = ast.parse(MAIN_PATH.read_text(encoding="utf-8"), filename=str(MAIN_PATH))
+        tree = ast.parse(MATCHING_PATH.read_text(encoding="utf-8"), filename=str(MATCHING_PATH))
         function = next(
             node for node in tree.body
             if isinstance(node, ast.FunctionDef)
@@ -75,7 +75,7 @@ class LinkedInvoiceSupplierResolutionBehaviorTests(unittest.TestCase):
             "_row_get": lambda row, key, index, fallback: row.get(key, fallback),
         }
         module = ast.Module(body=[self.function_node], type_ignores=[])
-        exec(compile(module, str(MAIN_PATH), "exec"), namespace)
+        exec(compile(module, str(MATCHING_PATH), "exec"), namespace)
         return namespace["_resolve_or_create_linked_invoice_supplier"], aliases
 
     def test_existing_name_is_reused_after_the_transaction_lock(self):
@@ -121,7 +121,7 @@ class LinkedInvoiceSupplierResolutionBehaviorTests(unittest.TestCase):
 class LinkedInvoiceAccountingClosureTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        tree = ast.parse(MAIN_PATH.read_text(encoding="utf-8"), filename=str(MAIN_PATH))
+        tree = ast.parse(MATCHING_PATH.read_text(encoding="utf-8"), filename=str(MATCHING_PATH))
         cls.nodes = {
             node.name: node
             for node in tree.body
@@ -131,7 +131,7 @@ class LinkedInvoiceAccountingClosureTests(unittest.TestCase):
     def load_function(self, name):
         namespace = {}
         module = ast.Module(body=[self.nodes[name]], type_ignores=[])
-        exec(compile(module, str(MAIN_PATH), "exec"), namespace)
+        exec(compile(module, str(MATCHING_PATH), "exec"), namespace)
         return namespace[name]
 
     def test_successful_automatic_resolution_approves_a_bill_that_needed_supplier_clarification(self):
