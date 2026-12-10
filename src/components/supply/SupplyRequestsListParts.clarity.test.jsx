@@ -164,3 +164,23 @@ describe('supply request card clarity', () => {
     expect(screen.getByText(workName)).toBeInTheDocument();
   });
 });
+
+describe('permissions on quote dispatch controls', () => {
+  it('allows an assigned supply specialist to request quotes, but not approve material requests', () => {
+    const openRequestKpModal = jest.fn();
+    const props = cardProps({user:{id:9, role:'снабженец'}, canApprove:false, openRequestKpModal});
+    const approved = request([item('Кабель')], {status:'Утверждена'});
+    const {rerender} = render(<SupplyRequestCard {...props} request={approved} />);
+    fireEvent.click(screen.getByRole('button', {name:/Запросить КП/}));
+    expect(openRequestKpModal).toHaveBeenCalledWith(101);
+    rerender(<SupplyRequestCard {...props} request={{...approved, status:'Подтверждена прорабом'}} />);
+    expect(screen.queryByRole('button', {name:/Запросить КП/})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name:'Утвердить'})).not.toBeInTheDocument();
+  });
+
+  it('does not grant quote dispatch to a warehouse operator', () => {
+    const props = cardProps({user:{id:9, role:'кладовщик'}, canApprove:false});
+    render(<SupplyRequestCard {...props} request={request([item('Кабель')], {status:'Утверждена'})} />);
+    expect(screen.queryByRole('button', {name:/Запросить КП/})).not.toBeInTheDocument();
+  });
+});

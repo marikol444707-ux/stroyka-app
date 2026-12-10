@@ -551,6 +551,7 @@ export function SupplyRequestCard(props) {
   const selectedSupplierCount = Array.isArray(request.selectedSuppliers)
     ? request.selectedSuppliers.filter(Boolean).length
     : (String(request.selectedSuppliers || '').match(/\d+/g) || []).length;
+  const canDispatchKp = canApprove || user?.role === 'снабженец';
   const needsSupplierDispatch = ['Утверждена', 'КП запрошены'].includes(request.status) && supplierOffersForRequest.length === 0;
 
   return (
@@ -576,7 +577,7 @@ export function SupplyRequestCard(props) {
           <p style={{ color: C.textMuted, margin: '0', fontSize: '11px' }}><span>Заявка #{request.id}</span>{' · ' + (request.date || '') + ' · ' + (request.createdBy || '') + (request.requestedByRole ? ' (' + request.requestedByRole + ')' : '')}</p>
           {renderSupplyRequestOrigin(request, { omitWorkNames: displayedWorkNames })}
           {request.notes && !supplyRequestOrigin(request) && <p style={{ color: C.textSec, margin: '4px 0 0', fontSize: '11px', fontStyle: 'italic' }}>«{request.notes}»</p>}
-          {needsSupplierDispatch && canApprove && (
+          {needsSupplierDispatch && canDispatchKp && (
             <p style={{ color: C.warning, backgroundColor: C.warningLight, border: '1px solid ' + C.warningBorder, borderRadius: '6px', padding: '6px 8px', margin: '6px 0 0', fontSize: '11px' }}>
               Поставщикам не отправлено{selectedSupplierCount > 0 ? ': выбрано ' + selectedSupplierCount + ', но КП-запросы не созданы' : ''}. Нажмите «Запросить КП».
             </p>
@@ -603,7 +604,7 @@ export function SupplyRequestCard(props) {
             {request.status === 'Подтверждена прорабом' && canApprove && (
               <button onClick={() => approveSupplyAsDirector(request.id)} style={{ ...btnGr, padding: '4px 10px', fontSize: '11px' }}><Check size={11} />Утвердить</button>
             )}
-            {(request.status === 'Утверждена' || request.status === 'КП запрошены') && canApprove && (
+            {(request.status === 'Утверждена' || request.status === 'КП запрошены') && canDispatchKp && (
               <button onClick={() => openRequestKpModal(request.id)} style={{ ...btnO, padding: '4px 10px', fontSize: '11px' }}>📨 Запросить КП</button>
             )}
             {(request.status === 'Новая' || request.status === 'Подтверждена прорабом') && (canConfirmProrab || canApprove) && (
