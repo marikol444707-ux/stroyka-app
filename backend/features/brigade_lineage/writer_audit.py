@@ -17,7 +17,7 @@ _INSERT_WRITERS = {
 }
 _UPDATE_COLUMNS = {
     "backend/features/brigade_lineage/migration.py": {"source_type"},
-    "backend/main.py": {"done_quantity"},
+    "backend/features/work_journal/helpers.py": {"done_quantity"},
     "backend/features/brigade_access/item_routes.py": {
         "quantity",
         "price_brigade",

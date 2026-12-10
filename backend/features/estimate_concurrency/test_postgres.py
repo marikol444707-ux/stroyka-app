@@ -166,6 +166,7 @@ class EstimateConcurrencyPostgresTests(unittest.TestCase):
         for relative in (
             'backend/features/estimates/routes.py',
             'backend/features/db_startup/schema.py',
+            'backend/features/work_journal/helpers.py',
             'backend/main.py',
         ):
             tree = ast.parse((ROOT / relative).read_text(encoding='utf-8'))
