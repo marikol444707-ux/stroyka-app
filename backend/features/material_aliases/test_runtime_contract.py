@@ -62,8 +62,8 @@ class AliasRuntimeContractTests(unittest.TestCase):
         self.assertEqual(cursor.calls, [])
 
     def test_journal_alias_failure_rolls_back_and_closes_locked_transaction(self):
-        tree = ast.parse((Path(__file__).resolve().parents[2] / 'main.py').read_text())
-        route = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == '_update_work_journal_with_connection')
+        tree = ast.parse((Path(__file__).resolve().parents[1] / 'work_journal' / 'routes.py').read_text())
+        route = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == '_update_work_journal_with_connection')
         guarded = next(n for n in route.body if isinstance(n, ast.Try) and any(
             isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
             and call.func.id == '_validate_work_material_norm_reasons' for call in ast.walk(n)))
@@ -86,8 +86,8 @@ class AliasRuntimeContractTests(unittest.TestCase):
             conn.close.assert_called_once()
 
     def test_journal_route_delegates_and_closes_early_helper_failures(self):
-        tree = ast.parse((Path(__file__).resolve().parents[2] / 'main.py').read_text())
-        route = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'update_work_journal')
+        tree = ast.parse((Path(__file__).resolve().parents[1] / 'work_journal' / 'routes.py').read_text())
+        route = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == 'update_work_journal')
         fn = ast.FunctionDef(
             name='run',
             args=ast.arguments(posonlyargs=[], args=[ast.arg(arg=name) for name in

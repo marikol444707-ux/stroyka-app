@@ -42,14 +42,29 @@ class HiddenWorkPhotoRuleTests(unittest.TestCase):
         self.assertIn("фото", HIDDEN_WORK_PHOTO_REQUIRED_DETAIL.lower())
 
     def test_main_routes_enforce_the_rule_and_trust_estimate_hidden_flag(self):
-        main_path = Path(__file__).resolve().parents[2] / "main.py"
-        tree = ast.parse(main_path.read_text(encoding="utf-8"), filename=str(main_path))
-        functions = {
-            node.name: ast.unparse(node)
-            for node in tree.body
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-            and node.name in {"create_work_journal", "update_work_journal", "_update_work_journal_with_connection", "update_estimate", "_update_estimate_with_connection"}
-        }
+        backend = Path(__file__).resolve().parents[2]
+        main_path = backend / "main.py"
+        routes_path = Path(__file__).resolve().parents[0] / "routes.py"
+
+        def functions_named(path, names):
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            return {
+                node.name: ast.unparse(node)
+                for node in ast.walk(tree)
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and node.name in names
+            }
+
+        functions = {}
+        functions.update(functions_named(routes_path, {
+            "create_work_journal",
+            "update_work_journal",
+            "_update_work_journal_with_connection",
+        }))
+        functions.update(functions_named(main_path, {
+            "update_estimate",
+            "_update_estimate_with_connection",
+        }))
 
         self.assertEqual(set(functions), {
             "create_work_journal",
