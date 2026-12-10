@@ -7,6 +7,7 @@ from fastapi import HTTPException
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 MAIN_PATH = PROJECT_ROOT / "backend/main.py"
+WAREHOUSE_INVOICE_ROUTES = PROJECT_ROOT / "backend/features/warehouse_invoices/routes.py"
 
 
 class LinkedInvoiceSupplierResolutionContractTests(unittest.TestCase):
@@ -18,6 +19,12 @@ class LinkedInvoiceSupplierResolutionContractTests(unittest.TestCase):
             for node in tree.body
             if isinstance(node, ast.FunctionDef)
         }
+        routes = ast.parse(WAREHOUSE_INVOICE_ROUTES.read_text(encoding="utf-8"), filename=str(WAREHOUSE_INVOICE_ROUTES))
+        accounting = next(
+            node for node in ast.walk(routes)
+            if isinstance(node, ast.FunctionDef) and node.name == "update_warehouse_invoice_accounting"
+        )
+        cls.functions["update_warehouse_invoice_accounting"] = ast.unparse(accounting)
 
     def test_linked_invoice_resolution_is_explicit_and_deduplicated(self):
         source = self.functions["_resolve_or_create_linked_invoice_supplier"]
