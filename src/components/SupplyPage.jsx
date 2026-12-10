@@ -212,7 +212,7 @@ export default function SupplyPage({
     { id: 'review', label: 'Проверка' },
   ];
   if (supplySourceFilter !== 'all') {
-    list = list.filter(request => supplyRequestSourceBucket(request) === supplySourceFilter);
+    list = list.filter(request => request.id === supplyExpandedId || supplyRequestSourceBucket(request) === supplySourceFilter);
   }
   list = list.filter(request => matchSearch(listSearch, request.materialName, request.project, request.createdBy));
 

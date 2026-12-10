@@ -8,6 +8,7 @@ export const createNotificationActions = ({
   activePage,
   hiddenWorkPhotoNotifications = [],
   pendingMasterReportNotifications = [],
+  supplyTasks = [],
   loadAuditLog,
   notifications,
   pushEnabled,
@@ -23,6 +24,7 @@ export const createNotificationActions = ({
     const merged = [
       ...hiddenWorkPhotoNotifications,
       ...pendingMasterReportNotifications,
+      ...supplyTasks,
       ...(notifs || []),
     ];
     const seen = new Set();

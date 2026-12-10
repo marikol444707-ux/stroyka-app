@@ -17,6 +17,12 @@ function SupplyRequestsList(props) {
     setSupplyCollapsedProjects,
   } = props;
 
+  React.useEffect(() => {
+    if (!props.supplyExpandedId) return;
+    const cardElement = document.getElementById('supply-request-' + props.supplyExpandedId);
+    cardElement?.scrollIntoView?.({block:'nearest'});
+  }, [props.supplyExpandedId]);
+
   if ((list || []).length === 0) {
     return <SupplyRequestsEmpty C={C} card={card} />;
   }
@@ -28,11 +34,15 @@ function SupplyRequestsList(props) {
     byProject.get(group.key).requests.push(request);
   });
 
+  const hasOpenedRequest = ({requests}) => requests.some(request => request.id === props.supplyExpandedId);
+  const groups = Array.from(byProject.values()).sort((a, b) => Number(hasOpenedRequest(b)) - Number(hasOpenedRequest(a)));
   return (
     <>
-      {Array.from(byProject.values()).map(({ group, requests }) => {
+      {groups.map(({ group, requests }) => {
         const collapsed = supplyCollapsedProjects[group.key];
-        const visibleRequests = isMobile ? requests.slice(0, 20) : requests;
+        const opened = requests.find(request => request.id === props.supplyExpandedId);
+        const ordered = opened ? [opened, ...requests.filter(request => request !== opened)] : requests;
+        const visibleRequests = isMobile ? ordered.slice(0, 20) : ordered;
         return (
           <div key={group.key} style={{ marginBottom: '12px' }}>
             <SupplyRequestsProjectHeader

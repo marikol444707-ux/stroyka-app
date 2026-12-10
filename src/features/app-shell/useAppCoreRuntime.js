@@ -1,3 +1,4 @@
+import { supplyTaskNotifications } from '../notifications/supplyTaskNotifications';
 import { isSupportWorkspaceUser } from '../participant-support/workspaceMode';
 import { useEffect, useMemo, useState } from 'react';
 import { createAiAssistantActions } from '../ai-assistant/aiAssistantActions';
@@ -43,6 +44,7 @@ export function useAppCoreRuntime({
   authEntryState,
   companyContext,
   shellOverlayState,
+  supplyWorkflowState,
   aiAssistantState,
   materialNormsState,
   refs,
@@ -211,6 +213,7 @@ export function useAppCoreRuntime({
     activePage,
     hiddenWorkPhotoNotifications,
     pendingMasterReportNotifications,
+    supplyTasks: supplyTaskNotifications(appMainState.supplyRequests, currentUser, companyContext),
     loadAuditLog,
     notifications,
     pushEnabled,
@@ -593,7 +596,16 @@ export function useAppCoreRuntime({
     reloadQualityJournals,
     markMyNotificationsRead,
     myNotifications,
-    navigateTo,
+    navigateTo: (page, notification) => {
+      navigateTo(page);
+      if (page === 'supply' && notification?.supplyRequestId && canAccess(page)) {
+        supplyWorkflowState.setShowSupplyForm(false);
+        supplyWorkflowState.setSupplyTab(notification.supplyTaskTab);
+        supplyWorkflowState.setSupplyExpandedId(notification.supplyRequestId);
+        supplyWorkflowState.setSupplyCollapsedProjects({});
+        appMainState.setListSearch('');
+      }
+    },
     notify,
     openBrigadeContract,
     openSystemStatus,
