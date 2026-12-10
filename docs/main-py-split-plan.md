@@ -4,7 +4,7 @@
 
 Line ranges below are the pre-move map. Each later pull request shifts the lines under the code it deletes. Sizes are the handler bodies, not the blank lines and already-extracted registrations that sit between them.
 
-Step 1 is merged (`GET /companies` and `GET /material-price-history`). Steps 2–20 are done, including login and the two 2FA routes. The next pull request starts at step 21.
+Step 1 is merged (`GET /companies` and `GET /material-price-history`). Steps 2–21 are done, including login and the two 2FA routes. The next pull request starts at step 22.
 
 ## What must not change
 
@@ -64,7 +64,7 @@ Shared names below are module-level helpers or constants the handlers use that o
 | ai-chat | 16438–16562 | 1 | 125 | company context, warehouse/finance roles, `visible_project_names` | **moved** to `features/ai_chat`. `generate_yandex_text` is resolved when the request runs |
 | estimates-summary | 17112–17122 | 1 | 11 | calls `get_estimates` | move with estimate reads |
 | brigade-contracts | 19095–19584 | 5 | 410 | contract scope helpers, package access, project access | `features/brigade_contracts` |
-| material-transfers | 19717–20278 | 5 | 554 | stock and package helpers, company context | `features/material_transfers` |
+| material-transfers | 19717–20278 | 5 | 554 | stock and package helpers, company context | **moved** to `features/material_transfers`. Stock, package and company helpers stay in `main.py` |
 | material-price-history | 20298–20330 | 1 | 33 | `MATERIAL_PRICE_HISTORY_ROLES` only | **moved in this PR** to `features/material_price_history` |
 | warehouse-invoices | 20488–22589 | 4 | 661 | invoice accounting helpers, company context, package access. Span includes the supplier-document routes | `features/warehouse_invoices` |
 | supplier-document backfill and dedupe | 21527–21940 | 2 | 412 | finance roles, invoice link columns, company context | `features/supplier_documents` (package exists; these two handlers stayed behind) |
@@ -107,8 +107,8 @@ Each step stays under roughly 2–3k lines moved and registers at the old locati
 18. **Done.** Supply delivery list, the direct receive refusal, and the AI check are in `features/supply_deliveries`. `DELIVERY_SELECT` and `_receive_supply_delivery_record` stay in `main.py` because supplier offers and warehouse receipt confirmation still call them. `authorize_procurement_document` and `generate_supply_delivery_check` are resolved when the request runs: the procurement helper is imported later in `main.py`, and tests replace the check function on `main.py`.
 19. **Done.** `POST /ai-chat` is in `features/ai_chat`. `POST /ai-generate-estimate` is in `features/estimate_generation`. `POST /ai-generate-pricelist` is in `features/pricelists/generate_routes.py`. The existing pricelist routes file is unchanged. `generate_yandex_text` and `_run_project_ai_control_safely` are resolved when the request runs, because the old handlers looked those names up on `main.py` and tests replace them there. `main.py` was 25,017 lines before this move and 24,658 after.
 20. **Done.** Material-norm suggestions are in `features/material_norm_suggestions`. The seven routes and the exclusive generation helpers moved. Shared norm matching stays in `main.py` because `_server_work_material_norm` still calls `_norm_rule_matches`. Supply estimate control and project access are injected. `generate_yandex_text` is resolved when the request runs. `main.py` was 24,658 lines before this move and 23,497 after.
-21. **Next.** Material transfers.
-22. Work-journal routes only. Helpers that sit between the routes and are used by estimates or room-works stay in `main.py`.
+21. **Done.** Material transfers are in `features/material_transfers`. The five routes moved: list, create, sign, return and cancel. Stock, package and company helpers stay in `main.py`. `_personal_material_balance` stays there because the workflow tests call it on `main.py`. `_norm_base_unit` and `_sql_norm_unit` are resolved when the request runs, because their definitions stay later in `main.py`. `_run_project_ai_control_safely` is resolved when the request runs, because tests replace it on `main.py`. `main.py` was 23,497 lines before this move and 22,962 after.
+22. **Next.** Work-journal routes only. Helpers that sit between the routes and are used by estimates or room-works stay in `main.py`.
 23. Warehouse invoices split into list/create/delete and the accounting update.
 24. Supplier invoices. About 850 lines of handlers; stop before pulling shared supplier-match helpers out of `main.py`.
 25. Estimate reads (`GET /estimates`, summary, detail), then writes and status/template/delete, then the two AI estimate routes.

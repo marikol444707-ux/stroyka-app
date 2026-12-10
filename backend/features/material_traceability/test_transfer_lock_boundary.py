@@ -16,10 +16,31 @@ from fastapi import HTTPException
 ROUTES = ('create_material_transfer', 'return_material_from_master', 'delete_material_transfer')
 
 
+def _function_node(path, name):
+    tree = ast.parse(Path(path).read_text(encoding='utf-8'))
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name == name:
+            return node
+    return next((
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef) and node.name == name
+    ), None)
+
+
 def load_route(name, namespace):
-    path = Path(__file__).resolve().parents[2] / 'main.py'
-    tree = ast.parse(path.read_text())
-    node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
+    root = Path(__file__).resolve().parents[2]
+    moved = root / 'features' / 'material_transfers' / 'routes.py'
+    main = root / 'main.py'
+    path = moved if name in {
+        'get_material_transfers', 'create_material_transfer', 'sign_material_transfer',
+        'return_material_from_master', 'delete_material_transfer',
+    } else main
+    node = _function_node(path, name)
+    if node is None and path is not main:
+        path = main
+        node = _function_node(path, name)
+    if node is None:
+        raise AssertionError('route not found: ' + name)
     node.decorator_list = []
     for arg in node.args.args:
         arg.annotation = None
