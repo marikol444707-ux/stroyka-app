@@ -45,9 +45,12 @@ class SchemaProbeCursor:
 
 
 def extracted_handler(name, get_db):
-    path = Path(__file__).resolve().parents[2] / 'main.py'
+    path = Path(__file__).resolve().parents[1] / 'material_transfers' / 'routes.py'
     tree = ast.parse(path.read_text(encoding='utf-8'))
-    node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
+    node = next(
+        n for n in ast.walk(tree)
+        if isinstance(n, ast.FunctionDef) and n.name == name
+    )
     node.decorator_list = []
     for arg in node.args.args:
         arg.annotation = None

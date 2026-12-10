@@ -17,9 +17,12 @@ ROUTES = ('create_material_transfer', 'return_material_from_master', 'delete_mat
 
 
 def load_route(name, namespace):
-    path = Path(__file__).resolve().parents[2] / 'main.py'
-    tree = ast.parse(path.read_text())
-    node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
+    path = Path(__file__).resolve().parents[1] / 'material_transfers' / 'routes.py'
+    tree = ast.parse(path.read_text(encoding='utf-8'))
+    node = next(
+        n for n in ast.walk(tree)
+        if isinstance(n, ast.FunctionDef) and n.name == name
+    )
     node.decorator_list = []
     for arg in node.args.args:
         arg.annotation = None
