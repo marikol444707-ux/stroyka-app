@@ -117,6 +117,8 @@ check_not_spa "platform company feature route" "/system/company-features/jev" "4
 check_not_spa "JEV company profiles route" "/internal/jev/job-candidates" "401 429 503"
 check_post_not_spa "JEV opportunity intake route" "/internal/jev/job-candidates" "401 422 429 503"
 
+check_not_spa "supplier connection inbox" "/supplier/connection-requests?limit=25&offset=0" "401 403"
+
 if (( ${#FAILURES[@]} > 0 )); then
   echo "Public API proxy check failed:"
   printf ' - %s\n' "${FAILURES[@]}"
