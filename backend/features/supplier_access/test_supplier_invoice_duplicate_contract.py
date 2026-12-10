@@ -18,6 +18,11 @@ class SupplierInvoiceDuplicateContractTests(unittest.TestCase):
             for node in tree.body
             if isinstance(node, ast.FunctionDef)
         }
+        records_path = PROJECT_ROOT / "backend/features/quality_journals/records.py"
+        records_tree = ast.parse(records_path.read_text(encoding="utf-8"), filename=str(records_path))
+        for node in records_tree.body:
+            if isinstance(node, ast.FunctionDef) and node.name not in cls.functions:
+                cls.functions[node.name] = ast.unparse(node)
 
     def test_main_imports_the_canonical_supplier_document_guard(self):
         self.assertIn("build_supplier_invoice_lock_keys", self.module_source)
