@@ -336,44 +336,49 @@ class SupplyRequestRuntimeWiringTests(unittest.TestCase):
             Path(__file__).resolve().parents[2]
             / "main.py"
         )
-        cls.source = cls.main_path.read_text(
-            encoding="utf-8"
+        routes_path = (
+            Path(__file__).resolve().parents[1]
+            / "supply_requests"
+            / "routes.py"
         )
-        cls.source_lines = cls.source.splitlines()
-        cls.tree = ast.parse(
-            cls.source,
-            filename=str(cls.main_path),
-        )
+        cls.sources = []
+        for path in (routes_path, cls.main_path):
+            source = path.read_text(encoding="utf-8")
+            cls.sources.append((
+                source.splitlines(),
+                ast.parse(source, filename=str(path)),
+            ))
 
     @classmethod
     def function_source(cls, *, name=None, contains=None):
         matches = []
 
-        for node in ast.walk(cls.tree):
-            if not isinstance(
-                node,
-                (ast.FunctionDef, ast.AsyncFunctionDef),
-            ):
-                continue
+        for source_lines, tree in cls.sources:
+            for node in ast.walk(tree):
+                if not isinstance(
+                    node,
+                    (ast.FunctionDef, ast.AsyncFunctionDef),
+                ):
+                    continue
 
-            segment = "\n".join(
-                cls.source_lines[
-                    node.lineno - 1:node.end_lineno
-                ]
-            )
+                segment = "\n".join(
+                    source_lines[
+                        node.lineno - 1:node.end_lineno
+                    ]
+                )
 
-            if name is not None and node.name != name:
-                continue
-            if (
-                contains is not None
-                and contains not in segment
-            ):
-                continue
+                if name is not None and node.name != name:
+                    continue
+                if (
+                    contains is not None
+                    and contains not in segment
+                ):
+                    continue
 
-            matches.append((
-                node.end_lineno - node.lineno,
-                segment,
-            ))
+                matches.append((
+                    node.end_lineno - node.lineno,
+                    segment,
+                ))
 
         if not matches:
             raise AssertionError(

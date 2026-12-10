@@ -61,7 +61,7 @@ class ReviewerFallbackRouteTests(unittest.TestCase):
             if audit_fails:
                 raise RuntimeError("audit unavailable")
             return {"id": 1}
-        node = next(n for n in ast.parse((Path(__file__).parents[2] / "main.py").read_text()).body
+        node = next(n for n in ast.walk(ast.parse((Path(__file__).parents[1] / "supply_requests" / "routes.py").read_text()))
                     if isinstance(n, ast.FunctionDef) and n.name == "update_supply_request")
         node.decorator_list = []
         node.args.defaults = [ast.Constant(None) for _ in node.args.defaults]

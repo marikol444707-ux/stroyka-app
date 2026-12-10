@@ -13,7 +13,7 @@ from backend.features.supplier_access.procurement_scope import (
 )
 
 
-MAIN = Path(__file__).resolve().parents[2] / "main.py"
+MAIN = Path(__file__).resolve().parents[1] / "supply_requests" / "routes.py"
 NAMES = ("suggest_suppliers_for_request", "compare_kp_for_request")
 
 
@@ -97,7 +97,7 @@ def load_routes(connection, *, package_allowed=True):
         "require_project_or_warehouse_access": lambda *args: None,
         "has_package_access": lambda *args: package_allowed,
     }
-    functions = [node for node in ast.parse(MAIN.read_text()).body
+    functions = [node for node in ast.walk(ast.parse(MAIN.read_text()))
                  if isinstance(node, ast.FunctionDef) and node.name in NAMES]
     for node in functions:
         node.decorator_list = []

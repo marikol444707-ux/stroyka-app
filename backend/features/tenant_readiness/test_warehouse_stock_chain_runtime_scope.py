@@ -14,10 +14,22 @@ class WarehouseStockChainRuntimeScopeTests(unittest.TestCase):
 
     def function_source(self, name):
         node = next(
-            item for item in self.tree.body
-            if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name == name
+            (
+                item for item in self.tree.body
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name == name
+            ),
+            None,
         )
-        return ast.get_source_segment(self.source, node)
+        source = self.source
+        if node is None:
+            path = Path(__file__).resolve().parents[1] / "supply_requests" / "routes.py"
+            source = path.read_text(encoding="utf-8")
+            tree = ast.parse(source)
+            node = next(
+                item for item in ast.walk(tree)
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name == name
+            )
+        return ast.get_source_segment(source, node)
 
     def test_stock_check_scopes_request_and_every_main_warehouse_read(self):
         source = self.function_source("supply_request_stock_check")

@@ -60,7 +60,26 @@ def _load_main_without_startup():
             ast.Call,
         )
 
-    tree.body = [statement for statement in tree.body if not startup_call(statement)]
+    def supply_request_reexport(statement):
+        bodies = []
+        if isinstance(statement, ast.ImportFrom):
+            bodies = [statement]
+        elif isinstance(statement, ast.Try):
+            bodies = list(statement.body)
+            for handler in statement.handlers:
+                bodies.extend(handler.body)
+            bodies.extend(statement.orelse)
+        else:
+            return False
+        imports = [node for node in bodies if isinstance(node, ast.ImportFrom)]
+        return bool(imports) and all(
+            (node.module or "").endswith("supply_requests.routes") for node in imports
+        )
+
+    tree.body = [
+        statement for statement in tree.body
+        if not startup_call(statement) and not supply_request_reexport(statement)
+    ]
     ast.fix_missing_locations(tree)
     module_name = "backend._e5_material_control_runtime"
     module = types.ModuleType(module_name)
@@ -68,6 +87,21 @@ def _load_main_without_startup():
     module.__package__ = "backend"
     sys.modules[module_name] = module
     exec(compile(tree, str(main_path), "exec"), module.__dict__)
+    routes_path = Path(__file__).resolve().parents[1] / "supply_requests" / "routes.py"
+    routes_tree = ast.parse(routes_path.read_text(encoding="utf-8"), filename=str(routes_path))
+    creator = next(
+        node for node in ast.walk(routes_tree)
+        if isinstance(node, ast.FunctionDef) and node.name == "create_supply_request"
+    )
+    creator.decorator_list = []
+    exec(
+        compile(
+            ast.fix_missing_locations(ast.Module(body=[creator], type_ignores=[])),
+            str(routes_path),
+            "exec",
+        ),
+        module.__dict__,
+    )
     return module
 
 
