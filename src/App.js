@@ -163,7 +163,8 @@ function App() {
       mobileApiRequestsRef,
       mobileLoadedScopesRef
     },
-    shellOverlayState
+    shellOverlayState,
+    supplyWorkflowState
   });
   const {
     apiAuthHeaders,

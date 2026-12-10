@@ -312,14 +312,12 @@ export const createSupplyActions = ({
       : ('Заявка «' + valid[0].materialName + '» — объект ' + newSupplyReq.project);
     if (['мастер', 'субподрядчик', 'бригадир'].includes(currentUser.role)) {
       notify('Новая заявка от ' + (currentUser.name || 'пользователя') + ': ' + msg, 'supply');
-    } else if (currentUser.role === 'прораб') {
-      notify('Прораб ' + (currentUser.name || 'пользователь') + ': ' + msg + ' — нужно утвердить', 'supply');
-    } else if (data.id && ['Утверждена', 'КП запрошены'].includes(data.status)) {
+    } else if (currentUser.role !== 'прораб' && ['Утверждена', 'КП запрошены'].includes(data.status)) {
       notify(msg + ' — утверждена директором. Выберите поставщиков для запроса КП.', 'supply');
       await refreshCreatedRequests();
       await openRequestKpModal(data.id);
       return;
-    } else {
+    } else if (currentUser.role !== 'прораб') {
       notify(msg + ' — создана. После утверждения директора поставщиков нужно выбрать через «Запросить КП».', 'supply');
     }
     await refreshCreatedRequests();
@@ -368,12 +366,6 @@ export const createSupplyActions = ({
         return false;
       }
 
-      notify(
-        leadershipFallback
-          ? 'Заявка подтверждена руководителем вместо прораба — теперь требуется отдельное утверждение'
-          : 'Заявка подтверждена прорабом — ждёт директора',
-        'supply',
-      );
       await refreshData();
       return true;
     } catch (_) {
@@ -396,7 +388,6 @@ export const createSupplyActions = ({
       alert('Не удалось утвердить заявку: ' + (data.detail || data.error || r.status));
       return;
     }
-    notify('Заявка утверждена директором', 'supply');
     await refreshData();
   };
 
@@ -493,19 +484,33 @@ export const createSupplyActions = ({
   };
 
   const selectSupplierOffer = async (offerId, itemPositions) => {
-    if (!window.confirm(itemPositions ? 'Заказать выбранные позиции у этого поставщика? Состав заказа будет зафиксирован.' : 'Выбрать это КП? Остальные КП по этой заявке будут отклонены.')) return;
-    const response = await fetch(API + '/supplier-offers/' + offerId, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'select', ...(itemPositions ? {itemPositions} : {}) }),
-    });
+    if (!window.confirm(itemPositions ? 'Заказать выбранные позиции у этого поставщика? Состав заказа будет зафиксирован.' : 'Выбрать это КП? Остальные КП по этой заявке будут отклонены.')) return false;
+    const unconfirmed = 'Сервер не подтвердил выбор КП. Обновите заявку и проверьте статус перед повтором.';
+    const fail = reason => {
+      if (itemPositions) throw new Error(reason);
+      alert('Не удалось утвердить КП: ' + reason);
+      return false;
+    };
+    let response;
+    try {
+      response = await fetch(API + '/supplier-offers/' + offerId, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'select', ...(itemPositions ? {itemPositions} : {}) }),
+      });
+    } catch (_) {
+      return fail(unconfirmed);
+    }
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data?.detail || data?.error) {
-      alert('Не удалось утвердить КП: ' + (data?.detail || data?.error || response.status));
-      return;
+      return fail(data?.detail || data?.error || String(response.status));
+    }
+    if (Number(data?.id) !== Number(offerId) || data?.status !== 'Утверждено') {
+      return fail(unconfirmed);
     }
     notify('КП утверждено директором', 'supply');
     await refreshData();
+    return true;
   };
 
   const rejectSupplierOffer = async (offerId) => {

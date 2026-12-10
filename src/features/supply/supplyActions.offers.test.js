@@ -59,3 +59,21 @@ describe('selectSupplierOffer', () => {
     expect(window.alert).not.toHaveBeenCalled();
   });
 });
+
+describe('scoped quote approval confirmation', () => {
+  const originalFetch = global.fetch;
+  afterEach(() => { global.fetch = originalFetch; jest.restoreAllMocks(); });
+  test.each([{ok:true}, {id:99,status:'Утверждено'}, {id:42,status:'Получено'}])('does not claim approval for an unconfirmed response: %j', async result => {
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+    global.fetch = jest.fn(async () => ({ok:true,status:200,json:async () => result}));
+    const deps = {API:'/api', notify:jest.fn(), refreshData:jest.fn()};
+    await expect(createSupplyActions(deps).selectSupplierOffer(42, [0])).rejects.toThrow('Сервер не подтвердил выбор КП');
+    expect(deps.notify).not.toHaveBeenCalled();
+    expect(deps.refreshData).not.toHaveBeenCalled();
+  });
+  test('passes a concrete server rejection to the selected-line panel', async () => {
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+    global.fetch = jest.fn(async () => ({ok:false,status:409,json:async () => ({detail:'Позиция уже заказана'})}));
+    await expect(createSupplyActions({API:'/api'}).selectSupplierOffer(42,[0])).rejects.toThrow('Позиция уже заказана');
+  });
+});

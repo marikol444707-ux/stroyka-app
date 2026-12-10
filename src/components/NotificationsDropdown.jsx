@@ -103,7 +103,7 @@ export default function NotificationsDropdown({
   const touchCompact = typeof window !== 'undefined'
     && (window.visualViewport?.width || window.innerWidth || 0) < 1100
     && (
-      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
+      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)')?.matches)
       || (typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || ''))
     );
   const compactDropdown = isMobile || touchCompact;
@@ -149,7 +149,10 @@ export default function NotificationsDropdown({
 
   const markReadAndOpen = (n) => {
     const resolveNotifPage = typeof getNotifPage === 'function' ? getNotifPage : () => 'dashboard';
-    if (typeof navigateTo === 'function') navigateTo(resolveNotifPage(n.type));
+    if (typeof navigateTo === 'function') {
+      if (n.supplyRequestId) navigateTo(resolveNotifPage(n.type), n);
+      else navigateTo(resolveNotifPage(n.type));
+    }
     if (typeof setShowNotifications === 'function') setShowNotifications(false);
     const sourceNotifications = Array.isArray(notifications) ? notifications : [];
     const updated = sourceNotifications.map(x => x.id === n.id ? {...x, read: true} : x);
