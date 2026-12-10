@@ -45,9 +45,9 @@ class EstimateOwnerTests(unittest.TestCase):
             explicit_estimate_company_id(None)
 
     def test_ai_estimate_insert_stores_company_id(self):
-        source = (ROOT / "backend" / "main.py").read_text(encoding="utf-8")
+        source = (ROOT / "backend" / "features" / "estimate_generation" / "routes.py").read_text(encoding="utf-8")
         start = source.index("def ai_generate_estimate")
-        end = source.index("def pricelist_from_estimate", start)
+        end = source.index("app.include_router", start)
         body = source[start:end]
         self.assertIn("(company_id, project_id, project_name, name, version, sections_json, smeta_type, work_package, status)", body)
         self.assertIn("explicit_estimate_company_id", body)

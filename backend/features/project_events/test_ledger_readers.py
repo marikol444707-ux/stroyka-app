@@ -19,7 +19,7 @@ NOTE = 'Платежи поставщикам и их сторно не вклю
 
 
 def chat_payment_block():
-    tree = ast.parse((Path(__file__).resolve().parents[2] / 'main.py').read_text())
+    tree = ast.parse((Path(__file__).resolve().parents[1] / 'ai_chat' / 'routes.py').read_text())
     matches = [node for node in ast.walk(tree) if isinstance(node, ast.If)
                and ast.unparse(node.test) == "payment_visibility_sql != 'FALSE'"]
     if len(matches) != 1:

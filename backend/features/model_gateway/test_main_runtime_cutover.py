@@ -11,6 +11,9 @@ DIRECTOR_PATH = MAIN_PATH.parent / "features" / "director_agent" / "routes.py"
 QUALITY_PATH = MAIN_PATH.parent / "features" / "quality_journals" / "routes.py"
 TB_PATH = MAIN_PATH.parent / "features" / "tb_journal" / "ai_routes.py"
 HIDDEN_WORKS_PATH = MAIN_PATH.parent / "features" / "hidden_works" / "routes.py"
+AI_CHAT_PATH = MAIN_PATH.parent / "features" / "ai_chat" / "routes.py"
+ESTIMATE_GENERATION_PATH = MAIN_PATH.parent / "features" / "estimate_generation" / "routes.py"
+PRICELIST_GENERATION_PATH = MAIN_PATH.parent / "features" / "pricelists" / "generate_routes.py"
 
 
 def _function_node(path, name):
@@ -128,11 +131,7 @@ class MainRuntimeGatewayCutoverTest(unittest.TestCase):
         self.assertNotIn("gpt://", source)
 
     def test_ai_chat_uses_explicit_gateway_routes_for_text_and_json(self):
-        tree = ast.parse(MAIN_PATH.read_text(encoding="utf-8"))
-        source = ast.unparse(next(
-            node for node in tree.body
-            if isinstance(node, ast.FunctionDef) and node.name == "ai_chat"
-        ))
+        source = ast.unparse(_function_node(AI_CHAT_PATH, "ai_chat"))
 
         self.assertIn("generate_yandex_text", source)
         self.assertIn("'ai_chat_json' if json_only else 'ai_chat'", source)
@@ -147,8 +146,8 @@ class MainRuntimeGatewayCutoverTest(unittest.TestCase):
             "ai_suggest_material_inspection": QUALITY_PATH,
             "ai_suggest_cable_journal": QUALITY_PATH,
             "ai_generate_tb_instruction": TB_PATH,
-            "ai_generate_estimate": MAIN_PATH,
-            "ai_generate_pricelist": MAIN_PATH,
+            "ai_generate_estimate": ESTIMATE_GENERATION_PATH,
+            "ai_generate_pricelist": PRICELIST_GENERATION_PATH,
             "ai_prefill_hidden_works_act": HIDDEN_WORKS_PATH,
         }
         functions = {

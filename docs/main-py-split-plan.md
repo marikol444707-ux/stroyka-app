@@ -4,7 +4,7 @@
 
 Line ranges below are the pre-move map. Each later pull request shifts the lines under the code it deletes. Sizes are the handler bodies, not the blank lines and already-extracted registrations that sit between them.
 
-Step 1 is merged (`GET /companies` and `GET /material-price-history`). Steps 2–18 are done, including login and the two 2FA routes. The next pull request starts at step 19.
+Step 1 is merged (`GET /companies` and `GET /material-price-history`). Steps 2–19 are done, including login and the two 2FA routes. The next pull request starts at step 20.
 
 ## What must not change
 
@@ -61,7 +61,7 @@ Shared names below are module-level helpers or constants the handlers use that o
 | room-works | 15059–15156 | 3 | 94 | work-journal access helpers; `RoomWorkModel` and `_room_work_scope` are exclusive | `features/room_works` |
 | upload-photo | 16303–16421 | 1 | 119 | `save_upload_file`, company context, brigade view roles | `features/uploads` |
 | supplier offer file upload | 16425–16431 | 1 | 7 | calls `upload_photo` | move with `upload-photo` |
-| ai-chat | 16438–16562 | 1 | 125 | company context, warehouse/finance roles, `visible_project_names` | `features/ai_chat` |
+| ai-chat | 16438–16562 | 1 | 125 | company context, warehouse/finance roles, `visible_project_names` | **moved** to `features/ai_chat`. `generate_yandex_text` is resolved when the request runs |
 | estimates-summary | 17112–17122 | 1 | 11 | calls `get_estimates` | move with estimate reads |
 | brigade-contracts | 19095–19584 | 5 | 410 | contract scope helpers, package access, project access | `features/brigade_contracts` |
 | material-transfers | 19717–20278 | 5 | 554 | stock and package helpers, company context | `features/material_transfers` |
@@ -76,8 +76,8 @@ Shared names below are module-level helpers or constants the handlers use that o
 | tb-journal AI generate | 24623–24655 | 1 | 33 | `project_record_scope`, `PROJECT_DOCUMENT_ROLES` | `features/tb_journal` |
 | supplier-invoices | 24718–25572 | 4 | 849 | supplier match, company context, invoice link columns, project access | `features/supplier_invoices` |
 | vk-connect, vk-notify | 25904–25924 | 2 | 19 | `send_vk_notification` is exclusive to notify | `features/vk_notifications` |
-| ai-generate-estimate | 26333–26523 | 1 | 191 | company context, package access, project access | `features/estimate_generation` |
-| ai-generate-pricelist | 26627–26722 | 1 | 96 | `PRICELIST_MANAGE_ROLES` | `features/pricelists` |
+| ai-generate-estimate | 26333–26523 | 1 | 191 | company context, package access, project access | **moved** to `features/estimate_generation`. `generate_yandex_text` and `_run_project_ai_control_safely` are resolved when the request runs |
+| ai-generate-pricelist | 26627–26722 | 1 | 96 | `PRICELIST_MANAGE_ROLES` | **moved** to `features/pricelists/generate_routes.py`. The existing pricelist routes file is unchanged |
 | hidden-works-acts | 26725–27062 | 5 | 329 | journal roles, package filter, project record scope, audit | `features/hidden_works` (detection package exists) |
 | scan-invoice | 27537–27648 | 1 | 112 | five scan helpers are exclusive; company context and the scan prompt helpers are shared | `features/invoice_scan` |
 
@@ -105,8 +105,8 @@ Each step stays under roughly 2–3k lines moved and registers at the old locati
 16. **Done.** Brigade contracts are in `features/brigade_contracts`. Shared contract helpers stay in `main.py`. `insert_pricelist_contract_item` is resolved when the request runs, because its import stays after the registration.
 17. **Done.** Supplier-document backfill and dedupe are in `features/supplier_documents/backfill_routes.py`. The existing supplier-document routes file is unchanged.
 18. **Done.** Supply delivery list, the direct receive refusal, and the AI check are in `features/supply_deliveries`. `DELIVERY_SELECT` and `_receive_supply_delivery_record` stay in `main.py` because supplier offers and warehouse receipt confirmation still call them. `authorize_procurement_document` and `generate_supply_delivery_check` are resolved when the request runs: the procurement helper is imported later in `main.py`, and tests replace the check function on `main.py`.
-19. **Next.** `POST /ai-chat`, `POST /ai-generate-pricelist`, `POST /ai-generate-estimate`.
-20. Material-norm suggestions (handler body about 540 lines; exclusive generation helpers included, still under the cap).
+19. **Done.** `POST /ai-chat` is in `features/ai_chat`. `POST /ai-generate-estimate` is in `features/estimate_generation`. `POST /ai-generate-pricelist` is in `features/pricelists/generate_routes.py`. The existing pricelist routes file is unchanged. `generate_yandex_text` and `_run_project_ai_control_safely` are resolved when the request runs, because the old handlers looked those names up on `main.py` and tests replace them there. `main.py` was 25,017 lines before this move and 24,658 after.
+20. **Next.** Material-norm suggestions (handler body about 540 lines; exclusive generation helpers included, still under the cap).
 21. Material transfers.
 22. Work-journal routes only. Helpers that sit between the routes and are used by estimates or room-works stay in `main.py`.
 23. Warehouse invoices split into list/create/delete and the accounting update.

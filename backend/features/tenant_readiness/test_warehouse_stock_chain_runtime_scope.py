@@ -33,7 +33,14 @@ class WarehouseStockChainRuntimeScopeTests(unittest.TestCase):
         self.assertTrue(all("company_id=%s" in query for query in warehouse_queries))
 
     def test_ai_context_scopes_main_warehouse_to_accessible_companies(self):
-        source = self.function_source("ai_chat")
+        path = Path(__file__).resolve().parents[1] / "ai_chat" / "routes.py"
+        source_text = path.read_text(encoding="utf-8")
+        tree = ast.parse(source_text)
+        node = next(
+            item for item in ast.walk(tree)
+            if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name == "ai_chat"
+        )
+        source = ast.get_source_segment(source_text, node)
         self.assertIn("warehouse_visibility_sql", source)
         self.assertIn('FROM warehouse_main WHERE TRUE" + warehouse_visibility_sql', source)
 
