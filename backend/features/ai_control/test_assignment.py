@@ -53,7 +53,7 @@ class AiAssignmentCompanyTests(unittest.TestCase):
         self.assertEqual(cursor.calls, [])
 
     def test_work_journal_ai_check_is_limited_to_the_owner_company(self):
-        source = (ROOT / "backend" / "main.py").read_text(encoding="utf-8")
+        source = (ROOT / "backend" / "features" / "ai_control" / "project_control.py").read_text(encoding="utf-8")
         start = source.index("def _run_project_ai_control(")
         end = source.index("\ndef _run_project_ai_control_safely", start)
         body = source[start:end]
