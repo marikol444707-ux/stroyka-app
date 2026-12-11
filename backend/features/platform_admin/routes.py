@@ -2427,6 +2427,45 @@ def register_platform_admin_routes(app, deps):
         conn.close()
         return {"ok": True, "user": _system_client_user_row(after)}
 
+    @app.post("/system/client-users/{id}/password-reset-link")
+    def system_issue_client_password_reset_link(
+        id: int,
+        current_user: dict = Depends(require_roles(*PLATFORM_MANAGE_ROLES)),
+    ):
+        """Одноразовая ссылка сброса пароля. Владелец пароль не видит и не задаёт."""
+        from .client_password_reset import issue_client_password_reset_link
+
+        if "send_email" in deps or "skip_password_reset_email" in deps:
+            send_email = deps.get("send_email")
+            skip_email = deps.get("skip_password_reset_email")
+        else:
+            try:
+                from backend.main import _send_email as send_email
+                from backend.main import _should_skip_password_reset_email as skip_email
+            except Exception:
+                send_email = None
+                skip_email = None
+        auth_secret = deps.get("auth_secret")
+        public_url = deps.get("app_public_url")
+        if not auth_secret or not public_url:
+            try:
+                from backend.config import APP_PUBLIC_URL, AUTH_SECRET
+            except ModuleNotFoundError:
+                from config import APP_PUBLIC_URL, AUTH_SECRET
+            auth_secret = auth_secret or AUTH_SECRET
+            public_url = public_url or APP_PUBLIC_URL
+        result = issue_client_password_reset_link(
+            deps,
+            current_user,
+            id,
+            auth_secret=auth_secret,
+            public_url=public_url,
+            write_audit=_system_write_audit,
+            send_email=send_email,
+            skip_email=skip_email,
+        )
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
     @app.get("/system/dashboard")
     def system_dashboard(_current_user: dict = Depends(require_roles(*PLATFORM_VIEW_ROLES))):
         """Сводка для главной страницы кабинета системы."""

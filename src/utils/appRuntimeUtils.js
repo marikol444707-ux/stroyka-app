@@ -63,8 +63,20 @@ export const writeStoredJson = (key, value) => {
   return value;
 };
 
+export const passwordResetLinkFromLocation = (search) => {
+  try {
+    const params = new URLSearchParams(search || '');
+    const token = (params.get('passwordReset') || '').trim();
+    if (!token) return null;
+    return {token, email: (params.get('email') || '').trim()};
+  } catch (_) {
+    return null;
+  }
+};
+
 export const initialGuestPage = () => {
   if (typeof window === 'undefined') return 'site';
+  if (passwordResetLinkFromLocation(window.location.search)) return 'login';
   const path = window.location.pathname.toLowerCase();
   const host = window.location.hostname.toLowerCase();
   const appHost = host === 'app.stroyka26.pro' || host.startsWith('app.');

@@ -5,6 +5,7 @@ import { restoreCookieSession } from '../auth/sessionRestore';
 import {
   initialGuestPage,
   loadStoredUser,
+  passwordResetLinkFromLocation,
   requestPushPermission,
 } from '../../utils/appRuntimeUtils';
 import { isSupportWorkspaceUser } from '../participant-support/workspaceMode';
@@ -51,7 +52,9 @@ export function useAuthEntryState() {
   const [user, setUser] = useState(loadStoredUser);
   const [sessionChecked, setSessionChecked] = useState(() => Boolean(loadStoredUser()));
   const [page, setPage] = useState(initialGuestPage);
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => passwordResetLinkFromLocation(
+    typeof window === 'undefined' ? '' : window.location.search
+  )?.email || '');
   const [password, setPassword] = useState('');
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');

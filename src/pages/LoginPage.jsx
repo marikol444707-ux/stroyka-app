@@ -1,5 +1,5 @@
-import React, {useState} from 'react';
-import { generateQR } from '../utils/appRuntimeUtils';
+import React, {useEffect, useState} from 'react';
+import { generateQR, passwordResetLinkFromLocation } from '../utils/appRuntimeUtils';
 import { passwordTooShort, SHORT_PASSWORD_MESSAGE } from '../features/auth/passwordPolicy';
 
 const isLocalHost = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
@@ -20,9 +20,13 @@ const LoginPage = ({email, setEmail, password, setPassword, handleLogin, handleT
   const runTwoFactorLogin = typeof handleTwoFactorLogin === 'function'
     ? handleTwoFactorLogin
     : async () => ({ok:false,error:'Проверка 2FA ещё загружается. Обновите страницу и попробуйте снова.'});
-  const [forgotMode, setForgotMode] = useState(false);
-  const [forgotStep, setForgotStep] = useState(1);
-  const [resetCode, setResetCode] = useState('');
+  const presetReset = useState(() => passwordResetLinkFromLocation(
+    typeof window === 'undefined' ? '' : window.location.search
+  ))[0];
+  const fromResetLink = Boolean(presetReset?.token);
+  const [forgotMode, setForgotMode] = useState(fromResetLink);
+  const [forgotStep, setForgotStep] = useState(fromResetLink ? 2 : 1);
+  const [resetCode, setResetCode] = useState(presetReset?.token || '');
   const [newPass, setNewPass] = useState('');
   const [forgotMsg, setForgotMsg] = useState('');
   const [forgotErr, setForgotErr] = useState('');
@@ -66,6 +70,19 @@ const LoginPage = ({email, setEmail, password, setPassword, handleLogin, handleT
     if (!result?.ok) setTwoFactorErr(result?.error || 'Неверный код 2FA');
   };
 
+  useEffect(() => {
+    if (!presetReset?.token || typeof window === 'undefined') return undefined;
+    if (presetReset.email) changeEmail(presetReset.email);
+    try {
+      const next = new URL(window.location.href);
+      next.searchParams.delete('passwordReset');
+      if (presetReset.email) next.searchParams.delete('email');
+      const search = next.searchParams.toString();
+      window.history.replaceState({}, '', next.pathname + (search ? '?' + search : '') + next.hash);
+    } catch (_) {}
+    return undefined;
+  }, [changeEmail, presetReset]);
+
   const requestReset = async () => {
     setForgotErr(''); setForgotMsg('');
     if(!email){setForgotErr('Введите email');return;}
@@ -81,7 +98,7 @@ const LoginPage = ({email, setEmail, password, setPassword, handleLogin, handleT
 
   const doReset = async () => {
     setForgotErr(''); setForgotMsg('');
-    if(!resetCode||!newPass){setForgotErr('Заполни код и новый пароль');return;}
+    if(!resetCode||!newPass){setForgotErr(fromResetLink ? 'Задайте новый пароль' : 'Заполни код и новый пароль');return;}
     if(passwordTooShort(newPass)){setForgotErr(SHORT_PASSWORD_MESSAGE);return;}
     try {
       const res = await fetch(API+'/password-reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,code:resetCode,newPassword:newPass})});
@@ -97,7 +114,7 @@ const LoginPage = ({email, setEmail, password, setPassword, handleLogin, handleT
     <div className="auth-screen" style={{width:'100vw',minHeight:'100vh',display:'flex',alignItems:'center',justifyContent:'center',padding:'20px',background:'radial-gradient(circle at 15% 10%,rgba(234,88,12,.18),transparent 28%),linear-gradient(135deg,#020617 0%,#0f172a 54%,#020617 100%)'}}>
       <div className="auth-card auth-card-compact" style={{width:'100%',maxWidth:'min(400px, calc(100vw - 24px))',borderRadius:'34px',background:'linear-gradient(145deg,rgba(15,23,42,.96),rgba(2,6,23,.96))',border:'1px solid rgba(148,163,184,.2)',padding:'32px 28px',color:'#e5e5ea'}}>
         <h2 style={{margin:'0 0 8px',fontSize:'22px',fontWeight:'800',color:'#fff'}}>🔑 Восстановление пароля</h2>
-        <p style={{margin:'0 0 20px',fontSize:'13px',color:'#8e8e93'}}>{forgotStep===1?'Введи свой email — мы создадим код восстановления':forgotStep===2?'Введи 6-значный код и новый пароль':'Готово!'}</p>
+        <p style={{margin:'0 0 20px',fontSize:'13px',color:'#8e8e93'}}>{forgotStep===1?'Введи свой email — мы создадим код восстановления':forgotStep===2?(fromResetLink?'Ссылка подтверждена. Задайте новый пароль — его не видит сотрудник платформы.':'Введи 6-значный код и новый пароль'):'Готово!'}</p>
         {forgotStep===1&&(<div>
           <div style={{background:'#2c2c2e',borderRadius:'11px',padding:'11px 14px',marginBottom:'10px'}}>
             <span style={{fontSize:'11px',color:'#636366',display:'block',marginBottom:'2px'}}>E-mail</span>
@@ -107,10 +124,10 @@ const LoginPage = ({email, setEmail, password, setPassword, handleLogin, handleT
         </div>)}
         {forgotStep===2&&(<div>
           {devCode&&<div style={{padding:'10px 14px',borderRadius:'10px',background:'rgba(34,197,94,.12)',border:'1px solid rgba(34,197,94,.26)',color:'#86efac',fontSize:'12px',marginBottom:'10px'}}>🔧 Dev-режим: код <b style={{fontSize:'16px',letterSpacing:'2px'}}>{devCode}</b><br/><span style={{fontSize:'10px',opacity:0.7}}>В production код выдаётся через настроенный канал восстановления</span></div>}
-          <div style={{background:'#2c2c2e',borderRadius:'11px',padding:'11px 14px',marginBottom:'10px'}}>
+          {!fromResetLink && <div style={{background:'#2c2c2e',borderRadius:'11px',padding:'11px 14px',marginBottom:'10px'}}>
             <span style={{fontSize:'11px',color:'#636366',display:'block',marginBottom:'2px'}}>Код восстановления (6 цифр)</span>
             <input type='text' value={resetCode} onChange={e=>setResetCode(e.target.value)} placeholder='123456' maxLength={6} style={{background:'none',border:'none',outline:'none',color:'#e5e5ea',fontSize:'18px',letterSpacing:'4px',width:'100%'}}/>
-          </div>
+          </div>}
           <div style={{background:'#2c2c2e',borderRadius:'11px',padding:'11px 14px',marginBottom:'10px'}}>
             <span style={{fontSize:'11px',color:'#636366',display:'block',marginBottom:'2px'}}>Новый пароль (не короче 8 символов)</span>
             <input type='password' value={newPass} onChange={e=>setNewPass(e.target.value)} placeholder='••••••' style={{background:'none',border:'none',outline:'none',color:'#e5e5ea',fontSize:'14px',width:'100%'}}/>
