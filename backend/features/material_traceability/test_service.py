@@ -30,7 +30,7 @@ class InvoiceLineSourceTest(unittest.TestCase):
         self.assertEqual(source["invoiceLineIndex"], 0)
 
     def test_warehouse_movement_returning_alias_is_valid_sql(self):
-        backend_source = (Path(__file__).parents[2] / "main.py").read_text(encoding="utf-8")
+        backend_source = (Path(__file__).parents[1] / "record_access" / "guards.py").read_text(encoding="utf-8")
         self.assertIn('source_invoice_line_index"""', backend_source)
         self.assertIn('row["sourceInvoiceLineIndex"] = row.pop("source_invoice_line_index", None)', backend_source)
 
