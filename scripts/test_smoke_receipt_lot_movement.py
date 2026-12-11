@@ -37,7 +37,9 @@ class ReceiptLotMovementSmokeTests(unittest.TestCase):
         self.assertIn("invoice_items_as_list", source)
 
     def test_backend_rechecks_invoice_items_before_receipt_lot_creation(self):
-        backend_source = (SCRIPT_PATH.parents[1] / "backend" / "main.py").read_text(encoding="utf-8")
+        backend_source = (
+            SCRIPT_PATH.parents[1] / "backend" / "features" / "warehouse_invoices" / "records.py"
+        ).read_text(encoding="utf-8")
 
         self.assertIn("Не удалось сохранить строки накладной", backend_source)
         self.assertIn("UPDATE warehouse_invoices SET items=%s", backend_source)

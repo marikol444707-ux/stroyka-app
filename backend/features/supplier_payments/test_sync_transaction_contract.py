@@ -7,7 +7,7 @@ from pathlib import Path
 class SyncTransactionContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        tree = ast.parse((Path(__file__).resolve().parents[2] / 'main.py').read_text())
+        tree = ast.parse((Path(__file__).resolve().parents[1] / 'warehouse_invoices' / 'records.py').read_text())
         cls.functions = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
 
     def test_worker_does_not_own_lifecycle_schema_or_external_effects(self):
