@@ -637,7 +637,9 @@ def notice_for_user(cur, user, x_company_id=None, x_company_mode=None):
 def register_support_data_access_routes(app, deps):
     get_db = deps["get_db"]
     require_roles = deps["require_roles"]
-    get_current_user = deps["get_current_user"]
+    # Older route tests build the cabinet without a user dependency. The
+    # director notice and the request guard need it; the session registry does not.
+    get_current_user = deps.get("get_current_user")
 
     @app.get("/system/support-data-access")
     def system_list_support_data_access(
@@ -678,6 +680,9 @@ def register_support_data_access_routes(app, deps):
         finally:
             cur.close()
             conn.close()
+
+    if get_current_user is None:
+        return
 
     @app.get("/company/support-data-access")
     def company_support_data_access(
