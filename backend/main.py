@@ -2610,7 +2610,7 @@ _bind_warehouse_invoice_records(
     _payment_ledger_available=_warehouse_invoice_records_main_function("_payment_ledger_available"),
     _positive_int_or_none=_warehouse_invoice_records_main_function("_positive_int_or_none"),
     _project_company_id=_warehouse_invoice_records_main_function("_project_company_id"),
-    _receipt_workflow_deps=_warehouse_invoice_records_main_function("_receipt_workflow_deps"),
+    _receipt_workflow_deps=lambda: globals()["_receipt_workflow_deps"],
     _remember_supplier_alias=_warehouse_invoice_records_main_function("_remember_supplier_alias"),
     _require_unmanaged_payment_document=_warehouse_invoice_records_main_function("_require_unmanaged_payment_document"),
     _resolve_work_company_context=_warehouse_invoice_records_main_function("_resolve_work_company_context"),

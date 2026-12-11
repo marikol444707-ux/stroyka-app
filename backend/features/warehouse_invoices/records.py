@@ -42,7 +42,49 @@ _normalize_supplier_name_key = None
 _payment_ledger_available = None
 _positive_int_or_none = None
 _project_company_id = None
-_receipt_workflow_deps = None
+
+
+class _LiveMapping:
+    """Dict that still lives in main.py. Keys are read from the current dict."""
+
+    def __init__(self):
+        self._read = None
+
+    def _bind_reader(self, read):
+        self._read = read
+
+    def _mapping(self):
+        return self._read()
+
+    def __getitem__(self, key):
+        return self._mapping()[key]
+
+    def __iter__(self):
+        return iter(self._mapping())
+
+    def __len__(self):
+        return len(self._mapping())
+
+    def __contains__(self, key):
+        return key in self._mapping()
+
+    def get(self, key, default=None):
+        return self._mapping().get(key, default)
+
+    def keys(self):
+        return self._mapping().keys()
+
+    def items(self):
+        return self._mapping().items()
+
+    def values(self):
+        return self._mapping().values()
+
+    def copy(self):
+        return dict(self._mapping())
+
+
+_receipt_workflow_deps = _LiveMapping()
 _remember_supplier_alias = None
 _require_unmanaged_payment_document = None
 _resolve_work_company_context = None
@@ -69,7 +111,14 @@ user_package_names = None
 warehouse_invoice_accounting_required = None
 
 def bind_main_dependencies(**deps):
-    globals().update(deps)
+    namespace = globals()
+    for name, value in deps.items():
+        existing = namespace.get(name)
+        bind_reader = getattr(existing, "_bind_reader", None)
+        if callable(bind_reader):
+            bind_reader(value)
+        else:
+            namespace[name] = value
 
 
 def _invoice_number_value(value) -> float:
