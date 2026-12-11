@@ -1,6 +1,6 @@
 import json
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -151,7 +151,7 @@ def inserted_session(**overrides):
         "reason": "не открывается смета",
         "access_mode": "read",
         "status": "active",
-        "expires_at": datetime(2026, 12, 11, 18, 0, 0),
+        "expires_at": datetime.now() + timedelta(hours=2),
         "opened_at": datetime(2026, 12, 11, 17, 0, 0),
         "closed_at": None,
         "closed_by_user_id": None,
@@ -463,10 +463,12 @@ class SupportDataAccessTests(unittest.TestCase):
         config = Config(str(root / "alembic.ini"))
         config.set_main_option("script_location", str(root / "migrations"))
         graph = ScriptDirectory.from_config(config)
-        self.assertEqual(graph.get_heads(), ["0134_support_data_access"])
+        self.assertEqual(graph.get_heads(), ["0135_user_deleted_at"])
         revision = graph.get_revision("0134_support_data_access")
         self.assertEqual(revision.down_revision, "0133_company_is_demo")
-        self.assertLessEqual(len(revision.revision), 32)
+        deleted = graph.get_revision("0135_user_deleted_at")
+        self.assertEqual(deleted.down_revision, "0134_support_data_access")
+        self.assertLessEqual(len(deleted.revision), 32)
 
 
 if __name__ == "__main__":

@@ -37,7 +37,8 @@ def register_company_users(app,deps):
                 FROM users u LEFT JOIN LATERAL (SELECT * FROM user_company_roles
                 WHERE user_id=u.id AND company_id=%s ORDER BY active DESC,id DESC LIMIT 1) m ON TRUE
                 WHERE (m.id IS NOT NULL OR (u.company_id=%s AND NOT EXISTS
-                    (SELECT 1 FROM user_company_roles any_membership WHERE any_membership.user_id=u.id))) AND u.role=ANY(%s)'''+where+' ORDER BY u.id',params)
+                    (SELECT 1 FROM user_company_roles any_membership WHERE any_membership.user_id=u.id))) AND u.role=ANY(%s)
+                    AND u.deleted_at IS NULL'''+where+' ORDER BY u.id',params)
             result=[]
             for row in cur.fetchall():
                 names=string_list(row['assigned_projects'])

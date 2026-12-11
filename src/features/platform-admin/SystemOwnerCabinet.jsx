@@ -14,7 +14,7 @@ import { PROJECT_OBJECT_ROLES } from '../../constants/roles';
 import DemoRequestsPanel from './DemoRequestsPanel';
 import SupportDataAccessPanel from './SupportDataAccessPanel';
 import UsagePanel from './UsagePanel';
-import { ClientUserAccessButton, ClientUserFactLine, submitClientUserAccess } from './clientUserAccess';
+import { ClientUserAccessButton, ClientUserDeleteButton, ClientUserDeleteModal, ClientUserFactLine, ClientUserSelectBox, canDeleteClientUser, submitClientUserAccess } from './clientUserAccess';
 
 function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp, badge, API}) {
   const [tab, setTab] = useState('dashboard');
@@ -82,6 +82,9 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
   const emptyClientUserFilters = {platformAccountId:'',companyId:'',role:'',active:'',search:''};
   const [clientUserFilters, setClientUserFilters] = useState(emptyClientUserFilters);
   const [clientUserDraftFilters, setClientUserDraftFilters] = useState(emptyClientUserFilters);
+  const [deleteTargets, setDeleteTargets] = useState([]);
+  const [pickedClientUsers, setPickedClientUsers] = useState([]);
+  useEffect(() => { setPickedClientUsers([]); }, [clientUserFilters]);
   const emptyPaymentEventFilters = {platformAccountId:'',companyId:'',provider:'',actionStatus:'',dateFrom:'',dateTo:'',search:''};
   const [paymentEventFilters, setPaymentEventFilters] = useState(emptyPaymentEventFilters);
   const [paymentEventDraftFilters, setPaymentEventDraftFilters] = useState(emptyPaymentEventFilters);
@@ -202,6 +205,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     client_user_invited: 'Приглашен пользователь клиента',
     client_user_transferred: 'Пользователь перенесен',
     client_user_updated: 'Пользователь клиента изменен',
+    client_user_deleted: 'Пользователь клиента удалён',
     platform_user_invited: 'Приглашен сотрудник платформы',
     platform_user_updated: 'Сотрудник платформы изменен',
     support_session_opened: 'Открыт режим поддержки',
@@ -391,6 +395,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     clientUserFilters.platformAccountId || clientUserFilters.companyId || clientUserFilters.role ||
     clientUserFilters.active || clientUserFilters.search.trim()
   );
+  const pickedClientPeople = clientUsers.filter((item) => pickedClientUsers.some((id) => String(id) === String(item.id)) && canDeleteClientUser(item, user));
   const clientUserStats = useMemo(() => ({
     active: clientUsers.filter(item => item.active).length,
     inactive: clientUsers.filter(item => !item.active).length,
@@ -1320,7 +1325,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'12px',flexWrap:'wrap',marginBottom:'14px'}}>
             <div>
               <b style={{color:C.text,fontSize:'15px',display:'block'}}>Пользователи клиентских групп ({clientUsers.length})</b>
-              <p style={{color:C.textSec,fontSize:'12px',margin:'4px 0 0'}}>Доступы клиентов не удаляем: отключаем, переносим между компаниями или выпускаем одноразовую ссылку сброса. Пароль при этом не задаётся и не показывается.</p>
+              <p style={{color:C.textSec,fontSize:'12px',margin:'4px 0 0'}}>Тестового пользователя можно удалить. Пустая учётная запись исчезнет. Если по человеку уже есть заявки или документы, он скроется из списков, почта освободится, а записи останутся с его именем. Пароль при этом не задаётся и не показывается.</p>
             </div>
             <div style={{display:'flex',gap:'6px',flexWrap:'wrap',justifyContent:'flex-end'}}>
               <span style={badge(C.success,C.successLight,C.successBorder)}>активных {clientUserStats.active}</span>
@@ -1401,6 +1406,15 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
               <span style={{color:C.textMuted,fontSize:'11px'}}>{hasClientUserFilters?'Показаны пользователи по фильтрам':'Показаны пользователи всех клиентских компаний'}</span>
             </div>
           </div>
+          {user.role === 'system_owner' && clientUserFilters.companyId && (
+            <div style={{display:'flex',gap:'8px',alignItems:'center',flexWrap:'wrap',marginBottom:'10px'}}>
+              <button type="button" disabled={!pickedClientPeople.length} onClick={() => setDeleteTargets(pickedClientPeople)} style={{...btnR,padding:'7px 12px',fontSize:'12px',opacity:pickedClientPeople.length?1:0.55}}>Удалить выбранных</button>
+              <span style={{color:C.textMuted,fontSize:'11px'}}>Отмечены пользователи одной компании: {pickedClientPeople.length}. Для нескольких подтверждение — слово УДАЛИТЬ.</span>
+            </div>
+          )}
+          {user.role === 'system_owner' && !clientUserFilters.companyId && (
+            <p style={{color:C.textMuted,fontSize:'11px',margin:'0 0 10px'}}>Чтобы удалить нескольких сразу, выберите одну компанию в фильтре и нажмите «Показать».</p>
+          )}
           {clientUsers.length===0 && <div style={{...card,padding:'26px',textAlign:'center',color:C.textMuted}}>Пользователей по выбранным фильтрам нет</div>}
           {clientUsers.map(item=>{
             const selectedCompany = clientUserMoveDrafts[item.id] || item.companyId || '';
@@ -1410,7 +1424,21 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
               <div key={item.id} style={{...card,padding:'12px',marginBottom:'8px'}}>
                 <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:'10px',alignItems:'center'}}>
                   <div style={{minWidth:0}}>
-                    <b style={{color:C.text,fontSize:'13px',display:'block',overflowWrap:'anywhere'}}>{item.name || item.email}</b>
+                    <b style={{color:C.text,fontSize:'13px',display:'block',overflowWrap:'anywhere'}}>
+                      {user.role === 'system_owner' && clientUserFilters.companyId && (
+                        <ClientUserSelectBox
+                          item={item}
+                          currentUser={user}
+                          checked={pickedClientUsers.some((id) => String(id) === String(item.id))}
+                          onToggle={(person) => setPickedClientUsers((current) => (
+                            current.some((id) => String(id) === String(person.id))
+                              ? current.filter((id) => String(id) !== String(person.id))
+                              : [...current, person.id]
+                          ))}
+                        />
+                      )}
+                      {item.name || item.email}
+                    </b>
                     <p style={{color:C.textSec,fontSize:'11px',margin:'3px 0 0',overflowWrap:'anywhere'}}>{item.roleLabel || clientUserInviteRoleLabels[item.role] || item.role || 'роль не указана'}{item.projectName?' · объект '+item.projectName:''}</p>
                     <ClientUserFactLine item={{...item, roleLabel: item.roleLabel || clientUserInviteRoleLabels[item.role]}} C={C} />
                     <p style={{color:C.textMuted,fontSize:'10px',margin:'2px 0 0'}}>{item.twoFactorEnabled?'2FA включена':(item.twoFactorRequired?'2FA требуется':'2FA не требуется')}</p>
@@ -1432,6 +1460,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                     <span style={badge(item.active?C.success:C.textMuted,item.active?C.successLight:C.bg,item.active?C.successBorder:C.border)}>{item.active?'Активен':'Заблокирован'}</span>
                     {canManagePlatform && String(item.id) !== String(user?.id || '') && <button type="button" disabled={resetAccessBusyId===item.id} onClick={()=>resetClientUserAccess(item)} style={{...btnG,padding:'6px 10px',fontSize:'11px'}}>{resetAccessBusyId===item.id?'Выпускаем…':'Сбросить доступ'}</button>}
                     <ClientUserAccessButton item={item} currentUser={user} canManage={canManagePlatform} onChange={changeClientUserAccess} style={{...btnG,padding:'6px 10px',fontSize:'11px'}} />
+                    <ClientUserDeleteButton item={item} currentUser={user} onDelete={(person) => setDeleteTargets([person])} style={{...btnR,padding:'6px 10px',fontSize:'11px'}} />
                   </div>
                 </div>
                 {resetAccessLink?.userId === item.id && (
@@ -1447,6 +1476,14 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
               </div>
             );
           })}
+          <ClientUserDeleteModal
+            users={deleteTargets}
+            companyId={clientUserFilters.companyId || deleteTargets[0]?.companyId}
+            sendJson={sendJson}
+            C={C}
+            onClose={() => setDeleteTargets([])}
+            onDone={async () => { setPickedClientUsers([]); await loadAll(); }}
+          />
         </div>)}
 
 	        {/* Тарифы */}

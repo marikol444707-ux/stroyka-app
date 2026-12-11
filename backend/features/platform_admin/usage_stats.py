@@ -50,6 +50,7 @@ people AS (
       JOIN users u ON u.id = link.user_id
       LEFT JOIN seen ON seen.user_id = u.id
      WHERE NOT (COALESCE(u.role, '') = ANY(%s))
+       AND u.deleted_at IS NULL
 ),
 user_stats AS (
     SELECT company_id,

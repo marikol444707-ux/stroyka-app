@@ -110,7 +110,7 @@ def issue_client_password_reset_link(
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute("SET LOCAL statement_timeout='15s'")
             cur.execute(
-                """SELECT id, name, email, role, company_id, platform_account_id
+                """SELECT id, name, email, role, company_id, platform_account_id, deleted_at
                      FROM users
                     WHERE id=%s
                     FOR UPDATE""",
@@ -119,6 +119,8 @@ def issue_client_password_reset_link(
             user = cur.fetchone()
             if not user:
                 raise HTTPException(status_code=404, detail="Пользователь не найден")
+            if user.get("deleted_at"):
+                raise HTTPException(status_code=400, detail="Удалённому пользователю ссылку сброса выпускать нельзя")
             role = (user.get("role") or "").strip()
             company_id = _as_int(user.get("company_id"))
             account_id = _as_int(user.get("platform_account_id"))
