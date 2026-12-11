@@ -26,12 +26,17 @@ export function MembershipItem({item}) {
   </>;
 }
 
-export function InvitationItem({item}) {
+export function InvitationItem({item,busy,link,onReissue}) {
   return <>
     <strong>Приглашение №{item.inviteId}</strong>
     <span>{item.purpose==='supplier_registration'?'Регистрация поставщика':'Членство в компании'}</span>
     <span>{roles[item.role]||'Неизвестная роль'} · {invitationStates[item.status]||'Состояние неизвестно'}</span>
     <span>Действует до: {date(item.expiresAt)}</span>
+    {item.purpose==='company_membership'&&item.status==='pending'&&Number.isInteger(item.linkIssueCount)&&<>
+      <span>Выпусков ссылки: {item.linkIssueCount} из 5</span>
+      <button type="button" disabled={busy||item.linkIssueCount>=5} onClick={onReissue}>Перевыпустить ссылку</button>
+    </>}
+    {link&&<label>Новая ссылка приглашения <input readOnly value={link} onFocus={e=>e.target.select()}/></label>}
     <details><summary>Дата создания</summary><p>{date(item.createdAt)}</p></details>
   </>;
 }

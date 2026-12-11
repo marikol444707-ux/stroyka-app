@@ -95,8 +95,42 @@ class OrganizationDirectoryPostgresTests(unittest.TestCase):
         self.assertEqual(selected[supplier]['purpose'],'supplier_registration')
         self.assertEqual(selected[pending]['purpose'],'company_membership')
         self.assertNotIn('SECRET-',str(rows))
-        self.assertTrue(all(set(r)=={'inviteId','purpose','role','status','createdAt','expiresAt'} for r in rows))
+        self.assertTrue(all(set(r)=={'inviteId','purpose','role','status','createdAt','expiresAt','linkIssueCount'} for r in rows))
         self.assertEqual(before,self.sql('SELECT to_jsonb(i) FROM invite_codes i ORDER BY id'))
+
+    def test_platform_link_reissue_replaces_old_code_and_enforces_five(self):
+        migration = importlib.import_module('migrations.versions.0130_invite_link_issues')
+        from types import SimpleNamespace
+        conn = self.main.get_db()
+        try:
+            with conn, conn.cursor() as cur, patch.object(migration, 'op', SimpleNamespace(execute=cur.execute)):
+                cur.execute("SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' "
+                            "AND table_name='invite_codes' AND column_name='link_issue_count')")
+                if not cur.fetchone()[0]:
+                    migration.upgrade()
+        finally:
+            conn.close()
+
+        invite = self.invite(role='директор')
+        self.sql("UPDATE invite_codes SET preset_category='client_user' WHERE id=%s", (invite,))
+        old, expiry = self.sql('SELECT code,expires_at FROM invite_codes WHERE id=%s', (invite,))[0]
+        path = f'/system/companies/2/participant-invitations/{invite}/reissue'
+        self.api('director','POST',path,{'expectedCount':1},expected=403)
+        self.api('admin','POST',path.replace('/2/','/3/'),{'expectedCount':1},expected=404)
+        for prior in range(1,5):
+            out = self.api('admin','POST',path,{'expectedCount':prior})
+            self.assertNotEqual(out['code'], old)
+            self.assertEqual(out['issuedCount'], prior+1)
+            self.api('admin','POST',path,{'expectedCount':prior},expected=409)
+            self.assertEqual(self.sql('SELECT id,expires_at,link_issue_count FROM invite_codes WHERE code=%s',
+                                      (out['code'],)), [(invite,expiry,prior+1)])
+            self.assertEqual(self.sql('SELECT id FROM invite_codes WHERE code=%s',(old,)), [])
+            old = out['code']
+        self.api('admin','POST',path,{'expectedCount':5},expected=409)
+        audit = self.sql("SELECT details_json FROM platform_audit_log WHERE action='client_invite_link_reissued' "
+                         "AND entity_id=%s", (invite,))
+        self.assertEqual(len(audit),4)
+        self.assertNotIn(old,str(audit))
 
     def test_supplier_invite_inconsistent_binding_never_becomes_company_invite(self):
         iid = self.invite('мастер')
