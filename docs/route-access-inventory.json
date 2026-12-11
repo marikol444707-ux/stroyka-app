@@ -47,7 +47,7 @@
     {
       "dependencies": [
         {
-          "callable": "signed_in_user",
+          "callable": "get_current_user",
           "parameter": "user",
           "roles": null
         }

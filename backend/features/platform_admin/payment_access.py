@@ -7,10 +7,9 @@ active without touching an administrative freeze (active / suspended_at).
 """
 import datetime as dt
 import json
-from typing import Optional
 
 import psycopg2.extras
-from fastapi import Depends, Header, HTTPException, Request
+from fastapi import Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from backend.features.client_account.payment_access_state import (
@@ -417,11 +416,77 @@ def _request_has_credentials(request):
 
 
 def _snapshot_user(request, cur):
+    """Identify the caller without importing the application module.
+
+    Importing backend.main from a request re-registers routes in the shared
+    feature modules and drops test patches that the isolated app installed.
+    """
     try:
-        from backend.main import _request_user_snapshot
+        from backend.auth import AUTH_SESSION_COOKIE_NAME, _session_token_hash, verify_auth_token
     except ModuleNotFoundError:
-        from main import _request_user_snapshot
-    return _request_user_snapshot(request, cur) or {}
+        from auth import AUTH_SESSION_COOKIE_NAME, _session_token_hash, verify_auth_token
+    user_id = None
+    role = ""
+    name = ""
+    authorization = request.headers.get("authorization") or ""
+    if authorization.lower().startswith("bearer "):
+        try:
+            payload = verify_auth_token(authorization.split(" ", 1)[1].strip())
+        except Exception:
+            payload = {}
+        user_id = payload.get("id")
+        role = str(payload.get("role") or "")
+        name = str(payload.get("name") or "")
+    else:
+        token = request.cookies.get(AUTH_SESSION_COOKIE_NAME) if request else ""
+        if token and cur is not None:
+            cur.execute(
+                """SELECT u.id, u.name, u.role, u.company_id
+                     FROM user_sessions s
+                     JOIN users u ON u.id=s.user_id
+                    WHERE s.session_hash=%s
+                      AND s.revoked_at IS NULL
+                      AND s.expires_at>NOW()
+                      AND COALESCE(u.active, TRUE)=TRUE
+                    LIMIT 1""",
+                (_session_token_hash(token),),
+            )
+            row = _mapping(cur, cur.fetchone()) or {}
+            user_id = row.get("id")
+            role = str(row.get("role") or "")
+            name = str(row.get("name") or "")
+            company_id = row.get("company_id")
+            if not user_id:
+                return {}
+            return {
+                "id": user_id,
+                "name": name,
+                "role": role,
+                "companyId": company_id,
+                "company_id": company_id,
+            }
+    if not user_id or cur is None:
+        if not user_id:
+            return {}
+        return {"id": user_id, "name": name, "role": role, "companyId": None, "company_id": None}
+    cur.execute(
+        """SELECT id, name, role, company_id
+             FROM users
+            WHERE id=%s AND COALESCE(active, TRUE)=TRUE
+            LIMIT 1""",
+        (user_id,),
+    )
+    row = _mapping(cur, cur.fetchone()) or {}
+    if not row.get("id"):
+        return {"id": user_id, "name": name, "role": role, "companyId": None, "company_id": None}
+    company_id = row.get("company_id")
+    return {
+        "id": row.get("id"),
+        "name": row.get("name") or name,
+        "role": str(row.get("role") or role),
+        "companyId": company_id,
+        "company_id": company_id,
+    }
 
 
 def register_payment_access(app, deps):
@@ -486,15 +551,13 @@ def register_payment_access(app, deps):
             conn.autocommit = previous_autocommit
             conn.close()
 
-    def signed_in_user(request: Request, authorization: Optional[str] = Header(default=None)):
-        try:
-            from backend.main import get_current_user
-        except ModuleNotFoundError:
-            from main import get_current_user
-        return get_current_user(request, authorization)
+    current_user = deps.get("get_current_user")
+    if current_user is None:
+        def current_user():
+            raise HTTPException(status_code=401, detail="Требуется вход в систему")
 
     @app.post("/account/password")
-    def change_own_password(data: dict, user: dict = Depends(signed_in_user)):
+    def change_own_password(data: dict, user: dict = Depends(current_user)):
         try:
             from backend.auth import hash_password, verify_password
             from backend.features.account_registration.password_policy import ensure_new_password
