@@ -16,6 +16,7 @@ class OrganizationDirectoryPostgresTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         support.ParticipantSupportPostgresTests.setUpClass.__func__(cls)
+        cls.sql(cls, importlib.import_module('migrations.versions.0038_supplier_customer_team').SCHEMA_SQL)
 
     def person(self, name, company=2, role='мастер', account=None, active=True):
         uid = self.sql("INSERT INTO users(name,role,active) VALUES(%s,'директор',TRUE) RETURNING id", (name,))[0][0]
@@ -141,7 +142,6 @@ class OrganizationDirectoryPostgresTests(unittest.TestCase):
             self.assertNotIn(iid,[r['inviteId'] for r in rows])
 
     def test_team_invitation_excluded_and_each_read_rechecks_admin(self):
-        self.sql(importlib.import_module('migrations.versions.0038_supplier_customer_team').SCHEMA_SQL)
         iid=self.invite('мастер')  # damaged team record must still never become buyer employment
         sid=self.fixture['supplierId']
         self.sql('''INSERT INTO supplier_team_invites(invite_id,supplier_id,created_by_user_id,issuer_user_epoch)
