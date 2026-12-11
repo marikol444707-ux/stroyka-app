@@ -16,6 +16,7 @@ from backend.features.supplier_access.rfq_requester_snapshot import (
 
 
 MAIN_PATH = Path(__file__).resolve().parents[3] / "backend/main.py"
+CORE_PATH = MAIN_PATH.parent / "core" / "shared.py"
 MATCHING_PATH = MAIN_PATH.parent / "features" / "supplier_matching" / "matching.py"
 
 
@@ -50,8 +51,10 @@ class RfqNotificationSnapshotRuntimeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         main_tree = ast.parse(MAIN_PATH.read_text(encoding="utf-8"), filename=str(MAIN_PATH))
+        core_tree = ast.parse(CORE_PATH.read_text(encoding="utf-8"), filename=str(CORE_PATH))
         matching_tree = ast.parse(MATCHING_PATH.read_text(encoding="utf-8"), filename=str(MATCHING_PATH))
         main_nodes = {node.name: node for node in main_tree.body if isinstance(node, ast.FunctionDef)}
+        core_nodes = {node.name: node for node in core_tree.body if isinstance(node, ast.FunctionDef)}
         matching_nodes = {node.name: node for node in matching_tree.body if isinstance(node, ast.FunctionDef)}
         namespace = {
             "json": json,
@@ -60,7 +63,7 @@ class RfqNotificationSnapshotRuntimeTests(unittest.TestCase):
             "requester_snapshot_identity": requester_snapshot_identity,
         }
         selected = [
-            copy.deepcopy(main_nodes["_row_get"]),
+            copy.deepcopy(core_nodes["_row_get"]),
             copy.deepcopy(main_nodes["_json_list_or_empty"]),
             copy.deepcopy(matching_nodes["_supply_request_notification_context"]),
         ]
