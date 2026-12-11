@@ -34,7 +34,7 @@ class CustomerEstimateRouteTest(unittest.TestCase):
         import ast
         from pathlib import Path
         backend=Path(__file__).resolve().parents[2]
-        cls.path=backend/'main.py'
+        cls.path=backend/'features'/'estimates'/'calculations.py'
         cls.routes_path=backend/'features'/'estimates'/'routes.py'
         cls.tree=ast.parse(cls.path.read_text())
         cls.routes_tree=ast.parse(cls.routes_path.read_text())
