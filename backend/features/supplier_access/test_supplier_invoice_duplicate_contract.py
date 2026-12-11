@@ -20,7 +20,9 @@ class SupplierInvoiceDuplicateContractTests(unittest.TestCase):
         }
         records_path = PROJECT_ROOT / "backend/features/quality_journals/records.py"
         records_tree = ast.parse(records_path.read_text(encoding="utf-8"), filename=str(records_path))
-        for node in records_tree.body:
+        invoice_path = PROJECT_ROOT / "backend/features/warehouse_invoices/records.py"
+        invoice_tree = ast.parse(invoice_path.read_text(encoding="utf-8"), filename=str(invoice_path))
+        for node in list(records_tree.body) + list(invoice_tree.body):
             if isinstance(node, ast.FunctionDef) and node.name not in cls.functions:
                 cls.functions[node.name] = ast.unparse(node)
 

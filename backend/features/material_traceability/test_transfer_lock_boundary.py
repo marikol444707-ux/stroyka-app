@@ -31,6 +31,7 @@ def load_route(name, namespace):
     root = Path(__file__).resolve().parents[2]
     moved = root / 'features' / 'material_transfers' / 'routes.py'
     records = root / 'features' / 'quality_journals' / 'records.py'
+    invoice_records = root / 'features' / 'warehouse_invoices' / 'records.py'
     main = root / 'main.py'
     if name in {
         'get_material_transfers', 'create_material_transfer', 'sign_material_transfer',
@@ -39,6 +40,8 @@ def load_route(name, namespace):
         path = moved
     elif name == '_receive_supply_delivery_record':
         path = records
+    elif name == '_create_warehouse_invoice_record':
+        path = invoice_records
     else:
         path = main
     node = _function_node(path, name)
