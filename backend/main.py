@@ -535,10 +535,18 @@ def _current_user_from_session_cookie(request: Optional[Request], *, touch_sessi
     return public_user(user, include_token=True, two_factor_passed=bool(user.get("auth_session_two_factor_passed")))
 
 def _authenticate_request(request: Request, authorization: Optional[str], *, touch_session: bool) -> dict:
+    cached = getattr(getattr(request, "state", None), "support_data_user", None)
+    if cached is not None:
+        return cached
     if authorization and authorization.lower().startswith("bearer "):
         user = _current_user_from_bearer(authorization)
     else:
         user = _current_user_from_session_cookie(request, touch_session=touch_session)
+    try:
+        from backend.features.platform_admin.support_data_access import apply_support_data_access
+    except ImportError:
+        from features.platform_admin.support_data_access import apply_support_data_access
+    user = apply_support_data_access(user, request, get_db)
     try:
         from backend.features.participant_support.capabilities import enforce_support_route
     except ImportError:

@@ -18,6 +18,7 @@ import usePreviewInvalidation from './hooks/usePreviewInvalidation';
 import { useAuthEntryState, useDarkModeState, useResponsiveLayout, useShellOverlayState } from './features/app-shell/useAppShellState';
 import { useAiAssistantState } from './features/ai-assistant/useAiAssistantState';
 import { useCompanyContext } from './features/company-context';
+import { directorUserForSupportView } from './features/platform-admin/supportDataAccess';
 import { persistEstimateAction } from './features/estimates/estimatePersistenceActions';
 import { useEstimateExecutionFillPercentSync } from './features/estimates/useEstimateExecutionPricingState';
 import { useEstimateWorkflowState } from './features/estimates/useEstimateWorkflowState';
@@ -51,7 +52,9 @@ function App() {
   const mobileApiRequestsRef = useRef(new Map());
   const pendingQuickActionRef = useRef('');
   const [darkMode, setDarkMode] = useDarkModeState();
-  const authEntryState = useAuthEntryState();
+  const storedAuthState = useAuthEntryState();
+  const supportDirector = directorUserForSupportView(storedAuthState.user);
+  const authEntryState = supportDirector ? {...storedAuthState, user: supportDirector} : storedAuthState;
   const {
     user
   } = authEntryState;

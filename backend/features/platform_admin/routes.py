@@ -4028,3 +4028,6 @@ def register_platform_admin_routes(app, deps):
             row.pop("details_json", None)
         conn.close()
         return rows
+
+    from .support_data_access import register_support_data_access_routes
+    register_support_data_access_routes(app, deps)
