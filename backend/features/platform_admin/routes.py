@@ -16,6 +16,7 @@ import xml.etree.ElementTree as ET
 
 import psycopg2.extras
 from fastapi import Depends, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi.responses import JSONResponse
 
 try:
     from backend.features.model_gateway.contract import (
@@ -2153,6 +2154,16 @@ def register_platform_admin_routes(app, deps):
             "companyId": company_id,
             "companyName": company.get("name") if company else "",
         }
+
+    @app.post("/system/companies/{company_id}/participant-invitations/{invite_id}/reissue")
+    def system_reissue_client_invite(company_id: int, invite_id: int, data: dict,
+                                     current_user: dict = Depends(require_roles(*PLATFORM_MANAGE_ROLES))):
+        from .client_invite_reissue import reissue_client_invite
+        code_roles = [role for role in CLIENT_INVITE_ROLES
+                      if role not in CLIENT_ACCOUNT_ROLES and role != "поставщик"]
+        return JSONResponse(reissue_client_invite(deps, current_user, company_id, invite_id,
+                                                  data.get("expectedCount"), code_roles, _system_write_audit),
+                            headers={"Cache-Control": "no-store"})
 
     @app.get("/system/client-users")
     def system_client_users(request: Request, _current_user: dict = Depends(require_roles(*PLATFORM_VIEW_ROLES))):

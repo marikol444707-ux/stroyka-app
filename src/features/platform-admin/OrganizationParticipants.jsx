@@ -19,6 +19,7 @@ export default function OrganizationParticipants({company,API,C,btnG,btnO,inp}) 
   const [error,setError] = useState('');
   const [retry,setRetry] = useState(0);
   const [detail,setDetail] = useState(null);
+  const [reissuedInvite,setReissuedInvite] = useState(null);
   const [result,setResult] = useState('');
   const [verified,setVerified] = useState(false);
   const [busy,setBusy] = useState(false);
@@ -32,7 +33,7 @@ export default function OrganizationParticipants({company,API,C,btnG,btnO,inp}) 
   useEffect(()=>{alive.current=true;return ()=>{alive.current=false;command.current+=1;};},[company.id]);
   useEffect(()=>{
     const abort = new AbortController();
-    setData(null);setError('');setDetail(null);setPreviewId(null);setMergeId(null);setBusy(false);command.current+=1;
+    setData(null);setError('');setReissuedInvite(null);setDetail(null);setPreviewId(null);setMergeId(null);setBusy(false);command.current+=1;
     const config = directoryTabs[tab];
     const filters = new URLSearchParams();
     if(config.searchLabel) filters.set('search',search);
@@ -74,6 +75,30 @@ export default function OrganizationParticipants({company,API,C,btnG,btnO,inp}) 
     } catch(e) {if(alive.current&&command.current===version)setError(e.message);}
     finally {if(alive.current&&command.current===version)setBusy(false);}
   };
+  const reissueInvite = async (item) => {
+    if (busy || item.status !== 'pending' || !Number.isInteger(item.linkIssueCount) || item.linkIssueCount >= 5) return;
+    if (!window.confirm('Перевыпустить ссылку приглашения №'+item.inviteId+'? Предыдущая ссылка перестанет работать.')) return;
+    const version = ++command.current;
+    setBusy(true);setError('');setReissuedInvite(null);
+    try {
+      const response = await fetch(prefix+'/participant-invitations/'+item.inviteId+'/reissue',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({expectedCount:item.linkIssueCount}),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(typeof body.detail==='string'?body.detail:'Не удалось перевыпустить ссылку');
+      if (body.inviteId!==item.inviteId || body.issuedCount!==item.linkIssueCount+1 || !/^[0-9A-F]{20}$/.test(body.code||'')) {
+        throw new Error('Выпуск не подтверждён. Обновите список приглашений.');
+      }
+      if (alive.current&&command.current===version) {
+        const url = new URL('/',window.location.origin);
+        url.searchParams.set('invite',body.code);
+        setReissuedInvite({id:item.inviteId,url:url.href});
+        setData(current=>current?{...current,items:current.items.map(row=>row.inviteId===item.inviteId?{...row,linkIssueCount:body.issuedCount}:row)}:current);
+      }
+    } catch(e) {if(alive.current&&command.current===version)setError(e.message);}
+    finally {if(alive.current&&command.current===version)setBusy(false);}
+  };
   const switchTab = value => {if(busy||value===tab)return;setTab(value);setOffset(0);setDetail(null);setData(null);setQuery('');setSearch('');setStatus('');};
   return <section aria-label={'Участники и доступ: '+company.name} className="organization-participants" style={{color:C.text,borderColor:C.border,background:C.bg}}>
     <h3>Участники и доступ · {company.name}</h3>
@@ -105,7 +130,7 @@ export default function OrganizationParticipants({company,API,C,btnG,btnO,inp}) 
           onClose={()=>setMergeId(null)} onDone={()=>{setMergeId(null);setRetry(n=>n+1);}}/>}
         {previewId===item.id&&<SupplierConnectionPreview key={prefix+'/'+item.id} prefix={prefix}
           supplierId={Number(item.merged_into_supplier_id)||item.id} btnG={btnG} onClose={()=>setPreviewId(null)} onChanged={()=>setRetry(n=>n+1)}/>}
-      </>:tab==='memberships'?<MembershipItem item={item}/>:tab==='invitations'?<InvitationItem item={item}/>:<>
+      </>:tab==='memberships'?<MembershipItem item={item}/>:tab==='invitations'?<InvitationItem item={item} busy={busy} link={reissuedInvite?.id===item.inviteId?reissuedInvite.url:null} onReissue={()=>reissueInvite(item)}/>:<>
         <strong>№{item.id} · {item.context?.participantName||'Участник'}</strong>
         <span>{ticketStatuses[item.status]}</span><span>{item.reason}</span>
         <button type="button" disabled={busy} onClick={()=>open(item.id)} style={btnG}>Разобрать обращение</button>
