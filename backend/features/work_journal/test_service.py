@@ -141,8 +141,8 @@ class WorkJournalCreateScopeTests(unittest.TestCase):
         )
         self.assertIn("wj.company_id=%s", sql)
         self.assertIn("wj.master_id", sql)
-        self.assertIn("wj.work_package", sql)
-        self.assertEqual(params, [4, 8, 19, "Иванов", ["Фасад"]])
+        self.assertNotIn("wj.work_package", sql)
+        self.assertEqual(params, [4, 8, 19, "Иванов"])
         self.assertEqual([actor["companyId"] for actor in actors], [4, 8])
 
     def test_customer_visibility_requires_project_and_confirmed_status(self):

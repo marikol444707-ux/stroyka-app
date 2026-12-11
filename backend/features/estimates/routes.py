@@ -1006,7 +1006,9 @@ def register_estimate_write_module(app, deps):
                 estimate_item_key = journal_params.get("estimateItemKey") or journal_params.get("_estimateItemKey") or (str(id) + ":" + str(section_idx) + ":" + str(item_idx))
                 try:
                     work_package_for_journal = journal_params.get("workPackage") or new_work_package
-                    if _current_user.get("role") in PACKAGE_LIMIT_ROLES and not has_work_execution_package_access(_current_user, project_name, work_package_for_journal):
+                    if (_current_user.get("role") in PACKAGE_LIMIT_ROLES
+                            and _current_user.get("role") not in WORKER_EXECUTION_ROLES
+                            and not has_work_execution_package_access(_current_user, project_name, work_package_for_journal)):
                         raise HTTPException(status_code=403, detail="Нет доступа к пакету работ")
                     contract_item_id = journal_params.get("contractItemId") or journal_params.get("contract_item_id")
                     if _current_user.get("role") in WORKER_EXECUTION_ROLES:

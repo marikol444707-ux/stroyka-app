@@ -159,6 +159,38 @@ describe.each([['legacy', '0'], ['material accounting v2', '1']])('daily submiss
   });
 });
 
+test('keeps each issued row on its own naryad after materials are removed from the list', () => {
+  const filtered = {
+    ...estimate,
+    sections: [{name: 'Работы', items: [
+      {name: 'Кладка', type: 'work', unit: 'м3', quantity: 1, estimateItemKey: '51:0:1'},
+      {name: 'Штукатурка', type: 'work', unit: 'м2', quantity: 1, estimateItemKey: '51:0:2'},
+    ]}],
+  };
+  renderCabinet([filtered], [
+    {...contractItem, id: 81, name: 'Кладка', unit: 'м3', quantity: 11, estimateItemKey: '51:0:1'},
+    {...contractItem, id: 82, name: 'Штукатурка', unit: 'м2', quantity: 22, estimateItemKey: '51:0:2'},
+  ]);
+  expect(screen.getByText('Кладка').parentElement).toHaveTextContent('план 11 м3');
+  expect(screen.getByText('Штукатурка').parentElement).toHaveTextContent('план 22 м2');
+});
+
+test('shows an imported row when the naryad stored the coordinate key', () => {
+  const normalized = normalizeEstimateList([{
+    ...estimate,
+    sections: [{name: 'Отделка', items: [{
+      name: 'Покраска стен', unit: 'м2', quantity: 20, priceWork: 500,
+      id: 'row-9', sourceCode: 'ФЕР01', isImported: true, type: 'work',
+    }]}],
+  }]);
+  const imported = normalized[0].sections[0].items[0];
+  expect(imported.workKey).toBeTruthy();
+  expect(imported.workKey).not.toBe('51:0:0');
+  expect(imported.id).not.toBe('51:0:0');
+  renderCabinet(normalized, [{...contractItem, estimateItemKey: '51:0:0'}]);
+  expect(screen.getByPlaceholderText('сегодня, м2')).toBeInTheDocument();
+});
+
 test('keeps an existing contracted estimate row visible after list normalization generates a workKey', () => {
   const normalized = normalizeEstimateList([{
     ...estimate,

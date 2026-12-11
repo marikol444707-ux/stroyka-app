@@ -184,3 +184,95 @@ class TypedContractorSelectionPostgresTests(unittest.TestCase):
         self.sql('UPDATE user_company_roles SET active=FALSE WHERE company_id=2 AND user_id=%s',(self.target,))
         self.api('director','POST','/brigade-contracts',{**self.contract,
             'contractorRef':{'type':'staff','id':self.collision}},expected=409)
+
+    def test_issued_naryad_is_visible_to_each_executor_and_the_director_queue(self):
+        """Invite-style accounts, staff cards matched by email, and a different package."""
+        from urllib.parse import quote
+        estimate = self.f['estimateId']
+        roles = ('бригадир', 'субподрядчик', 'мастер')
+        work_names = ['Выданная работа ' + role + ' ' + self.tag for role in roles]
+        self.sql('UPDATE estimates SET work_package=%s, sections_json=%s WHERE id=%s', (
+            'Основная', json.dumps([{'name': 'Импорт', 'items': [
+                {'name': name, 'type': 'work', 'unit': 'м', 'quantity': 4, 'priceWork': 100}
+                for name in work_names
+            ]}]), estimate))
+        foreign_email = 'foreign-' + self.tag + '@qa.test'
+        foreign_name = 'Чужая компания ' + self.tag
+        foreign_user = self.sql('''INSERT INTO users(name,email,password,role,active,company_id)
+            VALUES(%s,%s,'x','бригадир',TRUE,3) RETURNING id''', (foreign_name, foreign_email))[0][0]
+        self.sql('''INSERT INTO user_company_roles(user_id,company_id,role,active,is_default,
+            assigned_projects,assigned_packages)
+            VALUES(%s,3,'бригадир',TRUE,TRUE,%s::jsonb,%s::jsonb)''',
+            (foreign_user, json.dumps([self.f['project']]), json.dumps(['Основная'])))
+        foreign_staff = self.sql('''INSERT INTO staff(company_id,name,email_work,status,company_scope_verified)
+            VALUES(2,%s,%s,'Активен',TRUE) RETURNING id''', ('Карточка без входа ' + self.tag, foreign_email))[0][0]
+        denied = self.request('POST', f'/estimates/{estimate}/work-assignment', {
+            'assignee': {'contractorId': foreign_staff, 'contractorRef': {'type': 'staff', 'id': foreign_staff},
+                'brigadeName': 'Карточка без входа ' + self.tag},
+            'priceMode': 'coefficient', 'coefficient': 0.6,
+            'items': [{'sectionIndex': 0, 'itemIndex': 0, 'estimateItemKey': f'{estimate}:0:0'}],
+        }, actor='director')
+        self.assertEqual(denied.status_code, 400, denied.text)
+        self.f['users']['foreign_executor'] = {
+            'id': foreign_user, 'name': foreign_name, 'role': 'бригадир', 'companyId': 3, 'company_id': 3,
+        }
+        journal_ids = []
+        for index, role in enumerate(roles):
+            email = role + '-' + self.tag + '@qa.test'
+            account_name = 'Аккаунт ' + role + ' ' + self.tag
+            card_name = 'Карточка ' + role + ' ' + self.tag
+            user_id = self.sql('''INSERT INTO users(name,email,password,role,active,company_id,project_name,
+                assigned_projects,assigned_packages)
+                VALUES(%s,%s,'x',%s,TRUE,2,%s,%s::jsonb,%s::jsonb) RETURNING id''',
+                (account_name, email, role, self.f['project'],
+                 json.dumps([self.f['project']], ensure_ascii=False), json.dumps(['Отделка'])))[0][0]
+            self.sql('''INSERT INTO user_company_roles(user_id,company_id,role,active,is_default,
+                assigned_projects,assigned_packages)
+                VALUES(%s,2,%s,TRUE,TRUE,%s::jsonb,%s::jsonb)''',
+                (user_id, role, json.dumps([self.f['project']], ensure_ascii=False), json.dumps(['Отделка'])))
+            staff_id = self.sql('''INSERT INTO staff(company_id,name,email_work,status,company_scope_verified,role)
+                VALUES(2,%s,%s,'Активен',TRUE,%s) RETURNING id''', (card_name, email, role))[0][0]
+            assigned = self.api('director', 'POST', f'/estimates/{estimate}/work-assignment', {
+                'assignee': {'contractorId': staff_id, 'contractorRef': {'type': 'staff', 'id': staff_id},
+                    'brigadeName': card_name, 'contractorType': role},
+                'priceMode': 'coefficient', 'coefficient': 0.6,
+                'items': [{'sectionIndex': 0, 'itemIndex': index, 'estimateItemKey': f'{estimate}:0:{index}'}],
+            })
+            self.assertEqual(assigned['contractorId'], user_id)
+            self.assertEqual(assigned['workPackage'], 'Основная')
+            self.assertEqual(self.sql('''SELECT staff_id FROM user_company_roles
+                WHERE company_id=2 AND user_id=%s AND role=%s''', (user_id, role)), [(staff_id,)])
+            self.sql('''UPDATE user_company_roles SET assigned_packages=%s::jsonb
+                WHERE company_id=2 AND user_id=%s''', (json.dumps(['Отделка']), user_id))
+            self.sql('UPDATE users SET assigned_packages=%s::jsonb WHERE id=%s', (json.dumps(['Отделка']), user_id))
+            actor = 'issued_' + role
+            self.f['users'][actor] = {
+                'id': user_id, 'name': account_name, 'role': role, 'companyId': 2, 'company_id': 2,
+            }
+            visible = self.api(actor, 'GET', '/brigade-contract-items-all')
+            own = [row for row in visible if row['name'] == work_names[index]]
+            self.assertEqual(len(own), 1, visible)
+            self.assertEqual(own[0]['workPackage'], 'Основная')
+            other_names = [name for name in work_names if name != work_names[index]]
+            self.assertFalse(any(row['name'] in other_names for row in visible))
+            sections = [
+                section for estimate_row in self.api(actor, 'GET', '/estimates')
+                for section in estimate_row.get('sections') or []
+            ]
+            self.assertIn(work_names[index], [item.get('name') for section in sections for item in section.get('items') or []])
+            submitted = self.api(actor, 'POST', '/work-journal', {
+                'masterId': user_id, 'masterName': account_name, 'project': self.f['project'],
+                'workPackage': 'Основная', 'description': work_names[index], 'unit': 'м', 'quantity': 1,
+                'date': '2026-10-11', 'contractItemId': own[0]['id'], 'materialsUsed': [],
+                'materialAccountingVersion': 2, 'requestId': str(uuid4()),
+            })
+            self.assertEqual(submitted.get('status') or self.sql(
+                'SELECT status FROM work_journal WHERE id=%s', (submitted['id'],))[0][0], 'На проверке')
+            journal_ids.append(submitted['id'])
+            self.assertEqual(self.api('foreign_executor', 'GET', f"/brigade-contract-items/{assigned['contractId']}"), [])
+        queue = self.api('director', 'GET', '/work-journal?status=' + quote('На проверке'))
+        self.assertTrue(set(journal_ids).issubset({row['id'] for row in queue}))
+        foreign_queue = self.api('stranger', 'GET', '/work-journal?status=' + quote('На проверке'))
+        self.assertFalse(set(journal_ids) & {row['id'] for row in foreign_queue})
+        foreign_items = self.api('foreign_executor', 'GET', '/brigade-contract-items-all')
+        self.assertFalse(any(self.tag in str(row.get('name') or '') for row in foreign_items))

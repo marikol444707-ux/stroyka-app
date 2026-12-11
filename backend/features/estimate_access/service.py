@@ -76,13 +76,30 @@ def estimate_visibility_filter(
             actor_params.append(projects)
         if role in package_roles:
             packages = _actor_values(actor, "assignedPackages", "assigned_packages")
-            if not packages and role not in optional_package_roles:
-                continue
-            if packages:
-                actor_clauses.append(
-                    f"COALESCE(NULLIF({prefix}.work_package,''),'Основная') = ANY(%s)"
+            actor_id = _positive_int((actor or {}).get("id"))
+            issued_sql = ""
+            if actor_id and role not in optional_package_roles:
+                issued_sql = (
+                    "EXISTS (SELECT 1 FROM brigade_contracts bc "
+                    "JOIN brigade_contract_items bci ON bci.contract_id=bc.id "
+                    f"WHERE bc.company_id={prefix}.company_id AND bc.contractor_id=%s "
+                    f"AND bc.project_id IS NOT DISTINCT FROM {prefix}.project_id "
+                    "AND COALESCE(NULLIF(bci.work_package,''), NULLIF(bc.work_package,''), 'Основная') "
+                    f"= COALESCE(NULLIF({prefix}.work_package,''),'Основная') "
+                    "AND COALESCE(bc.status,'') NOT IN ('Аннулирован','Удалён','Удален'))"
                 )
+            package_sql = f"COALESCE(NULLIF({prefix}.work_package,''),'Основная') = ANY(%s)"
+            if packages and issued_sql:
+                actor_clauses.append("(" + package_sql + " OR " + issued_sql + ")")
+                actor_params.extend([packages, actor_id])
+            elif packages:
+                actor_clauses.append(package_sql)
                 actor_params.append(packages)
+            elif issued_sql:
+                actor_clauses.append(issued_sql)
+                actor_params.append(actor_id)
+            elif role not in optional_package_roles:
+                continue
         if role in active_roles or role in normalized_customer_roles:
             actor_clauses.append(f"{prefix}.status='Активная'")
         if role in normalized_customer_roles:

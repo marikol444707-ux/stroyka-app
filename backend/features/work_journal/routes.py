@@ -259,7 +259,8 @@ def register_work_journal_write_module(app, deps):
                 if replay is not None:
                     return replay
             work_package = (w.workPackage or "Основная").strip() or "Основная"
-            if user_role in PACKAGE_LIMIT_ROLES and not has_work_execution_package_access(_current_user, w.project, work_package):
+            if (user_role in PACKAGE_LIMIT_ROLES and user_role not in WORKER_EXECUTION_ROLES
+                    and not has_work_execution_package_access(_current_user, w.project, work_package)):
                 raise HTTPException(status_code=403, detail="Нет доступа к пакету работ")
             if user_role in WORKER_EXECUTION_ROLES:
                 if (
