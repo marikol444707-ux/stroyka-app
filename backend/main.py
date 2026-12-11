@@ -670,18 +670,61 @@ def user_package_names(user: dict) -> list[str]:
         return []
     return sorted(set([str(x).strip() for x in packages if str(x or "").strip()]))
 
-def has_package_access(user: dict, work_package: str = "") -> bool:
-    role = user.get("role")
-    if can_see_all_company_data(user) or role in ("технадзор", "стройконтроль"):
-        return True
-    if role == "прораб":
-        return True
-    packages = user_package_names(user)
-    if role in PACKAGE_LIMIT_ROLES:
-        if not packages:
-            return False
-        return bool((work_package or "Основная").strip() in packages)
-    return True
+try:
+    from backend.core.shared import (
+        has_package_access,
+        _resolve_work_company_context,
+        _positive_int_or_none,
+        visible_project_names,
+        require_project_access,
+        _row_get,
+        _float_or_zero,
+        _norm_base_unit,
+        log_audit,
+        save_doc_version,
+        _generate_estimate_chat_answer,
+        bind_main_dependencies as _bind_shared_core,
+    )
+except ModuleNotFoundError:
+    from core.shared import (
+        has_package_access,
+        _resolve_work_company_context,
+        _positive_int_or_none,
+        visible_project_names,
+        require_project_access,
+        _row_get,
+        _float_or_zero,
+        _norm_base_unit,
+        log_audit,
+        save_doc_version,
+        _generate_estimate_chat_answer,
+        bind_main_dependencies as _bind_shared_core,
+    )
+
+
+def _shared_core_main_function(name):
+    def call(*args, **kwargs):
+        return globals()[name](*args, **kwargs)
+    return call
+
+
+_bind_shared_core(
+    CLIENT_ACCOUNT_ROLES=CLIENT_ACCOUNT_ROLES,
+    MODEL_GATEWAY_PROVIDER_FAILED=MODEL_GATEWAY_PROVIDER_FAILED,
+    ModelGatewayError=ModelGatewayError,
+    PACKAGE_LIMIT_ROLES=PACKAGE_LIMIT_ROLES,
+    PLATFORM_STAFF_ROLES=PLATFORM_STAFF_ROLES,
+    YANDEX_API_KEY=YANDEX_API_KEY,
+    YANDEX_FOLDER_ID=YANDEX_FOLDER_ID,
+    _norm_key_text=_shared_core_main_function("_norm_key_text"),
+    build_model_request=_shared_core_main_function("build_model_request"),
+    build_yandex_model_adapter=_shared_core_main_function("build_yandex_model_adapter"),
+    can_see_all_company_data=_shared_core_main_function("can_see_all_company_data"),
+    get_db=_shared_core_main_function("get_db"),
+    has_project_access=_shared_core_main_function("has_project_access"),
+    user_package_names=_shared_core_main_function("user_package_names"),
+    user_project_names=_shared_core_main_function("user_project_names"),
+)
 
 def package_access_filter(user: dict, column: str = "work_package"):
     role = user.get("role")
@@ -860,29 +903,6 @@ _bind_supplier_matching_dependencies(
 )
 
 
-def _resolve_work_company_context(
-    cur,
-    user: dict,
-    requested_company_id=None,
-    action_mode: str = "write",
-    *,
-    x_company_id=None,
-    x_company_mode=None,
-) -> dict:
-    try:
-        from backend.features.company_context.service import resolve_request_company_context
-    except ModuleNotFoundError:
-        from features.company_context.service import resolve_request_company_context
-    return resolve_request_company_context(
-        cur,
-        user,
-        requested_company_id,
-        action_mode,
-        x_company_id=x_company_id,
-        x_company_mode=x_company_mode,
-        platform_staff_roles=PLATFORM_STAFF_ROLES,
-        client_account_roles=CLIENT_ACCOUNT_ROLES,
-    )
 
 def _resolve_crm_create_owner(cur, user, x_company_id=None, x_company_mode=None):
     context = _resolve_work_company_context(
@@ -914,12 +934,6 @@ def _project_company_id(cur, project_name: str):
     )
     return unique_project_company_id(cur.fetchall())
 
-def _positive_int_or_none(value):
-    try:
-        result = int(value)
-    except Exception:
-        return None
-    return result if result > 0 else None
 
 def _company_id_for_project_or_user(cur, project_name: str = "", user: dict = None, explicit=None) -> int:
     explicit_id = _positive_int_or_none(explicit)
@@ -1029,10 +1043,6 @@ def can_see_all_company_data(user: dict) -> bool:
 def can_see_warehouse_data(user: dict) -> bool:
     return user.get("role") in WAREHOUSE_ROLES or user.get("role") in FINANCE_ROLES or user.get("role") == "главный_инженер"
 
-def visible_project_names(user: dict) -> Optional[List[str]]:
-    if can_see_all_company_data(user):
-        return None
-    return user_project_names(user)
 
 def scoped_project_filter(user: dict, column: str):
     allowed = visible_project_names(user)
@@ -1057,9 +1067,6 @@ def has_project_access(user: dict, project_name: str) -> bool:
     allowed = visible_project_names(user)
     return allowed is None or bool(project_name and project_name in allowed)
 
-def require_project_access(user: dict, project_name: str):
-    if not has_project_access(user, project_name):
-        raise HTTPException(status_code=403, detail="Нет доступа к объекту")
 
 def require_estimate_access(cur, estimate_id: int, user: dict):
     cur.execute("SELECT project_name, COALESCE(work_package,'Основная') AS work_package FROM estimates WHERE id=%s", (estimate_id,))
@@ -2295,17 +2302,6 @@ except ModuleNotFoundError:
     )
 
 
-def _row_get(row, key, index=None, default=None):
-    if row is None:
-        return default
-    if isinstance(row, dict):
-        return row.get(key, default)
-    if index is not None:
-        try:
-            return row[index]
-        except Exception:
-            return default
-    return default
 
 
 try:
@@ -2511,11 +2507,6 @@ OFFERS_SELECT = ("SELECT id, request_id as \"requestId\", supplier_id as \"suppl
                  "FROM supplier_offers")
 
 
-def _float_or_zero(v):
-    try:
-        return float(str(v or 0).replace(" ", "").replace(",", "."))
-    except Exception:
-        return 0.0
 
 try:
     from backend.features.warehouse_invoices.records import (
@@ -4818,30 +4809,6 @@ except ModuleNotFoundError:
 
 
 
-def _norm_base_unit(value: str) -> str:
-    import re
-    text = _norm_key_text(str(value or "").replace("²", "2").replace("³", "3"))
-    text = re.sub(r"^\d{2,}\s*", "", text).strip()
-    compact = text.replace(" ", "")
-    if compact in ("м", "мп", "пм", "погм", "погметр", "метр", "метра", "метров"):
-        return "м"
-    if compact in ("м2", "квм", "квадратныйметр", "квадратногометра", "квадратныхметров"):
-        return "м2"
-    if compact in ("м3", "кубм", "кубическийметр", "кубическогометра", "кубическихметров"):
-        return "м3"
-    if compact in ("шт", "штук", "штука", "штуки"):
-        return "шт"
-    if compact in ("компл", "комплект", "комплекта", "комплектов"):
-        return "компл"
-    if compact in ("кг", "килограмм", "килограмма", "килограммов"):
-        return "кг"
-    if compact in ("л", "литр", "литра", "литров"):
-        return "л"
-    if compact in ("т", "тонна", "тонны", "тонн"):
-        return "т"
-    if compact in ("мешок", "мешка", "мешков"):
-        return "мешок"
-    return text
 
 
 try:
@@ -5104,72 +5071,6 @@ register_warranty_defects_module(app, {
 })
 
 
-def log_audit(
-    user_name="",
-    user_role="",
-    action="",
-    entity_type="",
-    entity_id=None,
-    description="",
-    project_name="",
-    user_id=None,
-    owner_scope=None,
-    company_id=None,
-    project_id=None,
-):
-    """Запись действия в audit_log. Тихо игнорирует ошибки чтобы не ломать основные операции."""
-    conn = None
-    cur = None
-    try:
-        try:
-            from backend.features.audit_ownership.runtime import insert_audit_event
-        except ModuleNotFoundError:
-            from features.audit_ownership.runtime import insert_audit_event
-        conn = get_db()
-        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        result = insert_audit_event(
-            cur,
-            user_id=user_id,
-            user_name=user_name,
-            user_role=user_role,
-            action=action,
-            entity_type=entity_type,
-            entity_id=entity_id,
-            description=description,
-            project_name=project_name,
-            owner_scope=owner_scope,
-            company_id=company_id,
-            project_id=project_id,
-        )
-        conn.commit()
-        if result["owner"]["scope"] == "legacy":
-            print(
-                "AUDIT OWNER LEGACY:",
-                str(action or ""),
-                str(entity_type or ""),
-                entity_id,
-                result["owner"].get("reason"),
-            )
-        return result["id"]
-    except Exception as e:
-        if conn:
-            try:
-                conn.rollback()
-            except Exception:
-                pass
-        print("AUDIT LOG ERROR:", str(e))
-        return None
-    finally:
-        if cur:
-            try:
-                cur.close()
-            except Exception:
-                pass
-        if conn:
-            try:
-                conn.close()
-            except Exception:
-                pass
 
 
 try:
@@ -5299,40 +5200,6 @@ register_supplier_invoice_templates_module(app, {
     "log_audit": log_audit,
 })
 
-def save_doc_version(document_type, document_id, snapshot_json, changed_by="", change_reason=""):
-    """Сохранить snapshot документа в document_versions. Возвращает label новой версии."""
-    try:
-        import json as _j
-        from datetime import datetime as _dt
-        conn = get_db()
-        cur = conn.cursor()
-        cur.execute("SELECT COUNT(*) FROM document_versions WHERE document_type=%s AND document_id=%s",
-                    (document_type, document_id))
-        count = cur.fetchone()[0]
-        label = "v" + str(count+1) + "_" + _dt.now().strftime("%Y%m%d_%H%M%S")
-        snap = snapshot_json if isinstance(snapshot_json, str) else _j.dumps(snapshot_json, ensure_ascii=False, default=str)
-        company_id = None
-        payload = snapshot_json if isinstance(snapshot_json, dict) else None
-        if payload is None and isinstance(snap, str):
-            try:
-                payload = _j.loads(snap)
-            except Exception:
-                payload = None
-        if isinstance(payload, dict):
-            try:
-                parsed_company = int(payload.get("company_id") or 0)
-            except (TypeError, ValueError):
-                parsed_company = 0
-            company_id = parsed_company if parsed_company > 0 else None
-        cur.execute("""INSERT INTO document_versions (document_type, document_id, company_id, version_label, snapshot_json, changed_by, change_reason)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s)""",
-                    (document_type, document_id, company_id, label, snap, changed_by, change_reason))
-        conn.commit()
-        cur.close(); conn.close()
-        return label
-    except Exception as e:
-        print("VERSION SAVE ERROR:", str(e))
-        return None
 
 try:
     from backend.features.warehouse_distribution import register_warehouse_distribution_module
@@ -5910,25 +5777,6 @@ register_hidden_works_module(app, {
 
 
 
-def _generate_estimate_chat_answer(full_prompt: str, instructions: str) -> str:
-    try:
-        gateway = build_yandex_model_adapter(
-            api_key=YANDEX_API_KEY,
-            folder_id=YANDEX_FOLDER_ID,
-        )
-        request = build_model_request(
-            capability="estimate_chat",
-            instructions=instructions,
-            input_text=full_prompt,
-            temperature=0.3,
-            max_output_tokens=1500,
-            deadline_seconds=120,
-        )
-        return gateway.generate(request).output_text
-    except ModelGatewayError as error:
-        return "Ошибка ИИ: " + error.code
-    except Exception:
-        return "Ошибка ИИ: " + MODEL_GATEWAY_PROVIDER_FAILED
 
 try:
     from backend.features.estimate_chat import register_estimate_chat_module

@@ -301,7 +301,8 @@ class RfqDeliveryRuntimeTests(unittest.TestCase):
         cls.nodes = {}
         routes_path = MAIN_PATH.parent / "features" / "supply_requests" / "routes.py"
         control_path = MAIN_PATH.parent / "features" / "supply_requests" / "estimate_control.py"
-        for path in (MAIN_PATH, routes_path, control_path):
+        core_path = MAIN_PATH.parent / "core" / "shared.py"
+        for path in (MAIN_PATH, routes_path, control_path, core_path):
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
             for node in tree.body:
                 if isinstance(node, ast.FunctionDef) and node.name not in cls.nodes:

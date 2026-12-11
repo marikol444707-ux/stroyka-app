@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 
-MAIN_PATH = Path(__file__).resolve().parents[2] / "main.py"
+MAIN_PATH = Path(__file__).resolve().parents[2] / "core" / "shared.py"
 
 
 def _main_function(name, namespace):
@@ -16,7 +16,7 @@ def _main_function(name, namespace):
         and node.name == name
     ]
     if len(matches) != 1:
-        raise AssertionError(f"backend.main must define exactly one {name}")
+        raise AssertionError(f"{MAIN_PATH} must define exactly one {name}")
     module = ast.Module(body=matches, type_ignores=[])
     ast.fix_missing_locations(module)
     exec(compile(module, str(MAIN_PATH), "exec"), namespace)

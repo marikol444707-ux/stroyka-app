@@ -61,9 +61,12 @@ def extracted_movement_helper():
     """Run real stock/history helper, stubbing only estimate annotation (not stock)."""
     import datetime
     path = Path(__file__).resolve().parents[2] / 'main.py'
+    core_path = Path(__file__).resolve().parents[2] / 'core' / 'shared.py'
     tree = ast.parse(path.read_text())
-    main_names = ('_norm_base_unit', '_json_list_or_empty')
-    selected = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in main_names]
+    core_tree = ast.parse(core_path.read_text())
+    json_nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == '_json_list_or_empty']
+    base_unit_nodes = [n for n in core_tree.body if isinstance(n, ast.FunctionDef) and n.name == '_norm_base_unit']
+    selected = json_nodes + base_unit_nodes
     guards_path = Path(__file__).resolve().parents[1] / 'record_access' / 'guards.py'
     guards_tree = ast.parse(guards_path.read_text())
     movement_nodes = [n for n in guards_tree.body if isinstance(n, ast.FunctionDef) and n.name == '_apply_warehouse_movement']
@@ -73,7 +76,7 @@ def extracted_movement_helper():
     norm_path = Path(__file__).resolve().parents[1] / 'material_matching' / 'names.py'
     norm_tree = ast.parse(norm_path.read_text())
     norm_nodes = [n for n in norm_tree.body if isinstance(n, ast.FunctionDef) and n.name == '_norm_key_text']
-    if len(selected) != 2 or len(movement_nodes) != 1 or len(unit_nodes) != 1 or len(norm_nodes) != 1:
+    if len(json_nodes) != 1 or len(base_unit_nodes) != 1 or len(movement_nodes) != 1 or len(unit_nodes) != 1 or len(norm_nodes) != 1:
         raise RuntimeError('Shared helper contract unavailable')
     selected.extend(movement_nodes)
     selected.extend(unit_nodes)
