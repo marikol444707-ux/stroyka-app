@@ -1,5 +1,5 @@
 import React from 'react';
-import { sendClientError } from '../api';
+import { API, sendClientError } from '../api';
 
 const clearStroykaClientCaches = async () => {
   try {
@@ -50,6 +50,21 @@ export default class AppErrorBoundary extends React.Component {
     window.location.reload();
   };
 
+  handleLogout = async () => {
+    if (typeof this.props.onLogout === 'function') {
+      try { await this.props.onLogout(); } catch (_error) {}
+      return;
+    }
+    try {
+      localStorage.removeItem('authToken');
+      localStorage.removeItem('user');
+    } catch (_error) {}
+    try {
+      await fetch(API + '/logout', { method: 'POST', credentials: 'include' });
+    } catch (_error) {}
+    try { window.location.reload(); } catch (_error) {}
+  };
+
   render() {
     if (!this.state.error) return this.props.children;
 
@@ -91,23 +106,42 @@ export default class AppErrorBoundary extends React.Component {
           }}>
             {message}
           </div>
-          <button
-            type="button"
-            onClick={this.handleRefresh}
-            style={{
-              width: '100%',
-              border: 0,
-              borderRadius: 16,
-              background: '#f97316',
-              color: '#fff',
-              fontSize: 18,
-              fontWeight: 900,
-              padding: '16px 18px',
-              cursor: 'pointer',
-            }}
-          >
-            Обновить приложение
-          </button>
+          <div style={{ display: 'grid', gap: 10 }}>
+            <button
+              type="button"
+              onClick={this.handleRefresh}
+              style={{
+                width: '100%',
+                border: 0,
+                borderRadius: 16,
+                background: '#f97316',
+                color: '#fff',
+                fontSize: 18,
+                fontWeight: 900,
+                padding: '16px 18px',
+                cursor: 'pointer',
+              }}
+            >
+              Обновить приложение
+            </button>
+            <button
+              type="button"
+              onClick={this.handleLogout}
+              style={{
+                width: '100%',
+                borderRadius: 16,
+                border: '1px solid #fecaca',
+                background: '#fff',
+                color: '#991b1b',
+                fontSize: 18,
+                fontWeight: 800,
+                padding: '16px 18px',
+                cursor: 'pointer',
+              }}
+            >
+              Выйти
+            </button>
+          </div>
         </div>
       </div>
     );

@@ -90,10 +90,14 @@ export default function CustomerCabinetPage(props) {
               <p style={{ color: C.textSec, margin: 0, fontSize: '13px' }}>{user.name}</p>
             </div>
           </div>
-          <button onClick={() => handleLogout()} style={{ ...btnG, fontSize: '12px' }}>
+          <button type="button" onClick={() => handleLogout()} style={{ ...btnG, fontSize: '12px' }}>
             Выйти
           </button>
         </div>
+        <nav aria-label="Меню" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
+          <button type="button" onClick={() => document.getElementById('customer-object')?.scrollIntoView({ block: 'start' })} style={btnG}>Объект</button>
+          <button type="button" onClick={() => document.getElementById('customer-documents')?.scrollIntoView({ block: 'start' })} style={btnG}>Документы</button>
+        </nav>
 
         {commands.error && <p role="alert" style={{ ...card, color: C.danger, padding: '12px' }}>{commands.error}</p>}
         {progressData.error && <p role="alert" style={{ ...card, color: C.danger, padding: '12px' }}>{progressData.error}</p>}
@@ -103,7 +107,7 @@ export default function CustomerCabinetPage(props) {
           </div>
         ) : (
           <div>
-            <div style={{ ...card, padding: '20px', marginBottom: '16px', background: `linear-gradient(135deg,${C.accent},#5b6cf0)` }}>
+            <div id="customer-object" style={{ ...card, padding: '20px', marginBottom: '16px', background: `linear-gradient(135deg,${C.accent},#5b6cf0)` }}>
               <b style={{ color: 'white', fontSize: '20px', display: 'block' }}>{myProject.name}</b>
               <p style={{ color: 'rgba(255,255,255,0.8)', margin: '4px 0 0', fontSize: '14px' }}>Статус: {myProject.status}</p>
             </div>
@@ -581,11 +585,13 @@ export default function CustomerCabinetPage(props) {
               )}
             </div>
 
+            <div id="customer-documents">
             <CustomerDocuments project={myProject} user={user} documents={projectDocuments} letters={projectLetters}
               loadState={customerRecordsLoadState} refresh={refreshData} fileSrc={fileSrc} C={C} card={card} btnG={btnG} />
             <CustomerWarranty key={`${user.id}:${myProject.companyId}:${myProject.id}`} project={myProject} user={user}
               records={warrantyDefects} loadState={customerRecordsLoadState} refresh={refreshData} fileSrc={fileSrc}
               C={C} card={card} inp={inp} btnB={btnB} btnG={btnG} />
+            </div>
             <div style={{ ...card, padding: '20px', marginBottom: '16px' }}>
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>⚠️ Мои замечания подрядчику</b>
               <textarea id="client_remark" placeholder="Опишите замечание..." style={{ ...inp, height: '70px' }} />

@@ -2198,7 +2198,7 @@ export default function MasterCabinetPage(props) {
         </div>
       </div>
 
-      <div className="safe-bottom-bar master-cabinet-nav" style={{ '--safe-pad-top': '10px', '--safe-pad-x': '8px', '--safe-pad-bottom': '14px', position: 'fixed', bottom: 0, left: 0, right: 0, backgroundColor: 'white', borderTop: '1.5px solid ' + C.border, display: 'flex', justifyContent: 'flex-start', gap: '2px', zIndex: 100, boxShadow: '0 -4px 20px rgba(0,0,0,0.06)', overflowX: 'auto' }}>
+      <nav aria-label="Меню" className="safe-bottom-bar master-cabinet-nav" style={{ '--safe-pad-top': '10px', '--safe-pad-x': '8px', '--safe-pad-bottom': '14px', position: 'fixed', bottom: 0, left: 0, right: 0, backgroundColor: 'white', borderTop: '1.5px solid ' + C.border, display: 'flex', justifyContent: 'flex-start', gap: '2px', zIndex: 100, boxShadow: '0 -4px 20px rgba(0,0,0,0.06)', overflowX: 'auto' }}>
         {[
           { id: 'works', icon: <Briefcase size={22} />, label: 'Работы' },
           { id: 'assignments', icon: <ClipboardList size={22} />, label: 'Поруч.', badge: myOpenAssignmentsCount },
@@ -2209,17 +2209,17 @@ export default function MasterCabinetPage(props) {
           { id: 'documents', icon: <FileText size={22} />, label: 'Документы' },
           { id: 'companychat', icon: <MessageSquare size={22} />, label: 'Чат' },
         ].map(item => (
-          <div key={item.id} onClick={() => setActivePage(item.id)} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', padding: '5px 7px', borderRadius: '10px', backgroundColor: activePage === item.id ? C.accentLight : 'transparent', position: 'relative', flex: '0 0 58px' }}>
+          <button type="button" key={item.id} onClick={() => setActivePage(item.id)} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', padding: '5px 7px', borderRadius: '10px', backgroundColor: activePage === item.id ? C.accentLight : 'transparent', position: 'relative', flex: '0 0 58px', border: 'none', font: 'inherit' }}>
             <span style={{ color: activePage === item.id ? C.accent : C.textMuted }}>{item.icon}</span>
             <span style={{ fontSize: '10px', color: activePage === item.id ? C.accent : C.textMuted, fontWeight: activePage === item.id ? '600' : '400', marginTop: '2px', whiteSpace: 'nowrap' }}>{item.label}</span>
             {item.badge > 0 && <span style={{ position: 'absolute', top: 0, right: 3, backgroundColor: C.danger, color: 'white', borderRadius: '50%', width: '16px', height: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px' }}>{item.badge}</span>}
-          </div>
+          </button>
         ))}
-        <div onClick={() => handleLogout()} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', padding: '5px 7px', flex: '0 0 58px' }}>
+        <button type="button" onClick={() => handleLogout()} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', padding: '5px 7px', flex: '0 0 58px', border: 'none', background: 'transparent', font: 'inherit' }}>
           <LogOut size={22} color={C.textMuted} />
           <span style={{ fontSize: '10px', color: C.textMuted, marginTop: '2px', whiteSpace: 'nowrap' }}>Выйти</span>
-        </div>
-      </div>
+        </button>
+      </nav>
     </div>
   );
 }

@@ -82,10 +82,15 @@ export default function SupervisorCabinetPage(props) {
               <p style={{ color: C.textSec, margin: 0, fontSize: '13px' }}>{user.name}</p>
             </div>
           </div>
-          <button onClick={() => handleLogout()} style={{ ...btnG, fontSize: '12px' }}>
+          <button type="button" onClick={() => handleLogout()} style={{ ...btnG, fontSize: '12px' }}>
             Выйти
           </button>
         </div>
+        <nav aria-label="Меню" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
+          <button type="button" onClick={() => document.getElementById('supervisor-works')?.scrollIntoView({ block: 'start' })} style={btnG}>Работы</button>
+          <button type="button" onClick={() => document.getElementById('supervisor-remarks')?.scrollIntoView({ block: 'start' })} style={btnG}>Предписания</button>
+          <button type="button" onClick={() => document.getElementById('supervisor-acts')?.scrollIntoView({ block: 'start' })} style={btnG}>Акты</button>
+        </nav>
 
         {!myProject ? (
           <div style={{ ...card, padding: '40px', textAlign: 'center' }}>
@@ -94,6 +99,7 @@ export default function SupervisorCabinetPage(props) {
         ) : (
           <div>
             <div
+              id="supervisor-works"
               style={{
                 ...card,
                 padding: '16px',
@@ -318,7 +324,7 @@ export default function SupervisorCabinetPage(props) {
               </div>
             </div>
 
-            <div style={{ ...card, padding: '20px', marginBottom: '16px' }}>
+            <div id="supervisor-remarks" style={{ ...card, padding: '20px', marginBottom: '16px' }}>
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>⚠️ Выдать предписание</b>
               <textarea id="pres_desc_tn" placeholder="Описание нарушения *" style={{ ...inp, height: '80px' }} />
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
@@ -448,7 +454,7 @@ export default function SupervisorCabinetPage(props) {
               </button>
             </div>
 
-            <div style={{ ...card, padding: '20px', marginBottom: '16px' }}>
+            <div id="supervisor-acts" style={{ ...card, padding: '20px', marginBottom: '16px' }}>
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>
                 🔒 Акты освидетельствования скрытых работ (АОСР)
               </b>
