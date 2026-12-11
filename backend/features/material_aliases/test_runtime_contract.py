@@ -25,6 +25,7 @@ class AliasRuntimeContractTests(unittest.TestCase):
         paths = (
             root / 'main.py',
             root / 'features' / 'work_journal' / 'helpers.py',
+            root / 'features' / 'supply_requests' / 'estimate_control.py',
         )
         names = {'_material_control_key_resolved', '_resolve_material_alias', '_apply_material_alias_to_invoice_item'}
         missing = []

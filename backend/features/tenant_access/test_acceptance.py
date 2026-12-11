@@ -109,12 +109,16 @@ class RoleForeignCompanyMatrixTests(unittest.TestCase):
     def test_supplier_offer_stays_on_the_request_company(self):
         sql, _params = supplier_offer_visibility_filter([41], 15)
         self.assertIn("scoped_request.company_id=supplier_offers.company_id", sql)
-        source = (ROOT / "backend" / "main.py").read_text(encoding="utf-8")
+        sources = [
+            (ROOT / "backend" / "main.py").read_text(encoding="utf-8"),
+            (ROOT / "backend" / "features" / "supply_requests" / "estimate_control.py").read_text(encoding="utf-8"),
+        ]
         self.assertIn(
             "SELECT status, items_json FROM supply_requests WHERE id=%s AND company_id=%s",
-            source,
+            sources[1],
         )
-        self.assertNotIn("company_id=%s OR %s IS NULL", source)
+        for source in sources:
+            self.assertNotIn("company_id=%s OR %s IS NULL", source)
 
 
 class TwoClientProjectDocumentTests(unittest.TestCase):
