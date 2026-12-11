@@ -751,6 +751,17 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_companies_payment_suspend_on
             ON companies (payment_suspend_on)
             WHERE payment_access_status='read_only';
+        ALTER TABLE companies ADD COLUMN IF NOT EXISTS is_demo BOOLEAN NOT NULL DEFAULT FALSE;
+        DO $$
+        BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='companies_sample_demo_not_owner') THEN
+                ALTER TABLE companies ADD CONSTRAINT companies_sample_demo_not_owner
+                    CHECK (NOT (id = 1 AND is_demo));
+            END IF;
+        END $$;
+        CREATE UNIQUE INDEX IF NOT EXISTS companies_one_sample_demo
+            ON companies ((1))
+            WHERE is_demo IS TRUE AND id <> 1;
         -- Оплаты от компаний-клиентов (SaaS-выручка)
         CREATE TABLE IF NOT EXISTS company_payments (
             id SERIAL PRIMARY KEY,

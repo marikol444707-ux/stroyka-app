@@ -107,7 +107,7 @@ def payment_access_public(company, *, today=None):
         grace_days = int(grace_days)
     except (TypeError, ValueError):
         grace_days = DEFAULT_PAYMENT_GRACE_DAYS
-    if is_protected_company(company_id):
+    if is_protected_company(company_id) or bool(company.get("is_demo") or company.get("isDemo")):
         return {
             "status": PAYMENT_ACCESS_ACTIVE,
             "label": "Оплачено",
@@ -117,6 +117,7 @@ def payment_access_public(company, *, today=None):
             "readOnlySince": None,
             "suspendOn": None,
             "protected": True,
+            "demo": bool(company.get("is_demo") or company.get("isDemo")),
         }
     status = str(company.get("payment_access_status") or PAYMENT_ACCESS_ACTIVE).strip()
     if status not in PAYMENT_ACCESS_STATUSES:

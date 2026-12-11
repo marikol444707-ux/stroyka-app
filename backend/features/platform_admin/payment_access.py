@@ -39,7 +39,7 @@ PLATFORM_LOCK_EXEMPT_ROLES = (
 )
 PROTECTED_COMPANY_DETAIL = "system_owner company cannot be suspended"
 
-_COMPANY_COLUMNS = """id, name, platform_account_id, payment_access_status,
+_COMPANY_COLUMNS = """id, name, platform_account_id, is_demo, payment_access_status,
     payment_read_only_since, payment_grace_days, payment_suspend_on"""
 
 
@@ -76,6 +76,21 @@ def _mappings(cur, rows):
 def _refuse_protected(company_id):
     if is_protected_company(company_id):
         raise HTTPException(status_code=400, detail=PROTECTED_COMPANY_DETAIL)
+
+
+def _is_sample_demo(company):
+    value = (company or {}).get("is_demo")
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "t", "true", "yes", "on"}
+    return bool(value)
+
+
+def _refuse_sample_demo(company):
+    if _is_sample_demo(company):
+        raise HTTPException(
+            status_code=400,
+            detail="Учебная демо-компания не блокируется за неоплату",
+        )
 
 
 def load_company_payment_access(cur, company_id):
@@ -133,6 +148,7 @@ def suspend_due_companies(cur, today=None, company_ids=None):
         f"""UPDATE companies
                SET payment_access_status=%s
              WHERE id <> 1
+               AND COALESCE(is_demo, FALSE)=FALSE
                AND payment_access_status=%s
                AND payment_suspend_on IS NOT NULL
                AND payment_suspend_on <= %s
@@ -211,6 +227,7 @@ def _audit(cur, actor, action, company, description, details):
 
 def enter_read_only(cur, company, actor, grace_days=None, *, today=None):
     _refuse_protected(company.get("id"))
+    _refuse_sample_demo(company)
     today = today or dt.date.today()
     days = parse_grace_days(
         grace_days if grace_days is not None else company.get("payment_grace_days"),
@@ -240,6 +257,7 @@ def enter_read_only(cur, company, actor, grace_days=None, *, today=None):
 
 def suspend_now(cur, company, actor, reason="", *, today=None):
     _refuse_protected(company.get("id"))
+    _refuse_sample_demo(company)
     today = today or dt.date.today()
     since = date_value(company.get("payment_read_only_since")) or today
     cur.execute(
@@ -278,6 +296,7 @@ def restore_access(cur, company, actor):
 
 def set_grace_days(cur, company, actor, grace_days, *, today=None):
     _refuse_protected(company.get("id"))
+    _refuse_sample_demo(company)
     today = today or dt.date.today()
     days = parse_grace_days(grace_days, default=None)
     since = date_value(company.get("payment_read_only_since"))
@@ -370,7 +389,7 @@ def apply_login_payment_gate(cur, user, *, today=None):
     if role in PLATFORM_LOCK_EXEMPT_ROLES:
         return {"denied": False, "message": "", "suspended": []}
     today = today or dt.date.today()
-    companies = user_company_rows(cur, user)
+    companies = [company for company in user_company_rows(cur, user) if not _is_sample_demo(company)]
     due_ids = []
     for company in companies:
         suspend_on = date_value(company.get("payment_suspend_on"))
@@ -610,7 +629,9 @@ def register_payment_access(app, deps):
                     header_company_id = int(header_company) if header_company else None
                 except (TypeError, ValueError):
                     header_company_id = None
-                due_ids = [company["id"] for company in companies]
+                due_ids = [
+                    company["id"] for company in companies if not _is_sample_demo(company)
+                ]
                 if header_company_id and not is_protected_company(header_company_id):
                     due_ids.append(header_company_id)
                 suspended_rows = suspend_due_companies(cur, company_ids=due_ids) if due_ids else []
@@ -647,6 +668,7 @@ def register_payment_access(app, deps):
                     relevant = [
                         company for company in companies if home_id and company.get("id") == home_id
                     ] or companies[:1]
+                relevant = [company for company in relevant if not _is_sample_demo(company)]
                 if relevant and all(
                     company.get("payment_access_status") == PAYMENT_ACCESS_SUSPENDED
                     for company in relevant

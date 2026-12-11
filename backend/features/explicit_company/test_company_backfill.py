@@ -146,7 +146,7 @@ class ExplicitCompanyBackfillTests(unittest.TestCase):
         config = Config(str(ROOT / "alembic.ini"))
         config.set_main_option("script_location", str(ROOT / "migrations"))
         graph = ScriptDirectory.from_config(config)
-        self.assertEqual(graph.get_heads(), ["0131_company_payment_access"])
+        self.assertEqual(graph.get_heads(), ["0132_company_is_demo"])
 
     def test_apply_updates_only_blank_rows(self):
         class Cursor:
