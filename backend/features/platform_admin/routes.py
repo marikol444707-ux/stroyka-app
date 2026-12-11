@@ -1758,6 +1758,8 @@ def _assignments_deactivate_company(sets, vals) -> bool:
 def register_platform_admin_routes(app, deps):
     get_db = deps["get_db"]
     require_roles = deps["require_roles"]
+    from .payment_access import register_payment_access
+    register_payment_access(app, {**deps, "billing_roles": PLATFORM_BILLING_ROLES})
     save_upload_file = deps.get("save_upload_file")
     save_upload_bytes = deps.get("save_upload_bytes")
     yandex_api_key = deps.get("yandex_api_key") or ""
@@ -1774,6 +1776,8 @@ def register_platform_admin_routes(app, deps):
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cur.execute("""SELECT c.id, c.name, c.short_name, c.inn, c.contact_name, c.contact_phone, c.contact_email,
                               c.plan, c.trial_until, c.plan_expires_at, c.monthly_fee, c.payment_status,
+                              c.payment_access_status, c.payment_read_only_since,
+                              c.payment_grace_days, c.payment_suspend_on,
                               c.suspended_at, c.suspended_reason, c.max_projects, c.max_users,
                               c.last_active_at, c.notes, c.active, c.created_at,
                               c.platform_account_id,
@@ -1784,6 +1788,7 @@ def register_platform_admin_routes(app, deps):
                        LEFT JOIN platform_accounts pa ON pa.id=c.platform_account_id
                        ORDER BY COALESCE(c.platform_account_id, c.id), c.id""")
         rows = [dict(r) for r in cur.fetchall()]
+        from .payment_access import payment_access_public
         for company in rows:
             cur.execute("""SELECT COALESCE(NULLIF(role,''),'без роли') AS role,
                                   COUNT(*) FILTER (WHERE COALESCE(active,TRUE)=TRUE) AS active_count,
@@ -1807,6 +1812,7 @@ def register_platform_admin_routes(app, deps):
             cur.execute("SELECT COUNT(*) FROM companies WHERE platform_account_id=%s AND active=TRUE", (company.get("platform_account_id") or company["id"],))
             company["account_companies_count"] = cur.fetchone()["count"]
             company["billing_state"] = _system_company_billing_state(company)
+            company["payment_access"] = payment_access_public(company)
         conn.close()
         return rows
 
@@ -2736,6 +2742,24 @@ def register_platform_admin_routes(app, deps):
                 "actionStatus": action_status,
                 "autoPaymentCreated": False,
             })
+        if action_status == "received" and company_id and int(company_id) != 1:
+            from .payment_access import clear_payment_lock
+            if clear_payment_lock(cur, company_id):
+                _system_write_audit(cur, {"name": "payment-webhook", "role": "system"},
+                    "company_payment_access_restored", "company", company_id,
+                    document.get("company_name") if document else None,
+                    platform_account_id=platform_account_id, company_id=company_id,
+                    details={"source": "payment_webhook", "provider": event["provider"], "eventId": event_id})
+                try:
+                    from backend.core.shared import log_audit
+                except ModuleNotFoundError:
+                    from core.shared import log_audit
+                log_audit(
+                    user_name="payment-webhook", user_role="system",
+                    action="company_payment_access_restored", entity_type="company",
+                    entity_id=company_id, company_id=company_id, owner_scope="company",
+                    description="Оплата через платёжный вебхук сняла блокировку компании",
+                )
         conn.close()
         return {
             "ok": True,
@@ -2927,6 +2951,12 @@ def register_platform_admin_routes(app, deps):
                          base_note, current_user.get("name") or current_user.get("email")))
             payment_id = cur.fetchone()["id"]
             extend_paid_period(cur, company_id, period_end)
+            from .payment_access import clear_payment_lock
+            payment_lock_cleared = clear_payment_lock(cur, company_id)
+            if payment_lock_cleared:
+                _system_write_audit(cur, current_user, "company_payment_access_restored", "company", company_id,
+                    event.get("company_name"), platform_account_id=platform_account_id, company_id=company_id,
+                    details={"source": "payment_event", "paymentId": payment_id, "eventId": id})
             cur.execute("""UPDATE platform_billing_documents
                            SET status='closed', updated_at=NOW()
                            WHERE id=%s
@@ -2958,6 +2988,22 @@ def register_platform_admin_routes(app, deps):
                     "documentClosed": True,
                 })
             conn.commit()
+            if payment_lock_cleared:
+                try:
+                    from backend.core.shared import log_audit
+                except ModuleNotFoundError:
+                    from core.shared import log_audit
+                log_audit(
+                    user_id=current_user.get("id"),
+                    user_name=current_user.get("name") or "",
+                    user_role=current_user.get("role") or "",
+                    action="company_payment_access_restored",
+                    entity_type="company",
+                    entity_id=company_id,
+                    company_id=company_id,
+                    owner_scope="company",
+                    description="Подтверждённая оплата сняла блокировку компании",
+                )
             document["documentTypeLabel"] = _billing_document_type_label(document.get("document_type"))
             document["statusLabel"] = _billing_document_status_label(document.get("status"))
             return {"ok": True, "paymentId": payment_id, "event": updated_event, "document": document}

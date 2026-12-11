@@ -161,12 +161,16 @@ export const installAuthFetch = () => {
     return response;
   };
   const explainSubscriptionReadOnly = async (response) => {
-    if (response.status !== 403 || window.__stroykaSubscriptionReadOnlyNotified) return response;
+    const unpaid = response.status === 402;
+    const expired = response.status === 403;
+    if ((!unpaid && !expired) || window.__stroykaSubscriptionReadOnlyNotified) return response;
     try {
       const payload = await response.clone().json();
-      if (payload?.code !== 'subscription_read_only') return response;
+      const unpaidCode = payload?.code === 'payment_read_only';
+      const expiredCode = payload?.code === 'subscription_read_only';
+      if ((unpaid && !unpaidCode) || (expired && !expiredCode)) return response;
       window.__stroykaSubscriptionReadOnlyNotified = true;
-      window.alert(payload.detail || 'Срок подписки закончился. Доступен только просмотр.');
+      window.alert(payload.detail || 'Доступ только для просмотра: оплатите подписку');
     } catch (_e) {}
     return response;
   };
@@ -192,7 +196,7 @@ export const installAuthFetch = () => {
     const response = await nativeFetch(input, nextInit);
     if (generation !== sessionGeneration) return response;
     if (path === '/logout' && response.ok) resetSessionCsrf();
-    if (response.status === 403) return explainSubscriptionReadOnly(response);
+    if (response.status === 402 || response.status === 403) return explainSubscriptionReadOnly(response);
     if (response.status !== 401) return response;
     return expireFrontendSession(response);
   };

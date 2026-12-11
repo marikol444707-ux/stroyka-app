@@ -6,6 +6,7 @@ import {
 } from './companyOnboarding';
 import ClientContractsPanel from './ClientContractsPanel';
 import CompanyFeaturesPanel from './CompanyFeaturesPanel';
+import { formatPaymentLockDate } from '../billing/paymentAccess';
 import OrganizationParticipants from './OrganizationParticipants';
 import './SystemOwnerCabinet.css';
 import { pendingPayment, preparePayment, finishPayment } from './paymentCommands';
@@ -159,6 +160,11 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     company_created: 'Создана компания',
     company_soft_suspended: 'Мягкая заморозка',
     company_hard_suspended: 'Жесткая заморозка',
+    company_payment_read_only: 'Только просмотр из-за неоплаты',
+    company_payment_suspended: 'Вход отключён из-за неоплаты',
+    company_payment_access_restored: 'Оплата вернула доступ',
+    company_payment_grace_changed: 'Изменён срок до отключения',
+    company_payment_auto_suspended: 'Срок просмотра истёк, вход отключён',
     company_resumed: 'Разморозка',
     company_marked_overdue: 'Просрочка',
     company_trial_extended: 'Продлен триал',
@@ -656,6 +662,28 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     await sendJson('/system/companies/'+company.id, {method:'PUT', body:JSON.stringify({action:'resume'})});
     await loadAll();
   };
+  const [graceDrafts, setGraceDrafts] = useState({});
+  const paymentAccessOf = (company) => company.payment_access || company.paymentAccess || {status:'active', label:'Оплачено', graceDays:14};
+  const graceValue = (company) => graceDrafts[company.id] ?? String(paymentAccessOf(company).graceDays || 14);
+  const changePaymentAccess = async (company, action, extra={}) => {
+    const prompts = {
+      read_only: 'Перевести компанию «'+(company.name || '—')+'» в режим только просмотр?',
+      suspend: 'Отключить вход пользователей компании «'+(company.name || '—')+'» сейчас?',
+      restore: 'Вернуть компании «'+(company.name || '—')+'» полный доступ?',
+      set_grace_days: 'Сохранить срок до отключения для «'+(company.name || '—')+'»?',
+    };
+    if (!window.confirm(prompts[action] || 'Подтвердите действие')) return;
+    const response = await sendJson('/system/companies/'+company.id+'/payment-access', {
+      method:'POST',
+      body:JSON.stringify({action, ...extra}),
+    });
+    const data = await response.json().catch(()=>({}));
+    if (!response.ok) {
+      alert(typeof data.detail === 'string' ? data.detail : 'Не удалось изменить доступ');
+      return;
+    }
+    await loadAll();
+  };
   const openCompanyPayment = (company) => {
     if (!paymentPending) setNewPayment({...newPayment, companyId:company.id, clientContractId:'', amount:company.monthly_fee || ''});
     setShowNewPayment(true);
@@ -927,7 +955,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
             <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'10px',flexWrap:'wrap',marginBottom:'10px'}}>
               <div>
                 <b style={{color:C.text,fontSize:'14px',display:'block'}}>🚦 Демо и оплата требуют внимания ({accessWatchlist.length})</b>
-                <p style={{color:C.textSec,fontSize:'12px',margin:'4px 0 0'}}>Система показывает риск заранее. Жесткого автоотключения нет: владелец платформы выбирает продление, просрочку, счет или мягкую заморозку.</p>
+                <p style={{color:C.textSec,fontSize:'12px',margin:'4px 0 0'}}>Система показывает риск заранее. Если компанию перевести в просмотр, вход отключится в плановую дату, пока оплату не зачислят.</p>
               </div>
               <button onClick={()=>setTab('companies')} style={{...btnG,padding:'7px 12px',fontSize:'12px'}}>Открыть компании</button>
               {canUseFollowups && <button onClick={()=>setTab('followups')} style={{...btnO,padding:'7px 12px',fontSize:'12px'}}>Открыть задачи</button>}
@@ -1183,6 +1211,8 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 	                        👥 {activeUsers} активн.{totalUsers!==activeUsers?' / '+totalUsers+' всего':''} · 🏗 {c.projects_count} объектов · 💰 заплачено {Math.round(c.total_paid).toLocaleString('ru-RU')} ₽
 	                        {c.trial_until && ' · 🎁 триал до '+c.trial_until}
 	                        {c.plan_expires_at && ' · 💼 оплачено до '+c.plan_expires_at}
+	                        {' · Оплата: '+(paymentAccessOf(c).label || 'Оплачено')}
+	                        {paymentAccessOf(c).suspendOn ? ' · Плановая блокировка '+formatPaymentLockDate(paymentAccessOf(c).suspendOn) : ''}
 	                        {(c.max_projects || c.max_users) && ' · лимит '+(c.max_projects || '∞')+' объектов / '+(c.max_users || '∞')+' пользователей'}
 	                      </p>
 	                      {roleSummary.length > 0 && (
@@ -1213,6 +1243,28 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 	                        onClick={()=>setContractCompanyId(contractCompanyId === c.id ? null : c.id)}
 	                        style={{...btnG,padding:'4px 10px',fontSize:'11px'}}
 	                      >📃 Договор</button>
+	                    </div>
+	                  )}
+	                  {canManageBilling && c.id!==1 && (
+	                    <div style={{display:'flex',gap:'6px',marginTop:'8px',flexWrap:'wrap',alignItems:'center'}}>
+	                      <span style={{color:C.textSec,fontSize:'11px'}}>Оплата: {paymentAccessOf(c).label || 'Оплачено'}</span>
+	                      {paymentAccessOf(c).suspendOn && <span style={{color:C.danger,fontSize:'11px'}}>Плановая блокировка {formatPaymentLockDate(paymentAccessOf(c).suspendOn)}</span>}
+	                      <label style={{color:C.textSec,fontSize:'11px',display:'flex',gap:'4px',alignItems:'center'}}>
+	                        Дней до отключения
+	                        <input
+	                          aria-label={'Дней до отключения '+c.name}
+	                          type="number"
+	                          min="1"
+	                          max="365"
+	                          value={graceValue(c)}
+	                          onChange={(event)=>setGraceDrafts({...graceDrafts, [c.id]: event.target.value})}
+	                          style={{...inp,marginBottom:0,width:'72px',padding:'4px 6px'}}
+	                        />
+	                      </label>
+	                      <button type="button" onClick={()=>changePaymentAccess(c,'set_grace_days',{graceDays:Number(graceValue(c))})} style={{...btnG,padding:'4px 10px',fontSize:'11px'}}>Сохранить срок</button>
+	                      {paymentAccessOf(c).status !== 'read_only' && <button type="button" onClick={()=>changePaymentAccess(c,'read_only',{graceDays:Number(graceValue(c))})} style={{...btnG,padding:'4px 10px',fontSize:'11px'}}>Перевести в просмотр</button>}
+	                      {paymentAccessOf(c).status !== 'suspended' && <button type="button" onClick={()=>changePaymentAccess(c,'suspend')} style={{...btnR,padding:'4px 10px',fontSize:'11px'}}>Отключить сейчас</button>}
+	                      {paymentAccessOf(c).status !== 'active' && <button type="button" onClick={()=>changePaymentAccess(c,'restore')} style={{...btnGr,padding:'4px 10px',fontSize:'11px'}}>Вернуть доступ</button>}
 	                    </div>
 	                  )}
 	                  {contractCompanyId === c.id && (

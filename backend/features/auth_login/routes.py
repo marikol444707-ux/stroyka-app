@@ -24,6 +24,20 @@ except ModuleNotFoundError:
         reserve_ip_attempt,
     )
 
+def _reject_suspended_company_login(conn, cur, user):
+    """Refuse a company whose payment lock has turned login off."""
+    try:
+        from backend.features.platform_admin.payment_access import apply_login_payment_gate
+    except ModuleNotFoundError:
+        from features.platform_admin.payment_access import apply_login_payment_gate
+    gate = apply_login_payment_gate(cur, user)
+    if not gate["denied"]:
+        return
+    conn.commit()
+    conn.close()
+    raise HTTPException(status_code=403, detail=gate["message"])
+
+
 def register_auth_login_module(app, deps):
     enrich_worker_project_links = deps['enrich_worker_project_links']
     get_db = deps['get_db']
@@ -68,6 +82,7 @@ def register_auth_login_module(app, deps):
                 raise HTTPException(status_code=429, detail=LOGIN_RATE_LIMIT_DETAIL)
             raise HTTPException(status_code=401, detail="Неверный email или пароль")
         clear_account_failures(cur, ip, email)
+        _reject_suspended_company_login(conn, cur, user)
         # Успех — сбрасываем счётчик
         if is_legacy_password(user.get("password") or ""):
             new_hash = hash_password(data.password)
@@ -111,6 +126,7 @@ def register_auth_login_module(app, deps):
         if not user or user.get("active") is False:
             conn.close()
             raise HTTPException(status_code=401, detail="Пользователь не найден или отключён")
+        _reject_suspended_company_login(conn, cur, user)
         if not _user_requires_2fa(user) or not user.get("two_factor_enabled") or not user.get("two_factor_secret"):
             conn.close()
             raise HTTPException(status_code=400, detail="2FA для пользователя не настроена")
@@ -138,6 +154,7 @@ def register_auth_login_module(app, deps):
         if not user or user.get("active") is False:
             conn.close()
             raise HTTPException(status_code=401, detail="Пользователь не найден или отключён")
+        _reject_suspended_company_login(conn, cur, user)
         if not _user_requires_2fa(user) or not user.get("two_factor_secret"):
             conn.close()
             raise HTTPException(status_code=400, detail="2FA не требуется или не подготовлена")

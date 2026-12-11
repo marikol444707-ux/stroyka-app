@@ -59,7 +59,11 @@ class MembershipSecurityTests(unittest.TestCase):
                 id INTEGER PRIMARY KEY, platform_account_id INTEGER,
                 name TEXT, short_name TEXT, active BOOLEAN,
                 plan TEXT, trial_until TEXT, plan_expires_at TEXT,
-                payment_status TEXT, suspended_at TEXT
+                payment_status TEXT, suspended_at TEXT,
+                payment_access_status TEXT DEFAULT 'active',
+                payment_read_only_since TEXT,
+                payment_grace_days INTEGER DEFAULT 14,
+                payment_suspend_on TEXT
             );
             CREATE TABLE user_company_roles (
                 id INTEGER PRIMARY KEY, user_id INTEGER, company_id INTEGER,

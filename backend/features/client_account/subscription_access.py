@@ -8,6 +8,15 @@ import psycopg2.extras
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 
+from .payment_access_state import (
+    PAYMENT_READ_ONLY_CODE,
+    PAYMENT_READ_ONLY_MESSAGE,
+    PAYMENT_READ_ONLY_STATUS,
+    PAYMENT_SUSPENDED_CODE,
+    PAYMENT_SUSPENDED_MESSAGE,
+    is_billing_lock_exempt_path,
+    payment_access_public,
+)
 from .subscription_state import billing_state
 
 
@@ -19,20 +28,6 @@ SUBSCRIPTION_READ_ONLY_MESSAGE = (
 )
 
 _READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-_EXEMPT_MUTATION_PATHS = frozenset({
-    "/login",
-    "/logout",
-    "/register",
-    "/client-errors",
-    "/password-reset-request",
-    "/password-reset",
-    "/password-reset/request",
-    "/password-reset/confirm",
-})
-_EXEMPT_MUTATION_PREFIXES = (
-    "/login/",
-    "/site/",
-)
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 
 
@@ -41,9 +36,7 @@ def should_check_subscription_access(method, path):
     normalized_path = str(path or "").strip() or "/"
     if normalized_method in _READ_METHODS:
         return False
-    if normalized_path in _EXEMPT_MUTATION_PATHS:
-        return False
-    return not any(normalized_path.startswith(prefix) for prefix in _EXEMPT_MUTATION_PREFIXES)
+    return not is_billing_lock_exempt_path(normalized_path)
 
 
 def _row_mapping(cur, row):
@@ -59,7 +52,9 @@ def _row_mapping(cur, row):
 
 def load_company_billing_state(cur, company_id, *, today=None):
     cur.execute(
-        """SELECT id, plan, trial_until, plan_expires_at, payment_status, suspended_at
+        """SELECT id, plan, trial_until, plan_expires_at, payment_status, suspended_at,
+                  payment_access_status, payment_read_only_since, payment_grace_days,
+                  payment_suspend_on
              FROM companies
             WHERE id=%s
             LIMIT 1""",
@@ -68,7 +63,9 @@ def load_company_billing_state(cur, company_id, *, today=None):
     company = _row_mapping(cur, cur.fetchone())
     if not company:
         raise LookupError("Company subscription record not found")
-    return billing_state(company, today=today)
+    state = billing_state(company, today=today)
+    state["paymentAccess"] = payment_access_public(company, today=today)
+    return state
 
 
 def _error_response(status_code, code, detail, **extra):
@@ -153,7 +150,29 @@ def register_subscription_read_only_middleware(app, deps):
                 )
                 if rejection is None and company_id:
                     state = load_company_billing_state(cur, company_id, today=today_provider())
-                    if state and state.get("readOnly"):
+                    payment_access = (state or {}).get("paymentAccess") or {}
+                    if payment_access.get("loginDisabled"):
+                        rejection = _error_response(
+                            403,
+                            PAYMENT_SUSPENDED_CODE,
+                            PAYMENT_SUSPENDED_MESSAGE,
+                            paymentAccess=payment_access,
+                        )
+                    elif payment_access.get("readOnly"):
+                        _write_structured_log({
+                            "event": "payment_read_only_write_blocked",
+                            "correlationId": correlation_id,
+                            "companyId": int(company_id),
+                            "method": str(request.method or "").upper(),
+                            "path": str(request.url.path or "/")[:240],
+                        })
+                        rejection = _error_response(
+                            PAYMENT_READ_ONLY_STATUS,
+                            PAYMENT_READ_ONLY_CODE,
+                            PAYMENT_READ_ONLY_MESSAGE,
+                            paymentAccess=payment_access,
+                        )
+                    elif state and state.get("readOnly"):
                         _write_structured_log({
                             "event": "subscription_write_blocked",
                             "correlationId": correlation_id,

@@ -5882,6 +5882,7 @@ except ModuleNotFoundError:
 
 register_platform_admin_routes(app, {
     "get_db": get_db,
+    "get_current_user": get_current_user,
     "require_roles": require_roles,
     "save_upload_file": save_upload_file,
     "save_upload_bytes": save_upload_bytes,

@@ -731,6 +731,26 @@ def init_db():
         ALTER TABLE companies ADD COLUMN IF NOT EXISTS max_users INT;
         ALTER TABLE companies ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMP;
         ALTER TABLE companies ADD COLUMN IF NOT EXISTS notes TEXT;
+        ALTER TABLE companies ADD COLUMN IF NOT EXISTS payment_access_status VARCHAR(20) NOT NULL DEFAULT 'active';
+        ALTER TABLE companies ADD COLUMN IF NOT EXISTS payment_read_only_since DATE;
+        ALTER TABLE companies ADD COLUMN IF NOT EXISTS payment_grace_days INT NOT NULL DEFAULT 14;
+        ALTER TABLE companies ADD COLUMN IF NOT EXISTS payment_suspend_on DATE;
+        UPDATE companies SET payment_access_status='active' WHERE payment_access_status IS NULL OR payment_access_status='';
+        UPDATE companies SET payment_grace_days=14 WHERE payment_grace_days IS NULL;
+        DO $$
+        BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='companies_payment_access_status_check') THEN
+                ALTER TABLE companies ADD CONSTRAINT companies_payment_access_status_check
+                    CHECK (payment_access_status IN ('active', 'read_only', 'suspended'));
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='companies_payment_grace_days_check') THEN
+                ALTER TABLE companies ADD CONSTRAINT companies_payment_grace_days_check
+                    CHECK (payment_grace_days BETWEEN 1 AND 365);
+            END IF;
+        END $$;
+        CREATE INDEX IF NOT EXISTS idx_companies_payment_suspend_on
+            ON companies (payment_suspend_on)
+            WHERE payment_access_status='read_only';
         -- Оплаты от компаний-клиентов (SaaS-выручка)
         CREATE TABLE IF NOT EXISTS company_payments (
             id SERIAL PRIMARY KEY,

@@ -294,6 +294,6 @@ class ProjectCompanyLinksPostgresTests(unittest.TestCase):
             command.upgrade(config, "head")
         self.assertEqual(
             self.sql("SELECT version_num FROM alembic_version"),
-            [("0130_invite_link_issues",)],
+            [("0131_company_payment_access",)],
         )
         self.assertEqual(self.sql("SELECT code,link_issue_count FROM invite_codes"), [("SYNTHETIC", 1)])
