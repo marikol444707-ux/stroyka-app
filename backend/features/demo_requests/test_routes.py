@@ -1,9 +1,11 @@
 import unittest
 from unittest.mock import patch
 
-from fastapi import HTTPException
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.testclient import TestClient
 
 from backend.features.demo_requests.routes import register_demo_requests_module
+from backend.features.platform_admin import PLATFORM_MANAGE_ROLES, PLATFORM_VIEW_ROLES
 
 
 class FakeApp:
@@ -101,7 +103,7 @@ class DemoRequestsRoutesTest(unittest.TestCase):
         app, connection = build(cursor)
         with patch("backend.features.demo_requests.routes.write_platform_audit") as audit:
             result = app.routes[("PUT", "/demo-requests/{id}")](
-                id=5, data={"status": "Обработана"}, current_user={"id": 1, "role": "директор"}
+                id=5, data={"status": "Обработана"}, current_user={"id": 1, "role": "platform_admin"}
             )
         self.assertEqual(result, {"ok": True})
         audit.assert_called_once()
@@ -113,6 +115,79 @@ class DemoRequestsRoutesTest(unittest.TestCase):
         self.assertEqual(len(update_sql), 1)
         self.assertIn("processed_at=%s", update_sql[0][0])
         self.assertTrue(connection.closed)
+
+    def test_client_director_cannot_list_or_update_demo_requests(self):
+        holder = {"user": {"id": 9, "role": "директор", "companyId": 3}}
+        granted = []
+        opens = {"n": 0}
+        cursor = FakeCursor(
+            rows=[{"id": 1, "company_name": "Чужая заявка", "phone": "+79990000000"}],
+            fetchone_results=[{"id": 11}],
+        )
+        connection = FakeConnection(cursor)
+
+        def get_current_user():
+            return holder["user"]
+
+        def require_roles(*roles):
+            granted.append(set(roles))
+            allowed = set(roles)
+
+            def _dep(user: dict = Depends(get_current_user)):
+                if user.get("role") not in allowed:
+                    raise HTTPException(status_code=403, detail="Недостаточно прав")
+                return user
+
+            return _dep
+
+        def get_db():
+            opens["n"] += 1
+            return connection
+
+        app = FastAPI()
+        register_demo_requests_module(app, {
+            "get_db": get_db,
+            "require_roles": require_roles,
+            "leadership_roles": ("директор", "зам_директора"),
+        })
+        self.assertEqual(granted[0], set(PLATFORM_VIEW_ROLES))
+        self.assertEqual(granted[1], set(PLATFORM_MANAGE_ROLES))
+        self.assertTrue({"директор", "зам_директора"}.isdisjoint(granted[0] | granted[1]))
+
+        client = TestClient(app)
+        for role in ("директор", "зам_директора"):
+            holder["user"] = {"id": 9, "role": role, "companyId": 3}
+            self.assertEqual(client.get("/demo-requests").status_code, 403)
+            denied = client.put("/demo-requests/5", json={"status": "Обработана"})
+            self.assertEqual(denied.status_code, 403)
+            self.assertNotIn("Чужая заявка", denied.text)
+        self.assertEqual(opens["n"], 0)
+        self.assertEqual(cursor.calls, [])
+
+        created = client.post("/demo-request", json={"companyName": "ООО Сайт", "phone": "+7"})
+        self.assertEqual(created.status_code, 200)
+        self.assertEqual(created.json()["ok"], True)
+        self.assertEqual(created.json()["id"], 11)
+
+        holder["user"] = {"id": 4, "role": "platform_support"}
+        listed = client.get("/demo-requests")
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual(listed.json()[0]["company_name"], "Чужая заявка")
+        self.assertEqual(client.put("/demo-requests/5", json={"status": "Обработана"}).status_code, 403)
+
+        holder["user"] = {"id": 4, "role": "billing_admin"}
+        self.assertEqual(client.get("/demo-requests").status_code, 200)
+        self.assertEqual(client.put("/demo-requests/5", json={"status": "Отклонена"}).status_code, 403)
+
+        cursor.fetchone_results = [
+            {"id": 5, "status": "Новая", "company_name": "ООО Сайт", "assigned_company_id": None},
+            {"id": 5, "status": "Обработана", "company_name": "ООО Сайт", "assigned_company_id": None},
+        ]
+        holder["user"] = {"id": 1, "role": "system_owner"}
+        with patch("backend.features.demo_requests.routes.write_platform_audit"):
+            updated = client.put("/demo-requests/5", json={"status": "Обработана"})
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.json(), {"ok": True})
 
 
 if __name__ == "__main__":
