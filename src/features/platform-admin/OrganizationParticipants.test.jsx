@@ -88,3 +88,26 @@ test('duplicate correction is offered only for unowned unmerged company cards',a
     else process.env.REACT_APP_PARTICIPANT_HISTORY_MERGE_ENABLED=previous;
   }
 });
+
+test('reissues one scoped invitation and stops at five releases',async()=>{
+  jest.spyOn(window,'confirm').mockReturnValue(true);
+  global.fetch=jest.fn(async (url,options)=>response(options.method==='POST'?
+    {inviteId:164,issuedCount:5,code:'A'.repeat(20)}:
+    {items:url.includes('participant-invitations?')?[
+      {inviteId:164,purpose:'company_membership',role:'директор',status:'pending',linkIssueCount:4},
+      {inviteId:165,purpose:'supplier_registration',role:'поставщик',status:'pending'},
+      {inviteId:166,purpose:'company_membership',role:'директор',status:'used',linkIssueCount:2},
+    ]:[],hasMore:false}));
+  render(<OrganizationParticipants {...props}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Приглашения'}));
+  const issue=await screen.findByRole('button',{name:'Перевыпустить ссылку'});
+  fireEvent.click(issue);
+  const next=await screen.findByLabelText('Новая ссылка приглашения');
+  expect(next.value).toContain('?invite='+'A'.repeat(20));
+  expect(screen.getByText('Выпусков ссылки: 5 из 5')).toBeInTheDocument();
+  expect(issue).toBeDisabled();
+  expect(fetch).toHaveBeenCalledWith('/system/companies/2/participant-invitations/164/reissue',expect.objectContaining({method:'POST',body:'{"expectedCount":4}'}));
+  fireEvent.click(screen.getByRole('button',{name:'Сотрудники и роли'}));
+  expect(await screen.findByText('Подтверждённых членств в этой организации пока нет.')).toBeInTheDocument();
+  expect(screen.queryByLabelText('Новая ссылка приглашения')).not.toBeInTheDocument();
+});

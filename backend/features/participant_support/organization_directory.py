@@ -34,6 +34,7 @@ class InvitationItem(BaseModel):
     status: Literal['pending', 'used', 'expired', 'review']
     createdAt: Optional[datetime]
     expiresAt: Optional[datetime]
+    linkIssueCount: Optional[int] = None
 
 
 class InvitationPage(BaseModel):
@@ -89,6 +90,9 @@ def register_organization_directory(app, deps, admin):
                            if cur.fetchone()['relation'] else '')
             cur.execute('''WITH scoped AS (
                 SELECT i.id,i.role,i.created_at,i.expires_at,
+                    CASE WHEN b.invite_id IS NULL AND i.preset_category='client_user'
+                              AND i.platform_account_id=%s AND i.company_id<>1
+                         THEN (to_jsonb(i)->>'link_issue_count')::int END AS issued_count,
                     CASE WHEN b.invite_id IS NULL THEN 'company_membership'
                         ELSE 'supplier_registration' END AS purpose,
                     CASE WHEN i.used IS TRUE THEN 'used'
@@ -101,9 +105,9 @@ def register_organization_directory(app, deps, admin):
                         AND (i.company_id IS NULL OR i.company_id=%s)))
                 '''+team_filter+'''
             ) SELECT id AS "inviteId",purpose,role,state AS status,
-                created_at AS "createdAt",expires_at AS "expiresAt" FROM scoped
+                created_at AS "createdAt",expires_at AS "expiresAt",issued_count AS "linkIssueCount" FROM scoped
             WHERE (%s='' OR state=%s) ORDER BY id DESC LIMIT %s OFFSET %s''',
-                (company['platform_account_id'], company_id, list(COMPANY_ROLES),
+                (company['platform_account_id'], company['platform_account_id'], company_id, list(COMPANY_ROLES),
                  company_id, company['platform_account_id'], company_id, status, status, limit+1, offset))
             rows = cur.fetchall()
             return dict(items=rows[:limit], hasMore=len(rows)>limit)

@@ -23,6 +23,8 @@ from backend.features.supplier_access.test_postgres_chain_support import connect
 
 
 SCHEMA = """
+CREATE TABLE invite_codes (id bigint PRIMARY KEY, code varchar(20) UNIQUE);
+INSERT INTO invite_codes (id,code) VALUES (1,'SYNTHETIC');
 CREATE TABLE companies (
     id integer PRIMARY KEY,
     name text NOT NULL
@@ -292,5 +294,6 @@ class ProjectCompanyLinksPostgresTests(unittest.TestCase):
             command.upgrade(config, "head")
         self.assertEqual(
             self.sql("SELECT version_num FROM alembic_version"),
-            [("0129_project_company_links",)],
+            [("0130_invite_link_issues",)],
         )
+        self.assertEqual(self.sql("SELECT code,link_issue_count FROM invite_codes"), [("SYNTHETIC", 1)])

@@ -8265,6 +8265,27 @@
       "dependencies": [
         {
           "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/system/companies/{company_id}/participant-invitations/{invite_id}/reissue"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
           "parameter": "user",
           "roles": [
             "platform_admin",
