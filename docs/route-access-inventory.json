@@ -1904,10 +1904,10 @@
           "callable": "_dep",
           "parameter": "_current_user",
           "roles": [
+            "billing_admin",
             "platform_admin",
-            "system_owner",
-            "директор",
-            "зам_директора"
+            "platform_support",
+            "system_owner"
           ]
         },
         {
@@ -1928,9 +1928,7 @@
           "parameter": "current_user",
           "roles": [
             "platform_admin",
-            "system_owner",
-            "директор",
-            "зам_директора"
+            "system_owner"
           ]
         },
         {

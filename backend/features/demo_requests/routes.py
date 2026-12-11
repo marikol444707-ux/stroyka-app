@@ -1,8 +1,9 @@
 """Demo request routes.
 
-Extracted verbatim from backend/main.py (Task 13.1, slice 4):
-GET /demo-requests, public POST /demo-request and
-PUT /demo-requests/{id} keep their URLs, role guards and payloads.
+GET /demo-requests, public POST /demo-request and PUT /demo-requests/{id}
+keep their URLs and payloads. Listing prospect contacts is limited to
+platform view roles; changes are limited to platform manage roles.
+The public landing-page POST stays unauthenticated.
 Platform audit writing comes from the platform_admin feature.
 """
 
@@ -10,18 +11,25 @@ import psycopg2.extras
 from fastapi import Depends, HTTPException
 
 try:
-    from backend.features.platform_admin import write_platform_audit
+    from backend.features.platform_admin import (
+        PLATFORM_MANAGE_ROLES,
+        PLATFORM_VIEW_ROLES,
+        write_platform_audit,
+    )
 except ModuleNotFoundError:
-    from features.platform_admin import write_platform_audit
+    from features.platform_admin import (
+        PLATFORM_MANAGE_ROLES,
+        PLATFORM_VIEW_ROLES,
+        write_platform_audit,
+    )
 
 
 def register_demo_requests_module(app, deps):
     get_db = deps["get_db"]
     require_roles = deps["require_roles"]
-    leadership_roles = tuple(deps.get("leadership_roles") or ())
 
     @app.get("/demo-requests")
-    def list_demo_requests(_current_user: dict = Depends(require_roles(*leadership_roles, "system_owner", "platform_admin"))):
+    def list_demo_requests(_current_user: dict = Depends(require_roles(*PLATFORM_VIEW_ROLES))):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cur.execute("SELECT * FROM demo_requests ORDER BY created_at DESC LIMIT 200")
@@ -45,7 +53,7 @@ def register_demo_requests_module(app, deps):
         return {"id": new_id, "ok": True, "message": "Заявка принята, с вами свяжутся в течение рабочего дня"}
 
     @app.put("/demo-requests/{id}")
-    def update_demo_request(id: int, data: dict, current_user: dict = Depends(require_roles(*leadership_roles, "system_owner", "platform_admin"))):
+    def update_demo_request(id: int, data: dict, current_user: dict = Depends(require_roles(*PLATFORM_MANAGE_ROLES))):
         from datetime import datetime
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)

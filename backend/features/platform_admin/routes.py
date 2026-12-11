@@ -3,6 +3,7 @@ import csv
 import datetime as dt
 import io
 import json
+import logging
 import mimetypes
 import os
 import re
@@ -54,6 +55,8 @@ except ModuleNotFoundError:
 
 PLATFORM_VIEW_ROLES = ("system_owner", "platform_admin", "platform_support", "billing_admin")
 PLATFORM_MANAGE_ROLES = ("system_owner", "platform_admin")
+logger = logging.getLogger(__name__)
+_TRUE_ACTIVE_VALUES = {"1", "t", "true", "y", "yes", "on"}
 PLATFORM_BILLING_ROLES = ("system_owner", "platform_admin", "billing_admin")
 PLATFORM_TEAM_ROLES = ("system_owner",)
 PLATFORM_SUPPORT_ROLES = ("system_owner", "platform_admin", "platform_support")
@@ -1720,6 +1723,38 @@ def _recognize_client_card_with_ai(file_content: bytes, file_name: str, content_
     except Exception:
         return {}, warnings + ["AI/OCR не смог распознать карту клиента: " + MODEL_GATEWAY_PROVIDER_FAILED]
 
+def _is_explicitly_active(value) -> bool:
+    """True only for values PostgreSQL would store as an enabled company flag."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value == 1
+    if isinstance(value, str):
+        return value.strip().lower() in _TRUE_ACTIVE_VALUES
+    return False
+
+
+def _assignments_deactivate_company(sets, vals) -> bool:
+    """Whether a company UPDATE would write active as anything other than true."""
+    index = 0
+    for expr in sets or []:
+        has_value = "%s" in expr
+        value = vals[index] if has_value else None
+        if has_value:
+            index += 1
+        column = expr.split("=", 1)[0].strip().strip('"')
+        if column != "active":
+            continue
+        if not has_value:
+            literal = expr.split("=", 1)[1].strip().lower()
+            if literal not in {"true", "1", "'t'", "'true'", "on"}:
+                return True
+            continue
+        if not _is_explicitly_active(value):
+            return True
+    return False
+
+
 def register_platform_admin_routes(app, deps):
     get_db = deps["get_db"]
     require_roles = deps["require_roles"]
@@ -2049,6 +2084,9 @@ def register_platform_admin_routes(app, deps):
         elif action == "mark_overdue":
             sets.append("payment_status=%s")
             vals.append("overdue")
+        if id == 1 and _assignments_deactivate_company(sets, vals):
+            conn.close()
+            raise HTTPException(status_code=400, detail="system_owner company cannot be suspended")
         if not sets:
             conn.close()
             return {"ok": False, "error": "no fields"}
@@ -2558,8 +2596,15 @@ def register_platform_admin_routes(app, deps):
         webhook_token = os.getenv("PLATFORM_PAYMENT_WEBHOOK_TOKEN", "").strip()
         if not webhook_token:
             raise HTTPException(status_code=503, detail="Webhook платежей не включен: задайте PLATFORM_PAYMENT_WEBHOOK_TOKEN")
-        supplied_token = request.headers.get("x-stroyka-webhook-token") or request.query_params.get("token")
-        if supplied_token != webhook_token:
+        # Секрет принимается только заголовком. В deploy-документах, nginx и тестах
+        # нет callback URL провайдера, который умеет передать секрет лишь в query.
+        if "token" in request.query_params:
+            logger.warning(
+                "payment webhook query token ignored for provider %s; send the x-stroyka-webhook-token header",
+                provider_key,
+            )
+        header_token = (request.headers.get("x-stroyka-webhook-token") or "").strip()
+        if header_token != webhook_token:
             raise HTTPException(status_code=401, detail="Недействительный webhook token")
         payload = await _payment_webhook_payload(request)
         event = _extract_payment_event(provider_key, payload)
