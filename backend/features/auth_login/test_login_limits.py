@@ -49,9 +49,11 @@ class LoginLimitTests(unittest.TestCase):
         owner = self.login("director@example.test", PASSWORD, OWNER)
         self.assertEqual(owner.status_code, 200, owner.text)
         self.assertTrue(owner.json().get("twoFactorSetupRequired") or owner.json().get("twoFactorRequired"))
+        self.assertIsNone(self.store.user("director@example.test").get("last_login_at"))
         master = self.login("master@example.test", PASSWORD, OWNER)
         self.assertEqual(master.status_code, 200, master.text)
         self.assertEqual(master.json()["role"], "мастер")
+        self.assertEqual(self.store.user("master@example.test").get("last_login_at"), "now")
         user = self.store.user("director@example.test")
         self.assertIsNone(user["locked_until"])
 
@@ -94,7 +96,8 @@ class LoginLimitTests(unittest.TestCase):
         self.assertNotIn(LEGACY, stored)
         disabled = self.login("disabled@example.test", PASSWORD, OWNER)
         self.assertEqual(disabled.status_code, 403, disabled.text)
-        self.assertIn("отключ", disabled.json()["detail"].lower())
+        self.assertIn("войти нельзя", disabled.json()["detail"].lower())
+        self.assertEqual(self.store.user("master@example.test").get("last_login_at"), "now")
 
     def test_spoofed_forwarded_prefix_does_not_move_the_limit(self):
         from backend.features.auth_login import attempt_limits
@@ -232,7 +235,12 @@ class _Cursor:
             self._update_user(user_id, failed_login_count=count)
             return
         if statement.startswith("update users set failed_login_count=0"):
-            self._update_user(params[-1], failed_login_count=0, locked_until=None)
+            changes = {"failed_login_count": 0, "locked_until": None}
+            if "last_login_at" in statement:
+                changes["last_login_at"] = "now"
+            if "two_factor_required=true" in statement:
+                changes["two_factor_required"] = True
+            self._update_user(params[-1], **changes)
             return
         if statement.startswith("update users set password=%s"):
             self._update_user(params[1], password=params[0])

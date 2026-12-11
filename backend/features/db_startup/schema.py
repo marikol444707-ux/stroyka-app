@@ -2801,4 +2801,18 @@ def init_db():
     except ModuleNotFoundError:
         from features.explicit_company.company_backfill import DROP_DEFAULTS_SQL
     cur.execute(DROP_DEFAULTS_SQL)
+    cur.execute(
+        """
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMP;
+        CREATE INDEX IF NOT EXISTS idx_users_company_last_login ON users (company_id, last_login_at);
+        CREATE INDEX IF NOT EXISTS idx_audit_log_company_created
+            ON audit_log (company_id, created_at)
+            WHERE company_id IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS idx_user_sessions_recent_seen
+            ON user_sessions (user_id, last_seen_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_projects_company_id ON projects (company_id);
+        CREATE INDEX IF NOT EXISTS idx_estimates_company_id ON estimates (company_id);
+        CREATE INDEX IF NOT EXISTS idx_supply_requests_company_id ON supply_requests (company_id);
+        """
+    )
     conn.close()
