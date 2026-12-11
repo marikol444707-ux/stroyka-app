@@ -341,8 +341,13 @@ class SupplyRequestRuntimeWiringTests(unittest.TestCase):
             / "supply_requests"
             / "routes.py"
         )
+        control_path = (
+            Path(__file__).resolve().parents[1]
+            / "supply_requests"
+            / "estimate_control.py"
+        )
         cls.sources = []
-        for path in (routes_path, cls.main_path):
+        for path in (routes_path, cls.main_path, control_path):
             source = path.read_text(encoding="utf-8")
             cls.sources.append((
                 source.splitlines(),

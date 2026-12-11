@@ -12,13 +12,16 @@ _MAIN_PATH = "backend/main.py"
 _ESTIMATE_ROUTES_PATH = "backend/features/estimates/routes.py"
 _SUPPLY_REQUEST_ROUTES_PATH = "backend/features/supply_requests/routes.py"
 _PROJECT_CONTROL_PATH = "backend/features/ai_control/project_control.py"
+_SUPPLY_CONTROL_PATH = "backend/features/supply_requests/estimate_control.py"
 _MAIN_FUNCTIONS = {
+    "create_supply_request",
+    "update_estimate_status",
+}
+_SUPPLY_CONTROL_FUNCTIONS = {
     "_refresh_open_supply_controls_after_estimate_change",
     "_refresh_open_supply_controls_for_estimate",
     "_supply_linked_work_estimate_control",
     "_supply_material_estimate_control",
-    "create_supply_request",
-    "update_estimate_status",
 }
 _PACKAGE_PREFIXES = (
     "backend/features/material_control_ownership/",
@@ -79,6 +82,9 @@ def _repository_sources(repo_root):
     project_control = root / _PROJECT_CONTROL_PATH
     if project_control.is_file():
         paths.append(project_control)
+    supply_control = root / _SUPPLY_CONTROL_PATH
+    if supply_control.is_file():
+        paths.append(supply_control)
     for prefix in _PACKAGE_PREFIXES:
         directory = root / prefix
         paths.extend(
@@ -127,6 +133,12 @@ def _scoped_functions(path, source, violations):
             node
             for node in functions
             if node.name == "_run_project_ai_control"
+        ]
+    if path == _SUPPLY_CONTROL_PATH:
+        return [
+            node
+            for node in functions
+            if node.name in _SUPPLY_CONTROL_FUNCTIONS
         ]
     if path.startswith(_PACKAGE_PREFIXES):
         return functions

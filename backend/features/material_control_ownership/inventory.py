@@ -12,8 +12,14 @@ EXPECTED_CANDIDATES = {
         "src/features/estimates/projectEstimateRuntime.jsx",
         "activeEstimatesForProject",
     ),
-    ("backend/main.py", "_supply_material_estimate_control"),
-    ("backend/main.py", "_supply_linked_work_estimate_control"),
+    (
+        "backend/features/supply_requests/estimate_control.py",
+        "_supply_material_estimate_control",
+    ),
+    (
+        "backend/features/supply_requests/estimate_control.py",
+        "_supply_linked_work_estimate_control",
+    ),
     ("backend/features/ai_control/project_control.py", "_run_project_ai_control"),
     ("backend/features/estimates/routes.py", "update_estimate_status"),
     (
