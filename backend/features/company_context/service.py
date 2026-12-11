@@ -7,6 +7,7 @@ from fastapi import HTTPException
 
 from ..client_account.payment_access_state import payment_access_public
 from ..client_account.subscription_state import billing_state, iso_date
+from ..platform_admin.support_data_access import OTHER_COMPANY_DETAIL, READ_ONLY_DETAIL
 
 _PAYMENT_ACCESS_COLUMNS = (
     "c.payment_access_status, c.payment_read_only_since, "
@@ -67,6 +68,17 @@ def _strict_header_company_id(value):
 
 
 def _assert_platform_account_boundary(user: dict, context: dict):
+    session = (user or {}).get("supportDataSession") if isinstance(user, dict) else None
+    if isinstance(session, dict):
+        session_company = _as_int(session.get("companyId") or session.get("company_id"))
+        if (context or {}).get("mode") == "all_companies" or not session_company:
+            raise HTTPException(status_code=403, detail=OTHER_COMPANY_DETAIL)
+        contexts = [context]
+        for item in contexts:
+            actual_company = _as_int((item or {}).get("companyId") or (item or {}).get("company_id"))
+            if actual_company != session_company:
+                raise HTTPException(status_code=403, detail=OTHER_COMPANY_DETAIL)
+        return
     expected_account_id = _as_int(user.get("platformAccountId") or user.get("platform_account_id"))
     if not expected_account_id:
         return
@@ -267,6 +279,17 @@ def user_company_memberships(
     platform_staff_roles=(),
     client_account_roles=(),
 ) -> List[dict]:
+    if isinstance((user or {}).get("supportDataSession"), dict):
+        support = support_company_context(
+            cur,
+            user,
+            None,
+            "read",
+            client_account_roles=client_account_roles,
+        )
+        if support is None:
+            return []
+        return [{key: value for key, value in support.items() if key != "mode"}]
     user_id = _as_int(user.get("id"))
     if not user_id:
         return []
@@ -361,6 +384,66 @@ def account_company_contexts(cur, user: dict, *, client_account_roles=()) -> Lis
     return rows
 
 
+def support_company_context(
+    cur,
+    user: dict,
+    requested_company_id=None,
+    action_mode: str = "read",
+    *,
+    client_account_roles=(),
+):
+    """One support session sees only its company, as that company's director.
+
+    Memberships of the platform employee are ignored. Company 1 is not exempt
+    and is not used as a fallback.
+    """
+    session = (user or {}).get("supportDataSession") if isinstance(user, dict) else None
+    if not isinstance(session, dict):
+        return None
+    company_id = _as_int(session.get("companyId") or session.get("company_id"))
+    if not company_id or company_id <= 0:
+        raise HTTPException(status_code=403, detail="Сессия поддержки не привязана к компании")
+    requested_id = _as_int(requested_company_id)
+    if requested_id and requested_id != company_id:
+        raise HTTPException(status_code=403, detail=OTHER_COMPANY_DETAIL)
+    mode = (action_mode or "read").strip().lower()
+    access_mode = str(session.get("accessMode") or session.get("access_mode") or "read")
+    if mode in _WRITE_ACTION_MODES and access_mode != "write":
+        raise HTTPException(status_code=403, detail=READ_ONLY_DETAIL)
+    cur.execute(
+        f"""SELECT c.id AS company_id, c.platform_account_id, c.name AS company_name,
+                   c.short_name, COALESCE(c.active,TRUE) AS company_active,
+                   c.plan, c.trial_until, c.plan_expires_at, c.payment_status, c.suspended_at,
+                   {_PAYMENT_ACCESS_COLUMNS}
+            FROM companies c
+            WHERE c.id=%s""",
+        (company_id,),
+    )
+    row = cur.fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Компания сессии поддержки не найдена")
+    item = _cursor_row_mapping(cur, row)
+    item.update({
+        "membership_id": None,
+        "staff_id": None,
+        "role": "директор",
+        "assigned_projects": [],
+        "assigned_packages": [],
+        "active": True,
+        "is_default": True,
+        "company_id": company_id,
+    })
+    context = _company_context_row(
+        item,
+        client_account_roles=client_account_roles,
+        source="support_data_access",
+        read_only=access_mode != "write",
+    )
+    context["mode"] = "company"
+    context["supportSessionId"] = session.get("id")
+    return context
+
+
 def resolve_company_context(
     cur,
     user: dict,
@@ -373,6 +456,15 @@ def resolve_company_context(
     """Resolve SaaS company context without mutating legacy user.company_id flows."""
     mode = (action_mode or "read").strip().lower()
     requested_id = _as_int(requested_company_id)
+    support_context = support_company_context(
+        cur,
+        user,
+        requested_id,
+        mode,
+        client_account_roles=client_account_roles,
+    )
+    if support_context is not None:
+        return support_context
     role = user.get("role") or ""
     if role in platform_staff_roles:
         if mode == "summary":
@@ -517,6 +609,37 @@ def build_company_context_response(
     platform_staff_roles=(),
     client_account_roles=(),
 ) -> dict:
+    support_context = support_company_context(
+        cur,
+        current_user,
+        None,
+        "read",
+        client_account_roles=client_account_roles,
+    )
+    if support_context is not None:
+        company_id = support_context.get("companyId")
+        company = {key: value for key, value in support_context.items() if key != "mode"}
+        return {
+            "ok": True,
+            "user": {
+                "id": current_user.get("id"),
+                "name": current_user.get("name") or "",
+                "email": current_user.get("email") or "",
+                "role": "директор",
+                "companyId": company_id,
+                "platformAccountId": support_context.get("platformAccountId"),
+            },
+            "platformAccountId": support_context.get("platformAccountId"),
+            "defaultCompanyId": company_id,
+            "companies": [company],
+            "canUseAllCompanies": False,
+            "modeRules": {
+                "allCompaniesReadOnly": True,
+                "writeRequiresConcreteCompany": True,
+                "legacyCompanyIdStillSupported": True,
+                "supportDataAccess": True,
+            },
+        }
     role = current_user.get("role") or ""
     companies = []
     if role in platform_staff_roles:

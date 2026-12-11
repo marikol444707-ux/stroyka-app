@@ -12,6 +12,7 @@ import './SystemOwnerCabinet.css';
 import { pendingPayment, preparePayment, finishPayment } from './paymentCommands';
 import { PROJECT_OBJECT_ROLES } from '../../constants/roles';
 import DemoRequestsPanel from './DemoRequestsPanel';
+import SupportDataAccessPanel from './SupportDataAccessPanel';
 import UsagePanel from './UsagePanel';
 import { ClientUserAccessButton, ClientUserFactLine, submitClientUserAccess } from './clientUserAccess';
 
@@ -903,6 +904,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     canUseFollowups && {id:'followups', label:'📞 Задачи'},
     canManagePlatform && {id:'demos', label:'🎁 Демо-заявки'},
     canUseSupport && {id:'support', label:'🛟 Поддержка'},
+    canUseSupport && {id:'dataSupport', label:'Доступ поддержки'},
     canManageTeam && {id:'team', label:'👥 Команда'},
     {id:'audit', label:'🧾 Журнал'},
     {id:'system', label:'🔧 Система'},
@@ -1877,6 +1879,22 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
         )}
 
         {/* Поддержка */}
+        {tab==='dataSupport' && canUseSupport && (
+          <SupportDataAccessPanel
+            C={C}
+            card={card}
+            btnO={btnO}
+            btnG={btnG}
+            inp={inp}
+            badge={badge}
+            companies={companies}
+            user={user}
+            canAllowWrite={canManagePlatform}
+            fetchJson={fetchJson}
+            sendJson={sendJson}
+          />
+        )}
+
         {tab==='support' && canUseSupport && (<div>
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'12px',flexWrap:'wrap',marginBottom:'14px'}}>
             <div>

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import './App.css';
 import { API, installAuthFetch } from './api';
 import { AUDIT_LOG_PAGE_LIMIT, MATERIAL_NORMS_PAGE_LIMIT, MATERIALS_PAGE_LIMIT, WORK_JOURNAL_PAGE_LIMIT } from './constants/appConfig';
@@ -18,6 +18,7 @@ import usePreviewInvalidation from './hooks/usePreviewInvalidation';
 import { useAuthEntryState, useDarkModeState, useResponsiveLayout, useShellOverlayState } from './features/app-shell/useAppShellState';
 import { useAiAssistantState } from './features/ai-assistant/useAiAssistantState';
 import { useCompanyContext } from './features/company-context';
+import { directorUserForSupportView, readSupportDataView } from './features/platform-admin/supportDataAccess';
 import { persistEstimateAction } from './features/estimates/estimatePersistenceActions';
 import { useEstimateExecutionFillPercentSync } from './features/estimates/useEstimateExecutionPricingState';
 import { useEstimateWorkflowState } from './features/estimates/useEstimateWorkflowState';
@@ -51,7 +52,15 @@ function App() {
   const mobileApiRequestsRef = useRef(new Map());
   const pendingQuickActionRef = useRef('');
   const [darkMode, setDarkMode] = useDarkModeState();
-  const authEntryState = useAuthEntryState();
+  const storedAuthState = useAuthEntryState();
+  const supportView = storedAuthState.user ? readSupportDataView() : null;
+  const supportViewStamp = supportView
+    ? [storedAuthState.user.id, supportView.id, supportView.companyId, supportView.expiresAt, supportView.accessMode].join(':')
+    : '';
+  const authEntryState = useMemo(() => {
+    const supportDirector = supportViewStamp ? directorUserForSupportView(storedAuthState.user) : null;
+    return supportDirector ? {...storedAuthState, user: supportDirector} : storedAuthState;
+  }, [storedAuthState, supportViewStamp]);
   const {
     user
   } = authEntryState;

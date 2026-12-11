@@ -1,4 +1,5 @@
 import { withStoredCompanyContextHeaders } from './features/company-context/companyContextStorage';
+import { clearSupportDataView, supportSessionHeaderValue } from './features/platform-admin/supportDataAccess';
 import { clearLegacyBrowserAuthToken } from './utils/appRuntimeUtils';
 import { withSupplierPaymentContext } from './features/supplier-payments/paymentClient';
 
@@ -188,6 +189,12 @@ export const installAuthFetch = () => {
     const method = getRequestMethod(input, init);
     let nextInit = withStoredCompanyContextHeaders({...init, credentials: init.credentials || 'include'});
     nextInit = withSupplierPaymentContext(path, nextInit);
+    const supportSession = supportSessionHeaderValue();
+    if (supportSession) {
+      const headers = new Headers(nextInit.headers || {});
+      if (!headers.has('X-Support-Data-Session')) headers.set('X-Support-Data-Session', supportSession);
+      nextInit = {...nextInit, headers};
+    }
     if (csrfMethods.has(method) && !csrfPublicPaths.has(path) && !hasCsrfHeader(input, init)) {
       nextInit = withCsrfToken(nextInit, await fetchCsrfToken());
     }
@@ -195,7 +202,28 @@ export const installAuthFetch = () => {
     if (generation !== sessionGeneration) throw new DOMException('Session changed', 'AbortError');
     const response = await nativeFetch(input, nextInit);
     if (generation !== sessionGeneration) return response;
-    if (path === '/logout' && response.ok) resetSessionCsrf();
+    if (path === '/logout' && response.ok) {
+      resetSessionCsrf();
+      clearSupportDataView();
+    }
+    if (response.status === 403 && response.headers?.get?.('X-Support-Session-Status') === 'inactive') {
+      clearSupportDataView();
+      if (typeof window.alert === 'function') {
+        window.alert('Сессия поддержки уже закончилась. Откройте новую, если доступ ещё нужен.');
+      }
+      window.location.reload();
+      return response;
+    }
+    if (response.status === 403 && response.headers?.get?.('X-Support-Access') === 'read-only') {
+      try {
+        const payload = await response.clone().json();
+        const detail = typeof payload?.detail === 'string' ? payload.detail : '';
+        if (detail && typeof window.alert === 'function' && !window.__stroykaSupportReadOnlyNotified) {
+          window.__stroykaSupportReadOnlyNotified = true;
+          window.alert(detail);
+        }
+      } catch (_error) {}
+    }
     if (response.status === 402 || response.status === 403) return explainSubscriptionReadOnly(response);
     if (response.status !== 401) return response;
     return expireFrontendSession(response);

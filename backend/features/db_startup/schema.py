@@ -890,6 +890,28 @@ def init_db():
             closed_at TIMESTAMP,
             created_at TIMESTAMP DEFAULT NOW()
         );
+        CREATE TABLE IF NOT EXISTS support_data_access_sessions (
+            id SERIAL PRIMARY KEY,
+            company_id INTEGER NOT NULL,
+            platform_account_id INTEGER,
+            actor_user_id INTEGER NOT NULL,
+            actor_name VARCHAR(255),
+            actor_role VARCHAR(100) NOT NULL,
+            reason TEXT NOT NULL,
+            access_mode VARCHAR(20) NOT NULL DEFAULT 'read',
+            status VARCHAR(20) NOT NULL DEFAULT 'active',
+            expires_at TIMESTAMP NOT NULL,
+            opened_at TIMESTAMP NOT NULL DEFAULT NOW(),
+            closed_at TIMESTAMP,
+            closed_by_user_id INTEGER,
+            closed_by_name VARCHAR(255),
+            CONSTRAINT support_data_access_mode_chk CHECK (access_mode IN ('read', 'write')),
+            CONSTRAINT support_data_access_status_chk CHECK (status IN ('active', 'closed', 'expired'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_support_data_access_company
+            ON support_data_access_sessions (company_id, status, expires_at);
+        CREATE INDEX IF NOT EXISTS idx_support_data_access_actor
+            ON support_data_access_sessions (actor_user_id, status, expires_at);
         -- company_id не получает значение по умолчанию: новая строка называет компанию явно.
         ALTER TABLE projects ADD COLUMN IF NOT EXISTS company_id INT;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS company_id INT;
