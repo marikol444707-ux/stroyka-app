@@ -202,6 +202,7 @@ class _Connection:
 class _Cursor:
     def __init__(self, store):
         self.store = store
+        self.rowcount = 0
         self._row = None
 
     def execute(self, sql, params=()):
@@ -254,6 +255,10 @@ class _Cursor:
         if statement.startswith("delete from login_attempt_buckets"):
             self.store.buckets.pop((params[0], params[1]), None)
             return
+        if "payment_access_status" in statement or "platform_audit_log" in statement:
+            self._rows = []
+            self._row = None
+            return
         raise AssertionError("unexpected sql: " + statement)
 
     def _update_user(self, user_id, **changes):
@@ -265,6 +270,9 @@ class _Cursor:
 
     def fetchone(self):
         return self._row
+
+    def fetchall(self):
+        return list(getattr(self, "_rows", []) or [])
 
     def close(self):
         return None

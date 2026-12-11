@@ -66,7 +66,11 @@ class CompanyMembershipPostgresTests(unittest.TestCase):
                     trial_until DATE,
                     plan_expires_at DATE,
                     payment_status TEXT,
-                    suspended_at TIMESTAMP
+                    suspended_at TIMESTAMP,
+                    payment_access_status TEXT DEFAULT 'active',
+                    payment_read_only_since DATE,
+                    payment_grace_days INTEGER DEFAULT 14,
+                    payment_suspend_on DATE
                 )
             """)
             cur.execute("""

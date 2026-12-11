@@ -5,7 +5,13 @@ from typing import List
 
 from fastapi import HTTPException
 
+from ..client_account.payment_access_state import payment_access_public
 from ..client_account.subscription_state import billing_state, iso_date
+
+_PAYMENT_ACCESS_COLUMNS = (
+    "c.payment_access_status, c.payment_read_only_since, "
+    "c.payment_grace_days, c.payment_suspend_on"
+)
 
 
 _REQUEST_COMPANY_MODES = {"company", "all_companies"}
@@ -237,6 +243,7 @@ def _company_context_row(
         "accountLevel": role in client_account_roles,
         "readOnly": bool(read_only),
         "source": source,
+        "paymentAccess": payment_access_public(item),
     }
     if role == "директор" or role in client_account_roles or source == "platform":
         context.update({
@@ -269,7 +276,8 @@ def user_company_memberships(
                m.role, m.assigned_projects, m.assigned_packages,
                COALESCE(m.active,TRUE) AS active, COALESCE(m.is_default,FALSE) AS is_default,
                c.name AS company_name, c.short_name, COALESCE(c.active,TRUE) AS company_active,
-               c.plan, c.trial_until, c.plan_expires_at, c.payment_status, c.suspended_at
+               c.plan, c.trial_until, c.plan_expires_at, c.payment_status, c.suspended_at,
+               {_PAYMENT_ACCESS_COLUMNS}
         FROM user_company_roles m
         LEFT JOIN companies c ON c.id=m.company_id
         WHERE {' AND '.join(where)}
@@ -290,9 +298,10 @@ def user_company_memberships(
     legacy_company_id = _as_int(user.get("companyId") or user.get("company_id"))
     if not legacy_company_id or user.get("role") in platform_staff_roles:
         return []
-    cur.execute("""SELECT c.id AS company_id, c.platform_account_id, c.name AS company_name,
+    cur.execute(f"""SELECT c.id AS company_id, c.platform_account_id, c.name AS company_name,
                           c.short_name, COALESCE(c.active,TRUE) AS company_active,
-                          c.plan, c.trial_until, c.plan_expires_at, c.payment_status, c.suspended_at
+                          c.plan, c.trial_until, c.plan_expires_at, c.payment_status, c.suspended_at,
+                          {_PAYMENT_ACCESS_COLUMNS}
                    FROM companies c
                    WHERE c.id=%s""", (legacy_company_id,))
     company = cur.fetchone()
@@ -323,9 +332,10 @@ def account_company_contexts(cur, user: dict, *, client_account_roles=()) -> Lis
         account_id = _as_int(_cursor_row_mapping(cur, company).get("platform_account_id")) if company else None
     if not account_id:
         return []
-    cur.execute("""SELECT c.id AS company_id, c.platform_account_id, c.name AS company_name,
+    cur.execute(f"""SELECT c.id AS company_id, c.platform_account_id, c.name AS company_name,
                           c.short_name, COALESCE(c.active,TRUE) AS company_active,
-                          c.plan, c.trial_until, c.plan_expires_at, c.payment_status, c.suspended_at
+                          c.plan, c.trial_until, c.plan_expires_at, c.payment_status, c.suspended_at,
+                          {_PAYMENT_ACCESS_COLUMNS}
                    FROM companies c
                    WHERE c.platform_account_id=%s AND COALESCE(c.active,TRUE)=TRUE
                    ORDER BY c.name NULLS LAST, c.id""", (account_id,))
@@ -508,9 +518,10 @@ def build_company_context_response(
     role = current_user.get("role") or ""
     companies = []
     if role in platform_staff_roles:
-        cur.execute("""SELECT c.id AS company_id, c.platform_account_id, c.name AS company_name,
+        cur.execute(f"""SELECT c.id AS company_id, c.platform_account_id, c.name AS company_name,
                               c.short_name, COALESCE(c.active,TRUE) AS company_active,
-                              c.plan, c.trial_until, c.plan_expires_at, c.payment_status, c.suspended_at
+                              c.plan, c.trial_until, c.plan_expires_at, c.payment_status, c.suspended_at,
+                              {_PAYMENT_ACCESS_COLUMNS}
                        FROM companies c
         WHERE COALESCE(c.active,TRUE)=TRUE
                        ORDER BY c.platform_account_id NULLS LAST, c.name NULLS LAST, c.id""")

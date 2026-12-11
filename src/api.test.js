@@ -181,6 +181,25 @@ describe('installAuthFetch', () => {
     },
   );
 
+  it('explains when unpaid view-only access blocks a mutation', async () => {
+    const nativeFetch = jest.fn()
+      .mockResolvedValueOnce(new Response('{"csrfToken":"csrf-token"}', { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        code: 'payment_read_only',
+        detail: 'Доступ только для просмотра: оплатите подписку',
+      }), { status: 402, headers: { 'Content-Type': 'application/json' } }));
+    window.fetch = nativeFetch;
+
+    installAuthFetch();
+    const response = await window.fetch('/projects', { method: 'POST' });
+
+    expect(response.status).toBe(402);
+    expect(window.alert).toHaveBeenCalledWith('Доступ только для просмотра: оплатите подписку');
+    await expect(response.json()).resolves.toEqual(expect.objectContaining({
+      code: 'payment_read_only',
+    }));
+  });
+
   it('explains when an expired subscription blocks a mutation', async () => {
     const nativeFetch = jest.fn()
       .mockResolvedValueOnce(new Response('{"csrfToken":"csrf-token"}', { status: 200 }))

@@ -7,6 +7,7 @@ import WorkAssignmentModal from '../features/work-assignment';
 import AppActionModals from './AppActionModals';
 import AppBackofficePages from './AppBackofficePages';
 import AppDirectoryPages from './AppDirectoryPages';
+import PaymentReadOnlyBanner from '../features/billing/PaymentReadOnlyBanner';
 import AppHeaderBar from './AppHeaderBar';
 import AppOperationsPages from './AppOperationsPages';
 import AppOverlayLayer from './AppOverlayLayer';
@@ -106,6 +107,7 @@ export default function AppAuthenticatedShell({
 
       <div style={{flex:1,display:'flex',flexDirection:'column',overflow:'hidden',width:'100%',minWidth:0,marginLeft:isMobile?0:'240px'}}>
         <AppHeaderBar {...(headerProps || {})} />
+        <PaymentReadOnlyBanner companyContext={(headerProps || {}).companyContext} />
         <MaxAppReturnBar {...(maxAppReturnProps || {})} isMobile={isMobile} insetTop={activePage==='dashboard'} />
         <div className="app-scroll-content" style={{flex:1,overflowY:'auto',backgroundColor:activePage==='dashboard'?'#0b1120':theme.bg,paddingTop:activePage==='dashboard'?0:(isMobile?'16px':'24px'),paddingRight:`calc(${activePage==='dashboard'?'0px':(isMobile?'16px':'24px')} + var(--safe-right))`,paddingBottom:activePage==='dashboard'?(isMobile?'calc(76px + var(--safe-bottom))':'0px'):`calc(${isMobile?'92px':'24px'} + var(--safe-bottom))`,paddingLeft:`calc(${activePage==='dashboard'?'0px':(isMobile?'16px':'24px')} + var(--safe-left))`,scrollPaddingBottom:isMobile?(activePage==='dashboard'?'calc(76px + var(--safe-bottom))':'calc(92px + var(--safe-bottom))'):undefined}}>
           <React.Suspense fallback={pageFallback}>

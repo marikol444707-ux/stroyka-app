@@ -305,6 +305,7 @@ class PaymentContractTests(unittest.TestCase):
             {key: value for key,value in event.items() if key.startswith(("billing_", "document_"))},
             company_row(),
             {"id": 701},
+            None,  # payment-lock clear: this company is not locked
             closed_document,
             {**event, "payment_id": 701, "action_status": "payment_recorded"},
         ])

@@ -159,6 +159,19 @@ class ResolveRequestCompanyContextTests(unittest.TestCase):
         self.assertNotIn("planExpiresAt", context)
         self.assertNotIn("billingState", context)
 
+    def test_every_member_sees_the_payment_lock_for_the_banner(self):
+        context = _company_context_row({
+            **membership(role="прораб"),
+            "payment_access_status": "read_only",
+            "payment_read_only_since": dt.date(2026, 12, 1),
+            "payment_grace_days": 14,
+            "payment_suspend_on": dt.date(2026, 12, 15),
+        })
+
+        self.assertEqual(context["paymentAccess"]["status"], "read_only")
+        self.assertEqual(context["paymentAccess"]["suspendOn"], "2026-12-15")
+        self.assertTrue(context["paymentAccess"]["readOnly"])
+
     def test_accepts_linked_rows_from_resource_company(self):
         assert_rows_company_scope(
             [{"company_id": 7}, {"companyId": 7}],

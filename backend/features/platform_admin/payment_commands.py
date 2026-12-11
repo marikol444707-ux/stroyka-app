@@ -93,10 +93,25 @@ def create_manual_payment(get_db, data, actor, *, load_contract, audit):
                  actor.get('name') or actor.get('email') or str(actor['id']),command_id,fingerprint))
             payment_id = cur.fetchone()['id']
             extend_paid_period(cur,values['companyId'],values['periodEnd'])
+            from .payment_access import clear_payment_lock
+            payment_lock_cleared = clear_payment_lock(cur, values['companyId'])
+            if payment_lock_cleared:
+                audit(cur, actor, 'company_payment_access_restored', 'company', values['companyId'], company['name'],
+                      platform_account_id=company['platform_account_id'], company_id=values['companyId'],
+                      details={'source': 'manual_payment', 'paymentId': payment_id})
             audit(cur,actor,'payment_added','company_payment',payment_id,values['invoiceNumber'] or company['name'],
                   platform_account_id=company['platform_account_id'],company_id=values['companyId'],
                   details={**values,'requestId':command_id,'clientContractNumber':contract.get('number') if contract else None})
         conn.commit()
+        if payment_lock_cleared:
+            try:
+                from backend.core.shared import log_audit
+            except ModuleNotFoundError:
+                from core.shared import log_audit
+            log_audit(user_id=actor.get('id'), user_name=actor.get('name') or '', user_role=actor.get('role') or '',
+                      action='company_payment_access_restored', entity_type='company', entity_id=values['companyId'],
+                      company_id=values['companyId'], owner_scope='company',
+                      description='Ручная отметка оплаты сняла блокировку компании')
         return {'id':payment_id,'ok':True,'replayed':False}
     except Exception:
         conn.rollback()
