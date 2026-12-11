@@ -111,3 +111,22 @@ test('reissues one scoped invitation and stops at five releases',async()=>{
   expect(await screen.findByText('Подтверждённых членств в этой организации пока нет.')).toBeInTheDocument();
   expect(screen.queryByLabelText('Новая ссылка приглашения')).not.toBeInTheDocument();
 });
+
+test('reissue of a master invitation assigns an object from this company',async()=>{
+  jest.spyOn(window,'confirm').mockReturnValue(true);
+  global.fetch=jest.fn(async (url,options={})=>{
+    if (String(url).includes('/projects')) return response([{id:7,name:'Учебный объект'}]);
+    if (options.method==='POST') return response({inviteId:168,issuedCount:2,code:'B'.repeat(20)});
+    return response({items:[{inviteId:168,purpose:'company_membership',role:'мастер',status:'pending',linkIssueCount:1}],hasMore:false});
+  });
+  render(<OrganizationParticipants {...props}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Приглашения'}));
+  expect(await screen.findByRole('checkbox',{name:'Учебный объект'})).toBeInTheDocument();
+  expect(screen.queryByRole('checkbox',{name:'Объект другой компании'})).not.toBeInTheDocument();
+  expect(fetch.mock.calls.some(([url])=>String(url).includes('/system/companies/2/projects'))).toBe(true);
+  fireEvent.click(screen.getByRole('checkbox',{name:'Учебный объект'}));
+  fireEvent.click(screen.getByRole('button',{name:'Перевыпустить ссылку'}));
+  await screen.findByLabelText('Новая ссылка приглашения');
+  const post=fetch.mock.calls.find(([,options])=>options&&options.method==='POST');
+  expect(JSON.parse(post[1].body)).toEqual({expectedCount:1,projectIds:[7]});
+});

@@ -2159,15 +2159,29 @@ def register_platform_admin_routes(app, deps):
             conn.close()
             raise HTTPException(status_code=404, detail="Клиентский аккаунт не найден или отключен")
 
+        project_name = ""
+        assigned_projects = []
+        assigned_packages = []
+        if company_id and role not in CLIENT_ACCOUNT_ROLES:
+            from ..company_users.access import client_invite_scope
+            try:
+                _project_id, project_name, assigned_projects, assigned_packages = client_invite_scope(
+                    cur, company_id, role, data)
+            except HTTPException:
+                conn.close()
+                raise
         code = str(uuid.uuid4())[:8].upper()
         expires_at = datetime.now() + timedelta(days=expires_in_days)
         preset_name = display_name or email or _client_user_role_label(role)
         created_by = current_user.get("name") or current_user.get("email") or current_user.get("role") or "platform"
         cur.execute("""INSERT INTO invite_codes
-                          (code, role, preset_name, preset_category, created_by, expires_at, company_id, platform_account_id)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
+                          (code, role, preset_name, preset_category, created_by, expires_at, company_id, platform_account_id,
+                           project_name, assigned_projects, assigned_packages)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb)
                        RETURNING *""",
-                    (code, role, preset_name, "client_user", created_by, expires_at, company_id, platform_account_id))
+                    (code, role, preset_name, "client_user", created_by, expires_at, company_id, platform_account_id,
+                     project_name or None, json.dumps(assigned_projects, ensure_ascii=False),
+                     json.dumps(assigned_packages, ensure_ascii=False)))
         invite = cur.fetchone()
         _system_write_audit(cur, current_user, "client_user_invited", "invite_code", invite.get("id"), preset_name,
             platform_account_id=platform_account_id, company_id=company_id,
@@ -2178,6 +2192,7 @@ def register_platform_admin_routes(app, deps):
                 "expiresInDays": expires_in_days,
                 "companyName": company.get("name") if company else None,
                 "platformAccountName": account.get("name"),
+                "assignedProjects": assigned_projects,
             })
         conn.close()
         return {
@@ -2191,7 +2206,28 @@ def register_platform_admin_routes(app, deps):
             "platformAccountName": account.get("name") or "",
             "companyId": company_id,
             "companyName": company.get("name") if company else "",
+            "projectName": project_name,
+            "assignedProjects": assigned_projects,
         }
+
+    @app.get("/system/companies/{company_id}/projects")
+    def system_company_projects(company_id: int, _current_user: dict = Depends(require_roles(*PLATFORM_MANAGE_ROLES))):
+        """Objects of one client company, for an invitation. Nothing from other companies."""
+        if company_id == 1:
+            raise HTTPException(status_code=404, detail="Клиентская компания не найдена")
+        conn = get_db()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute("""SELECT id FROM companies
+                        WHERE id=%s AND id<>1 AND COALESCE(active,TRUE)=TRUE""", (company_id,))
+        if not cur.fetchone():
+            conn.close()
+            raise HTTPException(status_code=404, detail="Клиентская компания не найдена")
+        cur.execute("""SELECT id, name FROM projects
+                        WHERE company_id=%s
+                        ORDER BY name, id""", (company_id,))
+        rows = [{"id": row["id"], "name": row["name"]} for row in cur.fetchall()]
+        conn.close()
+        return rows
 
     @app.post("/system/companies/{company_id}/participant-invitations/{invite_id}/reissue")
     def system_reissue_client_invite(company_id: int, invite_id: int, data: dict,
@@ -2200,7 +2236,8 @@ def register_platform_admin_routes(app, deps):
         code_roles = [role for role in CLIENT_INVITE_ROLES
                       if role not in CLIENT_ACCOUNT_ROLES and role != "поставщик"]
         return JSONResponse(reissue_client_invite(deps, current_user, company_id, invite_id,
-                                                  data.get("expectedCount"), code_roles, _system_write_audit),
+                                                  data.get("expectedCount"), code_roles, _system_write_audit,
+                                                  project_ids=data.get("projectIds", data.get("project_ids"))),
                             headers={"Cache-Control": "no-store"})
 
     @app.get("/system/client-users")

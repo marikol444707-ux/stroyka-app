@@ -120,6 +120,7 @@ jobs:
             backend.features.participant_support.test_admin_identity_postgres.AdminIdentityPostgresTests \
             backend.features.participant_support.test_history_contract_merge_postgres.SupplierHistoryContractMergePostgresTests \
             backend.features.invite_codes.test_supplier_registration_postgres.SupplierRegistrationPostgresTests \
+            backend.features.invite_codes.test_company_registration_postgres.CompanyInvitationTests \
             backend.features.invite_codes.test_merged_invitation_postgres.MergedInvitationPostgresTests \
             backend.features.supplier_access.test_profile_postgres.SupplierProfilePostgresTests \
             backend.features.supplier_access.test_identity_regression_postgres.SupplierIdentityRegressionPostgresTests \

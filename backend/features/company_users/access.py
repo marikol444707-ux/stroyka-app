@@ -10,6 +10,8 @@ COMPANY_ROLES = ('директор','зам_директора','бухгалт�
     'прораб','снабженец','кладовщик','мастер','субподрядчик','бригадир','заказчик',
     'технадзор','стройконтроль','менеджер_crm')
 PROJECT_ROLES = ('прораб','главный_инженер','технадзор','стройконтроль','мастер','субподрядчик','бригадир','заказчик')
+REGISTRATION_OBJECT_MESSAGE = 'Попросите администратора назначить объект в приглашении'
+FOREIGN_OBJECT_MESSAGE = 'Объект относится к другой компании'
 
 
 def string_list(value):
@@ -66,17 +68,39 @@ def target(cur,user_id,company):
     return user,own[0],shared
 
 
-def assignments(cur,company,data):
-    role=data['role'];names=string_list(data.get('assignedProjects'));packages=string_list(data.get('assignedPackages'))
-    name=str(data.get('projectName') or '').strip();project_id=data.get('projectId')
-    if project_id:
-        try:project_id=int(project_id)
+def project_ids(data):
+    raw=[]
+    single=data.get('projectId', data.get('project_id'))
+    if single not in (None,''):raw.append(single)
+    extra=data.get('projectIds', data.get('project_ids'))
+    if extra not in (None,''):
+        if isinstance(extra,str):
+            try:extra=json.loads(extra)
+            except ValueError:raise HTTPException(422,'Некорректный список объектов')
+        if not isinstance(extra,list):raise HTTPException(422,'Некорректный список объектов')
+        raw.extend(extra)
+    ids=[]
+    for item in raw:
+        if isinstance(item,bool) or item in (None,''):raise HTTPException(422,'Некорректный объект')
+        try:pid=int(item)
         except (TypeError,ValueError):raise HTTPException(422,'Некорректный объект')
-        cur.execute('SELECT id,name FROM projects WHERE company_id=%s AND id=%s',(company,project_id))
-        row=cur.fetchone()
-        if not row:raise HTTPException(404,'Объект не найден в выбранной компании')
-        if name and name!=row['name']:raise HTTPException(409,'Название и идентификатор объекта не совпадают')
-        name=row['name']
+        if pid<=0:raise HTTPException(422,'Некорректный объект')
+        if pid not in ids:ids.append(pid)
+    return ids
+
+
+def assignments(cur,company,data,*,require_packages=True):
+    role=data['role'];names=string_list(data.get('assignedProjects') if 'assignedProjects' in data else data.get('assigned_projects'));packages=string_list(data.get('assignedPackages') if 'assignedPackages' in data else data.get('assigned_packages'))
+    name=str(data.get('projectName') or data.get('project_name') or '').strip()
+    ids=project_ids(data)
+    if ids:
+        cur.execute('SELECT id,name FROM projects WHERE company_id=%s AND id=ANY(%s)',(company,ids))
+        found={row['id']:row['name'] for row in cur.fetchall()}
+        if set(found)!=set(ids):raise HTTPException(404,'Объект не найден в выбранной компании')
+        if name and name!=found[ids[0]]:raise HTTPException(409,'Название и идентификатор объекта не совпадают')
+        for pid in ids:
+            if found[pid] not in names:names.append(found[pid])
+        if not name and len(ids)==1:name=found[ids[0]]
     if name and name not in names:names.append(name)
     resolved={}
     if names:
@@ -86,10 +110,27 @@ def assignments(cur,company,data):
         if any(len(ids)!=1 for ids in resolved.values()):raise HTTPException(409,'Названия объектов неоднозначны; уточните объекты перед назначением')
     if role in PROJECT_ROLES and not names:raise HTTPException(400,'Назначьте хотя бы один объект')
     if role=='заказчик' and len(names)!=1:raise HTTPException(400,'Для кабинета заказчика выберите один объект')
-    if role in ('мастер','субподрядчик','бригадир') and not packages:raise HTTPException(400,'Назначьте виды работ или пакеты смет')
+    if role in ('мастер','субподрядчик','бригадир') and require_packages and not packages:raise HTTPException(400,'Назначьте виды работ или пакеты смет')
     if not name and len(names)==1:name=names[0]
     project_id=resolved[name][0] if name else None
     return project_id,name,names,packages
+
+
+def invite_has_project(data):
+    names=string_list(data.get('assignedProjects') if isinstance(data,dict) and 'assignedProjects' in data else data.get('assigned_projects'))
+    legacy=str((data.get('projectName') or data.get('project_name') or '') if isinstance(data,dict) else '').strip()
+    return bool(names or legacy or project_ids(data))
+
+
+def client_invite_scope(cur,company_id,role,data):
+    """Resolve invitation objects inside one company. Packages stay optional here."""
+    payload=dict(data or {});payload['role']=role
+    try:
+        project_id,name,projects,packages=assignments(cur,company_id,payload,require_packages=False)
+    except HTTPException as error:
+        if error.status_code==404:raise HTTPException(403,FOREIGN_OBJECT_MESSAGE) from None
+        raise
+    return project_id,name or '',projects,packages
 
 
 def require_role(actor,role):

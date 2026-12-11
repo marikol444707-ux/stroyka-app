@@ -6,7 +6,14 @@ from types import SimpleNamespace
 
 from fastapi import HTTPException
 from ..company_limits.service import require_user_capacity
-from ..company_users.access import assignments, require_role, transaction
+from ..company_users.access import (
+    PROJECT_ROLES,
+    REGISTRATION_OBJECT_MESSAGE,
+    assignments,
+    invite_has_project,
+    require_role,
+    transaction,
+)
 
 
 def request_headers(headers):
@@ -56,5 +63,10 @@ def registration_scope(cur, invite):
     require_user_capacity(cur, company)
     values = {'role':invite['role'], 'projectName':invite.get('project_name'),
               'assignedProjects':invite.get('assigned_projects'), 'assignedPackages':invite.get('assigned_packages')}
-    project_id, name, projects, packages = assignments(cur, company, values)
+    if invite.get('role') in PROJECT_ROLES and not invite_has_project(values):
+        raise HTTPException(400, REGISTRATION_OBJECT_MESSAGE)
+    # Work packages are required when a company creates the invitation. An already
+    # issued invitation is completed by its saved objects; empty packages must not
+    # block registration after an administrator assigns the object.
+    project_id, name, projects, packages = assignments(cur, company, values, require_packages=False)
     return company, owner['platform_account_id'], project_id, name, projects, packages

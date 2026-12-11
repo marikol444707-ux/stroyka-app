@@ -20,6 +20,8 @@ export default function OrganizationParticipants({company,API,C,btnG,btnO,inp}) 
   const [retry,setRetry] = useState(0);
   const [detail,setDetail] = useState(null);
   const [reissuedInvite,setReissuedInvite] = useState(null);
+  const [projects,setProjects] = useState([]);
+  const [chosenProjects,setChosenProjects] = useState({});
   const [result,setResult] = useState('');
   const [verified,setVerified] = useState(false);
   const [busy,setBusy] = useState(false);
@@ -31,6 +33,19 @@ export default function OrganizationParticipants({company,API,C,btnG,btnO,inp}) 
   const selectedTab = directoryTabs[tab];
   const states = tab==='tickets'?ticketStatuses:selectedTab.states;
   useEffect(()=>{alive.current=true;return ()=>{alive.current=false;command.current+=1;};},[company.id]);
+  useEffect(()=>{
+    if (tab!=='invitations') return undefined;
+    const abort = new AbortController();
+    setProjects([]);
+    (async()=>{
+      try {
+        const response = await fetch(prefix+'/projects',{signal:abort.signal});
+        const body = await response.json();
+        if (!abort.signal.aborted) setProjects(response.ok && Array.isArray(body) ? body : []);
+      } catch(e) {if (e.name!=='AbortError' && !abort.signal.aborted) setProjects([]);}
+    })();
+    return ()=>abort.abort();
+  },[prefix,tab,retry]);
   useEffect(()=>{
     const abort = new AbortController();
     setData(null);setError('');setReissuedInvite(null);setDetail(null);setPreviewId(null);setMergeId(null);setBusy(false);command.current+=1;
@@ -81,9 +96,10 @@ export default function OrganizationParticipants({company,API,C,btnG,btnO,inp}) 
     const version = ++command.current;
     setBusy(true);setError('');setReissuedInvite(null);
     try {
+      const selected = chosenProjects[item.inviteId] || [];
       const response = await fetch(prefix+'/participant-invitations/'+item.inviteId+'/reissue',{
         method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({expectedCount:item.linkIssueCount}),
+        body:JSON.stringify(selected.length?{expectedCount:item.linkIssueCount,projectIds:selected}:{expectedCount:item.linkIssueCount}),
       });
       const body = await response.json();
       if (!response.ok) throw new Error(typeof body.detail==='string'?body.detail:'Не удалось перевыпустить ссылку');
@@ -130,7 +146,11 @@ export default function OrganizationParticipants({company,API,C,btnG,btnO,inp}) 
           onClose={()=>setMergeId(null)} onDone={()=>{setMergeId(null);setRetry(n=>n+1);}}/>}
         {previewId===item.id&&<SupplierConnectionPreview key={prefix+'/'+item.id} prefix={prefix}
           supplierId={Number(item.merged_into_supplier_id)||item.id} btnG={btnG} onClose={()=>setPreviewId(null)} onChanged={()=>setRetry(n=>n+1)}/>}
-      </>:tab==='memberships'?<MembershipItem item={item}/>:tab==='invitations'?<InvitationItem item={item} busy={busy} link={reissuedInvite?.id===item.inviteId?reissuedInvite.url:null} onReissue={()=>reissueInvite(item)}/>:<>
+      </>:tab==='memberships'?<MembershipItem item={item}/>:tab==='invitations'?<InvitationItem item={item} busy={busy} link={reissuedInvite?.id===item.inviteId?reissuedInvite.url:null} onReissue={()=>reissueInvite(item)} projects={projects} selectedProjectIds={chosenProjects[item.inviteId]||[]} onToggleProject={projectId=>setChosenProjects(current=>{
+        const selected=current[item.inviteId]||[];
+        const next=item.role==='заказчик'?(selected[0]===projectId?[]:[projectId]):(selected.includes(projectId)?selected.filter(id=>id!==projectId):[...selected,projectId]);
+        return {...current,[item.inviteId]:next};
+      })}/>:<>
         <strong>№{item.id} · {item.context?.participantName||'Участник'}</strong>
         <span>{ticketStatuses[item.status]}</span><span>{item.reason}</span>
         <button type="button" disabled={busy} onClick={()=>open(item.id)} style={btnG}>Разобрать обращение</button>

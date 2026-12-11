@@ -114,10 +114,16 @@ def register_invite_codes_module(app, deps):
         cur.execute("SELECT * FROM invite_codes WHERE code=%s", (code.upper().strip(),))
         row = cur.fetchone()
         team = None
+        company_name = ''
         try:
             if row and not row.get('used'):
                 from ..supplier_team.invitations import validate_binding
                 team = validate_binding(cur, row)
+            expired = bool(row and row.get('expires_at') and row['expires_at'] < datetime.now())
+            if row and not row.get('used') and not expired and row.get('company_id'):
+                cur.execute('SELECT name FROM companies WHERE id=%s', (row['company_id'],))
+                company = cur.fetchone()
+                company_name = (company or {}).get('name') or ''
         except HTTPException:
             return {"valid": False, "error": "Приглашение больше не действует"}
         finally:
@@ -134,6 +140,7 @@ def register_invite_codes_module(app, deps):
             "role": row['role'],
             "presetName": row.get('preset_name') or '',
             "presetCategory": row.get('preset_category') or '',
+            "companyName": company_name,
             "supplierId": row.get('supplier_id'),
             "companyId": row.get('company_id'),
             "platformAccountId": row.get('platform_account_id'),
