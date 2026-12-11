@@ -1,15 +1,26 @@
 """Routes moved verbatim from backend/main.py."""
 
-import hashlib
-import hmac
 import json
 import os
-import secrets
 from fastapi import APIRouter, HTTPException
 try:
     from backend.auth import _revoke_user_sessions, hash_password
 except ModuleNotFoundError:
     from auth import _revoke_user_sessions, hash_password
+try:
+    from backend.features.password_reset.tokens import (
+        RESET_TTL,
+        new_password_reset_code,
+        password_reset_token_hash,
+        verify_password_reset_token,
+    )
+except ModuleNotFoundError:
+    from features.password_reset.tokens import (
+        RESET_TTL,
+        new_password_reset_code,
+        password_reset_token_hash,
+        verify_password_reset_token,
+    )
 
 def register_password_reset_module(app, deps):
     APP_PUBLIC_URL = deps['APP_PUBLIC_URL']
@@ -23,13 +34,7 @@ def register_password_reset_module(app, deps):
     router = APIRouter()
 
     def _password_reset_token_hash(email: str, code: str) -> str:
-        normalized_email = (email or "").strip().lower()
-        normalized_code = (code or "").strip()
-        return hmac.new(
-            AUTH_SECRET.encode("utf-8"),
-            f"password-reset:{normalized_email}:{normalized_code}".encode("utf-8"),
-            hashlib.sha256,
-        ).hexdigest()
+        return password_reset_token_hash(AUTH_SECRET, email, code)
 
     def _upsert_password_reset_task(cur, user_id, user_name: str, email: str, code: str, expires, email_sent: bool):
         dedupe_key = _password_reset_dedupe_key(user_id)
@@ -116,14 +121,7 @@ def register_password_reset_module(app, deps):
         """, (SYSTEM_PROJECT_NAME, _password_reset_dedupe_key(user_id)))
 
     def _verify_password_reset_token(email: str, code: str, stored: str) -> bool:
-        token = (stored or "").strip()
-        clean_code = (code or "").strip()
-        if not token or not clean_code:
-            return False
-        # Backward compatibility for reset codes created before hashed storage.
-        if token.isdigit() and len(token) == 6:
-            return hmac.compare_digest(token, clean_code)
-        return hmac.compare_digest(token, _password_reset_token_hash(email, clean_code))
+        return verify_password_reset_token(AUTH_SECRET, email, code, stored)
 
     def _send_password_reset_email(email: str, user_name: str, code: str, expires) -> bool:
         if _should_skip_password_reset_email(email):
@@ -142,7 +140,7 @@ def register_password_reset_module(app, deps):
     @router.post("/password-reset-request")
     def password_reset_request(data: dict):
         """Генерирует 6-значный код для восстановления пароля. Действителен 30 минут."""
-        from datetime import datetime as _dt, timedelta as _td
+        from datetime import datetime as _dt
         email = (data.get("email") or "").strip().lower()
         if not email:
             raise HTTPException(status_code=400, detail="Введите email")
@@ -154,8 +152,8 @@ def register_password_reset_module(app, deps):
             cur.close(); conn.close()
             # Не палим существование email для безопасности
             return {"ok": True, "message": "Если такой email зарегистрирован, код восстановления создан"}
-        code = f"{secrets.randbelow(900000) + 100000:06d}"
-        expires = _dt.now() + _td(minutes=30)
+        code = new_password_reset_code()
+        expires = _dt.now() + RESET_TTL
         token_hash = _password_reset_token_hash(email, code)
         cur.execute("UPDATE users SET reset_token=%s, reset_token_expires=%s WHERE id=%s", (token_hash, expires, row[0]))
         email_sent = _send_password_reset_email(email, row[1] or "", code, expires)

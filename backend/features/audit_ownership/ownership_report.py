@@ -13,6 +13,7 @@ PLATFORM_ACTIONS = {
     "logout",
     "password_reset_request",
     "password_reset",
+    "client_password_reset_link_issued",
     "2fa_setup",
     "2fa_reset",
 }

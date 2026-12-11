@@ -59,6 +59,9 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
   const emptyClientInvite = {platformAccountId:'',companyId:'',role:'account_owner',name:'',email:'',expiresInDays:14};
   const [clientInvite, setClientInvite] = useState(emptyClientInvite);
   const [lastClientInvite, setLastClientInvite] = useState(null);
+  const [resetAccessLink, setResetAccessLink] = useState(null);
+  const [resetAccessBusyId, setResetAccessBusyId] = useState(null);
+  const resetAccessLock = useRef(false);
   const [showClientInvite, setShowClientInvite] = useState(false);
   const [platformUsers, setPlatformUsers] = useState([]);
   const [supportSessions, setSupportSessions] = useState([]);
@@ -176,6 +179,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     platform_followup_closed: 'Задача платформы закрыта',
     client_card_recognized: 'Распознана карта клиента',
     client_user_disabled: 'Доступ клиента отключен',
+    client_password_reset_link_issued: 'Выпущена ссылка сброса доступа',
     client_user_enabled: 'Доступ клиента включен',
     client_user_invited: 'Приглашен пользователь клиента',
     client_user_transferred: 'Пользователь перенесен',
@@ -523,6 +527,43 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     if (!window.confirm('Перенести пользователя '+(clientUser.email || clientUser.name)+' в компанию '+(targetCompany?.name || companyId)+'?\n\nДоступ к объектам будет очищен, чтобы не оставить права от старой компании.')) return;
     await updateClientUser(clientUser, {companyId, reason});
     setClientUserMoveDrafts(current => ({...current, [clientUser.id]: ''}));
+  };
+  const copyResetLink = (link) => {
+    const write = navigator.clipboard && navigator.clipboard.writeText;
+    if (!write) {
+      alert('Выделите ссылку и скопируйте её вручную');
+      return;
+    }
+    write.call(navigator.clipboard, link).then(() => alert('Ссылка скопирована')).catch(() => alert('Не удалось скопировать. Выделите ссылку вручную.'));
+  };
+  const resetClientUserAccess = async (clientUser) => {
+    if (!clientUser?.id || resetAccessLock.current) return;
+    const who = clientUser.email || clientUser.name || 'этого пользователя';
+    if (!window.confirm('Выпустить одноразовую ссылку сброса доступа для '+who+'?\n\nСтарая неиспользованная ссылка этого пользователя перестанет работать. Пароль вы не увидите и не задаёте — его придумает сам пользователь.')) return;
+    resetAccessLock.current = true;
+    setResetAccessBusyId(clientUser.id);
+    try {
+      const response = await sendJson('/system/client-users/'+clientUser.id+'/password-reset-link', {
+        method:'POST',
+        body:JSON.stringify({}),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.resetLink) {
+        alert(data.detail || 'Не удалось выпустить ссылку сброса');
+        return;
+      }
+      setResetAccessLink({
+        userId: clientUser.id,
+        link: data.resetLink,
+        expiresAt: data.expiresAt || '',
+        emailSent: Boolean(data.emailSent),
+      });
+    } catch {
+      alert('Не удалось выпустить ссылку сброса');
+    } finally {
+      resetAccessLock.current = false;
+      setResetAccessBusyId(null);
+    }
   };
   const createClientInvite = async () => {
     if (!clientInvite.platformAccountId && !clientInvite.companyId) {
@@ -1169,7 +1210,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'12px',flexWrap:'wrap',marginBottom:'14px'}}>
             <div>
               <b style={{color:C.text,fontSize:'15px',display:'block'}}>Пользователи клиентских групп ({clientUsers.length})</b>
-              <p style={{color:C.textSec,fontSize:'12px',margin:'4px 0 0'}}>Доступы клиентов не удаляем: отключаем или переносим между компаниями с записью в журнал платформы.</p>
+              <p style={{color:C.textSec,fontSize:'12px',margin:'4px 0 0'}}>Доступы клиентов не удаляем: отключаем, переносим между компаниями или выпускаем одноразовую ссылку сброса. Пароль при этом не задаётся и не показывается.</p>
             </div>
             <div style={{display:'flex',gap:'6px',flexWrap:'wrap',justifyContent:'flex-end'}}>
               <span style={badge(C.success,C.successLight,C.successBorder)}>активных {clientUserStats.active}</span>
@@ -1270,9 +1311,20 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                   <div style={{display:'flex',gap:'6px',alignItems:'center',justifyContent:'flex-end',flexWrap:'wrap'}}>
                     {item.accountLevel && <span style={badge(C.info,C.infoLight,C.infoBorder)}>уровень аккаунта</span>}
                     <span style={badge(item.active?C.success:C.textMuted,item.active?C.successLight:C.bg,item.active?C.successBorder:C.border)}>{item.active?'Активен':'Отключен'}</span>
+                    {canManagePlatform && String(item.id) !== String(user?.id || '') && <button type="button" disabled={resetAccessBusyId===item.id} onClick={()=>resetClientUserAccess(item)} style={{...btnG,padding:'6px 10px',fontSize:'11px'}}>{resetAccessBusyId===item.id?'Выпускаем…':'Сбросить доступ'}</button>}
                     {canManagePlatform && <button onClick={()=>toggleClientUserAccess(item)} style={{...btnG,padding:'6px 10px',fontSize:'11px'}}>{item.active?'Отключить':'Включить'}</button>}
                   </div>
                 </div>
+                {resetAccessLink?.userId === item.id && (
+                  <div style={{marginTop:'10px',padding:'10px',backgroundColor:C.successLight,border:'1.5px solid '+C.successBorder,borderRadius:'8px'}}>
+                    <b style={{color:C.success,fontSize:'12px',display:'block',marginBottom:'6px'}}>Одноразовая ссылка сброса доступа</b>
+                    <p style={{color:C.textSec,fontSize:'11px',margin:'0 0 6px'}}>
+                      {`Пароль здесь не задаётся и не показывается. Ссылка действует до ${resetAccessLink.expiresAt} и срабатывает один раз.${resetAccessLink.emailSent ? ' Письмо со ссылкой отправлено пользователю.' : ' Скопируйте ссылку и передайте её пользователю.'}`}
+                    </p>
+                    <div style={{padding:'9px',backgroundColor:C.bgWhite,border:'1px solid '+C.border,borderRadius:'6px',fontSize:'12px',color:C.text,wordBreak:'break-all',userSelect:'all'}}>{resetAccessLink.link}</div>
+                    <button type="button" onClick={()=>copyResetLink(resetAccessLink.link)} style={{...btnO,padding:'5px 10px',fontSize:'11px',marginTop:'8px'}}>Скопировать</button>
+                  </div>
+                )}
               </div>
             );
           })}
