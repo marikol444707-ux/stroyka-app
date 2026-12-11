@@ -11,10 +11,10 @@ MAX_VIOLATIONS = 100
 _MAIN_PATH = "backend/main.py"
 _ESTIMATE_ROUTES_PATH = "backend/features/estimates/routes.py"
 _SUPPLY_REQUEST_ROUTES_PATH = "backend/features/supply_requests/routes.py"
+_PROJECT_CONTROL_PATH = "backend/features/ai_control/project_control.py"
 _MAIN_FUNCTIONS = {
     "_refresh_open_supply_controls_after_estimate_change",
     "_refresh_open_supply_controls_for_estimate",
-    "_run_project_ai_control",
     "_supply_linked_work_estimate_control",
     "_supply_material_estimate_control",
     "create_supply_request",
@@ -76,6 +76,9 @@ def _repository_sources(repo_root):
     supply_request_routes = root / _SUPPLY_REQUEST_ROUTES_PATH
     if supply_request_routes.is_file():
         paths.append(supply_request_routes)
+    project_control = root / _PROJECT_CONTROL_PATH
+    if project_control.is_file():
+        paths.append(project_control)
     for prefix in _PACKAGE_PREFIXES:
         directory = root / prefix
         paths.extend(
@@ -118,6 +121,12 @@ def _scoped_functions(path, source, violations):
             for node in ast.walk(tree)
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
             and node.name == "create_supply_request"
+        ]
+    if path == _PROJECT_CONTROL_PATH:
+        return [
+            node
+            for node in functions
+            if node.name == "_run_project_ai_control"
         ]
     if path.startswith(_PACKAGE_PREFIXES):
         return functions
