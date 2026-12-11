@@ -62,13 +62,17 @@ def extracted_movement_helper():
     import datetime
     path = Path(__file__).resolve().parents[2] / 'main.py'
     tree = ast.parse(path.read_text())
-    main_names = ('_apply_warehouse_movement', '_sql_norm_unit', '_norm_base_unit', '_json_list_or_empty')
+    main_names = ('_apply_warehouse_movement', '_norm_base_unit', '_json_list_or_empty')
     selected = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in main_names]
+    calc_path = Path(__file__).resolve().parents[1] / 'estimates' / 'calculations.py'
+    calc_tree = ast.parse(calc_path.read_text())
+    unit_nodes = [n for n in calc_tree.body if isinstance(n, ast.FunctionDef) and n.name == '_sql_norm_unit']
     norm_path = Path(__file__).resolve().parents[1] / 'material_matching' / 'names.py'
     norm_tree = ast.parse(norm_path.read_text())
     norm_nodes = [n for n in norm_tree.body if isinstance(n, ast.FunctionDef) and n.name == '_norm_key_text']
-    if len(selected) != 4 or len(norm_nodes) != 1:
+    if len(selected) != 3 or len(unit_nodes) != 1 or len(norm_nodes) != 1:
         raise RuntimeError('Shared helper contract unavailable')
+    selected.extend(unit_nodes)
     selected.append(norm_nodes[0])
     def estimate_annotation(cur, project, items, company_id):
         # Synthetic estimate resolution deliberately changes package on issue.

@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 def _load_estimate_response_mapper():
-    main_path = Path(__file__).resolve().parents[2] / "main.py"
+    main_path = Path(__file__).resolve().parents[1] / "estimates" / "calculations.py"
     tree = ast.parse(main_path.read_text(encoding="utf-8"), filename=str(main_path))
     function = next(
         node
