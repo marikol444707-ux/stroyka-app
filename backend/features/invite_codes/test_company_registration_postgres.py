@@ -1,4 +1,5 @@
 """Company invitations bind membership and assignments without guessed ownership."""
+import json
 import os
 import importlib
 import unittest
@@ -79,3 +80,63 @@ class CompanyInvitationTests(unittest.TestCase):
         own=self.api(director,'GET','/projects',company=cid)
         self.assertEqual([row['id'] for row in own],[project['id']])
         self.api(director,'GET','/users',company=2,expected=403)
+
+    def test_platform_master_invite_requires_company_object_and_registration_uses_it(self):
+        self.sql("UPDATE companies SET platform_account_id=1 WHERE id=2")
+        self.sql("""DO $$ BEGIN
+            IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                           WHERE table_name='invite_codes' AND column_name='link_issue_count') THEN
+                ALTER TABLE invite_codes ADD COLUMN link_issue_count smallint NOT NULL DEFAULT 1;
+            END IF;
+        END $$""")
+        self.sql('CREATE TABLE IF NOT EXISTS supplier_team_invites (invite_id INTEGER PRIMARY KEY)')
+        uid=self.sql("INSERT INTO users(name,email,password,role,active) VALUES('Platform invite','platform-invite-object@local.test','unused','system_owner',TRUE) RETURNING id")[0][0]
+        operator={'id':uid,'role':'system_owner','name':'Platform invite','email':'platform-invite-object@local.test'}
+        other=self.sql("INSERT INTO projects(company_id,name) VALUES(2,'Other company object') RETURNING id")[0][0]
+        foreign=self.sql("INSERT INTO projects(company_id,name) VALUES(3,'Foreign company object') RETURNING id")[0][0]
+        own_id=self.fixture['projectId']
+        listed=self.api(operator,'GET','/system/companies/2/projects')
+        self.assertIn(own_id,[row['id'] for row in listed])
+        self.assertIn(other,[row['id'] for row in listed])
+        self.assertNotIn(foreign,[row['id'] for row in listed])
+        self.api(self.fixture['users']['director'],'GET','/system/companies/2/projects',expected=403)
+        missing=self.api(operator,'POST','/system/client-users/invite',{
+            'role':'мастер','companyId':2,'name':'Иван Мастеров','email':'master-missing@company.test'},expected=400)
+        self.assertIn('Назначьте хотя бы один объект', missing['detail'])
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM users WHERE email='master-missing@company.test'"),[(0,)])
+        foreign_invite=self.api(operator,'POST','/system/client-users/invite',{
+            'role':'мастер','companyId':2,'name':'Иван Мастеров','projectIds':[foreign]},expected=403)
+        self.assertIn('другой компании', foreign_invite['detail'])
+        created=self.api(operator,'POST','/system/client-users/invite',{
+            'role':'мастер','companyId':2,'name':'Иван Мастеров','email':'master-object@company.test','projectIds':[own_id]})
+        self.assertEqual(created['assignedProjects'],[self.fixture['project']])
+        info=self.client.get('/invite-codes/'+created['code']+'/info').json()
+        self.assertTrue(info['valid'])
+        self.assertEqual(info['companyName'],'SUPPLY CHAIN company 2')
+        self.assertEqual(info['presetName'],'Иван Мастеров')
+        self.assertNotEqual(info['companyName'], info['presetName'])
+        body={'code':created['code'],'name':'Учебный мастер','email':'master-object@company.test','password':'test-password','consentAccepted':True,'consentVersion':'soglasie-v1-2026-11-30'}
+        response=self.client.post('/register',json=body)
+        self.assertEqual(response.status_code,200,response.text)
+        master_id=self.sql('SELECT id,company_id,project_id FROM users WHERE email=%s',(body['email'],))[0]
+        self.assertEqual(master_id[1:],(2,own_id))
+        stored=self.sql('SELECT assigned_projects FROM user_company_roles WHERE user_id=%s AND company_id=2',(master_id[0],))[0][0]
+        if isinstance(stored, str):
+            stored=json.loads(stored)
+        self.assertEqual(stored,[self.fixture['project']])
+        visible=self.api({'id':master_id[0],'role':'мастер','name':'Учебный мастер','email':body['email']},'GET','/projects')
+        self.assertEqual([row['id'] for row in visible],[own_id])
+        old=self.sql("""INSERT INTO invite_codes(code,role,preset_name,preset_category,created_by,expires_at,company_id,platform_account_id,link_issue_count)
+                        VALUES('OLDMASTEROBJECT1','мастер','Старый мастер','client_user','platform',NOW()+INTERVAL '7 day',2,1,1) RETURNING id""")[0][0]
+        blocked=self.client.post('/register',json=dict(body,code='OLDMASTEROBJECT1',email='old-master@company.test'))
+        self.assertEqual(blocked.status_code,400,blocked.text)
+        self.assertIn('Попросите администратора назначить объект в приглашении', blocked.json()['detail'])
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM users WHERE email='old-master@company.test'"),[(0,)])
+        reissued=self.api(operator,'POST',f'/system/companies/2/participant-invitations/{old}/reissue',{'expectedCount':1,'projectIds':[own_id]})
+        self.assertEqual(reissued['issuedCount'],2)
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM invite_codes WHERE id=%s',(old,)),[(1,)])
+        accepted=self.client.post('/register',json=dict(body,code=reissued['code'],email='reissued-master@company.test'))
+        self.assertEqual(accepted.status_code,200,accepted.text)
+        reissued_id=self.sql("SELECT id FROM users WHERE email='reissued-master@company.test'")[0][0]
+        seen=self.api({'id':reissued_id,'role':'мастер','name':'Учебный мастер','email':'reissued-master@company.test'},'GET','/projects')
+        self.assertEqual([row['id'] for row in seen],[own_id])

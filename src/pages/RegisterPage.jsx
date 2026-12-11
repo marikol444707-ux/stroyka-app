@@ -53,10 +53,10 @@ export default function RegisterPage({
         {regInviteInfo && regInviteInfo.role && (
           <div style={{ padding: '10px 12px', backgroundColor: C.successLight, border: '1.5px solid ' + C.successBorder, borderRadius: '8px', marginBottom: '14px', fontSize: '12px', color: C.text }}>
             ✅ Приглашение действительно — роль: <b>{isTeamInvite ? 'Менеджер поставщика' : ROLE_LABELS[regInviteInfo.role] || regInviteInfo.role}</b>
-            {regInviteInfo.presetName && (
+            {(isSupplierInvite ? regInviteInfo.presetName : regInviteInfo.companyName) && (
               <>
                 <br />
-                📛 Компания: <b>{regInviteInfo.presetName}</b>
+                📛 Компания: <b>{isSupplierInvite ? regInviteInfo.presetName : regInviteInfo.companyName}</b>
               </>
             )}
             {regInviteInfo.presetCategory && (

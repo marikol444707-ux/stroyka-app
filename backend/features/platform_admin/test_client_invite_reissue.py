@@ -44,3 +44,58 @@ class ReissueClientInviteTest(unittest.TestCase):
         self.conn.commit.assert_not_called()
         self.audit.assert_not_called()
         self.assertEqual(self.conn.rollback.call_count, 5)
+
+    def test_reissue_assigns_company_object_on_the_same_invitation(self):
+        cursor = ProjectCursor(found=[{'id': 7, 'name': 'Учебный объект'}])
+        self.conn.cursor.return_value = cursor
+        result = reissue_client_invite(*self.args, 4, ['мастер'], self.audit, project_ids=[7])
+        self.assertEqual(result['issuedCount'], 5)
+        updates = [sql for sql, _params in cursor.queries if sql.startswith('UPDATE invite_codes')]
+        inserts = [sql for sql, _params in cursor.queries if 'INSERT INTO invite_codes' in sql]
+        self.assertEqual(inserts, [])
+        self.assertIn('project_name=%s', updates[0])
+        self.assertIn('WHERE id=%s AND used IS FALSE', updates[0])
+        self.assertNotIn(result['code'], repr(self.audit.call_args))
+        self.conn.commit.assert_called_once()
+
+    def test_reissue_rejects_object_outside_the_invitation_company(self):
+        cursor = ProjectCursor(found=[])
+        self.conn.cursor.return_value = cursor
+        with self.assertRaises(HTTPException) as error:
+            reissue_client_invite(*self.args, 4, ['мастер'], self.audit, project_ids=[99])
+        self.assertEqual(error.exception.status_code, 403)
+        self.conn.commit.assert_not_called()
+        self.assertFalse(any('INSERT INTO invite_codes' in sql for sql, _params in cursor.queries))
+
+
+class ProjectCursor:
+    def __init__(self, found):
+        self.found = found
+        self.queries = []
+        self.last = ''
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def execute(self, sql, params=None):
+        self.queries.append((sql, params))
+        self.last = sql
+
+    def fetchone(self):
+        if 'FOR UPDATE' in self.last:
+            return dict(link_issue_count=4, role='мастер', preset_name='Иван Мастеров', platform_account_id=9)
+        if 'FROM companies' in self.last:
+            return {'id': 42}
+        if 'assigned_packages FROM invite_codes' in self.last:
+            return {'assigned_packages': []}
+        if 'RETURNING' in self.last:
+            return {'link_issue_count': 5}
+        raise AssertionError(self.last)
+
+    def fetchall(self):
+        if 'id=ANY' in self.last or 'name=ANY' in self.last:
+            return self.found
+        raise AssertionError(self.last)

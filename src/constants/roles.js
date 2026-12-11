@@ -55,6 +55,12 @@ export const ROLE_GROUPS = [
 ];
 
 // Roles administered inside a construction company; platform and supplier access have separate flows.
+// Roles that cannot work until the invitation names at least one company object.
+export const PROJECT_OBJECT_ROLES = [
+  'прораб', 'главный_инженер', 'технадзор', 'стройконтроль',
+  'мастер', 'субподрядчик', 'бригадир', 'заказчик',
+];
+
 export const COMPANY_USER_ROLES = [
   'директор', 'зам_директора', 'бухгалтер', 'главный_инженер', 'сметчик',
   'прораб', 'снабженец', 'кладовщик', 'мастер', 'субподрядчик', 'бригадир',

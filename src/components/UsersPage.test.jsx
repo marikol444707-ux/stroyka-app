@@ -26,6 +26,20 @@ test('company invitation includes the selected project and excludes platform rol
   expect(createInvite).toHaveBeenCalledWith({projectId:'7',assignedPackages:[]});
 });
 
+test('master invitation offers only the projects passed for this company', () => {
+  const createInvite = jest.fn();
+  render(<UsersPage C={{text:'#111',textSec:'#333',border:'#ccc'}} users={[]}
+    projects={[{id:7,name:'Учебный объект'},{id:8,name:'Второй объект компании'}]} user={{role:'директор'}}
+    ROLES={ROLES} ROLE_LABELS={ROLE_LABELS} ROLE_GROUPS={ROLE_GROUPS}
+    searchUser="" showInvites inviteCodes={[]} newInviteRole="мастер" createInvite={createInvite} />);
+  expect(screen.getByRole('checkbox', {name:'Учебный объект'})).toBeInTheDocument();
+  expect(screen.getByRole('checkbox', {name:'Второй объект компании'})).toBeInTheDocument();
+  expect(screen.queryByRole('checkbox', {name:'Объект другой компании'})).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('checkbox', {name:'Учебный объект'}));
+  fireEvent.click(screen.getByRole('button', {name:'Создать код'}));
+  expect(createInvite).toHaveBeenCalledWith({projectId:'', projectIds:[7], assignedPackages:[]});
+});
+
 test.each(['снабженец', 'кладовщик'])('director can assign a project to %s', (role) => {
   const setNewUser = jest.fn();
   render(<UsersPage C={{}} users={[]} projects={[{id:7,name:'Test object'}]} user={{role:'директор'}}

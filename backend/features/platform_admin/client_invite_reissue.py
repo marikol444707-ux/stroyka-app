@@ -1,11 +1,12 @@
 """Rotate a company-scoped platform invitation, without creating an extra invite."""
+import json
 from secrets import token_hex
 
 import psycopg2.extras
 from fastapi import HTTPException
 
 
-def reissue_client_invite(deps, actor, company_id, invite_id, expected_count, allowed_roles, audit):
+def reissue_client_invite(deps, actor, company_id, invite_id, expected_count, allowed_roles, audit, project_ids=None):
     if type(expected_count) is not int or not 1 <= expected_count <= 5:
         raise HTTPException(422, 'Обновите список приглашений')
     conn = deps['get_db']()
@@ -39,16 +40,41 @@ def reissue_client_invite(deps, actor, company_id, invite_id, expected_count, al
                 raise HTTPException(409, 'Ссылка уже изменилась. Обновите список приглашений')
             if count >= 5:
                 raise HTTPException(409, 'Лимит в 5 выпусков исчерпан')
+            if project_ids is not None and not isinstance(project_ids, list):
+                raise HTTPException(422, 'Некорректный список объектов')
+            assignment = None
+            if project_ids:
+                from ..company_users.access import client_invite_scope, string_list
+                cur.execute('SELECT assigned_packages FROM invite_codes WHERE id=%s', (invite_id,))
+                stored = cur.fetchone() or {}
+                _project_id, name, projects, packages = client_invite_scope(cur, company_id, invite['role'], {
+                    'projectIds': project_ids,
+                    'assignedPackages': string_list(stored.get('assigned_packages')),
+                })
+                assignment = (name, projects, packages)
             code = token_hex(10).upper()
-            cur.execute("""UPDATE invite_codes SET code=%s, link_issue_count=link_issue_count+1
-                            WHERE id=%s AND used IS FALSE AND expires_at>LOCALTIMESTAMP
-                            RETURNING link_issue_count""", (code, invite_id))
+            if assignment:
+                name, projects, packages = assignment
+                cur.execute("""UPDATE invite_codes
+                                  SET code=%s, link_issue_count=link_issue_count+1,
+                                      project_name=%s, assigned_projects=%s::jsonb, assigned_packages=%s::jsonb
+                                WHERE id=%s AND used IS FALSE AND expires_at>LOCALTIMESTAMP
+                                RETURNING link_issue_count""",
+                            (code, name, json.dumps(projects, ensure_ascii=False),
+                             json.dumps(packages, ensure_ascii=False), invite_id))
+            else:
+                cur.execute("""UPDATE invite_codes SET code=%s, link_issue_count=link_issue_count+1
+                                WHERE id=%s AND used IS FALSE AND expires_at>LOCALTIMESTAMP
+                                RETURNING link_issue_count""", (code, invite_id))
             updated = cur.fetchone()
             if not updated:
                 raise HTTPException(409, 'Приглашение уже использовано или истекло')
+            details = {'role': invite['role'], 'issuedCount': count+1}
+            if assignment:
+                details['assignedProjects'] = assignment[1]
             audit(cur, actor, 'client_invite_link_reissued', 'invite_code', invite_id,
                   invite['preset_name'], platform_account_id=invite['platform_account_id'],
-                  company_id=company_id, details={'role': invite['role'], 'issuedCount': count+1})
+                  company_id=company_id, details=details)
         conn.commit()
         return {'inviteId': invite_id, 'code': code, 'issuedCount': count+1}
     except Exception:

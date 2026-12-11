@@ -1,5 +1,5 @@
 import React from 'react';
-import { COMPANY_USER_ROLES } from '../constants/roles';
+import { COMPANY_USER_ROLES, PROJECT_OBJECT_ROLES } from '../constants/roles';
 import { Check, ChevronDown, ChevronUp, Copy, Edit2, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { createUserForm } from '../features/personnel/personnelInitialForms';
 
@@ -49,6 +49,7 @@ function UsersPage({
     setNewUser(createUserForm());
   };
   const [inviteProjectId, setInviteProjectId] = React.useState('');
+  const [inviteProjectIds, setInviteProjectIds] = React.useState([]);
   const [invitePackages, setInvitePackages] = React.useState([]);
   const [messengerAccounts, setMessengerAccounts] = React.useState([]);
   const [maxInternalChannels, setMaxInternalChannels] = React.useState([]);
@@ -191,9 +192,13 @@ function UsersPage({
     setNewUser({...newUser, projectId, projectName, assignedProjects, assignedPackages: []});
   };
   const projectScopedRoles = ['снабженец','кладовщик','заказчик','прораб','главный_инженер','технадзор','стройконтроль','мастер','субподрядчик','бригадир'];
-  const inviteProject = projects.find(p => String(p.id) === inviteProjectId);
+  const multiObjectInvite = PROJECT_OBJECT_ROLES.includes(newInviteRole) && newInviteRole !== 'заказчик';
+  const selectedInviteProjects = multiObjectInvite
+    ? projects.filter(project => inviteProjectIds.includes(project.id))
+    : projects.filter(project => String(project.id) === String(inviteProjectId));
+  const selectedInviteNames = new Set(selectedInviteProjects.map(project => project.name));
   const invitePackageOptions = Array.from(new Set(estimatesList
-    .filter(e => inviteProject && (e.projectName || e.project_name || e.project || '') === inviteProject.name)
+    .filter(e => selectedInviteNames.has(e.projectName || e.project_name || e.project || ''))
     .map(e => (e.workPackage || e.work_package || 'Основная').trim() || 'Основная')));
   const companyRoles = COMPANY_USER_ROLES.filter(r => user?.role !== 'зам_директора' || !['директор','зам_директора'].includes(r));
   const packageScopedRoles = ['прораб','мастер','субподрядчик','бригадир'];
@@ -318,14 +323,32 @@ function UsersPage({
       {showInvites&&(<div style={{...card,padding:'20px',marginBottom:'20px'}}>
         <h3 style={{color:C.text,marginBottom:'15px',fontWeight:'700'}}>Коды приглашений</h3>
         <div style={{display:'flex',flexWrap:'wrap',gap:'10px',marginBottom:'15px',alignItems:'center'}}>
-          <select aria-label="Роль приглашённого" value={newInviteRole} onChange={e=>{setNewInviteRole(e.target.value);setInviteProjectId('');setInvitePackages([]);}} style={{...inp,marginBottom:0,width:'200px'}}>{companyRoles.map(r=><option key={r} value={r}>{ROLE_LABELS[r]||r}</option>)}</select>
-          {projectScopedRoles.includes(newInviteRole) && <select aria-label="Объект приглашённого" value={inviteProjectId} onChange={e=>{setInviteProjectId(e.target.value);setInvitePackages([]);}} style={inp}>
+          <select aria-label="Роль приглашённого" value={newInviteRole} onChange={e=>{setNewInviteRole(e.target.value);setInviteProjectId('');setInviteProjectIds([]);setInvitePackages([]);}} style={{...inp,marginBottom:0,width:'200px'}}>{companyRoles.map(r=><option key={r} value={r}>{ROLE_LABELS[r]||r}</option>)}</select>
+          {projectScopedRoles.includes(newInviteRole) && !multiObjectInvite && <select aria-label="Объект приглашённого" value={inviteProjectId} onChange={e=>{setInviteProjectId(e.target.value);setInvitePackages([]);}} style={inp}>
             <option value="">Выберите объект</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
           </select>}
+          {multiObjectInvite && <fieldset aria-label="Объекты приглашённого" style={{border:'1.5px solid '+(C.border||'#ccc'),borderRadius:'8px',padding:'8px 10px'}}>
+            <legend style={{fontSize:'12px',color:C.textSec}}>Объекты этой компании</legend>
+            {projects.map(project=><label key={project.id} style={{display:'block',fontSize:'13px',color:C.text}}>
+              <input type="checkbox" aria-label={project.name} checked={inviteProjectIds.includes(project.id)} onChange={()=>{
+                setInviteProjectIds(current=>current.includes(project.id)?current.filter(id=>id!==project.id):[...current,project.id]);
+                setInvitePackages([]);
+              }}/> {project.name}
+            </label>)}
+            {projects.length===0 && <span style={{color:C.textSec,fontSize:'12px'}}>В компании пока нет объектов.</span>}
+          </fieldset>}
           {['мастер','субподрядчик','бригадир'].includes(newInviteRole) && <div>{invitePackageOptions.map(pkg=><label key={pkg} style={{display:'block'}}>
             <input type="checkbox" checked={invitePackages.includes(pkg)} onChange={()=>setInvitePackages(old=>old.includes(pkg)?old.filter(v=>v!==pkg):[...old,pkg])}/>{pkg}
-          </label>)}{inviteProject && !invitePackageOptions.length && <span>Добавьте смету с пакетом работ для этого объекта.</span>}</div>}
-          <button onClick={()=>createInvite({projectId:inviteProjectId,assignedPackages:invitePackages})} style={btnO}><Plus size={14}/>Создать код</button>
+          </label>)}{selectedInviteProjects.length>0 && !invitePackageOptions.length && <span>Добавьте смету с пакетом работ для этого объекта.</span>}</div>}
+          <button onClick={()=>{
+            if (PROJECT_OBJECT_ROLES.includes(newInviteRole)) {
+              const chosen = newInviteRole==='заказчик' ? inviteProjectId : inviteProjectIds.length;
+              if (!chosen) { alert('Назначьте хотя бы один объект'); return; }
+            }
+            createInvite(newInviteRole==='заказчик' || !multiObjectInvite
+              ? {projectId:inviteProjectId,assignedPackages:invitePackages}
+              : {projectId:'',projectIds:inviteProjectIds,assignedPackages:invitePackages});
+          }} style={btnO}><Plus size={14}/>Создать код</button>
         </div>
         {inviteCodes.filter(c=>!c.used).map(c=>(<div key={c.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'10px',backgroundColor:C.bg,borderRadius:'8px',marginBottom:'8px',border:'1.5px solid '+C.border}}>
           <div><b style={{fontSize:'14px',letterSpacing:'2px',color:C.accent}}>{c.code}</b><p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{ROLE_LABELS[c.role]||c.role}</p></div>

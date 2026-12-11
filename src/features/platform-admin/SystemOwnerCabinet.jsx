@@ -9,6 +9,7 @@ import CompanyFeaturesPanel from './CompanyFeaturesPanel';
 import OrganizationParticipants from './OrganizationParticipants';
 import './SystemOwnerCabinet.css';
 import { pendingPayment, preparePayment, finishPayment } from './paymentCommands';
+import { PROJECT_OBJECT_ROLES } from '../../constants/roles';
 
 function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp, badge, API}) {
   const [tab, setTab] = useState('dashboard');
@@ -56,8 +57,9 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
   const [companyOnboarding, setCompanyOnboarding] = useState(null);
   const [clientUsers, setClientUsers] = useState([]);
   const [clientUserMoveDrafts, setClientUserMoveDrafts] = useState({});
-  const emptyClientInvite = {platformAccountId:'',companyId:'',role:'account_owner',name:'',email:'',expiresInDays:14};
+  const emptyClientInvite = {platformAccountId:'',companyId:'',role:'account_owner',name:'',email:'',expiresInDays:14,projectIds:[]};
   const [clientInvite, setClientInvite] = useState(emptyClientInvite);
+  const [inviteProjects, setInviteProjects] = useState([]);
   const [lastClientInvite, setLastClientInvite] = useState(null);
   const [resetAccessLink, setResetAccessLink] = useState(null);
   const [resetAccessBusyId, setResetAccessBusyId] = useState(null);
@@ -565,6 +567,28 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
       setResetAccessBusyId(null);
     }
   };
+  const inviteNeedsObject = PROJECT_OBJECT_ROLES.includes(clientInvite.role);
+  useEffect(() => {
+    if (!showClientInvite || !inviteNeedsObject || !clientInvite.companyId) {
+      setInviteProjects([]);
+      return undefined;
+    }
+    const companyId = clientInvite.companyId;
+    let cancelled = false;
+    fetchJson('/system/companies/'+companyId+'/projects', []).then(rows => {
+      if (!cancelled) setInviteProjects(Array.isArray(rows) ? rows.filter(project => project && project.id) : []);
+    });
+    return () => { cancelled = true; };
+  }, [clientInvite.companyId, clientInvite.role, fetchJson, inviteNeedsObject, showClientInvite]);
+  const toggleInviteProject = (projectId) => {
+    setClientInvite(current => {
+      const selected = current.projectIds || [];
+      const next = current.role === 'заказчик'
+        ? (selected.length === 1 && selected[0] === projectId ? [] : [projectId])
+        : (selected.includes(projectId) ? selected.filter(id => id !== projectId) : [...selected, projectId]);
+      return {...current, projectIds: next};
+    });
+  };
   const createClientInvite = async () => {
     if (!clientInvite.platformAccountId && !clientInvite.companyId) {
       alert('Выберите клиентский аккаунт или компанию.');
@@ -572,6 +596,10 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     }
     if (!['account_owner','account_admin'].includes(clientInvite.role) && !clientInvite.companyId) {
       alert('Для рабочей роли выберите конкретную компанию.');
+      return;
+    }
+    if (inviteNeedsObject && !(clientInvite.projectIds || []).length) {
+      alert('Назначьте хотя бы один объект');
       return;
     }
     const response = await sendJson('/system/client-users/invite', {
@@ -1232,24 +1260,32 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
               <button onClick={()=>navigator.clipboard.writeText(lastClientInvite.link).then(()=>alert('Скопировано'))} style={{...btnO,padding:'5px 10px',fontSize:'11px',marginTop:'8px'}}>Скопировать</button>
             </div>)}
             <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:'8px'}}>
-              <select value={clientInvite.platformAccountId} onChange={e=>setClientInvite({...clientInvite,platformAccountId:e.target.value,companyId:''})} style={{...inp,marginBottom:0}}>
+              <select aria-label="Аккаунт приглашения" value={clientInvite.platformAccountId} onChange={e=>setClientInvite({...clientInvite,platformAccountId:e.target.value,companyId:'',projectIds:[]})} style={{...inp,marginBottom:0}}>
                 <option value=''>Клиентский аккаунт *</option>
                 {groupsWithLimitStatus.map(group=><option key={group.id} value={group.id}>{group.name}</option>)}
               </select>
-              <select value={clientInvite.companyId} onChange={e=>{
+              <select aria-label="Компания приглашения" value={clientInvite.companyId} onChange={e=>{
                 const company = companies.find(item=>String(item.id)===String(e.target.value));
-                setClientInvite({...clientInvite,companyId:e.target.value,platformAccountId:company?.platform_account_id || clientInvite.platformAccountId});
+                setClientInvite({...clientInvite,companyId:e.target.value,platformAccountId:company?.platform_account_id || clientInvite.platformAccountId,projectIds:[]});
               }} style={{...inp,marginBottom:0}}>
                 <option value=''>Компания / весь аккаунт</option>
                 {clientInviteCompanyOptions.map(company=><option key={company.id} value={company.id}>{company.name}</option>)}
               </select>
-              <select value={clientInvite.role} onChange={e=>setClientInvite({...clientInvite,role:e.target.value})} style={{...inp,marginBottom:0}}>
+              <select aria-label="Роль приглашения" value={clientInvite.role} onChange={e=>setClientInvite({...clientInvite,role:e.target.value,projectIds:[]})} style={{...inp,marginBottom:0}}>
                 {Object.entries(clientUserInviteRoleLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
               </select>
               <input placeholder='Имя / должность' value={clientInvite.name} onChange={e=>setClientInvite({...clientInvite,name:e.target.value})} style={{...inp,marginBottom:0}}/>
               <input type='email' placeholder='Email для подписи' value={clientInvite.email} onChange={e=>setClientInvite({...clientInvite,email:e.target.value})} style={{...inp,marginBottom:0}}/>
               <input type='number' min='1' max='60' placeholder='Дней действия' value={clientInvite.expiresInDays} onChange={e=>setClientInvite({...clientInvite,expiresInDays:e.target.value})} style={{...inp,marginBottom:0}}/>
             </div>
+            {inviteNeedsObject && <fieldset aria-label="Объекты приглашения" style={{border:'1.5px solid '+C.border,borderRadius:'8px',padding:'8px 10px',marginTop:'10px'}}>
+              <legend style={{fontSize:'12px',color:C.textSec}}>Объекты этой компании</legend>
+              {!clientInvite.companyId && <span style={{color:C.textMuted,fontSize:'12px'}}>Сначала выберите компанию — объекты другой компании здесь не показываются.</span>}
+              {clientInvite.companyId && inviteProjects.map(project=><label key={project.id} style={{display:'block',fontSize:'13px',color:C.text}}>
+                <input type={clientInvite.role==='заказчик'?'radio':'checkbox'} name="client-invite-object" aria-label={project.name} checked={(clientInvite.projectIds||[]).includes(project.id)} onChange={()=>toggleInviteProject(project.id)}/> {project.name}
+              </label>)}
+              {clientInvite.companyId && inviteProjects.length===0 && <span style={{color:C.textMuted,fontSize:'12px'}}>В этой компании пока нет объектов.</span>}
+            </fieldset>}
             <div style={{display:'flex',gap:'8px',marginTop:'10px',flexWrap:'wrap',alignItems:'center'}}>
               <button onClick={createClientInvite} style={btnO}>+ Создать приглашение</button>
               <button onClick={()=>setShowClientInvite(false)} style={btnG}>Скрыть</button>

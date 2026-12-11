@@ -123,7 +123,9 @@ export const createUserAccessActions = ({
   };
 
   const createInvite = async (scope = {}) => {
-    await scopedFetch(API + '/invite-codes', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({role: newInviteRole, projectId: scope.projectId || '', assignedPackages: scope.assignedPackages || []})});
+    const body = {role: newInviteRole, projectId: scope.projectId || '', assignedPackages: scope.assignedPackages || []};
+    if (Array.isArray(scope.projectIds) && scope.projectIds.length) body.projectIds = scope.projectIds;
+    await scopedFetch(API + '/invite-codes', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
     await refreshData();
   };
 

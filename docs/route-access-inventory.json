@@ -8956,6 +8956,27 @@
       "dependencies": [
         {
           "callable": "_dep",
+          "parameter": "_current_user",
+          "roles": [
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/system/companies/{company_id}/projects"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
           "parameter": "user",
           "roles": [
             "platform_admin",
