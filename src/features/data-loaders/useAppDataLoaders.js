@@ -1,3 +1,4 @@
+import { canUseOwnExpenses } from '../../utils/accessUtils';
 import { isSupportWorkspaceUser } from '../participant-support/workspaceMode';
 import { useCallback, useEffect, useRef } from 'react';
 import useCustomerRecordsLoader from '../customer-cabinet/useCustomerRecordsLoader';
@@ -202,6 +203,11 @@ export const useAppDataLoaders = (ctx) => {
     mobileApiRequestsRef.current.set(path, request);
     return request;
   };
+  const ownExpensesRequest = (role, enabled = true) => {
+    const membershipRole = companyContext?.selectedCompany?.role;
+    const actorRole = membershipRole || role || user?.role || '';
+    return enabled && canUseOwnExpenses(actorRole) ? getApi('/own-expenses') : Promise.resolve([]);
+  };
   const apiAuthHeaders = (headers={}) => {
     return headers;
   };
@@ -356,7 +362,7 @@ export const useAppDataLoaders = (ctx) => {
           shouldLoadUsersAtBoot ? getApi('/users') : Promise.resolve([]),
           isSupplyRole ? getApi('/supply-requests') : Promise.resolve([]),
           canSeeProjectDocs ? getApi(assignmentsPathForRole(role)) : Promise.resolve([]),
-          isInternalRole ? getApi('/own-expenses') : Promise.resolve([]),
+          ownExpensesRequest(role),
           isFinanceRole ? getApi('/project-payments') : Promise.resolve([]),
           role === 'кладовщик' ? getApi('/warehouse-main') : Promise.resolve([]),
           role === 'поставщик' ? Promise.resolve([]) : getApi(pagedPath('/work-journal', {limit: WORK_JOURNAL_PAGE_LIMIT})),
@@ -433,7 +439,7 @@ export const useAppDataLoaders = (ctx) => {
       const [payments, accountable, own, manual] = await Promise.all([
         isFinanceRole ? getApi('/project-payments') : Promise.resolve([]),
         isFinanceRole ? getApi('/accountable-payments') : Promise.resolve([]),
-        isInternalRole ? getApi('/own-expenses') : Promise.resolve([]),
+        ownExpensesRequest(role),
         isFinanceRole ? getApi('/expenses') : Promise.resolve([]),
       ]);
       if (role !== 'заказчик') setProjectPayments(Array.isArray(payments) ? payments : []);
@@ -459,7 +465,7 @@ export const useAppDataLoaders = (ctx) => {
     }
     if (page === 'reimbursements') {
       const [own, payments] = await Promise.all([
-        isInternalRole ? getApi('/own-expenses') : Promise.resolve([]),
+        ownExpensesRequest(role),
         isFinanceRole ? getApi('/project-payments') : Promise.resolve([]),
       ]);
       setOwnExpenses(Array.isArray(own) ? own : []);
@@ -547,7 +553,7 @@ export const useAppDataLoaders = (ctx) => {
         (isWorkerRole || isWarehouseRole) ? getApi('/warehouse-history') : Promise.resolve([]),
         isInternalRole ? getApi('/tb-journal') : Promise.resolve([]),
         (isLeadershipRole || isFinanceRole || isWorkerRole) ? getApi('/pd-consents') : Promise.resolve([]),
-        isWorkerRole ? getApi('/own-expenses') : Promise.resolve([]),
+        ownExpensesRequest(role, isWorkerRole),
         isFinanceRole ? getApi('/expenses') : Promise.resolve([]),
       ]);
       setPdConsents(Array.isArray(pdc)?pdc:[]);
@@ -687,7 +693,7 @@ export const useAppDataLoaders = (ctx) => {
       const [pp,acp,oe,me,ct,ia,expR,supI,winv,sup,cd,sp,s,pw,u,bc] = await Promise.all([
         isFinanceRole ? getApi('/project-payments') : Promise.resolve([]),
         isFinanceRole ? getApi('/accountable-payments') : Promise.resolve([]),
-        isInternalRole ? getApi('/own-expenses') : Promise.resolve([]),
+        ownExpensesRequest(role),
         isFinanceRole ? getApi('/expenses') : Promise.resolve([]),
         canLoadAccountingData ? getApi('/contracts') : Promise.resolve([]),
         (canLoadAccountingData || isWorkerRole) ? getApi('/interim-acts') : Promise.resolve([]),
@@ -727,7 +733,7 @@ export const useAppDataLoaders = (ctx) => {
       if (loadWorkMaterials) { setMaterials(Array.isArray(m)?m:[]); resetMaterialsPage(m); }
     });
     if (page === 'myexpenses') return loadMobileScopeOnce('mobile:myexpenses', async () => {
-      const oe = isInternalRole ? await getApi('/own-expenses') : [];
+      const oe = await ownExpensesRequest(role);
       setOwnExpenses(Array.isArray(oe)?oe:[]);
     });
     if (page === 'clients') return loadMobileScopeOnce('mobile:clients', async () => {

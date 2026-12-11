@@ -1,0 +1,43 @@
+import React from 'react';
+import { menuForRole } from '../features/app-shell/roleMenus';
+
+export default function RoleAppShell({
+  title,
+  subtitle,
+  items,
+  activeId,
+  onSelect,
+  onLogout,
+  children,
+}) {
+  const menu = Array.isArray(items) && items.length ? items : menuForRole();
+  const logout = typeof onLogout === 'function' ? onLogout : () => {};
+  const select = typeof onSelect === 'function' ? onSelect : () => {};
+
+  return (
+    <div className="safe-page" style={{ minHeight: '100vh', backgroundColor: 'var(--c-bg)', '--safe-pad-top': '20px', '--safe-pad-x': '20px', '--safe-pad-bottom': '20px' }}>
+      <div style={{ maxWidth: '800px', margin: '0 auto' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
+          <div>
+            <b style={{ display: 'block', fontSize: '18px' }}>{title || 'Кабинет'}</b>
+            {subtitle ? <p style={{ margin: 0, fontSize: '13px' }}>{subtitle}</p> : null}
+          </div>
+          <button type="button" onClick={() => logout()}>Выйти</button>
+        </div>
+        <nav aria-label="Меню" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
+          {menu.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-current={item.id === activeId ? 'page' : undefined}
+              onClick={() => select(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+        {children}
+      </div>
+    </div>
+  );
+}

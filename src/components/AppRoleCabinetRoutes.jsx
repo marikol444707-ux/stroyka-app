@@ -3,6 +3,9 @@ import {
   CustomerCabinetPage,
   SupervisorCabinetPage,
 } from '../app/lazyComponents';
+import ConstructionControlCabinetPage from './ConstructionControlCabinetPage';
+import RoleAppShell from './RoleAppShell';
+import { menuForRole } from '../features/app-shell/roleMenus';
 
 export default function AppRoleCabinetRoutes({
   user,
@@ -80,6 +83,31 @@ export default function AppRoleCabinetRoutes({
     buildKS3Content,
     doPrint,
   } = builders;
+
+  if (user?.role === 'стройконтроль') {
+    return (
+      <ConstructionControlCabinetPage
+        user={user}
+        handleLogout={handleLogout}
+        C={C}
+        card={card}
+        btnO={btnO}
+        btnG={btnG}
+        inp={inp}
+        projects={projects}
+        workJournal={workJournal}
+        hiddenActs={hiddenActs}
+        supervisorActs={supervisorActs}
+        projectDocuments={projectDocuments}
+        prescriptionsList={prescriptionsList}
+        refreshData={refreshData}
+        appendPhotos={appendPhotos}
+        fileSrc={selectors.fileSrc}
+        setShowPhotoModal={setShowPhotoModal}
+        fmtMeasure={selectors.fmtMeasure}
+      />
+    );
+  }
 
   if (user?.role === 'технадзор') {
     return (
@@ -196,5 +224,14 @@ export default function AppRoleCabinetRoutes({
     );
   }
 
-  return null;
+  return (
+    <RoleAppShell
+      title="Кабинет"
+      subtitle={user?.name || ''}
+      items={menuForRole(user?.role)}
+      onLogout={handleLogout}
+    >
+      <p role="status">Раздел для этой роли не открылся. Выйдите и войдите снова или обратитесь к администратору.</p>
+    </RoleAppShell>
+  );
 }
