@@ -1144,6 +1144,8 @@ def _system_client_user_row(row: dict) -> dict:
         "twoFactorRequired": bool(item.get("two_factor_required")),
         "twoFactorEnabled": bool(item.get("two_factor_enabled")),
         "createdAt": str(item.get("created_at") or "")[:19],
+        "lastLoginAt": (str(item.get("last_login_at") or "")[:19] or None),
+        "actions30d": int(item.get("actions_30d") or 0),
         "companyMemberships": memberships,
         "userCompanyRoles": memberships,
         "hasMultipleCompanies": len([m for m in memberships if m.get("active")]) > 1,
@@ -1856,7 +1858,11 @@ def register_platform_admin_routes(app, deps):
     get_db = deps["get_db"]
     require_roles = deps["require_roles"]
     from .payment_access import register_payment_access
+    from .usage_stats import register_usage_routes
+    from .client_user_access import register_client_user_access
     register_payment_access(app, {**deps, "billing_roles": PLATFORM_BILLING_ROLES})
+    register_usage_routes(app, deps)
+    register_client_user_access(app, deps)
     save_upload_file = deps.get("save_upload_file")
     save_upload_bytes = deps.get("save_upload_bytes")
     yandex_api_key = deps.get("yandex_api_key") or ""
@@ -2312,10 +2318,16 @@ def register_platform_admin_routes(app, deps):
             like = "%" + search + "%"
             where.append("(u.name ILIKE %s OR u.email ILIKE %s OR u.role ILIKE %s OR c.name ILIKE %s OR pa.name ILIKE %s)")
             values.extend([like] * 5)
+        action_company_sql = ""
+        action_params = []
+        if company_id:
+            action_company_sql = "AND a.company_id=%s"
+            action_params.append(company_id)
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cur.execute(f"""SELECT u.id, u.name, u.email, u.role, COALESCE(u.active,TRUE) AS active,
-                              u.company_id, u.project_name, u.two_factor_required, u.two_factor_enabled, u.created_at,
+                              u.company_id, u.project_name, u.two_factor_required, u.two_factor_enabled, u.created_at, u.last_login_at,
+                              COALESCE(act.actions_30d, 0) AS actions_30d,
                               u.platform_account_id AS user_platform_account_id,
                               c.name AS company_name, c.active AS company_active,
                               c.platform_account_id, pa.name AS platform_account_name,
@@ -2337,9 +2349,19 @@ def register_platform_admin_routes(app, deps):
                            LEFT JOIN companies mc ON mc.id=ucr.company_id
                            WHERE ucr.user_id=u.id
                        ) ucrm ON TRUE
+                       LEFT JOIN (
+                           SELECT a.user_id, COUNT(*)::int AS actions_30d
+                             FROM audit_log a
+                            WHERE a.user_id IS NOT NULL
+                              AND a.company_id IS NOT NULL
+                              AND a.owner_scope = 'company'
+                              AND a.created_at::date >= CURRENT_DATE - 29
+                              {action_company_sql}
+                            GROUP BY a.user_id
+                       ) act ON act.user_id = u.id
                        WHERE {' AND '.join(where)}
                        ORDER BY pa.name NULLS LAST, c.name NULLS LAST, u.active DESC, u.name NULLS LAST, u.email
-                       LIMIT %s""", tuple(values + [limit]))
+                       LIMIT %s""", tuple(action_params + values + [limit]))
         rows = [_system_client_user_row(row) for row in cur.fetchall()]
         conn.close()
         return rows
@@ -2353,7 +2375,7 @@ def register_platform_admin_routes(app, deps):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cur.execute("""SELECT u.id, u.name, u.email, u.role, COALESCE(u.active,TRUE) AS active,
-                              u.company_id, u.project_name, u.two_factor_required, u.two_factor_enabled, u.created_at,
+                              u.company_id, u.project_name, u.two_factor_required, u.two_factor_enabled, u.created_at, u.last_login_at,
                               u.platform_account_id AS user_platform_account_id,
                               c.name AS company_name, c.active AS company_active,
                               c.platform_account_id, pa.name AS platform_account_name,
@@ -2443,7 +2465,7 @@ def register_platform_admin_routes(app, deps):
                               updated_at=NOW()""",
                 (id, target_company.get("platform_account_id"), target_company.get("id"), before.get("role") or ""))
         cur.execute("""SELECT u.id, u.name, u.email, u.role, COALESCE(u.active,TRUE) AS active,
-                              u.company_id, u.project_name, u.two_factor_required, u.two_factor_enabled, u.created_at,
+                              u.company_id, u.project_name, u.two_factor_required, u.two_factor_enabled, u.created_at, u.last_login_at,
                               u.platform_account_id AS user_platform_account_id,
                               c.name AS company_name, c.active AS company_active,
                               c.platform_account_id, pa.name AS platform_account_name,

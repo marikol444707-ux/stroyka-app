@@ -6,8 +6,8 @@ owner presses the button in the cabinet.
 """
 from alembic import op
 
-revision = "0132_company_is_demo"
-down_revision = "0131_company_payment_access"
+revision = "0133_company_is_demo"
+down_revision = "0132_user_last_login"
 branch_labels = None
 depends_on = None
 

@@ -12,6 +12,8 @@ import './SystemOwnerCabinet.css';
 import { pendingPayment, preparePayment, finishPayment } from './paymentCommands';
 import { PROJECT_OBJECT_ROLES } from '../../constants/roles';
 import DemoRequestsPanel from './DemoRequestsPanel';
+import UsagePanel from './UsagePanel';
+import { ClientUserAccessButton, ClientUserFactLine, submitClientUserAccess } from './clientUserAccess';
 
 function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp, badge, API}) {
   const [tab, setTab] = useState('dashboard');
@@ -192,6 +194,8 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     platform_followup_closed: 'Задача платформы закрыта',
     client_card_recognized: 'Распознана карта клиента',
     client_user_disabled: 'Доступ клиента отключен',
+    client_user_blocked: 'Пользователь клиента заблокирован',
+    client_user_unblocked: 'Пользователь клиента разблокирован',
     client_password_reset_link_issued: 'Выпущена ссылка сброса доступа',
     client_user_enabled: 'Доступ клиента включен',
     client_user_invited: 'Приглашен пользователь клиента',
@@ -524,14 +528,9 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     }
     await loadAll();
   };
-  const toggleClientUserAccess = async (clientUser) => {
-    const nextActive = !clientUser.active;
-    const reason = window.prompt(
-      nextActive ? 'Причина включения доступа:' : 'Причина отключения доступа:',
-      nextActive ? 'Доступ восстановлен после проверки' : 'Отключение доступа по решению платформы',
-    );
-    if (!reason) return;
-    await updateClientUser(clientUser, {active:nextActive, reason});
+  const changeClientUserAccess = async (clientUser) => {
+    const result = await submitClientUserAccess(sendJson, clientUser);
+    if (result.ok) await loadAll();
   };
   const transferClientUser = async (clientUser) => {
     const companyId = clientUserMoveDrafts[clientUser.id];
@@ -895,6 +894,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 
 	  const TABS = [
     {id:'dashboard', label:'📊 Дашборд'},
+    {id:'usage', label:'📈 Использование'},
 	    {id:'companies', label:'🏢 Аккаунты/компании'},
 	    canManagePlatform && {id:'features', label:'🧩 Функции'},
     canViewClientUsers && {id:'clientUsers', label:'👤 Пользователи клиентов'},
@@ -938,6 +938,26 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
             data={jevFeatureData}
             sendJson={sendJson}
             onReload={loadAll}
+          />
+        )}
+        {tab==='usage' && (
+          <UsagePanel
+            fetchJson={fetchJson}
+            sendJson={sendJson}
+            C={C}
+            card={card}
+            btnG={btnG}
+            btnO={btnO}
+            btnR={btnR}
+            badge={badge}
+            canManage={canManagePlatform}
+            currentUser={user}
+            onOpenInDirectory={canViewClientUsers ? (companyId) => {
+              const filters = {...emptyClientUserFilters, companyId: String(companyId)};
+              setClientUserDraftFilters(filters);
+              setClientUserFilters(filters);
+              setTab('clientUsers');
+            } : undefined}
           />
         )}
         {tab==='dashboard' && dashboard && (<div>
@@ -1389,8 +1409,9 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                 <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:'10px',alignItems:'center'}}>
                   <div style={{minWidth:0}}>
                     <b style={{color:C.text,fontSize:'13px',display:'block',overflowWrap:'anywhere'}}>{item.name || item.email}</b>
-                    <p style={{color:C.textSec,fontSize:'11px',margin:'3px 0 0',overflowWrap:'anywhere'}}>{item.email || 'без email'} · {item.roleLabel || clientUserInviteRoleLabels[item.role] || item.role || 'роль не указана'}{item.projectName?' · объект '+item.projectName:''}</p>
-                    <p style={{color:C.textMuted,fontSize:'10px',margin:'2px 0 0'}}>{item.twoFactorEnabled?'2FA включена':(item.twoFactorRequired?'2FA требуется':'2FA не требуется')} · создан {item.createdAt || '—'}</p>
+                    <p style={{color:C.textSec,fontSize:'11px',margin:'3px 0 0',overflowWrap:'anywhere'}}>{item.roleLabel || clientUserInviteRoleLabels[item.role] || item.role || 'роль не указана'}{item.projectName?' · объект '+item.projectName:''}</p>
+                    <ClientUserFactLine item={{...item, roleLabel: item.roleLabel || clientUserInviteRoleLabels[item.role]}} C={C} />
+                    <p style={{color:C.textMuted,fontSize:'10px',margin:'2px 0 0'}}>{item.twoFactorEnabled?'2FA включена':(item.twoFactorRequired?'2FA требуется':'2FA не требуется')}</p>
                   </div>
                   <div style={{minWidth:0}}>
                     <p style={{color:C.textSec,fontSize:'11px',margin:'0 0 6px'}}>{item.platformAccountName || 'аккаунт не связан'} · {item.companyName || (item.accountLevel?'весь аккаунт':'компания не связана')}</p>
@@ -1406,9 +1427,9 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                   </div>
                   <div style={{display:'flex',gap:'6px',alignItems:'center',justifyContent:'flex-end',flexWrap:'wrap'}}>
                     {item.accountLevel && <span style={badge(C.info,C.infoLight,C.infoBorder)}>уровень аккаунта</span>}
-                    <span style={badge(item.active?C.success:C.textMuted,item.active?C.successLight:C.bg,item.active?C.successBorder:C.border)}>{item.active?'Активен':'Отключен'}</span>
+                    <span style={badge(item.active?C.success:C.textMuted,item.active?C.successLight:C.bg,item.active?C.successBorder:C.border)}>{item.active?'Активен':'Заблокирован'}</span>
                     {canManagePlatform && String(item.id) !== String(user?.id || '') && <button type="button" disabled={resetAccessBusyId===item.id} onClick={()=>resetClientUserAccess(item)} style={{...btnG,padding:'6px 10px',fontSize:'11px'}}>{resetAccessBusyId===item.id?'Выпускаем…':'Сбросить доступ'}</button>}
-                    {canManagePlatform && <button onClick={()=>toggleClientUserAccess(item)} style={{...btnG,padding:'6px 10px',fontSize:'11px'}}>{item.active?'Отключить':'Включить'}</button>}
+                    <ClientUserAccessButton item={item} currentUser={user} canManage={canManagePlatform} onChange={changeClientUserAccess} style={{...btnG,padding:'6px 10px',fontSize:'11px'}} />
                   </div>
                 </div>
                 {resetAccessLink?.userId === item.id && (
