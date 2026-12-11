@@ -11,11 +11,13 @@ import OrganizationParticipants from './OrganizationParticipants';
 import './SystemOwnerCabinet.css';
 import { pendingPayment, preparePayment, finishPayment } from './paymentCommands';
 import { PROJECT_OBJECT_ROLES } from '../../constants/roles';
+import DemoRequestsPanel from './DemoRequestsPanel';
 import UsagePanel from './UsagePanel';
 import { ClientUserAccessButton, ClientUserFactLine, submitClientUserAccess } from './clientUserAccess';
 
 function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp, badge, API}) {
   const [tab, setTab] = useState('dashboard');
+  const [demoCompany, setDemoCompany] = useState({company:null, users:[]});
   const [dashboard, setDashboard] = useState(null);
   const [companies, setCompanies] = useState([]);
   const [jevFeatureData, setJevFeatureData] = useState({ companies: [], enabledCompanies: 0, potentialMonthlyRevenue: '0.00' });
@@ -176,6 +178,9 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     company_payment_contract_linked: 'Платеж связан с договором',
     company_payment_contract_unlinked: 'Связь платежа с договором убрана',
     demo_request_updated: 'Демо-заявка изменена',
+    demo_request_company_created: 'Из демо-заявки создана компания',
+    sample_demo_created: 'Создана учебная демо-компания',
+    sample_demo_recreated: 'Учебная демо-компания пересоздана',
     platform_billing_document_created: 'Создан платежный документ',
     platform_billing_document_updated: 'Изменен платежный документ',
     platform_billing_document_contract_linked: 'Документ связан с договором',
@@ -215,7 +220,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
       if (clientUserFilters.role) clientUserParams.set('role', clientUserFilters.role);
       if (clientUserFilters.active) clientUserParams.set('active', clientUserFilters.active);
       if (clientUserFilters.search.trim()) clientUserParams.set('search', clientUserFilters.search.trim());
-      const [d, c, p, bd, bc, pp, pf, dr, t, a, cu, u, s, jf] = await Promise.all([
+      const [d, c, p, bd, bc, pp, pf, dr, t, a, cu, u, s, jf, demoCo] = await Promise.all([
         fetchJson('/system/dashboard', null),
         fetchJson('/system/companies', []),
         canManageBilling ? fetchJson('/system/payments', []) : Promise.resolve([]),
@@ -230,6 +235,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
         canManageTeam ? fetchJson('/system/platform-users', []) : Promise.resolve([]),
         canUseSupport ? fetchJson('/system/support-sessions', []) : Promise.resolve([]),
         canManagePlatform ? fetchJson('/system/company-features/jev', { companies: [], enabledCompanies: 0, potentialMonthlyRevenue: '0.00' }) : Promise.resolve({ companies: [], enabledCompanies: 0, potentialMonthlyRevenue: '0.00' }),
+        canManagePlatform ? fetchJson('/system/demo-company', {company:null, users:[]}) : Promise.resolve({company:null, users:[]}),
       ]);
       setDashboard(d);
       setCompanies(Array.isArray(c)?c:[]);
@@ -245,6 +251,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
       setPlatformUsers(Array.isArray(u)?u:[]);
       setSupportSessions(Array.isArray(s)?s:[]);
       setJevFeatureData(jf && Array.isArray(jf.companies) ? jf : { companies: [], enabledCompanies: 0, potentialMonthlyRevenue: '0.00' });
+      setDemoCompany(demoCo && Object.prototype.hasOwnProperty.call(demoCo, 'company') ? demoCo : {company:null, users:[]});
     } catch(_){}
 	  }, [auditFilters, canManageBilling, canManagePlatform, canManageTeam, canUseFollowups, canUseSupport, canViewClientUsers, clientUserFilters, fetchJson]);
 	  useEffect(()=>{ loadAll(); }, [loadAll]);
@@ -413,7 +420,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
       payment_expiring: 3,
     };
     return companies
-      .filter(company => company.id !== 1 && priority[company.billing_state?.status])
+      .filter(company => company.id !== 1 && !company.is_demo && priority[company.billing_state?.status])
       .map(company => ({...company, watchPriority: priority[company.billing_state?.status] || 9}))
       .sort((a,b)=>a.watchPriority-b.watchPriority || (a.billing_state?.daysLeft ?? 999)-(b.billing_state?.daysLeft ?? 999));
   }, [companies]);
@@ -1214,6 +1221,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 	              )}
 	              {group.companies.map(c=>{
 	                const isDemo = c.plan==='demo';
+	                const isSampleDemo = Boolean(c.is_demo);
 	                const billingState = c.billing_state || {};
 	                const isSuspended = Boolean(c.suspended_at || billingState.status === 'soft_frozen');
 	                const billingColors = billingColorSet(billingState.level || (isDemo ? 'info' : 'success'));
@@ -1223,7 +1231,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 	                return (<div key={c.id} style={{padding:'12px 0',borderTop:'1px solid '+C.border}}>
 	                  <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'10px',flexWrap:'wrap'}}>
 	                    <div style={{flex:1,minWidth:'250px'}}>
-	                      <b style={{color:C.text,fontSize:'14px'}}>{c.name}</b>{c.id===1 && <span style={{marginLeft:'8px',fontSize:'10px',color:C.textMuted}}>(основная)</span>}
+	                      <b style={{color:C.text,fontSize:'14px'}}>{c.name}</b>{c.id===1 && <span style={{marginLeft:'8px',fontSize:'10px',color:C.textMuted}}>(основная)</span>}{isSampleDemo && <span style={{marginLeft:'8px',fontSize:'10px',color:C.info}}>демо</span>}
 	                      <p style={{color:C.textSec,margin:'3px 0',fontSize:'12px'}}>
 	                        {c.inn?'ИНН '+c.inn+' · ':''}{c.contact_name||'—'}{c.contact_phone?' · '+c.contact_phone:''}{c.contact_email?' · '+c.contact_email:''}
 	                      </p>
@@ -1250,7 +1258,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 	                  {billingState.reason && <p style={{color:billingColors.color,fontSize:'11px',margin:'6px 0 0',fontWeight:billingNeedsAction(billingState)?700:400}}>🚦 {billingState.reason}</p>}
                     {canManagePlatform && process.env.REACT_APP_PARTICIPANT_SUPPORT_ENABLED==='1' && <button type="button" aria-expanded={participantsCompanyId===c.id} onClick={()=>setParticipantsCompanyId(participantsCompanyId===c.id?null:c.id)} style={{...btnG,minHeight:44,marginTop:8}}>Участники и доступ</button>}
                     {participantsCompanyId===c.id && canManagePlatform && <OrganizationParticipants key={c.id} company={c} API={API} C={C} inp={inp} btnO={btnO} btnG={btnG}/>}
-	                  {canManagePlatform && c.id!==1 && (
+	                  {canManagePlatform && c.id!==1 && !isSampleDemo && (
 	                    <div style={{display:'flex',gap:'6px',marginTop:'8px',flexWrap:'wrap'}}>
 	                      {isDemo && <button onClick={()=>extendCompanyTrial(c)} style={{...btnG,padding:'4px 10px',fontSize:'11px'}}>📅 Продлить триал</button>}
 	                      {!isDemo && !isSuspended && <button onClick={()=>markCompanyOverdue(c)} style={{...btnG,padding:'4px 10px',fontSize:'11px'}}>⚠️ Просрочка</button>}
@@ -1265,7 +1273,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 	                      >📃 Договор</button>
 	                    </div>
 	                  )}
-	                  {canManageBilling && c.id!==1 && (
+	                  {canManageBilling && c.id!==1 && !isSampleDemo && (
 	                    <div style={{display:'flex',gap:'6px',marginTop:'8px',flexWrap:'wrap',alignItems:'center'}}>
 	                      <span style={{color:C.textSec,fontSize:'11px'}}>Оплата: {paymentAccessOf(c).label || 'Оплачено'}</span>
 	                      {paymentAccessOf(c).suspendOn && <span style={{color:C.danger,fontSize:'11px'}}>Плановая блокировка {formatPaymentLockDate(paymentAccessOf(c).suspendOn)}</span>}
@@ -1850,26 +1858,23 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
           })}
         </div>)}
 
-        {/* Демо-заявки */}
-        {tab==='demos' && (<div>
-          <b style={{color:C.text,fontSize:'15px',display:'block',marginBottom:'12px'}}>Заявки на демо ({demos.length})</b>
-          {demos.length===0 && <div style={{...card,padding:'30px',textAlign:'center',color:C.textMuted}}>Заявок пока нет. Они будут приходить с лендинга (когда сделаем).</div>}
-          {demos.map(d=>(<div key={d.id} style={{...card,padding:'12px',marginBottom:'8px'}}>
-            <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'8px',flexWrap:'wrap'}}>
-              <div style={{flex:1,minWidth:'200px'}}>
-                <b style={{color:C.text,fontSize:'13px'}}>{d.company_name||'—'}</b>
-                <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{d.contact_name+' · '+(d.phone||'')+(d.email?' · '+d.email:'')}</p>
-                {d.comment && <p style={{color:C.textMuted,margin:0,fontSize:'11px',fontStyle:'italic'}}>«{d.comment}»</p>}
-                <p style={{color:C.textMuted,margin:'2px 0 0',fontSize:'10px'}}>{new Date(d.created_at).toLocaleString('ru-RU')}{d.source?' · '+d.source:''}</p>
-              </div>
-              <span style={badge(d.status==='Новая'?C.warning:C.success,d.status==='Новая'?C.warningLight:C.successLight,d.status==='Новая'?C.warningBorder:C.successBorder)}>{d.status}</span>
-            </div>
-            {d.status==='Новая' && (<div style={{display:'flex',gap:'6px',marginTop:'8px'}}>
-              <button onClick={async()=>{await sendJson('/demo-requests/'+d.id,{method:'PUT',body:JSON.stringify({status:'Обработана'})});loadAll();}} style={{...btnGr,padding:'4px 10px',fontSize:'11px'}}>✓ Обработана</button>
-              <button onClick={async()=>{await sendJson('/demo-requests/'+d.id,{method:'PUT',body:JSON.stringify({status:'Отклонена'})});loadAll();}} style={{...btnR,padding:'4px 10px',fontSize:'11px'}}>✕ Отклонить</button>
-            </div>)}
-          </div>))}
-        </div>)}
+        {tab==='demos' && canManagePlatform && (
+          <DemoRequestsPanel
+            requests={demos}
+            demoCompany={demoCompany}
+            tariffs={tariffs}
+            sendJson={sendJson}
+            onReload={loadAll}
+            C={C}
+            card={card}
+            btnO={btnO}
+            btnG={btnG}
+            btnGr={btnGr}
+            btnR={btnR}
+            inp={inp}
+            badge={badge}
+          />
+        )}
 
         {/* Поддержка */}
         {tab==='support' && canUseSupport && (<div>

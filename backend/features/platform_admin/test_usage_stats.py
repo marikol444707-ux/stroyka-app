@@ -157,6 +157,24 @@ class UsagePresentationTests(unittest.TestCase):
         self.assertTrue(presented["planEnded"])
         self.assertFalse(presented["planEndingSoon"])
         self.assertEqual(presented["planEndsAt"], (TODAY - dt.timedelta(days=1)).isoformat())
+        self.assertFalse(presented["isDemo"])
+
+    def test_sample_demo_company_is_marked_and_not_treated_as_a_neglected_client(self):
+        presented = present_usage_row(company_row(
+            id=9,
+            name="ООО «Учебный Образец»",
+            plan="demo",
+            is_demo=True,
+            last_login_at=None,
+            trial_until=TODAY - dt.timedelta(days=3),
+            plan_expires_at=None,
+        ), TODAY)
+        self.assertTrue(presented["isDemo"])
+        self.assertFalse(presented["staleLogin"])
+        self.assertFalse(presented["planEnded"])
+        self.assertFalse(presented["planEndingSoon"])
+        self.assertNotIn(SECRET, str(presented))
+        self.assertNotIn(DOCUMENT, str(presented))
 
     def test_activity_chart_fills_empty_days_without_descriptions(self):
         days = fill_activity_days([{"day": TODAY, "actions": 4, "description": DOCUMENT}], TODAY, days=30)

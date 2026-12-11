@@ -144,7 +144,10 @@ export default function UsagePanel({
           <tbody>
             {sorted.map((row) => (
               <tr key={row.id}>
-                <td style={{padding: '8px', borderBottom: '1px solid ' + (C.border || '#eee'), color: C.text}}>{row.name}</td>
+                <td style={{padding: '8px', borderBottom: '1px solid ' + (C.border || '#eee'), color: C.text}}>
+                  {row.name}
+                  {row.isDemo && <span style={{...paint(C.info, C.infoLight || C.bg, C.infoBorder || C.border), marginLeft: '8px'}}>демо</span>}
+                </td>
                 <td style={{padding: '8px', borderBottom: '1px solid ' + (C.border || '#eee')}}>
                   <button type="button" onClick={() => setSelectedId(row.id)} style={{...btnO, padding: '4px 8px', fontSize: '12px'}}>
                     {Number(row.usersTotal || 0)} / {Number(row.usersActive || 0)}
@@ -171,7 +174,7 @@ export default function UsagePanel({
       {selected && (
         <div style={{...card, padding: '14px'}}>
           <div style={{display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '8px'}}>
-            <b style={{color: C.text, fontSize: '14px'}}>{selected.name}</b>
+            <b style={{color: C.text, fontSize: '14px'}}>{selected.name}{selected.isDemo ? ' · демо' : ''}</b>
             <button type="button" onClick={() => setSelectedId(null)} style={{...btnG, padding: '5px 10px', fontSize: '12px'}}>Закрыть</button>
           </div>
           <p style={{color: C.textSec, fontSize: '12px', margin: '0 0 8px'}}>

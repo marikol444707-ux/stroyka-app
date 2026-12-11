@@ -63,7 +63,8 @@ class MembershipSecurityTests(unittest.TestCase):
                 payment_access_status TEXT DEFAULT 'active',
                 payment_read_only_since TEXT,
                 payment_grace_days INTEGER DEFAULT 14,
-                payment_suspend_on TEXT
+                payment_suspend_on TEXT,
+                is_demo BOOLEAN DEFAULT FALSE
             );
             CREATE TABLE user_company_roles (
                 id INTEGER PRIMARY KEY, user_id INTEGER, company_id INTEGER,

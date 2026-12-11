@@ -70,7 +70,8 @@ class CompanyMembershipPostgresTests(unittest.TestCase):
                     payment_access_status TEXT DEFAULT 'active',
                     payment_read_only_since DATE,
                     payment_grace_days INTEGER DEFAULT 14,
-                    payment_suspend_on DATE
+                    payment_suspend_on DATE,
+                    is_demo BOOLEAN DEFAULT FALSE
                 )
             """)
             cur.execute("""

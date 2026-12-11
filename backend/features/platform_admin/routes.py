@@ -201,6 +201,14 @@ def _system_company_billing_state(company: dict):
             "reason": "Системная компания не участвует в заморозке.",
             "daysLeft": None,
         }
+    if company.get("is_demo"):
+        return {
+            "status": "sample_demo",
+            "label": "Учебные данные",
+            "level": "info",
+            "reason": "Это демо-компания с вымышленными примерами. В статистику клиентов не входит и за неоплату не блокируется.",
+            "daysLeft": None,
+        }
     if company.get("suspended_at"):
         return {
             "status": "soft_frozen",
@@ -1757,6 +1765,95 @@ def _assignments_deactivate_company(sets, vals) -> bool:
     return False
 
 
+def provision_client_company(cur, data, current_user):
+    """Create the account, company, requisites and director invite on the caller's transaction."""
+    data = data or {}
+    preview = _system_company_create_preview(cur, data)
+    if not preview.get("canCreate"):
+        raise HTTPException(status_code=409, detail={
+            "message": "Компания не создана: сначала разберите дубли или смените тариф/аккаунт.",
+            "blockingReasons": preview.get("blockingReasons") or [],
+            "duplicates": preview.get("duplicates") or [],
+            "limitWarnings": preview.get("limitWarnings") or [],
+            "preview": preview,
+        })
+    platform_account_id = data.get("platformAccountId")
+    plan = preview.get("plan") if platform_account_id and preview.get("account") else (data.get("plan") or "demo")
+    tariff = _system_tariff(plan)
+    trial_days = int(data.get("trialDays") or 30)
+    trial_until = (datetime.now() + timedelta(days=trial_days)).date() if plan == "demo" else None
+    monthly_fee = float(data.get("monthlyFee") or tariff.get("monthlyFee") or 0)
+    max_projects = int(data.get("maxProjects") or tariff.get("maxProjects") or 0) or None
+    max_users = int(data.get("maxUsers") or tariff.get("maxUsers") or 0) or None
+    inn = _system_digits(data.get("inn"), 12)
+    kpp = _system_digits(data.get("kpp"), 9)
+    created_platform_account = False
+    if not platform_account_id:
+        account_name = (data.get("platformAccountName") or data.get("accountName") or data.get("name") or "").strip()
+        cur.execute("""INSERT INTO platform_accounts (name, owner_name, contact_email, plan, status, notes)
+                       VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
+            (account_name, data.get("contactName"), data.get("contactEmail"),
+             plan, "trial" if plan == "demo" else "active", data.get("notes")))
+        platform_account_id = cur.fetchone()["id"]
+        created_platform_account = True
+        _system_write_audit(cur, current_user, "platform_account_created", "platform_account",
+            platform_account_id, account_name, platform_account_id=platform_account_id,
+            details={"plan": plan, "status": "trial" if plan == "demo" else "active", "contactEmail": data.get("contactEmail")})
+    cur.execute("""INSERT INTO companies (platform_account_id, name, short_name, inn, kpp, contact_name, contact_phone,
+                                          contact_email, plan, trial_until, monthly_fee,
+                                          payment_status, max_projects, max_users, active, notes)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+        (platform_account_id, data.get("name"), data.get("shortName"), inn, kpp,
+         data.get("contactName"), data.get("contactPhone"), data.get("contactEmail"),
+         plan, trial_until, monthly_fee,
+         "trial" if plan == "demo" else "active",
+         max_projects, max_users,
+         True, data.get("notes")))
+    new_id = cur.fetchone()["id"]
+    upsert_company_requisites(cur, new_id, data)
+    invite_code = uuid.uuid4().hex[:20].upper()
+    expires = datetime.now() + timedelta(days=30)
+    onboarding = _build_initial_company_invite(
+        data,
+        current_user=current_user,
+        company_id=new_id,
+        platform_account_id=platform_account_id,
+        code=invite_code,
+        expires_at=expires,
+    )
+    cur.execute("""INSERT INTO invite_codes
+                      (code, role, preset_name, preset_category, expires_at, created_by, company_id, platform_account_id)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (
+            onboarding["code"], onboarding["role"], onboarding["presetName"],
+            onboarding["presetCategory"], expires, onboarding["createdBy"],
+            new_id, platform_account_id,
+        ))
+    _system_write_audit(cur, current_user, "company_created", "company", new_id, data.get("name"),
+        platform_account_id=platform_account_id, company_id=new_id,
+        details={
+            "createdPlatformAccount": created_platform_account,
+            "plan": plan,
+            "trialUntil": trial_until,
+            "monthlyFee": monthly_fee,
+            "maxProjects": max_projects,
+            "maxUsers": max_users,
+            "requisitesInitialized": True,
+            "inviteCreated": True,
+            "inviteExpiresAt": onboarding["expiresAt"],
+            "duplicateCheck": {"inn": inn, "kpp": kpp, "duplicates": len(preview.get("duplicates") or [])},
+            "limitPreview": preview.get("accountUsage"),
+        })
+    return {
+        "id": new_id,
+        "inviteCode": invite_code,
+        "trialUntil": str(trial_until) if trial_until else None,
+        "requisitesInitialized": True,
+        "onboarding": onboarding,
+        "platformAccountId": platform_account_id,
+    }
+
+
 def register_platform_admin_routes(app, deps):
     get_db = deps["get_db"]
     require_roles = deps["require_roles"]
@@ -1782,6 +1879,7 @@ def register_platform_admin_routes(app, deps):
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cur.execute("""SELECT c.id, c.name, c.short_name, c.inn, c.contact_name, c.contact_phone, c.contact_email,
                               c.plan, c.trial_until, c.plan_expires_at, c.monthly_fee, c.payment_status,
+                              c.is_demo,
                               c.payment_access_status, c.payment_read_only_since,
                               c.payment_grace_days, c.payment_suspend_on,
                               c.suspended_at, c.suspended_reason, c.max_projects, c.max_users,
@@ -1947,91 +2045,9 @@ def register_platform_admin_routes(app, deps):
         try:
             if previous_autocommit:
                 conn.autocommit = False
-            preview = _system_company_create_preview(cur, data or {})
-            if not preview.get("canCreate"):
-                raise HTTPException(status_code=409, detail={
-                    "message": "Компания не создана: сначала разберите дубли или смените тариф/аккаунт.",
-                    "blockingReasons": preview.get("blockingReasons") or [],
-                    "duplicates": preview.get("duplicates") or [],
-                    "limitWarnings": preview.get("limitWarnings") or [],
-                    "preview": preview,
-                })
-            platform_account_id = data.get("platformAccountId")
-            plan = preview.get("plan") if platform_account_id and preview.get("account") else (data.get("plan") or "demo")
-            tariff = _system_tariff(plan)
-            trial_days = int(data.get("trialDays") or 30)
-            trial_until = (datetime.now() + timedelta(days=trial_days)).date() if plan == "demo" else None
-            monthly_fee = float(data.get("monthlyFee") or tariff.get("monthlyFee") or 0)
-            max_projects = int(data.get("maxProjects") or tariff.get("maxProjects") or 0) or None
-            max_users = int(data.get("maxUsers") or tariff.get("maxUsers") or 0) or None
-            inn = _system_digits(data.get("inn"), 12)
-            kpp = _system_digits(data.get("kpp"), 9)
-            created_platform_account = False
-            if not platform_account_id:
-                account_name = (data.get("platformAccountName") or data.get("accountName") or data.get("name") or "").strip()
-                cur.execute("""INSERT INTO platform_accounts (name, owner_name, contact_email, plan, status, notes)
-                               VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
-                    (account_name, data.get("contactName"), data.get("contactEmail"),
-                     plan, "trial" if plan == "demo" else "active", data.get("notes")))
-                platform_account_id = cur.fetchone()["id"]
-                created_platform_account = True
-                _system_write_audit(cur, current_user, "platform_account_created", "platform_account",
-                    platform_account_id, account_name, platform_account_id=platform_account_id,
-                    details={"plan": plan, "status": "trial" if plan == "demo" else "active", "contactEmail": data.get("contactEmail")})
-            cur.execute("""INSERT INTO companies (platform_account_id, name, short_name, inn, kpp, contact_name, contact_phone,
-                                                  contact_email, plan, trial_until, monthly_fee,
-                                                  payment_status, max_projects, max_users, active, notes)
-                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-                (platform_account_id, data.get("name"), data.get("shortName"), inn, kpp,
-                 data.get("contactName"), data.get("contactPhone"), data.get("contactEmail"),
-                 plan, trial_until, monthly_fee,
-                 "trial" if plan == "demo" else "active",
-                 max_projects, max_users,
-                 True, data.get("notes")))
-            new_id = cur.fetchone()["id"]
-            upsert_company_requisites(cur, new_id, data)
-
-            invite_code = uuid.uuid4().hex[:20].upper()
-            expires = datetime.now() + timedelta(days=30)
-            onboarding = _build_initial_company_invite(
-                data,
-                current_user=current_user,
-                company_id=new_id,
-                platform_account_id=platform_account_id,
-                code=invite_code,
-                expires_at=expires,
-            )
-            cur.execute("""INSERT INTO invite_codes
-                              (code, role, preset_name, preset_category, expires_at, created_by, company_id, platform_account_id)
-                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
-                (
-                    onboarding["code"], onboarding["role"], onboarding["presetName"],
-                    onboarding["presetCategory"], expires, onboarding["createdBy"],
-                    new_id, platform_account_id,
-                ))
-            _system_write_audit(cur, current_user, "company_created", "company", new_id, data.get("name"),
-                platform_account_id=platform_account_id, company_id=new_id,
-                details={
-                    "createdPlatformAccount": created_platform_account,
-                    "plan": plan,
-                    "trialUntil": trial_until,
-                    "monthlyFee": monthly_fee,
-                    "maxProjects": max_projects,
-                    "maxUsers": max_users,
-                    "requisitesInitialized": True,
-                    "inviteCreated": True,
-                    "inviteExpiresAt": onboarding["expiresAt"],
-                    "duplicateCheck": {"inn": inn, "kpp": kpp, "duplicates": len(preview.get("duplicates") or [])},
-                    "limitPreview": preview.get("accountUsage"),
-                })
+            result = provision_client_company(cur, data or {}, current_user)
             conn.commit()
-            return {
-                "id": new_id,
-                "inviteCode": invite_code,
-                "trialUntil": str(trial_until) if trial_until else None,
-                "requisitesInitialized": True,
-                "onboarding": onboarding,
-            }
+            return result
         except Exception:
             conn.rollback()
             raise
@@ -2531,37 +2547,208 @@ def register_platform_admin_routes(app, deps):
         )
         return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
+    def _demo_access_deps():
+        if "send_email" in deps or "skip_password_reset_email" in deps:
+            send_email = deps.get("send_email")
+            skip_email = deps.get("skip_password_reset_email")
+        else:
+            try:
+                from backend.main import _send_email as send_email
+                from backend.main import _should_skip_password_reset_email as skip_email
+            except Exception:
+                send_email = None
+                skip_email = None
+        auth_secret = deps.get("auth_secret")
+        public_url = deps.get("app_public_url")
+        if not auth_secret or not public_url:
+            try:
+                from backend.config import APP_PUBLIC_URL, AUTH_SECRET
+            except ModuleNotFoundError:
+                from config import APP_PUBLIC_URL, AUTH_SECRET
+            auth_secret = auth_secret or AUTH_SECRET
+            public_url = public_url or APP_PUBLIC_URL
+        return send_email, skip_email, auth_secret, public_url
+
+    @app.get("/system/demo-company")
+    def system_demo_company(_current_user: dict = Depends(require_roles(*PLATFORM_MANAGE_ROLES))):
+        from .demo_company import empty_sample_demo, load_sample_demo, sample_demo_summary
+        conn = get_db()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        company = load_sample_demo(cur)
+        payload = sample_demo_summary(cur, company) if company else empty_sample_demo()
+        conn.close()
+        return payload
+
+    @app.post("/system/demo-company")
+    def system_create_demo_company(current_user: dict = Depends(require_roles(*PLATFORM_MANAGE_ROLES))):
+        from backend.core.shared import log_audit
+        from .demo_company import create_sample_demo
+        conn = get_db()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        previous_autocommit = bool(getattr(conn, "autocommit", False))
+        try:
+            if previous_autocommit:
+                conn.autocommit = False
+            result = create_sample_demo(cur, current_user)
+            if result.get("created"):
+                company = result.get("company") or {}
+                _system_write_audit(
+                    cur, current_user, "sample_demo_created", "company", company.get("id"),
+                    company.get("name"), company_id=company.get("id"),
+                    platform_account_id=company.get("platformAccountId"),
+                    details={"isDemo": True, "users": len(result.get("users") or [])},
+                )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            cur.close()
+            if previous_autocommit:
+                conn.autocommit = True
+            conn.close()
+        if result.get("created"):
+            company = result.get("company") or {}
+            log_audit(
+                user_id=current_user.get("id"),
+                user_name=current_user.get("name") or "",
+                user_role=current_user.get("role") or "",
+                action="sample_demo_created",
+                entity_type="company",
+                entity_id=company.get("id"),
+                description="Создана учебная демо-компания %s" % (company.get("id") or ""),
+                company_id=company.get("id"),
+                owner_scope="platform",
+            )
+        return result
+
+    @app.post("/system/demo-company/recreate")
+    def system_recreate_demo_company(data: dict = None, current_user: dict = Depends(require_roles(*PLATFORM_MANAGE_ROLES))):
+        from backend.core.shared import log_audit
+        from .demo_company import recreate_sample_demo
+        data = data or {}
+        conn = get_db()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        previous_autocommit = bool(getattr(conn, "autocommit", False))
+        try:
+            if previous_autocommit:
+                conn.autocommit = False
+            result = recreate_sample_demo(cur, current_user, data.get("confirm"))
+            company = result.get("company") or {}
+            _system_write_audit(
+                cur, current_user, "sample_demo_recreated", "company", company.get("id"),
+                company.get("name"), company_id=company.get("id"),
+                platform_account_id=company.get("platformAccountId"),
+                details={"isDemo": True},
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            cur.close()
+            if previous_autocommit:
+                conn.autocommit = True
+            conn.close()
+        company = result.get("company") or {}
+        log_audit(
+            user_id=current_user.get("id"),
+            user_name=current_user.get("name") or "",
+            user_role=current_user.get("role") or "",
+            action="sample_demo_recreated",
+            entity_type="company",
+            entity_id=company.get("id"),
+            description="Учебная демо-компания пересоздана, компания %s" % (company.get("id") or ""),
+            company_id=company.get("id"),
+            owner_scope="platform",
+        )
+        return result
+
+    @app.post("/system/demo-company/users/{user_id}/access-link")
+    def system_demo_user_access_link(user_id: int, current_user: dict = Depends(require_roles(*PLATFORM_MANAGE_ROLES))):
+        """One-time password link for a sample-company user. The password is never chosen or logged."""
+        from .client_password_reset import _skip_local_reset_email, issue_client_password_reset_link
+        conn = get_db()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute(
+            """SELECT u.id
+                 FROM users u
+                 JOIN companies c ON c.id=u.company_id
+                WHERE u.id=%s AND c.id<>1 AND c.is_demo IS TRUE""",
+            (int(user_id),),
+        )
+        if not cur.fetchone():
+            conn.close()
+            raise HTTPException(status_code=404, detail="Это не пользователь учебной демо-компании")
+        conn.close()
+        send_email, skip_email, auth_secret, public_url = _demo_access_deps()
+
+        def skip_delivery(email):
+            normalized = (email or "").strip().lower()
+            host = normalized.split("@")[-1] if "@" in normalized else ""
+            if host.endswith(".invalid") or host.endswith(".example") or host == "example.com":
+                return True
+            if _skip_local_reset_email(email):
+                return True
+            if skip_email:
+                return bool(skip_email(email))
+            return False
+
+        result = issue_client_password_reset_link(
+            deps, current_user, user_id,
+            auth_secret=auth_secret, public_url=public_url,
+            write_audit=_system_write_audit, send_email=send_email, skip_email=skip_delivery,
+        )
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
     @app.get("/system/dashboard")
     def system_dashboard(_current_user: dict = Depends(require_roles(*PLATFORM_VIEW_ROLES))):
         """Сводка для главной страницы кабинета системы."""
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         today = date.today()
-        cur.execute("SELECT COUNT(*) as c FROM platform_accounts WHERE active=TRUE")
+        cur.execute("""SELECT COUNT(*) as c FROM platform_accounts pa
+                       WHERE COALESCE(pa.active, TRUE)=TRUE
+                         AND NOT EXISTS (
+                             SELECT 1 FROM companies c
+                              WHERE c.platform_account_id=pa.id
+                                AND c.is_demo IS TRUE
+                                AND c.id<>1
+                                AND c.platform_account_id<>1
+                                AND NOT EXISTS (
+                                    SELECT 1 FROM companies real_company
+                                     WHERE real_company.platform_account_id=pa.id
+                                       AND COALESCE(real_company.is_demo, FALSE)=FALSE
+                                       AND real_company.id<>1
+                                )
+                         )""")
         active_accounts = cur.fetchone()["c"]
-        cur.execute("SELECT COUNT(*) as c FROM companies WHERE active=TRUE")
+        not_sample = " AND COALESCE(is_demo, FALSE)=FALSE"
+        cur.execute("SELECT COUNT(*) as c FROM companies WHERE active=TRUE" + not_sample)
         active = cur.fetchone()["c"]
-        cur.execute("SELECT COUNT(*) as c FROM companies WHERE plan='demo' AND active=TRUE")
+        cur.execute("SELECT COUNT(*) as c FROM companies WHERE plan='demo' AND active=TRUE" + not_sample)
         in_demo = cur.fetchone()["c"]
-        cur.execute("SELECT COUNT(*) as c FROM companies WHERE suspended_at IS NOT NULL")
+        cur.execute("SELECT COUNT(*) as c FROM companies WHERE is_demo IS TRUE AND id<>1")
+        sample_demo = cur.fetchone()["c"]
+        cur.execute("SELECT COUNT(*) as c FROM companies WHERE suspended_at IS NOT NULL" + not_sample)
         suspended = cur.fetchone()["c"]
-        cur.execute("SELECT COUNT(*) as c FROM companies WHERE payment_status='overdue'")
+        cur.execute("SELECT COUNT(*) as c FROM companies WHERE payment_status='overdue'" + not_sample)
         overdue = cur.fetchone()["c"]
         cur.execute("""SELECT COUNT(*) as c FROM companies
-                       WHERE plan='demo' AND trial_until IS NOT NULL AND trial_until BETWEEN %s AND %s""",
+                       WHERE plan='demo' AND trial_until IS NOT NULL AND trial_until BETWEEN %s AND %s""" + not_sample,
                     (today, today + dt.timedelta(days=3)))
         trial_expiring = cur.fetchone()["c"]
         cur.execute("""SELECT COUNT(*) as c FROM companies
-                       WHERE plan='demo' AND trial_until IS NOT NULL AND trial_until < %s AND suspended_at IS NULL""", (today,))
+                       WHERE plan='demo' AND trial_until IS NOT NULL AND trial_until < %s AND suspended_at IS NULL""" + not_sample, (today,))
         trial_expired = cur.fetchone()["c"]
         cur.execute("""SELECT COUNT(*) as c FROM companies
-                       WHERE plan<>'demo' AND plan_expires_at IS NOT NULL AND plan_expires_at < %s AND suspended_at IS NULL""", (today,))
+                       WHERE plan<>'demo' AND plan_expires_at IS NOT NULL AND plan_expires_at < %s AND suspended_at IS NULL""" + not_sample, (today,))
         payment_expired = cur.fetchone()["c"]
         cur.execute("""SELECT COUNT(*) as c FROM companies
                        WHERE plan<>'demo' AND plan_expires_at IS NOT NULL
                          AND plan_expires_at BETWEEN %s AND %s
                          AND suspended_at IS NULL
-                         AND COALESCE(payment_status,'active') <> 'overdue'""",
+                         AND COALESCE(payment_status,'active') <> 'overdue'""" + not_sample,
                     (today, today + dt.timedelta(days=7)))
         payment_expiring = cur.fetchone()["c"]
         cur.execute("""SELECT COUNT(*) as c FROM platform_followups
@@ -2579,7 +2766,8 @@ def register_platform_admin_routes(app, deps):
         new_demos = cur.fetchone()["c"]
         conn.close()
         return {
-            "activeAccounts": active_accounts, "activeCompanies": active, "inDemo": in_demo, "suspended": suspended,
+            "activeAccounts": active_accounts, "activeCompanies": active, "inDemo": in_demo,
+            "sampleDemo": sample_demo, "suspended": suspended,
             "overdue": overdue, "monthRevenue": month_revenue, "yearRevenue": year_revenue,
             "newDemoRequests": new_demos,
             "trialExpiring": trial_expiring,

@@ -75,7 +75,7 @@ class CompanyCursor:
                 limited = {int(item) for item in params[3]}
             changed = []
             for company in self.companies.values():
-                if int(company["id"]) == 1:
+                if int(company["id"]) == 1 or company.get("is_demo"):
                     continue
                 if limited is not None and int(company["id"]) not in limited:
                     continue
@@ -234,6 +234,25 @@ class PaymentAccessActionTests(unittest.TestCase):
         self.assertEqual(self.cursor.companies[2]["payment_access_status"], "suspended")
         self.assertEqual(self.cursor.companies[1]["payment_access_status"], "read_only")
         self.assertEqual(self.cursor.sessions[0]["revoked_at"], "now")
+
+    def test_sample_demo_company_is_not_locked_for_nonpayment(self):
+        self.cursor.companies[8] = company(
+            id=8,
+            name="ООО «Учебный Образец»",
+            is_demo=True,
+            payment_access_status="read_only",
+            payment_suspend_on=TODAY,
+        )
+        self.assertEqual(suspend_due_companies(self.cursor, today=TODAY), [])
+        self.assertEqual(self.cursor.companies[8]["payment_access_status"], "read_only")
+        for action in ("read_only", "suspend", "set_grace_days"):
+            with self.subTest(action=action):
+                with self.assertRaises(HTTPException) as caught:
+                    apply_payment_action(
+                        self.cursor, 8, action, self.actor, {"graceDays": 7}, today=TODAY,
+                    )
+                self.assertEqual(caught.exception.status_code, 400)
+        self.assertEqual(self.cursor.companies[8]["payment_access_status"], "read_only")
 
     def test_future_deadline_does_not_suspend(self):
         self.cursor.companies[2].update({
@@ -534,6 +553,8 @@ class _LoginCursor:
             if "payment_suspend_on is not null" in statement:
                 suspend_on = company.get("payment_suspend_on")
                 today = params[2]
+                if company.get("is_demo"):
+                    return
                 if company.get("payment_access_status") == "read_only" and suspend_on is not None and suspend_on <= today:
                     company["payment_access_status"] = "suspended"
                     self._rows = [dict(company)]

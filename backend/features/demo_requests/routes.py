@@ -80,3 +80,10 @@ def register_demo_requests_module(app, deps):
             details={"request": data, "beforeStatus": before.get("status"), "afterStatus": after.get("status")})
         conn.close()
         return {"ok": True}
+
+    @app.post("/demo-requests/{id}/create-company")
+    def create_company_from_demo_request(id: int, data: dict = None,
+                                         current_user: dict = Depends(require_roles(*PLATFORM_MANAGE_ROLES))):
+        """Create a client company from the request, or return the one already created."""
+        from .convert import convert_demo_request
+        return convert_demo_request(get_db, current_user, id, data or {})

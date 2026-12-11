@@ -171,6 +171,37 @@ describe('platform usage and client user blocking', () => {
     expect(after[2]).toContain('Тихая');
   });
 
+  test('marks a sample company as demo and does not call it neglected', async () => {
+    global.fetch = jest.fn(async (url) => {
+      const path = String(url);
+      if (path.includes('/system/usage')) {
+        return { ok: true, json: async () => [{
+          id: 9,
+          name: 'ООО «Учебный Образец»',
+          plan: 'demo',
+          isDemo: true,
+          planEndsAt: null,
+          paymentAccess: { status: 'active', label: 'Оплачено' },
+          usersTotal: 6,
+          usersActive: 6,
+          lastLoginAt: null,
+          actions30d: 0,
+          staleLogin: false,
+          planEndingSoon: false,
+          planEnded: false,
+        }] };
+      }
+      if (path.includes('/system/dashboard')) return { ok: true, json: async () => ({}) };
+      return { ok: true, json: async () => [] };
+    });
+    renderCabinet();
+    fireEvent.click(screen.getByRole('button', { name: '📈 Использование' }));
+    expect(await screen.findByText('демо')).toBeTruthy();
+    expect(screen.getByText('ООО «Учебный Образец»')).toBeTruthy();
+    expect(screen.queryByText('Давно не заходили')).toBeNull();
+    expect(screen.queryByText('Тариф закончился')).toBeNull();
+  });
+
   test('opens the full user list and blocks only after confirmation', async () => {
     const calls = mockFetch();
     renderCabinet();

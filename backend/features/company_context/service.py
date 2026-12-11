@@ -10,7 +10,8 @@ from ..client_account.subscription_state import billing_state, iso_date
 
 _PAYMENT_ACCESS_COLUMNS = (
     "c.payment_access_status, c.payment_read_only_since, "
-    "c.payment_grace_days, c.payment_suspend_on"
+    "c.payment_grace_days, c.payment_suspend_on, "
+    "COALESCE(c.is_demo, FALSE) AS is_demo"
 )
 
 
@@ -244,6 +245,7 @@ def _company_context_row(
         "readOnly": bool(read_only),
         "source": source,
         "paymentAccess": payment_access_public(item),
+        "isDemo": bool(item.get("is_demo")),
     }
     if role == "директор" or role in client_account_roles or source == "platform":
         context.update({

@@ -102,7 +102,7 @@ request_stats AS (
 )
 SELECT c.id, c.name, c.plan, c.trial_until, c.plan_expires_at, c.payment_status,
        c.payment_access_status, c.payment_read_only_since, c.payment_grace_days,
-       c.payment_suspend_on, c.active,
+       c.payment_suspend_on, c.active, COALESCE(c.is_demo, FALSE) AS is_demo,
        COALESCE(u.users_total, 0) AS users_total,
        COALESCE(u.users_active, 0) AS users_active,
        COALESCE(u.users_7d, 0) AS users_7d,
@@ -158,6 +158,7 @@ _PUBLIC_KEYS = (
     "staleLogin",
     "planEndingSoon",
     "planEnded",
+    "isDemo",
 )
 
 
@@ -217,8 +218,10 @@ def present_usage_row(row, today=None):
     stale_cutoff = today - dt.timedelta(days=STALE_LOGIN_DAYS)
     ends = plan_end(row)
     ending_limit = today + dt.timedelta(days=PLAN_ENDING_DAYS)
+    sample_demo = bool(row.get("is_demo") or row.get("isDemo"))
     company = {
         "id": row.get("id"),
+        "is_demo": sample_demo,
         "payment_access_status": row.get("payment_access_status"),
         "payment_read_only_since": row.get("payment_read_only_since"),
         "payment_grace_days": row.get("payment_grace_days"),
@@ -227,6 +230,7 @@ def present_usage_row(row, today=None):
     presented = {
         "id": _as_int(row.get("id")),
         "name": row.get("name") or "",
+        "isDemo": sample_demo,
         "plan": row.get("plan") or "",
         "planExpiresAt": as_iso(row.get("plan_expires_at")),
         "trialUntil": as_iso(row.get("trial_until")),
@@ -244,9 +248,9 @@ def present_usage_row(row, today=None):
         "projectsCount": _as_int(row.get("projects_count")),
         "estimatesCount": _as_int(row.get("estimates_count")),
         "requestsCount": _as_int(row.get("requests_count")),
-        "staleLogin": last_login is None or last_login <= stale_cutoff,
-        "planEndingSoon": ends is not None and today <= ends <= ending_limit,
-        "planEnded": ends is not None and ends < today,
+        "staleLogin": False if sample_demo else (last_login is None or last_login <= stale_cutoff),
+        "planEndingSoon": False if sample_demo else (ends is not None and today <= ends <= ending_limit),
+        "planEnded": False if sample_demo else (ends is not None and ends < today),
     }
     return {key: presented[key] for key in _PUBLIC_KEYS}
 

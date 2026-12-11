@@ -76,6 +76,7 @@ class DemoRequestsRoutesTest(unittest.TestCase):
         self.assertIn(("GET", "/demo-requests"), app.routes)
         self.assertIn(("POST", "/demo-request"), app.routes)
         self.assertIn(("PUT", "/demo-requests/{id}"), app.routes)
+        self.assertIn(("POST", "/demo-requests/{id}/create-company"), app.routes)
 
     def test_public_create_returns_id_and_message(self):
         cursor = FakeCursor(fetchone_results=[{"id": 11}])
@@ -152,7 +153,8 @@ class DemoRequestsRoutesTest(unittest.TestCase):
         })
         self.assertEqual(granted[0], set(PLATFORM_VIEW_ROLES))
         self.assertEqual(granted[1], set(PLATFORM_MANAGE_ROLES))
-        self.assertTrue({"директор", "зам_директора"}.isdisjoint(granted[0] | granted[1]))
+        self.assertEqual(granted[2], set(PLATFORM_MANAGE_ROLES))
+        self.assertTrue({"директор", "зам_директора", "platform_support", "billing_admin"}.isdisjoint(granted[1] | granted[2]))
 
         client = TestClient(app)
         for role in ("директор", "зам_директора"):
@@ -161,6 +163,8 @@ class DemoRequestsRoutesTest(unittest.TestCase):
             denied = client.put("/demo-requests/5", json={"status": "Обработана"})
             self.assertEqual(denied.status_code, 403)
             self.assertNotIn("Чужая заявка", denied.text)
+            created_denied = client.post("/demo-requests/5/create-company", json={"name": "Чужая"})
+            self.assertEqual(created_denied.status_code, 403)
         self.assertEqual(opens["n"], 0)
         self.assertEqual(cursor.calls, [])
 
@@ -174,10 +178,12 @@ class DemoRequestsRoutesTest(unittest.TestCase):
         self.assertEqual(listed.status_code, 200)
         self.assertEqual(listed.json()[0]["company_name"], "Чужая заявка")
         self.assertEqual(client.put("/demo-requests/5", json={"status": "Обработана"}).status_code, 403)
+        self.assertEqual(client.post("/demo-requests/5/create-company", json={"name": "Чужая"}).status_code, 403)
 
         holder["user"] = {"id": 4, "role": "billing_admin"}
         self.assertEqual(client.get("/demo-requests").status_code, 200)
         self.assertEqual(client.put("/demo-requests/5", json={"status": "Отклонена"}).status_code, 403)
+        self.assertEqual(client.post("/demo-requests/5/create-company", json={}).status_code, 403)
 
         cursor.fetchone_results = [
             {"id": 5, "status": "Новая", "company_name": "ООО Сайт", "assigned_company_id": None},
