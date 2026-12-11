@@ -346,15 +346,26 @@ def brigade_contract_visibility_filter(
             projects = _actor_projects(actor)
             if not projects:
                 continue
-            actor_clauses.append("bc.project_name = ANY(%s)")
-            actor_params.append(projects)
+            # A renamed object keeps the old name on the contract. The current
+            # project name in the same company is the same assignment.
+            actor_clauses.append("""(
+                bc.project_name = ANY(%s)
+                OR EXISTS (
+                    SELECT 1 FROM projects p
+                    WHERE p.id=bc.project_id AND p.company_id=bc.company_id AND p.name = ANY(%s)
+                )
+            )""")
+            actor_params.extend([projects, projects])
         if role in workers:
             actor_id = _positive_int((actor or {}).get("id")) or 0
             if not actor_id:
                 continue
             actor_clauses.append("bc.contractor_id=%s")
             actor_params.append(actor_id)
-        if role in package_limited:
+        # An issued naryad belongs to its executor even when the membership
+        # still lists a different work package. The package list stays a limit
+        # for roles that are not the assigned executor.
+        if role in package_limited and role not in workers:
             packages = _values((actor or {}).get("assignedPackages", (actor or {}).get("assigned_packages", [])))
             if not packages and role not in package_optional:
                 continue

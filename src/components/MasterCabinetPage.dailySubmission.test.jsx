@@ -159,6 +159,22 @@ describe.each([['legacy', '0'], ['material accounting v2', '1']])('daily submiss
   });
 });
 
+test('shows an imported row when the naryad stored the coordinate key', () => {
+  const normalized = normalizeEstimateList([{
+    ...estimate,
+    sections: [{name: 'Отделка', items: [{
+      name: 'Покраска стен', unit: 'м2', quantity: 20, priceWork: 500,
+      id: 'row-9', sourceCode: 'ФЕР01', isImported: true, type: 'work',
+    }]}],
+  }]);
+  const imported = normalized[0].sections[0].items[0];
+  expect(imported.workKey).toBeTruthy();
+  expect(imported.workKey).not.toBe('51:0:0');
+  expect(imported.id).not.toBe('51:0:0');
+  renderCabinet(normalized, [{...contractItem, estimateItemKey: '51:0:0'}]);
+  expect(screen.getByPlaceholderText('сегодня, м2')).toBeInTheDocument();
+});
+
 test('keeps an existing contracted estimate row visible after list normalization generates a workKey', () => {
   const normalized = normalizeEstimateList([{
     ...estimate,

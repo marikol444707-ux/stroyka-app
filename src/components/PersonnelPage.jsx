@@ -677,7 +677,9 @@ export default function PersonnelPage({
                           </div>
                         )}
                         {section.rows.map(s=>{
-                          const hasAccess=findUserForStaff(s);
+                          const accountMatch=findUserForStaff(s);
+                          const hasAccess=Number(s.accessUserId || 0) > 0 ? accountMatch : null;
+                          const suggestedAccess=hasAccess ? null : accountMatch;
                           const isExp=expandedStaffId===s.id;
                           return (
                             <div key={s.id} style={{borderBottom:'1px solid '+C.border}}>
@@ -702,7 +704,9 @@ export default function PersonnelPage({
                                     <b style={{color:C.success,fontSize:'12px'}}>{calcSalary(s).toLocaleString()+' ₽'}</b>
                                     {hasAccess
                                       ? <span style={{padding:'3px 7px',borderRadius:'999px',backgroundColor:C.successLight,color:C.success,fontSize:'10px',fontWeight:700,maxWidth:'140px',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>✅ {hasAccess.email||'доступ'}</span>
-                                      : <span style={{padding:'3px 7px',borderRadius:'999px',backgroundColor:C.bgWhite,color:C.textMuted,fontSize:'10px'}}>без доступа</span>}
+                                      : suggestedAccess
+                                        ? <span style={{padding:'3px 7px',borderRadius:'999px',backgroundColor:C.warningLight,color:C.warning,fontSize:'10px',fontWeight:700,maxWidth:'160px',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>не связан · {suggestedAccess.email||'аккаунт'}</span>
+                                        : <span style={{padding:'3px 7px',borderRadius:'999px',backgroundColor:C.bgWhite,color:C.textMuted,fontSize:'10px'}}>без доступа</span>}
                                   </div>
                                 </div>
                                 <div style={{paddingTop:'2px',color:C.textSec,flexShrink:0}}>{isExp?<ChevronUp size={16}/>:<ChevronDown size={16}/>}</div>
@@ -722,7 +726,9 @@ export default function PersonnelPage({
                                   <div style={{display:'flex',gap:'6px',flexWrap:'wrap'}} onClick={e=>e.stopPropagation()}>
                                     {hasAccess
                                       ? <button onClick={()=>resetStaffAccessPassword(hasAccess,s)} style={{...btnG,padding:'6px 9px',fontSize:'11px'}}>🔑 Пароль</button>
-                                      : <button onClick={()=>createStaffAccessFromPrompt(s)} style={{...btnB,padding:'6px 9px',fontSize:'11px'}}>🔐 Доступ</button>}
+                                      : suggestedAccess
+                                        ? null
+                                        : <button onClick={()=>createStaffAccessFromPrompt(s)} style={{...btnB,padding:'6px 9px',fontSize:'11px'}}>🔐 Доступ</button>}
                                     <button aria-label={"Изменить сотрудника " + s.name} title="Изменить данные, email и роль" onClick={()=>openStaffEdit(s)} style={{...btnG,padding:'6px 9px',fontSize:'11px'}}><Edit2 size={11}/>Изменить</button>
                                     <button aria-label={"Отключить сотрудника " + s.name} title="Отключить доступ, сохранить историю" onClick={()=>deleteStaff(s.id)} style={{...btnR,padding:'6px 9px',fontSize:'11px'}}><Trash2 size={11}/>Удалить</button>
                                   </div>
@@ -782,7 +788,9 @@ export default function PersonnelPage({
                         </tr>
                       )}
                       {section.rows.map(s=>{
-                        const hasAccess=findUserForStaff(s);
+                        const accountMatch=findUserForStaff(s);
+                        const hasAccess=Number(s.accessUserId || 0) > 0 ? accountMatch : null;
+                        const suggestedAccess=hasAccess ? null : accountMatch;
                         const isExp=expandedStaffId===s.id;
                         return (
                           <React.Fragment key={s.id}>
@@ -796,7 +804,9 @@ export default function PersonnelPage({
                           <td style={tblC} onClick={e=>e.stopPropagation()}>
                             {hasAccess
                               ? <div style={{display:'flex',alignItems:'center',gap:'6px',flexWrap:'wrap'}}><span style={{padding:'2px 8px',borderRadius:'10px',backgroundColor:C.successLight,color:C.success,fontSize:'11px',fontWeight:'600'}}>✅ {hasAccess.email||'есть'}</span><button onClick={()=>resetStaffAccessPassword(hasAccess,s)} style={{...btnG,padding:'3px 8px',fontSize:'11px'}}>🔑 Пароль</button></div>
-                              : <button onClick={()=>createStaffAccessFromPrompt(s)} style={{...btnB,padding:'3px 8px',fontSize:'11px'}}>🔐 Выдать</button>}
+                              : suggestedAccess
+                                ? <span style={{padding:'2px 8px',borderRadius:'10px',backgroundColor:C.warningLight,color:C.warning,fontSize:'11px',fontWeight:'600'}}>не связан · {suggestedAccess.email||'аккаунт'}</span>
+                                : <button onClick={()=>createStaffAccessFromPrompt(s)} style={{...btnB,padding:'3px 8px',fontSize:'11px'}}>🔐 Выдать</button>}
                           </td>
                           <td style={tblC} onClick={e=>e.stopPropagation()}>
                             <div style={{display:'flex',gap:'4px'}}>

@@ -46,6 +46,9 @@ const MASTER_WORKS_INITIAL_VISIBLE = 35;
 const MASTER_WORKS_VISIBLE_STEP = 35;
 
 const estimatePackageName = (estimate) => estimate?.workPackage || estimate?.work_package || 'Основная';
+const estimateCoordinateKey = (estimate, sectionIndex, itemIndex) => (
+  String(estimate?.id || '') + ':' + sectionIndex + ':' + itemIndex
+);
 const estimateItemKeyForRow = (estimate, sectionIndex, itemIndex, item) => (
   item?.estimateItemKey ||
   item?.estimate_item_key ||
@@ -53,8 +56,23 @@ const estimateItemKeyForRow = (estimate, sectionIndex, itemIndex, item) => (
   item?.work_key ||
   item?.key ||
   item?.id ||
-  (String(estimate?.id || '') + ':' + sectionIndex + ':' + itemIndex)
+  estimateCoordinateKey(estimate, sectionIndex, itemIndex)
 );
+// Imported rows get a display workKey. The issued naryad stores the estimate
+// coordinate (or the original id). Either key must still find the row.
+export const estimateRowMatchKeys = (estimate, sectionIndex, itemIndex, item) => {
+  const values = [
+    item?.estimateItemKey,
+    item?.estimate_item_key,
+    estimateCoordinateKey(estimate, sectionIndex, itemIndex),
+    item?.id,
+    item?.workKey,
+    item?.work_key,
+    item?.key,
+    estimateItemKeyForRow(estimate, sectionIndex, itemIndex, item),
+  ];
+  return [...new Set(values.map(value => String(value || '').trim()).filter(Boolean))];
+};
 const estimateIsActive = (estimate) => String(estimate?.status || 'Активная').toLowerCase() === 'активная';
 const estimateItemIsMaterial = (item) => {
   const itemType = String(item?.type || item?.itemType || item?._type || '').toLowerCase();
@@ -412,11 +430,8 @@ export default function MasterCabinetPage(props) {
       const itemPackage = estimatePackageName(estimate);
       const packageAllowed = userAssignedPackages.length > 0 && userAssignedPackages.includes(itemPackage);
       const namedToMe = item.brigadeName && (item.brigadeName === user?.name || (user?.brigade && item.brigadeName === user.brigade));
-      const itemKey = String(estimateItemKeyForRow(estimate, sectionIndex, itemIndex, item) || '').trim();
-      // Normalization may add a display workKey. It must not hide a server row
-      // already linked by its stored ID. An explicit estimateItemKey stays authoritative.
-      const explicitKey = item.estimateItemKey || item.estimate_item_key;
-      const itemKeys = explicitKey ? [String(explicitKey)] : [...new Set([itemKey, String(item.id || '')].filter(Boolean))];
+      const itemKeys = estimateRowMatchKeys(estimate, sectionIndex, itemIndex, item);
+      const itemKey = itemKeys[0] || '';
       const itemName = String(item.name || '').trim().toLowerCase();
       const sectionName = String(section.name || '').trim().toLowerCase();
       const itemUnit = String(item.unit || '').trim().toLowerCase();
@@ -926,12 +941,12 @@ export default function MasterCabinetPage(props) {
         const newSections = (est.sections || []).map((section, sectionIdx) => ({
           ...section,
           items: (section.items || []).map((item, itemIdx) => {
-            const itemKey = String(estimateItemKeyForRow(est, sectionIdx, itemIdx, item) || '').trim();
+            const itemKeys = estimateRowMatchKeys(est, sectionIdx, itemIdx, item);
             const nameKey = [
               String(section.name || '').trim().toLowerCase(),
               String(item.name || '').trim().toLowerCase(),
             ].join('|');
-            const row = (itemKey && rowByKey.get(itemKey)) || rowByName.get(nameKey) || null;
+            const row = itemKeys.map(key => rowByKey.get(key)).find(Boolean) || rowByName.get(nameKey) || null;
             if (!row) return item;
             matchedRows.add(row.workKey);
             const freshDone = safeToNum(item.doneQuantity);
@@ -950,13 +965,13 @@ export default function MasterCabinetPage(props) {
               : 'Дневной акт за ' + workDate;
             const journalPayload = {
               ...row.params,
-              estimateItemKey: itemKey || row.estimateItemKey || freshWorkKey,
+              estimateItemKey: row.estimateItemKey || freshWorkKey,
               date: workDate,
               comment,
               photoUrl: row.params.photoUrl || groupPhotoUrl || '',
             };
             const materialPayload = row.materialsUsed;
-            [freshWorkKey, itemKey, nameParamKey].filter(Boolean).forEach(key => {
+            [freshWorkKey, row.estimateItemKey, nameParamKey, ...itemKeys].filter(Boolean).forEach(key => {
               workJournalMaterials[key] = materialPayload;
               workJournalParams[key] = journalPayload;
             });
