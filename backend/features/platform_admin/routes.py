@@ -992,6 +992,7 @@ def _system_account_usage(cur, platform_account_id: int = None, fallback_plan: s
                        LEFT JOIN companies c ON c.id=u.company_id
                        WHERE COALESCE(u.platform_account_id,c.platform_account_id)=%s
                          AND u.active=TRUE
+                         AND u.deleted_at IS NULL
                          AND NOT (COALESCE(u.role,'') = ANY(%s))""", (platform_account_id, list(CLIENT_USER_EXCLUDED_ROLES)))
         users_count = int((cur.fetchone() or {}).get("users_count") or 0)
         cur.execute("""SELECT COUNT(*) AS projects_count
@@ -1898,7 +1899,8 @@ def register_platform_admin_routes(app, deps):
                                   COUNT(*) FILTER (WHERE COALESCE(active,TRUE)=TRUE) AS active_count,
                                   COUNT(*) AS total_count
                            FROM users
-                           WHERE company_id=%s AND NOT (COALESCE(role,'') = ANY(%s))
+                           WHERE company_id=%s AND deleted_at IS NULL
+                             AND NOT (COALESCE(role,'') = ANY(%s))
                            GROUP BY 1
                            ORDER BY active_count DESC, total_count DESC, role""",
                 (company["id"], list(CLIENT_USER_EXCLUDED_ROLES)))
@@ -2279,7 +2281,7 @@ def register_platform_admin_routes(app, deps):
         search = (params.get("search") or "").strip()
         limit = _system_user_filter_int(params.get("limit")) or 500
         limit = min(max(limit, 1), 500)
-        where = ["NOT (COALESCE(u.role,'') = ANY(%s))"]
+        where = ["u.deleted_at IS NULL", "NOT (COALESCE(u.role,'') = ANY(%s))"]
         values = [list(CLIENT_USER_EXCLUDED_ROLES)]
         if platform_account_id:
             where.append("""(
@@ -2375,7 +2377,7 @@ def register_platform_admin_routes(app, deps):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cur.execute("""SELECT u.id, u.name, u.email, u.role, COALESCE(u.active,TRUE) AS active,
-                              u.company_id, u.project_name, u.two_factor_required, u.two_factor_enabled, u.created_at, u.last_login_at,
+                              u.company_id, u.project_name, u.two_factor_required, u.two_factor_enabled, u.created_at, u.last_login_at, u.deleted_at,
                               u.platform_account_id AS user_platform_account_id,
                               c.name AS company_name, c.active AS company_active,
                               c.platform_account_id, pa.name AS platform_account_name,
@@ -2403,6 +2405,9 @@ def register_platform_admin_routes(app, deps):
         if not before:
             conn.close()
             raise HTTPException(status_code=404, detail="Пользователь не найден")
+        if before.get("deleted_at"):
+            conn.close()
+            raise HTTPException(status_code=400, detail="Удалённого пользователя нельзя изменить")
         if before.get("role") in CLIENT_USER_EXCLUDED_ROLES:
             conn.close()
             raise HTTPException(status_code=400, detail="Платформенные роли меняются только во вкладке команды платформы")

@@ -173,6 +173,15 @@ class ClientUserAccessTests(unittest.TestCase):
                 self.assertFalse(self.log_mock.called)
                 self.log_mock.reset_mock()
 
+    def test_cannot_unblock_a_deleted_user(self):
+        cursor = AccessCursor([person(active=False, deleted_at="2026-12-11 12:00:00")])
+        with self.assertRaises(HTTPException) as caught:
+            apply_client_user_access(cursor, 8, "unblock", {"id": 3, "role": "system_owner", "name": "Владелец"}, "")
+        self.assertEqual(caught.exception.status_code, 400)
+        self.assertIn("почта уже освобождена", caught.exception.detail)
+        self.assertFalse(cursor.users[8]["active"])
+        self.assertFalse(any(sql.lower().startswith("update users") for sql, _params in cursor.calls))
+
     def test_missing_user_is_404(self):
         cursor = AccessCursor([])
         with self.assertRaises(HTTPException) as caught:

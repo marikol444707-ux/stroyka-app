@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ClientUserAccessButton, ClientUserFactLine, formatLastLogin, formatUsageDate, submitClientUserAccess } from './clientUserAccess';
+import { ClientUserAccessButton, ClientUserDeleteButton, ClientUserDeleteModal, ClientUserFactLine, ClientUserSelectBox, canDeleteClientUser, formatLastLogin, formatUsageDate, submitClientUserAccess } from './clientUserAccess';
 
 const PLAN_LABELS = {
   demo: 'Демо',
@@ -57,6 +57,8 @@ export default function UsagePanel({
   const [sort, setSort] = useState({id: 'lastLoginAt', direction: 'asc'});
   const [error, setError] = useState('');
   const [reloadToken, setReloadToken] = useState(0);
+  const [pickedIds, setPickedIds] = useState([]);
+  const [deleteTargets, setDeleteTargets] = useState([]);
   const paint = badge || (() => ({}));
 
   useEffect(() => {
@@ -77,6 +79,7 @@ export default function UsagePanel({
   }, [fetchJson, reloadToken]);
 
   useEffect(() => {
+    setPickedIds([]);
     if (!selectedId) {
       setDetail(null);
       setUsers([]);
@@ -193,20 +196,54 @@ export default function UsagePanel({
           </div>
           <div style={{display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '8px'}}>
             <b style={{color: C.text, fontSize: '13px'}}>Все пользователи ({listedUsers.length})</b>
-            {onOpenInDirectory && <button type="button" onClick={() => onOpenInDirectory(selected.id)} style={{...btnG, padding: '5px 10px', fontSize: '12px'}}>Открыть во вкладке пользователей</button>}
+            <span style={{display: 'flex', gap: '8px', flexWrap: 'wrap'}}>
+              {currentUser?.role === 'system_owner' && (
+                <button
+                  type="button"
+                  disabled={!listedUsers.some((person) => pickedIds.some((id) => String(id) === String(person.id)) && canDeleteClientUser(person, currentUser))}
+                  onClick={() => setDeleteTargets(listedUsers.filter((person) => pickedIds.some((id) => String(id) === String(person.id)) && canDeleteClientUser(person, currentUser)))}
+                  style={{...btnR, padding: '5px 10px', fontSize: '12px'}}
+                >Удалить выбранных</button>
+              )}
+              {onOpenInDirectory && <button type="button" onClick={() => onOpenInDirectory(selected.id)} style={{...btnG, padding: '5px 10px', fontSize: '12px'}}>Открыть во вкладке пользователей</button>}
+            </span>
           </div>
+          {currentUser?.role === 'system_owner' && <p style={{color: C.textMuted, fontSize: '11px', margin: '0 0 8px'}}>Удаление тестового пользователя: пустой пропадёт совсем, с документами — скроется, почта освободится.</p>}
           {listedUsers.length === 0 && <p style={{color: C.textMuted, fontSize: '12px'}}>Зарегистрированных пользователей нет</p>}
           {listedUsers.map((person) => (
             <div key={person.id} style={{padding: '8px 0', borderTop: '1px solid ' + (C.border || '#eee')}}>
               <div style={{display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', alignItems: 'center'}}>
                 <div>
-                  <b style={{color: C.text, fontSize: '13px'}}>{person.name || person.email || 'Без имени'}</b>
+                  <b style={{color: C.text, fontSize: '13px'}}>
+                    <ClientUserSelectBox
+                      item={person}
+                      currentUser={currentUser}
+                      checked={pickedIds.some((id) => String(id) === String(person.id))}
+                      onToggle={(item) => setPickedIds((current) => (
+                        current.some((id) => String(id) === String(item.id))
+                          ? current.filter((id) => String(id) !== String(item.id))
+                          : [...current, item.id]
+                      ))}
+                    />
+                    {person.name || person.email || 'Без имени'}
+                  </b>
                   <ClientUserFactLine item={person} C={C} />
                 </div>
-                <ClientUserAccessButton item={person} currentUser={currentUser} canManage={canManage} onChange={changeAccess} style={{...(person.active === false ? btnG : btnR), padding: '6px 10px', fontSize: '11px'}} />
+                <span style={{display: 'flex', gap: '6px', flexWrap: 'wrap'}}>
+                  <ClientUserAccessButton item={person} currentUser={currentUser} canManage={canManage} onChange={changeAccess} style={{...(person.active === false ? btnG : btnR), padding: '6px 10px', fontSize: '11px'}} />
+                  <ClientUserDeleteButton item={person} currentUser={currentUser} onDelete={(item) => setDeleteTargets([item])} style={{...btnR, padding: '6px 10px', fontSize: '11px'}} />
+                </span>
               </div>
             </div>
           ))}
+          <ClientUserDeleteModal
+            users={deleteTargets}
+            companyId={selected.id}
+            sendJson={sendJson}
+            C={C}
+            onClose={() => setDeleteTargets([])}
+            onDone={() => setReloadToken((value) => value + 1)}
+          />
         </div>
       )}
     </div>

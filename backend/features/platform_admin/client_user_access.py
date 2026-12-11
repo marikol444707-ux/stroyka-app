@@ -78,7 +78,7 @@ def load_client_user(cur, user_id):
     cur.execute(
         """SELECT u.id, u.name, u.email, u.role, COALESCE(u.active, TRUE) AS active,
                   u.company_id, u.project_name, u.two_factor_required, u.two_factor_enabled,
-                  u.created_at, u.last_login_at,
+                  u.created_at, u.last_login_at, u.deleted_at,
                   u.platform_account_id AS user_platform_account_id,
                   c.name AS company_name, c.active AS company_active,
                   c.platform_account_id, pa.name AS platform_account_name,
@@ -112,6 +112,11 @@ def apply_client_user_access(cur, user_id, action, actor, reason=""):
         actor_id = int(actor.get("id"))
     except (TypeError, ValueError):
         actor_id = None
+    if target.get("deleted_at") and action == "unblock":
+        raise HTTPException(
+            status_code=400,
+            detail="Удалённого пользователя нельзя снова включить: почта уже освобождена",
+        )
     if actor_id is not None and actor_id == int(target["id"]):
         raise HTTPException(status_code=400, detail="Нельзя заблокировать свою учётную запись")
     if (target.get("role") or "") in routes.CLIENT_USER_EXCLUDED_ROLES:
@@ -203,6 +208,8 @@ def register_client_user_access(app, deps):
     get_db = deps["get_db"]
     require_roles = deps["require_roles"]
     manage_roles = _routes().PLATFORM_MANAGE_ROLES
+    from .client_user_delete import register_client_user_delete
+    register_client_user_delete(app, deps)
 
     @app.post("/system/client-users/{id}/access")
     def system_client_user_access(id: int, data: dict, current_user: dict = Depends(require_roles(*manage_roles))):

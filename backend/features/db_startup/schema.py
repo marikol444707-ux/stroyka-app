@@ -2837,6 +2837,7 @@ def init_db():
     cur.execute(
         """
         ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMP;
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP;
         CREATE INDEX IF NOT EXISTS idx_users_company_last_login ON users (company_id, last_login_at);
         CREATE INDEX IF NOT EXISTS idx_audit_log_company_created
             ON audit_log (company_id, created_at)
