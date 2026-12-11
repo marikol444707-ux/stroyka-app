@@ -551,6 +551,34 @@ test('uncertain write stays blocked through manual reload, remount and another c
   expect(global.fetch).toHaveBeenCalledTimes(calls);
 });
 
+test('a company membership that cannot use personal expenses skips the request', async () => {
+  global.fetch = jest.fn(async () => ({ ok: true, headers: snapshotHeaders, json: async () => [] }));
+  const { result } = renderHook(() => useJournalHarness({
+    ...company(2),
+    selectedCompany: { companyId: 2, role: 'заказчик' },
+  }, {
+    user: { id: 3, role: 'директор' },
+    roleFlagsForUser: () => ({ role: 'директор', isInternalRole: true, isFinanceRole: true, canSeeProjectDocs: true }),
+  }));
+  await act(async () => { await result.current.loadMobileInitial(); });
+  expect(global.fetch.mock.calls.map(([url]) => String(url)).some((url) => url.includes('/own-expenses'))).toBe(false);
+});
+
+test.each(['стройконтроль', 'заказчик', 'менеджер_crm'])('%s initial load does not request personal expenses', async (role) => {
+  global.fetch = jest.fn(async () => ({ ok: true, headers: snapshotHeaders, json: async () => [] }));
+  const { result } = renderHook(() => useJournalHarness(company(2), {
+    user: { id: 3, role },
+    roleFlagsForUser: () => ({
+      role,
+      isInternalRole: role !== 'заказчик',
+      canSeeProjectDocs: role !== 'менеджер_crm',
+    }),
+  }));
+  await act(async () => { await result.current.loadMobileInitial(); });
+  const urls = global.fetch.mock.calls.map(([url]) => String(url));
+  expect(urls.some((url) => url.includes('/own-expenses'))).toBe(false);
+});
+
 test('supplier initial load populates its linked card and catalog', async () => {
   const card = { id: 5, userId: 8, name: 'Поставщик' };
   const item = { id: 9, supplierId: 5, materialName: 'Цемент' };

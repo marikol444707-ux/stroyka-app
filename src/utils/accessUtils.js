@@ -20,6 +20,13 @@ const ROLE_COLORS = {
 
 export const roleColorForRole = (role) => ROLE_COLORS[role] || '#6b7280';
 
+export const OWN_EXPENSE_ROLES = [
+  'директор', 'зам_директора', 'бухгалтер', 'прораб', 'главный_инженер', 'сметчик',
+  'мастер', 'субподрядчик', 'бригадир', 'кладовщик', 'снабженец',
+];
+
+export const canUseOwnExpenses = (role) => OWN_EXPENSE_ROLES.includes(role || '');
+
 export const canAccessRole = (user, page, roles = {}) => Boolean(user) && (roles[user.role] || []).includes(page);
 
 export const isLeadershipUser = (user) => ['директор', 'зам_директора'].includes(user?.role || '');

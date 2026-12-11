@@ -402,7 +402,7 @@ function App() {
 
   if (isMaxAppRoute) {
     return (
-      <AppErrorBoundary resetKey="max-app">
+      <AppErrorBoundary resetKey="max-app" onLogout={appCoreRuntime.handleLogout}>
         <MaxQuickActionsPage />
       </AppErrorBoundary>
     );
@@ -410,14 +410,14 @@ function App() {
 
   if (earlyRoleRoute) {
     return (
-      <AppErrorBoundary resetKey={errorBoundaryKey}>
+      <AppErrorBoundary resetKey={errorBoundaryKey} onLogout={appCoreRuntime.handleLogout}>
         {earlyRoleRoute}
       </AppErrorBoundary>
     );
   }
 
   return (
-    <AppErrorBoundary resetKey={errorBoundaryKey}>
+    <AppErrorBoundary resetKey={errorBoundaryKey} onLogout={appCoreRuntime.handleLogout}>
       <AppAuthenticatedShell {...appShellProps} maxAppReturnProps={maxAppReturnProps} />
     </AppErrorBoundary>
   );
