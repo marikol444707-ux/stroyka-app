@@ -58,19 +58,21 @@ const estimateItemKeyForRow = (estimate, sectionIndex, itemIndex, item) => (
   item?.id ||
   estimateCoordinateKey(estimate, sectionIndex, itemIndex)
 );
-// Imported rows get a display workKey. The issued naryad stores the estimate
-// coordinate (or the original id). Either key must still find the row.
+// Imported rows get a display workKey. The issued naryad stores the original
+// source key. A worker estimate is compacted, so a coordinate rebuilt from
+// the visible indexes would point at a neighboring row.
 export const estimateRowMatchKeys = (estimate, sectionIndex, itemIndex, item) => {
-  const values = [
-    item?.estimateItemKey,
-    item?.estimate_item_key,
-    estimateCoordinateKey(estimate, sectionIndex, itemIndex),
-    item?.id,
-    item?.workKey,
-    item?.work_key,
-    item?.key,
-    estimateItemKeyForRow(estimate, sectionIndex, itemIndex, item),
-  ];
+  const explicit = String(item?.estimateItemKey || item?.estimate_item_key || '').trim();
+  const values = explicit
+    ? [explicit, item?.id, item?.workKey, item?.work_key, item?.key]
+    : [
+      estimateCoordinateKey(estimate, sectionIndex, itemIndex),
+      item?.id,
+      item?.workKey,
+      item?.work_key,
+      item?.key,
+      estimateItemKeyForRow(estimate, sectionIndex, itemIndex, item),
+    ];
   return [...new Set(values.map(value => String(value || '').trim()).filter(Boolean))];
 };
 const estimateIsActive = (estimate) => String(estimate?.status || 'Активная').toLowerCase() === 'активная';
