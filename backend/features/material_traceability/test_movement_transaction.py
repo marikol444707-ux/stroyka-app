@@ -31,7 +31,7 @@ class MovementTransactionTest(unittest.TestCase):
             self.assertLess(source.index('lock_distribution_compatible_stock(cur)'), source.index(later))
 
     def test_gross_source_sum_is_only_legacy_fallback_without_lot(self):
-        tree = ast.parse((Path(__file__).resolve().parents[2] / 'main.py').read_text())
+        tree = ast.parse((Path(__file__).resolve().parents[1] / 'record_access' / 'guards.py').read_text())
         worker = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == '_apply_warehouse_movement')
         fallback = [node for node in ast.walk(worker) if isinstance(node, ast.If)
                     and isinstance(node.test, ast.UnaryOp) and isinstance(node.test.op, ast.Not)
@@ -40,7 +40,7 @@ class MovementTransactionTest(unittest.TestCase):
         self.assertIn('SUM(quantity)', ast.unparse(fallback[0]))
 
     def test_worker_has_no_transaction_lifecycle_or_postcommit_side_effects(self):
-        tree = ast.parse((Path(__file__).resolve().parents[2] / 'main.py').read_text())
+        tree = ast.parse((Path(__file__).resolve().parents[1] / 'record_access' / 'guards.py').read_text())
         node = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == '_apply_warehouse_movement')
         calls = [part for part in ast.walk(node) if isinstance(part, ast.Call)]
         for call in calls:
