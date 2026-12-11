@@ -52,7 +52,7 @@ def register_auth_session_module(app, deps):
             if not user:
                 raise HTTPException(status_code=401, detail="Сессия недействительна. Войдите заново.")
             if user.get("active") is False:
-                raise HTTPException(status_code=403, detail="Аккаунт отключён. Обратитесь к администратору.")
+                raise HTTPException(status_code=403, detail="Доступ отключён. Войти нельзя, пока доступ не вернут.")
             if user_requires_2fa(user) and not user.get("auth_session_two_factor_passed"):
                 raise HTTPException(status_code=401, detail="Требуется подтверждение 2FA")
             for secret_field in _SECRET_FIELDS:

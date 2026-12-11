@@ -24,6 +24,9 @@ except ModuleNotFoundError:
         reserve_ip_attempt,
     )
 
+BLOCKED_LOGIN_DETAIL = "Доступ отключён. Войти нельзя, пока доступ не вернут."
+
+
 def _reject_suspended_company_login(conn, cur, user):
     """Refuse a company whose payment lock has turned login off."""
     try:
@@ -74,7 +77,7 @@ def register_auth_login_module(app, deps):
         user = cur.fetchone()
         if user and user.get("active") is False:
             conn.close()
-            raise HTTPException(status_code=403, detail="Аккаунт отключён. Обратитесь к администратору.")
+            raise HTTPException(status_code=403, detail=BLOCKED_LOGIN_DETAIL)
         if not user or not verify_password(data.password, user.get("password") or ""):
             blocked = record_account_failure(conn, cur, ip, email, now)
             conn.close()
@@ -105,7 +108,7 @@ def register_auth_login_module(app, deps):
             conn.commit()
             conn.close()
             return _two_factor_challenge_response(user)
-        cur.execute("UPDATE users SET failed_login_count=0, locked_until=NULL WHERE id=%s", (user['id'],))
+        cur.execute("UPDATE users SET failed_login_count=0, locked_until=NULL, last_login_at=NOW() WHERE id=%s", (user['id'],))
         session_token = _create_auth_session(cur, user, request, two_factor_passed=False)
         conn.commit()
         user = enrich_worker_project_links(cur, user)
@@ -123,9 +126,12 @@ def register_auth_login_module(app, deps):
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cur.execute("SELECT * FROM users WHERE id=%s", (payload.get("userId"),))
         user = cur.fetchone()
-        if not user or user.get("active") is False:
+        if not user:
             conn.close()
             raise HTTPException(status_code=401, detail="Пользователь не найден или отключён")
+        if user.get("active") is False:
+            conn.close()
+            raise HTTPException(status_code=403, detail=BLOCKED_LOGIN_DETAIL)
         _reject_suspended_company_login(conn, cur, user)
         if not _user_requires_2fa(user) or not user.get("two_factor_enabled") or not user.get("two_factor_secret"):
             conn.close()
@@ -133,7 +139,7 @@ def register_auth_login_module(app, deps):
         if not _verify_totp_code(user.get("two_factor_secret") or "", data.code):
             conn.close()
             raise HTTPException(status_code=401, detail="Неверный код 2FA")
-        cur.execute("UPDATE users SET failed_login_count=0, locked_until=NULL WHERE id=%s", (user["id"],))
+        cur.execute("UPDATE users SET failed_login_count=0, locked_until=NULL, last_login_at=NOW() WHERE id=%s", (user["id"],))
         session_token = _create_auth_session(cur, user, request, two_factor_passed=True)
         conn.commit()
         user = enrich_worker_project_links(cur, user)
@@ -151,9 +157,12 @@ def register_auth_login_module(app, deps):
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cur.execute("SELECT * FROM users WHERE id=%s", (payload.get("userId"),))
         user = cur.fetchone()
-        if not user or user.get("active") is False:
+        if not user:
             conn.close()
             raise HTTPException(status_code=401, detail="Пользователь не найден или отключён")
+        if user.get("active") is False:
+            conn.close()
+            raise HTTPException(status_code=403, detail=BLOCKED_LOGIN_DETAIL)
         _reject_suspended_company_login(conn, cur, user)
         if not _user_requires_2fa(user) or not user.get("two_factor_secret"):
             conn.close()
@@ -162,7 +171,7 @@ def register_auth_login_module(app, deps):
             conn.close()
             raise HTTPException(status_code=401, detail="Неверный код 2FA")
         cur.execute(
-            "UPDATE users SET two_factor_enabled=TRUE, two_factor_required=TRUE, two_factor_confirmed_at=NOW(), failed_login_count=0, locked_until=NULL WHERE id=%s",
+            "UPDATE users SET two_factor_enabled=TRUE, two_factor_required=TRUE, two_factor_confirmed_at=NOW(), failed_login_count=0, locked_until=NULL, last_login_at=NOW() WHERE id=%s",
             (user["id"],),
         )
         session_token = _create_auth_session(cur, user, request, two_factor_passed=True)
