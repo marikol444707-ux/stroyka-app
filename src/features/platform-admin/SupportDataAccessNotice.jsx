@@ -19,16 +19,26 @@ export default function SupportDataAccessNotice({user, API = '', companyContext}
       headers['X-Company-Mode'] = 'company';
     }
     let cancelled = false;
-    fetch(String(API || '') + '/company/support-data-access', {credentials: 'include', headers})
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => {
-        if (!cancelled) setNotice(data && typeof data === 'object' ? data : null);
-      })
-      .catch(() => {
-        if (!cancelled) setNotice(null);
-      });
+    const load = () => {
+      fetch(String(API || '') + '/company/support-data-access', {credentials: 'include', headers})
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data) => {
+          if (!cancelled) setNotice(data && typeof data === 'object' ? data : null);
+        })
+        .catch(() => {
+          if (!cancelled) setNotice(null);
+        });
+    };
+    load();
+    const timer = window.setInterval(load, 30000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') load();
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [API, companyContext?.mode, companyContext?.selectedCompanyId, user, view?.id]);
 

@@ -279,6 +279,17 @@ def user_company_memberships(
     platform_staff_roles=(),
     client_account_roles=(),
 ) -> List[dict]:
+    if isinstance((user or {}).get("supportDataSession"), dict):
+        support = support_company_context(
+            cur,
+            user,
+            None,
+            "read",
+            client_account_roles=client_account_roles,
+        )
+        if support is None:
+            return []
+        return [{key: value for key, value in support.items() if key != "mode"}]
     user_id = _as_int(user.get("id"))
     if not user_id:
         return []

@@ -13,6 +13,7 @@ function renderPanel(role = 'platform_support') {
       id: 8,
       companyId: 2,
       companyName: 'Ромашка',
+      actorUserId: 15,
       actorName: 'Ирина',
       reason: 'не открывается смета',
       accessMode: 'read',

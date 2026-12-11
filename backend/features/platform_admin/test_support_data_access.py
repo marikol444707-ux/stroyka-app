@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from backend.features.company_context.service import (
     _assert_platform_account_boundary,
     support_company_context,
+    user_company_memberships,
 )
 from backend.features.platform_admin.support_data_access import (
     EXPIRED_DETAIL,
@@ -320,6 +321,15 @@ class SupportDataAccessTests(unittest.TestCase):
         self.assertEqual(director_view["company_id"], 2)
         self.assertNotEqual(director_view["company_id"], 1)
 
+        downgraded = QueueCursor([inserted_session(access_mode="write", actor_role="platform_admin")])
+        with self.assertRaises(HTTPException) as lost_write:
+            apply_support_data_access(
+                staff(role="platform_support"),
+                Request("POST", "/projects", {"X-Support-Data-Session": "8"}),
+                lambda: Conn(downgraded),
+            )
+        self.assertEqual(lost_write.exception.detail, READ_ONLY_DETAIL)
+
     def test_expired_session_turns_itself_off(self):
         cursor = QueueCursor([inserted_session(still_valid=False)])
         request = Request("GET", "/projects", {"X-Support-Data-Session": "8"})
@@ -362,6 +372,17 @@ class SupportDataAccessTests(unittest.TestCase):
         self.assertEqual(alliance["companyId"], 1)
         self.assertFalse(alliance["readOnly"])
         self.assertEqual(alliance["role"], "директор")
+
+        only_session = user_company_memberships(cursor, {
+            "id": 15,
+            "role": "директор",
+            "companyId": 1,
+            "company_id": 1,
+            "platformAccountId": 1,
+            "supportDataSession": {"id": 5, "companyId": 1, "accessMode": "read"},
+        })
+        self.assertEqual([item["companyId"] for item in only_session], [1])
+        self.assertFalse(any("user_company_roles" in call[0] for call in cursor.calls))
 
         _assert_platform_account_boundary(
             {"platformAccountId": 1, "supportDataSession": {"companyId": 2}},

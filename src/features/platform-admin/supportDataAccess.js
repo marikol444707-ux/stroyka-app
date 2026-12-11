@@ -75,6 +75,7 @@ export function startSupportDataView(user, session) {
   if (!box || !user?.id || !Number.isInteger(companyId) || companyId <= 0 || !Number.isInteger(sessionId) || sessionId <= 0) {
     return false;
   }
+  if (Number(session.actorUserId) !== Number(user.id)) return false;
   box.setItem(SUPPORT_DATA_VIEW_KEY, JSON.stringify({
     id: sessionId,
     companyId,

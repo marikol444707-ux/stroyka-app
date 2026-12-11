@@ -445,7 +445,11 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-Quality-Journal-Snapshot"],
+    expose_headers=[
+        "X-Quality-Journal-Snapshot",
+        "X-Support-Access",
+        "X-Support-Session-Status",
+    ],
 )
 
 def public_user(row: dict, include_token: bool = False, two_factor_passed: bool = False) -> dict:

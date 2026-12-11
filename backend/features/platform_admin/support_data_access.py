@@ -11,8 +11,7 @@ from datetime import datetime
 from typing import Optional
 
 import psycopg2.extras
-from fastapi import Depends, Header, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi import Depends, Header, HTTPException
 
 OPEN_ROLES = ("system_owner", "platform_admin", "platform_support")
 WRITE_ROLES = ("system_owner", "platform_admin")
@@ -590,6 +589,8 @@ def apply_support_data_access(user, request, get_db):
     cur = _cursor(conn)
     try:
         session = _load_owned_session(cur, user, session_id)
+        if session.get("access_mode") == "write" and user.get("role") not in WRITE_ROLES:
+            session["access_mode"] = "read"
         _record_request(cur, user, request, session)
         if _header_mode(request) == "all_companies":
             raise HTTPException(status_code=403, detail=OTHER_COMPANY_DETAIL)
@@ -697,22 +698,3 @@ def register_support_data_access_routes(app, deps):
         finally:
             cur.close()
             conn.close()
-
-    if not callable(getattr(app, "middleware", None)):
-        return
-
-    @app.middleware("http")
-    async def support_data_access_middleware(request: Request, call_next):
-        if not request.headers.get(HEADER_NAME):
-            return await call_next(request)
-        if is_exempt_path(request.url.path):
-            return await call_next(request)
-        try:
-            get_current_user(request, request.headers.get("authorization"))
-        except HTTPException as exc:
-            return JSONResponse(
-                status_code=exc.status_code,
-                content={"detail": exc.detail},
-                headers={key: value for key, value in (exc.headers or {}).items()},
-            )
-        return await call_next(request)

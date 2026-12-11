@@ -151,7 +151,9 @@ export default function SupportDataAccessPanel({
             {session.actorName} · {session.accessMode === 'write' ? 'с изменениями' : 'только просмотр'} · до {formatSupportWhen(session.expiresAt)}
           </p>
           <div style={{display: 'flex', gap: '8px', marginTop: '8px'}}>
-            <button type="button" onClick={() => watch(session)} style={btnO}>Смотреть данные</button>
+            {Number(session.actorUserId) === Number(user?.id) && (
+              <button type="button" onClick={() => watch(session)} style={btnO}>Смотреть данные</button>
+            )}
             <button type="button" onClick={() => closeAccess(session.id)} style={btnG}>Завершить</button>
           </div>
         </article>
