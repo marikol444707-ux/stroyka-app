@@ -9,12 +9,6 @@ from fastapi import HTTPException
 from ..company_context.service import effective_company_user, resolve_request_company_context
 
 
-def refuse_existing_supplier_cabinet(supplier):
-    """A company cannot attach a live supplier cabinet by typing its INN."""
-    if supplier and supplier.get('user_id'):
-        raise HTTPException(409, 'У этого поставщика уже есть кабинет. Отправьте приглашение — поставщик подтвердит подключение сам')
-
-
 PUBLIC_FIELDS = {
     'name': 'name', 'inn': 'inn', 'kpp': 'kpp', 'ogrn': 'ogrn',
     'legalAddress': 'legal_address', 'actualAddress': 'actual_address',
@@ -190,7 +184,6 @@ class CompanySupplierDirectory:
                 if any(value and supplier.get(key) and value != str(supplier[key]).strip()
                        for key, value in (('inn', inn), ('ogrn', ogrn))):
                     raise HTTPException(409, 'ИНН и ОГРН относятся к разным карточкам')
-                refuse_existing_supplier_cabinet(supplier)
                 supplier_id = supplier['id']
             else:
                 columns = list(PUBLIC_FIELDS.values())

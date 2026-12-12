@@ -6,7 +6,6 @@ from fastapi import HTTPException
 from datetime import datetime, timedelta
 
 from backend.features.invite_codes.supplier_relationship import link_registered_supplier, redeem_supplier_invite
-from backend.features.supplier_access.company_directory import refuse_existing_supplier_cabinet
 
 
 class SupplierInviteRelationshipTests(unittest.TestCase):
@@ -66,9 +65,3 @@ class SupplierInviteRelationshipTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as raised:
             redeem_supplier_invite(cur, {'id': 50, 'role': 'поставщик'}, 'ABC')
         self.assertEqual(raised.exception.status_code, 409)
-
-    def test_existing_supplier_cabinet_is_not_attached_by_inn(self):
-        with self.assertRaises(HTTPException) as raised:
-            refuse_existing_supplier_cabinet({'id': 4, 'user_id': 50})
-        self.assertEqual(raised.exception.status_code, 409)
-        refuse_existing_supplier_cabinet({'id': 4, 'user_id': None})
