@@ -3,6 +3,13 @@ import { workMaterialAccountingEnabled } from '../work-material-accounting/mater
 import { sendWorkBatch, clearWorkBatch, workBatchScope } from '../work-material-accounting/workCommands';
 import { clearSubmittedDrafts } from '../work-material-accounting/workDrafts';
 
+export const WORK_SUBMIT_NOTICE = 'stroyka-work-submit-notice';
+
+export function reportWorkSubmitted(message) {
+  if (typeof window === 'undefined' || !message) return;
+  window.dispatchEvent(new CustomEvent(WORK_SUBMIT_NOTICE, {detail: message}));
+}
+
 export const createWorkJournalActions = ({
   API,
   companyContext,
@@ -47,6 +54,7 @@ export const createWorkJournalActions = ({
   setRejectComment,
   setRejectingEntry,
   setSelectedWorks,
+  setWorkSubmitNotice,
   toNum,
   updateProjectProgress,
   user,
@@ -169,8 +177,10 @@ export const createWorkJournalActions = ({
     }
     await refreshData();
     if (workMaterialAccountingEnabled()) clearWorkBatch(workBatchScope(companyContext, user));
+    const sent = 'Работа отправлена на проверку. Материалы списаны по выбранным нормам/количествам.';
     notify('Работа отправлена в ЖПР: '+mi.name,'work');
-    alert('Работа отправлена на проверку. Материалы списаны по выбранным нормам/количествам.');
+    reportWorkSubmitted(sent);
+    if (typeof setWorkSubmitNotice === 'function') setWorkSubmitNotice(sent);
   };
 
   const addMasterWorks = async () => {
@@ -267,7 +277,9 @@ export const createWorkJournalActions = ({
     if (submittedBatch) clearSubmittedDrafts(submittedBatch, {setSelectedWorks});
     else { setSelectedWorks({}); setMasterProjectId(''); setPricelistItems([]); }
     if (workMaterialAccountingEnabled()) clearWorkBatch(workBatchScope(companyContext, user));
-    alert('Работы отправлены на проверку!');
+    const sent = 'Работы отправлены на проверку.';
+    reportWorkSubmitted(sent);
+    if (typeof setWorkSubmitNotice === 'function') setWorkSubmitNotice(sent);
   };
 
   const openConfirmModal = (e) => {

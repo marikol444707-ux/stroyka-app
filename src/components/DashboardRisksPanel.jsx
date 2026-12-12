@@ -5,6 +5,7 @@ export default function DashboardRisksPanel({
   setShowReimburseModal,
   setActivePage,
   setWarehouseTab,
+  openProject,
 }) {
   const safeRisks = Array.isArray(risks) ? risks : [];
   const openReimburse = typeof setShowReimburseModal === 'function' ? setShowReimburseModal : () => {};
@@ -19,6 +20,7 @@ export default function DashboardRisksPanel({
         const isClickable = r.page || r.action;
         const handleClick = () => {
           if (r.action==='reimburse') { openReimburse(true); return; }
+          if (r.projectId && typeof openProject === 'function') openProject({projectId: r.projectId, tab: r.projectTab, tabGroup: r.tabGroup});
           if (r.page) { goToPage(r.page); if (r.tab) changeWarehouseTab(r.tab); }
         };
         return(<div key={i} onClick={isClickable?handleClick:undefined} style={{padding:'10px 12px',borderRadius:'12px',background:cdng?'rgba(239,68,68,.10)':'rgba(245,158,11,.10)',border:'1px solid '+(cdng?'rgba(239,68,68,.22)':'rgba(245,158,11,.24)'),color:cdng?'#fca5a5':'#fcd34d',fontSize:'12px',marginBottom:'8px',display:'flex',gap:'8px',alignItems:'flex-start',cursor:isClickable?'pointer':'default',transition:'transform 0.15s'}} onMouseEnter={e=>{if(isClickable) e.currentTarget.style.transform='translateX(2px)';}} onMouseLeave={e=>{e.currentTarget.style.transform='';}}>

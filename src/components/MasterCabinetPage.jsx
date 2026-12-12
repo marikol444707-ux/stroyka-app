@@ -6,6 +6,8 @@ import { clearSubmittedDrafts } from '../features/work-material-accounting/workD
 import { workMaterialAccountingEnabled } from '../features/work-material-accounting/materialSources';
 import { sendWorkBatch, clearWorkBatch, pendingWorkBatch, workBatchScope } from '../features/work-material-accounting/workCommands';
 import WorkSubmissionRecovery from '../features/work-material-accounting/WorkSubmissionRecovery';
+import { WORK_SUBMIT_NOTICE } from '../features/work-journal/workJournalActions';
+import { workOrderLabel } from '../features/work-journal/workOrderLabel';
 import WorkAcceptancePanel from '../features/work-acceptance/WorkAcceptancePanel';
 import WorkMaterialAccountingPanel from '../features/work-material-accounting/WorkMaterialAccountingPanel';
 import ContractSettlementPanel from '../features/work-material-accounting/ContractSettlementPanel';
@@ -102,6 +104,12 @@ export default function MasterCabinetPage(props) {
   const [showEstimateChangeForm, setShowEstimateChangeForm] = React.useState(false);
   const [dailyWorkReview, setDailyWorkReview] = React.useState(null);
   const [dailyWorkError, setDailyWorkError] = React.useState('');
+  const [workSubmitNotice, setWorkSubmitNotice] = React.useState('');
+  React.useEffect(() => {
+    const onNotice = (event) => setWorkSubmitNotice(String(event.detail || ''));
+    window.addEventListener(WORK_SUBMIT_NOTICE, onNotice);
+    return () => window.removeEventListener(WORK_SUBMIT_NOTICE, onNotice);
+  }, []);
   const [dailyWorkSubmitting, setDailyWorkSubmitting] = React.useState(false);
   const [estimateWorkVisibleLimit, setEstimateWorkVisibleLimit] = React.useState(MASTER_WORKS_INITIAL_VISIBLE);
   const [workPhotoUploads, setWorkPhotoUploads] = React.useState(0);
@@ -443,6 +451,7 @@ export default function MasterCabinetPage(props) {
           doneQuantity: assignedContractItem?.doneQuantity ?? assignedContractItem?.done_quantity ?? item.doneQuantity,
           estimateItemKey: assignedContractItem?.estimateItemKey || assignedContractItem?.estimate_item_key || itemKey,
           contractItemId: assignedContractItem?.id || null,
+          orderLabel: workOrderLabel(assignedContractItem),
           executionPricePerUnit: assignedContractItem?.priceBrigade || item.executionPricePerUnit,
         });
       }
@@ -1011,6 +1020,8 @@ export default function MasterCabinetPage(props) {
       setDailyWorkActDraft({ date: new Date().toISOString().split('T')[0], comment: '', photoUrl: '' });
       if (typeof refreshData === 'function') await refreshData();
       if (workMaterialAccountingEnabled()) clearWorkBatch(workBatchScope(props.companyContext, user));
+      const sent = 'Работы отправлены на проверку.';
+      setWorkSubmitNotice(sent);
       notify('Дневной пакет работ отправлен на проверку: ' + dailyWorkReview.count + ' поз.', 'work');
     } catch (error) {
       setDailyWorkError('Не удалось отправить дневной пакет: ' + (error?.message || error));
@@ -1514,6 +1525,11 @@ export default function MasterCabinetPage(props) {
 	                        Рассчитать день
 	                      </button>
 	                    </div>
+	                    {workSubmitNotice && (
+	                      <div role="status" style={{ padding: '9px 10px', borderRadius: '9px', backgroundColor: C.successLight, border: '1px solid ' + C.success, color: C.success, fontSize: '12px', fontWeight: 700, marginBottom: '8px' }}>
+	                        {workSubmitNotice}
+	                      </div>
+	                    )}
 	                    {dailyWorkError && (
 	                      <div style={{ padding: '9px 10px', borderRadius: '9px', backgroundColor: C.dangerLight, border: '1px solid ' + C.dangerBorder, color: C.danger, fontSize: '12px', fontWeight: 700, marginBottom: '8px' }}>
 	                        {dailyWorkError}
@@ -1554,6 +1570,7 @@ export default function MasterCabinetPage(props) {
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                             <div style={{ flex: '1 1 260px', minWidth: '220px' }}>
                               <b style={{ fontSize: '12px', color: C.text }}>{item.name}</b>
+                              {item.orderLabel ? <span style={{ display: 'block', color: C.accent, fontSize: '11px', fontWeight: 700 }}>{item.orderLabel}</span> : null}
                               <p style={{ color: C.textSec, margin: '2px 0', fontSize: '11px' }}>{item.section + ' · план ' + safeFmtMeasure(quantity, item.unit) + ' · сделано ' + safeFmtMeasure(done, item.unit) + ' · осталось ' + safeFmtMeasure(remain, item.unit)}</p>
                             </div>
                             {projectRooms.length > 0 ? (

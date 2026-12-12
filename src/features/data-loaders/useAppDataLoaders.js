@@ -15,6 +15,9 @@ const USER_DIRECTORY_ROLES = ['директор', 'зам_директора', '
 const ACCOUNTING_DATA_ROLES = ['директор', 'зам_директора', 'бухгалтер', 'прораб', 'главный_инженер'];
 const SYSTEM_ASSIGNMENT_ROLES = ['директор', 'зам_директора'];
 
+const EXECUTOR_ROLES = ['мастер', 'субподрядчик', 'бригадир'];
+const isExecutorRole = (role) => EXECUTOR_ROLES.includes(role);
+const executorMayReadActs = (user) => !isExecutorRole(user?.role) || Number(user?.staffId || user?.staff_id) > 0;
 const canLoadPeopleDataForRole = (role) => PEOPLE_DATA_ROLES.includes(role);
 const canLoadUserDirectoryForRole = (role) => USER_DIRECTORY_ROLES.includes(role);
 const canLoadAccountingDataForRole = (role) => ACCOUNTING_DATA_ROLES.includes(role);
@@ -133,7 +136,11 @@ export const useAppDataLoaders = (ctx) => {
   const reloadQualityJournals = async ({ preserveRows = false } = {}) => {
     const flags = roleFlagsForUser(user);
     const enabled = Boolean(flags.canSeeProjectDocs || flags.isWarehouseRole);
-    const results = await Promise.all(['inspections', 'cables'].map(kind => loadQualityJournal(kind, enabled, preserveRows)));
+    const cableEnabled = enabled && !isExecutorRole(user?.role);
+    const results = await Promise.all([
+      loadQualityJournal('inspections', enabled, preserveRows),
+      loadQualityJournal('cables', cableEnabled, preserveRows),
+    ]);
     results.forEach(applyQualityJournal);
   };
   useEffect(() => {
@@ -372,7 +379,7 @@ export const useAppDataLoaders = (ctx) => {
           shouldLoadPeopleAtBoot ? getApi('/staff') : Promise.resolve([]),
           (shouldLoadPeopleAtBoot || isWorkerRole) ? getApi('/piecework') : Promise.resolve([]),
           shouldLoadAccountingAtBoot ? getApi('/contracts') : Promise.resolve([]),
-          (shouldLoadAccountingAtBoot || isWorkerRole) ? getApi('/interim-acts') : Promise.resolve([]),
+          (shouldLoadAccountingAtBoot || (isWorkerRole && executorMayReadActs(user))) ? getApi('/interim-acts') : Promise.resolve([]),
           shouldLoadPeopleAtBoot ? getApi('/master-profiles') : Promise.resolve([]),
           shouldLoadBrigadeAtBoot ? getApi('/brigade-contracts') : Promise.resolve([]),
           shouldLoadBrigadeAtBoot ? getApi('/brigade-contract-items-all') : Promise.resolve([]),
@@ -380,7 +387,7 @@ export const useAppDataLoaders = (ctx) => {
           canLoadEstimates ? getApi('/estimate-reconciliations') : Promise.resolve([]),
           canSeeProjectDocs && role !== 'заказчик' ? getApi('/hidden-works-acts') : Promise.resolve([]),
           loadQualityJournal('inspections', canSeeProjectDocs),
-          loadQualityJournal('cables', canSeeProjectDocs),
+          loadQualityJournal('cables', canSeeProjectDocs && !isExecutorRole(role)),
           canSeeProjectDocs ? getApi('/supervisor-acts') : Promise.resolve([]),
           role !== 'заказчик' && (isInternalRole || isFinanceRole) ? getApi('/project-documents') : Promise.resolve([]),
           canSeeProjectDocs ? getApi('/project-measurements') : Promise.resolve([]),
@@ -538,7 +545,7 @@ export const useAppDataLoaders = (ctx) => {
         (canLoadPeopleData || isWorkerRole) ? getApi('/brigade-contract-items-all') : Promise.resolve([]),
         canSeeProjectDocs && role !== 'заказчик' ? getApi('/hidden-works-acts') : Promise.resolve([]),
         loadQualityJournal('inspections', canSeeProjectDocs || isWarehouseRole),
-        loadQualityJournal('cables', canSeeProjectDocs || isWarehouseRole),
+        loadQualityJournal('cables', (canSeeProjectDocs || isWarehouseRole) && !isExecutorRole(role)),
         canSeeProjectDocs ? getApi('/supervisor-acts') : Promise.resolve([]),
         canSeeProjectDocs ? getApi('/inspection-orders') : Promise.resolve([]),
         role !== 'заказчик' && canSeeProjectDocs ? getApi('/warranty-defects') : Promise.resolve([]),
@@ -549,7 +556,7 @@ export const useAppDataLoaders = (ctx) => {
         canLoadPeopleData ? getApi('/staff') : Promise.resolve([]),
         canLoadUserDirectory ? getApi('/users') : Promise.resolve([]),
         canLoadAccountingData ? getApi('/contracts') : Promise.resolve([]),
-        (canLoadAccountingData || isWorkerRole) ? getApi('/interim-acts') : Promise.resolve([]),
+        (canLoadAccountingData || (isWorkerRole && executorMayReadActs(user))) ? getApi('/interim-acts') : Promise.resolve([]),
         (canLoadPeopleData || isWorkerRole) ? getApi('/piecework') : Promise.resolve([]),
         canLoadPeopleData ? getApi('/master-profiles') : Promise.resolve([]),
         loadProjectStock ? getApi(pagedPath('/materials', {limit: MATERIALS_PAGE_LIMIT})) : Promise.resolve([]),
@@ -639,7 +646,7 @@ export const useAppDataLoaders = (ctx) => {
         (isWarehouseRole || isSupplyRole || isFinanceRole) ? getApi('/warehouses') : Promise.resolve([]),
 	        (isWarehouseRole || ['мастер','субподрядчик','бригадир'].includes(role)) ? getApi('/material-transfers') : Promise.resolve([]),
         loadQualityJournal('inspections', canSeeProjectDocs || isWarehouseRole),
-        loadQualityJournal('cables', canSeeProjectDocs || isWarehouseRole),
+        loadQualityJournal('cables', (canSeeProjectDocs || isWarehouseRole) && !isExecutorRole(role)),
         isSupplyRole ? getApi('/supply-requests') : Promise.resolve([]),
         (isSupplyRole || isWarehouseRole || isFinanceRole) ? getApi('/supply-history') : Promise.resolve([]),
         isSupplyRole ? getApi('/supply-deliveries') : Promise.resolve([]),
@@ -700,7 +707,7 @@ export const useAppDataLoaders = (ctx) => {
         ownExpensesRequest(role),
         isFinanceRole ? getApi('/expenses') : Promise.resolve([]),
         canLoadAccountingData ? getApi('/contracts') : Promise.resolve([]),
-        (canLoadAccountingData || isWorkerRole) ? getApi('/interim-acts') : Promise.resolve([]),
+        (canLoadAccountingData || (isWorkerRole && executorMayReadActs(user))) ? getApi('/interim-acts') : Promise.resolve([]),
         isFinanceRole ? getApi('/expense-reports') : Promise.resolve([]),
         canSeeSupplierInvoices ? getApi('/supplier-invoices') : Promise.resolve([]),
         (isWarehouseRole || isFinanceRole) ? getApi('/warehouse-invoices') : Promise.resolve([]),

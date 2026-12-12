@@ -86,6 +86,8 @@ export default function DashboardPage({
     setDirectorAgentQuestion,
     setDarkMode,
     setExpandedProject,
+    setActiveProjectTab,
+    setActiveTabGroup,
     setMobileExpandedRenderLists,
     setNotifications,
     setShowAiAssistant,
@@ -241,7 +243,16 @@ export default function DashboardPage({
   lowMainStockList.slice(0,2).forEach(m=>risks.push({icon:'🏭',text:'Мало на складе: '+m.name,severity:'warn',page:'warehouse',tab:'main'}));
   dashboardProjects.filter(p=>p.deadline&&p.deadline<_today).slice(0,2).forEach(p=>risks.push({icon:'⏰',text:'Срок истёк: '+p.name+' (до '+p.deadline+')',severity:'danger',page:'projects'}));
   const pendingWorkReviews = workJournalList.filter(work => !work.status || work.status === 'На проверке' || work.status === 'Автоматически из сметы');
-  if (pendingWorkReviews.length > 0) risks.push({icon:'👷',text:'Работы ждут подтверждения: '+pendingWorkReviews.length,severity:'danger',page:'projects'});
+  if (pendingWorkReviews.length > 0) {
+    const counts = new Map();
+    pendingWorkReviews.forEach(work => {
+      const projectId = Number(work.projectId || work.project_id);
+      if (!Number.isSafeInteger(projectId) || projectId <= 0) return;
+      counts.set(projectId, (counts.get(projectId) || 0) + 1);
+    });
+    const projectId = [...counts.entries()].sort((left, right) => right[1] - left[1])[0]?.[0];
+    risks.push({icon:'👷',text:'Работы ждут подтверждения: '+pendingWorkReviews.length,severity:'danger',page:'projects',projectId,projectTab:'Производство работ',tabGroup:'journals'});
+  }
   const _weekAgo = new Date(Date.now()-7*24*3600*1000).toISOString().split('T')[0];
   hiddenActsList.filter(a=>a.status!=='Подписан'&&a.createdAt&&String(a.createdAt).split('T')[0]<_weekAgo).slice(0,2).forEach(a=>risks.push({icon:'🔒',text:'АОСР долго без подписи: '+a.actNumber,severity:'warn',page:'projects'}));
   const openInsp = inspectionOrdersList.filter(o=>o.status!=='Закрыто').length;
@@ -353,7 +364,7 @@ export default function DashboardPage({
           )}
         </div>
         <div style={{display:'flex',flexDirection:'column',gap:'16px'}}>
-          <DashboardRisksPanel risks={risks} setShowReimburseModal={safeSetShowReimburseModal} setActivePage={safeSetActivePage} setWarehouseTab={safeSetWarehouseTab}/>
+          <DashboardRisksPanel risks={risks} setShowReimburseModal={safeSetShowReimburseModal} setActivePage={safeSetActivePage} setWarehouseTab={safeSetWarehouseTab} openProject={({projectId, tab, tabGroup}) => { safeSetExpandedProject(projectId); if (typeof setActiveProjectTab === 'function') setActiveProjectTab(tab); if (typeof setActiveTabGroup === 'function') setActiveTabGroup(tabGroup); }}/>
           {!showDashboardExtra&&isMobile&&(
             <button type="button" onClick={()=>safeSetMobileExpandedRenderLists(prev=>({...prev,[dashboardExtraKey]:true}))} style={{...btnO,width:'100%',justifyContent:'center',padding:'12px 14px'}}>
               Загрузить рабочие панели

@@ -101,7 +101,7 @@ export function useAuthEntryState() {
         setUser(result.user);
         setLoginError('');
       } else if (result.status === 'unavailable') {
-        setLoginError((current) => current || 'Не удалось проверить вход. Обновите страницу.');
+        setLoginError('');
       }
       setSessionChecked(true);
     });
@@ -272,6 +272,9 @@ export function useAuthenticatedAppBootstrapEffect({
 
   useEffect(() => {
     if (!user) return undefined;
+    const companyId = storageScope?.companyId;
+    const waitsForCompany = ['мастер', 'субподрядчик', 'бригадир'].includes(user.role);
+    if (waitsForCompany && !companyId) return undefined;
 
     mobileLoadedScopesRef.current.clear();
     mobileApiRequestsRef.current.clear();
@@ -342,5 +345,5 @@ export function useAuthenticatedAppBootstrapEffect({
       clearInterval(pingInterval);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
+  }, [user, storageScope?.companyId]);
 }

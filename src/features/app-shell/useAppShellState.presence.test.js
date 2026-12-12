@@ -6,6 +6,15 @@ const originalFetch=global.fetch;
 beforeEach(()=>{requestPushPermission.mockResolvedValue(false);});
 afterEach(()=>{global.fetch=originalFetch;jest.useRealTimers();});
 function props(role){return {API:'/api',user:{id:7,name:'Тест',role},mobileLoadedScopesRef:{current:new Set()},mobileApiRequestsRef:{current:new Map()},loadMobileInitial:jest.fn(async()=>{}),setInitialDataLoaded:jest.fn(),setActivePage:jest.fn(),setCompanyName:jest.fn(),setPushEnabled:jest.fn()};}
+it('a brigadier waits for the company before the first cabinet load', async () => {
+  const input = props('бригадир');
+  input.storageScope = {companyId: null};
+  const {rerender} = renderHook(next => useAuthenticatedAppBootstrapEffect(next), {initialProps: input});
+  expect(input.loadMobileInitial).not.toHaveBeenCalled();
+  rerender({...input, storageScope: {companyId: 4}});
+  await act(async () => {});
+  expect(input.loadMobileInitial).toHaveBeenCalledTimes(1);
+});
 it('supplier never sends company-workforce presence on entry or on the timer',async()=>{
  jest.useFakeTimers();global.fetch=jest.fn(async()=>({ok:true}));
  const input=props('поставщик');const {unmount}=renderHook(()=>useAuthenticatedAppBootstrapEffect(input));

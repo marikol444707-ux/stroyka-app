@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { abandonRejectedWorkTail, clearWorkBatch, pendingWorkBatch, resumeWorkBatch, workBatchScope } from './workCommands';
+import { abandonRejectedWorkTail, clearWorkBatch, isWorkBatchInFlight, pendingWorkBatch, resumeWorkBatch, workBatchScope } from './workCommands';
 import { workMaterialAccountingEnabled } from './materialSources';
 
 export default function WorkSubmissionRecovery({ API, companyContext, user, C, onRecovered }) {
   const [pending, setPending] = useState(null);
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const companyId = companyContext?.selectedCompanyId;
@@ -13,7 +14,12 @@ export default function WorkSubmissionRecovery({ API, companyContext, user, C, o
     setError('');
     if (!workMaterialAccountingEnabled() || !companyId || !userId) return;
     const load = () => {
-      try { setPending(pendingWorkBatch({ companyId, userId })); setError(''); }
+      try {
+        const scope = { companyId, userId };
+        setPending(pendingWorkBatch(scope));
+        setSending(isWorkBatchInFlight(scope));
+        setError('');
+      }
       catch (_) { setPending(null); setError('Не удалось открыть сохранённую отправку. Проверьте журнал перед новой отправкой.'); }
     };
     load();
@@ -21,6 +27,12 @@ export default function WorkSubmissionRecovery({ API, companyContext, user, C, o
     return () => window.removeEventListener('work-material-batch-change', load);
   }, [companyId, userId]);
   if (!pending && !error) return null;
+  if (sending && pending && !pending.rejected) {
+    return <section role="status" aria-label="Отправка работ" style={{padding:'12px',marginBottom:'12px',border:'1px solid '+C.border,borderRadius:'8px',color:C.text,background:C.bg}}>
+      <b>Отправляем…</b>
+      <p>Сохранено: {pending.next} из {pending.commands.length}.</p>
+    </section>;
+  }
   return <section aria-label="Сохранённая отправка" style={{padding:'12px',marginBottom:'12px',border:'1px solid '+C.warning,borderRadius:'8px',color:C.text,background:C.bg}}>
     <b>Нужно проверить результат отправки</b>
     <p>Данные сохранены. Нажмите «Завершить отправку», чтобы проверить результат и отправить оставшееся. Уже сохранённое повторно не добавится.</p>

@@ -37,6 +37,18 @@ test('technical supervision loads issued prescriptions when the cabinet refreshe
   expect(fetch.mock.calls.some(([url]) => String(url).includes('/prescriptions'))).toBe(true);
   expect(setPrescriptionsList).toHaveBeenCalledWith([row]);
 });
+test('an executor cabinet does not request the cable journal or acts without a staff card', async () => {
+  global.fetch = jest.fn(async () => ({ ok: true, headers: snapshotHeaders, json: async () => [] }));
+  const { result } = renderHook(() => useJournalHarness(company(2), {
+    user: { id: 8, role: 'бригадир', companyId: 2 },
+    activePage: 'dashboard',
+    roleFlagsForUser: () => ({ role: 'бригадир', canSeeProjectDocs: true }),
+  }));
+  await act(async () => { await result.current.refreshData('dashboard'); });
+  const urls = fetch.mock.calls.map(([url]) => String(url));
+  expect(urls.some(url => url.includes('/cable-journal'))).toBe(false);
+  expect(urls.some(url => url.includes('/interim-acts'))).toBe(false);
+});
 test('generic customer loading neither duplicates document reads nor clears the owned snapshot', async () => {
   const document = { id: 1, companyId: 2, projectId: 11, side: 'customer', docType: 'Visible' };
   const payment = { id: 9, companyId: 2, projectId: 11, amount: 150.12 };
@@ -645,7 +657,7 @@ test.each(['мастер', 'бригадир', 'субподрядчик'])('wor
   global.fetch = jest.fn(async url => ({ok: true, headers: snapshotHeaders,
     json: async () => url.endsWith('/interim-acts') ? [actRow] : url.endsWith('/piecework') ? [earning] : []}));
   const {result} = renderHook(() => useJournalHarness(company(2), {
-    user: {id: 11, role}, activePage: 'documents', setInterimActs, setPiecework,
+    user: {id: 11, role, staffId: 11}, activePage: 'documents', setInterimActs, setPiecework,
     roleFlagsForUser: () => ({role, isInternalRole: true, canSeeProjectDocs: true}),
   }));
   await act(async () => { await result.current.loadMobileInitial(); });
