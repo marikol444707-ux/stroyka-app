@@ -66,6 +66,13 @@ class OfferMutationPreledgerTests(unittest.TestCase):
         sibling = self.sql('''INSERT INTO supplier_offers(company_id,request_id,supplier_id,
             price_per_unit,total_price,status) VALUES(2,%s,%s,100,200,'Утверждено') RETURNING id''',
             (self.request, self.fixture['supplierId']))[0][0]
+        if second_kind == 'ship':
+            self.sql('''INSERT INTO supplier_invoices(company_id,supplier_id,supplier_name,
+                project_name,work_package,invoice_number,invoice_date,amount,paid_amount,status,offer_id,request_id)
+                SELECT company_id,supplier_id,supplier_name,project_name,work_package,
+                       invoice_number || '-SHIP',invoice_date,amount,paid_amount,status,%s,%s
+                  FROM supplier_invoices WHERE id=%s''', (sibling, self.request, self.invoice))
+
         def mutate(offer_id, kind):
             if kind == 'create':
                 return self.main.create_supplier_invoice(

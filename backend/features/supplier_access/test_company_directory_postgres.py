@@ -266,8 +266,12 @@ class CompanyDirectoryPostgresTests(unittest.TestCase):
             self.assertEqual(self.sql('SELECT COUNT(*) FROM supplier_offers WHERE request_id=%s', (request['id'],)), [(0,)])
         self.api('director', 'PUT', f'/suppliers/{sid}', {'status': 'Активный', 'relationshipVersion': 4})
         self.assertTrue(link['portalInviteRequired'])
+        self.api('director', 'POST', '/supply-requests', {
+            'companyId': 2, 'project': f['project'], 'workPackage': f['workPackage'],
+            'items': [item], 'selectedSuppliers': [sid]}, expected=409)
         self.api('director', 'POST', path + '/request-kp', {'supplierIds': [sid]}, expected=409)
         invite = self.api('director', 'POST', '/invite-codes', {'role':'поставщик','supplierId':sid})
+        self.api('stranger_supplier', 'POST', '/supplier/invite-redemptions', {'code':invite['code']}, expected=409)
         self.api('supplier', 'POST', '/supplier/invite-redemptions', {'code':invite['code']})
         self.api('supplier', 'POST', '/supplier/invite-redemptions', {'code':invite['code']}, expected=409)
         with patch.object(self.main, 'supplier_group_scope_ids', return_value=[sid, 999999]), \

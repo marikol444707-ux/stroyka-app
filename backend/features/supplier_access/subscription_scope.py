@@ -17,6 +17,11 @@ _OFFER_MUTATION_PATH = re.compile(
 def is_owned_supplier_profile_mutation(cur, user, method, path):
     """A supplier's public profile does not consume a customer's subscription."""
     if user.get('role') == 'поставщик' and str(method).upper() == 'POST':
+        if re.fullmatch(r'/supplier/invite-redemptions/?', str(path)):
+            # A cabinet owner accepts an invitation without joining the buyer's staff.
+            # The route locks and checks the code and the exact supplier before linking.
+            cur.execute('SELECT id FROM suppliers WHERE user_id=%s LIMIT 2', (user.get('id'),))
+            return len(cur.fetchall()) == 1
         from ..participant_support.connections import owned_response_mutation
         if owned_response_mutation(cur,user,path):
             # An addressed relationship response does not consume buyer billing.

@@ -18,11 +18,14 @@ class ShipmentPostgresTests(unittest.TestCase):
     sql = support.SupplierResponsePostgresTests.sql
     quote = support.SupplierResponsePostgresTests.quote
 
-    def approved(self, multi=False):
+    def approved(self, multi=False, *, invoiced=True):
         self.sql("INSERT INTO company_requisites(company_id,full_name,inn) SELECT 2,'Synthetic buyer','7702222222' WHERE NOT EXISTS (SELECT 1 FROM company_requisites WHERE company_id=2)")
         offer, path, body = self.quote(multi)
         self.api('supplier', 'PUT', path, body)
         self.api('director', 'PUT', path, {'action': 'select'})
+        if invoiced:
+            self.api('supplier', 'POST', path + '/create-invoice',
+                     dict(invoiceNumber='SHIP-' + str(uuid4()), amount=body['totalPrice'], vatAmount=0))
         return offer, path + '/ship', body['itemsKp']
 
     def receipt(self, delivery, quantity):
@@ -75,15 +78,20 @@ class ShipmentPostgresTests(unittest.TestCase):
         self.assertEqual(first['id'], replay['id'])
         self._receipt_payloads = {first['id']: physical_receipt_payload(self, 'foreman', first['id'], 1)}
         with ThreadPoolExecutor(max_workers=2) as pool:
-            receiving = pool.submit(self.receipt, first, 1)
+            receiving = pool.submit(api_after_busy, self, 'foreman', 'POST',
+                                    '/warehouse-receipts/confirm', self._receipt_payloads[first['id']])
             shipping = pool.submit(api_after_busy, self, 'supplier', 'POST', path, dict(requestId=str(uuid4()), waybillNumber=str(uuid4()), waybillDate='2026-09-16', shippedItems=[dict(items[1], shippedQuantity=1)]))
-            receiving.result(timeout=20)
+            self.assertEqual(len(receiving.result(timeout=20)['receipts']), 1)
             second = shipping.result(timeout=20)
         self.receipt(second, 1)
         self.assertEqual(self.sql('SELECT status FROM supply_requests WHERE id=%s', (offer['requestId'],)), [('Поставлено',)])
 
     def test_postpayment_after_receipt_and_partial_payment_status(self):
-        offer, ship_path, _ = self.approved()
+        offer, ship_path, _ = self.approved(invoiced=False)
+        rejected = self.api('supplier', 'POST', ship_path,
+                            dict(requestId=str(uuid4()), shippedQuantity=1), expected=409)
+        self.assertEqual(rejected['detail'], 'Сначала выставьте счёт')
+        self.assertEqual(self.sql('SELECT count(*) FROM supply_deliveries WHERE offer_id=%s', (offer['id'],)), [(0,)])
         invoice = self.api('supplier', 'POST', ship_path.removesuffix('/ship') + '/create-invoice',
                            dict(invoiceNumber='POSTPAY-TEST', amount=100, vatAmount=0))
         invoice_path = '/supplier-invoices/%s' % invoice['id']

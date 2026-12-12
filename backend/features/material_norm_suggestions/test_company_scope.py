@@ -1,7 +1,8 @@
 import unittest
 from pathlib import Path
 
-from backend.features.material_norm_suggestions.routes import company_suggestion_project_names
+from fastapi import HTTPException
+from backend.features.material_norm_suggestions.routes import company_suggestion_project_names, suggestion_owner
 
 
 class MaterialNormSuggestionCompanyScopeTest(unittest.TestCase):
@@ -32,6 +33,18 @@ class MaterialNormSuggestionCompanyScopeTest(unittest.TestCase):
             ),
             ["Склад"],
         )
+
+    def test_mutations_require_same_company_and_unambiguous_project(self):
+        owners = [{"companyId": 3, "name": "Склад", "id": 1}, {"companyId": 4, "name": "Парк", "id": 2}]
+        row = {"company_id": 3, "project_name": "Склад"}
+        self.assertEqual(suggestion_owner(row, owners)["id"], 1)
+        for foreign in (None, dict(row, company_id=None), dict(row, company_id=4), dict(row, project_name="Парк")):
+            with self.assertRaises(HTTPException) as denied:
+                suggestion_owner(foreign, owners)
+            self.assertEqual(denied.exception.status_code, 404)
+        with self.assertRaises(HTTPException) as ambiguous:
+            suggestion_owner(row, owners + [dict(owners[0], id=3)])
+        self.assertEqual(ambiguous.exception.status_code, 409)
 
     def test_list_query_cannot_read_every_saved_hint(self):
         source = Path(__file__).with_name("routes.py").read_text(encoding="utf-8")

@@ -23,7 +23,7 @@ def upgrade():
         INSERT INTO public.platform_company_features
             (company_id, feature_code, enabled, monthly_fee, settings, changed_by)
         SELECT c.id, 'company_ai', TRUE, 0,
-               '{"autoMigrated":true,"activation":"auto_migrated","repair":"0139"}'::jsonb,
+               jsonb_build_object('autoMigrated', TRUE, 'activation', 'auto_migrated', 'repair', '0139'),
                'migration'
         FROM public.companies c CROSS JOIN rollout
         WHERE c.created_at IS NOT NULL AND c.created_at < rollout.cutoff

@@ -991,7 +991,10 @@ def register_supply_request_write_module(app, deps):
                 raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
             project_id = exact_project.project_id
             project_name = exact_project.project_name
-            selected_suppliers = supplier_group_scope_ids(cur, selected_suppliers)
+            # Legacy visibility reads selected_suppliers even before RFQ dispatch.
+            # Only persist the selected, connected cabinets, never inferred aliases.
+            if selected_suppliers:
+                explicit_supplier_targets(cur, company_id, selected_suppliers)
             if is_material_control_request:
                 lineage_material_keys = {}
 
