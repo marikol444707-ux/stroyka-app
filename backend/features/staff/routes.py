@@ -24,7 +24,7 @@ try:
         access_description,
         clean_reason,
     )
-    from backend.features.personal_data.records import mask_staff_row, reveal_staff_row, staff_write_values
+    from backend.features.personal_data.records import mask_staff_row, plain_merged, reveal_staff_row, staff_write_values
 except ModuleNotFoundError:
     from auth import hash_password, _revoke_user_sessions
     from features.personal_data.masking import (
@@ -32,7 +32,7 @@ except ModuleNotFoundError:
         access_description,
         clean_reason,
     )
-    from features.personal_data.records import mask_staff_row, reveal_staff_row, staff_write_values
+    from features.personal_data.records import mask_staff_row, plain_merged, reveal_staff_row, staff_write_values
 
 
 class StaffModel(BaseModel):
@@ -240,16 +240,19 @@ def register_staff_module(app, deps):
         def d(v):
             return v if v else None
         passport_series, passport_number, passport_issued_by, passport_issued_date = staff_write_values(s, existing)
+        stored = existing or {}
+        inn = plain_merged(s.inn, stored.get("inn"))
+        bank_account = plain_merged(s.bankAccount, stored.get("bankAccount") or stored.get("bank_account"))
         return (s.name, s.role, s.phone, s.salary, s.project, s.payType,
                 s.lastName or None, s.firstName or None, s.middleName or None,
                 d(s.birthDate), s.citizenship or None, s.address or None, s.photoUrl or None,
                 s.emailWork or None, s.emailPersonal or None, s.phoneExtra or None,
                 passport_series or None, passport_number or None,
                 passport_issued_by or None, passport_issued_date or None,
-                s.inn or None, s.snils or None, s.specialization or None, s.category or None,
+                inn or None, s.snils or None, s.specialization or None, s.category or None,
                 s.employmentType or None, d(s.hiredDate), d(s.firedDate),
                 s.status or "Активен", s.brigade or None,
-                s.bankAccount or None, s.bankName or None, s.bankBik or None, s.bankCorr or None,
+                bank_account or None, s.bankName or None, s.bankBik or None, s.bankCorr or None,
                 s.ogrnip or None, s.cardNumber or None, s.signatureUrl or None, s.notes or None)
 
     STAFF_INSERT_COLS = """name, role, phone, salary, project, pay_type,
@@ -571,7 +574,7 @@ def register_staff_module(app, deps):
             )
             if actor is None:
                 raise HTTPException(status_code=403, detail="Полные персональные данные сотрудника вам недоступны")
-            row = _exact_staff(cur, actor["companyId"], staff_id)
+            row = _exact_staff(cur, actor["companyId"], staff_id, columns=STAFF_COLUMNS)
             data = reveal_staff_row(dict(row))
             for key in ("birthDate", "passportIssuedDate", "hiredDate", "firedDate"):
                 if data.get(key) and data[key] != "••••":
@@ -804,7 +807,7 @@ def register_staff_module(app, deps):
                 raise HTTPException(status_code=403, detail="Недостаточно прав для сотрудников")
             company_id = actor["companyId"]
             project = _exact_project(cur, company_id, s.project)
-            existing = _exact_staff(cur, company_id, id, lock="update")
+            existing = _exact_staff(cur, company_id, id, lock="update", columns=STAFF_COLUMNS)
             values = list(_staff_tuple(s, existing))
             values[4] = project["name"]
             cur.execute("""UPDATE staff SET name=%s, role=%s, phone=%s, salary=%s, project=%s, pay_type=%s,

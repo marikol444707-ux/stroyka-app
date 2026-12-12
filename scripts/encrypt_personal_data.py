@@ -7,8 +7,13 @@ Pass --dry-run to count rows and write nothing.
 
 import argparse
 import sys
+from pathlib import Path
 
-from backend.features.personal_data.crypto import load_keyring
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from backend.features.personal_data.crypto import load_keyring  # noqa: E402
 from backend.features.personal_data.records import (
     ENCRYPTED_TABLES,
     WIDEN_PERSONAL_COLUMNS_SQL,

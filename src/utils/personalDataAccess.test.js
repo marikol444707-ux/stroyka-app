@@ -24,3 +24,27 @@ test('a contract profile is loaded in full only when the card is masked', async 
   expect(global.fetch.mock.calls[0][0]).toContain('purpose=contract');
   expect(decodeURIComponent(global.fetch.mock.calls[0][0].replace(/\+/g, ' '))).toContain('Формирование договора');
 });
+
+test('a staff-only contractor is revealed from the staff card, not a missing master profile', async () => {
+  const performer = {
+    userId: 15,
+    fullName: 'Бригада',
+    passport: '45 ** ****12',
+    inn: '7707******12',
+    bankAccount: '40802…1234',
+    _staff: {id: 15, passportSeries: '45 **', passportNumber: '****12', inn: '7707******12', bankAccount: '40802…1234'},
+  };
+  global.fetch = jest.fn(async (url) => ({
+    ok: true,
+    json: async () => (
+      String(url).includes('/staff/')
+        ? {id: 15, name: 'Бригада', passportSeries: '4510', passportNumber: '123412', inn: '770708389312', bankAccount: '40802810000000001234'}
+        : {userId: 15}
+    ),
+  }));
+  const full = await profileForDocument('/api', performer, 'contract');
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+  expect(global.fetch.mock.calls[0][0]).toContain('/staff/15/reveal?');
+  expect(full.passport).toBe('4510 123412');
+  expect(full.inn).toBe('770708389312');
+});

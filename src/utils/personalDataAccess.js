@@ -55,18 +55,21 @@ function documentReason(purpose) {
 
 export async function profileForDocument(api, profile, purpose) {
   if (!profile) return profile;
-  const userId = profile.userId || profile._profile?.userId;
+  const masterProfile = profile._profile;
   const staffRow = profile._staff;
-  if (!(userId && profileNeedsReveal(profile)) && !(staffRow?.id && profileNeedsReveal(staffRow))) {
-    return profile;
-  }
+  const masterId = masterProfile?.userId;
+  const directUserId = !masterProfile && !staffRow ? profile.userId : null;
+  const needsMaster = Boolean(masterId && profileNeedsReveal(masterProfile));
+  const needsDirect = Boolean(directUserId && profileNeedsReveal(profile));
+  const needsStaff = Boolean(staffRow?.id && profileNeedsReveal(staffRow));
+  if (!needsMaster && !needsDirect && !needsStaff) return profile;
   let next = {...profile};
   const reason = documentReason(purpose);
-  if (userId && profileNeedsReveal(next)) {
-    const revealed = await revealMasterProfile(api, userId, {reason, purpose});
-    next = {...next, ...revealed, userId};
+  if (needsMaster || needsDirect) {
+    const revealed = await revealMasterProfile(api, masterId || directUserId, {reason, purpose});
+    next = {...next, ...revealed, userId: masterId || directUserId};
   }
-  if (staffRow?.id && profileNeedsReveal(staffRow)) {
+  if (needsStaff) {
     const staff = await revealStaffCard(api, staffRow.id, {reason, purpose});
     const passport = [staff.passportSeries, staff.passportNumber].filter(Boolean).join(' ').trim();
     if (!next.passport || looksMasked(next.passport)) next.passport = passport || next.passport;

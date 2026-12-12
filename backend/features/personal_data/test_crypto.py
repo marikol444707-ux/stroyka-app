@@ -1,5 +1,7 @@
 import base64
 import os
+import subprocess
+import sys
 import unittest
 from contextlib import contextmanager
 from datetime import date
@@ -174,6 +176,19 @@ class PersonalDataCryptoTest(unittest.TestCase):
             "bank_account",
         ):
             self.assertIn(name, sql)
+
+    def test_encryption_script_runs_from_the_repository_root(self):
+        root = Path(__file__).resolve().parents[3]
+        result = subprocess.run(
+            [sys.executable, "scripts/encrypt_personal_data.py", "--dry-run"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            env={key: value for key, value in os.environ.items() if not key.startswith("PD_ENCRYPTION_")},
+        )
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("Ключ PD_ENCRYPTION_KEY не задан", result.stdout)
+        self.assertNotIn("ModuleNotFoundError", result.stderr)
 
 
 if __name__ == "__main__":

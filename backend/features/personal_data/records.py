@@ -103,6 +103,11 @@ def encrypt_merged(submitted, stored):
     return encrypt_field(merge_secret(submitted, stored))
 
 
+def plain_merged(submitted, stored):
+    """Keep a stored plaintext secret when the form sends its mask back."""
+    return merge_secret(submitted, stored)
+
+
 def column_needs_encryption(value):
     if is_encrypted(value):
         return False

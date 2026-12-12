@@ -360,7 +360,38 @@ class StaffRoutesTest(unittest.TestCase):
         self.assertIn("company_id=%s", update_sql)
         self.assertIn("company_scope_verified IS TRUE", update_sql)
         self.assertEqual(update_params[-2:], (5, 4))
+        self.assertIn("passport_series", lookup_sql)
+        self.assertIn("bank_account", lookup_sql)
         self.assertEqual(conn.commits, 1)
+
+    def test_update_keeps_stored_inn_and_bank_when_form_sends_masks(self):
+        app, _conn, cursor = build([
+            {"rows": [{"id": 12, "name": "Объект"}]},
+            {"row": {
+                "id": 5,
+                "inn": "770708389312",
+                "bankAccount": "40802810000000001234",
+                "passportSeries": "4510",
+                "passportNumber": "123412",
+            }},
+            {"rowcount": 1},
+        ])
+        call(
+            app.routes[("PUT", "/staff/{id}")],
+            id=5,
+            s=StaffModel(
+                name="Иванов", role="мастер", project="Объект",
+                inn="7707******12", bankAccount="40802…1234",
+                passportSeries="45 **", passportNumber="****12",
+            ),
+        )
+        _update_sql, update_params = cursor.calls[2]
+        self.assertIn("770708389312", update_params)
+        self.assertIn("40802810000000001234", update_params)
+        self.assertIn("4510", update_params)
+        self.assertIn("123412", update_params)
+        self.assertNotIn("7707******12", update_params)
+        self.assertNotIn("40802…1234", update_params)
 
     def test_reveal_returns_full_passport_only_with_reason_and_full_role(self):
         secret = {
@@ -374,6 +405,10 @@ class StaffRoutesTest(unittest.TestCase):
             call(reveal, staff_id=5, reason="ок")
         self.assertEqual(missing.exception.status_code, 400)
         opened = call(reveal, staff_id=5, reason="оформление договора", purpose="contract")
+        reveal_sql = _cursor.calls[-1][0]
+        self.assertIn("passport_series", reveal_sql)
+        self.assertIn("bank_account", reveal_sql)
+        self.assertIn('inn', reveal_sql)
         self.assertEqual(opened["passportSeries"], "4510")
         self.assertEqual(opened["passportNumber"], "123412")
         self.assertEqual(opened["bankAccount"], "40802810000000001234")
