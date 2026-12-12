@@ -259,11 +259,11 @@ test('saveInvoiceNew cancels a duplicate upload and shows the server explanation
 
   expect(saved).toBe(false);
   expect(global.fetch).toHaveBeenCalledTimes(1);
-  expect(global.alert).toHaveBeenCalledWith(duplicateMessage);
+  expect(setNewInvoice).toHaveBeenCalledWith(expect.any(Function));
+  expect(setNewInvoice.mock.calls[0][0]({})).toEqual(expect.objectContaining({ saveError: duplicateMessage }));
   expect(notify).not.toHaveBeenCalled();
   expect(addActivity).not.toHaveBeenCalled();
   expect(refreshData).not.toHaveBeenCalled();
-  expect(setNewInvoice).not.toHaveBeenCalled();
   expect(setShowForm).not.toHaveBeenCalledWith(false);
 });
 
@@ -348,6 +348,7 @@ test('saveInvoiceNew keeps an explicitly selected supplier card', async () => {
       inventoryOnly: false,
       selectedAction: 'receive_to_warehouse',
       sourceType: 'manual_project_invoice',
+      photos: ['/tenant-files/9/content'],
       vat: 'Без НДС',
       totalBase: 1000,
       totalVat: 0,
@@ -381,4 +382,35 @@ test('receipt POST success remains success when subsequent refresh fails',async(
   await expect(actions.saveInvoiceNew()).resolves.toBe(true);
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(alert).toHaveBeenCalledWith(expect.stringMatching(/принята.*список/is));
+});
+
+test('manual invoice without an original stays in the form', async () => {
+  global.fetch = jest.fn();
+  const setNewInvoice = jest.fn();
+  const actions = createActions({
+    addActivity: jest.fn(),
+    calcVat: total => ({base: total, vat: 0, total}),
+    createInvoiceControlReviewTasksForInvoice: jest.fn(async () => 0),
+    getProjectWorkPackageOptions: jest.fn(() => []),
+    newInvoice: {
+      number: '16',
+      date: '2026-12-12',
+      location: 'Объект 128',
+      supplierId: '77',
+      sourceType: 'manual_project_invoice',
+      items: [{name: 'Кирпич', quantity: 10, unit: 'шт', price: 20}],
+    },
+    notify: jest.fn(),
+    refreshData: jest.fn(),
+    setNewInvoice,
+    setShowForm: jest.fn(),
+    suppliers: [{id: 77, name: 'ООО Поставка'}],
+    user: {name: 'Кладовщик'},
+  });
+
+  expect(await actions.saveInvoiceNew()).toBe(false);
+  expect(global.fetch).not.toHaveBeenCalled();
+  expect(setNewInvoice.mock.calls[0][0]({})).toEqual(expect.objectContaining({
+    saveError: expect.stringMatching(/оригинал/),
+  }));
 });

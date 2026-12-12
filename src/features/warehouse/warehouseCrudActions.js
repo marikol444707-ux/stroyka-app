@@ -132,6 +132,12 @@ export const createWarehouseCrudActions = ({
     };
     const photoUrls = Array.isArray(newInvoice.photoUrls) && newInvoice.photoUrls.length ? newInvoice.photoUrls : (Array.isArray(newInvoice.photos) ? newInvoice.photos : []);
     const photoUrl = photoUrls.length > 0 ? photoUrls[0] : (newInvoice.photoUrl || '');
+    const hasCheckedOriginal = newInvoice.physicalReceiptConfirmed === true && newInvoice.newDocumentConfirmed === true && newInvoice.receiptDocument;
+    const manualDraft = !String(newInvoice.sourceType || '').startsWith('scan_') && !newInvoice.scanDocumentType;
+    if (manualDraft && !hasCheckedOriginal && !photoUrls.length) {
+      setNewInvoice(prev => ({...prev, saveError: 'Сначала загрузите оригинал накладной (PDF или фото) и проверьте количество. Черновик останется в этой форме.'}));
+      return false;
+    }
     const warehouseTarget = newInvoice.warehouseTarget || (invoiceProject ? 'object' : 'main');
     const selectedAction = inventoryOnlyMainReceipt
       ? 'receive_stock_without_supplier'
@@ -179,16 +185,22 @@ export const createWarehouseCrudActions = ({
       sourceType,
       sourceId:newInvoice.sourceId||null,
       materialMatch,
-      receiptDocument: newInvoice.receiptDocument,
-      originalUrls: newInvoice.originalUrls || photoUrls,
-      physicalReceiptConfirmed: newInvoice.physicalReceiptConfirmed === true,
-      newDocumentConfirmed: newInvoice.newDocumentConfirmed === true,
+      receiptDocument: newInvoice.receiptDocument || (manualDraft && photoUrls.length ? {
+        documentType: 'waybill',
+        waybillNumber: invoiceNumber,
+        waybillDate: newInvoice.date,
+        lines: validItems.map(item => ({ materialName: item.name, unit: item.unit, quantity: item.quantity })),
+      } : undefined),
+      originalUrls: (newInvoice.originalUrls && newInvoice.originalUrls.length) ? newInvoice.originalUrls : photoUrls,
+      physicalReceiptConfirmed: newInvoice.physicalReceiptConfirmed === true || (manualDraft && photoUrls.length > 0),
+      newDocumentConfirmed: newInvoice.newDocumentConfirmed === true || (manualDraft && photoUrls.length > 0),
     };
     const savedInv = inv;
     const invoiceRes = await fetch(API+'/warehouse-invoices',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(savedInv)});
     if (!invoiceRes.ok) {
       const err = await invoiceRes.json().catch(()=>({}));
-      alert(err.detail || 'Не удалось сохранить накладную');
+      const detail = typeof err.detail === 'string' ? err.detail : 'Не удалось сохранить накладную';
+      setNewInvoice(prev => ({...prev, saveError: detail}));
       return false;
     }
     let reviewTasksCreated = 0;

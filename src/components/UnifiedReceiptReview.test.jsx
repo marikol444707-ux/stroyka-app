@@ -19,11 +19,12 @@ test('delivery acceptance is prefilled by quantity and does not require a scan',
     originalUrls: [],
   }} onConfirmed={done} />);
   expect(await screen.findByLabelText('Количество Кабель')).toHaveValue(4);
+  fireEvent.change(screen.getByLabelText('Качество Кабель'), { target: { value: 'Брак' } });
   fireEvent.click(screen.getByRole('button', { name: 'Подтвердить приёмку' }));
   await waitFor(() => expect(done).toHaveBeenCalled());
   expect(fetch.mock.calls[0][0]).toBe('/api/supply-deliveries/15/receive');
   expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual(expect.objectContaining({
-    quantityAcceptance: true, physicalReceiptConfirmed: true, receivedQuantity: 4,
+    quantityAcceptance: true, physicalReceiptConfirmed: true, receivedQuantity: 4, qualityStatus: 'Брак',
   }));
   expect(fetch.mock.calls.some(call => String(call[0]).includes('warehouse-receipts'))).toBe(false);
 });

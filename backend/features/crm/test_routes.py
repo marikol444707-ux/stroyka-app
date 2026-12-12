@@ -315,6 +315,24 @@ class CrmRouteOwnershipTests(unittest.TestCase):
         self.assertEqual(connection.rollbacks, 1)
         self.assertTrue(connection.closed)
 
+    def test_object_stage_requires_a_linked_project(self):
+        cursor = FakeCursor(fetchone_values=[lead_row(project_id=None)])
+        app, connection, _, _resource_calls = self.build_app(cursor)
+
+        with self.assertRaises(HTTPException) as raised:
+            app.routes[("PUT", "/crm/leads/{lead_id}")](
+                10,
+                {"stage": "Передан в объект"},
+                x_company_id="4",
+                x_company_mode="company",
+                current_user={"id": 9, "role": "директор"},
+            )
+
+        self.assertEqual(raised.exception.status_code, 409)
+        self.assertIn("объект", raised.exception.detail.casefold())
+        self.assertFalse(any(sql.startswith("UPDATE crm_leads SET") for sql, _ in cursor.calls))
+        self.assertEqual(connection.rollbacks, 1)
+
     def test_lead_delete_scopes_parent_and_children_to_exact_owner(self):
         cursor = FakeCursor(fetchone_values=[lead_row()])
         app, connection, _, resource_calls = self.build_app(cursor)

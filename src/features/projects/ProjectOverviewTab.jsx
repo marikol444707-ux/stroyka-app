@@ -3,6 +3,18 @@ import { journalRowMatchesProject } from '../work-journal/journalProjectMatch';
 import { contractsForProject } from './projectContractScope';
 import { formatRub } from '../../utils/formatMoney';
 
+export function brigadeCompletionLabel(contracts = [], journal = [], project, projects) {
+  if (!contracts.length) return '0%';
+  const plan = contracts.reduce((sum, contract) => sum + Number(contract.totalAmount || 0), 0);
+  const fromContracts = contracts.reduce((sum, contract) => sum + Number(contract.doneAmount || 0), 0);
+  const accepted = (journal || [])
+    .filter(work => journalRowMatchesProject(work, project, projects) && work.status === 'Подтверждено')
+    .reduce((sum, work) => sum + Number(work.executionTotal || work.execution_total || 0), 0);
+  const done = Math.max(fromContracts, accepted);
+  if (!(plan > 0) || !(done > 0)) return '0%';
+  return Math.min(100, Math.round(done / plan * 100)) + '%';
+}
+
 export default function ProjectOverviewTab({
   budgetSpent,
   cat = {},
@@ -183,21 +195,10 @@ export default function ProjectOverviewTab({
         <div style={{ marginBottom: '12px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
             <b style={{ fontSize: '12px', color: C.text }}>Выполнение работ бригадами</b>
-            <span style={{ fontSize: '12px', color: C.textSec }}>{(() => {
-              const pBrigades = projectContracts;
-              if (!pBrigades.length) return '0%';
-              const totalSmeta = pBrigades.reduce((s, bc) => s + Number(bc.totalAmount || 0), 0);
-              const totalDone = pBrigades.reduce((s, bc) => s + Number(bc.doneAmount || 0), 0);
-              return totalSmeta > 0 ? Math.min(100, Math.round(totalDone / totalSmeta * 100)) + '%' : '0%';
-            })()}</span>
+            <span style={{ fontSize: '12px', color: C.textSec }}>{brigadeCompletionLabel(projectContracts, workJournal, p, projects)}</span>
           </div>
           <div style={{ backgroundColor: C.bgGray, borderRadius: '6px', height: '10px' }}>
-            <div style={{ backgroundColor: C.success, width: (() => {
-              const pBrigades = projectContracts;
-              const totalSmeta = pBrigades.reduce((s, bc) => s + Number(bc.totalAmount || 0), 0);
-              const totalDone = pBrigades.reduce((s, bc) => s + Number(bc.doneAmount || 0), 0);
-              return Math.min(100, totalSmeta > 0 ? Math.round(totalDone / totalSmeta * 100) : 0) + '%';
-            })(), height: '100%', borderRadius: '6px' }} />
+            <div style={{ backgroundColor: C.success, width: brigadeCompletionLabel(projectContracts, workJournal, p, projects), height: '100%', borderRadius: '6px' }} />
           </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(2,1fr)', gap: '10px' }}>

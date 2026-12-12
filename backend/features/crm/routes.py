@@ -540,6 +540,9 @@ def register_crm_module(app, deps):
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             lead = fetch_lead(cur, lead_id, for_update=True)
+            requested_stage = _text(data.get("stage") or "Новый", 80)
+            if requested_stage == "Передан в объект" and not (lead.get("project_id") or lead.get("projectId")):
+                raise HTTPException(status_code=409, detail="Стадию «Передан в объект» можно поставить только после создания или привязки объекта")
             owner = child_owner(cur, current_user, lead, "update", x_company_id, x_company_mode)
             cur.execute("""
                 UPDATE crm_leads SET

@@ -165,7 +165,8 @@ export function WarehouseInvoiceForm({
     try {
       const normalizedPages = await normalizeInvoiceImageFiles(files);
       const urls = await Promise.all(normalizedPages.map(page => uploadPhoto(page.uploadFile, {projectName: invoiceProject, context: 'warehouse-invoices'})));
-      setNewInvoice(prev => ({...prev, photos: [...(prev.photos || []), ...urls.filter(Boolean)]}));
+      const kinds = files.map(file => (file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '')) ? 'pdf' : 'image');
+      setNewInvoice(prev => ({...prev, photos: [...(prev.photos || []), ...urls.filter(Boolean)], photoKinds: [...(prev.photoKinds || []), ...kinds.slice(0, urls.filter(Boolean).length)], saveError: ''}));
     } catch (error) {
       alert(error?.message || 'Не удалось подготовить фото накладной');
     }
@@ -175,6 +176,8 @@ export function WarehouseInvoiceForm({
   return (
     <div style={{...card,padding:isMobile?'14px':'20px',marginBottom:'20px',overflow:'hidden'}}>
       <h3 style={{color:C.text,marginBottom:'15px',fontWeight:'700'}}>Новая приходная накладная</h3>
+      <p style={{color:C.textSec,fontSize:'12px',marginTop:0}}>Чтобы провести приход, загрузите оригинал (PDF или фото). Если сервер не примет накладную, введённые данные останутся в этой форме.</p>
+      {newInvoice.saveError && <p role="alert" style={{color:C.danger,fontSize:'13px'}}>{newInvoice.saveError}</p>}
       <div style={formGridStyle}>
         <input placeholder={inventoryOnly ? 'Номер документа (необязательно)' : 'Номер накладной *'} value={newInvoice.number} onChange={event => setNewInvoice({...newInvoice, number: event.target.value})} style={{...inp,marginBottom:0,width:'100%',minWidth:0,boxSizing:'border-box'}}/>
         <input type="date" value={newInvoice.date} onChange={event => setNewInvoice({...newInvoice, date: event.target.value})} style={{...inp,marginBottom:0,width:'100%',minWidth:0,boxSizing:'border-box'}}/>
@@ -330,7 +333,7 @@ export function WarehouseInvoiceForm({
           📷 Камера
         </button>
         {(newInvoice.photos || []).map((url, index) => (
-          isPdfUrl(url)
+          (isPdfUrl(url) || (newInvoice.photoKinds || [])[index] === 'pdf')
             ? <a key={index} href={fileSrc(url)} target="_blank" rel="noreferrer" style={{width:'48px',height:'48px',borderRadius:'8px',display:'inline-flex',alignItems:'center',justifyContent:'center',textDecoration:'none',fontSize:'11px',fontWeight:800,color:C.info,border:'1.5px solid '+C.border,backgroundColor:C.infoLight}}>PDF</a>
             : <img key={index} src={fileSrc(url)} alt="" onClick={() => setShowPhotoModal(fileSrc(url))} style={{width:'48px',height:'48px',borderRadius:'8px',objectFit:'cover',cursor:'pointer',border:'1.5px solid '+C.border}}/>
         ))}

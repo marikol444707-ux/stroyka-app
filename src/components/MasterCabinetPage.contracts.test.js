@@ -1,4 +1,11 @@
-import { resolveMasterContractDocument } from './MasterCabinetPage';
+import { actBelongsToMaster, masterEarnedAmount, resolveMasterContractDocument } from './MasterCabinetPage';
+
+test('a brigade act stored on the staff card belongs to the brigadier account', () => {
+  const user = { id: 8, staffId: 25, name: 'Бригадир' };
+  expect(actBelongsToMaster({ id: 3, masterId: 25, masterName: 'Бригадир' }, user)).toBe(true);
+  expect(actBelongsToMaster({ id: 9, masterId: 4, masterName: 'Другой' }, user)).toBe(false);
+  expect(masterEarnedAmount(0, 257)).toBe(257);
+});
 
 test('selects only the price rows of the master brigade contract', () => {
   const selected = resolveMasterContractDocument({

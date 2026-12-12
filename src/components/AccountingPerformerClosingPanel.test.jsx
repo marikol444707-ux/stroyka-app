@@ -47,19 +47,18 @@ const closingPanel = workJournal => <AccountingPerformerClosingPanel C={{}} card
 
 test.each([
   { roomName: 'Без помещения' },
-  { roomName: '  Без помещения  ' },
-  { roomName: '', room_name: 'Без помещения' },
   { roomName: '' },
   { roomName: null },
-  { roomName: '   ' },
-])('excluded room produces a warning and becomes payable after correction: %j', room => {
-  const { rerender } = render(closingPanel([closingWork(room)]));
-  expect(screen.getByText(/Не попадут в акт:/)).toHaveTextContent('1 подтверждённых строк');
-  expect(screen.queryByText('Выплачено / остаток')).not.toBeInTheDocument();
-  expect(screen.getByText('Зафиксировать месяц')).toBeDisabled();
-  rerender(closingPanel([closingWork({ ...room, roomName: 'Комната' })]));
+])('a confirmed line without a room stays in the closing: %j', room => {
+  render(closingPanel([closingWork(room)]));
   expect(screen.queryByText(/Не попадут в акт:/)).not.toBeInTheDocument();
   expect(screen.getByText('Выплачено / остаток').parentElement.querySelector('b')).toHaveTextContent('0,00 ₽ / 200,00 ₽');
+});
+
+test('a confirmed line without an execution sum stays out of the act', () => {
+  render(closingPanel([closingWork({ executionTotal: 0 })]));
+  expect(screen.getByText(/Не попадут в акт:/)).toHaveTextContent('1 подтверждённых строк без исполнительской суммы');
+  expect(screen.getByText('Зафиксировать месяц')).toBeDisabled();
 });
 
 test('warning counts only excluded legacy confirmed works in the closing month, once per work', () => {

@@ -49,6 +49,7 @@ export default function ConstructionControlCabinetPage({
   fileSrc,
   setShowPhotoModal,
   fmtMeasure,
+  doPrint,
 }) {
   const colors = { ...themeColors, ...(C || {}) };
   const objects = useMemo(
@@ -256,6 +257,10 @@ export default function ConstructionControlCabinetPage({
               {remarks.length === 0 ? <p style={{ color: colors.textMuted }}>Предписаний по объекту пока нет.</p> : remarks.map((item) => (
                 <article key={item.id} style={{ padding: '8px 0', borderBottom: '1px solid ' + colors.border }}>
                   <b>{item.violation || item.description || 'Предписание'}</b>
+                  <button type="button" onClick={() => {
+                    const html = '<h2>Предписание</h2><p>Объект: ' + (selected?.name || item.projectName || '') + '</p><p>' + (item.violation || item.description || '') + '</p><p>Срок: ' + (item.deadline || '—') + '</p><p>Статус: ' + (item.status || 'Открыто') + '</p>';
+                    if (typeof doPrint === 'function') doPrint(html);
+                  }} style={{ ...btnG, marginTop: '6px' }}>Распечатать</button>
                   <p style={{ margin: '2px 0 0', color: colors.textSec, fontSize: '12px' }}>
                     {[item.priority, item.status || 'Открыто', item.deadline ? 'до ' + item.deadline : ''].filter(Boolean).join(' · ')}
                   </p>

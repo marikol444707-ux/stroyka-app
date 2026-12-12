@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import CrmPage from './CrmPage';
 
 test('shows a direct comparison action for a public-site lead', () => {
@@ -77,4 +77,54 @@ test('filters the lead list by the readable ad source and shows a count', () => 
   fireEvent.change(screen.getByLabelText('Источник'), { target: { value: 'Сайт / Блокнот' } });
   expect(screen.getByText('Из Блокнота')).toBeInTheDocument();
   expect(screen.queryByText('Из Нетипичного')).not.toBeInTheDocument();
+});
+
+const colors = {
+  accent: '#06715c', accentLight: '#e8f5f1', accentBorder: '#b7ddd3',
+  bg: '#fff', border: '#ddd', danger: '#b42318', dangerLight: '#fee4e2', dangerBorder: '#fecdca',
+  success: '#067647', successLight: '#ecfdf3', successBorder: '#abefc6',
+  warning: '#b54708', warningLight: '#fffaeb', warningBorder: '#fedf89',
+  text: '#101828', textSec: '#475467', textMuted: '#667085',
+};
+
+test('object creation uses a dialog and keeps the object-limit error', async () => {
+  const prompt = jest.spyOn(window, 'prompt').mockImplementation(() => 'не должно');
+  const createProjectFromLead = jest.fn().mockResolvedValue({
+    error: 'Достигнут лимит активных объектов компании. Обратитесь к владельцу платформы для изменения тарифа.',
+  });
+  render(
+    <CrmPage
+      API=""
+      C={colors}
+      CRM_STAGES={['Новый', 'Передан в объект']}
+      btnG={{}}
+      btnB={{}}
+      btnO={{}}
+      btnR={{}}
+      card={{}}
+      leads={[{ id: 1, name: 'Дом на холме', leadType: 'Клиент', stage: 'Новый' }]}
+      newLead={{ stage: 'Новый' }}
+      inp={{}}
+      setEditingItem={jest.fn()}
+      setLeads={jest.fn()}
+      setNewLead={jest.fn()}
+      setShowForm={jest.fn()}
+      showForm
+      isMobile
+      createProjectFromLead={createProjectFromLead}
+    />,
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: /В объект/ }));
+  expect(prompt).not.toHaveBeenCalled();
+  expect(screen.getByRole('dialog', { name: 'Название объекта' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Создать объект' }));
+  const dialog = screen.getByRole('dialog', { name: 'Название объекта' });
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('лимит активных объектов');
+  expect(dialog).toBeInTheDocument();
+
+  const stage = screen.getAllByRole('combobox').find(node => [...node.options].some(option => option.textContent === 'Передан в объект'));
+  fireEvent.change(stage, { target: { value: 'Передан в объект' } });
+  expect(screen.getAllByRole('alert').some(node => node.textContent.includes('привязки объекта'))).toBe(true);
+  prompt.mockRestore();
 });

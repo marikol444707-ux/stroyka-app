@@ -118,6 +118,19 @@ export const resolveMasterContractDocument = ({
   return {contract, items};
 };
 
+export const actBelongsToMaster = (act, user = {}) => {
+  const staffCardId = Number(user.staffId || user.staff_id);
+  const id = Number(act?.masterId || act?.master_id);
+  if (id > 0 && (id === Number(user.id) || (staffCardId > 0 && id === staffCardId))) return true;
+  const name = String(act?.masterName || act?.master_name || '').trim().toLowerCase();
+  return Boolean(name) && name === String(user.name || '').trim().toLowerCase();
+};
+
+export const masterEarnedAmount = (pieceworkTotal, acceptedTotal) => {
+  const piecework = Number(pieceworkTotal) || 0;
+  return piecework > 0 ? piecework : (Number(acceptedTotal) || 0);
+};
+
 export default function MasterCabinetPage(props) {
   const [showProjectPicker, setShowProjectPicker] = React.useState(false);
   const [acceptanceJournal, setAcceptanceJournal] = React.useState(null);
@@ -605,7 +618,12 @@ export default function MasterCabinetPage(props) {
     );
   }
 
-  const myWorks = piecework.filter(p => Number(p.staffId) === user.id);
+  const staffCardId = Number(user.staffId || user.staff_id);
+  const samePerson = (rowId) => {
+    const id = Number(rowId);
+    return id > 0 && (id === Number(user.id) || (staffCardId > 0 && id === staffCardId));
+  };
+  const myWorks = piecework.filter(p => samePerson(p.staffId || p.staff_id));
   const recentWorks = recentExecutorWorks({ user, workJournal, piecework });
   const myTotal = myWorks.reduce((sum, item) => sum + item.total, 0);
   const myJournal = (workJournal || []).filter(work => Number(work.masterId || work.master_id) === user.id || work.masterName === user.name);
@@ -634,14 +652,13 @@ export default function MasterCabinetPage(props) {
     return assignedRole && assignedRole === String(user.role || '').trim().toLowerCase();
   }).length;
   const categories = [...new Set(pricelistItems.map(item => item.category))];
-  const userNameKey = String(user?.name || '').trim().toLowerCase();
   const {contract: myContract, items: myContractItems} = resolveMasterContractDocument({
     user,
     contracts,
     brigadeContracts,
     brigadeContractItems,
   });
-  const myActs = interimActs.filter(act => Number(act.masterId || act.master_id) === Number(user.id) || String(act.masterName || act.master_name || '').trim().toLowerCase() === userNameKey);
+  const myActs = interimActs.filter(act => actBelongsToMaster(act, user));
   const userAssignedProjectNames = [
     ...(Array.isArray(user?.assignedProjects) ? user.assignedProjects : []),
     ...(Array.isArray(user?.assigned_projects) ? user.assigned_projects : []),
@@ -1215,9 +1232,9 @@ export default function MasterCabinetPage(props) {
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', gap: '10px', flexWrap: 'wrap' }}>
               <h3 style={{ color: C.text, margin: 0, fontSize: '18px', fontWeight: '700' }}>Мои работы</h3>
-              {myTotal > 0 ? (
+              {masterEarnedAmount(myTotal, sumConfirmed) > 0 ? (
                 <div style={{ background: 'linear-gradient(135deg,#f97316,#ea580c)', padding: '8px 18px', borderRadius: '10px', fontWeight: '700', fontSize: '14px', color: 'white' }} title="Сумма по принятым сдельным работам за всё время">
-                  💰 Заработано: {formatRub(myTotal)}
+                  💰 Заработано: {formatRub(masterEarnedAmount(myTotal, sumConfirmed))}
                 </div>
               ) : (
                 <div style={{ padding: '8px 14px', borderRadius: '10px', fontSize: '12px', color: C.textSec, backgroundColor: C.bg, border: '1.5px dashed ' + C.border }}>

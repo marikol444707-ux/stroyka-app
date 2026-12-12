@@ -132,16 +132,22 @@ export const buildComputedNotifications = ({
     });
   }
 
-  if (['прораб', 'мастер'].includes(user.role)) {
+  if (user.role === 'прораб') {
+    const assigned = user.assignedProjects || user.assigned_projects || [];
+    const names = new Set((Array.isArray(assigned) ? assigned : []).map(name => String(name || '').trim()).filter(Boolean));
     (prescriptionsList || [])
-      .filter(prescription => prescription.responsible === user.name && prescription.status === 'Открыто' && prescription.deadline && prescription.deadline < today)
+      .filter(prescription => prescription.status === 'Открыто' || prescription.status === 'На проверке')
+      .filter(prescription => !names.size || names.has(String(prescription.projectName || '').trim()) || prescription.responsible === user.name)
       .forEach(prescription => {
         out.push({
-          type: 'presc',
-          title: 'Предписание просрочено',
-          text: (prescription.violation || prescription.description || '').slice(0, 80),
+          id: 'prescription-' + prescription.id,
+          type: 'prescription',
+          recipientUserId: user.id,
+          title: 'Предписание по объекту',
+          text: (prescription.projectName ? prescription.projectName + ': ' : '') + (prescription.violation || prescription.description || '').slice(0, 120),
           icon: '⚠️',
           color: '#ef4444',
+          read: false,
         });
       });
   }

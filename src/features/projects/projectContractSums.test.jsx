@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { formatRub } from '../../utils/formatMoney';
-import ProjectOverviewTab from './ProjectOverviewTab';
+import ProjectOverviewTab, { brigadeCompletionLabel } from './ProjectOverviewTab';
 import ProjectBrigadeBudgetSummary from '../../components/ProjectBrigadeBudgetSummary';
 import ProjectBrigadesList from '../../components/ProjectBrigadesList';
 
@@ -13,6 +13,16 @@ const contracts = [
 ];
 
 const Icon = () => null;
+
+test('brigade completion uses accepted work when the contract done amount is still zero', () => {
+  const project = { id: 11, companyId: 2, name: 'Школа' };
+  expect(brigadeCompletionLabel(
+    [{ id: 1, totalAmount: 1000, doneAmount: 0 }],
+    [{ projectId: 11, companyId: 2, status: 'Подтверждено', executionTotal: 250 }],
+    project,
+  )).toBe('25%');
+  expect(brigadeCompletionLabel([{ id: 1, totalAmount: 1000, doneAmount: 0 }], [], project)).toBe('0%');
+});
 
 test('object card does not add another company or another object contract sum', () => {
   const own = formatRub(1000);

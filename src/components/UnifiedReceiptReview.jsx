@@ -49,6 +49,7 @@ export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfi
   const generation = React.useRef(0);
   const delivery = scan.delivery && positiveId(scan.delivery.id) ? scan.delivery : null;
   const [acceptedQty, setAcceptedQty] = React.useState('');
+  const [qualityStatus, setQualityStatus] = React.useState('Принято');
   React.useEffect(() => {
     const shipped = delivery?.shippedQuantity ?? delivery?.plannedQuantity;
     setAcceptedQty(shipped == null || shipped === '' ? '' : String(shipped));
@@ -140,7 +141,7 @@ export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfi
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           quantityAcceptance: true, physicalReceiptConfirmed: true,
-          receivedQuantity: quantity, qualityStatus: 'Принято',
+          receivedQuantity: quantity, qualityStatus,
         }),
       });
       const data = await readApiJson(response);
@@ -156,6 +157,7 @@ export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfi
       <legend>Приёмка по количеству</legend>
       <p>{delivery.materialName} · отгружено {delivery.shippedQuantity ?? delivery.plannedQuantity} {delivery.unit}</p>
       <label>Фактически принято: {delivery.materialName}<input aria-label={`Количество ${delivery.materialName}`} type="number" min="0" step="any" value={acceptedQty} disabled={busy} onChange={event => setAcceptedQty(event.target.value)}/></label>
+      <label>Качество: {delivery.materialName}<select aria-label={`Качество ${delivery.materialName}`} value={qualityStatus} disabled={busy} onChange={event => setQualityStatus(event.target.value)}>{['Принято','Частично','Недостача','Брак','Несоответствие'].map(value => <option key={value}>{value}</option>)}</select></label>
       <button type="button" disabled={busy || String(acceptedQty).trim() === ''} onClick={confirmQuantity}>Подтвердить приёмку</button>
       {onOptionalScan && <button type="button" disabled={busy} onClick={onOptionalScan}>Сканировать накладную</button>}
     </fieldset>}

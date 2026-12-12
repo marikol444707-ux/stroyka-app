@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Check, Eye, Plus, Trash2, Upload, X } from 'lucide-react';
 import { API } from '../api';
 import DocumentRecognitionPanel from './DocumentRecognitionPanel';
@@ -36,6 +36,7 @@ export default function ProjectDocumentsRegistryPanel({
   btnB,
   btnR,
 }) {
+  const [docError, setDocError] = useState('');
   const customerContracts = projectDocuments
     .filter(doc => doc.projectName === projectName && isCustomerContract(doc) && doc.partySnapshot)
     .sort((left, right) => Number(right.contractVersion || 1) - Number(left.contractVersion || 1) || Number(right.id) - Number(left.id));
@@ -45,16 +46,17 @@ export default function ProjectDocumentsRegistryPanel({
       alert('Укажите тип документа');
       return;
     }
-    if (isCustomerKsAct(newProjectDoc) && newProjectDoc.signStatus === 'Подписан') {
-      if (!newProjectDoc.scanUrl) {
-        alert('Загрузите подписанный КС');
+    if (isCustomerKsAct(newProjectDoc)) {
+      if (!newProjectDoc.basisContractDocumentId) {
+        setDocError('Для акта КС с заказчиком выберите подписанный договор-основание');
         return;
       }
-      if (!newProjectDoc.basisContractDocumentId) {
-        alert('Выберите договор-основание для КС');
+      if (newProjectDoc.signStatus === 'Подписан' && !newProjectDoc.scanUrl) {
+        setDocError('Загрузите подписанный КС');
         return;
       }
     }
+    setDocError('');
 
     const response = await fetch(API + '/project-documents', {
       method: 'POST',
@@ -235,6 +237,7 @@ export default function ProjectDocumentsRegistryPanel({
             currentFields={newProjectDoc}
             onApplyProjectDocument={patch => setNewProjectDoc(prev => ({ ...prev, ...patch }))}
           />
+          {docError && <p role="alert" style={{color: C.danger, fontSize: '12px'}}>{docError}</p>}
           <div style={{display: 'flex', gap: '8px', marginTop: '12px'}}>
             <button onClick={saveDocument} style={btnO}><Check size={14}/>Сохранить</button>
             <button onClick={cancelNewDocument} style={btnG}><X size={14}/>Отмена</button>

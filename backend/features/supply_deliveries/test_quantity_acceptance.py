@@ -63,6 +63,7 @@ class QuantityAcceptanceTests(unittest.TestCase):
         delivery_id, data, kwargs = calls[0]
         self.assertEqual(delivery_id, 15)
         self.assertEqual(data['receivedQuantity'], 2)
+        self.assertEqual(data['receivedBy'], 'Приёмка')
         self.assertNotIn('originalUrls', data)
         self.assertEqual(kwargs['_current_user']['id'], user['id'])
         self.assertEqual(kwargs['x_company_id'], '2')
@@ -110,6 +111,14 @@ class QuantityAcceptanceTests(unittest.TestCase):
             'receivedQuantity': '',
         })
         self.assertEqual(empty.status_code, 400, empty.text)
+        text = client.put('/supply-deliveries/15/receive', json={
+            'quantityAcceptance': True,
+            'physicalReceiptConfirmed': True,
+            'receivedQuantity': 'abc',
+            'receivedBy': 'Чужое имя',
+        })
+        self.assertEqual(text.status_code, 400, text.text)
+        self.assertIn('неотрицательн', text.json()['detail'].lower())
 
     def test_legacy_receive_still_requires_the_original(self):
         def receive(*args, **kwargs):

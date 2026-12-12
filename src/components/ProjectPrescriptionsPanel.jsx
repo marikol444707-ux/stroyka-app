@@ -3,6 +3,7 @@ import { Check, Plus, X } from 'lucide-react';
 import { API } from '../api';
 
 export default function ProjectPrescriptionsPanel({
+  projectId,
   projectName,
   prescriptionsList = [],
   showForm,
@@ -19,8 +20,12 @@ export default function ProjectPrescriptionsPanel({
   btnG,
   btnGr,
   badge,
+  doPrint,
 }) {
-  const prescriptions = prescriptionsList.filter(item => item.projectName === projectName);
+  const prescriptions = prescriptionsList.filter(item => (
+    (projectId && Number(item.projectId) === Number(projectId))
+    || String(item.projectName || '').trim() === String(projectName || '').trim()
+  ));
   const formOpen = showForm === 'prescription';
 
   const markFixed = async (id) => {
@@ -114,6 +119,10 @@ export default function ProjectPrescriptionsPanel({
             </div>
             <div style={{display: 'flex', gap: '6px', alignItems: 'center'}}>
               <span style={badge(statusColor(item.status), statusLight(item.status), statusBorder(item.status))}>{item.status}</span>
+              <button type="button" onClick={() => {
+                const html = '<h2>Предписание' + (item.number ? ' № ' + item.number : '') + '</h2><p>Объект: ' + (item.projectName || projectName || '') + '</p><p>' + (item.violation || '') + '</p><p>Срок: ' + (item.deadline || '—') + '</p><p>Статус: ' + (item.status || 'Открыто') + '</p>';
+                if (typeof doPrint === 'function') doPrint(html);
+              }} style={{...btnG, padding: '4px 8px', fontSize: '11px'}}>Распечатать</button>
               {item.status === 'Открыто' && (
                 <button onClick={() => markFixed(item.id)} style={{...btnGr, padding: '4px 8px', fontSize: '11px'}}>
                   Устранено

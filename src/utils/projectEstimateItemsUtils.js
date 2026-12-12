@@ -7,6 +7,12 @@ import {
   isEstimateWorkItem,
 } from './estimateUtils';
 
+export const roundKopecks = (value) => {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return 0;
+  return Math.round(number * 100) / 100;
+};
+
 export const projectPlanDoneFor = (activeEstimates = []) => {
   if (!activeEstimates.length) return {plan: 0, done: 0};
   let plan = 0;
@@ -58,7 +64,7 @@ export const ks2ItemsFromActiveEstimates = ({ project = {}, activeEstimates = []
       grouped[key].total += Number(j.customerTotal || 0) || qty * Number(meta.pricePerUnit || 0);
     });
     return Object.values(grouped)
-      .map(r => ({...r, total: Math.round(r.total)}))
+      .map(r => ({...r, total: roundKopecks(r.total), pricePerUnit: roundKopecks(r.pricePerUnit)}))
       .filter(r => Number(r.quantity || 0) > 0);
   }
 
@@ -76,8 +82,8 @@ export const ks2ItemsFromActiveEstimates = ({ project = {}, activeEstimates = []
       description: item.name || '',
       unit: item.unit || '',
       quantity,
-      pricePerUnit: price,
-      total: Math.round(total),
+      pricePerUnit: roundKopecks(price),
+      total: roundKopecks(total),
     });
   })));
   return rows;

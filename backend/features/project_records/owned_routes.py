@@ -162,7 +162,10 @@ def register_owned_record_routes(app, deps):
                 if table == 'project_documents':
                     side = data.get('side', defaults.get('side'))
                     document_type = data.get('docType', '')
-                    data = {**data, 'basisContractDocumentId': normalized_basis(data, side, document_type)}
+                    basis = normalized_basis(data, side, document_type)
+                    if is_customer_work_act(side, document_type) and not basis:
+                        raise HTTPException(409, 'Для акта КС с заказчиком нужен подписанный договор-основание')
+                    data = {**data, 'basisContractDocumentId': basis}
                 values = [data.get(key, defaults.get(key,'')) for key in fields]
                 for index,key in enumerate(fields):
                     if key in ('docDate','letterDate'):

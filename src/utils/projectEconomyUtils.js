@@ -1,4 +1,5 @@
 import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
+import { ks2ItemsFromActiveEstimates } from './projectEstimateItemsUtils';
 import { projectPaymentSettlesDirectExpense } from './projectPaymentUtils';
 
 const positiveId = value => {
@@ -156,8 +157,13 @@ export const buildProjectEconomy = ({
   const pendingWorks = projectWorks.filter(work => !work.status || work.status === 'На проверке' || work.status === 'Автоматически из сметы');
   const executionConfirmed = confirmedWorks.reduce((sum, work) => sum + workExecutionTotalValue(work), 0);
   const executionPending = pendingWorks.reduce((sum, work) => sum + workExecutionTotalValue(work), 0);
-  const confirmedCustomerFromJournal = confirmedWorks.reduce((sum, work) => sum + workCustomerTotalValue(work), 0);
-  const customerClosed = Math.max(Number(planDone.done || 0), confirmedCustomerFromJournal);
+  // Same source as КС-2: accepted journal quantity × the estimate unit price.
+  // Estimate doneQuantity can hold a whole row and must not replace that total.
+  const customerClosed = ks2ItemsFromActiveEstimates({
+    project,
+    activeEstimates,
+    workJournal,
+  }).reduce((sum, row) => sum + Number(row.total || 0), 0);
   const legacyWorkCost = Math.max(0, Number(spent.works || 0) - executionConfirmed);
   const otherCost = Number(spent.other || 0) + Number(spent.unexpected || 0);
   const currentCost = executionConfirmed + legacyWorkCost + Number(spent.materials || 0) + otherCost;

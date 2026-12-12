@@ -40,6 +40,12 @@ def register_demo_requests_module(app, deps):
     @app.post("/demo-request")
     def create_demo_request(data: dict):
         """Публичный endpoint — приходит с лендинга / формы на сайте."""
+        if not isinstance(data, dict):
+            data = {}
+        name = str(data.get("contactName") or data.get("companyName") or "").strip()
+        contact = str(data.get("phone") or data.get("email") or "").strip()
+        if not name or not contact:
+            raise HTTPException(status_code=422, detail="Укажите имя и телефон или почту")
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cur.execute("""INSERT INTO demo_requests (company_name, contact_name, phone, email,

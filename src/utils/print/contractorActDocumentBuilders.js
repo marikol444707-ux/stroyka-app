@@ -110,7 +110,7 @@ export const buildBrigadeActDocContent = (contract = {}, context = {}) => {
   const req = companyRequisites || {};
   const total = items.reduce((sum, item) => sum + Math.round(Number(item.doneQuantity || 0) * Number(item.priceBrigade || 0)), 0);
   let html = '<h2 style="text-align:center">АКТ ВЫПОЛНЕННЫХ РАБОТ</h2>';
-  html += '<p>Заказчик работ: <b>' + (req.fullName || req.shortName || companyName || '') + '</b></p>';
+  html += '<p>Заказчик работ: <b>' + (req.fullName || req.shortName || companyName || contract.customerName || contract.client || '') + '</b></p>';
   html += '<p>Объект: <b>' + (contract.projectName || '') + '</b> | Исполнитель: <b>' + (contract.brigadeName || '') + '</b>' + (contract.contractorType ? ' (' + contract.contractorType + ')' : '') + '</p>';
   html += '<table><tr><th>N</th><th>Наименование работ</th><th>Ед.</th><th>Выполнено</th><th>Цена</th><th>Сумма</th></tr>';
   if (items.length === 0) html += '<tr><td colspan="6" style="text-align:center;color:#777">Выполненных работ нет</td></tr>';

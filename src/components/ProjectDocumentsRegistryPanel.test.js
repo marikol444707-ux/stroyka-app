@@ -169,17 +169,15 @@ describe('ProjectDocumentsRegistryPanel', () => {
     }));
   });
 
-  it('does not save a signed KS act without an exact contract basis', () => {
-    const alert=jest.spyOn(window,'alert').mockImplementation(()=>{});
+  it('does not save a customer KS act without a contract basis', () => {
     const props=buildProps({newProjectDoc:{...buildProps().newProjectDoc,
-      docType:'Акт КС-2',signStatus:'Подписан',scanUrl:'/tenant-files/78/content',
+      docType:'Акт КС-2',signStatus:'Не подписан',
     }});
     global.fetch=jest.fn();
     const {getByRole}=render(<ProjectDocumentsRegistryPanel {...props}/>);
     fireEvent.click(getByRole('button',{name:/Сохранить/i}));
-    expect(alert).toHaveBeenCalledWith('Выберите договор-основание для КС');
+    expect(getByRole('alert')).toHaveTextContent('договор-основание');
     expect(global.fetch).not.toHaveBeenCalled();
-    alert.mockRestore();
   });
 
   it('shows the frozen KS contract basis without offering a contract revision', () => {
