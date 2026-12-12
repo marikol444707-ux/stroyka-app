@@ -34,6 +34,24 @@ it('discards an old company response after switching context', async () => {
   await act(async () => { finishes.forEach(finish => finish({ ok: true, json: async () => [{ ...offer, supplierMessage: 'Чужие данные' }] })); });
   await waitFor(() => expect(screen.queryByText(/Чужие данные/)).not.toBeInTheDocument());
 });
+it('lets an assigned supply specialist choose a quote without the request approval button', () => {
+  render(<OffersBlock {...props} canApprove={false} canChooseOffer user={{id: 9, role: 'снабженец'}} />);
+  expect(screen.getByRole('button', {name: 'Выбрать'})).toBeInTheDocument();
+});
+
+it('hides quote choice from a foreman', () => {
+  render(<OffersBlock {...props} canApprove={false} canChooseOffer={false} user={{id: 4, role: 'прораб'}} />);
+  expect(screen.queryByRole('button', {name: 'Выбрать'})).not.toBeInTheDocument();
+});
+
+it('shows the person who actually approved the quote', async () => {
+  global.fetch = jest.fn(async () => ({ok: true, json: async () => [
+    {eventType: 'selected', actorName: 'Ирина Снабженец', actorRole: 'снабженец'},
+  ]}));
+  render(<OffersBlock {...props} supplierOffers={[{...offer, status: 'Утверждено'}]} />);
+  expect(await screen.findByText('Утвердил: Ирина Снабженец, снабженец')).toBeInTheDocument();
+});
+
 it('keeps comparison discoverable and explains the missing response', () => {
   render(<OffersBlock {...props} />);
   expect(screen.getByRole('button', { name: 'Сравнить предложения' })).toBeDisabled();

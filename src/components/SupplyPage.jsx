@@ -124,6 +124,7 @@ export default function SupplyPage({
   const canCreate = ['мастер', 'субподрядчик', 'бригадир', 'прораб', 'директор', 'зам_директора', 'кладовщик', 'снабженец'].includes(role);
   const canConfirmProrab = role === 'прораб' || isLeadershipUser;
   const canApprove = isLeadershipUser;
+  const canChooseOffer = isLeadershipUser || role === 'снабженец';
   const canViewSuppliers = ['директор', 'зам_директора', 'прораб', 'кладовщик', 'снабженец', 'бухгалтер'].includes(role);
   const canViewDeliveries = ['директор', 'зам_директора', 'прораб', 'кладовщик', 'снабженец', 'бухгалтер', 'главный_инженер'].includes(role);
   const [supplierLinkFocus, setSupplierLinkFocus] = React.useState(null);
@@ -464,6 +465,7 @@ export default function SupplyPage({
           setSupplyExpandedId={setSupplyExpandedId}
           canConfirmProrab={canConfirmProrab}
           canApprove={canApprove}
+          canChooseOffer={canChooseOffer}
           confirmSupplyAsProrab={confirmSupplyAsProrab}
           approveSupplyAsDirector={approveSupplyAsDirector}
           openRequestKpModal={openRequestKpModal}

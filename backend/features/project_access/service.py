@@ -200,3 +200,30 @@ def require_child_project_identity(child, parent, *, child_label="Докумен
     if child_project_name and child_project_name != str((parent or {}).get("name") or "").strip():
         raise HTTPException(status_code=409, detail=child_label + " содержит другое название объекта")
     return parent
+
+
+ASSIGNED_OBJECT_ROLES = ("снабженец", "кладовщик")
+
+
+def assigned_object_reader(current_user, company_context):
+    """Prefer the selected-company membership for roles limited to assigned objects."""
+    user = dict(current_user or {})
+    if (company_context or {}).get("mode") != "company":
+        return user
+    if str(user.get("role") or "") not in ASSIGNED_OBJECT_ROLES:
+        return user
+    from ..company_context.service import effective_company_actors
+    actors = effective_company_actors(user, company_context)
+    if len(actors) == 1 and str(actors[0].get("role") or "") in ASSIGNED_OBJECT_ROLES:
+        return actors[0]
+    return user
+
+
+def require_assigned_supply_object(user, project_name, names_of):
+    """Supply and warehouse reach only objects named on the selected membership."""
+    if str((user or {}).get("role") or "") not in ASSIGNED_OBJECT_ROLES:
+        return
+    project = str(project_name or "").strip()
+    allowed = {str(name).strip() for name in (names_of(user) or []) if str(name or "").strip()}
+    if not project or project not in allowed:
+        raise HTTPException(status_code=403, detail="Нет доступа к объекту")

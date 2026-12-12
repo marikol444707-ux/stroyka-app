@@ -64,7 +64,7 @@ export const createPersonnelActions = ({
     'account_owner',
     'account_admin',
   ].includes(r));
-  const staffProjectRequiredRoles = ['прораб','технадзор','стройконтроль','мастер','субподрядчик','бригадир'];
+  const staffProjectRequiredRoles = ['прораб','технадзор','стройконтроль','мастер','субподрядчик','бригадир','снабженец','кладовщик'];
   const staffPackageRequiredRoles = ['мастер','субподрядчик','бригадир'];
 
   const findUserForStaff = (st) => findUserForStaffRow(st, users);
@@ -124,7 +124,7 @@ export const createPersonnelActions = ({
     }
     const ap = Array.isArray(assignedProjects) ? assignedProjects : [];
     const apk = Array.isArray(assignedPackages) ? assignedPackages : [];
-    if (accessUser?.id && (ap.length>0 || apk.length>0 || ['прораб','технадзор','стройконтроль','мастер','субподрядчик','бригадир'].includes(role))) {
+    if (accessUser?.id && (ap.length>0 || apk.length>0 || ['прораб','технадзор','стройконтроль','мастер','субподрядчик','бригадир','снабженец','кладовщик'].includes(role))) {
       await readApiResult(await fetch(API+'/users/'+accessUser.id+'/assigned-projects',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({assignedProjects:ap,assignedPackages:apk})}));
     }
     return {accessUser, updatedExisting: !!existing};
@@ -312,7 +312,7 @@ export const createPersonnelActions = ({
     }
     const assignedProjects = Array.isArray(staffRow.assignedProjects) ? staffRow.assignedProjects : [];
     const assignedPackages = Array.isArray(staffRow.assignedPackages) ? staffRow.assignedPackages : [];
-    if (['прораб', 'главный_инженер', 'технадзор', 'стройконтроль', 'мастер', 'субподрядчик', 'бригадир'].includes(role) && !staffRow.project && assignedProjects.length === 0) {
+    if (['прораб', 'главный_инженер', 'технадзор', 'стройконтроль', 'мастер', 'субподрядчик', 'бригадир', 'снабженец', 'кладовщик'].includes(role) && !staffRow.project && assignedProjects.length === 0) {
       alert('Сначала откройте сотрудника через карандаш и назначьте объект. Без объекта доступ не выдаётся.');
       return;
     }

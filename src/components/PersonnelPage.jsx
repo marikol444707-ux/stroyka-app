@@ -255,7 +255,7 @@ export default function PersonnelPage({
       .filter(Boolean);
     return [...new Set(packages)].sort((a,b)=>a.localeCompare(b,'ru'));
   };
-  const accessProjectRoles = ['прораб','технадзор','стройконтроль','мастер','субподрядчик','бригадир'];
+  const accessProjectRoles = ['прораб','технадзор','стройконтроль','мастер','субподрядчик','бригадир','снабженец','кладовщик'];
   const packageAccessRoles = ['мастер','субподрядчик','бригадир','прораб','главный_инженер'];
   const formGrid2 = {display:'grid',gridTemplateColumns:isMobile?'1fr':'1fr 1fr',gap:'10px'};
   const formGrid3 = {display:'grid',gridTemplateColumns:isMobile?'1fr':'1fr 1fr 1fr',gap:'10px'};
@@ -496,7 +496,7 @@ export default function PersonnelPage({
                   {accessProjectRoles.includes(newStaff.systemRole)&&(()=>{const ap=newStaff.assignedProjects||[];return(
                     <div style={{marginTop:'10px',padding:'10px',backgroundColor:C.bg,borderRadius:'8px',border:'1px solid '+C.border}}>
                       <b style={{fontSize:'11px',color:C.text,display:'block',marginBottom:'6px'}}>📍 Назначить объекты (приказ директора)</b>
-                      <p style={{color:C.textMuted,fontSize:'10px',margin:'0 0 8px'}}>Исполнитель увидит только назначенные объекты. Для мастера, субподрядчика и бригадира объект обязателен: без объекта рабочие данные не откроются.</p>
+                      <p style={{color:C.textMuted,fontSize:'10px',margin:'0 0 8px'}}>Сотрудник увидит только назначенные объекты своей компании. Для снабженца, кладовщика, мастера, субподрядчика и бригадира объект обязателен.</p>
                       <div style={{maxHeight:'140px',overflowY:'auto',display:'flex',flexDirection:'column',gap:'4px'}}>
                         {projects.filter(p=>p.status!=='Завершён').map(pr=>(
                           <label key={pr.id} style={{display:'flex',alignItems:'center',gap:'6px',cursor:'pointer',padding:'4px 6px',borderRadius:'6px',backgroundColor:ap.includes(pr.name)?C.successLight:'transparent'}}>

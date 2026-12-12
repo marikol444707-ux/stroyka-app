@@ -8,6 +8,16 @@ import psycopg2.extras
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 
 
+def _guard_assigned_supply_object(user, project_name):
+    try:
+        from backend.core.shared import user_project_names
+        from backend.features.project_access.service import require_assigned_supply_object
+    except ModuleNotFoundError:
+        from core.shared import user_project_names
+        from features.project_access.service import require_assigned_supply_object
+    require_assigned_supply_object(user, project_name, user_project_names)
+
+
 def _upsert_supply_request_recipients(cur, request_id: int, company_id: int, supplier_ids, status: str = "Ожидает ответа", *, ensure_schema=True, targets=None) -> list:
     if ensure_schema:
         _ensure_supply_request_recipients_table(cur)
@@ -261,6 +271,7 @@ def register_supply_request_read_module(app, deps):
         page_sql, page_params = limit_offset_sql(limit, offset)
         company_filter_sql = ""
         company_filter_params = []
+        company_context = {}
         is_internal_supply_reader = (
             can_see_all_company_data(current_user)
             or role in ("снабженец", "кладовщик", "прораб")
@@ -287,7 +298,13 @@ def register_supply_request_read_module(app, deps):
                 company_filter_params + page_params,
             )
         elif role in ("снабженец", "кладовщик"):
-            project_filter_sql, project_params = scoped_project_filter(current_user, "project")
+            try:
+                from backend.features.project_access.service import assigned_object_reader
+            except ModuleNotFoundError:
+                from features.project_access.service import assigned_object_reader
+            project_filter_sql, project_params = scoped_project_filter(
+                assigned_object_reader(current_user, company_context), "project",
+            )
             cur.execute(
                 SUPPLY_SELECT + " WHERE TRUE" + project_filter_sql + company_filter_sql + " ORDER BY id DESC" + page_sql,
                 project_params + company_filter_params + page_params,
@@ -384,6 +401,7 @@ def register_supply_request_read_module(app, deps):
             raise
         if req.get("project"):
             require_project_or_warehouse_access(effective_user, req.get("project") or "")
+            _guard_assigned_supply_object(effective_user, req.get("project") or "")
         cur.execute("SELECT company_id FROM supply_request_recipients WHERE request_id=%s", (id,))
         try:
             assert_rows_company_scope(cur.fetchall(), company_id, "Получатели КП")
@@ -887,6 +905,7 @@ def register_supply_request_write_module(app, deps):
         if not items:
             raise HTTPException(status_code=400, detail="Заявка должна содержать хотя бы одну позицию")
         require_project_or_warehouse_access(_current_user, project_name)
+        _guard_assigned_supply_object(_current_user, project_name)
         request_package = _resolve_supply_request_package(_current_user, items, request_package)
         # material_name / quantity / unit заполняем агрегатом для совместимости со старым UI
         # Если позиций больше одной — пишем «N позиций» в material_name; quantity = сумма всех
@@ -1121,6 +1140,7 @@ def register_supply_request_write_module(app, deps):
         user_name = effective_user.get("name") or ""
         if req.get("project"):
             require_project_or_warehouse_access(effective_user, req.get("project"))
+            _guard_assigned_supply_object(effective_user, req.get("project"))
         request_items = _json_list_or_empty(req.get("items_json"))
         request_packages = sorted(set([
             _supply_work_package(item.get("workPackage") or item.get("work_package") or req.get("work_package"))
@@ -1531,6 +1551,7 @@ def register_supply_request_write_module(app, deps):
             company_id = int(company_context.get("companyId"))
             if req.get('project'):
                 require_project_or_warehouse_access(effective_user, req.get('project') or "")
+                _guard_assigned_supply_object(effective_user, req.get('project') or "")
                 project_company_id = _project_company_id(cur, req.get('project') or "")
                 if project_company_id and int(project_company_id) != company_id:
                     raise HTTPException(status_code=400, detail="Выбранная компания не совпадает с компанией объекта. Переключите компанию в шапке или выберите другой объект.")
@@ -1640,6 +1661,7 @@ def register_supply_request_write_module(app, deps):
                     client_account_roles=CLIENT_ACCOUNT_ROLES)
                 if req.get('project'):
                     require_project_or_warehouse_access(actor,req['project'])
+                    _guard_assigned_supply_object(actor, req['project'])
                 company_id = int(company['companyId'])
                 queue_rejected_email(cur,id,company_id,recipient_id,data.get('expectedAttemptId'))
             conn.commit()

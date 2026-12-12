@@ -93,3 +93,82 @@ class SupplierResponsePostgresTests(unittest.TestCase):
         self.assertEqual(buyer['totalPrice'], 250)
         self.api('director', 'PUT', path, {'action': 'select'})
         self.assertEqual(self.sql('SELECT status FROM supplier_offers WHERE id=%s', (offer['id'],)), [('Утверждено',)])
+
+    def test_supply_specialist_sees_and_approves_only_assigned_company_objects(self):
+        offer, path, body = self.quote()
+        self.api('supplier', 'PUT', path, body)
+        project = self.fixture['project']
+        request_id = offer['requestId']
+        other = 'SUPPLY CHAIN other object'
+        foreign_project = 'SUPPLY CHAIN foreign object'
+        self.sql("INSERT INTO projects(name,company_id,status,budget,archived) VALUES(%s,2,'В работе',1,FALSE)", (other,))
+        self.sql("INSERT INTO projects(name,company_id,status,budget,archived) VALUES(%s,3,'В работе',1,FALSE)", (foreign_project,))
+
+        def add_supply(email, company_id, projects):
+            user_id = self.sql(
+                """INSERT INTO users(name,email,password,role,active,company_id,assigned_projects,assigned_packages)
+                   VALUES(%s,%s,%s,'снабженец',TRUE,%s,%s::jsonb,'[]'::jsonb) RETURNING id""",
+                ('Снабженец ' + email, email, self.main.hash_password('Synthetic-local-only!2026'),
+                 company_id, json.dumps(projects)),
+            )[0][0]
+            self.sql(
+                """INSERT INTO user_company_roles
+                       (user_id,company_id,platform_account_id,role,assigned_projects,assigned_packages,active,is_default)
+                   VALUES(%s,%s,1,'снабженец',%s::jsonb,'[]'::jsonb,TRUE,TRUE)""",
+                (user_id, company_id, json.dumps(projects)),
+            )
+            self.fixture['users'][email] = {
+                'id': user_id, 'name': 'Снабженец ' + email, 'email': email, 'role': 'снабженец',
+            }
+            return user_id
+
+        supply_id = add_supply('assigned-supply@supply-chain.invalid', 2, [])
+        before = self.sql('SELECT password, role, company_id FROM users WHERE id=%s', (supply_id,))[0]
+        self.assertNotIn(request_id, [row['id'] for row in self.api('assigned-supply@supply-chain.invalid', 'GET', '/supply-requests')])
+        self.assertNotIn(offer['id'], [row['id'] for row in self.api('assigned-supply@supply-chain.invalid', 'GET', '/supplier-offers')])
+        self.api('director', 'PUT', f'/users/{supply_id}/assigned-projects', {'assignedProjects': [project]})
+        self.assertEqual(self.sql('SELECT password, role, company_id FROM users WHERE id=%s', (supply_id,))[0], before)
+        self.assertEqual(
+            self.sql('SELECT assigned_projects FROM user_company_roles WHERE user_id=%s AND company_id=2', (supply_id,))[0][0],
+            [project],
+        )
+        self.assertIn(request_id, [row['id'] for row in self.api('assigned-supply@supply-chain.invalid', 'GET', '/supply-requests')])
+        self.assertIn(offer['id'], [row['id'] for row in self.api('assigned-supply@supply-chain.invalid', 'GET', '/supplier-offers')])
+
+        add_supply('other-object-supply@supply-chain.invalid', 2, [other])
+        self.assertNotIn(request_id, [row['id'] for row in self.api('other-object-supply@supply-chain.invalid', 'GET', '/supply-requests')])
+        self.assertNotIn(offer['id'], [row['id'] for row in self.api('other-object-supply@supply-chain.invalid', 'GET', '/supplier-offers')])
+        self.api('other-object-supply@supply-chain.invalid', 'PUT', path, {'action': 'select'}, expected=403)
+
+        add_supply('foreign-supply@supply-chain.invalid', 3, [foreign_project])
+        self.assertNotIn(request_id, [row['id'] for row in self.api('foreign-supply@supply-chain.invalid', 'GET', '/supply-requests')])
+        self.assertNotIn(offer['id'], [row['id'] for row in self.api('foreign-supply@supply-chain.invalid', 'GET', '/supplier-offers')])
+        self.api('foreign-supply@supply-chain.invalid', 'PUT', path, {'action': 'select'}, expected=403)
+        self.api('foreman', 'PUT', path, {'action': 'select'}, expected=403)
+
+        chosen = self.api('assigned-supply@supply-chain.invalid', 'PUT', path, {'action': 'select'})
+        self.assertEqual(chosen['status'], 'Утверждено')
+        history = self.api('assigned-supply@supply-chain.invalid', 'GET', path + '/history')
+        selected = [row for row in history if row.get('eventType') == 'selected']
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(selected[0]['actorRole'], 'снабженец')
+        self.assertIn('assigned-supply', selected[0]['actorName'])
+        duplicate = self.client.request('PUT', path, json={'action': 'select'}, headers={
+            'Authorization': 'Bearer ' + self.main.create_auth_token(self.fixture['users']['director'], two_factor_passed=True),
+        })
+        self.assertIn(duplicate.status_code, (400, 409))
+        self.assertEqual(self.sql("SELECT status FROM supplier_offers WHERE id=%s", (offer['id'],)), [('Утверждено',)])
+        self.assertEqual(self.sql(
+            "SELECT COUNT(*) FROM supplier_offer_events WHERE offer_id=%s AND event_type='selected'",
+            (offer['id'],),
+        ), [(1,)])
+
+        _second_offer, second_path, second_body = self.quote()
+        self.api('supplier', 'PUT', second_path, second_body)
+        director_choice = self.api('director', 'PUT', second_path, {'action': 'select'})
+        self.assertEqual(director_choice['status'], 'Утверждено')
+        director_history = self.api('director', 'GET', second_path + '/history')
+        self.assertEqual(
+            [row['actorRole'] for row in director_history if row.get('eventType') == 'selected'],
+            ['директор'],
+        )

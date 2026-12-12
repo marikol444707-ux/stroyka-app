@@ -508,7 +508,7 @@ export const createSupplyActions = ({
     if (Number(data?.id) !== Number(offerId) || data?.status !== 'Утверждено') {
       return fail(unconfirmed);
     }
-    notify('КП утверждено директором', 'supply');
+    notify('КП утверждено', 'supply');
     await refreshData();
     return true;
   };
