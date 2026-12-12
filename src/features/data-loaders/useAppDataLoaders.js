@@ -17,7 +17,7 @@ const SYSTEM_ASSIGNMENT_ROLES = ['директор', 'зам_директора'
 
 const EXECUTOR_ROLES = ['мастер', 'субподрядчик', 'бригадир'];
 const isExecutorRole = (role) => EXECUTOR_ROLES.includes(role);
-const executorMayReadActs = (user) => !isExecutorRole(user?.role) || Number(user?.staffId || user?.staff_id) > 0;
+const executorMayReadActs = (user) => isExecutorRole(user?.role) || Number(user?.staffId || user?.staff_id) > 0;
 const canLoadPeopleDataForRole = (role) => PEOPLE_DATA_ROLES.includes(role);
 const canLoadUserDirectoryForRole = (role) => USER_DIRECTORY_ROLES.includes(role);
 const canLoadAccountingDataForRole = (role) => ACCOUNTING_DATA_ROLES.includes(role);

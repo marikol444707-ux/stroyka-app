@@ -31,16 +31,31 @@ function Preparation(props){
    const history=await get('/contracts?limit=1');
    if(!Array.isArray(history.items))throw new Error('Не удалось загрузить договор.');
    const contract=history.items[0];
-   if(!contract){if(live)setState({loading:false});return;}
-   const parties=await get('/parties');
-   if(contract.companyId!==companyId || contract.offerId!==offerId || parties.companyId!==companyId || parties.offerId!==offerId
-     || !Number.isSafeInteger(contract.id) || contract.id<=0 || contract.status!=='reviewed')throw new Error('Не удалось подтвердить принадлежность договора.');
-   if(live)setState({loading:false,contract,changed:contract.partyVersion!==parties.version});
+   if(contract){
+    const parties=await get('/parties');
+    if(contract.companyId!==companyId || contract.offerId!==offerId || parties.companyId!==companyId || parties.offerId!==offerId
+      || !Number.isSafeInteger(contract.id) || contract.id<=0 || contract.status!=='reviewed')throw new Error('Не удалось подтвердить принадлежность договора.');
+    if(live)setState({loading:false,contract,changed:contract.partyVersion!==parties.version});
+    return;
+   }
+   const saved=await get('/saved-contracts');
+   const choices=Array.isArray(saved.items)?saved.items:[];
+   if(live)setState({loading:false,saved:choices});
   })().catch(error=>{if(live)setState({loading:false,error:error.message});});
   return()=>{live=false;controller.abort();};
  },[API,companyId,offerId,reload]);
  const contract=state.contract;
+ const saved=Array.isArray(state.saved)?state.saved:[];
  const accountingRole=['директор','зам_директора','бухгалтер'].includes(props.role||'');
+ const attach=async contractId=>{
+  setState({loading:true});
+  try{
+   const response=await fetch(`${API}/supplier-offers/${offerId}/saved-contracts`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','X-Company-Id':String(companyId),'X-Company-Mode':'company'},body:JSON.stringify({contractId})});
+   const data=await response.json();
+   if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'Не удалось прикрепить договор.');
+   setReload(value=>value+1);
+  }catch(error){setState({loading:false,error:error.message});}
+ };
  return <div className="supplier-contract-preparation">
   {!open && <>
    {state.loading && <p role="status">Загружаем договор…</p>}
@@ -52,7 +67,11 @@ function Preparation(props){
     <details><summary>Изменить договор</summary><p>Только если договор заменён или заключено допсоглашение.</p><button type="button" onClick={()=>setOpen(true)}>Открыть договор для изменения</button></details>
    </> : <>
     {state.changed && <p role="status">Стороны сделки изменились. Выберите договор для новых сторон.</p>}
-    <button type="button" onClick={()=>setOpen(true)}>{state.changed?'Выбрать договор':'Проверить договор'}</button>
+    {saved.length>0 && !state.changed && <div>
+     <p role="status">Для этого поставщика уже есть проверенный договор. Его можно прикрепить к КП без новой проверки.</p>
+     {saved.map(choice=><button type="button" key={choice.id} onClick={()=>attach(choice.id)}>Прикрепить договор № {choice.number} от {choice.date}</button>)}
+    </div>}
+    <button type="button" onClick={()=>setOpen(true)}>{state.changed?'Выбрать договор':saved.length?'Проверить другой договор':'Проверить договор'}</button>
     {!state.changed && <p>Проверьте договор здесь или в {SUPPLIER_CONTRACT_CHECK_PLACE}. Для следующих КП и счетов он подставится автоматически, если подходит к сделке.</p>}
     {accountingRole && <button type="button" onClick={openSupplierContractCheck}>Открыть в бухгалтерии</button>}
    </>)}

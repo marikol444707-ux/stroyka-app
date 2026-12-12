@@ -401,7 +401,7 @@ export default function ScanInvoiceModal({
         }}/> : <>
         {scanError && <p role='alert'>{scanError}</p>}
         {newInvoice.requiresWaybill && <p role='status'>Выбрана отгрузка #{newInvoice.selectedBatchId} по счёту #{newInvoice.sourceSupplierInvoiceId}. Загрузите фактическую накладную или УПД. Счёт сохранён отдельно и не используется как подтверждение поставки.</p>}
-        <b style={{color:C.text,fontSize:'15px',display:'block',marginBottom:'12px'}}>{newInvoice.manualReceiptReview ? 'Прикрепить оригинал для ручного заполнения' : '📷 Сканировать накладную / счёт'}</b>
+        <b style={{color:C.text,fontSize:'15px',display:'block',marginBottom:'12px'}}>{newInvoice.manualReceiptReview ? 'Принять товар вручную' : '📷 Сканировать накладную / счёт'}</b>
         <label style={{display:'block',color:C.textSec,fontSize:'12px',fontWeight:700,marginBottom:'6px'}}>Куда принять</label>
         <select aria-label="Куда принять" disabled={scanningInvoice || newInvoice.requiresWaybill} value={targetLocation || 'Основной склад'} onChange={e=>{ setLocationError(''); updateLocation(e.target.value); }} style={{width:'100%',boxSizing:'border-box',marginBottom:'12px',padding:'12px 14px',borderRadius:'12px',border:'1.5px solid '+C.border,backgroundColor:C.bg,color:C.text,fontSize:'14px'}}>
           <option value='Основной склад'>📦 Основной склад</option>
@@ -412,7 +412,7 @@ export default function ScanInvoiceModal({
           const location = targetLocation || 'Основной склад';
           if (!newInvoice?.location) updateLocation(location);
           setLocationError('');
-          setReview({parsed:{documentType:'waybill',waybillNumber:'',waybillDate:newInvoice?.date || '',supplierInn:'',buyerInn:'',lines:[{materialName:'',unit:'шт',quantity:'',price:''}]},originalUrls:[],location,project:location !== 'Основной склад' ? location : '',companyId:effectiveCompanyId,manualEntry:true});
+          setReview({parsed:{documentType:location === 'Основной склад' ? 'inventory_act' : 'waybill',waybillNumber:'',waybillDate:newInvoice?.date || '',supplierInn:'',buyerInn:'',lines:[{materialName:'',unit:'шт',quantity:'',price:''}]},originalUrls:[],location,project:location !== 'Основной склад' ? location : '',companyId:effectiveCompanyId,manualEntry:true});
         }} style={{...btnG,width:'100%',justifyContent:'center',marginBottom:'10px'}}>Заполнить без файла</button>}
         <div style={{display:'block',marginBottom:'12px'}}>
           <input aria-label='Оригиналы документа' ref={galleryInputRef} type='file' accept={invoiceImageAccept} multiple style={{display:'none'}} onChange={onFilesPicked}/>

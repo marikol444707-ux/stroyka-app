@@ -100,7 +100,14 @@ export const createWarehouseCrudActions = ({
       setNewInvoice(prev => ({...prev, locationError: 'Выберите, куда оприходовать: основной склад или объект.'}));
       return false;
     }
-    const inventoryOnlyMainReceipt = newInvoice.location === 'Основной склад' && newInvoice.inventoryOnly === true;
+    const noSupplierName = !String(
+      newInvoice.supplier || newInvoice.supplierName || newInvoice.newSupplierName || '',
+    ).trim() && !(Number(newInvoice.supplierId) > 0);
+    const inventoryOnlyMainReceipt = newInvoice.location === 'Основной склад' && (
+      newInvoice.inventoryOnly === true
+      || newInvoice.scanDocumentType === 'inventory_act'
+      || (noSupplierName && (newInvoice.manualEntry === true || newInvoice.manualQuantityConfirmed === true) && !(newInvoice.originalUrls || newInvoice.photos || []).length)
+    );
     const invoiceNumber = String(newInvoice.number || '').trim()
       || (inventoryOnlyMainReceipt ? buildInternalWarehouseReceiptNumber() : '')
       || (isScannedInvoice ? buildScanDraftInvoiceNumber() : '');
@@ -147,7 +154,7 @@ export const createWarehouseCrudActions = ({
     const photoUrls = Array.isArray(newInvoice.photoUrls) && newInvoice.photoUrls.length ? newInvoice.photoUrls : (Array.isArray(newInvoice.photos) ? newInvoice.photos : []);
     const photoUrl = photoUrls.length > 0 ? photoUrls[0] : (newInvoice.photoUrl || '');
     const hasCheckedOriginal = newInvoice.physicalReceiptConfirmed === true && newInvoice.newDocumentConfirmed === true && newInvoice.receiptDocument;
-    const manualDraft = !String(newInvoice.sourceType || '').startsWith('scan_') && !newInvoice.scanDocumentType;
+    const manualDraft = !String(newInvoice.sourceType || '').startsWith('scan_') && !newInvoice.scanDocumentType && !inventoryOnlyMainReceipt;
     if (manualDraft && !hasCheckedOriginal && !photoUrls.length) {
       setNewInvoice(prev => ({...prev, saveError: 'Сначала загрузите оригинал накладной (PDF или фото) или откройте «Принять товар» → «Вручную» и подтвердите количество. Черновик останется в этой форме.'}));
       return false;

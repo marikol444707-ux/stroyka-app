@@ -94,6 +94,14 @@ def register_interim_acts_module(app, deps):
                 value = _current_user.get(key)
                 if type(value) is int and value > 0 and value not in own_ids:
                     own_ids.append(value)
+            user_id = _current_user.get('id')
+            if type(user_id) is int and user_id > 0:
+                cur.execute('''SELECT staff_id FROM user_company_roles
+                    WHERE user_id=%s AND company_id=%s AND staff_id IS NOT NULL''', (user_id, company_id))
+                for link in cur.fetchall():
+                    staff_id = link.get('staff_id') if isinstance(link, dict) else link[0]
+                    if type(staff_id) is int and staff_id > 0 and staff_id not in own_ids:
+                        own_ids.append(staff_id)
             own_name = str(_current_user.get('name') or '').strip()
             identity = []
             if own_ids:
@@ -102,6 +110,16 @@ def register_interim_acts_module(app, deps):
             if own_name:
                 identity.append("lower(btrim(master_name)) = lower(%s)")
                 params.append(own_name)
+            if own_ids or own_name:
+                identity.append("""EXISTS (
+                    SELECT 1 FROM work_journal w
+                    WHERE w.company_id=interim_acts.company_id
+                      AND w.id::text IN (
+                        SELECT jsonb_array_elements_text(COALESCE(NULLIF(interim_acts.work_journal_ids,''),'[]')::jsonb)
+                      )
+                      AND (w.master_id = ANY(%s) OR (%s <> '' AND lower(btrim(COALESCE(w.master_name,''))) = lower(%s)))
+                )""")
+                params.extend([own_ids or [0], own_name, own_name])
             if not identity:
                 cur.close(); conn.close()
                 raise HTTPException(403, 'Для просмотра актов нужна подтверждённая связь с сотрудником компании')

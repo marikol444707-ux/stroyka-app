@@ -6,8 +6,7 @@ from .contract_applicability import offer_project
 from .contract_registry import attach_registry
 from .reusable_contracts import reusable_contracts
 
-# Compare stored profile values, without inventing defaults for missing fields.
-FIELDS = {'fullName':'full_name', 'inn':'inn', 'kpp':'kpp', 'ogrn':'ogrn',
+PROFILE_FIELDS = {'fullName':'full_name', 'inn':'inn', 'kpp':'kpp', 'ogrn':'ogrn',
           'legalAddress':'legal_address', 'bankName':'bank_name', 'bik':'bik',
           'rs':'rs', 'ks':'ks', 'directorName':'director_name',
           'directorPosition':'director_position', 'basis':'basis'}
@@ -29,8 +28,8 @@ def build_automatic_reuse(deps):
                 return existing['id']
             return [] if list_only else None
         cur.execute('SELECT 1 FROM supplier_invoices WHERE offer_id=%s UNION ALL SELECT 1 FROM supply_deliveries WHERE offer_id=%s LIMIT 1', (offer_id,offer_id))
-        if cur.fetchone():
-            return None  # Issued documents keep their original contract state.
+        if cur.fetchone() and not list_only:
+            return None  # Issued documents keep their original contract. Listing still shows a checked contract.
         cur.execute('SELECT * FROM supplier_deal_parties WHERE offer_id=%s ORDER BY version DESC LIMIT 1', (offer_id,))
         parties = cur.fetchone()
         buyer = parties['buyer_company_id'] if parties else offer['company_id']
@@ -57,10 +56,12 @@ def build_automatic_reuse(deps):
         eligible=[]
         for candidate in candidates:
             snapshot=candidate['snapshot']
+            # A changed live profile blocks silent auto-pick. A checked contract stays
+            # visible and can still be attached to this quote on purpose.
             conflict=any(str(profile.get(column) or '').strip() and
-                str(profile.get(column) or '').strip()!=str(snapshot.get(side,{}).get(field) or '').strip()
-                for side,profile in profiles.items() for field,column in FIELDS.items())
-            if conflict:
+                str(profile.get(column) or '').strip()!=str((snapshot.get(side) or {}).get(field) or '').strip()
+                for side,profile in profiles.items() for field,column in PROFILE_FIELDS.items())
+            if conflict and not list_only and not selected_id:
                 continue
             files=[candidate['sourceFileId']]+[a['sourceFileId'] for a in snapshot.get('addenda',[])]
             available=True
