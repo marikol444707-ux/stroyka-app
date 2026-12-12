@@ -5954,6 +5954,32 @@ register_company_context_module(app, {
 })
 
 try:
+    from backend.features.company_data_export import register_company_data_export_routes
+except ModuleNotFoundError:
+    from features.company_data_export import register_company_data_export_routes
+
+register_company_data_export_routes(app, {
+    "get_db": get_db,
+    "require_roles": require_roles,
+    "resolve_request_company_context": resolve_request_company_context,
+    "platform_staff_roles": PLATFORM_STAFF_ROLES,
+    "client_account_roles": CLIENT_ACCOUNT_ROLES,
+    "manage_roles": PLATFORM_MANAGE_ROLES,
+})
+
+try:
+    from backend.features.pd_incidents import register_pd_incident_routes
+except ModuleNotFoundError:
+    from features.pd_incidents import register_pd_incident_routes
+
+register_pd_incident_routes(app, {
+    "get_db": get_db,
+    "require_roles": require_roles,
+    "write_audit": write_platform_audit,
+    "send_email": _send_email,
+})
+
+try:
     from backend.features.company_messages import register_company_messages_module
 except ModuleNotFoundError:
     from features.company_messages import register_company_messages_module
