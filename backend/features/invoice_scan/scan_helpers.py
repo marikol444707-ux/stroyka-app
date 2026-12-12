@@ -16,10 +16,8 @@ from fastapi import HTTPException
 
 try:
     from backend.features.model_gateway.contract import ModelInputPart
-    from backend.features.personal_data.masking import mask_personal_text
 except ModuleNotFoundError:
     from features.model_gateway.contract import ModelInputPart
-    from features.personal_data.masking import mask_personal_text
 
 
 def _invoice_scan_pdf_bytes(entry: dict) -> bytes:
@@ -127,6 +125,11 @@ def _invoice_scan_ai_content(entry: dict, index: int, total: int) -> list:
     if mime_type == "application/pdf":
         pdf_bytes = _invoice_scan_pdf_bytes(entry)
         pdf_text = _extract_invoice_scan_pdf_text(pdf_bytes)
+        try:
+            from backend.features.personal_data.masking import mask_personal_text
+        except ModuleNotFoundError:
+            from features.personal_data.masking import mask_personal_text
+        pdf_text = mask_personal_text(pdf_text)
         rendered_pages = _render_invoice_scan_pdf_pages(pdf_bytes, max_pages=7)
         if not rendered_pages:
             raise HTTPException(status_code=422, detail="Не удалось преобразовать PDF в изображения. Загрузите фотографии страниц или другой PDF.")
@@ -154,25 +157,11 @@ def _invoice_scan_ai_content(entry: dict, index: int, total: int) -> list:
                     value="data:image/png;base64," + page_base64,
                 ))
     else:
-            content.append(ModelInputPart(
-                kind="image_data_url",
-                value=f"data:{entry['mimeType']};base64,{entry['data']}",
-            ))
-    return _mask_invoice_text_parts(content)
-
-
-def _mask_invoice_text_parts(content):
-    masked = []
-    for part in content:
-        if getattr(part, "kind", None) == "text":
-            masked.append(ModelInputPart(
-                kind="text",
-                value=mask_personal_text(part.value),
-                filename=getattr(part, "filename", "") or "",
-            ))
-        else:
-            masked.append(part)
-    return masked
+        content.append(ModelInputPart(
+            kind="image_data_url",
+            value=f"data:{entry['mimeType']};base64,{entry['data']}",
+        ))
+    return content
 
 
 def _compact_ai_json_text(text: str) -> str:
