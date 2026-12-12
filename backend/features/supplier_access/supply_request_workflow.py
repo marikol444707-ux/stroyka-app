@@ -25,6 +25,30 @@ RFQ_DISPATCH_ROLES = frozenset((
     "снабженец",
 ))
 
+ASSIGNED_OBJECT_ROLES = frozenset(("снабженец", "кладовщик"))
+
+
+def _guard_assigned_supply_object(user, project_name):
+    """Block supply and warehouse when the loaded membership does not name the object.
+
+    Callers that never loaded an assignment list are left unchanged. A loaded
+    empty list still denies the object.
+    """
+    actor = user or {}
+    if str(actor.get("role") or "") not in ASSIGNED_OBJECT_ROLES:
+        return
+    if not any(key in actor for key in ("assignedProjects", "assigned_projects", "projectName", "project_name")):
+        return
+    try:
+        from backend.core.shared import user_project_names
+    except ModuleNotFoundError:
+        from core.shared import user_project_names
+    from fastapi import HTTPException
+    project = str(project_name or "").strip()
+    allowed = {str(name).strip() for name in (user_project_names(actor) or []) if str(name or "").strip()}
+    if not project or project not in allowed:
+        raise HTTPException(status_code=403, detail="Нет доступа к объекту")
+
 SUPPLIER_REQUEST_VISIBLE_FIELDS = (
     "id",
     "materialName",

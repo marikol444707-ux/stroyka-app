@@ -7,15 +7,10 @@ import psycopg2
 import psycopg2.extras
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 
-
-def _guard_assigned_supply_object(user, project_name):
-    try:
-        from backend.core.shared import user_project_names
-        from backend.features.project_access.service import require_assigned_supply_object
-    except ModuleNotFoundError:
-        from core.shared import user_project_names
-        from features.project_access.service import require_assigned_supply_object
-    require_assigned_supply_object(user, project_name, user_project_names)
+try:
+    from backend.features.supplier_access.supply_request_workflow import _guard_assigned_supply_object
+except ModuleNotFoundError:
+    from features.supplier_access.supply_request_workflow import _guard_assigned_supply_object
 
 
 def _upsert_supply_request_recipients(cur, request_id: int, company_id: int, supplier_ids, status: str = "Ожидает ответа", *, ensure_schema=True, targets=None) -> list:
