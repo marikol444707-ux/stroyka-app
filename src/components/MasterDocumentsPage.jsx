@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { CheckCircle, Eye, Printer, Upload } from 'lucide-react';
 import ProjectHiddenWorksActSignatureModal from './ProjectHiddenWorksActSignatureModal';
 import { formatRub } from '../utils/formatMoney';
+import { performerMissingRequisites } from '../utils/performerUtils';
 
 export default function MasterDocumentsPage({
   API,
@@ -133,6 +134,14 @@ export default function MasterDocumentsPage({
         {normalizedContract ? (
           <div>
             <p style={{ color: C.textSec, fontSize: '13px' }}>{'Договор № ' + normalizedContract.contractNumber + ' · ' + normalizedContract.contractType + ' · ' + normalizedContract.project}</p>
+            {(() => {
+              const missing = performerMissingRequisites({
+                ...(contractProfile || {}),
+                fullName: contractProfile?.fullName || user.name,
+              }, normalizedContract.contractType);
+              if (!missing.length) return null;
+              return <p style={{ color: C.danger || '#b42318', fontSize: '13px' }}>{'Для договора не хватает: ' + missing.join(', ') + '.'}</p>;
+            })()}
             <button
               onClick={() => {
                 showPreview(buildContractContent(contractProfile, normalizedContract, myContractItems), 'Договор');

@@ -1,6 +1,7 @@
 import React from 'react';
 import { ChevronRight, LogOut } from 'lucide-react';
 import { C as DEFAULT_C } from '../constants/uiTheme';
+import { groupMenuItems } from './AppMenuItems';
 
 export default function AppSidebar({
   isMobile,
@@ -58,10 +59,13 @@ export default function AppSidebar({
         <div style={{padding:'22px 20px',borderBottom:'1px solid rgba(255,255,255,0.08)'}}><img src="/site-assets/brand/logo-c2-dark.svg" alt="СтройКа" width="130" height="36" style={{display:'block',height:'36px',width:'auto'}} /><p style={{margin:'8px 0 0',color:'rgba(255,255,255,0.4)',fontSize:'11px'}}>ERP система</p></div>
         <div style={{padding:'14px',borderBottom:'1px solid rgba(255,255,255,0.08)'}}><div style={{backgroundColor:'rgba(255,255,255,0.06)',borderRadius:'10px',padding:'12px',display:'flex',alignItems:'center',gap:'10px'}}><div style={{width:'36px',height:'36px',borderRadius:'10px',backgroundColor:colorForRole(currentRole),display:'flex',alignItems:'center',justifyContent:'center',fontSize:'14px',color:'white',fontWeight:'800',flexShrink:0}}>{currentName.charAt(0)}</div><div style={{overflow:'hidden'}}><div style={{fontSize:'13px',fontWeight:'600',color:'white',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{currentName}</div><div style={{fontSize:'11px',color:'rgba(255,255,255,0.4)',marginTop:'1px'}}>{labels[currentRole]||currentRole}</div></div></div></div>
         <nav aria-label="Меню" style={{padding:'10px',flex:1,overflowY:'auto'}}>
-          {items.map(item => {
+          {groupMenuItems(items).map(group => (<div key={group.id}>
+            <p style={{margin:'14px 12px 4px',fontSize:'11px',fontWeight:'700',letterSpacing:'0.02em',color:'rgba(255,255,255,0.45)'}}>{group.label}</p>
+            {group.items.map(item => {
             const badgeCount = supplyBadgeCount(item);
             return (<button key={item.id} type="button" aria-label={item.label} aria-current={activePage===item.id ? 'page' : undefined} onClick={()=>{ openPage(item.id); closeAfterNavigate(); }} style={{width:'100%',fontFamily:'inherit',textAlign:'left',display:'flex',alignItems:'center',gap:'10px',padding:'10px 12px',borderRadius:'8px',cursor:'pointer',marginBottom:'2px',backgroundColor:activePage===item.id?'rgba(249,115,22,0.15)':'transparent',border:activePage===item.id?'1px solid rgba(249,115,22,0.3)':'1px solid transparent',transition:'all 0.15s'}}><span style={{color:activePage===item.id?theme.accent:'rgba(255,255,255,0.5)',flexShrink:0,position:'relative'}}>{item.icon}{badgeCount>0&&<span style={{position:'absolute',top:'-6px',right:'-8px',backgroundColor:theme.danger,color:'white',borderRadius:'10px',padding:'1px 5px',fontSize:'9px',fontWeight:'700',minWidth:'14px',textAlign:'center',lineHeight:'1.2'}}>{badgeCount>99?'99+':badgeCount}</span>}</span><span style={{fontSize:'13px',fontWeight:activePage===item.id?'600':'400',color:activePage===item.id?'white':'rgba(255,255,255,0.6)',flex:1}}>{item.label}</span>{activePage===item.id&&<ChevronRight size={14} color={theme.accent}/>}</button>);
-          })}
+            })}
+          </div>))}
         </nav>
         <div style={{padding:'10px',borderTop:'1px solid rgba(255,255,255,0.08)'}}>
           <button type="button" aria-label="Выйти" onClick={logout} style={{width:'100%',fontFamily:'inherit',textAlign:'left',display:'flex',alignItems:'center',gap:'10px',padding:'10px 12px',borderRadius:'8px',cursor:'pointer',backgroundColor:'rgba(239,68,68,0.1)',border:'1px solid rgba(239,68,68,0.2)'}}><LogOut size={18} color='#ef4444'/><span style={{fontSize:'13px',color:'#ef4444',fontWeight:'500'}}>Выйти</span></button>

@@ -1,5 +1,6 @@
 import React from 'react';
 import { C as DEFAULT_C } from '../constants/uiTheme';
+import { groupMenuItems } from './AppMenuItems';
 
 export default function MobileMenuSheet({showMobileMenu, setShowMobileMenu, menuItems, activePage, navigateTo, setActivePage, C}) {
   if (!showMobileMenu) return null;
@@ -13,14 +14,19 @@ export default function MobileMenuSheet({showMobileMenu, setShowMobileMenu, menu
       <div className="safe-sheet" style={{position:'fixed',bottom:'calc(60px + var(--safe-bottom))',left:0,right:0,backgroundColor:theme.bgWhite,borderRadius:'16px 16px 0 0',paddingTop:'16px',paddingRight:'calc(16px + var(--safe-right))',paddingBottom:'16px',paddingLeft:'calc(16px + var(--safe-left))',zIndex:300,maxHeight:'calc(60vh - var(--safe-bottom))',overflowY:'auto',boxShadow:'0 -8px 30px rgba(0,0,0,0.15)',borderTop:'1.5px solid '+theme.border,boxSizing:'border-box'}}>
         <div style={{textAlign:'center',marginBottom:'12px'}}><div style={{width:'36px',height:'4px',backgroundColor:theme.borderDark,borderRadius:'2px',margin:'0 auto'}}/></div>
         <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:'8px'}}>
-          {items.map(m=>(
-            <div key={m.id} onClick={()=>{
-              openPage(m.id);
-              closeMenu(false);
-            }} style={{display:'flex',flexDirection:'column',alignItems:'center',padding:'12px 8px',borderRadius:'12px',cursor:'pointer',backgroundColor:activePage===m.id?'rgba(249,115,22,0.15)':'rgba(30,41,59,0.6)',border:'1px solid rgba(148,163,184,0.12)'}}>
-              <span style={{fontSize:'24px',marginBottom:'4px'}}>{m.icon}</span>
-              <span style={{fontSize:'11px',color:activePage===m.id?'#f97316':'#94a3b8',fontWeight:activePage===m.id?'700':'400',textAlign:'center',lineHeight:'1.3'}}>{m.label}</span>
-            </div>
+          {groupMenuItems(items).map(group => (
+            <React.Fragment key={group.id}>
+              <div style={{gridColumn:'1 / -1',fontSize:'12px',fontWeight:700,color:theme.textSec,marginTop:'6px'}}>{group.label}</div>
+              {group.items.map(m=>(
+                <div key={m.id} onClick={()=>{
+                  openPage(m.id);
+                  closeMenu(false);
+                }} style={{display:'flex',flexDirection:'column',alignItems:'center',padding:'12px 8px',borderRadius:'12px',cursor:'pointer',backgroundColor:activePage===m.id?'rgba(249,115,22,0.15)':'rgba(30,41,59,0.6)',border:'1px solid rgba(148,163,184,0.12)'}}>
+                  <span style={{fontSize:'24px',marginBottom:'4px'}}>{m.icon}</span>
+                  <span style={{fontSize:'11px',color:activePage===m.id?'#f97316':'#94a3b8',fontWeight:activePage===m.id?'700':'400',textAlign:'center',lineHeight:'1.3'}}>{m.label}</span>
+                </div>
+              ))}
+            </React.Fragment>
           ))}
         </div>
       </div>

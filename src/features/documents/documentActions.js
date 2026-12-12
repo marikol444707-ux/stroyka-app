@@ -193,6 +193,7 @@ export const createDocumentActions = ({
       contract,
       items,
     });
+    if (body.includes('Для договора не хватает')) return body;
     return warning ? '<div style="border:1px solid #f59e0b;background:#fff7ed;padding:10px 12px;margin-bottom:12px;border-radius:8px;color:#92400e"><b>Внимание:</b> ' + warning + '</div>' + body : body;
   };
 
