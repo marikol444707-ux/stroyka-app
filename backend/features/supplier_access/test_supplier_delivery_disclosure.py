@@ -4,6 +4,7 @@ from backend.features.supplier_access.supplier_delivery_disclosure import (
     DISCLOSURE_FIELDS,
     build_disclosure,
     can_toggle_supplier_delivery,
+    choose_receiver_phone,
     present_supplier_request,
 )
 
@@ -49,6 +50,11 @@ class SupplierDeliveryDisclosureTests(unittest.TestCase):
         self.assertNotIn("contactEmail", shown)
         self.assertNotIn("deliveryAddress", shown)
         self.assertNotIn("secret@example.test", str(shown))
+
+    def test_receiver_phone_falls_back_to_the_profile_when_the_snapshot_is_empty(self):
+        self.assertEqual(choose_receiver_phone("", "+7 900 000-00-02"), "+7 900 000-00-02")
+        self.assertEqual(choose_receiver_phone("+7 900 000-00-01", "+7 900 000-00-02"), "+7 900 000-00-01")
+        self.assertEqual(choose_receiver_phone("", "", None), "")
 
     def test_disclosure_uses_the_project_address_only_as_fallback(self):
         own = build_disclosure(delivery_address="Адрес заявки", project_address="Адрес объекта")
