@@ -20,6 +20,14 @@ it('keeps reversal/history accessible for a fully paid invoice',()=>{
  render(<SupplySupplierInvoicesPanel {...base} supplierInvoices={[{...base.supplierInvoices[0],status:'Оплачен',paidAmount:100}]}/>);
  expect(screen.getByRole('button',{name:'Оплата и история'})).toBeEnabled();
 });
+it('shows a supplier invoice that is waiting for approval',()=>{
+ render(<SupplySupplierInvoicesPanel {...base} supplierInvoices={[{
+  id:78, companyId:2, projectName:'Объект', supplierName:'Поставщик', invoiceNumber:'78',
+  amount:1500, paidAmount:0, status:'На утверждении', offerId:78,
+ }]}/>);
+ expect(screen.getByText('Поставщик · № 78')).toBeInTheDocument();
+ expect(screen.getByText(/Создан по выигранному КП #78/)).toBeInTheDocument();
+});
 it('shows the frozen contract bank briefly on the invoice card',()=>{
  render(<SupplySupplierInvoicesPanel {...base} supplierInvoices={[{
   ...base.supplierInvoices[0],offerId:71,paymentRequisites:{contractNumber:'Д-1',supplier:{bankName:'Тест Банк',rs:'40702810415590000143'}},

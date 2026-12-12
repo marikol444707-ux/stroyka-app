@@ -60,6 +60,10 @@ export const createUserAccessActions = ({
       password: (newUser.password || '').trim(),
     };
     if (!cleanUser.name || !cleanUser.email) return;
+    if (['снабженец', 'кладовщик'].includes(cleanUser.role) && !(cleanUser.assignedProjects || []).filter(Boolean).length && !cleanUser.projectName) {
+      alert('Назначьте хотя бы один объект');
+      return;
+    }
     if (!editingItem && !cleanUser.password) {
       alert('Укажите пароль');
       return;

@@ -7816,6 +7816,19 @@
     {
       "dependencies": [
         {
+          "callable": "get_current_user",
+          "parameter": "_current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/supply-requests/{id}/supplier-delivery-visibility"
+    },
+    {
+      "dependencies": [
+        {
           "callable": "_dep",
           "parameter": "current_user",
           "roles": [

@@ -19,8 +19,9 @@ class RequestCompanyTests(unittest.TestCase):
         self.assertEqual([r['companyName'] for r in rows],['Альфа на дату отправки','Бета'])
         safe=sanitize_supplier_request_response(rows[0])
         self.assertEqual(safe['companyName'],'Альфа на дату отправки')
-        self.assertEqual(safe['contactName'],'Иван')
-        self.assertEqual(safe['contactEmail'],'ivan@example.test')
+        self.assertNotIn('contactName', safe)
+        self.assertNotIn('contactEmail', safe)
+        self.assertNotIn('deliveryAddress', safe)
     def test_empty_scope_does_not_query_directory(self):
         cur=Mock()
         self.assertEqual(attach_requester_identity(cur,[]),[])

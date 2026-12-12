@@ -27,6 +27,20 @@ class Cursor:
 
 
 class InviteObjectTests(unittest.TestCase):
+    def test_supply_and_warehouse_invitations_require_a_company_object(self):
+        for role in ('снабженец', 'кладовщик'):
+            with self.assertRaises(HTTPException) as error:
+                client_invite_scope(Cursor([]), 2, role, {})
+            self.assertEqual(error.exception.status_code, 400)
+            self.assertEqual(error.exception.detail, 'Назначьте хотя бы один объект')
+
+    def test_supply_invitation_keeps_only_the_chosen_company_object(self):
+        cursor = Cursor([[{'id': 7, 'name': 'Учебный объект'}], [{'id': 7, 'name': 'Учебный объект'}]])
+        project_id, name, projects, packages = client_invite_scope(
+            cursor, 2, 'снабженец', {'projectIds': [7]})
+        self.assertEqual((project_id, name, projects, packages), (7, 'Учебный объект', ['Учебный объект'], []))
+        self.assertEqual(cursor.calls[0][1], (2, [7]))
+
     def test_master_invitation_without_object_is_rejected(self):
         with self.assertRaises(HTTPException) as error:
             client_invite_scope(Cursor([]), 2, 'мастер', {})

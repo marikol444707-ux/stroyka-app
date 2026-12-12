@@ -166,6 +166,14 @@ describe('supply request card clarity', () => {
 });
 
 describe('permissions on quote dispatch controls', () => {
+  it('lets a supply specialist reveal delivery facts and keeps that switch away from a foreman', () => {
+    const supplyView = render(<SupplyRequestCard {...cardProps({user:{id:9, role:'снабженец'}, canApprove:false})} request={request([item('Кабель')], {status:'Утверждена'})} />);
+    expect(screen.getByRole('checkbox', {name:'Показать поставщику данные доставки'})).toBeInTheDocument();
+    supplyView.unmount();
+    render(<SupplyRequestCard {...cardProps({user:{id:4, role:'прораб'}, canApprove:false, canConfirmProrab:true})} request={request([item('Кабель')])} />);
+    expect(screen.queryByRole('checkbox', {name:'Показать поставщику данные доставки'})).not.toBeInTheDocument();
+  });
+
   it('allows an assigned supply specialist to request quotes, but not approve material requests', () => {
     const openRequestKpModal = jest.fn();
     const props = cardProps({user:{id:9, role:'снабженец'}, canApprove:false, openRequestKpModal});

@@ -193,6 +193,18 @@ function UsersPage({
     setNewUser({...newUser, projectId, projectName, assignedProjects, assignedPackages: []});
   };
   const projectScopedRoles = ['снабженец','кладовщик','заказчик','прораб','главный_инженер','технадзор','стройконтроль','мастер','субподрядчик','бригадир'];
+  const objectAssignmentRoles = ['снабженец','кладовщик'];
+  const toggleAssignedObject = (project) => {
+    const current = Array.isArray(newUser.assignedProjects) ? newUser.assignedProjects : [];
+    const next = current.includes(project.name) ? current.filter(name => name !== project.name) : [...current, project.name];
+    const only = next.length === 1 ? projects.find(item => item.name === next[0]) : null;
+    setNewUser({
+      ...newUser,
+      assignedProjects: next,
+      projectId: only ? only.id : '',
+      projectName: only ? only.name : '',
+    });
+  };
   const multiObjectInvite = PROJECT_OBJECT_ROLES.includes(newInviteRole) && newInviteRole !== 'заказчик';
   const selectedInviteProjects = multiObjectInvite
     ? projects.filter(project => inviteProjectIds.includes(project.id))
@@ -296,7 +308,18 @@ function UsersPage({
             <button onClick={generatePassword} title="Сгенерировать и скопировать пароль" style={{...btnG,padding:'6px 10px',margin:0}}><RefreshCw size={13}/></button>
           </div>
           <select aria-label="Роль сотрудника" value={newUser.role} onChange={e=>handleRoleChange(e.target.value)} style={{...inp,marginBottom:0}}>{companyRoles.map(r=><option key={r} value={r}>{ROLE_LABELS[r]||r}</option>)}</select>
-          {projectScopedRoles.includes(newUser.role)&&(<select aria-label="Объект сотрудника" value={newUser.projectId} onChange={e=>updateProject(e.target.value)} style={{...inp,marginBottom:0}}><option value=''>Привязать к проекту *</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>)}
+          {projectScopedRoles.includes(newUser.role) && !objectAssignmentRoles.includes(newUser.role) && (<select aria-label="Объект сотрудника" value={newUser.projectId} onChange={e=>updateProject(e.target.value)} style={{...inp,marginBottom:0}}><option value=''>Привязать к проекту *</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>)}
+          {objectAssignmentRoles.includes(newUser.role) && (
+            <fieldset aria-label="Объекты сотрудника" style={{gridColumn:'1 / -1',border:'1.5px solid '+(C.border||'#ccc'),borderRadius:'8px',padding:'8px 10px'}}>
+              <legend style={{fontSize:'12px',color:C.textSec}}>Объекты этой компании</legend>
+              {projects.map(project => (
+                <label key={project.id} style={{display:'block',fontSize:'13px',color:C.text}}>
+                  <input type="checkbox" aria-label={project.name} checked={(newUser.assignedProjects||[]).includes(project.name)} onChange={() => toggleAssignedObject(project)} /> {project.name}
+                </label>
+              ))}
+              {projects.length === 0 && <span style={{color:C.textSec,fontSize:'12px'}}>В компании пока нет объектов.</span>}
+            </fieldset>
+          )}
           {packageScopedRoles.includes(newUser.role)&&newUser.projectName&&(
             <div style={{gridColumn:'span 2',border:'1.5px solid '+C.border,borderRadius:'10px',padding:'10px',backgroundColor:C.bg}}>
               <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:'10px',marginBottom:'8px'}}>

@@ -24,7 +24,8 @@ class SupplierOfferSubscriptionScopeTests(unittest.TestCase):
     def test_exact_offer_mutations_resolve_actual_owner_after_canonical_access_check(self):
         for method, path in (("PUT", "/supplier-offers/9"),
                              ("POST", "/supplier-offers/9/create-invoice"),
-                             ("POST", "/supplier-offers/9/ship")):
+                             ("POST", "/supplier-offers/9/ship"),
+                             ("POST", "/supplier-offers/9/saved-contracts")):
             with self.subTest(method=method, path=path):
                 result, cur, require_visibility = self.resolve(method=method, path=path)
                 self.assertEqual(result, {"mode": "company", "companyId": 7})

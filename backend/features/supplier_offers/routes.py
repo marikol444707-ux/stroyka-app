@@ -43,6 +43,11 @@ try:
         company_id_scope_filter,
         resolve_resource_company_actor,
     )
+    from backend.features.project_access.service import (
+        assigned_object_reader,
+        require_assigned_supply_object,
+    )
+    from backend.features.supplier_offers.approval import OFFER_CHOICE_DENIED, can_choose_supplier_offer
 except ModuleNotFoundError:
     from features.supplier_offers.response_submission import submission_identity, is_submission_replay, require_current_response, log_response
     from features.supplier_access.service import (
@@ -57,6 +62,11 @@ except ModuleNotFoundError:
         company_id_scope_filter,
         resolve_resource_company_actor,
     )
+    from features.project_access.service import (
+        assigned_object_reader,
+        require_assigned_supply_object,
+    )
+    from features.supplier_offers.approval import OFFER_CHOICE_DENIED, can_choose_supplier_offer
 
 
 class SupplierOfferModel(BaseModel):
@@ -167,6 +177,18 @@ def register_supplier_offers_module(app, deps):
                     + " ORDER BY id DESC",
                     [projects] + package_params + company_filter_params,
                 )
+            elif role in ("снабженец", "кладовщик"):
+                projects = user_project_names(assigned_object_reader(current_user, company_context))
+                if not projects:
+                    cur.close(); conn.close()
+                    return []
+                cur.execute(
+                    OFFERS_SELECT
+                    + " WHERE request_id IN (SELECT id FROM supply_requests WHERE project = ANY(%s))"
+                    + company_filter_sql
+                    + " ORDER BY id DESC",
+                    [projects] + company_filter_params,
+                )
             else:
                 cur.execute(
                     OFFERS_SELECT + " WHERE TRUE" + company_filter_sql + " ORDER BY id DESC",
@@ -243,6 +265,9 @@ def register_supplier_offers_module(app, deps):
                 )
                 if offer.get("project"):
                     require_project_or_warehouse_access(effective_user, offer.get("project") or "")
+                    require_assigned_supply_object(
+                        effective_user, offer.get("project") or "", user_project_names,
+                    )
             except Exception:
                 cur.close(); conn.close()
                 raise
@@ -514,6 +539,15 @@ def register_supplier_offers_module(app, deps):
                 role = actor_user.get("role") or ""
                 if offer_access.get("project"):
                     require_project_or_warehouse_access(actor_user, offer_access.get("project") or "")
+                    require_assigned_supply_object(
+                        actor_user, offer_access.get("project") or "", user_project_names,
+                    )
+
+            def _require_offer_choice():
+                if not can_choose_supplier_offer(
+                    role, actor_user, offer_access.get("project"), LEADERSHIP_ROLES, user_project_names,
+                ):
+                    raise HTTPException(status_code=403, detail=OFFER_CHOICE_DENIED)
 
             company_id = int(offer_access.get("company_id") or 0)
             assert_rows_company_scope(
@@ -541,8 +575,8 @@ def register_supplier_offers_module(app, deps):
                 raise HTTPException(409, 'Состав утверждённого заказа зафиксирован. Изменения требуют отдельного заказа')
             if item_scope.get('requested') and 'status' in data and action not in ('respond', 'select', 'withdraw', 'reject'):
                 raise HTTPException(409, 'Используйте выбор позиций или отклонение КП')
-            if approval_requested and role not in LEADERSHIP_ROLES:
-                raise HTTPException(status_code=403, detail="Утвердить КП может только директор или замдиректора")
+            if approval_requested:
+                _require_offer_choice()
             if approval_requested:
                 action = 'select'
 
@@ -767,9 +801,7 @@ def register_supplier_offers_module(app, deps):
                 ))
                 log_response(cur, id, current_status, actor_user, data, identity)
             elif action == 'select':
-                # Директор выбрал это КП
-                if role not in LEADERSHIP_ROLES:
-                    raise HTTPException(status_code=403, detail="Утвердить КП может только директор или замдиректора")
+                _require_offer_choice()
                 _require_valid_supplier_offer_for_approval()
                 scoped_award = award(cur, id, offer_access['request_id'], company_id, data.get('itemPositions'))
                 if not scoped_award:
@@ -862,8 +894,8 @@ def register_supplier_offers_module(app, deps):
             else:
                 if 'status' in data:
                     new_status = str(data.get('status') or '').strip()
-                    if new_status in ("Утверждено", "Выбрано", "Принято") and role not in LEADERSHIP_ROLES:
-                        raise HTTPException(status_code=403, detail="Утвердить КП может только директор или замдиректора")
+                    if new_status in ("Утверждено", "Выбрано", "Принято"):
+                        _require_offer_choice()
                     if new_status in ("Утверждено", "Выбрано", "Принято"):
                         _require_valid_supplier_offer_for_approval()
                     cur.execute("UPDATE supplier_offers SET status=%s WHERE id=%s", (data['status'], id))

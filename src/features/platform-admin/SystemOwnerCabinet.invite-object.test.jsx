@@ -84,6 +84,19 @@ describe('SystemOwnerCabinet client invitation objects', () => {
     expect(await screen.findByText(/MASTER01/)).toBeInTheDocument();
   });
 
+  test.each(['снабженец', 'кладовщик'])('invitation of %s offers objects of the chosen company', async (role) => {
+    await openInvite();
+    fireEvent.change(screen.getByLabelText('Компания приглашения'), {target: {value: '42'}});
+    fireEvent.change(screen.getByLabelText('Роль приглашения'), {target: {value: role}});
+    expect(await screen.findByRole('checkbox', {name: 'Учебный объект'})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', {name: 'Учебный объект'}));
+    fireEvent.click(screen.getByRole('button', {name: '+ Создать приглашение'}));
+    const post = global.fetch.mock.calls.find(([, options]) => options && options.method === 'POST');
+    expect(JSON.parse(post[1].body)).toEqual(expect.objectContaining({
+      role, companyId: '42', projectIds: [7],
+    }));
+  });
+
   test('creating a master invitation without an object is stopped in the form', async () => {
     await openInvite();
     fireEvent.change(screen.getByLabelText('Компания приглашения'), {target: {value: '42'}});

@@ -261,6 +261,8 @@ def register_supply_request_read_module(app, deps):
         page_sql, page_params = limit_offset_sql(limit, offset)
         company_filter_sql = ""
         company_filter_params = []
+        company_context = {}
+        viewer_supplier_ids = None
         is_internal_supply_reader = (
             can_see_all_company_data(current_user)
             or role in ("снабженец", "кладовщик", "прораб")
@@ -287,13 +289,20 @@ def register_supply_request_read_module(app, deps):
                 company_filter_params + page_params,
             )
         elif role in ("снабженец", "кладовщик"):
-            project_filter_sql, project_params = scoped_project_filter(current_user, "project")
+            try:
+                from backend.features.project_access.service import assigned_object_reader
+            except ModuleNotFoundError:
+                from features.project_access.service import assigned_object_reader
+            project_filter_sql, project_params = scoped_project_filter(
+                assigned_object_reader(current_user, company_context), "project",
+            )
             cur.execute(
                 SUPPLY_SELECT + " WHERE TRUE" + project_filter_sql + company_filter_sql + " ORDER BY id DESC" + page_sql,
                 project_params + company_filter_params + page_params,
             )
         elif role == "поставщик":
             supplier_ids = current_supplier_access_ids(cur, current_user)
+            viewer_supplier_ids = supplier_ids
             if not supplier_ids:
                 cur.close(); conn.close()
                 return []
@@ -347,8 +356,27 @@ def register_supply_request_read_module(app, deps):
             rows = attach_requester_identity(cur, rows)
         if is_internal_supply_reader:
             rows = attach_supply_allocation_projection(cur, rows)
+        try:
+            from backend.features.supplier_access.supplier_delivery_disclosure import (
+                annotate_delivery_visibility,
+                present_supplier_request,
+            )
+        except ModuleNotFoundError:
+            from features.supplier_access.supplier_delivery_disclosure import (
+                annotate_delivery_visibility,
+                present_supplier_request,
+            )
+        rows = annotate_delivery_visibility(cur, rows, current_user, viewer_supplier_ids)
         conn.close()
-        return [_supply_response_for_role(r, current_user) for r in rows]
+
+        def _visible(row):
+            disclosure = row.pop("_supplierDelivery", None)
+            body = _supply_response_for_role(row, current_user)
+            if role == "поставщик":
+                return present_supplier_request(body, disclosure)
+            return body
+
+        return [_visible(row) for row in rows]
 
     @router.get("/supply-requests/{id}/recipients")
     def get_supply_request_recipients(
@@ -1611,6 +1639,114 @@ def register_supply_request_write_module(app, deps):
         except HTTPException:
             conn.rollback()
             raise
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            cur.close()
+            conn.close()
+
+    @router.put("/supply-requests/{id}/supplier-delivery-visibility")
+    def set_supplier_delivery_visibility(
+        id: int,
+        data: dict,
+        x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
+        _current_user: dict = Depends(get_current_user),
+    ):
+        from datetime import datetime
+        try:
+            from backend.features.supplier_access.supplier_delivery_disclosure import (
+                DELIVERY_TOGGLE_ROLES,
+                can_toggle_supplier_delivery,
+                ensure_delivery_visibility_columns,
+            )
+            from backend.features.project_access.service import require_assigned_supply_object
+            from backend.core.shared import user_project_names
+            from backend.features.audit_ownership.runtime import insert_audit_event
+        except ModuleNotFoundError:
+            from features.supplier_access.supplier_delivery_disclosure import (
+                DELIVERY_TOGGLE_ROLES,
+                can_toggle_supplier_delivery,
+                ensure_delivery_visibility_columns,
+            )
+            from features.project_access.service import require_assigned_supply_object
+            from core.shared import user_project_names
+            from features.audit_ownership.runtime import insert_audit_event
+        if set(data or {}) - {"enabled"} or not isinstance((data or {}).get("enabled"), bool):
+            raise HTTPException(status_code=422, detail="Укажите enabled: true или false")
+        enabled = data["enabled"]
+        conn = get_db()
+        conn.autocommit = False
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        try:
+            ensure_delivery_visibility_columns(cur)
+            cur.execute(
+                "SELECT id, company_id, project, project_id FROM supply_requests WHERE id=%s FOR UPDATE",
+                (id,),
+            )
+            req = cur.fetchone()
+            if not req:
+                raise HTTPException(status_code=404, detail="Заявка не найдена")
+            _company, actor = resolve_resource_company_actor(
+                cur, _current_user, req.get("company_id"), "update",
+                x_company_id=x_company_id, x_company_mode=x_company_mode,
+                allowed_roles=tuple(DELIVERY_TOGGLE_ROLES),
+                forbidden_detail="Показать данные доставки поставщику может директор, заместитель директора или снабженец",
+                platform_staff_roles=PLATFORM_STAFF_ROLES,
+                client_account_roles=CLIENT_ACCOUNT_ROLES,
+            )
+            if not can_toggle_supplier_delivery(actor.get("role")):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Показать данные доставки поставщику может директор, заместитель директора или снабженец",
+                )
+            if req.get("project"):
+                require_project_or_warehouse_access(actor, req.get("project") or "")
+                require_assigned_supply_object(actor, req.get("project") or "", user_project_names)
+            changed_at = datetime.now()
+            cur.execute(
+                """UPDATE supply_requests
+                      SET show_supplier_delivery=%s,
+                          supplier_delivery_visibility_actor_name=%s,
+                          supplier_delivery_visibility_actor_role=%s,
+                          supplier_delivery_visibility_changed_at=%s
+                    WHERE id=%s AND company_id=%s""",
+                (
+                    enabled,
+                    actor.get("name") or "",
+                    actor.get("role") or "",
+                    changed_at,
+                    id,
+                    req.get("company_id"),
+                ),
+            )
+            description = (
+                "Показаны данные доставки поставщику"
+                if enabled else "Скрыты данные доставки поставщика"
+            )
+            insert_audit_event(
+                cur,
+                user_id=actor.get("id"),
+                user_name=actor.get("name") or "",
+                user_role=actor.get("role") or "",
+                action="show_supplier_delivery" if enabled else "hide_supplier_delivery",
+                entity_type="supply_request",
+                entity_id=id,
+                description=description,
+                project_name=req.get("project") or "",
+                owner_scope="company",
+                company_id=req.get("company_id"),
+                project_id=req.get("project_id"),
+            )
+            conn.commit()
+            return {
+                "ok": True,
+                "enabled": enabled,
+                "actorName": actor.get("name") or "",
+                "actorRole": actor.get("role") or "",
+                "changedAt": changed_at.isoformat(sep=" ", timespec="seconds"),
+            }
         except Exception:
             conn.rollback()
             raise
