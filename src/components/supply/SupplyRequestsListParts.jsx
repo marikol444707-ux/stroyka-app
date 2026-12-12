@@ -529,6 +529,7 @@ export function SupplyRequestCard(props) {
     setSupplyExpandedId,
     canConfirmProrab,
     canApprove,
+    refreshData,
     confirmSupplyAsProrab,
     approveSupplyAsDirector,
     openRequestKpModal,
@@ -645,6 +646,31 @@ export function SupplyRequestCard(props) {
             )}
             {isMine && user?.role !== 'главный_инженер' && (request.status === 'Новая' || request.status === 'Подтверждена прорабом') && (
               <button onClick={() => cancelSupply(request.id)} style={{ ...btnG, padding: '4px 10px', fontSize: '11px' }}>Отменить</button>
+            )}
+            {canDispatchKp && (
+              <label style={{display:'inline-flex', alignItems:'center', gap:'6px', fontSize:'11px', color:C.text}}>
+                <input
+                  type="checkbox"
+                  aria-label="Показать поставщику данные доставки"
+                  checked={Boolean(request.showSupplierDelivery)}
+                  onChange={async (event) => {
+                    const enabled = event.target.checked;
+                    const response = await fetch((API || '') + '/supply-requests/' + request.id + '/supplier-delivery-visibility', {
+                      method: 'PUT',
+                      credentials: 'include',
+                      headers: {'Content-Type': 'application/json'},
+                      body: JSON.stringify({enabled}),
+                    });
+                    const data = await response.json().catch(() => ({}));
+                    if (!response.ok) {
+                      alert(typeof data.detail === 'string' ? data.detail : 'Не удалось изменить видимость доставки');
+                      return;
+                    }
+                    if (typeof refreshData === 'function') refreshData();
+                  }}
+                />
+                Показать поставщику данные доставки
+              </label>
             )}
           </div>
         </div>

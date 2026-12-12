@@ -172,3 +172,33 @@ class SupplierResponsePostgresTests(unittest.TestCase):
             [row['actorRole'] for row in director_history if row.get('eventType') == 'selected'],
             ['директор'],
         )
+
+    def test_supplier_sees_delivery_facts_only_when_the_buyer_reveals_them(self):
+        offer, path, body = self.quote()
+        self.api('supplier', 'PUT', path, body)
+        request_id = offer['requestId']
+        hidden = next(row for row in self.api('supplier', 'GET', '/supply-requests') if row['id'] == request_id)
+        self.assertNotIn('supplierDelivery', hidden)
+        self.assertNotIn('deliveryAddress', hidden)
+        self.sql("UPDATE projects SET address=%s WHERE company_id=2 AND name=%s", ('ул. Школьная, 4', self.fixture['project']))
+        self.sql(
+            "UPDATE supply_requests SET delivery_window=%s, date=%s WHERE id=%s",
+            ('9:00-17:00', '2026-12-20', request_id),
+        )
+        self.api('foreman', 'PUT', f'/supply-requests/{request_id}/supplier-delivery-visibility', {'enabled': True}, expected=403)
+        self.api('stranger', 'PUT', f'/supply-requests/{request_id}/supplier-delivery-visibility', {'enabled': True}, expected=403)
+        toggled = self.api('director', 'PUT', f'/supply-requests/{request_id}/supplier-delivery-visibility', {'enabled': True})
+        self.assertTrue(toggled['enabled'])
+        self.assertEqual(toggled['actorRole'], 'директор')
+        revealed = next(row for row in self.api('supplier', 'GET', '/supply-requests') if row['id'] == request_id)
+        self.assertEqual(revealed['supplierDelivery']['deliveryAddress'], 'ул. Школьная, 4')
+        self.assertEqual(revealed['supplierDelivery']['acceptanceWindow'], '9:00-17:00')
+        self.assertEqual(revealed['supplierDelivery']['desiredDeliveryDate'][:10], '2026-12-20')
+        self.assertNotIn('deliveryAddress', revealed)
+        self.assertNotIn('contactEmail', revealed)
+        self.assertNotIn(request_id, [row['id'] for row in self.api('stranger_supplier', 'GET', '/supply-requests')])
+        self.assertEqual(self.sql(
+            """SELECT user_role, action FROM audit_log
+                WHERE entity_type='supply_request' AND entity_id=%s AND action='show_supplier_delivery'""",
+            (request_id,),
+        ), [('директор', 'show_supplier_delivery')])

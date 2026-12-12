@@ -29,6 +29,7 @@ export default function SupplyPage({
   badge,
   user,
   companyContext,
+  refreshData,
   users = [],
   isLeadership,
   isFinanceRole,
@@ -454,6 +455,7 @@ export default function SupplyPage({
           isMobile={isMobile}
           user={user}
           companyContext={companyContext}
+          refreshData={refreshData}
           projects={projects}
           statusColors={statusColors}
           supplyCollapsedProjects={supplyCollapsedProjects}

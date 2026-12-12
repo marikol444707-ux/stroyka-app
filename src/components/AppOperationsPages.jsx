@@ -306,6 +306,7 @@ export default function AppOperationsPages({ activePage, ui, constants, state, a
           badge={badge}
           user={user}
           companyContext={companyContext}
+          refreshData={refreshData}
           users={users}
           isLeadership={isLeadership}
           isFinanceRole={isFinanceRole}
