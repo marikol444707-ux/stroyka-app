@@ -4,6 +4,7 @@ import React from 'react';
 import { canManageEstimateForContext, estimateRoleForContext } from './estimateAccess';
 
 export default function EstimatesPage({ ctx }) {
+  const [importPreview, setImportPreview] = React.useState(null);
   const {
     acceptMaterialNormSuggestion, acceptMaterialNormSuggestionAsOverride, activeEstimateFromList, activeMaterialNormSuggestions, addEstimateMaterialFromCoverage, allBrigadeItems, API,
     autoReconcileEstimateChanges, badge, brigadeContracts, btnB, btnG, btnGr, btnO, btnR,
@@ -14,7 +15,7 @@ export default function EstimatesPage({ ctx }) {
     estimateItemTotal, estimateKind, estimateNormCoverageRows, estimatePackage, estimateProjectFilter, estimateQualityRows, estimateSearch, EstimateSearchResults,
     EstimateSectionsEditor, EstimateSelectedToolbar, estimatesList, EstimatesListToolbar, EstimatesListView, estimatesPage, estimatesTab, EstimatesTabsNav,
     estimateStatusView, estimateTotal, EstimateTotalCard, estimateTypeIcon, estimateUpdatedTs, estimateVersionChain, exportToExcel,
-    fmtMeasure, generateMaterialNormSuggestions, handleDetectEstimateHiddenWorks, handleEstimateAiAnalysis, handleEstimateImportFile, handleExportSelectedEstimate, handleNormalizeSelectedEstimateImport,
+    fmtMeasure, generateMaterialNormSuggestions, handleDetectEstimateHiddenWorks, handleEstimateAiAnalysis, handleEstimateImportFile, saveImportedEstimate, handleExportSelectedEstimate, handleNormalizeSelectedEstimateImport,
     handleOpenSelectedEstimateHistory, handleOpenWorkAssignment, handlePreviewSelectedEstimate, handleShowSelectedEstimateDiff, handleToggleSelectedEstimateTemplate, importValidating,
     importValidationWarnings, inp, isArchivedEstimate, isGlobalEstimateTemplate, isMobile, jumpToEstimateIssue,
     loadAll, loadMaterialNormsPage, markEstimateWorkNoMaterialFromCoverage, materialNormCanCreateSupply, materialNormCoverageComment, materialNormCoverageDisplayRows, materialNormCoverageExportRows, materialNormCoverageMeta,
@@ -254,7 +255,17 @@ export default function EstimatesPage({ ctx }) {
                 nextEstimateVersionFor={nextEstimateVersionFor}
                 estimatePackages={ESTIMATE_PACKAGES}
                 canActivate={isLeadershipUser}
-                onFileChange={handleEstimateImportFile}
+                onFileChange={async (event) => {
+                  const draft = await handleEstimateImportFile({...event, previewOnly: true, target: event.target});
+                  if (draft?.est) setImportPreview(draft);
+                }}
+                importPreview={importPreview}
+                onConfirmImport={async () => {
+                  if (!importPreview) return;
+                  await saveImportedEstimate(importPreview);
+                  setImportPreview(null);
+                }}
+                onCancelImport={() => setImportPreview(null)}
                 importValidating={importValidating}
               />
             )}

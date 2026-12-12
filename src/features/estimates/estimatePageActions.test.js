@@ -99,6 +99,38 @@ describe('estimate import versioning', () => {
     expect(JSON.parse(saveCall[1].body).version).toBe('3.0');
   });
 
+  test('file selection previews the import and does not save until confirmed', async () => {
+    const fetchFn = jest.fn(async url => {
+      if (url.endsWith('/parse-smeta')) return {data:{items:[{section:'Раздел',name:'Работа',unit:'шт',quantity:1,type:'work'}],count:1,meta:{}}};
+      if (url.endsWith('/estimates')) return {data:{id:22}};
+      return {json:async()=>({response:'{"warnings":[]}'})};
+    });
+    const noop = jest.fn();
+    const actions = createEstimatePageActions({
+      API:'', ROLE_LABELS:{}, applyEstimateActivationState:rows=>rows, aiMessages:[], autoReconcileEstimateChanges:noop,
+      buildEstimateDiffContent:noop, contracts:[], createEstimateReconciliation:noop,
+      enrichEstimateMeasurementBasis:sections=>sections, estimateDiffBaseFor:noop, estimateItemMaterialSum:noop,
+      estimateItemTotal:noop, estimateItemTypeMeta:noop, estimateItemWorkSum:noop, estimateQualityRows:()=>[],
+      executionPriceFillPercent:0, exportToExcel:noop, estimatesList:[], isGlobalEstimateTemplate:()=>false,
+      isLeadership:true, isEstimateWorkItem:()=>true, materials:[], newEstimate:{projectId:'1',projectName:'Объект',version:'1.0',smetaType:'Заказчик',workPackage:'Основная',status:'Черновик'},
+      nextEstimateVersionFor:()=> '1.0', normalizeEstimateImportSections:sections=>sections, normalizeEstimateItemType:value=>value,
+      projects:[{id:1,name:'Объект'}], queueEstimateDiffReviewTask:noop, queueEstimateNormReviewTask:noop,
+      queueEstimateQualityReviewTask:noop, readApiResult:async response=>response.data, sameEstimateGroup:()=>true,
+      setAiInput:noop, setAiLoading:noop, setAiMessages:noop,
+      setEstimateChatHistoryLoading:noop, setEstimateChatInput:noop, setEstimateChatLoading:noop, setEstimateChatMessages:noop,
+      setEstimateVersions:noop, setEstimatesList:noop, setEstimatesTab:noop, setExecutionPriceFillPercent:noop,
+      setImportValidating:noop, setImportValidationWarnings:noop, setSelectedEstimate:noop, setSelectedVersionsToCompare:noop,
+      setShowAiChat:noop, setShowEstimateChat:noop, setShowVersionHistory:noop, setShowWorkAssignment:noop,
+      showPreview:noop, staff:[], toNum:Number, user:{role:'сметчик'}, fetchFn, alertFn:noop,
+    });
+    const draft = await actions.handleEstimateImportFile({previewOnly: true, target: {files:[new File(['x'], 'ВК.xlsx')], value: 'selected'}});
+    expect(fetchFn.mock.calls.some(([url]) => String(url).endsWith('/estimates'))).toBe(false);
+    expect(draft.est.workPackage).toBe('Основная');
+    expect(draft.lineCount).toBe(1);
+    await actions.saveImportedEstimate(draft);
+    expect(fetchFn.mock.calls.some(([url]) => String(url).endsWith('/estimates'))).toBe(true);
+  });
+
   test('saves the reconciliation and loads full revisions before background comparison', async () => {
     const fetchFn = jest.fn(async url => {
       if (url.endsWith('/parse-smeta')) return {data:{items:[{section:'Стены',name:'Штукатурка',unit:'м2',quantity:90,type:'work'}],count:1,meta:{}}};

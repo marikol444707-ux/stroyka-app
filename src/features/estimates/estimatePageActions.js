@@ -303,13 +303,30 @@ export function createEstimatePageActions({
         status: estimateStatus,
         sections: enrichEstimateMeasurementBasis(Object.values(sections)),
       };
+      const lineCount = Object.values(sections).reduce((sum, section) => sum + (section.items || []).length, 0);
+      const draft = {est, data, sections, lineCount, sectionCount: Object.keys(sections).length};
+      if (e?.previewOnly) {
+        if (e.target) e.target.value = '';
+        return draft;
+      }
+      return saveImportedEstimate(draft);
+    } catch (err) {
+      alertFn('Ошибка импорта: ' + err.message);
+      return null;
+    } finally {
+      setImportValidating(false);
+    }
+  };
+
+  const saveImportedEstimate = async ({est, data, sections}) => {
+    try {
       const saved = await readApiResult(await fetchFn(API + '/estimates', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(est),
       }));
       if (!saved?.id) throw new Error('Сервер не вернул id сохранённой сметы');
-      const estWithId = {...est, id: saved.id, revision: saved.revision, smetaType: newEstimate.smetaType || 'Заказчик', workPackage: resolvedWorkPackage, status: estimateStatus};
+      const estWithId = {...est, id: saved.id, revision: saved.revision, smetaType: est.smetaType || 'Заказчик', workPackage: est.workPackage, status: est.status};
       const diffBase = activeEstimateFromList((estimatesList || []).filter(e => (
         estWithId.status === 'Активная' &&
         !isGlobalEstimateTemplate(e) &&
@@ -380,8 +397,6 @@ export function createEstimatePageActions({
     } catch (err) {
       setImportValidating(false);
       alertFn('Ошибка импорта: ' + estimateImportRequestError(err));
-    } finally {
-      e.target.value = '';
     }
   };
 
@@ -655,6 +670,7 @@ export function createEstimatePageActions({
     handleDetectEstimateHiddenWorks,
     handleEstimateAiAnalysis,
     handleEstimateImportFile,
+    saveImportedEstimate,
     handleExportSelectedEstimate,
     handleNormalizeSelectedEstimateImport,
     handleOpenSelectedEstimateChat,
