@@ -86,6 +86,23 @@ class ShipmentPostgresTests(unittest.TestCase):
         self.receipt(second, 1)
         self.assertEqual(self.sql('SELECT status FROM supply_requests WHERE id=%s', (offer['requestId'],)), [('Поставлено',)])
 
+    def test_issue_same_number_and_date_as_draft_is_visible_to_buyer_and_retry_safe(self):
+        offer, ship_path, _ = self.approved(invoiced=False)
+        path = ship_path.removesuffix('/ship') + '/create-invoice'
+        invoice = dict(invoiceNumber='DRAFT-' + str(uuid4()), invoiceDate='2026-09-16', amount=100, vatAmount=0)
+        draft = self.api('supplier', 'POST', path, dict(invoice, status='Черновик'))
+        self.api('supplier', 'POST', ship_path, dict(requestId=str(uuid4()), shippedQuantity=1), expected=409)
+        issued = self.api('supplier', 'POST', path, invoice)
+        self.assertNotEqual(draft['id'], issued['id'])
+        self.assertEqual(self.api('supplier', 'POST', path, invoice)['id'], issued['id'])
+        rows = self.sql('SELECT id,status FROM supplier_invoices WHERE offer_id=%s ORDER BY id', (offer['id'],))
+        self.assertEqual(rows, [(draft['id'], 'Черновик'), (issued['id'], 'На утверждении')])
+        buyer = self.api('accountant', 'GET', '/supplier-invoices')
+        self.assertIn(issued['id'], [row['id'] for row in buyer if row['status'] == 'На утверждении'])
+        self.assertNotIn(issued['id'], [row['id'] for row in self.api('stranger', 'GET', '/supplier-invoices')])
+        self.api('supplier', 'POST', ship_path, dict(requestId=str(uuid4()), shippedQuantity=1,
+                 waybillNumber=str(uuid4()), waybillDate='2026-09-16'))
+
     def test_postpayment_after_receipt_and_partial_payment_status(self):
         offer, ship_path, _ = self.approved(invoiced=False)
         rejected = self.api('supplier', 'POST', ship_path,

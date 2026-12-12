@@ -73,12 +73,17 @@ class SupplierInvoiceChainTests(unittest.TestCase):
         self.assertEqual(listed['items'][0]['id'], saved['id'])
         self.assertEqual(listed['items'][0]['status'], 'reviewed')
         offer_path = f'/supplier-offers/{offer_id}'
+        fields = {'invoiceNumber': 'INV-78', 'invoiceDate': dt.date.today().isoformat(),
+                  'amount': 200, 'vatAmount': 0}
+        draft = self.api('supplier', 'POST', offer_path + '/create-invoice', dict(fields, status='Черновик'))
         choices = self.api('supplier', 'GET', offer_path + '/saved-contracts')
         self.assertEqual([item['id'] for item in choices['items']], [saved['id']])
         bound = self.api('supplier', 'POST', offer_path + '/saved-contracts', {'contractId': saved['id']})
-        invoice = self.api('supplier', 'POST', offer_path + '/create-invoice', {
-            'invoiceNumber': 'INV-78', 'invoiceDate': dt.date.today().isoformat(),
-            'amount': 200, 'vatAmount': 0, 'contractVersionId': bound['id']})
+        payload = dict(fields, contractVersionId=bound['id'])
+        invoice = self.api('supplier', 'POST', offer_path + '/create-invoice', payload)
+        self.assertEqual(self.api('supplier', 'POST', offer_path + '/create-invoice', payload)['id'], invoice['id'])
+        self.assertEqual(self.sql('SELECT id,status,contract_version_id FROM supplier_invoices WHERE offer_id=%s ORDER BY id',
+                                  (offer_id,)), [(draft['id'], 'Черновик', None), (invoice['id'], 'На утверждении', bound['id'])])
         self.assertTrue(invoice.get('id'))
         self.assertNotIn('error', invoice)
         visible = self.api('director', 'GET', '/supplier-invoices')

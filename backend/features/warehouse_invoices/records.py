@@ -367,7 +367,7 @@ def _find_existing_warehouse_invoice_duplicate(cur, *, company_id, invoice_numbe
             }
     return None
 
-def _find_existing_supplier_invoice_duplicate(cur, *, company_id, invoice_number, invoice_date, project_name, supplier_id=None, supplier_name="", amount=0, warehouse_invoice_id=None, request_id=None, offer_id=None):
+def _find_existing_supplier_invoice_duplicate(cur, *, company_id, invoice_number, invoice_date, project_name, supplier_id=None, supplier_name="", amount=0, warehouse_invoice_id=None, request_id=None, offer_id=None, original_draft_id=None):
     # Do NOT default missing company_id to 1. Treat absence of company_id as unknown
     # to avoid accidental cross-tenant matching. If company_id is not provided,
     # return no duplicate (do not map NULL->1). This prevents mixing tenant data.
@@ -442,6 +442,10 @@ def _find_existing_supplier_invoice_duplicate(cur, *, company_id, invoice_number
     )
     for candidate in cur.fetchall() or []:
         candidate_id = _row_get(candidate, "id", 0)
+        # The issuing route locked and validated this specific, unissued draft.
+        # Continue looking for a real duplicate, including on another offer.
+        if original_draft_id and candidate_id == original_draft_id:
+            continue
         candidate_warehouse_id = _positive_int_or_none(_row_get(candidate, "warehouse_invoice_id", 1))
         candidate_supplier_id = _positive_int_or_none(_row_get(candidate, "supplier_id", 2))
         candidate_supplier_key = _normalize_supplier_name_key(_row_get(candidate, "supplier_name", 3, "") or "")
