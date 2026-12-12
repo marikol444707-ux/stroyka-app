@@ -29,7 +29,9 @@ export default function EstimatesListToolbar({
   projectFilter = '',
   setProjectFilter = () => {},
   showLeadership = false,
+  canActivate,
 }) {
+  const allowActiveStatus = canActivate == null ? showLeadership : canActivate;
   return (
     <>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'15px',flexWrap:'wrap',gap:'10px'}}>
@@ -37,7 +39,7 @@ export default function EstimatesListToolbar({
         <div style={{display:'flex',gap:'8px'}}>
           <button
             onClick={() => {
-              setGenerateForm({...emptyGenerateEstimateForm, status: showLeadership ? 'Активная' : 'Черновик'});
+              setGenerateForm({...emptyGenerateEstimateForm, status: allowActiveStatus ? 'Активная' : 'Черновик'});
               setShowGenerateEstimate(true);
             }}
             style={{...btnB,backgroundColor:'#10b981',color:'white',borderColor:'#059669'}}

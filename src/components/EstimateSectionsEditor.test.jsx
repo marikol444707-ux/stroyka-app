@@ -88,4 +88,52 @@ describe('EstimateSectionsEditor', () => {
     expect(screen.getByLabelText('Единица: Штукатурка')).toHaveValue('100 м2');
     expect(screen.getByRole('option', {name: 'мешок'})).toBeInTheDocument();
   });
+
+  it('hides row deletion for a foreman and keeps the price', () => {
+    const estimate = {
+      id: 27,
+      sections: [{
+        id: 1,
+        name: 'Отделка',
+        items: [{id: 3, type: 'work', name: 'Покраска', unit: 'м2', quantity: 10, priceWork: 450}],
+      }],
+    };
+    const {rerender} = render(
+      <EstimateSectionsEditor
+        selectedEstimate={estimate}
+        showEstimateIssuesOnly={false}
+        mobileExpandedRenderLists={{}}
+        setMobileExpandedRenderLists={jest.fn()}
+        isMobile={false}
+        estimateQualityRows={() => []}
+        setSelectedEstimate={jest.fn()}
+        setEstimatesList={jest.fn()}
+        persistEstimate={jest.fn()}
+        canDeleteEstimateRows={false}
+        newEstimateItem={{sectionId: '', name: '', quantity: '', priceWork: '', priceMaterial: ''}}
+        setNewEstimateItem={jest.fn()}
+        estimateIssueFocusKey=""
+      />
+    );
+    expect(screen.queryByRole('button', {name: 'Удалить строку: Покраска'})).not.toBeInTheDocument();
+    expect(screen.getByRole('columnheader', {name: 'Цена'})).toBeInTheDocument();
+    rerender(
+      <EstimateSectionsEditor
+        selectedEstimate={estimate}
+        showEstimateIssuesOnly={false}
+        mobileExpandedRenderLists={{}}
+        setMobileExpandedRenderLists={jest.fn()}
+        isMobile={false}
+        estimateQualityRows={() => []}
+        setSelectedEstimate={jest.fn()}
+        setEstimatesList={jest.fn()}
+        persistEstimate={jest.fn()}
+        canDeleteEstimateRows
+        newEstimateItem={{sectionId: '', name: '', quantity: '', priceWork: '', priceMaterial: ''}}
+        setNewEstimateItem={jest.fn()}
+        estimateIssueFocusKey=""
+      />
+    );
+    expect(screen.getByRole('button', {name: 'Удалить строку: Покраска'})).toBeInTheDocument();
+  });
 });

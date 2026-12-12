@@ -292,6 +292,46 @@ test('refreshing the warehouse reloads tools, tool history and inventory', async
   expect(setInventory).toHaveBeenCalledWith([{id: '/api/inventory'}]);
 });
 
+test('the chief engineer loads supply requests, offers and deliveries without invoices', async () => {
+  global.fetch = jest.fn(async url => ({ok: true, headers: snapshotHeaders, json: async () => []}));
+  const context = new Proxy({
+    activePage: 'supply',
+    API: '/api',
+    buildPagedPath: path => path,
+    canAccessRole: () => false,
+    initialDataLoaded: true,
+    materialNormSearch: '',
+    mobileApiRequestsRef: {current: new Map()},
+    mobileLoadedScopesRef: {current: new Set()},
+    mobileScopeForPage: page => `mobile:${page}`,
+    roleFlagsForUser: () => ({
+      role: 'главный_инженер',
+      isSupplyRole: false,
+      canViewSupply: true,
+      isWarehouseRole: true,
+      isFinanceRole: false,
+      canSeeSupplierInvoices: false,
+      isInternalRole: true,
+      canSeeProjectDocs: true,
+    }),
+    ROLES: {},
+    setInitialDataLoaded: setter(),
+    setUser: setter(),
+    user: {id: 4, role: 'главный_инженер'},
+  }, {get: (target, name) => name in target ? target[name] : String(name).startsWith('set') ? setter() : undefined});
+
+  const {result} = renderHook(() => useAppDataLoaders(context));
+  await act(async () => {
+    await result.current.refreshData('supply');
+  });
+
+  const paths = global.fetch.mock.calls.map(([url]) => String(url));
+  expect(paths.some(url => url.includes('/supply-requests'))).toBe(true);
+  expect(paths.some(url => url.includes('/supplier-offers'))).toBe(true);
+  expect(paths.some(url => url.includes('/supply-deliveries'))).toBe(true);
+  expect(paths.some(url => url.includes('/supplier-invoices'))).toBe(false);
+});
+
 test('concurrent supply refreshes share one scoped request batch and leave related pages stale', async () => {
   const loadedScopes = new Set([
     'mobile:supply',

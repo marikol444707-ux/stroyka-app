@@ -373,7 +373,7 @@ def register_supply_request_read_module(app, deps):
                 "read",
                 x_company_id=x_company_id,
                 x_company_mode=x_company_mode,
-                allowed_roles=SUPPLY_INTERNAL_ROLES,
+                allowed_roles=tuple(dict.fromkeys((*SUPPLY_INTERNAL_ROLES, "главный_инженер"))),
                 forbidden_detail="Роль в выбранной компании не позволяет смотреть получателей КП",
                 platform_staff_roles=PLATFORM_STAFF_ROLES,
                 client_account_roles=CLIENT_ACCOUNT_ROLES,
@@ -520,7 +520,7 @@ def register_supply_request_read_module(app, deps):
             company_id, actor = authorize_procurement_document(
                 cur, req, current_user, resolve_actor=resolve_resource_company_actor,
                 project_access=require_project_or_warehouse_access, package_access=has_package_access,
-                allowed_roles=SUPPLY_INTERNAL_ROLES, platform_staff_roles=PLATFORM_STAFF_ROLES,
+                allowed_roles=tuple(dict.fromkeys((*SUPPLY_INTERNAL_ROLES, "главный_инженер"))), platform_staff_roles=PLATFORM_STAFF_ROLES,
                 client_account_roles=CLIENT_ACCOUNT_ROLES,
                 x_company_id=x_company_id, x_company_mode=x_company_mode,
             )
@@ -580,7 +580,7 @@ def register_supply_request_read_module(app, deps):
             company_id, actor = authorize_procurement_document(
                 cur, req, current_user, resolve_actor=resolve_resource_company_actor,
                 project_access=require_project_or_warehouse_access, package_access=has_package_access,
-                allowed_roles=SUPPLY_INTERNAL_ROLES, platform_staff_roles=PLATFORM_STAFF_ROLES,
+                allowed_roles=tuple(dict.fromkeys((*SUPPLY_INTERNAL_ROLES, "главный_инженер"))), platform_staff_roles=PLATFORM_STAFF_ROLES,
                 client_account_roles=CLIENT_ACCOUNT_ROLES,
                 x_company_id=x_company_id, x_company_mode=x_company_mode,
             )
@@ -1113,7 +1113,7 @@ def register_supply_request_write_module(app, deps):
             conn.close()
             raise
         role = effective_user.get("role") or ""
-        if role not in SUPPLY_ROLES:
+        if role == "главный_инженер" or role not in SUPPLY_ROLES:
             cur.close()
             conn.close()
             raise HTTPException(status_code=403, detail="Роль в выбранной компании не позволяет менять заявки снабжения")
@@ -1248,7 +1248,7 @@ def register_supply_request_write_module(app, deps):
                     detail="Статус заявки изменился до утверждения директором",
                 )
         elif action == 'reject':
-            if role not in (*LEADERSHIP_ROLES, "прораб", "главный_инженер", "снабженец", "кладовщик"):
+            if role not in (*LEADERSHIP_ROLES, "прораб", "снабженец", "кладовщик"):
                 conn.close()
                 raise HTTPException(status_code=403, detail="Отклонить заявку может прораб, снабжение или руководство")
             cur.execute(
@@ -1260,7 +1260,7 @@ def register_supply_request_write_module(app, deps):
                 pass
             elif role in LEADERSHIP_ROLES:
                 pass
-            elif role in ("прораб", "главный_инженер"):
+            elif role == "прораб":
                 if current_status not in ("Новая", "Подтверждена прорабом"):
                     conn.close()
                     raise HTTPException(status_code=400, detail="Заявка уже в снабжении: отменить может директор или замдиректора")

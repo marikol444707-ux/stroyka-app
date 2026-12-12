@@ -3,6 +3,11 @@
 from fastapi import APIRouter, Depends, Header, HTTPException
 from typing import Optional
 
+try:
+    from backend.features.estimates.activation import can_activate_estimate
+except ModuleNotFoundError:
+    from features.estimates.activation import can_activate_estimate
+
 def register_estimate_generation_module(app, deps):
     FINANCE_ROLES = deps["FINANCE_ROLES"]
     LEADERSHIP_ROLES = deps["LEADERSHIP_ROLES"]
@@ -94,9 +99,9 @@ def register_estimate_generation_module(app, deps):
         if actor.get("role") in PACKAGE_LIMIT_ROLES and not has_package_access(actor, work_package):
             cur.close(); conn.close()
             raise HTTPException(status_code=403, detail="Нет доступа к пакету сметы")
-        if status == "Активная" and actor.get("role") not in LEADERSHIP_ROLES:
+        if status == "Активная" and not can_activate_estimate(actor.get("role")):
             cur.close(); conn.close()
-            raise HTTPException(status_code=403, detail="Активировать смету может только директор или замдиректора. Сохраните смету черновиком.")
+            raise HTTPException(status_code=403, detail="Активировать смету может сметчик, директор или замдиректора. Сохраните смету черновиком.")
         if pricelist_id:
             cur.execute("SELECT id, name, unit, price, category FROM pricelist_items WHERE pricelist_id=%s ORDER BY category, name LIMIT 400", (int(pricelist_id),))
             pricelist_items = [{"id": r[0], "name": r[1], "unit": r[2], "price": float(r[3] or 0), "category": r[4] or ""} for r in cur.fetchall()]

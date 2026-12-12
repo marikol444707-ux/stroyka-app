@@ -1004,6 +1004,10 @@ def _receive_supply_delivery_record(
             conn.rollback()
             cur.close(); conn.close()
             raise
+        if str((_current_user or {}).get("role") or "") == "главный_инженер":
+            conn.rollback()
+            cur.close(); conn.close()
+            raise HTTPException(status_code=403, detail="Главный инженер может смотреть поставки, но не принимать их")
         if delivery.get('project'):
             try:
                 require_project_or_warehouse_access(_current_user, delivery.get('project') or "")

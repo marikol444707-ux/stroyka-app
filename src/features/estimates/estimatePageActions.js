@@ -117,6 +117,7 @@ export function createEstimatePageActions({
   estimatesList,
   isGlobalEstimateTemplate,
   isLeadership,
+  canActivateEstimate,
   isEstimateWorkItem,
   loadEstimateDetails = async (estimates) => estimates,
   materials,
@@ -198,6 +199,9 @@ export function createEstimatePageActions({
     setShowVersionHistory,
   });
   const isLeadershipUser = typeof isLeadership === 'function' ? isLeadership() : Boolean(isLeadership);
+  const canActivateEstimateNow = typeof canActivateEstimate === 'function'
+    ? canActivateEstimate()
+    : (canActivateEstimate == null ? isLeadershipUser : Boolean(canActivateEstimate));
   const sendAiAssistantMessage = async (rawMessage, fallbackText = 'Ошибка соединения с ИИ.') => {
     const msg = String(rawMessage || '').trim();
     if (!msg) return;
@@ -286,7 +290,7 @@ export function createEstimatePageActions({
       const projName = newEstimate.projectName || ((projects || []).find(p => p.id === Number(newEstimate.projectId))?.name || '');
       const fileName = file.name.replace(/\.(xlsx|xlsm)$/i, '');
       const resolvedWorkPackage = resolveEstimatePackage(newEstimate.workPackage, fileName, newEstimate.name);
-      const estimateStatus = isLeadershipUser ? (newEstimate.status || 'Активная') : 'Черновик';
+      const estimateStatus = canActivateEstimateNow ? (newEstimate.status || 'Активная') : 'Черновик';
       const estDraft = {
         projectId: newEstimate.projectId,
         projectName: projName,

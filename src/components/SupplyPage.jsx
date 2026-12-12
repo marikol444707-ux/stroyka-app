@@ -125,7 +125,7 @@ export default function SupplyPage({
   const canConfirmProrab = role === 'прораб' || isLeadershipUser;
   const canApprove = isLeadershipUser;
   const canViewSuppliers = ['директор', 'зам_директора', 'прораб', 'кладовщик', 'снабженец', 'бухгалтер'].includes(role);
-  const canViewDeliveries = ['директор', 'зам_директора', 'прораб', 'кладовщик', 'снабженец', 'бухгалтер'].includes(role);
+  const canViewDeliveries = ['директор', 'зам_директора', 'прораб', 'кладовщик', 'снабженец', 'бухгалтер', 'главный_инженер'].includes(role);
   const [supplierLinkFocus, setSupplierLinkFocus] = React.useState(null);
   const [supplySourceFilter, setSupplySourceFilter] = React.useState('all');
 
@@ -147,6 +147,11 @@ export default function SupplyPage({
       { id: 'deliveries', label: '🚚 Поставки' },
       { id: 'suppliers', label: '🚚 Поставщики' },
       { id: 'catalog', label: '📦 Каталоги' },
+    ];
+  } else if (role === 'главный_инженер') {
+    tabs = [
+      { id: 'all', label: '📋 Все заявки' },
+      { id: 'deliveries', label: '🚚 Поставки' },
     ];
   } else if (isLeadershipUser) {
     tabs = [

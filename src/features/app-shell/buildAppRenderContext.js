@@ -4,6 +4,7 @@ import { ESTIMATE_PACKAGES, EXPENSE_CATEGORIES, SURFACES, UNITS } from '../../co
 import { PD_CONSENT_TEXT } from '../../constants/documentTemplates';
 import { ROLE_LABELS } from '../../constants/roles';
 import { createEstimatePageActions } from '../estimates/estimatePageActions';
+import { canActivateEstimateForContext } from '../estimates/estimateAccess';
 import { parseAiTaskPayload } from '../../utils/aiControlDescriptionUtils';
 import { calcVat, daysInMonth, doPrint, generateQR, readApiResult } from '../../utils/appRuntimeUtils';
 import { cableTypeOf, isCableName } from '../../utils/cableUtils';
@@ -320,6 +321,7 @@ export function buildAppRenderContext({
     estimatesList,
     isGlobalEstimateTemplate,
     isLeadership,
+    canActivateEstimate: () => canActivateEstimateForContext(user, companyContext),
     isEstimateWorkItem,
     loadEstimateDetails,
     materials,

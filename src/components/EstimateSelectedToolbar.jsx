@@ -33,6 +33,7 @@ export default function EstimateSelectedToolbar({
   selectedEstimate,
   setEstimateStatusRemote,
   showLeadership,
+  canActivate,
   showEstimateIssuesOnly
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
@@ -135,6 +136,7 @@ export default function EstimateSelectedToolbar({
               btnG={menuItemStyle}
               setEstimateStatusRemote={(estimate, status) => runMenuAction(() => setEstimateStatusRemote?.(estimate, status))}
               showLeadership={showLeadership}
+              canActivate={canActivate}
             />
             {hasDiff && (
               <button onClick={() => runMenuAction(onShowDiff)} style={menuItemStyle}>

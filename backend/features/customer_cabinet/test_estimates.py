@@ -1,6 +1,10 @@
 import copy
 import unittest
-from backend.features.customer_cabinet.estimates import customer_estimate_sections
+from pathlib import Path
+from backend.features.customer_cabinet.estimates import (
+    customer_estimate_sections,
+    customer_estimate_total,
+)
 
 class CustomerEstimateTest(unittest.TestCase):
     def test_internal_and_unknown_metadata_are_not_published(self):
@@ -26,6 +30,42 @@ class CustomerEstimateTest(unittest.TestCase):
             None, 'invalid', {'name':'Работа','priceWork':{'secret':1}, 'quantity':[10]}]}]),
             [{'items':[{'name':'Работа'}]}])
         self.assertEqual(customer_estimate_sections(None),[])
+
+    def test_contract_prices_stay_and_internal_cost_columns_are_removed(self):
+        source = [{'name': 'Договор', 'items': [{
+            'name': 'Штукатурка', 'unit': 'м2', 'quantity': 8,
+            'priceWork': 500, 'priceMaterial': 120, 'customerPricePerUnit': 620,
+            'customerTotal': 4960, 'price': 620,
+            'executionPricePerUnit': 200, 'internalPricePerUnit': 180,
+            'masterPricePerUnit': 150, 'contractorPricePerUnit': 160,
+            'executorPricePerUnit': 140, 'executionPriceMode': 'percent_40',
+            'baseUnitPrice': 90, 'baseTotal': 720, 'costCoefficient': 1.2,
+            'resourceCost': 80, 'priceBase': 70, 'estimatedCost': 4960,
+            'priceBrigade': 200, 'priceSmeta': 620,
+            'supplierPrice': 40, 'purchasePrice': 35, 'priceSupplier': 30,
+            'margin': 180, 'profit': 200, 'marginPercent': 36,
+        }]}]
+        item = customer_estimate_sections(source)[0]['items'][0]
+        self.assertEqual(item['priceWork'], 500)
+        self.assertEqual(item['priceMaterial'], 120)
+        self.assertEqual(item['customerPricePerUnit'], 620)
+        self.assertEqual(item['quantity'], 8)
+        self.assertEqual(item['estimatedCost'], 4960)
+        for hidden in (
+            'executionPricePerUnit', 'internalPricePerUnit', 'masterPricePerUnit',
+            'contractorPricePerUnit', 'executorPricePerUnit', 'executionPriceMode',
+            'baseUnitPrice', 'baseTotal', 'costCoefficient', 'resourceCost', 'priceBase',
+            'priceBrigade', 'priceSmeta', 'supplierPrice', 'purchasePrice', 'priceSupplier',
+            'margin', 'profit', 'marginPercent',
+        ):
+            self.assertNotIn(hidden, item)
+        self.assertEqual(customer_estimate_total(source), 4960)
+
+    def test_saved_version_detail_uses_the_same_customer_projection(self):
+        source = (Path(__file__).resolve().parents[1] / "estimate_versions" / "routes.py").read_text(encoding="utf-8")
+        self.assertIn('actor.get("role") == "заказчик"', source)
+        self.assertIn("customer_estimate_sections(sections)", source)
+        self.assertIn("customer_estimate_total(sections)", source)
 
 class CustomerEstimateRouteTest(unittest.TestCase):
     """Execute the real list/detail bodies with controlled repository rows."""

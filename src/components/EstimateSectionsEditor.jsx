@@ -30,6 +30,7 @@ export default function EstimateSectionsEditor({
   setSelectedEstimate,
   setEstimatesList,
   persistEstimate,
+  canDeleteEstimateRows = true,
   newEstimateItem,
   setNewEstimateItem,
   estimateIssueFocusKey,
@@ -161,7 +162,7 @@ export default function EstimateSectionsEditor({
                         <th style={{...estimateTblH, width: '68px'}}>Ост.</th>
                         <th style={{...estimateTblH, width: '86px'}}>Цена</th>
                         <th style={{...estimateTblH, width: '96px', ...stickySumStyle, top: 0, zIndex: 3, backgroundColor: C.bg}}>Сумма</th>
-                        <th style={{...estimateTblH, width: '30px', ...stickyDeleteStyle, top: 0, zIndex: 4, backgroundColor: C.bg}}></th>
+                        {canDeleteEstimateRows && <th style={{...estimateTblH, width: '30px', ...stickyDeleteStyle, top: 0, zIndex: 4, backgroundColor: C.bg}}></th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -221,7 +222,7 @@ export default function EstimateSectionsEditor({
                             <td style={{...estimateTblC, color: isWork ? (qty > 0 && remain === 0 ? C.success : remain > 0 ? C.warning : C.textMuted) : C.textMuted, fontWeight: '600'}}>{isWork && qty > 0 ? fmtMeasure(remain, item.unit) : '—'}</td>
                             <td style={estimateTblC}>{item.isImported ? <div title={importMeta || ''} style={{...inpCell, backgroundColor: C.bg, whiteSpace: 'normal', lineHeight: 1.15}}><b style={{color: C.success}}>{formatRub(Math.round(importedLineTotal))}</b><div style={{color: C.textMuted, fontSize: '9px', marginTop: '1px'}}>≈ {importedUnitPrice ? formatRub(importedUnitPrice) : formatRub(0)}/{qtyNorm.unit || item.unit || 'ед.'}</div></div> : <input type="number" step="any" inputMode="decimal" title="Цена за единицу" value={item[priceField] || ''} onChange={e => updateItem(item._idx, priceField, e.target.value)} onBlur={persist} style={inpCell} />}</td>
                             <td style={{...estimateTblC, ...stickySumStyle, backgroundColor: rowStickyBg, fontWeight: '700', color: C.success, whiteSpace: 'nowrap', fontSize: '12px'}}>{formatRub(sumOf(item))}</td>
-                            <td style={{...estimateTblC, ...stickyDeleteStyle, backgroundColor: rowStickyBg}}><button onClick={() => removeAt(item._idx)} style={{...btnR, padding: '3px 6px'}}><Trash2 size={11} /></button></td>
+                            {canDeleteEstimateRows && <td style={{...estimateTblC, ...stickyDeleteStyle, backgroundColor: rowStickyBg}}><button aria-label={`Удалить строку: ${item.name || 'позиция'}`} onClick={() => removeAt(item._idx)} style={{...btnR, padding: '3px 6px'}}><Trash2 size={11} /></button></td>}
                           </tr>
                         );
                       })}

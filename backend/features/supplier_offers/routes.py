@@ -89,6 +89,11 @@ def register_supplier_offers_module(app, deps):
     require_roles = deps["require_roles"]
     SUPPLY_ROLES = deps["SUPPLY_ROLES"]
     SUPPLY_INTERNAL_ROLES = deps["SUPPLY_INTERNAL_ROLES"]
+    try:
+        from backend.features.supplier_access.supply_read_roles import with_supply_view_role
+    except ModuleNotFoundError:
+        from features.supplier_access.supply_read_roles import with_supply_view_role
+    SUPPLY_VIEW_ROLES = with_supply_view_role(SUPPLY_INTERNAL_ROLES)
     LEADERSHIP_ROLES = deps["LEADERSHIP_ROLES"]
     WORKER_EXECUTION_ROLES = deps["WORKER_EXECUTION_ROLES"]
     PACKAGE_LIMIT_ROLES = deps["PACKAGE_LIMIT_ROLES"]
@@ -133,7 +138,7 @@ def register_supplier_offers_module(app, deps):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         role = current_user.get("role")
-        if role in SUPPLY_INTERNAL_ROLES:
+        if role in SUPPLY_VIEW_ROLES:
             try:
                 company_context = _resolve_work_company_context(
                     cur,
@@ -216,7 +221,7 @@ def register_supplier_offers_module(app, deps):
             except Exception:
                 cur.close(); conn.close()
                 raise
-        elif role in SUPPLY_INTERNAL_ROLES:
+        elif role in SUPPLY_VIEW_ROLES:
             try:
                 company_context, effective_user = resolve_resource_company_actor(
                     cur,
@@ -225,7 +230,7 @@ def register_supplier_offers_module(app, deps):
                     "read",
                     x_company_id=x_company_id,
                     x_company_mode=x_company_mode,
-                    allowed_roles=SUPPLY_INTERNAL_ROLES,
+                    allowed_roles=SUPPLY_VIEW_ROLES,
                     forbidden_detail="Роль в выбранной компании не позволяет смотреть историю КП",
                     platform_staff_roles=PLATFORM_STAFF_ROLES,
                     client_account_roles=CLIENT_ACCOUNT_ROLES,

@@ -1,4 +1,5 @@
 import {
+  canActivateEstimateForContext,
   canManageEstimateForContext,
   estimateRoleForContext,
 } from './estimateAccess';
@@ -36,5 +37,22 @@ describe('estimate company access', () => {
   it('falls back to the authenticated role before company context loads', () => {
     expect(estimateRoleForContext({ role: 'зам_директора' }, null)).toBe('зам_директора');
     expect(canManageEstimateForContext({ role: 'зам_директора' }, null)).toBe(true);
+  });
+
+  it('lets an estimator activate an estimate without leadership controls', () => {
+    const user = { role: 'сметчик' };
+    expect(canActivateEstimateForContext(user, null)).toBe(true);
+    expect(canManageEstimateForContext(user, null)).toBe(false);
+  });
+
+  it('keeps activation inside the selected company', () => {
+    const user = { role: 'директор' };
+    const companyContext = {
+      mode: 'company',
+      selectedCompany: { companyId: 2, role: 'сметчик' },
+    };
+    expect(canActivateEstimateForContext(user, companyContext)).toBe(true);
+    expect(canActivateEstimateForContext(user, { mode: 'all_companies' })).toBe(false);
+    expect(canActivateEstimateForContext({ role: 'прораб' }, null)).toBe(false);
   });
 });

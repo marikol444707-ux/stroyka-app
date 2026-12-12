@@ -42,12 +42,25 @@ class SupplyRequestTransitionPolicyTests(unittest.TestCase):
                     )
 
     def test_reviewer_or_leadership_fallback_confirms_new_request(self):
-        for role in ("прораб", "главный_инженер"):
-            validate_supply_request_transition(
-                action="confirm_prorab",
-                role=role,
-                current_status="Новая",
-            )
+        validate_supply_request_transition(
+            action="confirm_prorab",
+            role="прораб",
+            current_status="Новая",
+        )
+
+    def test_chief_engineer_cannot_confirm_or_approve(self):
+        for action, status in (
+            ("confirm_prorab", "Новая"),
+            ("approve_director", "Подтверждена прорабом"),
+        ):
+            with self.subTest(action=action):
+                with self.assertRaises(SupplyRequestWorkflowViolation) as error:
+                    validate_supply_request_transition(
+                        action=action,
+                        role="главный_инженер",
+                        current_status=status,
+                    )
+                self.assertEqual(error.exception.status_code, 403)
 
         for role in (
             "директор",
