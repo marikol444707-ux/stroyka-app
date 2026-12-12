@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import AppRoleCabinetRoutes from '../../components/AppRoleCabinetRoutes';
 import AppSidebar from '../../components/AppSidebar';
@@ -103,7 +103,65 @@ test.each(COMPANY_USER_ROLES)('%s sees a menu and a logout button', async (role)
   }
   if (role === 'прораб') {
     expect(screen.getByRole('button', { name: 'Склад' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Пользователи' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Бухгалтерия' })).not.toBeInTheDocument();
   }
   fireEvent.click(screen.getByRole('button', { name: 'Выйти' }));
   expect(logout).toHaveBeenCalled();
+});
+
+test('director and deputy menus use the same short groups without new pages', () => {
+  ['директор', 'зам_директора'].forEach(role => {
+    const logout = jest.fn();
+    renderRole(role, logout);
+    const menu = screen.getAllByRole('navigation', { name: 'Меню' }).at(-1);
+    ['Работа', 'Снабжение и склад', 'Деньги', 'Люди', 'Продажи', 'Прочее'].forEach(label => {
+      expect(menu).toHaveTextContent(label);
+    });
+    expect(within(menu).getByRole('button', { name: 'Пользователи' })).toBeInTheDocument();
+    expect(menu.textContent).not.toContain('Погода');
+    cleanup();
+  });
+});
+
+test('first login keeps passport and tax fields and requires only name and phone', () => {
+  render(
+    <MasterCabinetPage
+      API="/api"
+      activePage="works"
+      C={fieldTheme}
+      ROLE_LABELS={ROLE_LABELS}
+      user={{ id: 4, name: 'Проверка', role: 'мастер' }}
+      showProfileForm
+      profileData={{ fullName: '', phone: '', inn: '', passport: '', bankAccount: '', contractType: 'ГПХ', ogrnip: '', specialization: '' }}
+      setProfileData={jest.fn()}
+      saveProfile={jest.fn()}
+      setConsentChecked={jest.fn()}
+      consentChecked={false}
+      setShowProfileForm={jest.fn()}
+      showPreview={jest.fn()}
+      doPrint={jest.fn()}
+      piecework={[]}
+      projects={[]}
+      materialTransfers={[]}
+      pricelistItems={[]}
+      rooms={[]}
+      tools={[]}
+      estimatesList={[]}
+      interimActs={[]}
+      workJournal={[]}
+      notifications={[]}
+      supplyRequests={[]}
+      ownExpenses={[]}
+      brigadeContracts={[]}
+      contracts={[]}
+    />,
+  );
+  expect(screen.getByText(/Эти данные нужны, чтобы программа сама заполнила договор с вами/)).toBeInTheDocument();
+  expect(screen.getByPlaceholderText('ФИО *')).toBeInTheDocument();
+  expect(screen.getByPlaceholderText('Телефон *')).toBeInTheDocument();
+  expect(screen.getByPlaceholderText('ИНН')).toBeInTheDocument();
+  expect(screen.getByPlaceholderText('Паспорт серия и номер')).toBeInTheDocument();
+  expect(screen.getByPlaceholderText('Номер счёта')).toBeInTheDocument();
+  expect(screen.queryByPlaceholderText('ИНН *')).not.toBeInTheDocument();
 });

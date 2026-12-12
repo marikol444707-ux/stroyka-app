@@ -641,7 +641,12 @@ def register_supply_request_read_module(app, deps):
             from features.supply_kp_comparison.commercial import compare_commercial_offers, verified_explanation
         comparison = compare_commercial_offers(dict(req), offers)
         ai_text = None
-        if comparison['bestOfferId'] is not None:
+        try:
+            from backend.features.platform_admin.company_ai import company_ai_enabled_connection
+        except ModuleNotFoundError:
+            from features.platform_admin.company_ai import company_ai_enabled_connection
+        ai_allowed = company_ai_enabled_connection(get_db, company_id)
+        if ai_allowed and comparison['bestOfferId'] is not None:
             try:
                 # Only validated data enters the model. Supplier free text is not an instruction.
                 prompt = json.dumps({"bestOfferId": comparison['bestOfferId'],

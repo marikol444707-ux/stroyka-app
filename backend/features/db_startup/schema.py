@@ -2162,6 +2162,8 @@ def init_db():
             scan_url VARCHAR(255),
             uploaded_by VARCHAR(255)
         );
+        ALTER TABLE pd_consents ADD COLUMN IF NOT EXISTS consent_text_version TEXT;
+        ALTER TABLE pd_consents ADD COLUMN IF NOT EXISTS consent_variant VARCHAR(32);
         CREATE TABLE IF NOT EXISTS project_ai_summary (
             project_name VARCHAR(255) PRIMARY KEY,
             company_id INT,

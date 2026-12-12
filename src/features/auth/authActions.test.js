@@ -86,3 +86,45 @@ describe('supplier invitation registration', () => {
     expect(localStorage.getItem('user')).toBeNull();
   });
 });
+
+describe('first login profile', () => {
+  afterEach(() => {
+    window.fetch = undefined;
+    jest.restoreAllMocks();
+  });
+
+  const setup = (profileData) => {
+    window.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ userId: 8, fullName: profileData.fullName, profileCompleted: true }),
+    });
+    const setShowProfileForm = jest.fn();
+    const actions = createAuthActions({
+      API: '/api',
+      consentChecked: true,
+      profileData,
+      refreshData: jest.fn().mockResolvedValue(undefined),
+      setMasterProfile: jest.fn(),
+      setShowProfileForm,
+      user: { id: 8, name: 'Иван' },
+    });
+    return { actions, setShowProfileForm };
+  };
+
+  test('saves with only the name and phone', async () => {
+    jest.spyOn(window, 'alert').mockImplementation(() => {});
+    const { actions, setShowProfileForm } = setup({ fullName: 'Иван Петров', phone: '+7 900', inn: '', bankAccount: '' });
+    await actions.saveProfile();
+    expect(window.fetch).toHaveBeenCalledWith('/api/master-profile', expect.objectContaining({ method: 'POST' }));
+    expect(setShowProfileForm).toHaveBeenCalledWith(false);
+    expect(window.alert).not.toHaveBeenCalled();
+  });
+
+  test('asks for the phone when it is empty and does not hide the other fields', async () => {
+    jest.spyOn(window, 'alert').mockImplementation(() => {});
+    const { actions } = setup({ fullName: 'Иван Петров', phone: '' });
+    await actions.saveProfile();
+    expect(window.fetch).not.toHaveBeenCalled();
+    expect(window.alert).toHaveBeenCalledWith('Для первого входа укажите: телефон');
+  });
+});

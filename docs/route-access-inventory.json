@@ -1380,6 +1380,32 @@
       "methods": [
         "GET"
       ],
+      "path": "/company/ai-feature"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/company/ai-feature"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
       "path": "/company/support-data-access"
     },
     {

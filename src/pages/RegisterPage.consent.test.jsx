@@ -65,6 +65,22 @@ test('registration consent starts unchecked and blocks a short password', () => 
   expect(setLoginError).toHaveBeenCalledWith('Пароль должен быть не короче 8 символов');
 });
 
+test('an employee invited by a company sees the operator notice instead of the platform consent', () => {
+  const handleRegister = jest.fn();
+  renderPage({
+    handleRegister,
+    regPassword: 'long-enough',
+    regInviteInfo: { role: 'мастер', companyName: 'ООО Ромашка' },
+  });
+  expect(screen.queryByRole('checkbox', { name: 'Согласие на обработку персональных данных' })).not.toBeInTheDocument();
+  expect(screen.getByText(/Оператор ваших данных/)).toBeInTheDocument();
+  expect(screen.getAllByText('ООО Ромашка').length).toBeGreaterThan(0);
+  expect(screen.getByText(/ИП Буцыкин Н\. С\./)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Политика обработки персональных данных' })).toHaveAttribute('href', '/privacy.html');
+  fireEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }));
+  expect(handleRegister).toHaveBeenCalledTimes(1);
+});
+
 test('registration proceeds only after consent and a password of 8 characters', () => {
   const handleRegister = jest.fn();
   renderPage({ handleRegister, regPassword: 'long-enough' });

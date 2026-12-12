@@ -463,7 +463,7 @@ class SupportDataAccessTests(unittest.TestCase):
         config = Config(str(root / "alembic.ini"))
         config.set_main_option("script_location", str(root / "migrations"))
         graph = ScriptDirectory.from_config(config)
-        self.assertEqual(graph.get_heads(), ["0137_project_address"])
+        self.assertEqual(graph.get_heads(), ["0138_pd_legal_review"])
         revision = graph.get_revision("0134_support_data_access")
         self.assertEqual(revision.down_revision, "0133_company_is_demo")
         deleted = graph.get_revision("0135_user_deleted_at")
@@ -473,6 +473,9 @@ class SupportDataAccessTests(unittest.TestCase):
         address = graph.get_revision("0137_project_address")
         self.assertEqual(address.down_revision, "0136_norm_suggestion_company")
         self.assertLessEqual(len(address.revision), 32)
+        legal = graph.get_revision("0138_pd_legal_review")
+        self.assertEqual(legal.down_revision, "0137_project_address")
+        self.assertLessEqual(len(legal.revision), 32)
 
 
 if __name__ == "__main__":

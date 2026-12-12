@@ -8,6 +8,7 @@ import OpportunityCandidatesPanel from './OpportunityCandidatesPanel';
 import { formatRub } from '../../utils/formatMoney';
 import { promptAction } from '../../utils/actionDialogs';
 import FormErrorNotice from '../../components/common/FormErrorNotice';
+import ClientsPage from '../../components/ClientsPage';
 
 const EMPTY_LEAD = {
   name: '',
@@ -79,6 +80,18 @@ export default function CrmPage({
   fileSrc,
   setShowPhotoModal,
   users = [],
+  showClientsTab = false,
+  clients = [],
+  projects = [],
+  newClient,
+  setNewClient,
+  saveClient,
+  deleteClient,
+  listSearch = '',
+  setListSearch,
+  expandedClient,
+  setExpandedClient,
+  matchSearch,
 }) {
   const [details, setDetails] = React.useState({ documents: [], tasks: [] });
   const [objectDraft, setObjectDraft] = React.useState(null);
@@ -90,6 +103,7 @@ export default function CrmPage({
   const [filters, setFilters] = React.useState({ search: '', leadType: '', responsibleName: '', attention: '', source: '' });
   const [saving, setSaving] = React.useState(false);
   const [formError, setFormError] = React.useState('');
+  const [crmSection, setCrmSection] = React.useState('leads');
   const fail = message => { setFormError(message || 'Не удалось выполнить действие'); };
   const compact = isMobile || (typeof window !== 'undefined' && window.innerWidth <= 1100);
   const today = React.useMemo(() => new Date().toISOString().slice(0, 10), []);
@@ -490,6 +504,39 @@ export default function CrmPage({
   return (
     <div onChange={() => { if (formError) setFormError(''); }} style={{ width: '100%', maxWidth: '100%', minWidth: 0, overflowX: 'hidden' }}>
       <FormErrorNotice message={formError} onClose={() => setFormError('')} />
+      {showClientsTab && (
+        <div role="tablist" aria-label="Разделы CRM" style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
+          <button type="button" role="tab" aria-selected={crmSection === 'leads'} onClick={() => setCrmSection('leads')} style={btnG}>Заявки</button>
+          <button type="button" role="tab" aria-selected={crmSection === 'clients'} onClick={() => setCrmSection('clients')} style={btnG}>Заказчики</button>
+        </div>
+      )}
+      {showClientsTab && crmSection === 'clients' ? (
+        <ClientsPage
+          C={C}
+          card={card}
+          inp={inp}
+          btnO={btnO}
+          btnG={btnG}
+          btnR={btnR}
+          clients={clients}
+          projects={projects}
+          showForm={showForm}
+          setShowForm={setShowForm}
+          editingItem={editingItem}
+          setEditingItem={setEditingItem}
+          newClient={newClient}
+          setNewClient={setNewClient}
+          saveClient={saveClient}
+          listSearch={listSearch}
+          setListSearch={setListSearch}
+          expandedClient={expandedClient}
+          setExpandedClient={setExpandedClient}
+          deleteClient={deleteClient}
+          matchSearch={typeof matchSearch === 'function' ? matchSearch : () => true}
+          isMobile={isMobile}
+        />
+      ) : null}
+      {(!showClientsTab || crmSection === 'leads') && <>
       {objectDraft && (
         <div role="dialog" aria-label="Название объекта" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 80, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <div style={{ ...card, padding: 16, width: 'min(420px, 100%)', background: C.bg || '#fff' }}>
@@ -682,6 +729,7 @@ export default function CrmPage({
           );
         })}
       </div>
+      </>}
     </div>
   );
 }

@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel
 import psycopg2.extras
 try:
-    from backend.auth import _create_auth_session, _generate_totp_secret, _set_auth_session_cookie, _two_factor_challenge_response, _two_factor_setup_response, _user_requires_2fa, _verify_signed_flow_token, _verify_totp_code, hash_password, is_legacy_password, verify_password
+    from backend.auth import _create_auth_session, _generate_totp_secret, _pending_two_factor_action, _set_auth_session_cookie, _two_factor_challenge_response, _two_factor_setup_response, _user_requires_2fa, _verify_signed_flow_token, _verify_totp_code, hash_password, is_legacy_password, verify_password
     from backend.features.auth_login.attempt_limits import (
         LOGIN_RATE_LIMIT_DETAIL,
         clear_account_failures,
@@ -14,7 +14,7 @@ try:
         reserve_ip_attempt,
     )
 except ModuleNotFoundError:
-    from auth import _create_auth_session, _generate_totp_secret, _set_auth_session_cookie, _two_factor_challenge_response, _two_factor_setup_response, _user_requires_2fa, _verify_signed_flow_token, _verify_totp_code, hash_password, is_legacy_password, verify_password
+    from auth import _create_auth_session, _generate_totp_secret, _pending_two_factor_action, _set_auth_session_cookie, _two_factor_challenge_response, _two_factor_setup_response, _user_requires_2fa, _verify_signed_flow_token, _verify_totp_code, hash_password, is_legacy_password, verify_password
     from features.auth_login.attempt_limits import (
         LOGIN_RATE_LIMIT_DETAIL,
         clear_account_failures,
@@ -91,10 +91,11 @@ def register_auth_login_module(app, deps):
             new_hash = hash_password(data.password)
             cur.execute("UPDATE users SET password=%s WHERE id=%s", (new_hash, user['id']))
             user["password"] = new_hash
-        if _user_requires_2fa(user):
+        two_factor_action = _pending_two_factor_action(user)
+        if two_factor_action != "none":
             user["two_factor_required"] = True
             cur.execute("UPDATE users SET failed_login_count=0, locked_until=NULL, two_factor_required=TRUE WHERE id=%s", (user['id'],))
-            if not user.get("two_factor_secret") or not user.get("two_factor_enabled"):
+            if two_factor_action == "setup":
                 secret = user.get("two_factor_secret") or _generate_totp_secret()
                 cur.execute(
                     "UPDATE users SET two_factor_secret=%s, two_factor_enabled=FALSE, two_factor_required=TRUE WHERE id=%s",

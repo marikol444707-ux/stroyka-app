@@ -25,10 +25,11 @@ export default function RegisterPage({
 }) {
   const isTeamInvite = Boolean(regInviteInfo?.supplierTeam);
   const isSupplierInvite = regInviteInfo?.role === 'поставщик' && !isTeamInvite;
+  const isCompanyEmployeeInvite = Boolean(regInviteInfo?.role && regInviteInfo.role !== 'поставщик' && !isTeamInvite);
   const [pdConsent, setPdConsent] = React.useState(false);
   const submitRegistration = () => {
     if (typeof setLoginError === 'function') setLoginError('');
-    if (!pdConsent) {
+    if (!isCompanyEmployeeInvite && !pdConsent) {
       setLoginError('Подтвердите согласие на обработку персональных данных.');
       return;
     }
@@ -95,22 +96,31 @@ export default function RegisterPage({
           </div>
         )}
 
-        <label style={{ display: 'grid', gridTemplateColumns: '20px minmax(0, 1fr)', gap: '10px', alignItems: 'start', marginTop: '12px', color: C.textSec, fontSize: '13px', lineHeight: 1.45 }}>
-          <input
-            type="checkbox"
-            checked={pdConsent}
-            onChange={(event) => setPdConsent(event.target.checked)}
-            required
-            aria-label="Согласие на обработку персональных данных"
-            style={{ width: '18px', height: '18px', marginTop: '2px' }}
-          />
-          <span>
-            Даю согласие на обработку персональных данных на условиях{' '}
-            <a href="/soglasie.html" target="_blank" rel="noopener noreferrer">Согласия</a>.{' '}
-            <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Политика обработки персональных данных</a>.{' '}
-            <a href="/terms.html" target="_blank" rel="noopener noreferrer">Условия использования</a>.
-          </span>
-        </label>
+        {isCompanyEmployeeInvite ? (
+          <p style={{ marginTop: '12px', color: C.textSec, fontSize: '13px', lineHeight: 1.45 }}>
+            Оператор ваших данных — <b>{regInviteInfo.companyName || 'компания, которая отправила приглашение'}</b>.
+            Платформу предоставляет ИП Буцыкин Н. С. по поручению оператора.
+            Политика:{' '}
+            <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Политика обработки персональных данных</a>.
+          </p>
+        ) : (
+          <label style={{ display: 'grid', gridTemplateColumns: '20px minmax(0, 1fr)', gap: '10px', alignItems: 'start', marginTop: '12px', color: C.textSec, fontSize: '13px', lineHeight: 1.45 }}>
+            <input
+              type="checkbox"
+              checked={pdConsent}
+              onChange={(event) => setPdConsent(event.target.checked)}
+              required
+              aria-label="Согласие на обработку персональных данных"
+              style={{ width: '18px', height: '18px', marginTop: '2px' }}
+            />
+            <span>
+              Даю согласие на обработку персональных данных на условиях{' '}
+              <a href="/soglasie.html" target="_blank" rel="noopener noreferrer">Согласия</a>.{' '}
+              <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Политика обработки персональных данных</a>.{' '}
+              <a href="/terms.html" target="_blank" rel="noopener noreferrer">Условия использования</a>.
+            </span>
+          </label>
+        )}
 
         {loginError && <p style={{ color: C.danger, fontSize: '13px', marginTop: '12px', marginBottom: 0 }}>{loginError}</p>}
 

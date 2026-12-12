@@ -18,6 +18,29 @@ import {
   UserCheck,
 } from 'lucide-react';
 
+export const MENU_GROUPS = [
+  { id: 'work', label: 'Работа', pages: ['dashboard', 'projects', 'estimates', 'assignments', 'weather'] },
+  { id: 'supply', label: 'Снабжение и склад', pages: ['supply', 'warehouse'] },
+  { id: 'money', label: 'Деньги', pages: ['accounting', 'myexpenses'] },
+  { id: 'people', label: 'Люди', pages: ['personnel', 'users'] },
+  { id: 'sales', label: 'Продажи', pages: ['crm'] },
+  { id: 'other', label: 'Прочее', pages: ['analytics', 'site', 'activitylog', 'settings'] },
+];
+
+export const groupMenuItems = (items = []) => {
+  const rows = Array.isArray(items) ? items.filter(Boolean) : [];
+  const byId = new Map(rows.map(item => [item.id, item]));
+  const used = new Set();
+  const groups = MENU_GROUPS.map(group => {
+    const groupItems = group.pages.map(id => byId.get(id)).filter(Boolean);
+    groupItems.forEach(item => used.add(item.id));
+    return { id: group.id, label: group.label, items: groupItems };
+  }).filter(group => group.items.length);
+  const rest = rows.filter(item => item.id !== 'companychat' && !used.has(item.id));
+  if (rest.length) groups.push({ id: 'more', label: 'Ещё', items: rest });
+  return groups;
+};
+
 export const buildAppMenuItems = () => [
   { id: 'dashboard', icon: <LayoutDashboard size={18} />, label: 'Главная' },
   { id: 'analytics', icon: <BarChart3 size={18} />, label: 'Аналитика' },

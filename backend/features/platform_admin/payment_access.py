@@ -14,18 +14,23 @@ from fastapi.responses import JSONResponse
 
 from backend.features.client_account.payment_access_state import (
     DEFAULT_PAYMENT_GRACE_DAYS,
+    DIRECTOR_EXPORT_ROLE,
     MAX_PAYMENT_GRACE_DAYS,
     MIN_PAYMENT_GRACE_DAYS,
     PAYMENT_ACCESS_ACTIVE,
     PAYMENT_ACCESS_READ_ONLY,
     PAYMENT_ACCESS_SUSPENDED,
+    PAYMENT_EXPORT_ONLY_CODE,
+    PAYMENT_EXPORT_ONLY_MESSAGE,
     PAYMENT_READ_ONLY_CODE,
     PAYMENT_READ_ONLY_MESSAGE,
     PAYMENT_READ_ONLY_STATUS,
     PAYMENT_SUSPENDED_CODE,
     PAYMENT_SUSPENDED_MESSAGE,
     date_value,
+    director_export_window_open,
     is_billing_lock_exempt_path,
+    is_director_export_path,
     is_protected_company,
     payment_access_public,
     planned_suspend_on,
@@ -383,6 +388,35 @@ def user_company_rows(cur, user):
     return _mappings(cur, cur.fetchall())
 
 
+def company_denies_login(company, user, today):
+    """A fully switched-off company blocks login, except a director in the export window."""
+    if (company or {}).get("payment_access_status") != PAYMENT_ACCESS_SUSPENDED:
+        return False
+    if (
+        str((user or {}).get("role") or "") == DIRECTOR_EXPORT_ROLE
+        and director_export_window_open(company, today)
+    ):
+        return False
+    return True
+
+
+def suspended_access_block(user, companies, path, today=None):
+    """Refuse a switched-off company. A director may still open the export routes."""
+    today = today or dt.date.today()
+    relevant = [company for company in (companies or []) if not _is_sample_demo(company)]
+    if not relevant or not all(
+        company.get("payment_access_status") == PAYMENT_ACCESS_SUSPENDED for company in relevant
+    ):
+        return None
+    role = str((user or {}).get("role") or "")
+    window = all(director_export_window_open(company, today) for company in relevant)
+    if role == DIRECTOR_EXPORT_ROLE and window and is_director_export_path(path):
+        return None
+    if role == DIRECTOR_EXPORT_ROLE and window:
+        return {"code": PAYMENT_EXPORT_ONLY_CODE, "detail": PAYMENT_EXPORT_ONLY_MESSAGE}
+    return {"code": PAYMENT_SUSPENDED_CODE, "detail": PAYMENT_SUSPENDED_MESSAGE}
+
+
 def apply_login_payment_gate(cur, user, *, today=None):
     """Suspend this user's companies if the deadline passed, then refuse login."""
     role = str((user or {}).get("role") or "")
@@ -405,8 +439,7 @@ def apply_login_payment_gate(cur, user, *, today=None):
         if company["id"] in suspended_ids:
             company["payment_access_status"] = PAYMENT_ACCESS_SUSPENDED
     denied = bool(companies) and all(
-        company.get("payment_access_status") == PAYMENT_ACCESS_SUSPENDED
-        for company in companies
+        company_denies_login(company, user, today) for company in companies
     )
     if suspended_rows:
         actor = {"name": "payment-access", "role": "system"}
@@ -669,16 +702,14 @@ def register_payment_access(app, deps):
                         company for company in companies if home_id and company.get("id") == home_id
                     ] or companies[:1]
                 relevant = [company for company in relevant if not _is_sample_demo(company)]
-                if relevant and all(
-                    company.get("payment_access_status") == PAYMENT_ACCESS_SUSPENDED
-                    for company in relevant
-                ):
+                blocked = suspended_access_block(user, relevant, path)
+                if blocked:
                     return JSONResponse(
                         status_code=403,
                         content={
                             "ok": False,
-                            "code": PAYMENT_SUSPENDED_CODE,
-                            "detail": PAYMENT_SUSPENDED_MESSAGE,
+                            "code": blocked["code"],
+                            "detail": blocked["detail"],
                         },
                         headers={"Cache-Control": "no-store"},
                     )

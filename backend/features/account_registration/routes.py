@@ -27,9 +27,8 @@ def register_account_registration_module(app, deps):
         password = (data.get("password") or "").strip()
         if not code or not name or not email or not password:
             raise HTTPException(status_code=400, detail="Заполните имя, email, пароль и код приглашения")
-        from .password_policy import ensure_new_password, require_registration_consent
+        from .password_policy import ensure_new_password, registration_consent_for_invite
         password = ensure_new_password(password)
-        consent_version = require_registration_consent(data)
         conn = get_db()
         conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
@@ -47,6 +46,10 @@ def register_account_registration_module(app, deps):
             from backend.features.supplier_team.invitations import validate_binding
             team_invite = validate_binding(cur, invite, lock=True)
             from backend.features.company_users.access import COMPANY_ROLES, save_membership
+            consent_version = registration_consent_for_invite(
+                data,
+                company_employee=role in COMPANY_ROLES and not team_invite,
+            )
             from backend.features.invite_codes.company_membership import registration_scope
             company_id = None
             platform_account_id = None
@@ -139,7 +142,11 @@ def register_account_registration_module(app, deps):
                     name,
                     role,
                     user["id"],
-                    "Согласие на обработку персональных данных, версия " + consent_version,
+                    (
+                        "Сотруднику показано, что оператор данных — пригласившая компания. Версия уведомления " + consent_version
+                        if consent_version.startswith("company-operator-notice")
+                        else "Согласие на обработку персональных данных, версия " + consent_version
+                    ),
                     "company" if company_id else "platform",
                     company_id,
                 ),
