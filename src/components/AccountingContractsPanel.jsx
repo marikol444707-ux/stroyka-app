@@ -136,7 +136,7 @@ export default function AccountingContractsPanel({
       openPreview(
         '<div style="padding:16px;border:1px solid #f59e0b;background:#fff7ed;border-radius:8px;color:#92400e">' +
         '<h3 style="margin:0 0 8px">Не удалось открыть паспортные данные для договора</h3>' +
-        '<p style="margin:0">' + String(error && error.message || 'Повторите попытку.') + '</p></div>',
+        '<p style="margin:0">' + String((error && error.message) || 'Повторите попытку.') + '</p></div>',
         title,
       );
     });
