@@ -1,5 +1,6 @@
 import { withStoredCompanyContextHeaders } from './features/company-context/companyContextStorage';
 import { clearSupportDataView, supportSessionHeaderValue } from './features/platform-admin/supportDataAccess';
+import { clearPrivateBrowserStorage } from './features/app-shell/privateBrowserStorage';
 import { clearLegacyBrowserAuthToken } from './utils/appRuntimeUtils';
 import { withSupplierPaymentContext } from './features/supplier-payments/paymentClient';
 
@@ -153,6 +154,7 @@ export const installAuthFetch = () => {
     if (!window.__stroykaSessionExpiring) {
       window.__stroykaSessionExpiring = true;
       try {
+        clearPrivateBrowserStorage();
         clearLegacyBrowserAuthToken();
         localStorage.removeItem('user');
         sessionStorage.setItem('authExpiredNotice', '1');

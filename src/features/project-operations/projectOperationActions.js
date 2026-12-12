@@ -7,6 +7,7 @@ import {
   createWeatherForm,
   createWindowForm,
 } from './projectOperationInitialForms';
+import { writePrivateJson } from '../app-shell/privateBrowserStorage';
 import { createWarehouseForm } from '../warehouse/warehouseInitialForms';
 
 export function createProjectOperationActions({
@@ -90,7 +91,7 @@ export function createProjectOperationActions({
       if (roomType && !baseRoomTypes.includes(roomType)) {
         const updated = [...new Set([...customRoomTypes, roomType])];
         setCustomRoomTypes(updated);
-        localStorage.setItem('customRoomTypes', JSON.stringify(updated));
+        writePrivateJson('customRoomTypes', updated);
       }
       const res = await fetch(API + '/rooms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
       const created = await res.json().catch(() => ({}));
@@ -183,7 +184,7 @@ export function createProjectOperationActions({
     const entry = { ...newWeather, id: Date.now(), createdBy: user.name, temperature: Number(newWeather.temperature || 0), windSpeed: Number(newWeather.windSpeed || 0) };
     const updated = [...weatherLog, entry];
     setWeatherLog(updated);
-    localStorage.setItem('weatherLog', JSON.stringify(updated));
+    writePrivateJson('weatherLog', updated);
     setNewWeather(createWeatherForm());
   };
 

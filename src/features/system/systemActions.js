@@ -3,6 +3,7 @@ import { buildPagedPath } from '../../utils/appRuntimeUtils';
 
 export const createSystemActions = ({
   API,
+  auditRequestRef,
   setAuditLog,
   setShowSystemStatus,
   setSystemStatus,
@@ -23,12 +24,16 @@ export const createSystemActions = ({
   };
 
   const loadAuditLog = async () => {
+    const requestRef = auditRequestRef || { current: 0 };
+    const requestId = ++requestRef.current;
     try {
       const data = await fetch(
         API + buildPagedPath('/audit-log', { limit: AUDIT_LOG_PAGE_LIMIT }),
       ).then((r) => (r.ok ? r.json() : []));
+      if (requestId !== requestRef.current) return;
       setAuditLog(Array.isArray(data) ? data : []);
     } catch (e) {
+      if (requestId !== requestRef.current) return;
       setAuditLog([]);
     }
   };

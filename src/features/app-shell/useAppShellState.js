@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { API } from '../../api';
 import { detectMobileLayout } from '../../constants/uiTheme';
 import { restoreCookieSession } from '../auth/sessionRestore';
@@ -11,6 +11,7 @@ import {
 import { isSupportWorkspaceUser } from '../participant-support/workspaceMode';
 import { quickActionPageFor } from '../quick-actions/quickActionRegistry';
 import { rememberCrmLeadFromLocation } from '../crm/crmLeadLink';
+import { hydratePrivateSetters, privateScopeFromActor } from './privateBrowserStorage';
 
 export function useResponsiveLayout() {
   const [isMobile, setIsMobile] = useState(detectMobileLayout);
@@ -241,12 +242,28 @@ export function useAuthenticatedAppBootstrapEffect({
   mobileLoadedScopesRef,
   refreshData,
   setActivePage,
-  setCompanyName,
   setInitialDataLoaded,
   setPushEnabled,
+  storageScope = null,
   storageSetters = {},
   user,
 }) {
+  const storageSettersRef = useRef(storageSetters);
+  storageSettersRef.current = storageSetters;
+  const scopeKey = [
+    storageScope?.userId || user?.id || '',
+    storageScope?.companyMode || storageScope?.mode || '',
+    storageScope?.companyId || storageScope?.selectedCompanyId || '',
+  ].join(':');
+  useEffect(() => {
+    const scope = (!user || isSupportWorkspaceUser(user))
+      ? { userId: null }
+      : (storageScope || privateScopeFromActor(user, {}));
+    hydratePrivateSetters(storageSettersRef.current, scope);
+    // Company and user identity are the scope. Setter identities change every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, scopeKey]);
+
   useEffect(() => {
     if (!user) return undefined;
 
@@ -292,17 +309,6 @@ export function useAuthenticatedAppBootstrapEffect({
         if (!quickAction) window.history.replaceState({}, '', window.location.pathname);
       }
     } catch (_) {}
-
-    const savedCompanyName = localStorage.getItem('companyName');
-    if (savedCompanyName) setCompanyName(savedCompanyName);
-
-    Object.entries(storageSetters).forEach(([key, setter]) => {
-      const rawValue = localStorage.getItem(key);
-      if (!rawValue || typeof setter !== 'function') return;
-      try {
-        setter(JSON.parse(rawValue));
-      } catch (_) {}
-    });
 
     requestPushPermission().then(granted => {if (active) setPushEnabled(granted);});
 

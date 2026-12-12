@@ -1,4 +1,5 @@
 import { canUseOwnExpenses } from '../../utils/accessUtils';
+import { clearPrivateBrowserStorage } from '../app-shell/privateBrowserStorage';
 import { isSupportWorkspaceUser } from '../participant-support/workspaceMode';
 import { useCallback, useEffect, useRef } from 'react';
 import useCustomerRecordsLoader from '../customer-cabinet/useCustomerRecordsLoader';
@@ -138,6 +139,7 @@ export const useAppDataLoaders = (ctx) => {
   useEffect(() => {
     const requests = journalRequests.current;
     journalMounted.current = true;
+    if (typeof setTbJournal === 'function') setTbJournal([]);
     mobileLoadedScopesRef.current.clear();
     reloadQualityJournals();
     const onMutation = () => {
@@ -181,6 +183,7 @@ export const useAppDataLoaders = (ctx) => {
   };
   const handleApiUnauthorized = () => {
     try {
+      clearPrivateBrowserStorage();
       localStorage.removeItem('authToken');
       localStorage.removeItem('user');
     } catch (e) {}
@@ -599,7 +602,6 @@ export const useAppDataLoaders = (ctx) => {
           ...item, project: item.projectName, type: item.instructionType,
         }));
         setTbJournal(normalized);
-        try { localStorage.setItem('tbJournal', JSON.stringify(normalized)); } catch (_error) {}
       }
     });
     if (page === 'estimates') return loadMobileScopeOnce('mobile:estimates', async () => {
@@ -745,24 +747,7 @@ export const useAppDataLoaders = (ctx) => {
       setPricelists(Array.isArray(pl)?pl:[]);
     });
     if (page === 'crm') return loadMobileScopeOnce('mobile:crm', async () => {
-      let leads = (isLeadershipRole || role === 'менеджер_crm') ? await getApi('/crm/lead-summaries') : [];
-      const legacyRaw = Array.isArray(leads) && leads.length === 0 ? localStorage.getItem('leads') : null;
-      if (legacyRaw) {
-        try {
-          const legacyLeads = JSON.parse(legacyRaw);
-          if (Array.isArray(legacyLeads) && legacyLeads.length > 0) {
-            for (const lead of legacyLeads) {
-              await fetch(API + '/crm/leads', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
-                name:lead.name||'', phone:lead.phone||'', email:lead.email||'', source:lead.source||'',
-                budget:Number(lead.budget)||0, notes:lead.notes||'', stage:lead.stage||'Новый',
-                createdBy:lead.createdBy||user.name, createdAt:lead.createdAt||'',
-              })});
-            }
-            localStorage.removeItem('leads');
-            leads = await getApi('/crm/lead-summaries');
-          }
-        } catch (_error) {}
-      }
+      const leads = (isLeadershipRole || role === 'менеджер_crm') ? await getApi('/crm/lead-summaries') : [];
       setLeads(Array.isArray(leads)?leads:[]);
     });
     if (page === 'analytics') return loadMobileScopeOnce('mobile:analytics', async () => {
@@ -807,7 +792,7 @@ export const useAppDataLoaders = (ctx) => {
     const id = setTimeout(run, 250);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, activePage, initialDataLoaded]);
+  }, [user, activePage, initialDataLoaded, journalScope]);
 
   const refreshData = async (page = activePage) => {
     const refreshKey = `${journalScope}:${mobileScopeForPage(page) || page}`;

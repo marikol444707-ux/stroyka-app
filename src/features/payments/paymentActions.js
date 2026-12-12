@@ -1,3 +1,4 @@
+import { writePrivateJson } from '../app-shell/privateBrowserStorage';
 import { createActPaymentForm, createBrigadePaymentForm } from './paymentInitialForms';
 
 export const createPaymentActions = ({
@@ -45,7 +46,7 @@ export const createPaymentActions = ({
     const payment = {...newPayment, id:Date.now(), actId, amount};
     const updated = [...actPayments, payment];
     setActPayments(updated);
-    localStorage.setItem('actPayments', JSON.stringify(updated));
+    writePrivateJson('actPayments', updated);
     await refreshData();
     setNewPayment(createActPaymentForm());
     setShowPayActModal(null);

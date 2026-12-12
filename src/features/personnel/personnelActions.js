@@ -5,7 +5,7 @@ import {
   createPieceworkForm,
   createStaffDocumentForm,
 } from './personnelInitialForms';
-import { writeStoredJson } from '../../utils/appRuntimeUtils';
+import { writePrivateJson } from '../app-shell/privateBrowserStorage';
 import {
   findUserForStaff as findUserForStaffRow,
   resolveContractPerformer as resolveContractPerformerRow,
@@ -203,7 +203,7 @@ export const createPersonnelActions = ({
   const ratemaster = (masterId, rating) => {
     const updated = {...masterRatings, [masterId]: rating};
     setMasterRatings(updated);
-    localStorage.setItem('masterRatings', JSON.stringify(updated));
+    writePrivateJson('masterRatings', updated);
   };
 
   const setSalaryEdit = (month, staffId, field, value) => {
@@ -212,14 +212,14 @@ export const createPersonnelActions = ({
       if (!next[month]) next[month] = {};
       if (!next[month][staffId]) next[month][staffId] = {};
       next[month][staffId][field] = value;
-      return writeStoredJson('salaryEdits', next);
+      return writePrivateJson('salaryEdits', next);
     });
   };
 
   const setPayrollExtra = (month, list) => {
     setPayrollExtras(prev => {
       const next = {...prev, [month]: list};
-      return writeStoredJson('payrollExtras', next);
+      return writePrivateJson('payrollExtras', next);
     });
   };
 

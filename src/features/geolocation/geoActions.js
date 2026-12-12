@@ -1,3 +1,5 @@
+import { writePrivateJson } from '../app-shell/privateBrowserStorage';
+
 export const createGeoActions = ({
   geoCheckins,
   setGeoCheckins,
@@ -20,7 +22,7 @@ export const createGeoActions = ({
       };
       const updated = [...geoCheckins, checkin];
       setGeoCheckins(updated);
-      localStorage.setItem('geoCheckins', JSON.stringify(updated));
+      writePrivateJson('geoCheckins', updated);
       alert('Отметка зафиксирована: ' + new Date().toLocaleTimeString('ru-RU'));
     }, () => alert('Не удалось получить геолокацию'));
   };

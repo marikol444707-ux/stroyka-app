@@ -241,6 +241,7 @@ export default function AppSecondaryPages({ activePage, ui, constants, state, ac
           tblC={tblC}
           activityLog={activityLog}
           auditLog={auditLog}
+          companyKey={`${companyContext?.mode || ''}:${companyContext?.selectedCompanyId || ''}`}
           roleLabels={ROLE_LABELS}
           isMobile={isMobile}
         />

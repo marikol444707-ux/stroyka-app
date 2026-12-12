@@ -679,3 +679,20 @@ test('finance project load includes the persisted expense mirror from master spe
   await act(async()=>{await result.current.refreshData('projects');});
   expect(setManualExpenses).toHaveBeenLastCalledWith([expense]);
 });
+
+test('crm load does not copy a shared browser lead list into the company', async () => {
+  localStorage.setItem('leads', JSON.stringify([{ name: 'Чужой лид', phone: '1' }]));
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => [] }));
+  const setLeads = jest.fn();
+  const { result } = renderHook(() => useJournalHarness(company(2), {
+    activePage: 'crm',
+    setLeads,
+    user: { id: 1, role: 'директор', name: 'Директор' },
+    roleFlagsForUser: () => ({ role: 'директор', isLeadershipRole: true }),
+  }));
+  await act(async () => { await result.current.refreshData('crm'); });
+  expect(global.fetch.mock.calls.some(([, init]) => init && init.method === 'POST')).toBe(false);
+  expect(setLeads).toHaveBeenCalledWith([]);
+  expect(localStorage.getItem('leads')).toContain('Чужой лид');
+  localStorage.removeItem('leads');
+});

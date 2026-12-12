@@ -1,6 +1,6 @@
 import { supplyTaskNotifications } from '../notifications/supplyTaskNotifications';
 import { isSupportWorkspaceUser } from '../participant-support/workspaceMode';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createAiAssistantActions } from '../ai-assistant/aiAssistantActions';
 import { createAuthActions } from '../auth/authActions';
 import { createChatActions } from '../chat/chatActions';
@@ -192,8 +192,10 @@ export function useAppCoreRuntime({
     setDirectorAgentSteps,
   });
 
+  const auditRequestRef = useRef(0);
   const { loadAuditLog, openSystemStatus } = createSystemActions({
     API,
+    auditRequestRef,
     setAuditLog,
     setShowSystemStatus,
     setSystemStatus,
@@ -242,10 +244,14 @@ export function useAppCoreRuntime({
   });
 
   useEffect(() => {
-    if (!currentUser || isSupportWorkspaceUser(currentUser) || activePage !== 'activitylog') return;
+    setAuditLog([]);
+    if (!currentUser || isSupportWorkspaceUser(currentUser)) return undefined;
+    if (activePage !== 'activitylog' && activePage !== 'dashboard') return undefined;
     loadAuditLog();
+    return undefined;
+    // Company scope is part of the feed. loadAuditLog ignores an older reply.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser, activePage]);
+  }, [currentUser?.id, activePage, companyContext?.mode, companyContext?.selectedCompanyId]);
 
   const {
     apiAuthHeaders,
@@ -394,6 +400,11 @@ export function useAppCoreRuntime({
     setCompanyName,
     setInitialDataLoaded,
     setPushEnabled,
+    storageScope: {
+      userId: currentUser?.id,
+      companyId: companyContext?.selectedCompanyId,
+      companyMode: companyContext?.mode,
+    },
     storageSetters: {
       masterRatings: appMainState.setMasterRatings,
       activityLog: setActivityLog,
@@ -403,6 +414,9 @@ export function useAppCoreRuntime({
       signedDocs: setSignedDocs,
       actPayments: setActPayments,
       weatherLog: setWeatherLog,
+      salaryEdits: appMainState.setSalaryEdits,
+      payrollExtras: appMainState.setPayrollExtras,
+      customRoomTypes: appMainState.setCustomRoomTypes,
     },
     user: currentUser,
   });

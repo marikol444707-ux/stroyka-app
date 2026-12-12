@@ -1,7 +1,6 @@
 import { useEstimateSelection } from '../estimates/useEstimateSelection';
 import { useCallback, useRef, useState } from 'react';
 import { EMPTY_ESTIMATE_CHANGE } from '../../utils/estimateChangeUtils';
-import { readStoredJson } from '../../utils/appRuntimeUtils';
 import { emptyStaffForm } from '../../utils/staffUtils';
 import {
   createClientForm,
@@ -62,14 +61,6 @@ import {
   createProfileForm,
 } from '../settings/settingsInitialForms';
 import { createMeasurementDocForm } from '../project-measurements/projectMeasurementInitialForms';
-
-const readCustomRoomTypes = () => {
-  try {
-    return JSON.parse(localStorage.getItem('customRoomTypes') || '[]');
-  } catch {
-    return [];
-  }
-};
 
 export function useAppMainState(companyContextKey = '') {
   const [activePage, setActivePage] = useState('dashboard');
@@ -170,7 +161,7 @@ export function useAppMainState(companyContextKey = '') {
   const [projectPayments, setProjectPayments] = useState([]);
   const [accountablePayments, setAccountablePayments] = useState([]);
   const [ownExpenses, setOwnExpenses] = useState([]);
-  const [customRoomTypes, setCustomRoomTypes] = useState(readCustomRoomTypes);
+  const [customRoomTypes, setCustomRoomTypes] = useState([]);
   const [manualExpenses, setManualExpenses] = useState([]);
   const [checklists, setChecklists] = useState([]);
   const [checklistItems, setChecklistItems] = useState({});
@@ -247,8 +238,8 @@ export function useAppMainState(companyContextKey = '') {
   const [expandedActDate, setExpandedActDate] = useState(null);
   const [showReimburseModal, setShowReimburseModal] = useState(false);
   const [salaryMonth, setSalaryMonth] = useState(new Date().toISOString().slice(0,7));
-  const [salaryEdits, setSalaryEdits] = useState(() => readStoredJson('salaryEdits', {}));
-  const [payrollExtras, setPayrollExtras] = useState(() => readStoredJson('payrollExtras', {}));
+  const [salaryEdits, setSalaryEdits] = useState({});
+  const [payrollExtras, setPayrollExtras] = useState({});
   const [weatherTab, setWeatherTab] = useState('log');
   const [settingsTab, setSettingsTab] = useState('requisites');
   const [rejectComment, setRejectComment] = useState('');

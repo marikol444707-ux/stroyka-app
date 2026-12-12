@@ -33,7 +33,7 @@ export default function DashboardPage({
   } = ui;
   const {
   accountablePayments,
-  activityLog,
+  auditLog,
   aiFindings,
   canUseDirectorAgent,
   companyContext,
@@ -131,7 +131,7 @@ export default function DashboardPage({
   const safeToggleNotifications = typeof toggleNotifications === 'function' ? toggleNotifications : noop;
   const lowStockList = Array.isArray(lowStock) ? lowStock : [];
   const lowMainStockList = Array.isArray(lowMainStock) ? lowMainStock : [];
-  const activityLogList = Array.isArray(activityLog) ? activityLog : [];
+  const auditLogList = Array.isArray(auditLog) ? auditLog : [];
   const hiddenActsList = Array.isArray(hiddenActs) ? hiddenActs : [];
   const inspectionOrdersList = Array.isArray(inspectionOrders) ? inspectionOrders : [];
   const unexpectedWorks = Array.isArray(unexpectedWorksList) ? unexpectedWorksList : [];
@@ -357,7 +357,7 @@ export default function DashboardPage({
             </button>
           )}
           {showDashboardExtra&&<DashboardProductionSummaryPanel workJournal={workJournalList} workDocDate={getWorkDocDate} normalizeDocDate={formatDocDate} dailyReportDate={dailyReportDate} setDailyReportDate={safeSetDailyReportDate} user={user} showPreview={previewDocument} buildDailyObjectReportContent={buildDailyObjectReport} setActivePage={safeSetActivePage} setAccountingTab={safeSetAccountingTab}/>}
-          {showDashboardExtra&&<DashboardActivityPanel activityLog={activityLogList}/>}
+          {showDashboardExtra&&<DashboardActivityPanel auditLog={auditLogList}/>}
         </div>
       </div>
       <div style={{height:'100px'}}/>
