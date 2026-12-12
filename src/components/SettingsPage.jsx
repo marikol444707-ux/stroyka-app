@@ -5,6 +5,7 @@ import SettingsTabsNav from './SettingsTabsNav';
 import SitePricingSettingsPanel from './SitePricingSettingsPanel';
 import { createCompanyDocumentForm } from '../features/settings/settingsInitialForms';
 import ClientContractsReadOnlyPanel from '../features/client-account/ClientContractsReadOnlyPanel';
+import CompanyDataExportCard from '../features/settings/CompanyDataExportCard';
 import CompanyAiSettings from './CompanyAiSettings';
 
 const COMPANY_DOC_TYPES = ['Устав','ОГРН','ИНН','Выписка ЕГРЮЛ','Лицензия СРО','Доверенность','Прочее'];
@@ -95,6 +96,9 @@ export default function SettingsPage({
   const canManageSitePricing = ['директор', 'зам_директора'].includes(user?.role);
   return (
     <div>
+      {user?.role === 'директор' && (
+        <CompanyDataExportCard API={API} companyId={companyId} C={C} card={card} btnO={btnO} btnG={btnG} />
+      )}
       <SettingsTabsNav settingsTab={settingsTab} setSettingsTab={setSettingsTab} btnO={btnO} btnG={btnG} canManageSitePricing={canManageSitePricing}/>
 
       {settingsTab==='requisites'&&(<div>
