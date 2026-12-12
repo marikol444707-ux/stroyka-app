@@ -235,6 +235,39 @@ def matching_invited_card(cur, invite, requisites, normalize_name):
     return None
 
 
+def redeem_supplier_invite(cur, user, code):
+    """A signed-in supplier accepts one buyer invite into their existing cabinet."""
+    if not user or user.get('role') != 'поставщик' or not user.get('id'):
+        raise HTTPException(403, 'Принять приглашение покупателя может поставщик')
+    raw = str(code or '').strip().upper()
+    if not raw or len(raw) > 64 or not raw.isascii():
+        raise HTTPException(422, 'Укажите код приглашения')
+    cur.execute('SELECT id FROM suppliers WHERE user_id=%s ORDER BY id', (user['id'],))
+    owned = cur.fetchall()
+    if len(owned) != 1:
+        raise HTTPException(409, 'Кабинет поставщика не определён однозначно')
+    supplier_id = owned[0]['id']
+    cur.execute('SELECT * FROM invite_codes WHERE code=%s FOR UPDATE', (raw,))
+    invite = cur.fetchone()
+    if not invite or invite.get('role') != 'поставщик':
+        raise HTTPException(404, 'Приглашение не найдено')
+    if invite.get('used'):
+        raise HTTPException(409, 'Приглашение уже использовано')
+    expires_at = invite.get('expires_at')
+    if expires_at is not None and expires_at < datetime.now():
+        raise HTTPException(409, 'Срок приглашения истёк')
+    invited_card = invite.get('supplier_id')
+    if invited_card and int(invited_card) != int(supplier_id):
+        raise HTTPException(409, 'Приглашение относится к другой карточке поставщика')
+    link_id = link_registered_supplier(cur, invite, supplier_id, user, {'email': user.get('email') or ''})
+    if not link_id:
+        raise HTTPException(409, 'Приглашение не подтверждает компанию. Запросите новую ссылку')
+    cur.execute('UPDATE invite_codes SET used=TRUE WHERE id=%s AND used IS NOT TRUE', (invite['id'],))
+    if cur.rowcount != 1:
+        raise HTTPException(409, 'Приглашение уже использовано')
+    return {'ok': True, 'supplierId': supplier_id, 'linkId': link_id}
+
+
 def link_registered_supplier(cur, invite, supplier_id, user, payload):
     # Legacy company_id was client-supplied. Only the new server-verified binding
     # grants a relationship; never infer it from a name, email or submitted ID.

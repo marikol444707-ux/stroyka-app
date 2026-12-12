@@ -7252,6 +7252,26 @@
     {
       "dependencies": [
         {
+          "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "поставщик"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/supplier/invite-redemptions"
+    },
+    {
+      "dependencies": [
+        {
           "callable": "get_current_user",
           "parameter": "current_user",
           "roles": null

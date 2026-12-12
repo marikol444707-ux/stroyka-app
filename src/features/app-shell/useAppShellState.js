@@ -186,6 +186,12 @@ export function useInviteRouteEffect({ setRegCode, setPage }) {
       const params = new URLSearchParams(window.location.search);
       const code = params.get('invite');
       if (code) {
+        const stored = loadStoredUser();
+        if (stored && stored.role === 'поставщик') {
+          window.sessionStorage.setItem('stroyka.supplierInviteCode', code.toUpperCase());
+          window.history.replaceState({}, '', window.location.pathname);
+          return;
+        }
         setRegCode(code.toUpperCase());
         setPage('register');
         window.history.replaceState({}, '', window.location.pathname);

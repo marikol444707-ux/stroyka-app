@@ -104,6 +104,23 @@ def register_invite_codes_module(app, deps):
             conn.close()
         return {"ok": True}
 
+    @app.post("/supplier/invite-redemptions")
+    def redeem_supplier_invite_route(data: dict, user: dict = Depends(require_roles("поставщик"))):
+        from .supplier_relationship import redeem_supplier_invite
+        conn = get_db()
+        try:
+            conn.autocommit = False
+            cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+            cur.execute("SET LOCAL statement_timeout='15s'")
+            result = redeem_supplier_invite(cur, user, (data or {}).get('code'))
+            conn.commit()
+            return result
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
     @app.get("/invite-codes/{code}/info")
     def invite_code_info(code: str):
         """Возвращает данные приглашения для подсветки формы регистрации."""

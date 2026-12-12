@@ -15,10 +15,27 @@ function Choice({API,offerId,companyId,onChange,disabled}){
    if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'Не удалось загрузить договор.');
    return data;
   };
-  Promise.all([get('/contracts?limit=1'),get('/parties')]).then(([history,parties])=>{
+  const post=async(path,body)=>{
+   const response=await fetch(`${API}/supplier-offers/${offerId}${path}`,{method:'POST',credentials:'include',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal});
+   const data=await response.json();
+   if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'Не удалось привязать договор.');
+   return data;
+  };
+  Promise.all([get('/contracts?limit=1'),get('/parties')]).then(async([history,parties])=>{
    if(!live)return;
    if(parties.companyId!==companyId || parties.offerId!==offerId)throw new Error('Стороны относятся к другой сделке.');
-   const contract=history.items?.[0];
+   let contract=history.items?.[0];
+   if(!contract){
+    const saved=await get('/saved-contracts');
+    const choices=Array.isArray(saved.items)?saved.items:[];
+    if(choices.length===1){
+     await post('/saved-contracts',{contractId:choices[0].id});
+     contract=(await get('/contracts?limit=1')).items?.[0];
+    }else if(choices.length>1){
+     setState({loading:false,choices,parties});
+     return;
+    }
+   }
    if(!contract){setState({loading:false,error:'Договор ещё не проверен. Попросите заказчика проверить и сохранить его.'});return;}
    if(contract.companyId!==companyId || contract.offerId!==offerId || !Number.isSafeInteger(contract.id) || contract.id<=0 || contract.status!=='reviewed')throw new Error('Версия договора не подтверждена для этой сделки.');
    if(contract.partyVersion!==parties.version)throw new Error('Стороны изменились. Заказчику нужно проверить новую версию договора.');
@@ -32,6 +49,18 @@ function Choice({API,offerId,companyId,onChange,disabled}){
   <legend>Договор для счёта</legend>
   {state.loading && <p role="status">Загрузка проверенной версии…</p>}
   {state.error && <p role="alert">{state.error}</p>}
+  {Array.isArray(state.choices)&&state.choices.length>1&&<div>
+   <p>Есть проверенные договоры с этой фирмой. Выберите один для счёта.</p>
+   {state.choices.map(choice=><button type="button" key={choice.id} onClick={async()=>{
+    setState({loading:true});
+    try{
+     const response=await fetch(`${API}/supplier-offers/${offerId}/saved-contracts`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({contractId:choice.id})});
+     const data=await response.json();
+     if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'Не удалось привязать договор.');
+     setReload(value=>value+1);
+    }catch(error){setState({loading:false,error:error.message});}
+   }}>Договор № {choice.number}</button>)}
+  </div>}
   {contract && <>
    <p>№ {contract.snapshot?.number} от {contract.snapshot?.date}, версия {contract.version}</p>
    <p>Покупатель: {contract.snapshot?.buyer?.fullName}.{!(contract.snapshot?.buyer?.companyId && contract.snapshot.buyer.companyId===contract.snapshot?.payer?.companyId)&&` Плательщик: ${contract.snapshot?.payer?.fullName}.`}</p>
