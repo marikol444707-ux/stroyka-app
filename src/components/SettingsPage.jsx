@@ -5,6 +5,7 @@ import SettingsTabsNav from './SettingsTabsNav';
 import SitePricingSettingsPanel from './SitePricingSettingsPanel';
 import { createCompanyDocumentForm } from '../features/settings/settingsInitialForms';
 import ClientContractsReadOnlyPanel from '../features/client-account/ClientContractsReadOnlyPanel';
+import CompanyAiSettings from './CompanyAiSettings';
 
 const COMPANY_DOC_TYPES = ['Устав','ОГРН','ИНН','Выписка ЕГРЮЛ','Лицензия СРО','Доверенность','Прочее'];
 
@@ -129,6 +130,7 @@ export default function SettingsPage({
           </div>
           <button onClick={async()=>{const saved=await saveCompanyRequisites();if(saved){setCompanyRequisites(saved);setCompanyReqForm(saved);}}} style={{...btnO,marginTop:'20px',padding:'12px 30px',fontSize:'15px'}}><Check size={16}/>Сохранить реквизиты</button>
         </div>
+        <CompanyAiSettings API={API} C={C} btnO={btnO} btnG={btnG} card={card} companyId={companyId} user={user}/>
         {companyRequisites&&companyRequisites.fullName&&(<div style={{...card,padding:'20px',backgroundColor:C.successLight,border:'1.5px solid '+C.successBorder}}>
           <b style={{color:C.success,fontSize:'14px',display:'block',marginBottom:'10px'}}>✅ Реквизиты компании сохранены</b>
           <p style={{color:C.text,margin:'3px 0',fontSize:'13px'}}>{companyRequisites.fullName}</p>
