@@ -15,6 +15,8 @@ import { clearPrivateBrowserStorage } from '../app-shell/privateBrowserStorage';
 import DemoRequestsPanel from './DemoRequestsPanel';
 import SupportDataAccessPanel from './SupportDataAccessPanel';
 import UsagePanel from './UsagePanel';
+import PdIncidentPanel from './PdIncidentPanel';
+import CompanyExportButton from './CompanyExportButton';
 import { ClientUserAccessButton, ClientUserDeleteButton, ClientUserDeleteModal, ClientUserFactLine, ClientUserSelectBox, canDeleteClientUser, submitClientUserAccess } from './clientUserAccess';
 import { formatRub } from '../../utils/formatMoney';
 
@@ -914,6 +916,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     canUseSupport && {id:'dataSupport', label:'Доступ поддержки'},
     canManageTeam && {id:'team', label:'👥 Команда'},
     {id:'audit', label:'🧾 Журнал'},
+    user.role === 'system_owner' && {id:'pdIncident', label:'Инцидент ПДн'},
     {id:'system', label:'🔧 Система'},
   ].filter(Boolean);
 
@@ -940,6 +943,20 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
         </div>
 
         {/* Дашборд */}
+        {tab==='pdIncident' && user.role === 'system_owner' && (
+          <PdIncidentPanel
+            API={API}
+            C={C}
+            card={card}
+            inp={inp}
+            btnO={btnO}
+            btnG={btnG}
+            btnR={btnR}
+            companies={companies}
+            sendJson={sendJson}
+            fetchJson={fetchJson}
+          />
+        )}
         {tab==='features' && canManagePlatform && (
           <CompanyFeaturesPanel
             API={API}
@@ -1265,6 +1282,11 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 	                    </div>
 	                  </div>
 	                  {billingState.reason && <p style={{color:billingColors.color,fontSize:'11px',margin:'6px 0 0',fontWeight:billingNeedsAction(billingState)?700:400}}>🚦 {billingState.reason}</p>}
+                    {canManagePlatform && (
+                      <div style={{marginTop:'8px'}}>
+                        <CompanyExportButton API={API} companyId={c.id} companyName={c.name} btnG={btnG} />
+                      </div>
+                    )}
                     {canManagePlatform && process.env.REACT_APP_PARTICIPANT_SUPPORT_ENABLED==='1' && <button type="button" aria-expanded={participantsCompanyId===c.id} onClick={()=>setParticipantsCompanyId(participantsCompanyId===c.id?null:c.id)} style={{...btnG,minHeight:44,marginTop:8}}>Участники и доступ</button>}
                     {participantsCompanyId===c.id && canManagePlatform && <OrganizationParticipants key={c.id} company={c} API={API} C={C} inp={inp} btnO={btnO} btnG={btnG}/>}
 	                  {canManagePlatform && c.id!==1 && !isSampleDemo && (
