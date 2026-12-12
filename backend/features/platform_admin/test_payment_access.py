@@ -447,7 +447,7 @@ class SuspendedLoginTests(unittest.TestCase):
     def test_suspended_company_cannot_sign_in_and_due_lock_revokes_sessions(self):
         user = {
             "id": 7,
-            "role": "директор",
+            "role": "прораб",
             "company_id": 2,
             "name": "Анна",
         }
@@ -483,6 +483,31 @@ class SuspendedLoginTests(unittest.TestCase):
         self.assertEqual(store.sessions, [])
         self.assertEqual(store.company["payment_access_status"], "suspended")
         client.close()
+
+    def test_director_may_sign_in_for_thirty_days_after_shutdown(self):
+        user = {"id": 7, "role": "директор", "company_id": 2, "name": "Анна"}
+        cursor = CompanyCursor([company(
+            payment_access_status="suspended",
+            payment_suspend_on=TODAY,
+            member_ids=[7],
+        )])
+        gate = apply_login_payment_gate(cursor, user, today=TODAY)
+        self.assertFalse(gate["denied"])
+        still_open = apply_login_payment_gate(cursor, user, today=TODAY + dt.timedelta(days=30))
+        self.assertFalse(still_open["denied"])
+        closed = apply_login_payment_gate(cursor, user, today=TODAY + dt.timedelta(days=31))
+        self.assertTrue(closed["denied"])
+        self.assertIn("подписка не оплачена", closed["message"])
+
+    def test_other_roles_stay_signed_out_while_the_director_window_is_open(self):
+        user = {"id": 7, "role": "бухгалтер", "company_id": 2, "name": "Ольга"}
+        cursor = CompanyCursor([company(
+            payment_access_status="suspended",
+            payment_suspend_on=TODAY,
+            member_ids=[7],
+        )])
+        gate = apply_login_payment_gate(cursor, user, today=TODAY)
+        self.assertTrue(gate["denied"])
 
 
 class _LoginStore:
@@ -615,6 +640,64 @@ class SuspendedRequestTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.json()["detail"], "Доступ компании отключён: подписка не оплачена. Вход недоступен до оплаты.")
         client.close()
+
+    def test_director_reaches_only_the_export_routes_for_thirty_days(self):
+        today = dt.date.today()
+
+        def client_for(role, suspend_on):
+            cursor = CompanyCursor([company(
+                payment_access_status="suspended",
+                payment_suspend_on=suspend_on,
+            )])
+            app = FastAPI()
+            register_payment_access(app, {
+                "get_db": lambda: CompanyConnection(cursor),
+                "require_roles": lambda *_roles: (lambda: {"id": 1, "role": "system_owner"}),
+                "billing_roles": ("system_owner",),
+                "request_user_snapshot": lambda *_args: {
+                    "id": 7, "role": role, "companyId": 2, "company_id": 2,
+                },
+            })
+
+            @app.get("/records")
+            def read_records():
+                return {"ok": True}
+
+            @app.get("/company-export/archive")
+            def export_archive():
+                return {"ok": True}
+
+            @app.post("/company-export")
+            def export_post():
+                return {"ok": True}
+
+            @app.get("/pd-subject-requests")
+            def subject_requests():
+                return {"ok": True}
+
+            return TestClient(app)
+
+        open_client = client_for("директор", today)
+        self.assertEqual(open_client.get("/company-export/archive", headers={"Authorization": "Bearer t"}).status_code, 200)
+        self.assertEqual(open_client.post("/company-export", headers={"Authorization": "Bearer t"}).status_code, 200)
+        self.assertEqual(open_client.get("/pd-subject-requests", headers={"Authorization": "Bearer t"}).status_code, 200)
+        blocked = open_client.get("/records", headers={"Authorization": "Bearer t"})
+        self.assertEqual(blocked.status_code, 403)
+        self.assertEqual(blocked.json()["code"], "payment_export_only")
+        self.assertIn("Выгрузка данных", blocked.json()["detail"])
+        open_client.close()
+
+        late = client_for("директор", today - dt.timedelta(days=31))
+        expired = late.get("/company-export/archive", headers={"Authorization": "Bearer t"})
+        self.assertEqual(expired.status_code, 403)
+        self.assertEqual(expired.json()["code"], "payment_suspended")
+        late.close()
+
+        accountant = client_for("бухгалтер", today)
+        refused = accountant.get("/company-export", headers={"Authorization": "Bearer t"})
+        self.assertEqual(refused.status_code, 403)
+        self.assertEqual(refused.json()["code"], "payment_suspended")
+        accountant.close()
 
 
 if __name__ == "__main__":

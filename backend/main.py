@@ -5907,6 +5907,7 @@ register_platform_admin_routes(app, {
 
 register_company_feature_routes(app, {
     "get_db": get_db,
+    "get_current_user": get_current_user,
     "require_roles": require_roles,
     "manage_roles": PLATFORM_MANAGE_ROLES,
     "write_audit": write_platform_audit,

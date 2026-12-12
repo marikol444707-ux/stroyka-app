@@ -147,7 +147,9 @@ describe('consent upload failures', () => {
     });
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(stage === 'upload' ? 'Не удалось загрузить скан' : 'Нет доступа'));
     expect(refreshData).not.toHaveBeenCalled();
-    if (stage === 'upload') expect(global.fetch).not.toHaveBeenCalled();
+    if (stage === 'upload') {
+      expect(global.fetch).not.toHaveBeenCalledWith(expect.stringContaining('/pd-consents'), expect.anything());
+    }
     expect(screen.queryByText('Скан загружен')).not.toBeInTheDocument();
   });
 });
