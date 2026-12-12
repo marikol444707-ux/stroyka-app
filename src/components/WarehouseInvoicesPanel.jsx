@@ -326,6 +326,7 @@ export default function WarehouseInvoicesPanel({
   newInvoice,
   setNewInvoice,
   suppliers,
+  counterparties = [],
   projects,
   estimatesList,
   getProjectWorkPackageOptions,
@@ -697,6 +698,7 @@ export default function WarehouseInvoicesPanel({
           newInvoice={newInvoice}
           setNewInvoice={setNewInvoice}
           suppliers={suppliers}
+          counterparties={counterparties}
           projects={projects}
           materialEstimates={materialEstimates}
           getProjectWorkPackageOptions={getProjectWorkPackageOptions}

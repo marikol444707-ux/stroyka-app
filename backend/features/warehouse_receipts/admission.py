@@ -7,7 +7,7 @@ from .originals import retain_originals
 
 def require_standalone_receipt(cur, data, user, headers, deps):
     if data.get('physicalReceiptConfirmed') is not True or data.get('newDocumentConfirmed') is not True:
-        raise HTTPException(400, 'Для приёмки нужен проверенный оригинал накладной и подтверждение количества. Откройте «Принять» в приложении, загрузите оригинал и проверьте документ. Черновик не проведён.')
+        raise HTTPException(400, 'Для приёмки подтвердите количество. Нажмите «Принять материал», затем «Ввести вручную» и «Подтвердить приёмку». Черновик не проведён.')
     document = data.get('receiptDocument')
     if not isinstance(document, dict):
         raise HTTPException(400, 'Сначала проверьте оригинал накладной')
@@ -21,8 +21,13 @@ def require_standalone_receipt(cur, data, user, headers, deps):
                            'quantity': item.get('quantity')} for item in data.get('items', [])]}
     lock_physical_document(cur, data.get('companyId'), document)
     target_project = data.get('project') or (data.get('location') if data.get('location') != 'Основной склад' else '') or ''
+    urls = data.get('originalUrls') or []
+    manual_quantity = data.get('manualQuantityConfirmed') is True
     if document.get('documentType') != 'inventory_act':
-        retain_originals(cur, data.get('originalUrls'), data.get('companyId'), target_project=target_project)
+        if urls:
+            retain_originals(cur, urls, data.get('companyId'), target_project=target_project)
+        elif not manual_quantity:
+            raise HTTPException(400, 'Загрузите оригинал или нажмите «Принять материал» → «Ввести вручную» и подтвердите количество. Черновик не проведён.')
     preview = resolve_receipt(cur, {**data, 'document': document,
         'originalUrls': data.get('originalUrls'), 'companyId': data.get('companyId'),
         'project': data.get('project') or (data.get('location') if data.get('location') != 'Основной склад' else '') or '',
@@ -31,4 +36,4 @@ def require_standalone_receipt(cur, data, user, headers, deps):
         raise HTTPException(409, 'Документ связан с поставкой или требует сверки. Вернитесь к проверке оригинала')
     if document.get('documentType') == 'inventory_act':
         retain_originals(cur, data.get('originalUrls'), data.get('companyId'), target_project=target_project)
-    return {**preview, 'originalUrls': list(dict.fromkeys(data['originalUrls']))}
+    return {**preview, 'originalUrls': list(dict.fromkeys(urls))}

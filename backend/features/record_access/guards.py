@@ -401,7 +401,19 @@ def _apply_warehouse_movement(cur, m, company_id, _current_user):
     source_invoice_id = m.invoiceId
     source_invoice_line_index = m.invoiceLineIndex
     selected_receipt_lot = None
-    if source_invoice_id is not None or source_invoice_line_index is not None:
+    record_source_only = getattr(m, 'recordSourceOnly', False) is True
+    if record_source_only and (source_invoice_id is not None or source_invoice_line_index is not None):
+        cur.execute("""SELECT id FROM warehouse_invoices
+                       WHERE id=%s AND company_id=%s
+                         AND COALESCE(status,'Принята') <> 'Аннулирована'""", (source_invoice_id, company_id))
+        if not cur.fetchone():
+            raise HTTPException(status_code=400, detail='Исходная накладная партии недоступна')
+        try:
+            from backend.features.supplier_payments.receipt_exceptions import assert_stock_source
+        except ModuleNotFoundError:
+            from features.supplier_payments.receipt_exceptions import assert_stock_source
+        assert_stock_source(cur, company_id=company_id, warehouse_id=source_invoice_id)
+    elif source_invoice_id is not None or source_invoice_line_index is not None:
         cur.execute("""SELECT id,number,project,location,items
                        FROM warehouse_invoices
                        WHERE id=%s AND company_id=%s

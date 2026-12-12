@@ -76,7 +76,7 @@ export default function WarehouseMainStockPanel({
       {compactRows ? (
         <div style={{display:'grid',gap:'10px',width:'100%',maxWidth:'min(720px,100%)',margin:'0 auto'}}>
           {displayedRows.map(material => {
-            const low = material.minQuantity && material.quantity < material.minQuantity;
+            const low = Number(material.minQuantity) > 0 && Number(material.quantity) < Number(material.minQuantity);
             return (
               <div key={material.id} style={{
                 border:'1.5px solid '+(low ? C.dangerBorder : C.border),
@@ -133,7 +133,7 @@ export default function WarehouseMainStockPanel({
             <tr key={material.id} style={{backgroundColor:material.minQuantity&&material.quantity<material.minQuantity?C.dangerLight:'transparent'}}>
               <td style={tblC}>
                 <b style={{fontSize:'13px'}}>{material.name}</b>
-                {material.minQuantity&&material.quantity<material.minQuantity&&<span style={{...badge(C.danger,C.dangerLight,C.dangerBorder),marginLeft:'6px',fontSize:'10px'}}>Мало!</span>}
+                {Number(material.minQuantity) > 0 && Number(material.quantity) < Number(material.minQuantity) && <span style={{...badge(C.danger,C.dangerLight,C.dangerBorder),marginLeft:'6px',fontSize:'10px'}}>Мало!</span>}
               </td>
               <td style={{...tblC,fontSize:'11px',color:C.textSec}}>{material.category||'—'}</td>
               <td style={tblC}>{material.quantity+' '+material.unit}</td>

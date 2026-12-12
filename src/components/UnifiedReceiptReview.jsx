@@ -60,6 +60,10 @@ export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfi
     setResult(null); setError(''); setActual({}); setConfirmed(false); setComplete(false); setBusy(false);
     setSelectedCandidate(''); setSelectionConfirmed(false); choosing.current = false;
     if (!payload.originalUrls.length) {
+      if (scan.manualEntry) {
+        setResult({ status: 'no_match', postingAllowed: false, reasons: ['manual_entry'] });
+        return;
+      }
       if (!delivery) setError('Оригинал документа не загружен. Приёмка заблокирована.');
       return;
     }
@@ -68,7 +72,7 @@ export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfi
       .then(data => { if (current === generation.current) setResult(data); })
       .catch(err => { if (current === generation.current) setError(err.message || SERVER_REJECTED_MESSAGE); });
     return () => { token.current++; };
-  }, [API, payload, delivery]);
+  }, [API, payload, delivery, scan.manualEntry]);
   const paymentDocument = initialPayload.document.documentType === 'payment_invoice' || documentDraft.documentType === 'payment_invoice';
   const documentChanged = documentDraft !== payload.document;
   const candidates = (result?.candidateBatches || []).filter(candidate => positiveId(candidate.id)
@@ -151,7 +155,9 @@ export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfi
     } catch (err) { if (current === generation.current) setError(err.message || SERVER_REJECTED_MESSAGE); }
     finally { submitting.current = false; if (current === generation.current) setBusy(false); }
   };
-  return <section aria-label="Сверка физической приёмки" style={{display:'grid',gap:10}}>
+  const manualTotal = (documentDraft.lines || []).reduce((sum, line) => sum + Number(line.quantity || 0) * Number(line.price || 0), 0);
+  return <section className="receipt-review" aria-label="Сверка физической приёмки" style={{display:'grid',gap:10,color:'#101828',fontSize:14}}>
+    <style>{`.receipt-review input,.receipt-review select,.receipt-review textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:8px 10px;border:1.5px solid #d0d5dd;border-radius:8px;background:#fff;color:#101828;font:inherit}.receipt-review button{margin-top:8px;padding:8px 12px;border-radius:8px;border:1.5px solid #d0d5dd;background:#fff;cursor:pointer}.receipt-review fieldset{border:1.5px solid #eaecf0;border-radius:10px;padding:10px}`}</style>
     <h3>Проверка документа и фактической поставки</h3>
     {showQuantity && <fieldset>
       <legend>Приёмка по количеству</legend>
@@ -171,7 +177,7 @@ export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfi
       </select></label>
       {[...(documentDraft.documentType === 'payment_invoice' ? [['invoiceNumber','Номер счёта'],['invoiceDate','Дата счёта']] : [['waybillNumber','Номер документа'],['waybillDate','Дата документа']]),...(documentDraft.documentType === 'inventory_act' ? [] : [['supplierInn','ИНН поставщика'],['buyerInn','ИНН покупателя']])].map(([key,label])=><label key={key} style={{display:'block'}}>{label}<input aria-label={label} value={documentDraft[key] || ''} type={key.endsWith('Date')?'date':'text'} onChange={e=>editDocument(key,e.target.value)}/></label>)}
       {documentDraft.lines.map((line,index)=><fieldset key={index}><legend>Строка {index+1}</legend>
-        {[['materialName','Материал'],['unit','Единица'],['quantity','Количество по документу']].map(([key,label])=><label key={key} style={{display:'block'}}>{label}<input aria-label={`${label} ${index+1}`} type={key==='quantity'?'number':'text'} step="any" value={line[key] ?? ''} onChange={e=>editLine(index,key,e.target.value)}/></label>)}
+        {[['materialName','Материал'],['unit','Единица'],['quantity','Количество по документу'],['price','Цена']].map(([key,label])=><label key={key} style={{display:'block'}}>{label}<input aria-label={`${label} ${index+1}`} type={key==='quantity'||key==='price'?'number':'text'} step="any" value={line[key] ?? ''} onChange={e=>editLine(index,key,e.target.value)}/></label>)}
         <button type="button" onClick={()=>editDocument('lines',documentDraft.lines.filter((_,i)=>i!==index))}>Удалить строку {index+1}</button>
       </fieldset>)}
       <button type="button" onClick={()=>editDocument('lines',[...documentDraft.lines,{materialName:'',unit:'',quantity:''}])}>Добавить строку</button>
@@ -217,7 +223,7 @@ export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfi
       </fieldset>
       <label><input type="checkbox" checked={selectionConfirmed} disabled={!chosenCandidate || documentChanged || busy} onChange={e=>setSelectionConfirmed(e.target.checked)}/>Подтверждаю выбранную отгрузку и связь с загруженным документом.</label>
       <button type="button" disabled={!canChoose} onClick={chooseCandidate}>{sourceChoice ? 'Загрузить фактическую накладную' : 'Проверить выбранную отгрузку'}</button>
-    </> : result?.status === 'no_match' && !paymentDocument && !payload.sourceSupplierInvoiceId && !payload.selectedBatchId ? <><p>Связанная отгрузка не найдена. Проверьте реквизиты и оригинал перед созданием отдельного документа.</p><button type="button" disabled={documentDraft !== payload.document} onClick={() => onNewDocument?.({ newDocumentConfirmed: true, physicalReceiptConfirmed: false, originalUrls: payload.originalUrls, receiptDocument: payload.document, ...(payload.document.documentType === 'inventory_act' ? {inventoryOnly:true,accountingRequired:false,syncSupplierInvoice:false,selectedAction:'receive_stock_without_supplier',sourceType:'manual_main_receipt',supplierId:'',supplier:'',supplierName:'',isNewSupplier:false,newSupplierName:'',vat:'Без НДС'} : {}) })}>Оформить отдельный документ</button></> : result && <p role="alert">Требуется проверка: {result.reason || result.message || 'данных недостаточно или найдены несколько отгрузок'}. Приёмка заблокирована, оригиналы сохранены. Проверьте реквизиты или загрузите другой документ.</p>}
+    </> : result?.status === 'no_match' && !paymentDocument && !payload.sourceSupplierInvoiceId && !payload.selectedBatchId ? <><p>{scan.manualEntry ? 'Заполните поставщика, позиции и количество. ИНН покупателя не обязателен. Файл можно приложить отдельно.' : 'Связанная отгрузка не найдена. Проверьте реквизиты и оригинал перед созданием отдельного документа.'}</p>{manualTotal > 0 && <p>Сумма строк: {manualTotal.toLocaleString('ru-RU', {minimumFractionDigits:2, maximumFractionDigits:2})} ₽</p>}<button type="button" disabled={!scan.manualEntry && documentDraft !== payload.document} onClick={() => onNewDocument?.({ newDocumentConfirmed: true, physicalReceiptConfirmed: Boolean(scan.manualEntry), manualQuantityConfirmed: Boolean(scan.manualEntry) && !payload.originalUrls.length, originalUrls: payload.originalUrls, receiptDocument: scan.manualEntry ? documentDraft : payload.document, totalWithVat: manualTotal || undefined, ...(payload.document.documentType === 'inventory_act' ? {inventoryOnly:true,accountingRequired:false,syncSupplierInvoice:false,selectedAction:'receive_stock_without_supplier',sourceType:'manual_main_receipt',supplierId:'',supplier:'',supplierName:'',isNewSupplier:false,newSupplierName:'',vat:'Без НДС'} : {}) })}>{scan.manualEntry ? 'Подтвердить приёмку' : 'Оформить отдельный документ'}</button></> : result && <p role="alert">Требуется проверка: {result.reason || result.message || 'данных недостаточно или найдены несколько отгрузок'}. Приёмка заблокирована, оригиналы сохранены. Нажмите «Принять материал», затем «Ввести вручную»: укажите поставщика, позицию и количество. ИНН покупателя не обязателен.</p>}
     {onDifferentDocument && <button type="button" disabled={busy} onClick={onDifferentDocument}>Другой документ (сбросить черновик)</button>}
     <button type="button" disabled={busy} onClick={onCancel}>Закрыть</button>
   </section>;

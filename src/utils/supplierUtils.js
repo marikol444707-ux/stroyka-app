@@ -460,3 +460,19 @@ export const groupCompanySuppliers = (suppliers = []) => {
       _canonicalSupplierId: canonical.id, _companyScoped: true };
   }).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ru'));
 };
+
+export const invoiceSupplierOptions = (suppliers, counterparties, companyId) => {
+  const ownerId = Number(companyId) || 0;
+  const ownCompany = (row) => {
+    const owner = Number(row?.companyId || row?.company_id || 0);
+    return !owner || !ownerId || owner === ownerId;
+  };
+  const cards = [
+    ...(suppliers || []).filter(row => row && (row.name || row.supplierName) && ownCompany(row)),
+    ...(counterparties || []).filter(row => row && row.name && ownCompany(row)).map(row => ({
+      ...row,
+      sourceType: row.sourceType || row.source_type || 'counterparty',
+    })),
+  ];
+  return groupSuppliers(cards);
+};

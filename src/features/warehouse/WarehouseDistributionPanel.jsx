@@ -176,7 +176,8 @@ function CompanyDistribution({ companyId, companies, editable, user, projects = 
       }
       if (active.current && ['warehouse_draft_conflict', 'warehouse_return_draft_conflict'].includes(e.code)) persistence.rejectConflict(e);
       if (active.current && [401, 403].includes(e.status)) denyAccess();
-      if (active.current) setError(`${e.message || 'Нет ответа сервера.'} Для неподтверждённой операции используйте кнопку безопасного повтора.`);
+      const rejected = (!hadPending && [400, 409, 422].includes(e.status)) || ['warehouse_draft_conflict', 'warehouse_return_draft_conflict'].includes(e.code);
+      if (active.current) setError(rejected ? (e.message || 'Нет ответа сервера.') : `${e.message || 'Нет ответа сервера.'} Повторите её кнопкой «Повторить неподтверждённую операцию».`);
     } finally {
       locked.current = false; if (active.current) setBusy(false);
     }

@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from .models import DistributionInput, payload_hash, validate_source
-from .routes import register_warehouse_distribution_module
+from .routes import distribution_conflict_detail, register_warehouse_distribution_module
 
 
 def payload():
@@ -23,6 +23,20 @@ def source():
     receipt = dict(items=[dict(name='Cement', quantity=10, unit='кг')],
                    status='Принята', project='', location='Основной склад')
     return lot, receipt
+
+
+class ConflictDetailTests(TestCase):
+    def test_database_conflict_names_the_rule_without_personal_data(self):
+        class Diag:
+            constraint_name = 'warehouse_movement_document_snapshot_guard'
+            message_primary = 'Warehouse movement document is immutable'
+        class Error(Exception):
+            pgcode = '23514'
+            diag = Diag()
+        detail = distribution_conflict_detail(Error())
+        self.assertIn('зафиксирован', detail)
+        self.assertNotIn('Warehouse', detail)
+        self.assertNotIn('snapshot_guard', detail)
 
 
 class ContractTests(TestCase):

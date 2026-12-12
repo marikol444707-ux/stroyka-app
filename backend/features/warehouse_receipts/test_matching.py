@@ -64,6 +64,14 @@ class DocumentMatchingTests(unittest.TestCase):
         self.assertEqual(result["status"], "review")
         self.assert_no_ids(result)
 
+    def test_waybill_without_buyer_inn_stays_standalone(self):
+        document, batch = fixtures()
+        document['buyerInn'] = ''
+        result = self.resolve(document, batch)
+        self.assertEqual(result['status'], 'no_match')
+        self.assertEqual(result['reasons'], ['buyer_inn_not_required_for_standalone'])
+        self.assert_no_ids(result)
+
     def test_each_legal_inn_must_match(self):
         for field in ("supplierInn", "buyerInn"):
             with self.subTest(field=field):

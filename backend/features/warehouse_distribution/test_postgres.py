@@ -1,6 +1,7 @@
 """Run: explicit SUPPLY_CHAIN_* socket settings + python -m unittest this module."""
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
+import json
 import os
 from threading import Barrier
 from unittest import TestCase, skipUnless
@@ -70,6 +71,22 @@ class PostgresTests(TestCase):
             conn.rollback()
             conn.close()
         self.assertEqual(self.stock(), Decimal(6))
+
+    def test_supplierless_main_receipt_can_be_issued_to_a_project(self):
+        self.fixture.query("""UPDATE warehouse_invoices SET number='QA-ПРИХ-1', supplier_name='',
+            location='Основной склад', project='', status='Принята' WHERE id=1 AND company_id=2""")
+        response = self.client.post('/warehouse-distributions', json=self.issue('5'))
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.stock(), Decimal(5))
+        self.assertEqual(self.fixture.query('SELECT quantity FROM warehouse_main WHERE company_id=2')[0]['quantity'], 5)
+        self.assertEqual(self.fixture.query("SELECT quantity FROM materials WHERE company_id=2 AND project='Alpha'")[0]['quantity'], 5)
+        movement = self.fixture.query('SELECT source_invoice_id, document_snapshot_json FROM warehouse_movements')[0]
+        snapshot = movement['document_snapshot_json']
+        if isinstance(snapshot, str):
+            snapshot = json.loads(snapshot)
+        self.assertEqual(movement['source_invoice_id'], 1)
+        self.assertEqual(snapshot['source']['invoiceId'], 1)
+        self.assertEqual(len(self.fixture.query('SELECT id FROM warehouse_history')), 2)
 
     def test_issue_return_replay_and_reissue(self):
         data = self.issue()

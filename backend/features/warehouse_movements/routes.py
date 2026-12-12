@@ -39,6 +39,7 @@ def register_warehouse_movements_module(app, deps):
         notes: str = ""
         invoiceId: Optional[int] = None
         invoiceLineIndex: Optional[int] = None
+        recordSourceOnly: bool = False
 
     @router.get("/warehouse-movements")
     def get_warehouse_movements(

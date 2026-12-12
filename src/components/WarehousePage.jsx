@@ -69,6 +69,7 @@ export default function WarehousePage(props) {
     newInvoice,
     setNewInvoice,
     suppliers,
+    counterparties = [],
     estimatesList,
     getProjectWorkPackageOptions,
     getProjectEstimateWorkOptions,
@@ -253,6 +254,7 @@ export default function WarehousePage(props) {
           newInvoice={newInvoice}
           setNewInvoice={setNewInvoice}
           suppliers={suppliers}
+          counterparties={counterparties}
           projects={projects}
           estimatesList={estimatesList}
           getProjectWorkPackageOptions={getProjectWorkPackageOptions}

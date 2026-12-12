@@ -24,6 +24,7 @@ export default function ScannedInvoiceFormModal({
   saveInvoiceNew,
 }) {
   const [rememberingTemplate, setRememberingTemplate] = React.useState(false);
+  const [formError, setFormError] = React.useState('');
   const templateRequest = React.useRef(0);
   const templateBusy = React.useRef(false);
   const latestDraft = React.useRef(newInvoice);
@@ -116,9 +117,16 @@ export default function ScannedInvoiceFormModal({
     if(!newInvoice.location) return alert('Выберите склад');
     const validItems=(newInvoice.items||[]).filter(i=>i.name&&Number(i.quantity)>0);
     if(!validItems.length) return alert('Добавьте хотя бы одну позицию');
-    if (isScannedInvoice && Number(newInvoice.totalWithVat) > 0 && Math.abs(itemsTotal-Number(newInvoice.totalWithVat)) > Math.max(.02,validItems.length*.01)) {
-      return alert('Сумма строк не соответствует итогу оригинала. Проверьте суммы перед сохранением.');
+    if (itemsTotal > 0 && !(Number(newInvoice.totalWithVat) > 0)) {
+      setFormError('Итог по оригиналу не может быть нулём, если у строк есть сумма. Проверьте цены.');
+      setNewInvoice(prev => ({...prev, totalWithVat: Math.round(itemsTotal * 100) / 100}));
+      return;
     }
+    if (isScannedInvoice && Number(newInvoice.totalWithVat) > 0 && Math.abs(itemsTotal-Number(newInvoice.totalWithVat)) > Math.max(.02,validItems.length*.01)) {
+      setFormError('Сумма строк не соответствует итогу оригинала. Проверьте суммы перед сохранением.');
+      return;
+    }
+    setFormError('');
     try{
       const saved = await saveInvoiceNew();
       if (saved) setShowScannedInvoiceForm(false);
@@ -275,7 +283,8 @@ export default function ScannedInvoiceFormModal({
           </select>
         </div>
         {isScannedInvoice && <div>
-          <label>Итого по оригиналу, с НДС<input aria-label='Итого по оригиналу, с НДС' type='number' step='0.01' min='0' value={newInvoice.totalWithVat ?? ''} onChange={e=>patchInvoice({totalWithVat:e.target.value,totalBase:Math.round((Number(e.target.value)-Number(newInvoice.totalVat||0))*100)/100})} style={inputStyle}/></label>
+          <label>Итого по оригиналу, с НДС<input aria-label='Итого по оригиналу, с НДС' type='number' step='0.01' min='0' value={newInvoice.totalWithVat || (itemsTotal > 0 ? itemsTotal : '')} onChange={e=>{ setFormError(''); patchInvoice({totalWithVat:e.target.value,totalBase:Math.round((Number(e.target.value)-Number(newInvoice.totalVat||0))*100)/100}); }} style={inputStyle}/></label>
+          {formError && <p role="alert" style={{color:C.danger || '#b42318'}}>{formError}</p>}
           <label>В том числе НДС по оригиналу<input aria-label='В том числе НДС по оригиналу' type='number' step='0.01' min='0' value={newInvoice.totalVat ?? ''} onChange={e=>patchInvoice({totalVat:e.target.value,totalBase:Math.round((Number(newInvoice.totalWithVat||0)-Number(e.target.value))*100)/100})} style={inputStyle}/></label>
         </div>}
         <b style={{color:C.text,fontSize:isMobile?'17px':'13px',display:'block',marginBottom:'8px'}}>Позиции:</b>

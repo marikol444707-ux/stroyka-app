@@ -161,7 +161,8 @@ def apply(cur, deps, company_id, actor, lot, receipt, project_name, quantity, re
         materialName=lot['material_name'], fromLocation=source, toLocation=target,
         quantity=float(quantity), unit=lot['unit'], workPackage=package,
         date=date.today().isoformat(), createdBy=actor.get('name') or '', notes=reason,
-        invoiceId=None, invoiceLineIndex=None)
+        invoiceId=receipt['id'], invoiceLineIndex=lot['invoice_line_index'],
+        recordSourceOnly=True)
     movement = deps['apply_movement'](cur, model, company_id, actor)
     resolved_package = movement.get('workPackage') or 'Основная'
     # The helper can resolve the estimate package during issue. A conflict here

@@ -132,7 +132,7 @@ def resolve_document_match(document, candidates, *, selected_batch_id=None,
     if _text(document.get("documentType")) not in _WAYBILLS:
         return _result("review", "document_type_requires_review")
     supplier_inn, buyer_inn = _inn(document.get("supplierInn")), _inn(document.get("buyerInn"))
-    if not supplier_inn or not buyer_inn:
+    if not supplier_inn:
         return _result("review", "missing_legal_identity")
     raw_number = document.get("waybillNumber")
     number = normalize_invoice_number(raw_number) if isinstance(raw_number, str) else ""
@@ -142,6 +142,10 @@ def resolve_document_match(document, candidates, *, selected_batch_id=None,
     incoming, error = _lines(document.get("lines"), "quantity")
     if error:
         return _result("review", error)
+    if not buyer_inn:
+        # A typed waybill may name the supplier and the goods without the buyer's INN.
+        # It is not matched to a delivery; the confirmed quantity can still be posted.
+        return _result("no_match", "buyer_inn_not_required_for_standalone")
     if selected_batch_id is not None:
         selected_batch_id = _id(selected_batch_id)
         if selected_batch_id is None:

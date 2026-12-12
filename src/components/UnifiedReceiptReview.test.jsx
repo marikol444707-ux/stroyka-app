@@ -380,6 +380,27 @@ test('late OCR sends the manually edited identity and rows to resolver and stand
   expect(next).toHaveBeenCalledWith(expect.objectContaining({number:'MANUAL-99',items:[expect.objectContaining({name:'Ручная строка',quantity:'3',price:'20'})]}));
 });
 
+test('manual entry confirms supplier, quantity and price without a file or buyer INN', () => {
+  const onNewDocument = jest.fn();
+  render(<UnifiedReceiptReview API="/api" scan={{
+    manualEntry: true,
+    parsed: { documentType: 'waybill', waybillNumber: 'QA-1', waybillDate: '2026-12-12', supplierInn: '7701234567', buyerInn: '', lines: [{ materialName: '', unit: 'шт', quantity: '', price: '' }] },
+    originalUrls: [],
+    location: 'Основной склад',
+  }} onNewDocument={onNewDocument} onCancel={() => {}} />);
+  fireEvent.change(screen.getByLabelText('Материал 1'), { target: { value: 'Цемент' } });
+  fireEvent.change(screen.getByLabelText('Количество по документу 1'), { target: { value: '5' } });
+  fireEvent.change(screen.getByLabelText('Цена 1'), { target: { value: '10' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Подтвердить приёмку' }));
+  expect(onNewDocument).toHaveBeenCalledWith(expect.objectContaining({
+    physicalReceiptConfirmed: true,
+    manualQuantityConfirmed: true,
+    totalWithVat: 50,
+    receiptDocument: expect.objectContaining({ supplierInn: '7701234567', buyerInn: '' }),
+  }));
+  expect(screen.queryByText(/Оригинал документа не загружен/)).not.toBeInTheDocument();
+});
+
 test('too many originals are rejected without partially uploading or recognizing a document',()=>{
   render(<Scanner/>);
   fireEvent.change(screen.getByLabelText('Оригиналы документа'),{target:{files:Array.from({length:9},(_,i)=>new File(['x'],`${i}.jpg`,{type:'image/jpeg'}))}});

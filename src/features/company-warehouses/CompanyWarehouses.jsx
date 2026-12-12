@@ -51,6 +51,7 @@ function Directory(props) {
   return <>
     <div className="ledger-actions"><h3>Склады компании</h3>{data?.canManage && <button disabled={busy} onClick={() => edit(null)}>Добавить склад</button>}</div>
     <p>Адреса и сведения о складах. Остатки материалов доступны во вкладках «Основной склад» и «Объекты».</p>
+    {!archived && <p>Основной склад — встроенное место хранения, он уже есть у компании и не требует отдельной карточки. Его остатки смотрите на вкладке «Основной склад».</p>}
     <WorkSubmissionRecovery {...props} onRecovered={recovered} />
     {error && <div role="alert">{error}<button disabled={busy} onClick={refresh}>Обновить каталог</button></div>}
     {!data && !error && <p role="status">Загрузка складов…</p>}
@@ -84,7 +85,7 @@ function Directory(props) {
         {data.canArchive && <button disabled={busy} aria-label={`${card.archived ? 'Восстановить' : 'В архив'} ${card.name}`} onClick={() => decide(card, card.archived ? 'restore' : 'archive')}>{card.archived ? 'Восстановить' : 'В архив'}</button>}
       </div>
     </article>)}
-    {data && !rows.length && <p>{archived ? 'Архивных карточек нет.' : 'Действующих карточек пока нет. Добавьте склад вашей компании.'}</p>}
+    {data && !rows.length && <p>{archived ? 'Архивных карточек нет.' : 'Дополнительных карточек пока нет. Основной склад при этом уже доступен.'}</p>}
     {data?.truncated && <p>Показаны первые 1000 карточек.</p>}
     {history && <History key={history} {...props} warehouseId={history} onClose={() => setHistory(null)} />}
   </>;
