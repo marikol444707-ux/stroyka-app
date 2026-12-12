@@ -99,7 +99,7 @@ def build(effects=(), audit_calls=None, context=None, actors=None):
         "safe_project_list": lambda v: v if isinstance(v, list) else [],
         "prepare_user_access_scope": lambda cur, role, project, projects, packages: (projects, packages),
         "date_or_none": lambda v: v or None,
-        "log_audit": lambda *args: audit_log.append(args),
+        "log_audit": lambda *args, **kwargs: audit_log.append((args, kwargs)),
         "resolve_work_company_context": (
             lambda _cur, _user, _claimed, _mode, **_headers: selected_context
         ),
@@ -125,6 +125,7 @@ class StaffRoutesTest(unittest.TestCase):
         app, _conn, _cursor = build()
         self.assertEqual(set(app.routes), {
             ("GET", "/staff"),
+            ("GET", "/staff/{staff_id}/reveal"),
             ("POST", "/staff/current-user-link"),
             ("POST", "/staff"),
             ("PUT", "/staff/{id}"),
@@ -360,6 +361,44 @@ class StaffRoutesTest(unittest.TestCase):
         self.assertIn("company_scope_verified IS TRUE", update_sql)
         self.assertEqual(update_params[-2:], (5, 4))
         self.assertEqual(conn.commits, 1)
+
+    def test_reveal_returns_full_passport_only_with_reason_and_full_role(self):
+        secret = {
+            "id": 5, "name": "Иванов",
+            "passportSeries": "4510", "passportNumber": "123412",
+            "inn": "770708389312", "bankAccount": "40802810000000001234",
+        }
+        app, _conn, _cursor = build([{"row": secret}])
+        reveal = app.routes[("GET", "/staff/{staff_id}/reveal")]
+        with self.assertRaises(HTTPException) as missing:
+            call(reveal, staff_id=5, reason="ок")
+        self.assertEqual(missing.exception.status_code, 400)
+        opened = call(reveal, staff_id=5, reason="оформление договора", purpose="contract")
+        self.assertEqual(opened["passportSeries"], "4510")
+        self.assertEqual(opened["passportNumber"], "123412")
+        self.assertEqual(opened["bankAccount"], "40802810000000001234")
+        blocked, _blocked_conn, _blocked_cursor = build(
+            actors=[{"companyId": 4, "role": "прораб", "name": "Прораб"}],
+        )
+        with self.assertRaises(HTTPException) as forbidden:
+            call(blocked.routes[("GET", "/staff/{staff_id}/reveal")], staff_id=5, reason="хочу посмотреть", user={"role": "прораб"})
+        self.assertEqual(forbidden.exception.status_code, 403)
+
+    def test_full_view_list_masks_passport_inn_and_account(self):
+        app, _conn, _cursor = build([
+            {"rows": [{
+                "id": 5, "name": "Иванов",
+                "passportSeries": "4510", "passportNumber": "123412",
+                "inn": "770708389312", "bankAccount": "40802810000000001234",
+            }]},
+            {"rows": []},
+        ])
+        row = call(app.routes[("GET", "/staff")])[0]
+        self.assertEqual(row["passportSeries"], "45 **")
+        self.assertEqual(row["passportNumber"], "****12")
+        self.assertEqual(row["inn"], "7707******12")
+        self.assertEqual(row["bankAccount"], "40802…1234")
+        self.assertNotIn("4510", row["passportSeries"])
 
     def test_existing_cross_company_password_change_is_rejected(self):
         app, conn, cursor = build([

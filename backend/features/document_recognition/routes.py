@@ -24,6 +24,11 @@ except ModuleNotFoundError:
     )
     from features.model_gateway.yandex_adapter import build_yandex_model_adapter
 
+try:
+    from backend.features.personal_data.masking import mask_personal_text
+except ModuleNotFoundError:
+    from features.personal_data.masking import mask_personal_text
+
 
 FIELD_KEYS = (
     "docType",
@@ -51,11 +56,14 @@ FIELD_KEYS = (
 )
 
 _DOCUMENT_RECOGNITION_INSTRUCTIONS = (
-    "Ты извлекаешь данные из строительных договоров, приложений, реквизитов, паспортных данных и счетов. "
+    "Ты извлекаешь данные из строительных договоров, приложений, реквизитов и счетов. "
     "Верни только JSON без markdown. Не выдумывай значения: если поля нет в тексте, оставь пустую строку. "
     "docDate верни в ISO YYYY-MM-DD, amount только числом строкой, contractSubject - краткий предмет договора. "
-    "Для CRM поставщиков и исполнителей особенно важны ИНН, КПП, ОГРН, банк, БИК, счета, подписант, основание подписи, паспортные данные."
+    "Для CRM поставщиков и исполнителей особенно важны ИНН организации, КПП, ОГРН, банк, БИК, подписант и основание подписи. "
+    "Не восстанавливай паспорт, личный ИНН, расчётный счёт, СНИЛС и телефон: в тексте они уже скрыты."
 )
+
+MODEL_FIELD_KEYS = tuple(key for key in FIELD_KEYS if key != "passportData")
 
 
 def _text(value, limit=5000):
@@ -418,8 +426,8 @@ def _document_recognition_prompt(
         "entityType": entity_type,
         "projectName": project_name,
         "currentFields": current_fields if isinstance(current_fields, dict) else {},
-        "documentText": text[:24000],
-        "requiredJsonKeys": list(FIELD_KEYS) + ["confidence", "warnings"],
+        "documentText": mask_personal_text(text)[:24000],
+        "requiredJsonKeys": list(MODEL_FIELD_KEYS) + ["confidence", "warnings"],
     }
 
 
@@ -507,6 +515,9 @@ def register_document_recognition_module(app, deps):
             if ai_warning:
                 warnings.append(ai_warning)
             fields = _merge_fields(ai_data, heuristic)
+            fields["passportData"] = heuristic.get("passportData") or ""
+            fields["inn"] = heuristic.get("inn") or ""
+            fields["bankAccount"] = heuristic.get("bankAccount") or ""
             source = "ai" if ai_data else "heuristic"
 
         warnings.extend(fields.pop("_aiWarnings", []) or [])

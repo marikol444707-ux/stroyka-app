@@ -43,6 +43,7 @@ import OwnExpenseFormModal from './OwnExpenseFormModal';
 import PhotoAttachmentField from './PhotoAttachmentField';
 import PreviewModal from './PreviewModal';
 import DocumentRecognitionPanel from './DocumentRecognitionPanel';
+import { profileNeedsReveal, revealMasterProfile } from '../utils/personalDataAccess';
 import { formatRub } from '../utils/formatMoney';
 
 const GENERAL_WORK_ROOM_NAME = 'Без помещения';
@@ -538,6 +539,12 @@ export default function MasterCabinetPage(props) {
           </h2>
           <input placeholder="ФИО *" value={profileData.fullName} onChange={e => setProfileData({ ...profileData, fullName: e.target.value })} style={inp} />
           <input placeholder="Паспорт серия и номер" value={profileData.passport} onChange={e => setProfileData({ ...profileData, passport: e.target.value })} style={inp} />
+          {profileNeedsReveal(profileData) && <button type="button" onClick={() => {
+            const reason = window.prompt('Зачем нужно показать персональные данные?');
+            const text = String(reason || '').trim();
+            if (text.length < 3) return;
+            revealMasterProfile(API, user.id, {reason: text}).then((full) => setProfileData((prev) => ({...prev, ...full}))).catch((error) => alert(error.message || 'Не удалось показать данные'));
+          }} style={btnB}>Показать</button>}
           <input placeholder="ИНН *" value={profileData.inn} onChange={e => setProfileData({ ...profileData, inn: e.target.value })} style={inp} />
           <select value={profileData.contractType} onChange={e => setProfileData({ ...profileData, contractType: e.target.value })} style={inp}>
             <option>ГПХ</option>
@@ -586,11 +593,19 @@ export default function MasterCabinetPage(props) {
           <div style={{ backgroundColor: C.infoLight, border: '1.5px solid ' + C.infoBorder, padding: '14px', borderRadius: '10px', marginBottom: '15px' }}>
             <b style={{ color: C.info, fontSize: '13px' }}>📄 Согласие на обработку ПД</b>
             <div style={{ display: 'flex', gap: '8px', margin: '10px 0' }}>
-              <button onClick={() => showPreview(PD_CONSENT_TEXT({ fullName: profileData.fullName, passport: profileData.passport, inn: profileData.inn }), 'Согласие на ПД')} style={btnB}>
+              <button onClick={() => {
+                const open = (full) => showPreview(PD_CONSENT_TEXT({ fullName: full.fullName, passport: full.passport, inn: full.inn }), 'Согласие на ПД');
+                if (!profileNeedsReveal(profileData)) { open(profileData); return; }
+                revealMasterProfile(API, user.id, {reason: 'Формирование согласия на обработку персональных данных', purpose: 'consent'}).then(open).catch((error) => alert(error.message || 'Не удалось подготовить согласие'));
+              }} style={btnB}>
                 <Eye size={14} />
                 Просмотр
               </button>
-              <button onClick={() => doPrint(PD_CONSENT_TEXT({ fullName: profileData.fullName, passport: profileData.passport, inn: profileData.inn }))} style={btnO}>
+              <button onClick={() => {
+                const open = (full) => doPrint(PD_CONSENT_TEXT({ fullName: full.fullName, passport: full.passport, inn: full.inn }));
+                if (!profileNeedsReveal(profileData)) { open(profileData); return; }
+                revealMasterProfile(API, user.id, {reason: 'Печать согласия на обработку персональных данных', purpose: 'consent'}).then(open).catch((error) => alert(error.message || 'Не удалось подготовить согласие'));
+              }} style={btnO}>
                 <Printer size={14} />
                 Распечатать
               </button>

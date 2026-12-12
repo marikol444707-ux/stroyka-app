@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { CheckCircle, Eye, Printer, Upload } from 'lucide-react';
 import ProjectHiddenWorksActSignatureModal from './ProjectHiddenWorksActSignatureModal';
 import { formatRub } from '../utils/formatMoney';
+import { profileForDocument, profileNeedsReveal } from '../utils/personalDataAccess';
 
 export default function MasterDocumentsPage({
   API,
@@ -69,11 +70,37 @@ export default function MasterDocumentsPage({
       <div style={{ ...card, padding: '20px', marginBottom: '15px' }}>
         <h4 style={{ color: C.text, marginBottom: '10px', fontSize: '14px', fontWeight: '600' }}>📋 Согласие на обработку ПД</h4>
         <div style={{ display: 'flex', gap: '8px', marginBottom: '10px', flexWrap: 'wrap' }}>
-          <button onClick={() => showPreview(consentHtml, 'Согласие на ПД')} style={btnB}>
+          <button onClick={() => {
+            const open = (full) => showPreview(PD_CONSENT_TEXT({
+              fullName: full?.fullName || user.name,
+              passport: full?.passport || '',
+              inn: full?.inn || '',
+            }), 'Согласие на ПД');
+            if (!profileNeedsReveal(contractProfile || masterProfile)) {
+              showPreview(consentHtml, 'Согласие на ПД');
+              return;
+            }
+            profileForDocument(API, contractProfile || masterProfile, 'consent').then(open).catch((error) => {
+              alert(error.message || 'Не удалось подготовить согласие');
+            });
+          }} style={btnB}>
             <Eye size={14} />
             Просмотр
           </button>
-          <button onClick={() => doPrint(consentHtml)} style={btnO}>
+          <button onClick={() => {
+            const open = (full) => doPrint(PD_CONSENT_TEXT({
+              fullName: full?.fullName || user.name,
+              passport: full?.passport || '',
+              inn: full?.inn || '',
+            }));
+            if (!profileNeedsReveal(contractProfile || masterProfile)) {
+              doPrint(consentHtml);
+              return;
+            }
+            profileForDocument(API, contractProfile || masterProfile, 'consent').then(open).catch((error) => {
+              alert(error.message || 'Не удалось подготовить согласие');
+            });
+          }} style={btnO}>
             <Printer size={14} />
             Распечатать
           </button>
@@ -135,7 +162,14 @@ export default function MasterDocumentsPage({
             <p style={{ color: C.textSec, fontSize: '13px' }}>{'Договор № ' + normalizedContract.contractNumber + ' · ' + normalizedContract.contractType + ' · ' + normalizedContract.project}</p>
             <button
               onClick={() => {
-                showPreview(buildContractContent(contractProfile, normalizedContract, myContractItems), 'Договор');
+                const open = (full) => showPreview(buildContractContent(full, normalizedContract, myContractItems), 'Договор');
+                if (!profileNeedsReveal(contractProfile)) {
+                  open(contractProfile);
+                  return;
+                }
+                profileForDocument(API, contractProfile, 'contract').then(open).catch((error) => {
+                  alert(error.message || 'Не удалось подготовить договор');
+                });
               }}
               style={{ ...btnB, marginTop: '8px' }}
             >

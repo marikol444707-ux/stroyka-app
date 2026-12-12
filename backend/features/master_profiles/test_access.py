@@ -77,7 +77,7 @@ class MasterProfileAccessTests(unittest.TestCase):
             current_user=BASE_DIRECTOR, x_company_id="2", x_company_mode="company",
         )
         self.assertEqual({row["userId"] for row in rows}, {1, 42, 44})
-        self.assertEqual(next(row for row in rows if row["userId"] == 1)["passport"], "1234")
+        self.assertEqual(next(row for row in rows if row["userId"] == 1)["passport"], "••••")
         for row in rows:
             if row["userId"] != 1:
                 self.assertTrue(set(SENSITIVE_PROFILE_FIELDS).isdisjoint(row))
@@ -105,8 +105,8 @@ class MasterProfileAccessTests(unittest.TestCase):
                 )
                 self.assertEqual({row["userId"] for row in rows}, {1, 42, 43, 44, 45})
                 for row in rows:
-                    self.assertEqual(row["passport"], "1234")
-                    self.assertEqual(row["bankAccount"], "408")
+                    self.assertEqual(row["passport"], "••••")
+                    self.assertEqual(row["bankAccount"], "••")
 
     def test_project_scope_intersects_membership_projects_and_legacy_project(self):
         self.assertEqual(self.authorize("прораб"), {1: True, 42: False, 44: False})

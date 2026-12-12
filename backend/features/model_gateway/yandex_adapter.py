@@ -562,6 +562,7 @@ def build_yandex_model_adapter(
             api_key=api_key,
             base_url=YANDEX_OPENAI_BASE_URL,
             project=folder_id,
+            default_headers={"x-data-logging-enabled": "false"},
         )
         create = getattr(getattr(client, "responses", None), "create", None)
         if not callable(create):

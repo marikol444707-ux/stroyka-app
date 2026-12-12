@@ -19,8 +19,20 @@ from typing import Optional
 
 try:
     from backend.auth import hash_password, _revoke_user_sessions
+    from backend.features.personal_data.masking import (
+        PURPOSE_ACTIONS,
+        access_description,
+        clean_reason,
+    )
+    from backend.features.personal_data.records import mask_staff_row, reveal_staff_row, staff_write_values
 except ModuleNotFoundError:
     from auth import hash_password, _revoke_user_sessions
+    from features.personal_data.masking import (
+        PURPOSE_ACTIONS,
+        access_description,
+        clean_reason,
+    )
+    from features.personal_data.records import mask_staff_row, reveal_staff_row, staff_write_values
 
 
 class StaffModel(BaseModel):
@@ -224,15 +236,16 @@ def register_staff_module(app, deps):
                 data[key] = ""
         return data
 
-    def _staff_tuple(s):
+    def _staff_tuple(s, existing=None):
         def d(v):
             return v if v else None
+        passport_series, passport_number, passport_issued_by, passport_issued_date = staff_write_values(s, existing)
         return (s.name, s.role, s.phone, s.salary, s.project, s.payType,
                 s.lastName or None, s.firstName or None, s.middleName or None,
                 d(s.birthDate), s.citizenship or None, s.address or None, s.photoUrl or None,
                 s.emailWork or None, s.emailPersonal or None, s.phoneExtra or None,
-                s.passportSeries or None, s.passportNumber or None,
-                s.passportIssuedBy or None, d(s.passportIssuedDate),
+                passport_series or None, passport_number or None,
+                passport_issued_by or None, passport_issued_date or None,
                 s.inn or None, s.snils or None, s.specialization or None, s.category or None,
                 s.employmentType or None, d(s.hiredDate), d(s.firedDate),
                 s.status or "Активен", s.brigade or None,
@@ -505,6 +518,10 @@ def register_staff_module(app, deps):
             d.update(access_by_staff.get(_positive_int(d.get("id")), {}))
             if role in ("прораб", "главный_инженер") and role not in staff_manage_roles:
                 d = _sanitize_staff_for_project_roles(d)
+            elif role in staff_full_view_roles:
+                d = mask_staff_row(d)
+            else:
+                d = _sanitize_staff_for_project_roles(d)
             for k in ("birthDate", "passportIssuedDate", "hiredDate", "firedDate"):
                 d[k] = str(d[k]) if d.get(k) else ""
             for k in list(d.keys()):
@@ -512,6 +529,58 @@ def register_staff_module(app, deps):
                     d[k] = ""
             result.append(d)
         return result
+
+    def _audit_staff(actor, action, staff_id, subject, reason):
+        try:
+            log_audit(
+                _actor_name(actor),
+                actor.get("role", ""),
+                action,
+                "staff",
+                staff_id,
+                access_description(subject, reason),
+                "",
+                user_id=actor.get("id"),
+                owner_scope="company",
+                company_id=actor.get("companyId"),
+            )
+        except Exception:
+            pass
+
+    @app.get("/staff/{staff_id}/reveal")
+    def reveal_staff(
+        staff_id: int,
+        reason: str = "",
+        purpose: str = "reveal",
+        x_company_id: Optional[str] = Header(None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(None, alias="X-Company-Mode"),
+        current_user: dict = Depends(get_current_user),
+    ):
+        why = clean_reason(reason)
+        action = PURPOSE_ACTIONS.get(purpose)
+        if not why:
+            raise HTTPException(400, "Укажите причину просмотра: от 3 до 500 символов")
+        if not action:
+            raise HTTPException(400, "Неизвестная цель просмотра")
+        conn = get_db()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        try:
+            actor = _selected_actor(
+                cur, current_user, "read", x_company_id, x_company_mode,
+                staff_full_view_roles,
+            )
+            if actor is None:
+                raise HTTPException(status_code=403, detail="Полные персональные данные сотрудника вам недоступны")
+            row = _exact_staff(cur, actor["companyId"], staff_id)
+            data = reveal_staff_row(dict(row))
+            for key in ("birthDate", "passportIssuedDate", "hiredDate", "firedDate"):
+                if data.get(key) and data[key] != "••••":
+                    data[key] = str(data[key])
+            _audit_staff(actor, action, staff_id, data.get("name") or staff_id, why)
+            return data
+        finally:
+            cur.close()
+            conn.close()
 
     @app.post("/staff/current-user-link")
     def link_current_user_to_staff(
@@ -735,8 +804,8 @@ def register_staff_module(app, deps):
                 raise HTTPException(status_code=403, detail="Недостаточно прав для сотрудников")
             company_id = actor["companyId"]
             project = _exact_project(cur, company_id, s.project)
-            _exact_staff(cur, company_id, id, lock="update")
-            values = list(_staff_tuple(s))
+            existing = _exact_staff(cur, company_id, id, lock="update")
+            values = list(_staff_tuple(s, existing))
             values[4] = project["name"]
             cur.execute("""UPDATE staff SET name=%s, role=%s, phone=%s, salary=%s, project=%s, pay_type=%s,
                 last_name=%s, first_name=%s, middle_name=%s, birth_date=%s, citizenship=%s, address=%s, photo_url=%s,

@@ -16,8 +16,10 @@ from fastapi import HTTPException
 
 try:
     from backend.features.model_gateway.contract import ModelInputPart
+    from backend.features.personal_data.masking import mask_personal_text
 except ModuleNotFoundError:
     from features.model_gateway.contract import ModelInputPart
+    from features.personal_data.masking import mask_personal_text
 
 
 def _invoice_scan_pdf_bytes(entry: dict) -> bytes:
@@ -152,11 +154,25 @@ def _invoice_scan_ai_content(entry: dict, index: int, total: int) -> list:
                     value="data:image/png;base64," + page_base64,
                 ))
     else:
-        content.append(ModelInputPart(
-            kind="image_data_url",
-            value=f"data:{entry['mimeType']};base64,{entry['data']}",
-        ))
-    return content
+            content.append(ModelInputPart(
+                kind="image_data_url",
+                value=f"data:{entry['mimeType']};base64,{entry['data']}",
+            ))
+    return _mask_invoice_text_parts(content)
+
+
+def _mask_invoice_text_parts(content):
+    masked = []
+    for part in content:
+        if getattr(part, "kind", None) == "text":
+            masked.append(ModelInputPart(
+                kind="text",
+                value=mask_personal_text(part.value),
+                filename=getattr(part, "filename", "") or "",
+            ))
+        else:
+            masked.append(part)
+    return masked
 
 
 def _compact_ai_json_text(text: str) -> str:

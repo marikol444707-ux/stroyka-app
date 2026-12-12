@@ -3,6 +3,13 @@ import { Check, CheckCircle, ChevronDown, ChevronUp, Edit2, Eye, FileText, Plus,
 import DocumentRecognitionPanel from './DocumentRecognitionPanel';
 import { canEditTimesheet } from '../features/personnel/personnelActions';
 import { formatRub } from '../utils/formatMoney';
+import {
+  profileForDocument,
+  profileNeedsReveal,
+  promptPersonalDataReason,
+  revealMasterProfile,
+  revealStaffCard,
+} from '../utils/personalDataAccess';
 
 const STAFF_SORT_GROUPS = [
   { key: 'management', label: 'Руководство', hint: 'директор, замы' },
@@ -138,7 +145,29 @@ export default function PersonnelPage({
   const [staffOpenGroups, setStaffOpenGroups] = React.useState({});
   const [linkingCurrentUser, setLinkingCurrentUser] = React.useState(false);
   const workPayTotal = (work) => Number(work.executionTotal ?? work.execution_total ?? 0);
+  const [revealedProfiles, setRevealedProfiles] = React.useState({});
+  const [revealedStaff, setRevealedStaff] = React.useState({});
   const emptyStaffForm = () => ({name:'',role:'',phone:'',salary:'',project:'',payType:'оклад',email:'',password:'',systemRole:'',lastName:'',firstName:'',middleName:'',birthDate:'',citizenship:'РФ',address:'',photoUrl:'',emailWork:'',emailPersonal:'',phoneExtra:'',passportSeries:'',passportNumber:'',passportIssuedBy:'',passportIssuedDate:'',inn:'',snils:'',specialization:'',category:'',employmentType:'',hiredDate:'',firedDate:'',status:'Активен',brigade:'',bankAccount:'',bankName:'',bankBik:'',bankCorr:'',ogrnip:'',cardNumber:'',signatureUrl:'',notes:'',assignedProjects:[],assignedPackages:[]});
+  const showSecrets = async (loader) => {
+    const reason = promptPersonalDataReason();
+    if (!reason) return null;
+    try {
+      return await loader(reason);
+    } catch (error) {
+      alert(error.message || 'Не удалось показать персональные данные');
+      return null;
+    }
+  };
+  const openPersonalDocument = (profile, purpose, render, title) => {
+    const open = (full) => showPreview(render(full), title);
+    if (!profileNeedsReveal(profile)) {
+      open(profile);
+      return;
+    }
+    profileForDocument(API, profile, purpose).then(open).catch((error) => {
+      alert(error.message || 'Не удалось подготовить документ');
+    });
+  };
   const appendStaffNote = (current, line) => {
     const base = String(current || '').trim();
     const addition = String(line || '').trim();
@@ -385,9 +414,9 @@ export default function PersonnelPage({
                               {profile?(
                                 <div>
                                   <p style={{margin:'2px 0',fontSize:'12px',color:C.text}}>{'ФИО: '+profile.fullName}</p>
-                                  <p style={{margin:'2px 0',fontSize:'12px',color:C.text}}>{'ИНН: '+profile.inn}</p>
+                                  <p style={{margin:'2px 0',fontSize:'12px',color:C.text}}>{'ИНН: '+(revealedProfiles[profile.userId]?.inn ?? profile.inn)} <button type="button" onClick={() => showSecrets((reason) => revealMasterProfile(API, profile.userId, {reason})).then((full) => { if (full) setRevealedProfiles((prev) => ({...prev, [profile.userId]: full})); })} style={{...btnB, padding:'2px 8px', fontSize:'11px'}}>Показать</button></p>
                                   <p style={{margin:'2px 0',fontSize:'12px',color:C.text}}>{'Банк: '+profile.bankName}</p>
-                                  <p style={{margin:'2px 0',fontSize:'12px',color:C.text}}>{'Р/с: '+profile.bankAccount}</p>
+                                  <p style={{margin:'2px 0',fontSize:'12px',color:C.text}}>{'Р/с: '+(revealedProfiles[profile.userId]?.bankAccount ?? profile.bankAccount)}</p>
                                 </div>
                               ):<p style={{color:C.textMuted,fontSize:'12px'}}>Не заполнен</p>}
                             </div>
@@ -411,8 +440,8 @@ export default function PersonnelPage({
                             </div>
                           </div>
                           <div style={{display:'flex',gap:'8px',flexWrap:'wrap',marginBottom:'15px'}}>
-                            {profile&&contract&&<button onClick={()=>showPreview(buildContractContent(profile,contract),'Договор')} style={btnB}><Eye size={13}/>Договор</button>}
-                            {profile&&<button onClick={()=>showPreview(PD_CONSENT_TEXT(profile),'Согласие на ПД')} style={btnG}><FileText size={13}/>Согласие ПД</button>}
+                            {profile&&contract&&<button onClick={()=>openPersonalDocument(revealedProfiles[profile.userId] || profile, 'contract', (full)=>buildContractContent(full, contract), 'Договор')} style={btnB}><Eye size={13}/>Договор</button>}
+                            {profile&&<button onClick={()=>openPersonalDocument(revealedProfiles[profile.userId] || profile, 'consent', (full)=>PD_CONSENT_TEXT(full), 'Согласие на ПД')} style={btnG}><FileText size={13}/>Согласие ПД</button>}
                             {profile&&<button onClick={()=>showPreview(buildPositionInstructionContent(u.role,profile.fullName),'Должностная инструкция')} style={btnG}><FileText size={13}/>Должн. инструкция</button>}
                           </div>
                           <b style={{color:C.text,fontSize:'13px',display:'block',marginBottom:'8px'}}>Работы по проектам:</b>
@@ -533,6 +562,7 @@ export default function PersonnelPage({
               {staffExpandedSections.docs&&(
                 <div style={{padding:'10px',marginBottom:'10px',backgroundColor:C.bgWhite,borderRadius:'8px',border:'1px solid '+C.border}}>
                   <div style={formGrid2}>
+                    {editingItem && <button type="button" onClick={() => showSecrets((reason) => revealStaffCard(API, editingItem.id, {reason})).then((full) => { if (full) setNewStaff((prev) => ({...prev, ...full, salary: String(full.salary || prev.salary || '')})); })} style={{...btnB, marginBottom:'8px'}}>Показать</button>}
                     <input placeholder='Паспорт серия' value={newStaff.passportSeries} onChange={e=>setNewStaff({...newStaff,passportSeries:e.target.value})} style={{...inp,marginBottom:0}}/>
                     <input placeholder='Паспорт номер' value={newStaff.passportNumber} onChange={e=>setNewStaff({...newStaff,passportNumber:e.target.value})} style={{...inp,marginBottom:0}}/>
                     <input placeholder='Кем выдан' value={newStaff.passportIssuedBy} onChange={e=>setNewStaff({...newStaff,passportIssuedBy:e.target.value})} style={fullWidthInput}/>
@@ -823,7 +853,7 @@ export default function PersonnelPage({
                                 <div>
                                   <div style={staffProfileGrid}>
                                     <div style={{padding:'10px',backgroundColor:C.bgWhite,borderRadius:'8px',border:'1px solid '+C.border}}><p style={{margin:0,fontSize:'10px',color:C.textSec}}>Тип занятости</p><b style={{fontSize:'12px',color:C.text}}>{s.employmentType||'не указан'}</b></div>
-                                    <div style={{padding:'10px',backgroundColor:C.bgWhite,borderRadius:'8px',border:'1px solid '+C.border}}><p style={{margin:0,fontSize:'10px',color:C.textSec}}>Паспорт</p><b style={{fontSize:'12px',color:C.text}}>{s.passportSeries||s.passportNumber?(s.passportSeries+' '+s.passportNumber):'не заполнен'}</b></div>
+                                    <div style={{padding:'10px',backgroundColor:C.bgWhite,borderRadius:'8px',border:'1px solid '+C.border}}><p style={{margin:0,fontSize:'10px',color:C.textSec}}>Паспорт</p><b style={{fontSize:'12px',color:C.text}}>{(revealedStaff[s.id]?.passportSeries ?? s.passportSeries)||(revealedStaff[s.id]?.passportNumber ?? s.passportNumber)?((revealedStaff[s.id]?.passportSeries ?? s.passportSeries)+' '+(revealedStaff[s.id]?.passportNumber ?? s.passportNumber)):'не заполнен'}</b> {(s.passportSeries || s.passportNumber) && <button type="button" onClick={() => showSecrets((reason) => revealStaffCard(API, s.id, {reason})).then((full) => { if (full) setRevealedStaff((prev) => ({...prev, [s.id]: full})); })} style={{...btnB, padding:'2px 8px', fontSize:'11px', marginLeft:'6px'}}>Показать</button>}</div>
                                     <div style={{padding:'10px',backgroundColor:C.bgWhite,borderRadius:'8px',border:'1px solid '+C.border}}><p style={{margin:0,fontSize:'10px',color:C.textSec}}>ИНН</p><b style={{fontSize:'12px',color:C.text}}>{s.inn||'не заполнен'}</b></div>
                                     <div style={{padding:'10px',backgroundColor:C.bgWhite,borderRadius:'8px',border:'1px solid '+C.border}}><p style={{margin:0,fontSize:'10px',color:C.textSec}}>Банк</p><b style={{fontSize:'12px',color:C.text}}>{s.bankName||'не указан'}</b></div>
                                   </div>
