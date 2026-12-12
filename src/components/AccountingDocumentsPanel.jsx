@@ -122,7 +122,7 @@ export default function AccountingDocumentsPanel({
     const margin = planDone.done - factCost;
     const materialControl = materialControlSummaryForProject(selectedProject);
     const materialRiskRows = materialControl.outsideRows.length + materialControl.stockMismatchRows.length;
-    const moneyText = (value) => formatRub(Math.round(Number(value || 0)));
+    const moneyText = (value) => formatRub(Number(value || 0));
     const projectInvoices = (invoices || []).filter(invoice => {
       const place = invoice?.location === 'Основной склад' ? '' : (invoice?.project || invoice?.location || '');
       return place === accountingDocProject;
@@ -180,21 +180,21 @@ export default function AccountingDocumentsPanel({
         <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: C.bg, border: '1.5px solid ' + C.border }}>
           <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '10px' }}>💰 Себестоимость объекта (план vs факт)</b>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '10px' }}>
-            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Бюджет (договор)</p><b style={{ color: C.text, fontSize: '14px' }}>{formatRub(Math.round(budget))}</b></div>
-            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Выполнено по смете</p><b style={{ color: C.accent, fontSize: '14px' }}>{formatRub(Math.round(planDone.done))}</b></div>
-            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Факт расходов</p><b style={{ color: C.warning, fontSize: '14px' }}>{formatRub(Math.round(factCost))}</b></div>
-            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Маржа</p><b style={{ color: margin >= 0 ? C.success : C.danger, fontSize: '14px' }}>{formatRub(Math.round(margin))}</b></div>
+            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Бюджет (договор)</p><b style={{ color: C.text, fontSize: '14px' }}>{formatRub(budget)}</b></div>
+            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Выполнено по смете</p><b style={{ color: C.accent, fontSize: '14px' }}>{formatRub(planDone.done)}</b></div>
+            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Факт расходов</p><b style={{ color: C.warning, fontSize: '14px' }}>{formatRub(factCost)}</b></div>
+            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Маржа</p><b style={{ color: margin >= 0 ? C.success : C.danger, fontSize: '14px' }}>{formatRub(margin)}</b></div>
           </div>
           <p style={{ color: C.textMuted, fontSize: '10px', margin: '8px 0 0', lineHeight: 1.4 }}>
-            Факт = платежный журнал ({formatRub(Math.round(paymentJournalOut))}) + прямые расходы ({formatRub(Math.round(directExp))}) + подотчётные ({formatRub(Math.round(accExp))}). Расшифровка: возмещения ({formatRub(Math.round(ownExp))}), поставщики ({formatRub(Math.round(supExp))}), бригады ({formatRub(Math.round(brigExp))}).
+            Факт = платежный журнал ({formatRub(paymentJournalOut)}) + прямые расходы ({formatRub(directExp)}) + подотчётные ({formatRub(accExp)}). Расшифровка: возмещения ({formatRub(ownExp)}), поставщики ({formatRub(supExp)}), бригады ({formatRub(brigExp)}).
           </p>
         </div>
 
         <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: C.bg, border: '1.5px solid ' + (materialControl.toBuyRows.length ? C.warningBorder : C.successBorder) }}>
           <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '10px' }}>📦 Материалы по смете: контроль для бухгалтерии</b>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '10px' }}>
-            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>План материалов</p><b style={{ color: C.text, fontSize: '14px' }}>{formatRub(Math.round(materialControl.planSum || 0))}</b></div>
-            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Получено/накладные</p><b style={{ color: C.success, fontSize: '14px' }}>{formatRub(Math.round(materialControl.suppliedSum || 0))}</b></div>
+            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>План материалов</p><b style={{ color: C.text, fontSize: '14px' }}>{formatRub(materialControl.planSum || 0)}</b></div>
+            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Получено/накладные</p><b style={{ color: C.success, fontSize: '14px' }}>{formatRub(materialControl.suppliedSum || 0)}</b></div>
             <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Позиций к закупке</p><b style={{ color: materialControl.toBuyRows.length ? C.warning : C.success, fontSize: '14px' }}>{materialControl.toBuyRows.length}</b></div>
             <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Вне сметы/расх.</p><b style={{ color: materialRiskRows ? C.danger : C.success, fontSize: '14px' }}>{materialRiskRows}</b></div>
           </div>

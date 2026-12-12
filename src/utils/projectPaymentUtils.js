@@ -65,5 +65,5 @@ export const projectPaymentCostBesideDirectExpenses = (payment, countedDirectExp
 };
 
 export const formatSignedRubValue = (amount) => (
-  `${amount >= 0 ? '+' : '-'}${formatRub(Math.round(Math.abs(amount)))}`
+  `${amount >= 0 ? '+' : '-'}${formatRub(Math.abs(amount))}`
 );

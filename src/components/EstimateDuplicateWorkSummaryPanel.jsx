@@ -37,7 +37,7 @@ export default function EstimateDuplicateWorkSummaryPanel({
   const visibleGroups = showEstimateWorkSummary ? duplicateGroups : duplicateGroups.slice(0, compactLimit);
   const hiddenGroups = duplicateGroups.length - visibleGroups.length;
   const fmtNum = (value, max = 3) => Number(value || 0).toLocaleString('ru-RU', {maximumFractionDigits: max});
-  const fmtMoney = value => formatRub(Math.round(Number(value || 0)));
+  const fmtMoney = value => formatRub(Number(value || 0));
 
   const jumpToSource = source => {
     const rowId = estimateIssueDomId(selectedEstimate.id, source.sectionIndex, source.itemIndex);

@@ -93,11 +93,11 @@ function SupplySupplierInvoicesPanel({
 
   const payInvoice = async (invoice, total, paidAmount, owe) => {
     if(!window.confirm('Деньги уже перечислены поставщику через банк? Программа только зафиксирует выполненную оплату.')) return;
-    const ans = prompt('Зафиксировать уже оплаченную сумму (₽). Остаток: '+formatRub(Math.round(owe)), String(owe));
+    const ans = prompt('Зафиксировать уже оплаченную сумму (₽). Остаток: '+formatRub(owe), String(owe));
     if(!ans) return;
     const sum = toNum(ans);
     if(sum<=0||sum>owe){
-      alert('Сумма должна быть от 1 до '+Math.round(owe).toLocaleString('ru-RU'));
+      alert('Сумма должна быть от 1 до '+formatRub(owe));
       return;
     }
     const newPaid = paidAmount + sum;
@@ -110,7 +110,7 @@ function SupplySupplierInvoicesPanel({
         paidAmount:newPaid,
         paidBy:user.name,
         paidAt:today(),
-        paidNote:'Оплачено '+formatRub(Math.round(sum)),
+        paidNote:'Оплачено '+formatRub(sum),
       }),
     });
     const payData = await payRes.json().catch(()=>({}));
@@ -184,9 +184,9 @@ function SupplySupplierInvoicesPanel({
       )}
 
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:'10px',marginBottom:'14px'}}>
-        <div style={{...card,padding:'12px',backgroundColor:C.warningLight}}><p style={{color:C.warning,fontSize:'11px',margin:'0 0 4px'}}>На утверждении</p><b style={{color:C.warning,fontSize:'15px'}}>{pending.length+' · '+formatRub(Math.round(totalPending))}</b></div>
+        <div style={{...card,padding:'12px',backgroundColor:C.warningLight}}><p style={{color:C.warning,fontSize:'11px',margin:'0 0 4px'}}>На утверждении</p><b style={{color:C.warning,fontSize:'15px'}}>{pending.length+' · '+formatRub(totalPending)}</b></div>
         <div style={{...card,padding:'12px',backgroundColor:C.accentLight}}><p style={{color:C.accent,fontSize:'11px',margin:'0 0 4px'}}>К оплате</p><b style={{color:C.accent,fontSize:'15px'}}>{approved.length}</b></div>
-        {totalDebt>0&&<div style={{...card,padding:'12px',backgroundColor:C.dangerLight}}><p style={{color:C.danger,fontSize:'11px',margin:'0 0 4px'}}>⚠️ Долг по счетам</p><b style={{color:C.danger,fontSize:'15px'}}>{formatRub(Math.round(totalDebt))}</b></div>}
+        {totalDebt>0&&<div style={{...card,padding:'12px',backgroundColor:C.dangerLight}}><p style={{color:C.danger,fontSize:'11px',margin:'0 0 4px'}}>⚠️ Долг по счетам</p><b style={{color:C.danger,fontSize:'15px'}}>{formatRub(totalDebt)}</b></div>}
         <div style={{...card,padding:'12px',backgroundColor:C.successLight}}><p style={{color:C.success,fontSize:'11px',margin:'0 0 4px'}}>Оплачены</p><b style={{color:C.success,fontSize:'15px'}}>{paid.length}</b></div>
       </div>
 
@@ -208,10 +208,10 @@ function SupplySupplierInvoicesPanel({
             <div style={{padding:'12px 14px',cursor:'pointer',display:'flex',justifyContent:'space-between',alignItems:'center',flexWrap:'wrap',gap:'8px'}} onClick={()=>setExpandedProject(isOpen?null:'sup-'+projectName)}>
               <div>
                 <b style={{color:C.text,fontSize:'13px'}}>🏗 {projectName}</b>
-                <p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>{list.length+' счетов · итого '+formatRub(Math.round(sumTotal))+(sumPaid>0?' · оплачено '+Math.round(sumPaid).toLocaleString('ru-RU'):'')}</p>
+                <p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>{list.length+' счетов · итого '+formatRub(sumTotal)+(sumPaid>0?' · оплачено '+formatRub(sumPaid):'')}</p>
               </div>
               <div style={{display:'flex',alignItems:'center',gap:'8px'}}>
-                {sumDebt>0&&<b style={{color:C.danger,fontSize:'13px'}}>{'⚠️ Долг '+formatRub(Math.round(sumDebt))}</b>}
+                {sumDebt>0&&<b style={{color:C.danger,fontSize:'13px'}}>{'⚠️ Долг '+formatRub(sumDebt)}</b>}
                 {isOpen?<ChevronUp size={14}/>:<ChevronDown size={14}/>}
               </div>
             </div>
@@ -232,11 +232,11 @@ function SupplySupplierInvoicesPanel({
                           {requisitesLabel&&<p style={{color:invoice.paymentRequisites?C.success:C.warning,margin:'2px 0',fontSize:'11px'}}>🏦 {requisitesLabel}</p>}
                           {invoice.workPackage&&<p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>📁 Раздел сметы: {invoice.workPackage}</p>}
                           <div style={{display:'flex',gap:'10px',marginTop:'4px',flexWrap:'wrap'}}>
-                            <span style={{fontSize:'12px',color:C.text}}>{'Сумма: '+formatRub(Math.round(total))}</span>
-                            {paidAmount>0&&<span style={{fontSize:'12px',color:C.success}}>{'Оплачено: '+formatRub(Math.round(paidAmount))}</span>}
+                            <span style={{fontSize:'12px',color:C.text}}>{'Сумма: '+formatRub(total)}</span>
+                            {paidAmount>0&&<span style={{fontSize:'12px',color:C.success}}>{'Оплачено: '+formatRub(paidAmount)}</span>}
                             {Number(invoice.creditAmount)>0&&<span style={{fontSize:'12px',color:C.textSec}}>Исходный счёт: {formatRub(Number(invoice.amount))} · Уменьшение: {formatRub(Number(invoice.creditAmount))}</span>}
                             {Number(invoice.overpaidAmount)>0&&<span style={{fontSize:'12px',color:C.warning}}>Переплата: {formatRub(Number(invoice.overpaidAmount))}</span>}
-                            {owe>0&&paidAmount>0&&<span style={{fontSize:'12px',color:C.danger,fontWeight:'700',padding:'2px 8px',borderRadius:'6px',backgroundColor:C.dangerLight}}>{'⚠️ Недоплата: '+formatRub(Math.round(owe))}</span>}
+                            {owe>0&&paidAmount>0&&<span style={{fontSize:'12px',color:C.danger,fontWeight:'700',padding:'2px 8px',borderRadius:'6px',backgroundColor:C.dangerLight}}>{'⚠️ Недоплата: '+formatRub(owe)}</span>}
                           </div>
                         </div>
                         <div style={{display:'flex',gap:'4px',alignItems:'center',flexWrap:'wrap'}}>

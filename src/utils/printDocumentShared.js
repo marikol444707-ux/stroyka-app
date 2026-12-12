@@ -3,6 +3,14 @@ export const companyTitle = (companyRequisites = {}, companyName = '', fallback 
   companyRequisites.fullName || companyRequisites.shortName || companyName || fallback
 );
 
+export const companyOrganizationLine = (companyRequisites = {}, companyName = '') => {
+  const requisites = companyRequisites || {};
+  const name = requisites.fullName || requisites.shortName || requisites.name || companyName || '';
+  const inn = String(requisites.inn || '').trim();
+  if (!name && !inn) return '';
+  return inn ? (name ? name + ', ИНН ' + inn : 'ИНН ' + inn) : name;
+};
+
 const MONTHS_RU = [
   'января',
   'февраля',
@@ -46,7 +54,7 @@ export const formatJournalDate = (value) => {
   return `${String(date.getDate()).padStart(2, '0')}.${String(date.getMonth() + 1).padStart(2, '0')}.${date.getFullYear()}`;
 };
 
-export const fmtDocMoney = (value) => `${formatRub(Math.round(Number(value || 0)))}`;
+export const fmtDocMoney = (value) => `${formatRub(Number(value || 0))}`;
 
 export const directorDocStyles = () => '<style>'
   + '.dir-title{text-align:center;font-weight:800;font-size:17px;margin:0 0 4px;color:#111827}'

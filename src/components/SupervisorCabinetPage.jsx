@@ -115,7 +115,7 @@ export default function SupervisorCabinetPage(props) {
                   <p style={{ color: C.textSec, margin: '4px 0 0', fontSize: '13px' }}>
                     {'Статус: ' + myProject.status}
                     {' · Прогресс: ' + projectRealProgress(myProject) + '%'}
-                    {' · Выполнено: ' + formatRub(Math.round(projectPlanDone(myProject).done))}
+                    {' · Выполнено: ' + formatRub(projectPlanDone(myProject).done)}
                   </p>
                 </div>
                 <button

@@ -5,7 +5,7 @@ export function toNumber(value) {
 }
 
 export function formatMoney(value) {
-  return formatRub(Math.round(toNumber(value)));
+  return formatRub(toNumber(value));
 }
 
 export function formatQty(value, unit) {

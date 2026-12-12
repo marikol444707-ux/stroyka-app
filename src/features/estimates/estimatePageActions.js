@@ -55,7 +55,7 @@ export const buildEstimatePreviewHtml = ({
   return `<h2>${escapeHtmlText(estimate?.name)}</h2>`
     + '<table><tr><th>N</th><th>Тип</th><th>Основание</th><th>Наименование</th><th>Ед.</th><th>Кол-во</th><th>Цена работ</th><th>Материалы</th><th>Сумма</th></tr>'
     + rows
-    + `<tr><td colspan="8"><b>ИТОГО:</b></td><td><b>${formatRub(Math.round(total))}</b></td></tr></table>`;
+    + `<tr><td colspan="8"><b>ИТОГО:</b></td><td><b>${formatRub(total)}</b></td></tr></table>`;
 };
 
 export const estimateHiddenWorksResultMessage = (data) => {

@@ -2,6 +2,7 @@ import { actRemaining, actAdvance, actRetention, actToolDeduction } from '../uti
 import React from 'react';
 import { Check } from 'lucide-react';
 import { formatRub } from '../utils/formatMoney';
+import FormErrorNotice from './common/FormErrorNotice';
 
 export default function ActPaymentModal({
   showPayActModal,
@@ -29,8 +30,9 @@ export default function ActPaymentModal({
         <p>Зачтён аванс: {formatRub(actAdvance(showPayActModal))} · Остаток по акту: {formatRub(actRemaining(showPayActModal))}</p>
         <p>Гарантийное удержание: {formatRub(actRetention(showPayActModal))}. Освобождается отдельно в разделе «Закрытие» после проверки договора.</p>
         <p>Удержано за инструмент: {formatRub(actToolDeduction(showPayActModal))}</p>
-        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
-          <input placeholder="Сумма *" type="number" step="any" inputMode="decimal" value={newPayment.amount} onChange={e=>setNewPayment({...newPayment,amount:e.target.value})} style={{...inp,marginBottom:0}}/>
+        <FormErrorNotice message={newPayment.saveError} onClose={() => setNewPayment({...newPayment, saveError: ''})} />
+        <div onChange={() => setNewPayment(prev => (prev?.saveError ? { ...prev, saveError: '' } : prev))} style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
+          <input placeholder="Сумма *" type="number" step="any" inputMode="decimal" value={newPayment.amount} onChange={e=>setNewPayment({...newPayment,amount:e.target.value,saveError:''})} style={{...inp,marginBottom:0}}/>
           <select value={newPayment.paymentType} onChange={e=>setNewPayment({...newPayment,paymentType:e.target.value})} style={{...inp,marginBottom:0}}>{paymentTypes.map(t=><option key={t} value={t}>{t}</option>)}</select>
           <select value={newPayment.paidBy} onChange={e=>setNewPayment({...newPayment,paidBy:e.target.value})} style={{...inp,marginBottom:0}}><option value="">Кто выплатил</option>{financeUsers.map(u=><option key={u.id} value={u.name}>{u.name+' ('+roleLabels[u.role]+')'}</option>)}<option value="__manual__">Ввести вручную</option></select>
           <input type="date" value={newPayment.date} onChange={e=>setNewPayment({...newPayment,date:e.target.value})} style={{...inp,marginBottom:0}}/>

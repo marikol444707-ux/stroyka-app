@@ -471,7 +471,7 @@ export default function CustomerCabinetPage(props) {
                       </div>
                       <div style={{ padding: '10px', backgroundColor: C.successLight, borderRadius: '8px' }}>
                         <p style={{ color: C.success, fontSize: '11px', margin: '0 0 4px' }}>Выполнено</p>
-                        <b style={{ color: C.success, fontSize: '14px' }}>{planDone.done === null ? 'Нет точного расчёта' : formatRub(Math.round(planDone.done))}</b>
+                        <b style={{ color: C.success, fontSize: '14px' }}>{planDone.done === null ? 'Нет точного расчёта' : formatRub(planDone.done)}</b>
                       </div>
                     </div>
                     <button

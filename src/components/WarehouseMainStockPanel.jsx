@@ -54,7 +54,7 @@ export default function WarehouseMainStockPanel({
         justifyContent:compactRows?'center':'flex-start',
         maxWidth:compactRows?'min(720px,100%)':'100%',
       }}>
-        <button onClick={() => openReceiveInvoice('Основной склад')} style={{...btnO,justifyContent:'center',width:compactRows?'100%':undefined,maxWidth:compactRows?'320px':undefined}}><Plus size={14}/>Принять материал</button>
+        <button onClick={() => openReceiveInvoice('Основной склад')} style={{...btnO,justifyContent:'center',width:compactRows?'100%':undefined,maxWidth:compactRows?'320px':undefined}}><Plus size={14}/>Принять товар</button>
         <button onClick={() => exportToExcel((warehouseMain || []).map(material => ({
           Наименование: material.name,
           Единица: material.unit,

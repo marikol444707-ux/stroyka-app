@@ -24,7 +24,16 @@ export function useLedger({ API, path, companyContext, user, onChanged, onRecove
       const response = await fetch(API + path, { signal, credentials: 'include', headers: {
         'X-Company-Mode': 'company', 'X-Company-Id': String(companyId),
       } });
-      const result = await response.json();
+      const contentType = response.headers?.get?.('content-type') || '';
+      if (contentType.includes('text/html')) {
+        throw new Error('Сервер вернул страницу вместо данных. Проверьте, что адрес каталога проксируется на API.');
+      }
+      let result;
+      try {
+        result = await response.json();
+      } catch (parseError) {
+        throw new Error('Сервер вернул не JSON. Каталог не загрузился.');
+      }
       if (!current()) throw new DOMException('Запрос устарел', 'AbortError');
       if (!response.ok) throw new Error(typeof result?.detail === 'string' ? result.detail : 'Не удалось загрузить учёт.');
       setData(result);
@@ -38,9 +47,17 @@ export function useLedger({ API, path, companyContext, user, onChanged, onRecove
     const controller = new AbortController();
     scope.alive = true;
     setData(null); setError(''); setBusy(false);
-    reload(controller.signal).catch(e => { if (e.name !== 'AbortError') setError(e.message); });
-    return () => { scope.alive = false; controller.abort(); scope.request += 1; };
-  }, [reload, scope]);
+    let timedOut = false;
+    const timer = String(path || '').includes('/warehouses')
+      ? setTimeout(() => { timedOut = true; controller.abort(); }, 20000)
+      : null;
+    reload(controller.signal).catch(e => {
+      if (!scope.alive) return;
+      if (timedOut) setError('Каталог складов не ответил. Обновите каталог.');
+      else if (e.name !== 'AbortError') setError(e.message || 'Не удалось загрузить учёт.');
+    }).finally(() => { if (timer) clearTimeout(timer); });
+    return () => { scope.alive = false; if (timer) clearTimeout(timer); controller.abort(); scope.request += 1; };
+  }, [path, reload, scope]);
   const recovered = async batch => {
     await reload(); assertActive();
     await onChanged?.(); assertActive();

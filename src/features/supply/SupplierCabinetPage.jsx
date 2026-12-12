@@ -524,13 +524,13 @@ export default function SupplierCabinetPage({
                                   <input type='number' step='any' inputMode='decimal' value={it.pricePerUnit} onChange={e=>setItem(i,'pricePerUnit',e.target.value)} placeholder='—' style={{...inp,marginBottom:0,textAlign:'right',padding:'4px 6px',fontSize:'12px'}}/>
                                 </td>
                                 <td style={{padding:'6px 8px',color:C.text,textAlign:'right',fontWeight:'600',whiteSpace:'nowrap'}}>
-                                  {subtotal>0 ? formatRub(Math.round(subtotal)) : '—'}
+                                  {subtotal>0 ? formatRub(subtotal) : '—'}
                                 </td>
                               </tr>);
                             })}
                             <tr style={{backgroundColor:C.successLight}}>
                               <td colSpan={4} style={{padding:'8px',textAlign:'right',color:C.text,fontWeight:'700'}}>ИТОГО:</td>
-                              <td style={{padding:'8px',textAlign:'right',color:C.success,fontWeight:'800',fontSize:'14px'}}>{grandTotal>0 ? formatRub(Math.round(grandTotal)) : '—'}</td>
+                              <td style={{padding:'8px',textAlign:'right',color:C.success,fontWeight:'800',fontSize:'14px'}}>{grandTotal>0 ? formatRub(grandTotal) : '—'}</td>
                             </tr>
                           </tbody>
                         </table>
@@ -582,7 +582,7 @@ export default function SupplierCabinetPage({
                       <textarea placeholder='Комментарий (опц.) — особенности, условия доставки' value={newKpResponse.supplierMessage} onChange={e=>setNewKpResponse({...newKpResponse,supplierMessage:e.target.value})} style={{...inp,height:'50px',resize:'vertical'}}/>
                       {/* Итог для single-item */}
                       {!isMulti && newKpResponse.pricePerUnit && (<div style={{padding:'8px 10px',backgroundColor:C.successLight,borderRadius:'6px',marginBottom:'8px',fontSize:'12px',color:C.text}}>
-                        Итого: <b>{formatRub(Math.round(Number(newKpResponse.pricePerUnit||0)*Number(reqItems[0]?.quantity||req.quantity||0)))}</b>
+                        Итого: <b>{formatRub(Number(newKpResponse.pricePerUnit||0)*Number(reqItems[0]?.quantity||req.quantity||0))}</b>
                       </div>)}
                       <div style={{display:'flex',gap:'8px'}}>
                         <button onClick={async()=>{

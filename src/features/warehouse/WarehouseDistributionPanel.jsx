@@ -54,6 +54,7 @@ function CompanyDistribution({ companyId, companies, editable, user, projects = 
   const [busy, setBusy] = useState(false);
   const [rows, setRows] = useState([emptyRow()]);
   const [reason, setReason] = useState('');
+  const [quietForm, setQuietForm] = useState(false);
   const [returning, setReturning] = useState(null);
   const [returnQuantity, setReturnQuantity] = useState('');
   const [returnReason, setReturnReason] = useState('');
@@ -162,6 +163,7 @@ function CompanyDistribution({ companyId, companies, editable, user, projects = 
         else await draft.reloadAfterIssue();
       }
       else reset();
+      if (!returningCommand) setQuietForm(true);
       if (!active.current) return;
       setNotice('Операция сохранена. Ниже — результат последнего обновления истории.');
       await load();
@@ -210,6 +212,7 @@ function CompanyDistribution({ companyId, companies, editable, user, projects = 
   const batchBlocked = busy || loading || draft.loading || returnDraft.loading || Boolean(returning || pending || pendingError || transferSource) || accessDenied || transferBlocked;
   const selectedProjectCount = new Set(rows.filter(row => ownProjects.some(project => Number(project.id) === Number(row.projectId))).map(row => row.projectId)).size;
   const updateRow = (index, field, value) => {
+    setQuietForm(false);
     const next = rows.map((r, i) => i === index ? { ...r, [field]: value } : r);
     setRows(next);
     setSelectedSources(sourceOptions.filter(s => next.some(r => Number(r.lotId) === s.lotId)));
@@ -276,7 +279,7 @@ function CompanyDistribution({ companyId, companies, editable, user, projects = 
         </div>;
         })}
         <button className="wd-add-row" type="button" disabled={rows.length >= 50} onClick={() => setRows([...rows, emptyRow()])}>+ Добавить материал</button>
-        <label>Основание распределения<textarea maxLength={1000} value={reason} onChange={e => setReason(e.target.value)} placeholder="Например: передача материалов на объект" /></label>
+        <label>Основание распределения<textarea maxLength={1000} value={reason} onChange={e => { setQuietForm(false); setReason(e.target.value); }} placeholder="Например: передача материалов на объект" /></label>
         <p className="wd-batch-summary">В пакете: {rows.length} {countLabel(rows.length, 'строка', 'строки', 'строк')} · {selectedProjectCount} {countLabel(selectedProjectCount, 'объект', 'объекта', 'объектов')} · {lotTotals.size} {countLabel(lotTotals.size, 'партия', 'партии', 'партий')}</p>
         <button className="wd-submit" type="submit" disabled={!batchValid || !draft.readyToSubmit} aria-describedby="distribution-submit-feedback">Распределить одним пакетом</button>
       </fieldset>
@@ -288,7 +291,7 @@ function CompanyDistribution({ companyId, companies, editable, user, projects = 
           {pending && <p>Результат предыдущей операции ещё не подтверждён. Используйте кнопку «Повторить неподтверждённую операцию» выше.</p>}
           {loading && <p>Дождитесь загрузки партий и распределений.</p>}
           {(returning || transferBlocked || transferSource) && <p>Сначала завершите или закройте текущий возврат или перемещение.</p>}
-          {!loading && !pending && !accessDenied && !pendingError && batchProblems.length > 0 && <><p>Чтобы распределить материалы:</p><ul>{batchProblems.map(problem => <li key={problem}>{problem}</li>)}</ul></>}
+          {!quietForm && !loading && !pending && !accessDenied && !pendingError && batchProblems.length > 0 && <><p>Чтобы распределить материалы:</p><ul>{batchProblems.map(problem => <li key={problem}>{problem}</li>)}</ul></>}
         </>}
       </div>
 
@@ -334,6 +337,7 @@ function CompanyDistribution({ companyId, companies, editable, user, projects = 
         {returnUnavailable && <p role="status">Черновик возврата сохранён в открытой форме. Остаток пока не подтверждён: обновите историю распределений или очистите её фильтры.</p>}
         <p>Максимум по распределению: {returnSource.netQuantity} {returnSource.unit}. Сервер также проверит фактический остаток объекта.</p>
         <label>Количество возврата<input autoFocus inputMode="decimal" maxLength={100} value={returnQuantity} onChange={e => setReturnQuantity(e.target.value.replace(',', '.'))} /></label>
+        {returnSource && validQuantity(returnQuantity) && Number(returnQuantity) > Number(returnSource.netQuantity) && <p role="alert">Нельзя вернуть больше, чем выдано: {returnSource.netQuantity}</p>}
         <label>Основание возврата<textarea maxLength={1000} value={returnReason} onChange={e => setReturnReason(e.target.value)} /></label>
         <label className="wd-confirm"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Подтверждаю фактический возврат на общий склад и его отнесение к этому распределению. Физическая принадлежность конкретной партии системой не устанавливается.</label>
         <div className="wd-heading"><button type="submit" disabled={!returnValid}>Подтвердить возврат</button><button type="button" onClick={closeReturn}>Отмена</button></div>

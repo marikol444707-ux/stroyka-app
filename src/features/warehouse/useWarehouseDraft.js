@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { API } from '../../api';
 import { readResponse, warehouseRequestId } from './distributionCommands';
+import { confirmAction } from '../../utils/actionDialogs';
 
 // Unacknowledged input survives an in-app unmount; the server remains authoritative.
 // This buffer is scoped to the signed-in identity and never replaces a newer server revision.
@@ -118,8 +119,8 @@ export default function useWarehouseDraft({ companyId, userId, enabled, document
     const url = URL.createObjectURL(blob), link = document.createElement('a');
     link.href = url; link.download = downloadName; link.click(); URL.revokeObjectURL(url);
   };
-  const reloadFromServer = () => {
-    if (saved.current !== encode(latest.current) && !window.confirm('Заменить правки в этой форме серверным черновиком? Сначала сохраните копию, если эти правки нужны.')) return;
+  const reloadFromServer = async () => {
+    if (saved.current !== encode(latest.current) && !(await confirmAction('Заменить правки в этой форме серверным черновиком? Сначала сохраните копию, если эти правки нужны.'))) return;
     reload();
   };
   return { ...state, loading: state.phase === 'loading', saving: state.phase === 'saving',

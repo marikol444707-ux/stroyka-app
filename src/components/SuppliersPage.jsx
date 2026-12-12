@@ -355,7 +355,7 @@ function SuppliersPage({
                                         <td style={{padding:'3px 6px',color:C.text}}>{it.materialName}</td>
                                         <td style={{padding:'3px 6px',color:C.text,textAlign:'center'}}>{it.quantity} {it.unit}</td>
                                         <td style={{padding:'3px 6px',color:C.text,textAlign:'right'}}>{formatRub(Number(it.pricePerUnit||0))}</td>
-                                        <td style={{padding:'3px 6px',color:C.text,textAlign:'right',fontWeight:'600'}}>{formatRub(Math.round(Number(it.totalPrice||it.pricePerUnit*it.quantity||0)))}</td>
+                                        <td style={{padding:'3px 6px',color:C.text,textAlign:'right',fontWeight:'600'}}>{formatRub(Number(it.totalPrice||it.pricePerUnit*it.quantity||0))}</td>
                                       </tr>
                                     ))}
                                   </tbody>

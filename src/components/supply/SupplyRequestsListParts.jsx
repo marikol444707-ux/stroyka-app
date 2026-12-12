@@ -140,7 +140,7 @@ function StockCheckBlock({
               <b style={{ color: C.text, fontSize: '12px', display: 'block', marginBottom: '6px' }}>📦 Похожие позиции на складе:</b>
               {supplyStockCheck.stockMatches.map((m, i) => (
                 <div key={i} style={{ padding: '6px 10px', backgroundColor: C.bg, borderRadius: '6px', marginBottom: '4px', fontSize: '12px', color: C.text, border: '1px solid ' + C.border }}>
-                  {m.name + ' — ' + m.quantity + ' ' + m.unit + (m.price ? ' · ' + formatRub(Math.round(m.price)) + '/ед' : '')}
+                  {m.name + ' — ' + m.quantity + ' ' + m.unit + (m.price ? ' · ' + formatRub(m.price) + '/ед' : '')}
                 </div>
               ))}
             </div>
@@ -190,7 +190,7 @@ function OfferItemsDetails({ C, offer, parseOfferItems }) {
               <td style={{ padding: '3px 6px', color: C.text }}>{it.materialName}</td>
               <td style={{ padding: '3px 6px', color: C.text, textAlign: 'center' }}>{it.quantity} {it.unit}</td>
               <td style={{ padding: '3px 6px', color: C.text, textAlign: 'right' }}>{formatRub(Number(it.pricePerUnit || 0))}</td>
-              <td style={{ padding: '3px 6px', color: C.text, textAlign: 'right', fontWeight: '600' }}>{formatRub(Math.round(Number(it.totalPrice || it.pricePerUnit * it.quantity || 0)))}</td>
+              <td style={{ padding: '3px 6px', color: C.text, textAlign: 'right', fontWeight: '600' }}>{formatRub(Number(it.totalPrice || it.pricePerUnit * it.quantity || 0))}</td>
             </tr>
           ))}
         </tbody>

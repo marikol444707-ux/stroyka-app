@@ -284,6 +284,10 @@ def issue(cur, deps, data, actor):
     return finish_operation(cur, operation_id, result)
 
 
+def over_return_message(remaining):
+    return 'Нельзя вернуть больше, чем выдано: ' + decimal_text(remaining)
+
+
 def physical_return(cur, deps, allocation_id, data, actor):
     operation_id, replay = begin_operation(cur, data, actor, allocation_id)
     if replay is not None:
@@ -301,8 +305,9 @@ def physical_return(cur, deps, allocation_id, data, actor):
     allocation = cur.fetchone()
     if projects[allocation['project_id']] != allocation['project_name']:
         conflict('Объект переименован; возврат по старому складскому имени запрещён')
-    if data.quantity > remaining_entitlement(allocation):
-        conflict('Возврат превышает невозвращённое распределение')
+    remaining = remaining_entitlement(allocation)
+    if data.quantity > remaining:
+        conflict(over_return_message(remaining))
     lot = lots[allocation['lot_id']]
     if (lot['warehouse_invoice_id'] != allocation['receipt_id']
             or lot['invoice_line_index'] != allocation['invoice_line_index']

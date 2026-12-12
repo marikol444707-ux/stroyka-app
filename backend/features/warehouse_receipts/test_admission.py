@@ -25,8 +25,21 @@ class AdmissionTests(unittest.TestCase):
 
     def test_both_confirmations_are_required(self):
         for key in ('physicalReceiptConfirmed','newDocumentConfirmed'):
-            with self.subTest(key=key), self.assertRaises(HTTPException):
+            with self.subTest(key=key), self.assertRaises(HTTPException) as error:
                 require_standalone_receipt(Mock(),{**self.data,key:False},{},{},{})
+            self.assertEqual(error.exception.status_code, 400)
+            self.assertIn('«Вручную»', error.exception.detail)
+            self.assertIn('Черновик не проведён', error.exception.detail)
+
+    def test_missing_original_still_rejects_and_names_manual_entry(self):
+        data = {**self.data, 'originalUrls': []}
+        with patch('backend.features.warehouse_receipts.admission.resolve_receipt') as resolve, self.assertRaises(HTTPException) as error:
+            require_standalone_receipt(Mock(), data, {}, {}, {})
+        self.assertEqual(error.exception.status_code, 400)
+        self.assertIn('«Принять товар»', error.exception.detail)
+        self.assertIn('«Вручную»', error.exception.detail)
+        resolve.assert_not_called()
+        self.retain.assert_not_called()
 
     def test_match_ambiguity_or_review_never_posts_as_new(self):
         for status in ('match','ambiguous','review','existing_receipt','source_selection'):

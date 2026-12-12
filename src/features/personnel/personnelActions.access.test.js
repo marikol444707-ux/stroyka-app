@@ -1,4 +1,10 @@
 import { createPersonnelActions } from './personnelActions';
+import { promptAction } from '../../utils/actionDialogs';
+
+jest.mock('../../utils/actionDialogs', () => ({
+  confirmAction: jest.fn(async () => true),
+  promptAction: jest.fn(),
+}));
 
 const employeeUser = { id: 42, name: 'Иван', email: 'old@example.test', role: 'прораб' };
 const staffRow = { id: 7, name: 'Иван', accessUserId: 42, email: 'old@example.test', project: 'Лицей' };
@@ -41,7 +47,9 @@ describe('personnel access keeps the linked account identity', () => {
 
   it('updates email, password and role on the linked user instead of creating another account', async () => {
     const { actions } = setup();
-    window.prompt.mockReturnValueOnce('new@example.test').mockReturnValueOnce('new-password').mockReturnValueOnce('бухгалтер');
+    promptAction.mockImplementation(async ({ onSubmit }) => onSubmit({
+      email: 'new@example.test', password: 'new-password', role: 'бухгалтер',
+    }));
     await actions.createStaffAccessFromPrompt(staffRow);
     expect(fetch).toHaveBeenCalledWith('/api/users/42', expect.objectContaining({ method: 'PUT' }));
     expect(fetch.mock.calls.some(([url, options]) => url === '/api/users' && options.method === 'POST')).toBe(false);
@@ -51,11 +59,15 @@ describe('personnel access keeps the linked account identity', () => {
 
   it('does not replace another user’s password or role when the requested email is occupied', async () => {
     const { actions, deps } = setup({ users: [employeeUser, { id: 99, email: 'other@example.test', role: 'директор' }] });
-    window.prompt.mockReturnValueOnce('other@example.test').mockReturnValueOnce('new-password').mockReturnValueOnce('бухгалтер');
+    let shown = '';
+    promptAction.mockImplementation(async ({ onSubmit }) => {
+      shown = await onSubmit({ email: 'other@example.test', password: 'new-password', role: 'бухгалтер' });
+    });
     await actions.createStaffAccessFromPrompt(staffRow);
     expect(fetch).not.toHaveBeenCalled();
     expect(deps.refreshData).not.toHaveBeenCalled();
-    expect(window.alert).toHaveBeenCalled();
+    expect(shown).toMatch(/уже используется/);
+    expect(window.alert).not.toHaveBeenCalled();
   });
 
   it('rejects an occupied email in the employee edit form before saving either record', async () => {

@@ -18,7 +18,7 @@ test('contract work table has its own accessible scroll area and retains full pr
   const region = screen.getByRole('region', { name: 'Перечень работ договора' });
   expect(region).toHaveAttribute('tabindex', '0');
   expect(screen.getByRole('cell', { name: 'Монтаж кабеля в защитных трубах' })).toBeInTheDocument();
-  expect(screen.getByRole('cell', { name: /^58\s000$/ })).toBeInTheDocument();
+  expect(screen.getByRole('cell', { name: /^58\s000,00$/ })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Распечатать' }));
   expect(print).toHaveBeenCalledWith(expect.stringContaining('Монтаж кабеля в защитных трубах'));
   fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));

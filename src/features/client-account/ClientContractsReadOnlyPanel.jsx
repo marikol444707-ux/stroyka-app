@@ -29,7 +29,7 @@ const formatDate = value => {
 
 const formatMoney = value => {
   const amount = Number(value || 0);
-  return amount ? formatRub(Math.round(amount)) : '-';
+  return amount ? formatRub(amount) : '-';
 };
 
 export default function ClientContractsReadOnlyPanel({API, C, card, btnG, embedded=false}) {

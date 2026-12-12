@@ -29,7 +29,7 @@ def _originals(cur, data, company_id, actor, deps):
             deps['require_project_or_warehouse_access'](actor, project)
         return project
     if not isinstance(urls, list) or not urls or len(urls) > 30:
-        raise HTTPException(400, 'Загрузите оригинал или нажмите «Принять материал» → «Ввести вручную» и подтвердите количество.')
+        raise HTTPException(400, 'Загрузите оригинал или откройте «Принять товар» → «Вручную» и подтвердите количество.')
     project = str(data.get('project') or '').strip()
     project_id = data.get('projectId')
     if project_id is not None:

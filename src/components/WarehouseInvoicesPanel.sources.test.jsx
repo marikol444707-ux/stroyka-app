@@ -38,11 +38,8 @@ test('worker transfer excludes missing, invalid and ambiguous receipt indices', 
 });
 
 test('unidentified receipt cannot prepare a transfer', () => {
-  const alert = jest.spyOn(window, 'alert').mockImplementation(() => {});
-  try {
-    expect(show([undefined])).not.toHaveBeenCalled();
-    expect(alert).toHaveBeenCalled();
-  } finally { alert.mockRestore(); }
+  expect(show([undefined])).not.toHaveBeenCalled();
+  expect(screen.getByRole('alert')).toHaveTextContent('однозначным индексом');
 });
 
 const showPackaging = indices => render(<WarehouseInvoicesPanel

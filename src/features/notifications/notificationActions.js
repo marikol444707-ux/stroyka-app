@@ -1,4 +1,5 @@
 import {
+  buildComputedNotifications,
   notificationPageForType,
   notificationsForUser,
 } from '../../utils/notificationUtils';
@@ -12,6 +13,8 @@ export const createNotificationActions = ({
   supplyTasks = [],
   loadAuditLog,
   notifications,
+  prescriptionsList = [],
+  projects = [],
   pushEnabled,
   sendPushNotification,
   setNotifications,
@@ -21,7 +24,13 @@ export const createNotificationActions = ({
   const getNotifPage = (type) => notificationPageForType(type);
 
   const myNotifications = (notifs) => {
+    const prescriptionNotes = buildComputedNotifications({
+      user,
+      prescriptionsList,
+      projects,
+    }).filter(item => item.type === 'prescription');
     const merged = [
+      ...prescriptionNotes,
       ...hiddenWorkPhotoNotifications,
       ...pendingMasterReportNotifications,
       ...supplyTasks,

@@ -32,7 +32,7 @@ function ProjectCardHeader({
             {project.floors>1&&<span style={{fontSize:'12px',color:C.textSec}}>{'🏢 '+project.floors+' эт.'}</span>}
             {project.liters&&<span style={{fontSize:'12px',color:C.textSec}}>{'🔤 Лит. '+project.liters}</span>}
             {project.deadline&&<span style={{fontSize:'12px',color:C.textSec}}>{'📅 '+project.deadline}</span>}
-            {canSeeFinance&&<span style={{fontSize:'12px',color:C.textSec}}>{'💰 '+total.toLocaleString()+' / '+formatRub((project.budget||0))}</span>}
+            {canSeeFinance&&<span style={{fontSize:'12px',color:C.textSec}}>{'💰 '+formatRub(total)+' / '+formatRub(project.budget||0)}</span>}
           </div>
         </div>
         <div style={{display:'flex',gap:'6px',alignItems:'center'}}>

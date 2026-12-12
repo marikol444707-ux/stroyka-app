@@ -8,6 +8,7 @@ import reportWebVitals from './reportWebVitals';
 import { registerServiceWorker } from './registerServiceWorker';
 import { installClientErrorLogging } from './api';
 import { installInlineDialogs } from './utils/inlineDialogs';
+import ActionDialogHost from './components/common/ActionDialogHost';
 
 installClientErrorLogging();
 installInlineDialogs();
@@ -16,6 +17,7 @@ root.render(
   <React.StrictMode>
     <AppErrorBoundary resetKey="root">
       <App />
+      <ActionDialogHost />
     </AppErrorBoundary>
   </React.StrictMode>
 );

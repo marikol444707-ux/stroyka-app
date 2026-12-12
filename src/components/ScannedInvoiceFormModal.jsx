@@ -4,6 +4,17 @@ import { API } from '../api';
 import { createWarehouseInvoiceItemForm } from '../features/warehouse/warehouseInitialForms';
 import { formatRub } from '../utils/formatMoney';
 
+export function receiptBlockers(invoice = {}, { fileRequired = false, hasOriginal = false } = {}) {
+  const missing = [];
+  if (invoice.physicalReceiptConfirmed !== true) missing.push('Подтвердите фактическое прибытие и количество');
+  if (fileRequired && !hasOriginal) missing.push('Загрузите оригинал документа');
+  if (!String(invoice.number || '').trim()) missing.push('Укажите номер документа');
+  if (!invoice.date) missing.push('Укажите дату документа');
+  if (!invoice.location) missing.push('Выберите склад');
+  if (!(invoice.items || []).some(item => item.name && Number(item.quantity) > 0)) missing.push('Добавьте хотя бы одну позицию');
+  return missing;
+}
+
 export default function ScannedInvoiceFormModal({
   user,
   companyId,
@@ -46,11 +57,15 @@ export default function ScannedInvoiceFormModal({
     ? getProjectWorkPackageOptions(invoiceProject)
     : [];
   const defaultWorkPackage = packageOptions.length === 1 ? packageOptions[0] : '';
-  const isScannedInvoice = String(newInvoice.sourceType || '').startsWith('scan_') || Boolean(newInvoice.scanDocumentType || newInvoice.scanWarnings || newInvoice.scanRecognition);
   const scanRecognition = newInvoice.scanRecognition || {};
   const isMainWarehouse = newInvoice.location === 'Основной склад';
   const canReceiveWithoutSupplier = ['директор', 'зам_директора'].includes(String(user?.role || ''));
   const inventoryOnly = isMainWarehouse && newInvoice.inventoryOnly === true;
+  const manualEntry = newInvoice.manualEntry === true || newInvoice.manualQuantityConfirmed === true || inventoryOnly;
+  const realScan = String(newInvoice.sourceType || '').startsWith('scan_') || Boolean(scanRecognition.method);
+  const isScannedInvoice = realScan;
+  const hasOriginal = (newInvoice.originalUrls || newInvoice.photos || []).length > 0;
+  const fileRequired = realScan && !manualEntry;
 
   const updateItem = (idx, patch) => {
     const items=[...newInvoice.items];
@@ -110,14 +125,13 @@ export default function ScannedInvoiceFormModal({
 
   const save = async () => {
     if (String(newInvoice.vat).includes('уточните')) return alert('Проверьте ставку НДС по оригиналу');
-    if(newInvoice.physicalReceiptConfirmed !== true) return alert('Подтвердите фактическое прибытие и количество');
-    if(!(newInvoice.originalUrls || newInvoice.photos || []).length) return alert('Сначала загрузите оригинал документа');
-    if(!String(newInvoice.number || '').trim()) return alert('Укажите номер оригинала документа');
-    if(!newInvoice.date) return alert('Укажите дату оригинала документа');
-    if(!newInvoice.location) return alert('Выберите склад');
+    const missing = receiptBlockers(newInvoice, { fileRequired, hasOriginal });
+    if (missing.length) {
+      setFormError(missing.join('. '));
+      return;
+    }
     const validItems=(newInvoice.items||[]).filter(i=>i.name&&Number(i.quantity)>0);
-    if(!validItems.length) return alert('Добавьте хотя бы одну позицию');
-    if (itemsTotal > 0 && !(Number(newInvoice.totalWithVat) > 0)) {
+    if (isScannedInvoice && itemsTotal > 0 && !(Number(newInvoice.totalWithVat) > 0)) {
       setFormError('Итог по оригиналу не может быть нулём, если у строк есть сумма. Проверьте цены.');
       setNewInvoice(prev => ({...prev, totalWithVat: Math.round(itemsTotal * 100) / 100}));
       return;
@@ -225,20 +239,23 @@ export default function ScannedInvoiceFormModal({
   const displayVat = Number(newInvoice.totalVat||0);
   const scanWarnings = Array.isArray(newInvoice.scanWarnings) ? newInvoice.scanWarnings.filter(Boolean) : [];
   const isDraftNumber = /^SCAN-\d{8}-\d{4}$/i.test(String(newInvoice.number || ''));
+  const supplierName = String(newInvoice.supplier || newInvoice.newSupplierName || '').trim();
+  const noSupplierReceipt = !supplierName && !hasOriginal && (manualEntry || !realScan);
+  const saveBlockers = receiptBlockers(newInvoice, { fileRequired, hasOriginal });
   const canRememberTemplate = !inventoryOnly && isScannedInvoice && String(newInvoice.supplier || newInvoice.newSupplierName || scanRecognition.supplierName || '').trim();
 
   return (
     <div style={{position:'fixed',top:0,left:0,right:0,bottom:0,backgroundColor:'rgba(0,0,0,0.5)',zIndex:500,display:'flex',alignItems:'center',justifyContent:'center',boxSizing:'border-box',paddingTop:isMobile?'max(12px, var(--safe-top))':'var(--safe-top)',paddingRight:isMobile?'max(12px, var(--safe-right))':'var(--safe-right)',paddingBottom:isMobile?'max(12px, var(--safe-bottom))':'var(--safe-bottom)',paddingLeft:isMobile?'max(12px, var(--safe-left))':'var(--safe-left)'}}>
       <div className='mobile-modal' style={{...card,padding:isMobile?'14px':'20px',width:isMobile?'calc(100vw - 24px)':'520px',margin:isMobile?'0 auto':'20px',maxHeight:isMobile?'calc(100dvh - 24px)':'90vh',borderRadius:isMobile?'16px':card.borderRadius,overflowY:'auto',overflowX:'hidden',paddingBottom:isMobile?'24px':'20px',boxSizing:'border-box'}}>
-        <b style={{color:C.text,fontSize:isMobile?'21px':'15px',display:'block',marginBottom:'4px'}}>📋 Накладная</b>
-        <p style={{color:C.textSec,fontSize:isMobile?'16px':'12px',margin:'0 0 12px'}}>Проверьте данные и сохраните</p>
+        <b style={{color:C.text,fontSize:isMobile?'21px':'15px',display:'block',marginBottom:'4px'}}>{noSupplierReceipt ? 'Приход без поставщика' : 'Накладная'}</b>
+        <p style={{color:C.textSec,fontSize:isMobile?'16px':'12px',margin:'0 0 12px'}}>{noSupplierReceipt ? 'Укажите количество и сохраните приход. Файл не обязателен.' : 'Проверьте данные и сохраните'}</p>
         {(newInvoice.photos || []).length > 0 && (
           <div style={{border:'1.5px solid '+C.success,borderRadius:'12px',padding:isMobile?'10px 12px':'8px 10px',marginBottom:'10px',backgroundColor:'rgba(16,185,129,0.12)',color:C.success,fontSize:isMobile?'14px':'12px',fontWeight:700}}>
             📎 Фото накладной прикреплено: {(newInvoice.photos || []).length}
             {Number(newInvoice.pagesCount || 0) > 1 ? ` · страниц: ${newInvoice.pagesCount}` : ''}
           </div>
         )}
-        {isScannedInvoice && (
+        {realScan && (
           <div style={{border:'1.5px solid '+(scanRecognition.method === 'template' ? C.success : C.info),borderRadius:'12px',padding:isMobile?'10px 12px':'8px 10px',marginBottom:'10px',backgroundColor:scanRecognition.method === 'template' ? 'rgba(16,185,129,0.10)' : 'rgba(59,130,246,0.10)',color:C.text,fontSize:isMobile?'14px':'12px',lineHeight:1.45}}>
             <b style={{display:'block',marginBottom:'3px',color:scanRecognition.method === 'template' ? C.success : C.info}}>
               {scanRecognition.label || (scanRecognition.method === 'template' ? 'Распознано по шаблону поставщика' : 'Распознано через AI/OCR')}
@@ -322,14 +339,15 @@ export default function ScannedInvoiceFormModal({
             {displayVat > 0 && <div>НДС: {formatRub(displayVat)}</div>}
           </div>
         )}
-        <label style={{display:'block', marginTop:'12px'}}><input type="checkbox" checked={newInvoice.physicalReceiptConfirmed === true} onChange={e => patchInvoice({physicalReceiptConfirmed:e.target.checked}, false)}/>Подтверждаю фактическое прибытие, проверенные количество и состояние по прикреплённому оригиналу.</label>
+        <label style={{display:'block', marginTop:'12px'}}><input type="checkbox" checked={newInvoice.physicalReceiptConfirmed === true} onChange={e => patchInvoice({physicalReceiptConfirmed:e.target.checked, ...(e.target.checked && !hasOriginal ? {manualQuantityConfirmed:true, manualEntry:true} : {})}, false)}/>{fileRequired ? 'Подтверждаю фактическое прибытие, проверенные количество и состояние по прикреплённому оригиналу.' : 'Подтверждаю фактическое прибытие, проверенные количество и состояние.'}</label>
+        {saveBlockers.length > 0 && <p role="alert" style={{color:C.danger || '#b42318', fontSize:'13px', margin:'8px 0 0'}}>{saveBlockers.join('. ')}</p>}
         <div className='mobile-actions'  style={{display:'flex',gap:'8px',marginTop:'12px',flexWrap:isMobile?'wrap':'nowrap'}}>
           {canRememberTemplate && (
             <button onClick={rememberInvoiceTemplate} disabled={rememberingTemplate} style={{...btnG,flex:isMobile?'1 1 100%':undefined,justifyContent:'center',borderColor:C.accent,color:C.accent,opacity:rememberingTemplate?0.7:1}}>
               {rememberingTemplate ? 'Сохраняю...' : '🧠 Запомнить исправления'}
             </button>
           )}
-          <button disabled={newInvoice.physicalReceiptConfirmed !== true || !(newInvoice.originalUrls || newInvoice.photos || []).length} onClick={save} style={{...btnO,flex:isMobile?'1 1 100%':undefined,justifyContent:'center'}}><Check size={14}/>Сохранить</button>
+          <button disabled={saveBlockers.length > 0} onClick={save} style={{...btnO,flex:isMobile?'1 1 100%':undefined,justifyContent:'center'}}><Check size={14}/>Сохранить</button>
           <button onClick={()=>setShowScannedInvoiceForm(false)} style={{...btnG,flex:isMobile?'1 1 100%':undefined,justifyContent:'center'}}><X size={14}/>Отмена</button>
         </div>
       </div>

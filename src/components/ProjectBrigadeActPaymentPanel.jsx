@@ -45,7 +45,7 @@ export default function ProjectBrigadeActPaymentPanel({
 
     const total = items.reduce((sum, item) => sum + Math.round(item.doneQuantity * item.priceBrigade), 0);
     const html = '<h2>АКТ ВЫПОЛНЕННЫХ РАБОТ</h2><p>Объект: ' + project.name + '</p><p>Исполнитель: ' + selectedBrigadeContract.brigadeName + '</p><table><tr><th>N</th><th>Наименование</th><th>Ед.</th><th>Выполнено</th><th>Цена</th><th>Сумма</th></tr>'
-      + items.map((item, index) => '<tr><td>' + (index + 1) + '</td><td>' + item.name + '</td><td>' + item.unit + '</td><td>' + item.doneQuantity + '</td><td>' + Number(item.priceBrigade).toLocaleString() + '</td><td>' + Math.round(item.doneQuantity * item.priceBrigade).toLocaleString() + '</td></tr>').join('')
+      + items.map((item, index) => '<tr><td>' + (index + 1) + '</td><td>' + item.name + '</td><td>' + item.unit + '</td><td>' + item.doneQuantity + '</td><td>' + formatRub(item.priceBrigade) + '</td><td>' + formatRub(item.doneQuantity * item.priceBrigade) + '</td></tr>').join('')
       + '<tr><td colspan=5><b>ИТОГО:</b></td><td><b>' + total.toLocaleString() + ' руб.</b></td></tr></table>';
 
     showPreview(html, 'Акт');
@@ -150,7 +150,7 @@ export default function ProjectBrigadeActPaymentPanel({
               <div key={payment.id} style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 0', borderBottom: '1px solid ' + C.border, fontSize: '12px'}}>
                 <span style={{color: C.textSec}}>{(payment.paidDate || '') + ' · ' + (payment.paidBy || '') + (payment.note ? ' · ' + payment.note : '')}</span>
                 <span style={{display: 'flex', gap: '8px', alignItems: 'center'}}>
-                  <b style={{color: C.success}}>{formatRub(Math.round(Number(payment.amount || 0)))}</b>
+                  <b style={{color: C.success}}>{formatRub(Number(payment.amount || 0))}</b>
                   {showFinance && (
                     <button onClick={() => deleteBrigadePayment(payment.id)} style={{...btnR, padding: '2px 6px'}}>
                       <Trash2 size={10}/>

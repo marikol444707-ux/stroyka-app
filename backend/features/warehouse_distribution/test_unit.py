@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from .models import DistributionInput, payload_hash, validate_source
+from .service import over_return_message
 from .routes import distribution_conflict_detail, register_warehouse_distribution_module
 
 
@@ -23,6 +24,11 @@ def source():
     receipt = dict(items=[dict(name='Cement', quantity=10, unit='кг')],
                    status='Принята', project='', location='Основной склад')
     return lot, receipt
+
+
+class OverReturnTests(TestCase):
+    def test_over_return_names_the_remaining_quantity(self):
+        self.assertEqual(over_return_message(Decimal('15.5')), 'Нельзя вернуть больше, чем выдано: 15.5')
 
 
 class ConflictDetailTests(TestCase):

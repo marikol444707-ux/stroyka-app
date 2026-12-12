@@ -47,7 +47,23 @@ let assignmentDraftSeq = 0;
 
 const clean = value => String(value || '').trim();
 const lower = value => clean(value).toLowerCase();
-const todayKey = () => new Date().toISOString().slice(0, 10);
+
+export const moscowDateKey = (value) => {
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return '';
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(value);
+  }
+  const text = clean(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+  if (!text) return '';
+  const date = new Date(text);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(date);
+};
 const roleOrder = role => ROLE_ORDER.has(role) ? ROLE_ORDER.get(role) : ROLE_OPTIONS.length + 1;
 const userDisplayName = item => clean(item?.name) || clean(item?.email);
 const createDraftRow = () => ({
@@ -121,18 +137,20 @@ const latestReportOf = task => {
 const isClosedTask = task => CLOSED_STATUSES.includes(task?.status || '');
 const isOpenTask = task => isOpenAiStatus(task?.status) && !isClosedTask(task);
 
-const isTaskAssignedToUser = (task, user) => {
+export const isTaskAssignedToUser = (task, user, companyRole = '') => {
   if (!task || !user) return false;
   const assignedRole = lower(task.assignedRole);
   const assignedTo = lower(task.assignedTo);
+  const role = lower(companyRole || user.role);
   const identityMatch = [user.name, user.email, user.id].some(value => lower(value) && assignedTo === lower(value));
-  if (assignedTo) return identityMatch;
-  return assignedRole && assignedRole === lower(user.role);
+  if (identityMatch) return true;
+  if (assignedTo && assignedTo !== assignedRole) return false;
+  return Boolean(assignedRole && assignedRole === role);
 };
 
-const isTaskOverdue = task => {
-  const due = clean(task?.dueDate).slice(0, 10);
-  return due && due < todayKey() && isOpenTask(task);
+export const isTaskOverdue = (task, today = moscowDateKey(new Date())) => {
+  const due = moscowDateKey(task?.dueDate);
+  return Boolean(due && today) && due < today && isOpenTask(task);
 };
 
 function TaskReportForm({ C, btnG, btnO, inp, isMobile, submitAiTaskReport, task, uploadPhoto }) {
@@ -399,6 +417,7 @@ export default function AssignmentsPage({
   user,
   users = [],
   closeAiTask,
+  selectedCompanyRole = '',
 }) {
   const projectOptions = React.useMemo(
     () => (projects || []).filter(project => !project.archived && project.status !== 'Завершён'),
@@ -452,11 +471,11 @@ export default function AssignmentsPage({
     return {
       all: rows.length,
       open: rows.filter(isOpenTask).length,
-      mine: rows.filter(task => isTaskAssignedToUser(task, user) && isOpenTask(task)).length,
+      mine: rows.filter(task => isTaskAssignedToUser(task, user, selectedCompanyRole) && isOpenTask(task)).length,
       review: rows.filter(task => task.status === REVIEW_STATUS).length,
       overdue: rows.filter(isTaskOverdue).length,
     };
-  }, [assignmentTasks, user]);
+  }, [assignmentTasks, selectedCompanyRole, user]);
 
   const filteredTasks = React.useMemo(() => {
     const term = lower(filters.search);
@@ -466,7 +485,7 @@ export default function AssignmentsPage({
         if (filters.status && (task.status || 'Новое') !== filters.status) return false;
         if (filters.role && task.assignedRole !== filters.role) return false;
         if (filters.scope === 'open' && !isOpenTask(task)) return false;
-        if (filters.scope === 'mine' && !isTaskAssignedToUser(task, user)) return false;
+        if (filters.scope === 'mine' && !isTaskAssignedToUser(task, user, selectedCompanyRole)) return false;
         if (filters.scope === 'review' && task.status !== REVIEW_STATUS) return false;
         if (filters.scope === 'overdue' && !isTaskOverdue(task)) return false;
         if (filters.scope === 'closed' && !isClosedTask(task)) return false;
@@ -485,7 +504,7 @@ export default function AssignmentsPage({
         if (aOverdue !== bOverdue) return bOverdue - aOverdue;
         return String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''));
       });
-  }, [assignmentTasks, filters, user]);
+  }, [assignmentTasks, filters, selectedCompanyRole, user]);
 
   const sortedAssignees = React.useMemo(() => {
     return (users || [])

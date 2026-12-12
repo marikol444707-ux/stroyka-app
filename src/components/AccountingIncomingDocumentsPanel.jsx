@@ -20,7 +20,7 @@ const statusTone = (status, C) => {
   return { color: C.info || C.accent, bg: C.infoLight || C.accentLight, border: C.infoBorder || C.accentBorder };
 };
 
-const money = value => formatRub(Math.round(Number(value || 0)));
+const money = value => formatRub(Number(value || 0));
 
 export default function AccountingIncomingDocumentsPanel({
   C,

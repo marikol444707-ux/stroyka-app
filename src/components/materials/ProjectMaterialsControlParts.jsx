@@ -138,7 +138,7 @@ export function EstimateSourceTrace({
           <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', padding: '8px 10px', borderBottom: '1px solid ' + C.border}}>
             <b style={{color: C.text, fontSize: '12px'}}>Строки сметы и решение по расчёту</b>
             <span style={{color: C.textSec, fontSize: '11px'}}>
-              {fmtMeasure(row.planQty, row.unit)} · {formatRub(Math.round(row.planSum || 0))}
+              {fmtMeasure(row.planQty, row.unit)} · {formatRub(row.planSum || 0)}
             </span>
           </div>
           <div style={{overflowX: 'auto'}}>
@@ -179,7 +179,7 @@ export function EstimateSourceTrace({
                           </p>
                         )}
                       </td>
-                      <td style={tblC}>{formatRub(Math.round(detail.sum || 0))}</td>
+                      <td style={tblC}>{formatRub(detail.sum || 0)}</td>
                       <td style={{...tblC, color: invalid ? C.warning : C.success, fontWeight: '700'}}>
                         {invalid ? 'Проверить' : 'В закупочном плане'}
                         {(detail.reason || (invalid && row.reviewReasons?.[0])) && (

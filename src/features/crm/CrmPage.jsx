@@ -6,6 +6,8 @@ import { takeRememberedCrmLead } from './crmLeadLink';
 import { publicComparisonUrlFromLeadNotes } from './leadUtils';
 import OpportunityCandidatesPanel from './OpportunityCandidatesPanel';
 import { formatRub } from '../../utils/formatMoney';
+import { promptAction } from '../../utils/actionDialogs';
+import FormErrorNotice from '../../components/common/FormErrorNotice';
 
 const EMPTY_LEAD = {
   name: '',
@@ -87,6 +89,8 @@ export default function CrmPage({
   const [inviteResult, setInviteResult] = React.useState(null);
   const [filters, setFilters] = React.useState({ search: '', leadType: '', responsibleName: '', attention: '', source: '' });
   const [saving, setSaving] = React.useState(false);
+  const [formError, setFormError] = React.useState('');
+  const fail = message => { setFormError(message || 'Не удалось выполнить действие'); };
   const compact = isMobile || (typeof window !== 'undefined' && window.innerWidth <= 1100);
   const today = React.useMemo(() => new Date().toISOString().slice(0, 10), []);
 
@@ -136,7 +140,7 @@ export default function CrmPage({
   };
 
   const saveCurrentLead = async () => {
-    if (!newLead?.name) return alert('Укажите имя / название заявки');
+    if (!newLead?.name) return fail('Укажите имя / название заявки');
     setSaving(true);
     await saveLead(editingItem ? { ...newLead, id: editingItem.id } : newLead);
     await reloadLeads();
@@ -153,7 +157,7 @@ export default function CrmPage({
 
   const uploadCrmDocument = async (file) => {
     if (!file || !editingItem?.id) return;
-    if (!uploadPhoto) return alert('Загрузка файлов недоступна');
+    if (!uploadPhoto) return fail('Загрузка файлов недоступна');
     const url = await uploadPhoto(file, { projectName: newLead.name || 'CRM', context: 'crm-documents' });
     if (!url) return;
     const payload = {
@@ -168,7 +172,7 @@ export default function CrmPage({
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      return alert(data.detail || 'Не удалось загрузить документ CRM');
+      return fail(data.detail || 'Не удалось загрузить документ CRM');
     }
     setDocumentForm({ docType: 'Договор', title: '', status: 'Загружен', number: '', docDate: '', confidential: false, notes: '', fileUrl: '' });
     await loadDetails(editingItem.id);
@@ -182,14 +186,14 @@ export default function CrmPage({
   };
 
   const createRecognizedCrmDocument = async (docPatch) => {
-    if (!editingItem?.id) return alert('Сначала сохраните карточку CRM');
+    if (!editingItem?.id) return fail('Сначала сохраните карточку CRM');
     const res = await fetch(API + '/crm/leads/' + editingItem.id + '/documents', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(docPatch),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) return alert(data.detail || 'Не удалось добавить распознанный документ');
+    if (!res.ok) return fail(data.detail || 'Не удалось добавить распознанный документ');
     await loadDetails(editingItem.id);
     await reloadLeads();
   };
@@ -203,7 +207,7 @@ export default function CrmPage({
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      return alert(data.detail || 'Не удалось создать задачу');
+      return fail(data.detail || 'Не удалось создать задачу');
     }
     setTaskForm({ title: '', dueDate: '', assignedTo: '', notes: '' });
     await loadDetails(editingItem.id);
@@ -227,7 +231,7 @@ export default function CrmPage({
       body: JSON.stringify({}),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) return alert(data.detail || 'Не удалось одобрить поставщика');
+    if (!res.ok) return fail(data.detail || 'Не удалось одобрить поставщика');
     await reloadLeads();
     alert('Поставщик создан/связан. Дальше отправьте ему приглашение из раздела снабжения.');
   };
@@ -239,7 +243,7 @@ export default function CrmPage({
       body: JSON.stringify({ role }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) return alert(data.detail || 'Не удалось одобрить исполнителя');
+    if (!res.ok) return fail(data.detail || 'Не удалось одобрить исполнителя');
     await reloadLeads();
     alert('Исполнитель создан/связан. Дальше выдайте доступ через приглашение.');
   };
@@ -253,17 +257,23 @@ export default function CrmPage({
       'Субподрядчик': 'субподрядчик',
       'Клиент': 'заказчик',
     }[lead.leadType] || '';
-    if (!role) return alert('Для этого типа заявки роль приглашения не определена');
+    if (!role) return fail('Для этого типа заявки роль приглашения не определена');
     let projectName = '';
     let assignedPackages = [];
-    if (['мастер', 'бригадир', 'субподрядчик', 'заказчик'].includes(role)) {
-      projectName = window.prompt('Объект для доступа:', '') || '';
-      if (!projectName && role !== 'заказчик') return;
-    }
-    if (['мастер', 'бригадир', 'субподрядчик'].includes(role)) {
-      const pkg = window.prompt('Пакет работ / раздел сметы:', lead.workType || lead.counterpartyType || 'Основная') || '';
-      if (!pkg) return;
-      assignedPackages = [pkg];
+    const needsProject = ['мастер', 'бригадир', 'субподрядчик', 'заказчик'].includes(role);
+    const needsPackage = ['мастер', 'бригадир', 'субподрядчик'].includes(role);
+    if (needsProject || needsPackage) {
+      const answer = await promptAction({
+        title: 'Приглашение',
+        submitLabel: 'Создать приглашение',
+        fields: [
+          ...(needsProject ? [{ name: 'projectName', label: 'Объект для доступа', required: role !== 'заказчик' }] : []),
+          ...(needsPackage ? [{ name: 'pkg', label: 'Пакет работ / раздел сметы', defaultValue: lead.workType || lead.counterpartyType || 'Основная', required: true }] : []),
+        ],
+      });
+      if (!answer) return;
+      projectName = String(answer.projectName || '').trim();
+      if (needsPackage) assignedPackages = [String(answer.pkg || '').trim()];
     }
     const res = await fetch(API + '/crm/leads/' + lead.id + '/create-invite', {
       method: 'POST',
@@ -277,7 +287,7 @@ export default function CrmPage({
       }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) return alert(data.detail || 'Не удалось создать приглашение');
+    if (!res.ok) return fail(data.detail || 'Не удалось создать приглашение');
     const link = data.link && data.link.startsWith('/') ? window.location.origin + data.link : data.link;
     setInviteResult({ ...data, link });
     await reloadLeads();
@@ -285,15 +295,24 @@ export default function CrmPage({
 
   const transferDocumentsToProject = async (lead) => {
     if (!lead?.id) return;
-    const projectName = lead.projectId ? '' : (window.prompt('Название объекта:', lead.name || '') || '');
-    if (!lead.projectId && !projectName) return;
+    let projectName = '';
+    if (!lead.projectId) {
+      const answer = await promptAction({
+        title: 'Передать документы в объект',
+        submitLabel: 'Передать',
+        fields: [{ name: 'projectName', label: 'Название объекта', defaultValue: lead.name || '', required: true }],
+      });
+      if (!answer) return;
+      projectName = String(answer.projectName || '').trim();
+      if (!projectName) return;
+    }
     const res = await fetch(API + '/crm/leads/' + lead.id + '/transfer-documents-to-project', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ projectName }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) return alert(data.detail || 'Не удалось передать документы в объект');
+    if (!res.ok) return fail(data.detail || 'Не удалось передать документы в объект');
     await loadDetails(lead.id);
     await reloadLeads();
     alert('Передано документов: ' + (data.created || []).length + (data.skipped?.length ? ', уже были: ' + data.skipped.length : ''));
@@ -469,7 +488,8 @@ export default function CrmPage({
   };
 
   return (
-    <div style={{ width: '100%', maxWidth: '100%', minWidth: 0, overflowX: 'hidden' }}>
+    <div onChange={() => { if (formError) setFormError(''); }} style={{ width: '100%', maxWidth: '100%', minWidth: 0, overflowX: 'hidden' }}>
+      <FormErrorNotice message={formError} onClose={() => setFormError('')} />
       {objectDraft && (
         <div role="dialog" aria-label="Название объекта" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 80, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <div style={{ ...card, padding: 16, width: 'min(420px, 100%)', background: C.bg || '#fff' }}>
@@ -756,7 +776,7 @@ function PublicSiteLeadStats({ C, card, compact, leads }) {
 }
 
 function CrmSummary({ C, card, compact, summary }) {
-  const money = (value) => formatRub(Math.round(Number(value || 0)));
+  const money = (value) => formatRub(Number(value || 0));
   const items = [
     { label: 'Всего заявок', value: summary.total, color: C.text },
     { label: 'В работе', value: summary.open, color: C.accent },

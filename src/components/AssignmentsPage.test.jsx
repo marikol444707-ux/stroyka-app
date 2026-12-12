@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import AssignmentsPage from './AssignmentsPage';
+import AssignmentsPage, { isTaskAssignedToUser, isTaskOverdue } from './AssignmentsPage';
 
 jest.mock('../features/assignment-daily-drafts/AssignmentDailyDraftPreviewPanel', () => () => (
   <div>Дублирующий черновик назначений</div>
@@ -58,4 +58,17 @@ test('a new assignment cannot be addressed to a platform role', () => {
   const values = within(role).getAllByRole('option').map(option => option.textContent);
   expect(values.join(' ')).not.toMatch(/Владелец платформы|Поддержка платформы/);
   expect(values).toContain('Сметчик');
+});
+
+test('a task due 2026-12-15 is not overdue on 2026-12-12 in Moscow', () => {
+  expect(isTaskOverdue({ dueDate: '2026-12-15', status: 'Новое' }, '2026-12-12')).toBe(false);
+  expect(isTaskOverdue({ dueDate: '2026-12-11T21:30:00.000Z', status: 'Новое' }, '2026-12-12')).toBe(false);
+  expect(isTaskOverdue({ dueDate: '2026-12-11', status: 'Новое' }, '2026-12-12')).toBe(true);
+});
+
+test('a task assigned to the foreman role counts as mine for that company role', () => {
+  const task = { assignedRole: 'прораб', assignedTo: '', status: 'Новое' };
+  expect(isTaskAssignedToUser(task, { role: 'прораб', name: 'Пётр' })).toBe(true);
+  expect(isTaskAssignedToUser(task, { role: 'user', name: 'Пётр' }, 'прораб')).toBe(true);
+  expect(isTaskAssignedToUser({ ...task, assignedTo: 'Другой' }, { role: 'прораб', name: 'Пётр' })).toBe(false);
 });

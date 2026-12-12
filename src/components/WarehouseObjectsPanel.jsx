@@ -14,6 +14,7 @@ import { createMaterialTransferForm } from '../features/warehouse/warehouseIniti
 import { uniqueStoredProjectForName } from '../features/estimates/projectEstimateOwnership';
 import { isInvoiceLineIndex } from '../utils/warehouseInvoiceSource';
 import { formatRub } from '../utils/formatMoney';
+import FormErrorNotice from './common/FormErrorNotice';
 
 export default function WarehouseObjectsPanel({
   C,
@@ -59,6 +60,7 @@ export default function WarehouseObjectsPanel({
   const [objectMaterialSearch, setObjectMaterialSearch] = React.useState('');
   const [transferMaterialSearch, setTransferMaterialSearch] = React.useState('');
   const [manualTransferPackageEdit, setManualTransferPackageEdit] = React.useState(false);
+  const [transferError, setTransferError] = React.useState('');
   const deferredObjectMaterialSearch = React.useDeferredValue(objectMaterialSearch);
   const deferredTransferMaterialSearch = React.useDeferredValue(transferMaterialSearch);
   const useCompactRows = isMobile || (typeof window !== 'undefined' && window.innerWidth <= 1100);
@@ -487,7 +489,8 @@ export default function WarehouseObjectsPanel({
           onClick={() => setShowTransferForm(false)}
           style={{boxSizing:'border-box',paddingTop:'var(--safe-top)',paddingRight:'var(--safe-right)',paddingBottom:'var(--safe-bottom)',paddingLeft:'var(--safe-left)', position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1600, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
         >
-          <div onClick={event => event.stopPropagation()} className="mobile-modal" style={{ ...card, padding: isMobile ? '14px' : '20px', width: isMobile ? 'calc(100vw - 24px)' : 'min(560px,92vw)', maxWidth: '720px', maxHeight: isMobile ? 'calc(100dvh - 24px)' : '90vh', overflowY: 'auto', overflowX: 'hidden', boxSizing: 'border-box' }}>
+          <div onClick={event => event.stopPropagation()} onChange={() => { if (transferError) setTransferError(''); }} className="mobile-modal" style={{ ...card, padding: isMobile ? '14px' : '20px', width: isMobile ? 'calc(100vw - 24px)' : 'min(560px,92vw)', maxWidth: '720px', maxHeight: isMobile ? 'calc(100dvh - 24px)' : '90vh', overflowY: 'auto', overflowX: 'hidden', boxSizing: 'border-box' }}>
+            <FormErrorNotice message={transferError} onClose={() => setTransferError('')} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
               <b style={{ color: C.text, fontSize: '16px' }}>🚚 Передать материал — {selectedWarehouseProject}</b>
               <button onClick={() => setShowTransferForm(false)} style={{ ...btnG, padding: '4px 8px' }}>
@@ -736,7 +739,7 @@ export default function WarehouseObjectsPanel({
               <button
                 onClick={async () => {
                   if (!canSaveObjectTransfer) {
-                    window.alert(transferOverStock
+                    setTransferError(transferOverStock
                       ? 'Нельзя выдать больше остатка на складе объекта.'
                       : transferMissingPackage
                         ? 'Для выдачи исполнителю выберите пакет работ.'
@@ -776,7 +779,7 @@ export default function WarehouseObjectsPanel({
                           (material.unit || 'шт') === (row.data.unit || 'шт')
                         ) ? { ...material, quantity: Number(material.quantity || 0) - Number(row.data.quantity || 0) } : material), prev));
                       }
-                      window.alert('Ошибка по позиции «' + item.materialName + '»: ' + (saved.detail || saved.error || 'не удалось списать со склада'));
+                      setTransferError('Ошибка по позиции «' + item.materialName + '»: ' + (saved.detail || saved.error || 'не удалось списать со склада'));
                       return;
                     }
                     savedRows.push({ id: saved.id, data });

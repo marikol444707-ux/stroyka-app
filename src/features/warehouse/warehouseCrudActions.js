@@ -8,6 +8,7 @@ import {
   createWarehouseInvoiceForm,
   createWarehouseMovementForm,
 } from './warehouseInitialForms';
+import { confirmAction } from '../../utils/actionDialogs';
 
 export const createWarehouseCrudActions = ({
   API,
@@ -59,7 +60,14 @@ export const createWarehouseCrudActions = ({
       location = projectFromList?.name || assignedProjectNames[0] || '';
     }
     if (!location) location = 'Основной склад';
-    if (newInvoice?.originalUrls?.length && !newInvoice.receiptCompleted
+    const mode = options.mode || (options.scanFirst ? 'scan' : '');
+    if (options.keepDraft && (mode === 'scan' || mode === 'manual')) {
+      setNewInvoice(prev => ({ ...(prev || {}), manualReceiptReview: mode === 'manual', saveError: '' }));
+      setShowReceiveDialog(false);
+      setShowScanInvoice(true);
+      return;
+    }
+    if (!mode && newInvoice?.originalUrls?.length && !newInvoice.receiptCompleted
         && (!preselectedLocation || newInvoice.location === preselectedLocation)) {
       setShowScanInvoice(true);
       return;
@@ -75,9 +83,11 @@ export const createWarehouseCrudActions = ({
       warehouseTarget,
       sourceType:warehouseTarget === 'object' ? 'manual_project_invoice' : 'manual_main_invoice',
       supplier:'',
-      totalWithVat:0
+      totalWithVat:0,
+      manualReceiptReview: mode === 'manual',
     });
-    if (options.scanFirst) {
+    if (mode === 'scan' || mode === 'manual') {
+      setShowReceiveDialog(false);
       setShowScanInvoice(true);
       return;
     }
@@ -95,7 +105,7 @@ export const createWarehouseCrudActions = ({
       || (inventoryOnlyMainReceipt ? buildInternalWarehouseReceiptNumber() : '')
       || (isScannedInvoice ? buildScanDraftInvoiceNumber() : '');
     if (!invoiceNumber || newInvoice.items.filter(i=>i.name&&i.quantity).length===0) {
-      alert(inventoryOnlyMainReceipt ? 'Добавьте материалы' : 'Заполните номер накладной и материалы');
+      setNewInvoice(prev => ({...prev, saveError: inventoryOnlyMainReceipt ? 'Добавьте материалы' : 'Заполните номер накладной и материалы'}));
       return false;
     }
     const supplierId = inventoryOnlyMainReceipt ? null : (Number(newInvoice.supplierId) || null);
@@ -113,7 +123,7 @@ export const createWarehouseCrudActions = ({
         || '',
       ).trim();
     if (!inventoryOnlyMainReceipt && newInvoice.location === 'Основной склад' && !supplierId && !resolvedSupplierName) {
-      alert('Выберите поставщика или включите режим «Без поставщика и оплаты»');
+      setNewInvoice(prev => ({...prev, saveError: 'Выберите поставщика или включите режим «Без поставщика и оплаты»'}));
       return false;
     }
     const invoiceProject = newInvoice.location !== 'Основной склад' ? newInvoice.location : '';
@@ -139,7 +149,7 @@ export const createWarehouseCrudActions = ({
     const hasCheckedOriginal = newInvoice.physicalReceiptConfirmed === true && newInvoice.newDocumentConfirmed === true && newInvoice.receiptDocument;
     const manualDraft = !String(newInvoice.sourceType || '').startsWith('scan_') && !newInvoice.scanDocumentType;
     if (manualDraft && !hasCheckedOriginal && !photoUrls.length) {
-      setNewInvoice(prev => ({...prev, saveError: 'Сначала загрузите оригинал накладной (PDF или фото) и проверьте количество. Черновик останется в этой форме.'}));
+      setNewInvoice(prev => ({...prev, saveError: 'Сначала загрузите оригинал накладной (PDF или фото) или откройте «Принять товар» → «Вручную» и подтвердите количество. Черновик останется в этой форме.'}));
       return false;
     }
     const warehouseTarget = newInvoice.warehouseTarget || (invoiceProject ? 'object' : 'main');
@@ -229,12 +239,15 @@ export const createWarehouseCrudActions = ({
     const refreshWarehouse = async () => {
       try { await refreshData(); } catch (_error) { /* Operation result remains authoritative. */ }
     };
-    if (!newMovement.toLocation) { alert('Выберите куда переместить'); return {success: false}; }
+    const movementError = (message, selectedMaterials = newMovement.selectedMaterials) => {
+      setNewMovement({ ...newMovement, selectedMaterials, saveError: message });
+      return { success: false };
+    };
+    if (!newMovement.toLocation) return movementError('Выберите куда переместить');
     const selected = newMovement.selectedMaterials||[];
-    if (selected.length===0) { alert('Выберите материалы'); return {success: false}; }
+    if (selected.length===0) return movementError('Выберите материалы');
     if (selected.some(item => !Number.isFinite(Number(item.quantity)) || Number(item.quantity) <= 0)) {
-      alert('Укажите положительное количество для каждого выбранного материала');
-      return {success: false};
+      return movementError('Укажите положительное количество для каждого выбранного материала');
     }
     let reviewRequired = 0;
     let reviewTasksCreated = 0;
@@ -246,25 +259,19 @@ export const createWarehouseCrudActions = ({
       try {
         res = await fetch(API+'/warehouse-movements',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({materialName:item.name,fromLocation:newMovement.fromLocation,toLocation:newMovement.toLocation,quantity:Number(item.quantity),unit:item.unit,workPackage:itemWorkPackage,date:new Date().toISOString().split('T')[0],createdBy:user.name,notes:newMovement.notes,invoiceId:item.invoiceId ?? null,invoiceLineIndex:item.invoiceLineIndex ?? null})});
       } catch (_error) {
-        if (index > 0) {
-          setNewMovement({...newMovement, selectedMaterials:selected.slice(index)});
-          await refreshWarehouse();
-        }
-        alert(index > 0
+        if (index > 0) await refreshWarehouse();
+        return movementError(index > 0
           ? `Перемещено позиций: ${index}. Остальные оставлены в форме. Проверьте соединение и повторите.`
-          : 'Не удалось выполнить перемещение. Проверьте соединение и повторите.');
-        return {success: false};
+          : 'Не удалось выполнить перемещение. Проверьте соединение и повторите.',
+          index > 0 ? selected.slice(index) : selected);
       }
       if (!res.ok) {
         const err = await res.json().catch(()=>({}));
-        if (index > 0) {
-          setNewMovement({...newMovement, selectedMaterials:selected.slice(index)});
-          await refreshWarehouse();
-        }
-        alert(index > 0
+        if (index > 0) await refreshWarehouse();
+        return movementError(index > 0
           ? `${err.detail || 'Не удалось выполнить перемещение материала'} Перемещено позиций: ${index}; остальные оставлены в форме.`
-          : (err.detail || 'Не удалось выполнить перемещение материала'));
-        return {success: false};
+          : (err.detail || 'Не удалось выполнить перемещение материала'),
+          index > 0 ? selected.slice(index) : selected);
       }
       const movement = await res.json().catch(()=>({}));
       createdMovements.push(movement);
@@ -293,17 +300,18 @@ export const createWarehouseCrudActions = ({
   const saveTool = async () => {
     if (!newTool.name) return false;
     const data = {...newTool, cost: Number(newTool.cost), masterId: newTool.masterId ? Number(newTool.masterId) : null};
+    delete data.saveError;
     try {
       const response = editingItem
         ? await fetch(API + '/tools/' + editingItem.id, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)})
         : await fetch(API + '/tools', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
       if (!response.ok) {
         const error = await response.json().catch(()=>({}));
-        alert(error.detail || 'Не удалось сохранить инструмент');
+        setNewTool(prev => ({...prev, saveError: error.detail || 'Не удалось сохранить инструмент'}));
         return false;
       }
     } catch (_error) {
-      alert('Не удалось сохранить инструмент. Проверьте соединение и повторите попытку.');
+      setNewTool(prev => ({...prev, saveError: 'Не удалось сохранить инструмент. Проверьте соединение и повторите попытку.'}));
       return false;
     }
     await refreshData('warehouse');
@@ -314,16 +322,15 @@ export const createWarehouseCrudActions = ({
   };
 
   const deleteTool = async (id) => {
-    if (window.confirm('Удалить?')) {
-      await fetch(API + '/tools/' + id, {method: 'DELETE'});
-      await refreshData();
-    }
+    if (!(await confirmAction('Удалить?'))) return;
+    await fetch(API + '/tools/' + id, {method: 'DELETE'});
+    await refreshData();
   };
 
   const issueTool = async (tool) => {
     const {masterName, project, issueType} = issueToolData;
     if (!masterName) {
-      alert('Выберите мастера');
+      setIssueToolData(prev => ({...prev, saveError: 'Выберите мастера'}));
       return;
     }
     const updated = {...tool, status: issueType === 'В счёт зарплаты' ? 'У мастера (куплен)' : 'У мастера', location: 'У мастера', masterName, project, issueType};

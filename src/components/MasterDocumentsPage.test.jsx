@@ -127,8 +127,8 @@ test('renders the brigade rate and line total in the opened contract', () => {
   const html = showPreview.mock.calls[0][0];
   expect(html).toContain('<th>Цена</th>');
   expect(html).toContain('Штукатурка стен');
-  expect(html).toMatch(/>500</);
-  expect(html).toMatch(/>5(?:\s|&nbsp;| )*000</);
+  expect(html).toMatch(/>500,00</);
+  expect(html).toMatch(/>5(?:\s|&nbsp;| )*000,00</);
   expect(html).not.toContain('9 900');
   expect(html).not.toContain('99 000');
 });

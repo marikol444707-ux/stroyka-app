@@ -5,7 +5,7 @@ const html = (value) => String(value ?? '')
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&#039;');
 
-const money = (value) => Math.round(Number(value || 0)).toLocaleString('ru-RU') + ' руб.';
+const money = (value) => Number(value || 0).toLocaleString('ru-RU', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' руб.';
 
 const dateText = (value) => value || '«___» __________ 20__ г.';
 
@@ -92,8 +92,8 @@ const contractItemsTable = (items = []) => {
       '<td>' + html(item.name || item.description || '') + '</td>' +
       '<td>' + html(item.unit || '') + '</td>' +
       '<td style="text-align:right">' + html(qty.toLocaleString('ru-RU', {maximumFractionDigits: 3})) + '</td>' +
-      '<td style="text-align:right">' + html(price.toLocaleString('ru-RU')) + '</td>' +
-      '<td style="text-align:right">' + html(Math.round(sum).toLocaleString('ru-RU')) + '</td>' +
+      '<td style="text-align:right">' + html(price.toLocaleString('ru-RU', {minimumFractionDigits: 2, maximumFractionDigits: 2})) + '</td>' +
+      '<td style="text-align:right">' + html(sum.toLocaleString('ru-RU', {minimumFractionDigits: 2, maximumFractionDigits: 2})) + '</td>' +
     '</tr>';
   }).join('');
 

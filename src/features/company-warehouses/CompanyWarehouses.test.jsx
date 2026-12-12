@@ -9,6 +9,18 @@ beforeAll(() => Object.defineProperty(window, 'crypto', { configurable: true, va
 beforeEach(() => { sessionStorage.clear(); jest.clearAllMocks(); process.env.REACT_APP_WORK_MATERIAL_ACCOUNTING_ENABLED = '1'; });
 afterEach(() => { delete process.env.REACT_APP_WORK_MATERIAL_ACCOUNTING_ENABLED; });
 
+test('a non-json catalogue stops loading and still shows the built-in warehouse', async () => {
+  global.fetch = jest.fn(async (url) => {
+    expect(String(url)).toBe('/api/warehouses/directory');
+    return { ok: true, status: 200, headers: { get: () => 'text/html' }, json: async () => ({}) };
+  });
+  render(<CompanyWarehouses {...props} />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('страницу вместо данных');
+  expect(screen.queryByText('Загрузка складов…')).not.toBeInTheDocument();
+  expect(screen.getByText('Основной склад')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Действующие/ })).toHaveTextContent('…');
+});
+
 test('read-only roles see their cards without management controls; archive is separate', async () => {
   global.fetch = jest.fn(async () => response(list([card, { ...card, id: 8, name: 'Старый', archived: true }], { canManage: false, canArchive: false })));
   render(<CompanyWarehouses {...props} />);

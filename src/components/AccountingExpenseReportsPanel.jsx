@@ -104,11 +104,11 @@ export default function AccountingExpenseReportsPanel({
                   <b style={{ color: C.text, fontSize: '13px' }}>{report.reportType + ' · ' + report.employeeName}</b>
                   <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>{(report.projectName ? report.projectName + ' · ' : '') + report.purpose}</p>
                   <p style={{ color: C.textMuted, margin: 0, fontSize: '11px' }}>
-                    Выдано: {formatRub(Math.round(report.issuedAmount))}
+                    Выдано: {formatRub(report.issuedAmount)}
                     {' · '}
-                    Потрачено: {formatRub(Math.round(report.spentAmount || 0))}
+                    Потрачено: {formatRub(report.spentAmount || 0)}
                     {' · '}
-                    Остаток: <b style={{ color: Math.round(report.balance) > 0 ? C.success : C.danger }}>{formatRub(Math.round(report.balance))}</b>
+                    Остаток: <b style={{ color: Math.round(report.balance) > 0 ? C.success : C.danger }}>{formatRub(report.balance)}</b>
                   </p>
                 </div>
                 <div style={{ display: 'flex', gap: '4px' }}>

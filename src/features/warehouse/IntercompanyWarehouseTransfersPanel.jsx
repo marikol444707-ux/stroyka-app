@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { API } from '../../api';
 import { readResponse } from './distributionCommands';
+import { promptAction } from '../../utils/actionDialogs';
 
 const statusText = { pending: 'Ожидает решения', accepted: 'Принято', rejected: 'Отклонено', cancelled: 'Отменено' };
 const pendingKey = companyId => `intercompany-warehouse-transfer.pending.v1.${companyId}`;
@@ -83,11 +84,20 @@ export function IntercompanyWarehouseTransfersWorkspace({ companyId, companies =
     }
   }
 
-  function decide(item, action) {
+  async function decide(item, action) {
     let reason = '';
     if (action !== 'accept') {
-      reason = window.prompt(action === 'reject' ? 'Почему вы отклоняете передачу?' : 'Почему передача отменяется?', '') || '';
-      if (!reason.trim()) return;
+      const answer = await promptAction({
+        title: action === 'reject' ? 'Отклонить передачу' : 'Отменить передачу',
+        submitLabel: action === 'reject' ? 'Отклонить' : 'Отменить передачу',
+        fields: [{
+          name: 'reason',
+          label: action === 'reject' ? 'Почему вы отклоняете передачу?' : 'Почему передача отменяется?',
+          required: true,
+        }],
+      });
+      if (!answer?.reason?.trim()) return;
+      reason = answer.reason;
     }
     const labels = { accept: 'Материал принят на склад.', reject: 'Передача отклонена.', cancel: 'Передача отменена.' };
     send(`/intercompany-warehouse-transfers/${item.id}/${action}`, { reason: reason.trim() }, labels[action]);

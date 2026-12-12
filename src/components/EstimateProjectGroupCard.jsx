@@ -70,7 +70,7 @@ export default function EstimateProjectGroupCard({
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: C.textSec }}>
           <b style={{ color: C.success, fontSize: '15px', whiteSpace: 'nowrap' }}>
-            {formatRub(Math.round(projectTotal))}
+            {formatRub(projectTotal)}
           </b>
           {isOpen ? <ChevronUp size={18}/> : <ChevronDown size={18}/>}
         </div>
@@ -87,10 +87,10 @@ export default function EstimateProjectGroupCard({
                 </p>
               </div>
               <div style={{ textAlign: 'right' }}>
-                <b style={{ color: C.success, fontSize: '14px' }}>{group.active ? formatRub(Math.round(estimateTotal(group.active))) : '—'}</b>
+                <b style={{ color: C.success, fontSize: '14px' }}>{group.active ? formatRub(estimateTotal(group.active)) : '—'}</b>
                 {group.prevForActive && (
                   <p style={{ color: group.diff >= 0 ? C.warning : C.success, margin: '3px 0 0', fontSize: '11px' }}>
-                    {(group.diff >= 0 ? '+' : '') + formatRub(Math.round(group.diff)) + ' к прошлой'}
+                    {(group.diff >= 0 ? '+' : '') + formatRub(group.diff) + ' к прошлой'}
                   </p>
                 )}
               </div>
@@ -113,7 +113,7 @@ export default function EstimateProjectGroupCard({
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', flexShrink: 0 }}>
-                      <b style={{ color: C.success, fontSize: '13px' }}>{formatRub(Math.round(estimateTotal(est)))}</b>
+                      <b style={{ color: C.success, fontSize: '13px' }}>{formatRub(estimateTotal(est))}</b>
                       {diffBase && <button onClick={e => { e.stopPropagation(); openEstimateDiffPreview(diffBase, est); }} style={{ ...btnB, padding: '4px 8px', fontSize: '11px' }}><FileText size={11} />Ведомость</button>}
                       {diffBase && onCreateReconciliation && <button onClick={e => { e.stopPropagation(); onCreateReconciliation(diffBase, est); }} style={{ ...(btnO || btnB), padding: '4px 8px', fontSize: '11px' }}><GitBranch size={11} />Сверка</button>}
                       {canActivateEstimate && est.status !== 'Активная' && <button onClick={e => { e.stopPropagation(); setEstimateStatusRemote(est, 'Активная'); }} style={{ ...btnGr, padding: '4px 8px', fontSize: '11px' }}><CheckCircle size={11} />Активной</button>}

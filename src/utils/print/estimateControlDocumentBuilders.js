@@ -155,7 +155,7 @@ export const buildEstimateMeasurementComparisonDocContent = (project = {}, summa
   const overRows = summary.overRows || [];
   const missingRows = summary.missingRows || [];
   const manualRows = summary.manualRows || [];
-  const money = (value) => `${formatRub(Math.round(Number(value || 0)))}`;
+  const money = (value) => `${formatRub(Number(value || 0))}`;
   const qty = (value, unit) => fmtMeasure(value, unit || '');
 
   let html = '<style>'
@@ -214,7 +214,7 @@ export const buildWorkJournalEstimateReconciliationDocContent = (project = {}, s
   const outsideRows = summary.outsideRows || [];
   const reviewRows = summary.reviewRows || [];
   const overRows = summary.overRows || [];
-  const money = (value) => `${formatRub(Math.round(Number(value || 0)))}`;
+  const money = (value) => `${formatRub(Number(value || 0))}`;
   const pct = Number(summary.estimatePlan || 0) > 0
     ? Math.round((Number(summary.estimateDone || 0) / Number(summary.estimatePlan || 0)) * 1000) / 10
     : 0;

@@ -15,7 +15,7 @@ const fmtDate = (value) => {
   return date ? date.toLocaleDateString('ru-RU') : '—';
 };
 
-const fmtMoney = (value) => formatRub(Math.round(Number(value || 0)));
+const fmtMoney = (value) => formatRub(Number(value || 0));
 
 export default function ProjectScheduleSummaryPanel({
   C,

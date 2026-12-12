@@ -5,6 +5,7 @@ import { WarehouseInvoiceCard, WarehouseInvoiceForm } from './warehouse/Warehous
 import { createMaterialTransferForm } from '../features/warehouse/warehouseInitialForms';
 import { uniqueStoredProjectForName } from '../features/estimates/projectEstimateOwnership';
 import { identifiedInvoiceLines } from '../utils/warehouseInvoiceSource';
+import FormErrorNotice from './common/FormErrorNotice';
 
 const INVOICE_VISIBLE_DESKTOP = 30;
 const INVOICE_VISIBLE_MOBILE = 12;
@@ -365,8 +366,10 @@ export default function WarehouseInvoicesPanel({
   UNITS,
   MATERIAL_CATEGORIES,
   isMobile = false,
+  openReceiveInvoice,
 }) {
   const [invoiceSearch, setInvoiceSearch] = React.useState('');
+  const [panelError, setPanelError] = React.useState('');
   const [visibleInvoices, setVisibleInvoices] = React.useState(isMobile ? INVOICE_VISIBLE_MOBILE : INVOICE_VISIBLE_DESKTOP);
   const invoiceStep = isMobile ? INVOICE_VISIBLE_MOBILE : INVOICE_VISIBLE_DESKTOP;
   const deferredInvoiceSearch = React.useDeferredValue(invoiceSearch);
@@ -423,7 +426,7 @@ export default function WarehouseInvoicesPanel({
   const prepareTransferFromInvoice = (inv, invoiceRows, estimateControl) => {
     const projectName = invoiceProjectName(inv);
     if (!projectName) {
-      window.alert('Эта накладная заведена на основной склад. Для передачи выберите объектную накладную или сделайте перемещение на объект.');
+      setPanelError('Эта накладная заведена на основной склад. Для передачи выберите объектную накладную или сделайте перемещение на объект.');
       return;
     }
     const transferItems = [];
@@ -454,7 +457,7 @@ export default function WarehouseInvoicesPanel({
     });
 
     if (!transferItems.length) {
-      window.alert('Нет строк с однозначным индексом исходной накладной. Обновите данные или проверьте источник поступления.');
+      setPanelError('Нет строк с однозначным индексом исходной накладной. Обновите данные или проверьте источник поступления.');
       return;
     }
     const first = transferItems[0];
@@ -631,8 +634,9 @@ export default function WarehouseInvoicesPanel({
     <div>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'15px'}}>
         <b style={{color:C.text,fontSize:'15px',fontWeight:'700'}}>Накладные</b>
-        <button onClick={() => setShowForm(!showForm)} style={btnO}><Plus size={14}/>Новая накладная</button>
+        <button onClick={() => (typeof openReceiveInvoice === 'function' ? openReceiveInvoice(newInvoice?.location || '') : setShowForm(!showForm))} style={btnO}><Plus size={14}/>Принять товар</button>
       </div>
+      <FormErrorNotice message={panelError} onClose={() => setPanelError('')} />
 
       <div style={{display:'grid',gridTemplateColumns:isMobile?'repeat(2,minmax(0,1fr))':'repeat(5,minmax(0,1fr))',gap:'8px',marginBottom:'12px'}}>
         <div style={{padding:'10px',border:'1px solid '+C.border,borderRadius:'10px',backgroundColor:C.bg}}>
@@ -724,6 +728,9 @@ export default function WarehouseInvoicesPanel({
           btnR={btnR}
           VAT_OPTIONS={VAT_OPTIONS}
           UNITS={UNITS}
+          onOpenManualReceipt={typeof openReceiveInvoice === 'function' ? () => openReceiveInvoice(newInvoice?.location || '', { mode: 'manual', keepDraft: true }) : undefined}
+          onOpenScanReceipt={typeof openReceiveInvoice === 'function' ? () => openReceiveInvoice(newInvoice?.location || '', { mode: 'scan', keepDraft: true }) : undefined}
+          onOpenDeliveryReceipt={() => window.dispatchEvent(new CustomEvent('stroyka:open-pending-deliveries'))}
           MATERIAL_CATEGORIES={MATERIAL_CATEGORIES}
           isMobile={isMobile}
         />
