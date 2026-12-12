@@ -127,7 +127,9 @@ class AutomaticReuseTest(unittest.TestCase):
         with self.conn.cursor() as cur:
             cur.execute("UPDATE suppliers SET name='Changed profile'")
         self.conn.commit()
-        self.assertEqual(self.contract_client.post(path,json=body).status_code,409)
+        attached=self.contract_client.post(path,json=body)
+        self.assertEqual(attached.status_code,200,attached.text)
+        self.assertEqual(attached.json()['sourceContractId'],self.source['id'])
 
     def test_explicit_choice_resolves_ambiguity(self):
         self.test_ambiguous_does_not_pick_or_create_parties()

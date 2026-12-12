@@ -551,17 +551,19 @@ export const createSupplyActions = ({
     setCompareLoadingReqId(null);
   };
 
-  const createInvoiceFromOffer = async (offerId) => {
+  const createInvoiceFromOffer = async (offerId, options = {}) => {
+    const draft = options.draft === true;
     if (!newOfferInvoice.invoiceNumber || !newOfferInvoice.amount) { alert('Заполните номер счёта и сумму'); return; }
     const contractRequired=process.env.REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED==='true';
-    if(contractRequired && (!Number.isSafeInteger(newOfferInvoice.contractVersionId) || newOfferInvoice.contractVersionId<=0 || newOfferInvoice.contractOfferId!==offerId)) {
+    if(!draft && contractRequired && (!Number.isSafeInteger(newOfferInvoice.contractVersionId) || newOfferInvoice.contractVersionId<=0 || newOfferInvoice.contractOfferId!==offerId)) {
       alert('Выберите проверенную версию договора для этого КП');return;
     }
     const r = await fetch(API + '/supplier-offers/' + offerId + '/create-invoice', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        ...(contractRequired?{contractVersionId:newOfferInvoice.contractVersionId}:{}),
+        ...(draft ? {status: 'Черновик'} : {}),
+        ...(contractRequired && !draft ? {contractVersionId:newOfferInvoice.contractVersionId}:{}),
         invoiceNumber: newOfferInvoice.invoiceNumber,
         invoiceDate: newOfferInvoice.invoiceDate,
         amount: String(newOfferInvoice.amount),
@@ -578,7 +580,7 @@ export const createSupplyActions = ({
       alert('Ошибка: ' + (data.detail || data.error || 'не удалось выставить счёт'));
       return;
     }
-    notify('Счёт выставлен — передан на проверку и утверждение', 'supply');
+    notify(draft ? 'Черновик счёта сохранён' : 'Счёт выставлен — передан на проверку и утверждение', 'supply');
     setInvoicingOfferId(null);
     setNewOfferInvoice({ invoiceNumber: '', invoiceDate: new Date().toISOString().split('T')[0], amount: '', vatAmount: '', description: '', fileUrl: '' });
     await refreshData();

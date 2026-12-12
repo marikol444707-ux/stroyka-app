@@ -122,6 +122,9 @@ def annotate_delivery_visibility(cur, rows, user, supplier_ids=None):
             continue
         if not supplier:
             row["showSupplierDelivery"] = bool(meta["show_supplier_delivery"])
+            row["deliveryWindow"] = meta["delivery_window"] or ""
+            if not _text(row.get("deliveryAddress")):
+                row["deliveryAddress"] = meta["delivery_address"] or ""
             row["supplierDeliveryVisibility"] = {
                 "actorName": meta["actor_name"] or "",
                 "actorRole": meta["actor_role"] or "",
@@ -140,11 +143,15 @@ def annotate_delivery_visibility(cur, rows, user, supplier_ids=None):
                 snapshot = json.loads(meta["requester_snapshot_json"])
             except (TypeError, ValueError):
                 snapshot = {}
+        receiver_name = (snapshot or {}).get("contactName")
         row["_supplierDelivery"] = build_disclosure(
             delivery_address=meta["delivery_address"],
             project_address=_project_address(cur, meta["company_id"], meta["project_id"], meta["project"]),
-            receiver_name=(snapshot or {}).get("contactName"),
-            receiver_phone=(snapshot or {}).get("contactPhone"),
+            receiver_name=receiver_name,
+            receiver_phone=choose_receiver_phone(
+                (snapshot or {}).get("contactPhone"),
+                _profile_phone(cur, meta["company_id"], receiver_name),
+            ),
             acceptance_window=meta["delivery_window"],
             desired_delivery_date=meta["date"],
             contract_number=number,
@@ -273,6 +280,57 @@ def _contract(cur, company_id, supplier_id):
     if not isinstance(snapshot, dict):
         return "", ""
     return _text(snapshot.get("number")), _text(snapshot.get("date"))
+
+
+def choose_receiver_phone(*values):
+    for value in values:
+        phone = _text(value)
+        if phone:
+            return phone
+    return ""
+
+
+def _column(cur, table, column):
+    cur.execute(
+        """SELECT 1 FROM information_schema.columns
+            WHERE table_schema='public' AND table_name=%s AND column_name=%s""",
+        (table, column),
+    )
+    return bool(cur.fetchone())
+
+
+def _profile_phone(cur, company_id, name):
+    """Phone of the named receiver in this company, from staff or the master profile."""
+    person = _text(name)
+    if not person or not company_id:
+        return ""
+    if _column(cur, "staff", "phone") and _column(cur, "staff", "company_id"):
+        cur.execute(
+            """SELECT COALESCE(phone, '') AS phone FROM staff
+                WHERE company_id=%s AND lower(btrim(name))=lower(%s)
+                  AND btrim(COALESCE(phone, ''))<>''
+                ORDER BY id LIMIT 1""",
+            (company_id, person),
+        )
+        row = cur.fetchone()
+        phone = (row.get("phone") if isinstance(row, dict) else (row[0] if row else "")) if row else ""
+        if _text(phone):
+            return _text(phone)
+    if _column(cur, "master_profiles", "phone") and _column(cur, "users", "company_id"):
+        cur.execute(
+            """SELECT COALESCE(profile.phone, '') AS phone
+                 FROM master_profiles profile
+                 JOIN users account ON account.id=profile.user_id
+                WHERE account.company_id=%s AND lower(btrim(account.name))=lower(%s)
+                  AND btrim(COALESCE(profile.phone, ''))<>''
+                ORDER BY profile.id LIMIT 1""",
+            (company_id, person),
+        )
+        row = cur.fetchone()
+        phone = (row.get("phone") if isinstance(row, dict) else (row[0] if row else "")) if row else ""
+        if _text(phone):
+            return _text(phone)
+    return ""
 
 
 def _text(value):

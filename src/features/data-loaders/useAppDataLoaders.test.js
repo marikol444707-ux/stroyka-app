@@ -37,7 +37,7 @@ test('technical supervision loads issued prescriptions when the cabinet refreshe
   expect(fetch.mock.calls.some(([url]) => String(url).includes('/prescriptions'))).toBe(true);
   expect(setPrescriptionsList).toHaveBeenCalledWith([row]);
 });
-test('an executor cabinet does not request the cable journal or acts without a staff card', async () => {
+test('a brigadier without a staff id on the session still loads own acts', async () => {
   global.fetch = jest.fn(async () => ({ ok: true, headers: snapshotHeaders, json: async () => [] }));
   const { result } = renderHook(() => useJournalHarness(company(2), {
     user: { id: 8, role: 'бригадир', companyId: 2 },
@@ -47,7 +47,7 @@ test('an executor cabinet does not request the cable journal or acts without a s
   await act(async () => { await result.current.refreshData('dashboard'); });
   const urls = fetch.mock.calls.map(([url]) => String(url));
   expect(urls.some(url => url.includes('/cable-journal'))).toBe(false);
-  expect(urls.some(url => url.includes('/interim-acts'))).toBe(false);
+  expect(urls.some(url => url.includes('/interim-acts'))).toBe(true);
 });
 test('generic customer loading neither duplicates document reads nor clears the owned snapshot', async () => {
   const document = { id: 1, companyId: 2, projectId: 11, side: 'customer', docType: 'Visible' };
