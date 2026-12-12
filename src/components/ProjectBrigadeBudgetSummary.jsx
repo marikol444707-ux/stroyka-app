@@ -27,7 +27,7 @@ export default function ProjectBrigadeBudgetSummary({
         <div>
           <b style={{color: C.text, fontSize: '13px'}}>📊 Сумма работ бригадам vs смета: {percent}%</b>
           <p style={{color: C.textSec, margin: '2px 0 0', fontSize: '11px'}}>
-            По {projectContracts.length} бригадам: {formatRub(Math.round(brigadeTotal))} · По смете заказчика: {formatRub(Math.round(smetaTotal))}
+            По {projectContracts.length} бригадам: {formatRub(brigadeTotal)} · По смете заказчика: {formatRub(smetaTotal)}
           </p>
         </div>
         {isOverBudget && (

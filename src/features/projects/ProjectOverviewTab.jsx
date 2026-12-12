@@ -179,7 +179,7 @@ export default function ProjectOverviewTab({
               <div style={{ padding: '8px', borderRadius: '8px', backgroundColor: C.bgWhite, border: '1.5px solid ' + C.border }}><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 2px' }}>Подтверждено</p><b style={{ color: C.success, fontSize: '15px' }}>{confirmed.length}</b></div>
               <div style={{ padding: '8px', borderRadius: '8px', backgroundColor: C.bgWhite, border: '1.5px solid ' + C.border }}><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 2px' }}>На проверке</p><b style={{ color: C.warning, fontSize: '15px' }}>{pending.length}</b></div>
               {rejected.length > 0 && <div style={{ padding: '8px', borderRadius: '8px', backgroundColor: C.bgWhite, border: '1.5px solid ' + C.border }}><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 2px' }}>Отклонено</p><b style={{ color: C.danger, fontSize: '15px' }}>{rejected.length}</b></div>}
-              {isFinanceUser && <div style={{ padding: '8px', borderRadius: '8px', backgroundColor: C.bgWhite, border: '1.5px solid ' + C.border, gridColumn: 'span 2' }}><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 2px' }}>К оплате исполнителям</p><b style={{ color: C.accent, fontSize: '15px' }}>{formatRub(Math.round(sumConfirmed))}</b></div>}
+              {isFinanceUser && <div style={{ padding: '8px', borderRadius: '8px', backgroundColor: C.bgWhite, border: '1.5px solid ' + C.border, gridColumn: 'span 2' }}><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 2px' }}>К оплате исполнителям</p><b style={{ color: C.accent, fontSize: '15px' }}>{formatRub(sumConfirmed)}</b></div>}
             </div>
           </div>
         );
@@ -202,7 +202,7 @@ export default function ProjectOverviewTab({
           </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(2,1fr)', gap: '10px' }}>
-          <div style={{ backgroundColor: C.successLight, padding: '10px', borderRadius: '8px', border: '1px solid ' + C.successBorder }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Смета заказчика</p><b style={{ color: C.success, fontSize: '14px' }}>{formatRub(Math.round(projectPlanDone(p).plan))}</b></div>
+          <div style={{ backgroundColor: C.successLight, padding: '10px', borderRadius: '8px', border: '1px solid ' + C.successBorder }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Смета заказчика</p><b style={{ color: C.success, fontSize: '14px' }}>{formatRub(projectPlanDone(p).plan)}</b></div>
           <div style={{ backgroundColor: C.warningLight, padding: '10px', borderRadius: '8px', border: '1px solid ' + C.warningBorder }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Подрядчикам</p><b style={{ color: C.warning, fontSize: '14px' }}>{formatRub(projectContracts.reduce((s, bc) => s + Number(bc.totalAmount || 0), 0))}</b></div>
         </div>
       </div>
@@ -210,13 +210,13 @@ export default function ProjectOverviewTab({
       <div style={{ backgroundColor: C.bg, borderRadius: '10px', padding: '14px', border: '1.5px solid ' + C.border, marginBottom: '12px' }}>
         {isFinanceUser && (
           <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}><b style={{ color: C.text, fontSize: '13px' }}>Прогресс бюджета</b><span style={{ fontSize: '13px', color: total > p.budget ? C.danger : C.success }}>{Math.round(total).toLocaleString('ru-RU') + ' из ' + formatRub(p.budget)}</span></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}><b style={{ color: C.text, fontSize: '13px' }}>Прогресс бюджета</b><span style={{ fontSize: '13px', color: total > p.budget ? C.danger : C.success }}>{formatRub(total) + ' из ' + formatRub(p.budget)}</span></div>
             <div style={{ backgroundColor: C.bgGray, borderRadius: '6px', height: '10px' }}><div style={{ backgroundColor: total > p.budget ? C.danger : total > p.budget * 0.8 ? C.warning : C.success, width: Math.min(100, p.budget > 0 ? total / p.budget * 100 : 0) + '%', height: '100%', borderRadius: '6px', transition: 'width 0.3s' }} /></div>
             <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '8px', fontSize: '11px', color: C.textSec }}>
-              <span>🔨 Работы/Бригады: <b style={{ color: C.text }}>{formatRub(Math.round(_bs.works || 0))}</b></span>
-              <span>📦 Материалы: <b style={{ color: C.text }}>{formatRub(Math.round(_bs.materials || 0))}</b></span>
-              {(_bs.unexpected || 0) > 0 && <span>🆕 Изменения к смете: <b style={{ color: C.warning }}>{formatRub(Math.round(_bs.unexpected))}</b></span>}
-              {(_bs.other || 0) > 0 && <span>⚙️ Прочие затраты: <b style={{ color: C.text }}>{formatRub(Math.round(_bs.other))}</b></span>}
+              <span>🔨 Работы/Бригады: <b style={{ color: C.text }}>{formatRub(_bs.works || 0)}</b></span>
+              <span>📦 Материалы: <b style={{ color: C.text }}>{formatRub(_bs.materials || 0)}</b></span>
+              {(_bs.unexpected || 0) > 0 && <span>🆕 Изменения к смете: <b style={{ color: C.warning }}>{formatRub(_bs.unexpected)}</b></span>}
+              {(_bs.other || 0) > 0 && <span>⚙️ Прочие затраты: <b style={{ color: C.text }}>{formatRub(_bs.other)}</b></span>}
             </div>
             <p style={{ margin: '6px 0 0', fontSize: '10px', color: C.textMuted, fontStyle: 'italic' }}>Себестоимость = всё что мы потратили (наши затраты), а не бюджет заказчика</p>
           </>

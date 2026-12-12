@@ -142,8 +142,8 @@ export const buildKS11DocContent = (project = {}, context = {}) => {
   html += `<p style="font-size:12px"><b>Подрядчик:</b> ${orgName}</p>`;
   html += `<p style="font-size:12px"><b>Дата подписания:</b> ${formatPrescriptionDate(new Date().toISOString().slice(0, 10))}</p>`;
   html += '<h3 style="margin-top:14px;font-size:13px">1. Характеристики выполненных работ:</h3>';
-  html += `<table class="ks-tbl"><tr><td>Бюджет по договору</td><td>${formatRub(Math.round(Number(project.budget || 0)))}</td></tr>`;
-  html += `<tr><td>Выполнено по смете</td><td>${formatRub(Math.round(planDone.done))}</td></tr>`;
+  html += `<table class="ks-tbl"><tr><td>Бюджет по договору</td><td>${formatRub(Number(project.budget || 0))}</td></tr>`;
+  html += `<tr><td>Выполнено по смете</td><td>${formatRub(planDone.done)}</td></tr>`;
   html += `<tr><td>Срок строительства</td><td>${project.startDate || '____'} — ${project.deadline || '____'}</td></tr>`;
   html += `<tr><td>АОСР подписанных / всего</td><td>${signedActs} / ${projectActs.length}</td></tr></table>`;
   html += '<h3 style="margin-top:14px;font-size:13px">2. Заключение приёмочной комиссии:</h3>';
@@ -289,7 +289,7 @@ export const buildVATBookDocContent = (periodFrom, periodTo, context = {}) => {
     purchases.forEach((purchase, index) => {
       html += '<tr><td>' + (index + 1) + '</td><td>' + (purchase.invoiceDate || '') + '</td><td>' + (purchase.supplierName || '') + '</td><td>' + (purchase.invoiceNumber || '') + '</td><td style="text-align:right">' + Math.round(Number(purchase.amount || 0)).toLocaleString('ru-RU') + '</td><td style="text-align:right">' + Math.round(Number(purchase.vatAmount || 0)).toLocaleString('ru-RU') + '</td><td>' + purchase.status + '</td></tr>';
     });
-    html += '<tr style="background:#fef3c7"><td colspan="4"><b>ИТОГО покупки:</b></td><td style="text-align:right"><b>' + formatRub(Math.round(totalPurchase)) + '</b></td><td style="text-align:right"><b>' + formatRub(Math.round(totalPurchaseVAT)) + '</b></td><td></td></tr>';
+    html += '<tr style="background:#fef3c7"><td colspan="4"><b>ИТОГО покупки:</b></td><td style="text-align:right"><b>' + formatRub(totalPurchase) + '</b></td><td style="text-align:right"><b>' + formatRub(totalPurchaseVAT) + '</b></td><td></td></tr>';
     html += '</table>';
   }
   html += '<h3 style="margin-top:14px;font-size:13px">Книга продаж (выставленные акты выполненных работ)</h3>';
@@ -301,12 +301,12 @@ export const buildVATBookDocContent = (periodFrom, periodTo, context = {}) => {
       const vat = Math.round(Number(sale.totalAmount || 0) / 120 * 20);
       html += '<tr><td>' + (index + 1) + '</td><td>' + ((sale.periodStart || '') + ' — ' + (sale.periodEnd || '')) + '</td><td>' + (sale.project || '') + '</td><td>' + (sale.masterName || '') + '</td><td style="text-align:right">' + Math.round(Number(sale.totalAmount || 0)).toLocaleString('ru-RU') + '</td><td style="text-align:right">' + vat.toLocaleString('ru-RU') + '</td></tr>';
     });
-    html += '<tr style="background:#d1fae5"><td colspan="4"><b>ИТОГО продажи:</b></td><td style="text-align:right"><b>' + formatRub(Math.round(totalSales)) + '</b></td><td style="text-align:right"><b>' + formatRub(estVATSales) + '</b></td></tr>';
+    html += '<tr style="background:#d1fae5"><td colspan="4"><b>ИТОГО продажи:</b></td><td style="text-align:right"><b>' + formatRub(totalSales) + '</b></td><td style="text-align:right"><b>' + formatRub(estVATSales) + '</b></td></tr>';
     html += '</table>';
   }
   html += '<div style="margin-top:20px;padding:14px;background:#f3f4f6;border-radius:8px;font-size:12px">';
   html += '<b>Итог по НДС за период:</b><br/>';
-  html += 'НДС к вычету (покупки): <b>' + formatRub(Math.round(totalPurchaseVAT)) + '</b><br/>';
+  html += 'НДС к вычету (покупки): <b>' + formatRub(totalPurchaseVAT) + '</b><br/>';
   html += 'НДС к начислению (продажи): <b>' + formatRub(estVATSales) + '</b><br/>';
   html += '<b style="color:' + (estVATSales - totalPurchaseVAT > 0 ? '#dc2626' : '#059669') + '">НДС к уплате в бюджет: ' +formatRub((estVATSales - totalPurchaseVAT)) + '</b>';
   html += '</div>';

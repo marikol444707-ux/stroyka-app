@@ -79,22 +79,22 @@ class FakeConnection:
         self.closed = True
 
 
-def build(cursor, confirmed_total=1000.0, audit_calls=None):
+def build(cursor, confirmed_total=1000.0, audit_calls=None, actor=None, contract_roles=None, worker_roles=None, package_filter=None):
     app = FakeApp()
     connection = FakeConnection(cursor)
     audit_log = audit_calls if audit_calls is not None else []
     register_interim_acts_module(app, {
         "get_db": lambda: connection,
         "resolve_work_company_context": lambda *a,**kw:{"mode":"company","companyId":3},
-        "effective_company_actors": lambda *a:[{"role":"директор","name":"Тест","companyId":3}],
+        "effective_company_actors": lambda *a: [actor or {"role":"директор","name":"Тест","companyId":3}],
         "get_current_user": lambda: {},
         "require_roles": lambda *roles: (lambda: None),
-        "contract_roles": ("директор", "мастер"),
+        "contract_roles": contract_roles or ("директор", "мастер"),
         "finance_roles": ("директор",),
         "delete_roles": ("директор",),
-        "worker_execution_roles": ("мастер",),
+        "worker_execution_roles": worker_roles or ("мастер",),
         "visible_project_names": lambda user: None,
-        "package_access_filter": lambda user: ("", []),
+        "package_access_filter": package_filter or (lambda user: ("", [])),
         "require_project_access": lambda user, project: None,
         "has_package_access": lambda user, pkg: True,
         "require_row_project_access": lambda cur, table, row_id, user, col: None,
@@ -116,6 +116,29 @@ def act_model(**over):
 
 
 class InterimActsRoutesTest(unittest.TestCase):
+    def test_brigadier_sees_own_acts_and_not_an_empty_package_gate(self):
+        cursor = FakeCursor(rows=[{
+            "id": 3, "totalAmount": 256.68, "paidAmount": 0, "advanceAmount": 0,
+            "retentionAmount": 0, "retentionReleased": 0, "toolDeductionAmount": 0,
+            "masterId": 25, "masterName": "Бригадир",
+        }])
+        app, _conn = build(
+            cursor,
+            actor={"role": "бригадир", "name": "Бригадир", "companyId": 3, "id": 8, "staffId": 25},
+            contract_roles=("директор", "бригадир"),
+            worker_roles=("бригадир",),
+            package_filter=lambda user: (" AND FALSE", []),
+        )
+        result = app.routes[("GET", "/interim-acts")]()
+        sql, params = cursor.calls[-1]
+        self.assertNotIn("FALSE", sql)
+        self.assertIn("master_id = ANY(%s)", sql)
+        self.assertIn("lower(btrim(master_name))", sql)
+        self.assertIn([25, 8], list(params))
+        self.assertIn("Бригадир", params)
+        self.assertNotIn(4, params)
+        self.assertEqual(result[0]["id"], 3)
+
     def test_registers_same_urls(self):
         app, _conn = build(FakeCursor())
         for key in [("GET", "/interim-acts"), ("POST", "/interim-acts"), ("PUT", "/interim-acts/{id}"),

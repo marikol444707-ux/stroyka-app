@@ -127,6 +127,14 @@ test('return requires physical confirmation and carries exact allocation ID', as
   await waitFor(() => expect(global.fetch.mock.calls.some(call => call[0].endsWith('/8/returns'))).toBe(true));
 });
 
+test('returning more than issued explains the limit and stays disabled', async () => {
+  render(<DistributionWorkspace {...props} />);
+  fireEvent.click(await screen.findByText('Оформить возврат'));
+  fireEvent.change(screen.getByLabelText('Количество возврата'), { target: { value: '20' } });
+  expect(screen.getByRole('alert')).toHaveTextContent('Нельзя вернуть больше, чем выдано: 15');
+  expect(screen.getByRole('button', { name: 'Подтвердить возврат' })).toBeDisabled();
+});
+
 async function fillBatch() {
   await screen.findByText(/Осталось по распределению: 15 м/);
   fireEvent.change(screen.getByLabelText('Партия 1'), { target: { value: '5' } });
@@ -145,6 +153,7 @@ test('two rows are sent atomically and rapid double click does not duplicate com
   const button = screen.getByText('Распределить одним пакетом');
   fireEvent.click(button); fireEvent.click(button);
   await screen.findByText(/Операция сохранена/);
+  expect(screen.queryByText('Чтобы распределить материалы')).not.toBeInTheDocument();
   const commands = global.fetch.mock.calls.filter(c => c[1]?.method === 'POST');
   expect(commands).toHaveLength(1);
   expect(JSON.parse(commands[0][1].body).rows).toHaveLength(2);

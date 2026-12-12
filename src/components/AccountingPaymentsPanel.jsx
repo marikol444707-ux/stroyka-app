@@ -249,22 +249,22 @@ export default function AccountingPaymentsPanel({
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: '10px', marginBottom: '18px' }}>
             <div style={{ ...card, padding: '12px', backgroundColor: C.successLight, border: '1.5px solid ' + C.successBorder }}>
               <p style={{ color: C.success, fontSize: '11px', margin: '0 0 4px' }}>Поступило от заказчиков</p>
-              <b style={{ color: C.success, fontSize: '15px' }}>{formatRub(Math.round(totalIncoming))}</b>
+              <b style={{ color: C.success, fontSize: '15px' }}>{formatRub(totalIncoming)}</b>
             </div>
             <div style={{ ...card, padding: '12px', backgroundColor: C.dangerLight, border: '1.5px solid ' + C.dangerBorder }}>
               <p style={{ color: C.danger, fontSize: '11px', margin: '0 0 4px' }}>Расходов оплачено</p>
-              <b style={{ color: C.danger, fontSize: '15px' }}>{formatRub(Math.round(totalOutgoing))}</b>
+              <b style={{ color: C.danger, fontSize: '15px' }}>{formatRub(totalOutgoing)}</b>
             </div>
             {totalSupplyDebt > 0 && (
               <div style={{ ...card, padding: '12px', backgroundColor: C.warningLight, border: '1.5px solid ' + C.warningBorder }}>
                 <p style={{ color: C.warning, fontSize: '11px', margin: '0 0 4px' }}>⚠️ Долг поставщикам</p>
-                <b style={{ color: C.warning, fontSize: '15px' }}>{formatRub(Math.round(totalSupplyDebt))}</b>
+                <b style={{ color: C.warning, fontSize: '15px' }}>{formatRub(totalSupplyDebt)}</b>
               </div>
             )}
             {totalActsDebt > 0 && (
               <div style={{ ...card, padding: '12px', backgroundColor: C.warningLight, border: '1.5px solid ' + C.warningBorder }}>
                 <p style={{ color: C.warning, fontSize: '11px', margin: '0 0 4px' }}>⚠️ Долг по актам мастерам</p>
-                <b style={{ color: C.warning, fontSize: '15px' }}>{formatRub(Math.round(totalActsDebt))}</b>
+                <b style={{ color: C.warning, fontSize: '15px' }}>{formatRub(totalActsDebt)}</b>
               </div>
             )}
           </div>
@@ -310,16 +310,16 @@ export default function AccountingPaymentsPanel({
                       Принадлежность записей требует проверки: нет полных ID или объект найден только по названию.
                     </p>}
                     <p style={{ color: C.textSec, margin: '2px 0', fontSize: '11px' }}>
-                      Поступило: <b style={{ color: C.success }}>{formatRub(Math.round(group.totalIn))}</b>
+                      Поступило: <b style={{ color: C.success }}>{formatRub(group.totalIn)}</b>
                       {' · '}
-                      Оплачено: <b style={{ color: C.danger }}>{formatRub(Math.round(group.totalOut))}</b>
-                      {group.supplyDebt > 0 && <><span style={{ color: C.warning }}> · ⚠️ долг постав. {formatRub(Math.round(group.supplyDebt))}</span></>}
-                      {group.actsDebt > 0 && <><span style={{ color: C.warning }}> · ⚠️ долг мастерам {formatRub(Math.round(group.actsDebt))}</span></>}
+                      Оплачено: <b style={{ color: C.danger }}>{formatRub(group.totalOut)}</b>
+                      {group.supplyDebt > 0 && <><span style={{ color: C.warning }}> · ⚠️ долг постав. {formatRub(group.supplyDebt)}</span></>}
+                      {group.actsDebt > 0 && <><span style={{ color: C.warning }}> · ⚠️ долг мастерам {formatRub(group.actsDebt)}</span></>}
                     </p>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <b style={{ color: balance >= 0 ? C.success : C.danger, fontSize: '15px' }}>
-                      {(balance >= 0 ? '+' : '') + formatRub(Math.round(balance))}
+                      {(balance >= 0 ? '+' : '') + formatRub(balance)}
                     </b>
                     {isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                   </div>
@@ -330,12 +330,12 @@ export default function AccountingPaymentsPanel({
                     {group.incoming.length > 0 && (
                       <details style={{ marginBottom: '6px' }}>
                         <summary style={{ cursor: 'pointer', padding: '4px 0', color: C.success, fontWeight: '600' }}>
-                          ↘️ Поступления ({group.incoming.length}) — {formatRub(Math.round(group.totalIn))}
+                          ↘️ Поступления ({group.incoming.length}) — {formatRub(group.totalIn)}
                         </summary>
                         {group.incoming.map((payment, index) => (
                           <div key={index} style={{ padding: '4px 10px', color: C.textSec, display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed ' + C.border }}>
                             <span>{(payment.date || '—') + workPackageLabel(payment) + (payment.note ? ' · ' + payment.note : '') + (payment.paidBy ? ' · ' + payment.paidBy : '')}</span>
-                            <b style={{ color: C.success }}>{formatRub(Math.round(Number(payment._amountIn || 0)))}</b>
+                            <b style={{ color: C.success }}>{formatRub(Number(payment._amountIn || 0))}</b>
                           </div>
                         ))}
                       </details>
@@ -344,12 +344,12 @@ export default function AccountingPaymentsPanel({
                     {group.projectOut.length > 0 && (
                       <details style={{ marginBottom: '6px' }}>
                         <summary style={{ cursor: 'pointer', padding: '4px 0', color: C.danger, fontWeight: '600' }}>
-                          ↗️ Выплаты и расходы ({group.projectOut.length}) — {formatRub(Math.round(group.projectOut.reduce((sum, payment) => sum + Number(payment._amountOut || 0), 0)))}
+                          ↗️ Выплаты и расходы ({group.projectOut.length}) — {formatRub(group.projectOut.reduce((sum, payment) => sum + Number(payment._amountOut || 0), 0))}
                         </summary>
                         {group.projectOut.map((payment, index) => (
                           <div key={payment.id || index} style={{ padding: '4px 10px', color: C.textSec, display: 'flex', justifyContent: 'space-between', gap: '8px', borderBottom: '1px dashed ' + C.border }}>
                             <span>{(isSupplierLedgerPayment(payment) && payment.operationKind === 'reversal' ? 'Сторно · ' : '') + (payment.date || '—') + workPackageLabel(payment) + (payment.note ? ' · ' + payment.note : '') + (payment.addedBy ? ' · ' + payment.addedBy : '') + (payment._settlesDirectExpense ? ' · погашение долга, уже в расходе объекта' : '')}</span>
-                            <b style={{ color: C.danger }}>{formatRub(Math.round(Number((payment._shownOut ?? payment._amountOut) || 0)))}</b>
+                            <b style={{ color: C.danger }}>{formatRub(Number((payment._shownOut ?? payment._amountOut) || 0))}</b>
                           </div>
                         ))}
                       </details>
@@ -371,9 +371,9 @@ export default function AccountingPaymentsPanel({
                                   {(invoice.supplierName || '—') + ' · ' + (invoice.invoiceNumber || 'без №') + ' · ' + (invoice.invoiceDate || invoice.date || '')}
                                 </span>
                                 <span>
-                                  <b style={{ color: C.text }}>{formatRub(Math.round(total))}</b>
-                                  {paid > 0 && <span style={{ color: C.success, marginLeft: '4px' }}>(опл. {Math.round(paid).toLocaleString('ru-RU')})</span>}
-                                  {owe > 0 && <b style={{ color: C.danger, marginLeft: '4px' }}>⚠️ долг {Math.round(owe).toLocaleString('ru-RU')}</b>}
+                                  <b style={{ color: C.text }}>{formatRub(total)}</b>
+                                  {paid > 0 && <span style={{ color: C.success, marginLeft: '4px' }}>(опл. {formatRub(paid)})</span>}
+                                  {owe > 0 && <b style={{ color: C.danger, marginLeft: '4px' }}>⚠️ долг {formatRub(owe)}</b>}
                                 </span>
                               </div>
                               {invoice.paymentDeadline != null && (
@@ -389,12 +389,12 @@ export default function AccountingPaymentsPanel({
                     {(group.manualExp || []).length > 0 && (
                       <details style={{ marginBottom: '6px' }}>
                         <summary style={{ cursor: 'pointer', padding: '4px 0', color: C.danger, fontWeight: '600' }}>
-                          🧾 Прямые расходы объекта ({group.manualExp.length}) — {formatRub(Math.round(group.manualExp.reduce((sum, expense) => sum + Number(expense.amount || 0), 0)))}
+                          🧾 Прямые расходы объекта ({group.manualExp.length}) — {formatRub(group.manualExp.reduce((sum, expense) => sum + Number(expense.amount || 0), 0))}
                         </summary>
                         {group.manualExp.map(expense => (
                           <div key={expense.id} style={{ padding: '4px 10px', color: C.textSec, display: 'flex', justifyContent: 'space-between', gap: '8px', borderBottom: '1px dashed ' + C.border }}>
                             <span>{(expense.date || '—') + ' · ' + (expense.category || 'Расход') + (expense.note ? ' · ' + expense.note : '') + (expense.addedBy ? ' · ' + expense.addedBy : '')}</span>
-                            <b style={{ color: C.danger }}>{formatRub(Math.round(Number(expense.amount || 0)))}</b>
+                            <b style={{ color: C.danger }}>{formatRub(Number(expense.amount || 0))}</b>
                           </div>
                         ))}
                       </details>
@@ -415,12 +415,12 @@ export default function AccountingPaymentsPanel({
                                 {'№' + act.id + ' · ' + (act.masterName || '—') + ' · ' + (act.periodStart || '') + '—' + (act.periodEnd || '')}
                               </span>
                               <span>
-                                <b style={{ color: C.text }}>{formatRub(Math.round(total))}</b>
-                                {paid > 0 && <span style={{ color: C.success, marginLeft: '4px' }}>(опл. {Math.round(paid).toLocaleString('ru-RU')})</span>}
+                                <b style={{ color: C.text }}>{formatRub(total)}</b>
+                                {paid > 0 && <span style={{ color: C.success, marginLeft: '4px' }}>(опл. {formatRub(paid)})</span>}
                                 {actAdvance(act)>0 && <span> · аванс {formatRub(actAdvance(act))}</span>}
                   {actRetention(act)>0 && <span> · Гарантийное удержание: {formatRub(actRetention(act))}</span>}
                   {actToolDeduction(act)>0 && <span> · Инструмент: {formatRub(actToolDeduction(act))}</span>}
-                                {owe > 0 && <b style={{ color: C.danger, marginLeft: '4px' }}>⚠️ долг {Math.round(owe).toLocaleString('ru-RU')}</b>}
+                                {owe > 0 && <b style={{ color: C.danger, marginLeft: '4px' }}>⚠️ долг {formatRub(owe)}</b>}
                               </span>
                             </div>
                           );
@@ -436,7 +436,7 @@ export default function AccountingPaymentsPanel({
                         {group.accountable.map(payment => (
                           <div key={payment.id} style={{ padding: '4px 10px', color: C.textSec, display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed ' + C.border }}>
                             <span>{(payment.givenTo || '—') + ' · ' + (payment.date || '') + (payment.purpose ? ' · ' + payment.purpose : '')}</span>
-                            <b style={{ color: C.warning }}>{formatRub(Math.round(Number(payment.amount || 0)))}</b>
+                            <b style={{ color: C.warning }}>{formatRub(Number(payment.amount || 0))}</b>
                           </div>
                         ))}
                       </details>
@@ -450,7 +450,7 @@ export default function AccountingPaymentsPanel({
                         {group.ownExp.map(expense => (
                           <div key={expense.id} style={{ padding: '4px 10px', color: C.textSec, display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed ' + C.border }}>
                             <span>{(expense.employeeName || '—') + ' · ' + (expense.description || '') + ' · ' + (expense.date || '')}</span>
-                            <b>{formatRub(Math.round(Number(expense.amount || 0)))}</b>
+                            <b>{formatRub(Number(expense.amount || 0))}</b>
                           </div>
                         ))}
                       </details>

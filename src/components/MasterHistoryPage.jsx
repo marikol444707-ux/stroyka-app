@@ -44,12 +44,12 @@ export default function MasterHistoryPage({
       <div style={{ background: 'linear-gradient(135deg,#f97316,#ea580c)', padding: '16px 20px', borderRadius: '12px', marginBottom: '14px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
         <div>
           <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: '11px', margin: 0 }}>Принято всего</p>
-          <b style={{ color: 'white', fontSize: '18px' }}>{formatRub(Math.round(acceptedTotal))}</b>
+          <b style={{ color: 'white', fontSize: '18px' }}>{formatRub(acceptedTotal)}</b>
         </div>
         <div style={{ textAlign: 'right' }}>
           <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: '11px', margin: 0 }}>Сдельные начисления</p>
           <b style={{ color: 'white', fontSize: '18px' }}>
-            {formatRub(Math.round((piecework || []).filter((pw) => Number(pw.staffId) === user.id).reduce((sum, pw) => sum + Number(pw.total || 0), 0)))}
+            {formatRub((piecework || []).filter((pw) => Number(pw.staffId) === user.id).reduce((sum, pw) => sum + Number(pw.total || 0), 0))}
           </b>
         </div>
       </div>
@@ -120,7 +120,7 @@ export default function MasterHistoryPage({
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <div style={{ textAlign: 'right' }}>
-                    <b style={{ color: group.confirmedTotal > 0 ? C.success : C.warning, fontSize: '15px' }}>{formatRub(Math.round(group.total))}</b>
+                    <b style={{ color: group.confirmedTotal > 0 ? C.success : C.warning, fontSize: '15px' }}>{formatRub(group.total)}</b>
                     <p style={{ color: C.textSec, margin: '2px 0 0', fontSize: '10px' }}>
                       {group.pendingTotal > 0 && group.confirmedTotal > 0
                         ? 'принято + проверка'
@@ -173,7 +173,7 @@ export default function MasterHistoryPage({
                             </div>
                             <div style={{ textAlign: 'right', flexShrink: 0 }}>
                               <b style={{ color: status === 'Подтверждено' ? C.success : status === 'Отклонено' ? C.textMuted : C.warning, fontSize: '13px' }}>
-                                {formatRub(Math.round(amount))}
+                                {formatRub(amount)}
                               </b>
                               {String(work.photoUrl || '').split(',').map(url => url.trim()).filter(Boolean).map((url, index) => (
                                 <HistoryPhoto key={url + index} {...{url, fileSrc, setShowPhotoModal, btnG}} index={index}/>

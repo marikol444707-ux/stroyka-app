@@ -119,7 +119,7 @@ export const estimateQualityDescription = (est, rows, reason) => {
     'Первые строки для исправления:',
   ];
   rows.slice(0, 12).forEach((row, idx) => {
-    lines.push((idx + 1) + '. ' + row.status + ' — ' + row.sectionName + ' / ' + row.itemName + '; ' + String(row.quantity ?? 'пусто') + ' ' + (row.unit || 'без ед.') + '; сумма ' + formatRub(Math.round(row.total || 0)) + '. ' + row.message);
+    lines.push((idx + 1) + '. ' + row.status + ' — ' + row.sectionName + ' / ' + row.itemName + '; ' + String(row.quantity ?? 'пусто') + ' ' + (row.unit || 'без ед.') + '; сумма ' + formatRub(row.total || 0) + '. ' + row.message);
   });
   if (rows.length > 12) lines.push('...и ещё ' + (rows.length - 12) + ' строк.');
   lines.push(

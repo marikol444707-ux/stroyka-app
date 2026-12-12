@@ -165,11 +165,11 @@ export default function AccountingActsPanel({
                     <b style={{ color: C.text, fontSize: '14px' }}>🏗 {projectName}</b>
                     <p style={{ color: C.textSec, margin: '2px 0', fontSize: '11px' }}>
                       {group.works.length + ' работ · ' + dates.length + ' дн.'}
-                      {group.estimateChangesTotal > 0 ? ' · 🆕 ' + formatRub(Math.round(group.estimateChangesTotal)) + ' непредв.' : ''}
+                      {group.estimateChangesTotal > 0 ? ' · 🆕 ' + formatRub(group.estimateChangesTotal) + ' непредв.' : ''}
                     </p>
                   </div>
                   <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                    <b style={{ color: C.success, fontSize: '15px' }}>{formatRub(Math.round(group.total))}</b>
+                    <b style={{ color: C.success, fontSize: '15px' }}>{formatRub(group.total)}</b>
                     {isProjectOpen ? <ChevronUp size={14} color={C.textMuted} /> : <ChevronDown size={14} color={C.textMuted} />}
                   </div>
                 </div>
@@ -195,7 +195,7 @@ export default function AccountingActsPanel({
                             <span style={{ color: C.text, fontSize: '12px', fontWeight: '600' }}>📅 {date}</span>
                             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                               <span style={{ color: C.textSec, fontSize: '11px' }}>{dayWorks.length + ' · ' + masters.length + ' маст.'}</span>
-                              <b style={{ color: C.success, fontSize: '12px' }}>{formatRub(Math.round(daySum))}</b>
+                              <b style={{ color: C.success, fontSize: '12px' }}>{formatRub(daySum)}</b>
                               {isDateOpen ? <ChevronUp size={12} color={C.textMuted} /> : <ChevronDown size={12} color={C.textMuted} />}
                             </div>
                           </div>
@@ -214,7 +214,7 @@ export default function AccountingActsPanel({
                                         {work._kind === 'estimate_change' && <span style={{ marginLeft: '4px', color: C.warning, fontSize: '10px' }}>🆕 непредв.</span>}
                                         <span style={{ color: C.textMuted, marginLeft: '4px' }}>{fmtMeasure(work.quantity, work.unit)}</span>
                                       </div>
-                                      <b style={{ color: C.text, whiteSpace: 'nowrap' }}>{formatRub(Math.round(work._kind === 'journal' ? workPayTotal(work) : Number(work.total || 0)))}</b>
+                                      <b style={{ color: C.text, whiteSpace: 'nowrap' }}>{formatRub(work._kind === 'journal' ? workPayTotal(work) : Number(work.total || 0))}</b>
                                     </div>
                                   ))}
                                 </div>

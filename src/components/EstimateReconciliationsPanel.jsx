@@ -25,7 +25,7 @@ export default function EstimateReconciliationsPanel({
 }) {
   const recs = reconciliations || [];
   const pairs = projectEstimateRevisionPairs({ project, estimates: projectEstimates, reconciliations: recs });
-  const fmtMoney = (n) => (Number(n||0)>0?'+':'')+formatRub(Math.round(Number(n||0)));
+  const fmtMoney = (n) => (Number(n||0)>0?'+':'')+formatRub(Number(n||0));
 
   return (
     <div>

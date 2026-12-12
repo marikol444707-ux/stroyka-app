@@ -110,7 +110,7 @@ export const buildWarehouseInvoiceEstimateControl = ({
           shortageText: '—',
           lineSumText: lineSum ? formatRub(lineSum) : '—',
           planPriceText: '—',
-          invoicePriceText: qty > 0 && lineSum ? formatRub(Math.round(lineSum / qty)) + '/' + (unit || 'ед.') : '—',
+          invoicePriceText: qty > 0 && lineSum ? formatRub(lineSum / qty) + '/' + (unit || 'ед.') : '—',
           priceOverText: '—',
         };
       }
@@ -141,7 +141,7 @@ export const buildWarehouseInvoiceEstimateControl = ({
           shortageText: '—',
           lineSumText: lineSum ? formatRub(lineSum) : '—',
           planPriceText: '—',
-          invoicePriceText: qty > 0 && lineSum ? formatRub(Math.round(lineSum / qty)) + '/' + (unit || 'ед.') : '—',
+          invoicePriceText: qty > 0 && lineSum ? formatRub(lineSum / qty) + '/' + (unit || 'ед.') : '—',
           priceOverText: '—',
         };
       }
@@ -173,7 +173,7 @@ export const buildWarehouseInvoiceEstimateControl = ({
           shortageText: '—',
           lineSumText: lineSum ? formatRub(lineSum) : '—',
           planPriceText: '—',
-          invoicePriceText: qty > 0 && lineSum ? formatRub(Math.round(lineSum / qty)) + '/' + (unit || 'ед.') : '—',
+          invoicePriceText: qty > 0 && lineSum ? formatRub(lineSum / qty) + '/' + (unit || 'ед.') : '—',
           priceOverText: '—',
           workRefs: [workLabel],
           sectionsList: item.sectionName ? [item.sectionName] : [],
@@ -271,9 +271,9 @@ export const buildWarehouseInvoiceEstimateControl = ({
       shortageText: shortageQty > 0 ? fmtMeasure(shortageQty, rowUnit) : '—',
       overText: overQty > 0 ? fmtMeasure(overQty, rowUnit) : '—',
       lineSumText: lineSum ? formatRub(lineSum) : '—',
-      planPriceText: planUnitPrice > 0 ? formatRub(Math.round(planUnitPrice)) + '/' + (rowUnit || 'ед.') : '—',
-      invoicePriceText: invoiceUnitPrice > 0 ? formatRub(Math.round(invoiceUnitPrice)) + '/' + (rowUnit || 'ед.') : '—',
-      priceOverText: priceOverSum > 1 ? formatRub(Math.round(priceOverSum)) : '—',
+      planPriceText: planUnitPrice > 0 ? formatRub(planUnitPrice) + '/' + (rowUnit || 'ед.') : '—',
+      invoicePriceText: invoiceUnitPrice > 0 ? formatRub(invoiceUnitPrice) + '/' + (rowUnit || 'ед.') : '—',
+      priceOverText: priceOverSum > 1 ? formatRub(priceOverSum) : '—',
       sections: (row.sections || []).slice(0, 2).join(' · '),
     };
   });

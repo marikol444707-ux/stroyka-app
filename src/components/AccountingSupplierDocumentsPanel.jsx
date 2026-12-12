@@ -12,7 +12,7 @@ import {
 } from '../utils/supplierUtils';
 import { formatRub } from '../utils/formatMoney';
 
-const money = value => formatRub(Math.round(Number(value || 0)));
+const money = value => formatRub(Number(value || 0));
 
 const normalizeKey = value => String(value || '')
   .toLowerCase()

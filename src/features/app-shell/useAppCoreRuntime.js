@@ -218,6 +218,8 @@ export function useAppCoreRuntime({
     supplyTasks: supplyTaskNotifications(appMainState.supplyRequests, currentUser, companyContext),
     loadAuditLog,
     notifications,
+    prescriptionsList: appMainState.prescriptionsList,
+    projects,
     pushEnabled,
     sendPushNotification,
     setActivityLog,

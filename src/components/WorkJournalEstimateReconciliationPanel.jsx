@@ -37,10 +37,10 @@ export default function WorkJournalEstimateReconciliationPanel({
         {cardMini('Превышение', (s.overRows || []).length, C.danger, C.dangerLight, C.dangerBorder)}
       </div>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))',gap:'8px',marginBottom:'14px'}}>
-        {cardMini('Активная смета', formatRub(Math.round(s.estimatePlan || 0)), C.text, C.bgWhite, C.border)}
-        {cardMini('Закрыто в смете', formatRub(Math.round(s.estimateDone || 0)) + ' · '+pct+'%', C.success, C.successLight, C.successBorder)}
-        {cardMini('Сумма ЖПР', formatRub(Math.round(s.journalTotal || 0)), C.accent, C.accentLight, C.accentBorder)}
-        {cardMini('ЖПР вне сметы', formatRub(Math.round(s.outsideTotal || 0)), C.danger, C.dangerLight, C.dangerBorder)}
+        {cardMini('Активная смета', formatRub(s.estimatePlan || 0), C.text, C.bgWhite, C.border)}
+        {cardMini('Закрыто в смете', formatRub(s.estimateDone || 0) + ' · '+pct+'%', C.success, C.successLight, C.successBorder)}
+        {cardMini('Сумма ЖПР', formatRub(s.journalTotal || 0), C.accent, C.accentLight, C.accentBorder)}
+        {cardMini('ЖПР вне сметы', formatRub(s.outsideTotal || 0), C.danger, C.dangerLight, C.dangerBorder)}
       </div>
       <div style={{padding:'10px 12px',backgroundColor:C.infoLight,border:'1px solid '+C.infoBorder,borderRadius:'10px',color:C.info,fontSize:'12px',marginBottom:'12px'}}>
         Сверка не переносит работы автоматически. Она даёт сметчику список: что уже похоже сидит в смете, что спорно, и что нужно внести в следующую редакцию или оформить изменением.
@@ -65,11 +65,11 @@ export default function WorkJournalEstimateReconciliationPanel({
                     <td style={tblC}>{r.work.date||'—'}</td>
                     <td style={tblC}><b style={{fontSize:'12px'}}>{r.work.description}</b><p style={{color:C.textMuted,fontSize:'10px',margin:'2px 0 0'}}>{r.work.masterName||'—'}{r.work.status?' · '+r.work.status:''}</p></td>
                     <td style={tblC}>{fmtMeasure(r.workQty,r.workUnit)}</td>
-                    <td style={{...tblC,fontWeight:'700',color:C.accent}}>{formatRub(Math.round(toNum(r.work.total)))}</td>
+                    <td style={{...tblC,fontWeight:'700',color:C.accent}}>{formatRub(toNum(r.work.total))}</td>
                     <td style={tblC}>{m?<><b style={{fontSize:'12px'}}>{m.itemName}</b><p style={{color:C.textMuted,fontSize:'10px',margin:'2px 0 0'}}>{(m.packageName&&m.packageName!=='Основная'?m.packageName+' / ':'')+m.sectionName}</p></>:<span style={{color:C.textMuted}}>—</span>}</td>
                     <td style={tblC}>{m?fmtMeasure(m.planQty,m.unit):'—'}</td>
                     <td style={tblC}>{m?fmtMeasure(m.doneQty,m.unit):'—'}</td>
-                    <td style={{...tblC,fontWeight:'700',color:r.estimateValue?C.success:C.textMuted}}>{r.estimateValue?formatRub(Math.round(r.estimateValue)):'—'}</td>
+                    <td style={{...tblC,fontWeight:'700',color:r.estimateValue?C.success:C.textMuted}}>{r.estimateValue?formatRub(r.estimateValue):'—'}</td>
                     <td style={tblC}>{r.score?Math.round(r.score*100)+'%':'—'}{!r.unitOk&&m&&<p style={{fontSize:'10px',color:C.warning,margin:'2px 0 0'}}>ед. изм. не совпала</p>}</td>
                   </tr>
                 );

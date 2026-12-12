@@ -50,6 +50,7 @@ export const buildComputedNotifications = ({
   unexpectedWorksList = [],
   hiddenActs = [],
   prescriptionsList = [],
+  projects = [],
   accountablePayments = [],
   today = new Date().toISOString().split('T')[0],
 } = {}) => {
@@ -61,7 +62,7 @@ export const buildComputedNotifications = ({
       out.push({
         type: 'expreport',
         title: 'Авансовый отчёт на утверждение',
-        text: (report.employeeName || '—') + ' · ' + formatRub(Math.round(Number(report.totalAmount || 0))),
+        text: (report.employeeName || '—') + ' · ' + formatRub(Number(report.totalAmount || 0)),
         icon: '💼',
         color: '#f59e0b',
       });
@@ -71,7 +72,7 @@ export const buildComputedNotifications = ({
       out.push({
         type: 'ownexp',
         title: 'Возмещение «Мои траты»',
-        text: (expense.employeeName || '—') + ' · ' + expense.description + ' · ' + formatRub(Math.round(Number(expense.amount || 0))),
+        text: (expense.employeeName || '—') + ' · ' + expense.description + ' · ' + formatRub(Number(expense.amount || 0)),
         icon: '💸',
         color: '#3b82f6',
       });
@@ -87,7 +88,7 @@ export const buildComputedNotifications = ({
       out.push({
         type: 'supplyinv',
         title: invoice.status === 'На утверждении' ? 'Счёт поставщика на утверждение' : 'Счёт поставщика к оплате',
-        text: (invoice.supplierName || '—') + ' · ' + formatRub(Math.round(amount)),
+        text: (invoice.supplierName || '—') + ' · ' + formatRub(amount),
         target: 'supply',
         icon: '📥',
         color: '#8b5cf6',
@@ -101,7 +102,7 @@ export const buildComputedNotifications = ({
       out.push({
         type: 'supplyinv',
         title: 'Новый счёт от поставщика',
-        text: (invoice.supplierName || '—') + ' · ' + formatRub(Math.round(amount)) + ' — ждёт утверждения бухгалтером',
+        text: (invoice.supplierName || '—') + ' · ' + formatRub(amount) + ' — ждёт утверждения бухгалтером',
         target: 'supply',
         icon: '📥',
         color: '#8b5cf6',
@@ -132,13 +133,22 @@ export const buildComputedNotifications = ({
     });
   }
 
-  if (user.role === 'прораб') {
-    const assigned = user.assignedProjects || user.assigned_projects || [];
-    const names = new Set((Array.isArray(assigned) ? assigned : []).map(name => String(name || '').trim()).filter(Boolean));
-    (prescriptionsList || [])
-      .filter(prescription => prescription.status === 'Открыто' || prescription.status === 'На проверке')
-      .filter(prescription => !names.size || names.has(String(prescription.projectName || '').trim()) || prescription.responsible === user.name)
-      .forEach(prescription => {
+  const assigned = user.assignedProjects || user.assigned_projects || [];
+  const names = new Set((Array.isArray(assigned) ? assigned : []).map(name => String(name || '').trim()).filter(Boolean));
+  const sameName = (left, right) => String(left || '').trim().toLowerCase() === String(right || '').trim().toLowerCase();
+  (prescriptionsList || [])
+    .filter(prescription => prescription.status === 'Открыто' || prescription.status === 'На проверке')
+    .filter(prescription => {
+      const projectName = String(prescription.projectName || '').trim();
+      const project = (projects || []).find(item => (
+        projectName && String(item?.name || '').trim() === projectName
+      ));
+      const named = sameName(prescription.responsible, user.name) || sameName(project?.responsible || project?.foreman, user.name);
+      const onObject = !names.size || names.has(projectName);
+      if (user.role === 'прораб') return onObject || named;
+      return named;
+    })
+    .forEach(prescription => {
         out.push({
           id: 'prescription-' + prescription.id,
           type: 'prescription',
@@ -150,7 +160,6 @@ export const buildComputedNotifications = ({
           read: false,
         });
       });
-  }
 
   (accountablePayments || [])
     .filter(payment => payment.givenTo === user.name && Number(payment.amount || 0) > Number(payment.spentAmount || 0))
@@ -159,7 +168,7 @@ export const buildComputedNotifications = ({
       out.push({
         type: 'accreport',
         title: 'Отчитайся за подотчёт',
-        text: 'Осталось отчитаться: ' + formatRub(Math.round(remaining)) + ' · ' + (payment.projectName || '') + (payment.purpose ? ' · ' + payment.purpose : ''),
+        text: 'Осталось отчитаться: ' + formatRub(remaining) + ' · ' + (payment.projectName || '') + (payment.purpose ? ' · ' + payment.purpose : ''),
         icon: '💵',
         color: '#f59e0b',
         accountableId: payment.id,

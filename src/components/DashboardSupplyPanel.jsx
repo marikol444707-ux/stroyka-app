@@ -21,7 +21,7 @@ export default function DashboardSupplyPanel({
   const cards = [
     {label:role==='прораб'?'Ждут подтверждения':'Заявки в работе',value:pendingRequests.length,sub:'материалы по объектам',color:'#fdba74',bg:'rgba(234,88,12,.14)',border:'rgba(234,88,12,.32)',tab:'inbox'},
     {label:'КП на согласование',value:offersToReview.length,sub:'ответы поставщиков',color:'#93c5fd',bg:'rgba(59,130,246,.12)',border:'rgba(59,130,246,.28)',tab:'all'},
-    {label:'Счета к оплате',value:invoicesToPay.length,sub:invoiceDebt>0?formatRub(Math.round(invoiceDebt)):'долга нет',color:'#86efac',bg:'rgba(34,197,94,.12)',border:'rgba(34,197,94,.28)',tab:'invoices'},
+    {label:'Счета к оплате',value:invoicesToPay.length,sub:invoiceDebt>0?formatRub(invoiceDebt):'долга нет',color:'#86efac',bg:'rgba(34,197,94,.12)',border:'rgba(34,197,94,.28)',tab:'invoices'},
   ];
 
   return (

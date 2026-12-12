@@ -89,16 +89,28 @@ def register_interim_acts_module(app, deps):
             where.append("project = ANY(%s)")
             params.append(allowed_projects)
         if _current_user.get("role") in worker_execution_roles:
-            staff_id = _current_user.get('staffId') or _current_user.get('staff_id')
-            if type(staff_id) is not int or staff_id <= 0:
+            own_ids = []
+            for key in ('staffId', 'staff_id', 'id'):
+                value = _current_user.get(key)
+                if type(value) is int and value > 0 and value not in own_ids:
+                    own_ids.append(value)
+            own_name = str(_current_user.get('name') or '').strip()
+            identity = []
+            if own_ids:
+                identity.append('master_id = ANY(%s)')
+                params.append(own_ids)
+            if own_name:
+                identity.append("lower(btrim(master_name)) = lower(%s)")
+                params.append(own_name)
+            if not identity:
                 cur.close(); conn.close()
                 raise HTTPException(403, 'Для просмотра актов нужна подтверждённая связь с сотрудником компании')
-            where.append('master_id=%s')
-            params.append(staff_id)
-        package_sql, package_params = package_access_filter(_current_user)
-        if package_sql:
-            where.append("1=1" + package_sql)
-            params.extend(package_params)
+            where.append('(' + ' OR '.join(identity) + ')')
+        else:
+            package_sql, package_params = package_access_filter(_current_user)
+            if package_sql:
+                where.append("1=1" + package_sql)
+                params.extend(package_params)
         q = "SELECT id,company_id as \"companyId\",master_id as \"masterId\",master_name as \"masterName\",project,COALESCE(work_package,'') as \"workPackage\",period_start as \"periodStart\",period_end as \"periodEnd\",total_amount as \"totalAmount\",paid_amount as \"paidAmount\",contract_id as \"contractId\",status,scan_url as \"scanUrl\",COALESCE(work_journal_ids,'[]') as \"workJournalIds\",COALESCE(source_type,'') as \"sourceType\",COALESCE(photo_urls,'[]') as \"photoUrls\",COALESCE((SELECT sum(al.amount) FROM performer_advance_allocations al WHERE al.act_id=interim_acts.id AND al.company_id=interim_acts.company_id),0) as \"advanceAmount\",retention_amount as \"retentionAmount\",retention_released as \"retentionReleased\",retention_revision as \"retentionRevision\",retention_basis as \"retentionBasis\",COALESCE((SELECT sum(td.amount-td.refunded) FROM tool_deduction_allocations td WHERE td.act_id=interim_acts.id AND td.company_id=interim_acts.company_id),0) as \"toolDeductionAmount\" FROM interim_acts"
         if where:
             q += " WHERE " + " AND ".join(where)

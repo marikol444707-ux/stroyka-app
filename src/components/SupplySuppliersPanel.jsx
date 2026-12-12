@@ -26,7 +26,7 @@ const toNumber = value => {
   return Number.isFinite(num) ? num : 0;
 };
 
-const formatMoney = value => formatRub(Math.round(toNumber(value)));
+const formatMoney = value => formatRub(toNumber(value));
 
 const formatShortDate = value => {
   if (!value) return 'без даты';

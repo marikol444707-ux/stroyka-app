@@ -1120,7 +1120,7 @@ export default function MasterCabinetPage(props) {
 	            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(140px,.35fr)', gap: '10px', alignItems: 'start', marginBottom: '12px' }}>
               <div style={{ padding: '12px', borderRadius: '10px', backgroundColor: C.accentLight, border: '1.5px solid ' + C.accentBorder }}>
                 <b style={{ display: 'block', color: C.accent, fontSize: '12px', marginBottom: '4px' }}>Сумма к проверке</b>
-                <span style={{ color: C.text, fontSize: '24px', fontWeight: 800 }}>{formatRub(Math.round(dailyWorkReview.total))}</span>
+                <span style={{ color: C.text, fontSize: '24px', fontWeight: 800 }}>{formatRub(dailyWorkReview.total)}</span>
               </div>
               <input
                 type="date"
@@ -1137,7 +1137,7 @@ export default function MasterCabinetPage(props) {
                       <b style={{ color: C.text, fontSize: '13px' }}>{row.name}</b>
                       <p style={{ margin: '3px 0 0', color: C.textSec, fontSize: '11px' }}>{row.section + ' · ' + row.workPackage}</p>
                     </div>
-                    <b style={{ color: C.success, fontSize: '13px', whiteSpace: 'nowrap' }}>{formatRub(Math.round(row.executionTotal))}</b>
+                    <b style={{ color: C.success, fontSize: '13px', whiteSpace: 'nowrap' }}>{formatRub(row.executionTotal)}</b>
                   </div>
                   <p style={{ margin: '6px 0 0', color: C.textSec, fontSize: '12px' }}>
                     {'Было ' + safeFmtMeasure(row.done, row.unit) + ' · стало ' + safeFmtMeasure(row.target, row.unit) + ' · за день +' + safeFmtMeasure(row.delta, row.unit)}
@@ -1247,29 +1247,29 @@ export default function MasterCabinetPage(props) {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '10px', marginBottom: '14px' }}>
               <div style={{ ...card, padding: '12px', backgroundColor: C.successLight, border: '1.5px solid ' + C.successBorder }}>
                 <p style={{ color: C.success, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>✅ Принято</p>
-                <b style={{ color: C.success, fontSize: '17px', display: 'block' }}>{formatRub(Math.round(sumConfirmed))}</b>
+                <b style={{ color: C.success, fontSize: '17px', display: 'block' }}>{formatRub(sumConfirmed)}</b>
                 <span style={{ color: C.textSec, fontSize: '10px' }}>{myConfirmed.length + ' работ'}</span>
               </div>
               <div style={{ ...card, padding: '12px', backgroundColor: C.warningLight, border: '1.5px solid ' + C.warningBorder }}>
                 <p style={{ color: C.warning, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>⏳ На проверке</p>
-                <b style={{ color: C.warning, fontSize: '17px', display: 'block' }}>{formatRub(Math.round(sumPending))}</b>
+                <b style={{ color: C.warning, fontSize: '17px', display: 'block' }}>{formatRub(sumPending)}</b>
                 <span style={{ color: C.textSec, fontSize: '10px' }}>{myPending.length + ' работ'}</span>
               </div>
               {myRejected.length > 0 && (
                 <div style={{ ...card, padding: '12px', backgroundColor: C.dangerLight, border: '1.5px solid ' + C.dangerBorder }}>
                   <p style={{ color: C.danger, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>❌ Отклонено</p>
-                  <b style={{ color: C.danger, fontSize: '17px', display: 'block' }}>{formatRub(Math.round(sumRejected))}</b>
+                  <b style={{ color: C.danger, fontSize: '17px', display: 'block' }}>{formatRub(sumRejected)}</b>
                   <span style={{ color: C.textSec, fontSize: '10px' }}>{myRejected.length + ' работ'}</span>
                 </div>
               )}
               <div style={{ ...card, padding: '12px', backgroundColor: C.infoLight, border: '1.5px solid ' + C.infoBorder }}>
                 <p style={{ color: C.info, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>📅 Сегодня</p>
-                <b style={{ color: C.info, fontSize: '17px', display: 'block' }}>{formatRub(Math.round(sumToday))}</b>
+                <b style={{ color: C.info, fontSize: '17px', display: 'block' }}>{formatRub(sumToday)}</b>
                 <span style={{ color: C.textSec, fontSize: '10px' }}>{myToday.length + ' работ'}</span>
               </div>
               <div style={{ ...card, padding: '12px', backgroundColor: C.bg, border: '1.5px solid ' + C.border }}>
                 <p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>📊 За 30 дней</p>
-                <b style={{ color: C.text, fontSize: '17px', display: 'block' }}>{formatRub(Math.round(sumMonth))}</b>
+                <b style={{ color: C.text, fontSize: '17px', display: 'block' }}>{formatRub(sumMonth)}</b>
                 <span style={{ color: C.textSec, fontSize: '10px' }}>{myMonth.length + ' работ'}</span>
               </div>
             </div>
@@ -1297,7 +1297,7 @@ export default function MasterCabinetPage(props) {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '8px' }}>
                     <div>
                       <b style={{ color: C.text, fontSize: '13px' }}>💸 Мои траты — {pending.length > 0 ? 'ждут возмещения' : 'все возмещены ✅'}</b>
-                      {pending.length > 0 && <p style={{ color: C.warning, margin: '2px 0 0', fontSize: '12px' }}>Сумма к возмещению: <b>{formatRub(Math.round(sumPendingExpenses))}</b> · {pending.length + ' шт'}</p>}
+                      {pending.length > 0 && <p style={{ color: C.warning, margin: '2px 0 0', fontSize: '12px' }}>Сумма к возмещению: <b>{formatRub(sumPendingExpenses)}</b> · {pending.length + ' шт'}</p>}
                     </div>
                     <div style={{ display: 'flex', gap: '6px' }}>
                       <button onClick={() => setActivePage('myexpenses')} style={{ ...btnG, padding: '5px 10px', fontSize: '12px' }}>📜 Все траты</button>

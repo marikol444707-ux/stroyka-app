@@ -68,7 +68,7 @@ export default function WarehouseMaterialControlOverview({
               {s.mismatchRows.length>0&&<span style={badge(C.warning,C.warningLight,C.warningBorder)}>{'Ед. изм.: '+s.mismatchRows.length}</span>}
               {s.stockMismatchRows.length>0&&<span style={badge(C.danger,C.dangerLight,C.dangerBorder)}>{'Расхождения: '+s.stockMismatchRows.length}</span>}
             </div>
-            {(isFinanceUser||isLeadershipUser)&&<p style={{color:C.textMuted,margin:'6px 0 0',fontSize:'11px'}}>План материалов: {formatRub(Math.round(s.planSum))} · Оприходовано: {formatRub(Math.round(s.suppliedSum))}</p>}
+            {(isFinanceUser||isLeadershipUser)&&<p style={{color:C.textMuted,margin:'6px 0 0',fontSize:'11px'}}>План материалов: {formatRub(s.planSum)} · Оприходовано: {formatRub(s.suppliedSum)}</p>}
           </div>
           <div style={{display:'flex',gap:'6px',flexWrap:'wrap',justifyContent:'flex-end'}}>
             <button onClick={()=>{setSelectedWarehouseProject(p.name);setWarehouseTab('objects');}} style={{...btnB,padding:'6px 10px',fontSize:'12px'}}><Eye size={13}/>Открыть</button>

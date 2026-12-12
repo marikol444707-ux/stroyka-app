@@ -166,7 +166,7 @@ export const createDocumentActions = ({
       outsideEstimateItems,
     }, {
       companyRequisites,
-      companyName,
+      companyName: companyName || companyContext?.selectedCompany?.companyName || companyContext?.selectedCompany?.shortName || companyContext?.selectedCompany?.name || '',
     });
     showPreview(html, 'КС-2 — ' + project.name);
   };

@@ -78,7 +78,7 @@ export default function EstimateSearchResults({
               <b style={{fontSize:'13px',color:C.text,display:'block'}}>{r.item?.name || r.estimate.name}</b>
               <p style={{color:C.textSec,margin:'3px 0 0',fontSize:'11px'}}>{'📋 '+r.estimate.name+' · '+(r.estimate.projectName||'—')+' · 📂 '+(r.section?.name || r.estimate.workPackage || 'свод')}</p>
               {r.item ? (
-                <p style={{color:C.textMuted,margin:'2px 0 0',fontSize:'11px'}}>{fmtMeasure(r.item.quantity,r.item.unit)+' · 💰 '+formatRub(Math.round(estimateItemTotal(r.item)))}</p>
+                <p style={{color:C.textMuted,margin:'2px 0 0',fontSize:'11px'}}>{fmtMeasure(r.item.quantity,r.item.unit)+' · 💰 '+formatRub(estimateItemTotal(r.item))}</p>
               ) : (
                 <p style={{color:C.textMuted,margin:'2px 0 0',fontSize:'11px'}}>Свод сметы · открою строки при выборе</p>
               )}

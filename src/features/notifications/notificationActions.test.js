@@ -23,6 +23,16 @@ describe('notification actions', () => {
     ]);
   });
 
+  it('puts a new prescription into the foreman bell', () => {
+    const actions = createNotificationActions({
+      notifications: [],
+      prescriptionsList: [{ id: 4, projectName: 'Общее', status: 'Открыто', violation: 'Нет ограждения' }],
+      projects: [{ name: 'Общее', responsible: 'Пётр' }],
+      user: { id: 8, role: 'прораб', name: 'Пётр', assignedProjects: ['Общее'] },
+    });
+    expect(actions.myNotifications([]).map(item => item.text)).toEqual(['Общее: Нет ограждения']);
+  });
+
   it('records a notification for this user only and does not keep a shared activity feed', async () => {
     localStorage.setItem('user', JSON.stringify({ id: 4, role: 'директор', email: 'director@example.test', name: 'Директор' }));
     localStorage.setItem('stroyka.companyContext.v1.4', JSON.stringify({ mode: 'company', companyId: 9 }));

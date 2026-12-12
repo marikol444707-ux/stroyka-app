@@ -151,7 +151,7 @@ export default function ProjectWorkJournalPanel({
 
       {unexpectedWorks.length > 0 && (
         <div style={{marginBottom: '12px', padding: '10px 12px', backgroundColor: '#fef3c7', border: '1.5px solid #fbbf24', borderRadius: '10px', fontSize: '13px', color: '#78350f'}}>
-          🆕 <b>Работы вне сметы:</b> {unexpectedWorks.length} позиц. на <b>{formatRub(Math.round(unexpectedTotal))}</b> (оформлены доп.соглашениями) — подсвечены жёлтым в списке ниже
+          🆕 <b>Работы вне сметы:</b> {unexpectedWorks.length} позиц. на <b>{formatRub(unexpectedTotal)}</b> (оформлены доп.соглашениями) — подсвечены жёлтым в списке ниже
         </div>
       )}
 

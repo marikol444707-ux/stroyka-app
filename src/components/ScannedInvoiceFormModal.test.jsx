@@ -2,6 +2,55 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import ScannedInvoiceFormModal from './ScannedInvoiceFormModal';
 
+test('manual receipt without a supplier or a file can be saved and is not an OCR invoice', () => {
+  const saveInvoiceNew = jest.fn().mockResolvedValue(true);
+  render(
+    <ScannedInvoiceFormModal
+      {...formProps}
+      user={{ role: 'кладовщик' }}
+      setNewInvoice={jest.fn()}
+      newInvoice={{
+        manualEntry: true,
+        scanDocumentType: 'waybill',
+        location: 'Основной склад',
+        number: 'Б-1',
+        date: '2026-12-12',
+        supplier: '',
+        items: [{ name: 'Кирпич', quantity: '2', unit: 'шт', price: '10', lineTotal: '20' }],
+        physicalReceiptConfirmed: true,
+        originalUrls: [],
+        photos: [],
+      }}
+      saveInvoiceNew={saveInvoiceNew}
+    />,
+  );
+  expect(screen.getByText('Приход без поставщика')).toBeInTheDocument();
+  expect(screen.queryByText(/Распознано через AI\/OCR/)).not.toBeInTheDocument();
+  expect(screen.queryByText('Накладная')).not.toBeInTheDocument();
+  const save = screen.getByRole('button', { name: 'Сохранить' });
+  expect(save).toBeEnabled();
+  fireEvent.click(save);
+  expect(saveInvoiceNew).toHaveBeenCalled();
+});
+
+test('a manual receipt names the missing confirmation next to save', () => {
+  render(
+    <ScannedInvoiceFormModal
+      {...formProps}
+      user={{ role: 'кладовщик' }}
+      newInvoice={{
+        manualEntry: true,
+        location: 'Основной склад',
+        number: 'Б-1',
+        date: '2026-12-12',
+        items: [{ name: 'Кирпич', quantity: '2', price: '10' }],
+      }}
+    />,
+  );
+  expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled();
+  expect(screen.getByRole('alert')).toHaveTextContent('Подтвердите фактическое прибытие и количество');
+});
+
 test('editing the OCR supplier name clears a stale matched supplier id', () => {
   const setNewInvoice = jest.fn();
   const newInvoice = {

@@ -62,7 +62,7 @@ function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout})
   const formatMoney = value => {
     const amount = Number(value || 0);
     if (!amount) return '-';
-    return formatRub(Math.round(amount));
+    return formatRub(amount);
   };
   const statusTone = level => {
     if (level === 'danger') return {backgroundColor:C.dangerLight || '#fee2e2', color:C.danger || '#dc2626', borderColor:C.dangerBorder || '#fecaca'};

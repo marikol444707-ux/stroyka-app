@@ -81,19 +81,19 @@ export default function AccountingSummaryPanel({
 
   const cards = [
     { label: 'Активных проектов', value: activeProjectsCount + ' из ' + (projects || []).length, color: C.accent },
-    { label: 'Общий бюджет', value: formatRub(Math.round(totalBudget)), color: C.text },
-    { label: 'Поступило от заказчиков', value: formatRub(Math.round(totalPayIn)), color: C.success },
-    { label: 'Оплачено поставщикам', value: formatRub(Math.round(visibleSupplierPaid)), color: C.warning },
-    { label: 'Оплачено бригадам', value: formatRub(Math.round(visibleBrigadePaid)), color: C.warning },
-    { label: 'Платежи по журналу', value: formatRub(Math.round(totalProjectPaymentsOut)), color: C.danger },
-    { label: 'Прямые расходы объектов', value: formatRub(Math.round(directObjectExpenses)), color: C.danger },
-    { label: 'К возмещению сотрудникам', value: formatRub(Math.round(pendingOwnExpenses)), color: C.warning },
-    { label: 'Возмещено сотрудникам', value: formatRub(Math.round(visibleReimbursedOwnExpenses)), color: C.textSec },
-    ...(projectPaymentsOutByPurpose.other > 0 ? [{ label: 'Прочие выплаты', value: formatRub(Math.round(projectPaymentsOutByPurpose.other)), color: C.danger }] : []),
-    { label: 'Выдано сотрудникам (все типы)', value: formatRub(Math.round(totalAccountable)), color: C.warning },
-    ...(isLeadership ? [{ label: 'Всего расходов', value: formatRub(Math.round(totalExpenses)), color: C.danger }] : []),
-    ...(isLeadership ? [{ label: 'Чистая прибыль', value: formatRub(Math.round(netProfit)), color: netProfit >= 0 ? C.success : C.danger }] : []),
-    { label: 'Зарплата-сделка (начислено)', value: formatRub(Math.round(totalPiecework)), color: C.textSec },
+    { label: 'Общий бюджет', value: formatRub(totalBudget), color: C.text },
+    { label: 'Поступило от заказчиков', value: formatRub(totalPayIn), color: C.success },
+    { label: 'Оплачено поставщикам', value: formatRub(visibleSupplierPaid), color: C.warning },
+    { label: 'Оплачено бригадам', value: formatRub(visibleBrigadePaid), color: C.warning },
+    { label: 'Платежи по журналу', value: formatRub(totalProjectPaymentsOut), color: C.danger },
+    { label: 'Прямые расходы объектов', value: formatRub(directObjectExpenses), color: C.danger },
+    { label: 'К возмещению сотрудникам', value: formatRub(pendingOwnExpenses), color: C.warning },
+    { label: 'Возмещено сотрудникам', value: formatRub(visibleReimbursedOwnExpenses), color: C.textSec },
+    ...(projectPaymentsOutByPurpose.other > 0 ? [{ label: 'Прочие выплаты', value: formatRub(projectPaymentsOutByPurpose.other), color: C.danger }] : []),
+    { label: 'Выдано сотрудникам (все типы)', value: formatRub(totalAccountable), color: C.warning },
+    ...(isLeadership ? [{ label: 'Всего расходов', value: formatRub(totalExpenses), color: C.danger }] : []),
+    ...(isLeadership ? [{ label: 'Чистая прибыль', value: formatRub(netProfit), color: netProfit >= 0 ? C.success : C.danger }] : []),
+    { label: 'Зарплата-сделка (начислено)', value: formatRub(totalPiecework), color: C.textSec },
   ];
 
   return (
@@ -115,7 +115,7 @@ export default function AccountingSummaryPanel({
             >
               <p style={{ color, fontSize: '11px', margin: '0 0 5px', fontWeight: 800 }}>{item.label || accountingStatusGroupLabels[item.status]}</p>
               <b style={{ color, fontSize: '18px' }}>{item.count}</b>
-              <span style={{ display: 'block', color, fontSize: '11px', marginTop: '3px' }}>{formatRub(Math.round(item.amount))}</span>
+              <span style={{ display: 'block', color, fontSize: '11px', marginTop: '3px' }}>{formatRub(item.amount)}</span>
             </button>
           );
         })}

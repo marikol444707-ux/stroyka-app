@@ -27,7 +27,7 @@ const statusLabels = {
 const text = value => String(value || '').trim();
 const money = value => {
   const amount = Number(value || 0);
-  return amount ? formatRub(Math.round(amount)) : '-';
+  return amount ? formatRub(amount) : '-';
 };
 
 function ProjectLaunchPanel({

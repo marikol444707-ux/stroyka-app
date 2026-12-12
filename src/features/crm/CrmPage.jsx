@@ -776,7 +776,7 @@ function PublicSiteLeadStats({ C, card, compact, leads }) {
 }
 
 function CrmSummary({ C, card, compact, summary }) {
-  const money = (value) => formatRub(Math.round(Number(value || 0)));
+  const money = (value) => formatRub(Number(value || 0));
   const items = [
     { label: 'Всего заявок', value: summary.total, color: C.text },
     { label: 'В работе', value: summary.open, color: C.accent },

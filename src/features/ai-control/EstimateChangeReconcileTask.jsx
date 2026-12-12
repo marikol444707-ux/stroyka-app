@@ -35,7 +35,7 @@ export default function EstimateChangeReconcileTask({
                   <span style={{color:C.textSec,fontSize:'11px'}}>{(change.changeType||'')+' · '+fmtMeasure(change.deltaQuantity||change.quantity,change.unit)}</span>
                 </td>
                 <td style={{...tblC,minWidth:'240px'}}>
-                  {candidate?<><b style={{display:'block',color:C.text,fontSize:'12px'}}>{candidate.name}</b><span style={{color:C.textSec,fontSize:'11px'}}>{(candidate.section||'')+' · '+fmtMeasure(candidate.qty,candidate.unit)+' · '+formatRub(Math.round(candidate.sum||0))}</span></>:<span style={{color:C.textMuted}}>Не найден</span>}
+                  {candidate?<><b style={{display:'block',color:C.text,fontSize:'12px'}}>{candidate.name}</b><span style={{color:C.textSec,fontSize:'11px'}}>{(candidate.section||'')+' · '+fmtMeasure(candidate.qty,candidate.unit)+' · '+formatRub(candidate.sum||0)}</span></>:<span style={{color:C.textMuted}}>Не найден</span>}
                 </td>
                 <td style={{...tblC,color:decision.autoInclude?C.success:C.warning,fontWeight:'600',minWidth:'180px'}}>{decision.reason||'Нужно проверить'}</td>
                 <td style={tblC}>{scoreLabel(decision.score)}</td>

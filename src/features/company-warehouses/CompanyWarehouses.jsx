@@ -55,6 +55,7 @@ function Directory(props) {
     <WorkSubmissionRecovery {...props} onRecovered={recovered} />
     {error && <div role="alert">{error}<button disabled={busy} onClick={refresh}>Обновить каталог</button></div>}
     {!data && !error && <p role="status">Загрузка складов…</p>}
+    {!archived && <article className="warehouse-directory-row"><div><h4>Основной склад</h4><p>Встроенный склад компании. Отдельная карточка не нужна, остатки смотрите на вкладке «Основной склад».</p></div></article>}
     {form && <form onSubmit={e => {
       e.preventDefault();
       const fields = Object.fromEntries(Object.keys(emptyCard).map(key => [key, form[key] || '']));
@@ -77,7 +78,7 @@ function Directory(props) {
         action: decision.action, expectedVersion: decision.card.version, reason: decision.reason,
       })}>{decision.action === 'archive' ? 'Подтвердить архивирование' : 'Подтвердить восстановление'}</button><button onClick={() => setDecision(null)}>Отмена</button></div>
     </fieldset>}
-    <div className="ledger-actions" aria-label="Состояние складов"><button aria-pressed={!archived} onClick={() => setArchived(false)}>Действующие ({data?.items.filter(c => !c.archived).length || 0})</button><button aria-pressed={archived} onClick={() => setArchived(true)}>Архив ({data?.items.filter(c => c.archived).length || 0})</button></div>
+    <div className="ledger-actions" aria-label="Состояние складов"><button aria-pressed={!archived} onClick={() => setArchived(false)}>Действующие ({data ? data.items.filter(c => !c.archived).length + 1 : '…'})</button><button aria-pressed={archived} onClick={() => setArchived(true)}>Архив ({data ? data.items.filter(c => c.archived).length : '…'})</button></div>
     {rows.map(card => <article key={card.id} className="warehouse-directory-row"><div><h4>{card.name}</h4><p>{[card.city, card.address].filter(Boolean).join(', ') || 'Адрес пока не указан'}</p>{card.notes && <p className="warehouse-directory-notes">{card.notes}</p>}</div>
       <div className="ledger-actions">
         <button disabled={busy} aria-label={`История ${card.name}`} onClick={() => setHistory(card.id)}>История</button>
