@@ -357,7 +357,8 @@ export const useAppDataLoaders = (ctx) => {
   const loadMobileInitial = async () => {
     try {
       await loadMobileScopeOnce('mobile:init', async () => {
-        const {role,isLeadershipRole,isFinanceRole,isSupplyRole,isInternalRole,canSeeProjectDocs} = roleFlags();
+        const {role,isLeadershipRole,isFinanceRole,isSupplyRole,canViewSupply,isInternalRole,canSeeProjectDocs} = roleFlags();
+        const supplyReader = isSupplyRole || canViewSupply;
         const isWorkerRole = ['мастер','субподрядчик','бригадир'].includes(role);
         const canLoadEstimates = canLoadEstimatesForUser();
         const estimatesLoadPath = isWorkerRole ? '/estimates' : ESTIMATES_SUMMARY_PATH;
@@ -370,7 +371,7 @@ export const useAppDataLoaders = (ctx) => {
         ] = await Promise.all([
           role === 'поставщик' ? Promise.resolve([]) : getApi('/projects'),
           shouldLoadUsersAtBoot ? getApi('/users') : Promise.resolve([]),
-          isSupplyRole ? getApi('/supply-requests') : Promise.resolve([]),
+          supplyReader ? getApi('/supply-requests') : Promise.resolve([]),
           canSeeProjectDocs ? getApi(assignmentsPathForRole(role)) : Promise.resolve([]),
           ownExpensesRequest(role),
           isFinanceRole ? getApi('/project-payments') : Promise.resolve([]),
@@ -433,7 +434,8 @@ export const useAppDataLoaders = (ctx) => {
 
   const loadMobilePageData = async (page = activePage) => {
     if (!user) return;
-    const {role,isLeadershipRole,isFinanceRole,isWarehouseRole,isSupplyRole,canSeeSupplierInvoices,isInternalRole,canSeeProjectDocs} = roleFlags();
+    const {role,isLeadershipRole,isFinanceRole,isWarehouseRole,isSupplyRole,canViewSupply,canSeeSupplierInvoices,isInternalRole,canSeeProjectDocs} = roleFlags();
+    const supplyReader = isSupplyRole || canViewSupply;
     const isWorkerRole = ['мастер','субподрядчик','бригадир'].includes(role);
     const canLoadPeopleData = canLoadPeopleDataForRole(role);
     const canLoadUserDirectory = canLoadUserDirectoryForRole(role) || isLeadershipRole;
@@ -504,7 +506,7 @@ export const useAppDataLoaders = (ctx) => {
         canSeeProjectDocs ? getApi('/ai-findings') : Promise.resolve([]),
         canSeeProjectDocs ? getApi(assignmentsPathForRole(role)) : Promise.resolve([]),
         (isSupplyRole || isWarehouseRole || isFinanceRole) ? getApi('/supply-history') : Promise.resolve([]),
-        isSupplyRole ? getApi('/supply-deliveries') : Promise.resolve([]),
+        supplyReader ? getApi('/supply-deliveries') : Promise.resolve([]),
         (isSupplyRole || isWarehouseRole || isFinanceRole || role === 'поставщик') ? getApi('/supplier-catalog') : Promise.resolve([]),
       ]);
       setAiFindings(Array.isArray(aif)?aif:[]);
@@ -647,9 +649,9 @@ export const useAppDataLoaders = (ctx) => {
 	        (isWarehouseRole || ['мастер','субподрядчик','бригадир'].includes(role)) ? getApi('/material-transfers') : Promise.resolve([]),
         loadQualityJournal('inspections', canSeeProjectDocs || isWarehouseRole),
         loadQualityJournal('cables', (canSeeProjectDocs || isWarehouseRole) && !isExecutorRole(role)),
-        isSupplyRole ? getApi('/supply-requests') : Promise.resolve([]),
+        supplyReader ? getApi('/supply-requests') : Promise.resolve([]),
         (isSupplyRole || isWarehouseRole || isFinanceRole) ? getApi('/supply-history') : Promise.resolve([]),
-        isSupplyRole ? getApi('/supply-deliveries') : Promise.resolve([]),
+        supplyReader ? getApi('/supply-deliveries') : Promise.resolve([]),
         isInternalRole ? getApi('/tools') : Promise.resolve([]),
         isInternalRole ? getApi('/tool-history') : Promise.resolve([]),
         isInternalRole ? getApi('/inventory') : Promise.resolve([]),
@@ -669,10 +671,10 @@ export const useAppDataLoaders = (ctx) => {
     if (['supply','suppliers'].includes(page)) return loadMobileScopeOnce('mobile:supply', async () => {
       const [sup,sr,so,sh,sd,sc,supI,scat,winv] = await Promise.all([
         (isSupplyRole || isWarehouseRole || isFinanceRole) ? getApi('/suppliers') : Promise.resolve([]),
-        isSupplyRole ? getApi('/supply-requests') : Promise.resolve([]),
-        isSupplyRole ? getApi('/supplier-offers') : Promise.resolve([]),
+        supplyReader ? getApi('/supply-requests') : Promise.resolve([]),
+        supplyReader ? getApi('/supplier-offers') : Promise.resolve([]),
         (isSupplyRole || isWarehouseRole || isFinanceRole) ? getApi('/supply-history') : Promise.resolve([]),
-        isSupplyRole ? getApi('/supply-deliveries') : Promise.resolve([]),
+        supplyReader ? getApi('/supply-deliveries') : Promise.resolve([]),
         isSupplyRole ? getApi('/supply-claims') : Promise.resolve([]),
         canSeeSupplierInvoices ? getApi('/supplier-invoices') : Promise.resolve([]),
         (isSupplyRole || isWarehouseRole || isFinanceRole || role === 'поставщик') ? getApi('/supplier-catalog') : Promise.resolve([]),

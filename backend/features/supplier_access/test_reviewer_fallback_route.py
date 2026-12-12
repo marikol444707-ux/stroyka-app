@@ -46,11 +46,11 @@ class Database:
 
 
 class ReviewerFallbackRouteTests(unittest.TestCase):
-    def run_route(self, reason, *, audit_fails=False, assigned=True, deny_company=False, changed=False):
+    def run_route(self, reason, *, audit_fails=False, assigned=True, deny_company=False, changed=False, actor_role="директор", supply_roles=("директор",), action="confirm_prorab"):
         db = Database()
         db.rowcount = 0 if changed else 1
         self.db = db
-        actor = dict(id=77, name="Руководитель", role="директор")
+        actor = dict(id=77, name="Руководитель", role=actor_role)
         def company_actor(*args, **kwargs):
             if deny_company:
                 raise HttpError(403, "Чужая компания")
@@ -69,7 +69,7 @@ class ReviewerFallbackRouteTests(unittest.TestCase):
             arg.annotation = None
         ns = dict(get_db=lambda: db, psycopg2=SimpleNamespace(extras=SimpleNamespace(RealDictCursor=None)),
                   HTTPException=HttpError, resolve_resource_company_actor=company_actor,
-                  PLATFORM_STAFF_ROLES=(), CLIENT_ACCOUNT_ROLES=(), SUPPLY_ROLES=("директор",),
+                  PLATFORM_STAFF_ROLES=(), CLIENT_ACCOUNT_ROLES=(), SUPPLY_ROLES=supply_roles,
                   WORKER_EXECUTION_ROLES=(), LEADERSHIP_ROLES=("директор", "зам_директора"),
                   require_project_or_warehouse_access=lambda *a: None,
                   _json_list_or_empty=lambda x: x or [], _supply_work_package=lambda x: x,
@@ -81,8 +81,21 @@ class ReviewerFallbackRouteTests(unittest.TestCase):
                   _supply_response_for_role=lambda row, user: row)
         exec(compile(ast.fix_missing_locations(ast.Module(body=[node], type_ignores=[])), "route", "exec"), ns)
         with patch("backend.features.audit_ownership.runtime.insert_audit_event", side_effect=audit):
-            ns["update_supply_request"](12, dict(action="confirm_prorab", reviewerAbsenceReason=reason,
+            ns["update_supply_request"](12, dict(action=action, reviewerAbsenceReason=reason,
                                                 userId=999, userName="Spoofed"), _current_user=actor)
+
+    def test_chief_engineer_cannot_change_a_request_even_if_listed_as_supply(self):
+        for action in ("confirm_prorab", "reject", "cancel"):
+            with self.subTest(action=action):
+                with self.assertRaises(HttpError) as error:
+                    self.run_route(
+                        "Отпуск",
+                        actor_role="главный_инженер",
+                        supply_roles=("директор", "главный_инженер"),
+                        action=action,
+                    )
+                self.assertEqual(error.exception.status_code, 403)
+                self.assertEqual(self.db.events, [])
 
     def test_reason_and_real_actor_are_saved_before_commit(self):
         self.run_route("  Прораб в отпуске  ")

@@ -621,7 +621,7 @@ export function SupplyRequestCard(props) {
             {(request.status === 'Новая' || request.status === 'Подтверждена прорабом') && (canConfirmProrab || canApprove) && (
               <button onClick={() => setSupplyRejectId(request.id)} style={{ ...btnR, padding: '4px 10px', fontSize: '11px' }}><X size={11} />Отклонить</button>
             )}
-            {isMine && (request.status === 'Новая' || request.status === 'Подтверждена прорабом') && (
+            {isMine && user?.role !== 'главный_инженер' && (request.status === 'Новая' || request.status === 'Подтверждена прорабом') && (
               <button onClick={() => cancelSupply(request.id)} style={{ ...btnG, padding: '4px 10px', fontSize: '11px' }}>Отменить</button>
             )}
           </div>

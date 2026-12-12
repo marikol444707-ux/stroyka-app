@@ -13,7 +13,6 @@ from typing import Any, Mapping, Sequence
 
 PRORAB_CONFIRM_ROLES = frozenset((
     "прораб",
-    "главный_инженер",
 ))
 
 LEADERSHIP_ROLES = frozenset((
@@ -178,7 +177,7 @@ def validate_supply_request_transition(
             )
 
         raise SupplyRequestWorkflowViolation(
-            "Подтвердить заявку может прораб, главный инженер "
+            "Подтвердить заявку может прораб "
             "или руководство при отсутствии "
             "ответственного",
             status_code=403,

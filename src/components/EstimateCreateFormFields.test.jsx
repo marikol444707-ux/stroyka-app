@@ -4,7 +4,7 @@ import EstimateImportSettings from './EstimateImportSettings';
 
 const estimate = {projectId:'', name:'', version:'1.0', smetaType:'Заказчик', workPackage:'Основная', status:'Активная'};
 
-test('an estimator cannot choose an active estimate and the draft is forced', () => {
+test('a role that cannot activate is kept on a draft', () => {
   const setNewEstimate = jest.fn();
   render(<EstimateCreateFormFields inp={{}} projects={[]} newEstimate={estimate} setNewEstimate={setNewEstimate}
     nextEstimateVersionFor={() => '1.0'} estimatePackages={['Основная']} templates={[]} canActivate={false} />);

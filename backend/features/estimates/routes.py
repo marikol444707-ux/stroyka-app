@@ -7,6 +7,13 @@ import psycopg2
 import psycopg2.extras
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 
+try:
+    from backend.features.estimates.activation import can_activate_estimate
+    from backend.features.estimates.row_deletion import foreman_removed_estimate_rows
+except ModuleNotFoundError:
+    from features.estimates.activation import can_activate_estimate
+    from features.estimates.row_deletion import foreman_removed_estimate_rows
+
 def register_estimate_hidden_detection_module(app, deps):
     ESTIMATE_WRITE_ROLES = deps['ESTIMATE_WRITE_ROLES']
     HIDDEN_WORKS_DETECTION_INSTRUCTIONS = deps['HIDDEN_WORKS_DETECTION_INSTRUCTIONS']
@@ -264,7 +271,10 @@ def register_estimate_read_module(app, deps):
                     from backend.features.customer_cabinet.estimates import customer_estimate_sections
                 except ModuleNotFoundError:
                     from features.customer_cabinet.estimates import customer_estimate_sections
-                sections = customer_estimate_sections(sections)
+                if (r[6] or "Заказчик") != "Заказчик":
+                    sections = []
+                else:
+                    sections = customer_estimate_sections(sections)
             summary_total = _estimate_sections_total_for_summary(sections)
             if role == "бухгалтер":
                 sections = []
@@ -377,7 +387,10 @@ def register_estimate_read_module(app, deps):
                 from backend.features.customer_cabinet.estimates import customer_estimate_sections
             except ModuleNotFoundError:
                 from features.customer_cabinet.estimates import customer_estimate_sections
-            sections = customer_estimate_sections(sections)
+            if (r[6] or "Заказчик") != "Заказчик":
+                sections = []
+            else:
+                sections = customer_estimate_sections(sections)
         summary_total = _estimate_sections_total_for_summary(sections)
         if role == "бухгалтер":
             sections = []
@@ -504,9 +517,9 @@ def register_estimate_write_module(app, deps):
         if actor.get("role") in PACKAGE_LIMIT_ROLES and not has_package_access(actor, work_package):
             cur.close(); conn.close()
             raise HTTPException(status_code=403, detail="Нет доступа к пакету сметы")
-        if status == "Активная" and actor.get("role") not in LEADERSHIP_ROLES:
+        if status == "Активная" and not can_activate_estimate(actor.get("role")):
             cur.close(); conn.close()
-            raise HTTPException(status_code=403, detail="Активировать смету может только директор или замдиректора. Сохраните смету черновиком.")
+            raise HTTPException(status_code=403, detail="Активировать смету может сметчик, директор или замдиректора. Сохраните смету черновиком.")
         try:
             affected_estimates = []
             if status == "Активная" and project_id:
@@ -851,6 +864,9 @@ def register_estimate_write_module(app, deps):
         elif not _sections_equal_except_done(old_sections, new_sections) and _current_user.get("role") in WORKER_EXECUTION_ROLES:
             cur.close(); conn.close()
             raise HTTPException(status_code=403, detail="Исполнитель может менять в смете только выполненный объём")
+        if _current_user.get("role") == "прораб" and foreman_removed_estimate_rows(old_sections, new_sections):
+            cur.close(); conn.close()
+            raise HTTPException(status_code=403, detail="Прораб не может удалять строки сметы")
         if new_status not in ("Активная", "Черновик"):
             cur.close(); conn.close()
             raise HTTPException(status_code=400, detail="Недопустимый статус сметы")
@@ -860,9 +876,9 @@ def register_estimate_write_module(app, deps):
         ):
             cur.close(); conn.close()
             raise HTTPException(status_code=403, detail="Нет доступа к пакету сметы")
-        if new_status == "Активная" and new_status != prev_status and _current_user.get("role") not in LEADERSHIP_ROLES:
+        if new_status == "Активная" and new_status != prev_status and not can_activate_estimate(_current_user.get("role")):
             cur.close(); conn.close()
-            raise HTTPException(status_code=403, detail="Активировать смету может только директор или замдиректора")
+            raise HTTPException(status_code=403, detail="Активировать смету может сметчик, директор или замдиректора")
         # Build lookup of old done qty by (section name, item name)
         old_done = {}
         for s in old_sections:
@@ -1234,9 +1250,9 @@ def register_estimate_write_module(app, deps):
         except BaseException:
             conn.rollback(); conn.close()
             raise
-        if status == "Активная" and actor.get("role") not in LEADERSHIP_ROLES:
+        if status == "Активная" and not can_activate_estimate(actor.get("role")):
             conn.rollback(); conn.close()
-            raise HTTPException(status_code=403, detail="Активировать смету может только директор или замдиректора")
+            raise HTTPException(status_code=403, detail="Активировать смету может сметчик, директор или замдиректора")
         cur = conn.cursor()
         try:
             require_estimate_revision(cur, id, estimate["companyId"], data)

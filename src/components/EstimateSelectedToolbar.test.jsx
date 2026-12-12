@@ -90,4 +90,40 @@ describe('EstimateSelectedToolbar', () => {
     expect(setEstimateStatusRemote).toHaveBeenCalledWith(selectedEstimate, 'Черновик');
     expect(screen.queryByRole('button', {name: 'Снять активность'})).not.toBeInTheDocument();
   });
+
+  it('lets an estimator activate an estimate without leadership actions', () => {
+    render(
+      <EstimateSelectedToolbar
+        C={{ bg: '#fff', bgWhite: '#fff', border: '#ddd', text: '#111' }}
+        badge={() => style}
+        btnB={style}
+        btnG={style}
+        btnGr={style}
+        btnO={style}
+        estimateKind={() => ({ label: 'Смета' })}
+        estimatePackage={() => 'Общестрой'}
+        estimateStatusView={() => ({ label: 'Черновик' })}
+        estimateTypeIcon={() => null}
+        estimatesList={[]}
+        hasDiff={false}
+        issueCount={0}
+        onAiAnalysis={jest.fn()}
+        onExport={jest.fn()}
+        onHistory={jest.fn()}
+        onNormalize={jest.fn()}
+        onOpenWorkAssignment={jest.fn()}
+        onPreview={jest.fn()}
+        onToggleTemplate={jest.fn()}
+        sameEstimateGroup={() => false}
+        selectedEstimate={{ name: 'Черновик сметчика', status: 'Черновик' }}
+        setEstimateStatusRemote={jest.fn()}
+        showLeadership={false}
+        canActivate
+      />,
+    );
+    expect(screen.queryByRole('button', {name: 'Назначить работы'})).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: 'Ещё'}));
+    expect(screen.getByRole('button', {name: 'Активной'})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Добавить в шаблоны'})).not.toBeInTheDocument();
+  });
 });

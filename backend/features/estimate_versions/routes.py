@@ -189,12 +189,26 @@ def register_estimate_versions_module(app, deps):
                     allowed_by_scope.get((project_name, work_package)) or [],
                     estimate_id=row.get("estimate_id"),
                 )
+            total = sanitize_worker_total(actor, row.get("total"))
+            if actor.get("role") == "заказчик":
+                try:
+                    from backend.features.customer_cabinet.estimates import (
+                        customer_estimate_sections,
+                        customer_estimate_total,
+                    )
+                except ModuleNotFoundError:
+                    from features.customer_cabinet.estimates import (
+                        customer_estimate_sections,
+                        customer_estimate_total,
+                    )
+                sections = customer_estimate_sections(sections)
+                total = customer_estimate_total(sections)
             return {
                 "id": row.get("id"),
                 "estimateId": row.get("estimate_id"),
                 "versionLabel": row.get("version_label") or "",
                 "sections": sections,
-                "total": sanitize_worker_total(actor, row.get("total")),
+                "total": total,
                 "comment": row.get("comment") or "",
                 "createdBy": row.get("created_by") or "",
                 "createdAt": str(row.get("created_at") or ""),

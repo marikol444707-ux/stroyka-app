@@ -1,10 +1,16 @@
-"""Customer estimate projection: expose contractual prices, not internal rates."""
+"""Customer estimate projection: contractual prices only.
+
+On a customer estimate the contracted unit prices are priceWork and
+priceMaterial (and the customerPrice* aliases). Internal executor rates,
+base/cost prices, margin and supplier prices stay off the response.
+"""
 
 SECTION_FIELDS = frozenset(('id', 'name'))
 ITEM_FIELDS = frozenset((
     'id', 'key', 'itemKey', 'estimateItemKey', 'name', 'unit', 'quantity',
     'type', 'itemType', 'kind', 'code', 'itemCode', 'originalType', 'importKind',
-    'isImported', 'priceWork', 'priceMaterial',
+    'isImported', 'priceWork', 'priceMaterial', 'price', 'pricePerUnit',
+    'customerPricePerUnit', 'customerTotal',
     'totalWork', 'workTotal', 'workSum', 'totalMaterial', 'materialTotal', 'materialSum',
     'lineTotal', 'currentTotal', 'total', 'amount', 'sum', 'totalSum', 'estimatedCost',
 ))
@@ -27,3 +33,12 @@ def customer_estimate_sections(sections):
                               if isinstance(item, dict)]
         result.append(projected)
     return result
+
+
+def customer_estimate_total(sections):
+    """Total of the contractual projection, not of hidden internal columns."""
+    try:
+        from backend.features.estimates.calculations import _estimate_sections_total_for_summary
+    except ModuleNotFoundError:
+        from features.estimates.calculations import _estimate_sections_total_for_summary
+    return _estimate_sections_total_for_summary(customer_estimate_sections(sections))

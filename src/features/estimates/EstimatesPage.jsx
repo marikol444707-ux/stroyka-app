@@ -1,7 +1,7 @@
 import { applyConfirmedEstimateStatuses } from './estimateSaveClient';
 import EstimateSaveNotice from '../../components/EstimateSaveNotice';
 import React from 'react';
-import { canManageEstimateForContext, estimateRoleForContext } from './estimateAccess';
+import { canActivateEstimateForContext, canManageEstimateForContext, estimateRoleForContext } from './estimateAccess';
 
 export default function EstimatesPage({ ctx }) {
   const [importPreview, setImportPreview] = React.useState(null);
@@ -33,6 +33,7 @@ export default function EstimatesPage({ ctx }) {
   } = ctx;
   const effectiveUserRole = estimateRoleForContext(user, companyContext);
   const isLeadershipUser = canManageEstimateForContext(user, companyContext);
+  const canActivateEstimate = canActivateEstimateForContext(user, companyContext);
 
   return (
 <div>
@@ -61,6 +62,7 @@ export default function EstimatesPage({ ctx }) {
                 projectFilter={estimateProjectFilter}
                 setProjectFilter={setEstimateProjectFilter}
                 showLeadership={isLeadershipUser}
+                canActivate={canActivateEstimate}
               />
               <EstimateSearchResults
                 C={C}
@@ -82,7 +84,7 @@ export default function EstimatesPage({ ctx }) {
                   nextEstimateVersionFor={nextEstimateVersionFor}
                   estimatePackages={ESTIMATE_PACKAGES}
                   templates={estimatesList.filter(isGlobalEstimateTemplate)}
-                  canActivate={isLeadershipUser}
+                  canActivate={canActivateEstimate}
                 />
                 <EstimateCreateActions btnO={btnO} btnG={btnG} onCreate={async()=>{
                   if(!newEstimate.name) return;
@@ -91,7 +93,7 @@ export default function EstimatesPage({ ctx }) {
                     const tmpl=estimatesList.find(e=>String(e.id)===String(newEstimate.templateId));
                     if(tmpl) sections=enrichEstimateMeasurementBasis((tmpl.sections||[]).map(s=>({...s,id:Date.now()+Math.random(),items:(s.items||[]).map(i=>({...i,id:Date.now()+Math.random()}))})));
                   }
-                  const estimateStatus=isLeadershipUser?(newEstimate.status||'Активная'):'Черновик';
+                  const estimateStatus=canActivateEstimate?(newEstimate.status||'Активная'):'Черновик';
                   const estimatePayload={...newEstimate,status:estimateStatus,sections};
                   const est=await readApiResult(await fetch(API+'/estimates',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(estimatePayload)}));
                   const newEst={...newEstimate,id:est.id,revision:est.revision,sections,smetaType:newEstimate.smetaType||'Заказчик',workPackage:newEstimate.workPackage||'Основная',status:estimateStatus};
@@ -154,6 +156,7 @@ export default function EstimatesPage({ ctx }) {
                   selectedEstimate={selectedEstimate}
                   setEstimateStatusRemote={setEstimateStatusRemote}
                   showLeadership={isLeadershipUser}
+                  canActivate={canActivateEstimate}
 	                  showEstimateIssuesOnly={showEstimateIssuesOnly}
 	                />
                 <WorkAssignmentStatusPanel
@@ -199,6 +202,7 @@ export default function EstimatesPage({ ctx }) {
                   setSelectedEstimate={setSelectedEstimate}
                   setEstimatesList={setEstimatesList}
                   persistEstimate={persistEstimate}
+                  canDeleteEstimateRows={effectiveUserRole !== 'прораб'}
                   newEstimateItem={newEstimateItem}
                   setNewEstimateItem={setNewEstimateItem}
                   estimateIssueFocusKey={estimateIssueFocusKey}
@@ -238,6 +242,7 @@ export default function EstimatesPage({ ctx }) {
                   openEstimateDiffPreview={openEstimateDiffPreview}
                   onCreateReconciliation={createEstimateReconciliation}
                   isLeadership={isLeadershipUser}
+                  canActivate={canActivateEstimate}
                   canHardDeleteEstimate={effectiveUserRole === 'директор'}
                 />
               </div>)}
@@ -254,7 +259,7 @@ export default function EstimatesPage({ ctx }) {
                 setNewEstimate={setNewEstimate}
                 nextEstimateVersionFor={nextEstimateVersionFor}
                 estimatePackages={ESTIMATE_PACKAGES}
-                canActivate={isLeadershipUser}
+                canActivate={canActivateEstimate}
                 onFileChange={async (event) => {
                   const draft = await handleEstimateImportFile({...event, previewOnly: true, target: event.target});
                   if (draft?.est) setImportPreview(draft);

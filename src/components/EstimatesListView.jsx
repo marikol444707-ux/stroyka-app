@@ -37,6 +37,7 @@ export default function EstimatesListView({
   openEstimateDiffPreview,
   onCreateReconciliation,
   isLeadership,
+  canActivate,
   canHardDeleteEstimate,
 }) {
   const [openProjects, setOpenProjects] = React.useState({});
@@ -137,6 +138,7 @@ export default function EstimatesListView({
           openEstimateDiffPreview={openEstimateDiffPreview}
           onCreateReconciliation={onCreateReconciliation}
           isLeadership={isLeadership}
+          canActivate={canActivate}
           canHardDeleteEstimate={canHardDeleteEstimate}
         />
       ))}

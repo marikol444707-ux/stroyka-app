@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -125,6 +126,7 @@ class EstimateVersionRouteTests(unittest.TestCase):
                 "мастер",
                 "бригадир",
                 "субподрядчик",
+                "заказчик",
             ),
             "full_view_roles": ("директор", "зам_директора", "бухгалтер", "главный_инженер", "сметчик"),
             "package_limit_roles": ("мастер", "бригадир", "субподрядчик"),
@@ -304,6 +306,57 @@ class EstimateVersionRouteTests(unittest.TestCase):
         self.assertEqual(response["sections"], [{"name": "Раздел", "items": []}])
         self.assertEqual(calls["allowed"][0][1]["role"], "мастер")
         self.assertEqual(calls["allowed"][0][2], [("Лицей", "Основная")])
+
+    def test_customer_detail_keeps_contract_prices_and_drops_internal_cost(self):
+        cursor = FakeCursor(fetchone_values=[{
+            "id": 31,
+            "estimate_id": 7,
+            "version_label": "2.0",
+            "sections_json": json.dumps([{
+                "name": "Отделка",
+                "items": [{
+                    "name": "Стены",
+                    "unit": "м2",
+                    "quantity": 10,
+                    "priceWork": 100,
+                    "priceMaterial": 20,
+                    "executionPricePerUnit": 40,
+                    "supplierPrice": 15,
+                    "margin": 30,
+                }],
+            }]),
+            "total": 9999,
+            "comment": "внутренний комментарий",
+            "created_by": "Сметчик",
+            "created_at": "2026-07-11",
+            "project_name": "Лицей",
+            "work_package": "Основная",
+            "estimate_status": "Активная",
+            "company_id": 4,
+        }])
+        connection = FakeConnection(cursor)
+        app, _calls = self._register(connection, actors=[{
+            "id": 3,
+            "companyId": 4,
+            "role": "заказчик",
+            "assignedProjects": ["Лицей"],
+        }])
+
+        response = app.routes[("GET", "/estimate-version/{version_id}")](
+            31,
+            x_company_id="4",
+            x_company_mode="company",
+            current_user={"id": 3, "role": "заказчик"},
+        )
+
+        item = response["sections"][0]["items"][0]
+        self.assertEqual(item["priceWork"], 100)
+        self.assertEqual(item["priceMaterial"], 20)
+        self.assertEqual(item["quantity"], 10)
+        self.assertNotIn("executionPricePerUnit", item)
+        self.assertNotIn("supplierPrice", item)
+        self.assertNotIn("margin", item)
+        self.assertEqual(response["total"], 1200)
 
 
 if __name__ == "__main__":

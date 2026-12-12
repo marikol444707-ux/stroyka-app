@@ -1,3 +1,4 @@
+import { recentExecutorWorks } from '../features/master-cabinet/recentExecutorWorks';
 import { estimateMutationPayload, readEstimateMutationResponse } from '../features/estimates/estimateSaveClient';
 import { pricelistAssignments } from '../features/work-material-accounting/pricelistAssignments';
 import { matchesAssignedWork } from '../features/work-assignment/matchesAssignedWork';
@@ -605,6 +606,7 @@ export default function MasterCabinetPage(props) {
   }
 
   const myWorks = piecework.filter(p => Number(p.staffId) === user.id);
+  const recentWorks = recentExecutorWorks({ user, workJournal, piecework });
   const myTotal = myWorks.reduce((sum, item) => sum + item.total, 0);
   const myJournal = (workJournal || []).filter(work => Number(work.masterId || work.master_id) === user.id || work.masterName === user.name);
   const myConfirmed = myJournal.filter(work => work.status === 'Подтверждено');
@@ -2002,20 +2004,22 @@ export default function MasterCabinetPage(props) {
 
             <div style={{ ...card, padding: '20px' }}>
               <h4 style={{ marginBottom: '15px', color: C.text, fontSize: '14px', fontWeight: '600' }}>Последние работы</h4>
-              {myWorks.slice(0, 5).map(work => {
-                const journalEntry = workJournal.find(entry => entry.masterId === user.id && entry.description === work.description && entry.date === work.date);
+              {recentWorks.map(work => {
+                const statusColor = work.status === 'Подтверждено' ? C.success : work.status === 'Отклонено' ? C.danger : C.warning;
+                const statusBg = work.status === 'Подтверждено' ? C.successLight : work.status === 'Отклонено' ? C.dangerLight : C.warningLight;
+                const statusBorder = work.status === 'Подтверждено' ? C.successBorder : work.status === 'Отклонено' ? C.dangerBorder : C.warningBorder;
                 return (
-                  <div key={work.id} style={{ padding: '12px 0', borderBottom: '1.5px solid ' + C.border, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div key={work.key} style={{ padding: '12px 0', borderBottom: '1.5px solid ' + C.border, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
                       <b style={{ fontSize: '13px', color: C.text }}>{work.description}</b>
                       <p style={{ color: C.textSec, margin: '3px 0', fontSize: '12px' }}>{safeFmtMeasure(work.quantity, work.unit) + ' · ' + work.project + ' · ' + work.date}</p>
-                      {journalEntry && <span style={badge(journalEntry.status === 'Подтверждено' ? C.success : journalEntry.status === 'Отклонено' ? C.danger : C.warning, journalEntry.status === 'Подтверждено' ? C.successLight : journalEntry.status === 'Отклонено' ? C.dangerLight : C.warningLight, journalEntry.status === 'Подтверждено' ? C.successBorder : journalEntry.status === 'Отклонено' ? C.dangerBorder : C.warningBorder)}>{journalEntry.status}</span>}
+                      {work.status && <span style={badge(statusColor, statusBg, statusBorder)}>{work.status}</span>}
                     </div>
                     <b style={{ color: C.success, fontSize: '13px', whiteSpace: 'nowrap' }}>{formatRub((work.total || 0))}</b>
                   </div>
                 );
               })}
-              {myWorks.length === 0 && <p style={{ color: C.textMuted, textAlign: 'center', padding: '20px' }}>Работ пока нет</p>}
+              {recentWorks.length === 0 && <p style={{ color: C.textMuted, textAlign: 'center', padding: '20px' }}>Работ пока нет</p>}
             </div>
           </div>
         )}

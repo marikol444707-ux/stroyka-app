@@ -62,7 +62,7 @@ function SupplyDeliveriesPanel({
 
   return (
     <div style={{...card,padding:'16px',marginBottom:'16px'}}>
-      <ScanInvoiceModal key={`${companyId ?? user?.companyId ?? user?.company_id ?? ''}:${scanContext}`} showScanInvoice={Boolean(scanDelivery) && ['прораб','кладовщик','снабженец','директор','зам_директора','главный_инженер'].includes(role)} setShowScanInvoice={show => {if (!show) setScanDelivery(null);}}
+      <ScanInvoiceModal key={`${companyId ?? user?.companyId ?? user?.company_id ?? ''}:${scanContext}`} showScanInvoice={Boolean(scanDelivery) && ['прораб','кладовщик','снабженец','директор','зам_директора'].includes(role)} setShowScanInvoice={show => {if (!show) setScanDelivery(null);}}
         C={C} card={card} btnG={btnG} scanningInvoice={scanning} setScanningInvoice={setScanning}
         API={API} user={user} companyId={companyId} newInvoice={scanDraft} setNewInvoice={setScanDraft}
         projects={projects.length ? projects : Array.from(new Set(deliveries.map(d => d.project || d.projectName).filter(Boolean))).map(name => ({name}))}
@@ -94,7 +94,7 @@ function SupplyDeliveriesPanel({
         const stC = problem?C.danger:done?C.success:C.info;
         const stBg = problem?C.dangerLight:done?C.successLight:C.infoLight;
         const stBd = problem?C.dangerBorder:done?C.successBorder:C.infoBorder;
-        const canReceive = ['прораб','кладовщик','снабженец','директор','зам_директора','главный_инженер'].includes(role) && !done;
+        const canReceive = ['прораб','кладовщик','снабженец','директор','зам_директора'].includes(role) && !done;
         const claim = claimFor(delivery);
         const linkedInvoice = (invoices||[]).find(inv=>String(inv.supplyDeliveryId||'')===String(delivery.id));
 

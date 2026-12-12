@@ -20,6 +20,8 @@ import unittest
 from unittest.mock import patch
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException
+from backend.features.estimates.activation import can_activate_estimate
+from backend.features.estimates.row_deletion import foreman_removed_estimate_rows
 from fastapi.testclient import TestClient
 import psycopg2
 import psycopg2.extras
@@ -146,6 +148,8 @@ class EstimateConcurrencyPostgresTests(unittest.TestCase):
             '_float_or_zero': lambda value: float(value or 0),
             'ESTIMATE_WRITE_ROLES': ('директор',), 'WORKER_EXECUTION_ROLES': (),
             'PACKAGE_LIMIT_ROLES': (), 'LEADERSHIP_ROLES': ('директор',),
+            'can_activate_estimate': can_activate_estimate,
+            'foreman_removed_estimate_rows': foreman_removed_estimate_rows,
             'work_material_runtime': SimpleNamespace(enabled=lambda: False),
             'handoff_estimate_activation_transition': lambda **kwargs: None,
             'handoff_estimate_revision_impact_transition': lambda **kwargs: None,
