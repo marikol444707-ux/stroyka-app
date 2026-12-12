@@ -250,6 +250,7 @@ class YandexModelAdapterTest(unittest.TestCase):
                 "api_key": "private-test-key",
                 "base_url": YANDEX_OPENAI_BASE_URL,
                 "project": "folder-1",
+                "default_headers": {"x-data-logging-enabled": "false"},
             },
         )
         self.assertEqual(

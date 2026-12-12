@@ -2,6 +2,7 @@ import { actRetention, actToolDeduction } from '../utils/actSettlement';
 import {brigadeBalance, balanceMoney} from './brigadeBalance';
 import React, { useState } from 'react';
 import { Check, Eye, Plus, Search, Trash2, X } from 'lucide-react';
+import { profileForDocument, profileNeedsReveal } from '../utils/personalDataAccess';
 
 export default function AccountingContractsPanel({
   API,
@@ -102,20 +103,43 @@ export default function AccountingContractsPanel({
   const submitContract = typeof createContract === 'function' ? createContract : emptyFn;
   const openContractPreview = (row, items = []) => {
     const title = (row?._kind === 'brigade' ? 'Договор бригады — ' : 'Договор — ') + (row.masterName || row.brigadeName || row.performer?.fullName || 'исполнитель');
-    try {
-      const html = buildPreview(row.performer || {}, row, items);
-      if (!html || typeof html !== 'string') throw new Error('Печатная форма не вернула HTML');
-      openPreview(html, title);
-    } catch (error) {
-      console.warn('Accounting contract preview failed', error);
+    let performer = row.performer || {};
+    if (typeof resolveContractPerformer === 'function') {
+      try {
+        performer = resolveContractPerformer(row, performer) || performer;
+      } catch (_error) {
+        performer = row.performer || {};
+      }
+    }
+    const publish = (full) => {
+      try {
+        const html = buildPreview(full || {}, row, items);
+        if (!html || typeof html !== 'string') throw new Error('Печатная форма не вернула HTML');
+        openPreview(html, title);
+      } catch (error) {
+        console.warn('Accounting contract preview failed', error);
+        openPreview(
+          '<div style="padding:16px;border:1px solid #f59e0b;background:#fff7ed;border-radius:8px;color:#92400e">' +
+          '<h3 style="margin:0 0 8px">Договор не удалось собрать автоматически</h3>' +
+          '<p style="margin:0">Проверьте карточку исполнителя, номер договора, объект и реквизиты. Сам раздел бухгалтерии продолжает работать.</p>' +
+          '</div>',
+          title,
+        );
+      }
+    };
+    if (!profileNeedsReveal(performer) && !profileNeedsReveal(performer._staff)) {
+      publish(performer);
+      return;
+    }
+    profileForDocument(API, performer, 'contract').then(publish).catch((error) => {
+      console.warn('Accounting contract reveal failed', error);
       openPreview(
         '<div style="padding:16px;border:1px solid #f59e0b;background:#fff7ed;border-radius:8px;color:#92400e">' +
-        '<h3 style="margin:0 0 8px">Договор не удалось собрать автоматически</h3>' +
-        '<p style="margin:0">Проверьте карточку исполнителя, номер договора, объект и реквизиты. Сам раздел бухгалтерии продолжает работать.</p>' +
-        '</div>',
+        '<h3 style="margin:0 0 8px">Не удалось открыть паспортные данные для договора</h3>' +
+        '<p style="margin:0">' + String((error && error.message) || 'Повторите попытку.') + '</p></div>',
         title,
       );
-    }
+    });
   };
   const archiveEmptyDuplicate = async row => {
     if (!window.confirm('Убрать пустой дубль из действующих договоров? Запись останется в истории.')) return;

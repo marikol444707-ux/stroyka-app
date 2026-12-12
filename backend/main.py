@@ -4480,6 +4480,7 @@ register_contractor_contract_party_routes(app, {
     "get_current_user": get_current_user,
     "resolve_contract": _resolve_brigade_contract_actor,
     "leadership_roles": LEADERSHIP_ROLES,
+    "log_audit": log_audit,
 })
 
 try:
@@ -5147,6 +5148,7 @@ register_master_profiles_module(app, {
     "finance_roles": FINANCE_ROLES,
     "worker_execution_roles": WORKER_EXECUTION_ROLES,
     "user_project_names": user_project_names,
+    "log_audit": log_audit,
 })
 
 try:

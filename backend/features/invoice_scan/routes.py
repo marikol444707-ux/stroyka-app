@@ -4,6 +4,25 @@ from fastapi import APIRouter, Depends, HTTPException, Header
 from typing import Optional
 import psycopg2
 
+try:
+    from backend.features.personal_data.masking import mask_personal_text
+except ModuleNotFoundError:
+    from features.personal_data.masking import mask_personal_text
+
+
+def _mask_invoice_model_parts(parts, part_cls):
+    masked = []
+    for part in parts or []:
+        if getattr(part, "kind", None) == "text":
+            masked.append(part_cls(
+                kind="text",
+                value=mask_personal_text(part.value),
+                filename=getattr(part, "filename", "") or "",
+            ))
+        else:
+            masked.append(part)
+    return masked
+
 def register_invoice_scan_module(app, deps):
     ModelGatewayError = deps['ModelGatewayError']
     ModelInputPart = deps['ModelInputPart']
@@ -168,6 +187,7 @@ def register_invoice_scan_module(app, deps):
             "Ответ модели:\n"
             f"{raw_answer[:18000]}"
         )
+        prompt = mask_personal_text(prompt)
         try:
             repair_answer = generate_yandex_text(
                 capability="invoice_scan",
@@ -193,6 +213,7 @@ def register_invoice_scan_module(app, deps):
             compact_content = []
             for idx, image in enumerate(images or [], start=1):
                 compact_content.extend(_invoice_scan_ai_content(image, idx, len(images or [])))
+            compact_content = _mask_invoice_model_parts(compact_content, ModelInputPart)
             compact_content.append(ModelInputPart(kind="text", value=(
                 "Повтори распознавание в коротком режиме. Верни только валидный JSON без markdown и без пояснений. "
                 "Подходят счет на оплату, счет поставщика, УПД, товарная накладная, приходная накладная и фрагмент товарной таблицы. "
@@ -291,6 +312,7 @@ def register_invoice_scan_module(app, deps):
                 "Не округляй крупные суммы до тысяч, не теряй НДС, сохраняй единицы измерения как в документе."
                 + (("\nИзвестные шаблоны поставщиков для ориентира:\n" + template_hint) if template_hint else "")
             )))
+            content = _mask_invoice_model_parts(content, ModelInputPart)
             answer = generate_yandex_parts(
                 capability="invoice_scan",
                 instructions=(
