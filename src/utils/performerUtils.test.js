@@ -64,6 +64,18 @@ describe('legal entity contractor requisites', () => {
 });
 
 
+test('a generated contract names the missing profile fields', () => {
+  const html = buildPerformerContractHtml({
+    company: 'ООО Заказчик',
+    performer: { fullName: 'Иван Петров', phone: '+7 900', contractType: 'ГПХ' },
+    contract: { id: 4, contractType: 'ГПХ', project: 'Лицей' },
+  });
+  expect(html).toContain('Для договора не хватает:');
+  expect(html).toContain('ИНН');
+  expect(html).toContain('паспорт');
+  expect(html).toContain('расчётный счёт');
+});
+
 test('master contract preview tolerates an own profile without passport and unavailable staff directory', () => {
   const performer = resolveContractPerformer({
     contract: {id: 91, contractorId: 11, brigadeName: 'Мастер'},
