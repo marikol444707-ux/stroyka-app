@@ -10,6 +10,39 @@ const scan = {parsed:{documentType:'waybill',number:'12',date:'2026-10-18',suppl
 const match = {status:'match',matchedBatch:{waybillNumber:'12',lines:[{id:1,materialName:'Цемент',unit:'т',shippedQuantity:10}]}};
 beforeEach(() => {global.fetch=jest.fn();normalizeInvoiceImageFiles.mockResolvedValue([{base64:'data',mimeType:'image/jpeg',originalName:'a.jpg'}]);});
 afterEach(() => jest.restoreAllMocks());
+test('delivery acceptance is prefilled by quantity and does not require a scan', async () => {
+  const done = jest.fn();
+  fetch.mockResolvedValue({ ok: true, json: async () => ({ ok: true, invoiceId: 3 }) });
+  render(<UnifiedReceiptReview API="/api" scan={{
+    delivery: { id: 15, materialName: 'Кабель', unit: 'м', shippedQuantity: 4 },
+    parsed: { documentType: 'waybill', items: [{ name: 'Кабель', unit: 'м', quantity: 4 }] },
+    originalUrls: [],
+  }} onConfirmed={done} />);
+  expect(await screen.findByLabelText('Количество Кабель')).toHaveValue(4);
+  fireEvent.change(screen.getByLabelText('Качество Кабель'), { target: { value: 'Брак' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Подтвердить приёмку' }));
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  expect(fetch.mock.calls[0][0]).toBe('/api/supply-deliveries/15/receive');
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual(expect.objectContaining({
+    quantityAcceptance: true, physicalReceiptConfirmed: true, receivedQuantity: 4, qualityStatus: 'Брак',
+  }));
+  expect(fetch.mock.calls.some(call => String(call[0]).includes('warehouse-receipts'))).toBe(false);
+});
+test('an HTML resolve failure stays in Russian and keeps the prefilled confirm', async () => {
+  fetch.mockResolvedValue({
+    ok: false,
+    headers: { get: () => 'text/html' },
+    json: async () => { throw new SyntaxError("Unexpected token '<'"); },
+  });
+  render(<UnifiedReceiptReview API="/api" scan={{
+    ...scan,
+    delivery: { id: 15, materialName: 'Цемент', unit: 'т', shippedQuantity: 10 },
+  }} />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Сервер не принял запрос, обратитесь в поддержку');
+  expect(screen.getByLabelText('Количество Цемент')).toHaveValue(10);
+  expect(screen.getByRole('button', { name: 'Подтвердить приёмку' })).toBeEnabled();
+  expect(screen.queryByText(/Unexpected token/)).not.toBeInTheDocument();
+});
 test('actual quantity starts blank, requires confirmation and prevents duplicate posting', async()=>{
   fetch.mockResolvedValueOnce(response(match)).mockResolvedValueOnce(response({status:'accepted'}));
   render(<UnifiedReceiptReview API="/api" scan={scan}/>);
@@ -345,6 +378,27 @@ test('late OCR sends the manually edited identity and rows to resolver and stand
     lines:[expect.objectContaining({materialName:'Ручная строка',quantity:'3'})],
   }));
   expect(next).toHaveBeenCalledWith(expect.objectContaining({number:'MANUAL-99',items:[expect.objectContaining({name:'Ручная строка',quantity:'3',price:'20'})]}));
+});
+
+test('manual entry confirms supplier, quantity and price without a file or buyer INN', () => {
+  const onNewDocument = jest.fn();
+  render(<UnifiedReceiptReview API="/api" scan={{
+    manualEntry: true,
+    parsed: { documentType: 'waybill', waybillNumber: 'QA-1', waybillDate: '2026-12-12', supplierInn: '7701234567', buyerInn: '', lines: [{ materialName: '', unit: 'шт', quantity: '', price: '' }] },
+    originalUrls: [],
+    location: 'Основной склад',
+  }} onNewDocument={onNewDocument} onCancel={() => {}} />);
+  fireEvent.change(screen.getByLabelText('Материал 1'), { target: { value: 'Цемент' } });
+  fireEvent.change(screen.getByLabelText('Количество по документу 1'), { target: { value: '5' } });
+  fireEvent.change(screen.getByLabelText('Цена 1'), { target: { value: '10' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Подтвердить приёмку' }));
+  expect(onNewDocument).toHaveBeenCalledWith(expect.objectContaining({
+    physicalReceiptConfirmed: true,
+    manualQuantityConfirmed: true,
+    totalWithVat: 50,
+    receiptDocument: expect.objectContaining({ supplierInn: '7701234567', buyerInn: '' }),
+  }));
+  expect(screen.queryByText(/Оригинал документа не загружен/)).not.toBeInTheDocument();
 });
 
 test('too many originals are rejected without partially uploading or recognizing a document',()=>{

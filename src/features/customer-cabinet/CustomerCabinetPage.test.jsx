@@ -19,6 +19,25 @@ test.each([{ loading: true }, { loading: false, error: 'Load failed' }])('unavai
   expect(screen.queryByText('40%')).toBeNull();
 });
 
+test('budget card matches the contract total of rounded rows', () => {
+  useProgressData.mockReturnValue({
+    loading: false,
+    estimates: [{
+      id: 7, name: 'Договор', version: '1', sectionsLoaded: true,
+      sections: [{ name: 'Работы', items: [
+        { name: 'Штукатурка', type: 'work', quantity: 1, priceWork: 10.6 },
+        { name: 'Окраска', type: 'work', quantity: 1, priceWork: 10.6 },
+      ] }],
+    }],
+    journal: [],
+  });
+  render(<CustomerCabinetPage {...props} projects={[{ id: 3, companyId: 2, name: 'Site', budget: 21.2 }]}
+    estimatePackage={() => 'Основная'} sectionsOfEstimate={estimate => estimate.sections || []}
+    estimateItemMaterialSum={() => 0} estimateItemTotal={item => Number(item.quantity) * Number(item.priceWork)} />);
+  expect(screen.getAllByText('22,00 ₽').length).toBeGreaterThanOrEqual(2);
+  expect(screen.queryByText('21,20 ₽')).not.toBeInTheDocument();
+});
+
 test('customer decision sends only the displayed revision, not editable prices or an invented author', async () => {
   useProgressData.mockReturnValue({ loading: true, estimates: [], journal: [] });
   global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ ok: true }) }));

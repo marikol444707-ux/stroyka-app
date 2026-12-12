@@ -181,6 +181,19 @@ describe('installAuthFetch', () => {
     },
   );
 
+  it('turns an HTML response into a support message instead of a JSON parse error', async () => {
+    const nativeFetch = jest.fn()
+      .mockResolvedValueOnce(new Response('{"csrfToken":"csrf-token"}', { status: 200 }))
+      .mockResolvedValueOnce(new Response('<html><title>405</title></html>', {
+        status: 405,
+        headers: { 'Content-Type': 'text/html' },
+      }));
+    window.fetch = nativeFetch;
+    installAuthFetch();
+    const response = await window.fetch('/warehouse-receipts/resolve', { method: 'POST' });
+    await expect(response.json()).rejects.toThrow('Сервер не принял запрос, обратитесь в поддержку');
+  });
+
   it('explains when unpaid view-only access blocks a mutation', async () => {
     const nativeFetch = jest.fn()
       .mockResolvedValueOnce(new Response('{"csrfToken":"csrf-token"}', { status: 200 }))

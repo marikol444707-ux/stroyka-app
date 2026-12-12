@@ -32,23 +32,24 @@ export const createCrmActions = ({
     await reloadLeads();
   };
 
-  const createProjectFromLead = async (lead) => {
-    if (!lead?.id) return;
+  const createProjectFromLead = async (lead, projectName) => {
+    if (!lead?.id) return { error: 'Заявка не выбрана' };
     if (lead.projectId) {
       notify('По этой заявке объект уже создан', 'project');
-      return;
+      return { ok: true };
     }
-    const projectName = window.prompt('Название объекта:', lead.name || ('Заявка #' + lead.id));
-    if (projectName === null) return;
     const cleanName = String(projectName || '').trim();
-    if (!cleanName) return alert('Укажите название объекта');
+    if (!cleanName) return { error: 'Укажите название объекта' };
     const res = await fetch(API + '/crm/leads/' + lead.id + '/create-project', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({projectName: cleanName, budget: Number(lead.budget) || 0}),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) return alert(data.detail || 'Не удалось создать объект из заявки');
+    if (!res.ok) {
+      const detail = typeof data.detail === 'string' ? data.detail : 'Не удалось создать объект из заявки';
+      return { error: detail };
+    }
     const [ls, ps] = await Promise.all([
       fetch(API + '/crm/lead-summaries').then(r => r.json()).catch(() => []),
       fetch(API + '/projects').then(r => r.json()).catch(() => []),
@@ -56,6 +57,7 @@ export const createCrmActions = ({
     setLeads(Array.isArray(ls) ? ls : []);
     setProjects(Array.isArray(ps) ? ps : []);
     notify((data.alreadyExists ? 'Объект уже был создан: ' : 'Создан объект: ') + (data.project?.name || cleanName), 'project');
+    return { ok: true };
   };
 
   return {

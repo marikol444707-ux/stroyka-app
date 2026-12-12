@@ -5,6 +5,15 @@ from ..supplier_access.service import supplier_offer_visibility_filter
 
 READ_ROLES = ('директор', 'зам_директора', 'снабженец', 'бухгалтер', 'кладовщик', 'прораб')
 WRITE_ROLES = ('директор', 'зам_директора', 'снабженец', 'бухгалтер')
+# A supplier may bind an already checked contract for an offer it can see.
+# Changing buyer or payer stays with the customer's authorized staff.
+SUPPLIER_BIND_ACTION = 'bind_saved_contract'
+
+
+def supplier_contract_action(user, *, listing):
+    if user.get('role') != 'поставщик':
+        return 'update'
+    return 'read' if listing else SUPPLIER_BIND_ACTION
 
 
 def build_deal_access(deps):
@@ -28,7 +37,7 @@ def build_deal_access(deps):
 
     def load_authorized_offer(cur, offer_id, user, action, header_id, header_mode):
         if user.get('role') == 'поставщик':
-            if action != 'read':
+            if action not in ('read', SUPPLIER_BIND_ACTION):
                 raise HTTPException(403, 'Стороны сделки выбирает уполномоченный сотрудник заказчика')
             supplier_visibility(cur, offer_id, user)
         lock = ' FOR UPDATE OF o,r' if action != 'read' else ''

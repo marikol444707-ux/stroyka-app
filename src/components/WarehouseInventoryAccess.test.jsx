@@ -13,7 +13,7 @@ jest.mock('../features/tool-custody/ToolsWorkspace', () => () => null);
 jest.mock('../features/warehouse/WarehouseDistributionPanel', () => () => null);
 jest.mock('../features/human-approved-actions/HumanApprovedActionReviewPanel', () => () => null);
 jest.mock('./WarehouseMaterialControlOverview', () => () => null);
-jest.mock('./WarehouseInvoicesPanel', () => () => null);
+jest.mock('./WarehouseInvoicesPanel', () => () => <div data-testid="warehouse-invoices">Накладные</div>);
 jest.mock('./WarehouseMainStockPanel', () => () => <div data-testid="main-stock">Основной склад</div>);
 jest.mock('./WarehouseCompanyWarehousesPanel', () => () => null);
 jest.mock('./WarehouseHistoryPanel', () => () => null);
@@ -29,19 +29,14 @@ function restoreFlag() {
 
 afterEach(restoreFlag);
 
-test('foreman warehouse navigation exists only while inventory reconciliation is enabled', () => {
-  let enabledRoles;
-  let disabledRoles;
-  process.env[flag] = '1';
-  jest.isolateModules(() => { enabledRoles = require('../constants/roles').ROLES; });
+test('foreman always has the warehouse section for invoices and acceptance', () => {
+  let roles;
   process.env[flag] = '0';
-  jest.isolateModules(() => { disabledRoles = require('../constants/roles').ROLES; });
-
-  expect(enabledRoles.прораб).toContain('warehouse');
-  expect(disabledRoles.прораб).not.toContain('warehouse');
+  jest.isolateModules(() => { roles = require('../constants/roles').ROLES; });
+  expect(roles.прораб).toContain('warehouse');
 });
 
-test('enabled foreman route renders only project inventory workspace even if the old warehouse tab is main stock', () => {
+test('foreman warehouse shows invoices instead of replacing the page with inventory only', () => {
   process.env[flag] = '1';
   render(<WarehousePage
     API="/api"
@@ -52,11 +47,10 @@ test('enabled foreman route renders only project inventory workspace even if the
     showPreview={jest.fn()}
     user={{ id: 17, role: 'прораб', name: 'Прораб' }}
     visibleActiveProjects={value => value}
-    warehouseTab="main"
+    warehouseTab="invoices"
   />);
 
-  expect(screen.getByTestId('inventory-workspace')).toHaveTextContent('/api|2|прораб');
-  expect(screen.queryByTestId('warehouse-tabs')).not.toBeInTheDocument();
-  expect(screen.queryByTestId('main-stock')).not.toBeInTheDocument();
-  expect(screen.queryByTestId('legacy-operations')).not.toBeInTheDocument();
+  expect(screen.getByTestId('warehouse-tabs')).toBeInTheDocument();
+  expect(screen.getByTestId('warehouse-invoices')).toHaveTextContent('Накладные');
+  expect(screen.queryByTestId('inventory-workspace')).not.toBeInTheDocument();
 });

@@ -1,7 +1,10 @@
 """Optional API registration. The flag gate runs before even the auth dependency."""
 from contextlib import contextmanager
 from datetime import date
+import logging
 import os
+
+logger = logging.getLogger(__name__)
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query
@@ -31,6 +34,23 @@ def require_transfers_enabled():
     require_enabled()
     if os.environ.get('WAREHOUSE_DISTRIBUTION_TRANSFERS_ENABLED') != '1':
         raise HTTPException(404, 'Not found')
+
+
+def distribution_conflict_detail(error):
+    """Log only the database code and constraint. The user sees a plain sentence."""
+    diag = getattr(error, 'diag', None)
+    constraint = getattr(diag, 'constraint_name', None) or ''
+    primary = getattr(diag, 'message_primary', None) or ''
+    logger.warning('warehouse_distribution_conflict pgcode=%s constraint=%s', getattr(error, 'pgcode', '') or '', constraint)
+    if primary == 'Warehouse movement document is immutable':
+        return 'Документ перемещения уже зафиксирован. Обновите список партий и повторите выдачу.'
+    if getattr(error, 'pgcode', None) == '23503':
+        return 'Не найдена связанная запись склада. Обновите список и повторите выдачу.'
+    if getattr(error, 'pgcode', None) == '23505':
+        return 'Такая складская операция уже записана. Обновите список.'
+    if getattr(error, 'pgcode', None) == '23514':
+        return 'Складская запись защищена от изменения. Обновите список и повторите выдачу.'
+    return 'Складская операция отклонена правилом базы. Обновите список и повторите выдачу.'
 
 
 def require_active_membership(context):
@@ -63,7 +83,7 @@ def register_warehouse_distribution_module(app, deps):
             if error.pgcode in ('40P01', '40001', '55P03'):
                 raise HTTPException(409, 'Конкурирующая операция; повторите запрос с тем же requestId') from error
             if error.pgcode in ('23503', '23505', '23514', 'P0001'):
-                raise HTTPException(409, 'Складские данные изменились или защищены от изменения') from error
+                raise HTTPException(409, distribution_conflict_detail(error)) from error
             raise
         except BaseException:
             conn.rollback()

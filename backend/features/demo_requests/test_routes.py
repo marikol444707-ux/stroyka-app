@@ -78,6 +78,13 @@ class DemoRequestsRoutesTest(unittest.TestCase):
         self.assertIn(("PUT", "/demo-requests/{id}"), app.routes)
         self.assertIn(("POST", "/demo-requests/{id}/create-company"), app.routes)
 
+    def test_empty_demo_request_is_rejected(self):
+        app, _connection = build(FakeCursor())
+        with self.assertRaises(HTTPException) as raised:
+            app.routes[("POST", "/demo-request")]({})
+        self.assertEqual(raised.exception.status_code, 422)
+        self.assertIn("имя", raised.exception.detail.casefold())
+
     def test_public_create_returns_id_and_message(self):
         cursor = FakeCursor(fetchone_results=[{"id": 11}])
         app, connection = build(cursor)

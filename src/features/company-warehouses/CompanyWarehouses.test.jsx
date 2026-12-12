@@ -118,7 +118,8 @@ test('switching company removes an unsaved private draft and history', async () 
   fireEvent.click(await screen.findByRole('button', { name: 'Изменить Лесной' }));
   fireEvent.change(screen.getByLabelText('Заметки'), { target: { value: 'Частные сведения' } });
   view.rerender(<CompanyWarehouses {...props} companyContext={{ mode: 'company', selectedCompanyId: 3 }} />);
-  expect(await screen.findByText(/Действующих карточек пока нет/)).toBeInTheDocument();
+  expect(await screen.findByText(/Дополнительных карточек пока нет/)).toBeInTheDocument();
+  expect(screen.getByText(/Основной склад — встроенное место хранения/)).toBeInTheDocument();
   expect(screen.queryByDisplayValue('Частные сведения')).not.toBeInTheDocument();
   expect(screen.queryByText('Лесной')).not.toBeInTheDocument();
 });

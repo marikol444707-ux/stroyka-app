@@ -2,6 +2,7 @@ import {
   hasSupplierLegalIdentity,
   groupSuppliers,
   groupCompanySuppliers,
+  invoiceSupplierOptions,
   supplierNameDuplicateReason,
   supplierMatchesRecord,
   supplierReviewInfo,
@@ -326,4 +327,14 @@ describe('company-confirmed supplier groups', () => {
     expect(supplierMatchesRecord(group,{supplierId:99,supplierName:'Основной'})).toBe(false);
     expect(supplierMatchesRecord(group,{supplierName:'Основной'})).toBe(false);
   });
+});
+
+test('invoice supplier list keeps this company and does not break when it is empty', () => {
+  expect(invoiceSupplierOptions([], [], 1)).toEqual([]);
+  const options = invoiceSupplierOptions(
+    [{ id: 7, companyId: 1, name: 'Свой поставщик' }, { id: 8, companyId: 2, name: 'Эверест' }],
+    [{ id: 3, companyId: 1, name: 'Контрагент QA-01' }, { id: 4, companyId: 2, name: 'Чужой контрагент' }],
+    1,
+  );
+  expect(options.map(row => row.name).sort()).toEqual(['Контрагент QA-01', 'Свой поставщик']);
 });

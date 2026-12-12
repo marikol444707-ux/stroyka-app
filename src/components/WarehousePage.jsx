@@ -69,6 +69,7 @@ export default function WarehousePage(props) {
     newInvoice,
     setNewInvoice,
     suppliers,
+    counterparties = [],
     estimatesList,
     getProjectWorkPackageOptions,
     getProjectEstimateWorkOptions,
@@ -124,10 +125,6 @@ export default function WarehousePage(props) {
   const canReviewSupplyRequests = roleFlagsForUser(user).isSupplyRole;
   const useTwoStageMovements = process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_ENABLED === 'true'
     && process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_TRANSFERS_ENABLED === 'true';
-
-  if (user?.role === 'прораб' && inventoryReconciliationEnabled()) {
-    return <InventoryWorkspace {...{ API, companyContext, user, C, showPreview }} onChanged={refreshData} />;
-  }
 
   return (
     <div
@@ -257,6 +254,7 @@ export default function WarehousePage(props) {
           newInvoice={newInvoice}
           setNewInvoice={setNewInvoice}
           suppliers={suppliers}
+          counterparties={counterparties}
           projects={projects}
           estimatesList={estimatesList}
           getProjectWorkPackageOptions={getProjectWorkPackageOptions}

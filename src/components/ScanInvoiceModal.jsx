@@ -28,6 +28,7 @@ export default function ScanInvoiceModal({
   const cameraInputRef = React.useRef(null);
   const [review, setReview] = React.useState(null);
   const [scanError, setScanError] = React.useState('');
+  const [locationError, setLocationError] = React.useState('');
   const sequence = React.useRef(0);
   const latestDraft = React.useRef(newInvoice);
   latestDraft.current = newInvoice;
@@ -43,6 +44,16 @@ export default function ScanInvoiceModal({
       setNewInvoice(prev => ({location:prev.location, project:prev.project, items:[], photos:[], photoUrls:[], originalUrls:[], receiptDraftId:`${Date.now()}-${Math.random()}`}));
     }
   }, [newInvoice?.receiptSourceScope, sourceScope, setNewInvoice]);
+  React.useEffect(() => {
+    if (showScanInvoice && !newInvoice?.location) {
+      setNewInvoice(prev => ({
+        ...prev,
+        location: 'Основной склад',
+        project: '',
+        warehouseTarget: 'main',
+      }));
+    }
+  }, [showScanInvoice, newInvoice?.location, setNewInvoice]);
   const close = () => { sequence.current++; setScanningInvoice(false); setShowScanInvoice(false); };
   const resetDocument = (source = {}) => {
     sequence.current++;
@@ -159,9 +170,10 @@ export default function ScanInvoiceModal({
     if (files.length > 8) { setScanError('Выбрано больше 8 файлов. Ничего не загружено: выберите полный документ допустимого размера.'); return; }
     if(!files.length) return;
     if (!targetLocation) {
-      alert('Сначала выберите, куда принять документ: основной склад или объект.');
+      setLocationError('Выберите, куда принять: основной склад или объект.');
       return;
     }
+    setLocationError('');
     if (scanningInvoice) return;
     let projectId;
     if (getWarehouseTarget(targetLocation) === 'object') {
@@ -341,7 +353,7 @@ export default function ScanInvoiceModal({
         items:reviewedDraft.items, vat:reviewedDraft.vat, totalBase:reviewedDraft.totalBase,
         totalVat:reviewedDraft.totalVat, totalWithVat:reviewedDraft.totalWithVat,
         documentType:reviewedDraft.scanDocumentType, recognition:reviewedDraft.scanRecognition};
-      const scanResult = {parsed:reviewedParsed, originalUrls:uploadedPhotos, location, project, projectId, companyId:effectiveCompanyId, sourceSupplierInvoiceId:initialDraft.sourceSupplierInvoiceId, selectedBatchId:initialDraft.selectedBatchId, explicitSelectionConfirmed:initialDraft.explicitSelectionConfirmed};
+      const scanResult = {parsed:reviewedParsed, originalUrls:uploadedPhotos, location, project, projectId, companyId:effectiveCompanyId, sourceSupplierInvoiceId:initialDraft.sourceSupplierInvoiceId, selectedBatchId:initialDraft.selectedBatchId, explicitSelectionConfirmed:initialDraft.explicitSelectionConfirmed, delivery:initialDraft.delivery};
       if (onDocumentScanned) { await onDocumentScanned(scanResult); return; }
       if (unifiedReceipt) { setReview(scanResult); return; }
       setShowScanInvoice(false);
@@ -351,7 +363,7 @@ export default function ScanInvoiceModal({
     } catch(e){
       if (current()) {
         setScanError(scanErrorMessage(e?.message) + (uploadedPhotos.length ? ' Оригиналы сохранены в черновике. Требуется ручная проверка; приёмка не выполнена.' : ''));
-        if (unifiedReceipt && uploadedPhotos.length === files.length) setReview({parsed:{},originalUrls:uploadedPhotos,location,project,projectId,companyId:effectiveCompanyId,sourceSupplierInvoiceId:initialDraft.sourceSupplierInvoiceId,selectedBatchId:initialDraft.selectedBatchId,explicitSelectionConfirmed:initialDraft.explicitSelectionConfirmed,recognitionError:scanErrorMessage(e?.message)});
+        if (unifiedReceipt && uploadedPhotos.length === files.length) setReview({parsed:{},originalUrls:uploadedPhotos,location,project,projectId,companyId:effectiveCompanyId,sourceSupplierInvoiceId:initialDraft.sourceSupplierInvoiceId,selectedBatchId:initialDraft.selectedBatchId,explicitSelectionConfirmed:initialDraft.explicitSelectionConfirmed,delivery:initialDraft.delivery,recognitionError:scanErrorMessage(e?.message)});
       }
     } finally { if (current()) setScanningInvoice(false); }
   };
@@ -378,7 +390,9 @@ export default function ScanInvoiceModal({
             items:document.lines.map((line,index) => ({
               ...(newInvoice.items?.[index]?.name === line.materialName ? newInvoice.items[index] : {price:'',category:'',workPackage:''}),
               name:line.materialName,unit:line.unit,quantity:String(line.quantity),
+              price:line.price ?? (newInvoice.items?.[index]?.price || ''),
             })),
+            totalWithVat: confirmation.totalWithVat || newInvoice.totalWithVat,
           } : {})};
           setNewInvoice(draft);
           close();
@@ -389,11 +403,17 @@ export default function ScanInvoiceModal({
         {newInvoice.requiresWaybill && <p role='status'>Выбрана отгрузка #{newInvoice.selectedBatchId} по счёту #{newInvoice.sourceSupplierInvoiceId}. Загрузите фактическую накладную или УПД. Счёт сохранён отдельно и не используется как подтверждение поставки.</p>}
         <b style={{color:C.text,fontSize:'15px',display:'block',marginBottom:'12px'}}>{newInvoice.manualReceiptReview ? 'Прикрепить оригинал для ручного заполнения' : '📷 Сканировать накладную / счёт'}</b>
         <label style={{display:'block',color:C.textSec,fontSize:'12px',fontWeight:700,marginBottom:'6px'}}>Куда принять</label>
-        <select disabled={scanningInvoice || newInvoice.requiresWaybill} value={targetLocation} onChange={e=>updateLocation(e.target.value)} style={{width:'100%',boxSizing:'border-box',marginBottom:'12px',padding:'12px 14px',borderRadius:'12px',border:'1.5px solid '+C.border,backgroundColor:C.bg,color:C.text,fontSize:'14px'}}>
-          <option value=''>Выберите склад или объект *</option>
+        <select aria-label="Куда принять" disabled={scanningInvoice || newInvoice.requiresWaybill} value={targetLocation || 'Основной склад'} onChange={e=>{ setLocationError(''); updateLocation(e.target.value); }} style={{width:'100%',boxSizing:'border-box',marginBottom:'12px',padding:'12px 14px',borderRadius:'12px',border:'1.5px solid '+C.border,backgroundColor:C.bg,color:C.text,fontSize:'14px'}}>
           <option value='Основной склад'>📦 Основной склад</option>
           {projects.map(p=><option key={p.id || p.name} value={p.name}>🏗️ {p.name}</option>)}
         </select>
+        {locationError && <p role="alert" style={{color:C.danger || '#b42318',fontSize:'13px'}}>{locationError}</p>}
+        {newInvoice.manualReceiptReview && <button type="button" disabled={scanningInvoice} onClick={() => {
+          const location = targetLocation || 'Основной склад';
+          if (!newInvoice?.location) updateLocation(location);
+          setLocationError('');
+          setReview({parsed:{documentType:'waybill',waybillNumber:'',waybillDate:newInvoice?.date || '',supplierInn:'',buyerInn:'',lines:[{materialName:'',unit:'шт',quantity:'',price:''}]},originalUrls:[],location,project:location !== 'Основной склад' ? location : '',companyId:effectiveCompanyId,manualEntry:true});
+        }} style={{...btnG,width:'100%',justifyContent:'center',marginBottom:'10px'}}>Заполнить без файла</button>}
         <div style={{display:'block',marginBottom:'12px'}}>
           <input aria-label='Оригиналы документа' ref={galleryInputRef} type='file' accept={invoiceImageAccept} multiple style={{display:'none'}} onChange={onFilesPicked}/>
           <input ref={cameraInputRef} type='file' accept='image/*' multiple capture='environment' style={{display:'none'}} onChange={onFilesPicked}/>

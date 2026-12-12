@@ -4,6 +4,28 @@ from fastapi import Depends, HTTPException, Request
 from ..customer_cabinet.record_scope import require_record_author
 
 
+def queue_prescription_assignment(cur, *, company_id, project_id, project_name, prescription_id, text, deadline, actor):
+    """A foreman of this object gets a поручение and can answer it."""
+    dedupe = 'PRESCRIPTION:' + str(prescription_id)
+    title = 'Предписание по объекту ' + str(project_name or '')
+    description = str(text or '').strip()
+    if deadline:
+        description = description + '\nСрок: ' + str(deadline)
+    cur.execute(
+        """INSERT INTO ai_tasks (
+            owner_scope, company_id, project_id, finding_id, project_name, title, description,
+            assigned_role, assigned_to, status, due_date, action_label, action_payload, dedupe_key,
+            created_by, created_by_id, created_at, updated_at)
+           SELECT 'company', %s, %s, NULL, %s, %s, %s, 'прораб', '', 'Новое', NULLIF(%s,'')::date,
+                  'Ответить на предписание', %s, %s, %s, %s, NOW(), NOW()
+           WHERE NOT EXISTS (
+             SELECT 1 FROM ai_tasks WHERE company_id=%s AND dedupe_key=%s)""",
+        (company_id, project_id, project_name, title, description, deadline or '',
+         '{"prescriptionId":' + str(int(prescription_id)) + '}', dedupe,
+         actor.get('name') or '', actor.get('id'), company_id, dedupe),
+    )
+
+
 def register_prescriptions_module(app, deps):
     authenticated = deps['get_current_user']
     read_roles = tuple(deps.get('read_roles') or ())
@@ -54,6 +76,11 @@ def register_prescriptions_module(app, deps):
                          'Открыто' if customer else data.get('status','Открыто'), photo_url,
                          parent['companyId'],parent['id'],actor['id']))
             record_id = cur.fetchone()[0]
+            queue_prescription_assignment(
+                cur, company_id=parent['companyId'], project_id=parent['id'],
+                project_name=parent['name'], prescription_id=record_id, text=text.strip(),
+                deadline='' if customer else data.get('deadline', ''), actor=actor,
+            )
         return {'id':record_id,'ok':True}
 
     @app.put('/prescriptions/{id}')

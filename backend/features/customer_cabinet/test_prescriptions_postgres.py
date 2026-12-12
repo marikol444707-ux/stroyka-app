@@ -24,6 +24,15 @@ class PrescriptionPostgresTest(unittest.TestCase):
             cur.execute('''CREATE TABLE prescriptions(id SERIAL PRIMARY KEY,project_name TEXT,number TEXT,
                 issued_by TEXT,issued_by_role TEXT,violation TEXT,deadline TEXT,responsible TEXT,status TEXT,
                 photo_url TEXT,fix_photo_url TEXT,fix_notes TEXT)''')
+            cur.execute('''CREATE TABLE ai_tasks(
+                id SERIAL PRIMARY KEY, owner_scope TEXT, company_id INT, project_id INT, finding_id INT,
+                project_name TEXT, title TEXT, description TEXT, assigned_role TEXT, assigned_to TEXT,
+                status TEXT, due_date DATE, action_label TEXT, action_payload TEXT, dedupe_key TEXT,
+                created_by TEXT, created_by_id INT, created_at TIMESTAMP DEFAULT NOW(), updated_at TIMESTAMP DEFAULT NOW(),
+                CONSTRAINT ck_ai_tasks_owner_scope CHECK (
+                    owner_scope IS NULL OR
+                    (owner_scope='company' AND company_id IS NOT NULL AND project_id IS NOT NULL) OR
+                    (owner_scope='platform' AND company_id IS NULL AND project_id IS NULL)))''')
             cur.execute('''CREATE TABLE warranty_defects(id SERIAL PRIMARY KEY,project_name TEXT,description TEXT,
                 found_at DATE,reported_by TEXT,reporter_phone TEXT,status TEXT,assigned_to TEXT,fix_notes TEXT,
                 fixed_at DATE,photo_url TEXT,severity TEXT,created_at TIMESTAMP DEFAULT NOW())''')
@@ -46,7 +55,7 @@ class PrescriptionPostgresTest(unittest.TestCase):
         self.customer={'id':10,'companyId':1,'role':'заказчик','name':'Клиент','projectId':1,'assignedProjects':['Лицей']}
         conn=self.connect()
         with conn.cursor() as cur:
-            cur.execute('TRUNCATE prescriptions,warranty_defects,project_documents,project_letters RESTART IDENTITY')
+            cur.execute('TRUNCATE prescriptions,warranty_defects,project_documents,project_letters,ai_tasks RESTART IDENTITY')
             for company,project,author,text in [(1,1,10,'Моё'),(1,1,11,'Другой заказчик'),(2,2,12,'Другая компания'),(1,3,10,'Другой объект')]:
                 cur.execute("INSERT INTO prescriptions(project_name,company_id,project_id,created_by_user_id,violation,status,fix_notes) VALUES('Лицей',%s,%s,%s,%s,'Открыто','Ответ подрядчика')",(company,project,author,text))
         conn.commit();conn.close()
@@ -102,6 +111,8 @@ class PrescriptionPostgresTest(unittest.TestCase):
         with conn.cursor() as cur:
             cur.execute('SELECT company_id,project_id,created_by_user_id,issued_by,status,responsible FROM prescriptions WHERE id=%s',(result['id'],))
             self.assertEqual(cur.fetchone(),(1,1,10,'Клиент','Открыто',''))
+            cur.execute('SELECT assigned_role,company_id,project_id,dedupe_key FROM ai_tasks')
+            self.assertEqual(cur.fetchone(),('прораб',1,1,'PRESCRIPTION:'+str(result['id'])))
         conn.close()
 
     def test_customer_cannot_mutate_same_role_other_author(self):

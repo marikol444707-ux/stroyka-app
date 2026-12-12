@@ -101,6 +101,9 @@ test.each(COMPANY_USER_ROLES)('%s sees a menu and a logout button', async (role)
   if (role === 'главный_инженер') {
     expect(screen.getByRole('button', { name: 'Снабжение' })).toBeInTheDocument();
   }
+  if (role === 'прораб') {
+    expect(screen.getByRole('button', { name: 'Склад' })).toBeInTheDocument();
+  }
   fireEvent.click(screen.getByRole('button', { name: 'Выйти' }));
   expect(logout).toHaveBeenCalled();
 });

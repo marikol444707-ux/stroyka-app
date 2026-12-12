@@ -23,9 +23,13 @@ test('shows frozen destination and opens document scanner before receipt', () =>
   expect(screen.getByText(/ООО Поставщик → ООО Покупатель/)).toBeInTheDocument();
   expect(screen.getByText(/Договор № Д-7/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', {name:'Принять'}));
-  expect(screen.getByText('📷 Сканировать накладную / счёт')).toBeInTheDocument();
+  expect(screen.getByRole('button', {name:'Подтвердить приёмку'})).toBeInTheDocument();
+  expect(screen.getByLabelText('Количество Кабель')).toHaveValue(2);
+  expect(screen.queryByText('📷 Сканировать накладную / счёт')).not.toBeInTheDocument();
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   expect(props.setReceiveForm).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', {name:'Сканировать накладную'}));
+  expect(screen.getByText('📷 Сканировать накладную / счёт')).toBeInTheDocument();
 });
 
 test('warns on historical delivery without frozen parties', () => {

@@ -1,9 +1,29 @@
 """Routes moved verbatim from backend/main.py."""
 
+from decimal import Decimal, InvalidOperation
+
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from typing import Optional
 import os
 import psycopg2
+
+
+def _accepted_quantity(value):
+    if isinstance(value, bool) or value in (None, "") or not isinstance(value, (str, int, float)):
+        raise HTTPException(400, "Укажите принятое количество")
+    try:
+        amount = Decimal(str(value).replace(",", "."))
+        if (
+            not amount.is_finite()
+            or amount < 0
+            or amount > Decimal("9999999999.9999")
+            or amount != amount.quantize(Decimal(".0001"))
+        ):
+            raise ValueError()
+    except (InvalidOperation, ValueError):
+        raise HTTPException(400, "Количество должно быть неотрицательным числом с точностью до 4 знаков") from None
+    return value
+
 
 def register_supply_deliveries_module(app, deps):
     CLIENT_ACCOUNT_ROLES = deps["CLIENT_ACCOUNT_ROLES"]
@@ -87,6 +107,25 @@ def register_supply_deliveries_module(app, deps):
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         _current_user: dict = Depends(get_current_user),
     ):
+        if data.get("quantityAcceptance") is True:
+            if _current_user.get("role") not in WAREHOUSE_ROLES:
+                raise HTTPException(403, "Нет права принимать поставки")
+            if data.get("physicalReceiptConfirmed") is not True:
+                raise HTTPException(400, "Подтвердите фактическое количество")
+            quantity = _accepted_quantity(data.get("receivedQuantity"))
+            quality = data.get("qualityStatus") or "Принято"
+            if quality not in ("Принято", "Частично", "Недостача", "Брак", "Несоответствие"):
+                raise HTTPException(400, "Укажите результат качества")
+            payload = dict(data)
+            payload["receivedQuantity"] = quantity
+            payload["qualityStatus"] = quality
+            payload["receivedBy"] = str(_current_user.get("name") or _current_user.get("email") or "").strip()
+            return deps["receive_delivery"](
+                id, payload,
+                x_company_id=x_company_id,
+                x_company_mode=x_company_mode,
+                _current_user=_current_user,
+            )
         raise HTTPException(409, 'Приёмка выполняется через проверку оригинала накладной: откройте «Принять» и загрузите документ')
 
     @router.post("/supply-deliveries/{id}/ai-check")

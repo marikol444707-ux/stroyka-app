@@ -70,6 +70,25 @@ test('company-scoped sources and records show net issued, not supplier debt', as
   expect(screen.getAllByRole('option', { name: /Школа/ })).toHaveLength(2);
 });
 
+test('a rejected issue stays on the form without a missing retry button', async () => {
+  global.fetch = jest.fn(async (url, options) => {
+    if (options?.method === 'POST') {
+      return { ok: false, status: 409, json: async () => ({ detail: 'Складская запись защищена от изменения. Обновите список и повторите выдачу.' }) };
+    }
+    return { ok: true, json: async () => ({ items: url.includes('/sources') ? sources : records }) };
+  });
+  render(<DistributionWorkspace {...props} />);
+  await screen.findByText(/Осталось по распределению/);
+  fireEvent.change(screen.getByLabelText('Партия 1'), { target: { value: '5' } });
+  fireEvent.change(screen.getByLabelText('Объект 1'), { target: { value: '11' } });
+  fireEvent.change(screen.getByLabelText('Количество 1'), { target: { value: '1' } });
+  fireEvent.change(screen.getByLabelText('Основание распределения'), { target: { value: 'Выдача' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Распределить одним пакетом' }));
+  expect(await screen.findByText(/защищена от изменения/)).toBeInTheDocument();
+  expect(screen.queryByText(/безопасного повтора/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Повторить неподтверждённую операцию' })).not.toBeInTheDocument();
+});
+
 test('batch sends all rows in one command with explicit source/project IDs', async () => {
   render(<DistributionWorkspace {...props} />);
   await screen.findByText(/Осталось по распределению: 15 м/);

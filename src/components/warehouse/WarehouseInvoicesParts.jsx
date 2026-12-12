@@ -2,7 +2,7 @@ import React from 'react';
 import { Check, Eye, Plus, QrCode, Truck, Upload, X } from 'lucide-react';
 import { invoiceImageAccept, normalizeInvoiceImageFiles } from '../../utils/invoiceImages';
 import { createWarehouseInvoiceItemForm } from '../../features/warehouse/warehouseInitialForms';
-import { groupSuppliers } from '../../utils/supplierUtils';
+import { invoiceSupplierOptions } from '../../utils/supplierUtils';
 import { identifiedInvoiceLines, isInvoiceLineIndex } from '../../utils/warehouseInvoiceSource';
 import { formatRub } from '../../utils/formatMoney';
 
@@ -11,6 +11,7 @@ export function WarehouseInvoiceForm({
   newInvoice,
   setNewInvoice,
   suppliers,
+  counterparties = [],
   projects,
   materialEstimates,
   getProjectWorkPackageOptions,
@@ -61,7 +62,10 @@ export function WarehouseInvoiceForm({
   const itemGridStyle = isMobile
     ? {display:'grid',gridTemplateColumns:'1fr',gap:'8px',marginBottom:'10px',padding:'10px',borderRadius:'12px',border:'1.5px solid '+C.border,backgroundColor:C.bg,minWidth:0}
     : {display:'grid',gridTemplateColumns:'minmax(180px,2.5fr) 0.8fr 0.8fr 0.9fr minmax(120px,1.2fr) minmax(130px,1.4fr) minmax(180px,1.8fr) auto',gap:'6px',marginBottom:'8px',alignItems:'center'};
-  const supplierOptions = React.useMemo(() => groupSuppliers(suppliers), [suppliers]);
+  const supplierOptions = React.useMemo(
+    () => invoiceSupplierOptions(suppliers, counterparties, user?.companyId || user?.company_id),
+    [suppliers, counterparties, user],
+  );
   const isMainWarehouse = newInvoice.location === 'Основной склад';
   const canReceiveWithoutSupplier = ['директор', 'зам_директора'].includes(String(user?.role || ''));
   const inventoryOnly = isMainWarehouse && newInvoice.inventoryOnly === true;
@@ -142,6 +146,7 @@ export function WarehouseInvoiceForm({
     setNewInvoice({
       ...newInvoice,
       location,
+      locationError: '',
       project: nextProject,
       warehouseTarget: nextProject ? 'object' : 'main',
       inventoryOnly: nextProject ? false : newInvoice.inventoryOnly,
@@ -165,7 +170,8 @@ export function WarehouseInvoiceForm({
     try {
       const normalizedPages = await normalizeInvoiceImageFiles(files);
       const urls = await Promise.all(normalizedPages.map(page => uploadPhoto(page.uploadFile, {projectName: invoiceProject, context: 'warehouse-invoices'})));
-      setNewInvoice(prev => ({...prev, photos: [...(prev.photos || []), ...urls.filter(Boolean)]}));
+      const kinds = files.map(file => (file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '')) ? 'pdf' : 'image');
+      setNewInvoice(prev => ({...prev, photos: [...(prev.photos || []), ...urls.filter(Boolean)], photoKinds: [...(prev.photoKinds || []), ...kinds.slice(0, urls.filter(Boolean).length)], saveError: ''}));
     } catch (error) {
       alert(error?.message || 'Не удалось подготовить фото накладной');
     }
@@ -175,6 +181,8 @@ export function WarehouseInvoiceForm({
   return (
     <div style={{...card,padding:isMobile?'14px':'20px',marginBottom:'20px',overflow:'hidden'}}>
       <h3 style={{color:C.text,marginBottom:'15px',fontWeight:'700'}}>Новая приходная накладная</h3>
+      <p style={{color:C.textSec,fontSize:'12px',marginTop:0}}>Чтобы провести приход, загрузите оригинал (PDF или фото). Если сервер не примет накладную, введённые данные останутся в этой форме.</p>
+      {newInvoice.saveError && <p role="alert" style={{color:C.danger,fontSize:'13px'}}>{newInvoice.saveError}</p>}
       <div style={formGridStyle}>
         <input placeholder={inventoryOnly ? 'Номер документа (необязательно)' : 'Номер накладной *'} value={newInvoice.number} onChange={event => setNewInvoice({...newInvoice, number: event.target.value})} style={{...inp,marginBottom:0,width:'100%',minWidth:0,boxSizing:'border-box'}}/>
         <input type="date" value={newInvoice.date} onChange={event => setNewInvoice({...newInvoice, date: event.target.value})} style={{...inp,marginBottom:0,width:'100%',minWidth:0,boxSizing:'border-box'}}/>
@@ -202,6 +210,9 @@ export function WarehouseInvoiceForm({
               {supplierOptions.map(supplier => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
             </select>
           )}
+          {!supplierOptions.length && !newInvoice.isNewSupplier && (
+            <p style={{color:C.textSec,fontSize:'12px',margin:'6px 0 0'}}>В этой компании нет карточек поставщиков и контрагентов. Отметьте «Поставщика нет в списке» и введите название. Чужие компании сюда не попадают.</p>
+          )}
         </div>}
         <input placeholder="Принял" value={newInvoice.acceptedBy} onChange={event => setNewInvoice({...newInvoice, acceptedBy: event.target.value})} style={{...inp,marginBottom:0,width:'100%',minWidth:0,boxSizing:'border-box'}}/>
         <select value={newInvoice.vat} disabled={inventoryOnly} onChange={event => setNewInvoice({...newInvoice, vat: event.target.value})} style={{...inp,marginBottom:0,width:'100%',minWidth:0,boxSizing:'border-box',opacity:inventoryOnly?0.65:1}}>
@@ -209,10 +220,11 @@ export function WarehouseInvoiceForm({
         </select>
         <div style={{gridColumn:spanAll,minWidth:0}}>
           <label style={{fontSize:'12px',color:C.textSec,display:'block',marginBottom:'5px'}}>Куда оприходовать:</label>
-          <select value={newInvoice.location} onChange={event => updateLocation(event.target.value)} style={{...inp,width:'100%',minWidth:0,boxSizing:'border-box'}}>
+          <select aria-label="Куда оприходовать" value={newInvoice.location || 'Основной склад'} onChange={event => updateLocation(event.target.value)} style={{...inp,width:'100%',minWidth:0,boxSizing:'border-box'}}>
             <option value="Основной склад">Основной склад</option>
             {(projects || []).map(project => <option key={project.id} value={project.name}>{project.name}</option>)}
           </select>
+          {newInvoice.locationError && <p role="alert" style={{color:C.danger,fontSize:'13px',margin:'6px 0 0'}}>{newInvoice.locationError}</p>}
           {invoiceProject && (
             <p style={{color:C.textSec,fontSize:'12px',lineHeight:1.45,margin:'6px 0 0'}}>
               Ручной приход на объект разрешён для прямых закупок и распоряжений директора. Позиции попадут в материалы объекта, журнал движения и сметный контроль; поставки по заявке принимайте через цепочку снабжения, чтобы не задвоить приход.
@@ -330,7 +342,7 @@ export function WarehouseInvoiceForm({
           📷 Камера
         </button>
         {(newInvoice.photos || []).map((url, index) => (
-          isPdfUrl(url)
+          (isPdfUrl(url) || (newInvoice.photoKinds || [])[index] === 'pdf')
             ? <a key={index} href={fileSrc(url)} target="_blank" rel="noreferrer" style={{width:'48px',height:'48px',borderRadius:'8px',display:'inline-flex',alignItems:'center',justifyContent:'center',textDecoration:'none',fontSize:'11px',fontWeight:800,color:C.info,border:'1.5px solid '+C.border,backgroundColor:C.infoLight}}>PDF</a>
             : <img key={index} src={fileSrc(url)} alt="" onClick={() => setShowPhotoModal(fileSrc(url))} style={{width:'48px',height:'48px',borderRadius:'8px',objectFit:'cover',cursor:'pointer',border:'1.5px solid '+C.border}}/>
         ))}

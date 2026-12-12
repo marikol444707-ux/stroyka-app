@@ -40,7 +40,7 @@ export default function ProjectsPage({ ctx }) {
     btnO, btnR, buildCableJournalContent, buildHiddenActContent, buildJPRContent, buildKS3Content, buildMaterialInspectionContent,
     buildPassportContent, buildTBContent, cableJournal, cableTypeOf,
     card, checklistItems, checklists, clients, companyName, companyRequisites,
-    deleteBrigadePayment, deleteStage,
+    deleteBrigadePayment, deleteStage, doPrint,
     directorMapActionTarget, directorMapContractForProject, editProject, editingItem,
     estimateKind, estimatePackage,
     estimateSearch, estimatesList, expByCategory, expandedProject, fileSrc,
@@ -592,7 +592,9 @@ export default function ProjectsPage({ ctx }) {
                     )}
                     {activeProjectTab==='Предписания'&&(
                       <ProjectPrescriptionsPanel
+                        projectId={p.id}
                         projectName={p.name}
+                        doPrint={doPrint}
                         prescriptionsList={prescriptionsList}
                         showForm={showForm}
                         setShowForm={setShowForm}

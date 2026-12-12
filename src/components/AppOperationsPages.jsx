@@ -44,6 +44,7 @@ export default function AppOperationsPages({ activePage, ui, constants, state, a
     showTransferForm,
     staff,
     suppliers,
+    clients = [],
     supplierCatalog,
     supplierInvoices,
     supplierOffers,
@@ -235,6 +236,7 @@ export default function AppOperationsPages({ activePage, ui, constants, state, a
           newInvoice={newInvoice}
           setNewInvoice={setNewInvoice}
           suppliers={suppliers}
+          counterparties={clients}
           estimatesList={estimatesList}
           invoices={invoices}
           saveInvoiceNew={saveInvoiceNew}

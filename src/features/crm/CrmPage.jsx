@@ -79,6 +79,8 @@ export default function CrmPage({
   users = [],
 }) {
   const [details, setDetails] = React.useState({ documents: [], tasks: [] });
+  const [objectDraft, setObjectDraft] = React.useState(null);
+  const [objectError, setObjectError] = React.useState('');
   const [detailsLoading, setDetailsLoading] = React.useState(false);
   const [documentForm, setDocumentForm] = React.useState({ docType: 'Договор', title: '', status: 'Загружен', number: '', docDate: '', confidential: false, notes: '', fileUrl: '' });
   const [taskForm, setTaskForm] = React.useState({ title: '', dueDate: '', assignedTo: '', notes: '' });
@@ -443,7 +445,7 @@ export default function CrmPage({
             </a>
           )}
           {lead.leadType === 'Клиент' && createProjectFromLead && (
-            <button onClick={() => createProjectFromLead(lead)} disabled={!!lead.projectId} style={{ ...btnG, padding: '6px 9px', fontSize: '11px', opacity: lead.projectId ? 0.7 : 1 }}>
+            <button onClick={() => { setObjectError(''); setObjectDraft({ lead, name: lead.name || '' }); }} disabled={!!lead.projectId} style={{ ...btnG, padding: '6px 9px', fontSize: '11px', opacity: lead.projectId ? 0.7 : 1 }}>
               <Building2 size={12} />{lead.projectId ? 'Объект создан' : 'В объект'}
             </button>
           )}
@@ -455,8 +457,32 @@ export default function CrmPage({
     );
   };
 
+  const submitObjectDraft = async () => {
+    if (!objectDraft?.lead) return;
+    const result = await createProjectFromLead(objectDraft.lead, objectDraft.name);
+    if (result?.error) {
+      setObjectError(result.error);
+      return;
+    }
+    setObjectDraft(null);
+    setObjectError('');
+  };
+
   return (
     <div style={{ width: '100%', maxWidth: '100%', minWidth: 0, overflowX: 'hidden' }}>
+      {objectDraft && (
+        <div role="dialog" aria-label="Название объекта" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 80, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+          <div style={{ ...card, padding: 16, width: 'min(420px, 100%)', background: C.bg || '#fff' }}>
+            <b style={{ color: C.text }}>Название объекта</b>
+            <input aria-label="Название объекта" value={objectDraft.name} onChange={event => setObjectDraft({ ...objectDraft, name: event.target.value })} style={{ ...inp, marginTop: 10, width: '100%', boxSizing: 'border-box' }} />
+            {objectError && <p role="alert" style={{ color: C.danger }}>{objectError}</p>}
+            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+              <button type="button" onClick={submitObjectDraft} style={btnO}>Создать объект</button>
+              <button type="button" onClick={() => { setObjectDraft(null); setObjectError(''); }} style={btnG}>Отмена</button>
+            </div>
+          </div>
+        </div>
+      )}
       <OpportunityCandidatesPanel API={API} C={C} compact={compact} />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '18px' }}>
         <div>
@@ -501,7 +527,15 @@ export default function CrmPage({
 
           <FormGrid compact={compact}>
             <select value={newLead.leadType || 'Клиент'} onChange={e => setNewLead({ ...newLead, leadType: e.target.value })} style={field(inp)}>{LEAD_TYPES.map(x => <option key={x}>{x}</option>)}</select>
-            <select value={newLead.stage || 'Новый'} onChange={e => setNewLead({ ...newLead, stage: e.target.value })} style={field(inp)}>{CRM_STAGES.map(x => <option key={x}>{x}</option>)}</select>
+            <select value={newLead.stage || 'Новый'} onChange={e => {
+              if (e.target.value === 'Передан в объект' && !(newLead.projectId || editingItem?.projectId)) {
+                setObjectError('Стадию «Передан в объект» можно поставить только после создания или привязки объекта');
+                return;
+              }
+              setObjectError('');
+              setNewLead({ ...newLead, stage: e.target.value });
+            }} style={field(inp)}>{CRM_STAGES.map(x => <option key={x} disabled={x === 'Передан в объект' && !(newLead.projectId || editingItem?.projectId)}>{x}</option>)}</select>
+            {objectError && <p role="alert" style={{ color: C.danger, fontSize: '12px' }}>{objectError}</p>}
             <input placeholder="Имя / компания *" value={newLead.name || ''} onChange={e => setNewLead({ ...newLead, name: e.target.value })} style={field(inp)} />
             <input placeholder="Телефон" value={newLead.phone || ''} onChange={e => setNewLead({ ...newLead, phone: e.target.value })} style={field(inp)} />
             <input placeholder="Email" value={newLead.email || ''} onChange={e => setNewLead({ ...newLead, email: e.target.value })} style={field(inp)} />

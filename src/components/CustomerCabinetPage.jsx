@@ -13,6 +13,7 @@ import PreviewModal from './PreviewModal';
 import ImagePreviewModal from './ImagePreviewModal';
 import { Search, Eye, Check, X, Plus } from 'lucide-react';
 import { formatRub } from '../utils/formatMoney';
+import { customerBudgetAmount, roundedContractTotal } from '../features/customer-cabinet/contractTotal';
 
 export default function CustomerCabinetPage(props) {
   const {
@@ -65,6 +66,8 @@ export default function CustomerCabinetPage(props) {
   const progress = progressData.loading || progressData.error
     ? { percent: null, plan: null, done: null, source: progressData.error ? 'error' : 'loading' }
     : customerProgress(myProject, progressData.estimates, confirmedJournal);
+  const contractTotal = progress.plan == null ? null : roundedContractTotal(progressData.estimates);
+  const budgetShown = customerBudgetAmount(myProject, contractTotal, progress.plan);
   const progressUnavailable = progressData.loading ? 'Загрузка данных…'
     : progressData.error ? 'Данные временно недоступны.' : '';
   let actRows = null;
@@ -257,7 +260,7 @@ export default function CustomerCabinetPage(props) {
               </div>
               <div style={{ ...card, padding: '16px', textAlign: 'center' }}>
                 <p style={{ color: C.textSec, fontSize: '12px', margin: '0 0 4px' }}>Бюджет</p>
-                <b style={{ color: C.text, fontSize: '16px' }}>{formatRub((Number(myProject.budget || 0) > 0 ? Number(myProject.budget) : Number(progress.plan || 0)))}</b>
+                <b style={{ color: C.text, fontSize: '16px' }}>{formatRub(budgetShown)}</b>
               </div>
               <div style={{ ...card, padding: '16px', textAlign: 'center' }}>
                 <p style={{ color: C.textSec, fontSize: '12px', margin: '0 0 4px' }}>Срок сдачи</p>
@@ -464,7 +467,7 @@ export default function CustomerCabinetPage(props) {
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '10px' }}>
                       <div style={{ padding: '10px', backgroundColor: C.bg, borderRadius: '8px' }}>
                         <p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Работы по смете</p>
-                        <b style={{ color: C.text, fontSize: '14px' }}>{planDone.plan === null ? 'Нет точного расчёта' : formatRub(Math.round(planDone.plan))}</b>
+                        <b style={{ color: C.text, fontSize: '14px' }}>{planDone.plan === null ? 'Нет точного расчёта' : formatRub(contractTotal)}</b>
                       </div>
                       <div style={{ padding: '10px', backgroundColor: C.successLight, borderRadius: '8px' }}>
                         <p style={{ color: C.success, fontSize: '11px', margin: '0 0 4px' }}>Выполнено</p>
@@ -503,7 +506,7 @@ export default function CustomerCabinetPage(props) {
                         );
                         html +=
                           '<tr><td colspan=7><b>ИТОГО:</b></td><td><b>' +
-                          formatRub(Math.round(planDone.plan)) + '</b></td></tr></table>';
+                          formatRub(contractTotal) + '</b></td></tr></table>';
                         showPreview(html, 'Сметы — ' + myProject.name);
                       }}
                       style={btnB}
@@ -655,7 +658,7 @@ export default function CustomerCabinetPage(props) {
                 if (issue) return <p role="status">{issue}</p>;
                 const payments = (projectPayments || []).filter((row) => customerProjectRecord(row, myProject));
                 const paid = payments.reduce((sum, row) => sum + Number(row.amount || 0), 0);
-                const budget = Number(myProject.budget || 0);
+                const budget = budgetShown;
                 const remain = budget - paid;
                 return (
                   <div>

@@ -30,7 +30,8 @@ describe('delivery list pagination', () => {
     expect(screen.getByText('Материал-1')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Показано поставок: 9 из 9');
     fireEvent.click(screen.getByRole('button', { name: 'Принять' }));
-    expect(screen.getByText('📷 Сканировать накладную / счёт')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Подтвердить приёмку' })).toBeInTheDocument();
+    expect(screen.queryByText('📷 Сканировать накладную / счёт')).not.toBeInTheDocument();
     expect(deps.setReceivingDeliveryId).not.toHaveBeenCalled();
     expect(deps.setReceiveForm).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /Показать ещё/ })).not.toBeInTheDocument();

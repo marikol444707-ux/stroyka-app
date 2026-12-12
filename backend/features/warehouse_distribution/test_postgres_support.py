@@ -55,6 +55,7 @@ class MovementModel(BaseModel):
     notes: str
     invoiceId: object = None
     invoiceLineIndex: object = None
+    recordSourceOnly: bool = False
 
 
 def extracted_movement_helper():
@@ -96,7 +97,9 @@ def extracted_movement_helper():
 DDL = '''
 CREATE TABLE companies(id integer PRIMARY KEY, name text, short_name text,
     active boolean DEFAULT TRUE, platform_account_id integer, plan text DEFAULT 'demo',
-    trial_until date, plan_expires_at date, payment_status text, suspended_at timestamp);
+    trial_until date, plan_expires_at date, payment_status text, suspended_at timestamp,
+    payment_access_status text, payment_read_only_since timestamp, payment_grace_days integer,
+    payment_suspend_on date, is_demo boolean DEFAULT FALSE);
 CREATE TABLE company_requisites(company_id integer PRIMARY KEY REFERENCES companies(id),
     full_name text, short_name text, inn text, kpp text, ogrn text,
     legal_address text, actual_address text, phone text, email text);
@@ -127,6 +130,17 @@ CREATE TABLE warehouse_history(id serial PRIMARY KEY,company_id integer,material
     quantity double precision,unit text,date text,project text,issued_to text,issued_by text,
     work_package text,date_time text,source_type text,source_id integer,
     source_invoice_id integer,source_invoice_line_index integer);
+CREATE OR REPLACE FUNCTION warehouse_movement_document_snapshot_guard()
+RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+  IF OLD.document_snapshot_json IS NOT NULL AND (
+     NEW.source_invoice_id IS DISTINCT FROM OLD.source_invoice_id OR
+     NEW.source_invoice_line_index IS DISTINCT FROM OLD.source_invoice_line_index OR
+     NEW.document_snapshot_json IS DISTINCT FROM OLD.document_snapshot_json
+  ) THEN RAISE EXCEPTION 'Warehouse movement document is immutable' USING ERRCODE='23514'; END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER warehouse_movement_document_snapshot_guard BEFORE UPDATE ON warehouse_movements
+FOR EACH ROW EXECUTE FUNCTION warehouse_movement_document_snapshot_guard();
 '''
 
 
@@ -188,7 +202,7 @@ class Fixture:
             self.calls = 0
             self.fail_on_call = None
             def apply(cur, model, company_id, actor):
-                assert model.invoiceId is None and model.invoiceLineIndex is None
+                assert model.recordSourceOnly is True and model.invoiceId and model.invoiceLineIndex is not None
                 self.calls += 1
                 result = self.helper(cur, model, company_id, actor)
                 if self.calls == self.fail_on_call:

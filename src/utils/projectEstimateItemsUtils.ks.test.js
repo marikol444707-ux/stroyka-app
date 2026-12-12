@@ -37,8 +37,8 @@ test('confirmed fractional work reaches both actual KS document actions with the
   actions.showKS2(project);
   const ks2 = new DOMParser().parseFromString(showPreview.mock.calls[0][0], 'text/html');
   const row = [...ks2.querySelectorAll('tr')].find(tr => tr.textContent.includes(item.name));
-  expect([...row.cells].slice(3).map(cell => cell.textContent)).toEqual(['0.25', '100', '25']);
-  expect(ks2.body.textContent).toContain('ВСЕГО к оплате: 25 руб.');
+  expect([...row.cells].slice(3).map(cell => cell.textContent)).toEqual(['0.25', '100,00 ₽', '25,00 ₽']);
+  expect(ks2.body.textContent).toContain('ВСЕГО к оплате: 25,00 ₽');
   const ks3 = new DOMParser().parseFromString(actions.buildKS3Content(project), 'text/html');
   const total = [...ks3.querySelectorAll('tr')].find(tr => tr.textContent.includes('ИТОГО выполнено работ:'));
   expect(total.cells[1].textContent).toBe('25 руб.');

@@ -184,7 +184,6 @@ export default function AccountingPerformerClosingPanel({
           isContractor: isContractorLike(staffRow),
         };
       })
-      .filter(row => row.roomName !== 'Без помещения')
       .filter(row => row.executionTotal > 0)
       .filter(row => !projectFilter || row.project === projectFilter)
       .filter(row => !performerFilter || row.performerName === performerFilter)
@@ -196,7 +195,7 @@ export default function AccountingPerformerClosingPanel({
       .filter(work => work.settlementVersion !== 2)
       .filter(work => safeText(work.status) === 'Подтверждено')
       .filter(work => monthOf(work.confirmedAt || work.date) === month)
-      .filter(work => (safeText(work.roomName || work.room_name) || 'Без помещения') === 'Без помещения' || workExecutionTotal(work) <= 0);
+      .filter(work => workExecutionTotal(work) <= 0);
   }, [workJournal, month]);
 
   const groups = useMemo(() => {
@@ -458,7 +457,7 @@ export default function AccountingPerformerClosingPanel({
         </div>
         {blockedRows.length > 0 && (
           <p style={{ color: C.warning, margin: '10px 0 0', fontSize: '12px', fontWeight: 700 }}>
-            Не попадут в акт: {blockedRows.length} подтверждённых строк без помещения или исполнительской суммы. Исправьте ЖПР перед закрытием месяца.
+            Не попадут в акт: {blockedRows.length} подтверждённых строк без исполнительской суммы. Строки без помещения входят в закрытие как «Без помещения».
           </p>
         )}
       </div>

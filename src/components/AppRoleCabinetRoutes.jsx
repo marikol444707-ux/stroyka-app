@@ -105,6 +105,7 @@ export default function AppRoleCabinetRoutes({
         fileSrc={selectors.fileSrc}
         setShowPhotoModal={setShowPhotoModal}
         fmtMeasure={selectors.fmtMeasure}
+        doPrint={doPrint}
       />
     );
   }

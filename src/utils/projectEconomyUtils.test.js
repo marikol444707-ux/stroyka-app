@@ -1,4 +1,4 @@
-import { financeRowMatchesProject, projectExpenseCategories } from './projectEconomyUtils';
+import { buildProjectEconomy, financeRowMatchesProject, projectExpenseCategories } from './projectEconomyUtils';
 
 const project = { id: 8, name: 'Школа ', companyId: 7 };
 
@@ -26,6 +26,32 @@ test('expense totals use the object id and ignore another company with the same 
   });
   expect(categories.other).toBe(150);
   expect(categories.accountable).toBe(20);
+});
+
+test('closed to the customer equals the accepted KS-2 lines, not the whole estimate rows', () => {
+  const project = { id: 128, companyId: 2, name: 'Общее' };
+  const estimate = {
+    id: 9,
+    sections: [{
+      name: 'Работы',
+      items: [
+        { type: 'work', name: 'Штукатурка', unit: 'м', quantity: 100, priceWork: 24419.33, doneQuantity: 100 },
+        { type: 'work', name: 'Окраска', unit: 'м', quantity: 2, priceWork: 334, doneQuantity: 0 },
+      ],
+    }],
+  };
+  const economy = buildProjectEconomy({
+    project,
+    projectPlanDone: () => ({ plan: 2581705, done: 2441933 }),
+    activeEstimatesForProject: () => [estimate],
+    workJournal: [
+      { projectId: 128, companyId: 2, status: 'Подтверждено', estimateItemKey: '9:0:1', quantity: 1, customerTotal: 334 },
+      { projectId: 128, companyId: 2, status: 'Подтверждено', estimateItemKey: '9:0:1', quantity: 1, customerTotal: 334 },
+      { projectId: 128, companyId: 2, status: 'Отклонено', estimateItemKey: '9:0:0', quantity: 100, customerTotal: 2441933 },
+    ],
+  });
+  expect(economy.customerClosed).toBe(668);
+  expect(economy.customerPlan).toBe(2581705);
 });
 
 test('wagon delivery linked to a direct expense is not also kept as the hidden mirror', () => {
