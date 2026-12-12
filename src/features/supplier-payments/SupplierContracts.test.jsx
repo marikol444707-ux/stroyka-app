@@ -16,7 +16,7 @@ test('creates original directly from supplier card without offer or payer form',
  fireEvent.change(screen.getByLabelText('Дата договора'),{target:{value:'2026-09-20'}});
  fireEvent.change(screen.getByLabelText('Срок'),{target:{value:'open_ended'}});
  fireEvent.change(screen.getByLabelText('Действует с'),{target:{value:'2026-09-20'}});
- fireEvent.click(screen.getByLabelText('Реквизиты и условия проверены'));
+ fireEvent.click(screen.getByRole('button',{name:'Проверить договор'}));
  fireEvent.click(screen.getByText('Сохранить договор'));
  await screen.findByText('Договор сохранён. Повторно загружать его в КП не нужно.');
  const call=global.fetch.mock.calls.find(([url,options])=>url.endsWith('/contracts')&&options.method==='POST');
@@ -31,5 +31,23 @@ test('shows existing original and starts addendum without uploading original aga
 });
 test('company mismatch never displays foreign documents',async()=>{
  global.fetch=jest.fn(async()=>({ok:true,json:async()=>({...context,companyId:99})}));render(<Panel {...props}/>);
- await screen.findByRole('alert');expect(screen.queryByText('Добавить договор')).toBeNull();
+ await screen.findByRole('alert'); expect(screen.queryByText('Добавить договор')).toBeNull();
+});
+test('a reviewed contract stays marked and the check action is already pressed',async()=>{
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>({...context,items:[{id:10,status:'reviewed',sourceFileId:31,sourceFileUrl:'/tenant-files/31/content',snapshot:{number:'C',date:'2026-09-20',buyer,supplier}}]})}));
+ render(<Panel {...props} role="директор"/>);
+ expect(await screen.findByText(/проверен/)).toBeInTheDocument();
+ fireEvent.click(screen.getByText('Изменить'));
+ expect(screen.getByRole('button',{name:'Проверить договор'})).toHaveAttribute('aria-pressed','true');
+ expect(screen.getByText('Реквизиты и условия проверены')).toBeInTheDocument();
+});
+test('supply specialist sees the check action and a foreman does not',async()=>{
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>context}));
+ const {rerender}=render(<Panel {...props} role="снабженец"/>);
+ fireEvent.click(await screen.findByText('Добавить договор'));
+ expect(screen.getByRole('button',{name:'Проверить договор'})).toBeInTheDocument();
+ rerender(<Panel {...props} role="прораб"/>);
+ expect(await screen.findByText(/Проверка договора/)).toBeInTheDocument();
+ expect(screen.queryByRole('button',{name:'Проверить договор'})).toBeNull();
+ expect(screen.queryByText('Добавить договор')).toBeNull();
 });

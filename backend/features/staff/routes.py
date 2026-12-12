@@ -283,6 +283,8 @@ def register_staff_module(app, deps):
         if project_name and project_name not in assigned_projects:
             assigned_projects.append(project_name)
         assigned_projects = list(dict.fromkeys(assigned_projects))
+        if role in ("снабженец", "кладовщик") and not assigned_projects:
+            raise HTTPException(status_code=400, detail="Назначьте хотя бы один объект")
         if assigned_projects:
             cur.execute(
                 """SELECT name

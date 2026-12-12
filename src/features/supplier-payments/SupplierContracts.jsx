@@ -1,12 +1,14 @@
 import React,{useEffect,useRef,useState} from 'react';
 import ContractPartyFields from './ContractPartyFields';
+import {CONTRACT_REVIEW_ROLES, SUPPLIER_CONTRACT_CHECK_PLACE} from './contractCheckPlace';
 import {legalDraft} from './contractReviewClient';
 import './SupplierContractReviewPanel.css';
 export default function SupplierContracts(props){
  if(!Number.isSafeInteger(props.companyId)||!Number.isSafeInteger(props.supplierId))return null;
- return <Contracts key={`${props.companyId}:${props.supplierId}:${props.userId}`} {...props}/>;
+ return <Contracts key={`${props.companyId}:${props.supplierId}:${props.userId}:${props.role||''}`} {...props}/>;
 }
-function Contracts({API,companyId,supplierId,userId}){
+function Contracts({API,companyId,supplierId,userId,role}){
+ const canReview=role==null||CONTRACT_REVIEW_ROLES.includes(role);
  const base=`${API}/companies/${companyId}/suppliers/${supplierId}/contracts`;
  const key=`supplier-original:${API}:${userId}:${companyId}:${supplierId}`;
  const [data,setData]=useState(null),[form,setForm]=useState(null),[side,setSide]=useState('supplier');
@@ -25,7 +27,7 @@ function Contracts({API,companyId,supplierId,userId}){
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[base,key]);
  const act=async work=>{if(running.current)return;running.current=true;setBusy(true);setError('');try{await work();}catch(e){if(active.current)setError(e.message);}finally{running.current=false;if(active.current)setBusy(false);}};
- const edit=(source=null,addendum=false)=>{const s=source?.snapshot;setSuccess('');setRecognized(null);setChecked(false);
+ const edit=(source=null,addendum=false)=>{const s=source?.snapshot;setSuccess('');setRecognized(null);setChecked(Boolean(source)&&source.status==='reviewed'&&!addendum);
   setForm({requestId:crypto.randomUUID(),sourceFileId:source?.sourceFileId||null,number:s?.number||'',date:s?.date||'',buyer:legalDraft(s?.buyer||data.buyer),supplier:legalDraft(s?.supplier||data.supplier),
    paymentTerms:s?.paymentTerms||'',applicability:s?.applicability||{scope:'company',projectId:null,term:'',startsOn:'',endsOn:null},
    ...(source?{revisesContractId:source.id}:{}),...(addendum?{addendum:{sourceFileId:null,number:'',date:''}}:{})});};
@@ -69,15 +71,18 @@ function Contracts({API,companyId,supplierId,userId}){
     <div className="contract-actions">{['supplier','buyer'].map(s=><button type="button" key={s} onClick={()=>setSide(s)}>{s==='supplier'?'Поставщик':'Наша компания'}</button>)}</div>
     <ContractPartyFields side={side} value={form[side]} profile={data[side]} recognized={recognized?.[side]} onChange={(field,value)=>change({[side]:{...form[side],[field]:value}})} onApply={(field,value)=>change({[side]:{...form[side],[field]:value}})}/>
     <label>Условия оплаты<textarea value={form.paymentTerms} onChange={e=>change({paymentTerms:e.target.value})}/></label>
-    <label><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/>Реквизиты и условия проверены</label>
-    <div className="contract-actions"><button type="submit" disabled={!checked||!form.sourceFileId||(form.addendum&&!form.addendum.sourceFileId)}>Сохранить договор</button><button type="button" onClick={()=>setForm(null)}>Отмена</button></div>
+    {canReview&&<div className="contract-actions"><button type="button" aria-pressed={checked} onClick={()=>setChecked(true)}>Проверить договор</button></div>}
+    {checked&&<p role="status">Реквизиты и условия проверены</p>}
+    {form.revisesContractId&&!form.addendum&&<p>Сохранённая версия остаётся проверенной, пока вы не сохраните новую.</p>}
+    <div className="contract-actions"><button type="submit" disabled={!canReview||!checked||!form.sourceFileId||(form.addendum&&!form.addendum.sourceFileId)}>Сохранить договор</button><button type="button" onClick={()=>setForm(null)}>Отмена</button></div>
    </fieldset></form>:data&&<>
-    <button type="button" onClick={()=>edit()}>Добавить договор</button>
+    <p>Проверка договора: {SUPPLIER_CONTRACT_CHECK_PLACE}.</p>
+    {canReview&&<button type="button" onClick={()=>edit()}>Добавить договор</button>}
     {data.items.length===0&&<p>Договоров пока нет.</p>}
-    {data.items.map(item=><article key={item.id} className="supplier-contract-item"><h4>№ {item.snapshot.number} от {item.snapshot.date}{item.archived?' · в архиве':''}</h4>
+    {data.items.map(item=><article key={item.id} className="supplier-contract-item"><h4>№ {item.snapshot.number} от {item.snapshot.date}{item.status==='reviewed'?' · проверен':''}{item.archived?' · в архиве':''}</h4>
      <a href={`${API}${item.sourceFileUrl}`} target="_blank" rel="noopener noreferrer">Открыть договор</a>
      {item.snapshot.addenda?.map(a=><p key={a.sourceFileId}><a href={`${API}/tenant-files/${a.sourceFileId}/content`} target="_blank" rel="noopener noreferrer">Допсоглашение № {a.number}</a></p>)}
-     {!item.archived&&<div className="contract-actions"><button onClick={()=>edit(item)}>Изменить</button><button onClick={()=>edit(item,true)}>Добавить допсоглашение</button></div>}
+     {!item.archived&&canReview&&<div className="contract-actions"><button onClick={()=>edit(item)}>Изменить</button><button onClick={()=>edit(item,true)}>Добавить допсоглашение</button></div>}
     </article>)}
    </>}
  </section>;

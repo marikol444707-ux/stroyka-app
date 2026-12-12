@@ -8,11 +8,11 @@ export default function AccountingSupplierContracts(props) {
   const role = companyContext.selectedCompany?.role || user.role;
   if (companyContext.loading || companyContext.mode === 'all_companies' || companyContext.selectedCompany?.readOnly
     || companyContext.selectedCompany?.active === false || !Number.isSafeInteger(companyId) || companyId <= 0
-    || !['директор', 'зам_директора', 'бухгалтер'].includes(role)) return null;
-  return <Workspace key={`${companyId}:${user.id}:${role}`} {...props} companyId={companyId}/>;
+    || !['директор', 'зам_директора', 'бухгалтер', 'снабженец'].includes(role)) return null;
+  return <Workspace key={`${companyId}:${user.id}:${role}`} {...props} companyId={companyId} role={role}/>;
 }
 
-function Workspace({API, companyId, companyContext, user, suppliers = [], supplierOffers = [], supplyRequests = [], projects = [], C = {}}) {
+function Workspace({API, companyId, companyContext, user, role, suppliers = [], supplierOffers = [], supplyRequests = [], projects = [], C = {}}) {
   const [selectedId, setSelectedId] = useState('');
   const available = suppliers.filter(supplier => supplier.companyId === companyId && Number.isSafeInteger(supplier.id));
   const supplier = available.find(row => String(row.id) === selectedId);
@@ -29,7 +29,7 @@ function Workspace({API, companyId, companyContext, user, suppliers = [], suppli
       <option value="">Выберите поставщика</option>
       {available.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
     </select></label>
-    {supplier && <SupplierContracts API={API} companyId={companyId} supplierId={supplier.id} userId={user.id}/>}
+    {supplier && <SupplierContracts API={API} companyId={companyId} supplierId={supplier.id} userId={user.id} role={role}/>}
     {supplier && canCheck && offers.map(offer => {
       const request = supplyRequests.find(row => row.id === offer.requestId && row.companyId === companyId);
       const projectId = uniqueScopedProjectId(projects, request.project, companyId);

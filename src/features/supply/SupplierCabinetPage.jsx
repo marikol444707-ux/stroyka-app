@@ -23,6 +23,18 @@ import {requestForOffer, singleLineQuotePrices} from './offerItemScopes';
 import { groupSuppliers, normalizeSupplierPayload, supplierIdentityKeys } from '../../utils/supplierUtils';
 import { formatRub } from '../../utils/formatMoney';
 
+function SupplierDeliveryFacts({delivery, C}) {
+  if (!delivery) return null;
+  const contract = [delivery.contractNumber, delivery.contractDate ? 'от ' + delivery.contractDate : ''].filter(Boolean).join(' ');
+  return <div aria-label="Данные доставки" style={{margin:'6px 0', fontSize:'11px', color:C.textSec}}>
+    <p style={{margin:'2px 0'}}>Адрес доставки: {delivery.deliveryAddress || 'не указан'}</p>
+    <p style={{margin:'2px 0'}}>Принимает товар: {[delivery.receiverName, delivery.receiverPhone].filter(Boolean).join(' · ') || 'не указан'}</p>
+    <p style={{margin:'2px 0'}}>Окно приёмки: {delivery.acceptanceWindow || 'не указано'}</p>
+    <p style={{margin:'2px 0'}}>Желаемая дата: {delivery.desiredDeliveryDate || 'не указана'}</p>
+    <p style={{margin:'2px 0'}}>Договор с вашей компанией: {contract || 'не указан'}</p>
+  </div>;
+}
+
 const normalizeSupplierIdentity = value => String(value || '')
   .toLowerCase()
   .replace(/["'«»„“”]/g, '')
@@ -416,6 +428,7 @@ export default function SupplierCabinetPage({
                           </ol>
                         </>);})()}
                         {req.deliveryAddress && <p style={{color:C.textSec,margin:'3px 0',fontSize:'11px'}}>Адрес доставки: {req.deliveryAddress}</p>}
+                        {req.supplierDelivery && <SupplierDeliveryFacts delivery={req.supplierDelivery} C={C} />}
                         {(req.contactName || req.contactEmail || req.contactPhone) && <p style={{color:C.textSec,margin:'3px 0',fontSize:'11px'}}>Контакт по заявке: {[req.contactName,req.contactEmail,req.contactPhone].filter(Boolean).join(' · ')}</p>}
                         {req.notes && <p style={{color:C.textMuted,margin:'0',fontSize:'11px',fontStyle:'italic'}}>«{req.notes}»</p>}
                         {o.aiRecommended && <span style={badge(C.accent,C.accentLight,C.accentBorder||C.border)}>🤖 AI рекомендовал вас</span>}
@@ -643,7 +656,8 @@ export default function SupplierCabinetPage({
                       <div style={{padding:'10px 12px',marginBottom:'10px',border:'1px solid '+C.border,borderRadius:'8px',backgroundColor:C.bgCard||C.bg}}>
                         <b style={{color:C.text,fontSize:'11px'}}>Куда везём</b>
                         <p style={{color:C.text,margin:'4px 0',fontSize:'12px'}}>{req.companyName || o.partySnapshot?.buyer?.fullName || 'Заказчик'} · {req.project || 'Объект не указан'}</p>
-                        <p style={{color:req.deliveryAddress?C.textSec:C.warning,margin:'3px 0',fontSize:'11px'}}>Адрес: {req.deliveryAddress || 'не указан — уточните у заказчика до отправки'}</p>
+                        <p style={{color:req.deliveryAddress?C.textSec:C.warning,margin:'3px 0',fontSize:'11px'}}>Адрес: {req.deliveryAddress || req.supplierDelivery?.deliveryAddress || 'не указан — уточните у заказчика до отправки'}</p>
+                        {req.supplierDelivery && <SupplierDeliveryFacts delivery={req.supplierDelivery} C={C} />}
                         {(req.contactName || req.contactEmail || req.contactPhone) && <p style={{color:C.textSec,margin:'3px 0',fontSize:'11px'}}>Контакт: {[req.contactName,req.contactEmail,req.contactPhone].filter(Boolean).join(' · ')}</p>}
                         <p style={{color:C.textMuted,margin:'5px 0 0',fontSize:'10px'}}>Эти данные закреплены за заявкой и сохранятся в документах поставки.</p>
                       </div>

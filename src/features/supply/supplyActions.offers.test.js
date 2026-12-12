@@ -54,7 +54,7 @@ describe('selectSupplierOffer', () => {
     await createSupplyActions(deps).selectSupplierOffer(42);
 
     expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({ action: 'select' });
-    expect(deps.notify).toHaveBeenCalledWith('КП утверждено директором', 'supply');
+    expect(deps.notify).toHaveBeenCalledWith('КП утверждено', 'supply');
     expect(deps.refreshData).toHaveBeenCalledTimes(1);
     expect(window.alert).not.toHaveBeenCalled();
   });

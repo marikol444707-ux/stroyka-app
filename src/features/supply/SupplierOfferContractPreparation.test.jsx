@@ -12,7 +12,9 @@ afterEach(()=>{global.fetch=originalFetch;if(old===undefined)delete process.env[
 const props={API:'/api',user:{id:1,role:'директор'},companyContext:{selectedCompanyId:1,selectedCompany:{companyId:1,role:'директор'}},request:{companyId:1},offer:{id:4,companyId:1,status:'Утверждено'}};
 test('adds the contract once and displays the saved original after saving',async()=>{
  render(<SupplierOfferContractPreparation {...props}/>);
- fireEvent.click(await screen.findByRole('button',{name:'Добавить договор'}));
+ expect(await screen.findByText(/Бухгалтерия → Документы поставщиков → Договоры поставщиков/)).toBeInTheDocument();
+ expect(screen.getByRole('button',{name:'Открыть в бухгалтерии'})).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Проверить договор'}));
  mockHistory([contract]);
  fireEvent.click(screen.getByText('Save reviewed contract'));
  expect(await screen.findByText(/Договор № 362/)).toBeInTheDocument();
@@ -25,14 +27,14 @@ test('a saved contract stays connected after remount without another review',asy
  await screen.findByText(/Договор № 362/);view.unmount();
  render(<SupplierOfferContractPreparation {...props}/>);
  await screen.findByText(/Договор № 362/);
- expect(screen.queryByRole('button',{name:'Добавить договор'})).not.toBeInTheDocument();
+ expect(screen.queryByRole('button',{name:'Проверить договор'})).not.toBeInTheDocument();
 });
 test('failed loading does not ask to upload or review the contract again',async()=>{
  global.fetch=jest.fn(async()=>({ok:false,json:async()=>({})}));
  render(<SupplierOfferContractPreparation {...props}/>);
  await screen.findByRole('alert');
  expect(screen.getByRole('button',{name:'Повторить загрузку'})).toBeInTheDocument();
- expect(screen.queryByRole('button',{name:'Добавить договор'})).not.toBeInTheDocument();
+ expect(screen.queryByRole('button',{name:'Проверить договор'})).not.toBeInTheDocument();
 });
 test('a foreign contract is not displayed as connected',async()=>{
  mockHistory([{...contract,companyId:2}]);render(<SupplierOfferContractPreparation {...props}/>);
@@ -42,6 +44,12 @@ test('a changed party version requires choosing a contract for the changed parti
  mockHistory([{...contract,partyVersion:2}]);render(<SupplierOfferContractPreparation {...props}/>);
  await screen.findByRole('button',{name:'Выбрать договор'});
  expect(screen.queryByText(/используется автоматически/)).not.toBeInTheDocument();
+});
+test('a supply specialist checks the contract on the quote without the accounting shortcut',async()=>{
+ render(<SupplierOfferContractPreparation {...props} user={{id:3,role:'снабженец'}} companyContext={{...props.companyContext,selectedCompany:{companyId:1,role:'снабженец'}}}/>);
+ expect(await screen.findByRole('button',{name:'Проверить договор'})).toBeInTheDocument();
+ expect(screen.getByText(/Документы поставщиков/)).toBeInTheDocument();
+ expect(screen.queryByRole('button',{name:'Открыть в бухгалтерии'})).not.toBeInTheDocument();
 });
 test.each([
  {offer:{...props.offer,status:'Новое'}},

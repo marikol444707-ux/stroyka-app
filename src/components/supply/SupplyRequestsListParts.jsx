@@ -14,6 +14,26 @@ import {
 import { supplierEmailNotificationLabel, supplierMaxNotificationLabel } from '../../utils/supplyNotificationUtils';
 import { formatRub } from '../../utils/formatMoney';
 
+const SupplierOfferContractPreparation = React.lazy(() => import('../../features/supply/SupplierOfferContractPreparation'));
+
+function QuoteChoiceJournal({API, offerId, color}) {
+  const [actor, setActor] = React.useState('');
+  React.useEffect(() => {
+    let cancelled = false;
+    fetch((API || '') + '/supplier-offers/' + offerId + '/history', {cache: 'no-store'})
+      .then(response => (response.ok ? response.json() : []))
+      .then(rows => {
+        if (cancelled || !Array.isArray(rows)) return;
+        const selected = [...rows].reverse().find(row => row.eventType === 'selected' && row.actorName);
+        setActor(selected ? selected.actorName + (selected.actorRole ? ', ' + selected.actorRole : '') : '');
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [API, offerId]);
+  if (!actor) return null;
+  return <p style={{color, margin: '4px 0 0', fontSize: '12px'}}>Утвердил: {actor}</p>;
+}
+
 export function SupplyRequestsEmpty({ C, card }) {
   return <div style={{ ...card, padding: '40px', textAlign: 'center', color: C.textMuted }}>Заявок нет</div>;
 }
@@ -352,6 +372,7 @@ export function OffersBlock({
   rejectSupplierOffer,
   withdrawSupplierOffer,
   canApprove,
+  canChooseOffer = canApprove,
   onOpenSupplierLink,
 }) {
   const scope = JSON.stringify([API, user?.id, user?.role, request.id, request.companyId,
@@ -398,14 +419,14 @@ export function OffersBlock({
           </div>
           <div style={{ display: 'flex', gap: '4px', alignItems: 'center', flexWrap: 'wrap' }}>
             <span style={badge(stC, stBg, stBd)}>{o.status}</span>
-            {o.status === 'Получено' && canApprove && !compact && (
+            {o.status === 'Получено' && canChooseOffer && !compact && (
               <>
                 {o.requestedItemsJson ? <OfferLineSelection offer={o} offers={activeOffers} onSelect={selectSupplierOffer} C={C} buttonStyle={btnGr}/>
                   : <button onClick={() => selectSupplierOffer(o.id)} style={{ ...btnGr, padding: '3px 8px', fontSize: '11px' }}><Check size={11} />Выбрать</button>}
                 <button onClick={() => rejectSupplierOffer(o.id)} style={{ ...btnR, padding: '3px 8px', fontSize: '11px' }}><X size={11} /></button>
               </>
             )}
-            {o.status === 'Ожидает ответа' && canApprove && !compact && (
+            {o.status === 'Ожидает ответа' && canChooseOffer && !compact && (
               <button onClick={() => withdrawSupplierOffer(o.id, 'Отозвать запрос КП у поставщика?')} style={{ ...btnG, padding: '3px 8px', fontSize: '11px' }}><X size={11} />Отозвать</button>
             )}
           </div>
@@ -417,19 +438,22 @@ export function OffersBlock({
   return (
     <div style={{ borderTop: '1.5px dashed ' + C.border, paddingTop: '10px', marginTop: '10px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px', flexWrap: 'wrap' }}>
-        <b style={{ color: C.text, fontSize: '12px' }}>📊 КП от поставщиков ({offerCounterText}){winner ? ' · ✅ выбрано' : ''}</b>
-        {canApprove && (
+        <div>
+          <b style={{ color: C.text, fontSize: '12px' }}>📊 КП от поставщиков ({offerCounterText}){winner ? ' · ✅ выбрано' : ''}</b>
+          {winner && <QuoteChoiceJournal API={API} offerId={winner.id} color={C.textSec} />}
+        </div>
+        {canChooseOffer && (
           <button onClick={() => runCompareKp(request.id)} disabled={compareLoading || receivedOffers.length < 2} style={{ ...btnGr, padding: '4px 10px', fontSize: '11px', opacity: compareLoading ? 0.6 : 1 }}>
             <Bot size={11} />{compareLoading ? 'Сравниваем предложения…' : 'Сравнить предложения'}
           </button>
         )}
-        {canApprove && (
+        {canChooseOffer && (
           <button onClick={recipientCheck.reload} disabled={recipientCheck.status === 'loading'} style={{ ...btnG, padding: '4px 10px', fontSize: '11px', opacity: recipientCheck.status === 'loading' ? 0.6 : 1 }}>
             {recipientCheck.status === 'loading' ? 'Обновляю…' : 'Обновить КП и уведомления'}
           </button>
         )}
       </div>
-      {canApprove && receivedOffers.length < 2 && <p style={{ color: C.textSec, fontSize: 12 }}>Для сравнения нужны ответы двух поставщиков. Получено: {receivedOffers.length} из 2.</p>}
+      {canChooseOffer && receivedOffers.length < 2 && <p style={{ color: C.textSec, fontSize: 12 }}>Для сравнения нужны ответы двух поставщиков. Получено: {receivedOffers.length} из 2.</p>}
       <CommercialComparison C={C} compareResult={compareResult} hasSelectedOffer={Boolean(winner)} onShowOffer={id => { const card = document.getElementById(`request-${request.id}-offer-${id}`); card?.scrollIntoView({ block: 'center' }); card?.focus({ preventScroll: true }); }} />
       {recipientCheck.status === 'loading' && <p role='status'>Обновляем КП и сведения об уведомлениях…</p>}
       {recipientCheck.error && (
@@ -444,6 +468,7 @@ export function OffersBlock({
         </div>
       )}
       {activeOffers.map(o => renderOffer(o))}
+      {winner && <React.Suspense fallback={null}><SupplierOfferContractPreparation API={API} user={user} companyContext={companyContext} request={request} offer={winner}/></React.Suspense>}
       {historyOffers.length > 0 && (
         <details style={{ marginTop: activeOffers.length ? '6px' : '0' }}>
           <summary style={{ cursor: 'pointer', color: C.textSec, fontSize: '11px', fontWeight: 700, padding: '6px 0' }}>
@@ -507,6 +532,7 @@ export function SupplyRequestCard(props) {
     setSupplyExpandedId,
     canConfirmProrab,
     canApprove,
+    refreshData,
     confirmSupplyAsProrab,
     approveSupplyAsDirector,
     openRequestKpModal,
@@ -624,6 +650,31 @@ export function SupplyRequestCard(props) {
             {isMine && user?.role !== 'главный_инженер' && (request.status === 'Новая' || request.status === 'Подтверждена прорабом') && (
               <button onClick={() => cancelSupply(request.id)} style={{ ...btnG, padding: '4px 10px', fontSize: '11px' }}>Отменить</button>
             )}
+            {canDispatchKp && (
+              <label style={{display:'inline-flex', alignItems:'center', gap:'6px', fontSize:'11px', color:C.text}}>
+                <input
+                  type="checkbox"
+                  aria-label="Показать поставщику данные доставки"
+                  checked={Boolean(request.showSupplierDelivery)}
+                  onChange={async (event) => {
+                    const enabled = event.target.checked;
+                    const response = await fetch((API || '') + '/supply-requests/' + request.id + '/supplier-delivery-visibility', {
+                      method: 'PUT',
+                      credentials: 'include',
+                      headers: {'Content-Type': 'application/json'},
+                      body: JSON.stringify({enabled}),
+                    });
+                    const data = await response.json().catch(() => ({}));
+                    if (!response.ok) {
+                      alert(typeof data.detail === 'string' ? data.detail : 'Не удалось изменить видимость доставки');
+                      return;
+                    }
+                    if (typeof refreshData === 'function') refreshData();
+                  }}
+                />
+                Показать поставщику данные доставки
+              </label>
+            )}
           </div>
         </div>
       </div>
@@ -676,6 +727,7 @@ export function SupplyRequestCard(props) {
         rejectSupplierOffer={rejectSupplierOffer}
         withdrawSupplierOffer={withdrawSupplierOffer}
         canApprove={canApprove}
+        canChooseOffer={props.canChooseOffer}
         onOpenSupplierLink={onOpenSupplierLink}
       />
     </article>

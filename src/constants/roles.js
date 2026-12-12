@@ -59,6 +59,7 @@ export const ROLE_GROUPS = [
 export const PROJECT_OBJECT_ROLES = [
   'прораб', 'главный_инженер', 'технадзор', 'стройконтроль',
   'мастер', 'субподрядчик', 'бригадир', 'заказчик',
+  'снабженец', 'кладовщик',
 ];
 
 export const COMPANY_USER_ROLES = [

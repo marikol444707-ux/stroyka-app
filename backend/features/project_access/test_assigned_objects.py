@@ -1,0 +1,47 @@
+import unittest
+
+from fastapi import HTTPException
+
+from backend.features.project_access.service import (
+    assigned_object_reader,
+    require_assigned_supply_object,
+)
+
+
+class AssignedObjectTests(unittest.TestCase):
+    def test_selected_membership_replaces_a_stale_user_list(self):
+        user = {"role": "снабженец", "assignedProjects": []}
+        context = {
+            "mode": "company",
+            "companyId": 2,
+            "companyIds": [2],
+            "role": "снабженец",
+            "active": True,
+            "companyActive": True,
+            "assignedProjects": ["Учебный объект"],
+            "assignedPackages": [],
+        }
+        reader = assigned_object_reader(user, context)
+        self.assertEqual(reader["assignedProjects"], ["Учебный объект"])
+
+    def test_another_company_membership_is_not_used_as_a_fallback(self):
+        user = {"role": "снабженец", "assignedProjects": ["Объект A"]}
+        context = {"mode": "company", "companyIds": [3], "companies": []}
+        reader = assigned_object_reader(user, context)
+        self.assertEqual(reader["assignedProjects"], ["Объект A"])
+
+    def test_unassigned_object_is_forbidden_for_supply_and_warehouse(self):
+        user = {"role": "снабженец", "assignedProjects": ["Учебный объект"]}
+        require_assigned_supply_object(user, "Учебный объект", lambda actor: actor["assignedProjects"])
+        with self.assertRaises(HTTPException) as error:
+            require_assigned_supply_object(
+                {"role": "кладовщик", "assignedProjects": ["Склад"]},
+                "Учебный объект",
+                lambda actor: actor["assignedProjects"],
+            )
+        self.assertEqual(error.exception.status_code, 403)
+        require_assigned_supply_object(
+            {"role": "директор", "assignedProjects": []},
+            "Чужой объект",
+            lambda actor: actor["assignedProjects"],
+        )

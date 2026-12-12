@@ -1,10 +1,19 @@
-import React from 'react';
+import React, {useEffect} from 'react';
+import {registerContractCheckOpener} from '../features/supplier-payments/contractCheckPlace';
 import {
   SupplyPage,
   WarehousePage,
 } from '../app/lazyComponents';
 
 export default function AppOperationsPages({ activePage, ui, constants, state, actions }) {
+  const {setActivePage, setAccountingTab} = actions;
+  useEffect(() => {
+    if (typeof setActivePage !== 'function' || typeof setAccountingTab !== 'function') return undefined;
+    return registerContractCheckOpener(() => {
+      setAccountingTab('supplierDocs');
+      setActivePage('accounting');
+    });
+  }, [setActivePage, setAccountingTab]);
   const { API, C, badge, btnB, btnG, btnGr, btnO, btnR, card, inp, isMobile, tbl, tblC, tblH } = ui;
   const { MATERIAL_CATEGORIES, SUPPLIER_CATEGORIES, TOOL_STATUSES, UNITS, VAT_OPTIONS } = constants;
   const {
@@ -306,6 +315,7 @@ export default function AppOperationsPages({ activePage, ui, constants, state, a
           badge={badge}
           user={user}
           companyContext={companyContext}
+          refreshData={refreshData}
           users={users}
           isLeadership={isLeadership}
           isFinanceRole={isFinanceRole}

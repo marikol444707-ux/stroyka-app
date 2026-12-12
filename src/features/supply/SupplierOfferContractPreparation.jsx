@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from 'react';
 import SupplierContractReviewPanel from '../supplier-payments/SupplierContractReviewPanel';
+import {openSupplierContractCheck, SUPPLIER_CONTRACT_CHECK_PLACE} from '../supplier-payments/contractCheckPlace';
 import './supplierContractPreparation.css';
 
 export default function SupplierOfferContractPreparation({API,user,companyContext,request,offer}) {
@@ -11,7 +12,7 @@ export default function SupplierOfferContractPreparation({API,user,companyContex
    || !['директор','зам_директора','снабженец','бухгалтер'].includes(role)
    || !Number.isSafeInteger(companyId) || companyId<=0 || companyId!==request.companyId
    || (offer.companyId!=null && offer.companyId!==companyId) || offer.status!=='Утверждено')return null;
- return <Preparation key={`${API}:${user.id}:${role}:${companyId}:${offer.id}`} API={API} userId={user.id} companyId={companyId} offerId={offer.id}/>;
+ return <Preparation key={`${API}:${user.id}:${role}:${companyId}:${offer.id}`} API={API} userId={user.id} companyId={companyId} offerId={offer.id} role={role}/>;
 }
 function Preparation(props){
  const {API,companyId,offerId}=props;
@@ -39,18 +40,21 @@ function Preparation(props){
   return()=>{live=false;controller.abort();};
  },[API,companyId,offerId,reload]);
  const contract=state.contract;
+ const accountingRole=['директор','зам_директора','бухгалтер'].includes(props.role||'');
  return <div className="supplier-contract-preparation">
   {!open && <>
    {state.loading && <p role="status">Загружаем договор…</p>}
    {state.error && <><p role="alert">{state.error}</p><button type="button" onClick={()=>setReload(v=>v+1)}>Повторить загрузку</button></>}
    {!state.loading && !state.error && (contract && !state.changed ? <>
-    <p role="status">Договор № {contract.snapshot?.number} от {contract.snapshot?.date} подключён. Для следующих счетов он используется автоматически.</p>
+    <p role="status">Договор № {contract.snapshot?.number} от {contract.snapshot?.date} проверен и подключён. Для следующих счетов он используется автоматически.</p>
+    <p>Проверка договора: {SUPPLIER_CONTRACT_CHECK_PLACE}.</p>
     {Number.isSafeInteger(contract.sourceFileId) && contract.sourceFileId>0 && <a href={`${API}/tenant-files/${contract.sourceFileId}/content`} target="_blank" rel="noopener noreferrer">Открыть договор</a>}
     <details><summary>Изменить договор</summary><p>Только если договор заменён или заключено допсоглашение.</p><button type="button" onClick={()=>setOpen(true)}>Открыть договор для изменения</button></details>
    </> : <>
     {state.changed && <p role="status">Стороны сделки изменились. Выберите договор для новых сторон.</p>}
-    <button type="button" onClick={()=>setOpen(true)}>{state.changed?'Выбрать договор':'Добавить договор'}</button>
-    {!state.changed && <p>Добавьте договор один раз. Для следующих КП и счетов он подставится автоматически, если подходит к сделке.</p>}
+    <button type="button" onClick={()=>setOpen(true)}>{state.changed?'Выбрать договор':'Проверить договор'}</button>
+    {!state.changed && <p>Проверьте договор здесь или в {SUPPLIER_CONTRACT_CHECK_PLACE}. Для следующих КП и счетов он подставится автоматически, если подходит к сделке.</p>}
+    {accountingRole && <button type="button" onClick={openSupplierContractCheck}>Открыть в бухгалтерии</button>}
    </>)}
   </>}
   {open && <SupplierContractReviewPanel {...props} onClose={()=>setOpen(false)} onSaved={()=>{setOpen(false);setReload(v=>v+1);}}/>}
