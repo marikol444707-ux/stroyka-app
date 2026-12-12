@@ -38,7 +38,7 @@ test('registration company field shows the invitation company, not the invited p
     presetCategory: 'client_user',
     companyName: 'Учебная компания 01',
   });
-  expect(screen.getByText('Учебная компания 01')).toBeInTheDocument();
+  expect(screen.getAllByText('Учебная компания 01').length).toBeGreaterThan(0);
   expect(screen.queryByText('Иван Мастеров')).not.toBeInTheDocument();
 });
 

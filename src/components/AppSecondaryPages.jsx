@@ -25,11 +25,15 @@ export default function AppSecondaryPages({ activePage, ui, constants, state, ac
     companyReqForm,
     companyRequisites,
     contracts,
+    clients,
     editingItem,
     estimatesList,
+    expandedClient,
     expByCategory,
     fileSrc,
     leads,
+    listSearch,
+    newClient,
     newCompanyDoc,
     newLead,
     newWeather,
@@ -49,13 +53,17 @@ export default function AppSecondaryPages({ activePage, ui, constants, state, ac
     appendPhotos,
     acceptAiTask,
     buildJPRContent,
+    canAccess,
     closeAiTask,
     createAiTask,
     createProjectFromLead,
+    deleteClient,
     deleteLead,
     isFinanceRole,
     loadAll,
+    matchSearch,
     roleColor,
+    saveClient,
     saveCompanyRequisites,
     saveLead,
     saveWeather,
@@ -64,7 +72,10 @@ export default function AppSecondaryPages({ activePage, ui, constants, state, ac
     setCompanyReqForm,
     setCompanyRequisites,
     setEditingItem,
+    setExpandedClient,
     setLeads,
+    setListSearch,
+    setNewClient,
     setNewCompanyDoc,
     setNewLead,
     setNewWeather,
@@ -230,6 +241,18 @@ export default function AppSecondaryPages({ activePage, ui, constants, state, ac
           fileSrc={fileSrc}
           setShowPhotoModal={setShowPhotoModal}
           users={users}
+          showClientsTab={typeof canAccess === 'function' && canAccess('clients')}
+          clients={clients}
+          projects={projects}
+          newClient={newClient}
+          setNewClient={setNewClient}
+          saveClient={saveClient}
+          deleteClient={deleteClient}
+          listSearch={listSearch}
+          setListSearch={setListSearch}
+          expandedClient={expandedClient}
+          setExpandedClient={setExpandedClient}
+          matchSearch={matchSearch}
         />
       )}
 

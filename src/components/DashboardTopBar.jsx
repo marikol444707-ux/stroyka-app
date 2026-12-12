@@ -35,6 +35,18 @@ export default function DashboardTopBar({
 }) {
   const noop = () => {};
   const safeFn = (fn, fallback = noop) => (typeof fn === 'function' ? fn : fallback);
+  const [companyAiEnabled, setCompanyAiEnabled] = React.useState(null);
+  React.useEffect(() => {
+    if (!API || typeof fetch !== 'function' || process.env.NODE_ENV === 'test') return undefined;
+    let cancelled = false;
+    fetch(API + '/company/ai-feature', { credentials: 'include' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (!cancelled && data && typeof data.enabled === 'boolean') setCompanyAiEnabled(data.enabled);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [API]);
   const theme = C || DEFAULT_C;
   const toggleSidebar = () => safeFn(setSidebarVisible)(true);
   const toggleTheme = () => safeFn(setDarkMode)((value) => !value);
@@ -74,7 +86,7 @@ export default function DashboardTopBar({
         <button onClick={toggleSidebar} title="Открыть меню" style={iconButtonStyle}><Menu size={18}/></button>
         <button onClick={toggleTheme} title={darkMode?'Светлая тема':'Тёмная тема'} style={{...iconButtonStyle,fontSize:'16px'}}>{darkMode?'☀️':'🌙'}</button>
         <button onClick={toggleChat} style={{...iconButtonStyle,position:'relative'}}><MessageSquare size={18} color='#94a3b8'/>{unreadMessagesCount>0&&<span style={{position:'absolute',top:'-4px',right:'-4px',backgroundColor:'#ef4444',color:'white',borderRadius:'50%',padding:'1px 5px',fontSize:'10px',fontWeight:'700',minWidth:'16px',textAlign:'center'}}>{unreadMessagesCount>99?'99+':unreadMessagesCount}</span>}</button>
-        <button onClick={toggleAi} style={iconButtonStyle}><Bot size={18} color='#94a3b8'/></button>
+        {companyAiEnabled !== false && <button onClick={toggleAi} title="ИИ помощник" style={iconButtonStyle}><Bot size={18} color='#94a3b8'/></button>}
         <NotificationsDropdown showNotifications={showNotifications} toggleNotifications={toggleNotifications} unreadNotifications={unreadNotifications} C={theme} btnG={btnG} btnO={btnO} myNotifications={myNotifications} notifications={notifications} markMyNotificationsRead={markMyNotificationsRead} closeNotifications={closeNotifications} navigateTo={navigateTo} getNotifPage={getNotifPage} setShowNotifications={setShowNotifications} setNotifications={setNotifications} user={user} setUser={setUser} API={API} isMobile={phoneLike} buttonStyle={iconButtonStyle}/>
         <button onClick={openQuickActions} style={{background:'linear-gradient(135deg,#f97316,#ea580c)',border:'none',borderRadius:'12px',padding:phoneLike?'8px 12px':'10px 18px',minHeight:phoneLike?'36px':undefined,color:'white',fontWeight:'700',cursor:'pointer',fontSize:phoneLike?'12px':'13px',boxShadow:'0 8px 24px rgba(234,88,12,.35)',flex:'0 0 auto'}}>⚡ Быстро</button>
       </div>

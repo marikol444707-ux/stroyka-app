@@ -226,3 +226,6 @@ def register_company_feature_routes(app, deps):
         finally:
             cur.close()
             conn.close()
+
+    from .company_ai import register_company_ai
+    register_company_ai(app, deps)

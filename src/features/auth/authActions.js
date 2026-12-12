@@ -1,5 +1,6 @@
 import { clearPrivateBrowserStorage } from '../app-shell/privateBrowserStorage';
 import { clearLegacyBrowserAuthToken, normalizeStoredUser } from '../../utils/appRuntimeUtils';
+import { consentVariantOf } from '../../constants/pdConsentText';
 import { passwordTooShort, REGISTRATION_CONSENT_VERSION, SHORT_PASSWORD_MESSAGE } from './passwordPolicy';
 
 export const createAuthActions = ({
@@ -114,14 +115,17 @@ export const createAuthActions = ({
       return;
     }
     try {
+      const companyEmployeeInvite = Boolean(regInviteInfo?.role && regInviteInfo.role !== 'поставщик' && !regInviteInfo?.supplierTeam);
       const body = {
         name: regName,
         email: regEmail,
         password: regPassword,
         code: regCode,
-        consentAccepted: true,
-        consentVersion: REGISTRATION_CONSENT_VERSION,
       };
+      if (!companyEmployeeInvite) {
+        body.consentAccepted = true;
+        body.consentVersion = REGISTRATION_CONSENT_VERSION;
+      }
       if (regInviteInfo?.role === 'поставщик' && !regInviteInfo?.supplierTeam) {
         Object.assign(body, regSupplierData);
       }
@@ -166,17 +170,12 @@ export const createAuthActions = ({
   };
 
   const saveProfile = async () => {
-    if (!profileData.fullName || !profileData.inn || !profileData.bankAccount) {
-      alert('Заполните обязательные поля');
+    const missing = [];
+    if (!String(profileData.fullName || '').trim()) missing.push('ФИО');
+    if (!String(profileData.phone || '').trim()) missing.push('телефон');
+    if (missing.length) {
+      alert('Для первого входа укажите: ' + missing.join(' и '));
       return;
-    }
-    if (profileData.contractType === 'ООО') {
-      const required = [profileData.kpp, profileData.ogrn, profileData.legalAddress,
-        profileData.signatoryName, profileData.signatoryPosition, profileData.signatoryBasis];
-      if (required.some(value => !String(value || '').trim())) {
-        alert('Для ООО заполните КПП, ОГРН, юридический адрес и данные подписанта');
-        return;
-      }
     }
     if (!consentChecked) {
       alert('Необходимо согласие на обработку ПД');
@@ -185,7 +184,7 @@ export const createAuthActions = ({
     const res = await fetch(API + '/master-profile', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...profileData, userId: user.id})});
     setMasterProfile(await res.json());
     setShowProfileForm(false);
-    await fetch(API + '/pd-consents', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({userId: user.id, signedAt: new Date().toLocaleString('ru-RU'), scanUrl: '', uploadedBy: user.name})});
+    await fetch(API + '/pd-consents', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({userId: user.id, signedAt: new Date().toLocaleString('ru-RU'), scanUrl: '', uploadedBy: user.name, consentVariant: consentVariantOf(profileData)})});
     await refreshData();
   };
 

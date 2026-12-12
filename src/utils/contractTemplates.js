@@ -1,3 +1,5 @@
+import { performerMissingRequisites } from './performerUtils';
+
 const html = (value) => String(value ?? '')
   .replace(/&/g, '&amp;')
   .replace(/</g, '&lt;')
@@ -176,8 +178,12 @@ export const buildPerformerContractHtml = ({
   const requisites = performerRequisites(performer || {}, type).map(([label, value]) => (
     '<tr><td>' + html(label) + '</td><td>' + html(value) + '</td></tr>'
   )).join('');
+  const missing = performerMissingRequisites(performer || {}, type);
+  const missingNotice = missing.length
+    ? '<div role="alert"><b>Для договора не хватает:</b> ' + missing.map(html).join(', ') + '. Заполните эти поля в профиле — программа подставит их в договор.</div>'
+    : '';
 
-  return '' +
+  return missingNotice +
     '<h2 style="text-align:center">' + (titlePrefix ? html(titlePrefix) + '<br/>' : '') + title + '</h2>' +
     '<p style="text-align:center">г. _____________ ' + dateText(contract?.contractDate) + '</p>' +
     '<p><b>' + html(c.name) + '</b>, именуемое в дальнейшем «Заказчик», в лице <b>' + html(c.director) + '</b>, действующего на основании <b>' + html(c.basis) + '</b>, с одной стороны, и ' + performerLead + ', именуемый в дальнейшем «' + role + '», с другой стороны, заключили настоящий договор.</p>' +
