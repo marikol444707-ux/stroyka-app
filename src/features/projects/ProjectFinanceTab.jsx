@@ -34,7 +34,7 @@ export default function ProjectFinanceTab({
   user,
 }) {
   const [view, setView] = useState('finance');
-  if (!isFinanceRole) return <div />;
+  if (!isFinanceRole) return <p role="status">Финансы объекта доступны руководителю и бухгалтеру.</p>;
 
   return (
     <div>
