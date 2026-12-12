@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 
 const CATEGORIES = [
   'ФИО и паспортные данные',
@@ -33,12 +33,12 @@ export default function PdIncidentPanel({API, C, card, inp, btnO, btnG, btnR, co
   const [busy, setBusy] = useState(false);
   const [items, setItems] = useState([]);
 
-  const reload = async () => {
+  const reload = useCallback(async () => {
     const data = await fetchJson('/system/pd-incidents', {items: []});
     setItems(data.items || []);
-  };
+  }, [fetchJson]);
 
-  useEffect(() => { reload(); }, []);
+  useEffect(() => { reload(); }, [reload]);
 
   const toggle = (list, value, setter) => {
     setter(list.includes(value) ? list.filter(item => item !== value) : [...list, value]);
