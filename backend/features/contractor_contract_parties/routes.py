@@ -26,6 +26,21 @@ def register_contractor_contract_party_routes(app, deps):
                 )
                 snapshot = freeze_contract(cur, contract["id"], contract["companyId"], data.get("scanUrl"), actor)
                 conn.commit()
+                log_audit = deps.get("log_audit")
+                if log_audit:
+                    performer = (snapshot or {}).get("contractor") or {}
+                    log_audit(
+                        str((actor or {}).get("name") or (actor or {}).get("email") or ""),
+                        str((actor or {}).get("role") or ""),
+                        "pd_contract",
+                        "master_profile",
+                        performer.get("userId"),
+                        "Подписание договора: в документ включены ФИО, паспорт и ИНН исполнителя. Причина: подписание договора",
+                        str(((snapshot or {}).get("project") or {}).get("name") or ""),
+                        user_id=(actor or {}).get("id"),
+                        owner_scope="company",
+                        company_id=contract.get("companyId"),
+                    )
                 return {"ok": True, "status": "Подписан", "signedAt": snapshot["contract"]["signedAt"],
                         "contractScanUrl": snapshot["source"]["fileUrl"], "partySnapshot": snapshot}
         except BaseException:

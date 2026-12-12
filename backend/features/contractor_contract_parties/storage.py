@@ -7,6 +7,11 @@ from fastapi import HTTPException
 
 from .snapshot import build_contract_snapshot, snapshot_digest
 
+try:
+    from backend.features.personal_data.crypto import decrypt_field
+except ModuleNotFoundError:
+    from features.personal_data.crypto import decrypt_field
+
 
 def _mapping(row, keys):
     if isinstance(row, dict):
@@ -58,6 +63,8 @@ def freeze_contract(cur, contract_id, company_id, scan_url, actor):
         "bank_bik", "bank_corr", "signatory_name", "signatory_position", "signatory_basis"))
     if not contractor:
         raise HTTPException(409, "Заполните карточку выбранного исполнителя перед подписанием договора")
+    for secret in ("passport", "inn", "bank_account"):
+        contractor[secret] = decrypt_field(contractor.get(secret))
     cur.execute("SELECT CURRENT_DATE")
     contract["signed_at"] = str(cur.fetchone()[0])
     contract["contract_scan_url"] = str(scan_url).strip()

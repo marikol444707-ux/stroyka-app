@@ -125,6 +125,11 @@ def _invoice_scan_ai_content(entry: dict, index: int, total: int) -> list:
     if mime_type == "application/pdf":
         pdf_bytes = _invoice_scan_pdf_bytes(entry)
         pdf_text = _extract_invoice_scan_pdf_text(pdf_bytes)
+        try:
+            from backend.features.personal_data.masking import mask_personal_text
+        except ModuleNotFoundError:
+            from features.personal_data.masking import mask_personal_text
+        pdf_text = mask_personal_text(pdf_text)
         rendered_pages = _render_invoice_scan_pdf_pages(pdf_bytes, max_pages=7)
         if not rendered_pages:
             raise HTTPException(status_code=422, detail="Не удалось преобразовать PDF в изображения. Загрузите фотографии страниц или другой PDF.")

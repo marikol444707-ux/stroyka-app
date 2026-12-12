@@ -3480,6 +3480,19 @@
       "methods": [
         "GET"
       ],
+      "path": "/master-profile/{user_id}/reveal"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
       "path": "/master-profiles"
     },
     {
@@ -6711,6 +6724,19 @@
         "GET"
       ],
       "path": "/staff/{staff_id}/profile"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/staff/{staff_id}/reveal"
     },
     {
       "dependencies": [

@@ -2753,6 +2753,11 @@ def init_db():
         (seed_name, seed_email, hash_password(seed_password), seed_role)
         for seed_name, seed_email, seed_password, seed_role in BOOTSTRAP_USERS
     ])
+    try:
+        from backend.features.personal_data.records import WIDEN_PERSONAL_COLUMNS_SQL
+    except ModuleNotFoundError:
+        from features.personal_data.records import WIDEN_PERSONAL_COLUMNS_SQL
+    cur.execute(WIDEN_PERSONAL_COLUMNS_SQL)
     cur.execute("UPDATE users SET two_factor_required=TRUE WHERE role IN ('директор','зам_директора','бухгалтер')")
     for group_key, item_key, label, value, value_type, unit, sort_order in SITE_PRICE_RULE_DEFAULTS:
         cur.execute("""

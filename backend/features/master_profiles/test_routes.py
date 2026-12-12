@@ -102,7 +102,39 @@ class MasterProfilesRoutesTest(unittest.TestCase):
     def test_finance_list_keeps_all_fields(self):
         app, _conn = build(FakeCursor(rows=[dict(PROFILE)]))
         rows = app.routes[("GET", "/master-profiles")](current_user={"id": 1, "role": "директор"})
-        self.assertEqual(rows[0]["passport"], "1234")
+        self.assertEqual(rows[0]["passport"], "••••")
+        self.assertEqual(rows[0]["inn"], "••")
+        self.assertEqual(rows[0]["bankAccount"], "••")
+        self.assertEqual(rows[0]["bankName"], "Банк")
+
+    def test_reveal_requires_reason_and_full_access(self):
+        audits = []
+        from backend.features.master_profiles.routes import register_master_profiles_module
+        fresh = FakeApp()
+        register_master_profiles_module(fresh, {
+            "get_db": lambda: FakeConnection(FakeCursor(row=dict(PROFILE))),
+            "resolve_work_company_context": lambda *args, **kwargs: {"companyId": 2},
+            "effective_company_actors": lambda user, context: [{**user, "companyId": 2, "assignedProjects": ["Объект"]}],
+            "get_current_user": lambda: {},
+            "finance_roles": ("директор", "бухгалтер"),
+            "worker_execution_roles": ("мастер",),
+            "user_project_names": lambda user: ["Объект"],
+            "log_audit": lambda *args, **kwargs: audits.append((args, kwargs)),
+        })
+        hidden = fresh.routes[("GET", "/master-profile/{user_id}/reveal")]
+        with self.assertRaises(HTTPException) as missing:
+            hidden(user_id=42, reason="", current_user={"id": 1, "role": "директор", "name": "Директор"})
+        self.assertEqual(missing.exception.status_code, 400)
+        with self.assertRaises(HTTPException) as forbidden:
+            hidden(user_id=42, reason="смотрю чужое", current_user={"id": 1, "role": "прораб", "name": "Прораб"})
+        self.assertEqual(forbidden.exception.status_code, 403)
+        opened = hidden(
+            user_id=42, reason="проверка договора", purpose="contract",
+            current_user={"id": 1, "role": "директор", "name": "Директор"},
+        )
+        self.assertEqual(opened["passport"], "1234")
+        self.assertEqual(audits[0][0][2], "pd_contract")
+        self.assertNotIn("1234", audits[0][0][5])
 
     def test_model_accepts_complete_legal_entity_requisites(self):
         from backend.features.master_profiles.routes import MasterProfileModel
