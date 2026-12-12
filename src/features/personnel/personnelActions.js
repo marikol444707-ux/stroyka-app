@@ -5,11 +5,12 @@ import {
   createPieceworkForm,
   createStaffDocumentForm,
 } from './personnelInitialForms';
-import { writeStoredJson } from '../../utils/appRuntimeUtils';
+import { writePrivateJson } from '../app-shell/privateBrowserStorage';
 import {
   findUserForStaff as findUserForStaffRow,
   resolveContractPerformer as resolveContractPerformerRow,
 } from '../../utils/performerUtils';
+import { formatRub } from '../../utils/formatMoney';
 
 export const canEditTimesheet = (companyContext) => companyContext?.mode !== 'all_companies';
 
@@ -173,7 +174,7 @@ export const createPersonnelActions = ({
       alert('Нечего выплачивать (сумма на руки 0)');
       return;
     }
-    if (!window.confirm('Записать выплату ' + net.toLocaleString('ru-RU') + ' ₽ → ' + row.name + ' за ' + monthStr + '?')) return;
+    if (!window.confirm('Записать выплату ' + formatRub(net) + ' → ' + row.name + ' за ' + monthStr + '?')) return;
     if (!row.expectedToolState) { alert('Сначала загрузите и сверьте удержания за инструмент для этого месяца'); return false; }
     let recorded = false;
     try {
@@ -203,7 +204,7 @@ export const createPersonnelActions = ({
   const ratemaster = (masterId, rating) => {
     const updated = {...masterRatings, [masterId]: rating};
     setMasterRatings(updated);
-    localStorage.setItem('masterRatings', JSON.stringify(updated));
+    writePrivateJson('masterRatings', updated);
   };
 
   const setSalaryEdit = (month, staffId, field, value) => {
@@ -212,14 +213,14 @@ export const createPersonnelActions = ({
       if (!next[month]) next[month] = {};
       if (!next[month][staffId]) next[month][staffId] = {};
       next[month][staffId][field] = value;
-      return writeStoredJson('salaryEdits', next);
+      return writePrivateJson('salaryEdits', next);
     });
   };
 
   const setPayrollExtra = (month, list) => {
     setPayrollExtras(prev => {
       const next = {...prev, [month]: list};
-      return writeStoredJson('payrollExtras', next);
+      return writePrivateJson('payrollExtras', next);
     });
   };
 

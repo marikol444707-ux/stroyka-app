@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { formatRub } from '../../utils/formatMoney';
 
 
 const statusLabels = {
@@ -20,9 +21,9 @@ const newRequest = companyId => ({
   status: 'draft',
 });
 
-const money = value => `${Number(value || 0).toLocaleString('ru-RU').replace(/\u00a0/g, ' ')} ₽/мес`;
+const money = value => `${formatRub(value)}/мес`;
 
-const amount = value => `${Number(value || 0).toLocaleString('ru-RU').replace(/\u00a0/g, ' ')} ₽`;
+const amount = value => formatRub(value);
 
 const dateLabel = value => {
   const [year, month, day] = String(value || '').slice(0, 10).split('-');

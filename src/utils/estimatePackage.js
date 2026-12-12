@@ -34,6 +34,6 @@ export const guessEstimatePackage = (...texts) => {
 
 export const resolveEstimatePackage = (selectedPackage, ...texts) => {
   const explicit = normalizeEstimatePackage(selectedPackage);
-  if (explicit && explicit !== 'Основная') return explicit;
-  return guessEstimatePackage(...texts) || explicit || 'Основная';
+  if (explicit) return explicit;
+  return guessEstimatePackage(...texts) || 'Основная';
 };

@@ -16,7 +16,7 @@ test.each([[0,0,0],[2000,0,0],[0,500,0],[2000,500,200]])('closing and printed ac
  render(<AccountingPerformerClosingPanel C={{}} card={{}} inp={{}} projects={[]} listSearch=""
   staff={[{id:100,name:work.masterName,role:'подрядчик'}]} workJournal={[work]} interimActs={[savedAct]}/>);
  const ui=screen.getByText('К выплате',{exact:true}).parentElement.querySelector('b').textContent;
- const toMoney=text=>Number(text.replace(/[^\d-]/g,''));
+ const toMoney=text=>Number(String(text).replace(/[.,]00(?!\d)/g,'').replace(/[^\d-]/g,''));
  const doc=document.createElement('div');doc.innerHTML=buildMasterActDocContent(savedAct,{workJournal:[work]});
  const remainingRow=[...doc.querySelectorAll('tr')].find(row=>row.textContent.includes('Остаток к выплате:'));
  const printed=toMoney(remainingRow.lastElementChild.textContent);

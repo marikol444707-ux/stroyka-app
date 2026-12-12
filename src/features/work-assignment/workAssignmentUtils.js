@@ -1,10 +1,11 @@
+import { formatRub } from '../../utils/formatMoney';
 export function toNumber(value) {
   const parsed = Number(String(value ?? 0).replace(/\s/g, '').replace(',', '.'));
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
 export function formatMoney(value) {
-  return Math.round(toNumber(value)).toLocaleString('ru-RU') + ' ₽';
+  return formatRub(Math.round(toNumber(value)));
 }
 
 export function formatQty(value, unit) {

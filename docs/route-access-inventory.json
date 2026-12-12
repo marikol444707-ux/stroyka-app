@@ -462,6 +462,13 @@
       "methods": [
         "GET"
       ],
+      "path": "/auth/me"
+    },
+    {
+      "dependencies": [],
+      "methods": [
+        "GET"
+      ],
       "path": "/auth/session"
     },
     {
@@ -7241,6 +7248,26 @@
         "POST"
       ],
       "path": "/supplier/connection-requests/{request_id}/decline"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "поставщик"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/supplier/invite-redemptions"
     },
     {
       "dependencies": [

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { API } from '../api';
 import ContractSettlementPanel from '../features/work-material-accounting/ContractSettlementPanel';
+import { formatRub } from '../utils/formatMoney';
 
 export default function AccountingActsPanel({
   companyContext, user,
@@ -161,11 +162,11 @@ export default function AccountingActsPanel({
                     <b style={{ color: C.text, fontSize: '14px' }}>🏗 {projectName}</b>
                     <p style={{ color: C.textSec, margin: '2px 0', fontSize: '11px' }}>
                       {group.works.length + ' работ · ' + dates.length + ' дн.'}
-                      {group.estimateChangesTotal > 0 ? ' · 🆕 ' + Math.round(group.estimateChangesTotal).toLocaleString('ru-RU') + ' ₽ непредв.' : ''}
+                      {group.estimateChangesTotal > 0 ? ' · 🆕 ' + formatRub(Math.round(group.estimateChangesTotal)) + ' непредв.' : ''}
                     </p>
                   </div>
                   <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                    <b style={{ color: C.success, fontSize: '15px' }}>{Math.round(group.total).toLocaleString('ru-RU') + ' ₽'}</b>
+                    <b style={{ color: C.success, fontSize: '15px' }}>{formatRub(Math.round(group.total))}</b>
                     {isProjectOpen ? <ChevronUp size={14} color={C.textMuted} /> : <ChevronDown size={14} color={C.textMuted} />}
                   </div>
                 </div>
@@ -191,7 +192,7 @@ export default function AccountingActsPanel({
                             <span style={{ color: C.text, fontSize: '12px', fontWeight: '600' }}>📅 {date}</span>
                             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                               <span style={{ color: C.textSec, fontSize: '11px' }}>{dayWorks.length + ' · ' + masters.length + ' маст.'}</span>
-                              <b style={{ color: C.success, fontSize: '12px' }}>{Math.round(daySum).toLocaleString('ru-RU') + ' ₽'}</b>
+                              <b style={{ color: C.success, fontSize: '12px' }}>{formatRub(Math.round(daySum))}</b>
                               {isDateOpen ? <ChevronUp size={12} color={C.textMuted} /> : <ChevronDown size={12} color={C.textMuted} />}
                             </div>
                           </div>
@@ -210,7 +211,7 @@ export default function AccountingActsPanel({
                                         {work._kind === 'estimate_change' && <span style={{ marginLeft: '4px', color: C.warning, fontSize: '10px' }}>🆕 непредв.</span>}
                                         <span style={{ color: C.textMuted, marginLeft: '4px' }}>{fmtMeasure(work.quantity, work.unit)}</span>
                                       </div>
-                                      <b style={{ color: C.text, whiteSpace: 'nowrap' }}>{Math.round(work._kind === 'journal' ? workPayTotal(work) : Number(work.total || 0)).toLocaleString('ru-RU') + ' ₽'}</b>
+                                      <b style={{ color: C.text, whiteSpace: 'nowrap' }}>{formatRub(Math.round(work._kind === 'journal' ? workPayTotal(work) : Number(work.total || 0)))}</b>
                                     </div>
                                   ))}
                                 </div>
@@ -318,14 +319,14 @@ export default function AccountingActsPanel({
                 <b style={{ color: C.text, fontSize: '13px' }}>{'Акт №' + act.id + ' · ' + act.masterName}</b>
                 <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>{act.project + ' · ' + (act.workPackage || 'Все разделы') + ' · ' + act.periodStart + ' — ' + act.periodEnd}</p>
                 <div style={{ display: 'flex', gap: '12px', marginTop: '4px', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '12px', color: C.text }}>{(isDailyAct ? 'Стоимость работ: ' : 'Начислено: ') + totalAmount.toLocaleString() + ' ₽'}</span>
-                  {!isDailyAct && <span style={{ fontSize: '12px', color: C.success }}>{'Оплачено: ' + paidAmount.toLocaleString() + ' ₽'}</span>}
-                  {!isDailyAct && actAdvance(act)>0 && <span>Зачтён аванс: {actAdvance(act).toLocaleString('ru-RU')} ₽</span>}
-                  {actRetention(act)>0 && <span> · Гарантийное удержание: {actRetention(act).toLocaleString('ru-RU')} ₽</span>}
-                  {actToolDeduction(act)>0 && <span> · Инструмент: {actToolDeduction(act).toLocaleString('ru-RU')} ₽</span>}
+                  <span style={{ fontSize: '12px', color: C.text }}>{(isDailyAct ? 'Стоимость работ: ' : 'Начислено: ') + formatRub(totalAmount)}</span>
+                  {!isDailyAct && <span style={{ fontSize: '12px', color: C.success }}>{'Оплачено: ' + formatRub(paidAmount)}</span>}
+                  {!isDailyAct && actAdvance(act)>0 && <span>Зачтён аванс: {formatRub(actAdvance(act))}</span>}
+                  {actRetention(act)>0 && <span> · Гарантийное удержание: {formatRub(actRetention(act))}</span>}
+                  {actToolDeduction(act)>0 && <span> · Инструмент: {formatRub(actToolDeduction(act))}</span>}
                   {isDailyAct && <span style={{ fontSize: '12px', color: C.info }}>Дневной отчёт · оплата по отдельному акту</span>}
                   {actWorkCount > 0 && <span style={{ fontSize: '12px', color: C.accent }}>{'ЖПР: ' + actWorkCount}</span>}
-                  {!isDailyAct && remaining > 0 && <span style={{ fontSize: '12px', color: C.danger, fontWeight: '700', padding: '2px 8px', borderRadius: '6px', backgroundColor: C.dangerLight }}>{'⚠️ Недоплата: ' + remaining.toLocaleString() + ' ₽'}</span>}
+                  {!isDailyAct && remaining > 0 && <span style={{ fontSize: '12px', color: C.danger, fontWeight: '700', padding: '2px 8px', borderRadius: '6px', backgroundColor: C.dangerLight }}>{'⚠️ Недоплата: ' + formatRub(remaining)}</span>}
                 </div>
               </div>
               <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>

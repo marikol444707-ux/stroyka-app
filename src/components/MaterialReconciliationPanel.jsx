@@ -1,5 +1,6 @@
 import React from 'react';
 import { Printer } from 'lucide-react';
+import { formatMoney } from '../utils/formatMoney';
 
 export default function MaterialReconciliationPanel({
   project,
@@ -53,7 +54,7 @@ export default function MaterialReconciliationPanel({
         <div style={{padding:'10px',backgroundColor:summary.outsideRows.length?C.dangerLight:C.bg,borderRadius:'8px',border:'1px solid '+(summary.outsideRows.length?C.dangerBorder:C.border)}}><p style={{color:summary.outsideRows.length?C.danger:C.textSec,fontSize:'10px',margin:'0 0 3px'}}>Вне сметы</p><b style={{color:summary.outsideRows.length?C.danger:C.text,fontSize:'15px'}}>{summary.outsideRows.length}</b></div>
         <div style={{padding:'10px',backgroundColor:summary.mismatchRows.length?C.warningLight:C.bg,borderRadius:'8px',border:'1px solid '+(summary.mismatchRows.length?C.warningBorder:C.border)}}><p style={{color:summary.mismatchRows.length?C.warning:C.textSec,fontSize:'10px',margin:'0 0 3px'}}>Ед. изм.</p><b style={{color:summary.mismatchRows.length?C.warning:C.text,fontSize:'15px'}}>{summary.mismatchRows.length}</b></div>
         <div style={{padding:'10px',backgroundColor:summary.stockMismatchRows.length?C.dangerLight:C.bg,borderRadius:'8px',border:'1px solid '+(summary.stockMismatchRows.length?C.dangerBorder:C.border)}}><p style={{color:summary.stockMismatchRows.length?C.danger:C.textSec,fontSize:'10px',margin:'0 0 3px'}}>Расхождения</p><b style={{color:summary.stockMismatchRows.length?C.danger:C.text,fontSize:'15px'}}>{summary.stockMismatchRows.length}</b></div>
-        {showMoney&&<div style={{padding:'10px',backgroundColor:C.infoLight,borderRadius:'8px',border:'1px solid '+C.infoBorder}}><p style={{color:C.info,fontSize:'10px',margin:'0 0 3px'}}>План ₽</p><b style={{color:C.info,fontSize:'15px'}}>{Math.round(summary.planSum).toLocaleString('ru-RU')}</b></div>}
+        {showMoney&&<div style={{padding:'10px',backgroundColor:C.infoLight,borderRadius:'8px',border:'1px solid '+C.infoBorder}}><p style={{color:C.info,fontSize:'10px',margin:'0 0 3px'}}>План ₽</p><b style={{color:C.info,fontSize:'15px'}}>{formatMoney(Math.round(summary.planSum))}</b></div>}
       </div>
       {summary.rows.length===0?<p style={{color:C.textMuted,fontSize:'12px',textAlign:'center',padding:'14px'}}>Нет сметных материалов и движений по объекту.</p>:<div style={{overflowX:'auto'}}>
         <table style={{...tbl,fontSize:'11px',minWidth:'1420px'}}><thead><tr><th style={tblH}>Материал</th><th style={tblH}>План</th><th style={tblH}>В заявках</th><th style={tblH}>В пути</th><th style={tblH}>Накладные</th><th style={tblH}>Поставки</th><th style={tblH}>Перемещено</th><th style={tblH}>Всего получено</th><th style={tblH}>Выдано</th><th style={tblH}>Списано</th><th style={tblH}>У мастеров</th><th style={tblH}>Остаток</th><th style={tblH}>Расчёт</th><th style={tblH}>Расх.</th><th style={tblH}>Докупить</th><th style={tblH}>Статус</th></tr></thead><tbody>

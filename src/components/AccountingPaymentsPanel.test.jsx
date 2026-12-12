@@ -9,10 +9,10 @@ test('ledger payment and reversal net expenses without customer income', () => {
       companyId: 2, projectId: 10, projectName: 'Жилой комплекс', sourceKind: 'supplier_payment_ledger',
       operationKind, amount: i ? -100 : 100, note: 'Аванс' })) }} />);
   const group = screen.getByRole('button', { name: /Строй А/ });
-  expect(group).toHaveTextContent('Поступило: 0 ₽ · Оплачено: 0 ₽');
+  expect(group).toHaveTextContent('Поступило: 0,00 ₽ · Оплачено: 0,00 ₽');
   fireEvent.click(group);
   expect(screen.getByText(/Сторно.*Аванс/)).toBeInTheDocument();
-  expect(screen.getByText('-100 ₽')).toBeInTheDocument();
+  expect(screen.getByText('-100,00 ₽')).toBeInTheDocument();
 });
 
 const deadline = { schemaVersion: 1, invoiceId: 10, asOf: '2026-09-15', status: 'active',
@@ -45,9 +45,9 @@ test('same-name objects from two companies keep independent debt and expansion',
   render(<CompanyGroups />);
   const first = screen.getByRole('button', { name: /Строй А/ });
   const second = screen.getByRole('button', { name: /Строй Б/ });
-  expect(first).toHaveTextContent('150 ₽');
-  expect(second).toHaveTextContent('300 ₽');
-  expect(screen.getByText('450 ₽')).toBeInTheDocument();
+  expect(first).toHaveTextContent('150,00 ₽');
+  expect(second).toHaveTextContent('300,00 ₽');
+  expect(screen.getByText('450,00 ₽')).toBeInTheDocument();
   fireEvent.click(first);
   expect(screen.getByText(/А-1/)).toBeInTheDocument();
   expect(screen.queryByText(/Б-1/)).not.toBeInTheDocument();
@@ -81,9 +81,9 @@ test('wagon delivery reimbursement linked to the direct expense is subtracted on
     }],
   }} />);
   const group = screen.getByRole('button', { name: /Строй А/ });
-  expect(group).toHaveTextContent('Поступило: 0 ₽ · Оплачено: 15 000 ₽');
-  expect(group).toHaveTextContent('-15 000 ₽');
-  expect(screen.getByText('Расходов оплачено').parentElement).toHaveTextContent('15 000 ₽');
+  expect(group).toHaveTextContent('Поступило: 0,00 ₽ · Оплачено: 15 000,00 ₽');
+  expect(group).toHaveTextContent('-15 000,00 ₽');
+  expect(screen.getByText('Расходов оплачено').parentElement).toHaveTextContent('15 000,00 ₽');
   fireEvent.click(group);
   expect(screen.getByText(/Доставка лесов и вагона/)).toBeInTheDocument();
   expect(screen.getByText(/погашение долга, уже в расходе объекта/)).toBeInTheDocument();
@@ -101,7 +101,7 @@ test('unlinked reimbursement is still counted until an expense id exists', () =>
       id: 15, companyId: 2, projectId: 10, project: 'Жилой комплекс', amount: 15000, source: 'manual',
     }],
   }} />);
-  expect(screen.getByRole('button', { name: /Строй А/ })).toHaveTextContent('Оплачено: 30 000 ₽');
+  expect(screen.getByRole('button', { name: /Строй А/ })).toHaveTextContent('Оплачено: 30 000,00 ₽');
 });
 
 test('mixed accounting collections preserve company totals and expense exclusions', () => {
@@ -114,9 +114,9 @@ test('mixed accounting collections preserve company totals and expense exclusion
     accountablePayments: [{ companyId: 3, projectId: 20, projectName: 'Жилой комплекс', amount: 30 }],
     interimActs: [{ companyId: 2, projectId: 10, project: 'Жилой комплекс', totalAmount: 100, paidAmount: 60 }],
   }} />);
-  expect(screen.getByRole('button', { name: /Строй А/ })).toHaveTextContent('Поступило: 1 000 ₽ · Оплачено: 40 ₽');
-  expect(screen.getByRole('button', { name: /Строй Б/ })).toHaveTextContent('Поступило: 500 ₽ · Оплачено: 30 ₽');
-  expect(screen.getByText('70 ₽')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Строй А/ })).toHaveTextContent('Поступило: 1 000,00 ₽ · Оплачено: 40,00 ₽');
+  expect(screen.getByRole('button', { name: /Строй Б/ })).toHaveTextContent('Поступило: 500,00 ₽ · Оплачено: 30,00 ₽');
+  expect(screen.getByText('70,00 ₽')).toBeInTheDocument();
 });
 
 test('search can distinguish companies with the same object name', () => {

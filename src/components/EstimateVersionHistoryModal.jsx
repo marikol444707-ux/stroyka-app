@@ -3,6 +3,7 @@ import { estimateMutationPayload, estimateSaveFailure, readEstimateMutationRespo
 import { captureEstimateSelection, isEstimateSelectionCurrent } from '../features/estimates/useEstimateSelection';
 import React from 'react';
 import { Bot, FileText } from 'lucide-react';
+import { formatRub } from '../utils/formatMoney';
 
 export default function EstimateVersionHistoryModal({
   showVersionHistory,
@@ -90,7 +91,7 @@ export default function EstimateVersionHistoryModal({
       if(parsed){
         const ln=[];
         if(parsed.summary) ln.push('📋 '+parsed.summary,'');
-        if(Array.isArray(parsed.changes)&&parsed.changes.length){ln.push('🔍 ИЗМЕНЕНИЯ');parsed.changes.forEach((c,n)=>ln.push((n+1)+'. ['+(c.kind||'?')+'] '+(c.what||'?')+': '+(c.detail||'')+(c.impact?' ('+(c.impact>0?'+':'')+Number(c.impact).toLocaleString('ru-RU')+' ₽)':'')));}
+        if(Array.isArray(parsed.changes)&&parsed.changes.length){ln.push('🔍 ИЗМЕНЕНИЯ');parsed.changes.forEach((c,n)=>ln.push((n+1)+'. ['+(c.kind||'?')+'] '+(c.what||'?')+': '+(c.detail||'')+(c.impact?' ('+(c.impact>0?'+':'')+formatRub(Number(c.impact)) + ')':'')));}
         out=ln.join('\n');
       }else out=raw||'Ошибка';
       setAiMessages([{role:'user',content:'Сравнение v'+a.versionLabel+' ↔ v'+b.versionLabel},{role:'assistant',content:out}]);
@@ -114,7 +115,7 @@ export default function EstimateVersionHistoryModal({
                 <div key={v.id} style={{padding:'10px',marginBottom:'6px',borderRadius:'8px',border:'1.5px solid '+(sel?C.accent:C.border),backgroundColor:sel?C.accentLight:C.bg,display:'flex',alignItems:'center',gap:'10px'}}>
                   <input type='checkbox' checked={sel} onChange={e=>{if(e.target.checked){if(selectedVersionsToCompare.length<2)setSelectedVersionsToCompare([...selectedVersionsToCompare,v.id]);}else{setSelectedVersionsToCompare(selectedVersionsToCompare.filter(id=>id!==v.id));}}} style={{width:'16px',height:'16px',accentColor:C.accent}}/>
                   <div style={{flex:1}}>
-                    <b style={{fontSize:'12px',color:C.text}}>v{v.versionLabel||'?'} — {Number(v.total||0).toLocaleString('ru-RU')} ₽</b>
+                    <b style={{fontSize:'12px',color:C.text}}>v{v.versionLabel||'?'} — {formatRub(Number(v.total||0))}</b>
                     <p style={{fontSize:'11px',color:C.textSec,margin:'2px 0'}}>{new Date(v.createdAt).toLocaleString('ru-RU')}{v.createdBy?' · '+v.createdBy:''}</p>
                     {v.comment&&<p style={{fontSize:'11px',color:C.textMuted,margin:'2px 0'}}>{v.comment}</p>}
                   </div>

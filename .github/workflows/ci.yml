@@ -45,6 +45,7 @@ jobs:
 
       - name: Install document sandbox dependencies
         run: |
+          sudo find /etc/apt/sources.list.d -type f -exec grep -l packages.microsoft.com {} + | xargs -r sudo rm -f || true
           sudo apt-get update
           sudo apt-get install -y bubblewrap fonts-dejavu-core shellcheck postgresql-client
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then

@@ -1,5 +1,6 @@
 import { _normalizeUnit, fmtMeasure, normalizeMeasure, toNum } from './measureUtils';
 import { materialLookupText } from './materialMatchUtils';
+import { formatRub } from './formatMoney';
 
 export const buildWarehouseInvoiceEstimateControl = ({
   inv,
@@ -107,9 +108,9 @@ export const buildWarehouseInvoiceEstimateControl = ({
           afterText: fmtMeasure(qty, unit),
           overText: '—',
           shortageText: '—',
-          lineSumText: lineSum ? lineSum.toLocaleString('ru-RU') + ' ₽' : '—',
+          lineSumText: lineSum ? formatRub(lineSum) : '—',
           planPriceText: '—',
-          invoicePriceText: qty > 0 && lineSum ? Math.round(lineSum / qty).toLocaleString('ru-RU') + ' ₽/' + (unit || 'ед.') : '—',
+          invoicePriceText: qty > 0 && lineSum ? formatRub(Math.round(lineSum / qty)) + '/' + (unit || 'ед.') : '—',
           priceOverText: '—',
         };
       }
@@ -138,9 +139,9 @@ export const buildWarehouseInvoiceEstimateControl = ({
           afterText: fmtMeasure(qty, unit),
           overText: '—',
           shortageText: '—',
-          lineSumText: lineSum ? lineSum.toLocaleString('ru-RU') + ' ₽' : '—',
+          lineSumText: lineSum ? formatRub(lineSum) : '—',
           planPriceText: '—',
-          invoicePriceText: qty > 0 && lineSum ? Math.round(lineSum / qty).toLocaleString('ru-RU') + ' ₽/' + (unit || 'ед.') : '—',
+          invoicePriceText: qty > 0 && lineSum ? formatRub(Math.round(lineSum / qty)) + '/' + (unit || 'ед.') : '—',
           priceOverText: '—',
         };
       }
@@ -170,9 +171,9 @@ export const buildWarehouseInvoiceEstimateControl = ({
           afterText: fmtMeasure(qty, unit),
           overText: '—',
           shortageText: '—',
-          lineSumText: lineSum ? lineSum.toLocaleString('ru-RU') + ' ₽' : '—',
+          lineSumText: lineSum ? formatRub(lineSum) : '—',
           planPriceText: '—',
-          invoicePriceText: qty > 0 && lineSum ? Math.round(lineSum / qty).toLocaleString('ru-RU') + ' ₽/' + (unit || 'ед.') : '—',
+          invoicePriceText: qty > 0 && lineSum ? formatRub(Math.round(lineSum / qty)) + '/' + (unit || 'ед.') : '—',
           priceOverText: '—',
           workRefs: [workLabel],
           sectionsList: item.sectionName ? [item.sectionName] : [],
@@ -202,7 +203,7 @@ export const buildWarehouseInvoiceEstimateControl = ({
         beforeText: '—',
         afterText: fmtMeasure(qty, unit),
         overText: fmtMeasure(qty, unit),
-        lineSumText: lineSum ? lineSum.toLocaleString('ru-RU') + ' ₽' : '—',
+        lineSumText: lineSum ? formatRub(lineSum) : '—',
         planPriceText: '—',
         priceOverText: '—',
       };
@@ -269,10 +270,10 @@ export const buildWarehouseInvoiceEstimateControl = ({
       afterText: fmtMeasure(afterQty, rowUnit),
       shortageText: shortageQty > 0 ? fmtMeasure(shortageQty, rowUnit) : '—',
       overText: overQty > 0 ? fmtMeasure(overQty, rowUnit) : '—',
-      lineSumText: lineSum ? lineSum.toLocaleString('ru-RU') + ' ₽' : '—',
-      planPriceText: planUnitPrice > 0 ? Math.round(planUnitPrice).toLocaleString('ru-RU') + ' ₽/' + (rowUnit || 'ед.') : '—',
-      invoicePriceText: invoiceUnitPrice > 0 ? Math.round(invoiceUnitPrice).toLocaleString('ru-RU') + ' ₽/' + (rowUnit || 'ед.') : '—',
-      priceOverText: priceOverSum > 1 ? Math.round(priceOverSum).toLocaleString('ru-RU') + ' ₽' : '—',
+      lineSumText: lineSum ? formatRub(lineSum) : '—',
+      planPriceText: planUnitPrice > 0 ? formatRub(Math.round(planUnitPrice)) + '/' + (rowUnit || 'ед.') : '—',
+      invoicePriceText: invoiceUnitPrice > 0 ? formatRub(Math.round(invoiceUnitPrice)) + '/' + (rowUnit || 'ед.') : '—',
+      priceOverText: priceOverSum > 1 ? formatRub(Math.round(priceOverSum)) : '—',
       sections: (row.sections || []).slice(0, 2).join(' · '),
     };
   });

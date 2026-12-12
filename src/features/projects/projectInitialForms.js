@@ -8,6 +8,7 @@ export const createProjectForm = (overrides = {}) => ({
   progress: 0,
   tasks: [],
   pricelistId: null,
+  address: '',
   ...overrides,
 });
 

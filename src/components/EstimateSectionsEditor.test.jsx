@@ -49,4 +49,43 @@ describe('EstimateSectionsEditor', () => {
     expect(completedValue.tagName).toBe('SPAN');
     expect(completedValue).toHaveTextContent('2 шт');
   });
+
+  it('shows a plan of 100 m2 as 100 and lets a material unit be changed', () => {
+    render(
+      <EstimateSectionsEditor
+        selectedEstimate={{
+          id: 26,
+          projectName: 'Объект',
+          sections: [{
+            id: 1,
+            name: 'Отделка',
+            items: [{
+              id: 11,
+              type: 'material',
+              name: 'Штукатурка',
+              unit: '100 м2',
+              quantity: 100,
+              priceMaterial: 400,
+            }],
+          }],
+        }}
+        showEstimateIssuesOnly={false}
+        mobileExpandedRenderLists={{}}
+        setMobileExpandedRenderLists={jest.fn()}
+        isMobile={false}
+        estimateQualityRows={() => []}
+        brigadeContracts={[]}
+        userRole="сметчик"
+        setSelectedEstimate={jest.fn()}
+        setEstimatesList={jest.fn()}
+        persistEstimate={jest.fn()}
+        newEstimateItem={{sectionId: '', name: '', quantity: '', priceWork: '', priceMaterial: ''}}
+        setNewEstimateItem={jest.fn()}
+        estimateIssueFocusKey=""
+      />
+    );
+    expect(screen.getByLabelText('План: Штукатурка')).toHaveValue(100);
+    expect(screen.getByLabelText('Единица: Штукатурка')).toHaveValue('100 м2');
+    expect(screen.getByRole('option', {name: 'мешок'})).toBeInTheDocument();
+  });
 });

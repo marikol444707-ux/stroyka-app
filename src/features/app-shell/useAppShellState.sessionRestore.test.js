@@ -50,7 +50,7 @@ describe('useAuthEntryState cookie restore', () => {
 
     await waitFor(() => expect(result.current.sessionChecked).toBe(true));
     expect(result.current.user).toBeNull();
-    expect(result.current.loginError).toBe('Не удалось проверить вход. Обновите страницу.');
+    expect(result.current.loginError).toBe('');
   });
 
   test('an already stored user is not asked to log in again', () => {

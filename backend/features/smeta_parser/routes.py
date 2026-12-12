@@ -8,6 +8,8 @@ normalization and quantity parsing for imported Excel estimates.
 
 from fastapi import Depends, File, UploadFile
 
+from .units import unglue_estimate_unit
+
 
 def register_smeta_parser_module(app, deps):
     get_current_user = deps["get_current_user"]
@@ -360,6 +362,9 @@ def register_smeta_parser_module(app, deps):
                         return "т"
                     if compact.startswith("л"):
                         return "л"
+                unglued = unglue_estimate_unit(text)
+                if unglued:
+                    return unglued
                 return text
 
             def _looks_lsr_unit(value):
@@ -864,7 +869,7 @@ def register_smeta_parser_module(app, deps):
                         if all(v is None or (isinstance(v, (int,float)) and v < 10) for v in row[:5]):
                             continue
                         name = str(row[1]).strip() if len(row) > 1 and row[1] else ""
-                        unit = str(row[2]).strip() if len(row) > 2 and row[2] else "шт"
+                        unit = _normalize_lsr_unit_text(str(row[2]).strip() if len(row) > 2 and row[2] else "шт")
                         try:
                             qty = float(row[3]) if len(row) > 3 and row[3] and isinstance(row[3], (int,float)) else 0
                         except:
@@ -874,7 +879,7 @@ def register_smeta_parser_module(app, deps):
                 
                     elif file_type == "vedomost":
                         name = str(row[2]).strip() if len(row) > 2 and row[2] else ""
-                        unit = str(row[3]).strip() if len(row) > 3 and row[3] else "шт"
+                        unit = _normalize_lsr_unit_text(str(row[3]).strip() if len(row) > 3 and row[3] else "шт")
                         try:
                             qty = float(row[4]) if len(row) > 4 and row[4] and isinstance(row[4], (int,float)) else 0
                             total = float(row[6]) if len(row) > 6 and row[6] and isinstance(row[6], (int,float)) else 0

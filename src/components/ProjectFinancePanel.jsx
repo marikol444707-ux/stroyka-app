@@ -4,6 +4,7 @@ import { API } from '../api';
 import { customerPaymentBody } from '../features/payments/customerPaymentRequest';
 import { createAccountablePaymentForm, createManualExpenseForm } from '../features/payments/paymentInitialForms';
 import { financeRowMatchesProject } from '../utils/projectEconomyUtils';
+import { formatRub } from '../utils/formatMoney';
 
 export default function ProjectFinancePanel({
   project,
@@ -174,7 +175,7 @@ export default function ProjectFinancePanel({
         {toReimburse.length > 0 && (
           <div style={{display: 'flex', alignItems: 'center', gap: '6px', padding: '7px 14px', backgroundColor: C.warningLight, borderRadius: '8px', border: '1.5px solid ' + C.warningBorder}}>
             <span style={{fontSize: '12px', color: C.warning, fontWeight: '600'}}>
-              {'⏳ К возмещению: ' + toReimburse.reduce((sum, e) => sum + Number(e.amount), 0).toLocaleString() + ' ₽'}
+              {'⏳ К возмещению: ' + formatRub(toReimburse.reduce((sum, e) => sum + Number(e.amount), 0))}
             </span>
           </div>
         )}
@@ -235,20 +236,20 @@ export default function ProjectFinancePanel({
         <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px'}}>
           <div style={{padding: '10px', backgroundColor: C.bgWhite, borderRadius: '8px'}}>
             <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>Получено от заказчика</p>
-            <b style={{color: C.success, fontSize: '15px'}}>{received.toLocaleString() + ' ₽'}</b>
+            <b style={{color: C.success, fontSize: '15px'}}>{formatRub(received)}</b>
           </div>
           <div style={{padding: '10px', backgroundColor: C.bgWhite, borderRadius: '8px'}}>
             <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>Все расходы</p>
-            <b style={{color: C.danger, fontSize: '15px'}}>{total.toLocaleString() + ' ₽'}</b>
+            <b style={{color: C.danger, fontSize: '15px'}}>{formatRub(total)}</b>
           </div>
           <div style={{padding: '10px', backgroundColor: C.bgWhite, borderRadius: '8px'}}>
             <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>Выдано сотрудникам за вычетом отчётов</p>
-            <b style={{color: C.warning, fontSize: '15px'}}>{inAccountable.toLocaleString() + ' ₽'}</b>
+            <b style={{color: C.warning, fontSize: '15px'}}>{formatRub(inAccountable)}</b>
           </div>
           {showProfit && (
             <div style={{padding: '10px', backgroundColor: profit >= 0 ? C.successLight : C.dangerLight, borderRadius: '8px', border: '1.5px solid ' + (profit >= 0 ? C.successBorder : C.dangerBorder)}}>
               <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>Прибыль</p>
-              <b style={{color: profit >= 0 ? C.success : C.danger, fontSize: '15px'}}>{profit.toLocaleString() + ' ₽'}</b>
+              <b style={{color: profit >= 0 ? C.success : C.danger, fontSize: '15px'}}>{formatRub(profit)}</b>
             </div>
           )}
         </div>
@@ -261,7 +262,7 @@ export default function ProjectFinancePanel({
             {activeCategories.map(c => (
               <div key={c.id} style={{padding: '10px', backgroundColor: C.bg, borderRadius: '8px', border: '1.5px solid ' + C.border}}>
                 <p style={{margin: '0 0 2px', fontSize: '11px', color: C.textSec}}>{c.label}</p>
-                <b style={{fontSize: '14px', color: c.color}}>{Number(c.value || 0).toLocaleString() + ' ₽'}</b>
+                <b style={{fontSize: '14px', color: c.color}}>{formatRub(Number(c.value || 0))}</b>
               </div>
             ))}
             {activeCategories.length === 0 && <p style={{color: C.textMuted, fontSize: '12px', gridColumn: 'span 2', textAlign: 'center', padding: '10px'}}>Расходов пока нет</p>}
@@ -303,7 +304,7 @@ export default function ProjectFinancePanel({
                 </div>
                 <div style={{display: 'flex', alignItems: 'center', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap'}}>
                   {urls.length > 0 && <span style={{fontSize: '11px', color: C.accent, display: 'flex', alignItems: 'center', gap: '3px'}}><Paperclip size={12}/>{urls.length}</span>}
-                  <b style={{color: C.danger, fontSize: '13px', whiteSpace: 'nowrap'}}>{Number(expense.amount || 0).toLocaleString() + ' ₽'}</b>
+                  <b style={{color: C.danger, fontSize: '13px', whiteSpace: 'nowrap'}}>{formatRub(Number(expense.amount || 0))}</b>
                 </div>
               </div>
             );
@@ -324,7 +325,7 @@ export default function ProjectFinancePanel({
                   <p style={{color: C.textSec, margin: '2px 0', fontSize: '12px'}}>{e.description}</p>
                 </div>
                 <div style={{display: 'flex', gap: '6px', alignItems: 'center'}}>
-                  <b style={{color: C.accent, fontSize: '13px'}}>{Number(e.amount).toLocaleString() + ' ₽'}</b>
+                  <b style={{color: C.accent, fontSize: '13px'}}>{formatRub(Number(e.amount))}</b>
                   {urls.length === 1 && <button onClick={() => setShowPhotoModal(fileSrc(urls[0]))} style={{...btnG, padding: '3px 8px', fontSize: '11px'}}>📷</button>}
                   {urls.length > 1 && <button onClick={() => setShowPhotoModal(fileSrc(urls[0]))} style={{...btnG, padding: '3px 8px', fontSize: '11px'}}>📷 {urls.length}</button>}
                   <button onClick={() => updateOwnExpenseStatus(e.id, 'Возмещено')} style={{...btnO, padding: '3px 8px', fontSize: '11px'}}>✅</button>

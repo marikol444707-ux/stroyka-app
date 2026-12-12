@@ -4,6 +4,7 @@ import { C, badge, btnB, btnGr, btnO, card } from '../constants/uiTheme';
 import { projectEstimateRevisionPairs } from '../utils/estimateDiffDocumentUtils';
 import { estimateReconciliationStatusView } from '../utils/statusMetaUtils';
 import ProjectBudgetAdjustmentPanel from './ProjectBudgetAdjustmentPanel';
+import { formatRub } from '../utils/formatMoney';
 
 export default function EstimateReconciliationsPanel({
   project,
@@ -24,7 +25,7 @@ export default function EstimateReconciliationsPanel({
 }) {
   const recs = reconciliations || [];
   const pairs = projectEstimateRevisionPairs({ project, estimates: projectEstimates, reconciliations: recs });
-  const fmtMoney = (n) => (Number(n||0)>0?'+':'')+Math.round(Number(n||0)).toLocaleString('ru-RU')+' ₽';
+  const fmtMoney = (n) => (Number(n||0)>0?'+':'')+formatRub(Math.round(Number(n||0)));
 
   return (
     <div>

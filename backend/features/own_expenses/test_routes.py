@@ -182,6 +182,29 @@ class OwnExpensesRoutesTest(unittest.TestCase):
         self.assertEqual(lookup_params, (23, 7))
         self.assertTrue(connection.closed)
 
+    def test_worker_without_one_exact_staff_card_gets_an_empty_list(self):
+        cursor = FakeCursor(result_sets=[[]])
+        app, connection = build(cursor, role="прораб")
+        rows = app.routes[("GET", "/own-expenses")](
+            project_id=None,
+            employee_id=None,
+            x_company_id="7",
+            x_company_mode="company",
+            current_user={"id": 42, "email": "store@example.test"},
+        )
+        self.assertEqual(rows, [])
+        self.assertTrue(connection.closed)
+        post_cursor = FakeCursor(result_sets=[[], []])
+        post_app, _post_connection = build(post_cursor, role="прораб")
+        with self.assertRaises(HTTPException) as error:
+            post_app.routes[("POST", "/own-expenses")](
+                data={"amount": 10, "description": "Гвозди", "date": "2026-12-11"},
+                x_company_id="7",
+                x_company_mode="company",
+                current_user={"id": 42, "email": "foreman@example.test"},
+            )
+        self.assertEqual(error.exception.status_code, 409)
+
     def test_reviewer_list_is_company_scoped(self):
         cursor = FakeCursor(result_sets=[[]])
         app, _connection = build(cursor, role="директор")

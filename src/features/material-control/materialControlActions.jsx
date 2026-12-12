@@ -24,6 +24,7 @@ import {
   immutableStoredProjectOwner,
   uniqueStoredProjectForName,
 } from '../estimates/projectEstimateOwnership';
+import { formatRub } from '../../utils/formatMoney';
 
 export const MATERIAL_CONTROL_REQUEST_SOURCE = 'estimate_material_control';
 
@@ -506,7 +507,7 @@ export function createMaterialControlActions({
       'Накладная: №' + (inv?.number || inv?.id || '') + ' от ' + (inv?.date || '') + ', поставщик: ' + (inv?.supplierName || '—') + '.',
       'Материал: ' + materialName + (ctrl.name && ctrl.name !== materialName ? ' (в накладной: ' + ctrl.name + ')' : '') + '.',
       payload.planSourceCount ? 'Сметная группа: ' + payload.planSourceCount + ' строк; разделы: ' + (payload.sections.join('; ') || '—') + '; работы: ' + (payload.works.join('; ') || '—') + '.' : '',
-      'Количество по накладной: ' + fmtMeasure(payload.quantity, unit) + '. Сумма строки: ' + (payload.lineSum ? payload.lineSum.toLocaleString('ru-RU') + ' ₽' : '—') + '.',
+      'Количество по накладной: ' + fmtMeasure(payload.quantity, unit) + '. Сумма строки: ' + (payload.lineSum ? formatRub(payload.lineSum) : '—') + '.',
       'План: ' + (ctrl.planText || '—') + '. До: ' + (ctrl.beforeText || '—') + '. После: ' + (ctrl.afterText || '—') + '.',
       'Докупить: ' + (ctrl.shortageText || '—') + '. Сверх: ' + (ctrl.overText || '—') + '. Цена: ' + (ctrl.invoicePriceText || '—') + ' / ' + (ctrl.planPriceText || '—') + '.',
       'Что сделать: сметчику/директору решить, привязать материал к смете через alias, оформить допматериал/допработу или подтвердить закупку вне сметы. После решения бухгалтер видит основание расхода.',

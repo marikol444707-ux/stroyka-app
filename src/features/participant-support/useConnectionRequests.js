@@ -1,5 +1,24 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 
+const HTML_CONNECTION_MESSAGE = 'Список подключений сейчас недоступен. Обновите страницу. Если окно повторится, это настройка сервера, а не ошибка в данных.';
+
+export async function readConnectionResponse(response) {
+  const contentType = String(response.headers?.get?.('content-type') || '');
+  if (typeof response.text !== 'function') {
+    return typeof response.json === 'function' ? response.json() : {};
+  }
+  const trimmed = String(await response.text() || '').trim();
+  if (trimmed.startsWith('<') || contentType.includes('text/html')) {
+    throw new Error(HTML_CONNECTION_MESSAGE);
+  }
+  if (!trimmed) return {};
+  try {
+    return JSON.parse(trimmed);
+  } catch (_error) {
+    throw new Error('Сервер ответил непонятно. Обновите страницу.');
+  }
+}
+
 export default function useConnectionRequests(path,actorId='') {
   const scope=path+':'+actorId;
   const current=useRef(scope);current.current=scope;
@@ -16,7 +35,7 @@ export default function useConnectionRequests(path,actorId='') {
     setState({scope,status:'loading',items:[]});
     try {
       const response=await fetch(path+'?limit=25&offset='+offset,{cache:'no-store',signal:abort.signal});
-      const body=await response.json();
+      const body=await readConnectionResponse(response);
       if(!response.ok)throw new Error(typeof body.detail==='string'?body.detail:'Не удалось загрузить запросы');
       if(current.current===scope&&run===generation.current)setState({scope,status:'ready',...body});
     }catch(error){if(!abort.signal.aborted&&current.current===scope&&run===generation.current)setState({scope,status:'error',items:[],error:error.message});}
@@ -32,7 +51,7 @@ export default function useConnectionRequests(path,actorId='') {
     locked.current=true;setCommand({scope,busy:true,error:'',notice:''});
     try {
       const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-      const result=await response.json();
+      const result=await readConnectionResponse(response);
       if(!response.ok)throw new Error(typeof result.detail==='string'?result.detail:'Не удалось выполнить действие. Обновите список');
       if(current.current!==scope)return false;
       setCommand({scope,busy:true,error:'',notice});

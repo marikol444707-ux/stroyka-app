@@ -46,9 +46,9 @@ function renderPanel() {
 test('balance keeps this company payment and save sends the object id with the comment', async () => {
   global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true, id: 5 }) });
   renderPanel();
-  expect(screen.getByText('12 ₽')).toBeTruthy();
-  expect(screen.queryByText('99 ₽')).toBeNull();
-  expect(screen.queryByText('111 ₽')).toBeNull();
+  expect(screen.getByText('12,00 ₽')).toBeTruthy();
+  expect(screen.queryByText('99,00 ₽')).toBeNull();
+  expect(screen.queryByText('111,00 ₽')).toBeNull();
 
   fireEvent.click(screen.getByRole('button', { name: /Оплата от заказчика/ }));
   fireEvent.change(screen.getByPlaceholderText('Сумма, ₽'), { target: { value: '500000' } });

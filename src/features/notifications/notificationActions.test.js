@@ -1,4 +1,7 @@
+import {act} from '@testing-library/react';
 import {createNotificationActions} from './notificationActions';
+
+afterEach(() => localStorage.clear());
 
 
 describe('notification actions', () => {
@@ -18,5 +21,29 @@ describe('notification actions', () => {
     expect(actions.myNotifications([]).map(item => item.id)).toEqual([
       'hidden-work-photo:journal:88',
     ]);
+  });
+
+  it('records a notification for this user only and does not keep a shared activity feed', async () => {
+    localStorage.setItem('user', JSON.stringify({ id: 4, role: 'директор', email: 'director@example.test', name: 'Директор' }));
+    localStorage.setItem('stroyka.companyContext.v1.4', JSON.stringify({ mode: 'company', companyId: 9 }));
+    localStorage.setItem('activityLog', JSON.stringify([{ action: 'Старая лента', user: 'Чужой' }]));
+    const loadAuditLog = jest.fn();
+    window.fetch = jest.fn().mockResolvedValue({ ok: true });
+    const actions = createNotificationActions({
+      API: '',
+      activePage: 'dashboard',
+      loadAuditLog,
+      notifications: [],
+      setNotifications: (update) => update([]),
+      user: { id: 4, name: 'Директор', role: 'директор' },
+    });
+    actions.notify('Только эта компания', 'info');
+    actions.addActivity('Открыл главную');
+    expect(localStorage.getItem('activityLog')).toContain('Старая лента');
+    expect(localStorage.getItem('notifications')).toBeNull();
+    expect(localStorage.getItem('stroyka.private.v1.9.4.notifications')).toContain('Только эта компания');
+    expect(window.fetch).toHaveBeenCalledWith('/audit-log', expect.objectContaining({ method: 'POST' }));
+    await act(async () => { await Promise.resolve(); });
+    expect(loadAuditLog).toHaveBeenCalled();
   });
 });

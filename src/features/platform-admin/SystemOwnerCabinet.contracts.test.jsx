@@ -190,7 +190,7 @@ describe('SystemOwnerCabinet client contracts', () => {
     fireEvent.click(screen.getByRole('button', {name: 'Подготовить договор'}));
 
     expect(await screen.findByText('ИП Правообладатель')).toBeInTheDocument();
-    expect(screen.getByText('49 900 ₽/мес')).toBeInTheDocument();
+    expect(screen.getByText('49 900,00 ₽/мес')).toBeInTheDocument();
     expect(screen.getByText('10 объектов · 40 пользователей')).toBeInTheDocument();
     expect(screen.getByText('Реквизиты и условия заполнены автоматически')).toBeInTheDocument();
 
@@ -200,9 +200,9 @@ describe('SystemOwnerCabinet client contracts', () => {
       'Черновик STK-2026-0101 создан',
     );
     expect(screen.getByText('STK-2026-0101')).toBeInTheDocument();
-    expect(screen.getByText('Выставлено по счетам: 99 800 ₽')).toBeInTheDocument();
-    expect(screen.getByText('Оплачено вручную: 49 900 ₽')).toBeInTheDocument();
-    expect(screen.getByText('Долг: 49 900 ₽')).toBeInTheDocument();
+    expect(screen.getByText('Выставлено по счетам: 99 800,00 ₽')).toBeInTheDocument();
+    expect(screen.getByText('Оплачено вручную: 49 900,00 ₽')).toBeInTheDocument();
+    expect(screen.getByText('Долг: 49 900,00 ₽')).toBeInTheDocument();
     expect(screen.getByText('Период: 01.09.2026 — 31.10.2026')).toBeInTheDocument();
 
     const previewRequest = global.fetch.mock.calls.find(([url]) => (

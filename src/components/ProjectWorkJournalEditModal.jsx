@@ -4,6 +4,7 @@ import { API } from '../api';
 import { aiActionButtonStyle, footerActionsStyle, formLabelStyle, formSectionStyle, infoPanelStyle, modalBodyStyle, modalFooterStyle, modalHeaderStyle, modalOverlayStyle, modalShellStyle, modalSummaryGridStyle, smallIconButtonStyle, summaryValueStyle, threeColumnGridStyle, twoColumnGridStyle } from '../utils/modalStyles';
 import { AiNotice, ModalHeaderActions, ModalTitleBlock, SummaryCell, TextareaField } from './common/ModalParts';
 import PhotoAttachmentField from './PhotoAttachmentField';
+import { formatRub } from '../utils/formatMoney';
 
 export default function ProjectWorkJournalEditModal({
   journal,
@@ -138,7 +139,7 @@ export default function ProjectWorkJournalEditModal({
             <SummaryCell label="Работа" labelStyle={labelStyle} valueStyle={summaryValue}>{journal.description}</SummaryCell>
             <SummaryCell label="Исполнитель" labelStyle={labelStyle} valueStyle={summaryValue}>{journal.masterName || '—'}</SummaryCell>
             <SummaryCell label="Объём" labelStyle={labelStyle} valueStyle={summaryValue}>{fmtMeasure(journal.quantity, journal.unit)}</SummaryCell>
-            <div><p style={labelStyle}>Сумма</p><b style={{fontSize: '14px', color: C.accent}}>{Number(journal.total || 0).toLocaleString('ru-RU') + ' ₽'}</b></div>
+            <div><p style={labelStyle}>Сумма</p><b style={{fontSize: '14px', color: C.accent}}>{formatRub(Number(journal.total || 0))}</b></div>
             <SummaryCell label="Дата" labelStyle={labelStyle} valueStyle={summaryValue}>{journal.date || '—'}</SummaryCell>
           </div>
 

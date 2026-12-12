@@ -6,9 +6,10 @@ import { CheckCircle2, CreditCard, FileText, Printer, Save, Search } from 'lucid
 import { API } from '../api';
 import PerformerAdvancePanel from './PerformerAdvancePanel';
 import { isSupplierLedgerPayment } from '../utils/projectPaymentUtils';
+import { formatRub } from '../utils/formatMoney';
 
 const toNumber = value => Number(String(value ?? 0).replace(',', '.')) || 0;
-const money = value => toNumber(value).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽';
+const money = value => formatRub(toNumber(value));
 const safeText = value => String(value ?? '').trim();
 const monthNow = () => new Date().toISOString().slice(0, 7);
 const dateOnly = value => safeText(value).split('T')[0];

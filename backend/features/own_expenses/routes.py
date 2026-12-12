@@ -610,7 +610,15 @@ def register_own_expenses_module(app, deps):
                     where.append("employee_id=%s")
                     params.append(staff["id"])
             else:
-                staff = _self_staff(cur, actor)
+                try:
+                    staff = _self_staff(cur, actor)
+                except HTTPException as error:
+                    # A person without one exact staff card has no personal
+                    # expenses yet. The list stays empty; saving still requires
+                    # that card so a payment is not attached to the wrong person.
+                    if error.status_code == 409:
+                        return []
+                    raise
                 if employee_id is not None and employee_id != staff["id"]:
                     raise HTTPException(status_code=403, detail="Чужие личные траты недоступны")
                 where.append("employee_id=%s")

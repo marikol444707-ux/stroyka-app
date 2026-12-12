@@ -48,11 +48,8 @@ const normalizeEntry = (entry, index) => ({
   createdAt: entry.createdAt || entry.time || '',
 });
 
-const mergeRows = (auditLog, activityLog) => {
-  const rows = [
-    ...(Array.isArray(auditLog) ? auditLog : []),
-    ...(Array.isArray(activityLog) ? activityLog : []),
-  ].map(normalizeEntry);
+export const journalRows = (auditLog) => {
+  const rows = (Array.isArray(auditLog) ? auditLog : []).map(normalizeEntry);
   const seen = new Set();
   return rows
     .filter((entry) => {
@@ -120,7 +117,7 @@ const buildAuditQuery = (filters) => {
   return params.toString();
 };
 
-export default function ActivityLogPage({C, activityLog, auditLog, roleLabels, isMobile = false}) {
+export default function ActivityLogPage({C, auditLog, roleLabels, isMobile = false, companyKey = ''}) {
   const [filters, setFilters] = useState({search:'', userName:'', userRole:'', action:'', projectName:'', dateFrom:'', dateTo:''});
   const [visibleCount, setVisibleCount] = useState(isMobile ? 40 : 80);
   const [serverRows, setServerRows] = useState([]);
@@ -130,6 +127,8 @@ export default function ActivityLogPage({C, activityLog, auditLog, roleLabels, i
 
   useEffect(() => {
     const controller = new AbortController();
+    setServerLoaded(false);
+    setServerRows([]);
     const timer = setTimeout(async () => {
       setServerLoading(true);
       setServerError('');
@@ -153,11 +152,12 @@ export default function ActivityLogPage({C, activityLog, auditLog, roleLabels, i
       clearTimeout(timer);
       controller.abort();
     };
-  }, [filters]);
+  }, [filters, companyKey]);
 
-  const auditRows = serverLoaded ? serverRows : auditLog;
-  const allRows = useMemo(() => mergeRows(auditRows, activityLog), [auditRows, activityLog]);
-  const optionRows = useMemo(() => mergeRows(auditLog, activityLog), [auditLog, activityLog]);
+  const companyRows = useMemo(() => journalRows(auditLog), [auditLog]);
+  const serverJournalRows = useMemo(() => journalRows(serverRows), [serverRows]);
+  const allRows = serverLoaded ? serverJournalRows : companyRows;
+  const optionRows = companyRows.length ? companyRows : allRows;
   const setFilter = (key, value) => {
     setVisibleCount(isMobile ? 40 : 80);
     setFilters(prev => ({...prev, [key]: value}));

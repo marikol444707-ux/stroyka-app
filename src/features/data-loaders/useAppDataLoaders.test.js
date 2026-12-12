@@ -22,6 +22,33 @@ function useCustomerHarness() {
   return { ...runtime, docs, payments, recordsState };
 }
 
+test('technical supervision loads issued prescriptions when the cabinet refreshes', async () => {
+  const setPrescriptionsList = jest.fn();
+  const row = { id: 4, projectId: 11, projectName: 'Школа', violation: 'Шов' };
+  global.fetch = jest.fn(async url => ({ ok: true, headers: snapshotHeaders,
+    json: async () => String(url).includes('/prescriptions') ? [row] : [] }));
+  const { result } = renderHook(() => useJournalHarness(company(2), {
+    user: { id: 8, role: 'технадзор', companyId: 2 },
+    activePage: 'dashboard',
+    setPrescriptionsList,
+    roleFlagsForUser: () => ({ role: 'технадзор', canSeeProjectDocs: true }),
+  }));
+  await act(async () => { await result.current.refreshData('dashboard'); });
+  expect(fetch.mock.calls.some(([url]) => String(url).includes('/prescriptions'))).toBe(true);
+  expect(setPrescriptionsList).toHaveBeenCalledWith([row]);
+});
+test('an executor cabinet does not request the cable journal or acts without a staff card', async () => {
+  global.fetch = jest.fn(async () => ({ ok: true, headers: snapshotHeaders, json: async () => [] }));
+  const { result } = renderHook(() => useJournalHarness(company(2), {
+    user: { id: 8, role: 'бригадир', companyId: 2 },
+    activePage: 'dashboard',
+    roleFlagsForUser: () => ({ role: 'бригадир', canSeeProjectDocs: true }),
+  }));
+  await act(async () => { await result.current.refreshData('dashboard'); });
+  const urls = fetch.mock.calls.map(([url]) => String(url));
+  expect(urls.some(url => url.includes('/cable-journal'))).toBe(false);
+  expect(urls.some(url => url.includes('/interim-acts'))).toBe(false);
+});
 test('generic customer loading neither duplicates document reads nor clears the owned snapshot', async () => {
   const document = { id: 1, companyId: 2, projectId: 11, side: 'customer', docType: 'Visible' };
   const payment = { id: 9, companyId: 2, projectId: 11, amount: 150.12 };
@@ -630,7 +657,7 @@ test.each(['мастер', 'бригадир', 'субподрядчик'])('wor
   global.fetch = jest.fn(async url => ({ok: true, headers: snapshotHeaders,
     json: async () => url.endsWith('/interim-acts') ? [actRow] : url.endsWith('/piecework') ? [earning] : []}));
   const {result} = renderHook(() => useJournalHarness(company(2), {
-    user: {id: 11, role}, activePage: 'documents', setInterimActs, setPiecework,
+    user: {id: 11, role, staffId: 11}, activePage: 'documents', setInterimActs, setPiecework,
     roleFlagsForUser: () => ({role, isInternalRole: true, canSeeProjectDocs: true}),
   }));
   await act(async () => { await result.current.loadMobileInitial(); });
@@ -678,4 +705,21 @@ test('finance project load includes the persisted expense mirror from master spe
     roleFlagsForUser:()=>({role:'директор',isLeadershipRole:true,isFinanceRole:true,isWarehouseRole:true,isInternalRole:true,canSeeProjectDocs:true})}));
   await act(async()=>{await result.current.refreshData('projects');});
   expect(setManualExpenses).toHaveBeenLastCalledWith([expense]);
+});
+
+test('crm load does not copy a shared browser lead list into the company', async () => {
+  localStorage.setItem('leads', JSON.stringify([{ name: 'Чужой лид', phone: '1' }]));
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => [] }));
+  const setLeads = jest.fn();
+  const { result } = renderHook(() => useJournalHarness(company(2), {
+    activePage: 'crm',
+    setLeads,
+    user: { id: 1, role: 'директор', name: 'Директор' },
+    roleFlagsForUser: () => ({ role: 'директор', isLeadershipRole: true }),
+  }));
+  await act(async () => { await result.current.refreshData('crm'); });
+  expect(global.fetch.mock.calls.some(([, init]) => init && init.method === 'POST')).toBe(false);
+  expect(setLeads).toHaveBeenCalledWith([]);
+  expect(localStorage.getItem('leads')).toContain('Чужой лид');
+  localStorage.removeItem('leads');
 });

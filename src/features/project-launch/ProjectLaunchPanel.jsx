@@ -15,6 +15,7 @@ import {
   fetchProjectLaunchReadiness,
   rejectProjectLaunchDraft,
 } from './projectLaunchApi';
+import { formatRub } from '../../utils/formatMoney';
 
 const statusLabels = {
   draft: 'Черновик',
@@ -26,7 +27,7 @@ const statusLabels = {
 const text = value => String(value || '').trim();
 const money = value => {
   const amount = Number(value || 0);
-  return amount ? Math.round(amount).toLocaleString('ru-RU') + ' ₽' : '-';
+  return amount ? formatRub(Math.round(amount)) : '-';
 };
 
 function ProjectLaunchPanel({

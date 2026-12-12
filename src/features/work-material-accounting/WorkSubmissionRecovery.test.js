@@ -1,16 +1,23 @@
 import React from 'react';
 import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import WorkSubmissionRecovery from './WorkSubmissionRecovery';
-import {pendingWorkBatch, resumeWorkBatch, clearWorkBatch, abandonRejectedWorkTail} from './workCommands';
+import {pendingWorkBatch, resumeWorkBatch, clearWorkBatch, abandonRejectedWorkTail, isWorkBatchInFlight} from './workCommands';
 
 jest.mock('./workCommands', () => ({
   pendingWorkBatch: jest.fn(), resumeWorkBatch: jest.fn(), clearWorkBatch: jest.fn(),
-  abandonRejectedWorkTail: jest.fn(), workBatchScope: (context, user) => ({companyId: context.selectedCompanyId, userId: user.id}),
+  abandonRejectedWorkTail: jest.fn(), isWorkBatchInFlight: jest.fn(() => false),
+  workBatchScope: (context, user) => ({companyId: context.selectedCompanyId, userId: user.id}),
 }));
 jest.mock('./materialSources', () => ({workMaterialAccountingEnabled: () => true}));
 const props = {API: '', companyContext: {selectedCompanyId: 2}, user: {id: 11}, C: {}};
 beforeEach(() => { jest.clearAllMocks(); pendingWorkBatch.mockReturnValue({next: 0, commands: [{}, {}]}); });
 
+it('shows a sending state while the current volume is still going out', () => {
+  isWorkBatchInFlight.mockReturnValue(true);
+  render(<WorkSubmissionRecovery {...props} />);
+  expect(screen.getByRole('status')).toHaveTextContent('Отправляем…');
+  expect(screen.queryByText('Нужно проверить результат отправки')).toBeNull();
+});
 it('hides the previous company recovery when company selection is cleared', () => {
   const {rerender} = render(<WorkSubmissionRecovery {...props} />);
   expect(screen.getByRole('region', {name: 'Сохранённая отправка'})).not.toBeNull();

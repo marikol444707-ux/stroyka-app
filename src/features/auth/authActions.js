@@ -1,3 +1,4 @@
+import { clearPrivateBrowserStorage } from '../app-shell/privateBrowserStorage';
 import { clearLegacyBrowserAuthToken, normalizeStoredUser } from '../../utils/appRuntimeUtils';
 import { passwordTooShort, REGISTRATION_CONSENT_VERSION, SHORT_PASSWORD_MESSAGE } from './passwordPolicy';
 
@@ -57,6 +58,7 @@ export const createAuthActions = ({
 
   const handleLogout = () => {
     fetch(API + '/logout', {method: 'POST', credentials: 'include'}).catch(() => {});
+    clearPrivateBrowserStorage();
     localStorage.removeItem('authToken');
     localStorage.removeItem('user');
     if (typeof setInitialDataLoaded === 'function') setInitialDataLoaded(false);

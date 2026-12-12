@@ -21,6 +21,20 @@ test('summary or partial estimates never produce a manual or partial percentage'
 test('multiple active estimates for one package cannot produce a percentage', () => {
   expect(customerProgress(project, [...estimates, { ...estimates[0], id: 8 }], [entry]).percent).toBeNull();
 });
+test('the plan matches the whole active estimate, including material lines', () => {
+  const withMaterial = [{
+    id: 7,
+    sectionsLoaded: true,
+    sections: [{
+      name: 'Works',
+      items: [
+        { name: 'Wall', type: 'work', quantity: 10, priceWork: 100 },
+        { name: 'Mix', type: 'material', quantity: 4, priceMaterial: 50 },
+      ],
+    }],
+  }];
+  expect(customerProgress(project, withMaterial, [])).toMatchObject({ plan: 1200, source: 'confirmed' });
+});
 test('without a priced plan the stored assessment is explicitly manual', () => {
   expect(customerProgress(project, [], [])).toMatchObject({ percent: 40, source: 'manual' });
   expect(customerProgress({ ...project, progress: null }, [], []).percent).toBeNull();

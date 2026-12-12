@@ -42,6 +42,28 @@ describe('authActions cookie-only browser session', () => {
   });
 });
 
+test('logout clears this user browser data and keeps the theme', () => {
+  localStorage.setItem('darkMode', '1');
+  localStorage.setItem('authToken', 'legacy-token');
+  localStorage.setItem('activityLog', JSON.stringify([{ action: 'Чужая лента', user: 'Директор QA-02' }]));
+  localStorage.setItem('actPayments', JSON.stringify([{ actId: 3 }]));
+  localStorage.setItem('user', JSON.stringify({ id: 7, role: 'директор', email: 'director@example.test', name: 'Директор' }));
+  localStorage.setItem('stroyka.companyContext.v1.7', JSON.stringify({ mode: 'company', companyId: 2 }));
+  localStorage.setItem('stroyka.private.v1.2.7.weatherLog', JSON.stringify([{ projectName: 'Свой объект' }]));
+  localStorage.setItem('stroyka.private.v1.3.8.geoCheckins', JSON.stringify([{ userName: 'Другой' }]));
+  window.fetch = jest.fn().mockResolvedValue({ ok: true });
+  const setUser = jest.fn();
+  createAuthActions({ API: '', setUser, setInitialDataLoaded: jest.fn() }).handleLogout();
+  expect(localStorage.getItem('darkMode')).toBe('1');
+  expect(localStorage.getItem('user')).toBeNull();
+  expect(localStorage.getItem('authToken')).toBeNull();
+  expect(localStorage.getItem('activityLog')).toBeNull();
+  expect(localStorage.getItem('actPayments')).toBeNull();
+  expect(localStorage.getItem('stroyka.private.v1.2.7.weatherLog')).toBeNull();
+  expect(localStorage.getItem('stroyka.private.v1.3.8.geoCheckins')).toContain('Другой');
+  expect(setUser).toHaveBeenCalledWith(null);
+});
+
 describe('supplier invitation registration', () => {
   const originalFetch = window.fetch;
   afterEach(() => { window.fetch = originalFetch; localStorage.clear(); });

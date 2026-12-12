@@ -5,6 +5,7 @@ import { EXPENSE_CATEGORIES } from '../../constants/catalogs';
 import ScanInvoiceModal from '../../components/ScanInvoiceModal';
 import { clearLegacyBrowserAuthToken, normalizeStoredUser } from '../../utils/appRuntimeUtils';
 import { getQuickActionsForUser, QUICK_ACTION_IDS } from '../quick-actions/quickActionRegistry';
+import { formatRub } from '../../utils/formatMoney';
 
 const iconByAction = {
   [QUICK_ACTION_IDS.ASSIGNMENTS]: ClipboardList,
@@ -436,7 +437,7 @@ function MaxOwnExpenseCompact({account, onBack, onOpenFull}) {
           <div style={{display:'grid',gap:'8px'}}>
             {recent.map(item => (
               <div key={item.id} style={{border:'1px solid rgba(148,163,184,.2)',borderRadius:'9px',padding:'10px',background:'rgba(30,41,59,.72)'}}>
-                <b style={{fontSize:'13px',color:'#f8fafc'}}>{Number(item.amount || 0).toLocaleString('ru-RU')} ₽ · {item.status || 'Ожидает'}</b>
+                <b style={{fontSize:'13px',color:'#f8fafc'}}>{formatRub(Number(item.amount || 0))} · {item.status || 'Ожидает'}</b>
                 <div style={{marginTop:'4px',fontSize:'12px',color:'#94a3b8'}}>{item.description || 'Без описания'}{item.projectName ? ' · ' + item.projectName : ''}</div>
               </div>
             ))}

@@ -2,6 +2,7 @@ import React from 'react';
 import { Bot, Check, Copy, Download, Edit2, Eye, FileText, Plus, Search, Tag, Trash2, X } from 'lucide-react';
 import { createGeneratePricelistForm, createFromEstimateForm } from '../features/estimates/estimateInitialForms';
 import { createPricelistForm, createPricelistItemForm } from '../features/pricelists/pricelistInitialForms';
+import { formatRub } from '../utils/formatMoney';
 
 export default function PricelistsPage({
   API,
@@ -18,6 +19,7 @@ export default function PricelistsPage({
   copyPricelist,
   deletePlItem,
   deletePricelist,
+  canDeletePricelist = true,
   editingPlItem,
   exportToExcel,
   inlineEditPl,
@@ -68,7 +70,7 @@ export default function PricelistsPage({
           {pricelists.map(pl=>(<div key={pl.id} onClick={async()=>{setSelectedPricelist(pl);await loadPricelistItems(pl.id);setShowForm(false);setEditingPlItem(null);}} style={{...card,padding:'14px',cursor:'pointer',border:'1.5px solid '+(selectedPricelist?.id===pl.id?C.accent:C.border),backgroundColor:selectedPricelist?.id===pl.id?C.accentLight:C.bgWhite}}>
             <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start'}}>
               <div style={{flex:1}}><h3 style={{margin:0,color:C.text,fontSize:'14px',fontWeight:'600'}}>{pl.name}</h3>{pl.forWho&&<p style={{color:C.accent,margin:'3px 0',fontSize:'12px'}}>{'Для: '+pl.forWho}</p>}<p style={{color:C.info,margin:'3px 0',fontSize:'12px'}}>{'Коэф.: ×'+pl.coefficient}</p></div>
-              <div style={{display:'flex',gap:'4px'}} onClick={e=>e.stopPropagation()}><button onClick={()=>copyPricelist(pl)} style={{...btnG,padding:'3px 7px',fontSize:'10px'}}><Copy size={10}/></button><button onClick={()=>deletePricelist(pl.id)} style={{...btnR,padding:'3px 7px'}}><Trash2 size={10}/></button></div>
+              <div style={{display:'flex',gap:'4px'}} onClick={e=>e.stopPropagation()}><button onClick={()=>copyPricelist(pl)} style={{...btnG,padding:'3px 7px',fontSize:'10px'}}><Copy size={10}/></button>{canDeletePricelist && <button aria-label="Удалить прайс-лист" onClick={()=>deletePricelist(pl.id)} style={{...btnR,padding:'3px 7px'}}><Trash2 size={10}/></button>}</div>
             </div>
           </div>))}
         </div>
@@ -108,8 +110,8 @@ export default function PricelistsPage({
                     return (<tr key={item.id}>
                       <td style={tblC}>{editing?<input value={inlineEditPlData.name} onChange={e=>setInlineEditPlData({...inlineEditPlData,name:e.target.value})} onKeyDown={editKey} autoFocus style={{...inp,marginBottom:0,fontSize:'12px',padding:'5px 8px',minWidth:'260px'}}/>:item.name}</td>
                       <td style={tblC}>{editing?<select value={inlineEditPlData.unit} onChange={e=>setInlineEditPlData({...inlineEditPlData,unit:e.target.value})} onKeyDown={editKey} style={{...inp,marginBottom:0,fontSize:'12px',padding:'5px 8px',width:'82px'}}>{UNITS.map(u=><option key={u}>{u}</option>)}</select>:item.unit}</td>
-                      <td style={tblC}>{editing?<input type='number' step='any' inputMode='decimal' value={inlineEditPlData.price} onChange={e=>{setInlineEditPlData({...inlineEditPlData,price:e.target.value});setInlineEditPrice(e.target.value);}} onKeyDown={editKey} style={{...inp,marginBottom:0,fontSize:'12px',padding:'5px 8px',width:'105px'}}/>:<span style={{cursor:'pointer',fontWeight:'500'}} onClick={()=>startInlinePlEdit(item)}>{item.price.toLocaleString()+' ₽'}</span>}</td>
-                      <td style={{...tblC,color:C.info,fontWeight:'600'}}>{((editing?Number(inlineEditPlData.price||0):item.price)*selectedPricelist.coefficient).toLocaleString()+' ₽'}</td>
+                      <td style={tblC}>{editing?<input type='number' step='any' inputMode='decimal' value={inlineEditPlData.price} onChange={e=>{setInlineEditPlData({...inlineEditPlData,price:e.target.value});setInlineEditPrice(e.target.value);}} onKeyDown={editKey} style={{...inp,marginBottom:0,fontSize:'12px',padding:'5px 8px',width:'105px'}}/>:<span style={{cursor:'pointer',fontWeight:'500'}} onClick={()=>startInlinePlEdit(item)}>{formatRub(item.price)}</span>}</td>
+                      <td style={{...tblC,color:C.info,fontWeight:'600'}}>{formatRub(((editing?Number(inlineEditPlData.price||0):item.price)*selectedPricelist.coefficient))}</td>
                       <td style={tblC}><div style={{display:'flex',gap:'4px'}}>{editing?<><button onClick={()=>saveInlinePlItem(item)} style={{...btnGr,padding:'3px 8px',fontSize:'11px'}}><Check size={11}/></button><button onClick={cancelInlinePlEdit} style={{...btnG,padding:'3px 8px',fontSize:'11px'}}><X size={11}/></button></>:<><button onClick={()=>startInlinePlEdit(item)} style={{...btnG,padding:'3px 8px',fontSize:'11px'}}><Edit2 size={11}/></button><button onClick={()=>deletePlItem(item.id)} style={{...btnR,padding:'3px 6px'}}><Trash2 size={11}/></button></>}</div></td>
                     </tr>);
                   })}

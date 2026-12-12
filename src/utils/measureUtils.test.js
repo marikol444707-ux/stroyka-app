@@ -5,6 +5,7 @@ import {
   normalizeMeasure,
   normalizeUnit,
   toNum,
+  unglueEstimateUnit,
 } from './measureUtils';
 
 describe('measureUtils', () => {
@@ -28,10 +29,25 @@ describe('measureUtils', () => {
     expect(_normalizeUnit('м³')).toBe('м3');
   });
 
+  test('a unit glued to the next word is split', () => {
+    expect(unglueEstimateUnit('мтрубопроводасфасоннымичастями')).toBe('м');
+    expect(unglueEstimateUnit('1задвижка')).toBe('шт');
+    expect(unglueEstimateUnit('1кран')).toBe('шт');
+    expect(normalizeUnit('м2')).toBe('м2');
+    expect(normalizeUnit('мешок')).toBe('мешок');
+  });
+
   test('normalizeMeasure expands prefixed estimate quantities', () => {
     expect(normalizeMeasure('0,23', '100 м2')).toEqual({ qty: 23, unit: 'м2', factor: 100 });
     expect(normalizeMeasure('0,5', '1000 шт')).toEqual({ qty: 500, unit: 'шт', factor: 1000 });
     expect(normalizeMeasure('7', 'шт')).toEqual({ qty: 7, unit: 'шт', factor: 1 });
+  });
+
+  test('a real volume of 100 square meters is not shown as 10000 or divided on save', () => {
+    expect(normalizeMeasure(100, '100 м2')).toEqual({ qty: 100, unit: 'м2', factor: 1 });
+    expect(fmtMeasure(100, '100 м2')).toBe('100 м2');
+    expect(denormalizeMeasure(100, '100 м2', 100)).toBe(100);
+    expect(denormalizeMeasure(23, '100 м2', 0.23)).toBeCloseTo(0.23);
   });
 
   test('denormalizeMeasure stores quantities back in imported units', () => {

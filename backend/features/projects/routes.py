@@ -29,6 +29,7 @@ class ProjectModel(BaseModel):
     pricelistId: Optional[int] = None
     floors: int = 1
     liters: str = ""
+    address: str = ""
 
 
 def register_projects_module(app, deps):
@@ -69,7 +70,7 @@ def register_projects_module(app, deps):
         )
         cur.execute(
             f"""SELECT p.id,p.company_id as "companyId",p.name,p.client_id as "clientId",p.client,p.status,p.budget,p.deadline,p.progress,p.tasks,
-                       p.pricelist_id as "pricelistId",p.floors,p.liters,
+                       p.pricelist_id as "pricelistId",p.floors,p.liters,COALESCE(p.address,'') as address,
                        p.warranty_start_date as "warrantyStartDate",p.warranty_end_date as "warrantyEndDate",
                        p.warranty_contact as "warrantyContact",COALESCE(p.archived,false) as archived,
                        p.archived_at as "archivedAt",{project_public_select}
@@ -136,12 +137,12 @@ def register_projects_module(app, deps):
                     raise HTTPException(status_code=404, detail="Заказчик не найден в выбранной компании")
                 client_id = customer["id"]
                 client_name = customer["name"]
-            cur.execute(f"""INSERT INTO projects (company_id,client_id,name,client,status,budget,deadline,progress,tasks,pricelist_id,floors,liters)
-                             VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            cur.execute(f"""INSERT INTO projects (company_id,client_id,name,client,status,budget,deadline,progress,tasks,pricelist_id,floors,liters,address)
+                             VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                              RETURNING id,company_id as "companyId",client_id as "clientId",name,client,status,budget,deadline,progress,tasks,
-                                       pricelist_id as "pricelistId",floors,liters,COALESCE(archived,false) as archived,
+                                       pricelist_id as "pricelistId",floors,liters,COALESCE(address,'') as address,COALESCE(archived,false) as archived,
                                        archived_at as "archivedAt",{project_public_select}""",
-                        (company_id,client_id,p.name,client_name,p.status,p.budget,p.deadline,p.progress,p.tasks,p.pricelistId,p.floors,p.liters))
+                        (company_id,client_id,p.name,client_name,p.status,p.budget,p.deadline,p.progress,p.tasks,p.pricelistId,p.floors,p.liters,p.address))
             row = cur.fetchone()
             conn.commit()
             log_audit(user_name=actor.get("name",""), user_role=actor.get("role",""),
@@ -175,6 +176,7 @@ def register_projects_module(app, deps):
             ('name','name'),('status','status'),('budget','budget'),
             ('deadline','deadline'),('progress','progress'),('tasks','tasks'),
             ('pricelistId','pricelist_id'),('floors','floors'),('liters','liters'),
+            ('address','address'),
             ('warrantyStartDate','warranty_start_date'),
             ('warrantyEndDate','warranty_end_date'),
             ('warrantyContact','warranty_contact'),

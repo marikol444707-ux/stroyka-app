@@ -1,4 +1,4 @@
-import { pendingWorkBatch, sendWorkBatch, resumeWorkBatch, clearWorkBatch, abandonRejectedWorkTail } from './workCommands';
+import { isWorkBatchInFlight, pendingWorkBatch, sendWorkBatch, resumeWorkBatch, clearWorkBatch, abandonRejectedWorkTail } from './workCommands';
 
 const scope = { companyId: 3, userId: 9 };
 const commands = [
@@ -26,6 +26,18 @@ test('lost reply keeps exact command and resume does not resend completed work',
   expect(pendingWorkBatch(scope).next).toBe(2);
   clearWorkBatch(scope);
   expect(pendingWorkBatch(scope)).toBeNull();
+});
+
+test('a lost reply is ready to finish instead of staying in the sending state', async () => {
+  const seen = [];
+  const onChange = () => seen.push(isWorkBatchInFlight(scope));
+  window.addEventListener('work-material-batch-change', onChange);
+  const fetchFn = jest.fn(async () => { throw new Error('offline'); });
+  await expect(sendWorkBatch({ API: '/api', scope, commands: commands.slice(0, 1), fetchFn })).rejects.toThrow('offline');
+  window.removeEventListener('work-material-batch-change', onChange);
+  expect(seen.at(-1)).toBe(false);
+  expect(isWorkBatchInFlight(scope)).toBe(false);
+  expect(pendingWorkBatch(scope).next).toBe(0);
 });
 
 test('pending batch blocks new work even with changed contents and isolates actor/company', async () => {

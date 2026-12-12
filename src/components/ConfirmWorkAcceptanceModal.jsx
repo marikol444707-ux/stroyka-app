@@ -1,5 +1,6 @@
 import React from 'react';
 import { Check } from 'lucide-react';
+import { formatRub } from '../utils/formatMoney';
 
 export default function ConfirmWorkAcceptanceModal({
   confirmingEntry,
@@ -40,16 +41,16 @@ export default function ConfirmWorkAcceptanceModal({
         <p style={{color:C.textSec,fontSize:'12px',margin:'0 0 14px'}}>{(e.masterName||e.master_name||'—')+' · '+e.project}</p>
         <div style={{padding:'10px 12px',backgroundColor:C.bg,borderRadius:'8px',marginBottom:'12px'}}>
           <b style={{color:C.text,fontSize:'13px',display:'block'}}>{e.description}</b>
-          <p style={{color:C.textSec,fontSize:'11px',margin:'4px 0 0'}}>Мастер заявил: <b style={{color:C.text}}>{planNorm.toLocaleString('ru-RU',{maximumFractionDigits:3})+' '+unitNorm+' × '+Math.round(ppuNorm).toLocaleString('ru-RU')+' ₽ = '+Math.round(plan*ppu).toLocaleString('ru-RU')+' ₽'}</b></p>
+          <p style={{color:C.textSec,fontSize:'11px',margin:'4px 0 0'}}>Мастер заявил: <b style={{color:C.text}}>{planNorm.toLocaleString('ru-RU',{maximumFractionDigits:3})+' '+unitNorm+' × '+formatRub(Math.round(ppuNorm)) + ' = '+formatRub(Math.round(plan*ppu))}</b></p>
           {factor>1&&<p style={{color:C.textMuted,fontSize:'10px',margin:'2px 0 0'}}>в смете единица: «{e.unit}» (коэф. ×{factor})</p>}
         </div>
         <label style={{display:'block',color:C.textSec,fontSize:'12px',marginBottom:'4px'}}>Фактически принято ({unitNorm||'шт'})</label>
         <input type='number' step='any' inputMode='decimal' value={factor>1?String(acceptedNorm):confirmAcceptedQty} onChange={ev=>{const v=toNum(ev.target.value);setConfirmAcceptedQty(String(factor>1?(v/factor):v));}} max={planNorm} min={0} style={{...inp,fontSize:'18px',fontWeight:'700'}}/>
-        {diff>0&&accepted>=0&&<p style={{color:C.warning,fontSize:'12px',margin:'-4px 0 10px'}}>⚠️ Недоделано: <b>{diffNorm.toLocaleString('ru-RU',{maximumFractionDigits:3})+' '+unitNorm+' = '+Math.round(diff*ppu).toLocaleString('ru-RU')+' ₽'}</b> — мастеру нужно доделать</p>}
+        {diff>0&&accepted>=0&&<p style={{color:C.warning,fontSize:'12px',margin:'-4px 0 10px'}}>⚠️ Недоделано: <b>{diffNorm.toLocaleString('ru-RU',{maximumFractionDigits:3})+' '+unitNorm+' = '+formatRub(Math.round(diff*ppu))}</b> — мастеру нужно доделать</p>}
         {diff===0&&<p style={{color:C.success,fontSize:'12px',margin:'-4px 0 10px'}}>✅ Принято полностью</p>}
         {diff<0&&<p style={{color:C.danger,fontSize:'12px',margin:'-4px 0 10px'}}>Нельзя принять больше чем заявлено</p>}
         <div style={{padding:'10px 12px',backgroundColor:C.successLight,borderRadius:'8px',marginBottom:'12px',border:'1.5px solid '+C.successBorder}}>
-          <p style={{color:C.text,fontSize:'12px',margin:0}}>К оплате мастеру: <b style={{color:C.success,fontSize:'16px'}}>{newTotal.toLocaleString('ru-RU')+' ₽'}</b></p>
+          <p style={{color:C.text,fontSize:'12px',margin:0}}>К оплате мастеру: <b style={{color:C.success,fontSize:'16px'}}>{formatRub(newTotal)}</b></p>
         </div>
         <textarea placeholder='Комментарий (необязательно)' value={confirmComment} onChange={ev=>setConfirmComment(ev.target.value)} style={{...inp,height:'60px',resize:'vertical',marginBottom:'12px'}}/>
         <div style={{display:'flex',gap:'8px'}}>

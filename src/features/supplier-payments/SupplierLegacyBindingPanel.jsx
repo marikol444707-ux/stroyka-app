@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { paymentRequest } from './paymentClient';
 import SupplierContractReviewPanel from './SupplierContractReviewPanel';
+import { formatRub } from '../../utils/formatMoney';
 
 export default function SupplierLegacyBindingPanel(props) {
   if (process.env.REACT_APP_SUPPLIER_LEGACY_CONTRACT_BINDING_ENABLED !== 'true') return null;
@@ -111,7 +112,7 @@ function BindingContent({API, userId, companyId, invoiceId, disabled, onBlocked,
       {context.boundContractId ? <p>Счёт уже связан с версией договора #{context.boundContractId}.</p>
         : !context.contract ? <><p>Сначала добавьте договор и проверьте его реквизиты.</p>
           {!preparing && <button type="button" disabled={disabled || busy} onClick={()=>setPreparing(true)}>Добавить договор</button>}</>
-          : <><p>КП № {context.offerId} · {Number(context.amount).toLocaleString('ru-RU',{minimumFractionDigits:2})} ₽</p>
+          : <><p>КП № {context.offerId} · {formatRub(Number(context.amount))}</p>
             <p>Договор № {context.contract.snapshot?.number} от {context.contract.snapshot?.date?.split('-').reverse().join('.')} · версия {context.contract.version}</p>
             {context.contract.sourceFileUrl && <p><a href={API+context.contract.sourceFileUrl} target="_blank" rel="noopener noreferrer">Открыть оригинал договора</a></p>}
             <p>Проверил: {context.contract.reviewedBy}</p>

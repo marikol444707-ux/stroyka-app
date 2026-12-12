@@ -16,6 +16,7 @@ import {
   immutableStoredProjectOwner,
   uniqueStoredProjectForName,
 } from '../estimates/projectEstimateOwnership';
+import { formatRub } from '../../utils/formatMoney';
 
 export const materialNormProjectOwnerByName = (projects, projectName) => {
   const normalizedName = String(projectName || '').trim();
@@ -353,7 +354,7 @@ export const createMaterialNormActions = ({
       setMaterialNormNotice({
         tone:'success',
         title:data.supplyRequest?.id?'Черновик сметы и заявка созданы':'Черновик сметы создан',
-        text:'Строк: '+(data.items||0)+', с ценой '+(data.priced||0)+', без цены '+(data.missingPrice||0)+', сумма '+Number(data.total||0).toLocaleString('ru-RU')+' ₽. '+(data.supplyRequest?.id?'Заявка снабжения #'+data.supplyRequest.id+' создана в статусе «Новая». ':'')+'Черновик не меняет активную смету.'
+        text:'Строк: '+(data.items||0)+', с ценой '+(data.priced||0)+', без цены '+(data.missingPrice||0)+', сумма '+formatRub(Number(data.total||0)) + '. '+(data.supplyRequest?.id?'Заявка снабжения #'+data.supplyRequest.id+' создана в статусе «Новая». ':'')+'Черновик не меняет активную смету.'
       });
       await refreshData();
       navigateTo('estimates');

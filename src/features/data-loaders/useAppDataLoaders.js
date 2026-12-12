@@ -1,4 +1,5 @@
 import { canUseOwnExpenses } from '../../utils/accessUtils';
+import { clearPrivateBrowserStorage } from '../app-shell/privateBrowserStorage';
 import { isSupportWorkspaceUser } from '../participant-support/workspaceMode';
 import { useCallback, useEffect, useRef } from 'react';
 import useCustomerRecordsLoader from '../customer-cabinet/useCustomerRecordsLoader';
@@ -14,6 +15,9 @@ const USER_DIRECTORY_ROLES = ['директор', 'зам_директора', '
 const ACCOUNTING_DATA_ROLES = ['директор', 'зам_директора', 'бухгалтер', 'прораб', 'главный_инженер'];
 const SYSTEM_ASSIGNMENT_ROLES = ['директор', 'зам_директора'];
 
+const EXECUTOR_ROLES = ['мастер', 'субподрядчик', 'бригадир'];
+const isExecutorRole = (role) => EXECUTOR_ROLES.includes(role);
+const executorMayReadActs = (user) => !isExecutorRole(user?.role) || Number(user?.staffId || user?.staff_id) > 0;
 const canLoadPeopleDataForRole = (role) => PEOPLE_DATA_ROLES.includes(role);
 const canLoadUserDirectoryForRole = (role) => USER_DIRECTORY_ROLES.includes(role);
 const canLoadAccountingDataForRole = (role) => ACCOUNTING_DATA_ROLES.includes(role);
@@ -132,12 +136,17 @@ export const useAppDataLoaders = (ctx) => {
   const reloadQualityJournals = async ({ preserveRows = false } = {}) => {
     const flags = roleFlagsForUser(user);
     const enabled = Boolean(flags.canSeeProjectDocs || flags.isWarehouseRole);
-    const results = await Promise.all(['inspections', 'cables'].map(kind => loadQualityJournal(kind, enabled, preserveRows)));
+    const cableEnabled = enabled && !isExecutorRole(user?.role);
+    const results = await Promise.all([
+      loadQualityJournal('inspections', enabled, preserveRows),
+      loadQualityJournal('cables', cableEnabled, preserveRows),
+    ]);
     results.forEach(applyQualityJournal);
   };
   useEffect(() => {
     const requests = journalRequests.current;
     journalMounted.current = true;
+    if (typeof setTbJournal === 'function') setTbJournal([]);
     mobileLoadedScopesRef.current.clear();
     reloadQualityJournals();
     const onMutation = () => {
@@ -181,6 +190,7 @@ export const useAppDataLoaders = (ctx) => {
   };
   const handleApiUnauthorized = () => {
     try {
+      clearPrivateBrowserStorage();
       localStorage.removeItem('authToken');
       localStorage.removeItem('user');
     } catch (e) {}
@@ -356,7 +366,7 @@ export const useAppDataLoaders = (ctx) => {
         const shouldLoadAccountingAtBoot = canLoadAccountingDataForRole(role) || isFinanceRole;
         const shouldLoadBrigadeAtBoot = shouldLoadPeopleAtBoot || shouldLoadAccountingAtBoot || isWorkerRole;
         const [
-          p,u,sr,ait,oe,pp,wm,wj,s,pw,ct,ia,mp,bc,abi,est,er,hwa,mij,cbj,sva,pdocs,pmeas,supplierCards,supplierItems
+          p,u,sr,ait,oe,pp,wm,wj,s,pw,ct,ia,mp,bc,abi,est,er,hwa,mij,cbj,sva,pdocs,pmeas,supplierCards,supplierItems,pres
         ] = await Promise.all([
           role === 'поставщик' ? Promise.resolve([]) : getApi('/projects'),
           shouldLoadUsersAtBoot ? getApi('/users') : Promise.resolve([]),
@@ -369,7 +379,7 @@ export const useAppDataLoaders = (ctx) => {
           shouldLoadPeopleAtBoot ? getApi('/staff') : Promise.resolve([]),
           (shouldLoadPeopleAtBoot || isWorkerRole) ? getApi('/piecework') : Promise.resolve([]),
           shouldLoadAccountingAtBoot ? getApi('/contracts') : Promise.resolve([]),
-          (shouldLoadAccountingAtBoot || isWorkerRole) ? getApi('/interim-acts') : Promise.resolve([]),
+          (shouldLoadAccountingAtBoot || (isWorkerRole && executorMayReadActs(user))) ? getApi('/interim-acts') : Promise.resolve([]),
           shouldLoadPeopleAtBoot ? getApi('/master-profiles') : Promise.resolve([]),
           shouldLoadBrigadeAtBoot ? getApi('/brigade-contracts') : Promise.resolve([]),
           shouldLoadBrigadeAtBoot ? getApi('/brigade-contract-items-all') : Promise.resolve([]),
@@ -377,12 +387,13 @@ export const useAppDataLoaders = (ctx) => {
           canLoadEstimates ? getApi('/estimate-reconciliations') : Promise.resolve([]),
           canSeeProjectDocs && role !== 'заказчик' ? getApi('/hidden-works-acts') : Promise.resolve([]),
           loadQualityJournal('inspections', canSeeProjectDocs),
-          loadQualityJournal('cables', canSeeProjectDocs),
+          loadQualityJournal('cables', canSeeProjectDocs && !isExecutorRole(role)),
           canSeeProjectDocs ? getApi('/supervisor-acts') : Promise.resolve([]),
           role !== 'заказчик' && (isInternalRole || isFinanceRole) ? getApi('/project-documents') : Promise.resolve([]),
           canSeeProjectDocs ? getApi('/project-measurements') : Promise.resolve([]),
           role === 'поставщик' ? getApi('/suppliers') : Promise.resolve([]),
           role === 'поставщик' ? getApi('/supplier-catalog') : Promise.resolve([]),
+          canSeeProjectDocs ? getApi('/prescriptions') : Promise.resolve([]),
         ]);
         if (role === 'поставщик') {
           setSuppliers(Array.isArray(supplierCards) ? supplierCards : []);
@@ -413,6 +424,7 @@ export const useAppDataLoaders = (ctx) => {
         setSupervisorActs(Array.isArray(sva)?sva:[]);
         if (role !== 'заказчик') setProjectDocuments(Array.isArray(pdocs)?pdocs:[]);
         setProjectMeasurements(Array.isArray(pmeas)?pmeas:[]);
+        setPrescriptionsList(Array.isArray(pres)?pres:[]);
       });
     } finally {
       setInitialDataLoaded(true);
@@ -533,7 +545,7 @@ export const useAppDataLoaders = (ctx) => {
         (canLoadPeopleData || isWorkerRole) ? getApi('/brigade-contract-items-all') : Promise.resolve([]),
         canSeeProjectDocs && role !== 'заказчик' ? getApi('/hidden-works-acts') : Promise.resolve([]),
         loadQualityJournal('inspections', canSeeProjectDocs || isWarehouseRole),
-        loadQualityJournal('cables', canSeeProjectDocs || isWarehouseRole),
+        loadQualityJournal('cables', (canSeeProjectDocs || isWarehouseRole) && !isExecutorRole(role)),
         canSeeProjectDocs ? getApi('/supervisor-acts') : Promise.resolve([]),
         canSeeProjectDocs ? getApi('/inspection-orders') : Promise.resolve([]),
         role !== 'заказчик' && canSeeProjectDocs ? getApi('/warranty-defects') : Promise.resolve([]),
@@ -544,7 +556,7 @@ export const useAppDataLoaders = (ctx) => {
         canLoadPeopleData ? getApi('/staff') : Promise.resolve([]),
         canLoadUserDirectory ? getApi('/users') : Promise.resolve([]),
         canLoadAccountingData ? getApi('/contracts') : Promise.resolve([]),
-        (canLoadAccountingData || isWorkerRole) ? getApi('/interim-acts') : Promise.resolve([]),
+        (canLoadAccountingData || (isWorkerRole && executorMayReadActs(user))) ? getApi('/interim-acts') : Promise.resolve([]),
         (canLoadPeopleData || isWorkerRole) ? getApi('/piecework') : Promise.resolve([]),
         canLoadPeopleData ? getApi('/master-profiles') : Promise.resolve([]),
         loadProjectStock ? getApi(pagedPath('/materials', {limit: MATERIALS_PAGE_LIMIT})) : Promise.resolve([]),
@@ -599,7 +611,6 @@ export const useAppDataLoaders = (ctx) => {
           ...item, project: item.projectName, type: item.instructionType,
         }));
         setTbJournal(normalized);
-        try { localStorage.setItem('tbJournal', JSON.stringify(normalized)); } catch (_error) {}
       }
     });
     if (page === 'estimates') return loadMobileScopeOnce('mobile:estimates', async () => {
@@ -635,7 +646,7 @@ export const useAppDataLoaders = (ctx) => {
         (isWarehouseRole || isSupplyRole || isFinanceRole) ? getApi('/warehouses') : Promise.resolve([]),
 	        (isWarehouseRole || ['мастер','субподрядчик','бригадир'].includes(role)) ? getApi('/material-transfers') : Promise.resolve([]),
         loadQualityJournal('inspections', canSeeProjectDocs || isWarehouseRole),
-        loadQualityJournal('cables', canSeeProjectDocs || isWarehouseRole),
+        loadQualityJournal('cables', (canSeeProjectDocs || isWarehouseRole) && !isExecutorRole(role)),
         isSupplyRole ? getApi('/supply-requests') : Promise.resolve([]),
         (isSupplyRole || isWarehouseRole || isFinanceRole) ? getApi('/supply-history') : Promise.resolve([]),
         isSupplyRole ? getApi('/supply-deliveries') : Promise.resolve([]),
@@ -696,7 +707,7 @@ export const useAppDataLoaders = (ctx) => {
         ownExpensesRequest(role),
         isFinanceRole ? getApi('/expenses') : Promise.resolve([]),
         canLoadAccountingData ? getApi('/contracts') : Promise.resolve([]),
-        (canLoadAccountingData || isWorkerRole) ? getApi('/interim-acts') : Promise.resolve([]),
+        (canLoadAccountingData || (isWorkerRole && executorMayReadActs(user))) ? getApi('/interim-acts') : Promise.resolve([]),
         isFinanceRole ? getApi('/expense-reports') : Promise.resolve([]),
         canSeeSupplierInvoices ? getApi('/supplier-invoices') : Promise.resolve([]),
         (isWarehouseRole || isFinanceRole) ? getApi('/warehouse-invoices') : Promise.resolve([]),
@@ -745,24 +756,7 @@ export const useAppDataLoaders = (ctx) => {
       setPricelists(Array.isArray(pl)?pl:[]);
     });
     if (page === 'crm') return loadMobileScopeOnce('mobile:crm', async () => {
-      let leads = (isLeadershipRole || role === 'менеджер_crm') ? await getApi('/crm/lead-summaries') : [];
-      const legacyRaw = Array.isArray(leads) && leads.length === 0 ? localStorage.getItem('leads') : null;
-      if (legacyRaw) {
-        try {
-          const legacyLeads = JSON.parse(legacyRaw);
-          if (Array.isArray(legacyLeads) && legacyLeads.length > 0) {
-            for (const lead of legacyLeads) {
-              await fetch(API + '/crm/leads', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
-                name:lead.name||'', phone:lead.phone||'', email:lead.email||'', source:lead.source||'',
-                budget:Number(lead.budget)||0, notes:lead.notes||'', stage:lead.stage||'Новый',
-                createdBy:lead.createdBy||user.name, createdAt:lead.createdAt||'',
-              })});
-            }
-            localStorage.removeItem('leads');
-            leads = await getApi('/crm/lead-summaries');
-          }
-        } catch (_error) {}
-      }
+      const leads = (isLeadershipRole || role === 'менеджер_crm') ? await getApi('/crm/lead-summaries') : [];
       setLeads(Array.isArray(leads)?leads:[]);
     });
     if (page === 'analytics') return loadMobileScopeOnce('mobile:analytics', async () => {
@@ -807,7 +801,7 @@ export const useAppDataLoaders = (ctx) => {
     const id = setTimeout(run, 250);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, activePage, initialDataLoaded]);
+  }, [user, activePage, initialDataLoaded, journalScope]);
 
   const refreshData = async (page = activePage) => {
     const refreshKey = `${journalScope}:${mobileScopeForPage(page) || page}`;

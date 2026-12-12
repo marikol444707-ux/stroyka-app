@@ -7,7 +7,7 @@ it('locks already ordered positions and submits only selected request positions'
  const offer={id:7,requestedItemsJson:JSON.stringify(lines),itemsKpJson:JSON.stringify(lines)};
  render(<OfferLineSelection offer={offer} offers={[offer,{awardedItemsJson:JSON.stringify([lines[0]])}]} onSelect={onSelect} C={{}}/>);
  expect(screen.getByRole('checkbox',{name:'Заказать Труба'})).toBeDisabled();
- expect(screen.getByText('Выбрано: 1 · 50 ₽')).toBeInTheDocument();
+ expect(screen.getByText('Выбрано: 1 · 50,00 ₽')).toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Утвердить выбранные позиции'}));
  await waitFor(()=>expect(onSelect).toHaveBeenCalledWith(7,[1]));
 });
@@ -15,5 +15,5 @@ it('supports choosing one line from a multi-line quote',()=>{
  const offer={id:7,requestedItemsJson:JSON.stringify(lines),itemsKpJson:JSON.stringify(lines)};
  render(<OfferLineSelection offer={offer} offers={[offer]} onSelect={jest.fn()} C={{}}/>);
  fireEvent.click(screen.getByRole('checkbox',{name:'Заказать Крепёж'}));
- expect(screen.getByText('Выбрано: 1 · 200 ₽')).toBeInTheDocument();
+ expect(screen.getByText('Выбрано: 1 · 200,00 ₽')).toBeInTheDocument();
 });

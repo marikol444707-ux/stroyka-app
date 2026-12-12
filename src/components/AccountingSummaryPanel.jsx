@@ -5,6 +5,7 @@ import {
   accountingStatusGroupLabels,
   buildAccountingInvoiceRows,
 } from '../utils/accountingInvoices';
+import { formatRub } from '../utils/formatMoney';
 
 export default function AccountingSummaryPanel({
   C,
@@ -80,19 +81,19 @@ export default function AccountingSummaryPanel({
 
   const cards = [
     { label: 'Активных проектов', value: activeProjectsCount + ' из ' + (projects || []).length, color: C.accent },
-    { label: 'Общий бюджет', value: Math.round(totalBudget).toLocaleString('ru-RU') + ' ₽', color: C.text },
-    { label: 'Поступило от заказчиков', value: Math.round(totalPayIn).toLocaleString('ru-RU') + ' ₽', color: C.success },
-    { label: 'Оплачено поставщикам', value: Math.round(visibleSupplierPaid).toLocaleString('ru-RU') + ' ₽', color: C.warning },
-    { label: 'Оплачено бригадам', value: Math.round(visibleBrigadePaid).toLocaleString('ru-RU') + ' ₽', color: C.warning },
-    { label: 'Платежи по журналу', value: Math.round(totalProjectPaymentsOut).toLocaleString('ru-RU') + ' ₽', color: C.danger },
-    { label: 'Прямые расходы объектов', value: Math.round(directObjectExpenses).toLocaleString('ru-RU') + ' ₽', color: C.danger },
-    { label: 'К возмещению сотрудникам', value: Math.round(pendingOwnExpenses).toLocaleString('ru-RU') + ' ₽', color: C.warning },
-    { label: 'Возмещено сотрудникам', value: Math.round(visibleReimbursedOwnExpenses).toLocaleString('ru-RU') + ' ₽', color: C.textSec },
-    ...(projectPaymentsOutByPurpose.other > 0 ? [{ label: 'Прочие выплаты', value: Math.round(projectPaymentsOutByPurpose.other).toLocaleString('ru-RU') + ' ₽', color: C.danger }] : []),
-    { label: 'Выдано сотрудникам (все типы)', value: Math.round(totalAccountable).toLocaleString('ru-RU') + ' ₽', color: C.warning },
-    ...(isLeadership ? [{ label: 'Всего расходов', value: Math.round(totalExpenses).toLocaleString('ru-RU') + ' ₽', color: C.danger }] : []),
-    ...(isLeadership ? [{ label: 'Чистая прибыль', value: Math.round(netProfit).toLocaleString('ru-RU') + ' ₽', color: netProfit >= 0 ? C.success : C.danger }] : []),
-    { label: 'Зарплата-сделка (начислено)', value: Math.round(totalPiecework).toLocaleString('ru-RU') + ' ₽', color: C.textSec },
+    { label: 'Общий бюджет', value: formatRub(Math.round(totalBudget)), color: C.text },
+    { label: 'Поступило от заказчиков', value: formatRub(Math.round(totalPayIn)), color: C.success },
+    { label: 'Оплачено поставщикам', value: formatRub(Math.round(visibleSupplierPaid)), color: C.warning },
+    { label: 'Оплачено бригадам', value: formatRub(Math.round(visibleBrigadePaid)), color: C.warning },
+    { label: 'Платежи по журналу', value: formatRub(Math.round(totalProjectPaymentsOut)), color: C.danger },
+    { label: 'Прямые расходы объектов', value: formatRub(Math.round(directObjectExpenses)), color: C.danger },
+    { label: 'К возмещению сотрудникам', value: formatRub(Math.round(pendingOwnExpenses)), color: C.warning },
+    { label: 'Возмещено сотрудникам', value: formatRub(Math.round(visibleReimbursedOwnExpenses)), color: C.textSec },
+    ...(projectPaymentsOutByPurpose.other > 0 ? [{ label: 'Прочие выплаты', value: formatRub(Math.round(projectPaymentsOutByPurpose.other)), color: C.danger }] : []),
+    { label: 'Выдано сотрудникам (все типы)', value: formatRub(Math.round(totalAccountable)), color: C.warning },
+    ...(isLeadership ? [{ label: 'Всего расходов', value: formatRub(Math.round(totalExpenses)), color: C.danger }] : []),
+    ...(isLeadership ? [{ label: 'Чистая прибыль', value: formatRub(Math.round(netProfit)), color: netProfit >= 0 ? C.success : C.danger }] : []),
+    { label: 'Зарплата-сделка (начислено)', value: formatRub(Math.round(totalPiecework)), color: C.textSec },
   ];
 
   return (
@@ -114,7 +115,7 @@ export default function AccountingSummaryPanel({
             >
               <p style={{ color, fontSize: '11px', margin: '0 0 5px', fontWeight: 800 }}>{item.label || accountingStatusGroupLabels[item.status]}</p>
               <b style={{ color, fontSize: '18px' }}>{item.count}</b>
-              <span style={{ display: 'block', color, fontSize: '11px', marginTop: '3px' }}>{Math.round(item.amount).toLocaleString('ru-RU') + ' ₽'}</span>
+              <span style={{ display: 'block', color, fontSize: '11px', marginTop: '3px' }}>{formatRub(Math.round(item.amount))}</span>
             </button>
           );
         })}

@@ -10,6 +10,7 @@ import { Search, Eye, Check, Plus, Upload, ChevronRight } from 'lucide-react';
 import { createSupervisorActForm } from '../features/documents/projectDocumentInitialForms';
 import { confirmedQualityJournalRows, qualityJournalOwnerId } from '../utils/projectObjectLinksUtils';
 import { qualityJournalScopeKey } from '../utils/qualityJournalScope';
+import { formatRub } from '../utils/formatMoney';
 
 export default function SupervisorCabinetPage(props) {
   const {
@@ -114,7 +115,7 @@ export default function SupervisorCabinetPage(props) {
                   <p style={{ color: C.textSec, margin: '4px 0 0', fontSize: '13px' }}>
                     {'Статус: ' + myProject.status}
                     {' · Прогресс: ' + projectRealProgress(myProject) + '%'}
-                    {' · Выполнено: ' + Math.round(projectPlanDone(myProject).done).toLocaleString('ru-RU') + ' ₽'}
+                    {' · Выполнено: ' + formatRub(Math.round(projectPlanDone(myProject).done))}
                   </p>
                 </div>
                 <button
@@ -279,7 +280,7 @@ export default function SupervisorCabinetPage(props) {
               <div style={{ ...card, padding: '16px' }}>
                 <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '10px' }}>⚠️ Предписания</b>
                 {prescriptionsList
-                  .filter((prescription) => prescription.projectName === myProject.name)
+                  .filter((prescription) => prescription.projectId === myProject.id || prescription.projectName === myProject.name)
                   .map((prescription) => (
                     <div key={prescription.id} style={{ padding: '8px 0', borderBottom: `1px solid ${C.border}` }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px' }}>
@@ -318,7 +319,7 @@ export default function SupervisorCabinetPage(props) {
                       )}
                     </div>
                   ))}
-                {prescriptionsList.filter((prescription) => prescription.projectName === myProject.name).length === 0 && (
+                {prescriptionsList.filter((prescription) => prescription.projectId === myProject.id || prescription.projectName === myProject.name).length === 0 && (
                   <p style={{ color: C.textMuted, fontSize: '12px' }}>Предписаний нет</p>
                 )}
               </div>
@@ -428,10 +429,11 @@ export default function SupervisorCabinetPage(props) {
                   }
                   const priority = document.getElementById('pres_priority_tn').value;
                   const deadline = document.getElementById('pres_date_tn').value;
-                  await fetch(`${API}/prescriptions`, {
+                  const response = await fetch(`${API}/prescriptions`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
+                      projectId: myProject.id,
                       projectName: myProject.name,
                       violation: description,
                       priority,
@@ -442,7 +444,11 @@ export default function SupervisorCabinetPage(props) {
                       photoUrl: prescriptionPhoto,
                     }),
                   });
-                  await refreshData();
+                  if (!response.ok) {
+                    alert('Не удалось выдать предписание');
+                    return;
+                  }
+                  await refreshData('project-prescriptions');
                   document.getElementById('pres_desc_tn').value = '';
                   setPrescriptionPhoto('');
                   alert('Предписание выдано!');

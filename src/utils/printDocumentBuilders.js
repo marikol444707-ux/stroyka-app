@@ -10,6 +10,7 @@ import {
   formatJournalDate,
   formatShortDate,
 } from './printDocumentShared';
+import { formatMoney, formatRub } from './formatMoney';
 
 export { directorDocStyles, fmtDocMoney } from './printDocumentShared';
 
@@ -136,7 +137,7 @@ export const buildDailyObjectReportDocContent = (date, context = {}) => {
   const confirmedCount = works.filter((work) => work.status === 'Подтверждено').length;
   const pendingCount = works.filter((work) => !work.status || work.status === 'На проверке' || work.status === 'Автоматически из сметы').length;
   const hiddenCount = works.filter((work) => work.hiddenWork).length;
-  const fmtMoney = (value) => `${Math.round(Number(value || 0)).toLocaleString('ru-RU')} ₽`;
+  const fmtMoney = (value) => `${formatRub(Math.round(Number(value || 0)))}`;
   const fmtDate = (value) => {
     const normalized = normalizeDocDate(value);
     return normalized ? new Date(normalized + 'T00:00:00').toLocaleDateString('ru-RU') : '';
@@ -556,10 +557,10 @@ export const buildWorkJournalDocContent = (records = [], projectOrName, dateFrom
     html += '<td>' + docEsc(record.responsibleItr || '—') + '</td>';
     html += '<td>' + docEsc(record.weather || '—') + '</td>';
     html += '<td>' + docEsc(record.qualityStatus || record.status || '—') + '</td>';
-    html += '<td class="num">' + Number(record.total || 0).toLocaleString('ru-RU') + '</td>';
+    html += '<td class="num">' + formatMoney(record.total || 0) + '</td>';
     html += '</tr>';
   });
-  html += '<tr><td colspan="10" style="text-align:right;font-weight:700">ИТОГО, ₽:</td><td class="num" style="font-weight:700">' + sum.toLocaleString('ru-RU') + '</td></tr>';
+  html += '<tr><td colspan="10" style="text-align:right;font-weight:700">ИТОГО, ₽:</td><td class="num" style="font-weight:700">' + formatMoney(sum) + '</td></tr>';
   html += '</tbody></table>';
   html += '<div class="wj-foot">Журнал ведётся в соответствии с РД-11-05-2007 «Порядок ведения общего и (или) специального журналов учёта выполнения работ при строительстве» и СП 48.13330.2019 «Организация строительства».</div>';
   html += '<div class="wj-sigs">';
@@ -762,7 +763,7 @@ export const buildInvoiceDocContent = (data = {}, context = {}) => {
     html += '<h3 style="font-size:13px;margin:18px 0 6px">Расшифровка сметных групп накладной</h3>';
     html += '<table><tr><th>Материал накладной</th><th>Материал сметы</th><th>Пакет/раздел</th><th>Работа</th><th>Кол-во по строке</th><th>Сумма</th></tr>';
     grouped.forEach((ctrl) => (ctrl.planDetails || []).forEach((detail, index) => {
-      html += '<tr><td>' + (index === 0 ? ctrl.name || '' : '') + '</td><td>' + (index === 0 ? ctrl.canonicalName || '' : '') + '</td><td>' + ((detail.packageName || 'Основная') + ' / ' + (detail.sectionName || '')) + '</td><td>' + (detail.workName || '—') + '</td><td>' + Number(detail.qty || 0).toLocaleString('ru-RU') + ' ' + (detail.unit || ctrl.rowUnit || '') + '</td><td>' + Math.round(Number(detail.sum || 0)).toLocaleString('ru-RU') + ' ₽</td></tr>';
+      html += '<tr><td>' + (index === 0 ? ctrl.name || '' : '') + '</td><td>' + (index === 0 ? ctrl.canonicalName || '' : '') + '</td><td>' + ((detail.packageName || 'Основная') + ' / ' + (detail.sectionName || '')) + '</td><td>' + (detail.workName || '—') + '</td><td>' + Number(detail.qty || 0).toLocaleString('ru-RU') + ' ' + (detail.unit || ctrl.rowUnit || '') + '</td><td>' + formatRub(Math.round(Number(detail.sum || 0))) + '</td></tr>';
     }));
     html += '</table>';
   }
@@ -916,7 +917,7 @@ export const buildMaterialRequirementDocContent = (data = {}, context = {}) => {
       html += '<tr class="' + cls + '"><td>' + (index + 1) + '</td><td>' + row.name + (row.unitMismatch ? ' ⚠ ед.изм.' : '') + (sourceCount ? '<br><span class="mr-muted">строк сметы: ' + sourceCount + '</span>' : '') + (row.normSourceCount ? '<br><span class="mr-muted">норм: ' + row.normSourceCount + '</span>' : '') + (invalid ? '<br><span class="mr-muted">невалидных строк: ' + row.invalidPlanCount + '</span>' : '') + '</td><td>' + workCell + '</td><td>' + (row.sections || []).join(', ') + '</td><td>' + row.unit + '</td><td>' + row.planQty.toLocaleString('ru-RU') + '</td><td>' + Number(row.normPlanQty || 0).toLocaleString('ru-RU') + '</td><td>' + Number(row.controlPlanQty || 0).toLocaleString('ru-RU') + '</td><td>' + row.requested.toLocaleString('ru-RU') + '</td><td>' + row.inTransit.toLocaleString('ru-RU') + '</td><td>' + row.invoiceReceived.toLocaleString('ru-RU') + '</td><td>' + row.supplyReceived.toLocaleString('ru-RU') + '</td><td>' + row.movedNet.toLocaleString('ru-RU') + '</td><td>' + row.supplied.toLocaleString('ru-RU') + '</td><td>' + row.issued.toLocaleString('ru-RU') + '</td><td>' + row.used.toLocaleString('ru-RU') + '</td><td>' + row.masterBalance.toLocaleString('ru-RU') + '</td><td>' + row.stock.toLocaleString('ru-RU') + '</td><td>' + row.expectedStock.toLocaleString('ru-RU') + '</td><td>' + row.stockDiff.toLocaleString('ru-RU') + '</td><td>' + row.toBuy.toLocaleString('ru-RU') + '</td><td>' + status + '</td></tr>';
     });
     const totalSum = rows.reduce((sum, row) => sum + (row.planSum || 0), 0);
-    html += '<tr style="background:#f3f4f6"><td colspan="5"><b>ИТОГО плановая стоимость материалов:</b></td><td colspan="17"><b>' + Math.round(totalSum).toLocaleString('ru-RU') + ' ₽</b></td></tr>';
+    html += '<tr style="background:#f3f4f6"><td colspan="5"><b>ИТОГО плановая стоимость материалов:</b></td><td colspan="17"><b>' + formatRub(Math.round(totalSum)) + '</b></td></tr>';
     html += '</table>';
 
     const groupedRows = rows.filter((row) => (row.planDetails || []).length > 0);
@@ -929,7 +930,7 @@ export const buildMaterialRequirementDocContent = (data = {}, context = {}) => {
         const sourceUnit = detail.rawUnit || detail.sourceUnit || detail.unit || row.unit || '';
         const normalized = sourceMeasureText(detail.normalizedQty ?? detail.qty ?? 0, detail.normalizedUnit || detail.unit || row.unit || '');
         const conversion = detail.conversionApplied ? ' (преобразовано' + (Number(detail.normalizationFactor || 1) !== 1 ? ' x ' + scalarText(detail.normalizationFactor) : '') + ')' : '';
-        html += '<tr><td>' + (index === 0 ? '<b>' + row.name + '</b><br><span class="mr-muted">итого ' + row.planQty.toLocaleString('ru-RU') + ' ' + row.unit + '</span>' : '') + '</td><td>' + (detail.estimateName || '') + '</td><td>' + (detail.packageName || 'Основная') + '</td><td>' + (detail.sectionName || '') + '</td><td>' + (detail.workName || '') + '</td><td>' + (detail.materialName || row.name) + '</td><td>' + sourceMeasureText(sourceQty, sourceUnit) + '</td><td>' + normalized + conversion + '</td><td>' + (row.reviewRequired ? 'Проверить' : 'В закупочном плане') + '</td><td>' + Math.round(Number(detail.sum || 0)).toLocaleString('ru-RU') + ' ₽</td></tr>';
+        html += '<tr><td>' + (index === 0 ? '<b>' + row.name + '</b><br><span class="mr-muted">итого ' + row.planQty.toLocaleString('ru-RU') + ' ' + row.unit + '</span>' : '') + '</td><td>' + (detail.estimateName || '') + '</td><td>' + (detail.packageName || 'Основная') + '</td><td>' + (detail.sectionName || '') + '</td><td>' + (detail.workName || '') + '</td><td>' + (detail.materialName || row.name) + '</td><td>' + sourceMeasureText(sourceQty, sourceUnit) + '</td><td>' + normalized + conversion + '</td><td>' + (row.reviewRequired ? 'Проверить' : 'В закупочном плане') + '</td><td>' + formatRub(Math.round(Number(detail.sum || 0))) + '</td></tr>';
       }));
       html += '</table>';
     }
@@ -945,7 +946,7 @@ export const buildMaterialRequirementDocContent = (data = {}, context = {}) => {
           : (row.planDetails || []).length > 0 ? row.planDetails : [{}];
         details.forEach((detail) => {
           const reason = detail.reason || (row.reviewReasons || []).join('; ') || 'Проверить строку';
-          html += '<tr class="mr-need"><td>' + row.name + '</td><td>' + (detail.packageName || 'Основная') + '</td><td>' + (detail.sectionName || '') + '</td><td>' + (detail.workName || '') + '</td><td>' + sourceMeasureText(detail.normalizedQty ?? detail.qty ?? row.planQty ?? 0, detail.normalizedUnit || detail.unit || row.unit || '') + '</td><td>' + Math.round(Number(detail.sum || 0)).toLocaleString('ru-RU') + ' ₽</td><td>' + reason + '</td></tr>';
+          html += '<tr class="mr-need"><td>' + row.name + '</td><td>' + (detail.packageName || 'Основная') + '</td><td>' + (detail.sectionName || '') + '</td><td>' + (detail.workName || '') + '</td><td>' + sourceMeasureText(detail.normalizedQty ?? detail.qty ?? row.planQty ?? 0, detail.normalizedUnit || detail.unit || row.unit || '') + '</td><td>' + formatRub(Math.round(Number(detail.sum || 0))) + '</td><td>' + reason + '</td></tr>';
         });
       });
       html += '</table>';

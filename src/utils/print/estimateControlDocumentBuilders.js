@@ -2,6 +2,7 @@ import { docEsc } from '../documentFormatUtils';
 import { estimateDiffChangedRows } from '../estimateDiffDocumentUtils';
 import { fmtMeasure } from '../measureUtils';
 import { companyTitle, directorDocStyles, fmtDocMoney } from '../printDocumentShared';
+import { formatRub } from '../formatMoney';
 
 const ESTIMATE_IMPACT_TOLERANCE = 0.5;
 
@@ -101,7 +102,7 @@ const renderEstimateImpactAnalysis = ({ analysis, classPrefix, fmtMoney, fmtQty,
 
 export const buildEstimateReconciliationDocContent = (rec = {}) => {
   const items = rec?.items || [];
-  const fmtMoney = (value) => `${(Math.round(Number(value || 0) * 100) / 100).toLocaleString('ru-RU')} ₽`;
+  const fmtMoney = (value) => `${formatRub((Math.round(Number(value || 0) * 100) / 100))}`;
   const signMoney = (value) => `${Number(value || 0) > 0 ? '+' : ''}${fmtMoney(value)}`;
   const fmtQty = (value) => {
     const quantity = Number(value || 0);
@@ -154,7 +155,7 @@ export const buildEstimateMeasurementComparisonDocContent = (project = {}, summa
   const overRows = summary.overRows || [];
   const missingRows = summary.missingRows || [];
   const manualRows = summary.manualRows || [];
-  const money = (value) => `${Math.round(Number(value || 0)).toLocaleString('ru-RU')} ₽`;
+  const money = (value) => `${formatRub(Math.round(Number(value || 0)))}`;
   const qty = (value, unit) => fmtMeasure(value, unit || '');
 
   let html = '<style>'
@@ -213,7 +214,7 @@ export const buildWorkJournalEstimateReconciliationDocContent = (project = {}, s
   const outsideRows = summary.outsideRows || [];
   const reviewRows = summary.reviewRows || [];
   const overRows = summary.overRows || [];
-  const money = (value) => `${Math.round(Number(value || 0)).toLocaleString('ru-RU')} ₽`;
+  const money = (value) => `${formatRub(Math.round(Number(value || 0)))}`;
   const pct = Number(summary.estimatePlan || 0) > 0
     ? Math.round((Number(summary.estimateDone || 0) / Number(summary.estimatePlan || 0)) * 1000) / 10
     : 0;
@@ -447,7 +448,7 @@ export const buildEstimateDiffDocContent = (data = {}) => {
     workPackage = '',
     diff = { added: [], removed: [], changed: [], baseTotal: 0, nextTotal: 0, impact: 0 },
   } = data;
-  const fmtMoney = (value) => `${(Math.round(Number(value || 0) * 100) / 100).toLocaleString('ru-RU')} ₽`;
+  const fmtMoney = (value) => `${formatRub((Math.round(Number(value || 0) * 100) / 100))}`;
   const fmtQty = (value) => {
     const quantity = Number(value || 0);
     return Math.abs(quantity - Math.round(quantity)) < 0.001
@@ -504,7 +505,7 @@ export const buildProjectEstimateDiffSummaryDocContent = (data = {}) => {
     impact = 0,
     rows = [],
   } = data;
-  const fmtMoney = (value) => `${(Math.round(Number(value || 0) * 100) / 100).toLocaleString('ru-RU')} ₽`;
+  const fmtMoney = (value) => `${formatRub((Math.round(Number(value || 0) * 100) / 100))}`;
   const signMoney = (value) => `${Number(value || 0) > 0 ? '+' : ''}${fmtMoney(value)}`;
   const fmtQty = (value) => {
     const quantity = Number(value || 0);

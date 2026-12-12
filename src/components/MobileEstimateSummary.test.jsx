@@ -16,7 +16,7 @@ test('groups sections by package and keeps before/after data and exact signed di
   const data=parseEstimateSummary(sanitizeDocumentHtml(content));
   expect(data.groups).toHaveLength(2);
   expect(data.groups.map(group=>group.difference)).toEqual([70,50]);
-  expect(data.groups[0].rows[0].beforePrice).toBe('100 ₽');
+  expect(data.groups[0].rows[0].beforePrice).toBe('100,00 ₽');
   render(<MobileEstimateSummary content={content}/>);
   expect(screen.getByText('Изменение суммы')).toBeInTheDocument();
   expect(screen.getByText('Грунтовка')).toBeInTheDocument();

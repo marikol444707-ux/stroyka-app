@@ -1,5 +1,6 @@
 import React from 'react';
 import { Bot } from 'lucide-react';
+import { formatRub } from '../utils/formatMoney';
 
 export default function EstimateSectionHeader({C, btnG, sectionName, total, onMarkSectionBasis}) {
   return (
@@ -9,7 +10,7 @@ export default function EstimateSectionHeader({C, btnG, sectionName, total, onMa
         <button onClick={onMarkSectionBasis} style={{...btnG,padding:'4px 9px',fontSize:'11px'}} title='Автоматически подобрать основание расчёта для работ раздела'>
           <Bot size={11}/>Основания
         </button>
-        <b style={{color:C.text,fontSize:'13px'}}>{total.toLocaleString('ru-RU')+' ₽'}</b>
+        <b style={{color:C.text,fontSize:'13px'}}>{formatRub(total)}</b>
       </div>
     </div>
   );

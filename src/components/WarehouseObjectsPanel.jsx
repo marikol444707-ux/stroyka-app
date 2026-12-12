@@ -13,6 +13,7 @@ import { API } from '../api';
 import { createMaterialTransferForm } from '../features/warehouse/warehouseInitialForms';
 import { uniqueStoredProjectForName } from '../features/estimates/projectEstimateOwnership';
 import { isInvoiceLineIndex } from '../utils/warehouseInvoiceSource';
+import { formatRub } from '../utils/formatMoney';
 
 export default function WarehouseObjectsPanel({
   C,
@@ -282,7 +283,7 @@ export default function WarehouseObjectsPanel({
               >
                 <div style={{ minWidth: 0 }}>
                   <b style={{ display: 'block', color: C.text, fontSize: '14px', lineHeight: 1.25, overflowWrap: 'anywhere' }}>{project.name}</b>
-                  <p style={{ color: C.textSec, margin: '3px 0', fontSize: '12px', overflowWrap: 'anywhere' }}>{summary.count + ' загруж. позиций · ' + summary.total.toLocaleString() + ' ₽'}</p>
+                  <p style={{ color: C.textSec, margin: '3px 0', fontSize: '12px', overflowWrap: 'anywhere' }}>{summary.count + ' загруж. позиций · ' + formatRub(summary.total)}</p>
                 </div>
                 <ChevronRight size={18} color={C.textMuted} style={{ alignSelf: useCompactRows ? 'flex-end' : 'center', flex: '0 0 auto' }} />
               </div>
@@ -400,11 +401,11 @@ export default function WarehouseObjectsPanel({
                       </div>
                       <div>
                         <div style={{ fontSize: '10px', color: C.textSec, textTransform: 'uppercase', letterSpacing: '.03em' }}>Цена</div>
-                        <b style={{ color: C.text, fontSize: '13px', overflowWrap: 'anywhere' }}>{price.toLocaleString()} ₽</b>
+                        <b style={{ color: C.text, fontSize: '13px', overflowWrap: 'anywhere' }}>{formatRub(price)}</b>
                       </div>
                       <div>
                         <div style={{ fontSize: '10px', color: C.textSec, textTransform: 'uppercase', letterSpacing: '.03em' }}>Сумма</div>
-                        <b style={{ color: C.success, fontSize: '13px', overflowWrap: 'anywhere' }}>{total.toLocaleString()} ₽</b>
+                        <b style={{ color: C.success, fontSize: '13px', overflowWrap: 'anywhere' }}>{formatRub(total)}</b>
                       </div>
                     </div>
                     {isLow && <span style={{ ...badge(C.danger, C.dangerLight, C.dangerBorder), justifySelf: 'start', fontSize: '11px' }}>Мало!</span>}
@@ -439,8 +440,8 @@ export default function WarehouseObjectsPanel({
                       </td>
                       <td style={{ ...tblC, fontSize: '11px', color: C.textSec }}>{material.category || '—'}</td>
                       <td style={tblC}>{material.quantity + ' ' + material.unit}</td>
-                      <td style={tblC}>{Number(material.price || 0).toLocaleString() + ' ₽'}</td>
-                      <td style={{ ...tblC, fontWeight: '600' }}>{(Number(material.price || 0) * Number(material.quantity || 0)).toLocaleString() + ' ₽'}</td>
+                      <td style={tblC}>{formatRub(Number(material.price || 0))}</td>
+                      <td style={{ ...tblC, fontWeight: '600' }}>{formatRub((Number(material.price || 0) * Number(material.quantity || 0)))}</td>
                       <td style={tblC}>
                         {canDeleteProjectMaterial && (
                           <button onClick={() => deleteMaterial(material.id)} style={{ ...btnR, padding: '3px 7px' }}>

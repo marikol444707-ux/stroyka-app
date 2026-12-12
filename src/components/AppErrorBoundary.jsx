@@ -1,5 +1,6 @@
 import React from 'react';
 import { API, sendClientError } from '../api';
+import { clearPrivateBrowserStorage } from '../features/app-shell/privateBrowserStorage';
 
 const clearStroykaClientCaches = async () => {
   try {
@@ -56,6 +57,7 @@ export default class AppErrorBoundary extends React.Component {
       return;
     }
     try {
+      clearPrivateBrowserStorage();
       localStorage.removeItem('authToken');
       localStorage.removeItem('user');
     } catch (_error) {}

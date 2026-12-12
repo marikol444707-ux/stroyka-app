@@ -8,6 +8,21 @@ afterEach(()=>{global.fetch=oldFetch;if(oldFlag===undefined)delete process.env[f
 const contract={id:8,companyId:1,offerId:4,partyVersion:2,version:1,status:'reviewed',snapshot:{number:'C-1',date:'2026-09-28',buyer:{fullName:'Buyer'},payer:{fullName:'Payer'}}};
 function responses(item=contract,parties={companyId:1,offerId:4,version:2}){global.fetch=jest.fn(async url=>({ok:true,json:async()=>url.includes('/contracts')?{items:item?[item]:[]}:parties}));}
 function Form(){const [id,setId]=useState(null);return <><SupplierInvoiceContractChoice API="/api" userId={3} companyId={1} offerId={4} value={id} onChange={setId}/><output data-testid="chosen">{id||'none'}</output></>;}
+test('one checked company contract is tied to the quote before the invoice',async()=>{
+ const bound={id:20,companyId:1,offerId:4,partyVersion:2,version:1,status:'reviewed',snapshot:{number:'ТЕСТ-Д1',date:'2026-12-01',buyer:{fullName:'Buyer'},payer:{fullName:'Payer'}}};
+ const calls=[];
+ global.fetch=jest.fn(async(url,{method}={})=>{
+  calls.push(method||'GET');
+  if(String(url).includes('/saved-contracts')&&method==='POST')return {ok:true,json:async()=>({id:20,offerId:4,companyId:1})};
+  if(String(url).includes('/saved-contracts'))return {ok:true,json:async()=>({items:[{id:15,number:'ТЕСТ-Д1',date:'2026-12-01'}]})};
+  if(String(url).includes('/parties'))return {ok:true,json:async()=>({companyId:1,offerId:4,version:2})};
+  const items=calls.filter(item=>item==='POST').length? [bound] : [];
+  return {ok:true,json:async()=>({items})};
+ });
+ render(<Form/>);
+ await waitFor(()=>expect(screen.getByTestId('chosen').textContent).toBe('20'));
+ expect(calls).toContain('POST');
+});
 test('selects checked contract automatically and clears selection if refresh fails',async()=>{responses();render(<Form/>);await waitFor(()=>expect(screen.getByTestId('chosen').textContent).toBe('8'));expect(screen.queryByRole('checkbox')).toBeNull();responses(null);fireEvent.click(screen.getByRole('button'));await screen.findByRole('alert');expect(screen.getByTestId('chosen').textContent).toBe('none');});
 test.each([
  ['missing',null,{companyId:1,offerId:4,version:2}],

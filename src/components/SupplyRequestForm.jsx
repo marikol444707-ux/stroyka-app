@@ -3,6 +3,7 @@ import { Check, Plus, X } from 'lucide-react';
 import useAsyncSubmit from '../hooks/useAsyncSubmit';
 import SupplyTemplates from '../features/supply/SupplyTemplates';
 import { templateItemsForProject } from '../features/supply/templateItems';
+import { formatRub } from '../utils/formatMoney';
 function SupplyRequestForm({
   API, companyContext, user,
   C,
@@ -88,8 +89,8 @@ function SupplyRequestForm({
             </div>
             {hint && hint.stats && (
               <div style={{fontSize:'11px',color:C.textSec,margin:'0 0 8px 2px'}}>
-                💰 Раньше брали: от <b style={{color:C.success}}>{hint.stats.min.toLocaleString('ru-RU')} ₽</b> до {hint.stats.max.toLocaleString('ru-RU')} ₽, в среднем {hint.stats.avg.toLocaleString('ru-RU')} ₽
-                {hint.catalog && hint.catalog[0] && <span> · мин. в каталоге: {hint.catalog[0].price.toLocaleString('ru-RU')} ₽ ({hint.catalog[0].supplierName})</span>}
+                💰 Раньше брали: от <b style={{color:C.success}}>{formatRub(hint.stats.min)}</b> до {formatRub(hint.stats.max)}, в среднем {formatRub(hint.stats.avg)}
+                {hint.catalog && hint.catalog[0] && <span> · мин. в каталоге: {formatRub(hint.catalog[0].price)} ({hint.catalog[0].supplierName})</span>}
               </div>
             )}
             {hint && hint.stats===null && <div style={{fontSize:'11px',color:C.textMuted,margin:'0 0 8px 2px'}}>💡 По этому материалу истории цен пока нет</div>}

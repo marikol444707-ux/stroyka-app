@@ -4,7 +4,7 @@ const printedRemaining = (act, tools) => {
   const node=document.createElement('div');
   node.innerHTML=buildMasterActDocContent(act,{tools});
   const row=[...node.querySelectorAll('tr')].find(r=>r.textContent.includes('Остаток к выплате:'));
-  return Number(row.lastElementChild.textContent.replace(/[^\d-]/g,''));
+  return Number(row.lastElementChild.textContent.replace(/[.,]00(?!\d)/g,'').replace(/[^\d-]/g,''));
 };
 const savedAct={id:10,companyId:4,masterId:100,masterName:'Иван',project:'Объект',totalAmount:10000,paidAmount:0,remainingAmount:10000};
 

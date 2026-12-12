@@ -48,9 +48,9 @@ test('confirmed refund refreshes history and remaining amount without restoring 
  fetch.mockResolvedValueOnce(response({...data,reviewed:[ready]})).mockResolvedValueOnce(response({ok:true,id:1,revision:3,projectPaymentId:51})).mockResolvedValueOnce(response({...data,reviewed:[updated]}));
  const refreshData=jest.fn();render(<ToolDeductionPanel {...props} refreshData={refreshData}/>);await open();fillRefund();fireEvent.click(screen.getByText('Записать возврат старого удержания'));
  await waitFor(()=>expect(refreshData).toHaveBeenCalledTimes(1));
- expect(screen.getByText(/Доступно к возврату старых удержаний/)).toHaveTextContent('300 ₽');
- expect(screen.getByText(/Стоимость 1/)).toHaveTextContent('Осталось 400 ₽');
- expect(screen.getByText(/Платёж №51/)).toHaveTextContent('200 ₽');
+ expect(screen.getByText(/Доступно к возврату старых удержаний/)).toHaveTextContent('300,00 ₽');
+ expect(screen.getByText(/Стоимость 1/)).toHaveTextContent('Осталось 400,00 ₽');
+ expect(screen.getByText(/Платёж №51/)).toHaveTextContent('200,00 ₽');
  expect(screen.getByLabelText('Подтверждаю фактический возврат старого удержания этому сотруднику')).not.toBeChecked();
 });
 

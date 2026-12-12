@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { API } from '../api';
 import { actRetention, actRemaining } from '../utils/actSettlement';
+import { formatRub } from '../utils/formatMoney';
 
-const money = value => Number(value || 0).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽';
+const money = value => formatRub(Number(value || 0));
 
 function RetentionRow({ savedAct, refreshData, C, inp, btnB, btnG }) {
   const [amount, setAmount] = useState(String(savedAct.retentionAmount || 0));

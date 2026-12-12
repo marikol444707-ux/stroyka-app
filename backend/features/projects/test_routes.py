@@ -153,6 +153,8 @@ class ProjectsRoutesTest(unittest.TestCase):
         self.assertEqual(result["companyId"], 3)
         insert = next(call for call in cursor.calls if "INSERT INTO projects" in call[0])
         self.assertEqual(insert[1][0], 3)
+        self.assertIn("address", insert[0])
+        self.assertEqual(insert[1][-1], "")
         self.assertEqual(audit[0]["entity_type"], "project")
         self.assertTrue(connection.committed)
 

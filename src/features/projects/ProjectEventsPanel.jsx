@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, FileText } from 'lucide-react';
 import { API } from '../../api';
+import { formatRub } from '../../utils/formatMoney';
 
 const TYPE_META = {
   receipt: {label: 'Приход', color: '#0f9d75'},
@@ -95,7 +96,7 @@ export default function ProjectEventsPanel({ projectName, C, card, btnG, fileSrc
                 <div style={{fontSize: 12, color: C.textSec, marginTop: 4}}>{event.summary || 'Без комментария'}</div>
               </div>
               <div style={{display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap'}}>
-                {event.amount ? <b style={{color: event.type === 'expense' || event.type === 'own_expense' ? C.danger : C.success}}>{Number(event.amount).toLocaleString('ru-RU')} ₽</b> : null}
+                {event.amount ? <b style={{color: event.type === 'expense' || event.type === 'own_expense' ? C.danger : C.success}}>{formatRub(Number(event.amount))}</b> : null}
                 {isOpen ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
               </div>
             </div>

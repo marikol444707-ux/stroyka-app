@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { C, btnB, btnO, card, tbl, tblC, tblH } from '../constants/uiTheme';
+import { formatRub } from '../utils/formatMoney';
 
 export default function EstimateDuplicateWorkSummaryPanel({
   selectedEstimate,
@@ -36,7 +37,7 @@ export default function EstimateDuplicateWorkSummaryPanel({
   const visibleGroups = showEstimateWorkSummary ? duplicateGroups : duplicateGroups.slice(0, compactLimit);
   const hiddenGroups = duplicateGroups.length - visibleGroups.length;
   const fmtNum = (value, max = 3) => Number(value || 0).toLocaleString('ru-RU', {maximumFractionDigits: max});
-  const fmtMoney = value => Math.round(Number(value || 0)).toLocaleString('ru-RU') + ' ₽';
+  const fmtMoney = value => formatRub(Math.round(Number(value || 0)));
 
   const jumpToSource = source => {
     const rowId = estimateIssueDomId(selectedEstimate.id, source.sectionIndex, source.itemIndex);

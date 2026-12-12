@@ -4,6 +4,7 @@ import { invoiceImageAccept, normalizeInvoiceImageFiles } from '../../utils/invo
 import { createWarehouseInvoiceItemForm } from '../../features/warehouse/warehouseInitialForms';
 import { groupSuppliers } from '../../utils/supplierUtils';
 import { identifiedInvoiceLines, isInvoiceLineIndex } from '../../utils/warehouseInvoiceSource';
+import { formatRub } from '../../utils/formatMoney';
 
 export function WarehouseInvoiceForm({
   user,
@@ -338,17 +339,17 @@ export function WarehouseInvoiceForm({
       <div style={{backgroundColor:C.bg,borderRadius:'10px',padding:'12px',marginBottom:'15px',border:'1.5px solid '+C.border}}>
         <div style={{display:'flex',justifyContent:'space-between',marginBottom:'4px'}}>
           <span style={{color:C.textSec,fontSize:'13px'}}>Итого без НДС:</span>
-          <b style={{color:C.text,fontSize:'13px'}}>{invoiceBaseAmount.toLocaleString()+' ₽'}</b>
+          <b style={{color:C.text,fontSize:'13px'}}>{formatRub(invoiceBaseAmount)}</b>
         </div>
         {vatRateValue > 0 && (
           <>
             <div style={{display:'flex',justifyContent:'space-between',marginBottom:'4px'}}>
               <span style={{color:C.textSec,fontSize:'13px'}}>НДС {vatRateValue}%:</span>
-              <b style={{color:C.text,fontSize:'13px'}}>{invoiceVatAmount.toLocaleString()+' ₽'}</b>
+              <b style={{color:C.text,fontSize:'13px'}}>{formatRub(invoiceVatAmount)}</b>
             </div>
             <div style={{display:'flex',justifyContent:'space-between'}}>
               <b style={{color:C.text,fontSize:'13px'}}>Итого с НДС:</b>
-              <b style={{color:C.accent,fontSize:'15px'}}>{invoiceTotal.toLocaleString()+' ₽'}</b>
+              <b style={{color:C.accent,fontSize:'15px'}}>{formatRub(invoiceTotal)}</b>
             </div>
           </>
         )}
@@ -502,7 +503,7 @@ export function WarehouseInvoiceCard({
           )}
         </div>
         <div style={{display:'flex',gap:'6px',alignItems:'center',flexWrap:'wrap',width:isMobile?'100%':undefined,justifyContent:isMobile?'space-between':'flex-start'}}>
-          <b style={{color:C.success,fontSize:'14px'}}>{(inv.totalWithVat||inv.totalBase||0).toLocaleString()+' ₽'}</b>
+          <b style={{color:C.success,fontSize:'14px'}}>{formatRub((inv.totalWithVat||inv.totalBase||0))}</b>
           <div style={{display:'flex',gap:'6px',flexWrap:'wrap',justifyContent:isMobile?'flex-end':'flex-start'}}>
             {onPrepareTransfer && projectName && items.length > 0 && (
               <button disabled={inv.receiptAccepted === false} onClick={onPrepareTransfer} style={{...btnG,padding:'6px 9px'}} title="Подготовить выдачу по материалам этой накладной">
@@ -543,7 +544,7 @@ export function WarehouseInvoiceCard({
                     {item.parentWorkName && !(ctrl.workRefs||[]).includes(item.parentWorkName) && <p style={{color:C.accent,fontSize:'11px',margin:'2px 0 0'}}>Комплектация: {item.parentWorkName}</p>}
                     <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginTop:'10px',fontSize:'12px'}}>
                       <span style={{color:C.textSec}}>Кол-во<br/><b style={{color:C.text}}>{item.quantity || 0} {item.unit || ''}</b></span>
-                      <span style={{color:C.textSec}}>Сумма<br/><b style={{color:C.success}}>{rowSum.toLocaleString('ru-RU')+' ₽'}</b></span>
+                      <span style={{color:C.textSec}}>Сумма<br/><b style={{color:C.success}}>{formatRub(rowSum)}</b></span>
                       <span style={{color:C.textSec}}>План<br/><b style={{color:C.text}}>{ctrl.planText || '—'}</b></span>
                       <span style={{color:C.textSec}}>После<br/><b style={{color:ctrl.severity==='danger'?C.danger:C.text}}>{ctrl.afterText || '—'}</b></span>
                       <span style={{color:C.textSec}}>Накладная<br/><b style={{color:C.info}}>{ctrl.incomingText || item.quantity + ' ' + (item.unit || '')}</b></span>
@@ -595,7 +596,7 @@ export function WarehouseInvoiceCard({
                         </td>
                         <td style={tblC}>{item.unit || ''}</td>
                         <td style={tblC}>{item.quantity || 0}</td>
-                        <td style={tblC}>{rowSum.toLocaleString('ru-RU')+' ₽'}</td>
+                        <td style={tblC}>{formatRub(rowSum)}</td>
                         <td style={tblC}>{renderControlBadge(ctrl)}</td>
                         <td style={tblC}>{ctrl.planText || '—'}</td>
                         <td style={tblC}>{ctrl.beforeText || '—'}</td>

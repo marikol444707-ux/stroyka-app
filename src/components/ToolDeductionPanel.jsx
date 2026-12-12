@@ -1,7 +1,8 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {API} from '../api';
+import { formatRub } from '../utils/formatMoney';
 
-const money = n => Number(n || 0).toLocaleString('ru-RU', {maximumFractionDigits:2}) + ' ₽';
+const money = n => formatRub(Number(n || 0));
 const numeric = value => value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0;
 const headers = company => ({'Content-Type':'application/json','X-Company-Id':String(company),'X-Company-Mode':'company'});
 async function request(path, options) {

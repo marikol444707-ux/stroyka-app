@@ -1,6 +1,7 @@
 import React from 'react';
 import { Check, CloudSun, Plus, ScrollText, X } from 'lucide-react';
 import WeatherTabsNav from './WeatherTabsNav';
+import { formatRub } from '../utils/formatMoney';
 
 export default function WeatherPage({
   C,
@@ -61,7 +62,7 @@ export default function WeatherPage({
 
       {weatherTab==='jpr'&&(<div>
         <h3 style={{color:C.text,marginBottom:'15px',fontSize:'15px',fontWeight:'700'}}>Журнал производства работ</h3>
-        {projects.map(p=>{const works=workJournal.filter(j=>j.project===p.name&&j.status==='Подтверждено');if(works.length===0) return null;return(<div key={p.id} style={{...card,padding:'14px',marginBottom:'10px',display:'flex',justifyContent:'space-between',alignItems:'center'}}><div><b style={{color:C.text,fontSize:'13px'}}>{p.name}</b><p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{works.length+' работ · '+works.reduce((s,w)=>s+(w.total||0),0).toLocaleString()+' ₽'}</p></div><button onClick={()=>showPreview(buildJPRContent(p.name),'ЖПР — '+p.name)} style={btnB}><ScrollText size={14}/>ЖПР</button></div>);})}
+        {projects.map(p=>{const works=workJournal.filter(j=>j.project===p.name&&j.status==='Подтверждено');if(works.length===0) return null;return(<div key={p.id} style={{...card,padding:'14px',marginBottom:'10px',display:'flex',justifyContent:'space-between',alignItems:'center'}}><div><b style={{color:C.text,fontSize:'13px'}}>{p.name}</b><p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{works.length+' работ · '+formatRub(works.reduce((s,w)=>s+(w.total||0),0))}</p></div><button onClick={()=>showPreview(buildJPRContent(p.name),'ЖПР — '+p.name)} style={btnB}><ScrollText size={14}/>ЖПР</button></div>);})}
         {projects.every(p=>workJournal.filter(j=>j.project===p.name&&j.status==='Подтверждено').length===0)&&<div style={{...card,padding:'40px',textAlign:'center',color:C.textMuted}}>Подтверждённых работ нет</div>}
       </div>)}
     </div>

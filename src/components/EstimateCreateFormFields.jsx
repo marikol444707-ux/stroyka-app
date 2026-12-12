@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { resolveEstimatePackage } from '../utils/estimatePackage';
 
 export default function EstimateCreateFormFields({
@@ -9,7 +9,13 @@ export default function EstimateCreateFormFields({
   nextEstimateVersionFor,
   estimatePackages,
   templates,
+  canActivate = true,
 }) {
+  useEffect(() => {
+    if (!canActivate && newEstimate.status !== 'Черновик') {
+      setNewEstimate((current) => ({...current, status: 'Черновик'}));
+    }
+  }, [canActivate, newEstimate.status, setNewEstimate]);
   return (
     <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
       <select
@@ -61,10 +67,14 @@ export default function EstimateCreateFormFields({
       >
         {estimatePackages.map(pkg=><option key={pkg} value={pkg}>📁 {pkg}</option>)}
       </select>
-      <select value={newEstimate.status||'Активная'} onChange={e=>setNewEstimate({...newEstimate,status:e.target.value})} style={{...inp,marginBottom:0}}>
-        <option value="Активная">Активная</option>
-        <option value="Черновик">Черновик</option>
-      </select>
+      {canActivate ? (
+        <select aria-label="Статус сметы" value={newEstimate.status||'Активная'} onChange={e=>setNewEstimate({...newEstimate,status:e.target.value})} style={{...inp,marginBottom:0}}>
+          <option value="Активная">Активная</option>
+          <option value="Черновик">Черновик</option>
+        </select>
+      ) : (
+        <input aria-label="Статус сметы" readOnly value="Черновик" style={{...inp,marginBottom:0}}/>
+      )}
       {templates.length>0&&(
         <select value={newEstimate.templateId||''} onChange={e=>setNewEstimate({...newEstimate,templateId:e.target.value})} style={{...inp,marginBottom:0,gridColumn:'span 2'}}>
           <option value=''>📄 Пустая смета</option>

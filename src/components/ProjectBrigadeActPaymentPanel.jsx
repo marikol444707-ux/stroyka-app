@@ -2,6 +2,7 @@ import React from 'react';
 import { Eye, Plus, ScrollText, Trash2, Upload } from 'lucide-react';
 import { API } from '../api';
 import ContractSettlementPanel from '../features/work-material-accounting/ContractSettlementPanel';
+import { formatRub } from '../utils/formatMoney';
 
 export default function ProjectBrigadeActPaymentPanel({
   companyContext, user, onChanged,
@@ -132,15 +133,15 @@ export default function ProjectBrigadeActPaymentPanel({
         <div style={{display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '10px', marginBottom: '12px'}}>
           <div>
             <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 3px'}}>К оплате</p>
-            <b style={{color: C.accent, fontSize: '15px'}}>{due.toLocaleString('ru-RU') + ' ₽'}</b>
+            <b style={{color: C.accent, fontSize: '15px'}}>{formatRub(due)}</b>
           </div>
           <div>
             <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 3px'}}>Оплачено</p>
-            <b style={{color: C.success, fontSize: '15px'}}>{paid.toLocaleString('ru-RU') + ' ₽'}</b>
+            <b style={{color: C.success, fontSize: '15px'}}>{formatRub(paid)}</b>
           </div>
           <div>
             <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 3px'}}>Остаток</p>
-            <b style={{color: owe > 0 ? C.danger : C.success, fontSize: '15px'}}>{owe > 0 ? owe.toLocaleString('ru-RU') + ' ₽' : '✓ закрыто'}</b>
+            <b style={{color: owe > 0 ? C.danger : C.success, fontSize: '15px'}}>{owe > 0 ? formatRub(owe) : '✓ закрыто'}</b>
           </div>
         </div>
         {(brigadePayments || []).length > 0 ? (
@@ -149,7 +150,7 @@ export default function ProjectBrigadeActPaymentPanel({
               <div key={payment.id} style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 0', borderBottom: '1px solid ' + C.border, fontSize: '12px'}}>
                 <span style={{color: C.textSec}}>{(payment.paidDate || '') + ' · ' + (payment.paidBy || '') + (payment.note ? ' · ' + payment.note : '')}</span>
                 <span style={{display: 'flex', gap: '8px', alignItems: 'center'}}>
-                  <b style={{color: C.success}}>{Math.round(Number(payment.amount || 0)).toLocaleString('ru-RU') + ' ₽'}</b>
+                  <b style={{color: C.success}}>{formatRub(Math.round(Number(payment.amount || 0)))}</b>
                   {showFinance && (
                     <button onClick={() => deleteBrigadePayment(payment.id)} style={{...btnR, padding: '2px 6px'}}>
                       <Trash2 size={10}/>

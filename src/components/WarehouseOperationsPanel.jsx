@@ -4,6 +4,7 @@ import { API } from '../api';
 import { createToolForm } from '../features/warehouse/warehouseInitialForms';
 import WarehouseMovementSource from './WarehouseMovementSource';
 import { identifiedInvoiceLines } from '../utils/warehouseInvoiceSource';
+import { formatRub } from '../utils/formatMoney';
 
 export default function WarehouseOperationsPanel({
   warehouseTab,
@@ -518,7 +519,7 @@ export default function WarehouseOperationsPanel({
                   </td>
                   <td style={tblC}>{tool.masterName ? tool.masterName + (tool.project ? ' (' + tool.project + ')' : '') : '—'}</td>
                   <td style={tblC}>
-                    {tool.cost ? tool.cost.toLocaleString() + ' ₽' : '—'}
+                    {tool.cost ? formatRub(tool.cost) : '—'}
                     {tool.issueType === 'В счёт зарплаты' && (
                       <span style={{ ...badge(C.danger, C.dangerLight, C.dangerBorder), marginLeft: '4px', fontSize: '10px' }}>
                         Удержание — по распределению бухгалтера

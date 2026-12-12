@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatRub } from '../utils/formatMoney';
 
 export default function AnalyticsProjectExpensesPanel({C, card, projects, expByCategory}) {
   return (
@@ -13,7 +14,7 @@ export default function AnalyticsProjectExpensesPanel({C, card, projects, expByC
             <div style={{display:'flex',justifyContent:'space-between',marginBottom:'5px'}}>
               <b style={{fontSize:'13px',color:C.text}}>{p.name}</b>
               <span style={{fontSize:'12px',color:total>p.budget?C.danger:C.textSec}}>
-                {total.toLocaleString()+' / '+p.budget.toLocaleString()+' ₽ ('+pct+'%)'}
+                {total.toLocaleString()+' / '+formatRub(p.budget) + ' ('+pct+'%)'}
               </span>
             </div>
             <div style={{backgroundColor:C.bgGray,borderRadius:'6px',height:'10px'}}>

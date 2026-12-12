@@ -15,6 +15,7 @@ import {
 import { signedEstimateChangeTotal } from '../../utils/estimateChangeUtils';
 import { estimateChangeAutoDecision } from '../../utils/estimateReviewUtils';
 import { fmtMeasure, toNum } from '../../utils/measureUtils';
+import { formatRub } from '../../utils/formatMoney';
 
 export const createEstimateWorkflowActions = ({
   API,
@@ -287,7 +288,7 @@ export const createEstimateWorkflowActions = ({
   const includeChangesInNewEstimate = async (project, est, rows) => {
     if (!project || !est || !rows?.length) return;
     const signedTotal = signedEstimateChangeTotal(rows);
-    const msg = 'Создать новую активную версию сметы "' + (est.name || '') + '" и включить изменений: ' + rows.length + ' на ' + (signedTotal > 0 ? '+' : '') + Math.round(signedTotal).toLocaleString('ru-RU') + ' ₽?\n\nСтарая смета уйдёт в архив, изменения получат статус "Включено в новую смету" и не будут идти в КС отдельными строками.';
+    const msg = 'Создать новую активную версию сметы "' + (est.name || '') + '" и включить изменений: ' + rows.length + ' на ' + (signedTotal > 0 ? '+' : '') + formatRub(Math.round(signedTotal)) + '?nnСтарая смета уйдёт в архив, изменения получат статус "Включено в новую смету" и не будут идти в КС отдельными строками.';
     if (!confirmFn(msg)) return;
     const token = captureEstimateSelection(estimateSelectionRef, estimateSelectionRef?.current.id);
     const res = await fetchFn(API + '/estimates/' + est.id + '/include-changes', {

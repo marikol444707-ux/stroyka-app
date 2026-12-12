@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { API } from '../../api';
 import { detectMobileLayout } from '../../constants/uiTheme';
 import { restoreCookieSession } from '../auth/sessionRestore';
@@ -11,6 +11,7 @@ import {
 import { isSupportWorkspaceUser } from '../participant-support/workspaceMode';
 import { quickActionPageFor } from '../quick-actions/quickActionRegistry';
 import { rememberCrmLeadFromLocation } from '../crm/crmLeadLink';
+import { hydratePrivateSetters, privateScopeFromActor } from './privateBrowserStorage';
 
 export function useResponsiveLayout() {
   const [isMobile, setIsMobile] = useState(detectMobileLayout);
@@ -100,7 +101,7 @@ export function useAuthEntryState() {
         setUser(result.user);
         setLoginError('');
       } else if (result.status === 'unavailable') {
-        setLoginError((current) => current || 'Не удалось проверить вход. Обновите страницу.');
+        setLoginError('');
       }
       setSessionChecked(true);
     });
@@ -185,6 +186,12 @@ export function useInviteRouteEffect({ setRegCode, setPage }) {
       const params = new URLSearchParams(window.location.search);
       const code = params.get('invite');
       if (code) {
+        const stored = loadStoredUser();
+        if (stored && stored.role === 'поставщик') {
+          window.sessionStorage.setItem('stroyka.supplierInviteCode', code.toUpperCase());
+          window.history.replaceState({}, '', window.location.pathname);
+          return;
+        }
         setRegCode(code.toUpperCase());
         setPage('register');
         window.history.replaceState({}, '', window.location.pathname);
@@ -241,14 +248,33 @@ export function useAuthenticatedAppBootstrapEffect({
   mobileLoadedScopesRef,
   refreshData,
   setActivePage,
-  setCompanyName,
   setInitialDataLoaded,
   setPushEnabled,
+  storageScope = null,
   storageSetters = {},
   user,
 }) {
+  const storageSettersRef = useRef(storageSetters);
+  storageSettersRef.current = storageSetters;
+  const scopeKey = [
+    storageScope?.userId || user?.id || '',
+    storageScope?.companyMode || storageScope?.mode || '',
+    storageScope?.companyId || storageScope?.selectedCompanyId || '',
+  ].join(':');
+  useEffect(() => {
+    const scope = (!user || isSupportWorkspaceUser(user))
+      ? { userId: null }
+      : (storageScope || privateScopeFromActor(user, {}));
+    hydratePrivateSetters(storageSettersRef.current, scope);
+    // Company and user identity are the scope. Setter identities change every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, scopeKey]);
+
   useEffect(() => {
     if (!user) return undefined;
+    const companyId = storageScope?.companyId;
+    const waitsForCompany = ['мастер', 'субподрядчик', 'бригадир'].includes(user.role);
+    if (waitsForCompany && !companyId) return undefined;
 
     mobileLoadedScopesRef.current.clear();
     mobileApiRequestsRef.current.clear();
@@ -293,17 +319,6 @@ export function useAuthenticatedAppBootstrapEffect({
       }
     } catch (_) {}
 
-    const savedCompanyName = localStorage.getItem('companyName');
-    if (savedCompanyName) setCompanyName(savedCompanyName);
-
-    Object.entries(storageSetters).forEach(([key, setter]) => {
-      const rawValue = localStorage.getItem(key);
-      if (!rawValue || typeof setter !== 'function') return;
-      try {
-        setter(JSON.parse(rawValue));
-      } catch (_) {}
-    });
-
     requestPushPermission().then(granted => {if (active) setPushEnabled(granted);});
 
     const pingOnline = async () => {
@@ -330,5 +345,5 @@ export function useAuthenticatedAppBootstrapEffect({
       clearInterval(pingInterval);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
+  }, [user, storageScope?.companyId]);
 }

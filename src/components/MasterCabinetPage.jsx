@@ -6,6 +6,8 @@ import { clearSubmittedDrafts } from '../features/work-material-accounting/workD
 import { workMaterialAccountingEnabled } from '../features/work-material-accounting/materialSources';
 import { sendWorkBatch, clearWorkBatch, pendingWorkBatch, workBatchScope } from '../features/work-material-accounting/workCommands';
 import WorkSubmissionRecovery from '../features/work-material-accounting/WorkSubmissionRecovery';
+import { WORK_SUBMIT_NOTICE } from '../features/work-journal/workJournalActions';
+import { workOrderLabel } from '../features/work-journal/workOrderLabel';
 import WorkAcceptancePanel from '../features/work-acceptance/WorkAcceptancePanel';
 import WorkMaterialAccountingPanel from '../features/work-material-accounting/WorkMaterialAccountingPanel';
 import ContractSettlementPanel from '../features/work-material-accounting/ContractSettlementPanel';
@@ -40,6 +42,7 @@ import OwnExpenseFormModal from './OwnExpenseFormModal';
 import PhotoAttachmentField from './PhotoAttachmentField';
 import PreviewModal from './PreviewModal';
 import DocumentRecognitionPanel from './DocumentRecognitionPanel';
+import { formatRub } from '../utils/formatMoney';
 
 const GENERAL_WORK_ROOM_NAME = 'Без помещения';
 const MASTER_WORKS_INITIAL_VISIBLE = 35;
@@ -122,6 +125,12 @@ export default function MasterCabinetPage(props) {
   const [showEstimateChangeForm, setShowEstimateChangeForm] = React.useState(false);
   const [dailyWorkReview, setDailyWorkReview] = React.useState(null);
   const [dailyWorkError, setDailyWorkError] = React.useState('');
+  const [workSubmitNotice, setWorkSubmitNotice] = React.useState('');
+  React.useEffect(() => {
+    const onNotice = (event) => setWorkSubmitNotice(String(event.detail || ''));
+    window.addEventListener(WORK_SUBMIT_NOTICE, onNotice);
+    return () => window.removeEventListener(WORK_SUBMIT_NOTICE, onNotice);
+  }, []);
   const [dailyWorkSubmitting, setDailyWorkSubmitting] = React.useState(false);
   const [estimateWorkVisibleLimit, setEstimateWorkVisibleLimit] = React.useState(MASTER_WORKS_INITIAL_VISIBLE);
   const [workPhotoUploads, setWorkPhotoUploads] = React.useState(0);
@@ -460,6 +469,7 @@ export default function MasterCabinetPage(props) {
           doneQuantity: assignedContractItem?.doneQuantity ?? assignedContractItem?.done_quantity ?? item.doneQuantity,
           estimateItemKey: assignedContractItem?.estimateItemKey || assignedContractItem?.estimate_item_key || itemKey,
           contractItemId: assignedContractItem?.id || null,
+          orderLabel: workOrderLabel(assignedContractItem),
           executionPricePerUnit: assignedContractItem?.priceBrigade || item.executionPricePerUnit,
         });
       }
@@ -1028,6 +1038,8 @@ export default function MasterCabinetPage(props) {
       setDailyWorkActDraft({ date: new Date().toISOString().split('T')[0], comment: '', photoUrl: '' });
       if (typeof refreshData === 'function') await refreshData();
       if (workMaterialAccountingEnabled()) clearWorkBatch(workBatchScope(props.companyContext, user));
+      const sent = 'Работы отправлены на проверку.';
+      setWorkSubmitNotice(sent);
       notify('Дневной пакет работ отправлен на проверку: ' + dailyWorkReview.count + ' поз.', 'work');
     } catch (error) {
       setDailyWorkError('Не удалось отправить дневной пакет: ' + (error?.message || error));
@@ -1089,7 +1101,7 @@ export default function MasterCabinetPage(props) {
 	            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(140px,.35fr)', gap: '10px', alignItems: 'start', marginBottom: '12px' }}>
               <div style={{ padding: '12px', borderRadius: '10px', backgroundColor: C.accentLight, border: '1.5px solid ' + C.accentBorder }}>
                 <b style={{ display: 'block', color: C.accent, fontSize: '12px', marginBottom: '4px' }}>Сумма к проверке</b>
-                <span style={{ color: C.text, fontSize: '24px', fontWeight: 800 }}>{Math.round(dailyWorkReview.total).toLocaleString('ru-RU') + ' ₽'}</span>
+                <span style={{ color: C.text, fontSize: '24px', fontWeight: 800 }}>{formatRub(Math.round(dailyWorkReview.total))}</span>
               </div>
               <input
                 type="date"
@@ -1106,7 +1118,7 @@ export default function MasterCabinetPage(props) {
                       <b style={{ color: C.text, fontSize: '13px' }}>{row.name}</b>
                       <p style={{ margin: '3px 0 0', color: C.textSec, fontSize: '11px' }}>{row.section + ' · ' + row.workPackage}</p>
                     </div>
-                    <b style={{ color: C.success, fontSize: '13px', whiteSpace: 'nowrap' }}>{Math.round(row.executionTotal).toLocaleString('ru-RU') + ' ₽'}</b>
+                    <b style={{ color: C.success, fontSize: '13px', whiteSpace: 'nowrap' }}>{formatRub(Math.round(row.executionTotal))}</b>
                   </div>
                   <p style={{ margin: '6px 0 0', color: C.textSec, fontSize: '12px' }}>
                     {'Было ' + safeFmtMeasure(row.done, row.unit) + ' · стало ' + safeFmtMeasure(row.target, row.unit) + ' · за день +' + safeFmtMeasure(row.delta, row.unit)}
@@ -1203,7 +1215,7 @@ export default function MasterCabinetPage(props) {
               <h3 style={{ color: C.text, margin: 0, fontSize: '18px', fontWeight: '700' }}>Мои работы</h3>
               {myTotal > 0 ? (
                 <div style={{ background: 'linear-gradient(135deg,#f97316,#ea580c)', padding: '8px 18px', borderRadius: '10px', fontWeight: '700', fontSize: '14px', color: 'white' }} title="Сумма по принятым сдельным работам за всё время">
-                  💰 Заработано: {myTotal.toLocaleString() + ' ₽'}
+                  💰 Заработано: {formatRub(myTotal)}
                 </div>
               ) : (
                 <div style={{ padding: '8px 14px', borderRadius: '10px', fontSize: '12px', color: C.textSec, backgroundColor: C.bg, border: '1.5px dashed ' + C.border }}>
@@ -1216,29 +1228,29 @@ export default function MasterCabinetPage(props) {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '10px', marginBottom: '14px' }}>
               <div style={{ ...card, padding: '12px', backgroundColor: C.successLight, border: '1.5px solid ' + C.successBorder }}>
                 <p style={{ color: C.success, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>✅ Принято</p>
-                <b style={{ color: C.success, fontSize: '17px', display: 'block' }}>{Math.round(sumConfirmed).toLocaleString('ru-RU') + ' ₽'}</b>
+                <b style={{ color: C.success, fontSize: '17px', display: 'block' }}>{formatRub(Math.round(sumConfirmed))}</b>
                 <span style={{ color: C.textSec, fontSize: '10px' }}>{myConfirmed.length + ' работ'}</span>
               </div>
               <div style={{ ...card, padding: '12px', backgroundColor: C.warningLight, border: '1.5px solid ' + C.warningBorder }}>
                 <p style={{ color: C.warning, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>⏳ На проверке</p>
-                <b style={{ color: C.warning, fontSize: '17px', display: 'block' }}>{Math.round(sumPending).toLocaleString('ru-RU') + ' ₽'}</b>
+                <b style={{ color: C.warning, fontSize: '17px', display: 'block' }}>{formatRub(Math.round(sumPending))}</b>
                 <span style={{ color: C.textSec, fontSize: '10px' }}>{myPending.length + ' работ'}</span>
               </div>
               {myRejected.length > 0 && (
                 <div style={{ ...card, padding: '12px', backgroundColor: C.dangerLight, border: '1.5px solid ' + C.dangerBorder }}>
                   <p style={{ color: C.danger, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>❌ Отклонено</p>
-                  <b style={{ color: C.danger, fontSize: '17px', display: 'block' }}>{Math.round(sumRejected).toLocaleString('ru-RU') + ' ₽'}</b>
+                  <b style={{ color: C.danger, fontSize: '17px', display: 'block' }}>{formatRub(Math.round(sumRejected))}</b>
                   <span style={{ color: C.textSec, fontSize: '10px' }}>{myRejected.length + ' работ'}</span>
                 </div>
               )}
               <div style={{ ...card, padding: '12px', backgroundColor: C.infoLight, border: '1.5px solid ' + C.infoBorder }}>
                 <p style={{ color: C.info, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>📅 Сегодня</p>
-                <b style={{ color: C.info, fontSize: '17px', display: 'block' }}>{Math.round(sumToday).toLocaleString('ru-RU') + ' ₽'}</b>
+                <b style={{ color: C.info, fontSize: '17px', display: 'block' }}>{formatRub(Math.round(sumToday))}</b>
                 <span style={{ color: C.textSec, fontSize: '10px' }}>{myToday.length + ' работ'}</span>
               </div>
               <div style={{ ...card, padding: '12px', backgroundColor: C.bg, border: '1.5px solid ' + C.border }}>
                 <p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>📊 За 30 дней</p>
-                <b style={{ color: C.text, fontSize: '17px', display: 'block' }}>{Math.round(sumMonth).toLocaleString('ru-RU') + ' ₽'}</b>
+                <b style={{ color: C.text, fontSize: '17px', display: 'block' }}>{formatRub(Math.round(sumMonth))}</b>
                 <span style={{ color: C.textSec, fontSize: '10px' }}>{myMonth.length + ' работ'}</span>
               </div>
             </div>
@@ -1266,7 +1278,7 @@ export default function MasterCabinetPage(props) {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '8px' }}>
                     <div>
                       <b style={{ color: C.text, fontSize: '13px' }}>💸 Мои траты — {pending.length > 0 ? 'ждут возмещения' : 'все возмещены ✅'}</b>
-                      {pending.length > 0 && <p style={{ color: C.warning, margin: '2px 0 0', fontSize: '12px' }}>Сумма к возмещению: <b>{Math.round(sumPendingExpenses).toLocaleString('ru-RU') + ' ₽'}</b> · {pending.length + ' шт'}</p>}
+                      {pending.length > 0 && <p style={{ color: C.warning, margin: '2px 0 0', fontSize: '12px' }}>Сумма к возмещению: <b>{formatRub(Math.round(sumPendingExpenses))}</b> · {pending.length + ' шт'}</p>}
                     </div>
                     <div style={{ display: 'flex', gap: '6px' }}>
                       <button onClick={() => setActivePage('myexpenses')} style={{ ...btnG, padding: '5px 10px', fontSize: '12px' }}>📜 Все траты</button>
@@ -1531,6 +1543,11 @@ export default function MasterCabinetPage(props) {
 	                        Рассчитать день
 	                      </button>
 	                    </div>
+	                    {workSubmitNotice && (
+	                      <div role="status" style={{ padding: '9px 10px', borderRadius: '9px', backgroundColor: C.successLight, border: '1px solid ' + C.success, color: C.success, fontSize: '12px', fontWeight: 700, marginBottom: '8px' }}>
+	                        {workSubmitNotice}
+	                      </div>
+	                    )}
 	                    {dailyWorkError && (
 	                      <div style={{ padding: '9px 10px', borderRadius: '9px', backgroundColor: C.dangerLight, border: '1px solid ' + C.dangerBorder, color: C.danger, fontSize: '12px', fontWeight: 700, marginBottom: '8px' }}>
 	                        {dailyWorkError}
@@ -1571,6 +1588,7 @@ export default function MasterCabinetPage(props) {
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                             <div style={{ flex: '1 1 260px', minWidth: '220px' }}>
                               <b style={{ fontSize: '12px', color: C.text }}>{item.name}</b>
+                              {item.orderLabel ? <span style={{ display: 'block', color: C.accent, fontSize: '11px', fontWeight: 700 }}>{item.orderLabel}</span> : null}
                               <p style={{ color: C.textSec, margin: '2px 0', fontSize: '11px' }}>{item.section + ' · план ' + safeFmtMeasure(quantity, item.unit) + ' · сделано ' + safeFmtMeasure(done, item.unit) + ' · осталось ' + safeFmtMeasure(remain, item.unit)}</p>
                             </div>
                             {projectRooms.length > 0 ? (
@@ -1629,7 +1647,7 @@ export default function MasterCabinetPage(props) {
                                 style={{ ...inp, marginBottom: 0, width: '78px', fontSize: '12px', padding: '4px 6px' }}
                               />
                             )}
-                            <span style={{ fontSize: '11px', color: missingExecutionPrice ? C.warning : C.success, fontWeight: '600', whiteSpace: 'nowrap' }}>{missingExecutionPrice ? 'цена не назначена' : deltaEarning.toLocaleString('ru-RU') + ' ₽'}</span>
+                            <span style={{ fontSize: '11px', color: missingExecutionPrice ? C.warning : C.success, fontWeight: '600', whiteSpace: 'nowrap' }}>{missingExecutionPrice ? 'цена не назначена' : formatRub(deltaEarning)}</span>
                             <WorkSubmitButton
                               onSubmit={() => {
                                 const liveDraft = estimateDraftValueRef.current[workKey] !== undefined ? estimateDraftValueRef.current[workKey] : draft;
@@ -1805,7 +1823,7 @@ export default function MasterCabinetPage(props) {
                                 />
                                 <span style={{ fontWeight: isSelected ? '600' : '400', fontSize: '13px', color: C.text }}>{item.name}</span>
                               </label>
-                              <span style={{ color: C.accent, fontWeight: '700', fontSize: '12px', whiteSpace: 'nowrap' }}>{price.toLocaleString() + ' ₽/' + item.unit}</span>
+                              <span style={{ color: C.accent, fontWeight: '700', fontSize: '12px', whiteSpace: 'nowrap' }}>{formatRub(price) + '/' + item.unit}</span>
                             </div>
                             {isSelected && (
                               <div style={{ paddingLeft: '30px', marginTop: '10px' }}>
@@ -1993,7 +2011,7 @@ export default function MasterCabinetPage(props) {
                       <p style={{ color: C.textSec, margin: '3px 0', fontSize: '12px' }}>{safeFmtMeasure(work.quantity, work.unit) + ' · ' + work.project + ' · ' + work.date}</p>
                       {journalEntry && <span style={badge(journalEntry.status === 'Подтверждено' ? C.success : journalEntry.status === 'Отклонено' ? C.danger : C.warning, journalEntry.status === 'Подтверждено' ? C.successLight : journalEntry.status === 'Отклонено' ? C.dangerLight : C.warningLight, journalEntry.status === 'Подтверждено' ? C.successBorder : journalEntry.status === 'Отклонено' ? C.dangerBorder : C.warningBorder)}>{journalEntry.status}</span>}
                     </div>
-                    <b style={{ color: C.success, fontSize: '13px', whiteSpace: 'nowrap' }}>{(work.total || 0).toLocaleString() + ' ₽'}</b>
+                    <b style={{ color: C.success, fontSize: '13px', whiteSpace: 'nowrap' }}>{formatRub((work.total || 0))}</b>
                   </div>
                 );
               })}

@@ -20,6 +20,11 @@ function uuid() {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
 }
 
+export function isWorkBatchInFlight(scope) {
+  try { return inFlight.has(storageKey(scope)); }
+  catch { return false; }
+}
+
 export function pendingWorkBatch(scope) {
   const raw = sessionStorage.getItem(storageKey(scope));
   if (raw === null) return null;
@@ -89,7 +94,10 @@ async function execute({ API, scope, fetchFn = window.fetch, fresh = false }) {
       save(scope, batch);
     }
     return batch;
-  } finally { inFlight.delete(key); }
+  } finally {
+    inFlight.delete(key);
+    window.dispatchEvent(new Event('work-material-batch-change'));
+  }
 }
 
 export async function sendWorkBatch({ API, scope, commands, fetchFn }) {

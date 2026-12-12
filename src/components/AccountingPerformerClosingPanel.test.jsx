@@ -14,12 +14,12 @@ function show(payments) {
 
 test.each([['payment', 100], ['reversal', -100]])('ledger %s never counts as performer payment', (operationKind, amount) => {
   show([{ sourceKind: 'supplier_payment_ledger', operationKind, amount }]);
-  expect(screen.getByText('Выплачено / остаток').parentElement.querySelector('b')).toHaveTextContent(/^0 ₽ \/ 200 ₽$/);
+  expect(screen.getByText('Выплачено / остаток').parentElement.querySelector('b')).toHaveTextContent(/^0,00 ₽ \/ 200,00 ₽$/);
 });
 
 test('legacy performer payment still reduces payable', () => {
   show([{ amount: -100 }]);
-  expect(screen.getByText('Выплачено / остаток').parentElement.querySelector('b')).toHaveTextContent(/^100 ₽ \/ 100 ₽$/);
+  expect(screen.getByText('Выплачено / остаток').parentElement.querySelector('b')).toHaveTextContent(/^100,00 ₽ \/ 100,00 ₽$/);
 });
 
 test.each(['Иван', 'Старое имя'])('advance to one exact employee is not deducted from a namesake (%s)', givenTo => {
@@ -33,8 +33,8 @@ test.each(['Иван', 'Старое имя'])('advance to one exact employee is
       date: month + '-01', amount: 100, paymentKind: 'salary_advance', revision: 1, allocations: [{actId: 10, amount: 100}] }]} projectPayments={[]}
     interimActs={[{id:10,companyId:4,masterId:1,project:'Объект',workPackage:'Основная',periodStart:month+'-01',periodEnd:new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).toISOString().slice(0,10),advanceAmount:100,paidAmount:0}]} />);
   const balances = screen.getAllByText('Выплачено / остаток').map(node => node.parentElement.querySelector('b').textContent);
-  expect(balances).toEqual(['0 ₽ / 100 ₽', '0 ₽ / 200 ₽']);
-  expect(screen.getByText('Зачтённые зарплатные авансы').parentElement).toHaveTextContent('100 ₽');
+  expect(balances).toEqual(['0,00 ₽ / 100,00 ₽', '0,00 ₽ / 200,00 ₽']);
+  expect(screen.getByText('Зачтённые зарплатные авансы').parentElement).toHaveTextContent('100,00 ₽');
 });
 
 const closingWork = overrides => ({
@@ -59,7 +59,7 @@ test.each([
   expect(screen.getByText('Зафиксировать месяц')).toBeDisabled();
   rerender(closingPanel([closingWork({ ...room, roomName: 'Комната' })]));
   expect(screen.queryByText(/Не попадут в акт:/)).not.toBeInTheDocument();
-  expect(screen.getByText('Выплачено / остаток').parentElement.querySelector('b')).toHaveTextContent('0 ₽ / 200 ₽');
+  expect(screen.getByText('Выплачено / остаток').parentElement.querySelector('b')).toHaveTextContent('0,00 ₽ / 200,00 ₽');
 });
 
 test('warning counts only excluded legacy confirmed works in the closing month, once per work', () => {
@@ -84,17 +84,17 @@ test('one salary advance manually split between two packages is deducted once, i
       amount:100,date:'2001-01-01',paymentKind:'salary_advance',revision:2,allocations:[{actId:10,amount:60},{actId:11,amount:40}]}]}
     interimActs={works.map((w,i)=>({id:10+i,companyId:4,masterId:1,project:w.project,workPackage:w.workPackage,
       periodStart:month+'-01',periodEnd:end,totalAmount:200,paidAmount:0,advanceAmount:i?40:60}))} />);
-  expect(screen.getByText('Зачтённые зарплатные авансы').parentElement.querySelector('b')).toHaveTextContent(/^100 ₽$/);
-  expect(screen.getByText('К выплате').parentElement.querySelector('b')).toHaveTextContent(/^300 ₽$/);
-  expect(screen.getAllByText('Выплачено / остаток').map(n=>n.parentElement.querySelector('b').textContent)).toEqual(['0 ₽ / 140 ₽','0 ₽ / 160 ₽']);
+  expect(screen.getByText('Зачтённые зарплатные авансы').parentElement.querySelector('b')).toHaveTextContent(/^100,00 ₽$/);
+  expect(screen.getByText('К выплате').parentElement.querySelector('b')).toHaveTextContent(/^300,00 ₽$/);
+  expect(screen.getAllByText('Выплачено / остаток').map(n=>n.parentElement.querySelector('b').textContent)).toEqual(['0,00 ₽ / 140,00 ₽','0,00 ₽ / 160,00 ₽']);
 });
 
 test.each(['expense','unclassified','salary_advance'])('unallocated %s does not reduce earned wages', paymentKind=>{
   render(<AccountingPerformerClosingPanel C={{}} card={{}} inp={{}} projects={[]} staff={[]} listSearch=""
     workJournal={[closingWork({masterId:1})]} accountablePayments={[{id:9,companyId:4,givenToId:1,givenTo:'Иван',projectName:'Объект',
       amount:100,date:new Date().toISOString().slice(0,7)+'-01',paymentKind,revision:0,allocations:[]}]} />);
-  expect(screen.getByText('Зачтённые зарплатные авансы').parentElement.querySelector('b')).toHaveTextContent(/^0 ₽$/);
-  expect(screen.getByText('К выплате').parentElement.querySelector('b')).toHaveTextContent(/^200 ₽$/);
+  expect(screen.getByText('Зачтённые зарплатные авансы').parentElement.querySelector('b')).toHaveTextContent(/^0,00 ₽$/);
+  expect(screen.getByText('К выплате').parentElement.querySelector('b')).toHaveTextContent(/^200,00 ₽$/);
 });
 
 test('closing preserves cents from a confirmed manual allocation',()=>{

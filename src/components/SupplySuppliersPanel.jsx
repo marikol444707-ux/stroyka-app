@@ -19,13 +19,14 @@ import {
   supplierSourceInfo,
   warehouseInvoiceDocumentKey,
 } from '../utils/supplierUtils';
+import { formatRub } from '../utils/formatMoney';
 
 const toNumber = value => {
   const num = Number(value || 0);
   return Number.isFinite(num) ? num : 0;
 };
 
-const formatMoney = value => Math.round(toNumber(value)).toLocaleString('ru-RU') + ' ₽';
+const formatMoney = value => formatRub(Math.round(toNumber(value)));
 
 const formatShortDate = value => {
   if (!value) return 'без даты';
@@ -136,6 +137,7 @@ function SupplySuppliersPanel({
   }, [catalogCompanyId]);
   const [collapsedCategories, setCollapsedCategories] = React.useState(() => new Set());
   const canEditSuppliers = ['директор','зам_директора','кладовщик','снабженец','бухгалтер'].includes(user?.role || '');
+  const canInviteSuppliers = ['директор','зам_директора'].includes(user?.role || '');
   const canSaveNewSupplier = Boolean(newSupplier?.name?.trim()) && hasSupplierLegalIdentity(newSupplier);
   const toggleCategory = category => {
     setCollapsedCategories(prev => {
@@ -431,6 +433,7 @@ function SupplySuppliersPanel({
   }, [supplierRows, possibleDuplicateRowsById]);
 
   const openInvite = () => {
+    if (!canInviteSuppliers) return;
     setSupplierInviteForm(createSupplierInviteForm());
     setGeneratedInviteLink(null);
     setShowSupplierInviteModal(true);
@@ -480,7 +483,7 @@ function SupplySuppliersPanel({
         </div>
         {canEditSuppliers&&(
           <div style={{display:'flex',gap:'6px',flexWrap:'wrap'}}>
-            <button onClick={openInvite} style={btnGr}><Plus size={14}/>🔗 Пригласить по ссылке</button>
+            {canInviteSuppliers && <button onClick={openInvite} style={btnGr}><Plus size={14}/>🔗 Пригласить по ссылке</button>}
             <button onClick={openManualForm} style={btnO}><Plus size={14}/>Добавить вручную</button>
           </div>
         )}

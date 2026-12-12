@@ -5,6 +5,7 @@ import PhotoAttachmentField from '../../components/PhotoAttachmentField';
 import { takeRememberedCrmLead } from './crmLeadLink';
 import { publicComparisonUrlFromLeadNotes } from './leadUtils';
 import OpportunityCandidatesPanel from './OpportunityCandidatesPanel';
+import { formatRub } from '../../utils/formatMoney';
 
 const EMPTY_LEAD = {
   name: '',
@@ -425,7 +426,7 @@ export default function CrmPage({
             {lead.nextContactAt ? 'Следующий контакт: ' + lead.nextContactAt : 'Ближайшая задача: ' + lead.nextTaskDueDate}
           </p>
         )}
-        {lead.budget ? <p style={{ color: C.success, margin: '7px 0 0', fontSize: '13px', fontWeight: 800 }}>{Number(lead.budget).toLocaleString('ru-RU')} ₽</p> : null}
+        {lead.budget ? <p style={{ color: C.success, margin: '7px 0 0', fontSize: '13px', fontWeight: 800 }}>{formatRub(Number(lead.budget))}</p> : null}
         {photos.length > 0 && (
           <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', marginTop: '8px' }}>
             {photos.slice(0, 4).map((url, index) => (
@@ -721,7 +722,7 @@ function PublicSiteLeadStats({ C, card, compact, leads }) {
 }
 
 function CrmSummary({ C, card, compact, summary }) {
-  const money = (value) => Math.round(Number(value || 0)).toLocaleString('ru-RU') + ' ₽';
+  const money = (value) => formatRub(Math.round(Number(value || 0)));
   const items = [
     { label: 'Всего заявок', value: summary.total, color: C.text },
     { label: 'В работе', value: summary.open, color: C.accent },

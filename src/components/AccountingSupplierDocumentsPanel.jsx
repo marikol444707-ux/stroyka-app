@@ -10,8 +10,9 @@ import {
   supplierMatchesRecord,
   supplierSourceInfo,
 } from '../utils/supplierUtils';
+import { formatRub } from '../utils/formatMoney';
 
-const money = value => Math.round(Number(value || 0)).toLocaleString('ru-RU') + ' ₽';
+const money = value => formatRub(Math.round(Number(value || 0)));
 
 const normalizeKey = value => String(value || '')
   .toLowerCase()

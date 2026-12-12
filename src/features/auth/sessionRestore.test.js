@@ -68,6 +68,18 @@ describe('restoreCookieSession', () => {
     expect(localStorage.getItem('user')).toBeNull();
   });
 
+  test('an app page instead of the session API leaves the person logged out', async () => {
+    window.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: {get: () => 'text/html'},
+      text: async () => '<!doctype html><html><body>СтройКа</body></html>',
+    });
+
+    await expect(restoreCookieSession('')).resolves.toEqual({status: 'anonymous'});
+    expect(localStorage.getItem('user')).toBeNull();
+  });
+
   test('a server failure is reported separately from a missing session', async () => {
     window.fetch = jest.fn().mockRejectedValue(new Error('network'));
 

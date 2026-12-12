@@ -1,5 +1,6 @@
 import React from 'react';
 import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
+import { formatRub } from '../utils/formatMoney';
 
 const parseDate = (value) => {
   if (!value) return null;
@@ -14,7 +15,7 @@ const fmtDate = (value) => {
   return date ? date.toLocaleDateString('ru-RU') : '—';
 };
 
-const fmtMoney = (value) => Math.round(Number(value || 0)).toLocaleString('ru-RU') + ' ₽';
+const fmtMoney = (value) => formatRub(Math.round(Number(value || 0)));
 
 export default function ProjectScheduleSummaryPanel({
   C,

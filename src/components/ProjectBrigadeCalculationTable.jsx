@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { API } from '../api';
+import { formatRub } from '../utils/formatMoney';
 
 const defaultNormalizeMeasure = (qty, unit) => ({qty, unit, factor: 1});
 const defaultToNum = (value) => Number(value || 0) || 0;
@@ -121,7 +122,7 @@ export default function ProjectBrigadeCalculationTable({
                   {pct + '%'}
                 </span>
               </td>
-              <td style={{...tblC, display: showFinance ? '' : 'none'}}>{Number(item.priceSmeta || 0).toLocaleString('ru-RU') + ' ₽'}</td>
+              <td style={{...tblC, display: showFinance ? '' : 'none'}}>{formatRub(Number(item.priceSmeta || 0))}</td>
               <td style={{...tblC, display: showLeadership ? '' : 'none'}}>
                 <input
                   type="number"
@@ -133,8 +134,8 @@ export default function ProjectBrigadeCalculationTable({
                   style={{...inp, marginBottom: 0, width: '80px', fontSize: '12px', padding: '4px 6px'}}
                 />
               </td>
-              <td style={{...tblC, fontWeight: '600', color: C.accent, display: showLeadership ? '' : 'none'}}>{toPay.toLocaleString('ru-RU') + ' ₽'}</td>
-              <td style={{...tblC, fontWeight: '600', color: C.success, display: showFinance ? '' : 'none'}}>{economy.toLocaleString('ru-RU') + ' ₽'}</td>
+              <td style={{...tblC, fontWeight: '600', color: C.accent, display: showLeadership ? '' : 'none'}}>{formatRub(toPay)}</td>
+              <td style={{...tblC, fontWeight: '600', color: C.success, display: showFinance ? '' : 'none'}}>{formatRub(economy)}</td>
               <td style={{...tblC, display: showLeadership ? '' : 'none'}}>
                 <button type="button" onClick={() => deleteItem(item)} disabled={deletingId === item.id} aria-label={'Удалить ' + item.name} style={{...btnR, padding: '3px 7px'}}>
                   <Trash2 size={11}/>

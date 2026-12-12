@@ -1,6 +1,7 @@
 import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { C, btnB, btnG, btnO, btnR, card, inp, tbl, tblC, tblH } from '../constants/uiTheme';
+import { UNITS } from '../constants/catalogs';
 import { denormalizeMeasure, fmtMeasure, normalizeMeasure, toNum } from '../utils/measureUtils';
 import {
   estimateImportLineMeta,
@@ -17,6 +18,7 @@ import {
 import EstimateSectionHeader from './EstimateSectionHeader';
 import EstimateItemGroupHeader from './EstimateItemGroupHeader';
 import EstimateItemGroupEmpty from './EstimateItemGroupEmpty';
+import { formatRub } from '../utils/formatMoney';
 
 export default function EstimateSectionsEditor({
   selectedEstimate,
@@ -200,8 +202,13 @@ export default function EstimateSectionsEditor({
                             </td>
                             <td style={estimateTblC}>{autoPill(meta.icon, meta.label)}</td>
                             <td style={estimateTblC}>{autoPill(basisMeta.icon, isWork ? basisMeta.label : '—', !isWork)}</td>
-                            <td style={estimateTblC}>{autoPill('', qtyNorm.unit || item.unit || 'шт')}</td>
-                            <td style={estimateTblC}><input type="number" step="any" inputMode="decimal" value={qtyNorm.qty || ''} onChange={e => updateItem(item._idx, 'quantity', denormalizeMeasure(e.target.value, item.unit))} onBlur={persist} style={inpCell} /></td>
+                            <td style={estimateTblC}>{item.isImported ? autoPill('', qtyNorm.unit || item.unit || 'шт') : (
+                              <select aria-label={`Единица: ${item.name || 'позиция'}`} value={item.unit || 'шт'} onChange={e => updateItem(item._idx, 'unit', e.target.value, true)} style={inpCell}>
+                                {!UNITS.includes(item.unit) && item.unit ? <option value={item.unit}>{item.unit}</option> : null}
+                                {UNITS.map(unit => <option key={unit} value={unit}>{unit}</option>)}
+                              </select>
+                            )}</td>
+                            <td style={estimateTblC}><input aria-label={`План: ${item.name || 'позиция'}`} type="number" step="any" inputMode="decimal" value={qtyNorm.qty || ''} onChange={e => updateItem(item._idx, 'quantity', denormalizeMeasure(e.target.value, item.unit, item.quantity))} onBlur={persist} style={inpCell} /></td>
                             <td style={estimateTblC}>
                               <span
                                 aria-label={`Выполнено: ${item.name || 'работа'}`}
@@ -212,8 +219,8 @@ export default function EstimateSectionsEditor({
                               </span>
                             </td>
                             <td style={{...estimateTblC, color: isWork ? (qty > 0 && remain === 0 ? C.success : remain > 0 ? C.warning : C.textMuted) : C.textMuted, fontWeight: '600'}}>{isWork && qty > 0 ? fmtMeasure(remain, item.unit) : '—'}</td>
-                            <td style={estimateTblC}>{item.isImported ? <div title={importMeta || ''} style={{...inpCell, backgroundColor: C.bg, whiteSpace: 'normal', lineHeight: 1.15}}><b style={{color: C.success}}>{Math.round(importedLineTotal).toLocaleString('ru-RU')} ₽</b><div style={{color: C.textMuted, fontSize: '9px', marginTop: '1px'}}>≈ {importedUnitPrice ? importedUnitPrice.toLocaleString('ru-RU', {maximumFractionDigits: 2}) : 0} ₽/{qtyNorm.unit || item.unit || 'ед.'}</div></div> : <input type="number" step="any" inputMode="decimal" title="Цена за единицу" value={item[priceField] || ''} onChange={e => updateItem(item._idx, priceField, e.target.value)} onBlur={persist} style={inpCell} />}</td>
-                            <td style={{...estimateTblC, ...stickySumStyle, backgroundColor: rowStickyBg, fontWeight: '700', color: C.success, whiteSpace: 'nowrap', fontSize: '12px'}}>{sumOf(item).toLocaleString('ru-RU') + ' ₽'}</td>
+                            <td style={estimateTblC}>{item.isImported ? <div title={importMeta || ''} style={{...inpCell, backgroundColor: C.bg, whiteSpace: 'normal', lineHeight: 1.15}}><b style={{color: C.success}}>{formatRub(Math.round(importedLineTotal))}</b><div style={{color: C.textMuted, fontSize: '9px', marginTop: '1px'}}>≈ {importedUnitPrice ? formatRub(importedUnitPrice) : formatRub(0)}/{qtyNorm.unit || item.unit || 'ед.'}</div></div> : <input type="number" step="any" inputMode="decimal" title="Цена за единицу" value={item[priceField] || ''} onChange={e => updateItem(item._idx, priceField, e.target.value)} onBlur={persist} style={inpCell} />}</td>
+                            <td style={{...estimateTblC, ...stickySumStyle, backgroundColor: rowStickyBg, fontWeight: '700', color: C.success, whiteSpace: 'nowrap', fontSize: '12px'}}>{formatRub(sumOf(item))}</td>
                             <td style={{...estimateTblC, ...stickyDeleteStyle, backgroundColor: rowStickyBg}}><button onClick={() => removeAt(item._idx)} style={{...btnR, padding: '3px 6px'}}><Trash2 size={11} /></button></td>
                           </tr>
                         );

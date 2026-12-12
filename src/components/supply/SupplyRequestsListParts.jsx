@@ -12,6 +12,7 @@ import {
   supplierRecipientStatusSummary,
 } from '../../utils/supplyUtils';
 import { supplierEmailNotificationLabel, supplierMaxNotificationLabel } from '../../utils/supplyNotificationUtils';
+import { formatRub } from '../../utils/formatMoney';
 
 export function SupplyRequestsEmpty({ C, card }) {
   return <div style={{ ...card, padding: '40px', textAlign: 'center', color: C.textMuted }}>Заявок нет</div>;
@@ -119,7 +120,7 @@ function StockCheckBlock({
               <b style={{ color: C.text, fontSize: '12px', display: 'block', marginBottom: '6px' }}>📦 Похожие позиции на складе:</b>
               {supplyStockCheck.stockMatches.map((m, i) => (
                 <div key={i} style={{ padding: '6px 10px', backgroundColor: C.bg, borderRadius: '6px', marginBottom: '4px', fontSize: '12px', color: C.text, border: '1px solid ' + C.border }}>
-                  {m.name + ' — ' + m.quantity + ' ' + m.unit + (m.price ? ' · ' + Math.round(m.price).toLocaleString() + ' ₽/ед' : '')}
+                  {m.name + ' — ' + m.quantity + ' ' + m.unit + (m.price ? ' · ' + formatRub(Math.round(m.price)) + '/ед' : '')}
                 </div>
               ))}
             </div>
@@ -168,8 +169,8 @@ function OfferItemsDetails({ C, offer, parseOfferItems }) {
             <tr key={i}>
               <td style={{ padding: '3px 6px', color: C.text }}>{it.materialName}</td>
               <td style={{ padding: '3px 6px', color: C.text, textAlign: 'center' }}>{it.quantity} {it.unit}</td>
-              <td style={{ padding: '3px 6px', color: C.text, textAlign: 'right' }}>{Number(it.pricePerUnit || 0).toLocaleString('ru-RU')} ₽</td>
-              <td style={{ padding: '3px 6px', color: C.text, textAlign: 'right', fontWeight: '600' }}>{Math.round(Number(it.totalPrice || it.pricePerUnit * it.quantity || 0)).toLocaleString('ru-RU')} ₽</td>
+              <td style={{ padding: '3px 6px', color: C.text, textAlign: 'right' }}>{formatRub(Number(it.pricePerUnit || 0))}</td>
+              <td style={{ padding: '3px 6px', color: C.text, textAlign: 'right', fontWeight: '600' }}>{formatRub(Math.round(Number(it.totalPrice || it.pricePerUnit * it.quantity || 0)))}</td>
             </tr>
           ))}
         </tbody>
@@ -237,7 +238,7 @@ function SupplyEstimateControlBlock({ C, items }) {
                 <span>В заявках: <b style={{ color: C.text }}>{fmtQty(control.requestedQty)} {unit}</b></span>
                 <span>Остаток: <b style={{ color }}>{fmtQty(control.remainingQty)} {unit}</b></span>
                 <span>После заявки: <b style={{ color }}>{fmtQty(control.remainingAfterRequest)} {unit}</b></span>
-                {control.plannedSum > 0 && <span>По смете: <b style={{ color: C.text }}>{Number(control.plannedSum).toLocaleString('ru-RU')} ₽</b></span>}
+                {control.plannedSum > 0 && <span>По смете: <b style={{ color: C.text }}>{formatRub(Number(control.plannedSum))}</b></span>}
                 {showWork && <span>Работа: <b style={{ color: C.text }}>{control.workName}</b></span>}
                 {control.status === 'composite_work_material' && control.sectionName && <span>Раздел: <b style={{ color: C.text }}>{control.sectionName}</b></span>}
               </div>
@@ -385,8 +386,8 @@ export function OffersBlock({
             <b style={{ fontSize: compact ? '12px' : '13px', color: C.text }}>{sup ? sup.name : 'Поставщик #' + o.supplierId}{isRecommended && <span style={{ marginLeft: '6px', fontSize: '12px', color: C.success }}>Лучшее по сравнению</span>}</b>
             {o.pricePerUnit ? (
               <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>
-                {Number(o.pricePerUnit).toLocaleString('ru-RU') + ' ₽/ед'}
-                {o.totalPrice ? ' · итого ' + Number(o.totalPrice).toLocaleString('ru-RU') + ' ₽' : ''}
+                {formatRub(Number(o.pricePerUnit)) + '/ед'}
+                {o.totalPrice ? ' · итого ' + formatRub(Number(o.totalPrice)) : ''}
                 {o.deliveryDays ? ' · ' + o.deliveryDays + ' дн.' : ''}
               </p>
             ) : <p style={{ color: C.textMuted, margin: '2px 0', fontSize: '12px', fontStyle: 'italic' }}>Поставщик ещё не ответил...</p>}

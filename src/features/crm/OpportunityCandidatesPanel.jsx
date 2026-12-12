@@ -1,5 +1,6 @@
 import React from 'react';
 import { Check, ExternalLink, Plus, RefreshCw, Upload, X } from 'lucide-react';
+import { formatRub } from '../../utils/formatMoney';
 
 const STATUSES = ['', 'Нужно проверить', 'Подходит', 'Не подходит', 'Дубль'];
 
@@ -348,7 +349,7 @@ export default function OpportunityCandidatesPanel({ API = '', C = {}, compact =
                 <span style={{ color: C.textSec || '#667085', fontSize: 12 }}>{item.status}</span>
               </div>
               <div style={{ color: C.textSec || '#667085', fontSize: 12, marginTop: 5, overflowWrap: 'anywhere' }}>
-                {[item.region, ...(item.workTypes || []), item.price ? `${Number(item.price).toLocaleString('ru-RU')} ₽` : '', item.deadline ? `до ${String(item.deadline).slice(0, 10)}` : '', item.sourceName || item.source].filter(Boolean).join(' · ')}
+                {[item.region, ...(item.workTypes || []), item.price ? `${formatRub(Number(item.price))}` : '', item.deadline ? `до ${String(item.deadline).slice(0, 10)}` : '', item.sourceName || item.source].filter(Boolean).join(' · ')}
               </div>
               {item.description && <p style={{ color: C.text || '#344054', margin: '7px 0 0', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.description}</p>}
               {item.evidence && <p style={{ color: C.textSec || '#667085', margin: '6px 0 0', fontSize: 12, whiteSpace: 'pre-wrap' }}>Заметка проверки: {item.evidence}</p>}

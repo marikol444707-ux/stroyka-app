@@ -6,7 +6,21 @@ export const toNum = (v) => {
   return isNaN(n) ? 0 : n;
 };
 
+export const unglueEstimateUnit = (unit) => {
+  const compact = String(unit || '').toLowerCase().replace(/[²]/g, '2').replace(/[³]/g, '3').replace(/\s+/g, '').replace(/\./g, '');
+  if (/^1[а-яё]{2,}$/.test(compact)) return 'шт';
+  if (compact.length < 8) return '';
+  const prefixes = [['100м2', 'м2'], ['100м3', 'м3'], ['м2', 'м2'], ['м3', 'м3'], ['шт', 'шт'], ['кг', 'кг'], ['м', 'м'], ['т', 'т'], ['л', 'л']];
+  for (const [prefix, normalized] of prefixes) {
+    const rest = compact.slice(prefix.length);
+    if (compact.startsWith(prefix) && /[а-яёa-z]/i.test(rest)) return normalized;
+  }
+  return '';
+};
+
 export const normalizeUnit = (u) => {
+  const unglued = unglueEstimateUnit(u);
+  if (unglued) return unglued;
   const raw = (u || '').toLowerCase().trim().replace(/[²]/g, '2').replace(/[³]/g, '3');
   const x = raw.replace(/^\d{2,}\s*/, '').replace(/\s+/g, '');
   if (x.startsWith('м2') || x.startsWith('квм')) return 'м2';
@@ -32,18 +46,36 @@ export const _normalizeUnit = normalizeUnit;
 
 // Нормализация ГЭСН-единиц: "100 м2" x 0.23 -> "м2" x 23, "1000 шт" x 0.5 -> "шт" x 500.
 // В рабочей смете храним нормальный объем, исходник импорта - в rawUnit/rawQuantity.
+export const measureScale = (unit) => {
+  if (!unit) return { factor: 1, unit: unit || '' };
+  const match = String(unit).trim().match(/^(\d{2,})\s*(.+)$/);
+  if (!match) return { factor: 1, unit };
+  const factor = parseInt(match[1], 10);
+  if (factor < 10) return { factor: 1, unit };
+  return { factor, unit: match[2].trim() };
+};
+
+// A stored quantity that is already at least one full scaled unit is a real
+// volume (100 м2 means 100 square meters), not "100 groups of 100". Multiplying
+// it again showed plan 10000 and saving the visible 100 divided the sum by 100.
+export const quantityAlreadyInBaseUnit = (qty, unit) => {
+  const { factor } = measureScale(unit);
+  return factor > 1 && Math.abs(toNum(qty)) >= factor;
+};
+
 export const normalizeMeasure = (qty, unit) => {
-  if (!unit) return { qty: toNum(qty), unit: unit || '', factor: 1 };
-  const m = String(unit).trim().match(/^(\d{2,})\s*(.+)$/);
-  if (!m) return { qty: toNum(qty), unit, factor: 1 };
-  const factor = parseInt(m[1], 10);
-  if (factor < 10) return { qty: toNum(qty), unit, factor: 1 };
-  return { qty: toNum(qty) * factor, unit: m[2].trim(), factor };
+  const scale = measureScale(unit);
+  if (scale.factor <= 1) return { qty: toNum(qty), unit: unit || '', factor: 1 };
+  if (quantityAlreadyInBaseUnit(qty, unit)) {
+    return { qty: toNum(qty), unit: scale.unit, factor: 1 };
+  }
+  return { qty: toNum(qty) * scale.factor, unit: scale.unit, factor: scale.factor };
 };
 
 // Обратное преобразование: пользователь ввел 23 м2, а unit сметы "100 м2" - сохраняем 0.23.
-export const denormalizeMeasure = (qty, unit) => {
-  const { factor } = normalizeMeasure(1, unit);
+export const denormalizeMeasure = (qty, unit, storedQty) => {
+  if (storedQty !== undefined && quantityAlreadyInBaseUnit(storedQty, unit)) return toNum(qty);
+  const { factor } = measureScale(unit);
   if (factor <= 1) return toNum(qty);
   return toNum(qty) / factor;
 };

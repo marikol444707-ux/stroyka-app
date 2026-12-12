@@ -12,8 +12,12 @@ export default function EstimateImportView({
   setNewEstimate,
   nextEstimateVersionFor,
   estimatePackages,
+  canActivate = true,
   onFileChange,
   importValidating = false,
+  importPreview = null,
+  onConfirmImport,
+  onCancelImport,
 }) {
   const projectSelected = Boolean(newEstimate.projectId);
   return (
@@ -32,6 +36,7 @@ export default function EstimateImportView({
           setNewEstimate={setNewEstimate}
           nextEstimateVersionFor={nextEstimateVersionFor}
           estimatePackages={estimatePackages}
+          canActivate={canActivate}
         />
         <EstimateImportUploadButton
           C={C}
@@ -41,6 +46,19 @@ export default function EstimateImportView({
           loading={importValidating}
         />
         <EstimateImportSupportedFormat C={C} />
+        {importPreview?.est && (
+          <div role="region" aria-label="Предпросмотр импорта" style={{marginTop: '16px', padding: '12px', border: '1px solid ' + C.border, borderRadius: '10px'}}>
+            <b style={{color: C.text}}>Предпросмотр, смета ещё не сохранена</b>
+            <p style={{color: C.textSec, fontSize: '13px', margin: '8px 0'}}>
+              {importPreview.est.name + ' · ' + importPreview.est.workPackage + ' · ' + importPreview.est.status
+                + ' · разделов ' + importPreview.sectionCount + ' · строк ' + importPreview.lineCount}
+            </p>
+            <div style={{display: 'flex', gap: '8px'}}>
+              <button type="button" onClick={onConfirmImport} style={{padding: '8px 12px'}}>Сохранить импорт</button>
+              <button type="button" onClick={onCancelImport} style={{padding: '8px 12px'}}>Отмена</button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

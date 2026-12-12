@@ -43,7 +43,7 @@ export default function AppEntryRoutes({ user, sessionChecked = true, page, page
   const changeLoginError = typeof setLoginError === 'function' ? setLoginError : noop;
   const changePage = typeof setPage === 'function' ? setPage : noop;
 
-  if (!user && sessionChecked === false) {
+  if (!user && sessionChecked === false && page !== 'login') {
     return <div role="status" style={{padding: '24px', textAlign: 'center'}}>Проверяем вход…</div>;
   }
 

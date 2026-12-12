@@ -1,6 +1,23 @@
 import { createUserAccessActions } from './userAccessActions';
 const setup=overrides=>({API:'/api',companyContext:{mode:'company',selectedCompanyId:7},user:{id:1},newUser:{name:'Person',email:'p@example.test',password:'test-password',role:'бухгалтер'},suppliers:[],refreshData:jest.fn(),setNewUser:jest.fn(),setEditingItem:jest.fn(),setShowForm:jest.fn(),...overrides});
 beforeEach(()=>{window.confirm=jest.fn(()=>true);window.alert=jest.fn();});
+test('a user limit is shown in the form instead of a browser alert', async () => {
+ const setAccessMessage = jest.fn();
+ const props = setup({ setAccessMessage });
+ global.fetch = jest.fn(async () => ({ ok: false, status: 409, json: async () => ({ detail: 'Лимит пользователей: 12' }) }));
+ await createUserAccessActions(props).saveUser();
+ expect(setAccessMessage).toHaveBeenCalledWith('Лимит пользователей: 12');
+ expect(alert).not.toHaveBeenCalled();
+});
+test('turning a user off asks to keep history and only deactivates the membership', async () => {
+ const props = setup();
+ global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ ok: true }) }));
+ await createUserAccessActions(props).deleteUser({ id: 9, name: 'Сметчик' });
+ expect(window.confirm).toHaveBeenCalledWith('Отключить доступ пользователю? История останется в системе.');
+ expect(fetch).toHaveBeenCalledWith('/api/users/9', expect.objectContaining({ method: 'DELETE' }));
+ const body = fetch.mock.calls[0][1].body;
+ expect(body).toBeUndefined();
+});
 test('access commands carry selected company and do not refresh after rejected write',async()=>{
  const props=setup();global.fetch=jest.fn(async()=>({ok:false,status:403,json:async()=>({detail:'Нет доступа'})}));
  await createUserAccessActions(props).toggleUserActive({id:9},false);

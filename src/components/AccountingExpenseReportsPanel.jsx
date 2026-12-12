@@ -2,6 +2,7 @@ import React from 'react';
 import { Check, Plus, Trash2 } from 'lucide-react';
 import { API } from '../api';
 import { createExpenseReportForm } from '../features/payments/paymentInitialForms';
+import { formatRub } from '../utils/formatMoney';
 
 export default function AccountingExpenseReportsPanel({
   C,
@@ -103,11 +104,11 @@ export default function AccountingExpenseReportsPanel({
                   <b style={{ color: C.text, fontSize: '13px' }}>{report.reportType + ' · ' + report.employeeName}</b>
                   <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>{(report.projectName ? report.projectName + ' · ' : '') + report.purpose}</p>
                   <p style={{ color: C.textMuted, margin: 0, fontSize: '11px' }}>
-                    Выдано: {Math.round(report.issuedAmount).toLocaleString('ru-RU') + ' ₽'}
+                    Выдано: {formatRub(Math.round(report.issuedAmount))}
                     {' · '}
-                    Потрачено: {Math.round(report.spentAmount || 0).toLocaleString('ru-RU') + ' ₽'}
+                    Потрачено: {formatRub(Math.round(report.spentAmount || 0))}
                     {' · '}
-                    Остаток: <b style={{ color: Math.round(report.balance) > 0 ? C.success : C.danger }}>{Math.round(report.balance).toLocaleString('ru-RU') + ' ₽'}</b>
+                    Остаток: <b style={{ color: Math.round(report.balance) > 0 ? C.success : C.danger }}>{formatRub(Math.round(report.balance))}</b>
                   </p>
                 </div>
                 <div style={{ display: 'flex', gap: '4px' }}>

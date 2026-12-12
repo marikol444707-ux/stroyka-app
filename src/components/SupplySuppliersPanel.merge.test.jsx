@@ -14,6 +14,15 @@ const props = () => ({C:{},card:{},inp:{},btnO:{},btnG:{},btnB:{},btnGr:{},btnR:
   saveSupplier:jest.fn(),deleteSupplier:jest.fn(),listSearch:'',setListSearch:jest.fn(),matchSearch:()=>true,
   setSupplierInviteForm:jest.fn(),setGeneratedInviteLink:jest.fn(),setShowSupplierInviteModal:jest.fn(),loadAll:jest.fn()});
 
+test('only a director or deputy sees the supplier invite link', () => {
+  const {rerender} = render(<SupplySuppliersPanel {...props()} user={{role:'кладовщик'}} />);
+  expect(screen.queryByRole('button', {name: /Пригласить по ссылке/})).toBeNull();
+  rerender(<SupplySuppliersPanel {...props()} user={{role:'прораб'}} />);
+  expect(screen.queryByRole('button', {name: /Пригласить по ссылке/})).toBeNull();
+  rerender(<SupplySuppliersPanel {...props()} user={{role:'директор'}} />);
+  expect(screen.getByRole('button', {name: /Пригласить по ссылке/})).toBeTruthy();
+});
+
 test('merged catalog has one canonical row, both original document histories and a single total', () => {
   const invoices=[{id:41,supplierId:4,companyId:2,number:'OLD',date:'2026-10-01',totalWithVat:100},
     {id:42,supplierId:12,companyId:2,number:'NEW',date:'2026-10-02',totalWithVat:200},
@@ -23,7 +32,7 @@ test('merged catalog has one canonical row, both original document histories and
   render(<SupplySuppliersPanel {...props()} suppliers={merged} invoices={invoices}/>);
   expect(screen.getByRole('button',{name:'Все · 1'})).toBeInTheDocument();
   expect(screen.getAllByRole('button',{name:'Редактировать поставщика'})).toHaveLength(1);
-  expect(screen.getByText('300 ₽')).toBeInTheDocument();
+  expect(screen.getByText('300,00 ₽')).toBeInTheDocument();
   expect(screen.getByText('объединено карточек: 2')).toBeInTheDocument();
   fireEvent.click(screen.getByText('Основной'));
   expect(screen.getByTestId('opened-supplier')).toHaveTextContent('12:2');
@@ -74,7 +83,7 @@ test('different original document IDs remain visible even when their printed fie
   const first={id:51,supplierId:4,companyId:2,invoiceNumber:'SAME',invoiceDate:'2026-11-09',supplierName:'Основной',amount:100};
   const second={...first,id:52,supplierId:12};
   render(<SupplySuppliersPanel {...props()} suppliers={merged} supplierInvoices={[first,second,{...first}]}/>);
-  expect(screen.getByText('200 ₽')).toBeInTheDocument();
+  expect(screen.getByText('200,00 ₽')).toBeInTheDocument();
   fireEvent.click(screen.getByText('Основной'));
   expect(screen.getAllByText('Счёт поставщика · № SAME')).toHaveLength(2);
 });

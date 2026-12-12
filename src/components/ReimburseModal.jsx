@@ -1,6 +1,7 @@
 import React from 'react';
 import ExpenseReceiptPhoto from './ExpenseReceiptPhoto';
 import { X } from 'lucide-react';
+import { formatRub } from '../utils/formatMoney';
 
 export default function ReimburseModal({
   showReimburseModal,
@@ -85,7 +86,7 @@ export default function ReimburseModal({
           <p style={{color:C.textMuted,textAlign:'center',padding:'20px',fontSize:'13px'}}>Нет трат на возмещении</p>
         ) : (<>
           <div style={{padding:'10px 12px',backgroundColor:C.warningLight,border:'1.5px solid '+C.warningBorder,borderRadius:'8px',marginBottom:'10px',fontSize:'12px',color:C.text}}>
-            💰 Всего к возмещению: <b>{Math.round(grandTotal).toLocaleString('ru-RU')+' ₽'}</b> · {pending.length} трат, {groups.length} сотр.
+            💰 Всего к возмещению: <b>{formatRub(Math.round(grandTotal))}</b> · {pending.length} трат, {groups.length} сотр.
           </div>
           {groups.map((g,i)=>{
             const r = roleOf(g);
@@ -98,7 +99,7 @@ export default function ReimburseModal({
                     <b style={{color:C.text,fontSize:'13px'}}>{g.name}</b>
                     <span style={{fontSize:'11px',color:C.textSec,marginLeft:'8px'}}>{label}</span>
                   </div>
-                  <b style={{color:isLead?C.accent:C.warning,fontSize:'14px'}}>{Math.round(g.total).toLocaleString('ru-RU')+' ₽'}</b>
+                  <b style={{color:isLead?C.accent:C.warning,fontSize:'14px'}}>{formatRub(Math.round(g.total))}</b>
                 </div>
                 {g.items.map(e=>(
                   <div key={e.id} style={{padding:'8px 10px',backgroundColor:C.bgWhite,borderRadius:'6px',marginBottom:'4px',display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'8px',flexWrap:'wrap'}}>
@@ -108,7 +109,7 @@ export default function ReimburseModal({
                       {(()=>{const urls=(e.photoUrl||'').split(',').filter(Boolean);if(urls.length===0) return null;return (<div style={{display:'flex',gap:'3px',marginTop:'4px',flexWrap:'wrap'}}>{urls.map((u,i)=>(<ExpenseReceiptPhoto key={i} url={u.trim()} fileSrc={fileSrc} onOpen={setShowPhotoModal} style={{width:'40px',height:'40px',borderRadius:'4px',objectFit:'cover',cursor:'pointer',border:'1px solid '+C.border}}/>))}</div>);})()}
                     </div>
                     <div style={{textAlign:'right',display:'flex',gap:'4px',alignItems:'center'}}>
-                      <b style={{color:C.warning,fontSize:'13px'}}>{Math.round(Number(e.amount||0)).toLocaleString('ru-RU')+' ₽'}</b>
+                      <b style={{color:C.warning,fontSize:'13px'}}>{formatRub(Math.round(Number(e.amount||0)))}</b>
                       <button disabled={saving} onClick={()=>approveExpense(e)} style={{...btnO,padding:'3px 10px',fontSize:'11px'}}>✅</button>
                       <button disabled={saving} onClick={()=>rejectExpense(e)} style={{...btnR,padding:'3px 10px',fontSize:'11px'}}>❌</button>
                     </div>

@@ -1,5 +1,5 @@
 import { createJournalLineLinks } from './journalLineLinks';
-import { estimateSectionsOf, estimateItemTotal, isEstimateWorkItem, estimatePackage } from '../../utils/estimateUtils';
+import { estimateSectionsOf, estimateItemTotal, estimateTotal, isEstimateWorkItem, estimatePackage } from '../../utils/estimateUtils';
 import { customerProjectRecord } from './projectSelection';
 
 export function customerProgress(project, estimates = [], journal = []) {
@@ -11,7 +11,7 @@ export function customerProgress(project, estimates = [], journal = []) {
   }
   const lines = new Map();
   const links = createJournalLineLinks();
-  let plan = 0;
+  const plan = estimates.reduce((sum, estimate) => sum + estimateTotal(estimate), 0);
   for (const estimate of estimates) {
     for (const [sectionIndex, section] of estimateSectionsOf(estimate).entries()) {
       for (const [itemIndex, item] of (section.items || []).entries()) {
@@ -21,7 +21,6 @@ export function customerProgress(project, estimates = [], journal = []) {
         if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(total) || total <= 0) continue;
         const lineKey = links.add(estimate.id, sectionIndex, itemIndex, item);
         lines.set(lineKey, { quantity, total, done: 0 });
-        plan += total;
       }
     }
   }

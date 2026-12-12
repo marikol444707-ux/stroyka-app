@@ -13,6 +13,8 @@ import { isOpenAiStatus } from '../../utils/statusMetaUtils';
 import {useLatestDirectorDailyBrief} from './useLatestDirectorDailyBrief';
 import SubscriptionExpiryNotice from './SubscriptionExpiryNotice';
 import { projectPaymentObjectCost } from '../../utils/projectPaymentUtils';
+import { displayedProjectBudget } from '../../utils/projectBudgetDisplay';
+import { formatRub } from '../../utils/formatMoney';
 
 export default function DashboardPage({
   actions = {},
@@ -33,7 +35,7 @@ export default function DashboardPage({
   } = ui;
   const {
   accountablePayments,
-  activityLog,
+  auditLog,
   aiFindings,
   canUseDirectorAgent,
   companyContext,
@@ -44,6 +46,7 @@ export default function DashboardPage({
   directorAgentQuestion,
   directorAgentSteps,
   estimateControlIssues,
+  estimatesList,
   hiddenActs,
   initialDataLoaded,
   inspectionOrders,
@@ -84,6 +87,8 @@ export default function DashboardPage({
     setDirectorAgentQuestion,
     setDarkMode,
     setExpandedProject,
+    setActiveProjectTab,
+    setActiveTabGroup,
     setMobileExpandedRenderLists,
     setNotifications,
     setShowAiAssistant,
@@ -131,7 +136,7 @@ export default function DashboardPage({
   const safeToggleNotifications = typeof toggleNotifications === 'function' ? toggleNotifications : noop;
   const lowStockList = Array.isArray(lowStock) ? lowStock : [];
   const lowMainStockList = Array.isArray(lowMainStock) ? lowMainStock : [];
-  const activityLogList = Array.isArray(activityLog) ? activityLog : [];
+  const auditLogList = Array.isArray(auditLog) ? auditLog : [];
   const hiddenActsList = Array.isArray(hiddenActs) ? hiddenActs : [];
   const inspectionOrdersList = Array.isArray(inspectionOrders) ? inspectionOrders : [];
   const unexpectedWorks = Array.isArray(unexpectedWorksList) ? unexpectedWorksList : [];
@@ -233,12 +238,22 @@ export default function DashboardPage({
     ? visibleActiveProjects
     : (list = []) => (list || []).filter(project => !project?.archived);
   const dashboardProjects = getVisibleActiveProjects(projectsList);
+  const dashboardBudgetTotal = dashboardProjects.reduce((sum, project) => sum + displayedProjectBudget(project, estimatesList), 0);
   const risks = [];
   lowStockList.slice(0,2).forEach(m=>risks.push({icon:'📦',text:'Мало на объекте: '+m.name,severity:'warn',page:'warehouse'}));
   lowMainStockList.slice(0,2).forEach(m=>risks.push({icon:'🏭',text:'Мало на складе: '+m.name,severity:'warn',page:'warehouse',tab:'main'}));
   dashboardProjects.filter(p=>p.deadline&&p.deadline<_today).slice(0,2).forEach(p=>risks.push({icon:'⏰',text:'Срок истёк: '+p.name+' (до '+p.deadline+')',severity:'danger',page:'projects'}));
   const pendingWorkReviews = workJournalList.filter(work => !work.status || work.status === 'На проверке' || work.status === 'Автоматически из сметы');
-  if (pendingWorkReviews.length > 0) risks.push({icon:'👷',text:'Работы ждут подтверждения: '+pendingWorkReviews.length,severity:'danger',page:'projects'});
+  if (pendingWorkReviews.length > 0) {
+    const counts = new Map();
+    pendingWorkReviews.forEach(work => {
+      const projectId = Number(work.projectId || work.project_id);
+      if (!Number.isSafeInteger(projectId) || projectId <= 0) return;
+      counts.set(projectId, (counts.get(projectId) || 0) + 1);
+    });
+    const projectId = [...counts.entries()].sort((left, right) => right[1] - left[1])[0]?.[0];
+    risks.push({icon:'👷',text:'Работы ждут подтверждения: '+pendingWorkReviews.length,severity:'danger',page:'projects',projectId,projectTab:'Производство работ',tabGroup:'journals'});
+  }
   const _weekAgo = new Date(Date.now()-7*24*3600*1000).toISOString().split('T')[0];
   hiddenActsList.filter(a=>a.status!=='Подписан'&&a.createdAt&&String(a.createdAt).split('T')[0]<_weekAgo).slice(0,2).forEach(a=>risks.push({icon:'🔒',text:'АОСР долго без подписи: '+a.actNumber,severity:'warn',page:'projects'}));
   const openInsp = inspectionOrdersList.filter(o=>o.status!=='Закрыто').length;
@@ -255,7 +270,7 @@ export default function DashboardPage({
   const pendingExp = ownExpensesList.filter(e=>e.status==='Ожидает');
   if (pendingExp.length > 0) {
     const sum = pendingExp.reduce((s,e)=>s+Number(e.amount||0),0);
-    risks.push({icon:'💸',text:'К возмещению сотрудникам: '+Math.round(sum).toLocaleString('ru-RU')+' ₽ ('+pendingExp.length+' трат)',severity:'warn',action:'reimburse'});
+    risks.push({icon:'💸',text:'К возмещению сотрудникам: '+formatRub(Math.round(sum)) + ' ('+pendingExp.length+' трат)',severity:'warn',action:'reimburse'});
   }
   const openAiControl = aiFindingsList.filter(f=>isOpenAiStatus(f.status));
   const criticalAiControl = openAiControl.filter(f=>f.severity==='Критично'||f.severity==='Не хватает данных');
@@ -315,7 +330,7 @@ export default function DashboardPage({
         role={subscriptionRole}
         onOpenChat={()=>safeSetShowChatPanel(true)}
       />
-      <DashboardStatsGrid dashboardProjects={dashboardProjects} avgProg={avgProg} totalDone={totalDone} totalExpenses={dashboardAccountingExpenses} setActivePage={safeSetActivePage} navigateTo={safeNavigateTo} setAccountingTab={safeSetAccountingTab}/>
+      <DashboardStatsGrid dashboardProjects={dashboardProjects} budgetTotal={dashboardBudgetTotal} avgProg={avgProg} totalDone={totalDone} totalExpenses={dashboardAccountingExpenses} setActivePage={safeSetActivePage} navigateTo={safeNavigateTo} setAccountingTab={safeSetAccountingTab}/>
       {showDashboardExtra&&<DashboardDirectorAiPanel isLeadership={isLeadershipUser} latestDailyBriefState={latestDailyBriefState} directorSkillCards={directorSkillCards} dailyReportDate={dailyReportDate} setDailyReportDate={safeSetDailyReportDate} canUseDirectorAgent={canUseDirectorAgent} directorAgentLoading={directorAgentLoading} askDirectorAgent={safeAskDirectorAgent} directorAgentQuestion={directorAgentQuestion} setDirectorAgentQuestion={safeSetDirectorAgentQuestion} isMobile={isMobile} directorAgentAnswer={directorAgentAnswer} directorAgentError={directorAgentError} directorAgentSteps={directorAgentSteps}/>}
       {showDashboardExtra&&<DashboardSupplyPanel showSupplyDashboard={showSupplyDashboard} user={user} openSupplyDashboard={openSupplyDashboard} supplyPendingRequests={supplyPendingRequests} supplyOffersToReview={supplyOffersToReview} supplyInvoicesToPay={supplyInvoicesToPay} supplyInvoiceDebt={supplyInvoiceDebt}/>}
       <div style={{display:'grid',gridTemplateColumns:isMobile?'1fr':'1.3fr 0.7fr',gap:'16px'}}>
@@ -335,8 +350,8 @@ export default function DashboardPage({
                   <div style={{height:'100%',borderRadius:'999px',background:'linear-gradient(90deg,#f97316,#22c55e)',width:`${realProg}%`}}/>
                 </div>
                 <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:'8px'}}>
-                  <div style={{background:'rgba(30,41,59,.6)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'12px',padding:'10px'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Бюджет</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{(Number(p.budget||0)/1000).toFixed(0)+' тыс'}</div></div>
-                  <div style={{background:'rgba(30,41,59,.6)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'12px',padding:'10px'}} title={'Работы: '+Math.round(bs.works).toLocaleString('ru-RU')+' ₽\nМатериалы: '+Math.round(bs.materials).toLocaleString('ru-RU')+' ₽'+(bs.unexpected>0?'\nДоп.соглашения: '+Math.round(bs.unexpected).toLocaleString('ru-RU')+' ₽':'')}><div style={{color:'#94a3b8',fontSize:'11px'}}>Выполнено</div><div style={{fontWeight:'700',color:'#86efac',fontSize:'13px',marginTop:'3px'}}>{factTotal>0?(factTotal/1000).toFixed(0)+' тыс':'0'}</div></div>
+                  <div style={{background:'rgba(30,41,59,.6)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'12px',padding:'10px'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Бюджет</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{(displayedProjectBudget(p, estimatesList)/1000).toFixed(0)+' тыс'}</div></div>
+                  <div style={{background:'rgba(30,41,59,.6)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'12px',padding:'10px'}} title={'Работы: '+formatRub(Math.round(bs.works)) + '\nМатериалы: '+formatRub(Math.round(bs.materials))+(bs.unexpected>0?'\nДоп.соглашения: '+formatRub(Math.round(bs.unexpected)):'')}><div style={{color:'#94a3b8',fontSize:'11px'}}>Выполнено</div><div style={{fontWeight:'700',color:'#86efac',fontSize:'13px',marginTop:'3px'}}>{factTotal>0?(factTotal/1000).toFixed(0)+' тыс':'0'}</div></div>
                   <div style={{background:'rgba(30,41,59,.6)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'12px',padding:'10px'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Срок</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{p.deadline||'—'}</div></div>
                 </div>
                 <div style={{marginTop:'10px',padding:'8px 12px',borderRadius:'12px',background:'rgba(234,88,12,.12)',border:'1px solid rgba(234,88,12,.24)',color:'#fed7aa',fontSize:'12px',fontWeight:'700'}}>{realProg<40?'⚠️ AI: низкий темп':realProg>80?'✅ AI: близко к сдаче':'🔵 AI: темп в норме'}</div>
@@ -350,14 +365,14 @@ export default function DashboardPage({
           )}
         </div>
         <div style={{display:'flex',flexDirection:'column',gap:'16px'}}>
-          <DashboardRisksPanel risks={risks} setShowReimburseModal={safeSetShowReimburseModal} setActivePage={safeSetActivePage} setWarehouseTab={safeSetWarehouseTab}/>
+          <DashboardRisksPanel risks={risks} setShowReimburseModal={safeSetShowReimburseModal} setActivePage={safeSetActivePage} setWarehouseTab={safeSetWarehouseTab} openProject={({projectId, tab, tabGroup}) => { safeSetExpandedProject(projectId); if (typeof setActiveProjectTab === 'function') setActiveProjectTab(tab); if (typeof setActiveTabGroup === 'function') setActiveTabGroup(tabGroup); }}/>
           {!showDashboardExtra&&isMobile&&(
             <button type="button" onClick={()=>safeSetMobileExpandedRenderLists(prev=>({...prev,[dashboardExtraKey]:true}))} style={{...btnO,width:'100%',justifyContent:'center',padding:'12px 14px'}}>
               Загрузить рабочие панели
             </button>
           )}
           {showDashboardExtra&&<DashboardProductionSummaryPanel workJournal={workJournalList} workDocDate={getWorkDocDate} normalizeDocDate={formatDocDate} dailyReportDate={dailyReportDate} setDailyReportDate={safeSetDailyReportDate} user={user} showPreview={previewDocument} buildDailyObjectReportContent={buildDailyObjectReport} setActivePage={safeSetActivePage} setAccountingTab={safeSetAccountingTab}/>}
-          {showDashboardExtra&&<DashboardActivityPanel activityLog={activityLogList}/>}
+          {showDashboardExtra&&<DashboardActivityPanel auditLog={auditLogList}/>}
         </div>
       </div>
       <div style={{height:'100px'}}/>

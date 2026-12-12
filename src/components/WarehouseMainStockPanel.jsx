@@ -1,5 +1,6 @@
 import React from 'react';
 import { Download, Plus, Search, Trash2 } from 'lucide-react';
+import { formatRub } from '../utils/formatMoney';
 
 export default function WarehouseMainStockPanel({
   user,
@@ -102,11 +103,11 @@ export default function WarehouseMainStockPanel({
                   </div>
                   <div>
                     <span style={{display:'block',color:C.textMuted,fontSize:'10px',textTransform:'uppercase',fontWeight:700}}>Цена</span>
-                    <b style={{display:'block',color:C.text,fontSize:'13px',overflowWrap:'anywhere'}}>{material.price.toLocaleString()+' ₽'}</b>
+                    <b style={{display:'block',color:C.text,fontSize:'13px',overflowWrap:'anywhere'}}>{formatRub(material.price)}</b>
                   </div>
                   <div>
                     <span style={{display:'block',color:C.textMuted,fontSize:'10px',textTransform:'uppercase',fontWeight:700}}>Сумма</span>
-                    <b style={{display:'block',color:C.success,fontSize:'13px',overflowWrap:'anywhere'}}>{(material.price*material.quantity).toLocaleString()+' ₽'}</b>
+                    <b style={{display:'block',color:C.success,fontSize:'13px',overflowWrap:'anywhere'}}>{formatRub((material.price*material.quantity))}</b>
                   </div>
                 </div>
                 {low && <span style={{...badge(C.danger,C.dangerLight,C.dangerBorder),justifySelf:'start',fontSize:'10px'}}>Мало!</span>}
@@ -136,8 +137,8 @@ export default function WarehouseMainStockPanel({
               </td>
               <td style={{...tblC,fontSize:'11px',color:C.textSec}}>{material.category||'—'}</td>
               <td style={tblC}>{material.quantity+' '+material.unit}</td>
-              <td style={tblC}>{material.price.toLocaleString()+' ₽'}</td>
-              <td style={{...tblC,fontWeight:'600'}}>{(material.price*material.quantity).toLocaleString()+' ₽'}</td>
+              <td style={tblC}>{formatRub(material.price)}</td>
+              <td style={{...tblC,fontWeight:'600'}}>{formatRub((material.price*material.quantity))}</td>
               <td style={tblC}>
                 {canDeleteMainMaterial && (
                   <button onClick={() => deleteMainMaterial(material.id)} style={{...btnR,padding:'3px 7px'}}><Trash2 size={11}/></button>

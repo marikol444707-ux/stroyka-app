@@ -10,6 +10,29 @@ from pydantic import BaseModel
 from typing import Optional
 
 
+def company_suggestion_project_names(company_project_names, visible_names=None, requested_name=""):
+    """Keep AI norm hints inside the selected company's objects.
+
+    A director used to load every saved hint in the database. Project names
+    from other companies, such as another firm's building, must not appear.
+    """
+    visible = None if visible_names is None else {str(name or "").strip() for name in visible_names}
+    requested = str(requested_name or "").strip()
+    names = []
+    seen = set()
+    for raw in company_project_names or []:
+        name = str(raw or "").strip()
+        if not name or name in seen:
+            continue
+        if visible is not None and name not in visible:
+            continue
+        if requested and name != requested:
+            continue
+        seen.add(name)
+        names.append(name)
+    return names
+
+
 def register_material_norm_suggestions_module(app, deps):
     ESTIMATE_WRITE_ROLES = deps["ESTIMATE_WRITE_ROLES"]
     LEADERSHIP_ROLES = deps["LEADERSHIP_ROLES"]
@@ -225,10 +248,24 @@ def register_material_norm_suggestions_module(app, deps):
             dedupe_key,
             current_user.get("name") or "",
         )
+        owner_company_id = _positive_int_or_none(suggestion.get("companyId") or suggestion.get("company_id"))
+        if not owner_company_id and project_name:
+            cur.execute(
+                "SELECT DISTINCT company_id FROM projects WHERE BTRIM(name)=BTRIM(%s)",
+                (project_name,),
+            )
+            owner_ids = []
+            for owner_row in cur.fetchall() or []:
+                owner_value = owner_row.get("company_id") if isinstance(owner_row, dict) else owner_row[0]
+                if _positive_int_or_none(owner_value):
+                    owner_ids.append(int(owner_value))
+            if len(set(owner_ids)) == 1:
+                owner_company_id = owner_ids[0]
         if dedupe_key:
             cur.execute("""SELECT id FROM material_norm_suggestions
-                           WHERE dedupe_key=%s AND status NOT IN ('Принята','Отклонена')
-                           LIMIT 1""", (dedupe_key,))
+                           WHERE dedupe_key=%s AND BTRIM(project_name)=BTRIM(%s)
+                             AND status NOT IN ('Принята','Отклонена')
+                           LIMIT 1""", (dedupe_key, project_name))
             row = cur.fetchone()
             if row:
                 sid = row["id"] if isinstance(row, dict) else row[0]
@@ -240,9 +277,9 @@ def register_material_norm_suggestions_module(app, deps):
                         sample_count=%s, actual_qty=%s, norm_qty=%s, confidence=%s,
                         reason=%s, ai_summary=%s, work_keywords=%s, material_keywords=%s,
                         block_work_keywords=%s, label=%s, source=%s, dedupe_key=%s,
-                        created_by=%s, updated_at=NOW()
+                        created_by=%s, company_id=%s, updated_at=NOW()
                     WHERE id=%s
-                """, fields + (sid,))
+                """, fields + (owner_company_id, sid))
                 return sid, False
         cur.execute("""
             INSERT INTO material_norm_suggestions (
@@ -250,10 +287,10 @@ def register_material_norm_suggestions_module(app, deps):
                 material_name, material_unit, current_norm_id, current_qty_per_unit,
                 suggested_qty_per_unit, sample_count, actual_qty, norm_qty, confidence,
                 reason, ai_summary, work_keywords, material_keywords, block_work_keywords,
-                label, source, dedupe_key, created_by, created_at, updated_at
-            ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW(),NOW())
+                label, source, dedupe_key, created_by, company_id, created_at, updated_at
+            ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW(),NOW())
             RETURNING id
-        """, fields)
+        """, fields + (owner_company_id,))
         row = cur.fetchone()
         return (row["id"] if isinstance(row, dict) else row[0]), True
 
@@ -573,24 +610,63 @@ def register_material_norm_suggestions_module(app, deps):
         return _enhance_norm_suggestions_with_ai(result) if use_ai else result
 
     @router.get("/material-norm-suggestions")
-    def list_material_norm_suggestions(project_name: str = None, current_user: dict = Depends(require_roles(*PROJECT_DOCUMENT_ROLES))):
+    def list_material_norm_suggestions(
+        project_name: str = None,
+        x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
+        current_user: dict = Depends(require_roles(*PROJECT_DOCUMENT_ROLES)),
+    ):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        if project_name:
-            require_project_access(current_user, project_name)
-            cur.execute("""SELECT * FROM material_norm_suggestions WHERE project_name=%s ORDER BY updated_at DESC, id DESC""", (project_name,))
-        else:
-            allowed_projects = visible_project_names(current_user)
-            if allowed_projects is not None:
-                if not allowed_projects:
-                    cur.close(); conn.close()
-                    return []
-                cur.execute("""SELECT * FROM material_norm_suggestions WHERE project_name = ANY(%s) ORDER BY updated_at DESC, id DESC""", (allowed_projects,))
-            else:
-                cur.execute("""SELECT * FROM material_norm_suggestions ORDER BY updated_at DESC, id DESC""")
-        rows = cur.fetchall()
-        cur.close(); conn.close()
-        return [_material_norm_suggestion_row(dict(r)) for r in rows]
+        try:
+            context = _resolve_work_company_context(
+                cur,
+                current_user,
+                None,
+                "read",
+                x_company_id=x_company_id,
+                x_company_mode=x_company_mode,
+            )
+            company_ids = sorted({
+                int(actor["companyId"])
+                for actor in effective_company_actors(current_user, context)
+                if _positive_int_or_none((actor or {}).get("companyId"))
+                and str((actor or {}).get("role") or "").strip() in set(PROJECT_DOCUMENT_ROLES)
+            })
+            if not company_ids:
+                return []
+            cur.execute(
+                "SELECT BTRIM(name) AS name FROM projects WHERE company_id = ANY(%s) ORDER BY id",
+                (company_ids,),
+            )
+            company_names = company_suggestion_project_names(
+                [row.get("name") if isinstance(row, dict) else row[0] for row in (cur.fetchall() or [])],
+                visible_project_names(current_user),
+                project_name or "",
+            )
+            if project_name and str(project_name).strip() not in company_names:
+                raise HTTPException(status_code=404, detail="Объект не найден в выбранной компании")
+            if not company_names:
+                return []
+            cur.execute(
+                """SELECT * FROM material_norm_suggestions
+                    WHERE company_id = ANY(%s)
+                       OR (
+                         company_id IS NULL
+                         AND BTRIM(project_name) = ANY(%s)
+                         AND NOT EXISTS (
+                           SELECT 1 FROM projects foreign_project
+                           WHERE BTRIM(foreign_project.name) = BTRIM(material_norm_suggestions.project_name)
+                             AND NOT (foreign_project.company_id = ANY(%s))
+                         )
+                       )
+                    ORDER BY updated_at DESC, id DESC""",
+                (company_ids, company_names, company_ids),
+            )
+            return [_material_norm_suggestion_row(dict(row)) for row in (cur.fetchall() or [])]
+        finally:
+            cur.close()
+            conn.close()
 
 
     def _resolve_material_norm_project_owners(

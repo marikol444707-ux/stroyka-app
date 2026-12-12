@@ -1,6 +1,7 @@
 import React from 'react';
+import { formatRub } from '../../utils/formatMoney';
 
-const money = value => Number(value).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽';
+const money = value => formatRub(Number(value));
 
 export default function CommercialComparison({ C, compareResult: result, hasSelectedOffer = false, onShowOffer }) {
   if (!result) return null;
