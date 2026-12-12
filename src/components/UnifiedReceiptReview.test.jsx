@@ -380,6 +380,17 @@ test('late OCR sends the manually edited identity and rows to resolver and stand
   expect(next).toHaveBeenCalledWith(expect.objectContaining({number:'MANUAL-99',items:[expect.objectContaining({name:'Ручная строка',quantity:'3',price:'20'})]}));
 });
 
+test('filling without a file opens a manual receipt and preselects the no-supplier act', () => {
+  render(<ScanInvoiceModal showScanInvoice setShowScanInvoice={() => {}} setShowScannedInvoiceForm={() => {}}
+    C={{text:'#111', textSec:'#333', border:'#ccc', bg:'#fff'}} card={{}} btnG={{}} API="/api" projects={[]} companyId={2}
+    newInvoice={{manualReceiptReview: true, location: 'Основной склад', date: '2026-12-12', items: []}}
+    setNewInvoice={jest.fn()} scanningInvoice={false} setScanningInvoice={() => {}} unifiedReceipt />);
+  expect(screen.getByText('Принять товар вручную')).toBeInTheDocument();
+  expect(screen.queryByText('Прикрепить оригинал для ручного заполнения')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', {name: 'Заполнить без файла'}));
+  expect(screen.getByLabelText('Тип документа')).toHaveValue('inventory_act');
+});
+
 test('manual entry confirms supplier, quantity and price without a file or buyer INN', () => {
   const onNewDocument = jest.fn();
   render(<UnifiedReceiptReview API="/api" scan={{

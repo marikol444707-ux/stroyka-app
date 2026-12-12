@@ -4,6 +4,11 @@ test('a brigade act stored on the staff card belongs to the brigadier account', 
   const user = { id: 8, staffId: 25, name: 'Бригадир' };
   expect(actBelongsToMaster({ id: 3, masterId: 25, masterName: 'Бригадир' }, user)).toBe(true);
   expect(actBelongsToMaster({ id: 9, masterId: 4, masterName: 'Другой' }, user)).toBe(false);
+  expect(actBelongsToMaster(
+    { id: 3, masterId: 25, masterName: 'QA Бригадир Бот', workJournalIds: [44] },
+    { id: 8, role: 'бригадир', name: 'Другое имя входа' },
+    [{ id: 44, masterId: 8, masterName: 'Другое имя входа' }],
+  )).toBe(true);
   expect(masterEarnedAmount(0, 257)).toBe(257);
 });
 

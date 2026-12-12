@@ -169,6 +169,7 @@ describe('permissions on quote dispatch controls', () => {
   it('lets a supply specialist reveal delivery facts and keeps that switch away from a foreman', () => {
     const supplyView = render(<SupplyRequestCard {...cardProps({user:{id:9, role:'снабженец'}, canApprove:false})} request={request([item('Кабель')], {status:'Утверждена'})} />);
     expect(screen.getByRole('checkbox', {name:'Показать поставщику данные доставки'})).toBeInTheDocument();
+    expect(screen.getByText('Заполните адрес и окно приёмки, иначе поставщик их не увидит')).toBeInTheDocument();
     supplyView.unmount();
     render(<SupplyRequestCard {...cardProps({user:{id:4, role:'прораб'}, canApprove:false, canConfirmProrab:true})} request={request([item('Кабель')])} />);
     expect(screen.queryByRole('checkbox', {name:'Показать поставщику данные доставки'})).not.toBeInTheDocument();

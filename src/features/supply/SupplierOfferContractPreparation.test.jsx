@@ -45,6 +45,13 @@ test('a changed party version requires choosing a contract for the changed parti
  await screen.findByRole('button',{name:'Выбрать договор'});
  expect(screen.queryByText(/используется автоматически/)).not.toBeInTheDocument();
 });
+test('a checked supplier contract is attached to the quote without the review wizard',async()=>{
+ global.fetch=jest.fn(async(url,options={})=>({ok:true,json:async()=>String(url).includes('/saved-contracts')&&options.method==='POST'?{id:15}:String(url).includes('/saved-contracts')?{items:[{id:15,number:'ТЕСТ-Д1',date:'2026-12-11'}]}:String(url).includes('/contracts')?{items:[]}:{companyId:1,offerId:4,version:1}}));
+ render(<SupplierOfferContractPreparation {...props}/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Прикрепить договор № ТЕСТ-Д1 от 2026-12-11'}));
+ expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/saved-contracts'), expect.objectContaining({method:'POST'}));
+ await screen.findByText('Загружаем договор…');
+});
 test('a supply specialist checks the contract on the quote without the accounting shortcut',async()=>{
  render(<SupplierOfferContractPreparation {...props} user={{id:3,role:'снабженец'}} companyContext={{...props.companyContext,selectedCompany:{companyId:1,role:'снабженец'}}}/>);
  expect(await screen.findByRole('button',{name:'Проверить договор'})).toBeInTheDocument();

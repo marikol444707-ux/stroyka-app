@@ -675,6 +675,9 @@ export function SupplyRequestCard(props) {
                 Показать поставщику данные доставки
               </label>
             )}
+            {canDispatchKp && (!String(request.deliveryAddress || request.address || '').trim() || !String(request.deliveryWindow || '').trim()) && (
+              <p style={{flexBasis:'100%', margin:'4px 0 0', fontSize:'11px', color:C.warning || '#b45309'}}>Заполните адрес и окно приёмки, иначе поставщик их не увидит</p>
+            )}
           </div>
         </div>
       </div>

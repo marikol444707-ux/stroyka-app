@@ -1110,8 +1110,11 @@ def register_supplier_offers_module(app, deps):
             except Exception:
                 conn.rollback()
                 raise
+            draft_requested = str(data.get("status") or "").strip() == "Черновик"
             existing_invoice = next(
-                (row for row in invoice_rows if (row.get("status") or "") != "Аннулирован"),
+                (row for row in invoice_rows if (row.get("status") or "") not in ("Аннулирован",) and not (
+                    (row.get("status") or "") == "Черновик" and not draft_requested
+                )),
                 None,
             )
             if existing_invoice:
@@ -1124,7 +1127,7 @@ def register_supplier_offers_module(app, deps):
                 conn.commit()
                 return {"ok": True, "id": existing_id, "alreadyExists": True}
             bound_contract = None
-            if bindings_enabled:
+            if bindings_enabled and not draft_requested:
                 try:
                     bound_contract = select_invoice_contract(cur, id, requested_contract_id)
                     if bound_contract and _current_user.get('role')=='поставщик':
@@ -1275,7 +1278,7 @@ def register_supplier_offers_module(app, deps):
                 "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s" + (',%s' if bindings_enabled else '') + ") RETURNING id",
                 (company_id, offer['supplier_id'], offer['supplier_name'], offer['project_name'],
                  invoice_number, invoice_date, amount, vat_amount, description, file_url,
-                 'На утверждении', offer['id'], offer['request_id'],
+                 ('Черновик' if draft_requested else 'На утверждении'), offer['id'], offer['request_id'],
                  offer['payment_terms'], offer['material_name'], invoice_package) + ((bound_id,) if bindings_enabled else ()))
             new_id = cur.fetchone()['id']
             if line_spec is not None:

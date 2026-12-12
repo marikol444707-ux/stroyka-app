@@ -144,6 +144,7 @@ export default function ScannedInvoiceFormModal({
     try{
       const saved = await saveInvoiceNew();
       if (saved) setShowScannedInvoiceForm(false);
+      else setFormError('Приход не сохранён. Исправьте причину рядом с кнопкой и повторите.');
     }catch(e){alert('Ошибка: '+(e.message||e));}
   };
 
@@ -340,7 +341,7 @@ export default function ScannedInvoiceFormModal({
           </div>
         )}
         <label style={{display:'block', marginTop:'12px'}}><input type="checkbox" checked={newInvoice.physicalReceiptConfirmed === true} onChange={e => patchInvoice({physicalReceiptConfirmed:e.target.checked, ...(e.target.checked && !hasOriginal ? {manualQuantityConfirmed:true, manualEntry:true} : {})}, false)}/>{fileRequired ? 'Подтверждаю фактическое прибытие, проверенные количество и состояние по прикреплённому оригиналу.' : 'Подтверждаю фактическое прибытие, проверенные количество и состояние.'}</label>
-        {saveBlockers.length > 0 && <p role="alert" style={{color:C.danger || '#b42318', fontSize:'13px', margin:'8px 0 0'}}>{saveBlockers.join('. ')}</p>}
+        {(saveBlockers.length > 0 || formError || newInvoice.saveError || newInvoice.locationError) && <p role="alert" style={{color:C.danger || '#b42318', fontSize:'13px', margin:'8px 0 0'}}>{saveBlockers.join('. ') || newInvoice.saveError || newInvoice.locationError || formError}</p>}
         <div className='mobile-actions'  style={{display:'flex',gap:'8px',marginTop:'12px',flexWrap:isMobile?'wrap':'nowrap'}}>
           {canRememberTemplate && (
             <button onClick={rememberInvoiceTemplate} disabled={rememberingTemplate} style={{...btnG,flex:isMobile?'1 1 100%':undefined,justifyContent:'center',borderColor:C.accent,color:C.accent,opacity:rememberingTemplate?0.7:1}}>

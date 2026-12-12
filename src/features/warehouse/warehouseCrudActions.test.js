@@ -425,6 +425,47 @@ test('manual invoice without an original stays in the form', async () => {
   }));
 });
 
+test('a file-free main-warehouse receipt without a supplier is saved', async () => {
+  global.fetch = jest.fn(async () => ({ok: true, json: async () => ({id: 9, ok: true})}));
+  const setNewInvoice = jest.fn();
+  const actions = createActions({
+    addActivity: jest.fn(),
+    calcVat: total => ({base: total, vat: 0, total}),
+    createInvoiceControlReviewTasksForInvoice: jest.fn(async () => 0),
+    getProjectWorkPackageOptions: jest.fn(() => []),
+    newInvoice: {
+      number: 'QA-SAND-1',
+      date: '2026-12-12',
+      location: 'Основной склад',
+      manualEntry: true,
+      manualQuantityConfirmed: true,
+      physicalReceiptConfirmed: true,
+      scanDocumentType: 'inventory_act',
+      supplier: '',
+      supplierId: '',
+      originalUrls: [],
+      photos: [],
+      items: [{name: '&QA песок тест', quantity: 1, unit: 'шт', price: 10, lineTotal: 10}],
+    },
+    notify: jest.fn(),
+    refreshData: jest.fn(),
+    setNewInvoice,
+    setShowForm: jest.fn(),
+    suppliers: [],
+    user: {name: 'Кладовщик', role: 'кладовщик'},
+  });
+  expect(await actions.saveInvoiceNew()).toBe(true);
+  expect(global.fetch).toHaveBeenCalledWith('/api/warehouse-invoices', expect.objectContaining({method: 'POST'}));
+  const body = JSON.parse(global.fetch.mock.calls[0][1].body);
+  expect(body).toEqual(expect.objectContaining({
+    number: 'QA-SAND-1',
+    inventoryOnly: true,
+    supplierId: null,
+    supplierName: '',
+    selectedAction: 'receive_stock_without_supplier',
+  }));
+});
+
 test('manual recovery keeps the invoice draft and opens the existing review', () => {
   const setNewInvoice = jest.fn();
   const setShowScanInvoice = jest.fn();

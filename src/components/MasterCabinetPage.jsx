@@ -118,12 +118,31 @@ export const resolveMasterContractDocument = ({
   return {contract, items};
 };
 
-export const actBelongsToMaster = (act, user = {}) => {
+const actWorkIds = (act) => {
+  const value = act?.workJournalIds ?? act?.work_journal_ids;
+  if (Array.isArray(value)) return value.map(Number).filter(id => id > 0);
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.map(Number).filter(id => id > 0) : [];
+  } catch {
+    return [];
+  }
+};
+
+export const actBelongsToMaster = (act, user = {}, works = []) => {
   const staffCardId = Number(user.staffId || user.staff_id);
   const id = Number(act?.masterId || act?.master_id);
   if (id > 0 && (id === Number(user.id) || (staffCardId > 0 && id === staffCardId))) return true;
   const name = String(act?.masterName || act?.master_name || '').trim().toLowerCase();
-  return Boolean(name) && name === String(user.name || '').trim().toLowerCase();
+  const userName = String(user.name || '').trim().toLowerCase();
+  if (name && name === userName) return true;
+  const ownWorkIds = new Set((works || []).filter(work => (
+    Number(work.masterId || work.master_id) === Number(user.id)
+    || (staffCardId > 0 && Number(work.masterId || work.master_id) === staffCardId)
+    || String(work.masterName || work.master_name || '').trim().toLowerCase() === userName
+  )).map(work => Number(work.id)).filter(workId => workId > 0));
+  return actWorkIds(act).some(workId => ownWorkIds.has(workId));
 };
 
 export const masterEarnedAmount = (pieceworkTotal, acceptedTotal) => {
@@ -658,7 +677,7 @@ export default function MasterCabinetPage(props) {
     brigadeContracts,
     brigadeContractItems,
   });
-  const myActs = interimActs.filter(act => actBelongsToMaster(act, user));
+  const myActs = interimActs.filter(act => actBelongsToMaster(act, user, workJournal));
   const userAssignedProjectNames = [
     ...(Array.isArray(user?.assignedProjects) ? user.assignedProjects : []),
     ...(Array.isArray(user?.assigned_projects) ? user.assigned_projects : []),
