@@ -136,6 +136,7 @@ function SupplySuppliersPanel({
   }, [catalogCompanyId]);
   const [collapsedCategories, setCollapsedCategories] = React.useState(() => new Set());
   const canEditSuppliers = ['директор','зам_директора','кладовщик','снабженец','бухгалтер'].includes(user?.role || '');
+  const canInviteSuppliers = ['директор','зам_директора'].includes(user?.role || '');
   const canSaveNewSupplier = Boolean(newSupplier?.name?.trim()) && hasSupplierLegalIdentity(newSupplier);
   const toggleCategory = category => {
     setCollapsedCategories(prev => {
@@ -431,6 +432,7 @@ function SupplySuppliersPanel({
   }, [supplierRows, possibleDuplicateRowsById]);
 
   const openInvite = () => {
+    if (!canInviteSuppliers) return;
     setSupplierInviteForm(createSupplierInviteForm());
     setGeneratedInviteLink(null);
     setShowSupplierInviteModal(true);
@@ -480,7 +482,7 @@ function SupplySuppliersPanel({
         </div>
         {canEditSuppliers&&(
           <div style={{display:'flex',gap:'6px',flexWrap:'wrap'}}>
-            <button onClick={openInvite} style={btnGr}><Plus size={14}/>🔗 Пригласить по ссылке</button>
+            {canInviteSuppliers && <button onClick={openInvite} style={btnGr}><Plus size={14}/>🔗 Пригласить по ссылке</button>}
             <button onClick={openManualForm} style={btnO}><Plus size={14}/>Добавить вручную</button>
           </div>
         )}

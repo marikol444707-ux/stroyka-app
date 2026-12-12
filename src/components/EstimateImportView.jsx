@@ -12,6 +12,7 @@ export default function EstimateImportView({
   setNewEstimate,
   nextEstimateVersionFor,
   estimatePackages,
+  canActivate = true,
   onFileChange,
   importValidating = false,
 }) {
@@ -32,6 +33,7 @@ export default function EstimateImportView({
           setNewEstimate={setNewEstimate}
           nextEstimateVersionFor={nextEstimateVersionFor}
           estimatePackages={estimatePackages}
+          canActivate={canActivate}
         />
         <EstimateImportUploadButton
           C={C}

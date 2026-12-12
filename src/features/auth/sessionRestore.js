@@ -17,7 +17,18 @@ export async function restoreCookieSession(apiBase) {
   if (!response.ok) return {status: 'unavailable'};
   let data;
   try {
-    data = await response.json();
+    const contentType = String(response.headers?.get?.('content-type') || '');
+    if (typeof response.text === 'function') {
+      const raw = await response.text();
+      const trimmed = String(raw || '').trim();
+      // The office site sometimes returns the app page instead of the session API.
+      if (!trimmed || trimmed.startsWith('<') || contentType.includes('text/html')) {
+        return {status: 'anonymous'};
+      }
+      data = JSON.parse(trimmed);
+    } else {
+      data = await response.json();
+    }
   } catch {
     return {status: 'unavailable'};
   }

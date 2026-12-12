@@ -114,7 +114,7 @@ function SuppliersPage({
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'15px',gap:'8px',flexWrap:'wrap'}}>
             <b style={{color:C.text,fontSize:'15px',fontWeight:'700'}}>Поставщики</b>
             <div style={{display:'flex',gap:'6px',flexWrap:'wrap'}}>
-              <button onClick={()=>{setSupplierInviteForm(createSupplierInviteForm());setGeneratedInviteLink(null);setShowSupplierInviteModal(true);}} style={btnGr}><Plus size={14}/>🔗 Пригласить по ссылке</button>
+              {isLeadershipUser && <button onClick={()=>{setSupplierInviteForm(createSupplierInviteForm());setGeneratedInviteLink(null);setShowSupplierInviteModal(true);}} style={btnGr}><Plus size={14}/>🔗 Пригласить по ссылке</button>}
               <button onClick={()=>{setShowForm(!showForm);setEditingItem(null);setNewSupplier(createSupplierForm());}} style={btnO}><Plus size={14}/>Добавить вручную</button>
             </div>
           </div>

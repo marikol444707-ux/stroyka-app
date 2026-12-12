@@ -14,6 +14,15 @@ const props = () => ({C:{},card:{},inp:{},btnO:{},btnG:{},btnB:{},btnGr:{},btnR:
   saveSupplier:jest.fn(),deleteSupplier:jest.fn(),listSearch:'',setListSearch:jest.fn(),matchSearch:()=>true,
   setSupplierInviteForm:jest.fn(),setGeneratedInviteLink:jest.fn(),setShowSupplierInviteModal:jest.fn(),loadAll:jest.fn()});
 
+test('only a director or deputy sees the supplier invite link', () => {
+  const {rerender} = render(<SupplySuppliersPanel {...props()} user={{role:'кладовщик'}} />);
+  expect(screen.queryByRole('button', {name: /Пригласить по ссылке/})).toBeNull();
+  rerender(<SupplySuppliersPanel {...props()} user={{role:'прораб'}} />);
+  expect(screen.queryByRole('button', {name: /Пригласить по ссылке/})).toBeNull();
+  rerender(<SupplySuppliersPanel {...props()} user={{role:'директор'}} />);
+  expect(screen.getByRole('button', {name: /Пригласить по ссылке/})).toBeTruthy();
+});
+
 test('merged catalog has one canonical row, both original document histories and a single total', () => {
   const invoices=[{id:41,supplierId:4,companyId:2,number:'OLD',date:'2026-10-01',totalWithVat:100},
     {id:42,supplierId:12,companyId:2,number:'NEW',date:'2026-10-02',totalWithVat:200},

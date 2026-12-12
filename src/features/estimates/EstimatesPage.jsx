@@ -81,6 +81,7 @@ export default function EstimatesPage({ ctx }) {
                   nextEstimateVersionFor={nextEstimateVersionFor}
                   estimatePackages={ESTIMATE_PACKAGES}
                   templates={estimatesList.filter(isGlobalEstimateTemplate)}
+                  canActivate={isLeadershipUser}
                 />
                 <EstimateCreateActions btnO={btnO} btnG={btnG} onCreate={async()=>{
                   if(!newEstimate.name) return;
@@ -252,6 +253,7 @@ export default function EstimatesPage({ ctx }) {
                 setNewEstimate={setNewEstimate}
                 nextEstimateVersionFor={nextEstimateVersionFor}
                 estimatePackages={ESTIMATE_PACKAGES}
+                canActivate={isLeadershipUser}
                 onFileChange={handleEstimateImportFile}
                 importValidating={importValidating}
               />

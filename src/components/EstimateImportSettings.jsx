@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 
 export default function EstimateImportSettings({
   inp,
@@ -7,7 +7,13 @@ export default function EstimateImportSettings({
   setNewEstimate,
   nextEstimateVersionFor,
   estimatePackages,
+  canActivate = true,
 }) {
+  useEffect(() => {
+    if (!canActivate && newEstimate.status !== 'Черновик') {
+      setNewEstimate((current) => ({...current, status: 'Черновик'}));
+    }
+  }, [canActivate, newEstimate.status, setNewEstimate]);
   return (
     <>
       <select
@@ -44,10 +50,14 @@ export default function EstimateImportSettings({
       >
         {estimatePackages.map(pkg=><option key={pkg} value={pkg}>📁 {pkg}</option>)}
       </select>
-      <select value={newEstimate.status||'Активная'} onChange={e=>setNewEstimate({...newEstimate,status:e.target.value})} style={{...inp,maxWidth:'400px'}}>
-        <option value="Активная">Активная</option>
-        <option value="Черновик">Черновик</option>
-      </select>
+      {canActivate ? (
+        <select aria-label="Статус сметы" value={newEstimate.status||'Активная'} onChange={e=>setNewEstimate({...newEstimate,status:e.target.value})} style={{...inp,maxWidth:'400px'}}>
+          <option value="Активная">Активная</option>
+          <option value="Черновик">Черновик</option>
+        </select>
+      ) : (
+        <input aria-label="Статус сметы" readOnly value="Черновик" style={{...inp,maxWidth:'400px'}}/>
+      )}
     </>
   );
 }

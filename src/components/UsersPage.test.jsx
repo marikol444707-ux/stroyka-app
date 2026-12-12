@@ -2,6 +2,13 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import UsersPage from './UsersPage';
 import { ROLES, ROLE_LABELS, ROLE_GROUPS } from '../constants/roles';
 
+test('new user password is masked', () => {
+  render(<UsersPage C={{}} users={[]} projects={[]} user={{role:'директор'}}
+    ROLES={ROLES} ROLE_LABELS={ROLE_LABELS} ROLE_GROUPS={ROLE_GROUPS}
+    searchUser="" showForm newUser={{name:'',email:'',password:'secret-pass',role:'бухгалтер'}} />);
+  expect(screen.getByPlaceholderText('Пароль *')).toHaveAttribute('type', 'password');
+});
+
 test('employee form offers company roles only', () => {
   render(<UsersPage C={{}} users={[]} projects={[]} user={{role:'директор'}}
     ROLES={ROLES} ROLE_LABELS={ROLE_LABELS} ROLE_GROUPS={ROLE_GROUPS}
