@@ -125,10 +125,6 @@ export default function WarehousePage(props) {
   const useTwoStageMovements = process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_ENABLED === 'true'
     && process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_TRANSFERS_ENABLED === 'true';
 
-  if (user?.role === 'прораб' && inventoryReconciliationEnabled()) {
-    return <InventoryWorkspace {...{ API, companyContext, user, C, showPreview }} onChanged={refreshData} />;
-  }
-
   return (
     <div
       data-warehouse-movement-mode={useTwoStageMovements ? 'two-stage-v1' : 'legacy-v1'}

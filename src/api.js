@@ -14,6 +14,51 @@ export const API = configuredApiUrl || (isLocalHost ? 'http://localhost:8001' : 
 const isClientErrorLoggingEnabled = () => process.env.REACT_APP_CLIENT_ERROR_LOGGING === 'true'
   || (!isLocalHost && process.env.REACT_APP_CLIENT_ERROR_LOGGING !== 'false');
 
+export const SERVER_REJECTED_MESSAGE = 'Сервер не принял запрос, обратитесь в поддержку';
+
+const jsonParseFailed = (error) => {
+  const message = String(error?.message || '');
+  return error?.name === 'SyntaxError'
+    || message.includes('Unexpected token')
+    || message.includes('is not valid JSON');
+};
+
+export async function readApiJson(response) {
+  const type = String(response?.headers?.get?.('content-type') || '').toLowerCase();
+  if (type.includes('text/html')) throw new Error(SERVER_REJECTED_MESSAGE);
+  if (typeof response?.json !== 'function') throw new Error(SERVER_REJECTED_MESSAGE);
+  try {
+    return await response.json();
+  } catch (error) {
+    if (error?.message === SERVER_REJECTED_MESSAGE || jsonParseFailed(error)) {
+      throw new Error(SERVER_REJECTED_MESSAGE);
+    }
+    throw error;
+  }
+}
+
+export const attachApiJson = (response) => {
+  if (!response || response.__stroykaJsonGuard || typeof response.json !== 'function') return response;
+  const nativeJson = response.json.bind(response);
+  const guarded = async () => {
+    const type = String(response.headers?.get?.('content-type') || '').toLowerCase();
+    if (type.includes('text/html')) throw new Error(SERVER_REJECTED_MESSAGE);
+    try {
+      return await nativeJson();
+    } catch (error) {
+      if (jsonParseFailed(error)) throw new Error(SERVER_REJECTED_MESSAGE);
+      throw error;
+    }
+  };
+  try {
+    response.json = guarded;
+    response.__stroykaJsonGuard = true;
+    return response;
+  } catch (_error) {
+    return response;
+  }
+};
+
 const clipClientErrorText = (value, limit = 1000) => {
   const text = String(value || '').replace(/\s+/g, ' ').trim();
   return text.length > limit ? text.slice(0, limit - 1) + '…' : text;
@@ -183,7 +228,7 @@ export const installAuthFetch = () => {
     if (isPublicAuthRequest) {
       const isLogin = path === '/login' || path === '/login/2fa/verify' || path === '/login/2fa/setup-confirm';
       if (isLogin) resetSessionCsrf();
-      const response = await nativeFetch(input, {...init, credentials: init.credentials || 'include'});
+      const response = attachApiJson(await nativeFetch(input, {...init, credentials: init.credentials || 'include'}));
       if (isLogin && response.ok) resetSessionCsrf();
       return response;
     }
@@ -202,7 +247,7 @@ export const installAuthFetch = () => {
     }
     // A mutation waiting for old CSRF must never continue under the next login.
     if (generation !== sessionGeneration) throw new DOMException('Session changed', 'AbortError');
-    const response = await nativeFetch(input, nextInit);
+    const response = attachApiJson(await nativeFetch(input, nextInit));
     if (generation !== sessionGeneration) return response;
     if (path === '/logout' && response.ok) {
       resetSessionCsrf();

@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {readApiJson,SERVER_REJECTED_MESSAGE} from '../../api';
 export default function SupplierInvoiceContractChoice(props){
  if(process.env.REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED!=='true')return null;
  return <Choice key={`${props.API}:${props.userId}:${props.companyId}:${props.offerId}`} {...props}/>;
@@ -11,13 +12,13 @@ function Choice({API,offerId,companyId,onChange,disabled}){
   changed.current(null);setState({loading:true});
   const get=async path=>{
    const response=await fetch(`${API}/supplier-offers/${offerId}${path}`,{credentials:'include',cache:'no-store',signal:controller.signal});
-   const data=await response.json();
+   const data=await readApiJson(response);
    if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'Не удалось загрузить договор.');
    return data;
   };
   const post=async(path,body)=>{
    const response=await fetch(`${API}/supplier-offers/${offerId}${path}`,{method:'POST',credentials:'include',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal});
-   const data=await response.json();
+   const data=await readApiJson(response);
    if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'Не удалось привязать договор.');
    return data;
   };
@@ -41,7 +42,7 @@ function Choice({API,offerId,companyId,onChange,disabled}){
    if(contract.partyVersion!==parties.version)throw new Error('Стороны изменились. Заказчику нужно проверить новую версию договора.');
    setState({loading:false,contract});
    changed.current(contract.id);
-  }).catch(error=>{if(live)setState({loading:false,error:error.message});});
+  }).catch(error=>{if(live)setState({loading:false,error:error.message||SERVER_REJECTED_MESSAGE});});
   return()=>{live=false;controller.abort();};
  },[API,companyId,offerId,reload]);
  const contract=state.contract;
@@ -55,10 +56,10 @@ function Choice({API,offerId,companyId,onChange,disabled}){
     setState({loading:true});
     try{
      const response=await fetch(`${API}/supplier-offers/${offerId}/saved-contracts`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({contractId:choice.id})});
-     const data=await response.json();
+     const data=await readApiJson(response);
      if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'Не удалось привязать договор.');
      setReload(value=>value+1);
-    }catch(error){setState({loading:false,error:error.message});}
+    }catch(error){setState({loading:false,error:error.message||SERVER_REJECTED_MESSAGE});}
    }}>Договор № {choice.number}</button>)}
   </div>}
   {contract && <>

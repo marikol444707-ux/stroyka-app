@@ -1,7 +1,7 @@
 """Reuse an unchanged checked original as part of approving a new offer."""
 import hashlib
 import json
-from .access import build_deal_access
+from .access import build_deal_access, supplier_contract_action
 from .contract_applicability import offer_project
 from .contract_registry import attach_registry
 from .reusable_contracts import reusable_contracts
@@ -17,7 +17,8 @@ def build_automatic_reuse(deps):
     company_actor, load_offer = build_deal_access(deps)
 
     def reuse(cur, offer_id, user, header_id=None, header_mode=None, selected_id=None, list_only=False):
-        offer, actor = load_offer(cur, offer_id, user, 'update', header_id, header_mode)
+        offer, actor = load_offer(
+            cur, offer_id, user, supplier_contract_action(user, listing=list_only), header_id, header_mode)
         if offer['status'] != 'Утверждено':
             return None
         cur.execute('SELECT pg_advisory_xact_lock(73164,%s)', (offer['company_id'],))
@@ -34,8 +35,11 @@ def build_automatic_reuse(deps):
         parties = cur.fetchone()
         buyer = parties['buyer_company_id'] if parties else offer['company_id']
         payer = parties['payer_company_id'] if parties else buyer
-        for company in sorted({buyer, payer} - {offer['company_id']}):
-            company_actor(cur, user, company, 'update')
+        # The supplier is a party of this offer, not a staff member of the buyer.
+        # Other companies' contracts stay out via the offer company and supplier ids.
+        if user.get('role') != 'поставщик':
+            for company in sorted({buyer, payer} - {offer['company_id']}):
+                company_actor(cur, user, company, 'update')
         cur.execute('SELECT * FROM company_requisites WHERE company_id=ANY(%s) FOR SHARE', ([buyer,payer],))
         profiles = {r['company_id']:dict(r) for r in cur.fetchall()}
         cur.execute('SELECT * FROM suppliers WHERE id=%s FOR SHARE', (offer['supplier_id'],))

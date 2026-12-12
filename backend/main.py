@@ -2821,6 +2821,7 @@ register_supply_deliveries_module(app, {
     "limit_offset_sql": limit_offset_sql,
     "require_project_or_warehouse_access": require_project_or_warehouse_access,
     "resolve_resource_company_actor": resolve_resource_company_actor,
+    "receive_delivery": _receive_supply_delivery_record,
 })
 
 try:

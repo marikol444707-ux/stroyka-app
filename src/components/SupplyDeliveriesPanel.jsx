@@ -2,6 +2,7 @@ import React from 'react';
 import { Check } from 'lucide-react';
 import { API } from '../api';
 import ScanInvoiceModal from './ScanInvoiceModal';
+import UnifiedReceiptReview from './UnifiedReceiptReview';
 
 const hasReceipt = delivery => Boolean(delivery.receivedAt) || ['Принято', 'Проблема'].includes(delivery.status);
 const hasProblem = delivery => delivery.status === 'Проблема'
@@ -37,6 +38,7 @@ function SupplyDeliveriesPanel({
   const [scanDraft, setScanDraft] = React.useState({});
   const [scanning, setScanning] = React.useState(false);
   const [scanContext, setScanContext] = React.useState(null);
+  const [checkDelivery, setCheckDelivery] = React.useState(null);
   const deliveriesId = React.useId();
   const deliveries = supplyDeliveries || [];
   const claimsById = new Map((supplyClaims || []).map(claim => [claim.id, claim]));
@@ -54,15 +56,37 @@ function SupplyDeliveriesPanel({
   const remainingCount = filteredDeliveries.length - visibleDeliveries.length;
   const openClaimsCount = (supplyClaims || []).filter(unresolved).length;
 
+  const canReceiveRole = ['прораб','кладовщик','снабженец','директор','зам_директора'].includes(role);
   const startReceiving = delivery => {
-    if (scanContext !== delivery.id) setScanDraft({location: delivery.project || delivery.projectName || 'Основной склад', items: []});
-    setScanContext(delivery.id);
-    setScanDelivery(delivery);
+    setCheckDelivery(delivery);
+    setScanDelivery(null);
+  };
+  const openOptionalScan = () => {
+    if (!checkDelivery) return;
+    if (scanContext !== checkDelivery.id) setScanDraft({
+      location: checkDelivery.project || checkDelivery.projectName || 'Основной склад',
+      items: [],
+      delivery: checkDelivery,
+    });
+    setScanContext(checkDelivery.id);
+    setScanDelivery(checkDelivery);
   };
 
   return (
     <div style={{...card,padding:'16px',marginBottom:'16px'}}>
-      <ScanInvoiceModal key={`${companyId ?? user?.companyId ?? user?.company_id ?? ''}:${scanContext}`} showScanInvoice={Boolean(scanDelivery) && ['прораб','кладовщик','снабженец','директор','зам_директора'].includes(role)} setShowScanInvoice={show => {if (!show) setScanDelivery(null);}}
+      {checkDelivery && canReceiveRole && !scanDelivery && <UnifiedReceiptReview API={API} scan={{
+        delivery: checkDelivery,
+        parsed: {
+          documentType: 'waybill',
+          number: checkDelivery.waybillNumber || '',
+          date: checkDelivery.waybillDate || '',
+          items: [{ name: checkDelivery.materialName, unit: checkDelivery.unit, quantity: checkDelivery.shippedQuantity ?? checkDelivery.plannedQuantity }],
+        },
+        originalUrls: [],
+        location: checkDelivery.project || checkDelivery.projectName || 'Основной склад',
+        companyId,
+      }} onOptionalScan={openOptionalScan} onConfirmed={() => { setCheckDelivery(null); onReceiptConfirmed?.(); }} onCancel={() => setCheckDelivery(null)} />}
+      <ScanInvoiceModal key={`${companyId ?? user?.companyId ?? user?.company_id ?? ''}:${scanContext}`} showScanInvoice={Boolean(scanDelivery) && canReceiveRole} setShowScanInvoice={show => {if (!show) setScanDelivery(null);}}
         C={C} card={card} btnG={btnG} scanningInvoice={scanning} setScanningInvoice={setScanning}
         API={API} user={user} companyId={companyId} newInvoice={scanDraft} setNewInvoice={setScanDraft}
         projects={projects.length ? projects : Array.from(new Set(deliveries.map(d => d.project || d.projectName).filter(Boolean))).map(name => ({name}))}
@@ -94,7 +118,7 @@ function SupplyDeliveriesPanel({
         const stC = problem?C.danger:done?C.success:C.info;
         const stBg = problem?C.dangerLight:done?C.successLight:C.infoLight;
         const stBd = problem?C.dangerBorder:done?C.successBorder:C.infoBorder;
-        const canReceive = ['прораб','кладовщик','снабженец','директор','зам_директора'].includes(role) && !done;
+        const canReceive = canReceiveRole && !done;
         const claim = claimFor(delivery);
         const linkedInvoice = (invoices||[]).find(inv=>String(inv.supplyDeliveryId||'')===String(delivery.id));
 

@@ -24,6 +24,17 @@ test('one checked company contract is tied to the quote before the invoice',asyn
  expect(calls).toContain('POST');
 });
 test('selects checked contract automatically and clears selection if refresh fails',async()=>{responses();render(<Form/>);await waitFor(()=>expect(screen.getByTestId('chosen').textContent).toBe('8'));expect(screen.queryByRole('checkbox')).toBeNull();responses(null);fireEvent.click(screen.getByRole('button'));await screen.findByRole('alert');expect(screen.getByTestId('chosen').textContent).toBe('none');});
+test('refresh shows a support message when the contract response is HTML', async () => {
+  const html = { ok: false, headers: { get: () => 'text/html' }, json: async () => { throw new SyntaxError("Unexpected token '<'"); } };
+  global.fetch = jest.fn(async url => String(url).includes('/parties')
+    ? { ok: true, json: async () => ({ companyId: 1, offerId: 4, version: 2 }) }
+    : String(url).includes('/saved-contracts') ? html : { ok: true, json: async () => ({ items: [] }) });
+  render(<Form/>);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Сервер не принял запрос, обратитесь в поддержку');
+  fireEvent.click(screen.getByRole('button', { name: 'Обновить договор' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Сервер не принял запрос, обратитесь в поддержку');
+  expect(screen.getByTestId('chosen').textContent).toBe('none');
+});
 test.each([
  ['missing',null,{companyId:1,offerId:4,version:2}],
  ['stale',contract,{companyId:1,offerId:4,version:3}],

@@ -10,6 +10,22 @@ from backend.features.route_access.inventory import (
     load_inventory,
 )
 
+PREFIX_PATH = ROOT / "docs" / "nginx-proxied-prefixes.txt"
+
+
+def route_prefixes(routes):
+    found = set()
+    for route in routes:
+        parts = [part for part in str(route.get("path") or "").split("/") if part and not part.startswith("{")]
+        if parts:
+            found.add(parts[0])
+    return found
+
+
+def documented_prefixes(path=PREFIX_PATH):
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return {line.strip() for line in lines if line.strip() and not line.strip().startswith("#")}
+
 
 def collect_live_routes():
     """Import the app in a child process so this suite does not load backend.main."""
@@ -69,6 +85,16 @@ class RouteAccessInventoryTests(unittest.TestCase):
         self.fail(
             f"registered routes changed (live {len(self.live)}, inventory {len(expected)})\n{preview}"
         )
+
+    def test_nginx_proxied_prefixes_match_backend_routes(self):
+        live = route_prefixes(self.live)
+        documented = documented_prefixes()
+        missing = sorted(live - documented)
+        stale = sorted(documented - live)
+        self.assertEqual(missing, [], "add these prefixes to docs/nginx-proxied-prefixes.txt: " + ", ".join(missing))
+        self.assertEqual(stale, [], "remove unused prefixes from docs/nginx-proxied-prefixes.txt: " + ", ".join(stale))
+        for required in ("warehouse-receipts", "supplier-contract-registry", "salary-tool-deductions", "client-errors"):
+            self.assertIn(required, documented)
 
     def test_flag_gated_registrations_remain_in_main(self):
         source = MAIN_PATH.read_text(encoding="utf-8")

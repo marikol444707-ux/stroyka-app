@@ -341,7 +341,7 @@ export default function ScanInvoiceModal({
         items:reviewedDraft.items, vat:reviewedDraft.vat, totalBase:reviewedDraft.totalBase,
         totalVat:reviewedDraft.totalVat, totalWithVat:reviewedDraft.totalWithVat,
         documentType:reviewedDraft.scanDocumentType, recognition:reviewedDraft.scanRecognition};
-      const scanResult = {parsed:reviewedParsed, originalUrls:uploadedPhotos, location, project, projectId, companyId:effectiveCompanyId, sourceSupplierInvoiceId:initialDraft.sourceSupplierInvoiceId, selectedBatchId:initialDraft.selectedBatchId, explicitSelectionConfirmed:initialDraft.explicitSelectionConfirmed};
+      const scanResult = {parsed:reviewedParsed, originalUrls:uploadedPhotos, location, project, projectId, companyId:effectiveCompanyId, sourceSupplierInvoiceId:initialDraft.sourceSupplierInvoiceId, selectedBatchId:initialDraft.selectedBatchId, explicitSelectionConfirmed:initialDraft.explicitSelectionConfirmed, delivery:initialDraft.delivery};
       if (onDocumentScanned) { await onDocumentScanned(scanResult); return; }
       if (unifiedReceipt) { setReview(scanResult); return; }
       setShowScanInvoice(false);
@@ -351,7 +351,7 @@ export default function ScanInvoiceModal({
     } catch(e){
       if (current()) {
         setScanError(scanErrorMessage(e?.message) + (uploadedPhotos.length ? ' Оригиналы сохранены в черновике. Требуется ручная проверка; приёмка не выполнена.' : ''));
-        if (unifiedReceipt && uploadedPhotos.length === files.length) setReview({parsed:{},originalUrls:uploadedPhotos,location,project,projectId,companyId:effectiveCompanyId,sourceSupplierInvoiceId:initialDraft.sourceSupplierInvoiceId,selectedBatchId:initialDraft.selectedBatchId,explicitSelectionConfirmed:initialDraft.explicitSelectionConfirmed,recognitionError:scanErrorMessage(e?.message)});
+        if (unifiedReceipt && uploadedPhotos.length === files.length) setReview({parsed:{},originalUrls:uploadedPhotos,location,project,projectId,companyId:effectiveCompanyId,sourceSupplierInvoiceId:initialDraft.sourceSupplierInvoiceId,selectedBatchId:initialDraft.selectedBatchId,explicitSelectionConfirmed:initialDraft.explicitSelectionConfirmed,delivery:initialDraft.delivery,recognitionError:scanErrorMessage(e?.message)});
       }
     } finally { if (current()) setScanningInvoice(false); }
   };

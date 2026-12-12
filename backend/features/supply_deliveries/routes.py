@@ -87,6 +87,19 @@ def register_supply_deliveries_module(app, deps):
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         _current_user: dict = Depends(get_current_user),
     ):
+        if data.get("quantityAcceptance") is True:
+            if _current_user.get("role") not in WAREHOUSE_ROLES:
+                raise HTTPException(403, "Нет права принимать поставки")
+            if data.get("physicalReceiptConfirmed") is not True:
+                raise HTTPException(400, "Подтвердите фактическое количество")
+            if data.get("receivedQuantity") in (None, ""):
+                raise HTTPException(400, "Укажите принятое количество")
+            return deps["receive_delivery"](
+                id, data,
+                x_company_id=x_company_id,
+                x_company_mode=x_company_mode,
+                _current_user=_current_user,
+            )
         raise HTTPException(409, 'Приёмка выполняется через проверку оригинала накладной: откройте «Принять» и загрузите документ')
 
     @router.post("/supply-deliveries/{id}/ai-check")
