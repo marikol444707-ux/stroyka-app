@@ -2421,6 +2421,7 @@ def init_db():
         ALTER TABLE material_norm_suggestions ALTER COLUMN source TYPE TEXT;
         ALTER TABLE material_norm_suggestions ALTER COLUMN dedupe_key TYPE TEXT;
         ALTER TABLE material_norm_suggestions ALTER COLUMN created_by TYPE TEXT;
+        ALTER TABLE material_norm_suggestions ADD COLUMN IF NOT EXISTS company_id INTEGER;
         CREATE INDEX IF NOT EXISTS idx_material_norm_suggestions_project ON material_norm_suggestions(project_name);
         CREATE INDEX IF NOT EXISTS idx_material_norm_suggestions_status ON material_norm_suggestions(status);
         CREATE INDEX IF NOT EXISTS idx_material_norm_suggestions_dedupe ON material_norm_suggestions(dedupe_key);

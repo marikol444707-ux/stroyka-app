@@ -40,6 +40,7 @@ class MaterialNormSuggestionCompanyScopeTest(unittest.TestCase):
             source,
         )
         self.assertIn("company_id = ANY(%s)", source)
+        self.assertIn("material_norm_suggestions.project_name", source)
         self.assertIn("BTRIM(project_name) = ANY(%s)", source)
 
 

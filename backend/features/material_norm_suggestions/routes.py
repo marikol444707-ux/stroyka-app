@@ -248,6 +248,19 @@ def register_material_norm_suggestions_module(app, deps):
             dedupe_key,
             current_user.get("name") or "",
         )
+        owner_company_id = _positive_int_or_none(suggestion.get("companyId") or suggestion.get("company_id"))
+        if not owner_company_id and project_name:
+            cur.execute(
+                "SELECT DISTINCT company_id FROM projects WHERE BTRIM(name)=BTRIM(%s)",
+                (project_name,),
+            )
+            owner_ids = []
+            for owner_row in cur.fetchall() or []:
+                owner_value = owner_row.get("company_id") if isinstance(owner_row, dict) else owner_row[0]
+                if _positive_int_or_none(owner_value):
+                    owner_ids.append(int(owner_value))
+            if len(set(owner_ids)) == 1:
+                owner_company_id = owner_ids[0]
         if dedupe_key:
             cur.execute("""SELECT id FROM material_norm_suggestions
                            WHERE dedupe_key=%s AND BTRIM(project_name)=BTRIM(%s)
@@ -264,9 +277,9 @@ def register_material_norm_suggestions_module(app, deps):
                         sample_count=%s, actual_qty=%s, norm_qty=%s, confidence=%s,
                         reason=%s, ai_summary=%s, work_keywords=%s, material_keywords=%s,
                         block_work_keywords=%s, label=%s, source=%s, dedupe_key=%s,
-                        created_by=%s, updated_at=NOW()
+                        created_by=%s, company_id=%s, updated_at=NOW()
                     WHERE id=%s
-                """, fields + (sid,))
+                """, fields + (owner_company_id, sid))
                 return sid, False
         cur.execute("""
             INSERT INTO material_norm_suggestions (
@@ -274,10 +287,10 @@ def register_material_norm_suggestions_module(app, deps):
                 material_name, material_unit, current_norm_id, current_qty_per_unit,
                 suggested_qty_per_unit, sample_count, actual_qty, norm_qty, confidence,
                 reason, ai_summary, work_keywords, material_keywords, block_work_keywords,
-                label, source, dedupe_key, created_by, created_at, updated_at
-            ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW(),NOW())
+                label, source, dedupe_key, created_by, company_id, created_at, updated_at
+            ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW(),NOW())
             RETURNING id
-        """, fields)
+        """, fields + (owner_company_id,))
         row = cur.fetchone()
         return (row["id"] if isinstance(row, dict) else row[0]), True
 
@@ -637,9 +650,18 @@ def register_material_norm_suggestions_module(app, deps):
                 return []
             cur.execute(
                 """SELECT * FROM material_norm_suggestions
-                    WHERE BTRIM(project_name) = ANY(%s)
+                    WHERE company_id = ANY(%s)
+                       OR (
+                         company_id IS NULL
+                         AND BTRIM(project_name) = ANY(%s)
+                         AND NOT EXISTS (
+                           SELECT 1 FROM projects foreign_project
+                           WHERE BTRIM(foreign_project.name) = BTRIM(material_norm_suggestions.project_name)
+                             AND NOT (foreign_project.company_id = ANY(%s))
+                         )
+                       )
                     ORDER BY updated_at DESC, id DESC""",
-                (company_names,),
+                (company_ids, company_names, company_ids),
             )
             return [_material_norm_suggestion_row(dict(row)) for row in (cur.fetchall() or [])]
         finally:
