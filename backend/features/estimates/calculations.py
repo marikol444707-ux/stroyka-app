@@ -91,6 +91,12 @@ def _sanitize_worker_estimate_sections(sections, allowed_items=None, estimate_id
             for key in money_keys:
                 if key in cleaned:
                     cleaned[key] = 0
+            # The cabinet must not rebuild estimateId:section:item from the
+            # compacted list. A removed material or section would point the
+            # next work at the previous naryad.
+            explicit_key = str(cleaned.get("estimateItemKey") or cleaned.get("estimate_item_key") or "").strip()
+            if estimate_id is not None and not explicit_key:
+                cleaned["estimateItemKey"] = f"{int(estimate_id)}:{section_idx}:{item_idx}"
             items.append(cleaned)
         if items:
             cleaned_section = dict(section)

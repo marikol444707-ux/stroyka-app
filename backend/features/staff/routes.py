@@ -652,6 +652,18 @@ def register_staff_module(app, deps):
             cur.close()
             conn.close()
 
+    def _link_staff_card_by_email(cur, company_id, staff_id, staff):
+        """Connect a card to one same-company account when the email already exists."""
+        emails = []
+        for value in (getattr(staff, "email", None), getattr(staff, "emailWork", None), getattr(staff, "emailPersonal", None)):
+            email = str(value or "").strip().lower()
+            if email and email not in emails:
+                emails.append(email)
+        if not emails:
+            return None
+        from ..contractor_identity.selection import link_staff_account_by_email
+        return link_staff_account_by_email(cur, company_id, staff_id, emails)
+
     @app.post("/staff")
     def create_staff(
         s: StaffModel,
@@ -682,6 +694,8 @@ def register_staff_module(app, deps):
             if new_id is None:
                 raise HTTPException(status_code=400, detail="Не удалось создать сотрудника")
             access = _sync_staff_access(cur, s, company_id, new_id, project, actor)
+            if access is None:
+                _link_staff_card_by_email(cur, company_id, new_id, s)
             conn.commit()
             log_audit(
                 _actor_name(actor), actor.get("role", ""),
@@ -735,6 +749,8 @@ def register_staff_module(app, deps):
             if cur.rowcount == 0:
                 raise HTTPException(status_code=404, detail="Сотрудник не найден")
             access = _sync_staff_access(cur, s, company_id, id, project, actor)
+            if access is None:
+                _link_staff_card_by_email(cur, company_id, id, s)
             conn.commit()
             log_audit(
                 _actor_name(actor), actor.get("role", ""),

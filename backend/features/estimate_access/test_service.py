@@ -72,6 +72,27 @@ class EstimateAccessTests(unittest.TestCase):
         self.assertIn("e.project_name = ANY(%s)", sql)
         self.assertIn("e.work_package", sql)
 
+    def test_issued_estimate_stays_visible_when_the_membership_package_differs(self):
+        sql, params = estimate_visibility_filter(
+            [{
+                "id": 42,
+                "companyId": 2,
+                "role": "бригадир",
+                "assignedProjects": ["Лицей"],
+                "assignedPackages": ["Отделка"],
+            }],
+            FULL_VIEW_ROLES,
+            PACKAGE_LIMIT_ROLES,
+            ACTIVE_ONLY_ROLES,
+            CUSTOMER_ROLES,
+            PACKAGE_OPTIONAL_ROLES,
+        )
+
+        self.assertIn("bc.contractor_id=%s", sql)
+        self.assertIn("bc.company_id=e.company_id", sql)
+        self.assertEqual(params, [2, ["Лицей"], ["Отделка"], 42])
+        self.assertEqual(sql.count("%s"), len(params))
+
     def test_visibility_fails_closed_without_project_or_package(self):
         self.assertEqual(
             estimate_visibility_filter(

@@ -39,6 +39,23 @@ class TypedContractorSelectionTests(unittest.TestCase):
             self.assertIn(detail, raised.exception.detail)
             self.assertTrue(any('m.company_id=%s' in sql for sql, _params in cursor.calls))
 
+    def test_staff_email_binds_one_same_company_account_when_the_name_differs(self):
+        cursor = SequencedCursor(
+            one=[{'name': 'Карточка бригадира', 'email_work': 'brigadir@qa.test', 'email_personal': ''}],
+            many=[[], [(41,)]],
+        )
+        bound = resolve_brigade_contractor_user(
+            cursor, 4, 23, 'Карточка бригадира', contractor_ref={'type': 'staff', 'id': 23},
+        )
+        self.assertEqual(bound, 41)
+        email_sql, email_params = next(
+            call for call in cursor.calls if 'LOWER(BTRIM(COALESCE(u.email' in call[0]
+        )
+        self.assertEqual(email_params[0], 4)
+        self.assertIn('brigadir@qa.test', email_params[-1])
+        self.assertTrue(any('SET staff_id=%s' in sql for sql, _params in cursor.calls))
+        self.assertFalse(any('LOWER(TRIM(COALESCE(u.name' in sql for sql, _params in cursor.calls))
+
     def test_several_staff_links_do_not_guess_by_name_or_email(self):
         cursor = SequencedCursor(one=[('Иван',)], many=[[(41,), (42,)]])
         with self.assertRaises(HTTPException) as raised:

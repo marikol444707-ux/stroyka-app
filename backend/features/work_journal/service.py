@@ -244,7 +244,9 @@ def work_journal_visibility_filter(
                 "(COALESCE(wj.master_id,0)=0 AND LOWER(TRIM(wj.master_name))=LOWER(TRIM(%s))))"
             )
             actor_params.extend([actor.get("id"), actor.get("name") or ""])
-        if role in package_roles and role != "прораб":
+        # The executor's own journal rows stay visible after the work package
+        # on the membership list is different from the issued naryad.
+        if role in package_roles and role not in workers and role != "прораб":
             packages = _values(actor, "assignedPackages", "assigned_packages")
             if not packages:
                 continue
