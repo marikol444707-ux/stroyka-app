@@ -424,3 +424,21 @@ test('manual invoice without an original stays in the form', async () => {
     saveError: expect.stringMatching(/оригинал/),
   }));
 });
+
+test('manual recovery keeps the invoice draft and opens the existing review', () => {
+  const setNewInvoice = jest.fn();
+  const setShowScanInvoice = jest.fn();
+  const setShowReceiveDialog = jest.fn();
+  const draft = { number: '16', items: [{ name: 'Кирпич', quantity: 10 }], originalUrls: ['/tenant-files/16/content'], saveError: 'нужен оригинал' };
+  const actions = createActions({ newInvoice: draft, setNewInvoice, setShowScanInvoice, setShowReceiveDialog });
+
+  actions.openReceiveInvoice('Объект 128', { mode: 'manual', keepDraft: true });
+
+  expect(setShowScanInvoice).toHaveBeenCalledWith(true);
+  expect(setShowReceiveDialog).toHaveBeenCalledWith(false);
+  expect(setNewInvoice.mock.calls[0][0](draft)).toEqual({
+    ...draft,
+    manualReceiptReview: true,
+    saveError: '',
+  });
+});

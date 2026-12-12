@@ -31,7 +31,7 @@ export default function ActPaymentModal({
         <p>Гарантийное удержание: {formatRub(actRetention(showPayActModal))}. Освобождается отдельно в разделе «Закрытие» после проверки договора.</p>
         <p>Удержано за инструмент: {formatRub(actToolDeduction(showPayActModal))}</p>
         <FormErrorNotice message={newPayment.saveError} onClose={() => setNewPayment({...newPayment, saveError: ''})} />
-        <div onChange={() => { if (newPayment.saveError) setNewPayment({...newPayment, saveError: ''}); }} style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
+        <div onChange={() => setNewPayment(prev => (prev?.saveError ? { ...prev, saveError: '' } : prev))} style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
           <input placeholder="Сумма *" type="number" step="any" inputMode="decimal" value={newPayment.amount} onChange={e=>setNewPayment({...newPayment,amount:e.target.value,saveError:''})} style={{...inp,marginBottom:0}}/>
           <select value={newPayment.paymentType} onChange={e=>setNewPayment({...newPayment,paymentType:e.target.value})} style={{...inp,marginBottom:0}}>{paymentTypes.map(t=><option key={t} value={t}>{t}</option>)}</select>
           <select value={newPayment.paidBy} onChange={e=>setNewPayment({...newPayment,paidBy:e.target.value})} style={{...inp,marginBottom:0}}><option value="">Кто выплатил</option>{financeUsers.map(u=><option key={u.id} value={u.name}>{u.name+' ('+roleLabels[u.role]+')'}</option>)}<option value="__manual__">Ввести вручную</option></select>

@@ -728,8 +728,8 @@ export default function WarehouseInvoicesPanel({
           btnR={btnR}
           VAT_OPTIONS={VAT_OPTIONS}
           UNITS={UNITS}
-          onOpenManualReceipt={typeof openReceiveInvoice === 'function' ? () => openReceiveInvoice(newInvoice?.location || '', { mode: 'manual' }) : undefined}
-          onOpenScanReceipt={typeof openReceiveInvoice === 'function' ? () => openReceiveInvoice(newInvoice?.location || '', { mode: 'scan' }) : undefined}
+          onOpenManualReceipt={typeof openReceiveInvoice === 'function' ? () => openReceiveInvoice(newInvoice?.location || '', { mode: 'manual', keepDraft: true }) : undefined}
+          onOpenScanReceipt={typeof openReceiveInvoice === 'function' ? () => openReceiveInvoice(newInvoice?.location || '', { mode: 'scan', keepDraft: true }) : undefined}
           onOpenDeliveryReceipt={() => window.dispatchEvent(new CustomEvent('stroyka:open-pending-deliveries'))}
           MATERIAL_CATEGORIES={MATERIAL_CATEGORIES}
           isMobile={isMobile}

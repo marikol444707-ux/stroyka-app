@@ -61,6 +61,12 @@ export const createWarehouseCrudActions = ({
     }
     if (!location) location = 'Основной склад';
     const mode = options.mode || (options.scanFirst ? 'scan' : '');
+    if (options.keepDraft && (mode === 'scan' || mode === 'manual')) {
+      setNewInvoice(prev => ({ ...(prev || {}), manualReceiptReview: mode === 'manual', saveError: '' }));
+      setShowReceiveDialog(false);
+      setShowScanInvoice(true);
+      return;
+    }
     if (!mode && newInvoice?.originalUrls?.length && !newInvoice.receiptCompleted
         && (!preselectedLocation || newInvoice.location === preselectedLocation)) {
       setShowScanInvoice(true);

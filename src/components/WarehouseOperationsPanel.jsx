@@ -440,7 +440,7 @@ export default function WarehouseOperationsPanel({
         </div>
 
         {showForm && (
-          <div onChange={() => { if (newTool?.saveError) setNewTool({ ...newTool, saveError: '' }); }} style={{ ...card, padding: '20px', marginBottom: '15px' }}>
+          <div onChange={() => setNewTool(prev => (prev?.saveError ? { ...prev, saveError: '' } : prev))} style={{ ...card, padding: '20px', marginBottom: '15px' }}>
             <FormErrorNotice message={newTool?.saveError} onClose={() => setNewTool({ ...newTool, saveError: '' })} />
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
               <input
