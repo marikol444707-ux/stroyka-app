@@ -9,10 +9,19 @@ const showInlineNotice = (message, role) => {
   }
   const box = document.createElement('div');
   box.setAttribute('role', role);
-  box.textContent = message;
-  box.style.cssText = 'background:#1e293b;color:#fff;padding:12px 14px;border-radius:10px;font:14px/1.4 sans-serif;white-space:pre-wrap;';
+  box.style.cssText = 'background:#1e293b;color:#fff;padding:12px 14px;border-radius:10px;font:14px/1.4 sans-serif;display:flex;gap:12px;align-items:flex-start;';
+  const text = document.createElement('div');
+  text.textContent = message;
+  text.style.whiteSpace = 'pre-wrap';
+  text.style.flex = '1';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = 'Закрыть';
+  close.setAttribute('aria-label', 'Закрыть сообщение');
+  close.style.cssText = 'border:none;background:transparent;color:#fff;cursor:pointer;font-weight:700;';
+  close.addEventListener('click', () => box.remove());
+  box.append(text, close);
   host.appendChild(box);
-  window.setTimeout(() => box.remove(), 8000);
 };
 
 export function installInlineDialogs() {

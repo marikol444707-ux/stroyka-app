@@ -38,7 +38,7 @@ export const QUICK_ACTION_DEFINITIONS = [
   },
   {
     id: QUICK_ACTION_IDS.RECEIVE_WAREHOUSE,
-    label: 'Принять на склад',
+    label: 'Принять товар',
     color: '#3b82f6',
     roles: ['директор', 'зам_директора', 'прораб', 'кладовщик', 'снабженец'],
     appPage: 'warehouse',

@@ -34,7 +34,7 @@ export function createQuickActionHandlers({
       openPage('assignments');
     },
     [QUICK_ACTION_IDS.RECEIVE_WAREHOUSE]: () => {
-      safeFn(openReceiveInvoice)('', {scanFirst:true});
+      safeFn(openReceiveInvoice)('');
       closeAction();
     },
     [QUICK_ACTION_IDS.TRANSFER_MATERIAL]: async () => {

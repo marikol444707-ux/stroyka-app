@@ -181,6 +181,7 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
     setShowScanInvoice,
     setShowScannedInvoiceForm,
     setShowSupplierInviteModal,
+    setSupplyTab,
     setShowTransferForm,
     setShowVersionHistory,
     setSverkaModal,
@@ -197,6 +198,24 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
       setNewInvoice({items:[],photos:[],photoUrls:[],originalUrls:[]});
     }
   }, [receiptScope, setShowScanInvoice, setShowScannedInvoiceForm, setNewInvoice]);
+  const openPendingDeliveries = () => {
+    try { sessionStorage.setItem('stroykaOpenPendingDeliveries', '1'); } catch { /* private mode */ }
+    if (typeof setSupplyTab === 'function') setSupplyTab('deliveries');
+    const openSupply = typeof navigateTo === 'function' ? navigateTo : setActivePage;
+    if (typeof openSupply === 'function') openSupply('supply');
+  };
+  const openPendingDeliveriesRef = React.useRef(openPendingDeliveries);
+  openPendingDeliveriesRef.current = openPendingDeliveries;
+  React.useEffect(() => {
+    const openChoices = () => { if (typeof openReceiveInvoice === 'function') openReceiveInvoice(); };
+    const openDeliveries = () => openPendingDeliveriesRef.current();
+    window.addEventListener('stroyka:open-receive-goods', openChoices);
+    window.addEventListener('stroyka:open-pending-deliveries', openDeliveries);
+    return () => {
+      window.removeEventListener('stroyka:open-receive-goods', openChoices);
+      window.removeEventListener('stroyka:open-pending-deliveries', openDeliveries);
+    };
+  }, [openReceiveInvoice]);
 
   return (
     <React.Suspense fallback={null}>
@@ -478,6 +497,7 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
           setShowReceiveDialog={setShowReceiveDialog}
           setShowScanInvoice={setShowScanInvoice}
           setNewInvoice={setNewInvoice}
+          onChooseDelivery={openPendingDeliveries}
           C={C}
           card={card}
           btnB={btnB}

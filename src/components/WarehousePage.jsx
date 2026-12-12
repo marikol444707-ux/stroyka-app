@@ -293,6 +293,7 @@ export default function WarehousePage(props) {
           UNITS={UNITS}
           MATERIAL_CATEGORIES={MATERIAL_CATEGORIES}
           isMobile={isMobile}
+          openReceiveInvoice={openReceiveInvoice}
         />
       )}
 

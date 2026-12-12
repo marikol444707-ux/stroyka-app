@@ -11,6 +11,7 @@ import {
   resolveContractPerformer as resolveContractPerformerRow,
 } from '../../utils/performerUtils';
 import { formatRub } from '../../utils/formatMoney';
+import { confirmAction, promptAction } from '../../utils/actionDialogs';
 
 export const canEditTimesheet = (companyContext) => companyContext?.mode !== 'all_companies';
 
@@ -278,62 +279,84 @@ export const createPersonnelActions = ({
   };
 
   const resetStaffAccessPassword = async (accessUser, staffRow) => {
-    const password = prompt('Новый пароль для ' + (accessUser.email || staffRow.name) + ':');
-    if (!password) return;
-    const cleanPassword = password.trim();
-    try {
-      await upsertStaffAccess({
-        staffRow,
-        fullName: accessUser.name || staffRow.name,
-        email: accessUser.email,
-        password: cleanPassword,
-        role: accessUser.role || 'мастер',
-        projectName: accessUser.projectName || accessUser.project_name || staffRow.project || '',
-        assignedProjects: accessUser.assignedProjects || accessUser.assigned_projects || [],
-        assignedPackages: accessUser.assignedPackages || accessUser.assigned_packages || [],
-      });
-      await refreshData();
-      alert('Пароль обновлён: ' + (accessUser.email || staffRow.name));
-    } catch (e) {
-      alert('Не удалось обновить пароль: ' + (e.message || e));
-    }
+    await promptAction({
+      title: 'Новый пароль',
+      message: 'Новый пароль для ' + (accessUser.email || staffRow.name),
+      submitLabel: 'Сохранить пароль',
+      fields: [{ name: 'password', label: 'Пароль', type: 'password', required: true, autoComplete: 'new-password' }],
+      onSubmit: async ({ password }) => {
+        const cleanPassword = String(password || '').trim();
+        if (!cleanPassword) return 'Введите пароль';
+        try {
+          await upsertStaffAccess({
+            staffRow,
+            fullName: accessUser.name || staffRow.name,
+            email: accessUser.email,
+            password: cleanPassword,
+            role: accessUser.role || 'мастер',
+            projectName: accessUser.projectName || accessUser.project_name || staffRow.project || '',
+            assignedProjects: accessUser.assignedProjects || accessUser.assigned_projects || [],
+            assignedPackages: accessUser.assignedPackages || accessUser.assigned_packages || [],
+          });
+          await refreshData();
+          alert('Пароль обновлён: ' + (accessUser.email || staffRow.name));
+          return '';
+        } catch (e) {
+          return 'Не удалось обновить пароль: ' + (e.message || e);
+        }
+      },
+    });
   };
 
   const createStaffAccessFromPrompt = async (staffRow) => {
-    const email = (prompt('Email для входа:') || '').trim().toLowerCase();
-    if (!email) return;
-    const password = (prompt('Пароль:') || '').trim();
-    if (!password) return;
-    const role = (prompt('Системная роль (директор/зам_директора/бухгалтер/прораб/мастер/субподрядчик/кладовщик/снабженец):', 'мастер') || '').trim();
-    if (!role) return;
-    if (!staffAccessRoles.includes(role)) {
-      alert('Недопустимая роль. Используйте одну из: ' + staffAccessRoles.join(', '));
-      return;
-    }
-    const assignedProjects = Array.isArray(staffRow.assignedProjects) ? staffRow.assignedProjects : [];
-    const assignedPackages = Array.isArray(staffRow.assignedPackages) ? staffRow.assignedPackages : [];
-    if (['прораб', 'главный_инженер', 'технадзор', 'стройконтроль', 'мастер', 'субподрядчик', 'бригадир'].includes(role) && !staffRow.project && assignedProjects.length === 0) {
-      alert('Сначала откройте сотрудника через карандаш и назначьте объект. Без объекта доступ не выдаётся.');
-      return;
-    }
-    if (['мастер', 'субподрядчик', 'бригадир'].includes(role) && assignedPackages.length === 0) {
-      alert('Сначала откройте сотрудника через карандаш и выберите разделы сметы/виды работ. Без разделов мастер или субподрядчик увидит лишнее.');
-      return;
-    }
-    try {
-      const result = await upsertStaffAccess({staffRow, fullName: staffRow.name, email, password, role, projectName: staffRow.project || '', assignedProjects, assignedPackages});
-      await refreshData();
-      alert(result.updatedExisting ? 'Доступ обновлён: ' + email : 'Доступ выдан: ' + email);
-    } catch (e) {
-      alert('Не удалось выдать доступ: ' + (e.message || e));
-    }
+    await promptAction({
+      title: 'Доступ сотрудника',
+      submitLabel: 'Выдать доступ',
+      fields: [
+        { name: 'email', label: 'Email для входа', type: 'email', required: true, autoComplete: 'off' },
+        { name: 'password', label: 'Пароль', type: 'password', required: true, autoComplete: 'new-password' },
+        { name: 'role', label: 'Системная роль', defaultValue: 'мастер', required: true },
+      ],
+      onSubmit: async ({ email, password, role }) => {
+        const cleanEmail = String(email || '').trim().toLowerCase();
+        const cleanPassword = String(password || '').trim();
+        const cleanRole = String(role || '').trim();
+        if (!staffAccessRoles.includes(cleanRole)) {
+          return 'Недопустимая роль. Используйте одну из: ' + staffAccessRoles.join(', ');
+        }
+        const assignedProjects = Array.isArray(staffRow.assignedProjects) ? staffRow.assignedProjects : [];
+        const assignedPackages = Array.isArray(staffRow.assignedPackages) ? staffRow.assignedPackages : [];
+        if (['прораб', 'главный_инженер', 'технадзор', 'стройконтроль', 'мастер', 'субподрядчик', 'бригадир'].includes(cleanRole) && !staffRow.project && assignedProjects.length === 0) {
+          return 'Сначала откройте сотрудника через карандаш и назначьте объект. Без объекта доступ не выдаётся.';
+        }
+        if (['мастер', 'субподрядчик', 'бригадир'].includes(cleanRole) && assignedPackages.length === 0) {
+          return 'Сначала откройте сотрудника через карандаш и выберите разделы сметы/виды работ. Без разделов мастер или субподрядчик увидит лишнее.';
+        }
+        try {
+          const result = await upsertStaffAccess({
+            staffRow,
+            fullName: staffRow.name,
+            email: cleanEmail,
+            password: cleanPassword,
+            role: cleanRole,
+            projectName: staffRow.project || '',
+            assignedProjects,
+            assignedPackages,
+          });
+          await refreshData();
+          alert(result.updatedExisting ? 'Доступ обновлён: ' + cleanEmail : 'Доступ выдан: ' + cleanEmail);
+          return '';
+        } catch (e) {
+          return 'Не удалось выдать доступ: ' + (e.message || e);
+        }
+      },
+    });
   };
 
   const deleteStaff = async (id) => {
-    if (window.confirm('Отключить сотрудника? Запись останется в истории, доступ в систему будет выключен.')) {
-      await readApiResult(await fetch(API + '/staff/' + id, {method: 'DELETE'}));
-      await refreshData();
-    }
+    if (!(await confirmAction('Отключить сотрудника? Запись останется в истории, доступ в систему будет выключен.'))) return;
+    await readApiResult(await fetch(API + '/staff/' + id, {method: 'DELETE'}));
+    await refreshData();
   };
 
   const addPiecework = async () => {
@@ -348,24 +371,21 @@ export const createPersonnelActions = ({
   };
 
   const deletePiecework = async (id) => {
-    if (window.confirm('Удалить?')) {
-      await fetch(API + '/piecework/' + id, {method: 'DELETE'});
-      await refreshData();
-    }
+    if (!(await confirmAction('Удалить?'))) return;
+    await fetch(API + '/piecework/' + id, {method: 'DELETE'});
+    await refreshData();
   };
 
   const deleteContract = async (id) => {
-    if (window.confirm('Удалить?')) {
-      await fetch(API + '/contracts/' + id, {method: 'DELETE'});
-      await refreshData();
-    }
+    if (!(await confirmAction('Удалить?'))) return;
+    await fetch(API + '/contracts/' + id, {method: 'DELETE'});
+    await refreshData();
   };
 
   const deleteInterimAct = async (id) => {
-    if (window.confirm('Удалить?')) {
-      await fetch(API + '/interim-acts/' + id, {method: 'DELETE'});
-      await refreshData();
-    }
+    if (!(await confirmAction('Удалить?'))) return;
+    await fetch(API + '/interim-acts/' + id, {method: 'DELETE'});
+    await refreshData();
   };
 
   const toggleDay = async (staffId, day) => {

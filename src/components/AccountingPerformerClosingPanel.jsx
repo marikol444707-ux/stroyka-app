@@ -7,6 +7,8 @@ import { API } from '../api';
 import PerformerAdvancePanel from './PerformerAdvancePanel';
 import { isSupplierLedgerPayment } from '../utils/projectPaymentUtils';
 import { formatRub } from '../utils/formatMoney';
+import FormErrorNotice from './common/FormErrorNotice';
+import { confirmAction, promptAction } from '../utils/actionDialogs';
 
 const toNumber = value => Number(String(value ?? 0).replace(',', '.')) || 0;
 const money = value => formatRub(toNumber(value));
@@ -148,6 +150,7 @@ export default function AccountingPerformerClosingPanel({
   const [performerFilter, setPerformerFilter] = useState('');
   const [expandedKey, setExpandedKey] = useState('');
   const [savingKey, setSavingKey] = useState('');
+  const [actionError, setActionError] = useState('');
 
   const periodStart = periodStartForMonth(month);
   const periodEnd = periodEndForMonth(month);
@@ -304,11 +307,11 @@ export default function AccountingPerformerClosingPanel({
     if (existingAct) {
       const missingIds = missingActWorkIds(existingAct, actGroup);
       if (!missingIds.length) {
-        window.alert('Акт за этот месяц уже зафиксирован во вкладке «Акты».');
+        setActionError('Акт за этот месяц уже зафиксирован во вкладке «Акты».');
         return;
       }
       if (!canAmendAct(existingAct)) {
-        window.alert('Акт уже подписан или оплачен. Новые работы нужно закрывать отдельным актом корректировки.');
+        setActionError('Акт уже подписан или оплачен. Новые работы нужно закрывать отдельным актом корректировки.');
         return;
       }
       setSavingKey(actGroup.key);
@@ -324,7 +327,7 @@ export default function AccountingPerformerClosingPanel({
         if (!response.ok) throw new Error(await response.text());
         await refreshData?.();
       } catch (error) {
-        window.alert('Не удалось дополнить акт: ' + (error?.message || error));
+        setActionError('Не удалось дополнить акт: ' + (error?.message || error));
       } finally {
         setSavingKey('');
       }
@@ -356,7 +359,7 @@ export default function AccountingPerformerClosingPanel({
       if (!response.ok) throw new Error(await response.text());
       await refreshData?.();
     } catch (error) {
-      window.alert('Не удалось зафиксировать акт: ' + (error?.message || error));
+      setActionError('Не удалось зафиксировать акт: ' + (error?.message || error));
     } finally {
       setSavingKey('');
     }
@@ -376,18 +379,20 @@ export default function AccountingPerformerClosingPanel({
     if (!group?.project || group.payable <= 0) return;
     const savedAct = existingActFor(group.staffId, group.performerName, group.project, group.workPackage);
     if (!savedAct) {
-      window.alert('Сначала зафиксируйте акт по подтверждённым работам. Оплата без акта заблокирована.');
+      setActionError('Сначала зафиксируйте акт по подтверждённым работам. Оплата без акта заблокирована.');
       return;
     }
     const defaultAmount = Math.round(group.payable * 100) / 100;
-    const raw = window.prompt(
-      'Сумма выплаты исполнителю ' + group.performerName + ' за ' + month + ':',
-      String(defaultAmount)
-    );
-    if (!raw) return;
-    const amount = toNumber(raw);
+    const answer = await promptAction({
+      title: 'Выплата исполнителю',
+      message: 'Сумма выплаты исполнителю ' + group.performerName + ' за ' + month,
+      submitLabel: 'Провести',
+      fields: [{ name: 'amount', label: 'Сумма', defaultValue: String(defaultAmount), required: true }],
+    });
+    if (!answer) return;
+    const amount = toNumber(answer.amount);
     if (amount <= 0) return;
-    if (amount > group.payable && !window.confirm('Сумма больше остатка к выплате. Всё равно провести?')) return;
+    if (amount > group.payable && !(await confirmAction('Сумма больше остатка к выплате. Всё равно провести?'))) return;
     try {
       const response = await fetch(API + '/interim-acts/' + savedAct.id + '/pay', {
         method: 'POST',
@@ -402,12 +407,13 @@ export default function AccountingPerformerClosingPanel({
       if (!response.ok) throw new Error(await response.text());
       await refreshData?.();
     } catch (error) {
-      window.alert('Не удалось провести выплату: ' + (error?.message || error));
+      setActionError('Не удалось провести выплату: ' + (error?.message || error));
     }
   };
 
   return (
     <div>
+      <FormErrorNotice message={actionError} onClose={() => setActionError('')} />
       <ToolDeductionPanel companyContext={companyContext} acts={interimActs} refreshData={refreshData} C={C} inp={inp} btnB={btnB} btnG={btnG}/>
       <PerformerRetentionPanel acts={interimActs} refreshData={refreshData} C={C} inp={inp} btnB={btnB} btnG={btnG} />
       <PerformerAdvancePanel payments={accountablePayments} acts={interimActs} refreshData={refreshData} C={C} inp={inp} btnB={btnB} btnG={btnG} />
@@ -441,7 +447,7 @@ export default function AccountingPerformerClosingPanel({
 
       <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: C.bg }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: '10px' }}>
-          <input type="month" value={month} onChange={event => setMonth(event.target.value)} style={{ ...inp, marginBottom: 0 }} />
+          <input type="month" value={month} onChange={event => { setMonth(event.target.value); setActionError(''); }} style={{ ...inp, marginBottom: 0 }} />
           <select value={projectFilter} onChange={event => setProjectFilter(event.target.value)} style={{ ...inp, marginBottom: 0 }}>
             <option value="">Все объекты</option>
             {projectNames.map(name => <option key={name} value={name}>{name}</option>)}

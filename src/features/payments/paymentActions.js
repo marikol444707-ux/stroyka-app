@@ -1,5 +1,6 @@
 import { privateScopeFromStorage, readPrivateJson, writePrivateJson } from '../app-shell/privateBrowserStorage';
 import { createActPaymentForm, createBrigadePaymentForm } from './paymentInitialForms';
+import { confirmAction } from '../../utils/actionDialogs';
 
 export const createPaymentActions = ({
   API,
@@ -22,11 +23,11 @@ export const createPaymentActions = ({
   user,
 }) => {
   const saveActPayment = async (actId) => {
-    if (!newPayment.amount || !newPayment.date) { alert('Заполните сумму и дату'); return; }
+    if (!newPayment.amount || !newPayment.date) { setNewPayment(prev => ({...prev, saveError: 'Заполните сумму и дату'})); return; }
     const act = interimActs.find(a => a.id === actId);
     if (!act) return;
     const amount = Number(newPayment.amount);
-    if (!Number.isFinite(amount) || amount <= 0) { alert('Введите сумму оплаты больше нуля'); return; }
+    if (!Number.isFinite(amount) || amount <= 0) { setNewPayment(prev => ({...prev, saveError: 'Введите сумму оплаты больше нуля'})); return; }
     const paymentNote = 'Оплата акта #' + actId + ' · ' + (act.masterName || act.brigadeName || act.performerName || 'исполнитель') + (newPayment.notes ? ' · ' + newPayment.notes : '');
     const paymentScope = privateScopeFromStorage();
     const payRes = await fetch(API + '/interim-acts/' + actId + '/pay', {
@@ -41,7 +42,7 @@ export const createPaymentActions = ({
     });
     if (!payRes.ok) {
       const err = await payRes.json().catch(() => ({detail:'Не удалось провести оплату акта'}));
-      alert(err.detail || 'Не удалось провести оплату акта');
+      setNewPayment(prev => ({...prev, saveError: err.detail || 'Не удалось провести оплату акта'}));
       return;
     }
     const payment = {...newPayment, id:Date.now(), actId, amount};
@@ -76,7 +77,7 @@ export const createPaymentActions = ({
   const saveBrigadePayment = async () => {
     if (!selectedBrigadeContract) return;
     const sum = toNum(newBrigadePayment.amount);
-    if (sum <= 0) { alert('Введите сумму оплаты'); return; }
+    if (sum <= 0) { setNewBrigadePayment(prev => ({...prev, saveError: 'Введите сумму оплаты'})); return; }
     const payRes = await fetch(API + '/brigade-payments', {
       method:'POST',
       headers:{'Content-Type':'application/json'},
@@ -90,7 +91,7 @@ export const createPaymentActions = ({
     });
     if (!payRes.ok) {
       const err = await payRes.json().catch(() => ({detail:'Не удалось записать оплату'}));
-      alert(err.detail || 'Не удалось записать оплату');
+      setNewBrigadePayment(prev => ({...prev, saveError: err.detail || 'Не удалось записать оплату'}));
       return;
     }
     const pays = await fetch(API + '/brigade-payments?contract_id=' + selectedBrigadeContract.id).then(r => r.json());
@@ -101,7 +102,7 @@ export const createPaymentActions = ({
   };
 
   const deleteBrigadePayment = async (id) => {
-    if (!window.confirm('Удалить эту оплату?')) return;
+    if (!(await confirmAction('Удалить эту оплату?'))) return;
     await fetch(API + '/brigade-payments/' + id, {method:'DELETE'});
     if (selectedBrigadeContract) {
       const pays = await fetch(API + '/brigade-payments?contract_id=' + selectedBrigadeContract.id).then(r => r.json());

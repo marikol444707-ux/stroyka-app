@@ -5,6 +5,7 @@ import { createToolForm } from '../features/warehouse/warehouseInitialForms';
 import WarehouseMovementSource from './WarehouseMovementSource';
 import { identifiedInvoiceLines } from '../utils/warehouseInvoiceSource';
 import { formatRub } from '../utils/formatMoney';
+import FormErrorNotice from './common/FormErrorNotice';
 
 export default function WarehouseOperationsPanel({
   warehouseTab,
@@ -152,7 +153,7 @@ export default function WarehouseOperationsPanel({
                   setSelectedOnly(false);
                   setNewMovement({ ...newMovement, fromLocation: e.target.value,
                     toLocation: newMovement.toLocation === e.target.value ? '' : newMovement.toLocation,
-                    selectedMaterials: [] });
+                    selectedMaterials: [], saveError: '' });
                 }}
                 style={inp}
               >
@@ -168,7 +169,7 @@ export default function WarehouseOperationsPanel({
               </label>
               <select
                 value={newMovement.toLocation}
-                onChange={e => setNewMovement({ ...newMovement, toLocation: e.target.value })}
+                onChange={e => setNewMovement({ ...newMovement, toLocation: e.target.value, saveError: '' })}
                 style={inp}
               >
                 <option value="">Выберите...</option>
@@ -323,6 +324,7 @@ export default function WarehouseOperationsPanel({
               </strong>
             </div>)}
           </div>}
+          <FormErrorNotice message={newMovement.saveError} onClose={() => setNewMovement({ ...newMovement, saveError: '' })} />
           {!newMovement.toLocation && <p role="status" style={{color:C.warning,fontSize:'12px',margin:'0 0 7px'}}>Выберите, куда переместить материалы.</p>}
           {invalidQuantityCount > 0 && <p role="status" style={{color:C.warning,fontSize:'12px',margin:'0 0 7px'}}>
             Укажите количество для {invalidQuantityCount} {invalidQuantityCount === 1 ? 'позиции' : 'позиций'}.
@@ -331,7 +333,7 @@ export default function WarehouseOperationsPanel({
             aria-label="Примечание к перемещению"
             placeholder="Примечание к перемещению (необязательно)"
             value={newMovement.notes}
-            onChange={e => setNewMovement({ ...newMovement, notes: e.target.value })}
+            onChange={e => setNewMovement({ ...newMovement, notes: e.target.value, saveError: '' })}
             style={{ ...inp, marginTop: '10px' }}
           />
           <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap:'wrap' }}>
@@ -438,7 +440,8 @@ export default function WarehouseOperationsPanel({
         </div>
 
         {showForm && (
-          <div style={{ ...card, padding: '20px', marginBottom: '15px' }}>
+          <div onChange={() => { if (newTool?.saveError) setNewTool({ ...newTool, saveError: '' }); }} style={{ ...card, padding: '20px', marginBottom: '15px' }}>
+            <FormErrorNotice message={newTool?.saveError} onClose={() => setNewTool({ ...newTool, saveError: '' })} />
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
               <input
                 placeholder="Название *"

@@ -15,6 +15,7 @@ import {
 import { API } from '../api';
 import ContractSettlementPanel from '../features/work-material-accounting/ContractSettlementPanel';
 import { formatRub } from '../utils/formatMoney';
+import FormErrorNotice from './common/FormErrorNotice';
 
 export default function AccountingActsPanel({
   companyContext, user,
@@ -59,6 +60,7 @@ export default function AccountingActsPanel({
   buildBrigadeActContent,
 }) {
   const [settlementContract, setSettlementContract] = React.useState(null);
+  const [actionError, setActionError] = React.useState('');
   const isFinanceUser = typeof isFinanceRole === 'function' ? isFinanceRole() : Boolean(isFinanceRole);
   const filteredInterimActs = (interimActs || []).filter(act => matchSearch(listSearch, act.masterName, act.project));
   const workPayTotal = (work) => Number(work.executionTotal ?? work.execution_total ?? 0);
@@ -123,6 +125,7 @@ export default function AccountingActsPanel({
   if (settlementContract) return <div><button style={btnO} onClick={() => setSettlementContract(null)}>← Все акты</button><ContractSettlementPanel contract={settlementContract} {...{companyContext, user, C, showPreview}} onChanged={refreshData} /></div>;
   return (
     <div>
+      <FormErrorNotice message={actionError} onClose={() => setActionError('')} />
       <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: C.bg }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
           <b style={{ color: C.text, fontSize: '14px' }}>🏗 Производство работ по объектам</b>
@@ -364,7 +367,7 @@ export default function AccountingActsPanel({
                   )
                 )}
                 {isFinanceUser && isDailyAct && (
-                  <button onClick={() => window.alert('Это контрольный дневной пакет. Для оплаты сформируйте акт подрядчику за месяц, период или всё время работ.')} style={{ ...btnG, opacity: 0.65 }} title='Контрольный дневной пакет'>
+                  <button onClick={() => setActionError('Это контрольный дневной пакет. Для оплаты сформируйте акт подрядчику за месяц, период или всё время работ.')} style={{ ...btnG, opacity: 0.65 }} title='Контрольный дневной пакет'>
                     Контроль
                   </button>
                 )}
@@ -375,7 +378,7 @@ export default function AccountingActsPanel({
                       Оплата
                     </button>
                   ) : (
-                    <button onClick={() => window.alert('Оплата заблокирована: сначала загрузите скан подписанного бумажного акта (кнопка 📎).')} style={{ ...btnG, opacity: 0.6 }} title='Нет скана подписанного акта'>
+                    <button onClick={() => setActionError('Оплата заблокирована: сначала загрузите скан подписанного бумажного акта (кнопка 📎).')} style={{ ...btnG, opacity: 0.6 }} title='Нет скана подписанного акта'>
                       <DollarSign size={13} />
                       Оплата 🔒
                     </button>

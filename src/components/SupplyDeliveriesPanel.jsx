@@ -34,6 +34,14 @@ function SupplyDeliveriesPanel({
 }) {
   const [visibleCount, setVisibleCount] = React.useState(8);
   const [filter, setFilter] = React.useState('all');
+  React.useEffect(() => {
+    try {
+      if (sessionStorage.getItem('stroykaOpenPendingDeliveries') === '1') {
+        sessionStorage.removeItem('stroykaOpenPendingDeliveries');
+        setFilter('pending');
+      }
+    } catch { /* private mode */ }
+  }, []);
   const [scanDelivery, setScanDelivery] = React.useState(null);
   const [scanDraft, setScanDraft] = React.useState({});
   const [scanning, setScanning] = React.useState(false);
@@ -175,6 +183,7 @@ function SupplyDeliveriesPanel({
           )}
         </div>
       )}
+      <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('stroyka:open-receive-goods'))} style={{...btnB, marginTop:'10px', padding:'6px 10px', fontSize:'12px'}}>Принять товар</button>
     </div>
   );
 }

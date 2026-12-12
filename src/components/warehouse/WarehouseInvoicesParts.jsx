@@ -5,6 +5,8 @@ import { createWarehouseInvoiceItemForm } from '../../features/warehouse/warehou
 import { invoiceSupplierOptions } from '../../utils/supplierUtils';
 import { identifiedInvoiceLines, isInvoiceLineIndex } from '../../utils/warehouseInvoiceSource';
 import { formatRub } from '../../utils/formatMoney';
+import FormErrorNotice from '../common/FormErrorNotice';
+import { receiptRecoveryTarget } from '../../utils/receiptRecovery';
 
 export function WarehouseInvoiceForm({
   user,
@@ -38,6 +40,9 @@ export function WarehouseInvoiceForm({
   VAT_OPTIONS,
   UNITS,
   MATERIAL_CATEGORIES,
+  onOpenManualReceipt,
+  onOpenDeliveryReceipt,
+  onOpenScanReceipt,
   isMobile = false,
 }) {
   const invoiceGalleryInputRef = React.useRef(null);
@@ -173,16 +178,29 @@ export function WarehouseInvoiceForm({
       const kinds = files.map(file => (file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '')) ? 'pdf' : 'image');
       setNewInvoice(prev => ({...prev, photos: [...(prev.photos || []), ...urls.filter(Boolean)], photoKinds: [...(prev.photoKinds || []), ...kinds.slice(0, urls.filter(Boolean).length)], saveError: ''}));
     } catch (error) {
-      alert(error?.message || 'Не удалось подготовить фото накладной');
+      setNewInvoice(prev => ({...prev, saveError: error?.message || 'Не удалось подготовить фото накладной'}));
     }
     event.target.value = '';
   };
 
+  const clearInvoiceError = () => {
+    if (!newInvoice.saveError && !newInvoice.locationError) return;
+    setNewInvoice(prev => ({...prev, saveError: '', locationError: ''}));
+  };
+  const recovery = receiptRecoveryTarget(newInvoice.saveError);
+  const recoveryButton = (target, label, action) => recovery === target && action ? (
+    <button type="button" onClick={action} style={{ display: 'inline-flex', marginTop: '8px', marginRight: '8px' }}>{label}</button>
+  ) : null;
+
   return (
-    <div style={{...card,padding:isMobile?'14px':'20px',marginBottom:'20px',overflow:'hidden'}}>
+    <div onChange={clearInvoiceError} style={{...card,padding:isMobile?'14px':'20px',marginBottom:'20px',overflow:'hidden'}}>
       <h3 style={{color:C.text,marginBottom:'15px',fontWeight:'700'}}>Новая приходная накладная</h3>
       <p style={{color:C.textSec,fontSize:'12px',marginTop:0}}>Чтобы провести приход, загрузите оригинал (PDF или фото). Если сервер не примет накладную, введённые данные останутся в этой форме.</p>
-      {newInvoice.saveError && <p role="alert" style={{color:C.danger,fontSize:'13px'}}>{newInvoice.saveError}</p>}
+      <FormErrorNotice message={newInvoice.saveError} onClose={() => setNewInvoice(prev => ({...prev, saveError: ''}))}>
+        {recoveryButton('manual', 'Вручную', onOpenManualReceipt)}
+        {recoveryButton('delivery', 'По поставке', onOpenDeliveryReceipt)}
+        {recoveryButton('scan', 'Сканом накладной', onOpenScanReceipt)}
+      </FormErrorNotice>
       <div style={formGridStyle}>
         <input placeholder={inventoryOnly ? 'Номер документа (необязательно)' : 'Номер накладной *'} value={newInvoice.number} onChange={event => setNewInvoice({...newInvoice, number: event.target.value})} style={{...inp,marginBottom:0,width:'100%',minWidth:0,boxSizing:'border-box'}}/>
         <input type="date" value={newInvoice.date} onChange={event => setNewInvoice({...newInvoice, date: event.target.value})} style={{...inp,marginBottom:0,width:'100%',minWidth:0,boxSizing:'border-box'}}/>
@@ -224,7 +242,7 @@ export function WarehouseInvoiceForm({
             <option value="Основной склад">Основной склад</option>
             {(projects || []).map(project => <option key={project.id} value={project.name}>{project.name}</option>)}
           </select>
-          {newInvoice.locationError && <p role="alert" style={{color:C.danger,fontSize:'13px',margin:'6px 0 0'}}>{newInvoice.locationError}</p>}
+          <FormErrorNotice message={newInvoice.locationError} onClose={() => setNewInvoice(prev => ({...prev, locationError: ''}))} />
           {invoiceProject && (
             <p style={{color:C.textSec,fontSize:'12px',lineHeight:1.45,margin:'6px 0 0'}}>
               Ручной приход на объект разрешён для прямых закупок и распоряжений директора. Позиции попадут в материалы объекта, журнал движения и сметный контроль; поставки по заявке принимайте через цепочку снабжения, чтобы не задвоить приход.

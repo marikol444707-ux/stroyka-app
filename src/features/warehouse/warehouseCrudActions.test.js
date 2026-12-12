@@ -19,12 +19,17 @@ test('saveTool keeps the form open and explains a failed API response', async ()
   global.fetch = jest.fn(async () => ({ok: false, json: async () => ({detail: 'Нет выбранной компании'})}));
   const refreshData = jest.fn();
   const setShowForm = jest.fn();
-  const actions = createActions({refreshData, setShowForm});
+  const setNewTool = jest.fn();
+  const actions = createActions({refreshData, setShowForm, setNewTool});
 
   const saved = await actions.saveTool();
 
   expect(saved).toBe(false);
-  expect(global.alert).toHaveBeenCalledWith('Нет выбранной компании');
+  expect(setNewTool.mock.calls[0][0]({name: 'Штукатурная станция'})).toEqual(expect.objectContaining({
+    name: 'Штукатурная станция',
+    saveError: 'Нет выбранной компании',
+  }));
+  expect(global.alert).not.toHaveBeenCalled();
   expect(refreshData).not.toHaveBeenCalled();
   expect(setShowForm).not.toHaveBeenCalledWith(false);
 });
@@ -100,8 +105,11 @@ test('applyWarehouseMovement keeps only unprocessed rows after a partial server 
 
   expect(result).toEqual({success:false});
   expect(refreshData).toHaveBeenCalledTimes(1);
-  expect(setNewMovement).toHaveBeenCalledWith({...draft, selectedMaterials:draft.selectedMaterials.slice(1)});
-  expect(global.alert).toHaveBeenCalledWith(expect.stringContaining('Перемещено позиций: 1'));
+  expect(setNewMovement).toHaveBeenCalledWith(expect.objectContaining({
+    selectedMaterials: draft.selectedMaterials.slice(1),
+    saveError: expect.stringContaining('Перемещено позиций: 1'),
+  }));
+  expect(global.alert).not.toHaveBeenCalled();
 });
 
 test('applyWarehouseMovement reports a rejected operation and keeps the draft', async () => {
@@ -128,9 +136,11 @@ test('applyWarehouseMovement reports a rejected operation and keeps the draft', 
   const result = await actions.applyWarehouseMovement();
 
   expect(result).toEqual({success: false});
-  expect(global.alert).toHaveBeenCalledWith('Используйте распределение конкретной партии');
+  expect(setNewMovement).toHaveBeenCalledWith(expect.objectContaining({
+    saveError: 'Используйте распределение конкретной партии',
+  }));
+  expect(global.alert).not.toHaveBeenCalled();
   expect(refreshData).not.toHaveBeenCalled();
-  expect(setNewMovement).not.toHaveBeenCalled();
 });
 
 test('saveInvoiceNew preserves OCR supplier identity for automatic accounting linkage', async () => {
