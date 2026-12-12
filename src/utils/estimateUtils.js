@@ -147,7 +147,7 @@ export const inferEstimateUnit = (it={}, sectionName='') => {
   const currentBaseUnit = _normalizeUnit(normalizeMeasure(1, current).unit || current || '');
   const looksAreaWork = itemType !== 'material' && estimateTextHasAny(text, ['поверхност','фасад','стен','перегород','потолк','потолоч','обои','облицов','окраск','штукатур','шпатлев','шпаклев','грунтов','плитк','керамогранит','гранит','линолеум','покрытие пола','полы','пола','гкл','гипсокартон','сетка']);
   const looksLinearWork = estimateTextHasAny(text, ['кабель','провод','труба','трубопровод','лоток','короб','уголок','уголк','угол','плинтус','наличник','профиль маяч','маяк','подоконник','погон']);
-  if (!it.isImported && currentBaseUnit === 'м' && looksAreaWork && !looksLinearWork) return '100 м2';
+  if (!it.isImported && currentBaseUnit === 'м' && looksAreaWork && !looksLinearWork) return 'м2';
   if (!estimateUnitLooksUnknown(current)) return current;
   if (itemType === 'material') {
     if (estimateTextHasAny(text, ['смесь','штукатурная','шпатлевка','шпатлевк','шпаклевка','шпаклевк','клей','затирка','цемент','пескобетон','сухая смесь'])) return 'кг';
@@ -159,7 +159,7 @@ export const inferEstimateUnit = (it={}, sectionName='') => {
   if (estimateTextHasAny(text, ['розет','выключател','светильник','табло','прибор','радиатор','решетк','унитаз','раковин','смесител','коробка ответвительная','дверной блок','оконный блок','полотно','шкаф','стол'])) return 'шт';
   if (estimateTextHasAny(text, ['уголок','уголк','угол','плинтус','наличник','кабель','провод','труба','трубопровод','лоток','короб','профиль маяч','профиль','маяк','подоконник'])) return 'м';
   if (estimateTextHasAny(text, ['бетон','каркас из брус','брусьев','брус'])) return 'м3';
-  if (itemType !== 'material' && estimateTextHasAny(text, ['поверхност','фасад','стен','перегород','потолк','потолоч','обои','облицов','окраск','штукатур','шпатлев','шпаклев','грунтов','плитк','керамогранит','гранит','линолеум','покрытие пола','полы','пола','гкл','гипсокартон','сетка'])) return '100 м2';
+  if (itemType !== 'material' && estimateTextHasAny(text, ['поверхност','фасад','стен','перегород','потолк','потолоч','обои','облицов','окраск','штукатур','шпатлев','шпаклев','грунтов','плитк','керамогранит','гранит','линолеум','покрытие пола','полы','пола','гкл','гипсокартон','сетка'])) return 'м2';
   return 'шт';
 };
 export const estimateMeasurementBasisMeta = (basis) => ESTIMATE_MEASUREMENT_BASE_BY_ID[basis] || ESTIMATE_MEASUREMENT_BASE_BY_ID.manual;

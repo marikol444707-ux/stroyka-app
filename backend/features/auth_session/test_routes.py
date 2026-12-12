@@ -6,10 +6,15 @@ from backend.features.auth_session.routes import register_auth_session_module
 
 
 class FakeApp:
+    def __init__(self):
+        self.routes = {}
+
     def get(self, path):
         def decorator(handler):
-            self.handler = handler
-            self.path = path
+            self.routes[path] = handler
+            if path == "/auth/session":
+                self.handler = handler
+                self.path = path
             return handler
         return decorator
 
@@ -87,7 +92,7 @@ def build(cursor, *, opened):
         "enrich_worker_project_links": lambda cur, user: user,
         "cursor_factory": None,
     })
-    return app.handler, connection
+    return app, connection
 
 
 class AuthSessionRouteTests(unittest.TestCase):
@@ -104,7 +109,8 @@ class AuthSessionRouteTests(unittest.TestCase):
             "two_factor_secret": "totp",
             "auth_session_two_factor_passed": False,
         })
-        handler, connection = build(cursor, opened=opened)
+        app, connection = build(cursor, opened=opened)
+        handler = app.handler
         result = handler(Request({"stroyka_session": "real-cookie"}))
         self.assertEqual(result["id"], 7)
         self.assertEqual(result["role"], "прораб")
@@ -128,7 +134,8 @@ class AuthSessionRouteTests(unittest.TestCase):
     def test_missing_tampered_and_bearer_cookies_stay_logged_out(self):
         opened = []
         cursor = FakeCursor(None)
-        handler, connection = build(cursor, opened=opened)
+        app, connection = build(cursor, opened=opened)
+        handler = app.handler
         with self.assertRaises(HTTPException) as missing:
             handler(Request({}))
         self.assertEqual(missing.exception.status_code, 401)
@@ -149,7 +156,8 @@ class AuthSessionRouteTests(unittest.TestCase):
             "active": True,
             "auth_session_two_factor_passed": False,
         })
-        handler, connection = build(cursor, opened=[])
+        app, connection = build(cursor, opened=[])
+        handler = app.handler
         with self.assertRaises(HTTPException) as raised:
             handler(Request({"stroyka_session": "director-cookie"}))
         self.assertEqual(raised.exception.status_code, 401)
@@ -165,7 +173,8 @@ class AuthSessionRouteTests(unittest.TestCase):
             "active": True,
             "auth_session_two_factor_passed": True,
         })
-        handler, _connection = build(cursor, opened=[])
+        app, _connection = build(cursor, opened=[])
+        handler = app.handler
         result = handler(Request({"stroyka_session": "director-cookie"}))
         self.assertEqual(result["companyId"], 9)
         self.assertEqual(result["role"], "директор")
@@ -179,11 +188,22 @@ class AuthSessionRouteTests(unittest.TestCase):
             "company_id": 4,
             "active": True,
         })
-        handler, connection = build(cursor, opened=[])
+        app, connection = build(cursor, opened=[])
+        handler = app.handler
         with self.assertRaises(HTTPException) as raised:
             handler(Request({"stroyka_session": "cookie"}))
         self.assertEqual(raised.exception.status_code, 401)
         self.assertFalse(connection.committed)
+
+    def test_signed_out_session_and_me_are_401_json(self):
+        app, _connection = build(FakeCursor(), opened=[])
+        for path in ("/auth/session", "/auth/me"):
+            with self.subTest(path=path):
+                with self.assertRaises(HTTPException) as raised:
+                    app.routes[path](Request({}))
+                self.assertEqual(raised.exception.status_code, 401)
+                self.assertIsInstance(raised.exception.detail, str)
+                self.assertNotIn("<", raised.exception.detail)
 
 
 if __name__ == "__main__":

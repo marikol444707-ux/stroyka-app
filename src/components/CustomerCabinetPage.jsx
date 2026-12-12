@@ -256,7 +256,7 @@ export default function CustomerCabinetPage(props) {
               </div>
               <div style={{ ...card, padding: '16px', textAlign: 'center' }}>
                 <p style={{ color: C.textSec, fontSize: '12px', margin: '0 0 4px' }}>Бюджет</p>
-                <b style={{ color: C.text, fontSize: '16px' }}>{Number(myProject.budget || 0).toLocaleString() + ' ₽'}</b>
+                <b style={{ color: C.text, fontSize: '16px' }}>{(Number(myProject.budget || 0) > 0 ? Number(myProject.budget) : Number(progress.plan || 0)).toLocaleString() + ' ₽'}</b>
               </div>
               <div style={{ ...card, padding: '16px', textAlign: 'center' }}>
                 <p style={{ color: C.textSec, fontSize: '12px', margin: '0 0 4px' }}>Срок сдачи</p>

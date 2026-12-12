@@ -462,6 +462,13 @@
       "methods": [
         "GET"
       ],
+      "path": "/auth/me"
+    },
+    {
+      "dependencies": [],
+      "methods": [
+        "GET"
+      ],
       "path": "/auth/session"
     },
     {

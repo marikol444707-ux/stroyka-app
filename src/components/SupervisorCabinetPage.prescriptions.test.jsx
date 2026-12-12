@@ -1,0 +1,53 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import SupervisorCabinetPage from './SupervisorCabinetPage';
+
+const project = { id: 41, companyId: 3, name: 'Объект', status: 'В работе' };
+
+function renderCabinet(extra = {}) {
+  const refreshData = jest.fn(async () => {});
+  render(
+    <SupervisorCabinetPage
+      C={{}}
+      projects={[project]}
+      user={{ id: 21, name: 'Инспектор', role: 'технадзор', companyId: 3, projectId: 41 }}
+      companyContext={{ mode: 'company', selectedCompanyId: 3, companies: [{ companyId: 3, role: 'технадзор' }] }}
+      listSearch=""
+      matchSearch={() => true}
+      computeNotifications={() => []}
+      fmtMeasure={(quantity, unit) => `${quantity} ${unit}`}
+      fileSrc={value => value}
+      projectRealProgress={() => 0}
+      projectPlanDone={() => ({ done: 0, plan: 0 })}
+      checklists={[]}
+      prescriptionsList={[{ id: 9, projectId: 41, projectName: 'Другое имя', violation: 'Открытый шов' }]}
+      workJournal={[]}
+      hiddenActs={[]}
+      supervisorActs={[]}
+      materialInspections={[]}
+      refreshData={refreshData}
+      setPrescriptionPhoto={jest.fn()}
+      {...extra}
+    />
+  );
+  return { refreshData };
+}
+
+test('a prescription for the assigned object stays in the list', () => {
+  renderCabinet();
+  expect(screen.getByText('Открытый шов')).toBeInTheDocument();
+  expect(screen.queryByText('Предписаний нет')).not.toBeInTheDocument();
+});
+
+test('issuing a prescription stores the object id and reloads the list', async () => {
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ id: 10, ok: true }) }));
+  window.alert = jest.fn();
+  const { refreshData } = renderCabinet();
+  fireEvent.change(document.getElementById('pres_desc_tn'), { target: { value: 'Нет ограждения' } });
+  fireEvent.click(screen.getByRole('button', { name: /Выдать предписание/ }));
+  await waitFor(() => expect(refreshData).toHaveBeenCalledWith('project-prescriptions'));
+  expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/prescriptions'), expect.objectContaining({
+    method: 'POST',
+    body: expect.stringContaining('"projectId":41'),
+  }));
+  expect(refreshData).toHaveBeenCalledWith('project-prescriptions');
+});

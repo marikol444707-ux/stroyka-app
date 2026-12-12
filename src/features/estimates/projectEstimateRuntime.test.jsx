@@ -126,6 +126,7 @@ describe('active estimate project ownership', () => {
     ]);
 
     expect(runtime.activeEstimatesForProject(project)).toEqual([]);
+    expect(runtime.customerActiveEstimateCount(project)).toBe(2);
   });
 });
 

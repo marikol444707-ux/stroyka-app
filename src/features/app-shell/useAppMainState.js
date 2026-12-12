@@ -172,6 +172,7 @@ export function useAppMainState(companyContextKey = '') {
   const [leads, setLeads] = useState([]);
   const [masterRatings, setMasterRatings] = useState({});
   const [activityLog, setActivityLog] = useState([]);
+  const [accessMessage, setAccessMessage] = useState('');
   const [invoices, setInvoices] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [aiFindings, setAiFindings] = useState([]);
@@ -324,7 +325,7 @@ export function useAppMainState(companyContextKey = '') {
 
   return {
     accountablePayments, accountingDocProject, accountingTab, activePage, activeProjectTab, activeTabGroup,
-    activityLog, actPayments, aiFindings, aiTasks, allBrigadeItems, allBrigadePayments, auditLog, brigadeCoef,
+    activityLog, accessMessage, actPayments, aiFindings, aiTasks, allBrigadeItems, allBrigadePayments, auditLog, brigadeCoef,
     brigadeContractItems, brigadeContracts, brigadePayments, cableJournal, checklists, checklistItems,
     clients, companyChatMessage, companyDocuments, companyMessages, companyName, companyReqForm,
     companyRequisites, confirmAcceptedQty, confirmComment, confirmingEntry, consentChecked, contracts,
@@ -362,7 +363,7 @@ export function useAppMainState(companyContextKey = '') {
     users, warehouseMain, warehouseMovements, warehouses, warehouseTab, warrantyDefects, warrantyEditForm,
     weatherLog, weatherTab, workJournal, workJournalPage,
     setAccountablePayments, setAccountingDocProject, setAccountingTab, setActivePage, setActiveProjectTab,
-    setActiveTabGroup, setActivityLog, setActPayments, setAiFindings, setAiTasks, setAllBrigadeItems, setAllBrigadePayments,
+    setActiveTabGroup, setActivityLog, setAccessMessage, setActPayments, setAiFindings, setAiTasks, setAllBrigadeItems, setAllBrigadePayments,
     setAuditLog, setBrigadeCoef, setBrigadeContractItems, setBrigadeContracts, setBrigadePayments,
     setCableJournal, setChecklists, setChecklistItems, setClients, setCompanyChatMessage, setCompanyDocuments,
     setCompanyMessages, setCompanyName, setCompanyReqForm, setCompanyRequisites, setConfirmAcceptedQty,

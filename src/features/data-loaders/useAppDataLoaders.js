@@ -359,7 +359,7 @@ export const useAppDataLoaders = (ctx) => {
         const shouldLoadAccountingAtBoot = canLoadAccountingDataForRole(role) || isFinanceRole;
         const shouldLoadBrigadeAtBoot = shouldLoadPeopleAtBoot || shouldLoadAccountingAtBoot || isWorkerRole;
         const [
-          p,u,sr,ait,oe,pp,wm,wj,s,pw,ct,ia,mp,bc,abi,est,er,hwa,mij,cbj,sva,pdocs,pmeas,supplierCards,supplierItems
+          p,u,sr,ait,oe,pp,wm,wj,s,pw,ct,ia,mp,bc,abi,est,er,hwa,mij,cbj,sva,pdocs,pmeas,supplierCards,supplierItems,pres
         ] = await Promise.all([
           role === 'поставщик' ? Promise.resolve([]) : getApi('/projects'),
           shouldLoadUsersAtBoot ? getApi('/users') : Promise.resolve([]),
@@ -386,6 +386,7 @@ export const useAppDataLoaders = (ctx) => {
           canSeeProjectDocs ? getApi('/project-measurements') : Promise.resolve([]),
           role === 'поставщик' ? getApi('/suppliers') : Promise.resolve([]),
           role === 'поставщик' ? getApi('/supplier-catalog') : Promise.resolve([]),
+          canSeeProjectDocs ? getApi('/prescriptions') : Promise.resolve([]),
         ]);
         if (role === 'поставщик') {
           setSuppliers(Array.isArray(supplierCards) ? supplierCards : []);
@@ -416,6 +417,7 @@ export const useAppDataLoaders = (ctx) => {
         setSupervisorActs(Array.isArray(sva)?sva:[]);
         if (role !== 'заказчик') setProjectDocuments(Array.isArray(pdocs)?pdocs:[]);
         setProjectMeasurements(Array.isArray(pmeas)?pmeas:[]);
+        setPrescriptionsList(Array.isArray(pres)?pres:[]);
       });
     } finally {
       setInitialDataLoaded(true);

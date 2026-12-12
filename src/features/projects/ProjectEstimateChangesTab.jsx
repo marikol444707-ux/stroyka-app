@@ -6,7 +6,8 @@ export default function ProjectEstimateChangesTab({ ctx, project }) {
     API, Bot, C, Check, EMPTY_ESTIMATE_CHANGE, ESTIMATE_CHANGE_TYPES, ESTIMATE_CHANGE_VISIBLE_STATUSES,
     Eye, FileText, GitBranch, Plus, UNITS, Upload, X, activeProjectTab, activeEstimatesForProject,
     appendPhotos, approveUnexpectedWork, badge, btnB, btnG, btnGr, btnO, btnR,
-    buildSupplementaryAgreementContent, card, denormalizeMeasure, estimateChangesForNewEstimate,
+    buildSupplementaryAgreementContent, card, denormalizeMeasure,     customerActiveEstimateCount,
+    estimateChangesForNewEstimate,
     estimateItemOptionsForProject, estimatePackage, estimateReconciliationsForProject, fileSrc,
     fmtMeasure, includeChangesInNewEstimate, includableEstimateChanges, inp,
     isApprovedEstimateChangeStatus, isLeadership, newUnexpected, normalizeMeasure, refreshData,
@@ -63,8 +64,8 @@ export default function ProjectEstimateChangesTab({ ctx, project }) {
             <select value={newUnexpected.changeType} onChange={e=>setNewUnexpected({...EMPTY_ESTIMATE_CHANGE,changeType:e.target.value,price:newUnexpected.price})} style={{...inp,marginBottom:0}}>
               {ESTIMATE_CHANGE_TYPES.map(t=><option key={t}>{t}</option>)}
             </select>
-            {(()=>{const opts=estimateItemOptionsForProject(p);return(<select value={[newUnexpected.estimateId||'',newUnexpected.sectionName||'',newUnexpected.estimateItemName||''].join('|')} disabled={newUnexpected.changeType!=='Дополнительный объём к строке сметы'||opts.length===0} onChange={e=>{const o=opts.find(x=>[x.estimateId,x.sectionName,x.name].join('|')===e.target.value);if(!o)return;setNewUnexpected({...newUnexpected,estimateId:o.estimateId,sectionName:o.sectionName,estimateItemName:o.name,description:o.name,unit:o.unit,baseQuantity:o.quantity,quantity:'',newRequiredQuantity:'',deltaQuantity:'',price:Math.round(o.pricePerUnit||0)});}} style={{...inp,marginBottom:0}}>
-              <option value=''>{opts.length?'Привязать строку сметы':'Активная смета не найдена'}</option>
+            {(()=>{const opts=estimateItemOptionsForProject(p);const activeCount=typeof customerActiveEstimateCount==='function'?customerActiveEstimateCount(p):0;const linePlaceholder=opts.length?'Привязать строку сметы':(activeCount>0?'Активные сметы есть, но строки сейчас недоступны. Откройте смету и оставьте в пакете одну активную.':'Активная смета не найдена');return(<select aria-label="Строка сметы" value={[newUnexpected.estimateId||'',newUnexpected.sectionName||'',newUnexpected.estimateItemName||''].join('|')} disabled={newUnexpected.changeType!=='Дополнительный объём к строке сметы'||opts.length===0} onChange={e=>{const o=opts.find(x=>[x.estimateId,x.sectionName,x.name].join('|')===e.target.value);if(!o)return;setNewUnexpected({...newUnexpected,estimateId:o.estimateId,sectionName:o.sectionName,estimateItemName:o.name,description:o.name,unit:o.unit,baseQuantity:o.quantity,quantity:'',newRequiredQuantity:'',deltaQuantity:'',price:Math.round(o.pricePerUnit||0)});}} style={{...inp,marginBottom:0}}>
+              <option value=''>{linePlaceholder}</option>
               {opts.map(o=><option key={o.key} value={[o.estimateId,o.sectionName,o.name].join('|')}>{(o.sectionName?o.sectionName+' / ':'')+o.name+' · '+fmtMeasure(o.quantity,o.unit)}</option>)}
             </select>);})()}
           </div>

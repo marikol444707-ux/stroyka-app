@@ -22,6 +22,21 @@ function useCustomerHarness() {
   return { ...runtime, docs, payments, recordsState };
 }
 
+test('technical supervision loads issued prescriptions when the cabinet refreshes', async () => {
+  const setPrescriptionsList = jest.fn();
+  const row = { id: 4, projectId: 11, projectName: 'Школа', violation: 'Шов' };
+  global.fetch = jest.fn(async url => ({ ok: true, headers: snapshotHeaders,
+    json: async () => String(url).includes('/prescriptions') ? [row] : [] }));
+  const { result } = renderHook(() => useJournalHarness(company(2), {
+    user: { id: 8, role: 'технадзор', companyId: 2 },
+    activePage: 'dashboard',
+    setPrescriptionsList,
+    roleFlagsForUser: () => ({ role: 'технадзор', canSeeProjectDocs: true }),
+  }));
+  await act(async () => { await result.current.refreshData('dashboard'); });
+  expect(fetch.mock.calls.some(([url]) => String(url).includes('/prescriptions'))).toBe(true);
+  expect(setPrescriptionsList).toHaveBeenCalledWith([row]);
+});
 test('generic customer loading neither duplicates document reads nor clears the owned snapshot', async () => {
   const document = { id: 1, companyId: 2, projectId: 11, side: 'customer', docType: 'Visible' };
   const payment = { id: 9, companyId: 2, projectId: 11, amount: 150.12 };

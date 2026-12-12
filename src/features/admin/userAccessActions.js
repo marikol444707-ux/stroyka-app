@@ -11,6 +11,7 @@ export const createUserAccessActions = ({
   setEditingItem,
   setGeneratedInviteLink,
   setNewUser,
+  setAccessMessage,
   setShowForm,
   supplierInviteForm,
   user,
@@ -36,9 +37,19 @@ export const createUserAccessActions = ({
     }
     return response;
   };
+  const report = (message) => {
+    if (typeof setAccessMessage === 'function') {
+      setAccessMessage(message || '');
+      return;
+    }
+    alert(message);
+  };
   const guarded = action => async (...args) => {
-    try { return await action(...args); }
-    catch (error) { alert(error.message || 'Не удалось сохранить изменения'); }
+    try {
+      if (typeof setAccessMessage === 'function') setAccessMessage('');
+      return await action(...args);
+    }
+    catch (error) { report(error.message || 'Не удалось сохранить изменения'); }
   };
 
   const saveUser = async () => {

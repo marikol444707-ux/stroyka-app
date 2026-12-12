@@ -39,9 +39,8 @@ const EXTRA_ROLE_OPTIONS = [
   'менеджер_crm',
   'заказчик',
   'поставщик',
-  'system_owner',
-  'platform_support',
 ];
+const PLATFORM_ASSIGNMENT_ROLES = new Set(['system_owner', 'platform_admin', 'platform_support', 'billing_admin']);
 const ROLE_OPTIONS = Array.from(new Set([...DEFAULT_ROLE_OPTIONS, ...EXTRA_ROLE_OPTIONS]));
 const ROLE_ORDER = new Map(ROLE_OPTIONS.map((role, index) => [role, index]));
 let assignmentDraftSeq = 0;
@@ -441,8 +440,8 @@ export default function AssignmentsPage({
   const statusOptions = React.useMemo(() => Array.from(new Set(assignmentTasks.map(task => task.status || 'Новое'))), [assignmentTasks]);
   const roleOptions = React.useMemo(() => {
     const roles = new Set(ROLE_OPTIONS);
-    (users || []).forEach(item => item.role && roles.add(item.role));
-    assignmentTasks.forEach(task => task.assignedRole && roles.add(task.assignedRole));
+    (users || []).forEach(item => item.role && !PLATFORM_ASSIGNMENT_ROLES.has(item.role) && roles.add(item.role));
+    assignmentTasks.forEach(task => task.assignedRole && !PLATFORM_ASSIGNMENT_ROLES.has(task.assignedRole) && roles.add(task.assignedRole));
     return Array.from(roles).sort((a, b) => (
       roleOrder(a) - roleOrder(b) || roleLabel(a).localeCompare(roleLabel(b), 'ru')
     ));
@@ -662,6 +661,7 @@ export default function AssignmentsPage({
                       style={inp}
                     />
                     <select
+                      aria-label="Роль исполнителя"
                       value={row.assignedRole}
                       onChange={e => updateDraftRow(row.id, { assignedRole: e.target.value, assignedTo: '' })}
                       style={inp}

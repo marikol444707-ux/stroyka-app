@@ -1,6 +1,7 @@
 import {
   buildEstimateDiff,
   buildEstimateMaterialSummary,
+  inferEstimateUnit,
   isEstimateMaterialItem,
   isEstimateWorkItem,
   normalizeEstimateWorkingItem,
@@ -128,4 +129,9 @@ describe('estimate material summary', () => {
     expect(estimate.sections[0].items[0].quantity).toBe(10);
     expect(summary.totalSourceRows).toBe(3);
   });
+});
+
+test('a new plaster line uses square meters, and a chosen bag unit is kept', () => {
+  expect(inferEstimateUnit({ name: 'Штукатурка стен', itemType: 'work', unit: '' }, 'Отделка')).toBe('м2');
+  expect(inferEstimateUnit({ name: 'Штукатурная смесь', itemType: 'material', unit: 'мешок' }, 'Отделка')).toBe('мешок');
 });

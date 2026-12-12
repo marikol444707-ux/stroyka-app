@@ -34,6 +34,13 @@ describe('measureUtils', () => {
     expect(normalizeMeasure('7', 'шт')).toEqual({ qty: 7, unit: 'шт', factor: 1 });
   });
 
+  test('a real volume of 100 square meters is not shown as 10000 or divided on save', () => {
+    expect(normalizeMeasure(100, '100 м2')).toEqual({ qty: 100, unit: 'м2', factor: 1 });
+    expect(fmtMeasure(100, '100 м2')).toBe('100 м2');
+    expect(denormalizeMeasure(100, '100 м2', 100)).toBe(100);
+    expect(denormalizeMeasure(23, '100 м2', 0.23)).toBeCloseTo(0.23);
+  });
+
   test('denormalizeMeasure stores quantities back in imported units', () => {
     expect(denormalizeMeasure(23, '100 м2')).toBeCloseTo(0.23);
     expect(denormalizeMeasure(500, '1000 шт')).toBeCloseTo(0.5);

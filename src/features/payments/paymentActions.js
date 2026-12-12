@@ -1,4 +1,4 @@
-import { writePrivateJson } from '../app-shell/privateBrowserStorage';
+import { privateScopeFromStorage, readPrivateJson, writePrivateJson } from '../app-shell/privateBrowserStorage';
 import { createActPaymentForm, createBrigadePaymentForm } from './paymentInitialForms';
 
 export const createPaymentActions = ({
@@ -28,6 +28,7 @@ export const createPaymentActions = ({
     const amount = Number(newPayment.amount);
     if (!Number.isFinite(amount) || amount <= 0) { alert('Введите сумму оплаты больше нуля'); return; }
     const paymentNote = 'Оплата акта #' + actId + ' · ' + (act.masterName || act.brigadeName || act.performerName || 'исполнитель') + (newPayment.notes ? ' · ' + newPayment.notes : '');
+    const paymentScope = privateScopeFromStorage();
     const payRes = await fetch(API + '/interim-acts/' + actId + '/pay', {
       method: 'POST',
       headers: {'Content-Type':'application/json'},
@@ -44,9 +45,16 @@ export const createPaymentActions = ({
       return;
     }
     const payment = {...newPayment, id:Date.now(), actId, amount};
-    const updated = [...actPayments, payment];
-    setActPayments(updated);
-    writePrivateJson('actPayments', updated);
+    const currentScope = privateScopeFromStorage();
+    const sameCompany = currentScope.userId === paymentScope.userId && currentScope.companyId === paymentScope.companyId;
+    if (sameCompany) {
+      const updated = [...actPayments, payment];
+      setActPayments(updated);
+      writePrivateJson('actPayments', updated, paymentScope);
+    } else {
+      const existing = readPrivateJson('actPayments', paymentScope, []);
+      writePrivateJson('actPayments', [...(Array.isArray(existing) ? existing : []), payment], paymentScope);
+    }
     await refreshData();
     setNewPayment(createActPaymentForm());
     setShowPayActModal(null);

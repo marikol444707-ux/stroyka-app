@@ -219,6 +219,13 @@ export function createProjectEstimateRuntime({
     workJournal,
   });
 
+  const customerActiveEstimateCount = (p) => visibleEstimatesForCurrentUser(estimatesList || [])
+    .filter(e => (
+      sameStoredProjectOwner(p, e)
+      && estimateKind(e) === 'Заказчик'
+      && e.status === 'Активная'
+      && !isArchivedEstimate(e)
+    )).length;
   const estimateItemOptionsForProject = (p) => estimateItemOptionsFromActiveEstimates(activeEstimatesForProject(p, 'Заказчик'));
   const includableEstimateChanges = (projectName) => includableEstimateChangesForProject(projectName, unexpectedWorksList);
   const estimateChangesForNewEstimate = (project, est) => estimateChangesForNewEstimateFromList({
@@ -235,6 +242,7 @@ export function createProjectEstimateRuntime({
     buildWorkJournalEstimateReconciliationContent,
     estimateChangeRowsForDocs,
     estimateChangesForNewEstimate,
+    customerActiveEstimateCount,
     estimateItemOptionsForProject,
     estimateMeasurementComparisonSummary,
     getProjectEstimateWorkOptions,

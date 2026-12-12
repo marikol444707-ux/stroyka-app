@@ -32,6 +32,7 @@ function UsersPage({
   generateTempPassword,
   toggleUserActive,
   deleteUser,
+  accessMessage = '',
   resetUserTwoFactor,
   showInvites,
   setShowInvites,
@@ -284,6 +285,7 @@ function UsersPage({
         <input placeholder="Поиск..." value={searchUser} onChange={e=>setSearchUser(e.target.value)} style={{...inp,marginBottom:0,width:'220px'}}/>
       </div>
 
+      {accessMessage ? <p role="alert" style={{color:C.danger||'#b91c1c',margin:'0 0 12px'}}>{accessMessage}</p> : null}
       {showForm&&(<div style={{...card,padding:'20px',marginBottom:'20px'}}>
         <h3 style={{color:C.text,marginBottom:'15px',fontWeight:'700'}}>{editingItem?'Редактировать':'Новый пользователь'}</h3>
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,240px),1fr))',gap:'10px'}}>
@@ -392,7 +394,7 @@ function UsersPage({
                 <button onClick={()=>openMaxBinding(u)} title={messengerLoading?'Связки загружаются':'Привязать MAX'} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>MAX</button>
                 <button onClick={()=>editUser(u)} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}><Edit2 size={11}/></button>
                 {u.twoFactorEnabled&&<button onClick={()=>resetUserTwoFactor?.(u)} title="Сбросить 2FA" style={{...btnG,padding:'5px 8px',fontSize:'11px'}}>2FA</button>}
-                {u.active===false?<button onClick={()=>toggleUserActive(u,true)} style={{...btnGr,padding:'5px 8px',fontSize:'11px'}}><Check size={11}/></button>:u.id!==user.id&&<button onClick={()=>deleteUser(u)} style={{...btnR,padding:'5px 8px',fontSize:'11px'}}><X size={11}/></button>}
+                {u.active===false?<button aria-label={"Включить доступ " + u.name} onClick={()=>toggleUserActive(u,true)} style={{...btnGr,padding:'5px 8px',fontSize:'11px'}}><Check size={11}/></button>:u.id!==user.id&&<button aria-label={"Отключить доступ " + u.name} title="Отключить доступ. История останется в системе." onClick={()=>deleteUser(u)} style={{...btnR,padding:'5px 8px',fontSize:'11px'}}><X size={11}/></button>}
               </div>
             </div>))}
           </div>)}

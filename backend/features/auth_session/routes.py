@@ -34,6 +34,7 @@ def register_auth_session_module(app, deps):
     cursor_factory = deps.get("cursor_factory") or psycopg2.extras.RealDictCursor
 
     @app.get("/auth/session")
+    @app.get("/auth/me")
     def read_auth_session(request: Request):
         try:
             token = request.cookies.get(cookie_name) if request is not None else ""

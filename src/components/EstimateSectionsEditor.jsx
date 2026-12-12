@@ -1,6 +1,7 @@
 import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { C, btnB, btnG, btnO, btnR, card, inp, tbl, tblC, tblH } from '../constants/uiTheme';
+import { UNITS } from '../constants/catalogs';
 import { denormalizeMeasure, fmtMeasure, normalizeMeasure, toNum } from '../utils/measureUtils';
 import {
   estimateImportLineMeta,
@@ -200,8 +201,13 @@ export default function EstimateSectionsEditor({
                             </td>
                             <td style={estimateTblC}>{autoPill(meta.icon, meta.label)}</td>
                             <td style={estimateTblC}>{autoPill(basisMeta.icon, isWork ? basisMeta.label : '—', !isWork)}</td>
-                            <td style={estimateTblC}>{autoPill('', qtyNorm.unit || item.unit || 'шт')}</td>
-                            <td style={estimateTblC}><input type="number" step="any" inputMode="decimal" value={qtyNorm.qty || ''} onChange={e => updateItem(item._idx, 'quantity', denormalizeMeasure(e.target.value, item.unit))} onBlur={persist} style={inpCell} /></td>
+                            <td style={estimateTblC}>{item.isImported ? autoPill('', qtyNorm.unit || item.unit || 'шт') : (
+                              <select aria-label={`Единица: ${item.name || 'позиция'}`} value={item.unit || 'шт'} onChange={e => updateItem(item._idx, 'unit', e.target.value, true)} style={inpCell}>
+                                {!UNITS.includes(item.unit) && item.unit ? <option value={item.unit}>{item.unit}</option> : null}
+                                {UNITS.map(unit => <option key={unit} value={unit}>{unit}</option>)}
+                              </select>
+                            )}</td>
+                            <td style={estimateTblC}><input aria-label={`План: ${item.name || 'позиция'}`} type="number" step="any" inputMode="decimal" value={qtyNorm.qty || ''} onChange={e => updateItem(item._idx, 'quantity', denormalizeMeasure(e.target.value, item.unit, item.quantity))} onBlur={persist} style={inpCell} /></td>
                             <td style={estimateTblC}>
                               <span
                                 aria-label={`Выполнено: ${item.name || 'работа'}`}

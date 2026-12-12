@@ -501,6 +501,7 @@ export function buildAppActionGroups({
     newUser,
     refreshData: () => refreshData('users'),
     setEditingItem,
+    setAccessMessage: appMainState.setAccessMessage,
     setGeneratedInviteLink,
     setNewUser,
     setShowForm,
