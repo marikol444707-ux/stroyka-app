@@ -166,17 +166,12 @@ export const createAuthActions = ({
   };
 
   const saveProfile = async () => {
-    if (!profileData.fullName || !profileData.inn || !profileData.bankAccount) {
-      alert('Заполните обязательные поля');
+    const missing = [];
+    if (!String(profileData.fullName || '').trim()) missing.push('ФИО');
+    if (!String(profileData.phone || '').trim()) missing.push('телефон');
+    if (missing.length) {
+      alert('Для первого входа укажите: ' + missing.join(' и '));
       return;
-    }
-    if (profileData.contractType === 'ООО') {
-      const required = [profileData.kpp, profileData.ogrn, profileData.legalAddress,
-        profileData.signatoryName, profileData.signatoryPosition, profileData.signatoryBasis];
-      if (required.some(value => !String(value || '').trim())) {
-        alert('Для ООО заполните КПП, ОГРН, юридический адрес и данные подписанта');
-        return;
-      }
     }
     if (!consentChecked) {
       alert('Необходимо согласие на обработку ПД');

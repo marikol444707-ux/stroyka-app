@@ -538,6 +538,8 @@ export default function MasterCabinetPage(props) {
             {user.role === 'субподрядчик' ? '🔩 Заполните профиль субподрядчика' : '👷 Заполните профиль'}
           </h2>
           <input placeholder="ФИО *" value={profileData.fullName} onChange={e => setProfileData({ ...profileData, fullName: e.target.value })} style={inp} />
+          <input placeholder="Телефон *" value={profileData.phone} onChange={e => setProfileData({ ...profileData, phone: e.target.value })} style={inp} />
+          <p style={{ color: C.textSec, fontSize: '13px', lineHeight: 1.45, margin: '0 0 12px' }}>Эти данные нужны, чтобы программа сама заполнила договор с вами. Сейчас можно указать только ФИО и телефон, остальное — позже в «Документы».</p>
           <input placeholder="Паспорт серия и номер" value={profileData.passport} onChange={e => setProfileData({ ...profileData, passport: e.target.value })} style={inp} />
           {profileNeedsReveal(profileData) && <button type="button" onClick={() => {
             const reason = window.prompt('Зачем нужно показать персональные данные?');
@@ -545,7 +547,7 @@ export default function MasterCabinetPage(props) {
             if (text.length < 3) return;
             revealMasterProfile(API, user.id, {reason: text}).then((full) => setProfileData((prev) => ({...prev, ...full}))).catch((error) => alert(error.message || 'Не удалось показать данные'));
           }} style={btnB}>Показать</button>}
-          <input placeholder="ИНН *" value={profileData.inn} onChange={e => setProfileData({ ...profileData, inn: e.target.value })} style={inp} />
+          <input placeholder="ИНН" value={profileData.inn} onChange={e => setProfileData({ ...profileData, inn: e.target.value })} style={inp} />
           <select value={profileData.contractType} onChange={e => setProfileData({ ...profileData, contractType: e.target.value })} style={inp}>
             <option>ГПХ</option>
             <option>ИП</option>
@@ -556,18 +558,17 @@ export default function MasterCabinetPage(props) {
             <input placeholder="ОГРНИП" value={profileData.ogrnip} onChange={e => setProfileData({ ...profileData, ogrnip: e.target.value })} style={inp} />
           )}
           {profileData.contractType === 'ООО' && <>
-            <input placeholder="КПП *" value={profileData.kpp} onChange={e => setProfileData({ ...profileData, kpp: e.target.value })} style={inp} />
-            <input placeholder="ОГРН *" value={profileData.ogrn} onChange={e => setProfileData({ ...profileData, ogrn: e.target.value })} style={inp} />
-            <input placeholder="Юридический адрес *" value={profileData.legalAddress} onChange={e => setProfileData({ ...profileData, legalAddress: e.target.value })} style={inp} />
-            <input placeholder="ФИО подписанта *" value={profileData.signatoryName} onChange={e => setProfileData({ ...profileData, signatoryName: e.target.value })} style={inp} />
-            <input placeholder="Должность подписанта *" value={profileData.signatoryPosition} onChange={e => setProfileData({ ...profileData, signatoryPosition: e.target.value })} style={inp} />
-            <input placeholder="Основание полномочий *" value={profileData.signatoryBasis} onChange={e => setProfileData({ ...profileData, signatoryBasis: e.target.value })} style={inp} />
+            <input placeholder="КПП" value={profileData.kpp} onChange={e => setProfileData({ ...profileData, kpp: e.target.value })} style={inp} />
+            <input placeholder="ОГРН" value={profileData.ogrn} onChange={e => setProfileData({ ...profileData, ogrn: e.target.value })} style={inp} />
+            <input placeholder="Юридический адрес" value={profileData.legalAddress} onChange={e => setProfileData({ ...profileData, legalAddress: e.target.value })} style={inp} />
+            <input placeholder="ФИО подписанта" value={profileData.signatoryName} onChange={e => setProfileData({ ...profileData, signatoryName: e.target.value })} style={inp} />
+            <input placeholder="Должность подписанта" value={profileData.signatoryPosition} onChange={e => setProfileData({ ...profileData, signatoryPosition: e.target.value })} style={inp} />
+            <input placeholder="Основание полномочий" value={profileData.signatoryBasis} onChange={e => setProfileData({ ...profileData, signatoryBasis: e.target.value })} style={inp} />
           </>}
-          <input placeholder="Номер счёта *" value={profileData.bankAccount} onChange={e => setProfileData({ ...profileData, bankAccount: e.target.value })} style={inp} />
+          <input placeholder="Номер счёта" value={profileData.bankAccount} onChange={e => setProfileData({ ...profileData, bankAccount: e.target.value })} style={inp} />
           <input placeholder="Банк" value={profileData.bankName} onChange={e => setProfileData({ ...profileData, bankName: e.target.value })} style={inp} />
           <input placeholder="БИК" value={profileData.bankBik} onChange={e => setProfileData({ ...profileData, bankBik: e.target.value })} style={inp} />
           <input placeholder="Корреспондентский счёт" value={profileData.bankCorr} onChange={e => setProfileData({ ...profileData, bankCorr: e.target.value })} style={inp} />
-          <input placeholder="Телефон" value={profileData.phone} onChange={e => setProfileData({ ...profileData, phone: e.target.value })} style={inp} />
           <select value={profileData.specialization} onChange={e => setProfileData({ ...profileData, specialization: e.target.value })} style={inp}>
             <option value="">Специализация</option>
             {['Каменщик', 'Электрик', 'Сантехник', 'Отделочник', 'Кровельщик', 'Бетонщик', 'Монтажник', 'Плотник', 'Сварщик', 'Разнорабочий', 'Общестроительные работы', 'Электромонтаж', 'Сантехника', 'Кровельные работы'].map(s => (

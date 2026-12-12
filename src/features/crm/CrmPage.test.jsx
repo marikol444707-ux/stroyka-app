@@ -1,6 +1,14 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import CrmPage from './CrmPage';
 
+const crmColors = {
+  accent: '#06715c', accentLight: '#e8f5f1', accentBorder: '#b7ddd3',
+  bg: '#fff', border: '#ddd', danger: '#b42318', dangerLight: '#fee4e2', dangerBorder: '#fecdca',
+  success: '#067647', successLight: '#ecfdf3', successBorder: '#abefc6',
+  warning: '#b54708', warningLight: '#fffaeb', warningBorder: '#fedf89',
+  text: '#101828', textSec: '#475467', textMuted: '#667085',
+};
+
 test('shows a direct comparison action for a public-site lead', () => {
   const comparisonUrl = 'https://stroyka26.pro/?project=H1-02&compare=H1-01%2CH1-02#projects';
   render(
@@ -38,6 +46,58 @@ test('shows a direct comparison action for a public-site lead', () => {
   );
 
   expect(screen.getByRole('link', { name: 'Открыть сравнение' })).toHaveAttribute('href', comparisonUrl);
+});
+
+test('заказчики are a tab inside CRM and stay hidden without that access', () => {
+  const { rerender } = render(
+    <CrmPage
+      API=""
+      C={crmColors}
+      CRM_STAGES={['Новый']}
+      btnG={{}}
+      btnB={{}}
+      btnO={{}}
+      btnR={{}}
+      card={{}}
+      leads={[{ id: 1, name: 'Заявка', stage: 'Новый', leadType: 'Клиент' }]}
+      newLead={{}}
+      inp={{}}
+      setEditingItem={jest.fn()}
+      setLeads={jest.fn()}
+      setNewLead={jest.fn()}
+      setShowForm={jest.fn()}
+      showForm={false}
+      clients={[{ id: 3, name: 'ООО Заказчик', phone: '', email: '' }]}
+      projects={[]}
+      matchSearch={() => true}
+      showClientsTab
+    />,
+  );
+  expect(screen.getByRole('tab', { name: 'Заявки' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: 'Заказчики' }));
+  expect(screen.getByText('ООО Заказчик')).toBeInTheDocument();
+  rerender(
+    <CrmPage
+      API=""
+      C={crmColors}
+      CRM_STAGES={['Новый']}
+      btnG={{}}
+      btnB={{}}
+      btnO={{}}
+      btnR={{}}
+      card={{}}
+      leads={[{ id: 1, name: 'Заявка', stage: 'Новый', leadType: 'Клиент' }]}
+      newLead={{}}
+      inp={{}}
+      setEditingItem={jest.fn()}
+      setLeads={jest.fn()}
+      setNewLead={jest.fn()}
+      setShowForm={jest.fn()}
+      showForm={false}
+      showClientsTab={false}
+    />,
+  );
+  expect(screen.queryByRole('tab', { name: 'Заказчики' })).not.toBeInTheDocument();
 });
 
 test('filters the lead list by the readable ad source and shows a count', () => {
