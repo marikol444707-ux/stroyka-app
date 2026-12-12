@@ -155,6 +155,11 @@ class ExportCursor:
                 "download_name": params[7],
             })
             return
+        if "from company_data_exports" in lowered and "expires_at < %s" in lowered:
+            self._many = []
+            return
+        if lowered.startswith("update company_data_exports set archive_path=null"):
+            return
         if lowered == "select * from company_data_exports where id=%s and company_id=%s":
             self._one = _copy(_find_job(self.store, params[0], params[1]))
             return

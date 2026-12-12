@@ -33,7 +33,6 @@ SELECT u.id AS user_id, u.name AS user_name, u.email AS email, u.company_id AS c
         SELECT 1 FROM user_company_roles m
          WHERE m.user_id = u.id
            AND m.company_id = u.company_id
-           AND COALESCE(m.active, TRUE) = TRUE
    )
 """
 

@@ -221,21 +221,48 @@ def build_company_archive(cur, company_id, destination, read_file):
         for row in rows:
             if "company_id" in row and int(row["company_id"]) != company_id:
                 raise RuntimeError("export leaked a foreign company row")
-    members = {}
+    destination = Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
     manifest_tables = []
-    for table, rows in table_rows.items():
-        table_members, formats = _table_members("tables", table, rows)
-        members.update(table_members)
-        manifest_tables.append({"name": table, "rows": len(rows), "formats": formats})
-    company_members, company_formats = _table_members("tables", "companies", [company])
-    members.update(company_members)
-    manifest_tables.append({"name": "companies", "rows": 1, "formats": company_formats})
-    audit_rows = table_rows.get("audit_log") or []
-    audit_members, audit_formats = _table_members("audit", "audit_log", audit_rows)
-    members.update(audit_members)
-
     file_manifest = []
-    for row in table_rows.get("file_ownership") or []:
+    with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for table, rows in table_rows.items():
+            _write_table(archive, "tables", table, rows, manifest_tables)
+        _write_table(archive, "tables", "companies", [company], manifest_tables)
+        audit_rows = table_rows.get("audit_log") or []
+        audit_formats = _write_table(archive, "audit", "audit_log", audit_rows, None)
+        _write_files(archive, cur, company_id, table_rows.get("file_ownership") or [], read_file, file_manifest)
+        manifest = {
+            "companyId": company_id,
+            "exportedAt": dt.datetime.now(dt.timezone.utc).replace(tzinfo=None).isoformat(timespec="seconds") + "Z",
+            "tables": manifest_tables,
+            "auditJournal": {"formats": audit_formats, "rows": len(audit_rows)},
+            "files": file_manifest,
+            "redactedColumns": sorted(REDACTED_COLUMNS),
+            "excludedTables": sorted(EXCLUDED_TABLES),
+            "note": "В архиве только строки этой компании. Пароли и секреты сессий удалены.",
+        }
+        archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8"))
+        archive.writestr("files/manifest.json", json.dumps(file_manifest, ensure_ascii=False, indent=2).encode("utf-8"))
+    included = sum(1 for item in file_manifest if item["included"])
+    return {
+        "rowCount": sum(item["rows"] for item in manifest_tables),
+        "fileCount": included,
+        "byteSize": destination.stat().st_size,
+    }
+
+
+def _write_table(archive, folder, name, rows, manifest_tables):
+    members, formats = _table_members(folder, name, rows)
+    for arcname, payload in members.items():
+        archive.writestr(arcname, payload)
+    if manifest_tables is not None:
+        manifest_tables.append({"name": name, "rows": len(rows), "formats": formats})
+    return formats
+
+
+def _write_files(archive, cur, company_id, rows, read_file, file_manifest):
+    for row in rows:
         entry = {
             "id": row.get("id"),
             "name": row.get("original_name") or "",
@@ -268,32 +295,8 @@ def build_company_archive(cur, company_id, destination, read_file):
             file_manifest.append(entry)
             continue
         arcname = f"files/{int(row.get('id') or 0)}-{_safe_filename(row.get('original_name'))}"
-        members[arcname] = content
+        archive.writestr(arcname, content)
+        del content
         entry["included"] = True
         entry["path"] = arcname
         file_manifest.append(entry)
-
-    manifest = {
-        "companyId": company_id,
-        "exportedAt": dt.datetime.now(dt.timezone.utc).replace(tzinfo=None).isoformat(timespec="seconds") + "Z",
-        "tables": manifest_tables,
-        "auditJournal": {"formats": audit_formats, "rows": len(audit_rows)},
-        "files": file_manifest,
-        "redactedColumns": sorted(REDACTED_COLUMNS),
-        "excludedTables": sorted(EXCLUDED_TABLES),
-        "note": "В архиве только строки этой компании. Пароли и секреты сессий удалены.",
-    }
-    members["manifest.json"] = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
-    members["files/manifest.json"] = json.dumps(file_manifest, ensure_ascii=False, indent=2).encode("utf-8")
-
-    destination = Path(destination)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for name in sorted(members):
-            archive.writestr(name, members[name])
-    included = sum(1 for item in file_manifest if item["included"])
-    return {
-        "rowCount": sum(item["rows"] for item in manifest_tables),
-        "fileCount": included,
-        "byteSize": destination.stat().st_size,
-    }

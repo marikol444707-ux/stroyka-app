@@ -227,27 +227,31 @@ def register_pd_incident_routes(app, deps):
                 )
             notices = _load_notices(cur, incident_id)
             finished = {"sent", "skipped_no_email"}
-            if notices and all(item.get("delivery_status") in finished for item in notices):
-                audit(cur, user, "pd_incident_notify_repeated", incident_id, None, {
-                    "alreadySent": True,
-                })
-                conn.commit()
-                return public_incident(incident, notices, now_provider())
             company_ids = [int(item) for item in json.loads(incident["affected_companies_json"])]
             names = load_company_names(cur, company_ids)
-            audit(cur, user, "pd_incident_notify_confirmed", incident_id, None, {
-                "companyIds": company_ids,
-            })
-            conn.commit()
             already = {
                 (int(item["company_id"]), str(item.get("director_email") or "").strip().lower())
                 for item in notices
                 if item.get("delivery_status") in finished
             }
-            for person in directors_for_companies(cur, company_ids):
+            pending = [
+                person for person in directors_for_companies(cur, company_ids)
+                if (int(person["companyId"]), person["email"].lower()) not in already
+            ]
+            if not pending:
+                audit(cur, user, "pd_incident_notify_repeated", incident_id, None, {
+                    "alreadySent": True,
+                })
+                conn.commit()
+                return public_incident(incident, notices, now_provider())
+            audit(cur, user, "pd_incident_notify_confirmed", incident_id, None, {
+                "companyIds": company_ids,
+            })
+            conn.commit()
+            for person in pending:
                 email = person["email"]
                 key = (int(person["companyId"]), email.lower())
-                if email and key in already:
+                if key in already:
                     continue
                 company_name = names.get(int(person["companyId"])) or ""
                 if not email:

@@ -17,11 +17,12 @@ NOW = dt.datetime(2026, 12, 12, 21, 0, 0)
 
 def people():
     return [
-        {"user_id": 1, "user_name": "Анна", "email": "anna@example.com", "company_id": 10, "role": "директор", "membership": True, "active": True, "user_active": True},
-        {"user_id": 2, "user_name": "Борис", "email": "boris@example.com", "company_id": 20, "role": "директор", "membership": True, "active": True, "user_active": True},
-        {"user_id": 3, "user_name": "Вера", "email": "vera@example.com", "company_id": 10, "role": "бухгалтер", "membership": True, "active": True, "user_active": True},
-        {"user_id": 4, "user_name": "Глеб", "email": "gleb@example.com", "company_id": 10, "role": "директор", "membership": False, "active": True, "user_active": True},
-        {"user_id": 5, "user_name": "Дина", "email": "", "company_id": 10, "role": "директор", "membership": True, "active": True, "user_active": True},
+        {"user_id": 1, "user_name": "Анна", "email": "anna@example.com", "company_id": 10, "role": "директор", "membership": "active", "active": True, "user_active": True},
+        {"user_id": 2, "user_name": "Борис", "email": "boris@example.com", "company_id": 20, "role": "директор", "membership": "active", "active": True, "user_active": True},
+        {"user_id": 3, "user_name": "Вера", "email": "vera@example.com", "company_id": 10, "role": "бухгалтер", "membership": "active", "active": True, "user_active": True},
+        {"user_id": 4, "user_name": "Глеб", "email": "gleb@example.com", "company_id": 10, "role": "директор", "membership": None, "active": True, "user_active": True},
+        {"user_id": 5, "user_name": "Дина", "email": "", "company_id": 10, "role": "директор", "membership": "active", "active": True, "user_active": True},
+        {"user_id": 6, "user_name": "Егор", "email": "revoked@example.com", "company_id": 10, "role": "директор", "membership": "revoked", "active": False, "user_active": True},
     ]
 
 
@@ -54,7 +55,10 @@ class IncidentCursor:
         if "from users u" in lowered:
             rows = [dict(person) for person in self.store["people"]]
             if "not exists" in lowered:
-                rows = [person for person in rows if not person["membership"]]
+                if "coalesce(m.active, true) = true" in lowered:
+                    rows = [person for person in rows if person["membership"] != "active"]
+                else:
+                    rows = [person for person in rows if not person["membership"]]
             if "u.company_id = any(%s)" in lowered:
                 rows = [person for person in rows if person["company_id"] in set(params[0])]
             if "u.role = %s" in lowered:
@@ -62,7 +66,7 @@ class IncidentCursor:
             self._many = rows
             return
         if "from user_company_roles" in lowered:
-            rows = [dict(person) for person in self.store["people"] if person["membership"]]
+            rows = [dict(person) for person in self.store["people"] if person["membership"] == "active"]
             if "m.company_id = any(%s)" in lowered:
                 rows = [person for person in rows if person["company_id"] in set(params[0])]
             if "m.role = %s" in lowered:
@@ -257,6 +261,7 @@ class IncidentRouteTests(unittest.TestCase):
         accepted = self.client.post(f"/system/pd-incidents/{incident_id}/notify", json={"confirmSend": True})
         self.assertEqual(accepted.status_code, 200, accepted.text)
         self.assertEqual(sorted(email for email, _subject, _body in self.sent), ["anna@example.com", "gleb@example.com"])
+        self.assertNotIn("revoked@example.com", [email for email, _subject, _body in self.sent])
         for _email, subject, body in self.sent:
             self.assertIn("ЧЕРНОВИК", subject)
             self.assertIn("Альфа", body)
@@ -271,6 +276,27 @@ class IncidentRouteTests(unittest.TestCase):
         self.assertIn("pd_incident_notify_confirmed", actions)
         self.assertIn("pd_incident_notice", actions)
         self.assertIn("pd_incident_notify_repeated", actions)
+
+    def test_retry_reaches_directors_who_were_not_notified_yet(self):
+        created = self.client.post("/system/pd-incidents", json=self.payload())
+        incident_id = created.json()["id"]
+        self.store["notices"].append({
+            "id": 1,
+            "incident_id": incident_id,
+            "company_id": 10,
+            "director_user_id": 1,
+            "director_name": "Анна",
+            "director_email": "anna@example.com",
+            "delivery_status": "sent",
+            "error_text": None,
+            "sent_at": None,
+        })
+        accepted = self.client.post(f"/system/pd-incidents/{incident_id}/notify", json={"confirmSend": True})
+        self.assertEqual(accepted.status_code, 200, accepted.text)
+        emails = [email for email, _subject, _body in self.sent]
+        self.assertIn("gleb@example.com", emails)
+        self.assertNotIn("anna@example.com", emails)
+        self.assertNotIn("revoked@example.com", emails)
 
     def test_unknown_company_and_other_platform_roles_do_not_send(self):
         missing = self.client.post("/system/pd-incidents", json=self.payload(companyIds=[99]))

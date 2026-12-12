@@ -21,6 +21,26 @@ function detectedInputValue(date) {
   return local.toISOString().slice(0, 16);
 }
 
+function detectedAtPayload(value) {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return parsed.toISOString();
+}
+
+function needsSend(item) {
+  if (!item) return false;
+  const notices = item.notices || [];
+  if (item.status !== 'notified') return true;
+  return notices.some(notice => notice.deliveryStatus === 'failed');
+}
+
+function noticeText(notice) {
+  const who = notice.directorName || notice.directorEmail || 'директор';
+  if (notice.deliveryStatus === 'sent') return who + ': письмо отправлено';
+  if (notice.deliveryStatus === 'skipped_no_email') return who + ': у директора не указана почта';
+  return who + ': ' + (notice.error || 'письмо не отправлено');
+}
+
 export default function PdIncidentPanel({API, C, card, inp, btnO, btnG, btnR, companies, sendJson, fetchJson}) {
   const [detectedAt, setDetectedAt] = useState(() => detectedInputValue(new Date()));
   const [companyIds, setCompanyIds] = useState([]);
@@ -28,7 +48,7 @@ export default function PdIncidentPanel({API, C, card, inp, btnO, btnG, btnR, co
   const [extraCategory, setExtraCategory] = useState('');
   const [description, setDescription] = useState('');
   const [incident, setIncident] = useState(null);
-  const [confirmSend, setConfirmSend] = useState(false);
+  const [confirmId, setConfirmId] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [items, setItems] = useState([]);
@@ -52,7 +72,7 @@ export default function PdIncidentPanel({API, C, card, inp, btnO, btnG, btnR, co
       const response = await sendJson('/system/pd-incidents', {
         method: 'POST',
         body: JSON.stringify({
-          detectedAt,
+          detectedAt: detectedAtPayload(detectedAt),
           companyIds: companyIds.map(Number),
           categories: chosen,
           description,
@@ -61,7 +81,7 @@ export default function PdIncidentPanel({API, C, card, inp, btnO, btnG, btnR, co
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.detail || 'Не удалось записать инцидент');
       setIncident(data);
-      setConfirmSend(false);
+      setConfirmId(null);
       await reload();
     } catch (recordError) {
       setError(recordError.message);
@@ -70,19 +90,19 @@ export default function PdIncidentPanel({API, C, card, inp, btnO, btnG, btnR, co
     }
   };
 
-  const notify = async () => {
-    if (!incident || !confirmSend || busy) return;
+  const notify = async (item) => {
+    if (!item || confirmId !== item.id || busy) return;
     setBusy(true);
     setError('');
     try {
-      const response = await sendJson('/system/pd-incidents/' + incident.id + '/notify', {
+      const response = await sendJson('/system/pd-incidents/' + item.id + '/notify', {
         method: 'POST',
         body: JSON.stringify({confirmSend: true}),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.detail || 'Письма не отправлены');
       setIncident(data);
-      setConfirmSend(false);
+      setConfirmId(null);
       await reload();
     } catch (notifyError) {
       setError(notifyError.message);
@@ -141,12 +161,21 @@ export default function PdIncidentPanel({API, C, card, inp, btnO, btnG, btnR, co
               {timer.label}: {formatRemaining(timer.remainingSeconds)}
             </p>
           ))}
-          {item.id === (incident && incident.id) && (
+          {(item.notices || []).map((notice, index) => (
+            <p key={index} role={notice.deliveryStatus === 'sent' ? undefined : 'alert'} style={{color: notice.deliveryStatus === 'sent' ? C.textSec : (C.danger || '#a00'), fontSize:'13px', margin:'4px 0'}}>
+              {noticeText(notice)}
+            </p>
+          ))}
+          {needsSend(item) && (
             <div style={{marginTop:'10px'}}>
               <label style={{color:C.text, fontSize:'13px', display:'block', marginBottom:'8px'}}>
-                <input type="checkbox" checked={confirmSend} onChange={event => setConfirmSend(event.target.checked)} /> Подтверждаю отправку писем директорам выбранных компаний
+                <input
+                  type="checkbox"
+                  checked={confirmId === item.id}
+                  onChange={event => setConfirmId(event.target.checked ? item.id : null)}
+                /> Подтверждаю отправку писем директорам выбранных компаний
               </label>
-              <button type="button" onClick={notify} disabled={!confirmSend || busy} style={btnR || btnG}>Отправить письма директорам</button>
+              <button type="button" onClick={() => notify(item)} disabled={confirmId !== item.id || busy} style={btnR || btnG}>Отправить письма директорам</button>
             </div>
           )}
         </div>

@@ -1,4 +1,5 @@
 import datetime as dt
+from pathlib import Path
 
 
 def utcnow():
@@ -123,6 +124,32 @@ def public_export_job(row, download_url):
         "rowCount": row.get("row_count"),
         "fileCount": row.get("file_count"),
     }
+
+
+def sweep_expired_exports(cur, export_dir, now=None):
+    """Delete archives whose download window has closed."""
+    now = now or utcnow()
+    cur.execute(
+        """SELECT id, archive_path FROM company_data_exports
+            WHERE expires_at IS NOT NULL AND expires_at < %s AND archive_path IS NOT NULL""",
+        (now,),
+    )
+    root = Path(export_dir).resolve()
+    for row in cur.fetchall() or []:
+        if not isinstance(row, dict):
+            continue
+        stored = row.get("archive_path")
+        if stored:
+            try:
+                path = Path(stored).resolve()
+                if (path == root or root in path.parents) and path.is_file():
+                    path.unlink()
+            except OSError:
+                pass
+        cur.execute(
+            "UPDATE company_data_exports SET archive_path=NULL WHERE id=%s",
+            (int(row["id"]),),
+        )
 
 
 def job_expired(row, now=None):

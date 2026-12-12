@@ -1,9 +1,23 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 export default function CompanyExportButton({API, companyId, companyName, btnG}) {
   const [job, setJob] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!job || !['queued', 'running'].includes(job.status)) return undefined;
+    const jobId = job.id;
+    const timer = setInterval(async () => {
+      try {
+        const response = await fetch(API + '/system/companies/' + companyId + '/data-export/' + jobId);
+        if (!response.ok) return;
+        const next = await response.json();
+        if (next && next.id === jobId) setJob(next);
+      } catch (_error) {}
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [API, companyId, job]);
 
   const start = async () => {
     if (busy) return;

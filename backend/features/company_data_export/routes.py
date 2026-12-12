@@ -22,6 +22,7 @@ from .jobs import (
     list_export_jobs,
     load_export_job,
     public_export_job,
+    sweep_expired_exports,
     update_export_job,
     utcnow,
     write_export_audit,
@@ -158,6 +159,7 @@ def _finish_job(deps, job_id, company_id):
 
 
 def _start_export(deps, cur, conn, user, company_id, source):
+    sweep_expired_exports(cur, _export_dir(deps))
     if fetch_company(cur, company_id) is None:
         raise HTTPException(status_code=404, detail="Компания не найдена")
     measured = measure_company_export(cur, company_id)
@@ -259,6 +261,7 @@ def register_company_data_export_routes(app, deps):
     ):
         conn, cur, company_id = director_company(request, user)
         try:
+            sweep_expired_exports(cur, _export_dir(deps))
             items = [
                 public_export_job(row, _download_url("director", company_id, row["id"]))
                 for row in list_export_jobs(cur, company_id)
