@@ -17,7 +17,7 @@ test('accounting offers exact-company contracts without requiring an invoice or 
   expect(screen.queryByRole('option', {name: 'Чужой поставщик'})).not.toBeInTheDocument();
   expect(screen.queryByTestId('contracts')).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Поставщик'), {target: {value: '11'}});
-  expect(JSON.parse(screen.getByTestId('contracts').textContent)).toEqual({API: '/api', companyId: 2, supplierId: 11, userId: 9});
+  expect(JSON.parse(screen.getByTestId('contracts').textContent)).toEqual({API: '/api', companyId: 2, supplierId: 11, userId: 9, role: 'директор'});
 });
 
 test('changing company clears the previous supplier selection', () => {
@@ -26,6 +26,12 @@ test('changing company clears the previous supplier selection', () => {
   rerender(<AccountingSupplierContracts {...props} companyContext={{mode: 'company', selectedCompanyId: 3, selectedCompany: {role: 'директор'}}}/>);
   expect(screen.queryByTestId('contracts')).not.toBeInTheDocument();
   expect(screen.queryByRole('option', {name: 'Наш поставщик'})).not.toBeInTheDocument();
+});
+
+test('a supply specialist can open the contract check', () => {
+  render(<AccountingSupplierContracts {...props} user={{id: 4, role: 'снабженец'}} companyContext={{mode: 'company', selectedCompanyId: 2, selectedCompany: {role: 'снабженец'}}}/>);
+  fireEvent.change(screen.getByLabelText('Поставщик'), {target: {value: '11'}});
+  expect(JSON.parse(screen.getByTestId('contracts').textContent).role).toBe('снабженец');
 });
 
 test('does not expose contract management in all-companies mode', () => {

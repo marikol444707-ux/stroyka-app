@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {readApiJson,SERVER_REJECTED_MESSAGE} from '../../api';
+import {SUPPLIER_CONTRACT_CHECK_PLACE} from '../supplier-payments/contractCheckPlace';
 export default function SupplierInvoiceContractChoice(props){
  if(process.env.REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED!=='true')return null;
  return <Choice key={`${props.API}:${props.userId}:${props.companyId}:${props.offerId}`} {...props}/>;
@@ -37,7 +38,7 @@ function Choice({API,offerId,companyId,onChange,disabled}){
      return;
     }
    }
-   if(!contract){setState({loading:false,error:'Договор ещё не проверен. Попросите заказчика проверить и сохранить его.'});return;}
+   if(!contract){setState({loading:false,error:'Договор ещё не проверен. Попросите заказчика проверить и сохранить его: '+SUPPLIER_CONTRACT_CHECK_PLACE+'.'});return;}
    if(contract.companyId!==companyId || contract.offerId!==offerId || !Number.isSafeInteger(contract.id) || contract.id<=0 || contract.status!=='reviewed')throw new Error('Версия договора не подтверждена для этой сделки.');
    if(contract.partyVersion!==parties.version)throw new Error('Стороны изменились. Заказчику нужно проверить новую версию договора.');
    setState({loading:false,contract});

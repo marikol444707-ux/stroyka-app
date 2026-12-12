@@ -9,12 +9,49 @@ from fastapi import Depends, Header, HTTPException, Path, Response
 from pydantic import BaseModel, ConfigDict, Field
 from .access import build_deal_access
 from .contracts import LegalParty, ContractReview, build_snapshot, serialize_contract
-from .contract_applicability import ContractApplicability
+from .contract_applicability import ContractApplicability, eligible_applicability
 from .contract_addenda import Addendum, reviewed_addenda
 from .contract_registry import attach_registry
 from .contract_extraction import extract_contract_parties
 from .contract_text_source import read_contract_text
 from ..company_requisites.service import company_requisites_to_api
+
+# Same fields automatic reuse compares with the live card. A difference there
+# used to save as reviewed and then hide the contract from the supplier.
+REVIEW_FIELDS = (
+    ('fullName', 'Полное наименование'),
+    ('kpp', 'КПП'),
+    ('ogrn', 'ОГРН'),
+    ('legalAddress', 'Юридический адрес'),
+    ('bankName', 'Банк'),
+    ('bik', 'БИК'),
+    ('rs', 'Расчётный счёт'),
+    ('ks', 'Корреспондентский счёт'),
+    ('directorName', 'ФИО подписанта'),
+    ('directorPosition', 'Должность подписанта'),
+    ('basis', 'Основание полномочий'),
+)
+
+
+def review_rejection(snapshot, buyer, supplier):
+    """Refuse a checked save that the supplier would still see as unchecked."""
+    names = []
+    for side, profile, label in (
+        ('buyer', buyer, 'Покупатель'),
+        ('supplier', supplier, 'Поставщик'),
+    ):
+        party = (snapshot or {}).get(side) or {}
+        for field, title in REVIEW_FIELDS:
+            stored = str((profile or {}).get(field) or '').strip()
+            given = str(party.get(field) or '').strip()
+            if stored and stored != given:
+                names.append(f'{label} — {title}')
+    if names:
+        return 'Договор не отмечен проверенным. Не совпадает с карточкой: ' + '; '.join(names) + '.'
+    if not eligible_applicability(snapshot):
+        return 'Договор не отмечен проверенным. Дата начала ещё не наступила или срок действия уже закончился.'
+    return None
+
 
 class OriginalInput(BaseModel):
     model_config=ConfigDict(extra='forbid')
@@ -156,6 +193,9 @@ def register_supplier_originals(app,deps):
                 raise HTTPException(409,'График оплаты относится к КП. Измените этот договор в исходной сделке.')
             if source:snapshot['revises']={'contractId':source['id'],'offerId':source['offer_id'],'version':source['version'],'snapshotHash':source['snapshot_hash']}
             snapshot['supplierCardRequestHash']=request_payload
+            rejection=review_rejection(snapshot, current['buyer'], current['supplier'])
+            if rejection:
+                raise HTTPException(422, rejection)
             encoded=json.dumps(snapshot,sort_keys=True,ensure_ascii=False,separators=(',',':'))
             cur.execute('''INSERT INTO supplier_contract_versions
                 (company_id,offer_id,party_version,version,source_file_id,snapshot_json,snapshot_hash,reason,reviewed_by_id,reviewed_by,request_id)

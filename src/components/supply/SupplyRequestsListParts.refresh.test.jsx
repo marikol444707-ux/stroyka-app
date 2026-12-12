@@ -44,6 +44,20 @@ it('hides quote choice from a foreman', () => {
   expect(screen.queryByRole('button', {name: 'Выбрать'})).not.toBeInTheDocument();
 });
 
+it('points an approved quote to the contract check for a supply specialist', async () => {
+  const previous = process.env.REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED;
+  process.env.REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED = 'true';
+  global.fetch = jest.fn(async url => ({ok: true, json: async () => String(url).includes('/contracts') ? {items: []} : []}));
+  try {
+    render(<OffersBlock {...props} user={{id: 9, role: 'снабженец'}} companyContext={{selectedCompanyId: 2, selectedCompany: {role: 'снабженец'}}} supplierOffers={[{...offer, status: 'Утверждено'}]} />);
+    expect(await screen.findByRole('button', {name: 'Проверить договор'})).toBeInTheDocument();
+    expect(screen.getByText(/Документы поставщиков/)).toBeInTheDocument();
+  } finally {
+    if (previous === undefined) delete process.env.REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED;
+    else process.env.REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED = previous;
+  }
+});
+
 it('shows the person who actually approved the quote', async () => {
   global.fetch = jest.fn(async () => ({ok: true, json: async () => [
     {eventType: 'selected', actorName: 'Ирина Снабженец', actorRole: 'снабженец'},

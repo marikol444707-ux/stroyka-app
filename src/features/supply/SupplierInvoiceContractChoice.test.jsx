@@ -35,6 +35,7 @@ test('refresh shows a support message when the contract response is HTML', async
   expect(await screen.findByRole('alert')).toHaveTextContent('Сервер не принял запрос, обратитесь в поддержку');
   expect(screen.getByTestId('chosen').textContent).toBe('none');
 });
+test('missing contract points the supplier to the customer check',async()=>{responses(null);render(<Form/>);expect(await screen.findByRole('alert')).toHaveTextContent('Бухгалтерия → Документы поставщиков → Договоры поставщиков');});
 test.each([
  ['missing',null,{companyId:1,offerId:4,version:2}],
  ['stale',contract,{companyId:1,offerId:4,version:3}],
