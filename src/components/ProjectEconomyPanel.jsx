@@ -1,6 +1,7 @@
 import React from 'react';
+import { formatRub } from '../utils/formatMoney';
 
-const fmtMoney = (value) => Math.round(Number(value || 0)).toLocaleString('ru-RU') + ' ₽';
+const fmtMoney = (value) => formatRub(Math.round(Number(value || 0)));
 const fmtPct = (value) => {
   if (!Number.isFinite(value)) return '0%';
   return (Math.round(value * 10) / 10).toLocaleString('ru-RU') + '%';

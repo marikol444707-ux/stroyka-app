@@ -7,8 +7,10 @@ import AppErrorBoundary from './components/AppErrorBoundary';
 import reportWebVitals from './reportWebVitals';
 import { registerServiceWorker } from './registerServiceWorker';
 import { installClientErrorLogging } from './api';
+import { installInlineDialogs } from './utils/inlineDialogs';
 
 installClientErrorLogging();
+installInlineDialogs();
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
   <React.StrictMode>

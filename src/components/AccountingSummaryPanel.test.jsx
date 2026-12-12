@@ -8,10 +8,10 @@ test.each([false, true])('ledger supplier classification and net reversal %s', r
   render(<AccountingSummaryPanel C={{}} card={{}} projects={[]} invoices={[]}
     projectPaymentInAmount={projectPaymentIncomingAmount}
     projectPayments={[payment, ...(reversed ? [{ ...payment, operationKind: 'reversal', amount: -100 }] : [])]} />);
-  expect(screen.getByText('Поступило от заказчиков').parentElement.querySelector('b')).toHaveTextContent(/^0 ₽$/);
-  expect(screen.getByText('Оплачено поставщикам').parentElement.querySelector('b')).toHaveTextContent(reversed ? /^0 ₽$/ : /^100 ₽$/);
-  expect(screen.getByText('Оплачено бригадам').parentElement.querySelector('b')).toHaveTextContent(/^0 ₽$/);
-  expect(screen.getByText('Платежи по журналу').parentElement.querySelector('b')).toHaveTextContent(reversed ? /^0 ₽$/ : /^100 ₽$/);
+  expect(screen.getByText('Поступило от заказчиков').parentElement.querySelector('b')).toHaveTextContent(/^0,00 ₽$/);
+  expect(screen.getByText('Оплачено поставщикам').parentElement.querySelector('b')).toHaveTextContent(reversed ? /^0,00 ₽$/ : /^100,00 ₽$/);
+  expect(screen.getByText('Оплачено бригадам').parentElement.querySelector('b')).toHaveTextContent(/^0,00 ₽$/);
+  expect(screen.getByText('Платежи по журналу').parentElement.querySelector('b')).toHaveTextContent(reversed ? /^0,00 ₽$/ : /^100,00 ₽$/);
 });
 
 test('legacy brigade and act expenses retain their category', () => {
@@ -19,7 +19,7 @@ test('legacy brigade and act expenses retain their category', () => {
     projectPaymentInAmount={projectPaymentIncomingAmount} projectPayments={[
       { amount: 20, note: 'Оплата бригаде' }, { amount: 30, note: 'Выплата исполнителю по акту' },
     ]} />);
-  expect(screen.getByText('Оплачено бригадам').parentElement.querySelector('b')).toHaveTextContent(/^50 ₽$/);
+  expect(screen.getByText('Оплачено бригадам').parentElement.querySelector('b')).toHaveTextContent(/^50,00 ₽$/);
 });
 
 
@@ -36,11 +36,11 @@ test('linked wagon reimbursement is not added again to company expense totals', 
       note: 'Возмещение «Доставка вагона.» — Директор',
     }]} />);
   const value = label => screen.getByText(label).parentElement.querySelector('b');
-  expect(value('Платежи по журналу')).toHaveTextContent(/^0 ₽$/);
-  expect(value('Прямые расходы объектов')).toHaveTextContent(/^15 000 ₽$/);
-  expect(value('Возмещено сотрудникам')).toHaveTextContent(/^15 000 ₽$/);
-  expect(value('Всего расходов')).toHaveTextContent(/^15 000 ₽$/);
-  expect(value('Чистая прибыль')).toHaveTextContent(/^-15 000 ₽$/);
+  expect(value('Платежи по журналу')).toHaveTextContent(/^0,00 ₽$/);
+  expect(value('Прямые расходы объектов')).toHaveTextContent(/^15 000,00 ₽$/);
+  expect(value('Возмещено сотрудникам')).toHaveTextContent(/^15 000,00 ₽$/);
+  expect(value('Всего расходов')).toHaveTextContent(/^15 000,00 ₽$/);
+  expect(value('Чистая прибыль')).toHaveTextContent(/^-15 000,00 ₽$/);
 });
 
 test('partial receipt chain shows net supplier cash once after an allocated refund', () => {
@@ -52,9 +52,9 @@ test('partial receipt chain shows net supplier cash once after an allocated refu
       { sourceKind: 'supplier_payment_ledger', operationKind: 'refund', amount: -25, note: 'Возврат поставщиком' },
     ]} />);
   const value = label => screen.getByText(label).parentElement.querySelector('b');
-  expect(value('Поступило от заказчиков')).toHaveTextContent(/^0 ₽$/);
-  expect(value('Оплачено поставщикам')).toHaveTextContent(/^95 ₽$/);
-  expect(value('Платежи по журналу')).toHaveTextContent(/^95 ₽$/);
-  expect(value('Всего расходов')).toHaveTextContent(/^95 ₽$/);
-  expect(value('Чистая прибыль')).toHaveTextContent(/^-95 ₽$/);
+  expect(value('Поступило от заказчиков')).toHaveTextContent(/^0,00 ₽$/);
+  expect(value('Оплачено поставщикам')).toHaveTextContent(/^95,00 ₽$/);
+  expect(value('Платежи по журналу')).toHaveTextContent(/^95,00 ₽$/);
+  expect(value('Всего расходов')).toHaveTextContent(/^95,00 ₽$/);
+  expect(value('Чистая прибыль')).toHaveTextContent(/^-95,00 ₽$/);
 });

@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatRub } from '../utils/formatMoney';
 
 export default function AnalyticsWorkJournalActivityPanel({C, card, tbl, tblH, tblC, badge, workJournal}) {
   return (
@@ -21,7 +22,7 @@ export default function AnalyticsWorkJournalActivityPanel({C, card, tbl, tblH, t
               <tr key={name}>
                 <td style={tblC}>{name}</td>
                 <td style={tblC}>{mWorks.length}</td>
-                <td style={{...tblC,fontWeight:'600',color:C.success}}>{mWorks.reduce((s,w)=>s+(w.total||0),0).toLocaleString()+' ₽'}</td>
+                <td style={{...tblC,fontWeight:'600',color:C.success}}>{formatRub(mWorks.reduce((s,w)=>s+(w.total||0),0))}</td>
                 <td style={tblC}><span style={badge(C.success,C.successLight,C.successBorder)}>{confirmed.length+'/'+mWorks.length}</span></td>
               </tr>
             );

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { createAccountableExpenseForm } from '../features/payments/paymentInitialForms';
+import { formatRub } from '../utils/formatMoney';
 
 export default function AccountableExpenseReportModal({
   reportingPayment,
@@ -61,7 +62,7 @@ export default function AccountableExpenseReportModal({
       <div className='mobile-modal' style={{...card,padding:'20px',width:'340px',margin:'20px',maxHeight:'90vh',overflowY:'auto'}}>
         {error && <p role="alert" style={{color:C.danger}}>{error}</p>}
         <b style={{color:C.text,fontSize:'15px',display:'block',marginBottom:'12px'}}>💵 Отчёт о трате</b>
-        <p style={{color:C.textSec,fontSize:'12px',margin:'0 0 12px'}}>{'Выдано: '+Number(reportingPayment.amount).toLocaleString()+' ₽ · Остаток: '+(Number(reportingPayment.amount)-Number(reportingPayment.spentAmount||0)).toLocaleString()+' ₽'}</p>
+        <p style={{color:C.textSec,fontSize:'12px',margin:'0 0 12px'}}>{'Выдано: '+formatRub(Number(reportingPayment.amount)) + ' · Остаток: '+formatRub((Number(reportingPayment.amount)-Number(reportingPayment.spentAmount||0)))}</p>
         <p style={{color:C.textSec,fontSize:'12px',margin:'0 0 12px'}}>{'Объект: '+reportingPayment.projectName}</p>
         <fieldset disabled={expenseSubmitting} style={{border:0,padding:0,margin:0}}>
         <select value={newExpense.category||'accountable'} onChange={e=>setNewExpense({...newExpense,category:e.target.value})} style={inp}><option value=''>Категория затрат</option>{expenseCategories.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select>

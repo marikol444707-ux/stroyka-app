@@ -2,6 +2,7 @@ import React from 'react';
 import { Check, CheckCircle, ChevronDown, ChevronUp, Edit2, Eye, FileText, Plus, Search, Trash2, X } from 'lucide-react';
 import DocumentRecognitionPanel from './DocumentRecognitionPanel';
 import { canEditTimesheet } from '../features/personnel/personnelActions';
+import { formatRub } from '../utils/formatMoney';
 
 const STAFF_SORT_GROUPS = [
   { key: 'management', label: 'Руководство', hint: 'директор, замы' },
@@ -370,8 +371,8 @@ export default function PersonnelPage({
                         </div>
                         <div style={{display:'flex',alignItems:'center',gap:'10px'}}>
                           <div style={{textAlign:'right'}}>
-                            <p style={{color:C.success,margin:0,fontSize:'13px',fontWeight:'600'}}>{totalEarned.toLocaleString()+' ₽'}</p>
-                            {totalEarned-totalPaid-totalAdvance>0&&<p style={{color:C.danger,margin:'2px 0 0',fontSize:'11px'}}>{'Долг: '+(totalEarned-totalPaid-totalAdvance).toLocaleString()+' ₽'}</p>}
+                            <p style={{color:C.success,margin:0,fontSize:'13px',fontWeight:'600'}}>{formatRub(totalEarned)}</p>
+                            {totalEarned-totalPaid-totalAdvance>0&&<p style={{color:C.danger,margin:'2px 0 0',fontSize:'11px'}}>{'Долг: '+formatRub((totalEarned-totalPaid-totalAdvance))}</p>}
                           </div>
                           {isOpen?<ChevronUp size={16} color={C.textMuted}/>:<ChevronDown size={16} color={C.textMuted}/>}
                         </div>
@@ -424,7 +425,7 @@ export default function PersonnelPage({
                                 <div style={{padding:'10px 12px',cursor:'pointer',display:'flex',justifyContent:'space-between',alignItems:'center',backgroundColor:C.bg}} onClick={()=>setExpandedMasterProject(isProjectOpen?null:u.id+'-'+projectName)}>
                                   <b style={{fontSize:'12px',color:C.text}}>{projectName}</b>
                                   <div style={{display:'flex',gap:'8px',alignItems:'center'}}>
-                                    <span style={{fontSize:'12px',color:C.success,fontWeight:'600'}}>{pTotal.toLocaleString()+' ₽'}</span>
+                                    <span style={{fontSize:'12px',color:C.success,fontWeight:'600'}}>{formatRub(pTotal)}</span>
                                     {isProjectOpen?<ChevronUp size={14}/>:<ChevronDown size={14}/>}
                                   </div>
                                 </div>
@@ -436,7 +437,7 @@ export default function PersonnelPage({
                                           <span style={{fontSize:'12px',color:C.text}}>{w.description}</span>
                                           <p style={{color:C.textSec,margin:'1px 0',fontSize:'11px'}}>{fmtMeasure(w.quantity,w.unit)+' · '+w.date}</p>
                                         </div>
-                                        <b style={{fontSize:'12px',color:C.success}}>{workPayTotal(w).toLocaleString()+' ₽'}</b>
+                                        <b style={{fontSize:'12px',color:C.success}}>{formatRub(workPayTotal(w))}</b>
                                       </div>
                                     ))}
                                   </div>
@@ -699,7 +700,7 @@ export default function PersonnelPage({
                                     {staffWorkScope(s)&&<span style={{padding:'3px 7px',borderRadius:'999px',backgroundColor:C.bgWhite,border:'1px solid '+C.border,color:C.textSec,fontSize:'10px'}}>{staffWorkScope(s)}</span>}
                                   </div>
                                   <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:'8px',marginTop:'9px'}}>
-                                    <b style={{color:C.success,fontSize:'12px'}}>{calcSalary(s).toLocaleString()+' ₽'}</b>
+                                    <b style={{color:C.success,fontSize:'12px'}}>{formatRub(calcSalary(s))}</b>
                                     {hasAccess
                                       ? <span style={{padding:'3px 7px',borderRadius:'999px',backgroundColor:C.successLight,color:C.success,fontSize:'10px',fontWeight:700,maxWidth:'140px',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>✅ {hasAccess.email||'доступ'}</span>
                                       : <span style={{padding:'3px 7px',borderRadius:'999px',backgroundColor:C.bgWhite,color:C.textMuted,fontSize:'10px'}}>без доступа</span>}
@@ -791,8 +792,8 @@ export default function PersonnelPage({
                           <td style={tblC}><b style={{fontSize:'13px'}}>{s.name}</b><p style={{color:C.textSec,margin:'1px 0',fontSize:'11px'}}>{s.phone}</p></td>
                           <td style={tblC}>{s.role}{s.specialization?' · '+s.specialization:''}</td>
                           <td style={tblC}>{s.project||'—'}</td>
-                          <td style={tblC}>{s.payType==='сдельно'?'Сдельно':'Оклад: '+(s.salary||0).toLocaleString()+' ₽'}</td>
-                          <td style={{...tblC,fontWeight:'600',color:C.success}}>{calcSalary(s).toLocaleString()+' ₽'}</td>
+                          <td style={tblC}>{s.payType==='сдельно'?'Сдельно':'Оклад: '+formatRub((s.salary||0))}</td>
+                          <td style={{...tblC,fontWeight:'600',color:C.success}}>{formatRub(calcSalary(s))}</td>
                           <td style={tblC} onClick={e=>e.stopPropagation()}>
                             {hasAccess
                               ? <div style={{display:'flex',alignItems:'center',gap:'6px',flexWrap:'wrap'}}><span style={{padding:'2px 8px',borderRadius:'10px',backgroundColor:C.successLight,color:C.success,fontSize:'11px',fontWeight:'600'}}>✅ {hasAccess.email||'есть'}</span><button onClick={()=>resetStaffAccessPassword(hasAccess,s)} style={{...btnG,padding:'3px 8px',fontSize:'11px'}}>🔑 Пароль</button></div>
@@ -824,7 +825,7 @@ export default function PersonnelPage({
                                 </div>
                                 <div style={{...card,padding:'12px'}}>
                                   <b style={{fontSize:'12px',color:C.text,display:'block',marginBottom:'8px'}}>📋 Акты ({staffProfile.acts.length})</b>
-                                  {staffProfile.acts.length===0?<p style={{color:C.textMuted,fontSize:'11px'}}>Актов нет</p>:staffProfile.acts.map(a=>(<div key={a.id} style={{padding:'6px 0',borderBottom:'1px solid '+C.border,fontSize:'11px',display:'flex',justifyContent:'space-between',gap:'8px'}}><span>№{a.actNumber} · {a.project}{a.workPackage?' · '+a.workPackage:''}</span><b style={{color:C.success,whiteSpace:'nowrap'}}>{a.totalAmount.toLocaleString()} ₽</b></div>))}
+                                  {staffProfile.acts.length===0?<p style={{color:C.textMuted,fontSize:'11px'}}>Актов нет</p>:staffProfile.acts.map(a=>(<div key={a.id} style={{padding:'6px 0',borderBottom:'1px solid '+C.border,fontSize:'11px',display:'flex',justifyContent:'space-between',gap:'8px'}}><span>№{a.actNumber} · {a.project}{a.workPackage?' · '+a.workPackage:''}</span><b style={{color:C.success,whiteSpace:'nowrap'}}>{formatRub(a.totalAmount)}</b></div>))}
                                 </div>
                                 <div style={{...card,padding:'12px'}}>
                                   <b style={{fontSize:'12px',color:C.text,display:'block',marginBottom:'8px'}}>✅ Согласия на ПД ({staffProfile.pdConsents.length})</b>
@@ -897,7 +898,7 @@ export default function PersonnelPage({
                               {staffProfile.workJournal.length>0&&(
                                 <div style={{...card,padding:'12px',marginTop:'14px'}}>
                                   <b style={{fontSize:'12px',color:C.text,display:'block',marginBottom:'8px'}}>💼 Последние работы ({staffProfile.workJournal.length})</b>
-                                  {staffProfile.workJournal.slice(0,8).map((w,i)=>(<div key={i} style={{padding:'4px 0',borderBottom:'1px solid '+C.border,fontSize:'11px',display:'flex',justifyContent:'space-between'}}><span>{w.project} · {w.description} · {w.quantity} {w.unit}</span><b style={{color:C.success}}>{workPayTotal(w).toLocaleString()} ₽</b></div>))}
+                                  {staffProfile.workJournal.slice(0,8).map((w,i)=>(<div key={i} style={{padding:'4px 0',borderBottom:'1px solid '+C.border,fontSize:'11px',display:'flex',justifyContent:'space-between'}}><span>{w.project} · {w.description} · {w.quantity} {w.unit}</span><b style={{color:C.success}}>{formatRub(workPayTotal(w))}</b></div>))}
                                 </div>
                               )}
                             </div>
@@ -953,7 +954,7 @@ export default function PersonnelPage({
                       </td>
                     ))}
                     <td style={{...tblC,fontWeight:'600'}}>{workedDays(s.id)}</td>
-                    <td style={{...tblC,fontWeight:'700',color:C.success}}>{calcSalary(s).toLocaleString()+' ₽'}</td>
+                    <td style={{...tblC,fontWeight:'700',color:C.success}}>{formatRub(calcSalary(s))}</td>
                   </tr>
                 ))}
               </tbody>
@@ -988,14 +989,14 @@ export default function PersonnelPage({
               <div key={s.id} style={{...card,marginBottom:'10px'}}>
                 <div style={{padding:'14px',cursor:'pointer',display:'flex',justifyContent:'space-between',alignItems:'center'}} onClick={()=>setExpandedPieceworkProject(isOpen?null:s.id)}>
                   <div><b style={{color:C.text,fontSize:'13px'}}>{s.name}</b><p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{sWorks.length+' работ'}</p></div>
-                  <div style={{display:'flex',alignItems:'center',gap:'10px'}}><b style={{color:C.success,fontSize:'14px'}}>{sTotal.toLocaleString()+' ₽'}</b>{isOpen?<ChevronUp size={16}/>:<ChevronDown size={16}/>}</div>
+                  <div style={{display:'flex',alignItems:'center',gap:'10px'}}><b style={{color:C.success,fontSize:'14px'}}>{formatRub(sTotal)}</b>{isOpen?<ChevronUp size={16}/>:<ChevronDown size={16}/>}</div>
                 </div>
                 {isOpen&&(
                   <div style={{borderTop:'1.5px solid '+C.border,padding:'12px 14px'}}>
                     {sWorks.map(w=>(
                       <div key={w.id} style={{padding:'8px 0',borderBottom:'1px solid '+C.border,display:'flex',justifyContent:'space-between',alignItems:'center'}}>
-                        <div><b style={{fontSize:'12px',color:C.text}}>{w.description}</b><p style={{color:C.textSec,margin:'1px 0',fontSize:'11px'}}>{w.quantity+' '+w.unit+' × '+w.pricePerUnit.toLocaleString()+' ₽ · '+w.date+(w.project?' · '+w.project:'')}</p></div>
-                        <div style={{display:'flex',gap:'6px',alignItems:'center'}}><b style={{fontSize:'12px',color:C.success}}>{w.total.toLocaleString()+' ₽'}</b></div>
+                        <div><b style={{fontSize:'12px',color:C.text}}>{w.description}</b><p style={{color:C.textSec,margin:'1px 0',fontSize:'11px'}}>{w.quantity+' '+w.unit+' × '+formatRub(w.pricePerUnit) + ' · '+w.date+(w.project?' · '+w.project:'')}</p></div>
+                        <div style={{display:'flex',gap:'6px',alignItems:'center'}}><b style={{fontSize:'12px',color:C.success}}>{formatRub(w.total)}</b></div>
                       </div>
                     ))}
                   </div>

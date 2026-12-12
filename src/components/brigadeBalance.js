@@ -1,3 +1,4 @@
+import { formatRub } from '../utils/formatMoney';
 export function brigadeBalance(contract) {
   if (Number(contract.settlementVersion) === 2) {
     const summary = contract.settlementSummary;
@@ -12,4 +13,4 @@ export function brigadeBalance(contract) {
 }
 
 export const balanceMoney = value => value == null ? '—'
-  : Number(value).toLocaleString('ru-RU', {maximumFractionDigits: 2}) + ' ₽';
+  : formatRub(Number(value));

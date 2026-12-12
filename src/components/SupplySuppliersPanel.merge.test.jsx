@@ -32,7 +32,7 @@ test('merged catalog has one canonical row, both original document histories and
   render(<SupplySuppliersPanel {...props()} suppliers={merged} invoices={invoices}/>);
   expect(screen.getByRole('button',{name:'Все · 1'})).toBeInTheDocument();
   expect(screen.getAllByRole('button',{name:'Редактировать поставщика'})).toHaveLength(1);
-  expect(screen.getByText('300 ₽')).toBeInTheDocument();
+  expect(screen.getByText('300,00 ₽')).toBeInTheDocument();
   expect(screen.getByText('объединено карточек: 2')).toBeInTheDocument();
   fireEvent.click(screen.getByText('Основной'));
   expect(screen.getByTestId('opened-supplier')).toHaveTextContent('12:2');
@@ -83,7 +83,7 @@ test('different original document IDs remain visible even when their printed fie
   const first={id:51,supplierId:4,companyId:2,invoiceNumber:'SAME',invoiceDate:'2026-11-09',supplierName:'Основной',amount:100};
   const second={...first,id:52,supplierId:12};
   render(<SupplySuppliersPanel {...props()} suppliers={merged} supplierInvoices={[first,second,{...first}]}/>);
-  expect(screen.getByText('200 ₽')).toBeInTheDocument();
+  expect(screen.getByText('200,00 ₽')).toBeInTheDocument();
   fireEvent.click(screen.getByText('Основной'));
   expect(screen.getAllByText('Счёт поставщика · № SAME')).toHaveLength(2);
 });

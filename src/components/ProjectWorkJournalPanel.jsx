@@ -6,6 +6,7 @@ import WorkAcceptancePanel from '../features/work-acceptance/WorkAcceptancePanel
 import { usesWorkAcceptance } from '../features/work-acceptance/acceptance';
 import WorkMaterialAccountingPanel from '../features/work-material-accounting/WorkMaterialAccountingPanel';
 import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
+import { formatRub } from '../utils/formatMoney';
 
 
 function WorkJournalPhotoPreview({url, fileSrc, onOpen, C}) {
@@ -150,7 +151,7 @@ export default function ProjectWorkJournalPanel({
 
       {unexpectedWorks.length > 0 && (
         <div style={{marginBottom: '12px', padding: '10px 12px', backgroundColor: '#fef3c7', border: '1.5px solid #fbbf24', borderRadius: '10px', fontSize: '13px', color: '#78350f'}}>
-          🆕 <b>Работы вне сметы:</b> {unexpectedWorks.length} позиц. на <b>{Math.round(unexpectedTotal).toLocaleString('ru-RU') + ' ₽'}</b> (оформлены доп.соглашениями) — подсвечены жёлтым в списке ниже
+          🆕 <b>Работы вне сметы:</b> {unexpectedWorks.length} позиц. на <b>{formatRub(Math.round(unexpectedTotal))}</b> (оформлены доп.соглашениями) — подсвечены жёлтым в списке ниже
         </div>
       )}
 
@@ -236,8 +237,8 @@ export default function ProjectWorkJournalPanel({
 
                     <div style={{display: 'flex', alignItems: 'center', gap: '6px'}}>
                       <div style={{textAlign: 'right'}}>
-                        <b style={{display: 'block', color: C.success, fontSize: '12px'}}>{executionTotal.toLocaleString('ru-RU') + ' ₽'}</b>
-                        {showCustomerTotal && <span style={{display: 'block', color: C.textMuted, fontSize: '10px'}}>заказч. {customerTotal.toLocaleString('ru-RU') + ' ₽'}</span>}
+                        <b style={{display: 'block', color: C.success, fontSize: '12px'}}>{formatRub(executionTotal)}</b>
+                        {showCustomerTotal && <span style={{display: 'block', color: C.textMuted, fontSize: '10px'}}>заказч. {formatRub(customerTotal)}</span>}
                       </div>
                       {canConfirm && !usesWorkAcceptance(item) && item.status === 'На проверке' && (
                         <>

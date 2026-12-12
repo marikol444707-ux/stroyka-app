@@ -1,5 +1,6 @@
 import React from 'react';
 import { isSupplierLedgerPayment, projectPaymentSignedAmountValue } from '../../utils/projectPaymentUtils';
+import { formatRub } from '../../utils/formatMoney';
 
 export default function ProjectScheduleTab({
   C,
@@ -87,8 +88,8 @@ export default function ProjectScheduleTab({
                   <span style={{ fontSize: '11px', color: C.textMuted, marginLeft: '8px' }}>{payment.date}</span>
                 </div>
                 <b style={{ fontSize: '12px', color: ledger && signed < 0 ? C.danger : C.success }}>{ledger
-                  ? (signed >= 0 ? '+' : '') + signed.toLocaleString('ru-RU') + ' ₽'
-                  : '+' + Number(payment.amount).toLocaleString() + ' ₽'}</b>
+                  ? (signed >= 0 ? '+' : '') + formatRub(signed)
+                  : '+' + formatRub(Number(payment.amount))}</b>
               </div>
               );
             })}

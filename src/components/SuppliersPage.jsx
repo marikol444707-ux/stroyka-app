@@ -7,6 +7,7 @@ import { createRequestForm, createSupplierForm, createSupplierInviteForm } from 
 import { groupSuppliers } from '../utils/supplierUtils';
 import { offerPartyName } from '../utils/supplyUtils';
 import useAsyncSubmit from '../hooks/useAsyncSubmit';
+import { formatRub } from '../utils/formatMoney';
 
 function SuppliersPage({
   C,
@@ -263,7 +264,7 @@ function SuppliersPage({
                           <div style={{flex:1,minWidth:'180px'}}>
                             <b style={{fontSize:'12px',color:C.text}}>{supplierName}</b>
                             {hasPrice
-                              ? <p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>{'Цена: '+Number(o.pricePerUnit||0).toLocaleString('ru-RU')+' ₽/ед · Итого: '+Number(o.totalPrice||0).toLocaleString('ru-RU')+' ₽'+(o.deliveryDays?' · '+o.deliveryDays+' дней':'')+(o.notes?' · '+o.notes:'')}</p>
+                              ? <p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>{'Цена: '+formatRub(Number(o.pricePerUnit||0)) + '/ед · Итого: '+formatRub(Number(o.totalPrice||0))+(o.deliveryDays?' · '+o.deliveryDays+' дней':'')+(o.notes?' · '+o.notes:'')}</p>
                               : <p style={{color:C.textMuted,margin:'2px 0',fontSize:'11px',fontStyle:'italic'}}>⏳ Ждём ответ поставщика</p>}
                           </div>
                           {o.status==='Ожидает'&&isLeadershipUser&&hasPrice&&<button onClick={()=>approveOffer(o)} style={{...btnGr,padding:'4px 10px',fontSize:'11px'}}><Check size={11}/>Утвердить</button>}
@@ -333,7 +334,7 @@ function SuppliersPage({
                           <div style={{flex:'1 1 220px'}}>
                             <b style={{color:C.text,fontSize:'13px'}}>{supplierName}{isRecommended&&<span style={{marginLeft:'6px',fontSize:'12px',color:C.success}}>Лучшее по сравнению</span>}</b>
                             {hasPrice
-                              ? (<p style={{color:C.text,margin:'2px 0',fontSize:'12px'}}>{isMulti ? ('Итого за пакет: '+Number(o.totalPrice||o.pricePerUnit||0).toLocaleString('ru-RU')+' ₽') : (Number(o.pricePerUnit||0).toLocaleString('ru-RU')+' ₽/ед · итого '+Number(o.totalPrice||0).toLocaleString('ru-RU')+' ₽')}{o.deliveryDays?' · '+o.deliveryDays+' дн.':''}</p>)
+                              ? (<p style={{color:C.text,margin:'2px 0',fontSize:'12px'}}>{isMulti ? ('Итого за пакет: '+formatRub(Number(o.totalPrice||o.pricePerUnit||0))) : (formatRub(Number(o.pricePerUnit||0)) + '/ед · итого '+formatRub(Number(o.totalPrice||0)))}{o.deliveryDays?' · '+o.deliveryDays+' дн.':''}</p>)
                               : <p style={{color:C.textMuted,margin:'2px 0',fontSize:'12px',fontStyle:'italic'}}>⏳ Поставщик ещё не ответил</p>}
                             {o.paymentTerms && <p style={{color:C.textMuted,margin:0,fontSize:'11px'}}>💳 {o.paymentTerms}{o.vatIncluded===false?' · без НДС':' · с НДС'}{o.validUntil?' · до '+o.validUntil:''}</p>}
                             {o.supplierMessage && <p style={{color:C.textSec,margin:'4px 0 0',fontSize:'11px',fontStyle:'italic'}}>💬 «{o.supplierMessage}»</p>}
@@ -353,8 +354,8 @@ function SuppliersPage({
                                       <tr key={i}>
                                         <td style={{padding:'3px 6px',color:C.text}}>{it.materialName}</td>
                                         <td style={{padding:'3px 6px',color:C.text,textAlign:'center'}}>{it.quantity} {it.unit}</td>
-                                        <td style={{padding:'3px 6px',color:C.text,textAlign:'right'}}>{Number(it.pricePerUnit||0).toLocaleString('ru-RU')} ₽</td>
-                                        <td style={{padding:'3px 6px',color:C.text,textAlign:'right',fontWeight:'600'}}>{Math.round(Number(it.totalPrice||it.pricePerUnit*it.quantity||0)).toLocaleString('ru-RU')} ₽</td>
+                                        <td style={{padding:'3px 6px',color:C.text,textAlign:'right'}}>{formatRub(Number(it.pricePerUnit||0))}</td>
+                                        <td style={{padding:'3px 6px',color:C.text,textAlign:'right',fontWeight:'600'}}>{formatRub(Math.round(Number(it.totalPrice||it.pricePerUnit*it.quantity||0)))}</td>
                                       </tr>
                                     ))}
                                   </tbody>
@@ -395,7 +396,7 @@ function SuppliersPage({
                   <p style={{color:C.textSec,margin:'0',fontSize:'11px'}}>{'Поставщик: '+(d.supplierName||suppliers.find(s=>s.id===d.supplierId)?.name||'—')+(d.receivedBy?' · принял '+d.receivedBy:'')}</p>
                 </div>
                 <div style={{display:'flex',gap:'6px',alignItems:'center'}}>
-                  <b style={{color:C.success,fontSize:'13px'}}>{Number(d.totalPrice||0).toLocaleString('ru-RU')+' ₽'}</b>
+                  <b style={{color:C.success,fontSize:'13px'}}>{formatRub(Number(d.totalPrice||0))}</b>
                   <span style={badge(d.status==='Принято'?C.success:d.status==='Проблема'?C.danger:C.warning,d.status==='Принято'?C.successLight:d.status==='Проблема'?C.dangerLight:C.warningLight,d.status==='Принято'?C.successBorder:d.status==='Проблема'?C.dangerBorder:C.warningBorder)}>{d.status}</span>
                 </div>
               </div>

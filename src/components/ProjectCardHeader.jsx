@@ -1,5 +1,6 @@
 import React from 'react';
 import { Archive, ChevronDown, ChevronUp, Edit2 } from 'lucide-react';
+import { formatRub } from '../utils/formatMoney';
 
 function ProjectCardHeader({
   C,
@@ -31,7 +32,7 @@ function ProjectCardHeader({
             {project.floors>1&&<span style={{fontSize:'12px',color:C.textSec}}>{'🏢 '+project.floors+' эт.'}</span>}
             {project.liters&&<span style={{fontSize:'12px',color:C.textSec}}>{'🔤 Лит. '+project.liters}</span>}
             {project.deadline&&<span style={{fontSize:'12px',color:C.textSec}}>{'📅 '+project.deadline}</span>}
-            {canSeeFinance&&<span style={{fontSize:'12px',color:C.textSec}}>{'💰 '+total.toLocaleString()+' / '+(project.budget||0).toLocaleString()+' ₽'}</span>}
+            {canSeeFinance&&<span style={{fontSize:'12px',color:C.textSec}}>{'💰 '+total.toLocaleString()+' / '+formatRub((project.budget||0))}</span>}
           </div>
         </div>
         <div style={{display:'flex',gap:'6px',alignItems:'center'}}>

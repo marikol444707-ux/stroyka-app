@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatRub } from '../utils/formatMoney';
 
 export default function EstimateTemplatesList({
   C,
@@ -22,7 +23,7 @@ export default function EstimateTemplatesList({
               <b style={{color:C.text,fontSize:'13px'}}>{est.name}</b>
               <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{estimateKind(est)}</p>
             </div>
-            <b style={{color:C.success,fontSize:'13px'}}>{Math.round(estimateTotal(est)).toLocaleString('ru-RU')+' ₽'}</b>
+            <b style={{color:C.success,fontSize:'13px'}}>{formatRub(Math.round(estimateTotal(est)))}</b>
           </div>
         ))}
       </div>

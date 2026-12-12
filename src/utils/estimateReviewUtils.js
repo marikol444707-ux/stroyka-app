@@ -9,8 +9,9 @@ import {
   normalizeEstimateWorkingItem,
 } from './estimateUtils';
 import { materialTitleForNormRule } from './materialNormUtils';
+import { formatRub } from './formatMoney';
 
-const fmtReviewMoney = (value) => (Math.round(Number(value || 0) * 100) / 100).toLocaleString('ru-RU') + ' ₽';
+const fmtReviewMoney = (value) =>formatRub((Math.round(Number(value || 0) * 100) / 100));
 export const estimatePieceUnitKeys = new Set(['шт', 'компл', 'комплект', 'пара', 'набор', 'секция', 'труба', 'лист', 'рулон', 'упак', 'упаковка', 'пачка', 'ящик', 'бухта', 'мешок']);
 export const estimateNormReviewIssueStatuses = ['Некорректное количество', 'Нехватка материала по норме', 'Нет материала в смете', 'Материал без количества', 'Материал без работы', 'Нет нормы'];
 
@@ -118,7 +119,7 @@ export const estimateQualityDescription = (est, rows, reason) => {
     'Первые строки для исправления:',
   ];
   rows.slice(0, 12).forEach((row, idx) => {
-    lines.push((idx + 1) + '. ' + row.status + ' — ' + row.sectionName + ' / ' + row.itemName + '; ' + String(row.quantity ?? 'пусто') + ' ' + (row.unit || 'без ед.') + '; сумма ' + Math.round(row.total || 0).toLocaleString('ru-RU') + ' ₽. ' + row.message);
+    lines.push((idx + 1) + '. ' + row.status + ' — ' + row.sectionName + ' / ' + row.itemName + '; ' + String(row.quantity ?? 'пусто') + ' ' + (row.unit || 'без ед.') + '; сумма ' + formatRub(Math.round(row.total || 0)) + '. ' + row.message);
   });
   if (rows.length > 12) lines.push('...и ещё ' + (rows.length - 12) + ' строк.');
   lines.push(

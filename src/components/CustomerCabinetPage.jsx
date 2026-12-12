@@ -12,6 +12,7 @@ import CustomerHiddenActs from '../features/customer-cabinet/CustomerHiddenActs'
 import PreviewModal from './PreviewModal';
 import ImagePreviewModal from './ImagePreviewModal';
 import { Search, Eye, Check, X, Plus } from 'lucide-react';
+import { formatRub } from '../utils/formatMoney';
 
 export default function CustomerCabinetPage(props) {
   const {
@@ -256,7 +257,7 @@ export default function CustomerCabinetPage(props) {
               </div>
               <div style={{ ...card, padding: '16px', textAlign: 'center' }}>
                 <p style={{ color: C.textSec, fontSize: '12px', margin: '0 0 4px' }}>Бюджет</p>
-                <b style={{ color: C.text, fontSize: '16px' }}>{(Number(myProject.budget || 0) > 0 ? Number(myProject.budget) : Number(progress.plan || 0)).toLocaleString() + ' ₽'}</b>
+                <b style={{ color: C.text, fontSize: '16px' }}>{formatRub((Number(myProject.budget || 0) > 0 ? Number(myProject.budget) : Number(progress.plan || 0)))}</b>
               </div>
               <div style={{ ...card, padding: '16px', textAlign: 'center' }}>
                 <p style={{ color: C.textSec, fontSize: '12px', margin: '0 0 4px' }}>Срок сдачи</p>
@@ -366,8 +367,8 @@ export default function CustomerCabinetPage(props) {
                               {(row.quantity || 0) +
                                 ' ' +
                                 row.unit +
-                                (row.price > 0 ? ' · ' + row.price.toLocaleString('ru-RU') + ' ₽/' + row.unit : '') +
-                                (row.total > 0 ? ' · итого ' + row.total.toLocaleString('ru-RU') + ' ₽' : '')}
+                                (row.price > 0 ? ' · ' + formatRub(row.price) + '/' + row.unit : '') +
+                                (row.total > 0 ? ' · итого ' + formatRub(row.total) : '')}
                             </p>
                             <p style={{ color: '#92400e', margin: '0 0 8px', fontSize: '11px' }}>
                               {'Запросил: ' + row.addedBy + (row.reason ? ' · Причина: ' + row.reason : '')}
@@ -375,7 +376,7 @@ export default function CustomerCabinetPage(props) {
                             <div style={{ display: 'flex', gap: '6px' }}>
                               <button
                                 onClick={async () => {
-                                  if (!window.confirm(`Согласовать изменение «${row.description}» на ${(row.total || 0).toLocaleString('ru-RU')} ₽?`)) return;
+                                  if (!window.confirm(`Согласовать изменение «${row.description}» на ${formatRub(row.total || 0)}?`)) return;
                                   await commands.run('/unexpected-works/' + row.id + '/customer-decision', {
                                     method: 'POST',
                                     body: { decision: 'approve', revision: row.revision },
@@ -425,7 +426,7 @@ export default function CustomerCabinetPage(props) {
                             }}
                           >
                             <span style={{ color: C.textSec }}>
-                              {row.description + ' · ' + row.status + ' · ' + (row.total || 0).toLocaleString('ru-RU') + ' ₽ · ' + row.approvedAt}
+                              {row.description + ' · ' + row.status + ' · ' +formatRub((row.total || 0)) + ' · ' + row.approvedAt}
                             </span>
                             {isApprovedEstimateChangeStatus(row.status) && <button
                               onClick={() => showPreview(buildSupplementaryAgreementContent(row, myProject), 'Доп.соглашение № ' + row.id)}
@@ -463,11 +464,11 @@ export default function CustomerCabinetPage(props) {
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '10px' }}>
                       <div style={{ padding: '10px', backgroundColor: C.bg, borderRadius: '8px' }}>
                         <p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Работы по смете</p>
-                        <b style={{ color: C.text, fontSize: '14px' }}>{planDone.plan === null ? 'Нет точного расчёта' : Math.round(planDone.plan).toLocaleString('ru-RU') + ' ₽'}</b>
+                        <b style={{ color: C.text, fontSize: '14px' }}>{planDone.plan === null ? 'Нет точного расчёта' : formatRub(Math.round(planDone.plan))}</b>
                       </div>
                       <div style={{ padding: '10px', backgroundColor: C.successLight, borderRadius: '8px' }}>
                         <p style={{ color: C.success, fontSize: '11px', margin: '0 0 4px' }}>Выполнено</p>
-                        <b style={{ color: C.success, fontSize: '14px' }}>{planDone.done === null ? 'Нет точного расчёта' : Math.round(planDone.done).toLocaleString('ru-RU') + ' ₽'}</b>
+                        <b style={{ color: C.success, fontSize: '14px' }}>{planDone.done === null ? 'Нет точного расчёта' : formatRub(Math.round(planDone.done))}</b>
                       </div>
                     </div>
                     <button
@@ -502,8 +503,7 @@ export default function CustomerCabinetPage(props) {
                         );
                         html +=
                           '<tr><td colspan=7><b>ИТОГО:</b></td><td><b>' +
-                          Math.round(planDone.plan).toLocaleString('ru-RU') +
-                          ' ₽</b></td></tr></table>';
+                          formatRub(Math.round(planDone.plan)) + '</b></td></tr></table>';
                         showPreview(html, 'Сметы — ' + myProject.name);
                       }}
                       style={btnB}
@@ -662,15 +662,15 @@ export default function CustomerCabinetPage(props) {
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '8px', marginBottom: '10px' }}>
                       <div style={{ padding: '10px', backgroundColor: C.bg, borderRadius: '8px' }}>
                         <p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Бюджет</p>
-                        <b style={{ color: C.text, fontSize: '13px' }}>{(budget).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₽'}</b>
+                        <b style={{ color: C.text, fontSize: '13px' }}>{formatRub((budget))}</b>
                       </div>
                       <div style={{ padding: '10px', backgroundColor: C.successLight, borderRadius: '8px' }}>
                         <p style={{ color: C.success, fontSize: '10px', margin: '0 0 4px' }}>Зарегистрировано оплат</p>
-                        <b style={{ color: C.success, fontSize: '13px' }}>{(paid).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₽'}</b>
+                        <b style={{ color: C.success, fontSize: '13px' }}>{formatRub((paid))}</b>
                       </div>
                       <div style={{ padding: '10px', backgroundColor: C.warningLight, borderRadius: '8px' }}>
                         <p style={{ color: C.warning, fontSize: '10px', margin: '0 0 4px' }}>Разница с бюджетом</p>
-                        <b style={{ color: C.warning, fontSize: '13px' }}>{(remain).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₽'}</b>
+                        <b style={{ color: C.warning, fontSize: '13px' }}>{formatRub((remain))}</b>
                       </div>
                     </div>
                     {payments.slice(0, 8).map((payment, idx) => (
@@ -687,7 +687,7 @@ export default function CustomerCabinetPage(props) {
                         }}
                       >
                         <span>{payment.date || ''}</span>
-                        <b style={{ color: C.success }}>{(Number(payment.amount || 0)).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₽'}</b>
+                        <b style={{ color: C.success }}>{formatRub((Number(payment.amount || 0)))}</b>
                       </div>
                     ))}
                     {payments.length === 0 && (

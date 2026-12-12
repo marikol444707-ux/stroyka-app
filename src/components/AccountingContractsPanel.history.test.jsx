@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import AccountingContractsPanel from './AccountingContractsPanel';
+import { formatRub } from '../utils/formatMoney';
 
 it('keeps cancelled brigade documents in history instead of repeating them in the active list', () => {
   render(<AccountingContractsPanel
@@ -101,9 +102,9 @@ it('uses actual act fine and net instead of automatic five percent retention', (
     brigadeContracts={[{id: 30, brigadeName: 'Мастер по актам', projectName: 'Лицей', status: 'Подписан',
       settlementVersion: 2, doneAmount: 10000, paidAmount: 8000,
       settlementSummary: {grossAmount: 10000, fineAmount: 2000, netAmount: 8000, paidAmount: 8000, remainingAmount: 0}}]} />);
-  expect(screen.getByText('Штрафы по актам').parentElement).toHaveTextContent('2 000 ₽');
+  expect(screen.getByText('Штрафы по актам').parentElement).toHaveTextContent('2 000,00 ₽');
   expect(screen.queryByText('Удержание 5%')).not.toBeInTheDocument();
-  expect(screen.getByText('Остаток к выплате').parentElement).toHaveTextContent('0 ₽');
+  expect(screen.getByText('Остаток к выплате').parentElement).toHaveTextContent('0,00 ₽');
   expect(screen.queryByText(/к выплате:/)).not.toBeInTheDocument();
 });
 
@@ -127,11 +128,11 @@ it.each([0,500])('legacy performer contracts use only confirmed retention %i',re
     contracts={[{id:70,masterId:100,masterName:'Тест',project:'Объект',status:'Подписан'}]}
     interimActs={[{id:10,contractId:70,masterId:100,masterName:'Тест',project:'Объект',totalAmount:10000,retentionAmount,retentionReleased:0,paidAmount:0}]}/>);
   const label=screen.getByText('Подтверждённое удержание');
-  expect(label.parentElement.querySelector('b').textContent.replace(/[^\d]/g,'')).toBe(String(retentionAmount));
+  expect(label.parentElement.querySelector('b').textContent).toBe(formatRub(retentionAmount));
 });
 
 it('legacy brigade card does not invent five percent without an act ledger',()=>{
   render(<AccountingContractsPanel C={{}} card={{}} inp={{}}
     brigadeContracts={[{id:70,brigadeName:'Тест',projectName:'Объект',status:'Подписан',doneAmount:10000}]}/>);
-  expect(screen.getByText('Подтверждённое удержание').parentElement.querySelector('b').textContent.replace(/[^\d]/g,'')).toBe('0');
+  expect(screen.getByText('Подтверждённое удержание').parentElement.querySelector('b').textContent).toBe(formatRub(0));
 });

@@ -10,6 +10,7 @@ import { Search, Eye, Check, Plus, Upload, ChevronRight } from 'lucide-react';
 import { createSupervisorActForm } from '../features/documents/projectDocumentInitialForms';
 import { confirmedQualityJournalRows, qualityJournalOwnerId } from '../utils/projectObjectLinksUtils';
 import { qualityJournalScopeKey } from '../utils/qualityJournalScope';
+import { formatRub } from '../utils/formatMoney';
 
 export default function SupervisorCabinetPage(props) {
   const {
@@ -114,7 +115,7 @@ export default function SupervisorCabinetPage(props) {
                   <p style={{ color: C.textSec, margin: '4px 0 0', fontSize: '13px' }}>
                     {'Статус: ' + myProject.status}
                     {' · Прогресс: ' + projectRealProgress(myProject) + '%'}
-                    {' · Выполнено: ' + Math.round(projectPlanDone(myProject).done).toLocaleString('ru-RU') + ' ₽'}
+                    {' · Выполнено: ' + formatRub(Math.round(projectPlanDone(myProject).done))}
                   </p>
                 </div>
                 <button

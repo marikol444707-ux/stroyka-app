@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import ProjectEconomyPanel from './ProjectEconomyPanel';
 import { createMaterialRuntime } from '../features/material-control/materialRuntime';
 import { createProjectDashboardRuntime } from '../features/dashboard/projectDashboardRuntime';
+import { formatRub } from '../utils/formatMoney';
 
 const project = { id: 12, companyId: 2, name: 'Корпус с частичной приёмкой' };
 const C = { text: '#111', border: '#ddd', bg: '#fff' };
@@ -37,11 +38,11 @@ test.each([[4, undefined, 400], [4, 480, 480], [0, undefined, 0], [4, 0, 0]])(
     const showPreview = jest.fn();
     render(<ProjectEconomyPanel C={C} project={project}
       economy={economyFor(received, saved)} showPreview={showPreview} />);
-    expect(screen.getByText('Материалы факт').parentElement).toHaveTextContent(`${expected} ₽`);
-    expect(screen.getByText('Фактические затраты').parentElement).toHaveTextContent(`${expected} ₽`);
+    expect(screen.getByText('Материалы факт').parentElement).toHaveTextContent(formatRub(expected));
+    expect(screen.getByText('Фактические затраты').parentElement).toHaveTextContent(formatRub(expected));
     fireEvent.click(screen.getByRole('button', { name: 'Отчет' }));
     const report = new DOMParser().parseFromString(showPreview.mock.calls[0][0], 'text/html');
     const row = [...report.querySelectorAll('tr')].find(tr => tr.cells[0].textContent === 'Материалы факт');
-    expect(row.cells[1].textContent).toBe(`${expected} ₽`);
+    expect(row.cells[1].textContent).toBe(formatRub(expected));
   },
 );

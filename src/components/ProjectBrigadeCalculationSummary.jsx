@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatRub } from '../utils/formatMoney';
 
 export default function ProjectBrigadeCalculationSummary({
   brigadeContractItems = [],
@@ -25,15 +26,15 @@ export default function ProjectBrigadeCalculationSummary({
       <div style={{display: 'grid', gridTemplateColumns: showFinance ? 'repeat(3,1fr)' : '1fr', gap: '12px'}}>
         <div>
           <p style={{color: C.textSec, fontSize: '12px', margin: '0 0 4px'}}>Бригаде по договору</p>
-          <b style={{color: C.accent, fontSize: '16px'}}>{brigadeTotal.toLocaleString('ru-RU') + ' ₽'}</b>
+          <b style={{color: C.accent, fontSize: '16px'}}>{formatRub(brigadeTotal)}</b>
         </div>
         <div style={{display: showFinance ? 'block' : 'none'}}>
           <p style={{color: C.textSec, fontSize: '12px', margin: '0 0 4px'}}>По смете заказчика</p>
-          <b style={{color: C.text, fontSize: '16px'}}>{estimateTotal.toLocaleString('ru-RU') + ' ₽'}</b>
+          <b style={{color: C.text, fontSize: '16px'}}>{formatRub(estimateTotal)}</b>
         </div>
         <div style={{display: showFinance ? 'block' : 'none'}}>
           <p style={{color: C.textSec, fontSize: '12px', margin: '0 0 4px'}}>Экономия</p>
-          <b style={{color: economy > 0 ? C.success : C.textMuted, fontSize: '16px'}}>{economy.toLocaleString('ru-RU') + ' ₽'}</b>
+          <b style={{color: economy > 0 ? C.success : C.textMuted, fontSize: '16px'}}>{formatRub(economy)}</b>
         </div>
       </div>
     </div>

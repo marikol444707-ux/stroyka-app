@@ -2,6 +2,7 @@ import React from 'react';
 import { Check, Plus, X } from 'lucide-react';
 import { API } from '../api';
 import { createWarehouseInvoiceItemForm } from '../features/warehouse/warehouseInitialForms';
+import { formatRub } from '../utils/formatMoney';
 
 export default function ScannedInvoiceFormModal({
   user,
@@ -304,12 +305,12 @@ export default function ScannedInvoiceFormModal({
         ))}
         <button onClick={()=>setNewInvoice({...newInvoice,items:[...(newInvoice.items||[]),createWarehouseInvoiceItemForm({workPackage:defaultWorkPackage})],...(isScannedInvoice?{scanHasManualCorrections:true}:{})})} style={{...btnG,fontSize:isMobile?'15px':'12px',padding:isMobile?'10px 14px':'6px 12px',marginBottom:'10px'}}><Plus size={12}/>Ещё позиция</button>
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',margin:'8px 0'}}>
-          <b style={{color:C.text,fontSize:isMobile?'18px':'13px'}}>Итого: {displayTotal.toLocaleString()} ₽</b>
+          <b style={{color:C.text,fontSize:isMobile?'18px':'13px'}}>Итого: {formatRub(displayTotal)}</b>
         </div>
         {(displayVat > 0 || Number(newInvoice.totalBase||0) > 0) && (
           <div style={{color:C.textSec,fontSize:isMobile?'13px':'11px',lineHeight:1.45,margin:'-4px 0 8px'}}>
-            {Number(newInvoice.totalBase||0) > 0 && <div>Без НДС: {Number(newInvoice.totalBase||0).toLocaleString()} ₽</div>}
-            {displayVat > 0 && <div>НДС: {displayVat.toLocaleString()} ₽</div>}
+            {Number(newInvoice.totalBase||0) > 0 && <div>Без НДС: {formatRub(Number(newInvoice.totalBase||0))}</div>}
+            {displayVat > 0 && <div>НДС: {formatRub(displayVat)}</div>}
           </div>
         )}
         <label style={{display:'block', marginTop:'12px'}}><input type="checkbox" checked={newInvoice.physicalReceiptConfirmed === true} onChange={e => patchInvoice({physicalReceiptConfirmed:e.target.checked}, false)}/>Подтверждаю фактическое прибытие, проверенные количество и состояние по прикреплённому оригиналу.</label>

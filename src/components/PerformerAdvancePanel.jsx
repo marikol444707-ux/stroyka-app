@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { API } from '../api';
 import { actRemaining } from '../utils/actSettlement';
+import { formatRub } from '../utils/formatMoney';
 
 const labels = { expense: 'Подотчёт на расходы', salary_advance: 'Зарплатный аванс', unclassified: 'Тип не проверен' };
-const money = value => Number(value || 0).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ₽';
+const money = value => formatRub(Number(value || 0));
 
 function AdvanceRow({ payment, acts, refreshData, C, inp, btnB, btnG }) {
   const [kind, setKind] = useState(payment.paymentKind === 'unclassified' ? '' : payment.paymentKind || '');

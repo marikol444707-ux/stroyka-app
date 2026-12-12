@@ -1,3 +1,4 @@
+import { formatRub } from './formatMoney';
 const NOTIFICATION_PAGE_BY_TYPE = {
   work: 'projects',
   material: 'warehouse',
@@ -60,7 +61,7 @@ export const buildComputedNotifications = ({
       out.push({
         type: 'expreport',
         title: 'Авансовый отчёт на утверждение',
-        text: (report.employeeName || '—') + ' · ' + Math.round(Number(report.totalAmount || 0)).toLocaleString('ru-RU') + ' ₽',
+        text: (report.employeeName || '—') + ' · ' + formatRub(Math.round(Number(report.totalAmount || 0))),
         icon: '💼',
         color: '#f59e0b',
       });
@@ -70,7 +71,7 @@ export const buildComputedNotifications = ({
       out.push({
         type: 'ownexp',
         title: 'Возмещение «Мои траты»',
-        text: (expense.employeeName || '—') + ' · ' + expense.description + ' · ' + Math.round(Number(expense.amount || 0)).toLocaleString('ru-RU') + ' ₽',
+        text: (expense.employeeName || '—') + ' · ' + expense.description + ' · ' + formatRub(Math.round(Number(expense.amount || 0))),
         icon: '💸',
         color: '#3b82f6',
       });
@@ -86,7 +87,7 @@ export const buildComputedNotifications = ({
       out.push({
         type: 'supplyinv',
         title: invoice.status === 'На утверждении' ? 'Счёт поставщика на утверждение' : 'Счёт поставщика к оплате',
-        text: (invoice.supplierName || '—') + ' · ' + Math.round(amount).toLocaleString('ru-RU') + ' ₽',
+        text: (invoice.supplierName || '—') + ' · ' + formatRub(Math.round(amount)),
         target: 'supply',
         icon: '📥',
         color: '#8b5cf6',
@@ -100,7 +101,7 @@ export const buildComputedNotifications = ({
       out.push({
         type: 'supplyinv',
         title: 'Новый счёт от поставщика',
-        text: (invoice.supplierName || '—') + ' · ' + Math.round(amount).toLocaleString('ru-RU') + ' ₽ — ждёт утверждения бухгалтером',
+        text: (invoice.supplierName || '—') + ' · ' + formatRub(Math.round(amount)) + ' — ждёт утверждения бухгалтером',
         target: 'supply',
         icon: '📥',
         color: '#8b5cf6',
@@ -115,7 +116,7 @@ export const buildComputedNotifications = ({
         out.push({
           type: 'unx',
           title: 'Изменение к смете на согласование',
-          text: (item.changeType || 'Работа вне сметы') + ' · ' + item.description + ' · ' + (item.total || 0).toLocaleString('ru-RU') + ' ₽',
+          text: (item.changeType || 'Работа вне сметы') + ' · ' + item.description + ' · ' +formatRub((item.total || 0)),
           icon: '🆕',
           color: '#fbbf24',
         });
@@ -152,7 +153,7 @@ export const buildComputedNotifications = ({
       out.push({
         type: 'accreport',
         title: 'Отчитайся за подотчёт',
-        text: 'Осталось отчитаться: ' + Math.round(remaining).toLocaleString('ru-RU') + ' ₽ · ' + (payment.projectName || '') + (payment.purpose ? ' · ' + payment.purpose : ''),
+        text: 'Осталось отчитаться: ' + formatRub(Math.round(remaining)) + ' · ' + (payment.projectName || '') + (payment.purpose ? ' · ' + payment.purpose : ''),
         icon: '💵',
         color: '#f59e0b',
         accountableId: payment.id,

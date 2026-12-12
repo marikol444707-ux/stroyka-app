@@ -1,5 +1,6 @@
 import React from 'react';
 import { offerItemRows, offerLineKey } from '../../features/supply/offerItemScopes';
+import { formatRub } from '../../utils/formatMoney';
 
 export default function OfferLineSelection({offer, offers, onSelect, C, buttonStyle}) {
   const occupied = new Set(offers.flatMap(other => offerItemRows(other.awardedItemsJson).map(line => line.requestPosition)));
@@ -14,11 +15,11 @@ export default function OfferLineSelection({offer, offers, onSelect, C, buttonSt
     <legend>Заказать у этого поставщика</legend>
     {requested.map(line => <label key={line.requestPosition} style={{display:'flex',gap:8,alignItems:'start',marginBottom:6}}>
       <input type="checkbox" aria-label={`Заказать ${line.materialName}`} disabled={occupied.has(line.requestPosition)} checked={selected.includes(line)} onChange={() => setExcluded(prev => prev.includes(line.requestPosition) ? prev.filter(p => p !== line.requestPosition) : [...prev,line.requestPosition])}/>
-      <span>{line.materialName} · {line.quantity} {line.unit} · {Number(prices.get(offerLineKey(line))?.pricePerUnit || 0).toLocaleString('ru-RU')} ₽/ед.
+      <span>{line.materialName} · {line.quantity} {line.unit} · {formatRub(Number(prices.get(offerLineKey(line))?.pricePerUnit || 0))}/ед.
         {occupied.has(line.requestPosition) && <small style={{display:'block'}}>Уже заказано</small>}
       </span>
     </label>)}
-    <p>Выбрано: {selected.length} · {total.toLocaleString('ru-RU')} ₽</p>
+    <p>Выбрано: {selected.length} · {formatRub(total)}</p>
     <button type="button" style={buttonStyle} disabled={!selected.length || pending} onClick={async () => {setPending(true);setError('');try {await onSelect(offer.id,selected.map(line=>line.requestPosition));} catch (error) {setError(error?.message || 'Не удалось утвердить позиции. Обновите КП и повторите.');} finally {setPending(false);}}}>Утвердить выбранные позиции</button>
     {error && <p role="alert" style={{color:C.danger}}>{error}</p>}
   </fieldset>;

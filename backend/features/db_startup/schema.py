@@ -914,6 +914,7 @@ def init_db():
             ON support_data_access_sessions (actor_user_id, status, expires_at);
         -- company_id не получает значение по умолчанию: новая строка называет компанию явно.
         ALTER TABLE projects ADD COLUMN IF NOT EXISTS company_id INT;
+        ALTER TABLE projects ADD COLUMN IF NOT EXISTS address TEXT;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS company_id INT;
         ALTER TABLE supply_requests ADD COLUMN IF NOT EXISTS company_id INT;
         ALTER TABLE supplier_invoices ADD COLUMN IF NOT EXISTS company_id INT;

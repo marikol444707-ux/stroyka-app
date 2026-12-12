@@ -2,6 +2,7 @@ import { actRemaining, actAdvance, actRetention, actToolDeduction } from '../uti
 import React, { useState } from 'react';
 import { CheckCircle, Eye, Printer, Upload } from 'lucide-react';
 import ProjectHiddenWorksActSignatureModal from './ProjectHiddenWorksActSignatureModal';
+import { formatRub } from '../utils/formatMoney';
 
 export default function MasterDocumentsPage({
   API,
@@ -160,12 +161,12 @@ export default function MasterDocumentsPage({
                 <div>
                   <b style={{ fontSize: '13px', color: C.text }}>{'Акт №' + act.id}</b>
                   <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>{act.project + ' · ' + act.periodStart + ' — ' + act.periodEnd}</p>
-                  <p style={{ color: C.text, margin: '1px 0', fontSize: '12px' }}>{'Начислено: ' + totalAmt.toLocaleString() + ' ₽'}</p>
-                  {toolDed > 0 && <p style={{ color: C.danger, margin: '1px 0', fontSize: '12px' }}>{'Удержания: -' + toolDed.toLocaleString() + ' ₽'}</p>}
-                  <p style={{ color: C.success, margin: '1px 0', fontSize: '12px' }}>{'Оплачено: ' + paidAmt.toLocaleString() + ' ₽'}</p>
-                  {actAdvance(act)>0 && <p>Зачтён аванс: {actAdvance(act).toLocaleString('ru-RU')} ₽</p>}
-                  {actRetention(act)>0 && <p> · Гарантийное удержание: {actRetention(act).toLocaleString('ru-RU')} ₽</p>}
-                  {rest > 0 && <p style={{ color: C.danger, margin: '1px 0', fontSize: '12px', fontWeight: '600' }}>{'Остаток: ' + rest.toLocaleString() + ' ₽'}</p>}
+                  <p style={{ color: C.text, margin: '1px 0', fontSize: '12px' }}>{'Начислено: ' + formatRub(totalAmt)}</p>
+                  {toolDed > 0 && <p style={{ color: C.danger, margin: '1px 0', fontSize: '12px' }}>{'Удержания: -' + formatRub(toolDed)}</p>}
+                  <p style={{ color: C.success, margin: '1px 0', fontSize: '12px' }}>{'Оплачено: ' + formatRub(paidAmt)}</p>
+                  {actAdvance(act)>0 && <p>Зачтён аванс: {formatRub(actAdvance(act))}</p>}
+                  {actRetention(act)>0 && <p> · Гарантийное удержание: {formatRub(actRetention(act))}</p>}
+                  {rest > 0 && <p style={{ color: C.danger, margin: '1px 0', fontSize: '12px', fontWeight: '600' }}>{'Остаток: ' + formatRub(rest)}</p>}
                 </div>
                 <button onClick={() => showPreview(buildActContent(act), 'Акт')} style={btnB}>
                   <Eye size={14} />

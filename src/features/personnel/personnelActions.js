@@ -10,6 +10,7 @@ import {
   findUserForStaff as findUserForStaffRow,
   resolveContractPerformer as resolveContractPerformerRow,
 } from '../../utils/performerUtils';
+import { formatRub } from '../../utils/formatMoney';
 
 export const canEditTimesheet = (companyContext) => companyContext?.mode !== 'all_companies';
 
@@ -173,7 +174,7 @@ export const createPersonnelActions = ({
       alert('Нечего выплачивать (сумма на руки 0)');
       return;
     }
-    if (!window.confirm('Записать выплату ' + net.toLocaleString('ru-RU') + ' ₽ → ' + row.name + ' за ' + monthStr + '?')) return;
+    if (!window.confirm('Записать выплату ' + formatRub(net) + ' → ' + row.name + ' за ' + monthStr + '?')) return;
     if (!row.expectedToolState) { alert('Сначала загрузите и сверьте удержания за инструмент для этого месяца'); return false; }
     let recorded = false;
     try {

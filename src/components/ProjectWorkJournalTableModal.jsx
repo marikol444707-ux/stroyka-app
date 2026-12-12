@@ -1,5 +1,6 @@
 import React from 'react';
 import { Eye, X } from 'lucide-react';
+import { formatRub } from '../utils/formatMoney';
 
 export default function ProjectWorkJournalTableModal({
   project,
@@ -171,7 +172,7 @@ export default function ProjectWorkJournalTableModal({
                             {item.status || '—'}
                           </span>
                         </td>
-                        <td style={tblC}>{Number(item.total || 0).toLocaleString('ru-RU') + ' ₽'}</td>
+                        <td style={tblC}>{formatRub(Number(item.total || 0))}</td>
                       </tr>
                     ))}
                     {filtered.length === 0 && (
@@ -185,7 +186,7 @@ export default function ProjectWorkJournalTableModal({
 
               <div style={{marginTop: '12px', padding: '12px', backgroundColor: C.accentLight, border: '1.5px solid ' + C.accentBorder, borderRadius: '10px', textAlign: 'right'}}>
                 <span style={{color: C.textSec, fontSize: '12px', marginRight: '10px'}}>Сумма по фильтру:</span>
-                <b style={{color: C.accent, fontSize: '15px'}}>{sumFiltered.toLocaleString('ru-RU') + ' ₽'}</b>
+                <b style={{color: C.accent, fontSize: '15px'}}>{formatRub(sumFiltered)}</b>
               </div>
             </div>
           )}

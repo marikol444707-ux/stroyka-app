@@ -13,7 +13,7 @@ function show(payments) {
 test.each(['Аванс', 'Оплата счёта', 'Оплата бригаде'])('document cost nets ledger reversal: %s', note => {
   show([{ sourceKind: 'supplier_payment_ledger', operationKind: 'payment', amount: 100, note },
     { sourceKind: 'supplier_payment_ledger', operationKind: 'reversal', amount: -100, note }]);
-  expect(screen.getByText('Факт расходов').parentElement.querySelector('b')).toHaveTextContent(/^0 ₽$/);
+  expect(screen.getByText('Факт расходов').parentElement.querySelector('b')).toHaveTextContent(/^0,00 ₽$/);
 });
 
 test('document cost counts a linked wagon delivery once', () => {
@@ -30,7 +30,7 @@ test('document cost counts a linked wagon delivery once', () => {
       projectName: 'Объект', amount: -15000, expenseId: 15, ownExpenseId: 4,
       note: 'Возмещение «Доставка вагона.» — Директор',
     }]} />);
-  expect(screen.getByText('Факт расходов').parentElement.querySelector('b')).toHaveTextContent(/^15 000 ₽$/);
+  expect(screen.getByText('Факт расходов').parentElement.querySelector('b')).toHaveTextContent(/^15 000,00 ₽$/);
 });
 
 test('object fact keeps one wagon delivery when the stored name differs from the card', () => {
@@ -53,13 +53,13 @@ test('object fact keeps one wagon delivery when the stored name differs from the
       companyId: 2, projectName: project.name, amount: -15000, expenseId: 15, ownExpenseId: 4,
       note: 'Возмещение «Доставка вагона.» — Директор', date: '2026-12-07',
     }]} />);
-  expect(screen.getByText('Факт расходов').parentElement.querySelector('b')).toHaveTextContent(/^15 000 ₽$/);
-  expect(screen.getByText(/прямые расходы \(15 000 ₽\)/)).toBeInTheDocument();
-  expect(screen.getByText(/платежный журнал \(0 ₽\)/)).toBeInTheDocument();
-  expect(screen.getByText(/возмещения \(15 000 ₽\)/)).toBeInTheDocument();
+  expect(screen.getByText('Факт расходов').parentElement.querySelector('b')).toHaveTextContent(/^15 000,00 ₽$/);
+  expect(screen.getByText(/прямые расходы \(15 000,00 ₽\)/)).toBeInTheDocument();
+  expect(screen.getByText(/платежный журнал \(0,00 ₽\)/)).toBeInTheDocument();
+  expect(screen.getByText(/возмещения \(15 000,00 ₽\)/)).toBeInTheDocument();
 });
 
 test('document cost preserves legacy brigade and act expenses', () => {
   show([{ amount: 20, note: 'Оплата бригаде' }, { amount: 30, note: 'Выплата исполнителю по акту' }]);
-  expect(screen.getByText('Факт расходов').parentElement.querySelector('b')).toHaveTextContent(/^50 ₽$/);
+  expect(screen.getByText('Факт расходов').parentElement.querySelector('b')).toHaveTextContent(/^50,00 ₽$/);
 });

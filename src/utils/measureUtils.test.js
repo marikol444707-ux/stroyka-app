@@ -5,6 +5,7 @@ import {
   normalizeMeasure,
   normalizeUnit,
   toNum,
+  unglueEstimateUnit,
 } from './measureUtils';
 
 describe('measureUtils', () => {
@@ -26,6 +27,14 @@ describe('measureUtils', () => {
     expect(normalizeUnit('пог.м')).toBe('м');
     expect(normalizeUnit('килограммов')).toBe('кг');
     expect(_normalizeUnit('м³')).toBe('м3');
+  });
+
+  test('a unit glued to the next word is split', () => {
+    expect(unglueEstimateUnit('мтрубопроводасфасоннымичастями')).toBe('м');
+    expect(unglueEstimateUnit('1задвижка')).toBe('шт');
+    expect(unglueEstimateUnit('1кран')).toBe('шт');
+    expect(normalizeUnit('м2')).toBe('м2');
+    expect(normalizeUnit('мешок')).toBe('мешок');
   });
 
   test('normalizeMeasure expands prefixed estimate quantities', () => {

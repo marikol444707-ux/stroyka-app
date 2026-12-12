@@ -8,6 +8,7 @@ import {
   accountingStatusGroupLabels,
   buildAccountingInvoiceRows,
 } from '../utils/accountingInvoices';
+import { formatRub } from '../utils/formatMoney';
 
 const statusTone = (status, C) => {
   if (status === 'Нет фото') return { color: C.danger, bg: C.dangerLight, border: C.dangerBorder };
@@ -19,7 +20,7 @@ const statusTone = (status, C) => {
   return { color: C.info || C.accent, bg: C.infoLight || C.accentLight, border: C.infoBorder || C.accentBorder };
 };
 
-const money = value => Math.round(Number(value || 0)).toLocaleString('ru-RU') + ' ₽';
+const money = value => formatRub(Math.round(Number(value || 0)));
 
 export default function AccountingIncomingDocumentsPanel({
   C,

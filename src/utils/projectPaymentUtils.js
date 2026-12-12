@@ -1,3 +1,4 @@
+import { formatRub } from './formatMoney';
 export const isSupplierLedgerPayment = payment => payment?.sourceKind === 'supplier_payment_ledger';
 
 export const projectPaymentSignedAmountValue = (payment) => {
@@ -64,5 +65,5 @@ export const projectPaymentCostBesideDirectExpenses = (payment, countedDirectExp
 };
 
 export const formatSignedRubValue = (amount) => (
-  `${amount >= 0 ? '+' : '-'}${Math.round(Math.abs(amount)).toLocaleString('ru-RU')} ₽`
+  `${amount >= 0 ? '+' : '-'}${formatRub(Math.round(Math.abs(amount)))}`
 );

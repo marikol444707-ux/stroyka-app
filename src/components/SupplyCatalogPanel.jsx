@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatRub } from '../utils/formatMoney';
 
 function SupplyCatalogPanel({
   C,
@@ -62,7 +63,7 @@ function SupplyCatalogPanel({
                 {rows.map(item=>(
                   <tr key={item.id} style={{borderTop:'1px solid '+C.border}}>
                     <td style={{...tblC,fontWeight:'600',color:C.text}}>{item.materialName}</td>
-                    <td style={{...tblC,whiteSpace:'nowrap'}}>{(item.price||0).toLocaleString('ru-RU')+' ₽'}</td>
+                    <td style={{...tblC,whiteSpace:'nowrap'}}>{formatRub((item.price||0))}</td>
                     <td style={tblC}>{item.unit}</td>
                     <td style={tblC}>{item.minQuantity}</td>
                     <td style={tblC}>{(item.deliveryDays||0)+' дн.'}</td>

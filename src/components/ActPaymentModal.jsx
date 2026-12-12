@@ -1,6 +1,7 @@
 import { actRemaining, actAdvance, actRetention, actToolDeduction } from '../utils/actSettlement';
 import React from 'react';
 import { Check } from 'lucide-react';
+import { formatRub } from '../utils/formatMoney';
 
 export default function ActPaymentModal({
   showPayActModal,
@@ -25,9 +26,9 @@ export default function ActPaymentModal({
       <div style={{...card,padding:'30px',width:'420px'}}>
         <h3 style={{color:C.text,marginBottom:'5px',fontWeight:'700'}}>Добавить оплату</h3>
         <p style={{color:C.textSec,fontSize:'13px',marginBottom:'15px'}}>{'Акт №'+showPayActModal.id+' · '+showPayActModal.masterName}</p>
-        <p>Зачтён аванс: {actAdvance(showPayActModal).toLocaleString('ru-RU')} ₽ · Остаток по акту: {actRemaining(showPayActModal).toLocaleString('ru-RU')} ₽</p>
-        <p>Гарантийное удержание: {actRetention(showPayActModal).toLocaleString('ru-RU')} ₽. Освобождается отдельно в разделе «Закрытие» после проверки договора.</p>
-        <p>Удержано за инструмент: {actToolDeduction(showPayActModal).toLocaleString('ru-RU')} ₽</p>
+        <p>Зачтён аванс: {formatRub(actAdvance(showPayActModal))} · Остаток по акту: {formatRub(actRemaining(showPayActModal))}</p>
+        <p>Гарантийное удержание: {formatRub(actRetention(showPayActModal))}. Освобождается отдельно в разделе «Закрытие» после проверки договора.</p>
+        <p>Удержано за инструмент: {formatRub(actToolDeduction(showPayActModal))}</p>
         <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
           <input placeholder="Сумма *" type="number" step="any" inputMode="decimal" value={newPayment.amount} onChange={e=>setNewPayment({...newPayment,amount:e.target.value})} style={{...inp,marginBottom:0}}/>
           <select value={newPayment.paymentType} onChange={e=>setNewPayment({...newPayment,paymentType:e.target.value})} style={{...inp,marginBottom:0}}>{paymentTypes.map(t=><option key={t} value={t}>{t}</option>)}</select>
@@ -39,7 +40,7 @@ export default function ActPaymentModal({
         <div style={{display:'flex',gap:'10px'}}><button onClick={()=>saveActPayment(showPayActModal.id)} style={btnO}><Check size={14}/>Записать</button><button onClick={()=>setShowPayActModal(null)} style={btnG}>Отмена</button></div>
         <div style={{marginTop:'15px',borderTop:'1.5px solid '+C.border,paddingTop:'12px'}}>
           <b style={{color:C.text,fontSize:'13px'}}>История оплат:</b>
-          {payments.map(p=>(<div key={p.id} style={{display:'flex',justifyContent:'space-between',padding:'5px 0',borderBottom:'1px solid '+C.border,fontSize:'12px'}}><span style={{color:C.textSec}}>{p.date+' · '+p.paymentType+' · '+p.paidBy}</span><b style={{color:C.success}}>{p.amount.toLocaleString()+' ₽'}</b></div>))}
+          {payments.map(p=>(<div key={p.id} style={{display:'flex',justifyContent:'space-between',padding:'5px 0',borderBottom:'1px solid '+C.border,fontSize:'12px'}}><span style={{color:C.textSec}}>{p.date+' · '+p.paymentType+' · '+p.paidBy}</span><b style={{color:C.success}}>{formatRub(p.amount)}</b></div>))}
           {payments.length===0&&<p style={{color:C.textMuted,fontSize:'12px',margin:'6px 0'}}>Оплат нет</p>}
         </div>
       </div>

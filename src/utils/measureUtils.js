@@ -6,7 +6,21 @@ export const toNum = (v) => {
   return isNaN(n) ? 0 : n;
 };
 
+export const unglueEstimateUnit = (unit) => {
+  const compact = String(unit || '').toLowerCase().replace(/[²]/g, '2').replace(/[³]/g, '3').replace(/\s+/g, '').replace(/\./g, '');
+  if (/^1[а-яё]{2,}$/.test(compact)) return 'шт';
+  if (compact.length < 8) return '';
+  const prefixes = [['100м2', 'м2'], ['100м3', 'м3'], ['м2', 'м2'], ['м3', 'м3'], ['шт', 'шт'], ['кг', 'кг'], ['м', 'м'], ['т', 'т'], ['л', 'л']];
+  for (const [prefix, normalized] of prefixes) {
+    const rest = compact.slice(prefix.length);
+    if (compact.startsWith(prefix) && /[а-яёa-z]/i.test(rest)) return normalized;
+  }
+  return '';
+};
+
 export const normalizeUnit = (u) => {
+  const unglued = unglueEstimateUnit(u);
+  if (unglued) return unglued;
   const raw = (u || '').toLowerCase().trim().replace(/[²]/g, '2').replace(/[³]/g, '3');
   const x = raw.replace(/^\d{2,}\s*/, '').replace(/\s+/g, '');
   if (x.startsWith('м2') || x.startsWith('квм')) return 'м2';

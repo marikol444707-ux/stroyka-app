@@ -9,8 +9,8 @@ function show(payment) {
     projectPlanDone={() => ({})} projectRealProgress={() => 0} materialControlSummaryForProject={() => ({})} />);
 }
 
-test.each([['payment', 100, 'Расход поставщику', '-100 ₽'],
-  ['reversal', -100, 'Сторно расхода поставщику', '+100 ₽']])('ledger %s displays financial direction and label',
+test.each([['payment', 100, 'Расход поставщику', '-100,00 ₽'],
+  ['reversal', -100, 'Сторно расхода поставщику', '+100,00 ₽']])('ledger %s displays financial direction and label',
   (operationKind, amount, label, money) => {
     show({ sourceKind: 'supplier_payment_ledger', operationKind, amount });
     expect(screen.getByText(label + ' · Произвольное основание')).toBeInTheDocument();
@@ -19,6 +19,6 @@ test.each([['payment', 100, 'Расход поставщику', '-100 ₽'],
 
 test('legacy incoming display is unchanged', () => {
   show({ amount: 100 });
-  expect(screen.getByText('+100 ₽')).toBeInTheDocument();
+  expect(screen.getByText('+100,00 ₽')).toBeInTheDocument();
   expect(screen.getByText('Произвольное основание')).toBeInTheDocument();
 });

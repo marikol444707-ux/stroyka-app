@@ -74,10 +74,10 @@ test('puts the contract status and current work settlement at the top', () => {
 
   expect(screen.getByText(/Договор БР-71/)).toBeInTheDocument();
   expect(screen.getByText('Подписан')).toBeInTheDocument();
-  expect(screen.getByText('1 000 ₽')).toBeInTheDocument();
-  expect(screen.getByText('400 ₽')).toBeInTheDocument();
-  expect(screen.getByText('150 ₽')).toBeInTheDocument();
-  expect(screen.getByText('250 ₽')).toBeInTheDocument();
+  expect(screen.getByText('1 000,00 ₽')).toBeInTheDocument();
+  expect(screen.getByText('400,00 ₽')).toBeInTheDocument();
+  expect(screen.getByText('150,00 ₽')).toBeInTheDocument();
+  expect(screen.getByText('250,00 ₽')).toBeInTheDocument();
   expect(screen.getByText(/По смете заказчика:.*разница:/)).toBeInTheDocument();
   expect(screen.getByRole('region', {name: 'Сводка по исполнителю'})).toHaveTextContent('Следующий шаг: Загрузите подписанный акт');
 });
@@ -89,7 +89,7 @@ test('keeps customer estimate and difference out of the non-finance overview', (
   })}/>);
 
   expect(screen.queryByText(/По смете заказчика:/)).not.toBeInTheDocument();
-  expect(screen.getByText('200 ₽')).toBeInTheDocument();
+  expect(screen.getByText('200,00 ₽')).toBeInTheDocument();
 });
 
 test('uses server settlement totals for the newer settlement flow', () => {
@@ -101,8 +101,8 @@ test('uses server settlement totals for the newer settlement flow', () => {
     },
   })}/>);
 
-  expect(screen.getByText('5 000 ₽')).toBeInTheDocument();
-  expect(screen.getByText('Выполнено').parentElement).toHaveTextContent('3 000 ₽');
-  expect(screen.getByText('2 000 ₽')).toBeInTheDocument();
+  expect(screen.getByText('5 000,00 ₽')).toBeInTheDocument();
+  expect(screen.getByText('Выполнено').parentElement).toHaveTextContent('3 000,00 ₽');
+  expect(screen.getByText('2 000,00 ₽')).toBeInTheDocument();
   expect(screen.getByRole('region', {name: 'Сводка по исполнителю'})).toHaveTextContent('Следующий шаг: Проверьте расчёты и оплату');
 });

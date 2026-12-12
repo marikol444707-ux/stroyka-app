@@ -1,4 +1,5 @@
 import React, {useMemo} from 'react';
+import { formatRub } from '../utils/formatMoney';
 
 export function parseEstimateSummary(content) {
   const doc = new DOMParser().parseFromString(content, 'text/html');
@@ -34,7 +35,7 @@ export default function MobileEstimateSummary({content}) {
     {!data.groups.length && <p>Изменённых позиций нет.</p>}
     {data.groups.map(group=><details className="mobile-estimate-section" key={group.key}>
       <summary><span>{group.section || 'Без раздела'}<small>{group.workPackage} · {group.rows.length} позиций</small></span>
-        <strong>{group.difference>0?'+':''}{group.difference.toLocaleString('ru-RU',{maximumFractionDigits:2})} ₽</strong></summary>
+        <strong>{group.difference>0?'+':''}{formatRub(group.difference)}</strong></summary>
       {group.rows.map((row,index)=><details className="mobile-estimate-position" key={index}>
         <summary><span>{row.name}</span><strong>{row.difference}</strong></summary>
         <p>{row.reason}</p><dl>

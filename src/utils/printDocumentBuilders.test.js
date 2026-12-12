@@ -228,9 +228,9 @@ describe('estimate comparison documents', () => {
 
     expect(html).toContain('Почему изменилась сумма');
     expect(html).toContain('Плюсовые изменения');
-    expect(html).toContain('+200 ₽');
+    expect(html).toContain('+200,00 ₽');
     expect(html).toContain('Минусовые изменения');
-    expect(html).toContain('-100 ₽');
+    expect(html).toContain('-100,00 ₽');
     expect(html).toContain('Изменился объём');
     expect(html).toContain('Позиция исключена');
     expect(html).toContain('Разница полностью объяснена позициями');
@@ -250,7 +250,7 @@ describe('estimate comparison documents', () => {
 
     expect(html).toContain('Почему изменилась сумма');
     expect(html).toContain('Не распределено по позициям');
-    expect(html).toContain('+100 ₽');
+    expect(html).toContain('+100,00 ₽');
     expect(html).toContain('Проверьте итоговые строки');
   });
 
@@ -297,7 +297,7 @@ describe('estimate comparison documents', () => {
     expect(html).toContain('Штукатурка');
     expect(html).toContain('80 м2');
     expect(html).toContain('90 м2');
-    expect(html).toContain('80 000 ₽');
-    expect(html).toContain('90 000 ₽');
+    expect(html).toContain('80 000,00 ₽');
+    expect(html).toContain('90 000,00 ₽');
   });
 });

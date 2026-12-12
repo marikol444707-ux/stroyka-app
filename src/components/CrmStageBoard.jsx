@@ -1,5 +1,6 @@
 import React from 'react';
 import { Building2, Edit2, Trash2 } from 'lucide-react';
+import { formatRub } from '../utils/formatMoney';
 
 export default function CrmStageBoard({
   C,
@@ -94,7 +95,7 @@ export default function CrmStageBoard({
                     <p style={{color:C.textMuted,margin:'4px 0 0',fontSize:'11px',lineHeight:1.35,overflowWrap:'anywhere'}}>Источник: {lead.source}</p>
                   )}
                   {lead.budget && (
-                    <p style={{color:C.success,margin:'6px 0 0',fontSize:'13px',fontWeight:700}}>{Number(lead.budget).toLocaleString()} ₽</p>
+                    <p style={{color:C.success,margin:'6px 0 0',fontSize:'13px',fontWeight:700}}>{formatRub(Number(lead.budget))}</p>
                   )}
                   {photoStrip(lead, 4, 52)}
                   <label style={{display:'block',color:C.textMuted,fontSize:'11px',fontWeight:700,margin:'12px 0 5px'}}>Стадия</label>
@@ -142,7 +143,7 @@ export default function CrmStageBoard({
             <div key={lead.id} style={{...card,padding:'12px',marginBottom:'8px',borderLeft:'3px solid '+C.accent,overflow:'hidden'}}>
               <b style={{color:C.text,fontSize:'13px',display:'block',overflowWrap:'anywhere'}}>{lead.name}</b>
               <p style={{color:C.textSec,margin:'4px 0',fontSize:'11px',overflowWrap:'anywhere'}}>{lead.phone+(lead.email?' · '+lead.email:'')}</p>
-              {lead.budget&&<p style={{color:C.success,margin:'2px 0',fontSize:'12px',fontWeight:'600'}}>{Number(lead.budget).toLocaleString()+' ₽'}</p>}
+              {lead.budget&&<p style={{color:C.success,margin:'2px 0',fontSize:'12px',fontWeight:'600'}}>{formatRub(Number(lead.budget))}</p>}
               <p style={{color:C.textMuted,margin:'2px 0',fontSize:'11px',overflowWrap:'anywhere'}}>{lead.source}</p>
               {photoStrip(lead, 3, 44)}
               <div style={{display:'flex',gap:'4px',marginTop:'8px',flexWrap:'wrap'}}>

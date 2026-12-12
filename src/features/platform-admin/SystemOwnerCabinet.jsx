@@ -16,6 +16,7 @@ import DemoRequestsPanel from './DemoRequestsPanel';
 import SupportDataAccessPanel from './SupportDataAccessPanel';
 import UsagePanel from './UsagePanel';
 import { ClientUserAccessButton, ClientUserDeleteButton, ClientUserDeleteModal, ClientUserFactLine, ClientUserSelectBox, canDeleteClientUser, submitClientUserAccess } from './clientUserAccess';
+import { formatRub } from '../../utils/formatMoney';
 
 function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp, badge, API}) {
   const [tab, setTab] = useState('dashboard');
@@ -481,7 +482,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
   };
   const confirmPaymentEvent = async (event) => {
     if (!event?.id) return;
-    const amount = Number(event.amount || 0).toLocaleString('ru-RU') + ' ₽';
+    const amount = formatRub(Number(event.amount || 0));
     const documentNumber = event.billing_document_number || 'документ не найден';
     if (!window.confirm('Зачислить оплату по событию провайдера?\n\nДокумент: '+documentNumber+'\nСумма: '+amount+'\nКомпания: '+(event.company_name || '—'))) return;
     const note = window.prompt('Комментарий к ручной сверке:', 'Сумма и документ сверены биллингом') || '';
@@ -982,8 +983,8 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
             <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>💳 Оплата истекла</p><b style={{color:(dashboard.paymentExpired||0)?C.danger:C.success,fontSize:'24px'}}>{dashboard.paymentExpired || 0}</b></div>
             <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>📞 Задачи</p><b style={{color:followupStats.open?C.warning:C.success,fontSize:'24px'}}>{dashboard.openFollowups ?? followupStats.open}</b></div>
             <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🔥 Проср. задачи</p><b style={{color:(dashboard.overdueFollowups||followupStats.overdue)?C.danger:C.success,fontSize:'24px'}}>{dashboard.overdueFollowups ?? followupStats.overdue}</b></div>
-            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>💰 Выручка месяц</p><b style={{color:C.success,fontSize:'20px'}}>{Math.round(dashboard.monthRevenue).toLocaleString('ru-RU')+' ₽'}</b></div>
-            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>💰 Выручка год</p><b style={{color:C.success,fontSize:'20px'}}>{Math.round(dashboard.yearRevenue).toLocaleString('ru-RU')+' ₽'}</b></div>
+            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>💰 Выручка месяц</p><b style={{color:C.success,fontSize:'20px'}}>{formatRub(Math.round(dashboard.monthRevenue))}</b></div>
+            <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>💰 Выручка год</p><b style={{color:C.success,fontSize:'20px'}}>{formatRub(Math.round(dashboard.yearRevenue))}</b></div>
             <div style={{...card,padding:'16px'}}><p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>🎁 Новых заявок</p><b style={{color:C.warning,fontSize:'24px'}}>{dashboard.newDemoRequests}</b></div>
           </div>
           <div style={{...card,padding:'16px',marginBottom:'18px'}}>
@@ -1132,7 +1133,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                 <input placeholder='Телефон' value={newCompany.contactPhone} onChange={e=>setNewCompany({...newCompany,contactPhone:e.target.value})} style={{...inp,marginBottom:0}}/>
                 <input placeholder='Email' value={newCompany.contactEmail} onChange={e=>setNewCompany({...newCompany,contactEmail:e.target.value})} style={{...inp,marginBottom:0,gridColumn:'span 2'}}/>
 	                <select value={newCompany.plan} onChange={e=>applyTariffToForm(e.target.value)} style={{...inp,marginBottom:0}}>
-	                  {tariffOptions.map(t=><option key={t.id} value={t.id}>{t.name}{t.monthlyFee ? ' · '+Number(t.monthlyFee).toLocaleString('ru-RU')+' ₽/мес' : ' · демо'}</option>)}
+	                  {tariffOptions.map(t=><option key={t.id} value={t.id}>{t.name}{t.monthlyFee ? ' · '+formatRub(Number(t.monthlyFee)) + '/мес' : ' · демо'}</option>)}
 	                </select>
 	                {newCompany.plan==='demo' ? (
 	                  <input type='number' placeholder='Дней триала' value={newCompany.trialDays} onChange={e=>setNewCompany({...newCompany,trialDays:e.target.value})} style={{...inp,marginBottom:0}}/>
@@ -1200,7 +1201,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 	              <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'10px',flexWrap:'wrap',marginBottom:'10px'}}>
 	                <div>
 	                  <b style={{color:C.text,fontSize:'14px'}}>🧭 {group.name}</b>
-	                  <p style={{color:C.textMuted,margin:'4px 0 0',fontSize:'11px'}}>Компаний: {group.companies.length} · активных пользователей: {group.users}{group.usersTotal!==group.users?' / всего '+group.usersTotal:''} · объектов: {group.projects} · оплачено {Math.round(group.paid).toLocaleString('ru-RU')} ₽</p>
+	                  <p style={{color:C.textMuted,margin:'4px 0 0',fontSize:'11px'}}>Компаний: {group.companies.length} · активных пользователей: {group.users}{group.usersTotal!==group.users?' / всего '+group.usersTotal:''} · объектов: {group.projects} · оплачено {formatRub(Math.round(group.paid))}</p>
 	                </div>
 		                <span style={badge(C.info,C.infoLight,C.infoBorder)}>{tariffById[group.plan]?.name || group.plan || 'тариф не задан'}</span>
 	              </div>
@@ -1244,7 +1245,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 	                        {c.inn?'ИНН '+c.inn+' · ':''}{c.contact_name||'—'}{c.contact_phone?' · '+c.contact_phone:''}{c.contact_email?' · '+c.contact_email:''}
 	                      </p>
 	                      <p style={{color:C.textMuted,margin:0,fontSize:'11px'}}>
-	                        👥 {activeUsers} активн.{totalUsers!==activeUsers?' / '+totalUsers+' всего':''} · 🏗 {c.projects_count} объектов · 💰 заплачено {Math.round(c.total_paid).toLocaleString('ru-RU')} ₽
+	                        👥 {activeUsers} активн.{totalUsers!==activeUsers?' / '+totalUsers+' всего':''} · 🏗 {c.projects_count} объектов · 💰 заплачено {formatRub(Math.round(c.total_paid))}
 	                        {c.trial_until && ' · 🎁 триал до '+c.trial_until}
 	                        {c.plan_expires_at && ' · 💼 оплачено до '+c.plan_expires_at}
 	                        {' · Оплата: '+(paymentAccessOf(c).label || 'Оплачено')}
@@ -1260,7 +1261,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 	                    <div style={{display:'flex',gap:'4px',flexWrap:'wrap',alignItems:'flex-start'}}>
 	                      <span style={badge(billingColors.color,billingColors.bg,billingColors.border)}>{billingState.label || (isSuspended?'⏸ Заморожена':isDemo?'🎁 Демо':(tariffById[c.plan]?.name || c.plan))}</span>
 	                      <span style={badge(C.textSec,C.bg,C.border)}>{tariffById[c.plan]?.name || c.plan || 'тариф'}</span>
-	                      {c.monthly_fee>0 && <span style={badge(C.text,C.bg,C.border)}>{Number(c.monthly_fee).toLocaleString('ru-RU')+' ₽/мес'}</span>}
+	                      {c.monthly_fee>0 && <span style={badge(C.text,C.bg,C.border)}>{formatRub(Number(c.monthly_fee)) + '/мес'}</span>}
 	                    </div>
 	                  </div>
 	                  {billingState.reason && <p style={{color:billingColors.color,fontSize:'11px',margin:'6px 0 0',fontWeight:billingNeedsAction(billingState)?700:400}}>🚦 {billingState.reason}</p>}
@@ -1505,7 +1506,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 	                    <b style={{color:C.text,fontSize:'15px',display:'block'}}>{t.name}</b>
 	                    <p style={{color:C.textMuted,fontSize:'11px',margin:'4px 0 0'}}>{t.audience || 'Тариф платформы'}</p>
 	                  </div>
-	                  <b style={{color:C.success,fontSize:'16px',whiteSpace:'nowrap'}}>{isCustom?'от ':''}{Number(t.monthlyFee || 0).toLocaleString('ru-RU')} ₽</b>
+	                  <b style={{color:C.success,fontSize:'16px',whiteSpace:'nowrap'}}>{isCustom?'от ':''}{formatRub(Number(t.monthlyFee || 0))}</b>
 	                </div>
 	                <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'10px'}}>
 	                  <div style={{padding:'8px',border:'1px solid '+C.border,borderRadius:'8px'}}><span style={{color:C.textMuted,fontSize:'10px',display:'block'}}>Компании</span><b style={{color:C.text,fontSize:'13px'}}>{t.includedCompanies ?? 'инд.'}</b></div>
@@ -1598,7 +1599,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                     <span style={{color:C.textMuted,fontSize:'10px'}}>{event.received_at ? String(event.received_at).slice(0,16).replace('T',' ') : ''}</span>
                   </div>
                   <div style={{minWidth:0}}>
-                    <p style={{color:C.textSec,fontSize:'11px',margin:0,overflowWrap:'anywhere'}}>{event.event_type || 'event'} · {event.provider_status || 'без статуса'} · {event.billing_document_number || 'документ не найден'} · {Number(event.amount || 0).toLocaleString('ru-RU')} ₽</p>
+                    <p style={{color:C.textSec,fontSize:'11px',margin:0,overflowWrap:'anywhere'}}>{event.event_type || 'event'} · {event.provider_status || 'без статуса'} · {event.billing_document_number || 'документ не найден'} · {formatRub(Number(event.amount || 0))}</p>
                     <p style={{color:C.textMuted,fontSize:'10px',margin:'2px 0 0'}}>{event.platform_account_name || '—'} · {event.company_name || '—'}{event.payment_id ? ' · платеж #'+event.payment_id : ''}</p>
                     <p style={{color:canConfirmEvent?C.success:C.warning,fontSize:'10px',margin:'2px 0 0'}}>{event.reviewReason || 'принято в журнал'}</p>
                   </div>
@@ -1690,7 +1691,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                     {doc.file_url && <a href={fileSrc(doc.file_url)} target='_blank' rel='noreferrer' style={{color:C.info,fontSize:'11px',fontWeight:800,textDecoration:'none',display:'inline-block',marginTop:'5px'}}>Открыть PDF</a>}
                   </div>
                   <div style={{display:'flex',gap:'6px',alignItems:'center',flexWrap:'wrap',justifyContent:'flex-end'}}>
-                    <b style={{color:C.success,fontSize:'14px',whiteSpace:'nowrap'}}>{Number(doc.amount || 0).toLocaleString('ru-RU')} ₽</b>
+                    <b style={{color:C.success,fontSize:'14px',whiteSpace:'nowrap'}}>{formatRub(Number(doc.amount || 0))}</b>
                     <span style={badge(colors.color,colors.bg,colors.border)}>{doc.statusLabel || billingDocumentStatusLabels[doc.status] || doc.status}</span>
                     <button onClick={async()=>{
                       const response = await sendJson('/system/billing-documents/'+doc.id+'/generate-pdf',{method:'POST'});
@@ -1799,7 +1800,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                   {billingContractOptions.filter(contract=>String(contract.company_id)===String(p.company_id)).map(contract=><option key={contract.id} value={contract.id}>{contract.number} · {clientContractStatusLabels[contract.status] || contract.status}</option>)}
                 </select>
               </div>
-              <b style={{color:p.status==='paid'?C.success:C.warning,fontSize:'14px'}}>{Number(p.amount).toLocaleString('ru-RU')} ₽</b>
+              <b style={{color:p.status==='paid'?C.success:C.warning,fontSize:'14px'}}>{formatRub(Number(p.amount))}</b>
             </div>
           </div>))}
         </div>)}
@@ -1839,7 +1840,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
               </select>
               <select value={newFollowup.billingDocumentId} onChange={e=>setNewFollowup({...newFollowup,billingDocumentId:e.target.value})} style={{...inp,marginBottom:0}}>
                 <option value=''>Без платежного документа</option>
-                {followupDocumentOptions.map(doc=><option key={doc.id} value={doc.id}>{doc.number || ('Документ #'+doc.id)} · {Number(doc.amount || 0).toLocaleString('ru-RU')} ₽</option>)}
+                {followupDocumentOptions.map(doc=><option key={doc.id} value={doc.id}>{doc.number || ('Документ #'+doc.id)} · {formatRub(Number(doc.amount || 0))}</option>)}
               </select>
               <select value={newFollowup.source} onChange={e=>setNewFollowup({...newFollowup,source:e.target.value})} style={{...inp,marginBottom:0}}>
                 {Object.entries(followupSourceLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}
@@ -2086,7 +2087,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                     <p style={{color:C.textSec,margin:'3px 0 0',fontSize:'11px',overflowWrap:'anywhere'}}>{meta || '—'}</p>
                     {(details.amount || details.plan || details.status || details.paymentDate || details.periodEnd) && (
                       <p style={{color:C.textMuted,margin:'4px 0 0',fontSize:'11px',overflowWrap:'anywhere'}}>
-                        {[details.plan && 'тариф '+details.plan, details.status, details.amount && Number(details.amount).toLocaleString('ru-RU')+' ₽', details.paymentDate, details.periodEnd && 'до '+details.periodEnd].filter(Boolean).join(' · ')}
+                        {[details.plan && 'тариф '+details.plan, details.status, details.amount && formatRub(Number(details.amount)), details.paymentDate, details.periodEnd && 'до '+details.periodEnd].filter(Boolean).join(' · ')}
                       </p>
                     )}
                   </div>

@@ -19,13 +19,14 @@ import {
   supplierSourceInfo,
   warehouseInvoiceDocumentKey,
 } from '../utils/supplierUtils';
+import { formatRub } from '../utils/formatMoney';
 
 const toNumber = value => {
   const num = Number(value || 0);
   return Number.isFinite(num) ? num : 0;
 };
 
-const formatMoney = value => Math.round(toNumber(value)).toLocaleString('ru-RU') + ' ₽';
+const formatMoney = value => formatRub(Math.round(toNumber(value)));
 
 const formatShortDate = value => {
   if (!value) return 'без даты';

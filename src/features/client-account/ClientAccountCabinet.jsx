@@ -10,6 +10,7 @@ import {
   Users,
 } from 'lucide-react';
 import ClientContractsReadOnlyPanel from './ClientContractsReadOnlyPanel';
+import { formatRub } from '../../utils/formatMoney';
 
 function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout}) {
   const [dashboard, setDashboard] = useState(null);
@@ -61,7 +62,7 @@ function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout})
   const formatMoney = value => {
     const amount = Number(value || 0);
     if (!amount) return '-';
-    return Math.round(amount).toLocaleString('ru-RU') + ' ₽';
+    return formatRub(Math.round(amount));
   };
   const statusTone = level => {
     if (level === 'danger') return {backgroundColor:C.dangerLight || '#fee2e2', color:C.danger || '#dc2626', borderColor:C.dangerBorder || '#fecaca'};

@@ -1,6 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import { Plus, Search, Trash2 } from 'lucide-react';
 import { API } from '../api';
+import { formatRub } from '../utils/formatMoney';
 
 export default function AccountingSalaryPanel({
   companyContext = {},
@@ -176,7 +177,7 @@ export default function AccountingSalaryPanel({
                   <td style={{ ...tblC, fontWeight: '600' }}>{Math.round(row.accrued).toLocaleString('ru-RU')}</td>
                   <td style={{ ...tblC, color: C.info }}>{Math.round(row.ndfl).toLocaleString('ru-RU')}</td>
                   <td style={{ ...tblC, color: C.warning, fontSize: '11px' }}>{Math.round(row.insurance).toLocaleString('ru-RU')}</td>
-                  <td style={{ ...tblC, fontWeight: '700', color: C.success }}>{Math.round(row.net).toLocaleString('ru-RU') + ' ₽'}</td>
+                  <td style={{ ...tblC, fontWeight: '700', color: C.success }}>{formatRub(Math.round(row.net))}</td>
                   <td style={tblC}>
                     {(() => {
                       const payment = (salaryPayments || []).find(item => Number(item.staffId) === Number(row.id) && item.month === monthStr);
@@ -236,11 +237,11 @@ export default function AccountingSalaryPanel({
         <input placeholder='🔍 Поиск сотрудника' value={listSearch} onChange={e => setListSearch(e.target.value)} style={{ ...inp, marginBottom: 0, paddingLeft: '32px', fontSize: '12px' }} />
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '10px', marginBottom: '14px' }}>
-        <div style={{ ...card, padding: '12px', backgroundColor: C.bg }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Начислено</p><b style={{ color: C.text, fontSize: '15px' }}>{Math.round(grandAccrued).toLocaleString('ru-RU') + ' ₽'}</b></div>
-        <div style={{ ...card, padding: '12px', backgroundColor: C.infoLight }}><p style={{ color: C.info, fontSize: '11px', margin: '0 0 4px' }}>НДФЛ 13%</p><b style={{ color: C.info, fontSize: '14px' }}>{Math.round(grandNdfl).toLocaleString('ru-RU') + ' ₽'}</b></div>
-        <div style={{ ...card, padding: '12px', backgroundColor: C.warningLight }}><p style={{ color: C.warning, fontSize: '11px', margin: '0 0 4px' }}>Страх.взносы 30.2%</p><b style={{ color: C.warning, fontSize: '14px' }}>{Math.round(grandIns).toLocaleString('ru-RU') + ' ₽'}</b></div>
-        <div style={{ ...card, padding: '12px', backgroundColor: C.successLight }}><p style={{ color: C.success, fontSize: '11px', margin: '0 0 4px' }}>На руки</p><b style={{ color: C.success, fontSize: '15px' }}>{Math.round(grandNet).toLocaleString('ru-RU') + ' ₽'}</b></div>
-        <div style={{ ...card, padding: '12px', backgroundColor: C.dangerLight, border: '1.5px solid ' + C.dangerBorder }}><p style={{ color: C.danger, fontSize: '11px', margin: '0 0 4px' }}>💰 Расход фирмы итого</p><b style={{ color: C.danger, fontSize: '15px' }}>{Math.round(grandTotalExpense).toLocaleString('ru-RU') + ' ₽'}</b><p style={{ color: C.textMuted, fontSize: '10px', margin: '2px 0 0' }}>Нач. + Страх. + Прочие</p></div>
+        <div style={{ ...card, padding: '12px', backgroundColor: C.bg }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Начислено</p><b style={{ color: C.text, fontSize: '15px' }}>{formatRub(Math.round(grandAccrued))}</b></div>
+        <div style={{ ...card, padding: '12px', backgroundColor: C.infoLight }}><p style={{ color: C.info, fontSize: '11px', margin: '0 0 4px' }}>НДФЛ 13%</p><b style={{ color: C.info, fontSize: '14px' }}>{formatRub(Math.round(grandNdfl))}</b></div>
+        <div style={{ ...card, padding: '12px', backgroundColor: C.warningLight }}><p style={{ color: C.warning, fontSize: '11px', margin: '0 0 4px' }}>Страх.взносы 30.2%</p><b style={{ color: C.warning, fontSize: '14px' }}>{formatRub(Math.round(grandIns))}</b></div>
+        <div style={{ ...card, padding: '12px', backgroundColor: C.successLight }}><p style={{ color: C.success, fontSize: '11px', margin: '0 0 4px' }}>На руки</p><b style={{ color: C.success, fontSize: '15px' }}>{formatRub(Math.round(grandNet))}</b></div>
+        <div style={{ ...card, padding: '12px', backgroundColor: C.dangerLight, border: '1.5px solid ' + C.dangerBorder }}><p style={{ color: C.danger, fontSize: '11px', margin: '0 0 4px' }}>💰 Расход фирмы итого</p><b style={{ color: C.danger, fontSize: '15px' }}>{formatRub(Math.round(grandTotalExpense))}</b><p style={{ color: C.textMuted, fontSize: '10px', margin: '2px 0 0' }}>Нач. + Страх. + Прочие</p></div>
       </div>
       {renderTable(staffRows, '👔 Штатные (оклад/ТД)')}
       {renderTable(sdelRows, '👷 Сдельщики/субподряд')}
@@ -269,7 +270,7 @@ export default function AccountingSalaryPanel({
             <div key={extra.id} style={{ padding: '6px 0', borderBottom: '1px solid ' + C.border, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
               <span style={{ color: C.text, fontSize: '12px' }}>{extra.name}</span>
               <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                <b style={{ color: C.warning, fontSize: '13px' }}>{Math.round(Number(extra.amount || 0)).toLocaleString('ru-RU') + ' ₽'}</b>
+                <b style={{ color: C.warning, fontSize: '13px' }}>{formatRub(Math.round(Number(extra.amount || 0)))}</b>
                 <button onClick={() => { const next = extras.filter(item => item.id !== extra.id); setPayrollExtra(monthStr, next); }} style={{ ...btnR, padding: '2px 6px', fontSize: '10px' }}>
                   <Trash2 size={10} />
                 </button>
@@ -280,7 +281,7 @@ export default function AccountingSalaryPanel({
         {extras.length > 0 && (
           <div style={{ padding: '6px 0', display: 'flex', justifyContent: 'space-between', marginTop: '6px', fontWeight: '700' }}>
             <span>Итого прочих:</span>
-            <b style={{ color: C.warning }}>{Math.round(grandExtras).toLocaleString('ru-RU') + ' ₽'}</b>
+            <b style={{ color: C.warning }}>{formatRub(Math.round(grandExtras))}</b>
           </div>
         )}
       </div>

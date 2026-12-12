@@ -6,6 +6,7 @@ import {
 } from '../../utils/estimateUtils';
 import { createEstimateChatActions } from './estimateChatActions';
 import { createEstimateVersionActions } from './estimateVersionActions';
+import { formatRub } from '../../utils/formatMoney';
 
 export const ESTIMATE_IMPORT_MAX_BYTES = 15 * 1024 * 1024;
 
@@ -54,7 +55,7 @@ export const buildEstimatePreviewHtml = ({
   return `<h2>${escapeHtmlText(estimate?.name)}</h2>`
     + '<table><tr><th>N</th><th>Тип</th><th>Основание</th><th>Наименование</th><th>Ед.</th><th>Кол-во</th><th>Цена работ</th><th>Материалы</th><th>Сумма</th></tr>'
     + rows
-    + `<tr><td colspan="8"><b>ИТОГО:</b></td><td><b>${Math.round(total).toLocaleString()} ₽</b></td></tr></table>`;
+    + `<tr><td colspan="8"><b>ИТОГО:</b></td><td><b>${formatRub(Math.round(total))}</b></td></tr></table>`;
 };
 
 export const estimateHiddenWorksResultMessage = (data) => {
@@ -349,7 +350,7 @@ export function createEstimatePageActions({
       setImportValidationWarnings(qualityWarnings);
       const meta = data.meta || {};
       const mismatchText = meta.totalMismatch
-        ? '\n\nВнимание: итог файла ' + Number(meta.declaredTotal || 0).toLocaleString('ru-RU') + ' ₽, сумма разобранных строк ' + Number(meta.parsedTotal || 0).toLocaleString('ru-RU') + ' ₽. Строки НЕ умножались общим коэффициентом, чтобы не ломать оплату мастерам. Нужно разобрать итоговый блок/индексы работ и материалов отдельно.'
+        ? '\n\nВнимание: итог файла ' + formatRub(Number(meta.declaredTotal || 0)) + ', сумма разобранных строк ' + formatRub(Number(meta.parsedTotal || 0)) + '. Строки НЕ умножались общим коэффициентом, чтобы не ломать оплату мастерам. Нужно разобрать итоговый блок/индексы работ и материалов отдельно.'
         : '';
       alertFn('Импортировано ' + data.count + ' позиций! ИИ проверяет смету в фоне — результат появится сверху.' + mismatchText);
       void (async () => {

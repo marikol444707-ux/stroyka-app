@@ -21,6 +21,7 @@ import useSupplierQuoteResponse from './useSupplierQuoteResponse';
 import { Check, Edit2, Plus, Trash2, X } from 'lucide-react';
 import {requestForOffer, singleLineQuotePrices} from './offerItemScopes';
 import { groupSuppliers, normalizeSupplierPayload, supplierIdentityKeys } from '../../utils/supplierUtils';
+import { formatRub } from '../../utils/formatMoney';
 
 const normalizeSupplierIdentity = value => String(value || '')
   .toLowerCase()
@@ -419,7 +420,7 @@ export default function SupplierCabinetPage({
                         {req.notes && <p style={{color:C.textMuted,margin:'0',fontSize:'11px',fontStyle:'italic'}}>«{req.notes}»</p>}
                         {o.aiRecommended && <span style={badge(C.accent,C.accentLight,C.accentBorder||C.border)}>🤖 AI рекомендовал вас</span>}
                         {o.pricePerUnit>0 && (<p style={{color:C.textSec,margin:'4px 0 0',fontSize:'11px'}}>
-                          Ваш ответ: <b>{Number(o.pricePerUnit).toLocaleString('ru-RU')+' ₽/'+req.unit}</b>{o.deliveryDays?' · '+o.deliveryDays+' дн.':''}{o.paymentTerms?' · '+o.paymentTerms:''}
+                          Ваш ответ: <b>{formatRub(Number(o.pricePerUnit)) + '/'+req.unit}</b>{o.deliveryDays?' · '+o.deliveryDays+' дн.':''}{o.paymentTerms?' · '+o.paymentTerms:''}
                         </p>)}
                       </div>
                       <div>
@@ -510,13 +511,13 @@ export default function SupplierCabinetPage({
                                   <input type='number' step='any' inputMode='decimal' value={it.pricePerUnit} onChange={e=>setItem(i,'pricePerUnit',e.target.value)} placeholder='—' style={{...inp,marginBottom:0,textAlign:'right',padding:'4px 6px',fontSize:'12px'}}/>
                                 </td>
                                 <td style={{padding:'6px 8px',color:C.text,textAlign:'right',fontWeight:'600',whiteSpace:'nowrap'}}>
-                                  {subtotal>0 ? Math.round(subtotal).toLocaleString('ru-RU')+' ₽' : '—'}
+                                  {subtotal>0 ? formatRub(Math.round(subtotal)) : '—'}
                                 </td>
                               </tr>);
                             })}
                             <tr style={{backgroundColor:C.successLight}}>
                               <td colSpan={4} style={{padding:'8px',textAlign:'right',color:C.text,fontWeight:'700'}}>ИТОГО:</td>
-                              <td style={{padding:'8px',textAlign:'right',color:C.success,fontWeight:'800',fontSize:'14px'}}>{grandTotal>0 ? Math.round(grandTotal).toLocaleString('ru-RU')+' ₽' : '—'}</td>
+                              <td style={{padding:'8px',textAlign:'right',color:C.success,fontWeight:'800',fontSize:'14px'}}>{grandTotal>0 ? formatRub(Math.round(grandTotal)) : '—'}</td>
                             </tr>
                           </tbody>
                         </table>
@@ -568,7 +569,7 @@ export default function SupplierCabinetPage({
                       <textarea placeholder='Комментарий (опц.) — особенности, условия доставки' value={newKpResponse.supplierMessage} onChange={e=>setNewKpResponse({...newKpResponse,supplierMessage:e.target.value})} style={{...inp,height:'50px',resize:'vertical'}}/>
                       {/* Итог для single-item */}
                       {!isMulti && newKpResponse.pricePerUnit && (<div style={{padding:'8px 10px',backgroundColor:C.successLight,borderRadius:'6px',marginBottom:'8px',fontSize:'12px',color:C.text}}>
-                        Итого: <b>{Math.round(Number(newKpResponse.pricePerUnit||0)*Number(reqItems[0]?.quantity||req.quantity||0)).toLocaleString('ru-RU')} ₽</b>
+                        Итого: <b>{formatRub(Math.round(Number(newKpResponse.pricePerUnit||0)*Number(reqItems[0]?.quantity||req.quantity||0)))}</b>
                       </div>)}
                       <div style={{display:'flex',gap:'8px'}}>
                         <button onClick={async()=>{
@@ -710,7 +711,7 @@ export default function SupplierCabinetPage({
               {myCatalog.map(item=>(<tr key={item.id}>
                 <td style={tblC}>{item.materialName}</td>
                 <td style={tblC}>{item.unit}</td>
-                <td style={tblC}>{Number(item.price).toLocaleString()+' ₽'}</td>
+                <td style={tblC}>{formatRub(Number(item.price))}</td>
                 <td style={tblC}>{item.minQuantity}</td>
                 <td style={tblC}>{item.deliveryDays+' дн.'}</td>
                 <td style={tblC}><span style={{color:item.inStock?C.success:C.danger,fontSize:'12px'}}>{item.inStock?'✅ Есть':'❌ Нет'}</span></td>
@@ -778,11 +779,11 @@ export default function SupplierCabinetPage({
                   <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'10px',flexWrap:'wrap'}}>
                     <div>
                       <b style={{fontSize:'12px',color:C.text}}>Счёт № {inv.invoiceNumber||'—'}</b>
-                      <p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>{(inv.invoiceDate||'')+' · '+Number(inv.amount||0).toLocaleString('ru-RU')+' ₽ · '+(inv.projectName||'—')}</p>
+                      <p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>{(inv.invoiceDate||'')+' · '+formatRub(Number(inv.amount||0)) + ' · '+(inv.projectName||'—')}</p>
                       {inv.materialName&&<p style={{color:C.textMuted,margin:'2px 0',fontSize:'11px'}}>Материал: {inv.materialName}</p>}
-                      {inv.paidAmount>0&&<p style={{color:C.success,margin:0,fontSize:'11px'}}>Оплачено: {Number(inv.paidAmount||0).toLocaleString('ru-RU')} ₽</p>}
-                      {Number(inv.creditAmount)>0&&<p style={{color:C.textSec,margin:0,fontSize:'11px'}}>С учётом уменьшения: {Number(inv.effectiveAmount).toLocaleString('ru-RU')} ₽</p>}
-                      {Number(inv.overpaidAmount)>0&&<p style={{color:C.warning,margin:0,fontSize:'11px'}}>Переплата заказчика: {Number(inv.overpaidAmount).toLocaleString('ru-RU')} ₽</p>}
+                      {inv.paidAmount>0&&<p style={{color:C.success,margin:0,fontSize:'11px'}}>Оплачено: {formatRub(Number(inv.paidAmount||0))}</p>}
+                      {Number(inv.creditAmount)>0&&<p style={{color:C.textSec,margin:0,fontSize:'11px'}}>С учётом уменьшения: {formatRub(Number(inv.effectiveAmount))}</p>}
+                      {Number(inv.overpaidAmount)>0&&<p style={{color:C.warning,margin:0,fontSize:'11px'}}>Переплата заказчика: {formatRub(Number(inv.overpaidAmount))}</p>}
                     </div>
                     <span style={badge(inv.status==='Оплачен'?C.success:inv.status==='Частично оплачен'?C.warning:C.info,inv.status==='Оплачен'?C.successLight:inv.status==='Частично оплачен'?C.warningLight:C.infoLight,inv.status==='Оплачен'?C.successBorder:inv.status==='Частично оплачен'?C.warningBorder:C.infoBorder)}>{inv.status}</span>
                   </div>

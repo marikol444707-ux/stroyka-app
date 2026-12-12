@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
+import { formatRub } from '../../utils/formatMoney';
 import ProjectOverviewTab from './ProjectOverviewTab';
 import ProjectBrigadeBudgetSummary from '../../components/ProjectBrigadeBudgetSummary';
 import ProjectBrigadesList from '../../components/ProjectBrigadesList';
@@ -14,8 +15,8 @@ const contracts = [
 const Icon = () => null;
 
 test('object card does not add another company or another object contract sum', () => {
-  const own = (1000).toLocaleString() + ' ₽';
-  const mixed = (14000).toLocaleString() + ' ₽';
+  const own = formatRub(1000);
+  const mixed = formatRub(14000);
   render(<ProjectOverviewTab project={ownProject} ctx={{
     C: {}, FileText: Icon, ScrollText: Icon, QrCode: Icon, Plus: Icon, X: Icon,
     ProjectObjectLinksPanel: Icon, projectObjectLinks: () => [], buildJPRContent: () => '',
@@ -36,7 +37,7 @@ test('brigade budget keeps only this object sum', () => {
     C={{ text: '#111', textSec: '#666', dangerLight: '#fee', warningLight: '#ffd', successLight: '#efe', dangerBorder: '#f00', warningBorder: '#fa0', successBorder: '#0a0', danger: '#900' }}
     card={{}}
   />);
-  expect(screen.getByText(/По 1 бригадам:/)).toHaveTextContent('1 000 ₽');
+  expect(screen.getByText(/По 1 бригадам:/)).toHaveTextContent('1 000,00 ₽');
   expect(screen.getByText(/По 1 бригадам:/)).not.toHaveTextContent('14 000');
 });
 
@@ -54,7 +55,7 @@ test('brigade list does not show or total another company contract', () => {
   expect(screen.getByText('Своя бригада')).toBeInTheDocument();
   expect(screen.queryByText('Чужая бригада')).not.toBeInTheDocument();
   expect(screen.queryByText('Другой объект')).not.toBeInTheDocument();
-  expect(screen.getByText('Всего к оплате бригадам').parentElement).toHaveTextContent('1 000 ₽');
+  expect(screen.getByText('Всего к оплате бригадам').parentElement).toHaveTextContent('1 000,00 ₽');
 });
 
 test('a contract saved only by name still belongs to the single object', () => {
@@ -65,5 +66,5 @@ test('a contract saved only by name still belongs to the single object', () => {
     C={{ text: '#111', textSec: '#666', dangerLight: '#fee', warningLight: '#ffd', successLight: '#efe', dangerBorder: '#f00', warningBorder: '#fa0', successBorder: '#0a0', danger: '#900' }}
     card={{}}
   />);
-  expect(screen.getByText(/По 1 бригадам:/)).toHaveTextContent('2 500 ₽');
+  expect(screen.getByText(/По 1 бригадам:/)).toHaveTextContent('2 500,00 ₽');
 });

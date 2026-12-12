@@ -1,3 +1,4 @@
+import { formatRub } from '../../utils/formatMoney';
 const FINISHED_STATUSES = new Set(['Завершен', 'Завершён', 'Закрыт', 'Подписан']);
 const REJECTED_STATUSES = new Set(['Отклонено', 'Аннулировано', 'Удалено', 'Отменено']);
 const PENDING_WORK_STATUSES = new Set(['', 'На проверке', 'Автоматически из сметы']);
@@ -324,7 +325,7 @@ export function buildDirectorMapContract({
         supply: statusForRows([...requests, ...deliveries], deliveries.length ? `поставок: ${deliveries.length}` : `заявок: ${requests.length}`),
         warehouse: statusForRows([...warehouseRows, ...nodeMaterials], nodeMaterials.length ? `остатков: ${nodeMaterials.length}` : `накладных: ${warehouseRows.length}`),
         documents: statusForRows([...acts, ...inspections], acts.length ? `АОСР: ${acts.length}` : `контроль: ${inspections.length}`),
-        payments: statusForRows([...payments, ...invoices], moneyFact ? `${moneyFact.toLocaleString('ru-RU')} ₽ факт` : `обязательства: ${moneyObligations.toLocaleString('ru-RU')} ₽`),
+        payments: statusForRows([...payments, ...invoices], moneyFact ? `${formatRub(moneyFact)} факт` : `обязательства: ${formatRub(moneyObligations)}`),
       },
       signals,
       supplyChain: buildSupplyChain({

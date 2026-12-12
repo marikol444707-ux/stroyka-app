@@ -40,7 +40,7 @@ describe('supply request card clarity', () => {
     for (const value of ['12 компл', '2 компл', '3 компл', '7 компл', '5 компл']) {
       expect(screen.getByText(value)).toBeInTheDocument();
     }
-    expect(screen.getByText('12 000 ₽')).toBeInTheDocument();
+    expect(screen.getByText('12 000,00 ₽')).toBeInTheDocument();
     expect(screen.getByText(control.controlMessage)).toBeInTheDocument();
     expect(screen.getByText('В потребности')).toBeInTheDocument();
   });

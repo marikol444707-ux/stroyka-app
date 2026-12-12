@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { clearWorkBatch, sendWorkBatch, workBatchScope } from './workCommands';
+import { formatRub } from '../../utils/formatMoney';
 
-export const formatMoney = value => Number(value || 0).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₽';
+export const formatMoney = value => formatRub(Number(value || 0));
 
 export function useLedger({ API, path, companyContext, user, onChanged, onRecovered }) {
   const [data, setData] = useState(null);

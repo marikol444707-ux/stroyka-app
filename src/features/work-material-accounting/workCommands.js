@@ -94,7 +94,10 @@ async function execute({ API, scope, fetchFn = window.fetch, fresh = false }) {
       save(scope, batch);
     }
     return batch;
-  } finally { inFlight.delete(key); }
+  } finally {
+    inFlight.delete(key);
+    window.dispatchEvent(new Event('work-material-batch-change'));
+  }
 }
 
 export async function sendWorkBatch({ API, scope, commands, fetchFn }) {
