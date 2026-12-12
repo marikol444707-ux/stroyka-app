@@ -1,11 +1,9 @@
 import { clearPrivateBrowserStorage } from '../app-shell/privateBrowserStorage';
 import { clearLegacyBrowserAuthToken, normalizeStoredUser } from '../../utils/appRuntimeUtils';
-import { consentVariantOf } from '../../constants/pdConsentText';
 import { passwordTooShort, REGISTRATION_CONSENT_VERSION, SHORT_PASSWORD_MESSAGE } from './passwordPolicy';
 
 export const createAuthActions = ({
   API,
-  consentChecked,
   email,
   password,
   profileData,
@@ -177,14 +175,14 @@ export const createAuthActions = ({
       alert('Для первого входа укажите: ' + missing.join(' и '));
       return;
     }
-    if (!consentChecked) {
-      alert('Необходимо согласие на обработку ПД');
+    const res = await fetch(API + '/master-profile', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...profileData, userId: user.id})});
+    const result = await res.json().catch(() => null);
+    if (!res.ok || !result) {
+      alert(typeof result?.detail === 'string' ? result.detail : 'Не удалось сохранить профиль. Попробуйте ещё раз.');
       return;
     }
-    const res = await fetch(API + '/master-profile', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...profileData, userId: user.id})});
-    setMasterProfile(await res.json());
+    setMasterProfile(result);
     setShowProfileForm(false);
-    await fetch(API + '/pd-consents', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({userId: user.id, signedAt: new Date().toLocaleString('ru-RU'), scanUrl: '', uploadedBy: user.name, consentVariant: consentVariantOf(profileData)})});
     await refreshData();
   };
 

@@ -645,7 +645,7 @@ export const useAppDataLoaders = (ctx) => {
         (isWarehouseRole || isFinanceRole) ? getApi('/warehouse-main') : Promise.resolve([]),
         (isWarehouseRole || isFinanceRole) ? getApi('/warehouse-movements') : Promise.resolve([]),
 	        (isWarehouseRole || isFinanceRole || ['мастер','субподрядчик','бригадир'].includes(role)) ? getApi('/warehouse-history') : Promise.resolve([]),
-        (isWarehouseRole || isSupplyRole || isFinanceRole) ? getApi('/warehouses') : Promise.resolve([]),
+        (isWarehouseRole || isFinanceRole) ? getApi('/warehouses') : Promise.resolve([]),
 	        (isWarehouseRole || ['мастер','субподрядчик','бригадир'].includes(role)) ? getApi('/material-transfers') : Promise.resolve([]),
         loadQualityJournal('inspections', canSeeProjectDocs || isWarehouseRole),
         loadQualityJournal('cables', (canSeeProjectDocs || isWarehouseRole) && !isExecutorRole(role)),
@@ -654,7 +654,7 @@ export const useAppDataLoaders = (ctx) => {
         supplyReader ? getApi('/supply-deliveries') : Promise.resolve([]),
         isInternalRole ? getApi('/tools') : Promise.resolve([]),
         isInternalRole ? getApi('/tool-history') : Promise.resolve([]),
-        isInternalRole ? getApi('/inventory') : Promise.resolve([]),
+        (isWarehouseRole || isFinanceRole) ? getApi('/inventory') : Promise.resolve([]),
         (isWarehouseRole || isFinanceRole || isSupplyRole) ? getApi('/suppliers') : Promise.resolve([]),
         (isLeadershipRole || isFinanceRole) ? getApi('/clients') : Promise.resolve([]),
       ]);

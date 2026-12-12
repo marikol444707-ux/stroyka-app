@@ -45,6 +45,23 @@ class ReturnInput(OperationInput):
     quantity: Quantity
 
 
+class ProjectReturnRow(StrictInput):
+    allocationId: Annotated[int, Field(strict=True, gt=0, le=9223372036854775807)]
+    quantity: Quantity
+
+
+class ProjectReturnInput(OperationInput):
+    projectId: Id
+    rows: list[ProjectReturnRow] = Field(min_length=1, max_length=50)
+
+    @field_validator('rows')
+    @classmethod
+    def distinct_allocations(cls, rows):
+        if len({row.allocationId for row in rows}) != len(rows):
+            raise ValueError('Одна партия указана несколько раз')
+        return rows
+
+
 class TransferInput(OperationInput):
     allocationId: Annotated[int, Field(strict=True, gt=0, le=9223372036854775807)]
     toProjectId: Id

@@ -1,6 +1,7 @@
 """Reuse an unchanged checked original as part of approving a new offer."""
 import hashlib
 import json
+from fastapi import HTTPException
 from .access import build_deal_access, supplier_contract_action
 from .contract_applicability import offer_project
 from .contract_registry import attach_registry
@@ -26,10 +27,21 @@ def build_automatic_reuse(deps):
         if existing:  # Retry is safe; another selection never replaces an existing contract.
             if selected_id and existing['snapshot_json'].get('reusedFrom',{}).get('contractId')==selected_id:
                 return existing['id']
+            if selected_id:
+                raise HTTPException(409, 'К этому КП уже прикреплён другой договор. Обновите карточку КП.')
             return [] if list_only else None
-        cur.execute('SELECT 1 FROM supplier_invoices WHERE offer_id=%s UNION ALL SELECT 1 FROM supply_deliveries WHERE offer_id=%s LIMIT 1', (offer_id,offer_id))
-        if cur.fetchone() and not list_only:
-            return None  # Issued documents keep their original contract. Listing still shows a checked contract.
+        if selected_id:
+            # An explicit choice is for the next invoice only. Never rewrite a
+            # delivery, a published invoice or their immutable party snapshots.
+            cur.execute("""SELECT 1 FROM supplier_invoices WHERE offer_id=%s
+                           AND COALESCE(status,'') NOT IN ('Черновик','Аннулирован')
+                           LIMIT 1 FOR UPDATE""", (offer_id,))
+            if cur.fetchone():
+                raise HTTPException(409, 'По этому КП уже выставлен счёт. Заменить его договор нельзя.')
+        elif not list_only:
+            cur.execute('SELECT 1 FROM supplier_invoices WHERE offer_id=%s UNION ALL SELECT 1 FROM supply_deliveries WHERE offer_id=%s LIMIT 1', (offer_id,offer_id))
+            if cur.fetchone():
+                return None
         cur.execute('SELECT * FROM supplier_deal_parties WHERE offer_id=%s ORDER BY version DESC LIMIT 1', (offer_id,))
         parties = cur.fetchone()
         buyer = parties['buyer_company_id'] if parties else offer['company_id']

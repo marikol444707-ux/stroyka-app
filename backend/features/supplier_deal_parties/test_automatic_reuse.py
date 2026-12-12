@@ -16,7 +16,7 @@ class AutomaticReuseTest(unittest.TestCase):
         fixture.ContractPostgresTest.setUp(self)
         self.scope={'scope':'company','term':'open_ended','startsOn':'2020-01-01','projectId':None,'endsOn':None}
         with self.conn.cursor() as cur:
-            cur.execute('CREATE TEMP TABLE supplier_invoices (offer_id INTEGER)')
+            cur.execute('CREATE TEMP TABLE supplier_invoices (offer_id INTEGER, status TEXT)')
             cur.execute('CREATE TEMP TABLE supply_deliveries (offer_id INTEGER)')
             cur.execute('UPDATE supplier_deal_parties SET payer_company_id=12 WHERE offer_id=40')
             cur.execute("INSERT INTO supplier_offers VALUES (41,12,20,5,'Утверждено')")
@@ -87,9 +87,27 @@ class AutomaticReuseTest(unittest.TestCase):
             cur.execute('SELECT snapshot_json FROM supplier_contract_versions WHERE id=%s',(contract_id,))
             self.assertEqual(cur.fetchone()[0]['addenda'][0]['sourceFileId'],36)
 
+    def test_explicit_choice_after_unbound_shipment_and_draft(self):
+        with self.conn.cursor() as cur:
+            cur.execute("INSERT INTO supply_deliveries VALUES (41)")
+            cur.execute("INSERT INTO supplier_invoices VALUES (41,'Черновик')")
+        self.assertIsNone(self.apply())
+        chosen = self.apply(selected_id=self.source['id'])
+        self.assertIsNotNone(chosen)
+        self.assertEqual(self.apply(selected_id=self.source['id']), chosen)
+        with self.conn.cursor() as cur:
+            cur.execute('SELECT * FROM supplier_invoices')
+            self.assertEqual(cur.fetchall(), [(41, 'Черновик')])
+            cur.execute('SELECT * FROM supply_deliveries')
+            self.assertEqual(cur.fetchall(), [(41,)])
+
     def test_issued_invoice_prevents_automatic_change(self):
         with self.conn.cursor() as cur:cur.execute('INSERT INTO supplier_invoices VALUES (41)')
         self.assertIsNone(self.apply())
+        from fastapi import HTTPException
+        with self.assertRaises(HTTPException) as caught:
+            self.apply(selected_id=self.source['id'])
+        self.assertEqual(caught.exception.status_code, 409)
 
     def test_reused_contract_can_bind_invoice_without_another_review(self):
         from .document_bindings import select_invoice_contract

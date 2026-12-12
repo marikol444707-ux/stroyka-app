@@ -345,6 +345,7 @@ export function renderAppEarlyRoleRoute({
           projectDocuments: appMainState.projectDocuments,
           projectLetters: appMainState.projectLetters,
           warrantyDefects: appMainState.warrantyDefects,
+          initialDataLoaded: appMainState.initialDataLoaded,
           customerRecordsLoadState: appMainState.customerRecordsLoadState,
         }}
         actions={{

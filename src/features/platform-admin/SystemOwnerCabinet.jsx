@@ -1248,6 +1248,8 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 	              {group.companies.map(c=>{
 	                const isDemo = c.plan==='demo';
 	                const isSampleDemo = Boolean(c.is_demo);
+                const paymentLabel = (isDemo || isSampleDemo) && Number(c.monthly_fee ?? c.monthlyFee ?? 0) === 0 && paymentAccessOf(c).status === 'active'
+                  ? 'Демо · 0 ₽' : paymentAccessOf(c).label || 'Оплачено';
 	                const billingState = c.billing_state || {};
 	                const isSuspended = Boolean(c.suspended_at || billingState.status === 'soft_frozen');
 	                const billingColors = billingColorSet(billingState.level || (isDemo ? 'info' : 'success'));
@@ -1257,7 +1259,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 	                return (<div key={c.id} style={{padding:'12px 0',borderTop:'1px solid '+C.border}}>
 	                  <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'10px',flexWrap:'wrap'}}>
 	                    <div style={{flex:1,minWidth:'250px'}}>
-	                      <b style={{color:C.text,fontSize:'14px'}}>{c.name}</b>{c.id===1 && <span style={{marginLeft:'8px',fontSize:'10px',color:C.textMuted}}>(основная)</span>}{isSampleDemo && <span style={{marginLeft:'8px',fontSize:'10px',color:C.info}}>демо</span>}
+	                      <b style={{color:C.text,fontSize:'14px'}}>{c.name}</b> <span style={{color:C.textSec}}>№{c.id}</span>{c.id===1 && <span style={{marginLeft:'8px',fontSize:'10px',color:C.textMuted}}>(основная)</span>}{isSampleDemo && <span style={{marginLeft:'8px',fontSize:'10px',color:C.info}}>демо</span>}
 	                      <p style={{color:C.textSec,margin:'3px 0',fontSize:'12px'}}>
 	                        {c.inn?'ИНН '+c.inn+' · ':''}{c.contact_name||'—'}{c.contact_phone?' · '+c.contact_phone:''}{c.contact_email?' · '+c.contact_email:''}
 	                      </p>
@@ -1265,7 +1267,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 	                        👥 {activeUsers} активн.{totalUsers!==activeUsers?' / '+totalUsers+' всего':''} · 🏗 {c.projects_count} объектов · 💰 заплачено {formatRub(c.total_paid)}
 	                        {c.trial_until && ' · 🎁 триал до '+c.trial_until}
 	                        {c.plan_expires_at && ' · 💼 оплачено до '+c.plan_expires_at}
-	                        {' · Оплата: '+(paymentAccessOf(c).label || 'Оплачено')}
+	                        {' · Оплата: '+paymentLabel}
 	                        {paymentAccessOf(c).suspendOn ? ' · Плановая блокировка '+formatPaymentLockDate(paymentAccessOf(c).suspendOn) : ''}
 	                        {(c.max_projects || c.max_users) && ' · лимит '+(c.max_projects || '∞')+' объектов / '+(c.max_users || '∞')+' пользователей'}
 	                      </p>
@@ -1306,7 +1308,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 	                  )}
 	                  {canManageBilling && c.id!==1 && !isSampleDemo && (
 	                    <div style={{display:'flex',gap:'6px',marginTop:'8px',flexWrap:'wrap',alignItems:'center'}}>
-	                      <span style={{color:C.textSec,fontSize:'11px'}}>Оплата: {paymentAccessOf(c).label || 'Оплачено'}</span>
+	                      <span style={{color:C.textSec,fontSize:'11px'}}>Оплата: {paymentLabel}</span>
 	                      {paymentAccessOf(c).suspendOn && <span style={{color:C.danger,fontSize:'11px'}}>Плановая блокировка {formatPaymentLockDate(paymentAccessOf(c).suspendOn)}</span>}
 	                      <label style={{color:C.textSec,fontSize:'11px',display:'flex',gap:'4px',alignItems:'center'}}>
 	                        Дней до отключения

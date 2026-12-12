@@ -1,3 +1,4 @@
+import RegistryExcel from './RegistryExcel';
 import { actRemaining, actAdvance, actRetention, actToolDeduction } from '../utils/actSettlement';
 import {brigadeBalance, balanceMoney} from './brigadeBalance';
 import React from 'react';
@@ -234,6 +235,10 @@ export default function AccountingActsPanel({
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
         <b style={{ color: C.text, fontSize: '15px', fontWeight: '700' }}>📄 Акты и дневные отчёты</b>
+        {isFinanceUser && <RegistryExcel style={btnO} title="Акты" moneyFrom={7} disabled={!filteredInterimActs.length}
+          columns={['Акт №','Объект','Исполнитель','Раздел','Начало','Окончание','Статус','Начислено, ₽','Оплачено, ₽','Аванс, ₽','Удержание, ₽','Инструмент, ₽','Остаток, ₽']}
+          rows={() => filteredInterimActs.map(a => [a.id,a.project,a.masterName,a.workPackage,a.periodStart,a.periodEnd,a.status,
+            a.totalAmount,a.paidAmount,actAdvance(a),actRetention(a),actToolDeduction(a),actRemaining(a)])}/>}
         {isFinanceUser && (
           <button onClick={() => setShowForm(!showForm)} style={btnO}>
             <Plus size={14} />

@@ -21,7 +21,7 @@ def register_reuse_routes(app,deps):
             if selection is None:
                 return {'items':result or []}
             if not result:
-                raise HTTPException(409,'Договор больше не подходит или уже выбран другой. Обновите список.')
+                raise HTTPException(409,'Проверьте статус КП, стороны договора, срок действия и доступность оригинала.')
             cur.execute('SELECT company_id FROM supplier_contract_versions WHERE id=%s',(result,))
             company_id=cur.fetchone()['company_id']
             conn.commit()

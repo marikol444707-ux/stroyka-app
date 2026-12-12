@@ -10912,6 +10912,24 @@
         },
         {
           "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/warehouse-distributions/project-returns"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "require_enabled",
+          "parameter": null,
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
           "parameter": "user",
           "roles": null
         }

@@ -67,10 +67,32 @@ def relationship_values(data, previous=None):
     return values
 
 
+def local_signers(data, actor, profile, supplier):
+    # Only a buyer-owned override. Never change the supplier's shared legal profile.
+    for key in ('directorName', 'directorPosition'):
+        column = PUBLIC_FIELDS[key]
+        if key not in data and column not in data:
+            continue
+        value = str(data.get(key, data.get(column)) or '').strip()
+        previous = str(profile.get(key, supplier.get(column)) or '').strip()
+        if value == previous:
+            continue
+        if actor.get('role') not in ('директор', 'зам_директора'):
+            raise HTTPException(403, 'Изменить подписанта может директор или его заместитель')
+        if len(value) > 255:
+            raise HTTPException(422, 'Слишком длинные сведения о подписанте')
+        profile[key] = value
+
+
 def serialize_relationship(row):
     result = {column: row.get(column) for column in PUBLIC_FIELDS.values()}
     result.update({key: row.get(column) for key, column in LINK_FIELDS.items()})
     result.update({key: (row.get('profile') or {}).get(key, '') for key in PRIVATE_FIELDS})
+    profile = row.get('profile') or {}
+    for key in ('directorName', 'directorPosition'):
+        if key in profile:
+            result[PUBLIC_FIELDS[key]] = profile[key]
+    result['portalInviteRequired'] = bool(profile.get('portalInviteRequired'))
     result.update(id=row['supplier_id'], companyId=row['company_id'],
                   companySupplierLinkId=row['id'], relationshipVersion=row['version'],
                   identityReadOnly=True, hasSupplierAccount=bool(row.get('supplier_user_id')),
@@ -185,6 +207,11 @@ class CompanySupplierDirectory:
                        for key, value in (('inn', inn), ('ogrn', ogrn))):
                     raise HTTPException(409, 'ИНН и ОГРН относятся к разным карточкам')
                 supplier_id = supplier['id']
+                # Finding a legal identity is not consent to a new buyer.
+                if supplier.get('user_id'):
+                    values['profile']['portalInviteRequired'] = True
+                if actor.get('role') in ('директор', 'зам_директора'):
+                    local_signers({k:v for k,v in data.items() if v}, actor, values['profile'], supplier)
             else:
                 columns = list(PUBLIC_FIELDS.values())
                 payload = [str(data.get(key) or '').strip() for key in PUBLIC_FIELDS]
@@ -221,10 +248,13 @@ class CompanySupplierDirectory:
             if not supplier:
                 raise HTTPException(409, 'Общая карточка поставщика отсутствует')
             for key, column in PUBLIC_FIELDS.items():
+                if key in ('directorName', 'directorPosition'):
+                    continue
                 value = data.get(key, data.get(column))
                 if value is not None and str(value or '').strip() != str(supplier.get(column) or '').strip():
                     raise HTTPException(409, 'Общие реквизиты меняет поставщик или администратор платформы')
             values = relationship_values(data, link)
+            local_signers(data, actor, values['profile'], supplier)
             columns = list(LINK_FIELDS.values())
             cur.execute('UPDATE company_supplier_links SET ' + ','.join(c + '=%s' for c in columns)
                         + ',profile=%s,version=version+1 WHERE id=%s',

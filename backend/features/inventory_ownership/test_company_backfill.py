@@ -246,7 +246,7 @@ class ToolInventoryBackfillTest(unittest.TestCase):
         config = Config(str(ROOT / "alembic.ini"))
         config.set_main_option("script_location", str(ROOT / "migrations"))
         graph = ScriptDirectory.from_config(config)
-        self.assertEqual(graph.get_heads(), ["0138_pd_legal_review"])
+        self.assertEqual(graph.get_heads(), ["0139_repair_company_ai"])
 
 
 if __name__ == "__main__":

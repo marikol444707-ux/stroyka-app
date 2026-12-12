@@ -59,7 +59,7 @@ test('same-name objects from two companies keep independent debt and expansion',
 test('a record without company ownership remains visibly unassigned', () => {
   show(null, { companyId: null });
   expect(screen.getByText('Компания не определена')).toBeInTheDocument();
-  expect(screen.getByText(/Принадлежность записей требует проверки/)).toBeInTheDocument();
+  expect(screen.getByText(/Часть платежей записана без объекта/)).toBeInTheDocument();
 });
 
 test('wagon delivery reimbursement linked to the direct expense is subtracted once', () => {

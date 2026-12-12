@@ -69,7 +69,10 @@ def create_supplier_invite(deps, user, data, headers):
             if supplier_id not in rows:
                 raise HTTPException(404, 'Поставщик не найден в выбранной компании')
             supplier_id = canonical_invited_card(rows, supplier_id)
-            unclaimed_supplier(cur, supplier_id, company['id'], company['platform_account_id'])
+            # A pending directory entry targets the existing cabinet. Only its
+            # signed-in owner can redeem it. Registration still checks unclaimed_supplier.
+            if not (rows[supplier_id].get('profile') or {}).get('portalInviteRequired'):
+                unclaimed_supplier(cur, supplier_id, company['id'], company['platform_account_id'])
         cur.execute('''INSERT INTO invite_codes
             (code,role,preset_name,preset_category,created_by,expires_at,company_id,platform_account_id,supplier_id)
             VALUES(%s,'поставщик',%s,%s,%s,%s,%s,%s,%s) RETURNING *''',
@@ -281,12 +284,12 @@ def link_registered_supplier(cur, invite, supplier_id, user, payload):
     company = cur.fetchone()
     if not company or not company.get('active') or company['platform_account_id'] != binding['platform_account_id']:
         raise HTTPException(409, 'Компания приглашения недоступна. Запросите новое приглашение')
-    profile = {key: str(payload.get(key) or '').strip() for key in ('email', 'phone', 'specialization')}
+    profile = {key: str(payload[key]).strip() for key in ('email', 'phone', 'specialization') if payload.get(key)}
     cur.execute('''INSERT INTO company_supplier_links
         (company_id,supplier_id,platform_account_id,local_category,source_type,source_detail,status,profile)
         VALUES(%s,%s,%s,%s,'invite_link',%s,'Активный',%s)
         ON CONFLICT(company_id,supplier_id) DO UPDATE SET
-            profile=company_supplier_links.profile || EXCLUDED.profile,
+            profile=(company_supplier_links.profile - 'portalInviteRequired') || jsonb_strip_nulls(EXCLUDED.profile),
             version=company_supplier_links.version+1
         RETURNING id''',
         (binding['company_id'], supplier_id, binding['platform_account_id'], invite.get('preset_category') or '',

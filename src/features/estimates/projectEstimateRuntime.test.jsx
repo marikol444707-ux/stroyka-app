@@ -118,6 +118,17 @@ describe('active estimate project ownership', () => {
     expect(runtime.activeEstimatesForProject(project).map(row => row.id)).toEqual([101]);
   });
 
+  test('manual change offers both active versions but excludes another company', () => {
+    const rows = [101, 102, 103].map(id => ({
+      ...activeEstimate({id, companyId: id === 103 ? 2 : 1, projectId: 11}),
+      sections: [{name: 'Монтаж', items: [{itemType: 'work', name: 'Монтаж', quantity: 1, priceWork: 12.53}]}],
+    }));
+    const runtime = createOwnershipRuntime(rows);
+    const options = runtime.estimateItemOptionsForProject({id: 11, companyId: 1, name: 'Школа'});
+    expect(options.map(row => row.estimateId)).toEqual([101, 102]);
+    expect(options[0].pricePerUnit).toBe(12.53);
+  });
+
   test('fails closed when an owner has duplicate active estimates in one package', () => {
     const project = { id: 11, companyId: 1, name: 'Школа' };
     const runtime = createOwnershipRuntime([

@@ -15,6 +15,8 @@ class FakeCursor:
         # offer select first, invoice select second
         if 'FROM supplier_offers' in (self._last or ''):
             return self._rows.get('offer')
+        if 'supplier_invoice_credits' in (self._last or ''):
+            return {'ready': False}
         if 'FROM supplier_invoices' in (self._last or ''):
             return self._rows.get('invoice')
         if 'INSERT INTO supply_deliveries' in (self._last or ''):
@@ -170,7 +172,11 @@ class ShipTenantIsolationTests(unittest.TestCase):
                     raise HTTPException(status_code=403)
         app, deps = build({'get_db': get_db, 'resolve_resource_company_actor': resolve_resource_company_actor, 'assert_rows_company_scope': assert_rows_company_scope})
         handler = app.routes[('POST', '/supplier-offers/{id}/ship')]
-        # Call handler and do NOT swallow HTTPException — ownership checks must succeed without raising.
+        with self.assertRaises(HTTPException) as denied:
+            handler(12, {'shippedQuantity': 1}, _current_user={'role': 'директор'})
+        self.assertEqual(denied.exception.detail, 'Сначала выставьте счёт')
+        rows['invoice'] = dict(id=18, status='Утверждён', amount=100, paid_amount=0,
+                               company_id=1, supplier_id=5, request_id=102)
         handler(
             12,
             {'shippedQuantity': 1},

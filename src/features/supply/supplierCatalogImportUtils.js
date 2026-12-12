@@ -26,6 +26,22 @@ export function normalizeCatalogItem(value) {
   return item;
 }
 
+// A formatted tail can extend !ref to the last Excel row. Read actual cells
+// instead of iterating the entire range or dropping rows after the first gap.
+export function catalogSheetRows(sheet, decodeCell) {
+  const filled = new Map();
+  for (const key of Object.keys(sheet)) {
+    if (!/^[A-Z]+[1-9][0-9]*$/.test(key)) continue;
+    const value = sheet[key]?.v;
+    if (!String(value ?? '').trim()) continue;
+    const {r, c} = decodeCell(key);
+    if (!filled.has(r)) filled.set(r, Object.assign(Array(6).fill(''), {sourceRow: r + 1}));
+    if (filled.size > MAX_IMPORT_ROWS + 1) throw new Error('Не более 500 позиций в одном файле');
+    filled.get(r)[Math.min(c, 6)] = value;
+  }
+  return [...filled.values()].sort((a, b) => a.sourceRow - b.sourceRow);
+}
+
 export function prepareCatalogImport(rows, existing = [], supplierId) {
   const first = rows.findIndex(row => row.some(cell => String(cell ?? '').trim()));
   if (first < 0) throw new Error('Файл пуст');
@@ -38,7 +54,7 @@ export function prepareCatalogImport(rows, existing = [], supplierId) {
       !['примечание', 'примечания', 'notes'].includes(header[5])) {
     throw new Error('Первая строка: Наименование; Ед.; Цена; Мин. партия; Поставка; Примечание');
   }
-  const data = rows.slice(first + 1).map((cells, index) => ({ cells, row: first + index + 2 }))
+  const data = rows.slice(first + 1).map((cells, index) => ({ cells, row: cells.sourceRow || first + index + 2 }))
     .filter(({ cells }) => cells.some(cell => String(cell ?? '').trim()));
   if (!data.length) throw new Error('В файле нет позиций');
   if (data.length > MAX_IMPORT_ROWS) throw new Error(`Не более ${MAX_IMPORT_ROWS} позиций в одном файле`);

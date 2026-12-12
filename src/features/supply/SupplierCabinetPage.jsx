@@ -28,7 +28,7 @@ function SupplierDeliveryFacts({delivery, C}) {
   const contract = [delivery.contractNumber, delivery.contractDate ? 'от ' + delivery.contractDate : ''].filter(Boolean).join(' ');
   return <div aria-label="Данные доставки" style={{margin:'6px 0', fontSize:'11px', color:C.textSec}}>
     <p style={{margin:'2px 0'}}>Адрес доставки: {delivery.deliveryAddress || 'не указан'}</p>
-    <p style={{margin:'2px 0'}}>Принимает товар: {[delivery.receiverName, delivery.receiverPhone].filter(Boolean).join(' · ') || 'не указан'}</p>
+    <p style={{margin:'2px 0'}}>Принимает товар: {[delivery.receiverName, delivery.receiverPhone || 'телефон не указан'].filter(Boolean).join(' · ')}</p>
     <p style={{margin:'2px 0'}}>Окно приёмки: {delivery.acceptanceWindow || 'не указано'}</p>
     <p style={{margin:'2px 0'}}>Желаемая дата: {delivery.desiredDeliveryDate || 'не указана'}</p>
     <p style={{margin:'2px 0'}}>Договор с вашей компанией: {contract || 'не указан'}</p>
@@ -455,7 +455,7 @@ export default function SupplierCabinetPage({
                         {g.key==='won' && (
                           (()=>{
                             const order = supplierOrders([req], [o], supplyDeliveries || [], supplierInvoices || [])[0];
-                            const hasInvoice = order?.documents.find(inv=>inv.status!=='Аннулирован');
+                            const hasInvoice = order?.documents.find(inv=>inv.status && !['Черновик','Аннулирован'].includes(inv.status));
                             const remaining = order?.lines.filter(line=>line.toShip>0) || [];
                             const canShip = order && !order.review && remaining.length>0;
                             return (<div>
@@ -464,7 +464,8 @@ export default function SupplierCabinetPage({
                                 ? <span style={badge(hasInvoice.status==='Оплачен'||hasInvoice.status==='Частично оплачен'?C.success:C.info,hasInvoice.status==='Оплачен'||hasInvoice.status==='Частично оплачен'?C.successLight:C.infoLight,hasInvoice.status==='Оплачен'||hasInvoice.status==='Частично оплачен'?C.successBorder:C.infoBorder)}>💳 {hasInvoice.status}</span>
                                 : <button onClick={()=>{setInvoicingOfferId(o.id);setNewOfferInvoice({invoiceNumber:'',invoiceDate:new Date().toISOString().split('T')[0],amount:o.totalPrice||'',vatAmount:'',description:'Материал: '+req.materialName,fileUrl:''});}} style={{...btnO,padding:'5px 12px',fontSize:'12px'}}>💳 Выставить счёт</button>}
                               {order && <span style={{fontSize:12}}>{order.status}</span>}
-                              {canShip && <button disabled={shipmentBusy}
+                              {canShip && !hasInvoice && <span>Сначала выставьте счёт</span>}
+                              {canShip && <button disabled={shipmentBusy || !hasInvoice} title={hasInvoice ? undefined : 'Сначала выставьте счёт'}
                                 onClick={()=>{setShippingOfferId(o.id);setShipmentForm(createShipmentForm({
                                   requestId: crypto.randomUUID(),
                                   shippedItems: remaining.map(line=>({...line,shippedQuantity:String(line.toShip)})),

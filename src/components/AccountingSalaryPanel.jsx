@@ -1,3 +1,4 @@
+import RegistryExcel from './RegistryExcel';
 import React, {useEffect, useState} from 'react';
 import { Plus, Search, Trash2 } from 'lucide-react';
 import { API } from '../api';
@@ -223,6 +224,9 @@ export default function AccountingSalaryPanel({
       <p>Распределение по месяцам задаётся в «Закрытие → Инструмент в счёт оплаты». Выплаченные суммы сохраняются отдельно.</p>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px', flexWrap: 'wrap', gap: '8px' }}>
         <b style={{ color: C.text, fontSize: '15px', fontWeight: '700' }}>👥 Зарплата по сотрудникам</b>
+        <RegistryExcel style={btnG} title={'Зарплата ' + salaryMonth} moneyFrom={3} disabled={!stateCurrent || !allRows.length}
+          columns={['Сотрудник','Должность','Вид оплаты','База, ₽','Премия, ₽','Прочие удержания, ₽','Начислено, ₽','НДФЛ, ₽','Инструмент, ₽','К выплате, ₽']}
+          rows={() => allRows.map(r => [r.name,r.role,r.payType,r.base,r.bonus,r.deductExtra,r.accrued,r.ndfl,r.toolHold,r.net])}/>
         <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
           <button onClick={() => { const d = new Date(salaryMonth + '-01'); d.setMonth(d.getMonth() - 1); setSalaryMonth(d.toISOString().slice(0, 7)); }} style={{ ...btnG, padding: '5px 10px' }}>‹</button>
           <input type='month' value={salaryMonth} onChange={e => setSalaryMonth(e.target.value)} style={{ ...inp, marginBottom: 0, width: 'auto', padding: '5px 8px', fontSize: '12px' }} />

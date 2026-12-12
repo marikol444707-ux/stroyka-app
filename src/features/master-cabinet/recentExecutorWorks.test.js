@@ -1,4 +1,4 @@
-import { recentExecutorWorks } from './recentExecutorWorks';
+import { recentExecutorWorks, workSummary, executorAmounts } from './recentExecutorWorks';
 
 const user = { id: 9, name: 'Бригадир' };
 
@@ -56,4 +56,19 @@ test('a journal row and the same piecework row are shown once, newest first', ()
   expect(rows.filter((row) => row.description === 'Старая')).toHaveLength(1);
   expect(rows[1]).toEqual(expect.objectContaining({ description: 'Только сделка', total: 80, status: '' }));
   expect(rows[0].status).toBe('На проверке');
+});
+
+test('rejected work and missing prices cannot inflate the pending balance', () => {
+  const rows = [
+    {masterId: 9, status: 'Отклонено', executionTotal: '398,22', quantity: 2},
+    {masterId: 9, status: 'На проверке', total: 800, executionTotal: 0},
+  ];
+  expect(workSummary(rows)).toEqual([
+    {status: 'Отклонено', count: 1, total: 398.22, unpriced: 0},
+    {status: 'На проверке', count: 1, total: 0, unpriced: 1},
+  ]);
+  expect(executorAmounts(rows[0]).price).toBe(199.11);
+  expect(executorAmounts(rows[1]).total).toBeNull();
+  expect(executorAmounts({executionPricePerUnit: 199.11, quantity: 2}).total).toBe(398.22);
+  expect(recentExecutorWorks({user, workJournal: [{masterId: 10, masterName: user.name}]})).toEqual([]);
 });

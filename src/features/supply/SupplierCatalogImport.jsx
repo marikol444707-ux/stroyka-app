@@ -1,5 +1,5 @@
 import React from 'react';
-import { MAX_IMPORT_BYTES, prepareCatalogImport, catalogItemKey, catalogResponse } from './supplierCatalogImportUtils';
+import { MAX_IMPORT_BYTES, catalogSheetRows, prepareCatalogImport, catalogItemKey, catalogResponse } from './supplierCatalogImportUtils';
 import { formatRub } from '../../utils/formatMoney';
 
 export default function SupplierCatalogImport({ API, supplierId, supplierName, priceUrl, catalog, onSaved, buttonStyle, mutationLock }) {
@@ -26,11 +26,10 @@ export default function SupplierCatalogImport({ API, supplierId, supplierName, p
         reader.readAsArrayBuffer(file);
       });
       const XLSX = await import('xlsx');
-      const workbook = XLSX.read(bytes, { type: 'array', sheetRows: 503, raw: true, codepage: 65001 });
+      const workbook = XLSX.read(bytes, { type: 'array', sheets: 0, raw: true, codepage: 65001 });
       const sheet = workbook.Sheets[workbook.SheetNames[0]];
       if (!sheet) throw new Error('В файле нет листов');
-      if (sheet['!fullref'] && XLSX.utils.decode_range(sheet['!fullref']).e.r > 500) throw new Error('Не более 500 позиций в одном файле');
-      const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+      const rows = catalogSheetRows(sheet, XLSX.utils.decode_cell);
       const plan = prepareCatalogImport(rows, catalog, supplierId);
       if (active.current) setPreview({ ...plan, rows, name: file.name });
     } catch (error) { if (active.current) setMessage(error.message); }

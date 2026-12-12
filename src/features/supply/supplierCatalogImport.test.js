@@ -1,4 +1,4 @@
-import { prepareCatalogImport, catalogResponse } from './supplierCatalogImportUtils';
+import { catalogSheetRows, prepareCatalogImport, catalogResponse } from './supplierCatalogImportUtils';
 const header = ['Наименование', 'Ед.', 'Цена', 'Мин. партия', 'Поставка', 'Примечание'];
 it('accepts Russian decimal prices and preserves zero delivery days', () => {
   expect(prepareCatalogImport([header, ['Цемент', 'шт', '1 234,50', '0,5', 0]], [], 1).items[0].item)
@@ -31,4 +31,21 @@ it('rejects values which exceed database field limits before writing', () => {
 });
 it('rejects text with NUL before any request', () => {
   expect(prepareCatalogImport([header, ['Цемент', 'шт', 12, 1, 3, 'note\u0000text']]).errors).toHaveLength(1);
+});
+
+test('sparse formatted sheets count products, including rows after a gap', () => {
+  const XLSX = require('xlsx');
+  const sheet = XLSX.utils.aoa_to_sheet([header]);
+  sheet['!ref'] = 'A1:F1048576';
+  for (let i=0; i<51; i++) {
+    const n = 1000 + i;
+    sheet['A'+n]={v:'Товар '+n};
+    sheet['B'+n]={v:'шт'};
+    sheet['C'+n]={v:10};
+  }
+  const plan = prepareCatalogImport(catalogSheetRows(sheet, XLSX.utils.decode_cell), [], 1);
+  expect(plan.items).toHaveLength(51);
+  expect(plan.items[0].row).toBe(1000);
+  for (let n=2; n<=451; n++) sheet['A'+n]={v:'Дополнение'};
+  expect(() => catalogSheetRows(sheet, XLSX.utils.decode_cell)).toThrow('500');
 });

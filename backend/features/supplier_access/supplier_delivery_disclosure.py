@@ -151,6 +151,8 @@ def annotate_delivery_visibility(cur, rows, user, supplier_ids=None):
             receiver_phone=choose_receiver_phone(
                 (snapshot or {}).get("contactPhone"),
                 _profile_phone(cur, meta["company_id"], receiver_name),
+                (snapshot or {}).get("companyPhone"),
+                _company_phone(cur, meta["company_id"]),
             ),
             acceptance_window=meta["delivery_window"],
             desired_delivery_date=meta["date"],
@@ -200,7 +202,7 @@ def _addressed_supplier_id(viewer_ids, recipients, selected_suppliers):
             if exact > 0:
                 return exact
             return next(iter(viewer.intersection(names)))
-    if visible:
+    if recipients:
         return None
     for supplier_id in _ids(selected_suppliers):
         if supplier_id in viewer:
@@ -297,6 +299,14 @@ def _column(cur, table, column):
         (table, column),
     )
     return bool(cur.fetchone())
+
+
+def _company_phone(cur, company_id):
+    if not company_id or not _column(cur, "company_requisites", "phone"):
+        return ""
+    cur.execute("SELECT phone FROM company_requisites WHERE company_id=%s", (company_id,))
+    row = cur.fetchone()
+    return _text(row.get("phone") if isinstance(row, dict) else row[0] if row else "")
 
 
 def _profile_phone(cur, company_id, name):

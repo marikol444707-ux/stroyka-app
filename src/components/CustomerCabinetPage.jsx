@@ -107,7 +107,7 @@ export default function CustomerCabinetPage(props) {
         {progressData.error && <p role="alert" style={{ ...card, color: C.danger, padding: '12px' }}>{progressData.error}</p>}
         {!myProject ? (
           <div style={{ ...card, padding: '40px', textAlign: 'center' }}>
-            <p style={{ color: C.textMuted }}>Объект не найден. Обратитесь к подрядчику.</p>
+            <p style={{ color: C.textMuted }}>{props.initialDataLoaded === false ? 'Загрузка…' : 'Объект не найден. Обратитесь к подрядчику.'}</p>
           </div>
         ) : (
           <div>

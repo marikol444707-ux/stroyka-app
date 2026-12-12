@@ -26,6 +26,7 @@ export default function RegisterPage({
   const isTeamInvite = Boolean(regInviteInfo?.supplierTeam);
   const isSupplierInvite = regInviteInfo?.role === 'поставщик' && !isTeamInvite;
   const isCompanyEmployeeInvite = Boolean(regInviteInfo?.role && regInviteInfo.role !== 'поставщик' && !isTeamInvite);
+  const [repeatPassword, setRepeatPassword] = React.useState('');
   const [pdConsent, setPdConsent] = React.useState(false);
   const submitRegistration = () => {
     if (typeof setLoginError === 'function') setLoginError('');
@@ -35,6 +36,10 @@ export default function RegisterPage({
     }
     if (passwordTooShort(regPassword)) {
       setLoginError(SHORT_PASSWORD_MESSAGE);
+      return;
+    }
+    if (isSupplierInvite && repeatPassword !== regPassword) {
+      setLoginError('Пароли не совпадают. Повторите пароль.');
       return;
     }
     handleRegister();
@@ -72,7 +77,8 @@ export default function RegisterPage({
         <input placeholder={isSupplierInvite ? 'ФИО контактного лица' : 'Ваше имя'} value={regName} onChange={(e) => setRegName(e.target.value)} style={inp} />
         <input type="email" placeholder="Email" value={regEmail} onChange={(e) => setRegEmail(e.target.value)} style={inp} />
         <input type="password" placeholder="Пароль (не короче 8 символов)" value={regPassword} onChange={(e) => setRegPassword(e.target.value)} style={inp} />
-        <input placeholder="КОД ПРИГЛАШЕНИЯ" value={regCode} onChange={(e) => setRegCode(e.target.value.toUpperCase())} style={{ ...inp, letterSpacing: '4px', textAlign: 'center', fontSize: '18px', fontWeight: '700' }} />
+        {isSupplierInvite && <input type="password" autoComplete="new-password" placeholder="Повторите пароль" value={repeatPassword} onChange={e => setRepeatPassword(e.target.value)} style={inp} />}
+        <input placeholder="КОД ПРИГЛАШЕНИЯ"  value={regCode} onChange={(e) => setRegCode(e.target.value.toUpperCase())} style={{ ...inp, letterSpacing: '4px', textAlign: 'center', fontSize: '18px', fontWeight: '700' }} />
 
         {isSupplierInvite && (
           <div style={{ marginTop: '12px', padding: '14px', backgroundColor: C.bg, border: '1.5px solid ' + C.border, borderRadius: '10px' }}>
