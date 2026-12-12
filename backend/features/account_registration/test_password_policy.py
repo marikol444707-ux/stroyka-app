@@ -3,9 +3,11 @@ import unittest
 from fastapi import HTTPException
 
 from backend.features.account_registration.password_policy import (
+    COMPANY_OPERATOR_NOTICE_VERSION,
     MIN_PASSWORD_LENGTH,
     REGISTRATION_CONSENT_VERSION,
     ensure_new_password,
+    registration_consent_for_invite,
     require_registration_consent,
 )
 from backend.features.public_site.routes import CURRENT_PUBLIC_CONSENT_VERSION
@@ -24,6 +26,21 @@ class PasswordPolicyTests(unittest.TestCase):
         self.assertEqual(ensure_new_password("   ", allow_empty=True), "")
         with self.assertRaises(HTTPException):
             ensure_new_password("")
+
+    def test_company_employee_invite_does_not_require_the_platform_consent(self):
+        self.assertEqual(
+            registration_consent_for_invite({}, company_employee=True),
+            COMPANY_OPERATOR_NOTICE_VERSION,
+        )
+        self.assertEqual(
+            registration_consent_for_invite({
+                "consentAccepted": True,
+                "consentVersion": REGISTRATION_CONSENT_VERSION,
+            }, company_employee=False),
+            REGISTRATION_CONSENT_VERSION,
+        )
+        with self.assertRaises(HTTPException):
+            registration_consent_for_invite({}, company_employee=False)
 
     def test_registration_without_current_consent_is_refused(self):
         self.assertEqual(

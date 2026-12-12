@@ -29,6 +29,22 @@ PAYMENT_SUSPENDED_MESSAGE = (
     "Доступ компании отключён: подписка не оплачена. "
     "Вход недоступен до оплаты."
 )
+DIRECTOR_EXPORT_WINDOW_DAYS = 30
+DIRECTOR_EXPORT_ROLE = "директор"
+# The data-export screen is added separately. This name is the only door
+# a director may still open after the company is fully switched off.
+COMPANY_DATA_EXPORT_PREFIX = "/company-export"
+PD_SUBJECT_REQUESTS_PREFIX = "/pd-subject-requests"
+DIRECTOR_EXPORT_PREFIXES = (
+    COMPANY_DATA_EXPORT_PREFIX,
+    PD_SUBJECT_REQUESTS_PREFIX,
+)
+PAYMENT_EXPORT_ONLY_CODE = "payment_export_only"
+PAYMENT_EXPORT_ONLY_MESSAGE = (
+    "Подписка не оплачена, рабочий доступ отключён. "
+    "Директор может только открыть «Выгрузка данных». "
+    "Это окно действует 30 дней после полного отключения."
+)
 
 # Mutations a locked company may still make: sign-in, sign-out, its own
 # password, password reset, and a future export of its own data. Invoice
@@ -87,6 +103,53 @@ def planned_suspend_on(since, grace_days):
     if start is None:
         return None
     return start + dt.timedelta(days=int(grace_days))
+
+
+def _normalized_path(path):
+    normalized = str(path or "").split("?", 1)[0].strip() or "/"
+    if len(normalized) > 1 and normalized.endswith("/"):
+        normalized = normalized[:-1]
+    return normalized
+
+
+def is_director_export_path(path):
+    normalized = _normalized_path(path)
+    return any(
+        normalized == prefix or normalized.startswith(prefix + "/")
+        for prefix in DIRECTOR_EXPORT_PREFIXES
+    )
+
+
+def director_export_window_open(company, today=None):
+    """True during the 30 days after the company was fully switched off.
+
+    Day 0 is payment_suspend_on. The window includes that day and the
+    following 30 days. Read-only access and the grace period are unchanged.
+    """
+    company = company or {}
+    status = company.get("payment_access_status") or company.get("status")
+    if status != PAYMENT_ACCESS_SUSPENDED:
+        return False
+    if "payment_suspend_on" in company:
+        raw = company.get("payment_suspend_on")
+    else:
+        raw = company.get("suspendOn")
+    suspend_on = date_value(raw)
+    if suspend_on is None:
+        return False
+    today = today or dt.date.today()
+    if isinstance(today, dt.datetime):
+        today = today.date()
+    return suspend_on <= today <= suspend_on + dt.timedelta(days=DIRECTOR_EXPORT_WINDOW_DAYS)
+
+
+def director_may_use_export(user, company, path, today=None):
+    role = str((user or {}).get("role") or "")
+    return (
+        role == DIRECTOR_EXPORT_ROLE
+        and is_director_export_path(path)
+        and director_export_window_open(company, today)
+    )
 
 
 def is_billing_lock_exempt_path(path):

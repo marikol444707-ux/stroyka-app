@@ -9,11 +9,16 @@ from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 
 from .payment_access_state import (
+    DIRECTOR_EXPORT_ROLE,
+    PAYMENT_EXPORT_ONLY_CODE,
+    PAYMENT_EXPORT_ONLY_MESSAGE,
     PAYMENT_READ_ONLY_CODE,
     PAYMENT_READ_ONLY_MESSAGE,
     PAYMENT_READ_ONLY_STATUS,
     PAYMENT_SUSPENDED_CODE,
     PAYMENT_SUSPENDED_MESSAGE,
+    director_export_window_open,
+    director_may_use_export,
     is_billing_lock_exempt_path,
     payment_access_public,
 )
@@ -152,12 +157,19 @@ def register_subscription_read_only_middleware(app, deps):
                     state = load_company_billing_state(cur, company_id, today=today_provider())
                     payment_access = (state or {}).get("paymentAccess") or {}
                     if payment_access.get("loginDisabled"):
-                        rejection = _error_response(
-                            403,
-                            PAYMENT_SUSPENDED_CODE,
-                            PAYMENT_SUSPENDED_MESSAGE,
-                            paymentAccess=payment_access,
-                        )
+                        if director_may_use_export(user, payment_access, request.url.path, today_provider()):
+                            rejection = None
+                        else:
+                            export_window = (
+                                str(role) == DIRECTOR_EXPORT_ROLE
+                                and director_export_window_open(payment_access, today_provider())
+                            )
+                            rejection = _error_response(
+                                403,
+                                PAYMENT_EXPORT_ONLY_CODE if export_window else PAYMENT_SUSPENDED_CODE,
+                                PAYMENT_EXPORT_ONLY_MESSAGE if export_window else PAYMENT_SUSPENDED_MESSAGE,
+                                paymentAccess=payment_access,
+                            )
                     elif payment_access.get("readOnly"):
                         _write_structured_log({
                             "event": "payment_read_only_write_blocked",

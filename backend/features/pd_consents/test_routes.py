@@ -101,6 +101,8 @@ class PdConsentsRoutesTest(unittest.TestCase):
         )
         self.assertEqual(result["userId"], 42)
         self.assertIn("ON CONFLICT (user_id) DO UPDATE", cursor.calls[0][0])
+        self.assertIn("consent_text_version", cursor.calls[0][0])
+        self.assertTrue(str(cursor.calls[0][1][-2]).startswith("pd-consent-lawyer-2026-12-12"))
 
     def test_delete_targets_exact_user(self):
         cursor = FakeCursor()

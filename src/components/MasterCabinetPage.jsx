@@ -13,6 +13,7 @@ import WorkAcceptancePanel from '../features/work-acceptance/WorkAcceptancePanel
 import WorkMaterialAccountingPanel from '../features/work-material-accounting/WorkMaterialAccountingPanel';
 import ContractSettlementPanel from '../features/work-material-accounting/ContractSettlementPanel';
 import React from 'react';
+import { useCompanyPdContext } from '../features/pd-consent/useCompanyPdContext';
 import {
   BarChart3,
   Briefcase,
@@ -132,6 +133,7 @@ export const masterEarnedAmount = (pieceworkTotal, acceptedTotal) => {
 };
 
 export default function MasterCabinetPage(props) {
+  const pdContext = useCompanyPdContext(props.API);
   const [showProjectPicker, setShowProjectPicker] = React.useState(false);
   const [acceptanceJournal, setAcceptanceJournal] = React.useState(null);
   const [materialJournal, setMaterialJournal] = React.useState(null);
@@ -568,6 +570,11 @@ export default function MasterCabinetPage(props) {
               <option key={s}>{s}</option>
             ))}
           </select>
+          {pdContext.aiEnabled === false ? (
+            <p style={{ color: C.textSec, fontSize: '13px', marginBottom: '12px' }}>
+              {pdContext.hint || 'Распознавание документов выключено. Включить ИИ может директор в разделе «Настройки».'}
+            </p>
+          ) : (
           <DocumentRecognitionPanel
             C={C}
             card={card}
@@ -584,14 +591,15 @@ export default function MasterCabinetPage(props) {
             onApplyExtracted={result => setProfileData(prev => ({ ...prev, ...profilePatchFromRecognition(result) }))}
             applyExtractedLabel="Заполнить профиль"
           />
+          )}
           <div style={{ backgroundColor: C.infoLight, border: '1.5px solid ' + C.infoBorder, padding: '14px', borderRadius: '10px', marginBottom: '15px' }}>
             <b style={{ color: C.info, fontSize: '13px' }}>📄 Согласие на обработку ПД</b>
             <div style={{ display: 'flex', gap: '8px', margin: '10px 0' }}>
-              <button onClick={() => showPreview(PD_CONSENT_TEXT({ fullName: profileData.fullName, passport: profileData.passport, inn: profileData.inn }), 'Согласие на ПД')} style={btnB}>
+              <button onClick={() => showPreview(PD_CONSENT_TEXT({ ...profileData, fullName: profileData.fullName, passport: profileData.passport, inn: profileData.inn }, pdContext), 'Согласие на ПД')} style={btnB}>
                 <Eye size={14} />
                 Просмотр
               </button>
-              <button onClick={() => doPrint(PD_CONSENT_TEXT({ fullName: profileData.fullName, passport: profileData.passport, inn: profileData.inn }))} style={btnO}>
+              <button onClick={() => doPrint(PD_CONSENT_TEXT({ ...profileData, fullName: profileData.fullName, passport: profileData.passport, inn: profileData.inn }, pdContext))} style={btnO}>
                 <Printer size={14} />
                 Распечатать
               </button>

@@ -87,11 +87,51 @@ def verify_password(password: str, stored: str) -> bool:
 def is_legacy_password(stored: str) -> bool:
     return bool(stored) and not stored.startswith(PASSWORD_HASH_PREFIX + "$")
 
+_HR_ROLE_NAMES = frozenset({
+    "hr",
+    "hr_manager",
+    "human_resources",
+    "кадры",
+    "кадровик",
+    "специалист_по_кадрам",
+    "отдел_кадров",
+})
+
+
+def _normalized_role(role: str) -> str:
+    text = str(role or "").strip().lower().replace("ё", "е")
+    return re.sub(r"[\s\-]+", "_", text)
+
+
 def _role_requires_2fa(role: str) -> bool:
-    return (role or "") in TWO_FACTOR_REQUIRED_ROLES
+    """Directors, accountants, HR and platform admins must use 2FA.
+
+    A role already stored on the user is enough. People in these roles who
+    have not turned 2FA on yet are sent through the same setup screen as a
+    director. They are not locked out.
+    """
+    normalized = _normalized_role(role)
+    if not normalized:
+        return False
+    if (role or "") in TWO_FACTOR_REQUIRED_ROLES or normalized in TWO_FACTOR_REQUIRED_ROLES:
+        return True
+    if normalized in _HR_ROLE_NAMES or "кадр" in normalized:
+        return True
+    return False
 
 def _user_requires_2fa(user: dict) -> bool:
     return bool(user.get("two_factor_required")) or _role_requires_2fa(user.get("role") or "")
+
+def _pending_two_factor_action(user: dict) -> str:
+    """setup, challenge, or none.
+
+    A required role without a confirmed code starts setup on the next login.
+    """
+    if not _user_requires_2fa(user or {}):
+        return "none"
+    if not (user or {}).get("two_factor_secret") or not (user or {}).get("two_factor_enabled"):
+        return "setup"
+    return "challenge"
 
 def _generate_totp_secret() -> str:
     return base64.b32encode(secrets.token_bytes(20)).decode("ascii").rstrip("=")

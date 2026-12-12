@@ -2,6 +2,7 @@ import React from 'react';
 import { Check, CheckCircle, ChevronDown, ChevronUp, Edit2, Eye, FileText, Plus, Search, Trash2, X } from 'lucide-react';
 import DocumentRecognitionPanel from './DocumentRecognitionPanel';
 import { canEditTimesheet } from '../features/personnel/personnelActions';
+import { useCompanyPdContext } from '../features/pd-consent/useCompanyPdContext';
 import { formatRub } from '../utils/formatMoney';
 
 const STAFF_SORT_GROUPS = [
@@ -134,6 +135,7 @@ export default function PersonnelPage({
   workJournal,
   workedDays,
 }) {
+  const pdContext = useCompanyPdContext(API);
   const [staffGroupFilter, setStaffGroupFilter] = React.useState('all');
   const [staffOpenGroups, setStaffOpenGroups] = React.useState({});
   const [linkingCurrentUser, setLinkingCurrentUser] = React.useState(false);
@@ -412,7 +414,7 @@ export default function PersonnelPage({
                           </div>
                           <div style={{display:'flex',gap:'8px',flexWrap:'wrap',marginBottom:'15px'}}>
                             {profile&&contract&&<button onClick={()=>showPreview(buildContractContent(profile,contract),'Договор')} style={btnB}><Eye size={13}/>Договор</button>}
-                            {profile&&<button onClick={()=>showPreview(PD_CONSENT_TEXT(profile),'Согласие на ПД')} style={btnG}><FileText size={13}/>Согласие ПД</button>}
+                            {profile&&<button onClick={()=>showPreview(PD_CONSENT_TEXT(profile, pdContext),'Согласие на ПД')} style={btnG}><FileText size={13}/>Согласие ПД</button>}
                             {profile&&<button onClick={()=>showPreview(buildPositionInstructionContent(u.role,profile.fullName),'Должностная инструкция')} style={btnG}><FileText size={13}/>Должн. инструкция</button>}
                           </div>
                           <b style={{color:C.text,fontSize:'13px',display:'block',marginBottom:'8px'}}>Работы по проектам:</b>
@@ -581,6 +583,9 @@ export default function PersonnelPage({
                 </div>
               )}
 
+              {pdContext.aiEnabled === false ? (
+                <p style={{color:C.textSec,fontSize:'12px',margin:'8px 0'}}>Распознавание документов выключено. Включить ИИ может директор в разделе «Настройки».</p>
+              ) : (
               <DocumentRecognitionPanel
                 C={C}
                 card={card}
@@ -597,6 +602,7 @@ export default function PersonnelPage({
                 onApplyExtracted={applyStaffRecognition}
                 applyExtractedLabel="Заполнить сотрудника"
               />
+              )}
 
               <div style={{display:'flex',gap:'8px',marginTop:'14px'}}>
                 <button onClick={saveStaff} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Добавить'}</button>
@@ -865,6 +871,9 @@ export default function PersonnelPage({
                                       <input type='date' value={newStaffDoc.signedAt} onChange={e=>setNewStaffDoc({...newStaffDoc,signedAt:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
                                       <input type='date' placeholder='Истекает' value={newStaffDoc.expiresAt} onChange={e=>setNewStaffDoc({...newStaffDoc,expiresAt:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
                                     </div>
+                                    {pdContext.aiEnabled === false ? (
+                                      <p style={{color:C.textSec,fontSize:'12px',margin:'8px 0'}}>Распознавание документов выключено. Включить ИИ может директор в разделе «Настройки».</p>
+                                    ) : (
                                     <DocumentRecognitionPanel
                                       C={C}
                                       card={card}
@@ -881,6 +890,7 @@ export default function PersonnelPage({
                                       onApplyExtracted={applyStaffDocRecognition}
                                       applyExtractedLabel="Заполнить документ"
                                     />
+                                    )}
                                     <div style={{display:'flex',gap:'6px'}}>
                                       <button onClick={()=>addStaffDoc(s.id)} style={{...btnO,fontSize:'11px',padding:'4px 10px'}}><Check size={11}/>Сохранить</button>
                                       <button onClick={()=>setShowStaffDocForm(false)} style={{...btnG,fontSize:'11px',padding:'4px 10px'}}><X size={11}/>Отмена</button>

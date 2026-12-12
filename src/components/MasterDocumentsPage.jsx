@@ -1,5 +1,7 @@
 import { actRemaining, actAdvance, actRetention, actToolDeduction } from '../utils/actSettlement';
 import React, { useState } from 'react';
+import { consentVariantOf } from '../constants/pdConsentText';
+import { useCompanyPdContext } from '../features/pd-consent/useCompanyPdContext';
 import { CheckCircle, Eye, Printer, Upload } from 'lucide-react';
 import ProjectHiddenWorksActSignatureModal from './ProjectHiddenWorksActSignatureModal';
 import { formatRub } from '../utils/formatMoney';
@@ -35,13 +37,16 @@ export default function MasterDocumentsPage({
   btnG,
   inp,
 }) {
+  const pdContext = useCompanyPdContext(API);
   const [consentError, setConsentError] = useState('');
   const [consentSaving, setConsentSaving] = useState(false);
-  const consentHtml = PD_CONSENT_TEXT({
+  const consentSubject = {
+    ...(masterProfile || {}),
     fullName: masterProfile?.fullName || user.name,
     passport: masterProfile?.passport || '',
     inn: masterProfile?.inn || '',
-  });
+  };
+  const consentHtml = PD_CONSENT_TEXT(consentSubject, pdContext);
   const consent = pdConsents.find((item) => item.userId === user.id);
   const actorKey = String(user.name || '').trim().toLowerCase();
   const normalizedContract = myContract ? {
@@ -110,6 +115,7 @@ export default function MasterDocumentsPage({
                       signedAt: new Date().toLocaleString('ru-RU'),
                       scanUrl: url,
                       uploadedBy: user.name,
+                      consentVariant: consentVariantOf(consentSubject),
                     }),
                   });
                   if (!response.ok) {
