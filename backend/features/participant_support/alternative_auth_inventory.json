@@ -58,6 +58,15 @@
     "methods": [
       "GET"
     ],
+    "path": "/auth/me",
+    "dependencies": [
+      "read_auth_session"
+    ]
+  },
+  {
+    "methods": [
+      "GET"
+    ],
     "path": "/auth/session",
     "dependencies": [
       "read_auth_session"
