@@ -33,6 +33,19 @@ def company_suggestion_project_names(company_project_names, visible_names=None, 
     return names
 
 
+def suggestion_owner(row, owners):
+    """A saved hint must belong to one accessible project of the same company."""
+    name = str((row or {}).get("project_name") or "").strip()
+    company = (row or {}).get("company_id")
+    matches = [owner for owner in owners if name and company
+               and owner["name"] == name and owner["companyId"] == company]
+    if not matches:
+        raise HTTPException(status_code=404, detail="Предложение не найдено")
+    if len(matches) != 1:
+        raise HTTPException(status_code=409, detail="Не удалось однозначно определить объект подсказки")
+    return matches[0]
+
+
 def register_material_norm_suggestions_module(app, deps):
     ESTIMATE_WRITE_ROLES = deps["ESTIMATE_WRITE_ROLES"]
     LEADERSHIP_ROLES = deps["LEADERSHIP_ROLES"]
@@ -249,23 +262,13 @@ def register_material_norm_suggestions_module(app, deps):
             current_user.get("name") or "",
         )
         owner_company_id = _positive_int_or_none(suggestion.get("companyId") or suggestion.get("company_id"))
-        if not owner_company_id and project_name:
-            cur.execute(
-                "SELECT DISTINCT company_id FROM projects WHERE BTRIM(name)=BTRIM(%s)",
-                (project_name,),
-            )
-            owner_ids = []
-            for owner_row in cur.fetchall() or []:
-                owner_value = owner_row.get("company_id") if isinstance(owner_row, dict) else owner_row[0]
-                if _positive_int_or_none(owner_value):
-                    owner_ids.append(int(owner_value))
-            if len(set(owner_ids)) == 1:
-                owner_company_id = owner_ids[0]
+        if not owner_company_id:
+            raise HTTPException(409, 'У подсказки не определена компания объекта')
         if dedupe_key:
             cur.execute("""SELECT id FROM material_norm_suggestions
-                           WHERE dedupe_key=%s AND BTRIM(project_name)=BTRIM(%s)
+                           WHERE company_id=%s AND dedupe_key=%s AND BTRIM(project_name)=BTRIM(%s)
                              AND status NOT IN ('Принята','Отклонена')
-                           LIMIT 1""", (dedupe_key, project_name))
+                           LIMIT 1""", (owner_company_id, dedupe_key, project_name))
             row = cur.fetchone()
             if row:
                 sid = row["id"] if isinstance(row, dict) else row[0]
@@ -619,49 +622,22 @@ def register_material_norm_suggestions_module(app, deps):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
-            context = _resolve_work_company_context(
-                cur,
-                current_user,
-                None,
-                "read",
-                x_company_id=x_company_id,
-                x_company_mode=x_company_mode,
+            owners = _resolve_material_norm_project_owners(
+                cur, current_user, project_name=project_name or "",
+                x_company_id=x_company_id, x_company_mode=x_company_mode,
+                allowed_roles=PROJECT_DOCUMENT_ROLES, action_mode="read",
             )
-            company_ids = sorted({
-                int(actor["companyId"])
-                for actor in effective_company_actors(current_user, context)
-                if _positive_int_or_none((actor or {}).get("companyId"))
-                and str((actor or {}).get("role") or "").strip() in set(PROJECT_DOCUMENT_ROLES)
-            })
-            if not company_ids:
+            if not owners:
                 return []
-            cur.execute(
-                "SELECT BTRIM(name) AS name FROM projects WHERE company_id = ANY(%s) ORDER BY id",
-                (company_ids,),
-            )
-            company_names = company_suggestion_project_names(
-                [row.get("name") if isinstance(row, dict) else row[0] for row in (cur.fetchall() or [])],
-                visible_project_names(current_user),
-                project_name or "",
-            )
-            if project_name and str(project_name).strip() not in company_names:
-                raise HTTPException(status_code=404, detail="Объект не найден в выбранной компании")
-            if not company_names:
-                return []
+            # Bind the project name and company as a pair, including in all-company mode.
             cur.execute(
                 """SELECT * FROM material_norm_suggestions
-                    WHERE company_id = ANY(%s)
-                       OR (
-                         company_id IS NULL
-                         AND BTRIM(project_name) = ANY(%s)
-                         AND NOT EXISTS (
-                           SELECT 1 FROM projects foreign_project
-                           WHERE BTRIM(foreign_project.name) = BTRIM(material_norm_suggestions.project_name)
-                             AND NOT (foreign_project.company_id = ANY(%s))
-                         )
-                       )
+                    WHERE company_id = ANY(%s) AND BTRIM(project_name) = ANY(%s)
+                      AND (company_id, BTRIM(material_norm_suggestions.project_name)) IN
+                          (SELECT * FROM unnest(%s::integer[], %s::text[]))
                     ORDER BY updated_at DESC, id DESC""",
-                (company_ids, company_names, company_ids),
+                ([o["companyId"] for o in owners], [o["name"] for o in owners],
+                 [o["companyId"] for o in owners], [o["name"] for o in owners]),
             )
             return [_material_norm_suggestion_row(dict(row)) for row in (cur.fetchall() or [])]
         finally:
@@ -679,6 +655,7 @@ def register_material_norm_suggestions_module(app, deps):
         x_company_id=None,
         x_company_mode=None,
         allowed_roles=(),
+        action_mode="create",
     ):
         project_name = str(project_name or "").strip()
         normalized_project_id = _positive_int_or_none(project_id)
@@ -693,7 +670,7 @@ def register_material_norm_suggestions_module(app, deps):
             cur,
             current_user,
             normalized_company_id,
-            "create",
+            action_mode,
             x_company_id=x_company_id,
             x_company_mode=x_company_mode,
         )
@@ -1148,33 +1125,42 @@ def register_material_norm_suggestions_module(app, deps):
             "supplyRequests": supply_requests,
         }
 
-    @router.put("/material-norm-suggestions/{id}")
-    def update_material_norm_suggestion(id: int, data: MaterialNormSuggestionUpdateModel, current_user: dict = Depends(require_roles(*LEADERSHIP_ROLES, "прораб", "главный_инженер", "сметчик"))):
+    def _owned_suggestion(suggestion_id, user, company_header, mode_header):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        cur.execute("SELECT * FROM material_norm_suggestions WHERE id=%s", (id,))
-        row = cur.fetchone()
-        if not row:
-            cur.close(); conn.close()
-            raise HTTPException(status_code=404, detail="Предложение не найдено")
-        require_project_access(current_user, row["project_name"] or "")
+        try:
+            owners = _resolve_material_norm_project_owners(
+                cur, user, x_company_id=company_header, x_company_mode=mode_header,
+                allowed_roles=(*LEADERSHIP_ROLES, "прораб", "главный_инженер", "сметчик"),
+                action_mode="update",
+            )
+            cur.execute("""SELECT * FROM material_norm_suggestions WHERE id=%s
+                           AND company_id=ANY(%s::integer[])""",
+                        (suggestion_id, [owner["companyId"] for owner in owners]))
+            row = cur.fetchone()
+            return conn, cur, row, suggestion_owner(row, owners)
+        except Exception:
+            cur.close()
+            conn.close()
+            raise
+
+    @router.put("/material-norm-suggestions/{id}")
+    def update_material_norm_suggestion(id: int, data: MaterialNormSuggestionUpdateModel, current_user: dict = Depends(require_roles(*LEADERSHIP_ROLES, "прораб", "главный_инженер", "сметчик")),
+            x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+            x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode")):
+        conn, cur, row, owner = _owned_suggestion(id, current_user, x_company_id, x_company_mode)
         status = data.status or "Отклонена"
-        cur.execute("UPDATE material_norm_suggestions SET status=%s, updated_at=NOW() WHERE id=%s RETURNING *", (status, id))
+        cur.execute("UPDATE material_norm_suggestions SET status=%s, updated_at=NOW() WHERE id=%s AND company_id=%s RETURNING *", (status, id, owner["companyId"]))
         row = cur.fetchone()
         cur.close(); conn.close()
         return _material_norm_suggestion_row(dict(row))
 
     @router.post("/material-norm-suggestions/{id}/task")
-    def create_task_from_material_norm_suggestion(id: int, current_user: dict = Depends(require_roles(*LEADERSHIP_ROLES, "прораб", "главный_инженер", "сметчик"))):
-        conn = get_db()
-        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        cur.execute("SELECT * FROM material_norm_suggestions WHERE id=%s", (id,))
-        row = cur.fetchone()
-        if not row:
-            cur.close(); conn.close()
-            raise HTTPException(status_code=404, detail="Предложение не найдено")
+    def create_task_from_material_norm_suggestion(id: int, current_user: dict = Depends(require_roles(*LEADERSHIP_ROLES, "прораб", "главный_инженер", "сметчик")),
+            x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+            x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode")):
+        conn, cur, row, owner = _owned_suggestion(id, current_user, x_company_id, x_company_mode)
         suggestion = _material_norm_suggestion_row(dict(row))
-        require_project_access(current_user, suggestion["projectName"])
         finding_id, _ = _upsert_ai_finding(cur, {
             "projectName": suggestion["projectName"],
             "findingType": "ai",
@@ -1188,21 +1174,16 @@ def register_material_norm_suggestions_module(app, deps):
             "suggestedAction": "Проверить предложенную норму и принять её в справочник или отклонить.",
             "assignedRole": "сметчик",
             "dedupeKey": "material_norm_suggestion:" + (suggestion["dedupeKey"] or str(id)),
-        }, current_user)
+        }, current_user, owner)
         cur.close(); conn.close()
         return {"ok": True, "findingId": finding_id}
 
     @router.post("/material-norm-suggestions/{id}/accept")
-    def accept_material_norm_suggestion(id: int, payload: dict = Body(default=None), current_user: dict = Depends(require_roles(*LEADERSHIP_ROLES, "прораб", "главный_инженер", "сметчик"))):
-        conn = get_db()
-        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        cur.execute("SELECT * FROM material_norm_suggestions WHERE id=%s", (id,))
-        row = cur.fetchone()
-        if not row:
-            cur.close(); conn.close()
-            raise HTTPException(status_code=404, detail="Предложение не найдено")
+    def accept_material_norm_suggestion(id: int, payload: dict = Body(default=None), current_user: dict = Depends(require_roles(*LEADERSHIP_ROLES, "прораб", "главный_инженер", "сметчик")),
+            x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+            x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode")):
+        conn, cur, row, owner = _owned_suggestion(id, current_user, x_company_id, x_company_mode)
         suggestion = _material_norm_suggestion_row(dict(row))
-        require_project_access(current_user, suggestion["projectName"])
         raw_qty = (payload or {}).get("qtyPerUnit") if isinstance(payload, dict) else None
         qty = _safe_float(raw_qty, 0.0) if raw_qty not in (None, "") else suggestion["suggestedQtyPerUnit"]
         if qty <= 0:
@@ -1267,7 +1248,7 @@ def register_material_norm_suggestions_module(app, deps):
                     break
                 rule_key = base_key + "_" + uuid.uuid4().hex[:4] if attempt < 5 else "ai_" + uuid.uuid4().hex[:10]
             norm_id = norm_row["id"] if norm_row else None
-        cur.execute("UPDATE material_norm_suggestions SET status='Принята', suggested_qty_per_unit=%s, label=%s, applied_norm_id=%s, updated_at=NOW() WHERE id=%s RETURNING *", (qty, label, norm_id, id))
+        cur.execute("UPDATE material_norm_suggestions SET status='Принята', suggested_qty_per_unit=%s, label=%s, applied_norm_id=%s, updated_at=NOW() WHERE id=%s AND company_id=%s RETURNING *", (qty, label, norm_id, id, owner["companyId"]))
         row = cur.fetchone()
         cur.execute("""UPDATE ai_findings
                        SET status='Закрыто', updated_at=NOW()
@@ -1276,16 +1257,11 @@ def register_material_norm_suggestions_module(app, deps):
         return _material_norm_suggestion_row(dict(row))
 
     @router.post("/material-norm-suggestions/{id}/accept-override")
-    def accept_material_norm_suggestion_as_override(id: int, payload: dict = Body(default=None), current_user: dict = Depends(require_roles(*LEADERSHIP_ROLES, "прораб", "главный_инженер", "сметчик"))):
-        conn = get_db()
-        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        cur.execute("SELECT * FROM material_norm_suggestions WHERE id=%s", (id,))
-        row = cur.fetchone()
-        if not row:
-            cur.close(); conn.close()
-            raise HTTPException(status_code=404, detail="Предложение не найдено")
+    def accept_material_norm_suggestion_as_override(id: int, payload: dict = Body(default=None), current_user: dict = Depends(require_roles(*LEADERSHIP_ROLES, "прораб", "главный_инженер", "сметчик")),
+            x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+            x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode")):
+        conn, cur, row, owner = _owned_suggestion(id, current_user, x_company_id, x_company_mode)
         suggestion = _material_norm_suggestion_row(dict(row))
-        require_project_access(current_user, suggestion["projectName"])
         raw_qty = (payload or {}).get("qtyPerUnit") if isinstance(payload, dict) else None
         qty = _safe_float(raw_qty, 0.0) if raw_qty not in (None, "") else suggestion["suggestedQtyPerUnit"]
         if qty <= 0:
@@ -1321,7 +1297,7 @@ def register_material_norm_suggestions_module(app, deps):
         ))
         norm_row = cur.fetchone()
         override_id = norm_row["id"] if norm_row else None
-        cur.execute("UPDATE material_norm_suggestions SET status='Принята', suggested_qty_per_unit=%s, label=%s, applied_norm_id=%s, updated_at=NOW() WHERE id=%s RETURNING *", (qty, label, override_id, id))
+        cur.execute("UPDATE material_norm_suggestions SET status='Принята', suggested_qty_per_unit=%s, label=%s, applied_norm_id=%s, updated_at=NOW() WHERE id=%s AND company_id=%s RETURNING *", (qty, label, override_id, id, owner["companyId"]))
         row = cur.fetchone()
         cur.close(); conn.close()
         return _material_norm_suggestion_row(dict(row))

@@ -219,14 +219,17 @@ export function createProjectEstimateRuntime({
     workJournal,
   });
 
-  const customerActiveEstimateCount = (p) => visibleEstimatesForCurrentUser(estimatesList || [])
+  const customerActiveEstimates = (p) => visibleEstimatesForCurrentUser(estimatesList || [])
     .filter(e => (
       sameStoredProjectOwner(p, e)
       && estimateKind(e) === 'Заказчик'
       && e.status === 'Активная'
       && !isArchivedEstimate(e)
-    )).length;
-  const estimateItemOptionsForProject = (p) => estimateItemOptionsFromActiveEstimates(activeEstimatesForProject(p, 'Заказчик'));
+    ));
+  const customerActiveEstimateCount = p => customerActiveEstimates(p).length;
+  // Manual selection has an explicit estimate ID. Automatic totals still
+  // reject competing active versions of the same package.
+  const estimateItemOptionsForProject = p => estimateItemOptionsFromActiveEstimates(customerActiveEstimates(p));
   const includableEstimateChanges = (projectName) => includableEstimateChangesForProject(projectName, unexpectedWorksList);
   const estimateChangesForNewEstimate = (project, est) => estimateChangesForNewEstimateFromList({
     project,

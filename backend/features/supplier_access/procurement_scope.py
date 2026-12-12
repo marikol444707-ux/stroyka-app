@@ -18,11 +18,12 @@ def explicit_supplier_targets(cursor, company_id, supplier_ids):
         JOIN suppliers s ON s.id=link.supplier_id
         JOIN users u ON u.id=s.user_id AND u.role='поставщик' AND COALESCE(u.active,TRUE)
         WHERE link.company_id=%s AND link.supplier_id=ANY(%s) AND link.status='Активный'
+            AND COALESCE(to_jsonb(link)->'profile'->>'portalInviteRequired', 'false') = 'false'
             AND COALESCE(s.status,'Активный') IN ('Активный','')
         ORDER BY link.supplier_id FOR SHARE OF link,company,s,u''', (company_id, supplier_ids))
     rows = cursor.fetchall()
     if {row['supplier_id'] for row in rows} != set(supplier_ids):
-        raise HTTPException(409, 'Выбранный поставщик неактивен в компании или не имеет привязанного кабинета. Обновите каталог')
+        raise HTTPException(409, 'Проверьте, что поставщик активен и принял приглашение вашей компании')
     return [dict(requested_id=row['supplier_id'], target_id=row['supplier_id'],
                  scope_ids=[row['supplier_id']], user_id=row['user_id'], ai_recommended=False)
             for row in rows]

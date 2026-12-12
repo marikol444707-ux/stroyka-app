@@ -1,4 +1,5 @@
 import React from 'react';
+import { executorAmounts, workStatus, workSummary } from '../features/master-cabinet/recentExecutorWorks';
 import useProtectedFileObjectUrl from '../features/uploads/useProtectedFileObjectUrl';
 import { usesWorkAcceptance } from '../features/work-acceptance/acceptance';
 import { ChevronDown, ChevronUp, Search } from 'lucide-react';
@@ -18,25 +19,11 @@ export default function MasterHistoryPage({
   setExpandedProject,
   setListSearch,
   setShowPhotoModal,
-  sumConfirmed,
   user,
   onOpenMaterials,
   onOpenAcceptance,
 }) {
-  const toNumber = (value) => {
-    const parsed = Number(String(value ?? 0).replace(',', '.').replace(/\s+/g, ''));
-    return Number.isFinite(parsed) ? parsed : 0;
-  };
-  const workAmount = (work) => {
-    const executionTotal = toNumber(work.executionTotal ?? work.execution_total);
-    if (executionTotal > 0) return executionTotal;
-    return toNumber(work.total);
-  };
-  const workStatus = (work) => work.status || 'На проверке';
-  const confirmedTotal = (myJournal || [])
-    .filter((work) => workStatus(work) === 'Подтверждено')
-    .reduce((sum, work) => sum + workAmount(work), 0);
-  const acceptedTotal = confirmedTotal || toNumber(sumConfirmed);
+  const acceptedTotal = workSummary(myJournal || []).find(group => group.status === 'Подтверждено')?.total ?? 0;
 
   return (
     <div>
@@ -76,16 +63,8 @@ export default function MasterHistoryPage({
         const byDate = {};
         filtered.forEach((work) => {
           const date = String(work.date || work.confirmedAt || '').split('T')[0] || 'Без даты';
-          if (!byDate[date]) byDate[date] = { works: [], total: 0, confirmedTotal: 0, pendingTotal: 0 };
+          if (!byDate[date]) byDate[date] = { works: [] };
           byDate[date].works.push(work);
-          const amount = workAmount(work);
-          if (workStatus(work) === 'Подтверждено') {
-            byDate[date].confirmedTotal += amount;
-            byDate[date].total += amount;
-          } else if (workStatus(work) !== 'Отклонено') {
-            byDate[date].pendingTotal += amount;
-            byDate[date].total += amount;
-          }
         });
 
         const dates = Object.keys(byDate).sort((a, b) => b.localeCompare(a));
@@ -120,14 +99,12 @@ export default function MasterHistoryPage({
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <div style={{ textAlign: 'right' }}>
-                    <b style={{ color: group.confirmedTotal > 0 ? C.success : C.warning, fontSize: '15px' }}>{formatRub(group.total)}</b>
-                    <p style={{ color: C.textSec, margin: '2px 0 0', fontSize: '10px' }}>
-                      {group.pendingTotal > 0 && group.confirmedTotal > 0
-                        ? 'принято + проверка'
-                        : group.pendingTotal > 0
-                          ? 'к проверке'
-                          : 'принято'}
-                    </p>
+                    {workSummary(group.works).map(({status, count, total, unpriced}) => (
+                      <div key={status} style={{color: status === 'Подтверждено' ? C.success : status === 'Отклонено' ? C.danger : C.warning, fontSize: '13px'}}>
+                        {status === 'Подтверждено' ? 'Принято' : status} ({count}) · {unpriced === count ? 'цена не назначена' : formatRub(total)}
+                        {unpriced > 0 && unpriced < count && ' · без цены ' + unpriced}
+                      </div>
+                    ))}
                   </div>
                   {isOpen ? <ChevronUp size={16} color={C.textMuted} /> : <ChevronDown size={16} color={C.textMuted} />}
                 </div>
@@ -144,7 +121,7 @@ export default function MasterHistoryPage({
                         const statusBackground = status === 'Подтверждено' ? C.successLight : status === 'Отклонено' ? C.dangerLight : C.warningLight;
                         const statusIcon = status === 'Подтверждено' ? '✅' : status === 'Отклонено' ? '❌' : '⏳';
                         const isPaid = paidWorkJournalIds.has(Number(work.id));
-                        const amount = workAmount(work);
+                        const {total: amount, price} = executorAmounts(work);
 
                         return (
                           <div key={work.id} style={{ padding: '8px 0', borderBottom: '1px solid ' + C.border, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
@@ -173,7 +150,8 @@ export default function MasterHistoryPage({
                             </div>
                             <div style={{ textAlign: 'right', flexShrink: 0 }}>
                               <b style={{ color: status === 'Подтверждено' ? C.success : status === 'Отклонено' ? C.textMuted : C.warning, fontSize: '13px' }}>
-                                {formatRub(amount)}
+                                {price != null && <small style={{display: 'block'}}>{formatRub(price)}/{work.unit}</small>}
+                                {amount == null ? 'цена не назначена' : formatRub(amount)}
                               </b>
                               {String(work.photoUrl || '').split(',').map(url => url.trim()).filter(Boolean).map((url, index) => (
                                 <HistoryPhoto key={url + index} {...{url, fileSrc, setShowPhotoModal, btnG}} index={index}/>

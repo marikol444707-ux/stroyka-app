@@ -356,7 +356,7 @@ export function createEstimatePageActions({
       const mismatchText = meta.totalMismatch
         ? '\n\nВнимание: итог файла ' + formatRub(Number(meta.declaredTotal || 0)) + ', сумма разобранных строк ' + formatRub(Number(meta.parsedTotal || 0)) + '. Строки НЕ умножались общим коэффициентом, чтобы не ломать оплату мастерам. Нужно разобрать итоговый блок/индексы работ и материалов отдельно.'
         : '';
-      alertFn('Импортировано ' + data.count + ' позиций! ИИ проверяет смету в фоне — результат появится сверху.' + mismatchText);
+      alertFn('Импортировано ' + data.count + ' позиций. Результаты проверки появятся над сметой.' + mismatchText);
       void (async () => {
         try {
           if (diffBase) {
@@ -380,13 +380,20 @@ export function createEstimatePageActions({
             body: JSON.stringify({messages: [{role: 'user', content: valPrompt}], jsonOnly: true}),
           });
           const d = await r.json();
-          const raw = (d.response || '').trim();
+          if (r.ok === false) {
+            throw new Error(d.code === 'company_ai_disabled' || d.detail?.code === 'company_ai_disabled'
+              ? 'ИИ выключен в настройках компании.' : 'Сервис проверки смет временно недоступен.');
+          }
+          const raw = String(d.response || '').trim();
           const clean = raw.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
           const s = clean.indexOf('{');
           const en = clean.lastIndexOf('}');
           if (s >= 0 && en > s) {
             const p = JSON.parse(clean.slice(s, en + 1));
-            if (Array.isArray(p.warnings)) setImportValidationWarnings([...qualityWarnings, ...p.warnings]);
+            if (!Array.isArray(p.warnings)) throw new Error('Не удалось прочитать результат проверки.');
+            setImportValidationWarnings([...qualityWarnings, ...p.warnings]);
+          } else {
+            throw new Error('Нет результата проверки. Повторите анализ из карточки сметы.');
           }
         } catch (err) {
           setImportValidationWarnings(prev => [...(prev || []), {

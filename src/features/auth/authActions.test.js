@@ -101,7 +101,7 @@ describe('first login profile', () => {
     const setShowProfileForm = jest.fn();
     const actions = createAuthActions({
       API: '/api',
-      consentChecked: true,
+      consentChecked: false,
       profileData,
       refreshData: jest.fn().mockResolvedValue(undefined),
       setMasterProfile: jest.fn(),
@@ -115,6 +115,7 @@ describe('first login profile', () => {
     jest.spyOn(window, 'alert').mockImplementation(() => {});
     const { actions, setShowProfileForm } = setup({ fullName: 'Иван Петров', phone: '+7 900', inn: '', bankAccount: '' });
     await actions.saveProfile();
+    expect(window.fetch).toHaveBeenCalledTimes(1);
     expect(window.fetch).toHaveBeenCalledWith('/api/master-profile', expect.objectContaining({ method: 'POST' }));
     expect(setShowProfileForm).toHaveBeenCalledWith(false);
     expect(window.alert).not.toHaveBeenCalled();

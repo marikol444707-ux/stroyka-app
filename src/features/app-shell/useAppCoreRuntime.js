@@ -16,7 +16,7 @@ import { createPaymentActions } from '../payments/paymentActions';
 import { createSystemActions } from '../system/systemActions';
 import { createUploadActions } from '../uploads/uploadActions';
 import { useAppNavigationRuntime } from '../navigation/appNavigationRuntime';
-import { canAccessRole, roleFlagsForUser } from '../../utils/accessUtils';
+import { canAccessRole, isFinanceUser, roleFlagsForUser } from '../../utils/accessUtils';
 import {
   buildPagedPath,
   createMaterialNormsPageState,
@@ -196,6 +196,7 @@ export function useAppCoreRuntime({
   const { loadAuditLog, openSystemStatus } = createSystemActions({
     API,
     auditRequestRef,
+    canReadAudit: isFinanceUser(companyContext?.selectedCompany || currentUser),
     setAuditLog,
     setShowSystemStatus,
     setSystemStatus,
@@ -246,6 +247,7 @@ export function useAppCoreRuntime({
   });
 
   useEffect(() => {
+    auditRequestRef.current += 1;
     setAuditLog([]);
     if (!currentUser || isSupportWorkspaceUser(currentUser)) return undefined;
     if (activePage !== 'activitylog' && activePage !== 'dashboard') return undefined;
@@ -253,7 +255,7 @@ export function useAppCoreRuntime({
     return undefined;
     // Company scope is part of the feed. loadAuditLog ignores an older reply.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser?.id, activePage, companyContext?.mode, companyContext?.selectedCompanyId]);
+  }, [currentUser?.id, currentUser?.role, activePage, companyContext?.mode, companyContext?.selectedCompanyId, companyContext?.selectedCompany?.role]);
 
   const {
     apiAuthHeaders,

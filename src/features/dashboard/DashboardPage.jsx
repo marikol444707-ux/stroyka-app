@@ -299,6 +299,7 @@ export default function DashboardPage({
   const showSupplyDashboard = showDashboardExtra && ['директор','зам_директора','бухгалтер','прораб','кладовщик','снабженец'].includes(currentUserRole);
   const supplyPendingRequests = showDashboardExtra ? supplyRequestsList.filter(r=>{
     if (currentUserRole==='прораб') return r.status==='Новая';
+    if (currentUserRole==='кладовщик') return r.status==='Утверждена';
     if (isLeadershipUser()) return ['Новая','Подтверждена прорабом','Утверждена','КП запрошены'].includes(r.status || 'Новая');
     return r.status==='Утверждена'||r.status==='КП запрошены';
   }) : [];

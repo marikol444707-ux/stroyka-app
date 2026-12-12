@@ -1,3 +1,4 @@
+import RegistryExcel from './RegistryExcel';
 import ToolDeductionPanel from './ToolDeductionPanel';
 import { actRetention, actToolDeduction } from '../utils/actSettlement';
 import PerformerRetentionPanel from './PerformerRetentionPanel';
@@ -442,6 +443,9 @@ export default function AccountingPerformerClosingPanel({
             <Printer size={14} />
             Печать реестра
           </button>
+          <RegistryExcel style={btnB} title={'Закрытие ' + month} moneyFrom={7} disabled={!rows.length}
+            columns={['Объект','Исполнитель','Раздел','Помещение','Работа','Количество','Ед.','Цена, ₽','Начислено, ₽','По договору, ₽']}
+            rows={() => rows.map(r => [r.project,r.performerName,r.workPackage,r.roomName,r.description,r.quantity,r.unit,r.unitPrice,r.executionTotal,r.customerTotal])}/>
         </div>
       </div>
 

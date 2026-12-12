@@ -1,4 +1,4 @@
-import { recentExecutorWorks } from '../features/master-cabinet/recentExecutorWorks';
+import { executorAmounts, ownsJournal, recentExecutorWorks, workStatus } from '../features/master-cabinet/recentExecutorWorks';
 import { estimateMutationPayload, readEstimateMutationResponse } from '../features/estimates/estimateSaveClient';
 import { pricelistAssignments } from '../features/work-material-accounting/pricelistAssignments';
 import { matchesAssignedWork } from '../features/work-assignment/matchesAssignedWork';
@@ -18,14 +18,12 @@ import {
   BarChart3,
   Briefcase,
   ClipboardList,
-  Eye,
   FileText,
   LogOut,
   MapPin,
   MessageSquare,
   Package,
   Plus,
-  Printer,
   ScrollText,
   ShoppingCart,
 } from 'lucide-react';
@@ -226,7 +224,6 @@ export default function MasterCabinetPage(props) {
     closeNotifications,
     companyChatMessage,
     companyMessages,
-    consentChecked,
     confirmMaterialReceipt,
     contracts,
     closeAiTask,
@@ -300,7 +297,6 @@ export default function MasterCabinetPage(props) {
     selectedWorks,
     setActivePage,
     setCompanyChatMessage,
-    setConsentChecked,
     setEstimateDoneDrafts,
     setEstimateWorkMaterials,
     setEstimateWorkParams,
@@ -560,7 +556,7 @@ export default function MasterCabinetPage(props) {
           </h2>
           <input placeholder="ФИО *" value={profileData.fullName} onChange={e => setProfileData({ ...profileData, fullName: e.target.value })} style={inp} />
           <input placeholder="Телефон *" value={profileData.phone} onChange={e => setProfileData({ ...profileData, phone: e.target.value })} style={inp} />
-          <p style={{ color: C.textSec, fontSize: '13px', lineHeight: 1.45, margin: '0 0 12px' }}>Эти данные нужны, чтобы программа сама заполнила договор с вами. Сейчас можно указать только ФИО и телефон, остальное — позже в «Документы».</p>
+          <p style={{ color: C.textSec, fontSize: '13px', lineHeight: 1.45, margin: '0 0 12px' }}>Оператор персональных данных — {pdContext.company?.fullName || pdContext.company?.name || props.companyContext?.selectedCompany?.companyName || 'пригласившая вас компания'}. Данные нужны для связи, учёта работ и оформления договора. Сейчас достаточно ФИО и телефона. Остальное можно заполнить позже в разделе «Документы».</p>
           <input placeholder="Паспорт серия и номер" value={profileData.passport} onChange={e => setProfileData({ ...profileData, passport: e.target.value })} style={inp} />
           {profileNeedsReveal(profileData) && <button type="button" onClick={() => {
             const reason = window.prompt('Зачем нужно показать персональные данные?');
@@ -618,38 +614,6 @@ export default function MasterCabinetPage(props) {
             applyExtractedLabel="Заполнить профиль"
           />
           )}
-          <div style={{ backgroundColor: C.infoLight, border: '1.5px solid ' + C.infoBorder, padding: '14px', borderRadius: '10px', marginBottom: '15px' }}>
-            <b style={{ color: C.info, fontSize: '13px' }}>📄 Согласие на обработку ПД</b>
-            <div style={{ display: 'flex', gap: '8px', margin: '10px 0' }}>
-              <button onClick={() => {
-                const open = (full) => showPreview(PD_CONSENT_TEXT({ fullName: full.fullName, passport: full.passport, inn: full.inn }, pdContext), 'Согласие на ПД');
-                if (!profileNeedsReveal(profileData)) { open(profileData); return; }
-                revealMasterProfile(API, user.id, {reason: 'Формирование согласия на обработку персональных данных', purpose: 'consent'}).then(open).catch((error) => alert(error.message || 'Не удалось подготовить согласие'));
-              }} style={btnB}>
-                <Eye size={14} />
-                Просмотр
-              </button>
-              <button onClick={() => {
-                const open = (full) => doPrint(PD_CONSENT_TEXT({ fullName: full.fullName, passport: full.passport, inn: full.inn }, pdContext));
-                if (!profileNeedsReveal(profileData)) { open(profileData); return; }
-                revealMasterProfile(API, user.id, {reason: 'Печать согласия на обработку персональных данных', purpose: 'consent'}).then(open).catch((error) => alert(error.message || 'Не удалось подготовить согласие'));
-              }} style={btnO}>
-                <Printer size={14} />
-                Распечатать
-              </button>
-            </div>
-            <label style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={consentChecked}
-                onChange={e => setConsentChecked(e.target.checked)}
-                style={{ marginTop: '3px', width: '18px', height: '18px', accentColor: C.accent }}
-              />
-              <span style={{ fontSize: '13px', color: C.textSec }}>
-                Согласен на обработку персональных данных согласно ФЗ №152-ФЗ <span style={{ color: C.danger }}>*</span>
-              </span>
-            </label>
-          </div>
           <button onClick={saveProfile} style={{ ...btnO, width: '100%', padding: '13px', justifyContent: 'center', fontSize: '15px' }}>
             ✅ Сохранить профиль
           </button>
@@ -669,11 +633,11 @@ export default function MasterCabinetPage(props) {
   const myWorks = piecework.filter(p => samePerson(p.staffId || p.staff_id));
   const recentWorks = recentExecutorWorks({ user, workJournal, piecework });
   const myTotal = myWorks.reduce((sum, item) => sum + item.total, 0);
-  const myJournal = (workJournal || []).filter(work => Number(work.masterId || work.master_id) === user.id || work.masterName === user.name);
-  const myConfirmed = myJournal.filter(work => work.status === 'Подтверждено');
-  const myPending = myJournal.filter(work => !work.status || work.status === 'На проверке');
-  const myRejected = myJournal.filter(work => work.status === 'Отклонено');
-  const workExecutionTotal = (work) => Number(work.executionTotal ?? work.execution_total ?? 0);
+  const myJournal = (workJournal || []).filter(work => ownsJournal(work, user));
+  const myConfirmed = myJournal.filter(work => workStatus(work) === 'Подтверждено');
+  const myPending = myJournal.filter(work => workStatus(work) === 'На проверке');
+  const myRejected = myJournal.filter(work => workStatus(work) === 'Отклонено');
+  const workExecutionTotal = (work) => executorAmounts(work).total ?? 0;
   const sumConfirmed = myConfirmed.reduce((sum, work) => sum + workExecutionTotal(work), 0);
   const sumPending = myPending.reduce((sum, work) => sum + workExecutionTotal(work), 0);
   const sumRejected = myRejected.reduce((sum, work) => sum + workExecutionTotal(work), 0);
@@ -1637,8 +1601,8 @@ export default function MasterCabinetPage(props) {
                         usedMaterials.forEach(material => { usedMap[materialNameKey(material.name)] = material; });
                       }
                       const suggestions = materialPanelOpen && project ? getWorkMaterialSuggestions(project, item.name, item.section, item.workPackage) : [];
-                      const executionUnitPrice = Number(item.executionPricePerUnit || item.internalPricePerUnit || item.masterPricePerUnit || item.contractorPricePerUnit || 0);
-                      const deltaEarning = Math.round(delta * executionUnitPrice);
+                      const executionUnitPrice = Number(item.executionPricePerUnit || item.internalPricePerUnit || item.masterPricePerUnit || item.contractorPricePerUnit || item.executorPricePerUnit || 0);
+                      const deltaEarning = Math.round(delta * executionUnitPrice * 100) / 100;
                       const missingExecutionPrice = executionUnitPrice <= 0;
                       return (
                         <div key={workKey} style={{ padding: '10px', marginBottom: '6px', backgroundColor: C.bgWhite, borderRadius: '8px', border: '1px solid ' + C.border, contentVisibility: 'auto', containIntrinsicSize: '118px' }}>
@@ -1709,7 +1673,7 @@ export default function MasterCabinetPage(props) {
                                 style={{ ...inp, marginBottom: 0, width: '78px', fontSize: '12px', padding: '4px 6px' }}
                               />
                             )}
-                            <span style={{ fontSize: '11px', color: missingExecutionPrice ? C.warning : C.success, fontWeight: '600', whiteSpace: 'nowrap' }}>{missingExecutionPrice ? 'цена не назначена' : formatRub(deltaEarning)}</span>
+                            <span style={{ fontSize: '11px', color: missingExecutionPrice ? C.warning : C.success, fontWeight: '600', whiteSpace: 'nowrap' }}>{missingExecutionPrice ? 'цена не назначена' : formatRub(executionUnitPrice) + '/' + item.unit + ' · ' + formatRub(deltaEarning)}</span>
                             <WorkSubmitButton
                               onSubmit={() => {
                                 const liveDraft = estimateDraftValueRef.current[workKey] !== undefined ? estimateDraftValueRef.current[workKey] : draft;
@@ -2075,7 +2039,7 @@ export default function MasterCabinetPage(props) {
                       <p style={{ color: C.textSec, margin: '3px 0', fontSize: '12px' }}>{safeFmtMeasure(work.quantity, work.unit) + ' · ' + work.project + ' · ' + work.date}</p>
                       {work.status && <span style={badge(statusColor, statusBg, statusBorder)}>{work.status}</span>}
                     </div>
-                    <b style={{ color: C.success, fontSize: '13px', whiteSpace: 'nowrap' }}>{formatRub((work.total || 0))}</b>
+                    <b style={{ color: C.success, fontSize: '13px', whiteSpace: 'nowrap' }}>{work.total == null ? 'цена не назначена' : <>{work.price != null && <small style={{display:'block'}}>{formatRub(work.price)}/{work.unit}</small>}{formatRub(work.total)}</>}</b>
                   </div>
                 );
               })}

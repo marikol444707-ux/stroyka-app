@@ -324,6 +324,8 @@ export const createSupplyActions = ({
   });
 
   const fetchPriceHint = async (name) => {
+    const role = companyContext?.selectedCompany?.role || user?.role;
+    if (!['директор', 'зам_директора', 'снабженец', 'кладовщик', 'бухгалтер'].includes(role)) return;
     const key = (name || '').trim();
     if (!key || key.length < 2 || priceHints[key]) return;
     try {

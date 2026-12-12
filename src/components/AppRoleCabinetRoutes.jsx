@@ -44,6 +44,7 @@ export default function AppRoleCabinetRoutes({
     projectDocuments,
     projectLetters,
     warrantyDefects,
+    initialDataLoaded,
     customerRecordsLoadState,
   } = data;
   const {
@@ -173,6 +174,7 @@ export default function AppRoleCabinetRoutes({
           projectDocuments={projectDocuments}
           projectLetters={projectLetters}
           warrantyDefects={warrantyDefects}
+          initialDataLoaded={initialDataLoaded}
           customerRecordsLoadState={customerRecordsLoadState}
           user={user}
           projects={projects}

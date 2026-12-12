@@ -288,8 +288,30 @@ def over_return_message(remaining):
     return 'Нельзя вернуть больше, чем выдано: ' + decimal_text(remaining)
 
 
-def physical_return(cur, deps, allocation_id, data, actor):
-    operation_id, replay = begin_operation(cur, data, actor, allocation_id)
+def return_project_stock(cur, deps, data, actor):
+    # One transaction, with the original quality, lot and physical stock guards
+    # on each line. Bind retries (including the first line) to the entire batch.
+    from uuid import uuid5
+    from .models import ReturnInput
+    ids = [row.allocationId for row in data.rows]
+    cur.execute('''SELECT id FROM warehouse_distribution_allocations
+                   WHERE company_id=%s AND project_id=%s AND id=ANY(%s)''',
+                (data.companyId, data.projectId, ids))
+    if {row['id'] for row in cur.fetchall()} != set(ids):
+        raise HTTPException(409, 'Выберите материалы с одного объекта своей компании')
+    batch = payload_hash(data, 'project-return')
+    items = []
+    for index, row in enumerate(data.rows):
+        command = ReturnInput(companyId=data.companyId, quantity=row.quantity, reason=data.reason,
+                              requestId=uuid5(data.requestId, str(index)) if index else data.requestId)
+        result = physical_return(cur, deps, row.allocationId, command, actor,
+                                 identity=f'project-return:{batch}:{index}')
+        items.append(result['item'])
+    return dict(ok=True, requestId=str(data.requestId), items=items)
+
+
+def physical_return(cur, deps, allocation_id, data, actor, *, identity=None):
+    operation_id, replay = begin_operation(cur, data, actor, allocation_id, identity=identity)
     if replay is not None:
         owned_quality.verify_distribution_replay(cur, deps, operation_id, data.companyId, replay, allocation_id)
         return replay

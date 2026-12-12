@@ -1101,7 +1101,9 @@ def register_supplier_offers_module(app, deps):
             )
             cur.execute("SELECT pg_advisory_xact_lock(%s)", (invoice_lock_id,))
             binding_column = ', contract_version_id' if bindings_enabled else ''
-            cur.execute("SELECT id, status, company_id" + binding_column + """ FROM supplier_invoices
+            cur.execute("""SELECT id, status, company_id, supplier_id, request_id, warehouse_invoice_id,
+                                  paid_amount, to_jsonb(supplier_invoices)->>'contract_version_id' AS saved_contract_id"""
+                            + binding_column + """ FROM supplier_invoices
                            WHERE offer_id=%s
                            ORDER BY id DESC FOR UPDATE""", (id,))
             invoice_rows = cur.fetchall()
@@ -1126,6 +1128,21 @@ def register_supplier_offers_module(app, deps):
                 verify_existing_invoice_tax(cur,existing_id,company_id,data)
                 conn.commit()
                 return {"ok": True, "id": existing_id, "alreadyExists": True}
+            # A saved draft is not proof that an invoice has reached the buyer.
+            # Issue a separate immutable document with the selected contract. Never
+            # retrofit a binding or change the original draft's values.
+            original_draft_id = None
+            drafts = [row for row in invoice_rows if row.get('status') == 'Черновик']
+            if drafts and not draft_requested:
+                draft = drafts[0]
+                if (len(drafts) != 1 or draft.get('supplier_id') != offer['supplier_id']
+                        or draft.get('request_id') != offer['request_id']
+                        or draft.get('warehouse_invoice_id') or draft.get('paid_amount')
+                        or draft.get('saved_contract_id')):
+                    raise HTTPException(409, 'Проверьте черновики счёта и привязанные документы этого КП')
+                original_draft_id = draft['id']
+                if ledger_present:
+                    require_unmanaged_document(cur, 'invoice', original_draft_id)
             bound_contract = None
             if bindings_enabled and not draft_requested:
                 try:
@@ -1163,6 +1180,7 @@ def register_supplier_offers_module(app, deps):
                 amount=amount,
                 request_id=offer['request_id'],
                 offer_id=offer['id'],
+                original_draft_id=original_draft_id,
             )
             if duplicate_invoice:
                 existing_id = int(duplicate_invoice.get("id") or 0)
@@ -1442,14 +1460,16 @@ def register_supplier_offers_module(app, deps):
                                             'Приёмка таких документов пока не поддерживается.') from None
             binding_column = ', contract_version_id' if bindings_enabled else ''
             cur.execute("SELECT id,status,paid_amount,amount,company_id,supplier_id,request_id,to_jsonb(supplier_invoices)->>'contract_version_id' AS saved_contract_id" + binding_column +
-                " FROM supplier_invoices WHERE offer_id=%s AND status IS DISTINCT FROM 'Аннулирован' ORDER BY id DESC LIMIT 1 FOR UPDATE", (id,))
+                " FROM supplier_invoices WHERE offer_id=%s AND status NOT IN ('Аннулирован','Черновик','') ORDER BY id DESC LIMIT 1 FOR UPDATE", (id,))
             inv = cur.fetchone()
+            if not inv:
+                raise HTTPException(409, 'Сначала выставьте счёт')
+            if any(inv.get(field) != offer[field] for field in ('company_id', 'supplier_id', 'request_id')):
+                raise HTTPException(409, 'Счёт не соответствует компании, заявке или поставщику КП')
             if inv and inv.get('saved_contract_id') and not bindings_enabled:
                 raise HTTPException(409, 'Для отгрузки этого счёта включите поддержку сохранённого договора')
             bound_contract = None
             if bindings_enabled:
-                if inv and any(inv.get(field) != offer[field] for field in ('company_id', 'supplier_id', 'request_id')):
-                    raise HTTPException(409, 'Счёт не соответствует компании, заявке или поставщику КП')
                 bound_contract = select_shipment_contract(cur, id, inv, requested_contract_id)
                 if bound_contract:
                     offer['payment_terms'] = bound_contract['snapshot_json']['paymentTerms']

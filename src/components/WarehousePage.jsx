@@ -1,3 +1,4 @@
+import ProjectStockReturn from '../features/warehouse/ProjectStockReturn';
 import React from 'react';
 import ToolsWorkspace from '../features/tool-custody/ToolsWorkspace';
 import { toolCustodyEnabled } from '../features/tool-custody/ToolCustodyPanel';
@@ -139,6 +140,8 @@ export default function WarehousePage(props) {
         btnG={btnG}
         isMobile={isMobile}
       />
+
+      <ProjectStockReturn {...{API, user, companyContext, projects, refreshData, btnG, btnO, card, inp}} />
 
       {warehouseTab === 'control' && (
         <>

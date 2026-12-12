@@ -1,14 +1,41 @@
 const dayOf = (value) => String(value || '').split('T')[0];
 
-const amountOf = (value) => {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : 0;
+const number = value => {
+  const n = Number(String(value ?? '').replace(/\s/g, '').replace(',', '.'));
+  return Number.isFinite(n) ? n : 0;
 };
+const money = value => Math.round((value + Number.EPSILON) * 100) / 100;
 
-function ownsJournal(work, user) {
+export function executorAmounts(work) {
+  const quantity = number(work.quantity);
+  const rate = number(work.executionPricePerUnit ?? work.execution_price_per_unit);
+  const saved = number(work.executionTotal ?? work.execution_total);
+  // Never substitute a customer's price or total for the executor's pay.
+  const total = saved > 0 ? money(saved) : rate > 0 ? money(rate * quantity) : null;
+  const price = rate > 0 ? rate : total && quantity > 0 ? total / quantity : null;
+  return { total, price };
+}
+
+export const workStatus = work => String(work.status || '').trim() || 'На проверке';
+
+export function workSummary(works) {
+  const groups = new Map();
+  for (const work of works) {
+    const status = workStatus(work);
+    const group = groups.get(status) || {status, count: 0, total: 0, unpriced: 0};
+    const {total} = executorAmounts(work);
+    group.count++;
+    if (total == null) group.unpriced++;
+    else group.total = money(group.total + total);
+    groups.set(status, group);
+  }
+  return [...groups.values()];
+}
+
+export function ownsJournal(work, user) {
   const userId = Number(user?.id);
   const masterId = Number(work?.masterId || work?.master_id);
-  if (Number.isFinite(userId) && userId > 0 && masterId === userId) return true;
+  if (masterId > 0) return masterId === userId;
   const userName = String(user?.name || '').trim();
   const masterName = String(work?.masterName || work?.master_name || '').trim();
   return Boolean(userName) && masterName === userName;
@@ -16,8 +43,10 @@ function ownsJournal(work, user) {
 
 function sameSubmission(journal, piece, userId) {
   return Number(piece?.staffId) === userId
-    && piece?.description === journal?.description
-    && dayOf(piece?.date) === dayOf(journal?.date);
+    && (piece.workJournalId || piece.work_journal_id
+      ? Number(piece.workJournalId || piece.work_journal_id) === Number(journal.id)
+      : piece.description === journal.description && dayOf(piece.date) === dayOf(journal.date)
+        && (!piece.project || !journal.project || piece.project === journal.project));
 }
 
 export function recentExecutorWorks({ user, workJournal = [], piecework = [], limit = 5 } = {}) {
@@ -25,7 +54,7 @@ export function recentExecutorWorks({ user, workJournal = [], piecework = [], li
   const journal = (workJournal || []).filter((work) => ownsJournal(work, user));
   const matchedPiece = new Set();
   const rows = journal.map((work) => {
-    const piece = (piecework || []).find((row) => sameSubmission(work, row, userId));
+    const piece = (piecework || []).find((row) => !matchedPiece.has(row) && sameSubmission(work, row, userId));
     if (piece) matchedPiece.add(piece);
     return {
       key: 'journal-' + (work.id ?? `${work.description}-${dayOf(work.date)}`),
@@ -34,8 +63,8 @@ export function recentExecutorWorks({ user, workJournal = [], piecework = [], li
       unit: work.unit,
       project: work.project || work.projectName || '',
       date: dayOf(work.date || work.confirmedAt),
-      total: amountOf(work.executionTotal ?? work.execution_total ?? piece?.total ?? work.total),
-      status: work.status || 'На проверке',
+      ...executorAmounts(work),
+      status: workStatus(work),
     };
   });
   (piecework || []).forEach((work) => {
@@ -47,7 +76,7 @@ export function recentExecutorWorks({ user, workJournal = [], piecework = [], li
       unit: work.unit,
       project: work.project || '',
       date: dayOf(work.date),
-      total: amountOf(work.total),
+      ...executorAmounts({quantity: work.quantity, executionTotal: work.total}),
       status: '',
     });
   });

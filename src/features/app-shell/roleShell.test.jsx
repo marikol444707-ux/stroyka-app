@@ -157,7 +157,8 @@ test('first login keeps passport and tax fields and requires only name and phone
       contracts={[]}
     />,
   );
-  expect(screen.getByText(/Эти данные нужны, чтобы программа сама заполнила договор с вами/)).toBeInTheDocument();
+  expect(screen.getByText(/Оператор персональных данных/)).toBeInTheDocument();
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   expect(screen.getByPlaceholderText('ФИО *')).toBeInTheDocument();
   expect(screen.getByPlaceholderText('Телефон *')).toBeInTheDocument();
   expect(screen.getByPlaceholderText('ИНН')).toBeInTheDocument();

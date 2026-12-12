@@ -277,18 +277,7 @@ class SupplierRequestDisclosureTests(unittest.TestCase):
         })
 
         item = json.loads(result["itemsJson"])[0]
-        self.assertEqual(
-            item["characteristics"]["diameter"],
-            "20 мм",
-        )
-        self.assertEqual(
-            item["characteristics"]["pressureClass"],
-            "PN20",
-        )
-        self.assertNotIn(
-            "companyId",
-            item["characteristics"],
-        )
+        self.assertEqual(item, {"materialName": "Труба PP-R PN20", "quantity": 100, "unit": "м"})
         self.assertNotIn("estimateControl", item)
         self.assertNotIn("estimateLineage", item)
         self.assertNotIn("plannedSum", item)

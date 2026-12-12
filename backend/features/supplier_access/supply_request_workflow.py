@@ -42,35 +42,10 @@ SUPPLIER_REQUEST_VISIBLE_FIELDS = (
     "createdAt",
 )
 
-_SUPPLIER_PRIVATE_ITEM_KEYS = frozenset((
-    "estimateControl",
-    "estimateLineage",
-    "plannedSum",
-    "plannedWorkSum",
-    "price",
-    "priceMaterial",
-    "priceWork",
-    "unitPrice",
-    "lineTotal",
-    "total",
-    "sum",
-    "amount",
-    "cost",
-    "budget",
-    "vat",
-    "vatAmount",
-    "companyId",
-    "projectId",
-    "estimateId",
-    "estimateItemKey",
-    "sectionIndex",
-    "itemIndex",
-    "requestSource",
-    "sourceType",
-    "sourceId",
-    "allocationId",
-    "transferPlanId",
+SUPPLIER_ITEM_FIELDS = frozenset((
+    "materialName", "name", "unit", "quantity", "date", "deadline", "comment",
 ))
+
 
 # Access requires the complete human approval chain.
 #
@@ -244,20 +219,9 @@ def supplier_request_visibility_params(
     return [list(canonical) for _ in range(4)]
 
 
-def _sanitize_supplier_item_value(value: Any) -> Any:
-    if isinstance(value, Mapping):
-        return {
-            str(key): _sanitize_supplier_item_value(item)
-            for key, item in value.items()
-            if str(key) not in _SUPPLIER_PRIVATE_ITEM_KEYS
-            and not str(key).startswith("_")
-        }
-    if isinstance(value, list):
-        return [
-            _sanitize_supplier_item_value(item)
-            for item in value
-        ]
-    return value
+def _supplier_item(item):
+    return {key: value for key, value in item.items()
+            if key in SUPPLIER_ITEM_FIELDS and isinstance(value, (str, int, float))}
 
 
 def _parse_request_items(value: Any) -> list[Any]:
@@ -289,7 +253,7 @@ def sanitize_supplier_request_response(
     if "itemsJson" in result:
         items = _parse_request_items(result.get("itemsJson"))
         result["itemsJson"] = json.dumps(
-            _sanitize_supplier_item_value(items),
+            [_supplier_item(item) for item in items if isinstance(item, Mapping)],
             ensure_ascii=False,
         )
 

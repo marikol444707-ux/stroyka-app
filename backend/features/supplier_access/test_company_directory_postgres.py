@@ -42,6 +42,7 @@ class CompanyDirectoryPostgresTests(unittest.TestCase):
                         claims_migration = importlib.import_module('migrations.versions.'+name)
                         with patch.object(claims_migration, 'op', adapter.op):
                             claims_migration.upgrade()
+                cur.execute(importlib.import_module('migrations.versions.0036_supplier_invite_company').SCHEMA_SQL)
                 # The archive routes now persist explicit document ownership.
                 cur.execute("ALTER TABLE supplier_documents ADD COLUMN owner_scope VARCHAR(20)")
                 cur.execute("UPDATE supplier_documents SET owner_scope=CASE WHEN company_id IS NULL THEN 'supplier' ELSE 'company' END")
@@ -264,6 +265,15 @@ class CompanyDirectoryPostgresTests(unittest.TestCase):
             self.assertNotIn(sid, [row['id'] for row in candidates['suppliers']])
             self.assertEqual(self.sql('SELECT COUNT(*) FROM supplier_offers WHERE request_id=%s', (request['id'],)), [(0,)])
         self.api('director', 'PUT', f'/suppliers/{sid}', {'status': 'Активный', 'relationshipVersion': 4})
+        self.assertTrue(link['portalInviteRequired'])
+        self.api('director', 'POST', '/supply-requests', {
+            'companyId': 2, 'project': f['project'], 'workPackage': f['workPackage'],
+            'items': [item], 'selectedSuppliers': [sid]}, expected=409)
+        self.api('director', 'POST', path + '/request-kp', {'supplierIds': [sid]}, expected=409)
+        invite = self.api('director', 'POST', '/invite-codes', {'role':'поставщик','supplierId':sid})
+        self.api('stranger_supplier', 'POST', '/supplier/invite-redemptions', {'code':invite['code']}, expected=409)
+        self.api('supplier', 'POST', '/supplier/invite-redemptions', {'code':invite['code']})
+        self.api('supplier', 'POST', '/supplier/invite-redemptions', {'code':invite['code']}, expected=409)
         with patch.object(self.main, 'supplier_group_scope_ids', return_value=[sid, 999999]), \
              patch.object(self.main, 'supplier_offer_targets_for_groups', side_effect=AssertionError('Implicit alias dispatch')):
             result = self.api('director', 'POST', path + '/request-kp', {'supplierIds': [sid], 'aiRecommendedIds': [sid]})

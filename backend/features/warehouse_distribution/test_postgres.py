@@ -88,6 +88,27 @@ class PostgresTests(TestCase):
         self.assertEqual(snapshot['source']['invoiceId'], 1)
         self.assertEqual(len(self.fixture.query('SELECT id FROM warehouse_history')), 2)
 
+    def test_project_return_all_or_nothing_and_replay(self):
+        ids = []
+        for _ in range(2):
+            issued = self.client.post('/warehouse-distributions', json=self.issue('3'))
+            self.assertEqual(issued.status_code, 200, issued.text)
+            ids.append(issued.json()['items'][0]['id'])
+        path = '/warehouse-distributions/project-returns'
+        data = dict(companyId=2, projectId=1, requestId=str(uuid4()), reason='Возврат остатков',
+                    rows=[dict(allocationId=ids[0], quantity='1'), dict(allocationId=ids[1], quantity='4')])
+        self.assertEqual(self.client.post(path, json=data).status_code, 409)
+        self.assertEqual(self.stock(), Decimal(4))
+        data['rows'][1]['quantity'] = '2'
+        self.assertEqual(self.client.post(path, json={**data, 'projectId': 2}).status_code, 409)
+        first = self.client.post(path, json=data)
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(self.client.post(path, json=data).json(), first.json())
+        self.assertEqual(self.stock(), Decimal(7))
+        data['rows'].pop()
+        self.assertEqual(self.client.post(path, json=data).status_code, 409)
+        self.assertEqual(self.stock(), Decimal(7))
+
     def test_issue_return_replay_and_reissue(self):
         data = self.issue()
         first = self.client.post('/warehouse-distributions', json=data)

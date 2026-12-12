@@ -29,6 +29,8 @@ class PartiesPostgresTest(unittest.TestCase):
             cur.execute('''CREATE TEMP TABLE companies (
                 id INTEGER PRIMARY KEY, platform_account_id INTEGER, name TEXT,
                 short_name TEXT, active BOOLEAN DEFAULT TRUE, plan TEXT DEFAULT 'pro',
+                payment_access_status TEXT DEFAULT 'active', payment_read_only_since TIMESTAMP,
+                payment_grace_days INT DEFAULT 0, payment_suspend_on DATE, is_demo BOOLEAN DEFAULT FALSE,
                 trial_until DATE, plan_expires_at DATE, payment_status TEXT DEFAULT 'active', suspended_at TIMESTAMP)''')
             cur.execute("INSERT INTO companies (id,platform_account_id,name) VALUES (12,7,'A'),(99,7,'B'),(101,8,'Foreign')")
             cur.execute('''CREATE TEMP TABLE user_company_roles (

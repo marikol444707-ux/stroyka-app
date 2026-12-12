@@ -1,3 +1,4 @@
+import RegistryExcel from './RegistryExcel';
 import { actRemaining, actAdvance, actRetention, actToolDeduction } from '../utils/actSettlement';
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, DollarSign, Plus, Search } from 'lucide-react';
@@ -193,6 +194,22 @@ export default function AccountingPaymentsPanel({
   const projectNames = Object.keys(allMovesByProject).sort((left, right) =>
     (projectIdentities[left].companyLabel + projectIdentities[left].projectName)
       .localeCompare(projectIdentities[right].companyLabel + projectIdentities[right].projectName, 'ru'));
+  const visibleProjects = projectNames.filter(key => matchSearch(listSearch,
+            projectIdentities[key].companyLabel + ' ' + projectIdentities[key].projectName + ' ' + (projectIdentities[key].projectId || '')));
+  const paymentRows = () => visibleProjects.flatMap(key => {
+    const {companyLabel, projectName} = projectIdentities[key];
+    const group = allMovesByProject[key];
+    const line = (row, kind, note, incoming, outgoing, debt) =>
+      [companyLabel, projectName, row.date || row.invoiceDate || row.periodEnd, kind, row.id, note, incoming, outgoing, debt];
+    return [
+      ...group.incoming.map(p => line(p, 'Поступление', p.note, p._amountIn)),
+      ...group.projectOut.map(p => line(p, 'Выплата', p.note, null, p._amountOut)),
+      ...(group.manualExp || []).map(p => line(p, 'Прямой расход', p.note || p.category, null, p.amount)),
+      ...group.accountable.map(p => line(p, 'Под отчёт', p.givenTo, null, p.amount)),
+      ...group.supplierInv.map(p => line(p, 'Счёт поставщика', p.supplierName, null, null, Math.max(0, Number(p.totalAmount || 0) - Number(p.paidAmount || 0)))),
+      ...group.actsPaid.map(p => line(p, 'Акт', p.masterName, null, null, actRemaining(p))),
+    ];
+  });
   const pendingReimburseCount = (ownExpenses || []).filter(expense => expense.status === 'Ожидает').length;
   const totalIncoming = projectNames.reduce((sum, projectName) => sum + allMovesByProject[projectName].totalIn, 0);
   const totalOutgoing = projectNames.reduce((sum, projectName) => sum + allMovesByProject[projectName].totalOut, 0);
@@ -203,6 +220,8 @@ export default function AccountingPaymentsPanel({
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px', flexWrap: 'wrap', gap: '10px' }}>
         <b style={{ color: C.text, fontSize: '15px', fontWeight: '700' }}>💸 Платежи по объектам</b>
+        <RegistryExcel style={btnG} title="Платежи" moneyFrom={6} disabled={!visibleProjects.length}
+          columns={['Компания','Объект','Дата','Операция','Номер записи','Назначение','Поступило, ₽','В расходах объекта, ₽','Долг, ₽']} rows={paymentRows}/>
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
           <button
             onClick={() => setShowIncomingPaymentForm(true)}
@@ -279,8 +298,7 @@ export default function AccountingPaymentsPanel({
             />
           </div>
 
-          {projectNames.filter(key => matchSearch(listSearch,
-            projectIdentities[key].companyLabel + ' ' + projectIdentities[key].projectName + ' ' + (projectIdentities[key].projectId || ''))).map(projectName => {
+          {visibleProjects.map(projectName => {
             const group = allMovesByProject[projectName];
             const identity = projectIdentities[projectName];
             const isOpen = expandedProject === 'pay-' + projectName;
@@ -306,8 +324,8 @@ export default function AccountingPaymentsPanel({
                     <p style={{ color: C.textSec, margin: '4px 0', fontSize: '12px', overflowWrap: 'anywhere' }}>
                       {identity.companyLabel}{identity.projectId ? ' · Объект #' + identity.projectId : ''}
                     </p>
-                    {identity.needsReview && <p style={{ color: C.warning, fontSize: '11px', margin: '4px 0' }}>
-                      Принадлежность записей требует проверки: нет полных ID или объект найден только по названию.
+                    {identity.needsReview && !identity.projectId && <p style={{ color: C.warning, fontSize: '11px', margin: '4px 0' }}>
+                      Часть платежей записана без объекта. Откройте платёж и выберите объект.
                     </p>}
                     <p style={{ color: C.textSec, margin: '2px 0', fontSize: '11px' }}>
                       Поступило: <b style={{ color: C.success }}>{formatRub(group.totalIn)}</b>

@@ -11,8 +11,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Path, Query
 from psycopg2 import Error as DatabaseError
 from psycopg2.extras import RealDictCursor
 
-from .models import DistributionInput, ReturnInput, TransferInput, TransferReceiptInput, MAX_ID, MAIN, decimal_text
-from .service import allocation_views, issue, physical_return
+from .models import DistributionInput, ProjectReturnInput, ReturnInput, TransferInput, TransferReceiptInput, MAX_ID, MAIN, decimal_text
+from .service import allocation_views, issue, physical_return, return_project_stock
 from . import transfers, drafts, return_drafts, transfer_drafts
 
 
@@ -295,6 +295,17 @@ def register_warehouse_distribution_module(app, deps):
                 lambda: transfers.receive(cur,deps,transfer_id,data,actor)) if draft_revision is not None
                 else transfers.receive(cur,deps,transfer_id,data,actor))
             return {key: result[key] for key in ('ok','requestId','item')}
+
+    @router.post('/project-returns')
+    def return_project_materials(
+        data: ProjectReturnInput,
+        current_user: dict = Depends(deps['get_current_user']),
+        x_company_id: Annotated[Optional[str], Header(alias='X-Company-Id')] = None,
+        x_company_mode: Annotated[Optional[str], Header(alias='X-Company-Mode')] = None,
+    ):
+        with transaction(write=True) as cur:
+            _, actor = authorize(cur, current_user, data.companyId, True, x_company_id, x_company_mode)
+            return return_project_stock(cur, deps, data, actor)
 
     @router.post('/{allocation_id}/returns')
     def return_allocation(
