@@ -4,7 +4,6 @@ import CommercialComparison from './CommercialComparison';
 import OfferLineSelection from './OfferLineSelection';
 import SupplierEmailAttempts from './SupplierEmailAttempts';
 import useSupplierOfferCheck from '../../features/supply/useSupplierOfferCheck';
-import SupplierOfferContractPreparation from '../../features/supply/SupplierOfferContractPreparation';
 import { Bot, Check, X } from 'lucide-react';
 import {
   splitSupplierOffersByStatus,
@@ -14,6 +13,8 @@ import {
 } from '../../utils/supplyUtils';
 import { supplierEmailNotificationLabel, supplierMaxNotificationLabel } from '../../utils/supplyNotificationUtils';
 import { formatRub } from '../../utils/formatMoney';
+
+const SupplierOfferContractPreparation = React.lazy(() => import('../../features/supply/SupplierOfferContractPreparation'));
 
 function QuoteChoiceJournal({API, offerId, color}) {
   const [actor, setActor] = React.useState('');
@@ -467,7 +468,7 @@ export function OffersBlock({
         </div>
       )}
       {activeOffers.map(o => renderOffer(o))}
-      {winner && <SupplierOfferContractPreparation API={API} user={user} companyContext={companyContext} request={request} offer={winner}/>}
+      {winner && <React.Suspense fallback={null}><SupplierOfferContractPreparation API={API} user={user} companyContext={companyContext} request={request} offer={winner}/></React.Suspense>}
       {historyOffers.length > 0 && (
         <details style={{ marginTop: activeOffers.length ? '6px' : '0' }}>
           <summary style={{ cursor: 'pointer', color: C.textSec, fontSize: '11px', fontWeight: 700, padding: '6px 0' }}>
