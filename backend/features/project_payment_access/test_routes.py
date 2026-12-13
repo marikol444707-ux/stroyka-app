@@ -321,6 +321,17 @@ class ProjectPaymentRoutesTest(unittest.TestCase):
         self.assertTrue(connection.rolled_back)
         self.assertFalse(any(sql.startswith("INSERT") for sql, _ in cursor.calls))
 
+    def test_foreign_payment_is_refused_before_checking_ambiguous_name(self):
+        cursor = FakeCursor(fetchone_results=[{"company_id": 4, "project_name": "Twin"}])
+        cursor.project_owner = {"company_id": None, "named_count": 2}
+        app, conn, _ = build(cursor)
+        with self.assertRaises(HTTPException) as error:
+            app.routes[("DELETE", "/project-payments/{id}")](
+                id=5, x_company_id="3", x_company_mode="company", _current_user={})
+        self.assertEqual(error.exception.status_code, 403)
+        self.assertFalse(any("owned_project" in query for query, _ in cursor.calls))
+        self.assertTrue(conn.rolled_back)
+
     def test_ambiguous_project_name_cannot_be_reversed(self):
         row = {"company_id": 3, "project_name": "Объект", "work_package": "", "amount": 500}
         cursor = FakeCursor(fetchone_results=[row])
