@@ -1,3 +1,4 @@
+import WorkerProjectChat from '../features/projects/WorkerProjectChat';
 import { executorAmounts, ownsJournal, recentExecutorWorks, workStatus } from '../features/master-cabinet/recentExecutorWorks';
 import { estimateMutationPayload, readEstimateMutationResponse } from '../features/estimates/estimateSaveClient';
 import { pricelistAssignments } from '../features/work-material-accounting/pricelistAssignments';
@@ -2243,6 +2244,8 @@ export default function MasterCabinetPage(props) {
           />
         )}
 
+        {activePage === 'companychat' && <WorkerProjectChat projects={masterProjectOptions}
+          companyId={selectedCompanyId || user.companyId} {...{API,user,card,C,btnG,btnO,inp,fileSrc,roleColor,setShowPhotoModal}}/>}
         {activePage === 'companychat' && (
           <CompanyChatPage
             C={C}

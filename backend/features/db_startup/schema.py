@@ -2769,6 +2769,13 @@ def init_db():
             VALUES (%s,%s,%s,%s,%s,%s,TRUE,%s)
             ON CONFLICT (group_key, item_key) DO NOTHING
         """, (group_key, item_key, label, value, value_type, unit, sort_order))
+    for position, (key, label) in enumerate((
+        ('demolition','Демонтаж'),('electric','Электрика'),('plumbing','Сантехника'),
+        ('walls','Стены'),('floorsWork','Полы'),('ceiling','Потолки'),('tiles','Плитка'),('trash','Вывоз мусора')
+    )):
+        cur.execute("""INSERT INTO site_price_rules(group_key,item_key,label,value,value_type,unit,enabled,sort_order)
+                    VALUES ('repair_work',%s,%s,NULL,'rate','₽/м² объекта',FALSE,%s)
+                    ON CONFLICT(group_key,item_key) DO NOTHING""", (key,label,position))
     for rule in DEFAULT_MATERIAL_NORMS:
         cur.execute("""
             INSERT INTO material_norms (

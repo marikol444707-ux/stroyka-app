@@ -10,7 +10,7 @@ export default function AnalyticsWorkJournalActivityPanel({C, card, tbl, tblH, t
           <tr>
             <th style={tblH}>Мастер</th>
             <th style={tblH}>Работ</th>
-            <th style={tblH}>Сумма</th>
+            <th style={tblH}>Сумма подтверждённых</th>
             <th style={tblH}>Подтверждено</th>
           </tr>
         </thead>
@@ -22,7 +22,7 @@ export default function AnalyticsWorkJournalActivityPanel({C, card, tbl, tblH, t
               <tr key={name}>
                 <td style={tblC}>{name}</td>
                 <td style={tblC}>{mWorks.length}</td>
-                <td style={{...tblC,fontWeight:'600',color:C.success}}>{formatRub(mWorks.reduce((s,w)=>s+(w.total||0),0))}</td>
+                <td style={{...tblC,fontWeight:'600',color:C.success}}>{formatRub(confirmed.reduce((s,w)=>s+Number(w.total||0),0))}</td>
                 <td style={tblC}><span style={badge(C.success,C.successLight,C.successBorder)}>{confirmed.length+'/'+mWorks.length}</span></td>
               </tr>
             );

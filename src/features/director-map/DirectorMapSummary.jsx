@@ -7,7 +7,7 @@ const metrics = [
   { id: 'factProgress', label: 'Факт по ЖПР', tone: 'info', suffix: '%', sub: 'подтвержденные объемы' },
   { id: 'redSignals', label: 'Критичные сигналы', tone: 'danger', suffix: '', sub: 'сначала смотреть' },
   { id: 'reviewItems', label: 'На проверке', tone: 'warning', suffix: '', sub: 'связи и документы' },
-  { id: 'moneyFact', label: 'Оплачено факт', tone: 'success', suffix: '', sub: 'только project_payments' },
+  { id: 'moneyFact', label: 'Поступило от заказчика', tone: 'success', suffix: '', sub: 'только project_payments' },
   { id: 'moneyObligations', label: 'Обязательства', tone: 'info', suffix: '', sub: 'счета и поставки' },
 ];
 

@@ -49,7 +49,7 @@ export default function EstimateProjectGroupCard({
     return { key, sorted, active, kind, pkg, archivedCount, draftCount, activeCount, last, prevForActive, diff };
   });
 
-  const projectTotal = projectGroups.reduce((sum, group) => sum + (group.active ? estimateTotal(group.active) : 0), 0);
+  const projectTotal = projectGroups.reduce((sum, group) => sum + (group.kind==='Заказчик' && group.activeCount===1 && group.active ? estimateTotal(group.active) : 0), 0);
   const activeCount = projectGroups.reduce((sum, group) => sum + group.activeCount, 0);
   const archivedCount = projectGroups.reduce((sum, group) => sum + group.archivedCount, 0);
   const draftCount = projectGroups.reduce((sum, group) => sum + group.draftCount, 0);

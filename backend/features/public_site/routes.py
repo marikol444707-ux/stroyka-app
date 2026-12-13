@@ -24,6 +24,7 @@ from ..account_registration.password_policy import REGISTRATION_CONSENT_VERSION 
 SITE_PRICE_GROUP_LABELS = {
     "house_wall": "Дом: материал стен",
     "house_package": "Дом: комплектация",
+    "repair_work": "Ремонт по видам работ",
     "repair_object": "Ремонт: тип объекта",
     "repair_condition": "Ремонт: состояние",
     "repair_level": "Ремонт: уровень",

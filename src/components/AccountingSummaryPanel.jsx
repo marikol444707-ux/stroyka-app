@@ -1,3 +1,4 @@
+import {portfolioTotals,expenseBasis} from '../utils/projectEconomyUtils';
 import React from 'react';
 import { isSupplierLedgerPayment, projectPaymentObjectCost, projectPaymentOutgoingAmount } from '../utils/projectPaymentUtils';
 import {
@@ -10,7 +11,7 @@ import { formatRub } from '../utils/formatMoney';
 export default function AccountingSummaryPanel({
   C,
   card,
-  projects,
+  projects, expByCategory, estimatesList,
   projectPayments,
   projectPaymentInAmount,
   ownExpenses,
@@ -25,7 +26,7 @@ export default function AccountingSummaryPanel({
   setAccountingTab,
 }) {
   const activeProjectsCount = (projects || []).filter(project => project.status === 'В работе').length;
-  const totalBudget = (projects || []).reduce((sum, project) => sum + Number(project.budget || 0), 0);
+
   const totalPayIn = (projectPayments || []).reduce((sum, payment) => sum + (isSupplierLedgerPayment(payment) ? 0 : projectPaymentInAmount(payment)), 0);
   const outgoingProjectPayments = (projectPayments || []).filter(payment => projectPaymentOutgoingAmount(payment) !== 0);
   const totalProjectPaymentsOut = outgoingProjectPayments.reduce((sum, payment) => sum + projectPaymentObjectCost(payment, manualExpenses), 0);
@@ -54,8 +55,10 @@ export default function AccountingSummaryPanel({
   const visibleSupplierPaid = Math.max(totalSuppliers, projectPaymentsOutByPurpose.suppliers);
   const visibleBrigadePaid = Math.max(totalBrigades, projectPaymentsOutByPurpose.brigades);
   const visibleReimbursedOwnExpenses = Math.max(reimbursedOwnExpenses, projectPaymentsOutByPurpose.reimbursements);
-  const totalExpenses = totalAccountable + totalProjectPaymentsOut + directObjectExpenses;
-  const netProfit = totalPayIn - totalExpenses;
+  const totals=portfolioTotals((projects||[]).filter(p=>!p.archived),estimatesList,expByCategory||(()=>({})),totalPayIn);
+  const totalBudget=totals.budget;
+  const totalExpenses=expByCategory ? totals.expenses : totalAccountable + totalProjectPaymentsOut + directObjectExpenses;
+  const netProfit=expByCategory ? totals.profit : totalPayIn-totalExpenses;
   const accountingInvoiceRows = React.useMemo(
     () => buildAccountingInvoiceRows(invoices, warehouseInvoiceEstimateControl, { includeControls: false }),
     [invoices, warehouseInvoiceEstimateControl]
@@ -100,6 +103,7 @@ export default function AccountingSummaryPanel({
     <div>
       <b style={{ color: C.text, fontSize: '15px', fontWeight: '700', display: 'block', marginBottom: '15px' }}>
         📊 Финансовая сводка по компании
+        {expByCategory && <small style={{display:'block'}}>{expenseBasis}</small>}
       </b>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: '10px', marginBottom: '20px' }}>
         {invoiceQueueCards.map(item => {

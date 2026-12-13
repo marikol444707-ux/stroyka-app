@@ -3,6 +3,10 @@ import { journalRowMatchesProject } from '../work-journal/journalProjectMatch';
 import { contractsForProject } from './projectContractScope';
 import { formatRub } from '../../utils/formatMoney';
 
+export function contractGroups(contracts) {
+  return {signed: contracts.filter(c=>c.status==='Подписан'), drafts: contracts.filter(c=>c.status==='Черновик')};
+}
+
 export function brigadeCompletionLabel(contracts = [], journal = [], project, projects) {
   if (!contracts.length) return '0%';
   const plan = contracts.reduce((sum, contract) => sum + Number(contract.totalAmount || 0), 0);
@@ -87,7 +91,7 @@ export default function ProjectOverviewTab({
   } = ctx;
 
   const p = project;
-  const projectContracts = contractsForProject(brigadeContracts, p);
+  const {signed:projectContracts,drafts} = contractGroups(contractsForProject(brigadeContracts,p));
   const _bs = budgetSpent || {};
   const isFinanceUser = typeof isFinanceRole === 'function' ? isFinanceRole() : Boolean(isFinanceRole);
   const isLeadershipUser = typeof isLeadership === 'function' ? isLeadership() : Boolean(isLeadership);
@@ -187,6 +191,7 @@ export default function ProjectOverviewTab({
 
       <div style={{ ...card, padding: '16px', marginBottom: '12px', backgroundColor: C.accentLight, border: '1.5px solid ' + C.accentBorder }}>
         <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '12px' }}>📊 Бригады и выполнение</b>
+        {!!drafts.length && <p>План по черновикам · {formatRub(drafts.reduce((sum,row)=>sum+Number(row.totalAmount||0),0))}</p>}
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(3,1fr)', gap: '10px', marginBottom: '12px' }}>
           <div style={{ textAlign: 'center' }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Бригад</p><b style={{ color: C.text, fontSize: '18px' }}>{projectContracts.length}</b></div>
           <div style={{ textAlign: 'center' }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>По договорам</p><b style={{ color: C.accent, fontSize: '16px' }}>{formatRub(projectContracts.reduce((s, bc) => s + Number(bc.totalAmount || 0), 0))}</b></div>
