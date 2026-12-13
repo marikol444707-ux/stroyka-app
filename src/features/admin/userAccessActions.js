@@ -94,13 +94,13 @@ export const createUserAccessActions = ({
     setShowForm(false);
   };
 
-  const toggleUserActive = async (u, nextActive) => {
+  const toggleUserActive = async (u, nextActive, reason) => {
     if (!nextActive && u.id === user.id) {
       alert('Нельзя отключить себя!');
       return;
     }
     const label = nextActive ? 'Включить доступ пользователю?' : 'Отключить доступ пользователю? История останется в системе.';
-    if (!window.confirm(label)) return;
+    if ((nextActive || !reason) && !window.confirm(label)) return;
     if (nextActive) {
       await scopedFetch(API + '/users/' + u.id, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
         name: u.name,
@@ -114,13 +114,15 @@ export const createUserAccessActions = ({
         active: true,
       })});
     } else {
-      await scopedFetch(API + '/users/' + u.id, {method: 'DELETE'});
+      await scopedFetch(API + '/users/' + u.id, {method: 'DELETE',
+        ...(reason ? {headers:{'Content-Type':'application/json'},body:JSON.stringify({reason})} : {}),
+      });
     }
     await refreshData();
   };
 
-  const deleteUser = async (u) => {
-    await toggleUserActive(u, false);
+  const deleteUser = async (u, reason) => {
+    await toggleUserActive(u, false, reason);
   };
 
   const resetUserTwoFactor = async (u) => {

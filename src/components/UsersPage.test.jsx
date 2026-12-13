@@ -100,3 +100,21 @@ test('invitation shows author, dates and confirms revocation, expired codes cann
     expect(remove).toHaveBeenCalledWith(7);
   } finally { confirm.mockRestore(); }
 });
+
+test('company seat count and inactive users are actionable when the company is full', () => {
+  const remove=jest.fn();
+  const users=[
+    {id:1,role:'директор',active:true,name:'Директор',userCapacity:{limit:2,used:2,available:0}},
+    {id:2,role:'бухгалтер',active:true,name:'Сотрудник',lastLoginAt:'2020-01-02T09:30:00'},
+    {id:3,role:'бухгалтер',active:false,name:'Другой',disabledAt:'2026-01-02T12:00:00',disabledBy:'Директор',disabledReason:'Завершение работ'},
+  ];
+  render(<UsersPage C={{}} users={users} projects={[]} user={users[0]} roleColor={()=>''} badge={()=>({})}
+    ROLES={ROLES} ROLE_LABELS={ROLE_LABELS} ROLE_GROUPS={ROLE_GROUPS} searchUser="" deleteUser={remove}/>);
+  expect(screen.getByText(/Занято 2 из 2/)).toHaveTextContent('Свободно 0');
+  fireEvent.click(screen.getByText(/Давно не входили/));
+  expect(screen.getByText(/02.01.2020/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Освободить место — Сотрудник'}));
+  fireEvent.change(screen.getByLabelText('Причина отключения'),{target:{value:'Завершение работ'}});
+  fireEvent.click(screen.getByRole('button',{name:'Подтвердить отключение'}));
+  expect(remove).toHaveBeenCalledWith(users[1],'Завершение работ');
+});

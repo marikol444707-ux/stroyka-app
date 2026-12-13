@@ -150,7 +150,10 @@ def save_membership(cur,user_id,company,role,names,packages,active,previous=None
         (user_id,company,role,json.dumps(names),json.dumps(packages),active,bool(previous.get('is_default')),previous.get('staff_id')))
 
 
-def audit(cur,actor,company,user_id,action):
+def audit(cur,actor,company,user_id,action,reason=None):
+    description = 'Изменён доступ пользователя в компании'
+    if action == 'deactivate':
+        description = (reason or '').strip() or 'Доступ отключён руководителем компании'
     cur.execute("""INSERT INTO audit_log(user_id,user_name,user_role,action,entity_type,entity_id,description,owner_scope,company_id)
         VALUES(%s,%s,%s,%s,'user',%s,%s,'company',%s)""",
-        (actor['id'],actor.get('name',''),actor['role'],action,user_id,'Изменён доступ пользователя в компании',company))
+        (actor['id'],actor.get('name',''),actor['role'],action,user_id,description,company))
