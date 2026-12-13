@@ -178,3 +178,56 @@ class CompanyBoundaries(unittest.TestCase):
         profile = self.api("director", "GET", f"/staff/{sid}/profile")
         self.assertIn("LocalWork", str(profile))
         self.assertNotIn("ForeignWork", str(profile))
+
+    def test_manual_ownership(self):
+        from scripts.review_december import pending, assign
+        conn = self.main.get_db()
+        self.addCleanup(conn.close)
+        conn.autocommit = False
+        with conn.cursor() as cur:
+            director = self.fixture["users"]["director"]["id"]
+            with self.assertRaises(PermissionError):
+                pending(cur, director)
+            cur.execute("UPDATE users SET role='system_owner' WHERE id=%s", (director,))
+            items = pending(cur, director)
+            key = next(row[1] for row in items if row[0]=='pricelists' and row[2]=='Unassigned')
+            self.assertNotIn("Unassigned", str(self.api("stranger","GET","/pricelists")))
+            assign(cur, director, "pricelists", key, 2, "Подтверждение владельца")
+            self.assertFalse(any(row[:2]==('pricelists',key) for row in pending(cur, director)))
+            with self.assertRaises(ValueError):
+                assign(cur, director, "pricelists", key, 3, "Повтор")
+            cur.execute("UPDATE users SET role='директор' WHERE id=%s", (director,))
+        conn.commit()
+        self.assertIn("Unassigned", str(self.api("director","GET","/pricelists")))
+        self.assertNotIn("Unassigned", str(self.api("stranger","GET","/pricelists")))
+        self.assertEqual(self.sql("SELECT company_id FROM audit_log WHERE action='assign_legacy_owner' AND entity_id=%s",(key,)),[(2,)])
+
+    def test_legacy_supplements(self):
+        from importlib import import_module
+        migration = import_module('migrations.versions.0141_agreement_numbers')
+        project = self.sql("INSERT INTO projects(name,company_id) VALUES ('Archive',2) RETURNING id")[0][0]
+        for n,status in enumerate(('Утверждено','Аннулировано','Утверждено отдельной допработой','Утверждено','Включено в новую смету')):
+            self.sql("""INSERT INTO unexpected_works(company_id,project_id,project_name,description,quantity,status,approved_at)
+                        VALUES (2,%s,'Archive','Document',1,%s,%s)""",(project,status,f'2026-01-0{5-n}'))
+        with patch.object(migration.op,'execute',self.sql):
+            migration.upgrade()
+            migration.upgrade()
+        self.assertEqual(self.sql("SELECT agreement_number FROM unexpected_works WHERE project_id=%s ORDER BY id",(project,)),
+                         [(1,), (None,), (2,), (3,), (None,)])
+
+    def test_director_closes_signed_contract(self):
+        f = self.fixture
+        for status in ('Завершён','Расторгнут'):
+            with self.subTest(status=status):
+                cid = self.sql("""INSERT INTO brigade_contracts(company_id,project_id,project_name,brigade_name,pricelist_id,status)
+                    VALUES(2,%s,%s,'Team',%s,'Подписан') RETURNING id""", (f['projectId'],f['project'],self.pl))[0][0]
+                path = f'/brigade-contracts/{cid}'
+                data = {'status':status,'reason':'Решение сторон'}
+                self.api('foreman','PUT',path,data,expected=403)
+                self.api('director','PUT',path,{'status':status,'reason':' '},expected=400)
+                self.api('director','PUT',path,{**data,'pricelistId':None},expected=409)
+                self.api('director','PUT',path,data)
+                self.api('director','PUT',path,{'status':'Черновик'},expected=409)
+                self.assertEqual(self.sql("SELECT status,pricelist_id FROM brigade_contracts WHERE id=%s",(cid,)),[(status,self.pl)])
+                self.assertEqual(self.sql("SELECT user_id,description FROM audit_log WHERE action='close_brigade_contract' AND entity_id=%s",(cid,)),
+                                 [(f['users']['director']['id'],status+' — Решение сторон')])
