@@ -1,9 +1,93 @@
-"""Routes moved verbatim from backend/main.py."""
+"""Director assistant with scoped, read-only reports."""
 
 import json
 from fastapi import APIRouter, Depends, HTTPException, Header
 from typing import Optional
 import psycopg2
+
+import re
+from decimal import Decimal, InvalidOperation
+
+
+_UNREADABLE = 'Не удалось разобрать ответ. Попробуйте уточнить вопрос.'
+_MONEY = re.compile(r'(?<![\d.,])(-?\d+(?:[.,]\d{1,2})?)\s*(?:₽|руб(?:лей|ля|ль)?\b\.?)', re.I)
+
+
+def _rubles(value):
+    return format(Decimal(str(value)), ',.2f').replace(',', ' ').replace('.', ',') + ' ₽'
+
+
+def readable_answer(reply):
+    """Only human text may reach the director, including after the final model turn."""
+    for _ in range(3):
+        if not isinstance(reply, str) or not reply.strip():
+            return _UNREADABLE
+        reply = reply.strip()
+        if reply.startswith('```'):
+            reply = re.sub(r'^```(?:json)?\s*|\s*```$', '', reply, flags=re.I)
+        if not reply.startswith(('{', '[', '"')):
+            break
+        try:
+            value = json.loads(reply)
+        except ValueError:
+            break
+        if isinstance(value, dict) and value.get('tool') in (None, 'answer'):
+            reply = value.get('text') or value.get('answer')
+        elif isinstance(value, str):
+            reply = value
+        else:
+            return _UNREADABLE
+    if not isinstance(reply, str) or not reply.strip() or re.search(r'[{}]|"tool"\s*:', reply):
+        return _UNREADABLE
+    reply = _MONEY.sub(lambda m: _rubles(m[1].replace(',', '.')), reply)
+    # Do not rewrite calendar dates, version numbers or identifiers.
+    reply = re.sub(r'(?<![\w.,])(-?\d+)\.(\d+)(?=\s*(?:м[²³23]?|шт|кг|т|л|%)(?!\w))',
+                   lambda m: m[1] + (',' + m[2].rstrip('0') if m[2].rstrip('0') else ''), reply)
+    return reply.strip()
+
+
+def model_payload(tool, result):
+    if tool != 'estimates' or not isinstance(result, list):
+        return result
+    # Send business labels only. "Active" belongs to one type and package.
+    return [{
+        'Объект': row.get('project'),
+        'Смета': row.get('name') or 'Без названия',
+        'Вид': row.get('type') or 'Заказчик',
+        'Раздел': row.get('package') or 'Основная',
+        'Версия': row.get('version'),
+        'Состояние': row.get('status'),
+        'Сумма': _rubles(row['total']) if row.get('total') is not None else 'Требуется сверка',
+        'Позиций': row.get('items'),
+        'Работ': row.get('workItems'),
+        'Материалов': row.get('materialItems'),
+    } for row in result]
+
+
+def _act_question(question):
+    text = question.casefold()
+    return bool(re.search(r'\bакт(?:ов|ы|а|ам|у|ами)?\b', text)
+                and re.search(r'сколько|количество|сумм|итого', text)
+                and not re.search(r'\b(?:за|по|для|с|от|до|неподписан\w*|отклон\w*|чернов\w*|сегодня|вчера|месяц\w*|год\w*|оплат\w*|неоплач\w*|скрыт\w*|сверк\w*)\b|\d', text))
+
+
+def _act_reply(rows):
+    try:
+        if any(r.get('missing') or r.get('total') is None for r in rows):
+            return 'Проверьте суммы в подписанных актах. Общий итог пока недоступен.'
+        count = sum(int(r['count']) for r in rows)
+        total = sum((Decimal(str(r['total'])) for r in rows), Decimal(0))
+        if not total.is_finite():
+            raise InvalidOperation
+    except (KeyError, TypeError, ValueError, InvalidOperation):
+        return 'Проверьте суммы в подписанных актах. Общий итог пока недоступен.'
+    noun = 'актов' if 11 <= count % 100 <= 14 else {1:'акт',2:'акта',3:'акта',4:'акта'}.get(count % 10,'актов')
+    numbers = sorted((int(n) for r in rows for n in r.get('numbers') or []), reverse=True)[:10]
+    note = (' Номера' + (' последних десяти' if count>10 else '') + ' — ' +
+            ', '.join(map(str, numbers)) + '.') if numbers else ''
+    verb = 'подписан' if noun == 'акт' else 'подписано'
+    return f'За всё время по выбранной компании {verb} {count} {noun} на сумму {_rubles(total)}.' + note
+
 
 def register_director_agent_module(app, deps):
     ModelGatewayError = deps['ModelGatewayError']
@@ -99,6 +183,23 @@ def register_director_agent_module(app, deps):
         finally:
             context_cur.close()
             context_conn.close()
+        if company_context.get("mode") != "company" or len(request_company_ids) != 1:
+            raise HTTPException(409, "Для вопроса помощнику выберите одну компанию")
+        if company_context.get("effectiveRole") != "директор":
+            raise HTTPException(403, "Нужны права директора в выбранной компании")
+
+        def finish(text, steps, model="yandexgpt-lite"):
+            log_audit(user_id=current_user.get("id"), user_name=current_user.get("name", ""),
+                      user_role=current_user.get("role", ""), action="director_agent_ask",
+                      entity_type="director_agent", description="Вопрос директорскому агенту: " + question[:180])
+            return {"answer": readable_answer(text), "steps": steps, "model": model}
+
+        if _act_question(question):
+            args = {"view":"signed_acts"}
+            reader = DIRECTOR_AGENT_TOOLS["finances"]["fn"]
+            rows = reader(args, request_company_ids)
+            return finish(_act_reply(rows), [{"tool":"finances", "args":args}], "report")
+
         tools_desc = "\n".join([f"- {name}: {meta['desc']}" for name, meta in DIRECTOR_AGENT_TOOLS.items()])
         system = (
             "Ты — директорский помощник ERP СтройКа. Отвечай по-русски, кратко и управленчески.\n"
@@ -109,6 +210,9 @@ def register_director_agent_module(app, deps):
             '{"tool":"имя_инструмента","args":{}}\n'
             "Когда данных достаточно, ответь строго JSON:\n"
             '{"tool":"answer","text":"ответ директору"}\n'
+            "Для актов читай finances с view signed_acts, для ЖПР — finances с view journal. "
+            "Уточни период и объект, если выборка не позволяет ответить. "
+            "Не показывай ключи, идентификаторы и служебные слова. Различай тип и раздел сметы. "
             "Не выдумывай суммы, объёмы, людей и сроки."
         )
         messages = [
@@ -120,51 +224,28 @@ def register_director_agent_module(app, deps):
             reply = _director_agent_call_yandex(messages, temperature=0.15)
             try:
                 parsed = _director_agent_extract_json(reply)
-            except Exception:
-                log_audit(
-                    user_id=current_user.get("id"),
-                    user_name=current_user.get("name", ""),
-                    user_role=current_user.get("role", ""),
-                    action="director_agent_ask",
-                    entity_type="director_agent",
-                    description="Вопрос директорскому агенту: " + question[:180],
-                )
-                return {"answer": reply, "steps": steps, "model": "yandexgpt-lite"}
-            tool = parsed.get("tool") or ""
+            except (TypeError, ValueError):
+                return finish(reply, steps)
+            if not isinstance(parsed, dict):
+                return finish(_UNREADABLE, steps)
+            tool = parsed.get("tool")
             if tool == "answer":
-                log_audit(
-                    user_id=current_user.get("id"),
-                    user_name=current_user.get("name", ""),
-                    user_role=current_user.get("role", ""),
-                    action="director_agent_ask",
-                    entity_type="director_agent",
-                    description="Вопрос директорскому агенту: " + question[:180],
-                )
-                return {"answer": parsed.get("text") or "", "steps": steps, "model": "yandexgpt-lite"}
-            if tool not in DIRECTOR_AGENT_TOOLS:
-                return {"answer": "Неизвестный инструмент: " + str(tool), "steps": steps, "model": "yandexgpt-lite"}
+                return finish(parsed.get("text"), steps)
             args = parsed.get("args") or {}
+            if not isinstance(tool, str) or tool not in DIRECTOR_AGENT_TOOLS or not isinstance(args, dict):
+                return finish(_UNREADABLE, steps)
             try:
                 result = DIRECTOR_AGENT_TOOLS[tool]["fn"](args, request_company_ids)
-            except Exception as e:
-                result = {"error": str(e)}
+            except Exception:
+                return finish("Не удалось прочитать данные выбранной компании. Повторите запрос позже.", steps)
             steps.append({"tool": tool, "args": args})
             messages.append({"role": "assistant", "text": json.dumps(parsed, ensure_ascii=False)})
             messages.append({
                 "role": "user",
-                "text": "Результат инструмента " + tool + ": " + json.dumps(result, ensure_ascii=False, default=str)[:12000],
+                "text": "Результат инструмента " + tool + ": " + json.dumps(model_payload(tool, result), ensure_ascii=False, default=str)[:12000],
             })
         messages.append({"role": "user", "text": "Дай финальный ответ директору на основе уже полученных данных обычным текстом."})
         reply = _director_agent_call_yandex(messages, temperature=0.25)
-        log_audit(
-            user_id=current_user.get("id"),
-            user_name=current_user.get("name", ""),
-            user_role=current_user.get("role", ""),
-            action="director_agent_ask",
-            entity_type="director_agent",
-            description="Вопрос директорскому агенту: " + question[:180],
-        )
-        return {"answer": reply or "Не удалось получить ответ", "steps": steps, "model": "yandexgpt-lite"}
+        return finish(reply, steps)
 
     app.include_router(router)
-

@@ -60,9 +60,19 @@ def attach_summaries(cur, projects, actors):
                if actors.get(p['companyId'], {}).get('role') in SUMMARY_ROLES}
     if not visible:
         return
+    def fetch(sql, params):
+        cur.execute(sql, params)
+        return cur.fetchall()
+    calculate_visible_projects(fetch, visible)
+
+
+def calculate_visible_projects(fetch, visible):
+    """Share the same scope, plan and journal calculation with restricted readers."""
+    if not visible:
+        return
     # One snapshot and a paired company/project scope, including for multi-company requests.
     companies, ids = zip(*visible)
-    cur.execute(f"""
+    rows = fetch(f"""SELECT * FROM (
         WITH visible AS (SELECT * FROM unnest(%s::int[],%s::int[]) AS scope(company_id,project_id))
         SELECT e.company_id,e.project_id,e.id AS estimate_id,
                COALESCE(NULLIF(e.work_package,''),'Основная') AS package,e.sections_json::text AS sections,
@@ -75,9 +85,9 @@ def attach_summaries(cur, projects, actors):
           FROM work_journal wj {work_journal_project_join_sql()}
           JOIN visible v ON v.company_id=p.company_id AND v.project_id=p.id
          WHERE wj.status='Подтверждено' AND wj.unexpected_work_id IS NULL
-        """, (list(companies), list(ids)))
+        ) AS project_data""", (list(companies), list(ids)))
     estimates, entries = defaultdict(list), defaultdict(list)
-    for row in cur.fetchall():
+    for row in rows:
         key = (row.get('company_id'), row.get('project_id'))
         if key in visible:
             (estimates if row.get('package') else entries)[key].append(row)

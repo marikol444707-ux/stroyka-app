@@ -169,8 +169,31 @@ class NamesakeProjects(unittest.TestCase):
             card = project(actor)
             self.assertEqual(card['estimateSummary']['budget'], 2581705.23)
             self.assertEqual(card.get('signedActSummary'), {'count': 2, 'total': 400.63})
+        from ..director_agent.read_tools import build_director_agent_tools, execute_director_agent_read_query
+        tools = build_director_agent_tools(lambda sql, params=(): execute_director_agent_read_query(
+            sql, params, connection_factory=self.main.get_db))
+        projects = tools['projects']['fn']({'search': name}, [2])
+        self.assertEqual([r['budget'] for r in projects], [2581705.23])
+        self.assertEqual(tools['finances']['fn']({'view':'signed_acts','project':name}, [2])[0]['count'], 2)
+        self.assertEqual(tools['finances']['fn']({'view':'signed_acts'}, [2,3]), [])
+        self.assertEqual(tools['finances']['fn']({'view':'journal','project':name}, [2]), [])
         self.assertTrue(all('signedActSummary' not in r for r in self.api('foreman', 'GET', '/projects')))
         self.sql("UPDATE projects SET budget=100000 WHERE id=%s", (pk,))
         self.assertEqual(project('director')['estimateSummary']['budget'], 100000)
         self.sql("INSERT INTO projects(name,company_id) VALUES(%s,2)", (' '+name+' ',))
         self.assertIsNone(project('director').get('signedActSummary'))
+
+    def test_director_reads_acts_without_model_or_unrelated_company(self):
+        for cid, status, value in [(2, 'Подписан', 256.68), (2, 'Оплачен', 143.95),
+                                   (2, 'Новый', 4000), (3, 'Подписан', 9999)]:
+            self.sql("""INSERT INTO interim_acts(company_id,master_id,project,status,total_amount)
+                        VALUES(%s,12,%s,%s,%s)""", (cid, 'Тест актов помощника', status, value))
+        path = '/director-agent/ask'
+        payload = {'question':'Сколько актов бригадам и на какую сумму?'}
+        headers = {'X-Company-Id':'2', 'X-Company-Mode':'company'}
+        self.api('stranger', 'POST', path, payload, expected=403, **headers)
+        self.api('foreman', 'POST', path, payload, expected=403, **headers)
+        reply = self.api('director', 'POST', path, payload, **headers)
+        self.assertIn('400,63 ₽', reply['answer'])
+        self.assertIn('2 акт', reply['answer'])
+        self.assertNotRegex(reply['answer'], r'4000|9 999|tool|[{}]')

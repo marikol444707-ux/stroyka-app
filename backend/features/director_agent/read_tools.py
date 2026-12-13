@@ -81,6 +81,17 @@ class _DirectorAgentReadToolset:
             raise ValueError("query must be callable")
         self.query = query
 
+    def _confirmed_projects(self, rows, company_ids):
+        from ..projects.summary import calculate_visible_projects
+        visible = {(r.get('company_id'), r['id']): r for r in rows
+                   if r.get('company_id') in company_ids and r.get('id')}
+        calculate_visible_projects(self.query, visible)
+        for row in visible.values():
+            summary = row.pop('estimateSummary', None)
+            if summary:
+                row['budget'] = summary['budget']
+                row['progress'] = summary['percent']
+
     def projects(self, args, company_ids=None):
         company_ids = _company_ids(company_ids)
         if not company_ids:
@@ -92,19 +103,20 @@ class _DirectorAgentReadToolset:
             where.append("(name ILIKE %s OR client ILIKE %s)")
             params.extend(["%" + search + "%", "%" + search + "%"])
         rows = self.query(
-            f"""SELECT name, client, status, budget, progress, deadline
+            f"""SELECT name, client, status, budget, progress, deadline, company_id, id
                 FROM projects WHERE {' AND '.join(where)}
                 ORDER BY archived ASC NULLS FIRST, id DESC
                 LIMIT 40""",
             tuple(params),
         )
+        self._confirmed_projects(rows, company_ids)
         return [
             {
                 "name": row.get("name") or "",
                 "client": row.get("client") or "",
                 "status": row.get("status") or "",
                 "budget": round(_number(row.get("budget")), 2),
-                "progress": int(_number(row.get("progress"))),
+                "progress": int(_number(row["progress"])) if row.get("progress") is not None else None,
                 "deadline": row.get("deadline") or "",
             }
             for row in rows
@@ -310,6 +322,29 @@ class _DirectorAgentReadToolset:
         company_ids = _company_ids(company_ids)
         if not company_ids:
             return []
+        view = (args or {}).get('view')
+        if view in ('signed_acts', 'journal'):
+            if len(company_ids) != 1:
+                return []
+            project = str((args or {}).get('project') or '').strip()
+            params = [company_ids]
+            scope = ''
+            if project:
+                scope = ' AND btrim(project)=%s'
+                params.append(project)
+            if view == 'signed_acts':
+                # One row per project, with all money calculated by PostgreSQL.
+                return self.query(f"""SELECT project, count(*) AS count,
+                         sum(round(total_amount::numeric,2)) AS total,
+                         count(*) FILTER (WHERE total_amount IS NULL) AS missing,
+                         (array_agg(id ORDER BY id DESC))[1:10] AS numbers
+                    FROM interim_acts WHERE company_id = ANY(%s)
+                      AND status IN ('Подписан','Оплачен','Частично оплачен','Оплачен частично')
+                      {scope} GROUP BY project ORDER BY project""", tuple(params))
+            return self.query(f"""SELECT project, count(*) AS confirmed,
+                          sum(round(execution_total::numeric,2)) AS execution
+                     FROM work_journal WHERE company_id = ANY(%s)
+                      AND status='Подтверждено' {scope} GROUP BY project ORDER BY project""", tuple(params))
         project = str((args or {}).get("project") or "").strip()
         where = ["company_id = ANY(%s)"]
         params = [company_ids]
@@ -317,12 +352,13 @@ class _DirectorAgentReadToolset:
             where.append("name=%s")
             params.append(project)
         projects = self.query(
-            f"""SELECT company_id, name, budget, status
+            f"""SELECT company_id, name, budget, status, id
                 FROM projects
                 WHERE {' AND '.join(where)}
                 ORDER BY id DESC LIMIT 40""",
             tuple(params),
         )
+        self._confirmed_projects(projects, company_ids)
         names = [row.get("name") for row in projects if row.get("name")]
         if not names:
             return []
@@ -436,7 +472,7 @@ _TOOL_DESCRIPTIONS = {
     "warehouse": "Склад и материалы на объектах. args: {search?: материал}",
     "supply": "Снабжение: заявки, поставки, претензии. args: {}",
     "estimates": "Сметы: редакции, типы строк, сумма, объект. args: {}",
-    "finances": "Финансовая сводка по объектам. args: {project?: название объекта}",
+    "finances": "Платежи, подписанные акты или подтверждённый журнал. args: {project?: название объекта, view?: signed_acts либо journal}. Без view — платежи.",
     "staff": "Персонал и активные роли. args: {}",
     "ai_tasks": "Открытые задачи ИИ-контроля. args: {}",
 }

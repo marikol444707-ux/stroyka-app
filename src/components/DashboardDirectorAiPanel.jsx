@@ -2,6 +2,9 @@ import React from 'react';
 import { Bot } from 'lucide-react';
 import DirectorDailyBriefPanel from './DirectorDailyBriefPanel';
 
+const sources={estimates:'Сметы',projects:'Объекты',warehouse:'Склад',supply:'Снабжение',
+  finances:'Платежи',staff:'Персонал',ai_tasks:'Задачи'};
+
 export default function DashboardDirectorAiPanel({
   isLeadership,
   latestDailyBriefState,
@@ -20,7 +23,11 @@ export default function DashboardDirectorAiPanel({
 }) {
   const cards = Array.isArray(directorSkillCards) ? directorSkillCards : [];
   const question = String(directorAgentQuestion || '');
-  const steps = Array.isArray(directorAgentSteps) ? directorAgentSteps : [];
+  const steps = [...new Set((Array.isArray(directorAgentSteps) ? directorAgentSteps : []).map(step=>{
+    if (step?.tool==='finances' && step.args?.view==='signed_acts') return 'Акты';
+    if (step?.tool==='finances' && step.args?.view==='journal') return 'Журнал работ';
+    return Object.prototype.hasOwnProperty.call(sources,step?.tool) ? sources[step.tool] : '';
+  }).filter(Boolean))];
   const changeDailyReportDate = typeof setDailyReportDate === 'function' ? setDailyReportDate : () => {};
   const askAgent = typeof askDirectorAgent === 'function' ? askDirectorAgent : () => {};
   const changeQuestion = typeof setDirectorAgentQuestion === 'function' ? setDirectorAgentQuestion : () => {};
@@ -75,7 +82,7 @@ export default function DashboardDirectorAiPanel({
           )}
           {steps.length>0&&(
             <div style={{display:'flex',gap:'6px',flexWrap:'wrap',marginTop:'10px'}}>
-              {steps.map((s,i)=><span key={i} style={{fontSize:'10px',fontWeight:'800',color:'#bae6fd',background:'rgba(14,165,233,.12)',border:'1px solid rgba(14,165,233,.24)',borderRadius:'999px',padding:'4px 8px'}}>{s.tool}</span>)}
+              {steps.map((s,i)=><span key={i} style={{fontSize:'10px',fontWeight:'800',color:'#bae6fd',background:'rgba(14,165,233,.12)',border:'1px solid rgba(14,165,233,.24)',borderRadius:'999px',padding:'4px 8px'}}>{s}</span>)}
             </div>
           )}
         </div>
