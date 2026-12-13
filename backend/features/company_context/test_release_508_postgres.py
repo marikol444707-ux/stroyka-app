@@ -158,6 +158,15 @@ class ReleaseChecks(unittest.TestCase):
             def upgrade(head='head',check=True):
                 return run(sys.executable,'-m','alembic','upgrade',head,check=check)
             upgrade('0142_retention_status')
+            archive = str(repo/'synthetic.dump')
+            run('pg_dump','--format=custom','--file',archive)
+            result = run(sys.executable, str(ROOT/'scripts/rehearse_list5.py'), archive)
+            checked = json.loads(result.stdout)
+            self.assertTrue(checked['rollback_verified'])
+            self.assertEqual(checked['duplicate_groups'], 0)
+            self.assertEqual(checked['missing_numbers'], 0)
+            self.assertEqual(len(checked['seconds']), 6)
+            self.assertEqual(checked['api_columns'], ['company_id','owner_scope','project_id'])
             with self.db.cursor() as cur:
                 cur.execute("SELECT id,agreement_number FROM unexpected_works ORDER BY id")
                 self.assertEqual(cur.fetchall(), [(51,2),(52,None),(53,1)])

@@ -1,3 +1,4 @@
+import { useMaxAlerts } from '../notifications/useMaxAlerts';
 import { supplyTaskNotifications } from '../notifications/supplyTaskNotifications';
 import { isSupportWorkspaceUser } from '../participant-support/workspaceMode';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -193,6 +194,7 @@ export function useAppCoreRuntime({
   });
 
   const auditRequestRef = useRef(0);
+  const maxAlerts = useMaxAlerts(API, currentUser, companyContext);
   const { loadAuditLog, openSystemStatus } = createSystemActions({
     API,
     auditRequestRef,
@@ -218,7 +220,7 @@ export function useAppCoreRuntime({
     pendingMasterReportNotifications,
     tasks: appMainState.aiTasks,
     unexpectedWorksList: appMainState.unexpectedWorksList,
-    supplyTasks: supplyTaskNotifications(appMainState.supplyRequests, currentUser, companyContext),
+    supplyTasks: [...maxAlerts, ...supplyTaskNotifications(appMainState.supplyRequests, currentUser, companyContext)],
     loadAuditLog,
     notifications,
     prescriptionsList: appMainState.prescriptionsList,

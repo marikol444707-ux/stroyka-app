@@ -28,6 +28,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Check new migrations for app rollback compatibility
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --depth=1 origin "$BASE_SHA"
+          python3 scripts/check_migration_compat.py "$BASE_SHA"
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:

@@ -49,6 +49,7 @@ test('повтор MAX требует сверки и привязан к пок
     const view = render(<SettingsPage {...props('директор')} />);
     fireEvent.click(screen.getByText('Проверить отправки'));
     const retry = await screen.findByText('Отправить повторно');
+    expect(screen.getByText(/13.12.2026 13:00/)).toBeInTheDocument();
     fireEvent.click(retry);
     expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/max-review/44'))).toBe(false);
     fireEvent.click(retry);

@@ -1,3 +1,4 @@
+import { moscowTime } from '../../utils/moscowTime';
 import React, { useState } from 'react';
 
 export default function MaxDeliveryReview({ API, companyId, readOnly, C, card, btnO, btnG }) {
@@ -27,6 +28,7 @@ export default function MaxDeliveryReview({ API, companyId, readOnly, C, card, b
           const data = await response.json().catch(() => ({}));
           throw new Error(data.detail || 'Не удалось сохранить решение. Обновите список.');
         }
+        window.dispatchEvent(new Event('max-review-changed'));
         setItems(previous => previous.filter(row => row.id !== item.id));
         setNotice(retry ? 'Сообщение поставлено в очередь MAX повторно.' : 'Доставка подтверждена.');
       } else {
@@ -58,7 +60,7 @@ export default function MaxDeliveryReview({ API, companyId, readOnly, C, card, b
     </p>}
     {items?.map(item => <article key={item.id} style={{padding:'12px 0',borderTop:'1px solid '+C.border,overflowWrap:'anywhere'}}>
       <strong>№{item.id} · {item.title || (item.eventType === 'supplier_kp_requested' ? 'Запрос КП' : 'Сообщение MAX')}</strong>
-      <p>{item.recipient || 'Получатель не указан'}{item.entityId ? ' · Запись №' + item.entityId : ''} · {item.version.slice(0,19).replace('T',' ')} (время сервера)</p>
+      <p>{item.recipient || 'Получатель не указан'}{item.entityId ? ' · Запись №' + item.entityId : ''} · {moscowTime(item.version)} МСК</p>
       {!item.ready && <span>Отправка началась менее 10 минут назад.</span>}
       {item.ready && !readOnly && <div style={{display:'flex', flexWrap:'wrap', gap:8}}>
         <button type="button" disabled={busy} style={btnG} onClick={() => review(item,'delivered')}>Доставлено</button>

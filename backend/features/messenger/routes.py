@@ -3663,12 +3663,13 @@ def register_messenger_module(app, deps):
                 company = review_company(cur, current_user, x_company_id, x_company_mode, "read")
                 cur.execute(f"""SELECT o.id,o.title,o.event_type,o.entity_id,
                             COALESCE(NULLIF(u.name,''),o.chat_id,o.external_user_id) AS recipient,
-                            {review_time} AS started, {review_ready} AS ready, {retry_allowed} AS eligible
+                            {review_time} AS started, {review_ready} AS ready, {retry_allowed} AS eligible,
+                            {review_time} < NOW() - interval '15 minutes' AS overdue
                         FROM messenger_outbox o LEFT JOIN users u ON u.id=o.user_id
                         WHERE {review_scope} ORDER BY started,o.id""", (company,))
                 return {"items": [dict(id=r["id"], title=r["title"], eventType=r["event_type"],
                     entityId=r["entity_id"], recipient=r["recipient"], version=_iso_value(r["started"]),
-                    ready=bool(r["ready"]), canRetry=bool(r["ready"] and r["eligible"]))
+                    overdue=bool(r["overdue"]), ready=bool(r["ready"]), canRetry=bool(r["ready"] and r["eligible"]))
                     for r in cur.fetchall()]}
         finally:
             conn.close()

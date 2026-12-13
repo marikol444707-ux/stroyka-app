@@ -1,5 +1,6 @@
 import { formatRub } from './formatMoney';
 const NOTIFICATION_PAGE_BY_TYPE = {
+  maxReview: 'settings',
   work: 'projects',
   material: 'warehouse',
   stock: 'warehouse',
