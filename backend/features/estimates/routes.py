@@ -684,7 +684,12 @@ def register_estimate_write_module(app, deps):
             except Exception:
                 return 0
 
-        from .calculations import _estimate_item_total_for_summary as _estimate_item_total
+        try:
+            from backend.features.estimates.calculations import _estimate_item_total_for_summary as _estimate_item_total
+            from backend.features.input_validation import internal_error
+        except ModuleNotFoundError:
+            from features.estimates.calculations import _estimate_item_total_for_summary as _estimate_item_total
+            from features.input_validation import internal_error
 
         def _estimate_item_unit_price(it):
             qty = _num(it.get("quantity"))
@@ -1117,7 +1122,7 @@ def register_estimate_write_module(app, deps):
                 except Exception as e:
                     conn.rollback()
                     cur.close(); conn.close()
-                    raise HTTPException(status_code=500, detail="Не удалось создать ЖПР по выполненному объёму сметы: " + str(e))
+                    raise HTTPException(status_code=500, detail=internal_error(e))
 
                 # If item flagged as hidden work — create draft АОСР (Акт освидетельствования скрытых работ)
                 if it.get("hiddenWork"):
