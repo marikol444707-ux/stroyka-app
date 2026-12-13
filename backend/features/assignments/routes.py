@@ -58,6 +58,8 @@ SELECT id,
        accepted_at as "acceptedAt",
        closed_by as "closedBy",
        closed_at as "closedAt",
+       archived_at as "archivedAt",
+       archived_by_id as "archivedById",
        action_label as "actionLabel",
        action_payload as "actionPayload",
        dedupe_key as "dedupeKey",
@@ -296,6 +298,8 @@ def register_assignments_module(app, deps):
             task = cur.fetchone()
             if not task:
                 raise HTTPException(status_code=404, detail="Поручение не найдено")
+            if task.get("archivedAt"):
+                raise HTTPException(status_code=409, detail="Поручение уже в архиве")
         return task, owner
 
     def load_reports(cur, task_ids):
@@ -581,41 +585,55 @@ def register_assignments_module(app, deps):
             )
             _task, owner = load_task(cur, task_id, actor, for_update=True)
             owner_sql, owner_params = task_owner_filter(owner)
-            comment = _text(data.get("text") or data.get("comment"), 10000)
-            if comment:
+            if data.get("archive") is True:
+                if owner["scope"] != "company" or actor.get("role") not in ("директор", "зам_директора"):
+                    raise HTTPException(status_code=403, detail="Архив доступен директору и заместителю")
+                if _task.get("status") not in ("Закрыто", "Отклонено", "Отменено", "Исправлено"):
+                    raise HTTPException(status_code=409, detail="Сначала завершите поручение")
+                cur.execute(
+                    "UPDATE ai_tasks SET archived_at=NOW(), archived_by_id=%s, updated_at=NOW() WHERE "
+                    + owner_sql + " AND id=%s",
+                    (current_user["id"], *owner_params, task_id),
+                )
+            else:
+                comment = _text(data.get("text") or data.get("comment"), 10000)
+                if comment:
+                    cur.execute(
+                        """
+                        INSERT INTO ai_task_reports
+                            (task_id,report_text,status,author_id,author_name,author_role,
+                             owner_scope,company_id,project_id)
+                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                        """,
+                        (
+                            task_id,
+                            comment,
+                            "Закрытие",
+                            actor.get("id"),
+                            actor.get("name") or actor.get("email") or "",
+                            actor.get("role") or "",
+                            owner["scope"],
+                            owner.get("companyId"),
+                            owner.get("projectId"),
+                        ),
+                    )
                 cur.execute(
                     """
-                    INSERT INTO ai_task_reports
-                        (task_id,report_text,status,author_id,author_name,author_role,
-                         owner_scope,company_id,project_id)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                    """,
-                    (
-                        task_id,
-                        comment,
-                        "Закрытие",
-                        actor.get("id"),
-                        actor.get("name") or actor.get("email") or "",
-                        actor.get("role") or "",
-                        owner["scope"],
-                        owner.get("companyId"),
-                        owner.get("projectId"),
-                    ),
+                    UPDATE ai_tasks
+                       SET status=%s,
+                           closed_by=%s,
+                           closed_at=NOW(),
+                           updated_at=NOW()
+                     WHERE """ + owner_sql + " AND id=%s",
+                    (next_status, actor.get("name") or actor.get("email") or "", *owner_params, task_id),
                 )
-            cur.execute(
-                """
-                UPDATE ai_tasks
-                   SET status=%s,
-                       closed_by=%s,
-                       closed_at=NOW(),
-                       updated_at=NOW()
-                 WHERE """ + owner_sql + " AND id=%s",
-                (next_status, actor.get("name") or actor.get("email") or "", *owner_params, task_id),
-            )
-            conn.commit()
             reports_by_task = load_reports(cur, [task_id])
             cur.execute(ASSIGNMENT_TASK_SELECT + " WHERE " + owner_sql + " AND id=%s", (*owner_params, task_id))
-            return {"ok": True, "task": _task_dict(cur.fetchone(), reports_by_task.get(task_id, []))}
+            updated = cur.fetchone()
+            if not updated:
+                raise HTTPException(status_code=404, detail="Поручение не найдено")
+            conn.commit()
+            return {"ok": True, "task": _task_dict(updated, reports_by_task.get(task_id, []))}
         except Exception:
             conn.rollback()
             raise

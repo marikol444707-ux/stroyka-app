@@ -28,7 +28,7 @@ const freshEstimate = {
 };
 const response = (body, status = 200) => ({ok: status < 400, status, json: async () => body});
 
-function renderCabinet(estimatesList = [estimate], brigadeContractItems = [contractItem]) {
+function renderCabinet(estimatesList = [estimate], brigadeContractItems = [contractItem], overrides = {}) {
   const notify = jest.fn();
   const refreshData = jest.fn().mockResolvedValue(undefined);
   const appendPhotos = jest.fn().mockResolvedValue(PHOTO);
@@ -51,7 +51,7 @@ function renderCabinet(estimatesList = [estimate], brigadeContractItems = [contr
       prepareWorkMaterialGroups={(_project, groups) => groups}
       renderMaterialWriteoffStatus={() => null}
       appendPhotos={appendPhotos} fileSrc={value => value}
-      notify={notify} refreshData={refreshData}
+      notify={notify} refreshData={refreshData} {...overrides}
     />;
   }
   render(<Harness/>);
@@ -216,4 +216,10 @@ test('all navigation fits in two rows on a phone without horizontal scrolling',(
   expect(nav.textContent).toMatch(/Документы.*Чат.*Выйти/);
   expect(nav.textContent).not.toMatch(/Кабель/);
  }finally{window.innerWidth=width;}
+});
+
+test('N98 waits for project loading before reporting an empty assignment', () => {
+  renderCabinet([], [], {projects:[], masterProjectId:'', initialDataLoaded:false});
+  expect(screen.queryByText(/Нет доступных объектов/)).toBeNull();
+  expect(screen.getByText('Загружаем объекты…')).toBeInTheDocument();
 });

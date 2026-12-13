@@ -375,3 +375,16 @@ class CompanyBoundaries(unittest.TestCase):
         result = self.api('foreman','GET', path)
         self.assertEqual(result, [dict(materialName=f['materialName'], unit='шт', workPackage=f['workPackage'], available=3)])
         self.api('stranger','GET',path.replace('companyId=2','companyId=3'),expected=404)
+
+    def test_closed_assignment_archive_preserves_decision_and_is_scoped(self):
+        task_id = self.sql("""INSERT INTO ai_tasks(owner_scope,company_id,project_id,project_name,
+                                 title,assigned_role,status,closed_by)
+                            VALUES('company',2,%s,%s,'Осмотр','прораб','Отклонено','Автор')
+                            RETURNING id""", (self.fixture['projectId'], self.fixture['project']))[0][0]
+        path = f"/ai-tasks/{task_id}/close"
+        self.api('stranger','POST',path,{'archive':True},expected=404)
+        result = self.api('director','POST',path,{'archive':True})['task']
+        self.assertTrue(result['archivedAt'])
+        self.assertEqual((result['status'], result['closedBy']), ('Отклонено','Автор'))
+        self.api('director','POST',path,{'status':'Закрыто'},expected=409)
+        self.api('director','PUT',f'/ai-tasks/{task_id}',{'status':'Новое'},expected=409)

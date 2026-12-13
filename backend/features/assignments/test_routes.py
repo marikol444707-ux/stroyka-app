@@ -291,5 +291,36 @@ class AssignmentTenantRouteTests(unittest.TestCase):
         self.assertTrue(conn.committed)
 
 
+    def test_archiving_does_not_change_the_close_decision(self):
+        task = dict(id=20, ownerScope="company", companyId=4, projectId=10,
+                    projectName="Контур", assignedRole="мастер", createdBy="Автор",
+                    systemGenerated=False, status="Отклонено")
+        projects = [{"id":10,"company_id":4,"name":"Контур"}]
+        for role, status, denied in [("директор","Отклонено",None), ("мастер","Закрыто",403),
+                                     ("директор","Новое",409)]:
+            with self.subTest(role=role, status=status):
+                row = dict(task, status=status)
+                cursor = FakeCursor([row, projects, row, None, [], dict(row, archivedAt="2026-12-13")])
+                app, conn = self.build_app(cursor, actors=[dict(actor(role=role, assigned=["Контур"]), id=7)])
+                close = app.routes[("POST","/ai-tasks/{task_id}/close")]
+                args = (20, {"archive":True}, "4", "company", {"role":role,"id":7})
+                if denied:
+                    with self.assertRaises(HTTPException) as caught:
+                        close(*args)
+                    self.assertEqual(caught.exception.status_code, denied)
+                    self.assertFalse(conn.committed)
+                    continue
+                result = close(*args)
+                update, params = next(call for call in cursor.calls if call[0].startswith("UPDATE ai_tasks"))
+                self.assertIn("archived_at",update)
+                self.assertNotIn("closed_by",update)
+                self.assertNotIn("status=",update)
+                self.assertIn("company_id",update)
+                self.assertIn("project_id",update)
+                self.assertEqual(params[0],7)
+                self.assertEqual(result["task"]["status"],"Отклонено")
+                self.assertTrue(conn.committed)
+
+
 if __name__ == "__main__":
     unittest.main()

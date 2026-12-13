@@ -12,9 +12,9 @@ class MaterialControlRuntimeInventoryTests(unittest.TestCase):
 
         self.assertTrue(report["ok"], report["violations"])
         self.assertTrue(report["runtimeInventoryReady"], report["violations"])
-        self.assertEqual(report["candidateCount"], 7)
+        self.assertEqual(report["candidateCount"], 8)
         self.assertEqual(report["nameScopedCount"], 0)
-        self.assertEqual(report["ownerScopedCount"], 7)
+        self.assertEqual(report["ownerScopedCount"], 8)
         self.assertEqual(report["violations"], [])
 
     def test_reviewed_frontend_owner_matcher_is_owner_scoped(self):

@@ -88,11 +88,11 @@ export const buildProjectObjectLinks = ({
   const cables = cableSnapshot.rows;
   const cablePending = cables.filter(cable => !cable.installedAt).length;
   const materialSummary = materialControlSummaryForProject(project);
-  const materialIssues = (materialSummary.toBuyRows?.length || 0)
-    + (materialSummary.outsideRows?.length || 0)
-    + (materialSummary.mismatchRows?.length || 0)
-    + (materialSummary.stockMismatchRows?.length || 0)
-    + (materialSummary.usedOverControlRows?.length || 0);
+  // These are filtered views of the same reconciliation rows.
+  const materialIssues = new Set([
+    materialSummary.toBuyRows, materialSummary.outsideRows, materialSummary.mismatchRows,
+    materialSummary.stockMismatchRows, materialSummary.usedOverControlRows,
+  ].flatMap(rows => rows || [])).size;
   const docs = projectRows(projectDocuments);
   const letters = projectRows(projectLetters);
   const estimateRecs = estimateReconciliationsForProject(projectName);
@@ -143,9 +143,11 @@ export const buildProjectObjectLinks = ({
       tab: 'Материалы',
       icon: '📦',
       label: 'Материалы',
-      count: materialSummary.rows.length,
-      hint: 'план ' + materialSummary.planRows.length + ', поставлено ' + materialSummary.suppliedRows.length,
-      status: materialIssues ? 'вопросов: ' + materialIssues : 'сопоставление без критики',
+      count: materialSummary.unavailable ? '—' : materialSummary.planRows.length,
+      hint: materialSummary.unavailable ? 'Данные материалов недоступны'
+        : 'Позиций по смете — ' + materialSummary.planRows.length + ', всего с внеплановыми — ' + materialSummary.rows.length,
+      status: materialSummary.unavailable ? 'Не удалось получить данные'
+        : materialIssues ? 'Требуют проверки позиций — ' + materialIssues : 'Сверка без замечаний',
       color: materialIssues ? C.warning : C.success,
       bg: materialIssues ? C.warningLight : C.bg,
       border: materialIssues ? C.warningBorder : C.border,

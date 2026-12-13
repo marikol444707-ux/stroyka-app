@@ -4,6 +4,9 @@ def ensure_assignments_schema(get_db):
     try:
         cur.execute(
             """
+            ALTER TABLE IF EXISTS ai_tasks
+                ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ,
+                ADD COLUMN IF NOT EXISTS archived_by_id INTEGER;
             CREATE TABLE IF NOT EXISTS ai_task_reports (
                 id SERIAL PRIMARY KEY,
                 task_id INT NOT NULL,

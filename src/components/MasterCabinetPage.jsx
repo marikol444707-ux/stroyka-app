@@ -1496,7 +1496,7 @@ export default function MasterCabinetPage(props) {
 
             <div style={{ ...card, padding: '20px', marginBottom: '15px' }}>
               <h4 style={{ marginBottom: '15px', color: C.text, fontSize: '14px', fontWeight: '600' }}>Добавить работы</h4>
-              {masterProjectOptions.length === 0 && <div style={{ padding: '12px', backgroundColor: C.warningLight, border: '1.5px solid ' + C.warningBorder, borderRadius: '10px', color: C.text, fontSize: '12px', marginBottom: '10px' }}>Нет доступных объектов. Назначьте мастера на объект или привяжите его к договору бригады.</div>}
+              {props.initialDataLoaded !== false && masterProjectOptions.length === 0 && <div style={{ padding: '12px', backgroundColor: C.warningLight, border: '1.5px solid ' + C.warningBorder, borderRadius: '10px', color: C.text, fontSize: '12px', marginBottom: '10px' }}>Нет доступных объектов. Назначьте мастера на объект или привяжите его к договору бригады.</div>}
               <div style={{ marginBottom: '10px' }}>
                 <button
                   type="button"
@@ -1514,7 +1514,7 @@ export default function MasterCabinetPage(props) {
                     opacity: masterProjectOptions.length ? 1 : 0.65,
                   }}
                 >
-                  <span>{selectedMasterProject?.name || (masterProjectOptions.length ? 'Выберите объект' : 'Нет доступных объектов')}</span>
+                  <span>{selectedMasterProject?.name || (masterProjectOptions.length ? 'Выберите объект' : props.initialDataLoaded === false ? 'Загружаем объекты…' : 'Нет доступных объектов')}</span>
                   <span style={{ color: C.textSec, fontSize: '18px', lineHeight: 1 }}>{showProjectPicker ? '⌃' : '⌄'}</span>
                 </button>
                 {showProjectPicker && masterProjectOptions.length > 0 && (
