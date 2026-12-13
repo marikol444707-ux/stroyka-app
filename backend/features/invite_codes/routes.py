@@ -95,7 +95,15 @@ def register_invite_codes_module(app, deps):
                         raise HTTPException(403, 'Приглашение относится к другой компании')
                     if actor['role']=='зам_директора' and invite[1] in ('директор','зам_директора'):
                         raise HTTPException(403, 'Приглашениями руководителей управляет директор')
-                    cur.execute("DELETE FROM invite_codes WHERE id=%s", (id,))
+                    # Use the same single-use guard as registration, retaining the
+                    # row and its owner even for clients on the previous version.
+                    cur.execute("""UPDATE invite_codes SET used=TRUE
+                                   WHERE id=%s AND company_id=%s AND used IS NOT TRUE""", (id,company))
+                    if cur.rowcount:
+                        cur.execute("""INSERT INTO audit_log
+                            (user_id,user_name,user_role,action,entity_type,entity_id,owner_scope,company_id)
+                            VALUES(%s,%s,%s,'invite_revoked','invite_code',%s,'company',%s)""",
+                            (actor['id'],actor.get('name',''),actor['role'],id,company))
                     conn.commit()
         except Exception:
             conn.rollback()

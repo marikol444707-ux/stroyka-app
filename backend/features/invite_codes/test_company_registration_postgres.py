@@ -140,3 +140,19 @@ class CompanyInvitationTests(unittest.TestCase):
         reissued_id=self.sql("SELECT id FROM users WHERE email='reissued-master@company.test'")[0][0]
         seen=self.api({'id':reissued_id,'role':'мастер','name':'Учебный мастер','email':'reissued-master@company.test'},'GET','/projects')
         self.assertEqual([row['id'] for row in seen],[own_id])
+
+    def test_revocation_preserves_history_and_prevents_redemption(self):
+        actor = self.fixture['users']['director']
+        invite = self.api(actor,'POST','/invite-codes',{'role':'бухгалтер'})
+        self.assertTrue(invite['created_by'])
+        self.assertTrue(invite['expires_at'])
+        for _ in range(2):
+            self.api(actor,'DELETE',f"/invite-codes/{invite['id']}")
+        self.assertEqual(self.sql('SELECT used FROM invite_codes WHERE id=%s',(invite['id'],)),[(True,)])
+        self.assertEqual(self.sql("""SELECT count(*) FROM audit_log WHERE company_id=2 AND
+                  action='invite_revoked' AND entity_id=%s AND user_id=%s""",
+                  (invite['id'],actor['id'])), [(1,)])
+        self.assertFalse(self.client.get('/invite-codes/'+invite['code']+'/info').json()['valid'])
+        body = {'code':invite['code'], 'name':'Employee', 'email':'revoked@example.test',
+                'password':'test-password', 'consentAccepted':True, 'consentVersion':'soglasie-v1-2026-11-30'}
+        self.assertEqual(self.client.post('/register', json=body).status_code,400)

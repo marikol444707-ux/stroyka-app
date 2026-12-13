@@ -77,3 +77,26 @@ test.each(['снабженец', 'кладовщик'])('invitation of %s requir
   fireEvent.click(screen.getByRole('button', {name:'Создать код'}));
   expect(createInvite).toHaveBeenCalledWith({projectId:'', projectIds:[7], assignedPackages:[]});
 });
+
+test('invitation shows author, dates and confirms revocation, expired codes cannot be copied', () => {
+  const remove=jest.fn();
+  const confirm=jest.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+  try {
+    const invites=[
+      {id:7,code:'CONTROL',role:'бухгалтер',created_by:'Автор кода',created_at:'2026-01-02T12:00:00',expires_at:'2099-01-09T12:00:00'},
+      {id:8,code:'EXPIRED',role:'директор',expires_at:'2020-02-02T12:00:00'},
+    ];
+    render(<UsersPage C={{}} users={[]} projects={[]} user={{role:'директор'}}
+      ROLES={ROLES} ROLE_LABELS={ROLE_LABELS} ROLE_GROUPS={ROLE_GROUPS}
+      searchUser="" showInvites inviteCodes={invites} newInviteRole="бухгалтер" deleteInvite={remove}/>);
+    expect(screen.getByText(/Автор кода/)).toHaveTextContent('02.01.2026');
+    expect(screen.getByText(/09.01.2099/)).toBeInTheDocument();
+    expect(screen.getByText(/Срок истёк/)).toBeInTheDocument();
+    expect(screen.getAllByRole('button',{name:/Скопировать/})).toHaveLength(1);
+    const button=screen.getByRole('button',{name:/Отозвать/});
+    fireEvent.click(button);
+    expect(remove).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(remove).toHaveBeenCalledWith(7);
+  } finally { confirm.mockRestore(); }
+});

@@ -133,3 +133,11 @@ class NamesakeProjects(unittest.TestCase):
                     response = self.api('director', 'POST', path, {**body, field: value}, expected=400,
                                         **{'X-Company-Id': '2', 'X-Company-Mode': 'company'})
                     self.assertIn(label, str(response.get('detail')))
+
+    def test_foreman_cannot_create_import_or_generate_an_estimate(self):
+        headers = {'X-Company-Id': '2', 'X-Company-Mode': 'company'}
+        # No valid input or access to a model is necessary for an authorization denial.
+        for path in ('/estimates', '/ai-generate-estimate', '/parse-smeta'):
+            with self.subTest(path=path):
+                self.api('foreman', 'POST', path, {'status': 'Черновик'}, expected=403, **headers)
+        self.api('director', 'POST', '/parse-smeta', {}, expected=422, **headers)

@@ -185,7 +185,7 @@ import psycopg2
 # the original Alembic check. Never stamp, downgrade or swallow a DB error.
 chain = ('0139_repair_company_ai', '0140_tenant_boundaries', '0141_agreement_numbers',
          '0142_retention_status', '0143_exact_money', '0144_estimate_author',
-         '0145_assignment_archive')
+         '0145_assignment_archive', '0146_invite_expiry')
 head = ScriptDirectory.from_config(Config('alembic.ini')).get_current_head()
 if head in chain:
     with closing(psycopg2.connect(**DB_CONFIG)) as db, db.cursor() as cur:

@@ -364,13 +364,15 @@
           "callable": "_dep",
           "parameter": "_current_user",
           "roles": [
-            "бухгалтер",
-            "главный_инженер",
             "директор",
             "зам_директора",
-            "прораб",
             "сметчик"
           ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
         },
         {
           "callable": "get_current_user",
@@ -4946,8 +4948,22 @@
     {
       "dependencies": [
         {
-          "callable": "get_current_user",
+          "callable": "_dep",
           "parameter": "_current_user",
+          "roles": [
+            "директор",
+            "зам_директора",
+            "сметчик"
+          ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
           "roles": null
         }
       ],

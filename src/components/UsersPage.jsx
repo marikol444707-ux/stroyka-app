@@ -3,6 +3,29 @@ import { COMPANY_USER_ROLES, PROJECT_OBJECT_ROLES } from '../constants/roles';
 import { Check, ChevronDown, ChevronUp, Copy, Edit2, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { createUserForm } from '../features/personnel/personnelInitialForms';
 
+function invitationDate(value) {
+  const date = value && new Date(value);
+  return date && Number.isFinite(date.getTime()) ? date.toLocaleDateString('ru-RU') : 'не указана';
+}
+
+function InvitationRow({invite, label, C, btnG, btnR, deleteInvite}) {
+  const expired = invite.expires_at && new Date(invite.expires_at).getTime() <= Date.now();
+  return <div style={{display:'flex',flexWrap:'wrap',justifyContent:'space-between',alignItems:'center',
+    gap:10,padding:10,backgroundColor:C.bg,borderRadius:8,marginBottom:8,border:'1.5px solid '+C.border}}>
+    <div style={{minWidth:0,overflowWrap:'anywhere'}}>
+      <b style={{fontSize:14,letterSpacing:1,color:C.accent}}>{expired ? 'Срок истёк' : invite.code}</b>
+      <p style={{color:C.textSec,margin:'2px 0',fontSize:12}}>{label} · {invite.created_by || 'Автор не указан'} · {invitationDate(invite.created_at)}</p>
+      {!expired && <small>{invite.expires_at ? 'Действует до '+invitationDate(invite.expires_at) : 'Без срока действия'}</small>}
+    </div>
+    {!expired && <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
+      <button type="button" onClick={()=>navigator.clipboard.writeText(invite.code)} style={btnG}><Copy size={13}/> Скопировать</button>
+      <button type="button" onClick={()=>{
+        if (window.confirm('Отозвать приглашение на роль «'+label+'»? Войти по коду больше не получится.')) deleteInvite(invite.id);
+      }} style={btnR}><Trash2 size={13}/> Отозвать</button>
+    </div>}
+  </div>;
+}
+
 function UsersPage({
   API,
   C,
@@ -375,13 +398,10 @@ function UsersPage({
               : {projectId:'',projectIds:inviteProjectIds,assignedPackages:invitePackages});
           }} style={btnO}><Plus size={14}/>Создать код</button>
         </div>
-        {inviteCodes.filter(c=>!c.used).map(c=>(<div key={c.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'10px',backgroundColor:C.bg,borderRadius:'8px',marginBottom:'8px',border:'1.5px solid '+C.border}}>
-          <div><b style={{fontSize:'14px',letterSpacing:'2px',color:C.accent}}>{c.code}</b><p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{ROLE_LABELS[c.role]||c.role}</p></div>
-          <div style={{display:'flex',gap:'6px'}}>
-            <button onClick={()=>navigator.clipboard.writeText(c.code)} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}><Copy size={11}/>Скопировать</button>
-            <button onClick={()=>deleteInvite(c.id)} style={{...btnR,padding:'5px 8px'}}><Trash2 size={11}/></button>
-          </div>
-        </div>))}
+        {inviteCodes.filter(c=>!c.used).map(c=>(
+          <InvitationRow key={c.id} invite={c} label={ROLE_LABELS[c.role]||c.role}
+            {...{C,btnG,btnR,deleteInvite}}/>
+        ))}
       </div>)}
 
       {ROLE_GROUPS.map(group=>{

@@ -3704,7 +3704,7 @@ except ModuleNotFoundError:
 
 
 register_smeta_parser_module(app, {
-    "get_current_user": get_current_user,
+    "get_current_user": require_company_roles(*LEADERSHIP_ROLES, "сметчик"),
 })
 try:
     from backend.features.estimates.calculations import (
@@ -5770,7 +5770,6 @@ except ModuleNotFoundError:
     from features.estimate_generation.routes import register_estimate_generation_module
 
 register_estimate_generation_module(app, {
-    "FINANCE_ROLES": FINANCE_ROLES,
     "LEADERSHIP_ROLES": LEADERSHIP_ROLES,
     "ModelGatewayError": ModelGatewayError,
     "PACKAGE_LIMIT_ROLES": PACKAGE_LIMIT_ROLES,
@@ -5783,7 +5782,7 @@ register_estimate_generation_module(app, {
     "get_db": get_db,
     "has_package_access": has_package_access,
     "require_project_access": require_project_access,
-    "require_roles": require_roles,
+    "require_roles": require_company_roles,
 })
 
 try:

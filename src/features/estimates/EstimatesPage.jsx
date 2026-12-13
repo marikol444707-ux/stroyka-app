@@ -35,20 +35,23 @@ export default function EstimatesPage({ ctx }) {
   const progressOnly = ['прораб', 'главный_инженер'].includes(effectiveUserRole);
   const isLeadershipUser = canManageEstimateForContext(user, companyContext);
   const canActivateEstimate = canActivateEstimateForContext(user, companyContext);
+  const currentTab = canActivateEstimate ? estimatesTab : 'list';
 
   return (
 <div>
             <EstimatesTabsNav
-              estimatesTab={estimatesTab}
+              estimatesTab={currentTab}
+              canCreate={canActivateEstimate}
               setEstimatesTab={setEstimatesTab}
               setActivePage={setActivePage}
               btnO={btnO}
               btnG={btnG}
             />
 
-            {estimatesTab==='list'&&(<div>
+            {currentTab==='list'&&(<div>
               {(()=>{const visibleEstimateList=visibleEstimatesForCurrentUser(estimatesList);const estimateProjectOptions=Array.from(new Set((visibleEstimateList||[]).filter(e=>!isGlobalEstimateTemplate(e)).map(e=>e.projectName||e.project||'Без объекта').filter(Boolean))).sort((a,b)=>a.localeCompare(b,'ru'));const filteredEstimateList=estimateProjectFilter?visibleEstimateList.filter(e=>(e.projectName||e.project||'Без объекта')===estimateProjectFilter):visibleEstimateList;return(<>
               <EstimatesListToolbar
+                canCreate={canActivateEstimate}
                 C={C}
                 btnB={btnB}
                 btnO={btnO}
@@ -76,7 +79,7 @@ export default function EstimatesPage({ ctx }) {
                 fmtMeasure={fmtMeasure}
                 estimateItemTotal={estimateItemTotal}
               />
-              {showForm&&(<div style={{...card,padding:'20px',marginBottom:'16px'}}>
+              {canActivateEstimate&&showForm&&(<div style={{...card,padding:'20px',marginBottom:'16px'}}>
                 <EstimateCreateFormFields
                   inp={inp}
                   projects={projects}
@@ -251,7 +254,7 @@ export default function EstimatesPage({ ctx }) {
               </>);})()}
             </div>)}
 
-            {estimatesTab==='import'&&(
+            {currentTab==='import'&&(
               <EstimateImportView
                 API={API}
                 companyId={companyContext?.selectedCompanyId}
@@ -279,7 +282,7 @@ export default function EstimatesPage({ ctx }) {
               />
             )}
 
-            {estimatesTab==='norms'&&(<div>
+            {currentTab==='norms'&&(<div>
               <MaterialNormsHeader
                 C={C}
                 badge={badge}

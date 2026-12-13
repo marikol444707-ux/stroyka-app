@@ -32,6 +32,10 @@ def report(cur):
     sizes = dict(rows("""SELECT t,pg_total_relation_size(to_regclass('public.'||t))
                          FROM unnest(%s::text[]) AS t""",(list(tables),)))
     result = dict(read_only=True, table_bytes=sizes)
+    result['unbounded_invites_by_role'] = rows("""
+        SELECT role, count(*) FROM invite_codes
+        WHERE used IS NOT TRUE AND expires_at IS NULL
+        GROUP BY role ORDER BY role""") if rows("SELECT to_regclass('public.invite_codes')")[0][0] else []
     result['duplicate_projects'] = rows("""
         SELECT company_id,array_agg(id ORDER BY id) FROM projects
         WHERE company_id IS NOT NULL AND name IS NOT NULL

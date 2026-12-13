@@ -21,7 +21,7 @@ def request_headers(headers):
 
 
 def create_company_invite(deps, user, data, headers):
-    days = data.get('expiresInDays', 14)
+    days = data.get('expiresInDays', 7)
     if type(days) is not int or not 1 <= days <= 90:
         raise HTTPException(422, 'Срок приглашения должен быть от 1 до 90 дней')
     with transaction(deps, user, request_headers(headers), True) as (cur, actor, company):
@@ -41,7 +41,7 @@ def create_company_invite(deps, user, data, headers):
         cur.execute('''INSERT INTO invite_codes
             (code,role,created_by,expires_at,project_name,assigned_projects,assigned_packages,company_id,platform_account_id)
             VALUES(%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s,%s) RETURNING *''',
-            (secrets.token_hex(10).upper(), role, actor.get('name',''), datetime.now()+timedelta(days=days),
+            (secrets.token_hex(10).upper(), role, actor.get('name') or f"Сотрудник №{actor['id']}", datetime.now()+timedelta(days=days),
              name, json.dumps(projects), json.dumps(packages), company, owner['platform_account_id']))
         invite = dict(cur.fetchone())
         cur.execute('''INSERT INTO audit_log(user_id,user_name,user_role,action,entity_type,entity_id,owner_scope,company_id)

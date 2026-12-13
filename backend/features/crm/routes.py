@@ -1,6 +1,6 @@
 import datetime as dt
 import json
-import uuid
+import secrets
 
 import psycopg2.extras
 from ..audit_ownership.runtime import insert_audit_event
@@ -1146,6 +1146,7 @@ def register_crm_module(app, deps):
     ):
         data = data or {}
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             lead = fetch_lead(cur, lead_id, for_update=True)
@@ -1167,9 +1168,11 @@ def register_crm_module(app, deps):
                 [project_name, *assigned_projects],
             )
             supplier_id = supplier_id_for_lead(cur, lead, data) if role == "поставщик" else None
-            expires_in_days = int(data.get("expiresInDays") or 14)
+            expires_in_days = data.get("expiresInDays", 14)
+            if type(expires_in_days) is not int or not 1 <= expires_in_days <= 90:
+                raise HTTPException(422, "Срок приглашения должен быть от 1 до 90 дней")
             expires_at = dt.datetime.now() + dt.timedelta(days=expires_in_days)
-            code = str(uuid.uuid4())[:8].upper()
+            code = secrets.token_hex(10).upper()
             cur.execute("""
                 INSERT INTO invite_codes (
                     code,role,supplier_id,preset_name,preset_category,created_by,expires_at,
@@ -1192,7 +1195,7 @@ def register_crm_module(app, deps):
                  WHERE id=%s AND company_id=%s AND project_id IS NOT DISTINCT FROM %s
             """, (
                 "Приглашение создано",
-                "\n\nСоздано приглашение " + role + ": " + code,
+                "\n\nСоздано приглашение " + role + " №" + str(invite["id"]),
                 lead_id, owner["companyId"], owner["projectId"],
             ))
             if cur.rowcount == 0:

@@ -43,6 +43,9 @@ class ReleaseChecks(unittest.TestCase):
                 CREATE TABLE unexpected_works(id int,company_id int,project_id int,status text,approved_at timestamp);
                 CREATE TABLE performer_advance_allocations(act_id int,amount numeric);
                 CREATE TABLE tool_deduction_allocations(act_id int,amount numeric,refunded numeric);
+                CREATE TABLE invite_codes(role text, code text, used boolean, expires_at timestamp);
+                INSERT INTO invite_codes VALUES ('директор','private1',false,NULL),
+                      ('директор','private2',true,NULL), ('мастер','private3',false,now()+interval '7 days');
                 CREATE TABLE ai_tasks(id int, status text);
                 CREATE TABLE alembic_version(version_num varchar(32) primary key);
                 INSERT INTO alembic_version VALUES ('0139_repair_company_ai');
@@ -75,6 +78,8 @@ class ReleaseChecks(unittest.TestCase):
             cur.execute("INSERT INTO projects VALUES(4,'Участок',2,NULL)")
             try:
                 report = self.precheck()
+                self.assertEqual(report['unbounded_invites_by_role'], [['директор', 1]])
+                self.assertNotIn('private',str(report))
                 self.assertEqual(report['duplicate_projects'], [[2,[3,4]]])
                 self.assertEqual(report['unowned_pricelists'], [10,30])
                 self.assertEqual(report['unowned_overrides'], [40,41])
@@ -102,6 +107,33 @@ class ReleaseChecks(unittest.TestCase):
                 self.assertEqual(cur.fetchone()[0],0)
                 cur.execute('SELECT total FROM work_journal WHERE id=72')
                 self.assertEqual(cur.fetchone()[0],33.33)
+
+    def test_bounded_legacy_invitations_are_not_extended_on_retry(self):
+        # Exercise the SQL twice in separate statements and deliberately move
+        # the first expiry closer to today. A second run must not refresh it.
+        with closing(psycopg2.connect(**self.settings)) as conn, conn.cursor() as cur:
+            cur.execute("SELECT expires_at FROM invite_codes WHERE code='private3'")
+            original = cur.fetchone()[0]
+            upgrade = import_module('migrations.versions.0146_invite_expiry')
+            with patch.object(upgrade.op, 'execute', cur.execute):
+                upgrade.upgrade()
+                cur.execute("""SELECT code, expires_at, expires_at = LOCALTIMESTAMP + interval '7 days'
+                             FROM invite_codes ORDER BY code""")
+                rows = cur.fetchall()
+                self.assertIs(rows[0][2], True)
+                self.assertIsNone(rows[1][1])
+                self.assertEqual(rows[2][1], original)
+                cur.execute("""UPDATE invite_codes SET expires_at = LOCALTIMESTAMP - interval '1 day'
+                               WHERE code='private1' RETURNING expires_at""")
+                expired = cur.fetchone()[0]
+                upgrade.upgrade()
+                cur.execute("SELECT expires_at FROM invite_codes WHERE code='private1'")
+                self.assertEqual(cur.fetchone()[0], expired)
+                cur.execute("UPDATE invite_codes SET used=true WHERE code='private3' RETURNING used_at, single_use")
+                recorded, single = cur.fetchone()
+                self.assertIsNotNone(recorded)
+                self.assertTrue(single)
+            conn.rollback()
 
     def test_c_upgrade_and_legacy_rollback(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -154,7 +186,7 @@ class ReleaseChecks(unittest.TestCase):
             self.assertEqual(run('git','rev-parse','HEAD').stdout.strip(),old)
             with self.db.cursor() as cur:
                 cur.execute('SELECT version_num FROM alembic_version')
-                self.assertEqual(cur.fetchone()[0],'0145_assignment_archive')
+                self.assertEqual(cur.fetchone()[0],'0146_invite_expiry')
                 cur.execute('SELECT id,name FROM pricelists ORDER BY id')
                 self.assertEqual(len(cur.fetchall()),3)
                 cur.execute('SELECT status FROM interim_acts WHERE id=61')
@@ -167,3 +199,4 @@ class ReleaseChecks(unittest.TestCase):
             report=self.precheck()
             self.assertEqual(report['unowned_overrides'],[40])
             self.assertEqual(report['acts_becoming_paid'],[])
+            self.assertEqual(report['unbounded_invites_by_role'],[])
