@@ -9,6 +9,7 @@ injected; password hashing and session revocation come from the
 auth module.
 """
 
+from ..money import amount_column
 import json
 from collections.abc import Mapping
 
@@ -210,7 +211,7 @@ def register_staff_module(app, deps):
             )
         return row
 
-    STAFF_COLUMNS = """id, name, role, phone, salary, project, pay_type as "payType",
+    STAFF_COLUMNS = f"""id, name, role, phone, {amount_column('staff', 'salary')} AS salary, project, pay_type as "payType",
         last_name as "lastName", first_name as "firstName", middle_name as "middleName",
         birth_date as "birthDate", citizenship, address, photo_url as "photoUrl",
         email_work as "emailWork", email_personal as "emailPersonal", phone_extra as "phoneExtra",

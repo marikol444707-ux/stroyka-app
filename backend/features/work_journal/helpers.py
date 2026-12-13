@@ -10,6 +10,8 @@ not import backend.main.
 from fastapi import HTTPException
 import json
 import math
+from decimal import Decimal
+from ..money import amount_column, cents
 
 
 # Filled by bind_main_dependencies. The names stay so the moved bodies are unchanged.
@@ -1236,7 +1238,7 @@ def _confirmed_execution_total_for_act(cur, master_id, master_name, project, wor
     package = (work_package or "Основная").strip() or "Основная"
     name = (master_name or "").strip().lower()
     cur.execute(
-        """SELECT COALESCE(SUM(COALESCE(execution_total,0)),0) AS total
+        f"""SELECT COALESCE(SUM({amount_column("work_journal", "execution_total")}),0) AS total
            FROM work_journal
            WHERE company_id=%s AND project=%s
              AND COALESCE(NULLIF(work_package,''),'Основная')=%s
@@ -1246,9 +1248,9 @@ def _confirmed_execution_total_for_act(cur, master_id, master_name, project, wor
              AND ((%s::int IS NOT NULL AND master_id=%s) OR (%s::int IS NULL AND LOWER(TRIM(COALESCE(master_name,'')))=%s))""",
         (company_id, project, package, period_start, period_end, master_id, master_id, master_id, name),
     )
-    confirmed_total = float(scalar(cur.fetchone()) or 0)
+    confirmed_total = cents(scalar(cur.fetchone()) or 0)
     cur.execute(
-        """SELECT COALESCE(SUM(COALESCE(total_amount,0)),0) AS total
+        f"""SELECT COALESCE(SUM({amount_column("interim_acts", "total_amount")}),0) AS total
            FROM interim_acts
            WHERE company_id=%s AND project=%s
              AND COALESCE(NULLIF(work_package,''),'Основная')=%s
@@ -1259,7 +1261,7 @@ def _confirmed_execution_total_for_act(cur, master_id, master_name, project, wor
              AND ((%s::int IS NOT NULL AND master_id=%s) OR (%s::int IS NULL AND LOWER(TRIM(COALESCE(master_name,'')))=%s))""",
         (company_id, project, package, period_start, period_end, DAILY_WORK_ACT_SOURCE_TYPE, master_id, master_id, master_id, name),
     )
-    already_acted = float(scalar(cur.fetchone()) or 0)
+    already_acted = cents(scalar(cur.fetchone()) or 0)
     return max(0, confirmed_total - already_acted)
 
 
@@ -1298,7 +1300,7 @@ def _sync_daily_interim_act_group(cur, *, project, company_id=None, master_id=No
         return daily_act_id
 
     cur.execute(
-        f"""SELECT id, COALESCE(execution_total,0) AS execution_total, COALESCE(photo_url,'') AS photo_url
+        f"""SELECT id, COALESCE({amount_column("work_journal", "execution_total")},0) AS execution_total, COALESCE(photo_url,'') AS photo_url
             FROM work_journal
             WHERE company_id=%s
               AND project=%s
@@ -1313,7 +1315,7 @@ def _sync_daily_interim_act_group(cur, *, project, company_id=None, master_id=No
     rows = cur.fetchall() or []
     work_ids = []
     photo_urls = []
-    total_amount = 0.0
+    total_amount = Decimal(0)
     for row in rows:
         work_id = int(_row_get(row, "id", 0) or 0)
         if not work_id:
@@ -1330,7 +1332,7 @@ def _sync_daily_interim_act_group(cur, *, project, company_id=None, master_id=No
         if cur.fetchone():
             continue
         work_ids.append(work_id)
-        total_amount += float(_row_get(row, "execution_total", 1, 0) or 0)
+        total_amount += cents(_row_get(row, "execution_total", 1, 0) or 0)
         photo_url = str(_row_get(row, "photo_url", 2, "") or "").strip()
         if photo_url and photo_url not in photo_urls:
             photo_urls.append(photo_url)

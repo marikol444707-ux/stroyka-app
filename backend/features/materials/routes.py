@@ -5,6 +5,7 @@ project/package visibility, stock/price hiding and document-only object stock.
 Physical deletion remains disabled.
 """
 
+from ..money import amount_column
 from typing import Annotated, Optional
 
 import psycopg2.extras
@@ -98,7 +99,7 @@ def register_materials_module(app, deps):
     ):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        base = """SELECT id,company_id as "companyId",name,unit,quantity,price,min_quantity as "minQuantity",
+        base = f"""SELECT id,company_id as "companyId",name,unit,quantity,{amount_column('materials', 'price')} AS price,min_quantity as "minQuantity",
                          project,category,COALESCE(work_package,'') as "workPackage"
                   FROM materials"""
         try:

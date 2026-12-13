@@ -1,5 +1,6 @@
 """Selected-company access for piecework accruals."""
 
+from ..money import amount_column
 from typing import Optional
 
 import psycopg2.extras
@@ -25,8 +26,8 @@ class PieceworkModel(BaseModel):
 
 _LEADERSHIP = {"директор", "зам_директора", "главный_инженер", "бухгалтер"}
 _COLUMNS = (
-    'id,staff_id as "staffId",description,unit,quantity,price_per_unit as "pricePerUnit",'
-    'total,project,date,comment,photo_url as "photoUrl",work_journal_id as "workJournalId",'
+    f'id,staff_id as "staffId",description,unit,quantity,{amount_column("piecework", "price_per_unit")} as "pricePerUnit",'
+    f'{amount_column("piecework", "total")} AS total,project,date,comment,photo_url as "photoUrl",work_journal_id as "workJournalId",'
     'company_id as "companyId",project_id as "projectId"'
 )
 _ACTIVE = """NOT EXISTS (
