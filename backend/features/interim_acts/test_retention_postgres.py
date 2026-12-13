@@ -1,19 +1,34 @@
 """Retention HTTP and database regression tests on a disposable PostgreSQL cluster."""
+import os
 import unittest
+import psycopg2
 from concurrent.futures import ThreadPoolExecutor
 from ..accountable_payments import test_advances_postgres as fixture
 
-@unittest.skipUnless(fixture.guarded.RUN_POSTGRES, 'Use isolated A93 launcher')
+@unittest.skipUnless(fixture.guarded.RUN_POSTGRES or os.getenv("SUPPLY_CHAIN_RUN_POSTGRES") == "1",
+                     "Requires an isolated PostgreSQL launcher")
 class RetentionPostgresTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         from importlib import import_module
-        fixture.AdvancePostgresTests.setUpClass.__func__(cls)
+        if os.getenv("SUPPLY_CHAIN_RUN_POSTGRES") == "1":
+            from ..supplier_access.test_postgres_chain_support import connection_settings, _assert_empty_database
+            settings = connection_settings(os.environ)
+            cls.connect = staticmethod(lambda: psycopg2.connect(**settings))
+            cls.connection = cls.conn = cls.connect()
+            cls.addClassCleanup(cls.conn.close)
+            cls.conn.autocommit = True
+            _assert_empty_database(cls.conn, settings)
+            fixture.guarded.A93ResourceLimitsPostgresTests._create_fixture_schema.__func__(cls)
+            fixture.AdvancePostgresTests.setup_advance_schema.__func__(cls)
+        else:
+            fixture.AdvancePostgresTests.setUpClass.__func__(cls)
         migration = import_module("migrations.versions.0142_retention_status")
         with cls.conn.cursor() as cur:
             cur.execute(migration.SCHEMA_SQL)
             cur.execute(migration.SCHEMA_SQL)
 
+    setup_advance_schema = classmethod(fixture.AdvancePostgresTests.setup_advance_schema.__func__)
     tearDownClass = classmethod(fixture.AdvancePostgresTests.tearDownClass.__func__)
     setUp = fixture.AdvancePostgresTests.setUp
     sql = fixture.AdvancePostgresTests.sql
