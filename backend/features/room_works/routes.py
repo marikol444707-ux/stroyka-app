@@ -82,7 +82,7 @@ def register_room_works_module(app, deps):
                 conditions.append("COALESCE(NULLIF(r.work_package,''),'Основная') = ANY(%s)")
                 params.append(package_names)
             cur.execute(
-                f"""SELECT r.id,r.room_id as \"roomId\",r.project,r.room_name as \"roomName\",r.master_id as \"masterId\",r.master_name as \"masterName\",r.description,r.surface,r.unit,r.quantity,{amount_column('r', 'price_per_unit')} as \"pricePerUnit\",{amount_column('r', 'total')} AS total,r.date,r.status,r.photo_url as \"photoUrl\",r.confirmed_by as \"confirmedBy\",r.work_journal_id as \"workJournalId\",r.work_package as \"workPackage\",r.estimate_item_key as \"estimateItemKey\",r.company_id as \"companyId\",r.project_id as \"projectId\"
+                f"""SELECT r.id,r.room_id as \"roomId\",r.project,r.room_name as \"roomName\",r.master_id as \"masterId\",r.master_name as \"masterName\",r.description,r.surface,r.unit,r.quantity,{amount_column('r', 'price_per_unit', cur)} as \"pricePerUnit\",{amount_column('r', 'total', cur)} AS total,r.date,r.status,r.photo_url as \"photoUrl\",r.confirmed_by as \"confirmedBy\",r.work_journal_id as \"workJournalId\",r.work_package as \"workPackage\",r.estimate_item_key as \"estimateItemKey\",r.company_id as \"companyId\",r.project_id as \"projectId\"
                    FROM room_works r """ + join + " WHERE " + " AND ".join(conditions) + " ORDER BY r.id DESC",
                 tuple(params),
             )

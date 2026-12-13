@@ -56,7 +56,7 @@ describe('supply request leadership fallback UI', () => {
       'utf8',
     );
 
-    expect(source).toContain('Подтвердить вместо прораба');
+    expect(source).not.toContain('Подтвердить вместо прораба');
     expect(source).toContain('Подтвердил заявку:');
     expect(source).not.toContain('👷 Прораб:');
   });
@@ -65,7 +65,7 @@ describe('supply request leadership fallback UI', () => {
     global.fetch.mockResolvedValue(
       response(true, {
         id: 15,
-        status: 'Подтверждена прорабом',
+        status: 'Утверждена',
       }),
     );
 
@@ -80,7 +80,7 @@ describe('supply request leadership fallback UI', () => {
     expect(notify).not.toHaveBeenCalled();
     expect(refreshData).toHaveBeenCalledTimes(1);
     expect(JSON.parse(global.fetch.mock.calls[0][1].body).reviewerAbsenceReason)
-      .toBe('Ответственный в отпуске');
+      .toBeUndefined();
     expect(window.alert).not.toHaveBeenCalled();
   });
 
@@ -111,7 +111,7 @@ describe('supply request leadership fallback UI', () => {
     global.fetch.mockResolvedValue(
       response(true, {
         id: 17,
-        status: 'Подтверждена прорабом',
+        status: 'Утверждена',
       }),
     );
 
@@ -125,11 +125,12 @@ describe('supply request leadership fallback UI', () => {
     expect(window.prompt).not.toHaveBeenCalled();
   });
 
-  test.each([null, '', '   ', 'x'.repeat(501)])('does not submit invalid/cancelled reason: %s', async reason => {
-    window.prompt.mockReturnValue(reason);
-    const { actions, notify } = buildActions('директор');
-    expect(await actions.confirmSupplyAsProrab(15)).toBe(false);
-    expect(global.fetch).not.toHaveBeenCalled();
-    expect(notify).not.toHaveBeenCalled();
+  test.each(['директор','зам_директора','главный_инженер','прораб','снабженец'])('одно подтверждение без причины замещения для %s', async role => {
+    global.fetch.mockResolvedValue(response(true,{status:'Утверждена'}));
+    const {actions,refreshData} = buildActions(role);
+    expect(await actions.confirmSupplyAsProrab(15)).toBe(true);
+    expect(window.prompt).not.toHaveBeenCalled();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(refreshData).toHaveBeenCalled();
   });
 });

@@ -726,11 +726,12 @@ def register_estimate_write_module(app, deps):
             return True
 
         try:
-            from backend.features.estimates.progress import PROGRESS_ROLES, progress_sections, save_history
+            from backend.features.estimates.progress import PROGRESS_ROLES, progress_sections, save_history, submissions
         except ModuleNotFoundError:
-            from features.estimates.progress import PROGRESS_ROLES, progress_sections, save_history
+            from features.estimates.progress import PROGRESS_ROLES, progress_sections, save_history, submissions
 
         old_sections = j.loads(prev[0] or "[]")
+        submitted = None
         restricted = _current_user.get("role") in PROGRESS_ROLES
         if restricted:
             new_sections = progress_sections(old_sections, data, {
@@ -787,82 +788,87 @@ def register_estimate_write_module(app, deps):
                 if kind == "work":
                     return True
                 return not (_num((item or {}).get("priceMaterial")) > 0 and _num((item or {}).get("priceWork")) <= 0)
-            incoming_done = {}
-            unmatched = []
-            for section in new_sections or []:
-                section_name = section.get("name", "") if isinstance(section, dict) else ""
-                for item in (section.get("items") or []) if isinstance(section, dict) else []:
-                    item_id = item.get("id")
-                    item_name = item.get("name", "")
-                    keys = []
-                    if item_id is not None:
-                        keys.append(("id", str(item_id)))
-                    item_key = str(item.get("estimateItemKey") or item.get("estimate_item_key") or "").strip()
-                    if item_key:
-                        keys.append(("estimateItemKey", item_key))
-                    keys.append(("name", section_name, item_name))
-                    try:
-                        done_value = float(item.get("doneQuantity") or 0)
-                    except Exception:
-                        done_value = 0
-                    for key in keys:
-                        incoming_done[key] = done_value
-                    item_key = str(item.get("estimateItemKey") or item.get("estimate_item_key") or "").strip()
-                    unmatched.append((item_id, item_key, section_name, item_name))
-            merged_sections = []
-            matched = set()
-            for section in old_sections or []:
-                merged_section = dict(section)
-                merged_items = []
-                section_name = section.get("name", "")
-                for item in section.get("items") or []:
-                    merged_item = dict(item)
-                    if not _is_worker_work_item(item):
+            if "_submittedQuantities" in data:
+                submitted = submissions(id, old_sections, data["_submittedQuantities"],
+                    lambda name, item: _is_worker_work_item(item) and _worker_can_touch_estimate_item(name, item))
+                new_sections = j.loads(prev[0] or "[]")
+            else:
+                incoming_done = {}
+                unmatched = []
+                for section in new_sections or []:
+                    section_name = section.get("name", "") if isinstance(section, dict) else ""
+                    for item in (section.get("items") or []) if isinstance(section, dict) else []:
+                        item_id = item.get("id")
+                        item_name = item.get("name", "")
+                        keys = []
+                        if item_id is not None:
+                            keys.append(("id", str(item_id)))
+                        item_key = str(item.get("estimateItemKey") or item.get("estimate_item_key") or "").strip()
+                        if item_key:
+                            keys.append(("estimateItemKey", item_key))
+                        keys.append(("name", section_name, item_name))
+                        try:
+                            done_value = float(item.get("doneQuantity") or 0)
+                        except Exception:
+                            done_value = 0
+                        for key in keys:
+                            incoming_done[key] = done_value
+                        item_key = str(item.get("estimateItemKey") or item.get("estimate_item_key") or "").strip()
+                        unmatched.append((item_id, item_key, section_name, item_name))
+                merged_sections = []
+                matched = set()
+                for section in old_sections or []:
+                    merged_section = dict(section)
+                    merged_items = []
+                    section_name = section.get("name", "")
+                    for item in section.get("items") or []:
+                        merged_item = dict(item)
+                        if not _is_worker_work_item(item):
+                            merged_items.append(merged_item)
+                            continue
+                        item_id = item.get("id")
+                        keys = []
+                        if item_id is not None:
+                            keys.append(("id", str(item_id)))
+                        item_key = str(item.get("estimateItemKey") or item.get("estimate_item_key") or "").strip()
+                        if item_key:
+                            keys.append(("estimateItemKey", item_key))
+                        keys.append(("name", section_name, item.get("name", "")))
+                        for key in keys:
+                            if key in incoming_done:
+                                if not _worker_can_touch_estimate_item(section_name, item):
+                                    cur.close(); conn.close()
+                                    raise HTTPException(status_code=403, detail="Исполнитель может закрывать только назначенные ему строки сметы")
+                                done_value = incoming_done[key]
+                                try:
+                                    qty_value = float(item.get("quantity") or 0)
+                                except Exception:
+                                    qty_value = 0
+                                try:
+                                    old_done_value = float(item.get("doneQuantity") or 0)
+                                except Exception:
+                                    old_done_value = 0
+                                if done_value + 0.000001 < old_done_value:
+                                    cur.close(); conn.close()
+                                    raise HTTPException(status_code=403, detail="Исполнитель не может уменьшать уже закрытый объём. Корректировку делает прораб или директор.")
+                                if qty_value > 0:
+                                    done_value = min(done_value, qty_value)
+                                merged_item["doneQuantity"] = max(0, done_value)
+                                matched.add(key)
+                                break
                         merged_items.append(merged_item)
+                    merged_section["items"] = merged_items
+                    merged_sections.append(merged_section)
+                for item_id, item_key, section_name, item_name in unmatched:
+                    if item_id is not None and ("id", str(item_id)) in matched:
                         continue
-                    item_id = item.get("id")
-                    keys = []
-                    if item_id is not None:
-                        keys.append(("id", str(item_id)))
-                    item_key = str(item.get("estimateItemKey") or item.get("estimate_item_key") or "").strip()
-                    if item_key:
-                        keys.append(("estimateItemKey", item_key))
-                    keys.append(("name", section_name, item.get("name", "")))
-                    for key in keys:
-                        if key in incoming_done:
-                            if not _worker_can_touch_estimate_item(section_name, item):
-                                cur.close(); conn.close()
-                                raise HTTPException(status_code=403, detail="Исполнитель может закрывать только назначенные ему строки сметы")
-                            done_value = incoming_done[key]
-                            try:
-                                qty_value = float(item.get("quantity") or 0)
-                            except Exception:
-                                qty_value = 0
-                            try:
-                                old_done_value = float(item.get("doneQuantity") or 0)
-                            except Exception:
-                                old_done_value = 0
-                            if done_value + 0.000001 < old_done_value:
-                                cur.close(); conn.close()
-                                raise HTTPException(status_code=403, detail="Исполнитель не может уменьшать уже закрытый объём. Корректировку делает прораб или директор.")
-                            if qty_value > 0:
-                                done_value = min(done_value, qty_value)
-                            merged_item["doneQuantity"] = max(0, done_value)
-                            matched.add(key)
-                            break
-                    merged_items.append(merged_item)
-                merged_section["items"] = merged_items
-                merged_sections.append(merged_section)
-            for item_id, item_key, section_name, item_name in unmatched:
-                if item_id is not None and ("id", str(item_id)) in matched:
-                    continue
-                if item_key and ("estimateItemKey", item_key) in matched:
-                    continue
-                if ("name", section_name, item_name) in matched:
-                    continue
-                cur.close(); conn.close()
-                raise HTTPException(status_code=403, detail="Исполнитель может закрывать только строки своей сметы")
-            new_sections = merged_sections
+                    if item_key and ("estimateItemKey", item_key) in matched:
+                        continue
+                    if ("name", section_name, item_name) in matched:
+                        continue
+                    cur.close(); conn.close()
+                    raise HTTPException(status_code=403, detail="Исполнитель может закрывать только строки своей сметы")
+                new_sections = merged_sections
             new_name = prev[1] or ""
             new_version = prev[2] or "1.0"
             new_status = prev_status
@@ -891,7 +897,7 @@ def register_estimate_write_module(app, deps):
                 old_done[key] = float(it.get("doneQuantity") or 0)
 
         journal_sections = j.loads(j.dumps(new_sections, ensure_ascii=False))
-        if _current_user.get("role") in WORKER_EXECUTION_ROLES:
+        if submitted is None and _current_user.get("role") in WORKER_EXECUTION_ROLES:
             for s in new_sections:
                 for it in (s.get("items") or []):
                     key = (s.get("name",""), it.get("name",""))
@@ -986,7 +992,7 @@ def register_estimate_write_module(app, deps):
                 new_done = float(it.get("doneQuantity") or 0)
                 key = (s.get("name",""), it.get("name",""))
                 old_q = old_done.get(key, 0)
-                delta = new_done - old_q
+                delta = submitted.get((section_idx,item_idx), 0) if submitted is not None else new_done - old_q
                 if delta <= 0:
                     continue
                 brigade = (it.get("brigadeName") or "").strip()
@@ -1004,7 +1010,7 @@ def register_estimate_write_module(app, deps):
                 ):
                     cur.close(); conn.close()
                     raise HTTPException(status_code=409, detail=HIDDEN_WORK_PHOTO_REQUIRED_DETAIL)
-                if _num(journal_params.get("customerPricePerUnit")) > 0:
+                if submitted is None and _num(journal_params.get("customerPricePerUnit")) > 0:
                     customer_price = _num(journal_params.get("customerPricePerUnit"))
                 if _num(journal_params.get("executionPricePerUnit")) > 0:
                     execution_price = _num(journal_params.get("executionPricePerUnit"))

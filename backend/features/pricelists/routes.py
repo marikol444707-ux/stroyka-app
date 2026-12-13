@@ -141,7 +141,7 @@ def register_pricelists_module(app, deps):
         if not cur.fetchone():
             conn.close()
             raise HTTPException(404, "Прайс не найден")
-        cur.execute(f"SELECT id,pricelist_id as \"pricelistId\",name,unit,{amount_column('pricelist_items', 'price')} AS price,category,specialization FROM pricelist_items WHERE pricelist_id=%s ORDER BY category,name", (id,))
+        cur.execute(f"SELECT id,pricelist_id as \"pricelistId\",name,unit,{amount_column('pricelist_items', 'price', cur)} AS price,category,specialization FROM pricelist_items WHERE pricelist_id=%s ORDER BY category,name", (id,))
         rows = cur.fetchall()
         conn.close()
         return [dict(r) for r in rows]

@@ -37,7 +37,6 @@ class SupplierResponsePostgresTests(unittest.TestCase):
             'project': f['project'], 'companyId': f['companyId'], 'workPackage': f['workPackage'], 'items': items})
         path = '/supply-requests/' + str(request['id'])
         self.api('foreman', 'PUT', path, {'action': 'confirm_prorab'})
-        self.api('director', 'PUT', path, {'action': 'approve_director'})
         self.api('director', 'POST', path + '/request-kp', {'supplierIds': [f['supplierId']]})
         offer = next(o for o in self.api('supplier', 'GET', '/supplier-offers') if o['requestId'] == request['id'])
         body = dict(action='respond', requestId=str(uuid4()), expectedRespondedAt=None,

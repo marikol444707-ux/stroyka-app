@@ -5,7 +5,7 @@ import useWarehouseTransferDraft, { emptyTransferDraft } from './useWarehouseTra
 import './WarehouseTransfersPanel.css';
 
 export default function WarehouseTransfersPanel(props) {
-  if (process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_TRANSFERS_ENABLED !== 'true' || !props.companyId || props.accessDenied) return null;
+  if (!(props.enabled ?? (process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_TRANSFERS_ENABLED === 'true')) || !props.companyId || props.accessDenied) return null;
   return <Transfers key={`${props.userId}:${props.companyId}:${Boolean(props.editable && !props.readOnly)}`} {...props} editable={Boolean(props.editable && !props.readOnly)} />;
 }
 const statusLabels = { in_transit: 'В пути', partial: 'Частично принято', received: 'Принято', discrepancy: 'Есть расхождение' };

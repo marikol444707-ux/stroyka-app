@@ -132,7 +132,7 @@ def register_interim_acts_module(app, deps):
             if package_sql:
                 where.append("1=1" + package_sql)
                 params.extend(package_params)
-        q = f"SELECT id,company_id as \"companyId\",master_id as \"masterId\",master_name as \"masterName\",project,COALESCE(work_package,'') as \"workPackage\",period_start as \"periodStart\",period_end as \"periodEnd\",{amount_column('interim_acts', 'total_amount')} as \"totalAmount\",{amount_column('interim_acts', 'paid_amount')} as \"paidAmount\",contract_id as \"contractId\",status,scan_url as \"scanUrl\",COALESCE(work_journal_ids,'[]') as \"workJournalIds\",COALESCE(source_type,'') as \"sourceType\",COALESCE(photo_urls,'[]') as \"photoUrls\",COALESCE((SELECT sum(al.amount) FROM performer_advance_allocations al WHERE al.act_id=interim_acts.id AND al.company_id=interim_acts.company_id),0) as \"advanceAmount\",retention_amount as \"retentionAmount\",retention_released as \"retentionReleased\",retention_revision as \"retentionRevision\",retention_basis as \"retentionBasis\",COALESCE((SELECT sum(td.amount-td.refunded) FROM tool_deduction_allocations td WHERE td.act_id=interim_acts.id AND td.company_id=interim_acts.company_id),0) as \"toolDeductionAmount\" FROM interim_acts"
+        q = f"SELECT id,company_id as \"companyId\",master_id as \"masterId\",master_name as \"masterName\",project,COALESCE(work_package,'') as \"workPackage\",period_start as \"periodStart\",period_end as \"periodEnd\",{amount_column('interim_acts', 'total_amount', cur)} as \"totalAmount\",{amount_column('interim_acts', 'paid_amount', cur)} as \"paidAmount\",contract_id as \"contractId\",status,scan_url as \"scanUrl\",COALESCE(work_journal_ids,'[]') as \"workJournalIds\",COALESCE(source_type,'') as \"sourceType\",COALESCE(photo_urls,'[]') as \"photoUrls\",COALESCE((SELECT sum(al.amount) FROM performer_advance_allocations al WHERE al.act_id=interim_acts.id AND al.company_id=interim_acts.company_id),0) as \"advanceAmount\",retention_amount as \"retentionAmount\",retention_released as \"retentionReleased\",retention_revision as \"retentionRevision\",retention_basis as \"retentionBasis\",COALESCE((SELECT sum(td.amount-td.refunded) FROM tool_deduction_allocations td WHERE td.act_id=interim_acts.id AND td.company_id=interim_acts.company_id),0) as \"toolDeductionAmount\" FROM interim_acts"
         if where:
             q += " WHERE " + " AND ".join(where)
         q += " ORDER BY id DESC"
@@ -190,7 +190,7 @@ def register_interim_acts_module(app, deps):
                 raise HTTPException(status_code=400, detail="Акт должен быть привязан к конкретным подтверждённым работам ЖПР")
             package = (a.workPackage or "Основная").strip() or "Основная"
             master_name = (a.masterName or "").strip().lower()
-            cur.execute(f"""SELECT id, COALESCE({amount_column('work_journal','execution_total')},0) AS execution_total
+            cur.execute(f"""SELECT id, COALESCE({amount_column('work_journal','execution_total', cur)},0) AS execution_total
                            FROM work_journal
                            WHERE id = ANY(%s)
                              AND company_id=%s AND project=%s
@@ -254,8 +254,8 @@ def register_interim_acts_module(app, deps):
             retention.guard_edit(cur, id, data)
             tool_deductions.guard_act_edit(cur, id, data)
             cur.execute(f"""SELECT master_id, master_name, project, COALESCE(NULLIF(work_package,''),'Основная'),
-                                  period_start, period_end, {amount_column('interim_acts', 'total_amount')},
-                                  {amount_column('interim_acts', 'paid_amount')},
+                                  period_start, period_end, {amount_column('interim_acts', 'total_amount', cur)},
+                                  {amount_column('interim_acts', 'paid_amount', cur)},
                                   COALESCE(status,''), COALESCE(scan_url,''), COALESCE(work_journal_ids,'[]'),
                                   COALESCE(source_type,'')
                            FROM interim_acts WHERE id=%s""", (id,))
@@ -292,7 +292,7 @@ def register_interim_acts_module(app, deps):
                     cur.close(); conn.close()
                     raise HTTPException(status_code=400, detail="Акт должен быть привязан к конкретным подтверждённым работам ЖПР")
                 master_name_key = (master_name or "").strip().lower()
-                cur.execute(f"""SELECT id, COALESCE({amount_column('work_journal','execution_total')},0) AS execution_total
+                cur.execute(f"""SELECT id, COALESCE({amount_column('work_journal','execution_total', cur)},0) AS execution_total
                                FROM work_journal
                                WHERE id = ANY(%s)
                                  AND company_id=%s AND project=%s
@@ -372,7 +372,7 @@ def register_interim_acts_module(app, deps):
             if deps.get('lock_settlement'):
                 deps['lock_settlement'](cur)
                 deps['require_legacy_interim'](cur, id)
-            cur.execute(f"""SELECT {amount_column('interim_acts', 'total_amount')}, {amount_column('interim_acts', 'paid_amount')}, project, COALESCE(work_package,''), master_name, COALESCE(source_type,''), retention_amount-retention_released
+            cur.execute(f"""SELECT {amount_column('interim_acts', 'total_amount', cur)}, {amount_column('interim_acts', 'paid_amount', cur)}, project, COALESCE(work_package,''), master_name, COALESCE(source_type,''), retention_amount-retention_released
                            FROM interim_acts WHERE id=%s FOR UPDATE""", (id,))
             act = cur.fetchone()
             if not act:

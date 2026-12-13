@@ -26,6 +26,17 @@ def queue_prescription_assignment(cur, *, company_id, project_id, project_name, 
     )
 
 
+def send_review_task(cur, actor, owner, record_id, project, role, title, comment):
+    import json
+    cur.execute("""INSERT INTO ai_tasks(owner_scope,company_id,project_id,project_name,title,description,
+                      assigned_role,assigned_to,status,action_label,action_payload,dedupe_key,
+                      created_by,created_by_id,created_at,updated_at)
+                    VALUES ('company',%s,%s,%s,%s,%s,%s,'','Новое','Открыть предписание',%s,
+                         'PRESCRIPTION_REVIEW:' || %s || ':' || txid_current(),%s,%s,NOW(),NOW())""",
+                (owner[1],owner[0],project,title,comment,role,json.dumps({'prescriptionId':record_id}),
+                 str(record_id),actor.get('name',''),actor.get('id')))
+
+
 def register_prescriptions_module(app, deps):
     authenticated = deps['get_current_user']
     read_roles = tuple(deps.get('read_roles') or ())
@@ -70,10 +81,10 @@ def register_prescriptions_module(app, deps):
                         'deadline,responsible,status,photo_url,company_id,project_id,created_by_user_id) '
                         'VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id',
                         (parent['name'], data.get('number',''), actor.get('name',''),
-                         'Заказчик' if customer else data.get('issuedByRole',actor.get('role','')),
+                         'Заказчик' if customer else actor.get('role',''),
                          text.strip(), '' if customer else data.get('deadline',''),
                          '' if customer else data.get('responsible',''),
-                         'Открыто' if customer else data.get('status','Открыто'), photo_url,
+                         'Открыто', photo_url,
                          parent['companyId'],parent['id'],actor['id']))
             record_id = cur.fetchone()[0]
             queue_prescription_assignment(
@@ -97,16 +108,50 @@ def register_prescriptions_module(app, deps):
                     raise HTTPException(status_code=403, detail='Заказчик может только закрыть или повторно открыть своё замечание')
                 cur.execute('UPDATE prescriptions SET status=%s WHERE id=%s', (status,id))
             else:
-                fields = {'status':'status','fixPhotoUrl':'fix_photo_url','fixNotes':'fix_notes'}
-                selected = [(column,data[key]) for key,column in fields.items() if key in data]
-                if selected:
-                    cur.execute('UPDATE prescriptions SET ' + ','.join(column+'=%s' for column,_ in selected)
-                                + ' WHERE id=%s', [value for _,value in selected]+[id])
+                role = actor.get('role')
+                review = role in ('стройконтроль','технадзор')
+                if review and status not in ('Закрыто','В работе'):
+                    raise HTTPException(403, 'Можно принять устранение или вернуть на доработку')
+                if not review and (role not in (*worker_roles,'прораб','главный_инженер','директор','зам_директора')
+                                   or status != 'На проверке'):
+                    raise HTTPException(403, 'Устранение принимает стройконтроль')
+                cur.execute('SELECT status,project_name,fix_notes FROM prescriptions WHERE id=%s AND company_id=%s',
+                            (id,owner[1]))
+                previous, project, notes = cur.fetchone()
+                if review:
+                    if previous != 'На проверке':
+                        raise HTTPException(409, 'Предписание ещё не отправлено на проверку')
+                    comment = data.get('comment','')
+                    if not isinstance(comment,str) or len(comment)>2000 or (status=='В работе' and not comment.strip()):
+                        raise HTTPException(400,'Укажите причину возврата')
+                    text = (notes or '') + ('\nСтройконтроль — '+comment.strip() if comment.strip() else '')
+                    cur.execute('UPDATE prescriptions SET status=%s,fix_notes=%s WHERE id=%s AND company_id=%s',
+                                (status,text,id,owner[1]))
+                    send_review_task(cur,actor,owner,id,project,'прораб','Предписание — '+status,comment.strip())
+                else:
+                    if previous not in ('Открыто','В работе'):
+                        raise HTTPException(409,'Предписание уже отправлено на проверку')
+                    comment = data.get('fixNotes','')
+                    if not isinstance(comment,str) or not comment.strip() or len(comment)>2000:
+                        raise HTTPException(400,'Опишите устранение')
+                    photo = data.get('fixPhotoUrl') or ''
+                    if photo:
+                        cur.execute("""SELECT id FROM file_ownership WHERE company_id=%s AND project_id=%s
+                                  AND uploaded_by_id=%s AND COALESCE(deletion_status,'active')='active'
+                                  AND (file_url=%s OR '/tenant-files/'||id||'/content'=%s)""",
+                                    (owner[1],owner[0],actor['id'],photo,photo))
+                        if not cur.fetchone():
+                            raise HTTPException(403,'Недоступное фото устранения')
+                    cur.execute('UPDATE prescriptions SET status=%s,fix_notes=%s,fix_photo_url=%s WHERE id=%s AND company_id=%s',
+                                (status,comment.strip(),photo,id,owner[1]))
+                    send_review_task(cur,actor,owner,id,project,'стройконтроль','Проверить устранение',comment.strip())
         return {'ok':True}
 
     @app.delete('/prescriptions/{id}')
     def delete_prescription(id: int, current_user: dict = Depends(authenticated), request: Request = None):
         with scope.transaction(current_user, request, write_roles, write=True) as (cur, actors):
+            if actors[0].get('role') not in ('стройконтроль','технадзор','директор'):
+                raise HTTPException(403, 'Нет права аннулировать предписание')
             scope.record(cur, actors[0], 'prescriptions', id, write_roles)
             cur.execute("UPDATE prescriptions SET status='Аннулировано' WHERE id=%s", (id,))
         return {'ok':True}

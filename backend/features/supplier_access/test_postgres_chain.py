@@ -59,8 +59,7 @@ class PostgresSupplyChainTests(unittest.TestCase):
         self.api("director", "POST", request_path + "/request-kp",
                  {"supplierIds": [f["supplierId"]]}, expected=400)
         self.assertEqual(self.sql("SELECT COUNT(*) FROM supplier_offers WHERE request_id=%s", (request_id,)), [(0,)])
-        self.api("foreman", "PUT", request_path, {"action": "confirm_prorab"})
-        self.api("director", "PUT", request_path, {"action": "approve_director"})
+        self.assertEqual(self.api("foreman", "PUT", request_path, {"action": "confirm_prorab"})["status"], "Утверждена")
         self.api("director", "POST", request_path + "/request-kp", {"supplierIds": [f["supplierId"]]})
 
         offers = self.api("supplier", "GET", "/supplier-offers")

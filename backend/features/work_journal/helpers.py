@@ -1238,7 +1238,7 @@ def _confirmed_execution_total_for_act(cur, master_id, master_name, project, wor
     package = (work_package or "Основная").strip() or "Основная"
     name = (master_name or "").strip().lower()
     cur.execute(
-        f"""SELECT COALESCE(SUM({amount_column("work_journal", "execution_total")}),0) AS total
+        f"""SELECT COALESCE(SUM({amount_column("work_journal", "execution_total", cur)}),0) AS total
            FROM work_journal
            WHERE company_id=%s AND project=%s
              AND COALESCE(NULLIF(work_package,''),'Основная')=%s
@@ -1250,7 +1250,7 @@ def _confirmed_execution_total_for_act(cur, master_id, master_name, project, wor
     )
     confirmed_total = cents(scalar(cur.fetchone()) or 0)
     cur.execute(
-        f"""SELECT COALESCE(SUM({amount_column("interim_acts", "total_amount")}),0) AS total
+        f"""SELECT COALESCE(SUM({amount_column("interim_acts", "total_amount", cur)}),0) AS total
            FROM interim_acts
            WHERE company_id=%s AND project=%s
              AND COALESCE(NULLIF(work_package,''),'Основная')=%s
@@ -1300,7 +1300,7 @@ def _sync_daily_interim_act_group(cur, *, project, company_id=None, master_id=No
         return daily_act_id
 
     cur.execute(
-        f"""SELECT id, COALESCE({amount_column("work_journal", "execution_total")},0) AS execution_total, COALESCE(photo_url,'') AS photo_url
+        f"""SELECT id, COALESCE({amount_column("work_journal", "execution_total", cur)},0) AS execution_total, COALESCE(photo_url,'') AS photo_url
             FROM work_journal
             WHERE company_id=%s
               AND project=%s

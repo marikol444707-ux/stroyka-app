@@ -16,6 +16,7 @@ from typing import Optional
 import xml.etree.ElementTree as ET
 
 import psycopg2.extras
+from ..input_validation import internal_error
 from fastapi import Depends, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 
@@ -3229,7 +3230,7 @@ def register_platform_admin_routes(app, deps):
             raise
         except Exception as exc:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(exc))
+            raise HTTPException(status_code=400, detail=internal_error(exc))
         finally:
             cur.close()
             conn.close()

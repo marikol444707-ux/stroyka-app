@@ -1,18 +1,33 @@
 """Money projections for the additive migration and compatible legacy databases."""
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import re
+from weakref import WeakKeyDictionary
+from psycopg2.extensions import cursor as PgCursor
 
 from fastapi import HTTPException
 
 
-def amount_column(relation, column):
-    """SQL identifiers come solely from application code. Never interpolate request input."""
+# One schema lookup per query cursor. Never cache a missing column across requests.
+_projections = WeakKeyDictionary()
+
+
+def amount_column(relation, column, cur=None):
+    """Read stored cents directly, including schemas with only some migrated tables."""
     if not all(re.fullmatch('[a-z_]+', name) for name in (relation, column)):
         raise ValueError("Invalid money column")
-    # The table-row lookup also works before the additive migration and on
-    # native NUMERIC columns. Never treat an unavailable amount as zero.
-    return (f"COALESCE((to_jsonb({relation})->>'{column}_money')::numeric,"
-            f"round({relation}.{column}::numeric,2))")
+    fallback = f"round({relation}.{column}::numeric,2)"
+    if not isinstance(cur, PgCursor):
+        return fallback
+    if cur not in _projections:
+        with cur.connection.cursor() as meta:
+            meta.execute("""SELECT c.relname,a.attname FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid
+                              WHERE c.relnamespace='public'::regnamespace AND NOT a.attisdropped
+                                AND right(a.attname,6)='_money'""")
+            _projections[cur] = set(meta.fetchall())
+    table = {'wj':'work_journal', 'r':'room_works'}.get(relation, relation)
+    if (table, column + '_money') in _projections[cur]:
+        return f"COALESCE({relation}.{column}_money,{fallback})"
+    return fallback
 
 
 def cents(value):

@@ -982,6 +982,7 @@ export default function MasterCabinetPage(props) {
           );
         });
         const matchedRows = new Set();
+        const submittedQuantities = {};
         const workJournalMaterials = {};
         const workJournalParams = {};
         const newSections = (est.sections || []).map((section, sectionIdx) => ({
@@ -994,7 +995,10 @@ export default function MasterCabinetPage(props) {
             ].join('|');
             const row = itemKeys.map(key => rowByKey.get(key)).find(Boolean) || rowByName.get(nameKey) || null;
             if (!row) return item;
+            if (matchedRows.has(row.workKey)) throw new Error('Неоднозначная строка. Обновите наряд.');
             matchedRows.add(row.workKey);
+            const sourceKey = item.estimateItemKey || item.estimate_item_key || estimateCoordinateKey(est,sectionIdx,itemIdx);
+            submittedQuantities[sourceKey] = safeToNum(row.delta);
             const freshDone = safeToNum(item.doneQuantity);
             const freshPlan = safeToNum(item.quantity);
             const nextDone = freshDone + safeToNum(row.delta);
@@ -1029,7 +1033,7 @@ export default function MasterCabinetPage(props) {
           throw new Error('Не удалось найти в свежей смете строку: ' + missingRows[0].name);
         }
         const payload = estimateMutationPayload(est, {
-          ...est, sections: newSections,
+          ...est, sections: newSections, _submittedQuantities:submittedQuantities,
           _workJournalMaterials: workJournalMaterials, _workJournalParams: workJournalParams,
         });
         if (workMaterialAccountingEnabled()) {

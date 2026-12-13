@@ -623,9 +623,7 @@ export function SupplyRequestCard(props) {
             {request.status === 'Новая' && canConfirmProrab && (
               <button onClick={() => confirmSupplyAsProrab(request.id)} style={{ ...btnGr, padding: '4px 10px', fontSize: '11px' }}>
                 <Check size={11} />
-                {['директор', 'зам_директора'].includes(user.role)
-                  ? 'Подтвердить вместо прораба'
-                  : 'Подтвердить'}
+                Утвердить
               </button>
             )}
             {request.status === 'Подтверждена прорабом' && canApprove && (

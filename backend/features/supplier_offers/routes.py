@@ -18,6 +18,7 @@ import os
 from typing import Optional
 
 import psycopg2.extras
+from ..input_validation import internal_error
 from fastapi import Depends, Header, HTTPException
 from pydantic import BaseModel
 
@@ -445,7 +446,7 @@ def register_supplier_offers_module(app, deps):
             raise
         except Exception as exc:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(exc))
+            raise HTTPException(status_code=400, detail=internal_error(exc))
         finally:
             cur.close()
             conn.close()

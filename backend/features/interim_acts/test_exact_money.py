@@ -71,3 +71,19 @@ class ExactPostgresTests(unittest.TestCase):
             cur.execute("INSERT INTO pricelist_items(price) VALUES (33.33 + 0.005) RETURNING price_money")
             self.assertEqual(cur.fetchone()[0], Decimal("33.34"))
         conn.rollback()
+
+    def test_journal_reads_do_not_serialize_rows(self):
+        from ..money import amount_column
+        self.assertNotIn("to_jsonb", amount_column("wj","execution_total"))
+        conn = self.main.get_db()
+        self.addCleanup(conn.close)
+        conn.autocommit = False
+        with conn.cursor() as cur:
+            module = import_module("migrations.versions.0143_exact_money")
+            with patch.object(module.op, "execute", cur.execute):
+                module.upgrade()
+            expression = amount_column("wj","execution_total",cur)
+            self.assertIn('wj.execution_total_money',expression)
+            cur.execute("EXPLAIN (ANALYZE, VERBOSE) SELECT SUM(" + expression + ") FROM work_journal wj")
+            self.assertNotIn("to_jsonb", str(cur.fetchall()))
+        conn.rollback()

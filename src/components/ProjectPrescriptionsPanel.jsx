@@ -12,7 +12,7 @@ export default function ProjectPrescriptionsPanel({
   setNewPrescription,
   savePrescription,
   loadAll,
-  canClose = false,
+  uploadPhoto, fileSrc, setShowPhotoModal,
   C,
   card,
   inp,
@@ -23,27 +23,28 @@ export default function ProjectPrescriptionsPanel({
   doPrint,
 }) {
   const prescriptions = prescriptionsList.filter(item => (
-    (projectId && Number(item.projectId) === Number(projectId))
-    || String(item.projectName || '').trim() === String(projectName || '').trim()
+    projectId && item.projectId ? Number(item.projectId) === Number(projectId) : String(item.projectName || '').trim() === String(projectName || '').trim()
   ));
   const formOpen = showForm === 'prescription';
 
-  const markFixed = async (id) => {
-    await fetch(API + '/prescriptions/' + id, {
-      method: 'PUT',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({status: 'На проверке', fixNotes: 'Устранено'}),
-    });
-    await loadAll();
-  };
-
-  const closePrescription = async (id) => {
-    await fetch(API + '/prescriptions/' + id, {
-      method: 'PUT',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({status: 'Закрыто'}),
-    });
-    await loadAll();
+  const [answers,setAnswers]=React.useState({});
+  const [busy,setBusy]=React.useState(false);
+  const markFixed = async id => {
+    const {note='',file}=answers[id]||{};
+    if (!note.trim()) return window.alert('Опишите устранение');
+    setBusy(true);
+    try {
+      const photo=file ? await uploadPhoto(file,{projectId,projectName,context:'prescriptions'}) : '';
+      if (file && !photo) throw new Error('Не удалось загрузить фото');
+      const response=await fetch(API+'/prescriptions/'+id,{
+        method:'PUT',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({status:'На проверке',fixNotes:note.trim(),fixPhotoUrl:photo}),
+      });
+      if(!response.ok) throw new Error((await response.json()).detail||'Ошибка сохранения');
+      setAnswers(prev=>({...prev,[id]:{}}));
+      await loadAll();
+    } catch(e){window.alert(e.message);}
+    finally {setBusy(false);}
   };
 
   const statusColor = (status) => (
@@ -111,6 +112,9 @@ export default function ProjectPrescriptionsPanel({
         <div key={item.id} style={{...card, padding: '14px', marginBottom: '8px', borderLeft: '3px solid ' + statusColor(item.status)}}>
           <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start'}}>
             <div>
+              {item.fixNotes && <p>{item.fixNotes}</p>}
+              {item.photoUrl && <button onClick={()=>setShowPhotoModal?.(fileSrc ? fileSrc(item.photoUrl.split(',')[0]) : item.photoUrl)}>Фото предписания</button>}
+              {item.deadline && String(item.deadline).slice(0,10)<new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Moscow'}) && item.status!=='Закрыто' && <b style={{color:C.danger}}> Просрочено </b>}
               <b style={{fontSize: '13px', color: C.text}}>{'Предписание ' + (item.number ? '№' + item.number : '')}</b>
               <p style={{color: C.textSec, margin: '2px 0', fontSize: '12px'}}>{item.violation}</p>
               <p style={{color: C.textMuted, margin: '0', fontSize: '11px'}}>
@@ -123,16 +127,13 @@ export default function ProjectPrescriptionsPanel({
                 const html = '<h2>Предписание' + (item.number ? ' № ' + item.number : '') + '</h2><p>Объект: ' + (item.projectName || projectName || '') + '</p><p>' + (item.violation || '') + '</p><p>Срок: ' + (item.deadline || '—') + '</p><p>Статус: ' + (item.status || 'Открыто') + '</p>';
                 if (typeof doPrint === 'function') doPrint(html);
               }} style={{...btnG, padding: '4px 8px', fontSize: '11px'}}>Распечатать</button>
-              {item.status === 'Открыто' && (
-                <button onClick={() => markFixed(item.id)} style={{...btnGr, padding: '4px 8px', fontSize: '11px'}}>
-                  Устранено
-                </button>
-              )}
-              {item.status === 'На проверке' && canClose && (
-                <button onClick={() => closePrescription(item.id)} style={{...btnGr, padding: '4px 8px', fontSize: '11px'}}>
-                  Закрыть
-                </button>
-              )}
+              {['Открыто','В работе'].includes(item.status) && <div>
+                <textarea aria-label="Комментарий об устранении" placeholder="Что исправлено" value={answers[item.id]?.note||''}
+                  onChange={e=>setAnswers({...answers,[item.id]:{...answers[item.id],note:e.target.value}})}/>
+                <input aria-label="Фото устранения" type="file" accept="image/*"
+                  onChange={e=>setAnswers({...answers,[item.id]:{...answers[item.id],file:e.target.files[0]}})}/>
+                <button disabled={busy} onClick={()=>markFixed(item.id)} style={btnGr}>Устранено</button>
+              </div>}
             </div>
           </div>
         </div>

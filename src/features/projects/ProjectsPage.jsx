@@ -602,7 +602,7 @@ export default function ProjectsPage({ ctx }) {
                         setNewPrescription={setNewPrescription}
                         savePrescription={savePrescription}
                         loadAll={() => refreshData('project-prescriptions')}
-                        canClose={isProrab()}
+                        uploadPhoto={uploadPhoto} fileSrc={fileSrc} setShowPhotoModal={setShowPhotoModal}
                         C={C}
                         card={card}
                         inp={inp}

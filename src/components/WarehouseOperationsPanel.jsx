@@ -58,6 +58,8 @@ export default function WarehouseOperationsPanel({
   user,
   isMobile = false,
 }) {
+  const [inventoryError,setInventoryError]=React.useState('');
+  const [inventoryBusy,setInventoryBusy]=React.useState(false);
   const [movementSearch, setMovementSearch] = React.useState('');
   const [selectedOnly, setSelectedOnly] = React.useState(false);
   const [movementBusy, setMovementBusy] = React.useState(false);
@@ -632,17 +634,29 @@ export default function WarehouseOperationsPanel({
             <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
               <button
                 onClick={async () => {
-                  if (!newInventory.project || !newInventory.date) return;
-                  const res = await fetch(API + '/inventory', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ ...newInventory, createdBy: user.name }),
-                  });
-                  const inv = await res.json();
-                  await refreshData();
-                  setSelectedInventory(inv);
-                  setShowForm(false);
+                  if (!newInventory.project || !newInventory.date) return setInventoryError('Выберите объект и дату');
+                  setInventoryError('');
+                  setInventoryBusy(true);
+                  try {
+                    const res = await fetch(API + '/inventory', {
+                      method:'POST',headers:{'Content-Type':'application/json'},
+                      body:JSON.stringify({...newInventory, createdBy:user.name}),
+                    });
+                    const inv = await res.json().catch(()=>null);
+                    if (!res.ok || !inv?.id || !inv.project) {
+                      setInventoryError(typeof inv?.detail==='string' ? inv.detail : 'Не удалось создать инвентаризацию');
+                      return;
+                    }
+                    setSelectedInventory(inv);
+                    setShowForm(false);
+                    await refreshData();
+                  } catch (_) {
+                    setInventoryError('Проверьте соединение и обновите список инвентаризаций');
+                  } finally {
+                    setInventoryBusy(false);
+                  }
                 }}
+                disabled={inventoryBusy}
                 style={btnO}
               >
                 <Check size={14} />
@@ -656,7 +670,8 @@ export default function WarehouseOperationsPanel({
           </div>
         )}
 
-        {selectedInventory && (
+        {inventoryError && <p role="alert">{inventoryError}</p>}
+        {selectedInventory?.id && selectedInventory.project && (
           <div style={{ ...card, padding: '20px', marginBottom: '15px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
               <b style={{ color: C.text }}>{'Инвентаризация: ' + selectedInventory.project}</b>

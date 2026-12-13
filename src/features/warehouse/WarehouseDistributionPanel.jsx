@@ -24,7 +24,7 @@ const countLabel = (count, one, few, many) => {
   return last === 1 ? one : last >= 2 && last <= 4 ? few : many;
 };
 export default function WarehouseDistributionPanel(props) {
-  return process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_ENABLED === 'true' ? <DistributionWorkspace {...props} /> : null;
+  return (props.enabled ?? (process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_ENABLED === 'true')) ? <DistributionWorkspace {...props} /> : null;
 }
 
 export function DistributionWorkspace({ companyContext = {}, ...props }) {
@@ -38,7 +38,7 @@ export function DistributionWorkspace({ companyContext = {}, ...props }) {
 }
 
 function CompanyDistribution({ companyId, companies, editable, user, projects = [], warehouseMain = [], refreshData, C = {} }) {
-  const transfersEnabled = process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_TRANSFERS_ENABLED === 'true';
+  const transfersEnabled = props.transfersEnabled ?? (process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_TRANSFERS_ENABLED === 'true');
   const [transferSource, setTransferSource] = useState(null);
   const [transferBlocked, setTransferBlocked] = useState(false);
   const [sources, setSources] = useState([]);
@@ -328,7 +328,7 @@ function CompanyDistribution({ companyId, companies, editable, user, projects = 
       {transfersEnabled && editable && Number(record.netQuantity) > 0 && <button type="button" disabled={busy || loading || Boolean(pending) || Boolean(pendingError) || accessDenied || transferBlocked || Boolean(transferSource || returning) || returnDraft.loading} onClick={() => { closeReturn(); setTransferSource(record); }}>Отправить на другой объект</button>}
     </article>)}</div>
     {pages.history.nextCursor && <button type="button" disabled={busy || pages.history.loading || accessDenied} onClick={() => loadPage('history', pages.history.nextCursor)}>Загрузить ещё распределения</button>}
-    {transfersEnabled && <WarehouseTransfersPanel userId={user?.id} onRestoreSource={setTransferSource} companyId={companyId} editable={editable} source={loadedTransferSource || transferSource} sourceUnavailable={transferSourceUnavailable} projects={projects}
+    {transfersEnabled && <WarehouseTransfersPanel enabled={transfersEnabled} userId={user?.id} onRestoreSource={setTransferSource} companyId={companyId} editable={editable} source={loadedTransferSource || transferSource} sourceUnavailable={transferSourceUnavailable} projects={projects}
       accessDenied={accessDenied} blocked={busy || loading || returnDraft.loading || Boolean(pending) || Boolean(pendingError) || Boolean(returning)}
       onClose={() => setTransferSource(null)} onDenied={denyAccess} onPendingChange={setTransferBlocked}
       onChanged={async () => { await load(); await refreshData?.(); }} />}

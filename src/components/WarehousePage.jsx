@@ -1,8 +1,7 @@
 import ProjectStockReturn from '../features/warehouse/ProjectStockReturn';
 import React from 'react';
 import ToolsWorkspace from '../features/tool-custody/ToolsWorkspace';
-import { toolCustodyEnabled } from '../features/tool-custody/ToolCustodyPanel';
-import InventoryWorkspace, { inventoryReconciliationEnabled } from '../features/inventory-reconciliation/InventoryWorkspace';
+import InventoryWorkspace from '../features/inventory-reconciliation/InventoryWorkspace';
 import WarehouseInvoicesPanel from './WarehouseInvoicesPanel';
 import WarehouseMainStockPanel from './WarehouseMainStockPanel';
 import CompanyWarehouses from '../features/company-warehouses/CompanyWarehouses';
@@ -124,8 +123,30 @@ export default function WarehousePage(props) {
     companyContext,
   } = props;
   const canReviewSupplyRequests = roleFlagsForUser(user).isSupplyRole;
-  const useTwoStageMovements = process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_ENABLED === 'true'
-    && process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_TRANSFERS_ENABLED === 'true';
+  const [features,setFeatures] = React.useState(null);
+  const [flagsError,setFlagsError] = React.useState('');
+  const [retry,setRetry] = React.useState(0);
+  React.useEffect(()=>{
+    let active = true;
+    setFeatures(null);
+    setFlagsError('');
+    async function load() {
+      try {
+        const res = await fetch(API+'/inventory/features',{cache:'no-store'});
+        const body = await res.json();
+        if (!res.ok || !['inventoryReconciliation','toolCustody','distribution','transfers'].every(key=>typeof body[key]==='boolean')) {
+          throw new Error(body?.detail || 'Режим склада недоступен');
+        }
+        if (active) setFeatures(body);
+      } catch (err) {
+        if (active) setFlagsError('Не удалось получить настройки склада');
+      }
+    }
+    load();
+    return ()=>{active=false;};
+  },[API, user?.id, companyContext?.selectedCompanyId, retry]);
+  const useTwoStageMovements = features?.transfers;
+  const needsMode = ['inventory','tools','move'].includes(warehouseTab);
 
   return (
     <div
@@ -141,7 +162,7 @@ export default function WarehousePage(props) {
         isMobile={isMobile}
       />
 
-      <ProjectStockReturn {...{API, user, companyContext, projects, refreshData, btnG, btnO, card, inp}} />
+      <ProjectStockReturn enabled={!!features?.distribution} {...{API, user, companyContext, projects, refreshData, btnG, btnO, card, inp}} />
 
       {warehouseTab === 'control' && (
         <>
@@ -317,11 +338,12 @@ export default function WarehousePage(props) {
         />
       )}
 
-      {warehouseTab === 'move' && <WarehouseDistributionPanel user={user} companyContext={companyContext} projects={projects} warehouseMain={warehouseMain} C={C} refreshData={refreshData} />}
-      {warehouseTab === 'tools' && toolCustodyEnabled() && <ToolsWorkspace {...{ tools, toolHistory, API, companyContext, user, C, refreshData }} />}
-      {warehouseTab === 'inventory' && inventoryReconciliationEnabled() && <InventoryWorkspace {...{ API, companyContext, user, C, showPreview }} onChanged={refreshData} />}
+      {needsMode && !features && (flagsError ? <p role="alert">{flagsError} <button onClick={()=>setRetry(n=>n+1)}>Повторить</button></p> : <p>Получаем настройки склада…</p>)}
+      {warehouseTab === 'move' && features && <WarehouseDistributionPanel enabled={features.distribution} transfersEnabled={features.transfers} user={user} companyContext={companyContext} projects={projects} warehouseMain={warehouseMain} C={C} refreshData={refreshData} />}
+      {warehouseTab === 'tools' && features?.toolCustody && <ToolsWorkspace {...{ tools, toolHistory, API, companyContext, user, C, refreshData }} />}
+      {warehouseTab === 'inventory' && features?.inventoryReconciliation && <InventoryWorkspace {...{ API, companyContext, user, C, showPreview }} onChanged={refreshData} />}
 
-      {((warehouseTab === 'tools' && !toolCustodyEnabled()) || (warehouseTab === 'inventory' && !inventoryReconciliationEnabled()) || (warehouseTab === 'move' && !useTwoStageMovements)) && (
+      {features && ((warehouseTab === 'tools' && !features?.toolCustody) || (warehouseTab === 'inventory' && !features?.inventoryReconciliation) || (warehouseTab === 'move' && !useTwoStageMovements)) && (
         <WarehouseOperationsPanel
           isMobile={isMobile}
           warehouseTab={warehouseTab}

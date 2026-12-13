@@ -70,9 +70,9 @@ def register_work_journal_read_module(app, deps):
                 package_limit_roles=PACKAGE_LIMIT_ROLES,
             )
             select_sql = f"""SELECT wj.id,wj.master_id as "masterId",wj.master_name as "masterName",p.name as project,wj.description,wj.unit,wj.quantity,
-                                  {amount_column('wj', 'price_per_unit')} as "pricePerUnit",{amount_column('wj', 'total')} AS total,wj.date,wj.status,wj.comment,
-                                  {amount_column('wj', 'customer_price_per_unit')} as "customerPricePerUnit",{amount_column('wj', 'customer_total')} as "customerTotal",
-                                  {amount_column('wj', 'execution_price_per_unit')} as "executionPricePerUnit",{amount_column('wj', 'execution_total')} as "executionTotal",
+                                  {amount_column('wj', 'price_per_unit', cur)} as "pricePerUnit",{amount_column('wj', 'total', cur)} AS total,wj.date,wj.status,wj.comment,
+                                  {amount_column('wj', 'customer_price_per_unit', cur)} as "customerPricePerUnit",{amount_column('wj', 'customer_total', cur)} as "customerTotal",
+                                  {amount_column('wj', 'execution_price_per_unit', cur)} as "executionPricePerUnit",{amount_column('wj', 'execution_total', cur)} as "executionTotal",
                                   wj.execution_price_mode as "executionPriceMode",wj.photo_url as "photoUrl",
                                   wj.confirmed_by as "confirmedBy",wj.confirmed_at as "confirmedAt",
                                   wj.materials_used as "materialsUsed",wj.material_accounting_version as "materialAccountingVersion",wj.estimate_id as "estimateId",

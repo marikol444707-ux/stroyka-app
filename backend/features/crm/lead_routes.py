@@ -10,6 +10,7 @@ company_context.
 from typing import Optional
 
 import psycopg2.extras
+from ..input_validation import internal_error
 from fastapi import HTTPException, Depends, Header, HTTPException
 
 try:
@@ -101,7 +102,7 @@ def register_crm_leads_module(app, deps):
             raise
         except Exception as error:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(error))
+            raise HTTPException(status_code=400, detail=internal_error(error))
         finally:
             cur.close()
             conn.close()

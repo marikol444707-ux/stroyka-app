@@ -308,6 +308,15 @@ def register_inventory_module(app, deps):
     register_tool_custody(app, deps, selected_actor)
     register_inventory_reconciliation(app, deps, selected_actor)
 
+    @app.get("/inventory/features")
+    def warehouse_features(current_user: dict = Depends(require_roles(*project_document_roles))):
+        import os
+        from ..inventory_reconciliation.policy import enabled
+        distribution = os.environ.get('WAREHOUSE_DISTRIBUTION_ENABLED') == '1'
+        return {"inventoryReconciliation": enabled(), "toolCustody": tool_policy.enabled(),
+                "distribution": distribution,
+                "transfers": distribution and os.environ.get('WAREHOUSE_DISTRIBUTION_TRANSFERS_ENABLED') == '1'}
+
     @app.get("/inventory")
     def get_inventory(
         x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
