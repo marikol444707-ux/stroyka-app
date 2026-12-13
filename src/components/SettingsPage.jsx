@@ -93,13 +93,14 @@ export default function SettingsPage({
       if (scopeRef.current === owner) setDocumentBusy(false);
     }
   };
-  const canManageSitePricing = ['директор', 'зам_директора'].includes(user?.role);
+  const canManageSitePricing = ['system_owner', 'platform_admin'].includes(user?.role);
+  const canManageArchive = ['директор', 'зам_директора'].includes(user?.role);
   return (
     <div>
       {user?.role === 'директор' && (
         <CompanyDataExportCard API={API} companyId={companyId} C={C} card={card} btnO={btnO} btnG={btnG} />
       )}
-      <SettingsTabsNav settingsTab={settingsTab} setSettingsTab={setSettingsTab} btnO={btnO} btnG={btnG} canManageSitePricing={canManageSitePricing}/>
+      <SettingsTabsNav settingsTab={settingsTab} setSettingsTab={setSettingsTab} btnO={btnO} btnG={btnG} canManageSitePricing={canManageSitePricing} canManageArchive={canManageArchive}/>
 
       {settingsTab==='requisites'&&(<div>
         <div style={{...card,padding:'24px',marginBottom:'20px'}}>
@@ -181,7 +182,7 @@ export default function SettingsPage({
         {companyId&&visibleDocuments.length===0&&<div style={{...card,padding:'40px',textAlign:'center',color:C.textMuted}}><FileText size={48} style={{marginBottom:'15px',opacity:0.3}}/><p>Документов нет — загрузите первый!</p></div>}
       </div>)}
 
-      {settingsTab==='archive'&&canManageSitePricing&&<CompanyDocumentArchive API={API} companyId={companyId} C={C} card={card} inp={inp} btnG={btnG} setShowPhotoModal={setShowPhotoModal}/>}
+      {settingsTab==='archive'&&canManageArchive&&<CompanyDocumentArchive API={API} companyId={companyId} C={C} card={card} inp={inp} btnG={btnG} setShowPhotoModal={setShowPhotoModal}/>}
 
       {settingsTab==='sitePricing'&&canManageSitePricing&&(
         <SitePricingSettingsPanel API={API} C={C} card={card} inp={inp} btnO={btnO} btnG={btnG}/>

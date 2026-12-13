@@ -641,7 +641,7 @@ def _validate_user_access_scope(role: str, project_name: str = "", assigned_proj
         raise HTTPException(status_code=400, detail="Для роли «"+role+"» нужно назначить разделы сметы/виды работ")
     return projects, packages
 
-def _prepare_user_access_scope(cur, role: str, project_name: str = "", assigned_projects=None, assigned_packages=None):
+def _prepare_user_access_scope(cur, role: str, project_name: str = "", assigned_projects=None, assigned_packages=None, *, company_id=None):
     projects = _safe_project_list(assigned_projects or [])
     packages = _safe_project_list(assigned_packages or [])
     project = (project_name or "").strip()
@@ -650,9 +650,9 @@ def _prepare_user_access_scope(cur, role: str, project_name: str = "", assigned_
     if role == "прораб" and projects and not packages:
         cur.execute("""SELECT DISTINCT COALESCE(NULLIF(work_package,''),'Основная') AS work_package
                        FROM estimates
-                       WHERE project_name = ANY(%s)
+                       WHERE project_name = ANY(%s) AND company_id=%s
                          AND COALESCE(status,'Активная')='Активная'
-                       ORDER BY 1""", (projects,))
+                       ORDER BY 1""", (projects, company_id))
         packages = [r.get("work_package") if isinstance(r, dict) else r[0] for r in cur.fetchall()]
     return _validate_user_access_scope(role, project, projects, packages)
 

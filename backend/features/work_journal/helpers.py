@@ -350,7 +350,7 @@ def _server_work_material_norm(cur, material: dict, *, company_id=None, project:
         return None
     material_unit = material.get("unit") or material.get("materialUnit") or "шт"
     try:
-        rules = _load_active_norm_rules(cur, project, estimate_id)
+        rules = _load_active_norm_rules(cur, project, estimate_id, company_id=company_id)
     except Exception as e:
         print("SERVER MATERIAL NORM LOAD ERROR:", str(e))
         return None

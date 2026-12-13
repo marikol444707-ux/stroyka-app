@@ -1526,7 +1526,7 @@ def register_estimate_distribution_suggest_module(app, deps):
         conn = get_db()
         cur = conn.cursor()
         require_estimate_access(cur, estimate_id, _current_user)
-        cur.execute("SELECT name, sections_json, project_name FROM estimates WHERE id=%s", (estimate_id,))
+        cur.execute("SELECT name, sections_json, project_name FROM estimates WHERE id=%s AND company_id=%s", (estimate_id, _current_user["companyId"]))
         row = cur.fetchone()
         if not row:
             cur.close(); conn.close()

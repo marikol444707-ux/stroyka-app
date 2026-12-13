@@ -401,7 +401,7 @@ def register_public_site_routes(app, deps):
     delete_s3_object = deps.get("delete_s3_object")
     enqueue_public_site_lead_email = deps.get("enqueue_public_site_lead_email")
 
-    site_admin = require_roles(*leadership_roles)
+    site_admin = require_roles("system_owner", "platform_admin")
 
     @app.post("/site/lead-files")
     async def create_site_lead_file(request: Request, file: UploadFile = File(...)):
@@ -491,11 +491,11 @@ def register_public_site_routes(app, deps):
             cur.execute(f"""
                 SELECT id,name,status,deadline,progress,{project_public_select}
                 FROM projects
-                WHERE COALESCE(public_show_on_site,false)=true
+                WHERE company_id=%s AND COALESCE(public_show_on_site,false)=true
                   AND COALESCE(archived,false)=false
                 ORDER BY COALESCE(public_is_live,false) DESC, public_updated_at DESC NULLS LAST, id DESC
                 LIMIT 60
-            """)
+            """, (public_site_company_id,))
             rows = cur.fetchall()
             projects = [_public_site_project(dict(row)) for row in rows]
             return [project for project in projects if project is not None]
@@ -719,11 +719,12 @@ def register_public_site_routes(app, deps):
         return {"ok": True, "id": new_id, "attachments": len(attachment_tokens)}
 
     @app.put("/projects/{id}/site-publication")
-    def update_project_site_publication(id: int, data: dict, current_user: dict = Depends(site_admin)):
+    def update_project_site_publication(id: int, data: dict, current_user: dict = Depends(require_roles(*leadership_roles))):
+        company_id = current_user["companyId"]
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
-            cur.execute("SELECT id,name,status,deadline,progress FROM projects WHERE id=%s", (id,))
+            cur.execute("SELECT id,name,status,deadline,progress FROM projects WHERE id=%s AND company_id=%s", (id, company_id))
             project_row = cur.fetchone()
             if not project_row:
                 raise HTTPException(status_code=404, detail="Объект не найден")
@@ -769,9 +770,9 @@ def register_public_site_routes(app, deps):
                     vals.append(json.dumps(_site_list_value(data.get(js_key)), ensure_ascii=False))
             if sets:
                 sets.append("public_updated_at=NOW()")
-                vals.append(id)
-                cur.execute("UPDATE projects SET " + ", ".join(sets) + " WHERE id=%s", vals)
-            cur.execute(f"""SELECT id,name,status,deadline,progress,{project_public_select} FROM projects WHERE id=%s""", (id,))
+                vals.extend((id, company_id))
+                cur.execute("UPDATE projects SET " + ", ".join(sets) + " WHERE id=%s AND company_id=%s", vals)
+            cur.execute(f"""SELECT id,name,status,deadline,progress,{project_public_select} FROM projects WHERE id=%s AND company_id=%s""", (id, company_id))
             row = cur.fetchone()
             site_project = _public_site_project(dict(row))
             if row.get("publicShowOnSite") and site_project is None:

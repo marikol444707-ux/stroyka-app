@@ -393,7 +393,7 @@ def register_estimate_changes_module(app, deps):
                 x_company_mode,
             )
             cur.execute(
-                f"""SELECT uw.description,uw.unit,uw.quantity
+                f"""SELECT uw.description,uw.unit,uw.quantity,uw.company_id
                        FROM unexpected_works uw
                        JOIN projects p ON p.id=uw.project_id AND p.company_id=uw.company_id
                       WHERE uw.id=%s AND {visibility_sql}""",
@@ -409,8 +409,8 @@ def register_estimate_changes_module(app, deps):
             keyword = keyword_parts[0][:5] if keyword_parts else ""
             cur.execute(
                 """SELECT name,unit,price FROM pricelist_items
-                    WHERE LOWER(name) LIKE %s LIMIT 10""",
-                ("%" + keyword + "%",),
+                    WHERE LOWER(name) LIKE %s AND pricelist_id IN (SELECT id FROM pricelists WHERE company_id=%s) LIMIT 10""",
+                ("%" + keyword + "%", row.get("company_id")),
             )
             similar = cur.fetchall() or []
         finally:
@@ -676,6 +676,7 @@ def register_estimate_changes_module(app, deps):
             "includedInEstimateId",
         )
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         audit_payload = None
         response = None
@@ -731,11 +732,10 @@ def register_estimate_changes_module(app, deps):
                 and str(row.get("change_type") or "") != "Исключение объёма"
             )
             if should_create_journal:
-                cur.execute("SELECT id FROM work_journal WHERE unexpected_work_id=%s LIMIT 1", (id,))
+                cur.execute("SELECT id FROM work_journal WHERE unexpected_work_id=%s AND company_id=%s LIMIT 1", (id, company_id))
                 existing = cur.fetchone()
                 description = str(row.get("description") or "").strip()
                 if not existing and description:
-                    cur.execute("SAVEPOINT estimate_change_journal")
                     try:
                         from datetime import date
 
@@ -767,11 +767,10 @@ def register_estimate_changes_module(app, deps):
                             ),
                         )
                         auto_journal_id = _row_id(cur.fetchone())
-                        cur.execute("RELEASE SAVEPOINT estimate_change_journal")
+                        if not auto_journal_id:
+                            raise ValueError("missing journal id")
                     except Exception as error:
-                        cur.execute("ROLLBACK TO SAVEPOINT estimate_change_journal")
-                        cur.execute("RELEASE SAVEPOINT estimate_change_journal")
-                        print("UNEXPECTED→JOURNAL ERROR:", str(error))
+                        raise HTTPException(409, "Утверждение отменено. Не удалось создать запись в журнале работ.") from error
 
             conn.commit()
             if new_status != old_status:

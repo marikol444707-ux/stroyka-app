@@ -137,6 +137,10 @@ def register_projects_module(app, deps):
                     raise HTTPException(status_code=404, detail="Заказчик не найден в выбранной компании")
                 client_id = customer["id"]
                 client_name = customer["name"]
+            if p.pricelistId:
+                cur.execute("SELECT id FROM pricelists WHERE id=%s AND company_id=%s", (p.pricelistId, company_id))
+                if not cur.fetchone():
+                    raise HTTPException(404, "Прайс не найден")
             cur.execute(f"""INSERT INTO projects (company_id,client_id,name,client,status,budget,deadline,progress,tasks,pricelist_id,floors,liters,address)
                              VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                              RETURNING id,company_id as "companyId",client_id as "clientId",name,client,status,budget,deadline,progress,tasks,
@@ -213,6 +217,11 @@ def register_projects_module(app, deps):
         )
         require_project_row_company(actor, project_company_id)
         require_project_access(actor, project_row.get("name") or "")
+        if data.get("pricelistId"):
+            cur.execute("SELECT id FROM pricelists WHERE id=%s AND company_id=%s", (data["pricelistId"], project_company_id))
+            if not cur.fetchone():
+                conn.close()
+                raise HTTPException(404, "Прайс не найден")
         if client_id_present:
             raw_client_id = data.get("clientId")
             if raw_client_id in (None, ""):

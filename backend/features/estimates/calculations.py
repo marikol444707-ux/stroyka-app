@@ -913,21 +913,21 @@ def _cursor_rows_as_dicts(cur, rows, columns=None):
             out.append({columns[i]: row[i] for i in range(min(len(columns), len(row)))})
     return out
 
-def _load_active_norm_rules(cur, project_name: str = "", estimate_id: int = None):
+def _load_active_norm_rules(cur, project_name: str = "", estimate_id: int = None, *, company_id=None):
     cur.execute("""SELECT id, rule_key, name, work_keywords, block_work_keywords, material_keywords,
                           work_unit, material_unit, qty_per_unit, thickness_base_mm,
                           default_thickness_mm, label
-                   FROM material_norms WHERE active=TRUE ORDER BY id""")
+                   FROM material_norms WHERE active=TRUE AND company_id IS NULL ORDER BY id""")
     base_rules = _cursor_rows_as_dicts(cur, cur.fetchall())
-    if not project_name:
+    if not project_name or not company_id:
         return base_rules
-    params = [project_name]
+    params = [company_id, project_name]
     estimate_clause = ""
     if estimate_id:
         estimate_clause = "AND (estimate_id IS NULL OR estimate_id=%s)"
         params.append(estimate_id)
     cur.execute(f"""SELECT * FROM material_norm_overrides
-                    WHERE active=TRUE AND project_name=%s {estimate_clause}
+                    WHERE active=TRUE AND company_id=%s AND project_name=%s {estimate_clause}
                     ORDER BY CASE WHEN estimate_id IS NULL THEN 1 ELSE 0 END, id DESC""", tuple(params))
     overrides = []
     for r in _cursor_rows_as_dicts(cur, cur.fetchall()):

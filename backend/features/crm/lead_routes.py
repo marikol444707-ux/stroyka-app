@@ -10,7 +10,7 @@ company_context.
 from typing import Optional
 
 import psycopg2.extras
-from fastapi import Depends, Header, HTTPException
+from fastapi import HTTPException, Depends, Header, HTTPException
 
 try:
     from backend.features.crm.writer_ownership import restrict_crm_read_context
@@ -110,8 +110,11 @@ def register_crm_leads_module(app, deps):
     def update_crm_lead(id: int, data: dict, _current_user: dict = Depends(require_roles(*admin_roles, "менеджер_crm"))):
         conn = get_db()
         cur = conn.cursor()
-        cur.execute("UPDATE crm_leads SET name=%s,phone=%s,email=%s,source=%s,budget=%s,notes=%s,stage=%s,photo_url=%s WHERE id=%s",
-            (data.get("name",""), data.get("phone",""), data.get("email",""), data.get("source",""), data.get("budget") or 0, data.get("notes",""), data.get("stage","Новый"), data.get("photoUrl",""), id))
+        cur.execute("UPDATE crm_leads SET name=%s,phone=%s,email=%s,source=%s,budget=%s,notes=%s,stage=%s,photo_url=%s WHERE id=%s AND company_id=%s",
+            (data.get("name",""), data.get("phone",""), data.get("email",""), data.get("source",""), data.get("budget") or 0, data.get("notes",""), data.get("stage","Новый"), data.get("photoUrl",""), id, _current_user["companyId"]))
+        if not cur.rowcount:
+            conn.close()
+            raise HTTPException(404, "Лид не найден")
         conn.commit()
         cur.close(); conn.close()
         return {"ok": True}
@@ -120,7 +123,10 @@ def register_crm_leads_module(app, deps):
     def delete_crm_lead(id: int, _current_user: dict = Depends(require_roles(*admin_roles, "менеджер_crm"))):
         conn = get_db()
         cur = conn.cursor()
-        cur.execute("DELETE FROM crm_leads WHERE id=%s",(id,))
+        cur.execute("DELETE FROM crm_leads WHERE id=%s AND company_id=%s",(id, _current_user["companyId"]))
+        if not cur.rowcount:
+            conn.close()
+            raise HTTPException(404, "Лид не найден")
         conn.commit()
         cur.close(); conn.close()
         return {"ok": True}

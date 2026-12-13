@@ -1,6 +1,6 @@
 """Routes moved verbatim from backend/main.py."""
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, HTTPException
 from typing import Optional
 import psycopg2
 
@@ -48,8 +48,13 @@ def register_ai_chat_module(app, deps):
                     x_company_id=x_company_id,
                     x_company_mode=x_company_mode,
                 )
+                actors = effective_company_actors(current_user, company_context)
+                if len(actors) != 1:
+                    raise HTTPException(403, "Выберите одну компанию для помощника")
+                current_user = actors[0]
+                company_id = current_user["companyId"]
                 finance_actors = [
-                    actor for actor in effective_company_actors(current_user, company_context)
+                    actor for actor in actors
                     if (actor.get("role") or "") in FINANCE_ROLES
                 ]
                 payment_visibility_sql, payment_visibility_params = project_payment_visibility_filter(
@@ -68,9 +73,9 @@ def register_ai_chat_module(app, deps):
             cur = conn.cursor()
             allowed_projects = visible_project_names(current_user)
             if allowed_projects is None:
-                cur.execute("SELECT name, status FROM projects")
+                cur.execute("SELECT name, status FROM projects WHERE company_id=%s", (company_id,))
             elif allowed_projects:
-                cur.execute("SELECT name, status FROM projects WHERE name = ANY(%s)", (allowed_projects,))
+                cur.execute("SELECT name, status FROM projects WHERE company_id=%s AND name = ANY(%s)", (company_id, allowed_projects))
             else:
                 cur.execute("SELECT name, status FROM projects WHERE FALSE")
             projects = cur.fetchall()
@@ -83,23 +88,23 @@ def register_ai_chat_module(app, deps):
             else:
                 materials = []
             if can_see_all_company_data(current_user):
-                cur.execute("SELECT name, role FROM users WHERE role NOT IN ('заказчик','поставщик')")
+                cur.execute("SELECT name, role FROM users WHERE company_id=%s AND role NOT IN ('заказчик','поставщик')", (company_id,))
                 staff = cur.fetchall()
             else:
                 staff = [(current_user.get("name",""), current_user.get("role",""))]
             cur.close()
             cur2 = conn.cursor()
             if allowed_projects is None:
-                cur2.execute("SELECT name, quantity, unit, project FROM materials WHERE quantity > 0 ORDER BY project")
+                cur2.execute("SELECT name, quantity, unit, project FROM materials WHERE company_id=%s AND quantity > 0 ORDER BY project", (company_id,))
             elif allowed_projects:
-                cur2.execute("SELECT name, quantity, unit, project FROM materials WHERE quantity > 0 AND project = ANY(%s) ORDER BY project", (allowed_projects,))
+                cur2.execute("SELECT name, quantity, unit, project FROM materials WHERE company_id=%s AND quantity > 0 AND project = ANY(%s) ORDER BY project", (company_id, allowed_projects))
             else:
                 cur2.execute("SELECT name, quantity, unit, project FROM materials WHERE FALSE")
             obj_materials = cur2.fetchall()
             if allowed_projects is None:
-                cur2.execute("SELECT project_name, brigade_name, status FROM brigade_contracts")
+                cur2.execute("SELECT project_name, brigade_name, status FROM brigade_contracts WHERE company_id=%s", (company_id,))
             elif allowed_projects:
-                cur2.execute("SELECT project_name, brigade_name, status FROM brigade_contracts WHERE project_name = ANY(%s)", (allowed_projects,))
+                cur2.execute("SELECT project_name, brigade_name, status FROM brigade_contracts WHERE company_id=%s AND project_name = ANY(%s)", (company_id, allowed_projects))
             else:
                 cur2.execute("SELECT project_name, brigade_name, status FROM brigade_contracts WHERE FALSE")
             brigades = cur2.fetchall()

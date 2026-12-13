@@ -167,3 +167,12 @@ describe('ProjectBrigadeCreateForm', () => {
     expect(props.setSelectedBrigadeContract).not.toHaveBeenCalled();
   });
 });
+
+test('привязка карточки сохраняет введённое название', () => {
+  const props = buildProps({staff: [{id: 77, name: 'Исполнитель А'}]});
+  render(<ProjectBrigadeCreateForm {...props}/>);
+  fireEvent.change(screen.getByText('Привязать к карточке исполнителя').parentElement, {target: {value: '77'}});
+  expect(props.setNewBrigadeContract).toHaveBeenCalledWith(expect.objectContaining({
+    contractorId: '77', brigadeName: props.newBrigadeContract.brigadeName,
+  }));
+});

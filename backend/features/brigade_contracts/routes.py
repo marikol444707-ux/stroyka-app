@@ -168,6 +168,10 @@ def register_brigade_contracts_module(app, deps):
             )
             require_project_access(actor, project["name"])
             pricelist_id = data.get("pricelistId") or None
+            if pricelist_id:
+                cur.execute("SELECT id FROM pricelists WHERE id=%s AND company_id=%s FOR SHARE", (pricelist_id, company_id))
+                if not cur.fetchone():
+                    raise HTTPException(404, "Прайс не найден")
             work_package = (data.get("workPackage") or data.get("work_package") or "Основная").strip() or "Основная"
             contractor_user_id = resolve_brigade_contractor_user(
                 cur,
@@ -237,7 +241,7 @@ def register_brigade_contracts_module(app, deps):
             inserted = 0
             if pricelist_id:
                 pl_id_int = int(pricelist_id)
-                cur.execute("SELECT coefficient FROM pricelists WHERE id=%s", (pl_id_int,))
+                cur.execute("SELECT coefficient FROM pricelists WHERE id=%s AND company_id=%s", (pl_id_int, company_id))
                 cr = cur.fetchone()
                 coef = float(cr[0] or 1.0) if cr else 1.0
                 cur.execute("SELECT name, unit, price, category FROM pricelist_items WHERE pricelist_id=%s AND (item_type IS NULL OR item_type='work')", (pl_id_int,))
@@ -304,8 +308,10 @@ def register_brigade_contracts_module(app, deps):
                 raise HTTPException(status_code=400, detail="К наряду не привязан прайс-лист")
             pl_id = int(_row_get(r, "pricelist_id", 0))
 
-            cur.execute("SELECT coefficient FROM pricelists WHERE id=%s", (pl_id,))
+            cur.execute("SELECT coefficient FROM pricelists WHERE id=%s AND company_id=%s FOR SHARE", (pl_id, contract["companyId"]))
             cr = cur.fetchone()
+            if not cr:
+                raise HTTPException(404, "Прайс не найден")
             coef = float(_row_get(cr, "coefficient", 0, 1.0) or 1.0) if cr else 1.0
 
             cur.execute("SELECT description FROM brigade_contract_items WHERE contract_id=%s", (contract["id"],))
@@ -320,6 +326,7 @@ def register_brigade_contracts_module(app, deps):
                 item_name = _row_get(item, "name", 0)
                 if item_name in existing_names:
                     continue
+                existing_names.add(item_name)
                 insert_pricelist_contract_item(
                     cur,
                     contract_id=contract["id"],
@@ -333,7 +340,7 @@ def register_brigade_contracts_module(app, deps):
                 inserted += 1
             recalc_brigade_contract_total(cur, contract["id"])
             conn.commit()
-            return {"ok": True, "itemsLoaded": inserted, "matchedFromEstimate": 0, "companyId": contract["companyId"], "projectId": project["id"]}
+            return {"ok": True, "itemsLoaded": inserted, "added": inserted, "skipped": len(rows) - inserted, "matchedFromEstimate": 0, "companyId": contract["companyId"], "projectId": project["id"]}
         except Exception:
             conn.rollback()
             raise
@@ -365,6 +372,10 @@ def register_brigade_contracts_module(app, deps):
                 for_update=True,
             )
             company_id = int(contract["companyId"])
+            if data.get("pricelistId"):
+                cur.execute("SELECT id FROM pricelists WHERE id=%s AND company_id=%s FOR SHARE", (data["pricelistId"], company_id))
+                if not cur.fetchone():
+                    raise HTTPException(404, "Прайс не найден")
             if data.get("status") == "Подписан" and contract.get("status") != "Подписан":
                 raise HTTPException(
                     status_code=409,

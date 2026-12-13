@@ -17,6 +17,13 @@ def register_supplier_catalog_module(app, deps):
     finance_roles = tuple(deps.get("finance_roles") or ())
     worker_execution_roles = tuple(deps.get("worker_execution_roles") or ())
 
+    def linked_ids(cur, user):
+        cur.execute("""SELECT supplier_id FROM company_supplier_links l
+                        WHERE company_id=%s AND status='Активный'
+                          AND COALESCE(to_jsonb(l)->'profile'->>'portalInviteRequired','false')='false'""",
+                    (user["companyId"],))
+        return [row[0] for row in cur.fetchall()]
+
     @app.get("/supplier-catalog")
     def get_supplier_catalog(supplier_id: int = None, current_user: dict = Depends(get_current_user)):
         conn = get_db()
@@ -35,10 +42,10 @@ def register_supplier_catalog_module(app, deps):
             cur.close(); conn.close()
             return []
         elif role in supply_roles or role in warehouse_roles or role in finance_roles:
+            ids = linked_ids(cur, current_user)
             if supplier_id:
-                cur.execute("SELECT id,supplier_id,supplier_name,material_name,unit,price,min_quantity,delivery_days,in_stock,notes FROM supplier_catalog WHERE supplier_id=%s ORDER BY material_name", (supplier_id,))
-            else:
-                cur.execute("SELECT id,supplier_id,supplier_name,material_name,unit,price,min_quantity,delivery_days,in_stock,notes FROM supplier_catalog ORDER BY material_name")
+                ids = [sid for sid in ids if sid == supplier_id]
+            cur.execute("SELECT id,supplier_id,supplier_name,material_name,unit,price,min_quantity,delivery_days,in_stock,notes FROM supplier_catalog WHERE supplier_id = ANY(%s) ORDER BY material_name", (ids,))
         else:
             cur.close(); conn.close()
             return []
@@ -60,6 +67,9 @@ def register_supplier_catalog_module(app, deps):
         elif role not in ("директор", "зам_директора", "снабженец", "кладовщик"):
             cur.close(); conn.close()
             raise HTTPException(status_code=403, detail="Недостаточно прав")
+        elif supplier_id not in linked_ids(cur, current_user):
+            conn.close()
+            raise HTTPException(403, "Нет доступа к каталогу поставщика")
         cur.execute("INSERT INTO supplier_catalog (supplier_id,supplier_name,material_name,unit,price,min_quantity,delivery_days,in_stock,notes) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
             (supplier_id,data.get("supplierName",""),data.get("materialName",""),data.get("unit","шт"),data.get("price",0),data.get("minQuantity",1),data.get("deliveryDays",3),data.get("inStock",True),data.get("notes","")))
         conn.commit()
@@ -82,6 +92,13 @@ def register_supplier_catalog_module(app, deps):
         elif role not in ("директор", "зам_директора", "снабженец", "кладовщик"):
             cur.close(); conn.close()
             raise HTTPException(status_code=403, detail="Недостаточно прав")
+        else:
+            ids = linked_ids(cur, current_user)
+            cur.execute("SELECT supplier_id FROM supplier_catalog WHERE id=%s", (id,))
+            row = cur.fetchone()
+            if not row or row[0] not in ids:
+                conn.close()
+                raise HTTPException(403, "Нет доступа к каталогу поставщика")
         cur.execute("UPDATE supplier_catalog SET price=%s,in_stock=%s,delivery_days=%s,notes=%s WHERE id=%s",
             (data.get("price",0),data.get("inStock",True),data.get("deliveryDays",3),data.get("notes",""),id))
         conn.commit()
@@ -103,6 +120,13 @@ def register_supplier_catalog_module(app, deps):
         elif role not in ("директор", "зам_директора", "снабженец", "кладовщик"):
             cur.close(); conn.close()
             raise HTTPException(status_code=403, detail="Недостаточно прав")
+        else:
+            ids = linked_ids(cur, current_user)
+            cur.execute("SELECT supplier_id FROM supplier_catalog WHERE id=%s", (id,))
+            row = cur.fetchone()
+            if not row or row[0] not in ids:
+                conn.close()
+                raise HTTPException(403, "Нет доступа к каталогу поставщика")
         cur.execute("DELETE FROM supplier_catalog WHERE id=%s",(id,))
         conn.commit()
         cur.close(); conn.close()

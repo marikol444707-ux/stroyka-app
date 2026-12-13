@@ -143,7 +143,7 @@ def register_material_norms_module(app, deps):
     ):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        where = ["active=TRUE"]
+        where = ["active=TRUE", "company_id IS NULL"]
         params = []
         search_value = (search or "").strip()
         if search_value:
@@ -167,7 +167,7 @@ def register_material_norms_module(app, deps):
         return [_material_norm_row(r) for r in rows]
 
     @router.post("/material-norms")
-    def create_material_norm(data: MaterialNormModel, current_user: dict = Depends(require_roles(*LEADERSHIP_ROLES, "прораб", "главный_инженер", "сметчик"))):
+    def create_material_norm(data: MaterialNormModel, current_user: dict = Depends(require_roles("system_owner", "platform_admin"))):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         vals = _material_norm_values(data, current_user.get("name", ""))
@@ -194,8 +194,8 @@ def register_material_norms_module(app, deps):
     def list_material_norm_overrides(project_name: str = None, estimate_id: int = None, current_user: dict = Depends(require_roles(*PROJECT_DOCUMENT_ROLES))):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        where = ["active=TRUE"]
-        params = []
+        where = ["active=TRUE", "company_id=%s"]
+        params = [current_user["companyId"]]
         if project_name:
             require_project_access(current_user, project_name)
             where.append("project_name=%s")
@@ -228,17 +228,23 @@ def register_material_norms_module(app, deps):
             raise HTTPException(status_code=400, detail="Расход должен быть больше 0")
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        if data.estimateId:
+            cur.execute("SELECT id FROM estimates WHERE company_id=%s AND project_name=%s AND id=%s",
+                        (current_user["companyId"], project_name, data.estimateId))
+            if not cur.fetchone():
+                conn.close()
+                raise HTTPException(404, "Смета не найдена")
         vals = _material_norm_override_values(data, current_user.get("name", ""))
         cur.execute("""
             INSERT INTO material_norm_overrides (
-                base_norm_id, project_name, estimate_id, section_name, work_name, material_name,
+                company_id, base_norm_id, project_name, estimate_id, section_name, work_name, material_name,
                 work_keywords, block_work_keywords, material_keywords, work_unit, material_unit,
                 qty_per_unit, thickness_base_mm, default_thickness_mm, label, reason, active,
                 updated_by, updated_at, created_at
             )
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW(),NOW())
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW(),NOW())
             RETURNING *
-        """, vals)
+        """, (current_user["companyId"],) + vals)
         row = cur.fetchone()
         cur.close(); conn.close()
         return _material_norm_override_row(row)
@@ -251,6 +257,18 @@ def register_material_norms_module(app, deps):
         require_project_access(current_user, project_name)
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute("SELECT project_name FROM material_norm_overrides WHERE id=%s AND company_id=%s", (id, current_user["companyId"]))
+        previous = cur.fetchone()
+        if not previous:
+            conn.close()
+            raise HTTPException(404, "Поправка нормы не найдена")
+        require_project_access(current_user, previous["project_name"])
+        if data.estimateId:
+            cur.execute("SELECT id FROM estimates WHERE company_id=%s AND project_name=%s AND id=%s",
+                        (current_user["companyId"], project_name, data.estimateId))
+            if not cur.fetchone():
+                conn.close()
+                raise HTTPException(404, "Смета не найдена")
         vals = _material_norm_override_values(data, current_user.get("name", ""))
         cur.execute("""
             UPDATE material_norm_overrides
@@ -259,9 +277,9 @@ def register_material_norms_module(app, deps):
                 material_keywords=%s, work_unit=%s, material_unit=%s, qty_per_unit=%s,
                 thickness_base_mm=%s, default_thickness_mm=%s, label=%s, reason=%s,
                 active=%s, updated_by=%s, updated_at=NOW()
-            WHERE id=%s
+            WHERE id=%s AND company_id=%s
             RETURNING *
-        """, vals + (id,))
+        """, vals + (id, current_user["companyId"]))
         row = cur.fetchone()
         cur.close(); conn.close()
         if not row:
@@ -272,18 +290,18 @@ def register_material_norms_module(app, deps):
     def delete_material_norm_override(id: int, current_user: dict = Depends(require_roles(*LEADERSHIP_ROLES, "прораб", "главный_инженер", "сметчик"))):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        cur.execute("SELECT project_name FROM material_norm_overrides WHERE id=%s", (id,))
+        cur.execute("SELECT project_name FROM material_norm_overrides WHERE id=%s AND company_id=%s", (id,current_user["companyId"]))
         row = cur.fetchone()
         if not row:
             cur.close(); conn.close()
             raise HTTPException(status_code=404, detail="Поправка нормы не найдена")
         require_project_access(current_user, row["project_name"] or "")
-        cur.execute("UPDATE material_norm_overrides SET active=FALSE, updated_by=%s, updated_at=NOW() WHERE id=%s", (current_user.get("name", ""), id))
+        cur.execute("UPDATE material_norm_overrides SET active=FALSE, updated_by=%s, updated_at=NOW() WHERE id=%s AND company_id=%s", (current_user.get("name", ""), id, current_user["companyId"]))
         cur.close(); conn.close()
         return {"ok": True}
 
     @router.put("/material-norms/{id}")
-    def update_material_norm(id: int, data: MaterialNormModel, current_user: dict = Depends(require_roles(*LEADERSHIP_ROLES, "прораб", "главный_инженер", "сметчик"))):
+    def update_material_norm(id: int, data: MaterialNormModel, current_user: dict = Depends(require_roles("system_owner", "platform_admin"))):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         vals = _material_norm_values(data, current_user.get("name", ""))
@@ -293,7 +311,7 @@ def register_material_norms_module(app, deps):
                 material_keywords=%s, work_unit=%s, material_unit=%s, qty_per_unit=%s,
                 thickness_base_mm=%s, default_thickness_mm=%s, label=%s, active=%s,
                 updated_by=%s, updated_at=NOW()
-            WHERE id=%s
+            WHERE id=%s AND company_id IS NULL
             RETURNING id, rule_key, name, work_keywords, block_work_keywords, material_keywords,
                       work_unit, material_unit, qty_per_unit, thickness_base_mm,
                       default_thickness_mm, label, active, updated_by, updated_at
@@ -305,10 +323,10 @@ def register_material_norms_module(app, deps):
         return _material_norm_row(row)
 
     @router.delete("/material-norms/{id}")
-    def delete_material_norm(id: int, current_user: dict = Depends(require_roles(*LEADERSHIP_ROLES, "прораб", "главный_инженер", "сметчик"))):
+    def delete_material_norm(id: int, current_user: dict = Depends(require_roles("system_owner", "platform_admin"))):
         conn = get_db()
         cur = conn.cursor()
-        cur.execute("UPDATE material_norms SET active=FALSE, updated_by=%s, updated_at=NOW() WHERE id=%s", (current_user.get("name", ""), id))
+        cur.execute("UPDATE material_norms SET active=FALSE, updated_by=%s, updated_at=NOW() WHERE id=%s AND company_id IS NULL", (current_user.get("name", ""), id))
         affected = cur.rowcount
         cur.close(); conn.close()
         if affected == 0:

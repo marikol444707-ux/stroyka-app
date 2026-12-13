@@ -28,16 +28,18 @@ def register_material_price_history_module(app, deps):
             "SELECT h.material_name, h.price_per_unit, h.unit, h.quantity, h.project, h.date, "
             "COALESCE(s.name, h.confirmed_by, '') AS supplier_name "
             "FROM supply_history h LEFT JOIN suppliers s ON s.id = h.supplier_id "
-            "WHERE h.material_name ILIKE %s AND COALESCE(h.price_per_unit,0) > 0 "
-            "ORDER BY h.id DESC LIMIT 15", (like,))
+            "WHERE h.company_id=%s AND h.material_name ILIKE %s AND COALESCE(h.price_per_unit,0) > 0 "
+            "ORDER BY h.id DESC LIMIT 15", (_current_user["companyId"], like))
         history = [{"materialName": r[0], "price": float(r[1] or 0), "unit": r[2] or "",
                    "quantity": float(r[3] or 0), "project": r[4] or "", "date": r[5] or "",
                    "supplierName": r[6] or ""} for r in cur.fetchall()]
         # актуальные предложения из каталогов поставщиков
         cur.execute(
             "SELECT material_name, supplier_name, price, unit, delivery_days, in_stock "
-            "FROM supplier_catalog WHERE material_name ILIKE %s AND COALESCE(price,0) > 0 "
-            "ORDER BY price ASC LIMIT 15", (like,))
+            "FROM supplier_catalog WHERE supplier_id IN (SELECT supplier_id FROM company_supplier_links l "
+            "WHERE company_id=%s AND status='Активный' "
+            "AND COALESCE(to_jsonb(l)->'profile'->>'portalInviteRequired','false')='false') AND material_name ILIKE %s AND COALESCE(price,0) > 0 "
+            "ORDER BY price ASC LIMIT 15", (_current_user["companyId"], like))
         catalog = [{"materialName": r[0], "supplierName": r[1] or "", "price": float(r[2] or 0),
                     "unit": r[3] or "", "deliveryDays": r[4] or 3, "inStock": r[5]} for r in cur.fetchall()]
         cur.close(); conn.close()

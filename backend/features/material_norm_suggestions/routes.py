@@ -390,7 +390,7 @@ def register_material_norm_suggestions_module(app, deps):
                 )
         if not normalized_owners:
             return []
-        norm_rules = _load_active_norm_rules(cur, project_name)
+        norm_rules = _load_active_norm_rules(cur, project_name, company_id=normalized_owners[0]["companyId"])
         if diagnostics is not None:
             diagnostics.update({
                 "projectName": project_name or "",
@@ -527,7 +527,7 @@ def register_material_norm_suggestions_module(app, deps):
         if diagnostics is not None:
             diagnostics["activeCustomerEstimates"] = len(estimate_rows)
         for est in estimate_rows:
-            est_norm_rules = _load_active_norm_rules(cur, est["project_name"] or "", est["id"])
+            est_norm_rules = _load_active_norm_rules(cur, est["project_name"] or "", est["id"], company_id=est["company_id"])
             try:
                 sections = json.loads(est["sections_json"] or "[]")
             except Exception:
@@ -897,8 +897,8 @@ def register_material_norm_suggestions_module(app, deps):
             try:
                 cur.execute("""SELECT id, name, unit, price, category, item_type
                                FROM pricelist_items
-                               WHERE pricelist_id=%s
-                               ORDER BY category, name""", (int(pricelist_id),))
+                               WHERE pricelist_id=%s AND pricelist_id IN (SELECT id FROM pricelists WHERE company_id=%s)
+                               ORDER BY category, name""", (int(pricelist_id),project_owner["companyId"]))
                 price_items = [dict(r) for r in cur.fetchall()]
             except Exception:
                 price_items = []
@@ -1179,7 +1179,7 @@ def register_material_norm_suggestions_module(app, deps):
         return {"ok": True, "findingId": finding_id}
 
     @router.post("/material-norm-suggestions/{id}/accept")
-    def accept_material_norm_suggestion(id: int, payload: dict = Body(default=None), current_user: dict = Depends(require_roles(*LEADERSHIP_ROLES, "прораб", "главный_инженер", "сметчик")),
+    def accept_material_norm_suggestion(id: int, payload: dict = Body(default=None), current_user: dict = Depends(require_roles("system_owner", "platform_admin")),
             x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
             x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode")):
         conn, cur, row, owner = _owned_suggestion(id, current_user, x_company_id, x_company_mode)
@@ -1273,14 +1273,14 @@ def register_material_norm_suggestions_module(app, deps):
         label = "Поправка объекта: " + suggestion["materialName"] + " " + str(qty) + " " + suggestion["materialUnit"] + " / " + (suggestion["workUnit"] or "ед.")
         cur.execute("""
             INSERT INTO material_norm_overrides (
-                base_norm_id, project_name, section_name, work_name, material_name,
+                company_id, base_norm_id, project_name, section_name, work_name, material_name,
                 work_keywords, block_work_keywords, material_keywords, work_unit, material_unit,
                 qty_per_unit, label, reason, active, updated_by, updated_at, created_at
             )
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,TRUE,%s,NOW(),NOW())
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,TRUE,%s,NOW(),NOW())
             RETURNING id
         """, (
-            suggestion["currentNormId"],
+            owner["companyId"], suggestion["currentNormId"],
             suggestion["projectName"],
             suggestion["sectionName"],
             suggestion["workName"],

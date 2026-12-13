@@ -533,6 +533,7 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_api_errors_created_at ON api_errors(created_at DESC);
         CREATE TABLE IF NOT EXISTS pricelists (
             id SERIAL PRIMARY KEY,
+            company_id INT,
             name TEXT,
             description TEXT,
             for_who VARCHAR(255),
@@ -2298,6 +2299,7 @@ def init_db():
         WHERE t.id=r.id AND r.rn>1;
         CREATE TABLE IF NOT EXISTS material_norms (
             id SERIAL PRIMARY KEY,
+            company_id INT,
             rule_key VARCHAR(100) UNIQUE,
             name VARCHAR(255),
             work_keywords TEXT,
@@ -2343,6 +2345,7 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_material_aliases_owner ON material_aliases(owner_scope, company_id, project_id);
         CREATE TABLE IF NOT EXISTS material_norm_overrides (
             id SERIAL PRIMARY KEY,
+            company_id INT,
             base_norm_id INT,
             project_name VARCHAR(255),
             estimate_id INT,

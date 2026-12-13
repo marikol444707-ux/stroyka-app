@@ -224,6 +224,7 @@ class EstimateChangeMutationRouteTests(unittest.TestCase):
         self.assertIn("(company_id,", journal_sql)
         self.assertEqual(journal_params[0], 4)
         self.assertEqual(journal_params[3], "Alpha")
+        self.assertFalse(connection.autocommit)
         self.assertEqual(response, {"ok": True, "journalId": 901})
         self.assertTrue(connection.committed)
         self.assertFalse(connection.rolled_back)
@@ -242,23 +243,15 @@ class EstimateChangeMutationRouteTests(unittest.TestCase):
         self.assertFalse(any("UPDATE unexpected_works" in sql for sql, _ in cursor.calls))
         self.assertTrue(connection.rolled_back)
 
-    def test_update_keeps_status_change_when_best_effort_journal_insert_fails(self):
-        cursor = FakeCursor(self._row(), fail_journal_insert=True)
-        connection = FakeConnection(cursor)
-        app, _audit_calls = self._register(connection)
-
-        response = self._call(app, "PUT", {
-            "status": "Утверждено",
-            "price": 125,
-            "total": 250,
-        })
-
-        sql_calls = [sql for sql, _params in cursor.calls]
-        self.assertTrue(any("ROLLBACK TO SAVEPOINT estimate_change_journal" in sql for sql in sql_calls))
-        self.assertTrue(any("RELEASE SAVEPOINT estimate_change_journal" in sql for sql in sql_calls))
-        self.assertEqual(response, {"ok": True, "journalId": None})
-        self.assertTrue(connection.committed)
-        self.assertFalse(connection.rolled_back)
+    def test_update_rolls_back_on_journal_failure(self):
+        connection = FakeConnection(FakeCursor(self._row(), fail_journal_insert=True))
+        app, audit = self._register(connection)
+        with self.assertRaises(HTTPException) as failure:
+            self._call(app, "PUT", {"status": "Утверждено"})
+        self.assertEqual(failure.exception.status_code, 409)
+        self.assertFalse(connection.committed)
+        self.assertTrue(connection.rolled_back)
+        self.assertFalse(audit)
 
     def test_update_rejects_ownerless_row_fail_closed(self):
         cursor = FakeCursor(self._row(company_id=None, project_id=None))
