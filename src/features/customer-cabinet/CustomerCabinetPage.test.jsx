@@ -45,9 +45,13 @@ test('customer decision sends only the displayed revision, not editable prices o
   const refreshData = jest.fn();
   render(<CustomerCabinetPage {...props} refreshData={refreshData} isApprovedEstimateChangeStatus={() => false}
     customerRecordsLoadState={{ extraWorks: { scope: '1:2:3:', status: 'ready' } }}
-    unexpectedWorksList={[{ id: 5, companyId: 2, projectId: 3, projectName: 'Site',
+    unexpectedWorksList={[
+      {id:4,companyId:2,projectId:3,projectName:'Site',status:'Ожидает согласования',description:'Без цены',price:0,total:0},
+      { id: 5, companyId: 2, projectId: 3, projectName: 'Site',
       status: 'Ожидает согласования', description: 'Extra', price: 150, total: 300, revision: 'revision-1' }]} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Согласовать' }));
+  expect(screen.queryByText(/Без цены/)).toBeNull();
+  expect(screen.getByRole('button',{name:'Не согласен'})).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Согласен' }));
   await waitFor(() => expect(refreshData).toHaveBeenCalledTimes(1));
   expect(fetch.mock.calls[0][0]).toContain('/unexpected-works/5/customer-decision');
   expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ decision: 'approve', revision: 'revision-1' });

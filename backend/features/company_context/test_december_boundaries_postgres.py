@@ -476,3 +476,11 @@ class CompanyBoundaries(unittest.TestCase):
         self.assertEqual((result['status'], result['closedBy']), ('Отклонено','Автор'))
         self.api('director','POST',path,{'status':'Закрыто'},expected=409)
         self.api('director','PUT',f'/ai-tasks/{task_id}',{'status':'Новое'},expected=409)
+
+    def test_audit_day_starts_at_moscow_midnight(self):
+        self.sql("""INSERT INTO audit_log(owner_scope,company_id,action,created_at)
+            VALUES ('company',2,'test_midnight','2026-11-30 20:59:59'),
+                   ('company',2,'test_midnight','2026-11-30 21:00:00'),
+                   ('company',2,'test_midnight','2026-12-01 21:00:00')""")
+        rows = self.api('director','GET','/audit-log?action=test_midnight&date_from=2026-12-01&date_to=2026-12-01')
+        self.assertEqual([row['createdAt'] for row in rows], ['2026-11-30T21:00:00Z'])

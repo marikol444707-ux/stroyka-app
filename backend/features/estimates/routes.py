@@ -44,7 +44,7 @@ def register_estimate_hidden_detection_module(app, deps):
         conn.autocommit = False
         cur = conn.cursor()
         try:
-            _, estimate = _resolve_estimate_mutation_actor(
+            actor, estimate = _resolve_estimate_mutation_actor(
                 conn, _current_user, id, ESTIMATE_WRITE_ROLES,
                 x_company_id=x_company_id, x_company_mode=x_company_mode,
             )
@@ -63,6 +63,13 @@ def register_estimate_hidden_detection_module(app, deps):
             sections = []
         if not isinstance(sections, list):
             sections = []
+        def visible_sections():
+            try:
+                from backend.features.estimates.calculations import project_sections
+            except ModuleNotFoundError:
+                from features.estimates.calculations import project_sections
+            return project_sections(actor.get("role"), sections)
+
         # Собираем уникальные названия работ
         names = []
         for sec in sections:
@@ -74,7 +81,7 @@ def register_estimate_hidden_detection_module(app, deps):
                 if nm and nm not in names:
                     names.append(nm)
         if not names:
-            return {"ok": True, "revision": expected_revision, "count": 0, "sections": sections, "method": "empty"}
+            return {"ok": True, "revision": expected_revision, "count": 0, "sections": visible_sections(), "method": "empty"}
 
         company_id = row[1]
         hidden_set = set()
@@ -135,7 +142,7 @@ def register_estimate_hidden_detection_module(app, deps):
         conn.autocommit = False
         cur = conn.cursor()
         try:
-            _, estimate = _resolve_estimate_mutation_actor(
+            actor, estimate = _resolve_estimate_mutation_actor(
                 conn, _current_user, id, ESTIMATE_WRITE_ROLES,
                 x_company_id=x_company_id, x_company_mode=x_company_mode,
             )
@@ -149,7 +156,7 @@ def register_estimate_hidden_detection_module(app, deps):
             raise
         finally:
             cur.close(); conn.close()
-        return {"ok": True, "revision": saved_revision, "count": count, "detected": len(hidden_set), "sections": sections, "method": method}
+        return {"ok": True, "revision": saved_revision, "count": count, "detected": len(hidden_set), "sections": visible_sections(), "method": method}
 
     app.include_router(router)
     globals()['ai_detect_hidden_works'] = ai_detect_hidden_works
@@ -1243,7 +1250,11 @@ def register_estimate_write_module(app, deps):
         _run_project_ai_control_safely(project_name, "estimate:update")
         response = {"ok": True, "revision": saved_revision, "journalEntries": journal_added, "hiddenWorkActs": acts_added, "brigadeItemsSynced": brigade_synced, "supplyControlRefresh": supply_refresh}
         if _current_user.get("role") not in WORKER_EXECUTION_ROLES:
-            response["sections"] = new_sections
+            try:
+                from backend.features.estimates.calculations import project_sections
+            except ModuleNotFoundError:
+                from features.estimates.calculations import project_sections
+            response["sections"] = project_sections(_current_user.get("role"), new_sections)
         if agent_dispatch_report is not None:
             response[
                 "agentDispatchShadow"

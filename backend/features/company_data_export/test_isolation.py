@@ -89,6 +89,13 @@ class ExportCursor:
         self.store["queries"].append((text, params))
         self._one = None
         self._many = []
+        if lowered.startswith("select pg_advisory_xact_lock"):
+            return
+        if lowered.startswith("select * from company_data_exports where company_id=%s and source=%s"):
+            self._one = next((row.copy() for row in reversed(self.store["jobs"])
+                if (row["company_id"],row.get("source"),row.get("requested_by_user_id")) == params[:3]
+                and row["status"] in ("queued","running") and row["expires_at"] > params[3]), None)
+            return
         if lowered.startswith("create table") or lowered.startswith("create index"):
             return
         if "information_schema" in lowered and "company_id" in lowered:
@@ -460,6 +467,9 @@ class RouteIsolationTests(unittest.TestCase):
         self.assertEqual(created.status_code, 200, created.text)
         self.assertEqual(created.json()["status"], "queued")
         self.assertIsNone(created.json()["downloadUrl"])
+        self.assertEqual(len(queued), 1)
+        again = self.client.post("/account/export", headers={"X-Company-Id": str(COMPANY_A)})
+        self.assertEqual(again.json()["id"], created.json()["id"])
         self.assertEqual(len(queued), 1)
         early = self.client.get(f"/account/export/{created.json()['id']}/download", headers={"X-Company-Id": str(COMPANY_A)})
         self.assertEqual(early.status_code, 409)

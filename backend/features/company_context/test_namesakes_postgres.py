@@ -170,6 +170,16 @@ class NamesakeProjects(unittest.TestCase):
         self.assertTrue({'budget','estimateSummary','signedActSummary','plan','done'}.isdisjoint(project))
         self.assertGreater(record('director', '/projects', f['projectId'])['budget'], 0)
 
+        eid = f['estimateId']
+        detail = self.api('foreman','GET',f'/estimates/{eid}')
+        self.assertTrue(detail['sectionsLoaded'])
+        self.assertTrue(detail['sections'][0]['items'])
+        for item in (detail, record('foreman','/estimates-summary',eid),record('foreman','/estimates',eid)):
+            self.assertEqual((item['total'],item['summaryTotal']), (0,0))
+            for section in item['sections']:
+                for line in section['items']:
+                    self.assertTrue({'priceWork','priceMaterial','lineTotal','customerTotal','price'}.isdisjoint(line))
+
     def test_signed_totals_for_finance_only_and_no_cross_company_or_draft(self):
         self.sql("""ALTER TABLE projects ADD COLUMN IF NOT EXISTS client_id INTEGER,
                   ADD COLUMN IF NOT EXISTS archived BOOLEAN DEFAULT FALSE, ADD COLUMN IF NOT EXISTS archived_at TIMESTAMP,

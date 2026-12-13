@@ -46,3 +46,19 @@ test('login does not prefill shared defaults',()=>{
  expect(screen.getByRole('textbox')).toHaveAttribute('autocomplete','username');
  expect(screen.getByRole('textbox')).toHaveValue('');
 });
+
+test.each([['бр-34','БР-34'],['кс-2','КС-2'],['бригадир','Бригадир']])('search scopes %s to accessible records', (globalSearch,title)=>{
+ const data={brigadeContracts:[{id:34,companyId:3}],projectDocuments:[{companyId:3,name:'КС-2'}],
+   staff:[{name:'Бригадир',companyId:3},{name:'Бригадир другой компании',companyId:4},{name:'Бригадир без компании'}]};
+ const {result}=renderHook(()=>useAppNavigationRuntime({ROLES:{директор:['projects','personnel']},state:{user,globalSearch},data}));
+ expect(result.current.searchResults.map(row=>row.title)).toEqual([title]);
+});
+
+test('only the assigned customer is prompted for a published offer',()=>{
+ const row={companyId:3,id:4,projectId:8,projectName:'Участок',description:'Монтаж',status:'Ожидает согласования',
+   price:10,total:20,approvedAt:'2026-12-12',revision:'terms-1'};
+ const data={unexpectedWorksList:[row]};
+ expect(inbox(foreman,data)).toEqual([]);
+ expect(inbox({...user,role:'заказчик',projectName:'Участок',projectId:8},data)).toHaveLength(1);
+ expect(inbox({...user,role:'заказчик',projectName:'Участок',projectId:9},data)).toHaveLength(0);
+});

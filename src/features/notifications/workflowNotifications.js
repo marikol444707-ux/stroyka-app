@@ -25,6 +25,17 @@ export function workflowNotifications(user, tasks, changes) {
   const reviewers = ['директор','зам_директора','сметчик','главный_инженер','прораб'];
   for (const change of changes.filter(ownCompany)) {
     const pending = ['На рассмотрении','Ожидает согласования'].includes(change.status);
+    if (pending && change.approvedAt) {
+      const projectId = user.projectId ?? user.project_id;
+      if (user.role === 'заказчик' && change.revision && Number(change.price) > 0 && Number(change.total)
+          && (projectId ? Number(projectId) === Number(change.projectId)
+            : (user.projectName || user.project_name) === change.projectName)) {
+        result.push({id:['offer',change.companyId,change.id,change.revision].join(':'),
+          type:'unexpected',recipientUserId:user.id,read:false,projectId:change.projectId,
+          text:['На согласование',change.projectName,change.description].filter(Boolean).join(' · ')});
+      }
+      continue;
+    }
     const mine = text(change.addedBy) && text(change.addedBy) === text(user.name) && change.addedByRole === user.role;
     if (pending ? mine || !reviewers.includes(user.role) : !mine) continue;
     const assigned = user.assignedProjects || user.assigned_projects || [];

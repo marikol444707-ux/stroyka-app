@@ -25,6 +25,13 @@ def register_customer_extra_works(app, scope, authenticated):
     def read(cur, actors, row_id=None, lock=False):
         where, params = scope.visible(actors, ROLES)
         fields = (*FIELDS, 'status', 'approved_by', 'approved_at', 'agreement_number')
+        # Keep the original published legacy proposals (without an author role).
+        # Staff submissions must have a director publication in this exact project.
+        where = "(" + where + """) AND (r.status <> 'Ожидает согласования'
+            OR NULLIF(r.added_by_role,'') IS NULL OR EXISTS (
+              SELECT 1 FROM audit_log a WHERE a.entity_id=r.id AND a.entity_type='unexpected_work'
+              AND a.company_id=r.company_id AND a.project_id=r.project_id AND a.owner_scope='company'
+              AND a.action='customer_offer' AND a.user_role='директор'))"""
         if row_id is not None:
             where += ' AND r.id=%s'; params = [*params, row_id]
         cur.execute('SELECT ' + ','.join('r.' + field for field in fields)

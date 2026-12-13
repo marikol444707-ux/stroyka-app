@@ -228,7 +228,8 @@ export function useAppCoreRuntime({
     setActivityLog,
     setNotifications,
     setShowNotifications: appMainState.setShowNotifications,
-    user: currentUser,
+    user: currentUser && companyContext?.selectedCompanyId ? {...currentUser,
+      companyId:companyContext.selectedCompanyId,role:companyContext.selectedCompany?.role || currentUser.role} : currentUser,
   });
 
   useNotificationDismissEffect(appMainState.setShowNotifications);
@@ -557,7 +558,9 @@ export function useAppCoreRuntime({
     visibleProjects,
   } = useAppNavigationRuntime({
     ROLES,
-    data: { clients: appMainState.clients, materials, projects, tools },
+    data: { clients: appMainState.clients, materials, projects, tools, staff:appMainState.staff,
+      contracts:appMainState.contracts, brigadeContracts:appMainState.brigadeContracts,
+      projectDocuments:appMainState.projectDocuments, interimActs:appMainState.interimActs },
     state: { globalSearch, isMobile, masterProjectId, user: currentUser, companyContext },
     actions: {
       loadPricelistItems,

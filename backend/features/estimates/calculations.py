@@ -63,7 +63,9 @@ def project_sections(role, sections):
                 "workPackage", "sectionName", "estimateItemKey", "hiddenWork", "comment", "isImported",
                 "parentWorkKey", "parentWorkName", "workKey", "workName", "resourceRole",
             ) if key in item})
-        if rows or role == "прораб":
+        if role == "прораб":
+            result.append({**{key: section[key] for key in ("id", "name") if key in section}, "items": rows})
+        elif rows:
             result.append({"id": section.get("id"), "name": section.get("name"), "items": rows})
     return result
 

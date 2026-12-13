@@ -98,3 +98,20 @@ class CustomerExtraWorksTests(unittest.TestCase):
         self.assertEqual(self.offer(row_id)['status'],'Отклонено')
         self.sql("UPDATE unexpected_works SET status='На рассмотрении' WHERE id=%s",(row_id,))
         self.assertNotIn(row_id,[r['id'] for r in self.api(self.customer,'GET','/unexpected-works/customer-visible')])
+
+    def test_director_sends_priced_terms_to_assigned_customer_before_numbering(self):
+        row_id = self.seed()
+        self.sql("UPDATE unexpected_works SET added_by_role='мастер',price=0,total=0 WHERE id=%s", (row_id,))
+        path = f'/unexpected-works/{row_id}'
+        self.assertNotIn(row_id, [r['id'] for r in self.api(self.customer,'GET','/unexpected-works/customer-visible')])
+        self.api(self.fixture['users']['director'], 'PUT', path,
+                 {'status':'Утверждено отдельной допработой','price':151})
+        row = self.offer(row_id)
+        director = self.fixture['users']['director']
+        self.api(director,'PUT',path,{'status':'Утверждено отдельной допработой','price':151})
+        self.api(director,'PUT',path,{'status':'Ожидает согласования','price':123},expected=409)
+        self.api(director,'DELETE',path,expected=409)
+        self.assertEqual((row['status'],row['total'],row['agreementNumber']), ('Ожидает согласования',302,None))
+        self.assertEqual(self.sql('SELECT id FROM work_journal WHERE unexpected_work_id=%s',(row_id,)), [])
+        self.api(self.customer,'POST',path+'/customer-decision',{'decision':'approve','revision':row['revision']})
+        self.assertGreater(self.offer(row_id)['agreementNumber'],0)

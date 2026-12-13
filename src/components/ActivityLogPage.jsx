@@ -1,4 +1,7 @@
 import React, {useEffect, useMemo, useState} from 'react';
+import RegistryExcel from './RegistryExcel';
+import { auditActionLabel } from '../utils/auditActionLabels';
+import { moscowTime } from '../utils/moscowTime';
 import {API} from '../api';
 
 const parseAuditDate = (value) => {
@@ -16,7 +19,7 @@ const parseAuditDate = (value) => {
 const formatAuditTime = (value) => {
   const date = parseAuditDate(value);
   if (!date) return value ? String(value) : '—';
-  return date.toLocaleTimeString('ru-RU', {hour: '2-digit', minute: '2-digit', second: '2-digit',timeZone:'Europe/Moscow'});
+  return moscowTime(date.toISOString(), true).split(' ').pop();
 };
 
 const formatAuditDate = (value) => {
@@ -33,7 +36,7 @@ const formatAuditDate = (value) => {
 };
 
 const auditActionText = (entry) => {
-  const action = entry.action || '—';
+  const action = auditActionLabel(entry.action) || '—';
   const description = entry.description || '';
   return `${action}${description ? ` — ${description}` : ''}`;
 };
@@ -119,7 +122,7 @@ const buildAuditQuery = (filters) => {
   return params.toString();
 };
 
-export default function ActivityLogPage({C, auditLog, roleLabels, isMobile = false, companyKey = ''}) {
+export default function ActivityLogPage({C, auditLog, users, roleLabels, isMobile = false, companyKey = ''}) {
   const [filters, setFilters] = useState({search:'', userName:'', userRole:'', action:'', projectName:'', dateFrom:'', dateTo:''});
   const [visibleCount, setVisibleCount] = useState(isMobile ? 40 : 80);
   const [serverRows, setServerRows] = useState([]);
@@ -165,7 +168,8 @@ export default function ActivityLogPage({C, auditLog, roleLabels, isMobile = fal
     setFilters(prev => ({...prev, [key]: value}));
   };
 
-  const userOptions = useMemo(() => uniqueOptions(optionRows, 'userName'), [optionRows]);
+  const userOptions = useMemo(() => uniqueOptions(optionRows, 'userName')
+    .filter(name => !Array.isArray(users) || users.some(user => user.name === name && user.active !== false)), [optionRows, users]);
   const roleOptions = useMemo(() => uniqueOptions(optionRows, 'userRole'), [optionRows]);
   const actionOptions = useMemo(() => uniqueOptions(optionRows, 'action'), [optionRows]);
   const projectOptions = useMemo(() => uniqueOptions(optionRows, 'projectName'), [optionRows]);
@@ -232,7 +236,7 @@ export default function ActivityLogPage({C, auditLog, roleLabels, isMobile = fal
       </select>
       <select value={filters.action} onChange={e => setFilter('action', e.target.value)} style={inputStyle(C, isMobile)}>
         <option value="">Все действия</option>
-        {actionOptions.map(action => <option key={action} value={action}>{action}</option>)}
+        {actionOptions.map(action => <option key={action} value={action}>{auditActionLabel(action)}</option>)}
       </select>
       <select value={filters.projectName} onChange={e => setFilter('projectName', e.target.value)} style={inputStyle(C, isMobile)}>
         <option value="">Все объекты</option>
@@ -290,7 +294,13 @@ export default function ActivityLogPage({C, auditLog, roleLabels, isMobile = fal
             {serverError ? ` · ${serverError}` : ''}
           </div>
         </div>
+        <RegistryExcel title="Журнал действий" columns={['Время МСК','Сотрудник','Роль','Объект','Действие','Описание']}
+          moneyFrom={6} disabled={!filteredRows.length || serverLoading}
+          rows={() => filteredRows.map(row => [moscowTime(row.createdAt, true),row.userName,
+            roleLabels[row.userRole] || row.userRole,row.projectName,auditActionLabel(row.action),row.description])}
+          style={{minHeight:44,padding:'8px 14px'}}/>
       </div>
+      {allRows.length >= 300 && <small>В файл попадут загруженные записи. Уточните период или фильтры для выборки до 300 строк.</small>}
 
       {filterPanel}
 

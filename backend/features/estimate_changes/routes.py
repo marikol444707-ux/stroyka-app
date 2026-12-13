@@ -249,7 +249,7 @@ def register_estimate_changes_module(app, deps):
         )
         cur.execute(
             """SELECT id,company_id,project_id,project_name,status,description,unit,quantity,
-                      added_by,change_type,price,total,approved_at,approved_by,agreement_number,included_in_estimate_id
+                      added_by,change_type,price,total,approved_at,approved_by,agreement_number,included_in_estimate_id,reason
                  FROM unexpected_works
                 WHERE id=%s
                 FOR UPDATE""",
@@ -720,6 +720,21 @@ def register_estimate_changes_module(app, deps):
             if actor["role"] not in ("директор", "зам_директора", "прораб", "главный_инженер"):
                 raise HTTPException(403, "Нет права принимать допработу")
             new_status = str(payload.get("status") or old_status)
+            if old_status == "Ожидает согласования" and row.get("approved_at"):
+                cur.execute("""SELECT 1 AS published FROM audit_log WHERE company_id=%s AND project_id=%s
+                    AND owner_scope='company' AND entity_type='unexpected_work' AND entity_id=%s
+                    AND action='customer_offer' AND user_role='директор' LIMIT 1""", (company_id,project_id,id))
+                if (cur.fetchone() or {}).get("published"):
+                    try:
+                        price_unchanged = Decimal(str(payload.get("price",row["price"]))) == Decimal(str(row["price"]))
+                    except InvalidOperation:
+                        price_unchanged = False
+                    if (actor["role"] == "директор" and new_status in approved_statuses
+                            and str(payload.get("reason",row.get("reason"))) == str(row.get("reason"))
+                            and price_unchanged):
+                        conn.commit()
+                        return {"ok": True, "journalId": None, "awaitingCustomer": True}
+                    raise HTTPException(409, "Условия отправлены заказчику. Дождитесь решения.")
             if new_status == "Аннулировано":
                 if actor["role"] != "директор":
                     raise HTTPException(403, "Аннулировать утверждённую допработу может только директор")
@@ -785,6 +800,22 @@ def register_estimate_changes_module(app, deps):
             if approving and (not total.is_finite() or total == 0 or
                               (total < 0 and row.get("change_type") != "Исключение объёма")):
                 raise HTTPException(400, "Проверьте количество и цену")
+            # An assigned customer makes the final decision before a supplement exists.
+            publish = False
+            if approving:
+                cur.execute("""SELECT EXISTS (
+                    SELECT 1 FROM user_company_roles m JOIN users u ON u.id=m.user_id
+                    WHERE m.company_id=%s AND m.active AND m.role='заказчик'
+                    AND COALESCE(to_jsonb(u)->>'active','true') <> 'false'
+                    AND (m.assigned_projects::jsonb @> jsonb_build_array(%s::text)
+                         OR (m.is_default AND COALESCE(m.assigned_projects::jsonb,'[]')='[]'
+                             AND u.project_name=%s))
+                    ) AS assigned_customer""", (company_id, project_name, project_name))
+                publish = bool(cur.fetchone().get("assigned_customer"))
+                if publish:
+                    if actor["role"] != "директор":
+                        raise HTTPException(403, "Предложение заказчику отправляет директор")
+                    new_status = "Ожидает согласования"
             approved_by = actor.get("name") or ""
             approved_at = date.today().isoformat()
             if new_status in approved_statuses:
@@ -862,13 +893,15 @@ def register_estimate_changes_module(app, deps):
                     except Exception as error:
                         raise HTTPException(409, "Утверждение отменено. Не удалось создать запись в журнале работ.") from error
 
+            if publish:
+                _audit_work(cur, actor, project, id, "customer_offer", f"Допработа № {id} передана заказчику")
             if price != Decimal(str(row.get("price") or 0)):
                 _audit_work(cur, actor, project, id, "price_change", f"Цена допработы № {id} изменена")
             if new_status != old_status:
                 _audit_work(cur, actor, project, id, "status_change",
                             f"Допработа № {id}. Статус изменён с «{old_status}» на «{new_status}»")
             conn.commit()
-            return {"ok": True, "journalId": auto_journal_id}
+            return {"ok": True, "journalId": auto_journal_id, **({"awaitingCustomer": True} if publish else {})}
         except Exception:
             conn.rollback()
             raise
@@ -897,6 +930,8 @@ def register_estimate_changes_module(app, deps):
             )
             company_id = _positive_int(row.get("company_id"))
             project_id = _positive_int(row.get("project_id"))
+            if row.get("status") == "Ожидает согласования" and row.get("approved_at"):
+                raise HTTPException(409, "Предложение ожидает решения заказчика")
             if row.get("status") in approved_statuses | {"Включено в новую смету"} or row.get("included_in_estimate_id"):
                 raise HTTPException(409, "Используйте аннулирование директором с указанием причины")
             if row.get("status") == "Аннулировано":

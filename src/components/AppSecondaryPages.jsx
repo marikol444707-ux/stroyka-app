@@ -258,6 +258,7 @@ export default function AppSecondaryPages({ activePage, ui, constants, state, ac
 
       {activePage === 'activitylog' && (
         <ActivityLogPage
+          users={users}
           C={C}
           tbl={tbl}
           tblH={tblH}

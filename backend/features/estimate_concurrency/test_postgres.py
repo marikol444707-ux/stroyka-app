@@ -335,6 +335,19 @@ class EstimateConcurrencyPostgresTests(unittest.TestCase):
                     self.assertEqual(error.exception.status_code, 403)
                     self.assertEqual(self.snapshot(), before)
 
+    def test_foreman_snapshot_keeps_price_only_in_storage(self):
+        rows = [{"name":"Раздел", "id":1, "items":[{"name":"Работа","quantity":2,"priceWork":17}]}]
+        revision = self.sql("UPDATE estimates SET sections_json=%s WHERE id=7 RETURNING revision", (json.dumps(rows),))[0][0]
+        visible = json.loads(json.dumps(rows))
+        del visible[0]["items"][0]["priceWork"]
+        visible[0]["items"][0]["comment"] = "Сверено"
+        result = self.route(7, dict(sections=visible,expectedRevision=revision), "1","company",
+                            {"companyId":1,"role":"прораб","name":"Actor"})
+        self.assertEqual(result["sections"],visible)
+        rows[0]["items"][0]["comment"] = "Сверено"
+        self.assertEqual(self.sql("SELECT sections_json::jsonb FROM estimates WHERE id=7"),[(rows,)])
+        self.assertEqual(self.sql("SELECT sections_json::jsonb FROM estimate_versions ORDER BY id DESC LIMIT 1"),[(rows,)])
+
     def test_saved_snapshot_uses_actor_and_server_sections(self):
         for role in ("прораб", "главный_инженер", "сметчик"):
             rows = [{"items": [{"name": "Work", "isImported": True, "quantity": 2}]}]

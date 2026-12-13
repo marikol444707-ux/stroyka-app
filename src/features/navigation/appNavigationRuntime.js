@@ -108,10 +108,21 @@ export function useAppNavigationRuntime({
       ? state.companyContext.companies?.some(member => member.active !== false && Number(member.companyId) === Number(id))
       : Number(id) === company);
   });
+  const extraMatches = (rows, page, icon, name, detail) => {
+    if (!canAccess(page)) return [];
+    return scoped(rows).filter(row => Number(row.companyId ?? row.company_id) > 0)
+      .map(row => ({icon, title:name(row), subtitle:detail(row), page}))
+      .filter(row => row.title && [row.title,row.subtitle].some(v => String(v || '').toLowerCase().includes(searchTerm)));
+  };
   const searchResults = (!isMobile && searchTerm.length >= 2) ? [
     ...scoped(projects)
       .filter(project => String(project.name || '').toLowerCase().includes(searchTerm))
       .map(project => ({ icon: '📋', title: project.name, subtitle: project.client, page: 'projects' })),
+    ...extraMatches(data.brigadeContracts,'projects','📄',r=>r.number || 'БР-'+r.id,r=>[r.brigadeName,r.projectName].filter(Boolean).join(' · ')),
+    ...extraMatches(data.contracts,'projects','📄',r=>r.number || r.contractNumber || r.name,r=>r.projectName || r.project),
+    ...extraMatches(data.projectDocuments,'projects','📄',r=>r.name || r.title || r.fileName,r=>r.projectName || r.project),
+    ...extraMatches(data.interimActs,'accounting','📄',r=>'Акт № '+r.id,r=>r.project),
+    ...extraMatches(data.staff,'personnel','👤',r=>r.name || r.fullName,r=>r.position || r.role),
     ...scoped(clients)
       .filter(client => String(client.name || '').toLowerCase().includes(searchTerm))
       .map(client => ({ icon: '👥', title: client.name, subtitle: client.phone, page: 'clients' })),

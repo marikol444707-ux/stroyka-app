@@ -29,3 +29,10 @@ test('other roles do not see the company export entry', () => {
   render(<SettingsPage {...props('бухгалтер')} />);
   expect(screen.queryByRole('button', {name: 'Выгрузить все данные компании'})).toBeNull();
 });
+
+test('partial requisites do not look complete',()=>{
+  global.fetch=jest.fn(async()=>({ok:true,json:async()=>({items:[]})}));
+  render(<SettingsPage {...props('директор')} companyRequisites={{fullName:'Пример'}}/>);
+  expect(screen.queryByText(/Реквизиты компании сохранены/)).toBeNull();
+  expect(screen.getByText(/Не заполнены/)).toHaveTextContent('ИНН');
+});
