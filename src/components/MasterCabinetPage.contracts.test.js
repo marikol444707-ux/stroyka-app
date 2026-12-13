@@ -85,3 +85,11 @@ test('документы берут договор выбранного объе
                 {id: 3, masterId: 12, project: 'B', companyId: 2}]});
   expect(contract?.id).toBe(3);
 });
+
+test('staff contract uses staff card identity and brigade contract uses account identity', () => {
+  const user = {id: 3, staffId: 7};
+  const contracts = [{masterId: 3}, {masterId: 7}];
+  expect(resolveMasterContractDocument({user, contracts}).contract).toBe(contracts[1]);
+  const brigadeContracts = [{contractorId: 3}];
+  expect(resolveMasterContractDocument({user, brigadeContracts}).contract).toBe(brigadeContracts[0]);
+});

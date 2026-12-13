@@ -253,6 +253,8 @@ export default function EstimatesPage({ ctx }) {
 
             {estimatesTab==='import'&&(
               <EstimateImportView
+                API={API}
+                companyId={companyContext?.selectedCompanyId}
                 C={C}
                 card={card}
                 inp={inp}

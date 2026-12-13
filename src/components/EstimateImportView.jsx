@@ -4,6 +4,8 @@ import EstimateImportSupportedFormat from './EstimateImportSupportedFormat';
 import EstimateImportUploadButton from './EstimateImportUploadButton';
 
 export default function EstimateImportView({
+  API,
+  companyId,
   C,
   card,
   inp,
@@ -30,6 +32,8 @@ export default function EstimateImportView({
           Загрузите Excel файл из Гранд Сметы — система автоматически распознает разделы и позиции.
         </p>
         <EstimateImportSettings
+          API={API}
+          companyId={companyId}
           inp={inp}
           projects={projects}
           newEstimate={newEstimate}

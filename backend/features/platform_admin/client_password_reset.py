@@ -6,6 +6,7 @@ this user is replaced and the link works once.
 """
 
 import json
+from ..password_reset.notices import reset_deadline
 from datetime import datetime
 
 import psycopg2.extras
@@ -140,7 +141,7 @@ def issue_client_password_reset_link(
 
             issued_at = now or datetime.now()
             expires = issued_at + RESET_TTL
-            expires_text = expires.strftime("%d.%m.%Y %H:%M")
+            expires_text = reset_deadline(expires)
             token = new_password_reset_link_token()
             token_hash = password_reset_token_hash(auth_secret, email, token)
             link = password_reset_link(public_url, email, token)

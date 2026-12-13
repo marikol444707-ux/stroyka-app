@@ -1,6 +1,7 @@
 """Routes moved verbatim from backend/main.py."""
 
 import json
+from ..password_reset.notices import reset_deadline, notify_changed
 import os
 from fastapi import APIRouter, HTTPException
 try:
@@ -38,7 +39,7 @@ def register_password_reset_module(app, deps):
 
     def _upsert_password_reset_task(cur, user_id, user_name: str, email: str, code: str, expires, email_sent: bool):
         dedupe_key = _password_reset_dedupe_key(user_id)
-        expires_text = expires.strftime("%d.%m.%Y %H:%M")
+        expires_text = reset_deadline(expires)
         title = f"Сброс пароля: {email}"
         code_line = (
             f"Код: {code}\n"
@@ -126,7 +127,7 @@ def register_password_reset_module(app, deps):
     def _send_password_reset_email(email: str, user_name: str, code: str, expires) -> bool:
         if _should_skip_password_reset_email(email):
             return False
-        expires_text = expires.strftime("%d.%m.%Y %H:%M")
+        expires_text = reset_deadline(expires)
         body = (
             f"Здравствуйте, {user_name or 'пользователь'}.\n\n"
             "Для входа в СтройКа был запрошен сброс пароля.\n\n"
@@ -187,8 +188,9 @@ def register_password_reset_module(app, deps):
         from backend.features.account_registration.password_policy import ensure_new_password
         new_password = ensure_new_password(new_password)
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor()
-        cur.execute("SELECT id, reset_token, reset_token_expires FROM users WHERE LOWER(email)=%s", (email,))
+        cur.execute("SELECT id, reset_token, reset_token_expires FROM users WHERE LOWER(email)=%s FOR UPDATE", (email,))
         row = cur.fetchone()
         if not row or not row[1] or not _verify_password_reset_token(email, code, row[1]):
             cur.close(); conn.close()
@@ -202,9 +204,10 @@ def register_password_reset_module(app, deps):
         _close_password_reset_task(cur, row[0])
         conn.commit()
         cur.close(); conn.close()
-        log_audit(user_name="—", user_role="—",
+        log_audit(user_name=f"Пользователь {row[0]}", user_role="—",
                   action="password_reset", entity_type="user", entity_id=row[0],
-                  description="Сброс пароля через код восстановления")
+                  description="Сброс пароля по ссылке" if len(code) > 6 else "Сброс пароля по коду")
+        notify_changed(email, _send_email, _should_skip_password_reset_email)
         return {"ok": True, "message": "Пароль изменён, можно входить"}
 
     app.include_router(router)

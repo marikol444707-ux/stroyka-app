@@ -5,7 +5,15 @@ from ..accountable_payments import test_advances_postgres as fixture
 
 @unittest.skipUnless(fixture.guarded.RUN_POSTGRES, 'Use isolated A93 launcher')
 class RetentionPostgresTests(unittest.TestCase):
-    setUpClass = classmethod(fixture.AdvancePostgresTests.setUpClass.__func__)
+    @classmethod
+    def setUpClass(cls):
+        from importlib import import_module
+        fixture.AdvancePostgresTests.setUpClass.__func__(cls)
+        migration = import_module("migrations.versions.0142_retention_status")
+        with cls.conn.cursor() as cur:
+            cur.execute(migration.SCHEMA_SQL)
+            cur.execute(migration.SCHEMA_SQL)
+
     tearDownClass = classmethod(fixture.AdvancePostgresTests.tearDownClass.__func__)
     setUp = fixture.AdvancePostgresTests.setUp
     sql = fixture.AdvancePostgresTests.sql
@@ -32,9 +40,10 @@ class RetentionPostgresTests(unittest.TestCase):
         self.assertEqual(self.client.post('/interim-acts/1/pay',json={'amount':9501}).status_code,400)
         paid=self.client.post('/interim-acts/1/pay',json={'amount':9500})
         self.assertEqual(paid.status_code,200,paid.text)
-        self.assertEqual((self.act_row()['remainingAmount'],self.act_row()['status']),(0,'Частично оплачен'))
+        self.assertEqual((self.act_row()['remainingAmount'],self.act_row()['status']),(0,'Оплачен'))
         self.assertEqual(self.hold(0,1).status_code,409)
         result=self.release();self.assertEqual(result.status_code,200,result.text)
+        self.assertEqual(self.act_row()['status'],'Частично оплачен')
         self.assertEqual(self.sql('SELECT count(*) FROM project_payments')[0][0],1)
         self.assertEqual((self.act_row()['remainingAmount'],self.act_row()['paidAmount']),(500,9500))
         self.assertEqual(self.release(revision=2).status_code,409)

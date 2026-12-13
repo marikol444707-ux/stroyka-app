@@ -407,7 +407,7 @@ def register_interim_acts_module(app, deps):
             if next_paid + credited + retained + tool_amount > total_amount:
                 conn.rollback()
                 raise HTTPException(status_code=400, detail=f"Оплата превышает сумму акта. Остаток к оплате: {max(0, total_amount-current_paid-credited-retained-tool_amount):.2f} ₽")
-            status = "Оплачен" if next_paid + credited + tool_amount >= total_amount else "Частично оплачен"
+            status = "Оплачен" if next_paid + credited + retained + tool_amount >= total_amount else "Частично оплачен"
             cur.execute("UPDATE interim_acts SET paid_amount=%s, status=%s WHERE id=%s", (next_paid, status, id))
             paid_by = data.get("paidBy") or _current_user.get("name") or ""
             paid_date = data.get("paidDate") or None

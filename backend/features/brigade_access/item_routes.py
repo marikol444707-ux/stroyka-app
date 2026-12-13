@@ -318,36 +318,49 @@ def register_brigade_contract_items_module(app, deps):
         x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         _current_user: dict = Depends(get_current_user),
+        item_ids: Optional[str] = None,
     ):
+        try:
+            ids = sorted({int(value) for value in item_ids.split(",")}) if item_ids is not None else [id]
+            if id not in ids or not 0 < ids[0] <= ids[-1] <= 2147483647:
+                raise ValueError
+        except ValueError:
+            raise HTTPException(400, "Проверьте список позиций наряда")
         conn = get_db()
         conn.autocommit = False
         cur = conn.cursor()
         try:
-            cur.execute("SELECT contract_id,COALESCE(NULLIF(work_package,''),'Основная'),COALESCE(done_quantity,0) FROM brigade_contract_items WHERE id=%s FOR UPDATE", (id,))
-            item = cur.fetchone()
-            if not item:
-                raise HTTPException(status_code=404, detail="Запись не найдена")
-            contract, actor, project = resolve_brigade_contract_actor(
-                cur,
-                _current_user,
-                row_get(item, "contract_id", 0),
-                (*finance_roles, "прораб", "главный_инженер", "сметчик"),
-                x_company_id=x_company_id,
-                x_company_mode=x_company_mode,
-                for_update=True,
-            )
-            item_package = row_get(item, "work_package", 1) or contract["workPackage"]
-            if not has_package_access(actor, item_package):
-                raise HTTPException(status_code=403, detail="Нет доступа к пакету работ")
-            if float(row_get(item, "done_quantity", 2, 0) or 0) > 0:
-                raise HTTPException(409, "По этой позиции уже начаты работы. Удалить назначение нельзя")
-            cur.execute("SELECT 1 FROM work_journal WHERE contract_item_id=%s LIMIT 1", (id,))
-            if cur.fetchone():
-                raise HTTPException(409, "По этой позиции уже есть запись о работе. Удалить назначение нельзя")
-            cur.execute("DELETE FROM brigade_contract_items WHERE id=%s AND contract_id=%s RETURNING contract_id", (id, contract["id"]))
-            row = cur.fetchone()
-            if not row:
-                raise HTTPException(status_code=409, detail="Позиция договора изменилась. Обновите страницу")
+            contract = None
+            for item_id in ids:
+                cur.execute("SELECT contract_id,COALESCE(NULLIF(work_package,''),'Основная'),COALESCE(done_quantity,0) FROM brigade_contract_items WHERE id=%s FOR UPDATE", (item_id,))
+                item = cur.fetchone()
+                if not item:
+                    raise HTTPException(status_code=404, detail="Запись не найдена")
+                if contract and row_get(item, "contract_id", 0) != contract["id"]:
+                    raise HTTPException(409, "Позиции должны входить в один договор")
+                if not contract:
+                    contract, actor, project = resolve_brigade_contract_actor(
+                        cur,
+                        _current_user,
+                        row_get(item, "contract_id", 0),
+                        (*finance_roles, "прораб", "главный_инженер", "сметчик"),
+                        x_company_id=x_company_id,
+                        x_company_mode=x_company_mode,
+                        for_update=True,
+                    )
+                item_package = row_get(item, "work_package", 1) or contract["workPackage"]
+                if not has_package_access(actor, item_package):
+                    raise HTTPException(status_code=403, detail="Нет доступа к пакету работ")
+                if float(row_get(item, "done_quantity", 2, 0) or 0) > 0:
+                    raise HTTPException(409, "По этой позиции уже начаты работы. Удалить назначение нельзя")
+                cur.execute("SELECT 1 FROM work_journal WHERE contract_item_id=%s LIMIT 1", (item_id,))
+                if cur.fetchone():
+                    raise HTTPException(409, "По этой позиции уже есть запись о работе. Удалить назначение нельзя")
+            for item_id in ids:
+                cur.execute("DELETE FROM brigade_contract_items WHERE id=%s AND contract_id=%s RETURNING contract_id", (item_id, contract["id"]))
+                row = cur.fetchone()
+                if not row:
+                    raise HTTPException(status_code=409, detail="Позиция договора изменилась. Обновите страницу")
             recalc_brigade_contract_total(cur, contract["id"])
             conn.commit()
             return {"ok": True, "companyId": contract["companyId"], "projectId": project["id"]}

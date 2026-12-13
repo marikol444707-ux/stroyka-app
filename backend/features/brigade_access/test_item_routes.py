@@ -230,6 +230,26 @@ class BrigadeContractItemsTest(unittest.TestCase):
         self.assertFalse(any(call[0].startswith("UPDATE brigade_contract_items") for call in cursor.calls))
         self.assertTrue(connection.rolled_back)
 
+    def test_withdraw_order_validate_all_before_any_delete(self):
+        for second in [(7, "Основная", 1), (8, "Основная", 0), None]:
+            cur = FakeCursor(fetchone_results=[(7, "Основная", 0), None, second])
+            app, conn = build(cur)
+            with self.assertRaises(HTTPException):
+                app.routes["DELETE", "/brigade-contract-items/{id}"](
+                    id=4, item_ids="4,5", x_company_id="3", x_company_mode="company", _current_user={})
+            self.assertFalse(any(sql.startswith("DELETE") for sql, _ in cur.calls))
+            self.assertTrue(conn.rolled_back)
+
+    def test_withdraw_order_recalculates_once(self):
+        recalc = []
+        cur = FakeCursor(fetchone_results=[(7, "Основная", 0), None, (7, "Основная", 0), None, (7,), (7,)])
+        app, conn = build(cur, recalc_calls=recalc)
+        app.routes["DELETE", "/brigade-contract-items/{id}"](
+            id=4, item_ids="4,5", x_company_id="3", x_company_mode="company", _current_user={})
+        self.assertEqual(recalc, [7])
+        self.assertEqual([p for sql, p in cur.calls if sql.startswith("DELETE")], [(4, 7), (5, 7)])
+        self.assertTrue(conn.committed)
+
     def test_delete_recalcs_total(self):
         recalc = []
         cursor = FakeCursor(fetchone_results=[(7, "Основная", 0), None, (7,)])

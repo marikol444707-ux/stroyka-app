@@ -220,9 +220,9 @@ def _authorize_operations(cur, deps, actor_id, company_id, rows):
 def history(cur, deps, actor_id, company_id, *, limit, before_id=None, request_id=None,
             documentKind=None, documentId=None, payerCompanyId=None, supplierId=None, projectName=None):
     authorize = deps['authorize_read']
-    authorize(cur, actor_id, company_id, '', '', payer_company_id=company_id)
+    authorize(cur, actor_id, company_id, None, None, payer_company_id=company_id)
     if payerCompanyId is not None:
-        authorize(cur, actor_id, company_id, '', '', payer_company_id=payerCompanyId)
+        authorize(cur, actor_id, company_id, None, None, payer_company_id=payerCompanyId)
     where, params = ['o.company_id=%s'], [company_id]
     for expression, value in [('o.id<%s', before_id), ('o.request_id=%s', request_id),
                               ('o.payer_company_id=%s', payerCompanyId), ('o.supplier_id=%s', supplierId),

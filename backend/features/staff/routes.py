@@ -442,6 +442,15 @@ def register_staff_module(app, deps):
             "assignedPackages": assigned_packages,
         }
 
+    def _notice_staff_password(access, actor):
+        if not access or access.get("action") != "password_updated":
+            return
+        from ..password_reset.notices import notify_changed
+        log_audit(user_name=actor.get("name") or str(actor.get("id")), user_role=actor.get("role"),
+                  action="password_change", entity_type="user", entity_id=access["id"],
+                  description="Пароль изменён через карточку сотрудника")
+        notify_changed(access["email"], deps.get("send_email"), deps.get("skip_password_reset_email"))
+
     @app.get("/staff")
     def get_staff(
         x_company_id: Optional[str] = Header(None, alias="X-Company-Id"),
@@ -771,6 +780,7 @@ def register_staff_module(app, deps):
             if access is None:
                 _link_staff_card_by_email(cur, company_id, new_id, s)
             conn.commit()
+            _notice_staff_password(access, actor)
             log_audit(
                 _actor_name(actor), actor.get("role", ""),
                 "create",
@@ -826,6 +836,7 @@ def register_staff_module(app, deps):
             if access is None:
                 _link_staff_card_by_email(cur, company_id, id, s)
             conn.commit()
+            _notice_staff_password(access, actor)
             log_audit(
                 _actor_name(actor), actor.get("role", ""),
                 "update",

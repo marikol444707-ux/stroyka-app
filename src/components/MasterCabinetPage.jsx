@@ -96,7 +96,7 @@ export const resolveMasterContractDocument = ({
 } = {}) => {
   const userId = Number(user.id);
   const userNameKey = String(user.name || '').trim().toLowerCase();
-  const belongsToUser = (contract) => {
+  const belongsToUser = (contract, identity) => {
     if (selectedProject) {
       const company = contract.companyId ?? contract.company_id;
       const projectCompany = selectedProject.companyId ?? selectedProject.company_id;
@@ -110,13 +110,14 @@ export const resolveMasterContractDocument = ({
       contract.masterId ?? contract.master_id ?? contract.contractorId ?? contract.contractor_id ?? 0
     );
     if (!Number.isInteger(ownerId) || ownerId < 0) return false;
-    if (ownerId > 0) return ownerId === userId;
+    if (ownerId > 0) return ownerId === identity;
     return Boolean(
       userNameKey && String(contract.brigadeName || contract.masterName || '').trim().toLowerCase() === userNameKey
     );
   };
-  const staffContract = (Array.isArray(contracts) ? contracts : []).find(belongsToUser) || null;
-  const brigadeContract = (Array.isArray(brigadeContracts) ? brigadeContracts : []).find(belongsToUser) || null;
+  const staffId = Number(user.staffId || user.staff_id || userId);
+  const staffContract = (Array.isArray(contracts) ? contracts : []).find(item => belongsToUser(item, staffId)) || null;
+  const brigadeContract = (Array.isArray(brigadeContracts) ? brigadeContracts : []).find(item => belongsToUser(item, userId)) || null;
   const contract = staffContract || brigadeContract;
   const items = !staffContract && brigadeContract
     ? (Array.isArray(brigadeContractItems) ? brigadeContractItems : []).filter((item) => (

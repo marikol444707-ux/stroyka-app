@@ -81,7 +81,10 @@ class PasswordResetSessionRevocationTests(unittest.TestCase):
             "_revoke_user_sessions": lambda _cur, user_id: events.append(
                 ("revoke_sessions", user_id)
             ),
-            "log_audit": lambda **_kwargs: None,
+            "log_audit": lambda **kwargs: events.append(("audit", kwargs["entity_id"])),
+            "notify_changed": lambda email, *_args: events.append(("notice", email)),
+            "_send_email": None,
+            "_should_skip_password_reset_email": None,
         })
 
         result = reset({
@@ -91,6 +94,7 @@ class PasswordResetSessionRevocationTests(unittest.TestCase):
         })
 
         self.assertTrue(result["ok"])
+        self.assertEqual(events[-2:], [("audit", 17), ("notice", "user@example.test")])
         self.assertIn(("revoke_sessions", 17), events)
         self.assertLess(events.index(("revoke_sessions", 17)), events.index("commit"))
         self.assertEqual(

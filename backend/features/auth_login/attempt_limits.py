@@ -1,16 +1,10 @@
-"""Login limits that follow the caller address, not the whole account.
-
-Five wrong passwords from one address pause only that address for that
-email. A different address can still sign in with the right password.
-One address also has a cap across every email, so it cannot probe the
-whole company. Messages stay the same for an address that exists and
-one that does not.
-"""
+"""Password limits per address, address/account pair and account across addresses."""
 from datetime import datetime, timedelta
+from math import ceil
+from fastapi import HTTPException
 
-LOGIN_RATE_LIMIT_DETAIL = (
-    "Слишком много попыток входа с вашего адреса. Подождите и попробуйте снова."
-)
+ACCOUNT_BUCKET = "_account_"
+ACCOUNT_FAILURE_LIMIT = 10
 PAIR_FAILURE_LIMIT = 5
 PAIR_BLOCK_MINUTES = 15
 IP_ATTEMPT_LIMIT = 60
@@ -105,7 +99,7 @@ def next_ip_state(state, now: datetime):
     }
 
 
-def next_failure_state(state, now: datetime):
+def next_failure_state(state, now: datetime, limit=PAIR_FAILURE_LIMIT):
     current = _state(state)
     if current and _blocked(current, now):
         return True, current
@@ -115,7 +109,7 @@ def next_failure_state(state, now: datetime):
     else:
         count = current["failed_count"] + 1
         started = current["window_started_at"]
-    blocked = count >= PAIR_FAILURE_LIMIT
+    blocked = count >= limit
     return blocked, {
         "failed_count": count,
         "attempt_count": 0,
@@ -187,7 +181,17 @@ def reserve_ip_attempt(conn, cur, ip: str, now: datetime) -> bool:
 
 def pair_is_waiting(cur, ip: str, email: str, now: datetime) -> bool:
     ensure_login_attempt_table(cur)
-    return pair_is_blocked(_load(cur, ip, account_key(email)), now)
+    key = account_key(email)
+    return any(_blocked(_load(cur, address, key), now) for address in (ip, ACCOUNT_BUCKET))
+
+
+def login_rate_error(cur, ip, email, now):
+    key = account_key(email)
+    states = (_load(cur, ip, IP_ACCOUNT_KEY), _load(cur, ip, key), _load(cur, ACCOUNT_BUCKET, key))
+    wait = max((ceil((state["blocked_until"] - now).total_seconds())
+                for state in states if _blocked(state, now)), default=1)
+    return HTTPException(429, f"Слишком много попыток входа. Повторите через {ceil(wait / 60)} мин.",
+                         headers={"Retry-After": str(wait)})
 
 
 def record_account_failure(conn, cur, ip: str, email: str, now: datetime) -> bool:
@@ -195,11 +199,15 @@ def record_account_failure(conn, cur, ip: str, email: str, now: datetime) -> boo
     previous = _transaction(conn)
     try:
         key = account_key(email)
+        _lock(cur, "login-account:" + key)
+        account_blocked, account_state = next_failure_state(
+            _load(cur, ACCOUNT_BUCKET, key), now, ACCOUNT_FAILURE_LIMIT)
+        _save(cur, ACCOUNT_BUCKET, key, account_state)
         _lock(cur, "login-pair:" + ip + ":" + key)
         blocked, state = next_failure_state(_load(cur, ip, key), now)
         _save(cur, ip, key, state)
         conn.commit()
-        return blocked
+        return blocked or account_blocked
     except Exception:
         conn.rollback()
         raise
@@ -208,7 +216,8 @@ def record_account_failure(conn, cur, ip: str, email: str, now: datetime) -> boo
 
 
 def clear_account_failures(cur, ip: str, email: str) -> None:
-    cur.execute(
-        "DELETE FROM login_attempt_buckets WHERE ip_address=%s AND account_key=%s",
-        (ip, account_key(email)),
-    )
+    for address in (ip, ACCOUNT_BUCKET):
+        cur.execute(
+            "DELETE FROM login_attempt_buckets WHERE ip_address=%s AND account_key=%s",
+            (address, account_key(email)),
+        )

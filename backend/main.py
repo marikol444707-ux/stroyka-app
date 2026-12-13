@@ -5470,6 +5470,8 @@ except ModuleNotFoundError:
 
 
 register_staff_module(app, {
+    "send_email": _send_email,
+    "skip_password_reset_email": _should_skip_password_reset_email,
     "get_db": get_db,
     "get_current_user": get_current_user,
     "require_roles": require_roles,
@@ -5930,6 +5932,11 @@ except ModuleNotFoundError:
     )
 
 register_platform_admin_routes(app, {
+    "send_email": _send_email,
+    "skip_password_reset_email": _should_skip_password_reset_email,
+    "log_audit": log_audit,
+    "auth_secret": AUTH_SECRET,
+    "app_public_url": APP_PUBLIC_URL,
     "get_db": get_db,
     "get_current_user": get_current_user,
     "require_roles": require_roles,
