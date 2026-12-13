@@ -13,6 +13,9 @@ SUITES = (
     'warehouse_receipts.test_inventory_admission_postgres',
     'warehouse_distribution.test_postgres.PostgresTests.test_recipient_is_a_company_member_and_saved_with_movement',
     'company_context.test_release_508_postgres',
+    'company_context.test_namesakes_postgres',
+    'quality_journals.test_legacy_backfill_postgres',
+    'invite_codes.test_company_registration_postgres.CompanyInvitationTests',
 )
 
 

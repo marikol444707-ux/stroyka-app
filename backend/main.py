@@ -556,6 +556,20 @@ def _authenticate_request(request: Request, authorization: Optional[str], *, tou
     except ImportError:
         from features.participant_support.capabilities import enforce_support_route
     enforce_support_route(user, request, get_db=get_db)
+    # Legacy handlers may omit selection entirely. Reject an unrelated tenant
+    # before evaluating a role, even on routes without a company dependency.
+    selected = request.headers.get("X-Company-Id") if request else None
+    if (selected is not None and str(user.get("companyId")) != selected
+            and user.get("role") not in ("поставщик", "заказчик", "system_owner", "platform_admin")):
+        conn = get_db()
+        try:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                _resolve_work_company_context(
+                    cur, user, None, "read", x_company_id=selected,
+                    x_company_mode=request.headers.get("X-Company-Mode"),
+                )
+        finally:
+            conn.close()
     return user
 
 def get_current_user(request: Request, authorization: Optional[str] = Header(default=None)) -> dict:

@@ -194,6 +194,7 @@ def _create_delivery_quality_records(cur, delivery):
         _ensure_material_inspection_row(
             cur,
             project=project,
+            company_id=delivery.get("company_id"),
             material_name=name,
             qty=qty,
             unit=unit,
@@ -214,6 +215,7 @@ def _create_delivery_quality_records(cur, delivery):
         _ensure_cable_journal_row(
             cur,
             project=project,
+            company_id=delivery.get("company_id"),
             cable_brand=name,
             qty=qty,
             supplier=supplier,
@@ -558,6 +560,15 @@ def _receipt_date_value(value):
     text = str(value or "").strip()
     return text[:10] if text else None
 
+def _legacy_journal_project(cur, company_id, name):
+    if company_id is None:
+        return None
+    cur.execute("""SELECT min(id) AS project_id FROM projects WHERE company_id=%s AND name=%s
+                   HAVING count(*)=1""", (company_id, name))
+    row = cur.fetchone()
+    return _row_get(row, "project_id", 0) if row else None
+
+
 def _ensure_material_inspection_row(
     cur,
     *,
@@ -577,12 +588,15 @@ def _ensure_material_inspection_row(
     source_type="",
     source_id=None,
     source_item_key="",
-    source_columns_ready=False,
+    company_id=None, source_columns_ready=False,
 ):
     project = (project or "").strip()
     material_name = (material_name or "").strip()
     qty = _float_or_zero(qty)
     if not project or not material_name or qty <= 0:
+        return False
+    project_id = _legacy_journal_project(cur, company_id, project)
+    if company_id is not None and project_id is None:
         return False
     if not source_columns_ready:
         _ensure_journal_source_columns(cur)
@@ -594,64 +608,66 @@ def _ensure_material_inspection_row(
     exists = False
     if delivery_id:
         try:
-            cur.execute("SELECT id FROM material_inspection_journal WHERE delivery_id=%s LIMIT 1", (delivery_id,))
+            cur.execute("SELECT id FROM material_inspection_journal WHERE company_id IS NOT DISTINCT FROM %s AND delivery_id=%s LIMIT 1", (company_id, delivery_id,))
             exists = bool(cur.fetchone())
         except Exception as e:
             print("INSPECTION ENSURE DELIVERY CHECK ERROR:", str(e))
     if not exists and invoice_id:
         try:
             cur.execute("""SELECT id FROM material_inspection_journal
-                           WHERE invoice_id=%s AND COALESCE(source_item_key,'')=%s
-                           LIMIT 1""", (invoice_id, source_item_key))
+                           WHERE company_id IS NOT DISTINCT FROM %s AND invoice_id=%s AND COALESCE(source_item_key,'')=%s
+                           LIMIT 1""", (company_id, invoice_id, source_item_key))
             exists = bool(cur.fetchone())
         except Exception as e:
             print("INSPECTION ENSURE INVOICE CHECK ERROR:", str(e))
     if not exists and warehouse_history_id:
         try:
-            cur.execute("SELECT id FROM material_inspection_journal WHERE warehouse_history_id=%s LIMIT 1", (warehouse_history_id,))
+            cur.execute("SELECT id FROM material_inspection_journal WHERE company_id IS NOT DISTINCT FROM %s AND warehouse_history_id=%s LIMIT 1", (company_id, warehouse_history_id,))
             exists = bool(cur.fetchone())
         except Exception as e:
             print("INSPECTION ENSURE HISTORY CHECK ERROR:", str(e))
     if not exists and source_type and source_id:
         try:
             cur.execute("""SELECT id FROM material_inspection_journal
-                           WHERE source_type=%s AND source_id=%s AND COALESCE(source_item_key,'')=%s
-                           LIMIT 1""", (source_type, source_id, source_item_key))
+                           WHERE company_id IS NOT DISTINCT FROM %s AND source_type=%s AND source_id=%s AND COALESCE(source_item_key,'')=%s
+                           LIMIT 1""", (company_id, source_type, source_id, source_item_key))
             exists = bool(cur.fetchone())
         except Exception as e:
             print("INSPECTION ENSURE SOURCE CHECK ERROR:", str(e))
     if not exists:
         try:
             cur.execute(f"""SELECT id FROM material_inspection_journal
-                            WHERE project_name=%s
+                            WHERE company_id IS NOT DISTINCT FROM %s AND project_name=%s
                               AND LOWER(TRIM(COALESCE(material_name,'')))=LOWER(TRIM(%s))
                               AND {_sql_norm_unit('unit')}=%s
                               AND COALESCE(quantity,0)=%s
                               AND COALESCE(NULLIF(work_package,''),'Основная')=%s
                               AND COALESCE(received_at::text,'')=%s
                             LIMIT 1""",
-                        (project, material_name, unit.replace(' ', ''), qty, work_package, received_at))
+                        (company_id, project, material_name, unit.replace(' ', ''), qty, work_package, received_at))
             exists = bool(cur.fetchone())
         except Exception as e:
             print("INSPECTION ENSURE LEGACY CHECK ERROR:", str(e))
     if exists:
         return False
     cur.execute("""INSERT INTO material_inspection_journal
-                   (project_name, delivery_id, invoice_id, warehouse_history_id, source_type, source_id, source_item_key,
+                   (company_id, project_id, project_name, delivery_id, invoice_id, warehouse_history_id, source_type, source_id, source_item_key,
                     material_name, unit, quantity, supplier, work_package, received_at,
                     visual_inspection_result, remarks, inspected)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-                (project, delivery_id, invoice_id, warehouse_history_id, source_type or None, source_id, source_item_key,
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                (company_id, project_id, project, delivery_id, invoice_id, warehouse_history_id, source_type or None, source_id, source_item_key,
                  material_name, unit, qty, supplier or "", work_package, received_at,
                  visual_result or "", remarks or "", bool(inspected)))
     return True
 
-def _backfill_material_inspection_journal(cur, project_names=None):
+def _backfill_material_inspection_journal(cur, project_names=None, *, company_id):
+    if type(company_id) is not int or company_id <= 0:
+        raise ValueError("Требуется компания журнала")
     repaired = 0
     source_columns_ready = _ensure_journal_source_columns(cur)
     project_names = list(project_names or [])
-    delivery_where = "WHERE COALESCE(received_quantity,0)>0 AND status IN ('Принято','Проблема')"
-    delivery_params = []
+    delivery_where = "WHERE company_id=%s AND COALESCE(received_quantity,0)>0 AND status IN ('Принято','Проблема')"
+    delivery_params = [company_id]
     if project_names:
         delivery_where += " AND project = ANY(%s)"
         delivery_params.append(project_names)
@@ -675,14 +691,14 @@ def _backfill_material_inspection_journal(cur, project_names=None):
             inspected=True,
             source_type="supply_delivery",
             source_id=delivery_id,
-            source_columns_ready=source_columns_ready,
+            company_id=company_id, source_columns_ready=source_columns_ready,
         ):
             repaired += 1
-    invoice_where = "WHERE COALESCE(status,'Принята') <> 'Аннулирована'"
-    invoice_params = []
+    invoice_where = "WHERE company_id=%s AND COALESCE(status,'Принята') <> 'Аннулирована'"
+    invoice_params = [company_id]
     if project_names:
         invoice_where += " AND (project = ANY(%s) OR location = ANY(%s))"
-        invoice_params = [project_names, project_names]
+        invoice_params.extend([project_names, project_names])
     cur.execute("""SELECT id, project, location, supplier_name, date, items, supply_delivery_id, source_type
                    FROM warehouse_invoices """ + invoice_where, invoice_params)
     for inv in cur.fetchall():
@@ -711,11 +727,11 @@ def _backfill_material_inspection_journal(cur, project_names=None):
                 source_type=source_type or "warehouse_invoice",
                 source_id=invoice_id,
                 source_item_key=_journal_item_key(name, unit, qty, work_package, idx),
-                source_columns_ready=source_columns_ready,
+                company_id=company_id, source_columns_ready=source_columns_ready,
             ):
                 repaired += 1
-    history_where = "WHERE COALESCE(quantity,0)>0 AND LOWER(COALESCE(type,'')) LIKE %s AND COALESCE(project,'')<>'' AND project<>'Основной склад'"
-    history_params = ['приход%']
+    history_where = "WHERE company_id=%s AND COALESCE(quantity,0)>0 AND LOWER(COALESCE(type,'')) LIKE %s AND COALESCE(project,'')<>'' AND project<>'Основной склад'"
+    history_params = [company_id, 'приход%']
     if project_names:
         history_where += " AND project = ANY(%s)"
         history_params.append(project_names)
@@ -735,11 +751,11 @@ def _backfill_material_inspection_journal(cur, project_names=None):
             work_package=work_package,
             source_type="warehouse_history",
             source_id=history_id,
-            source_columns_ready=source_columns_ready,
+            company_id=company_id, source_columns_ready=source_columns_ready,
         ):
             repaired += 1
-    material_where = "WHERE COALESCE(quantity,0)>0 AND COALESCE(project,'')<>''"
-    material_params = []
+    material_where = "WHERE company_id=%s AND COALESCE(quantity,0)>0 AND COALESCE(project,'')<>''"
+    material_params = [company_id]
     if project_names:
         material_where += " AND project = ANY(%s)"
         material_params.append(project_names)
@@ -747,10 +763,10 @@ def _backfill_material_inspection_journal(cur, project_names=None):
     for name, qty, unit, project, work_package in cur.fetchall():
         try:
             cur.execute(f"""SELECT id FROM material_inspection_journal
-                            WHERE project_name=%s
+                            WHERE company_id IS NOT DISTINCT FROM %s AND project_name=%s
                               AND LOWER(TRIM(COALESCE(material_name,'')))=LOWER(TRIM(%s))
                               AND {_sql_norm_unit('unit')}=%s
-                            LIMIT 1""", (project, name, (_norm_base_unit(unit or "шт") or "шт").replace(' ', '')))
+                            LIMIT 1""", (company_id, project, name, (_norm_base_unit(unit or "шт") or "шт").replace(' ', '')))
             if cur.fetchone():
                 continue
         except Exception as e:
@@ -767,14 +783,17 @@ def _backfill_material_inspection_journal(cur, project_names=None):
             source_type="project_stock",
             source_id=None,
             source_item_key=_journal_item_key(name, unit, qty, work_package, "stock"),
-            source_columns_ready=source_columns_ready,
+            company_id=company_id, source_columns_ready=source_columns_ready,
         ):
             repaired += 1
     return repaired
 
-def _ensure_cable_journal_row(cur, *, project, cable_brand, qty, supplier="", received_at=None, delivery_id=None, invoice_id=None, warehouse_history_id=None, work_package="", source_type="", source_id=None, source_item_key="", source_columns_ready=False):
+def _ensure_cable_journal_row(cur, *, project, cable_brand, qty, supplier="", received_at=None, delivery_id=None, invoice_id=None, warehouse_history_id=None, work_package="", source_type="", source_id=None, source_item_key="", company_id=None, source_columns_ready=False):
     cable_info = _detect_cable_info(cable_brand)
     if not cable_info["isCable"]:
+        return False
+    project_id = _legacy_journal_project(cur, company_id, project)
+    if company_id is not None and project_id is None:
         return False
     if not source_columns_ready:
         _ensure_journal_source_columns(cur)
@@ -790,38 +809,38 @@ def _ensure_cable_journal_row(cur, *, project, cable_brand, qty, supplier="", re
     exists = False
     if delivery_id:
         try:
-            cur.execute("SELECT id FROM cable_journal WHERE delivery_id=%s LIMIT 1", (delivery_id,))
+            cur.execute("SELECT id FROM cable_journal WHERE company_id IS NOT DISTINCT FROM %s AND delivery_id=%s LIMIT 1", (company_id, delivery_id,))
             exists = bool(cur.fetchone())
         except Exception as e:
             print("CABLE BACKFILL DELIVERY CHECK ERROR:", str(e))
     if not exists and invoice_id:
         try:
             cur.execute("""SELECT id FROM cable_journal
-                           WHERE invoice_id=%s AND COALESCE(source_item_key,'')=%s
-                           LIMIT 1""", (invoice_id, source_item_key))
+                           WHERE company_id IS NOT DISTINCT FROM %s AND invoice_id=%s AND COALESCE(source_item_key,'')=%s
+                           LIMIT 1""", (company_id, invoice_id, source_item_key))
             exists = bool(cur.fetchone())
         except Exception as e:
             print("CABLE BACKFILL INVOICE CHECK ERROR:", str(e))
     if not exists and warehouse_history_id:
         try:
-            cur.execute("SELECT id FROM cable_journal WHERE warehouse_history_id=%s LIMIT 1", (warehouse_history_id,))
+            cur.execute("SELECT id FROM cable_journal WHERE company_id IS NOT DISTINCT FROM %s AND warehouse_history_id=%s LIMIT 1", (company_id, warehouse_history_id,))
             exists = bool(cur.fetchone())
         except Exception as e:
             print("CABLE BACKFILL HISTORY CHECK ERROR:", str(e))
     if not exists and source_type and source_id:
         try:
             cur.execute("""SELECT id FROM cable_journal
-                           WHERE source_type=%s AND source_id=%s AND COALESCE(source_item_key,'')=%s
-                           LIMIT 1""", (source_type, source_id, source_item_key))
+                           WHERE company_id IS NOT DISTINCT FROM %s AND source_type=%s AND source_id=%s AND COALESCE(source_item_key,'')=%s
+                           LIMIT 1""", (company_id, source_type, source_id, source_item_key))
             exists = bool(cur.fetchone())
         except Exception as e:
             print("CABLE BACKFILL SOURCE CHECK ERROR:", str(e))
     if not exists:
         try:
             cur.execute("""SELECT id FROM cable_journal
-                           WHERE project_name=%s AND cable_brand=%s AND COALESCE(length_received,0)=%s
+                           WHERE company_id IS NOT DISTINCT FROM %s AND project_name=%s AND cable_brand=%s AND COALESCE(length_received,0)=%s
                              AND COALESCE(NULLIF(work_package,''),'Основная')=%s
-                           LIMIT 1""", (project or "", cable_brand or "", _float_or_zero(qty), work_package))
+                           LIMIT 1""", (company_id, project or "", cable_brand or "", _float_or_zero(qty), work_package))
             exists = bool(cur.fetchone())
         except Exception as e:
             print("CABLE BACKFILL LEGACY CHECK ERROR:", str(e))
@@ -829,10 +848,10 @@ def _ensure_cable_journal_row(cur, *, project, cable_brand, qty, supplier="", re
         return False
     try:
         cur.execute("""INSERT INTO cable_journal
-                       (project_name, delivery_id, invoice_id, warehouse_history_id, source_type, source_id, source_item_key,
+                       (company_id, project_id, project_name, delivery_id, invoice_id, warehouse_history_id, source_type, source_id, source_item_key,
                         cable_brand, cable_type, cross_section, cores_count, length_received, supplier, received_at, work_package)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-                    (project or "", delivery_id, invoice_id, warehouse_history_id, source_type or None, source_id, source_item_key,
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                    (company_id, project_id, project or "", delivery_id, invoice_id, warehouse_history_id, source_type or None, source_id, source_item_key,
                      cable_brand or "", cable_info["cableType"], cable_info["section"], cable_info["cores"],
                      qty, supplier or "", received_at, work_package))
         return True
@@ -840,23 +859,25 @@ def _ensure_cable_journal_row(cur, *, project, cable_brand, qty, supplier="", re
         print("CABLE BACKFILL INSERT ERROR:", str(e))
         try:
             cur.execute("""INSERT INTO cable_journal
-                           (project_name, cable_brand, cross_section, cores_count,
+                           (company_id, project_id, project_name, cable_brand, cross_section, cores_count,
                             length_received, supplier, received_at)
-                           VALUES (%s,%s,%s,%s,%s,%s,%s)""",
-                        (project or "", cable_brand or "", cable_info["section"], cable_info["cores"],
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                        (company_id, project_id, project or "", cable_brand or "", cable_info["section"], cable_info["cores"],
                          _float_or_zero(qty), supplier or "", received_at))
             return True
         except Exception as legacy_error:
             print("CABLE BACKFILL LEGACY INSERT ERROR:", str(legacy_error))
     return False
 
-def _backfill_cable_journal(cur, project_names=None):
+def _backfill_cable_journal(cur, project_names=None, *, company_id):
+    if type(company_id) is not int or company_id <= 0:
+        raise ValueError("Требуется компания журнала")
     import json as _json
     repaired = 0
     source_columns_ready = _ensure_journal_source_columns(cur)
     project_names = list(project_names or [])
-    delivery_where = "WHERE COALESCE(received_quantity,0)>0 AND status IN ('Принято','Проблема')"
-    delivery_params = []
+    delivery_where = "WHERE company_id=%s AND COALESCE(received_quantity,0)>0 AND status IN ('Принято','Проблема')"
+    delivery_params = [company_id]
     if project_names:
         delivery_where += " AND project = ANY(%s)"
         delivery_params.append(project_names)
@@ -868,14 +889,14 @@ def _backfill_cable_journal(cur, project_names=None):
                                      supplier=supplier, received_at=received_at, delivery_id=delivery_id,
                                      work_package=work_package, source_type="supply_delivery",
                                      source_id=delivery_id,
-                                     source_columns_ready=source_columns_ready,
+                                     company_id=company_id, source_columns_ready=source_columns_ready,
                                      source_item_key=_journal_item_key(name, unit or "м", qty, work_package)):
             repaired += 1
-    invoice_where = ""
-    invoice_params = []
+    invoice_where = " WHERE company_id=%s"
+    invoice_params = [company_id]
     if project_names:
-        invoice_where = " WHERE project = ANY(%s) OR location = ANY(%s)"
-        invoice_params = [project_names, project_names]
+        invoice_where += " AND (project = ANY(%s) OR location = ANY(%s))"
+        invoice_params.extend([project_names, project_names])
     cur.execute("SELECT id, project, location, supplier_name, date, items, source_type FROM warehouse_invoices" + invoice_where, invoice_params)
     for inv in cur.fetchall():
         invoice_id, project, location, supplier, date_value, items_json, source_type = inv
@@ -894,11 +915,11 @@ def _backfill_cable_journal(cur, project_names=None):
                                          supplier=supplier, received_at=date_value, invoice_id=invoice_id,
                                          work_package=work_package, source_type=source_type or "warehouse_invoice",
                                          source_id=invoice_id,
-                                         source_columns_ready=source_columns_ready,
+                                         company_id=company_id, source_columns_ready=source_columns_ready,
                                          source_item_key=_journal_item_key(name, unit, qty, work_package, idx)):
                 repaired += 1
-    history_where = "WHERE COALESCE(quantity,0)>0 AND LOWER(COALESCE(type,'')) LIKE %s AND COALESCE(project,'')<>'' AND project<>'Основной склад'"
-    history_params = ['приход%']
+    history_where = "WHERE company_id=%s AND COALESCE(quantity,0)>0 AND LOWER(COALESCE(type,'')) LIKE %s AND COALESCE(project,'')<>'' AND project<>'Основной склад'"
+    history_params = [company_id, 'приход%']
     if project_names:
         history_where += " AND project = ANY(%s)"
         history_params.append(project_names)
@@ -909,11 +930,11 @@ def _backfill_cable_journal(cur, project_names=None):
                                      supplier=issued_by, received_at=date_value,
                                      warehouse_history_id=history_id, work_package=work_package,
                                      source_type="warehouse_history", source_id=history_id,
-                                     source_columns_ready=source_columns_ready,
+                                     company_id=company_id, source_columns_ready=source_columns_ready,
                                      source_item_key=_journal_item_key(name, unit or "м", qty, work_package)):
             repaired += 1
-    material_where = "WHERE COALESCE(quantity,0)>0"
-    material_params = []
+    material_where = "WHERE company_id=%s AND COALESCE(quantity,0)>0"
+    material_params = [company_id]
     if project_names:
         material_where += " AND project = ANY(%s)"
         material_params.append(project_names)
@@ -922,7 +943,7 @@ def _backfill_cable_journal(cur, project_names=None):
         name, qty, unit, project, work_package = material
         if _ensure_cable_journal_row(cur, project=project, cable_brand=name, qty=qty,
                                      work_package=work_package, source_type="project_stock",
-                                     source_columns_ready=source_columns_ready,
+                                     company_id=company_id, source_columns_ready=source_columns_ready,
                                      source_item_key=_journal_item_key(name, unit or "м", qty, work_package, "stock")):
             repaired += 1
     return repaired

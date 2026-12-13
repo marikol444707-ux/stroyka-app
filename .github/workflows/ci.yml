@@ -117,6 +117,14 @@ jobs:
           export PATH="$(pg_config --bindir):$PATH"
           python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips backend.features.company_context.test_release_508_postgres
 
+      - name: Run mandatory PostgreSQL checks for company selection, journals and invitations
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips \
+            backend.features.company_context.test_namesakes_postgres \
+            backend.features.quality_journals.test_legacy_backfill_postgres \
+            backend.features.invite_codes.test_company_registration_postgres.CompanyInvitationTests
+
       - name: Run project company link migration on PostgreSQL
         run: |
           export PATH="$(pg_config --bindir):$PATH"
@@ -158,7 +166,6 @@ jobs:
             backend.features.participant_support.test_admin_identity_postgres.AdminIdentityPostgresTests \
             backend.features.participant_support.test_history_contract_merge_postgres.SupplierHistoryContractMergePostgresTests \
             backend.features.invite_codes.test_supplier_registration_postgres.SupplierRegistrationPostgresTests \
-            backend.features.invite_codes.test_company_registration_postgres.CompanyInvitationTests \
             backend.features.invite_codes.test_merged_invitation_postgres.MergedInvitationPostgresTests \
             backend.features.supplier_access.test_profile_postgres.SupplierProfilePostgresTests \
             backend.features.supplier_access.test_identity_regression_postgres.SupplierIdentityRegressionPostgresTests \

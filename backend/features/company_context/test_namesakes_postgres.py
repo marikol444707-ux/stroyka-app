@@ -1,0 +1,135 @@
+"""Exercise real route dependencies without invoking any handler on denied requests."""
+from importlib import import_module
+import json
+import os
+from pathlib import Path
+import re
+import unittest
+
+from fastapi import HTTPException, Request
+from . import test_december_boundaries_postgres as matrix
+
+
+@unittest.skipUnless(os.getenv("SUPPLY_CHAIN_RUN_POSTGRES") == "1", "requires disposable PostgreSQL")
+class NamesakeProjects(unittest.TestCase):
+    api = matrix.CompanyBoundaries.api
+    sql = matrix.CompanyBoundaries.sql
+    setUpClass = classmethod(matrix.CompanyBoundaries.setUpClass.__func__)
+
+    def test_unrelated_company_header_for_each_authenticated_operation(self):
+        inventory = Path(__file__).resolve().parents[3] / 'docs/route-access-inventory.json'
+        routes = json.loads(inventory.read_text())['routes']
+        token = self.main.create_auth_token(self.fixture['users']['stranger'], two_factor_passed=True)
+        # Never enter a handler even if authentication unexpectedly allows the header.
+        def stop_after_auth(request: Request):
+            self.main.get_current_user(request, request.headers['Authorization'])
+            raise HTTPException(418, 'unrelated selection accepted')
+
+        overrides = self.main.app.dependency_overrides
+        previous = overrides.copy()
+        seen = set()
+        try:
+            def stop_after_readonly_auth(request: Request):
+                self.main.get_current_user_readonly(request, request.headers['Authorization'])
+                raise HTTPException(418, 'unrelated read-only selection accepted')
+
+            overrides[self.main.get_current_user] = stop_after_auth
+            overrides[self.main.get_current_user_readonly] = stop_after_readonly_auth
+            for route in routes:
+                if not any(d['callable'] in ('get_current_user', 'get_current_user_readonly') for d in route['dependencies']):
+                    continue
+                path = re.sub(r'{[^}]+}', str(self.pl), route['path'])
+                for method in route['methods']:
+                    with self.subTest(method=method, path=path):
+                        res = self.client.request(method, path, json={}, headers={
+                            'Authorization': 'Bearer ' + token, 'X-Company-Id': '2',
+                            'X-Company-Mode': 'company'})
+                        self.assertIn(res.status_code, (403, 404), route['path'])
+                        seen.add((method, route['path']))
+        finally:
+            overrides.clear()
+            overrides.update(previous)
+        self.assertGreaterEqual(len(seen), 640)
+
+    def test_each_role_gets_only_its_own_project_rows(self):
+        f = self.fixture
+        self.sql("ALTER TABLE accountable_payments ADD COLUMN IF NOT EXISTS company_id INTEGER")
+        for name in ('0114_performer_advances', '0115_performer_retention',
+                     '0116_tool_deductions', '0142_retention_status'):
+            self.sql(import_module("migrations.versions." + name).SCHEMA_SQL)
+        self.sql("ALTER TABLE supply_requests ADD COLUMN IF NOT EXISTS project_id INTEGER")
+        other_id = self.sql("INSERT INTO projects(name,company_id) VALUES(%s,3) RETURNING id",
+                            (f['project'],))[0][0]
+        self.sql("ALTER TABLE staff ADD COLUMN IF NOT EXISTS company_scope_verified BOOLEAN DEFAULT FALSE")
+        schemas = {
+            'contracts': 'master_name', 'brigade_contracts': 'brigade_name',
+            'hidden_works_acts': 'work_name', 'interim_acts': 'master_name',
+            'inventory': 'notes', 'tools': 'name', 'tool_history': 'tool_name',
+            'material_aliases': 'alias_name', 'material_norm_overrides': 'work_name',
+            'materials': 'name', 'piecework': 'description', 'project_checklists': 'name',
+            'supply_requests': 'material_name', 'warehouse_invoices': 'number', 'estimates': 'name',
+            'material_transfers': 'material_name', 'staff': 'name',
+            'warehouse_history': 'material', 'supplier_offers': 'notes', 'project_payments': 'note',
+        }
+        for table, field in schemas.items():
+            with self.subTest(table=table):
+                path = '/' + table.replace('_', '-')
+                if table == 'material_norm_overrides':
+                    path = '/material-norms/overrides'
+                keys = {a[0] for a in self.sql("""SELECT column_name FROM information_schema.columns
+                           WHERE table_schema='public' AND table_name=%s""", (table,))}
+                for company, pk, tag in ((2, f['projectId'], 'ThisSide'), (3, other_id, 'OtherSide')):
+                    common = dict(company_id=company, owner_scope='project', project_id=pk,
+                                  project=f['project'], project_name=f['project'], work_package=f['workPackage'],
+                                  canonical_name=tag, company_scope_verified=True)
+                    cols = {k: v for k, v in common.items() if k in keys}
+                    cols[field] = tag
+                    if table == 'supplier_offers':
+                        cols['request_id'] = self.sql(
+                            "SELECT id FROM supply_requests WHERE company_id=%s AND material_name=%s",
+                            (company, tag))[0][0]
+                    if table == 'project_payments':
+                        cols.update(amount=11, date='2026-01-01')
+                    if table == 'warehouse_invoices':
+                        cols['items'] = json.dumps([{'name': tag, 'unit': 'шт', 'quantity': 1,
+                                                     'workPackage': f['workPackage']}])
+                    if table == 'estimates':
+                        cols.update(status='Активная', sections_json='[]')
+                    row_id = self.sql('INSERT INTO ' + table + '(' + ','.join(cols) + ') VALUES (' +
+                                      ','.join(['%s'] * len(cols)) + ') RETURNING id', tuple(cols.values()))[0][0]
+                    if table == 'brigade_contracts':
+                        self.sql('INSERT INTO brigade_contract_items(contract_id,work_package) VALUES(%s,%s)',
+                                 (row_id, f['workPackage']))
+                if table == 'project_payments':
+                    # Until ambiguous payment links have been reconciled the legacy
+                    # ledger hides both sides. Include a positive, unambiguous control.
+                    self.sql("INSERT INTO projects(company_id,name) VALUES(2,'SingleTarget')")
+                    self.sql("INSERT INTO project_payments(company_id,project_name,amount,note,date) "
+                             "VALUES(2,'SingleTarget',11,'VerifiedRow','2026-01-01')")
+                roles = ('director', 'accountant') if table == 'project_payments' else ('director', 'foreman')
+                for role in roles:
+                    with self.subTest(role=role):
+                        data = self.api(role, 'GET', path, **{'X-Company-Id': '2', 'X-Company-Mode': 'company'})
+                        if table == 'project_payments':
+                            self.assertIn("VerifiedRow", str(data))
+                            self.assertNotIn("ThisSide", str(data))
+                        else:
+                            self.assertIn("ThisSide", str(data))
+                        self.assertNotIn("OtherSide", str(data))
+
+    def test_invalid_numbers_are_not_saved_as_zero(self):
+        f = self.fixture
+        room = self.sql('INSERT INTO rooms(company_id,project_id,project,name) VALUES(2,%s,%s,%s) RETURNING id',
+                        (f['projectId'], f['project'], 'Группа'))[0][0]
+        metadata = {'projectId': f['projectId'], 'projectName': f['project'], 'companyId': 2}
+        requests = [('/unexpected-works', metadata, 'quantity', 'Количество'),
+                    ('/unexpected-works', metadata, 'price', 'Цена'),
+                    ('/room-windows', {'roomId': room}, 'width', 'Размер'),
+                    ('/room-doors', {'roomId': room}, 'height', 'Размер'),
+                    ('/supplier-invoices', {'supplierId': f['supplierId'], 'companyId': 2}, 'amount', 'Сумма')]
+        for path, body, field, label in requests:
+            for value in (None, '', 'текст'):
+                with self.subTest(path=path, field=field, value=value):
+                    response = self.api('director', 'POST', path, {**body, field: value}, expected=400,
+                                        **{'X-Company-Id': '2', 'X-Company-Mode': 'company'})
+                    self.assertIn(label, str(response.get('detail')))

@@ -1169,6 +1169,7 @@ def _create_warehouse_invoice_record(data: dict, current_user: dict, *, x_compan
                 if _ensure_material_inspection_row(
                     cur,
                     project=target_project,
+                    company_id=company_id,
                     material_name=name,
                     qty=qty,
                     unit=unit,
@@ -1184,6 +1185,7 @@ def _create_warehouse_invoice_record(data: dict, current_user: dict, *, x_compan
                 if _ensure_cable_journal_row(
                     cur,
                     project=target_project,
+                    company_id=company_id,
                     cable_brand=name,
                     qty=qty,
                     supplier=sup,
