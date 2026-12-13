@@ -9,6 +9,7 @@ replace on main.py: delivery history, the prepared delivery invoice, and the
 journal source columns. This module does not import backend.main.
 """
 
+from ..input_validation import internal_error
 from fastapi import HTTPException
 import psycopg2
 
@@ -338,7 +339,7 @@ def _ensure_supply_delivery_invoice(cur, delivery, received_qty=None, received_a
         if not ledger_present:
             _prepare_legacy_delivery_invoice_columns(cur)
     except Exception as e:
-        raise HTTPException(status_code=500, detail="Не удалось подготовить поля накладной поставки: " + str(e))
+        raise HTTPException(status_code=500, detail=internal_error(e))
     return _ensure_supply_delivery_invoice_prepared(
         cur, delivery, received_qty, received_at, accepted_by,
         source_checked=ledger_present, source_invoice_id=source_invoice_id,
@@ -491,7 +492,7 @@ def _ensure_supply_delivery_invoice_prepared(cur, delivery, received_qty=None, r
             cur.execute("UPDATE supplier_invoices SET company_id=%s, warehouse_invoice_id=%s WHERE id=%s", (company_id, warehouse_invoice_id, linked_supplier_invoice_id))
         return warehouse_invoice_id
     except Exception as e:
-        raise HTTPException(status_code=500, detail="Не удалось создать накладную по поставке: " + str(e))
+        raise HTTPException(status_code=500, detail=internal_error(e))
 
 def _update_supply_flow_status_after_delivery(cur, request_id=None, offer_id=None):
     from backend.features.supplier_offers.shipments import order_lines, flow_status

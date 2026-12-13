@@ -9,7 +9,7 @@ import re
 import time
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
-from ..input_validation import number
+from ..input_validation import internal_error, number
 from typing import Optional
 
 import psycopg2.extras
@@ -450,7 +450,7 @@ def register_estimate_changes_module(app, deps):
             yandex_folder_id,
         )
         if not answer.strip():
-            raise HTTPException(status_code=502, detail="AI вернул пустой ответ: " + str(error))
+            raise HTTPException(status_code=502, detail="Не удалось получить ответ ИИ. Попробуйте ещё раз.")
         match = re.search(r"\{.*\}", answer.strip(), re.DOTALL)
         raw_json = match.group(0) if match else answer.strip()
         try:

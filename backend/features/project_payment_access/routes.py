@@ -287,6 +287,14 @@ def register_project_payments_module(app, deps):
             row = cur.fetchone()
             if not row:
                 raise HTTPException(status_code=404, detail="Платеж по объекту не найден")
+            if row.get("company_id") is not None:
+                selection = resolve_work_company_context(
+                    cur, _current_user, None, "delete",
+                    x_company_id=x_company_id, x_company_mode=x_company_mode,
+                )
+                if (selection.get("mode") != "company" or
+                        positive_int_or_none(selection.get("companyId")) != row["company_id"]):
+                    raise HTTPException(403, "Нет доступа к платежу в выбранной компании")
             project_name = row.get("project_name") or ""
             cur.execute(UNIQUE_PROJECT_COMPANY_SQL, (project_name, project_name))
             project_owner = cur.fetchone() or {}

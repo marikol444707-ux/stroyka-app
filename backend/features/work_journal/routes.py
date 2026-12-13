@@ -966,7 +966,7 @@ def register_work_journal_write_module(app, deps):
             YANDEX_FOLDER_ID,
         )
         if not (answer or "").strip():
-            raise HTTPException(status_code=502, detail="AI вернул пустой ответ: " + str(err))
+            raise HTTPException(status_code=502, detail="Не удалось получить ответ ИИ. Попробуйте ещё раз.")
 
         text = answer.strip()
         m = re.search(r"\{.*\}", text, re.DOTALL)
@@ -975,7 +975,7 @@ def register_work_journal_write_module(app, deps):
         try:
             parsed = j.loads(text)
         except Exception as e:
-            raise HTTPException(status_code=502, detail="AI вернул невалидный JSON: " + str(e)[:200])
+            raise HTTPException(status_code=502, detail=internal_error(e))
 
         normatives = (parsed.get("normatives") or "").strip()
         project_docs = (parsed.get("projectDocs") or "").strip()
