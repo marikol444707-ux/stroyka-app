@@ -98,7 +98,7 @@ switched=0
 
 pin_and_deploy() {
   local sha="$1"
-  local wrap real now status
+  local wrap real now status rollback_only="${2:-0}"
   echo "Скачиваю коммит $sha"
   # Failures here must return. Inside a function, set -e can abort the whole
   # shell before the rollback trap sees the error.
@@ -116,6 +116,8 @@ pin_and_deploy() {
     echo "ОШИБКА: коммита $sha нет на сервере." >&2
     return 1
   fi
+  local source_sha
+  source_sha="$(git rev-parse HEAD)" || return 1
   if git symbolic-ref -q HEAD >/dev/null; then
     if ! git reset --hard "$sha"; then
       echo "ОШИБКА: не удалось переключить ветку на $sha." >&2
@@ -163,8 +165,79 @@ exec "$STROYKA_REAL_FLOCK" "$@"
 EOF
   chmod 700 "$wrap/flock"
 
+  # Old deploy.sh is read AFTER the checkout and cannot know about later
+  # revisions. Scope this adapter to the two rollback paths and one exact argv.
+  if [[ "$rollback_only" == 1 ]]; then
+    export STROYKA_REAL_PYTHON
+    STROYKA_REAL_PYTHON="$(command -v python3)" || return 1
+    cat > "$wrap/python3" <<'PYTHON_WRAPPER'
+#!/bin/bash
+set -euo pipefail
+if [[ "$#" -eq 4 && "$1" == "-m" && "$2" == alembic && "$3" == upgrade && "$4" == head ]]; then
+  exec "$STROYKA_REAL_PYTHON" - <<'ROLLBACK_CHECK'
+import os
+import sys
+from contextlib import closing
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from backend.db import DB_CONFIG
+import psycopg2
+
+import io
+from pathlib import Path
+import subprocess
+import tarfile
+import tempfile
+
+# Read the migration graph of the exact release being reverted, not a moving
+# branch. Only a strict descendant on the same linear history may bypass upgrade.
+def descendants(head):
+    source = os.environ['STROYKA_ROLLBACK_SOURCE']
+    git = os.environ['STROYKA_REAL_GIT']
+    if subprocess.run([git, 'merge-base', '--is-ancestor', 'HEAD', source]).returncode:
+        return set()
+    archive = subprocess.check_output([git, 'archive', '--format=tar', source, 'migrations/versions'])
+    with tempfile.TemporaryDirectory() as tmp, tarfile.open(fileobj=io.BytesIO(archive)) as files:
+        versions = Path(tmp) / 'versions'
+        versions.mkdir()
+        for member in files:
+            path = Path(member.name)
+            if member.isfile() and path.parent == Path('migrations/versions') and path.suffix == '.py':
+                (versions / path.name).write_bytes(files.extractfile(member).read())
+        graph = ScriptDirectory(tmp)
+        revision = graph.get_current_head()
+        newer = set()
+        while revision and revision != head:
+            node = graph.get_revision(revision)
+            if node.dependencies or not isinstance(node.down_revision, str) or revision in newer:
+                return set()
+            newer.add(revision)
+            revision = node.down_revision
+        return newer if revision and graph.get_revision(head) else set()
+
+
+head = ScriptDirectory.from_config(Config('alembic.ini')).get_current_head()
+chain = descendants(head)
+if chain:
+    with closing(psycopg2.connect(**DB_CONFIG)) as db, db.cursor() as cur:
+        db.set_session(readonly=True)
+        cur.execute("SELECT to_regclass('public.alembic_version')")
+        if cur.fetchone()[0] is not None:
+            cur.execute('SELECT version_num FROM public.alembic_version')
+            versions = cur.fetchall()
+            if len(versions) == 1 and versions[0][0] in chain:
+                print('Откат приложения. Сохраняю совместимую версию базы', versions[0][0])
+                sys.exit(0)
+os.execv(sys.executable, [sys.executable, '-m', 'alembic', 'upgrade', 'head'])
+ROLLBACK_CHECK
+fi
+exec "$STROYKA_REAL_PYTHON" "$@"
+PYTHON_WRAPPER
+    chmod 700 "$wrap/python3" || return 1
+  fi
+
   set +e
-  STROYKA_REAL_GIT="$real" STROYKA_PINNED_SHA="$sha" PATH="$wrap:$PATH" bash "$deploy_script"
+  STROYKA_ROLLBACK_SOURCE="$source_sha" STROYKA_REAL_GIT="$real" STROYKA_PINNED_SHA="$sha" PATH="$wrap:$PATH" bash "$deploy_script"
   status=$?
   set -e
   rm -rf "$wrap"
@@ -188,7 +261,7 @@ rollback() {
     exit 1
   fi
   echo "ОШИБКА выкладки. Возвращаю сервер на $rollback_sha и снова запускаю deploy.sh." >&2
-  if pin_and_deploy "$rollback_sha"; then
+  if pin_and_deploy "$rollback_sha" 1; then
     echo "Откат выполнен: $rollback_sha." >&2
   else
     echo "ОШИБКА: откат на $rollback_sha не удался. Сервер нужно проверить вручную." >&2
@@ -197,7 +270,7 @@ rollback() {
 }
 
 if [[ "$apply_only" -eq 1 ]]; then
-  pin_and_deploy "$target_sha"
+  pin_and_deploy "$target_sha" 1
   echo "Коммит $target_sha применён."
   exit 0
 fi

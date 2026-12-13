@@ -85,6 +85,11 @@ jobs:
           export PATH="$(pg_config --bindir):$PATH"
           python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips backend.features.company_context.test_december_boundaries_postgres
 
+      - name: Run mandatory PostgreSQL checks for deploy rollback
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips backend.features.company_context.test_deploy_rollback_postgres
+
       - name: Run mandatory PostgreSQL checks for second factor
         run: |
           export PATH="$(pg_config --bindir):$PATH"
