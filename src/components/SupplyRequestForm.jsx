@@ -2,6 +2,7 @@ import React, {useState} from 'react';
 import useMaterialOptions from '../features/supply/useMaterialOptions';
 import { Check, Plus, X } from 'lucide-react';
 import useAsyncSubmit from '../hooks/useAsyncSubmit';
+import { SUPPLIER_CATEGORIES } from '../constants/catalogs';
 import SupplyTemplates from '../features/supply/SupplyTemplates';
 import { templateItemsForProject } from '../features/supply/templateItems';
 import { formatRub } from '../utils/formatMoney';
@@ -77,6 +78,11 @@ function SupplyRequestForm({
       <SupplyTemplates API={API} companyContext={companyContext} user={user} C={C}
         draft={newSupplyReq} setDraft={setNewSupplyReq} disabled={pending}
         getProjectWorkPackageOptions={getProjectWorkPackageOptions} />
+      <select aria-label="Категория поставщиков" style={inp} value={newSupplyReq.category || ''}
+        onChange={e => setNewSupplyReq({...newSupplyReq, category:e.target.value})}>
+        <option value="">Без категории — ручной выбор поставщиков</option>
+        {SUPPLIER_CATEGORIES.map(category => <option key={category}>{category}</option>)}
+      </select>
       {items.map((it,idx)=>{
         const term = it.materialName?.trim().toLocaleLowerCase('ru-RU');
         const matches = term ? options.rows.filter(row => row.materialName.toLocaleLowerCase('ru-RU').includes(term)

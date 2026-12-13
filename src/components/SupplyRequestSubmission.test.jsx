@@ -178,3 +178,22 @@ test.each(['0','-1',''])('неверное количество %s отмече�
   expect(screen.getByPlaceholderText('Кол-во *')).toHaveAttribute('aria-invalid','true');
   expect(action).not.toHaveBeenCalled();
 });
+
+test('мастер выбирает категорию для автоматического запроса КП', () => {
+  const setDraft = jest.fn();
+  render(<SupplyRequestForm {...common} role="мастер" priceHints={{}} UNITS={['шт']}
+    newSupplyReq={{project:'Объект',items:[item]}} setNewSupplyReq={setDraft}
+    renderSupplyPlanningHint={() => null} />);
+  fireEvent.change(screen.getByLabelText('Категория поставщиков'), {target:{value:'Электрика'}});
+  expect(setDraft).toHaveBeenCalledWith(expect.objectContaining({category:'Электрика',items:[item]}));
+});
+
+test('при выборе категории нет обещания ручной отправки и старых галочек', () => {
+  render(<SuppliersPage {...common} suppliersTab="requests" showForm suppliers={[]}
+    supplierCategories={['Электрика']} units={['шт']} supplyRequests={[]}
+    newRequest={createRequestForm({project:'Объект',items:[item],category:'Электрика'})}
+    setNewRequest={jest.fn()} saveRequest={jest.fn()} />);
+  expect(screen.getByText(/все активные поставщики категории/)).toBeInTheDocument();
+  expect(screen.queryByText(/никому не уйдёт/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+});

@@ -190,7 +190,7 @@ function SuppliersPage({
               <fieldset disabled={requestPending} style={{border:0,padding:0,margin:0,minWidth:0}}>
               <select value={newRequest.project} onChange={e=>updateRequestProject(e.target.value)} style={inp}><option value="">Выберите объект *</option>{projects.map(p=><option key={p.id} value={p.name}>{p.name}</option>)}</select>
               <input placeholder="Куда доставить материалы (адрес)" maxLength={2000} value={newRequest.deliveryAddress || ''} onChange={e=>setNewRequest({...newRequest,deliveryAddress:e.target.value})} style={inp}/>
-              <select value={newRequest.category} onChange={e=>setNewRequest({...newRequest,category:e.target.value})} style={inp}><option value="">Категория материала</option>{supplierCategories.map(c=><option key={c}>{c}</option>)}</select>
+              <select aria-label="Категория поставщиков" value={newRequest.category} onChange={e=>setNewRequest({...newRequest,category:e.target.value,selectedSuppliers:[]})} style={inp}><option value="">Без категории — ручной выбор поставщиков</option>{supplierCategories.map(c=><option key={c}>{c}</option>)}</select>
               {newRequest.items.map((item,idx)=>(
                 <div key={idx} style={{display:'grid',gridTemplateColumns:'minmax(180px,3fr) minmax(130px,1.5fr) 1fr 1fr auto',gap:'8px',marginBottom:'8px',alignItems:'center'}}>
                   <input placeholder="Материал *" value={item.materialName} onChange={e=>{const items=[...newRequest.items];items[idx]={...items[idx],materialName:e.target.value};setNewRequest({...newRequest,items});}} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
@@ -205,21 +205,25 @@ function SuppliersPage({
               ))}
               <button onClick={()=>setNewRequest({...newRequest,items:[...newRequest.items,{materialName:'',quantity:'',unit:'шт',workPackage:supplierRequestDefaultPackage}]})} style={{...btnG,fontSize:'12px',marginBottom:'12px'}}><Plus size={13}/>Строка</button>
               <textarea placeholder="Примечания" value={newRequest.notes} onChange={e=>setNewRequest({...newRequest,notes:e.target.value})} style={{...inp,height:'60px',resize:'vertical'}}/>
-              <b style={{color:C.text,fontSize:'13px',display:'block',marginBottom:'8px'}}>Отправить поставщикам:</b>
-              {supplierGroups.filter(s=>!newRequest.category||s.category===newRequest.category).map(s=>{
-                const checked = supplierGroupChecked(s);
-                return (
-                <label key={s.id} style={{display:'flex',alignItems:'center',gap:'8px',padding:'8px',cursor:'pointer',borderRadius:'6px',marginBottom:'4px',backgroundColor:checked?C.accentLight:'transparent'}}>
-                  <input type="checkbox" checked={checked} onChange={e=>toggleRequestSupplier(s, e.target.checked)} style={{accentColor:C.accent}}/>
-                  <span style={{fontSize:'13px',color:C.text}}>{s.name}</span>
-                  <span style={{fontSize:'11px',color:C.textSec}}>{s.category}</span>
-                  {s._duplicateCount > 1 && <span style={{fontSize:'10px',color:C.warning,marginLeft:'auto'}}>дублей: {s._duplicateCount}</span>}
-                </label>
-                );
-              })}
-              {newRequest.selectedSuppliers.length===0&&(
-                <p style={{color:C.warning,fontSize:'12px',margin:'6px 0 0'}}>Поставщики не выбраны: заявка создастся внутри снабжения, но никому не уйдёт.</p>
-              )}
+              {newRequest.category ? (
+                <p style={{color:C.text,fontSize:'13px'}}>После утверждения запрос КП получат все активные поставщики категории «{newRequest.category}». Если совпадений нет, выберите поставщиков вручную после утверждения.</p>
+              ) : <>
+                <b style={{color:C.text,fontSize:'13px',display:'block',marginBottom:'8px'}}>Отправить поставщикам:</b>
+                {supplierGroups.map(s=>{
+                  const checked = supplierGroupChecked(s);
+                  return (
+                  <label key={s.id} style={{display:'flex',alignItems:'center',gap:'8px',padding:'8px',cursor:'pointer',borderRadius:'6px',marginBottom:'4px',backgroundColor:checked?C.accentLight:'transparent'}}>
+                    <input type="checkbox" checked={checked} onChange={e=>toggleRequestSupplier(s, e.target.checked)} style={{accentColor:C.accent}}/>
+                    <span style={{fontSize:'13px',color:C.text}}>{s.name}</span>
+                    <span style={{fontSize:'11px',color:C.textSec}}>{s.category}</span>
+                    {s._duplicateCount > 1 && <span style={{fontSize:'10px',color:C.warning,marginLeft:'auto'}}>дублей: {s._duplicateCount}</span>}
+                  </label>
+                  );
+                })}
+                {newRequest.selectedSuppliers.length===0&&(
+                  <p style={{color:C.warning,fontSize:'12px',margin:'6px 0 0'}}>Поставщики не выбраны: заявка создастся внутри снабжения, но никому не уйдёт.</p>
+                )}
+              </>}
               {requestError && <p role="alert" style={{color:C.danger,fontSize:'12px'}}>{requestError}</p>}
               <div style={{display:'flex',gap:'8px',marginTop:'12px'}}>
                 <button onClick={submitRequest} disabled={requestPending} aria-busy={requestPending} style={btnO}><Check size={14}/>{requestPending?'Создание…':'Создать заявку'}</button>
