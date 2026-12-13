@@ -1,5 +1,6 @@
 """Routes moved verbatim from backend/main.py."""
 
+from ..input_validation import internal_error
 from fastapi import APIRouter, Depends, HTTPException, Request
 import psycopg2
 
@@ -337,7 +338,7 @@ def register_hidden_works_module(app, deps):
             parsed = j.loads(text)
         except Exception as e:
             conn.close()
-            raise HTTPException(status_code=502, detail="AI вернул невалидный JSON: " + str(e)[:200])
+            raise HTTPException(status_code=502, detail=internal_error(e))
 
         conclusion = (parsed.get("conclusion") or "").strip()
         normatives = (parsed.get("normatives") or "").strip()

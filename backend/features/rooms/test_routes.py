@@ -64,6 +64,11 @@ class FakeConnection:
     def __init__(self, cursor):
         self._cursor = cursor
         self.committed = False
+        self.autocommit = True
+        self.rolled_back = False
+
+    def rollback(self):
+        self.rolled_back = True
 
     def cursor(self, **_kwargs):
         return self._cursor
@@ -219,6 +224,21 @@ class RoomsRoutesTest(unittest.TestCase):
                 request=RequestHeaders({"x-company-mode": "all_companies"}),
             )
         self.assertEqual(error.exception.status_code, 400)
+
+    def test_room_delete_failure_rolls_back_children(self):
+        cur = FakeCursor(fetchone_results=[(4, 7, "Test")])
+        app, conn, _calls = build(cur)
+        run = cur.execute
+        def fail(sql, args=()):
+            if "DELETE FROM room_doors" in sql:
+                raise RuntimeError("simulated failure")
+            return run(sql, args)
+        cur.execute = fail
+        with self.assertRaises(RuntimeError):
+            app.routes[("DELETE", "/rooms/{id}")](id=5, _current_user={"id": 1, "role": "директор"})
+        self.assertFalse(conn.autocommit)
+        self.assertTrue(conn.rolled_back)
+        self.assertFalse(conn.committed)
 
     def test_room_delete_cascades_children_after_owner_check(self):
         cursor = FakeCursor(fetchone_results=[(4, 7, "Объект")])

@@ -189,8 +189,8 @@ def register_estimate_distribution_module(app, deps):
             coefficients = {}
             if pricelist_ids:
                 cur.execute(
-                    "SELECT id, coefficient FROM pricelists WHERE id = ANY(%s)",
-                    (sorted(pricelist_ids),),
+                    "SELECT id, coefficient FROM pricelists WHERE id = ANY(%s) AND company_id=%s",
+                    (sorted(pricelist_ids), company_id),
                 )
                 coefficients = {int(row[0]): number(row[1]) for row in cur.fetchall()}
                 if set(coefficients) != pricelist_ids or any(value <= 0 for value in coefficients.values()):

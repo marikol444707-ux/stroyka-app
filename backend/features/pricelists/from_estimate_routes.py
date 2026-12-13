@@ -1,5 +1,6 @@
 """Routes moved verbatim from backend/main.py."""
 
+from ..input_validation import internal_error
 from fastapi import APIRouter, Depends, HTTPException
 
 
@@ -35,7 +36,7 @@ def register_pricelist_from_estimate_module(app, deps):
         cur = conn.cursor()
         try:
             require_estimate_access(cur, int(estimate_id), _current_user)
-            cur.execute("SELECT name, sections_json FROM estimates WHERE id=%s", (int(estimate_id),))
+            cur.execute("SELECT name, sections_json FROM estimates WHERE id=%s AND company_id=%s", (int(estimate_id), _current_user["companyId"]))
             row = cur.fetchone()
             if not row:
                 raise HTTPException(status_code=404, detail="Смета не найдена")
@@ -48,8 +49,8 @@ def register_pricelist_from_estimate_module(app, deps):
                 sections = []
 
             final_name = name or ("Прайс из сметы — " + estimate_name)
-            cur.execute("INSERT INTO pricelists (name, description, for_who, coefficient) VALUES (%s, %s, %s, %s) RETURNING id",
-                        (final_name, "Создан из сметы: " + estimate_name, for_who, coefficient))
+            cur.execute("INSERT INTO pricelists (company_id, name, description, for_who, coefficient) VALUES (%s, %s, %s, %s, %s) RETURNING id",
+                        (_current_user["companyId"], final_name, "Создан из сметы: " + estimate_name, for_who, coefficient))
             pricelist_id = cur.fetchone()[0]
 
             inserted = 0
@@ -109,8 +110,7 @@ def register_pricelist_from_estimate_module(app, deps):
             raise
         except Exception as e:
             conn.rollback()
-            print("PRICELIST FROM ESTIMATE ERROR:", str(e))
-            raise HTTPException(status_code=500, detail="Не удалось создать прайс из сметы: " + str(e))
+            raise HTTPException(status_code=500, detail=internal_error(e))
         finally:
             cur.close(); conn.close()
 

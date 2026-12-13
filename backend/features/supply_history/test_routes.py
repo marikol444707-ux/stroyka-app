@@ -139,12 +139,13 @@ class ContractsAndSupplyHistoryTest(unittest.TestCase):
         cursor = FakeCursor(rows=[])
         app, _conn = contracts_build(cursor, visible=["Объект"])
         app.routes[("GET", "/contracts")](
-            _current_user={"id": 42, "name": "Мастер", "role": "мастер"},
+            _current_user={"id": 42, "staffId": 73, "name": "Мастер", "role": "мастер"},
             x_company_id="2", x_company_mode="company",
         )
         sql, params = cursor.calls[0]
-        self.assertIn("COALESCE(master_id,0)=%s", sql)
-        self.assertIn(42, params)
+        self.assertIn("master_id=NULLIF(%s,0)", sql)
+        self.assertIn(73, params)
+        self.assertNotIn(42, params)
 
     def test_contract_delete_is_soft(self):
         cursor = FakeCursor(fetchone_results=[{"id": 5, "project": "Объект"}])

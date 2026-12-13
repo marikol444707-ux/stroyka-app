@@ -144,6 +144,17 @@ class ProjectPaymentRoutesTest(unittest.TestCase):
         self.assertEqual(result, [])
         self.assertEqual(cursor.calls, [])
 
+    def test_invalid_amount_never_reaches_insert(self):
+        for amount in ("NaN", "Infinity", "abc", 0, -5, "", None):
+            cur = FakeCursor(fetchone_results=[{"id": 7}])
+            app, _, _ = build(cur)
+            with self.subTest(value=amount), self.assertRaises(HTTPException) as error:
+                app.routes[("POST", "/project-payments")](
+                    {"projectName": "Test", "amount": amount}, x_company_id="3",
+                    x_company_mode="company", _current_user={"name": "Actor"})
+            self.assertEqual(error.exception.status_code, 400)
+            self.assertFalse(any("INSERT INTO" in call[0] for call in cur.calls))
+
     def test_create_with_note_short_circuits_duplicate(self):
         cursor = FakeCursor(fetchone_results=[{"id": 77}])
         app, connection, _v = build(cursor)
@@ -309,6 +320,17 @@ class ProjectPaymentRoutesTest(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 409)
         self.assertTrue(connection.rolled_back)
         self.assertFalse(any(sql.startswith("INSERT") for sql, _ in cursor.calls))
+
+    def test_foreign_payment_is_refused_before_checking_ambiguous_name(self):
+        cursor = FakeCursor(fetchone_results=[{"company_id": 4, "project_name": "Twin"}])
+        cursor.project_owner = {"company_id": None, "named_count": 2}
+        app, conn, _ = build(cursor)
+        with self.assertRaises(HTTPException) as error:
+            app.routes[("DELETE", "/project-payments/{id}")](
+                id=5, x_company_id="3", x_company_mode="company", _current_user={})
+        self.assertEqual(error.exception.status_code, 403)
+        self.assertFalse(any("owned_project" in query for query, _ in cursor.calls))
+        self.assertTrue(conn.rolled_back)
 
     def test_ambiguous_project_name_cannot_be_reversed(self):
         row = {"company_id": 3, "project_name": "Объект", "work_package": "", "amount": 500}

@@ -43,3 +43,11 @@ test('a director confirms the yandex notice before switching AI on', async () =>
   expect(body).toEqual({ enabled: true, acknowledged: true });
   expect(global.fetch.mock.calls[1][0]).toBe('/api/company/ai-feature');
 });
+
+test('HTML вместо статуса не означает, что ИИ выключен', async () => {
+  global.fetch = jest.fn().mockResolvedValue({ok:true, headers:{get:()=> 'text/html'}});
+  render(<CompanyAiSettings API="/api" C={colors} companyId={2} user={{role:'директор'}}/>);
+  expect(await screen.findByText(/Не удалось получить состояние ИИ/)).toBeInTheDocument();
+  expect(screen.queryByText(/Функция ИИ выключена/)).toBeNull();
+  expect(fetch.mock.calls[0][1].cache).toBe('no-store');
+});

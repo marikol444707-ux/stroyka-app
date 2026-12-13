@@ -44,6 +44,28 @@ def _worker_estimate_item_kind_for_sanitize(item):
     return "work"
 
 
+LIMITED_ROLES = {"снабженец", "кладовщик", "технадзор", "стройконтроль"}
+
+
+def project_sections(role, sections):
+    if role not in LIMITED_ROLES:
+        return sections
+    result = []
+    for section in sections:
+        rows = []
+        for item in section.get("items") or []:
+            if role in ("снабженец", "кладовщик") and _worker_estimate_item_kind_for_sanitize(item) not in ("material", "материал"):
+                continue
+            rows.append({key: item[key] for key in (
+                "id", "name", "unit", "quantity", "doneQuantity", "itemType", "type", "sourceCode",
+                "workPackage", "sectionName", "estimateItemKey", "hiddenWork", "comment", "isImported",
+                "parentWorkKey", "parentWorkName", "workKey", "workName", "resourceRole",
+            ) if key in item})
+        if rows:
+            result.append({"id": section.get("id"), "name": section.get("name"), "items": rows})
+    return result
+
+
 def _sanitize_worker_estimate_sections(sections, allowed_items=None, estimate_id=None):
     money_keys = (
         "priceWork", "priceMaterial", "totalWork", "totalMaterial", "lineTotal",
@@ -52,7 +74,7 @@ def _sanitize_worker_estimate_sections(sections, allowed_items=None, estimate_id
         "customerPricePerUnit", "customerTotal", "baseUnitPrice", "baseTotal",
         "baseWork", "baseMaterial", "basePrice", "baseSum", "baseAmount",
         "costCoefficient", "coefficient", "index", "indexValue", "currentIndex",
-        "priceBase", "estimatedCost", "resourceCost", "executionPricePerUnit",
+        "priceBase", "costIndex", "price", "estimatedCost", "resourceCost", "executionPricePerUnit",
         "internalPricePerUnit", "masterPricePerUnit", "contractorPricePerUnit",
         "executorPricePerUnit", "executionPriceMode", "executionCoefficient",
         "masterCoefficient", "contractorCoefficient",
@@ -151,13 +173,16 @@ def _worker_allowed_estimate_items_for_scopes(cur, user: dict, scopes: list[tupl
 
 
 def _sanitize_worker_estimate_total(user: dict, total):
-    return 0 if user.get("role") in WORKER_EXECUTION_ROLES else float(total or 0)
+    return 0 if user.get("role") in (*WORKER_EXECUTION_ROLES, *LIMITED_ROLES) else float(total or 0)
 
 
 def _estimate_item_total_for_summary(item: dict) -> float:
     item = item or {}
     qty = _safe_float(item.get("quantity"))
     if item.get("isImported"):
+        line_total = _safe_float(item.get("lineTotal") or item.get("currentTotal"))
+        if line_total:
+            return line_total
         work_total = _safe_float(item.get("totalWork") or item.get("workTotal") or item.get("workSum"))
         material_total = _safe_float(item.get("totalMaterial") or item.get("materialTotal") or item.get("materialSum"))
         if work_total or material_total:
@@ -913,21 +938,21 @@ def _cursor_rows_as_dicts(cur, rows, columns=None):
             out.append({columns[i]: row[i] for i in range(min(len(columns), len(row)))})
     return out
 
-def _load_active_norm_rules(cur, project_name: str = "", estimate_id: int = None):
+def _load_active_norm_rules(cur, project_name: str = "", estimate_id: int = None, *, company_id=None):
     cur.execute("""SELECT id, rule_key, name, work_keywords, block_work_keywords, material_keywords,
                           work_unit, material_unit, qty_per_unit, thickness_base_mm,
                           default_thickness_mm, label
-                   FROM material_norms WHERE active=TRUE ORDER BY id""")
+                   FROM material_norms WHERE active=TRUE AND company_id IS NULL ORDER BY id""")
     base_rules = _cursor_rows_as_dicts(cur, cur.fetchall())
-    if not project_name:
+    if not project_name or not company_id:
         return base_rules
-    params = [project_name]
+    params = [company_id, project_name]
     estimate_clause = ""
     if estimate_id:
         estimate_clause = "AND (estimate_id IS NULL OR estimate_id=%s)"
         params.append(estimate_id)
     cur.execute(f"""SELECT * FROM material_norm_overrides
-                    WHERE active=TRUE AND project_name=%s {estimate_clause}
+                    WHERE active=TRUE AND company_id=%s AND project_name=%s {estimate_clause}
                     ORDER BY CASE WHEN estimate_id IS NULL THEN 1 ELSE 0 END, id DESC""", tuple(params))
     overrides = []
     for r in _cursor_rows_as_dicts(cur, cur.fetchall()):

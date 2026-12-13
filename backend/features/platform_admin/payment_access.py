@@ -631,6 +631,12 @@ def register_payment_access(app, deps):
             )
             if not conn.autocommit:
                 conn.commit()
+            from ..password_reset.notices import notify_changed
+            if deps.get("log_audit"):
+                deps["log_audit"](user_name=user.get("name") or str(user["id"]), user_role=user.get("role"),
+                                  action="password_change", entity_type="user", entity_id=user["id"],
+                                  description="Смена пароля в личном кабинете")
+            notify_changed(user.get("email"), deps.get("send_email"), deps.get("skip_password_reset_email"))
             return {"ok": True}
         finally:
             cur.close()

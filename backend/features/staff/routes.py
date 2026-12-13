@@ -442,6 +442,15 @@ def register_staff_module(app, deps):
             "assignedPackages": assigned_packages,
         }
 
+    def _notice_staff_password(access, actor):
+        if not access or access.get("action") != "password_updated":
+            return
+        from ..password_reset.notices import notify_changed
+        log_audit(user_name=actor.get("name") or str(actor.get("id")), user_role=actor.get("role"),
+                  action="password_change", entity_type="user", entity_id=access["id"],
+                  description="Пароль изменён через карточку сотрудника")
+        notify_changed(access["email"], deps.get("send_email"), deps.get("skip_password_reset_email"))
+
     @app.get("/staff")
     def get_staff(
         x_company_id: Optional[str] = Header(None, alias="X-Company-Id"),
@@ -771,6 +780,7 @@ def register_staff_module(app, deps):
             if access is None:
                 _link_staff_card_by_email(cur, company_id, new_id, s)
             conn.commit()
+            _notice_staff_password(access, actor)
             log_audit(
                 _actor_name(actor), actor.get("role", ""),
                 "create",
@@ -826,6 +836,7 @@ def register_staff_module(app, deps):
             if access is None:
                 _link_staff_card_by_email(cur, company_id, id, s)
             conn.commit()
+            _notice_staff_password(access, actor)
             log_audit(
                 _actor_name(actor), actor.get("role", ""),
                 "update",
@@ -996,13 +1007,13 @@ def register_staff_module(app, deps):
             contracts_list = []
             acts_list = []
             pd_consents = []
-            if user_id is not None and allowed_staff_projects:
+            if allowed_staff_projects:
                 cur.execute(
                     """SELECT id,contract_number,project,start_date,end_date
                          FROM public.contracts
-                        WHERE master_id=%s AND project=ANY(%s)
+                        WHERE company_id=%s AND master_id=%s AND project=ANY(%s)
                         ORDER BY id DESC""",
-                    (user_id, allowed_staff_projects),
+                    (company_id, staff_id, allowed_staff_projects),
                 )
                 for item in cur.fetchall():
                     contracts_list.append({
@@ -1017,9 +1028,9 @@ def register_staff_module(app, deps):
                     """SELECT id,project,COALESCE(work_package,'') AS work_package,
                               period_start,period_end,total_amount,paid_amount,status
                          FROM public.interim_acts
-                        WHERE master_id=%s AND project=ANY(%s)
+                        WHERE company_id=%s AND master_id=%s AND project=ANY(%s)
                         ORDER BY id DESC""",
-                    (user_id, allowed_staff_projects),
+                    (company_id, staff_id, allowed_staff_projects),
                 )
                 for item in cur.fetchall():
                     item_id = _row_value(item, "id", 0)
@@ -1070,9 +1081,9 @@ def register_staff_module(app, deps):
                 cur.execute(
                     """SELECT project,description,quantity,unit,total,date,status
                          FROM public.work_journal
-                        WHERE master_name=%s AND project=ANY(%s)
+                        WHERE company_id=%s AND master_name=%s AND project=ANY(%s)
                         ORDER BY id DESC LIMIT 50""",
-                    (staff_name, allowed_staff_projects),
+                    (company_id, staff_name, allowed_staff_projects),
                 )
                 for item in cur.fetchall():
                     works.append({

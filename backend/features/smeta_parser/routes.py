@@ -16,7 +16,7 @@ def register_smeta_parser_module(app, deps):
 
     @app.post("/parse-smeta")
     def parse_smeta(file: UploadFile = File(...), _current_user: dict = Depends(get_current_user)):
-        import tempfile, os, re
+        import tempfile, os, re, math
         try:
             import openpyxl
         except ImportError:
@@ -95,6 +95,10 @@ def register_smeta_parser_module(app, deps):
                 elif "наименование" in row_text and "ед" in row_text and "кол" in row_text and "обоснование" not in row_text:
                     data_start_row = i + 2
                     file_type = "defect"
+                    labels = [str(cell or "").strip().lower() for cell in row]
+                    simple = {key: next((j for j, name in enumerate(labels) if name.startswith(prefix)), None)
+                              for key, prefix in {"name": "наименование", "unit": "ед", "qty": "кол",
+                                                  "price": "цена", "total": "сумма"}.items()}
                     break
                 elif "обоснование" in row_text and "наименование" in row_text and "общее" in row_text:
                     data_start_row = i + 2
@@ -866,17 +870,29 @@ def register_smeta_parser_module(app, deps):
                         })
                 
                     elif file_type == "defect":
-                        if all(v is None or (isinstance(v, (int,float)) and v < 10) for v in row[:5]):
+                        def cell(key):
+                            idx = simple[key]
+                            return row[idx] if idx is not None and idx < len(row) else None
+                        name = str(cell("name") or "").strip()
+                        qty = _row_float(cell("qty"))
+                        if not name or name.isdigit() or name.lower().startswith(("итого", "всего")) or cell("qty") in (None, ""):
                             continue
-                        name = str(row[1]).strip() if len(row) > 1 and row[1] else ""
-                        unit = _normalize_lsr_unit_text(str(row[2]).strip() if len(row) > 2 and row[2] else "шт")
-                        try:
-                            qty = float(row[3]) if len(row) > 3 and row[3] and isinstance(row[3], (int,float)) else 0
-                        except:
-                            qty = 0
-                        if name and len(name) > 5 and name not in ["Наименование", "2"] and not all(c.isdigit() or c == " " for c in name):
-                            results.append({"section": current_section, "name": name, "unit": unit, "quantity": qty, "total": 0, "type": "work"})
-                
+                        def money(key):
+                            try:
+                                value = float(str(cell(key)).replace(" ", "").replace("\u00a0", "").replace(",", "."))
+                                return value if math.isfinite(value) else None
+                            except (ValueError, TypeError):
+                                return None
+                        price, total = money("price"), money("total")
+                        if price is None and total is not None and qty:
+                            price = total / qty
+                        if total is None and price is not None:
+                            total = round(qty * price, 2)
+                        results.append({"section": current_section, "name": name,
+                                        "unit": _normalize_lsr_unit_text(str(cell("unit") or "шт")),
+                                        "quantity": qty, "priceWork": price, "lineTotal": total,
+                                        "total": total, "type": "work"})
+
                     elif file_type == "vedomost":
                         name = str(row[2]).strip() if len(row) > 2 and row[2] else ""
                         unit = _normalize_lsr_unit_text(str(row[3]).strip() if len(row) > 3 and row[3] else "шт")
@@ -926,6 +942,9 @@ def register_smeta_parser_module(app, deps):
                     "lsrColumns": lsr_columns,
                     "lsrIndexes": lsr_indexes,
                 })
+            if file_type not in ("lsr", "contract") and any(
+                    item.get("priceWork") is None and not item.get("total") for item in results):
+                meta["warning"] = "Формат не Гранд Смета, цены не распознаны"
             os.unlink(tmp_path)
             return {"items": results, "count": len(results), "meta": meta}
         except Exception as e:

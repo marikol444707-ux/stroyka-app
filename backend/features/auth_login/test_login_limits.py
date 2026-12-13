@@ -114,6 +114,14 @@ class LoginLimitTests(unittest.TestCase):
         untouched = self.login("master@example.test", PASSWORD, "198.51.100.9")
         self.assertEqual(untouched.status_code, 200, untouched.text)
 
+    def test_account_limit_follows_user_across_addresses(self):
+        for index in range(10):
+            self.login("master@example.test", "wrong-password", f"192.0.2.{index+1}")
+        denied = self.login("master@example.test", PASSWORD, OWNER)
+        self.assertEqual(denied.status_code, 429)
+        self.assertIn("мин", denied.json()["detail"])
+        self.assertGreater(int(denied.headers["Retry-After"]), 0)
+
     def test_direct_client_address_is_limited_too(self):
         from backend.features.auth_login import attempt_limits
 

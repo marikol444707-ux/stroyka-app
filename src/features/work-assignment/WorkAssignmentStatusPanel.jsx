@@ -52,22 +52,31 @@ export default function WorkAssignmentStatusPanel({
 
   if (!showLeadership || !selectedEstimate || !rows.length) return null;
 
-  const removeAssignment = async (assignment) => {
+  const orders = new Map();
+  rows.forEach(row => row.assignments.forEach(item => {
+    const contractId = item.contractId ?? item.contract_id;
+    if (!contractId || !item.id) return;
+    if (!orders.has(contractId)) orders.set(contractId, new Map());
+    orders.get(contractId).set(item.id, item);
+  }));
+
+  const removeAssignment = async (assignment, ids = [assignment.id]) => {
     setActionError('');
     setNotice('');
     setBusyId(assignment.id);
     try {
-      const response = await fetch(API + '/brigade-contract-items/' + assignment.id, {method: 'DELETE'});
+      const query = ids.length > 1 ? '?item_ids=' + ids.join(',') : '';
+      const response = await fetch(API + '/brigade-contract-items/' + assignment.id + query, {method: 'DELETE'});
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data.ok === false) {
         setActionError({id: assignment.id, message: typeof data.detail === 'string' ? data.detail : 'Не удалось снять назначение. Повторите попытку.'});
         return;
       }
-      setRemovedIds(previous => ({...previous, [assignment.id]: true}));
+      setRemovedIds(previous => ({...previous, ...Object.fromEntries(ids.map(id => [id, true]))}));
       setPendingRemovalId(null);
       try {
         await loadAll();
-        setNotice('Назначение снято. Работа снова доступна для выдачи.');
+        setNotice(ids.length > 1 ? 'Наряд снят. Работы снова доступны для выдачи.' : 'Назначение снято. Работа снова доступна для выдачи.');
       } catch (_) {
         setNotice('Назначение снято, но список не обновился. Обновите страницу.');
       }
@@ -129,6 +138,21 @@ export default function WorkAssignmentStatusPanel({
           <button type="button" aria-pressed={activeView === 'assigned'} onClick={() => {setView('assigned'); setPendingRemovalId(null); setActionError('');}} style={activeView === 'assigned' ? {...btnG, borderColor: C.successBorder, color: C.success} : btnG}>Выдано ({stats.assignedRows})</button>
           <button type="button" aria-pressed={activeView === 'unassigned'} onClick={() => {setView('unassigned'); setPendingRemovalId(null); setActionError('');}} style={activeView === 'unassigned' ? {...btnG, borderColor: C.warningBorder, color: C.warning} : btnG}>Не выдано ({stats.unassignedRows})</button>
         </div>
+        {activeView === 'assigned' && Array.from(orders, ([contractId, items]) => {
+          const group = Array.from(items.values());
+          if (group.length < 2 || group.some(item => item.doneQuantity > 0)) return null;
+          const key = 'order-' + contractId;
+          const title = contractName(group[0].contract) || 'Договор № ' + contractId;
+          return <div key={key} style={{marginBottom: '8px'}}>
+            {pendingRemovalId === key ? <>
+              <p>Снять все выданные по этой смете работы исполнителя «{title}» ({group.length})?</p>
+              <button type="button" style={btnR} disabled={busyId != null}
+                onClick={() => removeAssignment(group[0], Array.from(items.keys()))}>Подтвердить снятие наряда</button>
+              <button type="button" style={btnG} disabled={busyId != null} onClick={() => setPendingRemovalId(null)}>Отмена</button>
+            </> : <button type="button" style={btnR} disabled={busyId != null}
+              onClick={() => { setPendingRemovalId(key); setActionError(''); }}>Снять наряд целиком · {title} ({group.length})</button>}
+          </div>;
+        })}
         <div style={{display: 'grid', gap: '7px', maxHeight: '310px', overflowY: 'auto'}}>
         {visibleRows.map(row => {
           const assigned = row.assignments.length > 0;

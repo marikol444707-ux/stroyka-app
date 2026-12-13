@@ -78,6 +78,10 @@ def build_payment_access(deps, *, operation='update'):
                 raise HTTPException(403, 'Требуется активное финансовое членство в компании')
             actors[target_id] = actor
         actor = actors[company_id]
+        # History first verifies company membership, then checks each canonical
+        # document, including the lookahead row, in _authorize_operations.
+        if operation == "read" and project is None and work_package is None:
+            return actor
         require_project_access(actor, project)
         if not has_package_access(actor, work_package or 'Основная'):
             raise HTTPException(403, 'Нет доступа к пакету документа')

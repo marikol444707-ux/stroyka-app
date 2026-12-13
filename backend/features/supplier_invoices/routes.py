@@ -5,6 +5,7 @@ from typing import Optional
 
 import psycopg2
 import psycopg2.extras
+from ..input_validation import number
 from fastapi import APIRouter, Depends, Header, HTTPException
 
 
@@ -551,8 +552,8 @@ def register_supplier_invoices_module(app, deps):
                      material_name,work_package,warehouse_invoice_id)
                     VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id''',
                     (company_id,data.get('supplierId'),data.get('supplierName',''),project_name,
-                     data.get('invoiceNumber',''),data.get('invoiceDate') or None,float(data.get('amount',0)),
-                     float(data.get('vatAmount',0)),data.get('description',''),data.get('fileUrl',''),
+                     data.get('invoiceNumber',''),data.get('invoiceDate') or None,number(data.get('amount',0), 'Сумма', minimum=0),
+                     number(data.get('vatAmount',0), 'НДС', minimum=0),data.get('description',''),data.get('fileUrl',''),
                      data.get('photoUrl',''),data.get('status','На утверждении'),offer_id,request_id,
                      linked_offer.get('payment_terms') if linked_offer else '',
                      linked_offer.get('material_name') if linked_offer else data.get('materialName',''),

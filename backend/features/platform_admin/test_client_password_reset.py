@@ -156,7 +156,7 @@ def build_client(state, holder, mail):
         "AUTH_SECRET": SECRET,
         "SYSTEM_PROJECT_NAME": "Система",
         "_password_reset_dedupe_key": lambda user_id: f"PASSWORD_RESET:{user_id}",
-        "_send_email": lambda *_args: False,
+        "_send_email": mail["send"],
         "_should_skip_password_reset_email": lambda _email: False,
         "get_db": get_db,
         "log_audit": lambda **kwargs: mail["reset_audits"].append(kwargs),
@@ -333,6 +333,9 @@ class ClientPasswordResetTests(unittest.TestCase):
             "newPassword": "new-password-1",
         })
         self.assertEqual(consumed.status_code, 200, consumed.text)
+        self.assertIn("Пароль изменён", self.sent[-1][1])
+        self.assertNotIn(second_token, self.sent[-1][2])
+        self.assertIn("МСК", self.sent[-2][2])
         self.assertIsNone(self.state.user["reset_token"])
         self.assertNotEqual(self.state.user["password"], "old-password")
         again = self.client.post("/password-reset", json={

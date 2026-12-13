@@ -88,8 +88,8 @@ def register_pricelist_generation_module(app, deps):
         final_name = parsed.get("name") or name_hint
         conn = get_db()
         cur = conn.cursor()
-        cur.execute("INSERT INTO pricelists (name, description, for_who, coefficient) VALUES (%s, %s, %s, %s) RETURNING id",
-                    (final_name, description[:500], for_who, coefficient))
+        cur.execute("INSERT INTO pricelists (company_id, name, description, for_who, coefficient) VALUES (%s, %s, %s, %s, %s) RETURNING id",
+                    (_current_user["companyId"], final_name, description[:500], for_who, coefficient))
         pricelist_id = cur.fetchone()[0]
         inserted = 0
         for it in parsed.get("items") or []:

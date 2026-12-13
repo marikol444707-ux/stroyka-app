@@ -559,7 +559,34 @@ def _authenticate_request(request: Request, authorization: Optional[str], *, tou
     return user
 
 def get_current_user(request: Request, authorization: Optional[str] = Header(default=None)) -> dict:
-    return _authenticate_request(request, authorization, touch_session=True)
+    user = _authenticate_request(request, authorization, touch_session=True)
+    # These legacy routes operate on exactly one tenant. Resolve membership
+    # before require_roles so a higher role in another company never applies.
+    path = getattr(request.scope.get("route"), "path", request.url.path)
+    group = path.strip("/").split("/")[0]
+    scoped = group in {
+        "pricelists", "pricelist-items", "ai-generate-pricelist", "material-price-history",
+        "supplier-catalog", "online",
+    } or path.startswith("/material-norms/overrides") or path.endswith(
+        ("/site-publication", "/ai-distribute-suggest")
+    ) or (group == "crm-leads" and request.method in ("PUT", "DELETE"))
+    if not scoped or (group in ("supplier-catalog", "online") and user.get("role") in
+                      ("поставщик", "заказчик", "system_owner", "platform_admin")):
+        return user
+    conn = get_db()
+    try:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            context = _resolve_work_company_context(
+                cur, user, None, "read" if request.method == "GET" else "write",
+                x_company_id=request.headers.get("X-Company-Id"),
+                x_company_mode=request.headers.get("X-Company-Mode"),
+            )
+            actors = effective_company_actors(user, context)
+            if len(actors) != 1 or context.get("mode") != "company":
+                raise HTTPException(status_code=403, detail="Выберите одну компанию")
+            return actors[0]
+    finally:
+        conn.close()
 
 def get_current_user_readonly(request: Request, authorization: Optional[str] = Header(default=None)) -> dict:
     """Same session check as get_current_user, without updating last_seen."""
@@ -1077,20 +1104,27 @@ def has_project_access(user: dict, project_name: str) -> bool:
     if project_name == SYSTEM_PROJECT_NAME:
         return can_see_system_tasks(user)
     allowed = visible_project_names(user)
-    return allowed is None or bool(project_name and project_name in allowed)
+    company_id = _positive_int_or_none(user.get("companyId") or user.get("company_id"))
+    if not project_name or not company_id or (allowed is not None and project_name not in allowed):
+        return False
+    conn = get_db()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM projects WHERE company_id=%s AND name=%s", (company_id, project_name))
+            return bool(cur.fetchone())
+    finally:
+        conn.close()
 
 
 def require_estimate_access(cur, estimate_id: int, user: dict):
-    cur.execute("SELECT project_name, COALESCE(work_package,'Основная') AS work_package FROM estimates WHERE id=%s", (estimate_id,))
-    row = cur.fetchone()
-    if not row:
-        raise HTTPException(status_code=404, detail="Смета не найдена")
-    project_name = row.get("project_name") if isinstance(row, dict) else row[0]
-    work_package = row.get("work_package") if isinstance(row, dict) else row[1]
-    require_project_access(user, project_name or "")
-    if user.get("role") in PACKAGE_LIMIT_ROLES and not has_package_access(user, work_package or "Основная"):
+    parent = resolve_estimate_parent(cur, user, estimate_id)
+    project = parent["projectName"]
+    work_package = parent.get("workPackage") or "Основная"
+    require_project_access(user, project)
+    if user.get("role") in PACKAGE_LIMIT_ROLES and not has_package_access(user, work_package):
         raise HTTPException(status_code=403, detail="Нет доступа к пакету сметы")
-    return project_name or "", work_package or "Основная"
+    return project, work_package
+
 
 def _estimate_item_key_candidates(item: dict, estimate_id=None, section_idx=None, item_idx=None) -> list[str]:
     keys = []
@@ -5436,6 +5470,8 @@ except ModuleNotFoundError:
 
 
 register_staff_module(app, {
+    "send_email": _send_email,
+    "skip_password_reset_email": _should_skip_password_reset_email,
     "get_db": get_db,
     "get_current_user": get_current_user,
     "require_roles": require_roles,
@@ -5896,6 +5932,11 @@ except ModuleNotFoundError:
     )
 
 register_platform_admin_routes(app, {
+    "send_email": _send_email,
+    "skip_password_reset_email": _should_skip_password_reset_email,
+    "log_audit": log_audit,
+    "auth_secret": AUTH_SECRET,
+    "app_public_url": APP_PUBLIC_URL,
     "get_db": get_db,
     "get_current_user": get_current_user,
     "require_roles": require_roles,

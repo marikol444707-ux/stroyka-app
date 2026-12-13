@@ -103,6 +103,10 @@ def register_estimate_generation_module(app, deps):
             cur.close(); conn.close()
             raise HTTPException(status_code=403, detail="Активировать смету может сметчик, директор или замдиректора. Сохраните смету черновиком.")
         if pricelist_id:
+            cur.execute("SELECT id FROM pricelists WHERE id=%s AND company_id=%s", (pricelist_id, company_id))
+            if not cur.fetchone():
+                conn.close()
+                raise HTTPException(404, "Прайс не найден")
             cur.execute("SELECT id, name, unit, price, category FROM pricelist_items WHERE pricelist_id=%s ORDER BY category, name LIMIT 400", (int(pricelist_id),))
             pricelist_items = [{"id": r[0], "name": r[1], "unit": r[2], "price": float(r[3] or 0), "category": r[4] or ""} for r in cur.fetchall()]
 

@@ -114,9 +114,13 @@ class ProjectPaymentConcurrencyTests(unittest.TestCase):
         saved = self.api('accountant','POST','/project-payments',payload)
         self.assertEqual(self.api('accountant','POST','/project-payments',payload)['id'],saved['id'])
         ids = {saved['id']}
-        for change in ({'date':'2026-11-10'},{'amount':26},{'addedBy':'Other synthetic'}, {'note':payload['note']+' changed'}):
+        altered = self.api('accountant', 'POST', '/project-payments', {**payload, 'addedBy': 'Other synthetic'})
+        self.assertEqual(altered['id'], saved['id'])
+        actor = self.fixture['users']['accountant']
+        self.assertEqual(self.sql('SELECT added_by FROM project_payments WHERE id=%s', (saved['id'],)), [(actor['name'],)])
+        for change in ({'date':'2026-11-10'}, {'amount':payload['amount']+1}, {'note':payload['note']+' changed'}):
             ids.add(self.api('accountant','POST','/project-payments',{**payload,**change})['id'])
-        self.assertEqual(len(ids),5)
+        self.assertEqual(len(ids),4)
         first = self.api('accountant','POST','/project-payments',{**payload,'note':''})
         second = self.api('accountant','POST','/project-payments',{**payload,'note':''})
         self.assertNotEqual(first['id'],second['id'])

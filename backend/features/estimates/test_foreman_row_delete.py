@@ -1,5 +1,4 @@
 import unittest
-from pathlib import Path
 
 from backend.features.estimates.row_deletion import foreman_removed_estimate_rows
 
@@ -51,7 +50,18 @@ class ForemanEstimateRowDeletionTests(unittest.TestCase):
         renamed = _sections({"id": 9, "name": "Стены грунтовка", "priceWork": 100})
         self.assertFalse(foreman_removed_estimate_rows(old, renamed))
 
-    def test_update_route_denies_only_the_foreman(self):
-        source = Path(__file__).resolve().parent.joinpath("routes.py").read_text(encoding="utf-8")
-        self.assertIn('if _current_user.get("role") == "прораб" and foreman_removed_estimate_rows(', source)
-        self.assertIn("Прораб не может удалять строки сметы", source)
+    def test_progress_and_comments_preserve_imported_plan(self):
+        from .progress import progress_sections
+        from fastapi import HTTPException
+        old = _sections({"id": 1, "isImported": True, "name": "Work", "quantity": 2})
+        edit = dict(old[0]["items"][0], doneQuantity=1, comment="Test")
+        self.assertEqual(progress_sections(old, {"sections": _sections(edit)}, {}), _sections(edit))
+        for key in ("lineTotal", "priceWork", "quantity", "name"):
+            with self.assertRaises(HTTPException) as caught:
+                progress_sections(old, {"sections": _sections({**edit, key: "changed"})}, {})
+            self.assertEqual(caught.exception.status_code, 403)
+
+    def test_grand_line_total_has_priority_over_auxiliary_breakdown(self):
+        from .calculations import _estimate_sections_total_for_summary
+        row = {"isImported": True, "lineTotal": "33.33", "totalWork": "33.33", "totalMaterial": "33.33"}
+        self.assertEqual(_estimate_sections_total_for_summary(_sections(row)), float(row["lineTotal"]))

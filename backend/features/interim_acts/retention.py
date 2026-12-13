@@ -46,6 +46,7 @@ def change(cur, act_id, company_id, data, actor, release=False):
         if amount <= 0 or amount > held(act):
             raise HTTPException(409, 'Сумма снятия должна быть больше нуля и не превышать удержанный остаток')
         cur.execute('''UPDATE interim_acts SET retention_released=retention_released+%s,
+            status=CASE WHEN status='Оплачен' THEN 'Частично оплачен' ELSE status END,
             retention_revision=retention_revision+1 WHERE id=%s RETURNING retention_revision''', (amount, act_id))
         change_data = {'operation': 'release', 'amount': str(amount), 'basis': basis.strip(),
                        'previousReleased': str(act['retention_released'])}
@@ -56,8 +57,10 @@ def change(cur, act_id, company_id, data, actor, release=False):
         if amount + credited + money(act['paid_amount'] or 0) > money(act['total_amount']):
             raise HTTPException(409, 'Удержание вместе с оплатой и зачтённым авансом превышает сумму акта')
         cur.execute('''UPDATE interim_acts SET retention_amount=%s,retention_basis=%s,
+            status=CASE WHEN %s THEN 'Оплачен' ELSE status END,
             paid_amount=COALESCE(paid_amount,0),retention_revision=retention_revision+1
-            WHERE id=%s RETURNING retention_revision''', (amount, basis.strip(), act_id))
+            WHERE id=%s RETURNING retention_revision''', (amount, basis.strip(),
+                amount + credited + money(act['paid_amount'] or 0) == money(act['total_amount']), act_id))
         change_data = {'operation': 'set', 'amount': str(amount), 'basis': basis.strip(),
                        'previousAmount': str(act['retention_amount'])}
     next_revision = cur.fetchone()['retention_revision']

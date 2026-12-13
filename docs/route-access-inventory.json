@@ -3825,11 +3825,8 @@
           "callable": "_dep",
           "parameter": "current_user",
           "roles": [
-            "главный_инженер",
-            "директор",
-            "зам_директора",
-            "прораб",
-            "сметчик"
+            "platform_admin",
+            "system_owner"
           ]
         },
         {
@@ -3930,11 +3927,8 @@
           "callable": "_dep",
           "parameter": "current_user",
           "roles": [
-            "главный_инженер",
-            "директор",
-            "зам_директора",
-            "прораб",
-            "сметчик"
+            "platform_admin",
+            "system_owner"
           ]
         },
         {
@@ -4059,11 +4053,8 @@
           "callable": "_dep",
           "parameter": "current_user",
           "roles": [
-            "главный_инженер",
-            "директор",
-            "зам_директора",
-            "прораб",
-            "сметчик"
+            "platform_admin",
+            "system_owner"
           ]
         },
         {
@@ -4083,11 +4074,8 @@
           "callable": "_dep",
           "parameter": "current_user",
           "roles": [
-            "главный_инженер",
-            "директор",
-            "зам_директора",
-            "прораб",
-            "сметчик"
+            "platform_admin",
+            "system_owner"
           ]
         },
         {
@@ -6571,8 +6559,8 @@
           "callable": "_dep",
           "parameter": "_current_user",
           "roles": [
-            "директор",
-            "зам_директора"
+            "platform_admin",
+            "system_owner"
           ]
         },
         {
@@ -6592,8 +6580,8 @@
           "callable": "_dep",
           "parameter": "current_user",
           "roles": [
-            "директор",
-            "зам_директора"
+            "platform_admin",
+            "system_owner"
           ]
         },
         {
@@ -7964,9 +7952,7 @@
           "callable": "_dep",
           "parameter": "current_user",
           "roles": [
-            "system_owner",
-            "директор",
-            "зам_директора"
+            "system_owner"
           ]
         },
         {

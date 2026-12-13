@@ -189,6 +189,8 @@ def register_estimate_versions_module(app, deps):
                     allowed_by_scope.get((project_name, work_package)) or [],
                     estimate_id=row.get("estimate_id"),
                 )
+            from ..estimates.calculations import project_sections
+            sections = project_sections(actor.get("role"), sections)
             total = sanitize_worker_total(actor, row.get("total"))
             if actor.get("role") == "заказчик":
                 try:

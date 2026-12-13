@@ -1,12 +1,31 @@
 """Routes moved verbatim from backend/main.py."""
 
 import json
+from ..input_validation import internal_error
 from fastapi import APIRouter, HTTPException, Request, Response
 import psycopg2
 try:
     from backend.auth import _create_auth_session, _generate_totp_secret, _set_auth_session_cookie, _two_factor_setup_response, _user_requires_2fa, hash_password
 except ModuleNotFoundError:
     from auth import _create_auth_session, _generate_totp_secret, _set_auth_session_cookie, _two_factor_setup_response, _user_requires_2fa, hash_password
+
+def invitation_staff(cur, company_id, email, name, role):
+    if role == "заказчик":
+        return None
+    cur.execute("""SELECT s.id, EXISTS (SELECT 1 FROM user_company_roles u
+                     WHERE u.company_id=s.company_id AND u.staff_id=s.id) AS linked
+                   FROM staff s WHERE s.company_id=%s AND
+                     (lower(trim(s.email_work))=%s OR lower(trim(s.email_personal))=%s)
+                   ORDER BY s.id LIMIT 2 FOR UPDATE""", (company_id, email, email))
+    rows = cur.fetchall()
+    if len(rows) > 1 or (rows and rows[0]["linked"]):
+        raise HTTPException(409, "Проверьте привязку электронной почты в карточках персонала")
+    if rows:
+        return rows[0]["id"]
+    cur.execute("INSERT INTO staff(company_id,name,role,email_work) VALUES (%s,%s,%s,%s) RETURNING id",
+                (company_id, name, role, email))
+    return cur.fetchone()["id"]
+
 
 def register_account_registration_module(app, deps):
     PLATFORM_STAFF_ROLES = deps['PLATFORM_STAFF_ROLES']
@@ -73,7 +92,9 @@ def register_account_registration_module(app, deps):
                          json.dumps(assigned_projects), json.dumps(assigned_packages), company_id, platform_account_id))
             user = cur.fetchone()
             if role in COMPANY_ROLES:
-                save_membership(cur, user['id'], company_id, role, assigned_projects, assigned_packages, True, {'is_default':True})
+                staff_id = invitation_staff(cur, company_id, email, name, role)
+                save_membership(cur, user['id'], company_id, role, assigned_projects, assigned_packages, True,
+                                {'is_default': True, 'staff_id': staff_id})
             if team_invite:
                 cur.execute("INSERT INTO supplier_team_members(supplier_id,user_id,role) VALUES(%s,%s,'manager')",
                             (team_invite['supplier_id'], user['id']))
@@ -177,7 +198,7 @@ def register_account_registration_module(app, deps):
         except Exception as e:
             conn.rollback()
             conn.close()
-            raise HTTPException(status_code=400, detail=str(e))
+            raise HTTPException(status_code=400, detail=internal_error(e))
 
     app.include_router(router)
 

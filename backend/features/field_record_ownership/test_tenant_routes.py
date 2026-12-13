@@ -40,6 +40,9 @@ class MemoryCursor:
         self.calls.append((normalized, tuple(params)))
         self._one = None
         self._all = []
+        if "FROM staff WHERE id=%s AND company_id=%s" in normalized:
+            self._one = {"name": "Worker"} if params[0] == 3 else None
+            return
         if "FROM projects WHERE name=%s" in normalized:
             name = params[0]
             self._all = [row for row in self.projects if row["name"] == name]
@@ -235,6 +238,16 @@ class CrossTenantFieldRecordTests(unittest.TestCase):
         update = next(call for call in cursor.calls if call[0].startswith("UPDATE contracts"))
         self.assertIn("company_id=%s", update[0])
         self.assertEqual(update[1][-1], 1)
+
+    def test_unlinked_staff_cannot_receive_a_contract(self):
+        cursor = MemoryCursor(projects=[{"id": 12, "company_id": 1, "name": "A"}])
+        routes = build_routes(register_contracts_module, cursor)
+        with self.assertRaises(HTTPException) as denied:
+            routes[("POST", "/contracts")](
+                ContractModel(masterId=4, masterName="Other", contractNumber="X", project="A"),
+                _current_user={"role": "директор"}, x_company_id="1", x_company_mode="company")
+        self.assertEqual(denied.exception.status_code, 400)
+        self.assertFalse(any("INSERT INTO contracts" in sql for sql, _ in cursor.calls))
 
     def test_same_project_name_is_stored_on_the_selected_company_contract(self):
         cursor = MemoryCursor(projects=[{"id": 12, "company_id": 1, "name": "Склад"}, {"id": 90, "company_id": 2, "name": "Склад"}])

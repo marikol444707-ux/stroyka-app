@@ -1,0 +1,180 @@
+"""Authenticated cross-company regression matrix, isolated PostgreSQL only."""
+import os
+import unittest
+from unittest.mock import patch
+from . import service
+from ..supplier_access import test_postgres_chain as chain
+
+
+@unittest.skipUnless(os.getenv("SUPPLY_CHAIN_RUN_POSTGRES") == "1", "requires disposable PostgreSQL")
+class CompanyBoundaries(unittest.TestCase):
+    api = chain.PostgresSupplyChainTests.api
+    sql = chain.PostgresSupplyChainTests.sql
+
+    @classmethod
+    def setUpClass(cls):
+        chain.PostgresSupplyChainTests.setUpClass.__func__(cls)
+        self = cls()
+        from importlib import import_module
+        migration = import_module("migrations.versions.0140_tenant_boundaries")
+        self.sql("ALTER TABLE crm_leads ADD COLUMN IF NOT EXISTS company_id int")
+        legacy = self.sql("INSERT INTO pricelists(name) VALUES ('Legacy') RETURNING id")[0][0]
+        self.sql("INSERT INTO pricelists(name) VALUES ('Unassigned')")
+        self.sql("UPDATE projects SET pricelist_id=%s WHERE id=%s", (legacy, cls.fixture["projectId"]))
+        with patch.object(migration.op, "execute", self.sql):
+            migration.upgrade()
+            migration.upgrade()
+            numbers = import_module("migrations.versions.0141_agreement_numbers")
+            numbers.upgrade()
+            numbers.upgrade()
+        self.assertEqual(self.sql("SELECT company_id,ownership_review FROM pricelists WHERE name='Legacy'"), [(2, False)])
+        self.assertEqual(self.sql("SELECT company_id,ownership_review FROM pricelists WHERE name='Unassigned'"), [(None, True)])
+        self.sql("""ALTER TABLE brigade_contract_items ADD COLUMN IF NOT EXISTS source_type text,
+                  ADD COLUMN IF NOT EXISTS source_estimate_version_id int,
+                  ADD COLUMN IF NOT EXISTS source_section_index int, ADD COLUMN IF NOT EXISTS source_item_index int,
+                  ADD COLUMN IF NOT EXISTS source_item_key text""")
+        cls.pl = self.sql("INSERT INTO pricelists(name,company_id) VALUES ('HiddenList',2) RETURNING id")[0][0]
+        cls.item = self.sql("INSERT INTO pricelist_items(pricelist_id,name) VALUES (%s,'HiddenItem') RETURNING id", (cls.pl,))[0][0]
+        cls.lead = self.sql("INSERT INTO crm_leads(name,company_id) VALUES ('HiddenLead',2) RETURNING id")[0][0]
+        cls.override = self.sql("INSERT INTO material_norm_overrides(project_name,work_name,company_id) VALUES (%s,'HiddenWork',2) RETURNING id", (cls.fixture['project'],))[0][0]
+        self.sql("DELETE FROM company_supplier_links WHERE company_id=3")
+        cls.catalog = self.sql("INSERT INTO supplier_catalog(supplier_id,material_name) VALUES (%s,'HiddenMaterial') RETURNING id", (cls.fixture['supplierId'],))[0][0]
+        self.sql("INSERT INTO supply_history(company_id,material_name,price_per_unit) SELECT company_id,'HiddenMaterial',(sections_json::jsonb->0->'items'->0->>'price')::numeric FROM estimates WHERE id=%s", (cls.fixture['estimateId'],))
+        self.sql("UPDATE projects SET public_show_on_site=true,public_title='HiddenProject' WHERE id=%s", (cls.fixture['projectId'],))
+
+    def test_reads(self):
+        self.api("director", "POST", "/online", {"page": "HiddenPage"})
+        self.assertIn("HiddenPage", str(self.api("director", "GET", "/online")))
+        self.assertEqual([], self.api('supplier', 'GET', '/online'))
+        for path in ("/pricelists", "/online", "/material-price-history?material=Hidden", "/supplier-catalog",
+                     "/material-norms/overrides", "/site/projects"):
+            with self.subTest(path=path):
+                self.assertNotIn("Hidden", str(self.api('stranger', 'GET', path)))
+
+    def test_mutations(self):
+        f = self.fixture
+        item = {"name": "Changed", "pricelistId": self.pl}
+        cases = [
+            ("PUT", f"/pricelists/{self.pl}", item), ("POST", f"/pricelists/{self.pl}/copy", item),
+            ("GET", f"/pricelists/{self.pl}/items", None),
+            ("POST", "/pricelists/from-estimate", {"estimateId": f["estimateId"]}),
+            ("POST", "/pricelist-items", item), ("PUT", f"/pricelist-items/{self.item}", item),
+            ("DELETE", f"/pricelist-items/{self.item}", None), ("DELETE", f"/pricelists/{self.pl}", None),
+            ("PUT", f"/crm-leads/{self.lead}", item), ("DELETE", f"/crm-leads/{self.lead}", None),
+            ("GET", "/system-status", None), ("GET", "/site-price-rules", None), ("PUT", "/site-price-rules/1", {}),
+            ("PUT", f"/projects/{f['projectId']}/site-publication", {"publicTitle": "Changed"}),
+            ("POST", "/supplier-catalog", {"supplierId": f["supplierId"]}),
+            ("PUT", f"/supplier-catalog/{self.catalog}", {}), ("DELETE", f"/supplier-catalog/{self.catalog}", None),
+            ("POST", "/material-norms", item), ("PUT", "/material-norms/1", item), ("DELETE", "/material-norms/1", None),
+            ("POST", "/material-norms/overrides", {"projectName": f["project"]}),
+            ("PUT", f"/material-norms/overrides/{self.override}", {"projectName": f["project"]}),
+            ("DELETE", f"/material-norms/overrides/{self.override}", None),
+            ("POST", f"/estimates/{f['estimateId']}/ai-distribute-suggest", {"brigadeNames": ["Group"]}),
+        ]
+        token = self.main.create_auth_token(f["users"]["stranger"], two_factor_passed=True)
+        with patch("backend.features.estimate_distribution.model.generate_estimate_distribution", return_value=[]):
+            for method, path, payload in cases:
+                with self.subTest(method=method, path=path):
+                    result = self.client.request(method, path, json=payload, headers={"Authorization": "Bearer " + token})
+                    self.assertIn(result.status_code, (403, 404), result.text[:80])
+                    self.assertNotIn("Hidden", result.text)
+        self.assertEqual(self.sql("SELECT name FROM crm_leads WHERE id=%s", (self.lead,)), [("HiddenLead",)])
+        self.assertEqual(self.sql("SELECT name FROM pricelist_items WHERE id=%s", (self.item,)), [("HiddenItem",)])
+
+    def test_create_and_copy(self):
+        result = self.api('director', 'POST', '/pricelists', {'name': 'Owned'})
+        copy = self.api('director', 'POST', f"/pricelists/{result['id']}/copy", {'name': 'Copy'})
+        self.assertEqual(self.sql("SELECT company_id FROM pricelists WHERE id IN (%s,%s)", (result['id'], copy['id'])), [(2,), (2,)])
+
+    def test_prompt(self):
+        from fastapi import FastAPI
+        from ..ai_chat.routes import register_ai_chat_module
+        app = FastAPI()
+        prompts = []
+        deps = {key: getattr(self.main, key) for key in (
+            "FINANCE_ROLES", "WAREHOUSE_ROLES", "_resolve_work_company_context", "can_see_all_company_data",
+            "effective_company_actors", "get_current_user", "get_db", "project_payment_visibility_filter", "visible_project_names")}
+        register_ai_chat_module(app, dict(deps, company_id_scope_filter=service.company_id_scope_filter,
+            ModelGatewayError=ValueError, YANDEX_API_KEY=None, YANDEX_FOLDER_ID=None,
+            generate_yandex_text=lambda **kw: prompts.append(kw["instructions"]) or "ok"))
+        route = next(r.endpoint for r in app.routes if r.path == '/ai-chat')
+        route({}, None, None, self.fixture['users']['stranger'])
+        self.assertNotIn(self.fixture['project'], prompts[0])
+        self.assertNotIn(self.fixture['users']['director']['name'], prompts[0])
+
+    def test_z_namesakes_and_pricelist_duplicates(self):
+        f = self.fixture
+        name = f["project"]
+        self.sql("INSERT INTO projects(name,company_id,status) VALUES (%s,3,'Active')", (name,))
+        self.assertNotIn("HiddenWork", str(self.api('stranger', 'GET', '/material-norms/overrides', **{'X-Company-Id': '3'})))
+        self.api('stranger', 'PUT', f"/material-norms/overrides/{self.override}", {"projectName": name}, expected=404)
+        contract = self.sql("""INSERT INTO brigade_contracts(company_id,project_id,project_name,brigade_name,pricelist_id,work_package)
+                            VALUES(2,%s,%s,'Group',%s,%s) RETURNING id""", (f["projectId"], name, self.pl, f["workPackage"]))[0][0]
+        path = f'/brigade-contracts/{contract}/load-from-pricelist'
+        self.api('stranger', 'POST', path, expected=403)
+        for added, skipped in [(1, 0), (0, 1)]:
+            result = self.api('director', 'POST', path)
+            self.assertEqual((result["added"], result["skipped"]), (added, skipped))
+        other = self.api('stranger', 'POST', '/pricelists', {"name": "Foreign"})
+        self.api('director', 'PUT', f'/brigade-contracts/{contract}', {"pricelistId": other["id"]}, expected=404)
+
+    def test_approval_is_atomic_and_idempotent(self):
+        f = self.fixture
+        change = self.sql("""INSERT INTO unexpected_works(company_id,project_id,project_name,description,quantity,status)
+                            VALUES(2,%s,%s,'Test entry',1,'Ожидает согласования') RETURNING id""", (f["projectId"], f["project"]))[0][0]
+        path = f"/unexpected-works/{change}"
+        for _ in range(2):
+            self.api('director', 'PUT', path, {"status": "Утверждено"})
+        self.assertEqual(self.sql("SELECT count(*) FROM work_journal WHERE company_id=2 AND unexpected_work_id=%s", (change,)), [(1,)])
+
+    def test_partial_signed_contract(self):
+        f = self.fixture
+        cid = self.sql("""INSERT INTO brigade_contracts(company_id,project_id,project_name,brigade_name,pricelist_id,status)
+            VALUES(2,%s,%s,'Team',%s,'Подписан') RETURNING id""", (f['projectId'], f['project'], self.pl))[0][0]
+        path = f'/brigade-contracts/{cid}'
+        self.api('director', 'PUT', path, {'notes': 'note'})
+        self.assertEqual(self.sql("SELECT status,brigade_name,pricelist_id FROM brigade_contracts WHERE id=%s", (cid,)),
+                         [('Подписан','Team',self.pl)])
+        self.api('director', 'PUT', path, {'pricelistId': None}, expected=409)
+        self.api('director', 'PUT', path, {'totalAmount': 'NaN'}, expected=400)
+
+    def test_stable_supplement_number(self):
+        f = self.fixture
+        ids = self.sql("""INSERT INTO unexpected_works(company_id,project_id,project_name,description,quantity,status)
+            SELECT 2,%s,%s,'Entry ' || n,1,'Ожидает согласования' FROM generate_series(1,2) n RETURNING id""",
+            (f["projectId"], f["project"]))
+        for (row,) in ids:
+            path = f'/unexpected-works/{row}'
+            self.api('director', 'PUT', path, {'status': 'invalid'}, expected=400)
+            self.api('foreman', 'PUT', path, {'status': 'Утверждено', 'approvedAt': 'invalid'})
+            self.api('director', 'PUT', path, {'status': 'Утверждено', 'price': 'NaN'}, expected=400)
+        numbers = self.sql("SELECT agreement_number FROM unexpected_works WHERE id IN (%s,%s) ORDER BY id",
+                           (ids[0][0], ids[1][0]))
+        self.assertEqual(numbers[0][0] + 1, numbers[1][0])
+        self.sql("UPDATE unexpected_works SET status='Аннулировано' WHERE id=%s", ids[0])
+        self.assertEqual(self.sql("SELECT agreement_number FROM unexpected_works WHERE id=%s", ids[1]), [numbers[1]])
+
+    def test_staff_card_is_bound_in_selected_company_only(self):
+        from ..account_registration.routes import invitation_staff
+        email = "worker@local.invalid"
+        self.sql("INSERT INTO staff(company_id,name,email_work) VALUES (3,'Different',%s)", (email,))
+        conn = self.main.get_db()
+        self.addCleanup(conn.close)
+        conn.autocommit = False
+        with conn.cursor(cursor_factory=self.main.psycopg2.extras.RealDictCursor) as cur:
+            sid = invitation_staff(cur, 2, email, 'Worker', 'мастер')
+            self.assertEqual(sid, invitation_staff(cur, 2, email, 'Worker', 'мастер'))
+            cur.execute("SELECT company_id FROM staff WHERE id=%s", (sid,))
+            self.assertEqual(cur.fetchone()['company_id'], 2)
+        conn.rollback()
+
+    def test_staff_profile_does_not_include_namesake_from_another_company(self):
+        project = self.fixture["project"]
+        self.sql("ALTER TABLE staff ADD COLUMN IF NOT EXISTS company_scope_verified BOOLEAN DEFAULT FALSE")
+        self.sql("ALTER TABLE tb_journal ADD COLUMN IF NOT EXISTS project_id integer, ADD COLUMN IF NOT EXISTS company_id integer")
+        sid = self.sql("INSERT INTO staff(company_scope_verified,company_id,name,project) VALUES (true,2,'WorkerZ',%s) RETURNING id", (project,))[0][0]
+        self.sql("""INSERT INTO work_journal(company_id,project,master_name,description)
+                    VALUES (3,%s,'WorkerZ','ForeignWork'),(2,%s,'WorkerZ','LocalWork')""", (project, project))
+        profile = self.api("director", "GET", f"/staff/{sid}/profile")
+        self.assertIn("LocalWork", str(profile))
+        self.assertNotIn("ForeignWork", str(profile))

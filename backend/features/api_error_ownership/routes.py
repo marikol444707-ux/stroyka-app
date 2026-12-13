@@ -123,7 +123,7 @@ def register_api_errors_module(app, deps):
         api_errors_hours: int = 24,
         x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
-        current_user: dict = Depends(require_roles(*leadership_roles, "system_owner")),
+        current_user: dict = Depends(require_roles("system_owner")),
     ):
         started = time.time()
         try:

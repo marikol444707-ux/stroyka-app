@@ -42,7 +42,7 @@ export default function EstimateVersionHistoryModal({
       if (!operation.isCurrent() || !isEstimateSelectionCurrent(estimateSelectionRef, token)) return;
       if(ver&&ver.sections){
         const updated={...selectedEstimate,sections:ver.sections};
-        const response = await fetch(API+'/estimates/'+selectedEstimate.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(estimateMutationPayload(selectedEstimate, {...updated,versionComment:'Восстановление из v'+(v.versionLabel||''),updatedBy:user.name}))});
+        const response = await fetch(API+'/estimates/'+selectedEstimate.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(estimateMutationPayload(selectedEstimate, {...updated,restoreVersionId:v.id,versionComment:'Восстановление из v'+(v.versionLabel||''),updatedBy:user.name}))});
         if (!operation.isCurrent() || !isEstimateSelectionCurrent(estimateSelectionRef, token)) return;
         const saved = await readEstimateMutationResponse(response);
         if (!operation.isCurrent()) return;
@@ -119,7 +119,7 @@ export default function EstimateVersionHistoryModal({
                     <p style={{fontSize:'11px',color:C.textSec,margin:'2px 0'}}>{new Date(v.createdAt).toLocaleString('ru-RU')}{v.createdBy?' · '+v.createdBy:''}</p>
                     {v.comment&&<p style={{fontSize:'11px',color:C.textMuted,margin:'2px 0'}}>{v.comment}</p>}
                   </div>
-                  <button onClick={()=>restoreVersion(v)} style={{...btnG,padding:'4px 10px',fontSize:'11px'}}>↶ Восстановить</button>
+                  {['директор','зам_директора','сметчик'].includes(user?.role) && <button onClick={()=>restoreVersion(v)} style={{...btnG,padding:'4px 10px',fontSize:'11px'}}>↶ Восстановить</button>}
                 </div>
               );})}
             </div>

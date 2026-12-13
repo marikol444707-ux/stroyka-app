@@ -151,17 +151,21 @@ def _totp_code(secret: str, timestamp: Optional[int] = None, step: int = 30) -> 
     return str(value % 1000000).zfill(6)
 
 def _verify_totp_code(secret: str, code: str) -> bool:
+    return _matching_totp_step(secret, code) is not None
+
+
+def _matching_totp_step(secret: str, code: str) -> Optional[int]:
     cleaned = re.sub(r"\D", "", str(code or ""))
     if len(cleaned) != 6:
-        return False
+        return None
     now = int(time.time())
     for drift in (-30, 0, 30):
         try:
             if hmac.compare_digest(_totp_code(secret, now + drift), cleaned):
-                return True
+                return (now + drift) // 30
         except Exception:
-            return False
-    return False
+            return None
+    return None
 
 def _signed_flow_token(payload: dict) -> str:
     data = dict(payload or {})
@@ -193,7 +197,7 @@ def _two_factor_otpauth_uri(user: dict, secret: str) -> str:
 def _two_factor_setup_response(user: dict, secret: str) -> dict:
     return {
         "twoFactorSetupRequired": True,
-        "setupToken": _signed_flow_token({"purpose": "2fa_setup", "userId": user.get("id")}),
+        "setupToken": _signed_flow_token({"purpose": "2fa_setup", "userId": user.get("id"), "nonce": secrets.token_urlsafe(16)}),
         "manualKey": secret,
         "otpauthUri": _two_factor_otpauth_uri(user, secret),
         "email": user.get("email") or "",
@@ -204,7 +208,7 @@ def _two_factor_setup_response(user: dict, secret: str) -> dict:
 def _two_factor_challenge_response(user: dict) -> dict:
     return {
         "twoFactorRequired": True,
-        "challengeToken": _signed_flow_token({"purpose": "2fa_login", "userId": user.get("id")}),
+        "challengeToken": _signed_flow_token({"purpose": "2fa_login", "userId": user.get("id"), "nonce": secrets.token_urlsafe(16)}),
         "email": user.get("email") or "",
         "name": user.get("name") or "",
         "role": user.get("role") or "",

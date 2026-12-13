@@ -3,6 +3,7 @@
 main.py re-exports these names so existing callers keep working.
 """
 
+from ..input_validation import internal_error
 import datetime as dt
 import hashlib
 import hmac
@@ -166,7 +167,7 @@ def save_upload_bytes(
         try:
             url = _s3_put_object(key, content, content_type, acl=storage_acl)
         except Exception as e:
-            raise HTTPException(status_code=502, detail="Не удалось загрузить файл в S3: " + str(e))
+            raise HTTPException(status_code=502, detail=internal_error(e))
         return {"url": url, "storage": "s3", "key": key, "project": project_segment, "context": context_segment, "filename": original_name}
     rel_parts = [project_segment, context_segment, *today.split("/"), filename]
     rel_path = os.path.join(*rel_parts)

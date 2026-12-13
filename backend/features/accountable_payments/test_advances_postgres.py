@@ -18,6 +18,10 @@ class AdvancePostgresTests(unittest.TestCase):
         guarded.A93ResourceLimitsPostgresTests.setUpClass()
         cls.connect = guarded.A93ResourceLimitsPostgresTests._new_connection
         cls.conn = guarded.A93ResourceLimitsPostgresTests.connection
+        cls.setup_advance_schema()
+
+    @classmethod
+    def setup_advance_schema(cls):
         with cls.conn.cursor() as c:
             c.execute('''ALTER TABLE accountable_payments ADD company_id INTEGER, ADD project_id INTEGER,
                 ADD company_scope_verified BOOLEAN DEFAULT TRUE;

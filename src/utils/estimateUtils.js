@@ -412,7 +412,13 @@ export const estimateImportedAdjustmentTotal = (it={}) => {
 };
 export const estimateItemWorkSum = (it) => { const itemType=normalizeEstimateItemType(it, it?.sectionName||it?.section||''); return ['adjustment','note'].includes(itemType) ? 0 : (it?.isImported ? estimateImportedWorkTotal(it,itemType) : toNum(it?.quantity) * toNum(it?.priceWork)); };
 export const estimateItemMaterialSum = (it) => { const itemType=normalizeEstimateItemType(it, it?.sectionName||it?.section||''); return ['adjustment','note'].includes(itemType) ? 0 : (it?.isImported ? estimateImportedMaterialTotal(it,itemType) : toNum(it?.quantity) * toNum(it?.priceMaterial)); };
-export const estimateItemTotal = (it) => normalizeEstimateItemType(it, it?.sectionName||it?.section||'') === 'adjustment' ? estimateImportedAdjustmentTotal(it) : estimateItemWorkSum(it) + estimateItemMaterialSum(it);
+export const estimateItemTotal = (it) => {
+  const type = normalizeEstimateItemType(it, it?.sectionName || it?.section || '');
+  if (type === 'note') return 0;
+  if (type === 'adjustment') return estimateImportedAdjustmentTotal(it);
+  const stored = it?.isImported && toNum(it.lineTotal || it.currentTotal);
+  return stored || estimateItemWorkSum(it) + estimateItemMaterialSum(it);
+};
 export const estimateWorkGroupNameKey = (name='') => estimateTextKey(name);
 export const buildEstimateWorkSummary = (estimate={}) => {
   const groupsByKey = new Map();

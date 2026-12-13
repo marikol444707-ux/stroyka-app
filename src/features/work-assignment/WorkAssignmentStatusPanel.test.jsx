@@ -32,6 +32,19 @@ describe('WorkAssignmentStatusPanel', () => {
     />);
   }
 
+  it('withdraws a single order as one confirmed transaction', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValueOnce({ok: true, json: async () => ({ok: true})});
+    try {
+      renderAssigned({brigadeContractItems: [assignedItem, {...assignedItem, id: 702, estimateItemKey: 'work-2'}]});
+      fireEvent.click(screen.getByRole('button', {name: /Показать работы/}));
+      fireEvent.click(screen.getByRole('button', {name: /Снять наряд целиком/}));
+      expect(fetchMock).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', {name: /Подтвердить снятие наряда/}));
+      expect(await screen.findByText(/Наряд снят/)).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledWith('/api/brigade-contract-items/701?item_ids=701,702', {method: 'DELETE'});
+    } finally { fetchMock.mockRestore(); }
+  });
+
   it('shows assignment status without a duplicate assign action', () => {
     render(
       <WorkAssignmentStatusPanel

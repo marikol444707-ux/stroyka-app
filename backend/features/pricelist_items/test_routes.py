@@ -24,6 +24,7 @@ class FakeApp:
 
 
 class FakeCursor:
+    rowcount = 1
     def __init__(self, row=None):
         self.row = row
         self.calls = []
@@ -72,24 +73,24 @@ class PricelistItemsRoutesTest(unittest.TestCase):
         cursor = FakeCursor(row=row)
         app, _conn = build(cursor)
         result = app.routes[("POST", "/pricelist-items")](
-            PricelistItemModel(pricelistId=2, name="Штукатурка", price=450), _current_user={}
+            PricelistItemModel(pricelistId=2, name="Штукатурка", price=450), _current_user={"companyId": 7}
         )
         self.assertEqual(result["name"], "Штукатурка")
-        self.assertEqual(cursor.calls[0][1][:2], (2, "Штукатурка"))
+        self.assertEqual(cursor.calls[0][1][-2:], (2, 7))
 
     def test_update_and_delete_target_exact_id(self):
         cursor = FakeCursor()
         app, _conn = build(cursor)
         self.assertEqual(
-            app.routes[("PUT", "/pricelist-items/{id}")](id=5, item=PricelistItemModel(pricelistId=2, name="Х", price=1), _current_user={}),
+            app.routes[("PUT", "/pricelist-items/{id}")](id=5, item=PricelistItemModel(pricelistId=2, name="Х", price=1), _current_user={"companyId": 7}),
             {"ok": True},
         )
-        self.assertEqual(cursor.calls[0][1][-1], 5)
+        self.assertEqual(cursor.calls[0][1][-3:], (5, 2, 7))
         self.assertEqual(
-            app.routes[("DELETE", "/pricelist-items/{id}")](id=5, _current_user={}),
+            app.routes[("DELETE", "/pricelist-items/{id}")](id=5, _current_user={"companyId": 7}),
             {"ok": True},
         )
-        self.assertEqual(cursor.calls[1][1], (5,))
+        self.assertEqual(cursor.calls[1][1], (5, 7))
 
 
 if __name__ == "__main__":

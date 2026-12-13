@@ -78,3 +78,18 @@ test('uses the legacy name fallback only when the brigade contract has no owner 
     expect.objectContaining({id: 3, priceBrigade: 800}),
   ]);
 });
+
+test('документы берут договор выбранного объекта', () => {
+  const {contract} = resolveMasterContractDocument({user: {id: 12}, selectedProject: {id: 22, name: 'B', companyId: 2},
+    contracts: [{id: 1, masterId: 12, project: 'A'}, {id: 2, masterId: 12, project: 'B', companyId: 3},
+                {id: 3, masterId: 12, project: 'B', companyId: 2}]});
+  expect(contract?.id).toBe(3);
+});
+
+test('staff contract uses staff card identity and brigade contract uses account identity', () => {
+  const user = {id: 3, staffId: 7};
+  const contracts = [{masterId: 3}, {masterId: 7}];
+  expect(resolveMasterContractDocument({user, contracts}).contract).toBe(contracts[1]);
+  const brigadeContracts = [{contractorId: 3}];
+  expect(resolveMasterContractDocument({user, brigadeContracts}).contract).toBe(brigadeContracts[0]);
+});

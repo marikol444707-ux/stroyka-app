@@ -19,6 +19,8 @@ PORT = '6549'
 
 
 def main():
+    from run_supplier_catalog_postgres_tests import test_command
+
     if len(sys.argv) != 1:
         raise SystemExit('This launcher accepts no database or connection arguments.')
     programs = {name: shutil.which(name) for name in ('initdb', 'pg_ctl', 'createdb')}
@@ -53,8 +55,7 @@ def main():
         test_env = dict(env, ESTIMATE_CONCURRENCY_RUN_POSTGRES='1',
                         ESTIMATE_CONCURRENCY_TEST_ROOT=str(work))
         result = subprocess.run(
-            [sys.executable, '-m', 'unittest', '-v',
-             'backend.features.estimate_concurrency.test_postgres'],
+            test_command('backend.features.estimate_concurrency.test_postgres', require_no_skips=True),
             cwd=ROOT, env=test_env, timeout=180,
         )
         return result.returncode

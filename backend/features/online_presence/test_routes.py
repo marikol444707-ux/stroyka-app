@@ -36,10 +36,11 @@ class OnlinePresenceRoutesTest(unittest.TestCase):
         get = self.app.routes[("GET", "/online")]
         result = post(
             {"lastSeen": "2026-07-27T12:00:00", "page": "/app"},
-            current_user={"id": 42, "name": "Тест", "role": "директор"},
+            current_user={"companyId": 2, "id": 42, "name": "Тест", "role": "директор"},
         )
         self.assertEqual(result, {"ok": True})
-        listed = get(_current_user={"id": 1})
+        self.assertEqual(get(_current_user={"id": 1, "companyId": 3}), [])
+        listed = get(_current_user={"id": 1, "companyId": 2})
         self.assertEqual(listed, [{
             "userId": 42,
             "userName": "Тест",

@@ -60,8 +60,8 @@ def register_contracts_module(app, deps):
             where = ["TRUE"]
             params = []
             if actor.get("role") in worker_roles:
-                where.append("(COALESCE(master_id,0)=%s OR (COALESCE(master_id,0)=0 AND master_name=%s))")
-                params.extend([actor.get("id"), actor.get("name") or ""])
+                where.append("(master_id=NULLIF(%s,0) OR (COALESCE(master_id,0)=0 AND master_name=%s))")
+                params.extend([actor.get("staffId") or actor.get("staff_id") or 0, actor.get("name") or ""])
             allowed = None if all_leadership else limited_projects(actor)
             if allowed is not None:
                 if not allowed:
@@ -97,10 +97,14 @@ def register_contracts_module(app, deps):
             )
             project_access(actor, c.project)
             scope, project_id = resolve_project_owner(cur, c.project, company_id)
+            cur.execute("SELECT name FROM staff WHERE id=%s AND company_id=%s", (c.masterId, company_id))
+            staff = cur.fetchone()
+            if not staff:
+                raise HTTPException(400, "Сотрудник не найден в выбранной компании")
             cur.execute(
                 "INSERT INTO contracts (master_id,master_name,contract_type,contract_number,project,start_date,end_date,owner_scope,company_id,project_id) "
                 "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *",
-                (c.masterId, c.masterName, c.contractType, c.contractNumber, c.project, c.startDate, c.endDate, scope, company_id, project_id),
+                (c.masterId, staff["name"], c.contractType, c.contractNumber, c.project, c.startDate, c.endDate, scope, company_id, project_id),
             )
             row = cur.fetchone()
             conn.commit()

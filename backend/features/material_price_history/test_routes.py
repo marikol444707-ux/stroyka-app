@@ -82,7 +82,7 @@ class MaterialPriceHistoryRoutesTest(unittest.TestCase):
     def test_blank_material_skips_the_database(self):
         route, _connection, calls = build()
         self.assertEqual(
-            route.endpoint(material="  ", _current_user={"role": "снабженец"}),
+            route.endpoint(material="  ", _current_user={"role": "снабженец", "companyId": 4}),
             {"history": [], "catalog": [], "stats": None},
         )
         self.assertEqual(calls, [])
@@ -93,7 +93,7 @@ class MaterialPriceHistoryRoutesTest(unittest.TestCase):
             [("Кабель", "Каталог", 12, "м", 5, True)],
         ])
         route, connection, _calls = build(cursor)
-        result = route.endpoint(material=" Кабель ", _current_user={"role": "снабженец"})
+        result = route.endpoint(material=" Кабель ", _current_user={"role": "снабженец", "companyId": 4})
         self.assertEqual(result["history"], [{
             "materialName": "Кабель", "price": 10.0, "unit": "м", "quantity": 2.0,
             "project": "Объект", "date": "2026-01-01", "supplierName": "Поставщик",
@@ -105,8 +105,8 @@ class MaterialPriceHistoryRoutesTest(unittest.TestCase):
         self.assertEqual(result["stats"], {"min": 10.0, "max": 12.0, "avg": 11.0, "count": 2})
         self.assertIn("FROM supply_history", cursor.calls[0][0])
         self.assertIn("FROM supplier_catalog", cursor.calls[1][0])
-        self.assertEqual(cursor.calls[0][1], ("%Кабель%",))
-        self.assertEqual(cursor.calls[1][1], ("%Кабель%",))
+        self.assertEqual(cursor.calls[0][1], (4, "%Кабель%"))
+        self.assertEqual(cursor.calls[1][1], (4, "%Кабель%"))
         self.assertTrue(cursor.closed)
         self.assertTrue(connection.closed)
 

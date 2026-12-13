@@ -164,7 +164,7 @@ export default function ProjectBrigadeSelectedHeader({
 
     const items = await fetch(API + '/brigade-contract-items/' + selectedBrigadeContract.id).then(r => r.json());
     setBrigadeContractItems(items);
-    alert('Загружено позиций: ' + data.itemsLoaded + (data.matchedFromEstimate ? '\nОбъёмы взяты из сметы: ' + data.matchedFromEstimate : ''));
+    alert(pricelistLoadMessage(data) + (data.matchedFromEstimate ? '\nОбъёмы взяты из сметы: ' + data.matchedFromEstimate : ''));
   };
 
   return (
@@ -199,4 +199,11 @@ export default function ProjectBrigadeSelectedHeader({
     <ProjectBrigadeOverview contract={selectedBrigadeContract} items={brigadeContractItems} payments={brigadePayments} showFinance={showFinance} C={C} />
     </div>
   );
+}
+
+export function pricelistLoadMessage({added, skipped = 0, itemsLoaded}) {
+  const count = added ?? itemsLoaded ?? 0;
+  return count === 0 && skipped > 0
+    ? 'Все позиции уже в договоре (' + skipped + ')'
+    : 'Добавлено ' + count + ', пропущено ' + skipped + ' как повторы';
 }

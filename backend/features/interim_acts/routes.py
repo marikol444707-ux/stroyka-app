@@ -15,6 +15,7 @@ from ..tool_deductions import service as tool_deductions
 from ..tool_deductions.routes import register_tool_deductions
 
 import psycopg2.extras
+from ..input_validation import internal_error
 from fastapi import Depends, Header, HTTPException
 from pydantic import BaseModel
 
@@ -170,7 +171,7 @@ def register_interim_acts_module(app, deps):
             if _current_user.get("role") not in finance_roles and paid_amount > 0:
                 cur.close(); conn.close()
                 raise HTTPException(status_code=403, detail="Оплату по акту указывает только директор, замдиректора или бухгалтер")
-            available_total = confirmed_execution_total_for_act(cur, a.masterId, a.masterName, a.project, a.workPackage, a.periodStart, a.periodEnd)
+            available_total = confirmed_execution_total_for_act(cur, a.masterId, a.masterName, a.project, a.workPackage, a.periodStart, a.periodEnd, company_id)
             if total_amount <= 0:
                 cur.close(); conn.close()
                 raise HTTPException(status_code=400, detail="Сумма акта должна быть больше нуля")
@@ -204,10 +205,10 @@ def register_interim_acts_module(app, deps):
                 cur.close(); conn.close()
                 raise HTTPException(status_code=400, detail="В акт попали работы не этого исполнителя, пакета или периода: " + ", ".join(map(str, missing_ids[:10])))
             cur.execute("""SELECT id FROM interim_acts
-                           WHERE COALESCE(status,'') <> 'Аннулирован'
+                           WHERE company_id=%s AND COALESCE(status,'') <> 'Аннулирован'
                              AND COALESCE(source_type,'') <> %s
                              AND COALESCE(NULLIF(work_journal_ids,''),'[]')::jsonb ?| %s
-                           LIMIT 1""", (daily_work_act_source_type, [str(x) for x in work_journal_ids]))
+                           LIMIT 1""", (company_id, daily_work_act_source_type, [str(x) for x in work_journal_ids]))
             duplicate_act = cur.fetchone()
             if duplicate_act:
                 cur.close(); conn.close()
@@ -406,7 +407,7 @@ def register_interim_acts_module(app, deps):
             if next_paid + credited + retained + tool_amount > total_amount:
                 conn.rollback()
                 raise HTTPException(status_code=400, detail=f"Оплата превышает сумму акта. Остаток к оплате: {max(0, total_amount-current_paid-credited-retained-tool_amount):.2f} ₽")
-            status = "Оплачен" if next_paid + credited + tool_amount >= total_amount else "Частично оплачен"
+            status = "Оплачен" if next_paid + credited + retained + tool_amount >= total_amount else "Частично оплачен"
             cur.execute("UPDATE interim_acts SET paid_amount=%s, status=%s WHERE id=%s", (next_paid, status, id))
             paid_by = data.get("paidBy") or _current_user.get("name") or ""
             paid_date = data.get("paidDate") or None
@@ -432,7 +433,7 @@ def register_interim_acts_module(app, deps):
             raise
         except Exception as e:
             conn.rollback()
-            raise HTTPException(status_code=500, detail=str(e))
+            raise HTTPException(status_code=500, detail=internal_error(e))
         finally:
             cur.close()
             conn.close()

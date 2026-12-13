@@ -121,7 +121,7 @@ export default function AppAuthenticatedShell({
           <React.Suspense fallback={pageFallback}>
             {activePage === 'dashboard' && <DashboardPage {...(dashboardProps || {})} />}
             {activePage === 'projects' && canOpenProjects && <ProjectsPage ctx={projectsPageContext} />}
-            {activePage === 'site' && <ProjectSitePublicationPage {...(projectSiteProps || {})} />}
+            {activePage === 'site' && ['system_owner', 'platform_admin'].includes(headerProps?.user?.role) && <ProjectSitePublicationPage {...(projectSiteProps || {})} />}
             <AppDirectoryPages {...(appDirectoryPagesProps || {})} />
             <AppOperationsPages {...(appOperationsPagesProps || {})} />
             <AppBackofficePages {...(appBackofficePagesProps || {})} />

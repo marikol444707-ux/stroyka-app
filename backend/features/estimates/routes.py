@@ -275,6 +275,11 @@ def register_estimate_read_module(app, deps):
                     sections = []
                 else:
                     sections = customer_estimate_sections(sections)
+            try:
+                from backend.features.estimates.calculations import project_sections
+            except ModuleNotFoundError:
+                from features.estimates.calculations import project_sections
+            sections = project_sections(role, sections)
             summary_total = _estimate_sections_total_for_summary(sections)
             if role == "бухгалтер":
                 sections = []
@@ -391,6 +396,11 @@ def register_estimate_read_module(app, deps):
                 sections = []
             else:
                 sections = customer_estimate_sections(sections)
+        try:
+            from backend.features.estimates.calculations import project_sections
+        except ModuleNotFoundError:
+            from features.estimates.calculations import project_sections
+        sections = project_sections(role, sections)
         summary_total = _estimate_sections_total_for_summary(sections)
         if role == "бухгалтер":
             sections = []
@@ -492,6 +502,9 @@ def register_estimate_write_module(app, deps):
             effective_company_actors(current_user, company_context),
             ESTIMATE_WRITE_ROLES,
         )
+        if actor["role"] in ("прораб", "главный_инженер"):
+            conn.close()
+            raise HTTPException(403, "Создавать сметы может сметчик, директор или замдиректора")
         company_id = int(actor.get("companyId"))
         status = data.get("status") or "Активная"
         smeta_type = data.get("smetaType") or "Заказчик"
@@ -671,18 +684,12 @@ def register_estimate_write_module(app, deps):
             except Exception:
                 return 0
 
-        def _estimate_item_total(it):
-            qty = _num(it.get("quantity"))
-            if it.get("isImported"):
-                total_work = _num(it.get("totalWork") or it.get("workTotal") or it.get("workSum"))
-                total_material = _num(it.get("totalMaterial") or it.get("materialTotal") or it.get("materialSum"))
-                line_total = _num(it.get("lineTotal") or it.get("currentTotal") or it.get("total") or it.get("sum") or it.get("amount") or it.get("totalSum"))
-                if total_work or total_material:
-                    return total_work + total_material
-                if line_total:
-                    return line_total
-                return qty * (_num(it.get("priceWork")) + _num(it.get("priceMaterial")))
-            return qty * (_num(it.get("priceWork")) + _num(it.get("priceMaterial")))
+        try:
+            from backend.features.estimates.calculations import _estimate_item_total_for_summary as _estimate_item_total
+            from backend.features.input_validation import internal_error
+        except ModuleNotFoundError:
+            from features.estimates.calculations import _estimate_item_total_for_summary as _estimate_item_total
+            from features.input_validation import internal_error
 
         def _estimate_item_unit_price(it):
             qty = _num(it.get("quantity"))
@@ -718,21 +725,21 @@ def register_estimate_write_module(app, deps):
                         return False
             return True
 
-        old_sections = []
-        if prev and prev[0]:
-            try:
-                old_sections = j.loads(prev[0])
-                total = 0
-                for s in old_sections:
-                    for it in (s.get("items") or []):
-                        total += _estimate_item_total(it)
-                cur.execute("INSERT INTO estimate_versions (estimate_id, version_label, sections_json, total, comment, created_by) VALUES (%s,%s,%s,%s,%s,%s)",
-                    (id, prev[2] or "", prev[0], total, data.get("versionComment",""), data.get("updatedBy","")))
-            except Exception:
-                pass
+        try:
+            from backend.features.estimates.progress import PROGRESS_ROLES, progress_sections, save_history
+        except ModuleNotFoundError:
+            from features.estimates.progress import PROGRESS_ROLES, progress_sections, save_history
 
-        new_sections, _ = _normalize_estimate_adjustment_rows(data.get("sections", []) or [])
-        for s in new_sections:
+        old_sections = j.loads(prev[0] or "[]")
+        restricted = _current_user.get("role") in PROGRESS_ROLES
+        if restricted:
+            new_sections = progress_sections(old_sections, data, {
+                "name": prev[1], "version": prev[2], "projectName": prev[3], "smetaType": prev[4],
+                "status": prev[5], "workPackage": prev[6], "work_package": prev[6],
+            })
+        else:
+            new_sections, _ = _normalize_estimate_adjustment_rows(data.get("sections", old_sections) or [])
+        for s in ([] if restricted else new_sections):
             for it in (s.get("items") or []):
                 try:
                     qty = float(it.get("quantity") or 0)
@@ -864,9 +871,6 @@ def register_estimate_write_module(app, deps):
         elif not _sections_equal_except_done(old_sections, new_sections) and _current_user.get("role") in WORKER_EXECUTION_ROLES:
             cur.close(); conn.close()
             raise HTTPException(status_code=403, detail="Исполнитель может менять в смете только выполненный объём")
-        if _current_user.get("role") == "прораб" and foreman_removed_estimate_rows(old_sections, new_sections):
-            cur.close(); conn.close()
-            raise HTTPException(status_code=403, detail="Прораб не может удалять строки сметы")
         if new_status not in ("Активная", "Черновик"):
             cur.close(); conn.close()
             raise HTTPException(status_code=400, detail="Недопустимый статус сметы")
@@ -909,9 +913,9 @@ def register_estimate_write_module(app, deps):
         today = _date.today().isoformat()
         journal_added = 0
         acts_added = 0
-        auto_journal_status = "На проверке" if _current_user.get("role") in WORKER_EXECUTION_ROLES else "Подтверждено"
-        auto_confirmed_by = "" if auto_journal_status != "Подтверждено" else (_current_user.get("name") or "")
-        auto_confirmed_at = today if auto_journal_status == "Подтверждено" else None
+        auto_journal_status = "На проверке"
+        auto_confirmed_by = ""
+        auto_confirmed_at = None
         work_journal_materials = data.get("_workJournalMaterials") or {}
         work_journal_params = data.get("_workJournalParams") or {}
         try:
@@ -1006,7 +1010,7 @@ def register_estimate_write_module(app, deps):
                     execution_price = _num(journal_params.get("executionPricePerUnit"))
                     execution_mode = journal_params.get("executionPriceMode") or "fixed"
                 journal_date = str(journal_params.get("date") or today)[:10]
-                journal_comment = (journal_params.get("comment") or "").strip()
+                journal_comment = (journal_params.get("comment") or it.get("comment") or "").strip()
                 if not journal_comment:
                     journal_comment = "Авто-запись при изменении doneQuantity по позиции сметы №" + str(id)
                 try:
@@ -1118,7 +1122,7 @@ def register_estimate_write_module(app, deps):
                 except Exception as e:
                     conn.rollback()
                     cur.close(); conn.close()
-                    raise HTTPException(status_code=500, detail="Не удалось создать ЖПР по выполненному объёму сметы: " + str(e))
+                    raise HTTPException(status_code=500, detail=internal_error(e))
 
                 # If item flagged as hidden work — create draft АОСР (Акт освидетельствования скрытых работ)
                 if it.get("hiddenWork"):
@@ -1164,6 +1168,8 @@ def register_estimate_write_module(app, deps):
                     estimate_scope["companyId"],
                     estimate_scope.get("projectId"),
                 )
+            save_history(cur, estimate_scope, _current_user, id, new_version, data.get("versionComment", ""),
+                         old_sections, new_sections)
             if (
                 new_status == "Активная"
                 and new_smeta_type == "Заказчик"
@@ -1210,6 +1216,8 @@ def register_estimate_write_module(app, deps):
         )
         _run_project_ai_control_safely(project_name, "estimate:update")
         response = {"ok": True, "revision": saved_revision, "journalEntries": journal_added, "hiddenWorkActs": acts_added, "brigadeItemsSynced": brigade_synced, "supplyControlRefresh": supply_refresh}
+        if _current_user.get("role") not in WORKER_EXECUTION_ROLES:
+            response["sections"] = new_sections
         if agent_dispatch_report is not None:
             response[
                 "agentDispatchShadow"
@@ -1250,7 +1258,7 @@ def register_estimate_write_module(app, deps):
         except BaseException:
             conn.rollback(); conn.close()
             raise
-        if status == "Активная" and not can_activate_estimate(actor.get("role")):
+        if not can_activate_estimate(actor.get("role")):
             conn.rollback(); conn.close()
             raise HTTPException(status_code=403, detail="Активировать смету может сметчик, директор или замдиректора")
         cur = conn.cursor()
@@ -1526,7 +1534,7 @@ def register_estimate_distribution_suggest_module(app, deps):
         conn = get_db()
         cur = conn.cursor()
         require_estimate_access(cur, estimate_id, _current_user)
-        cur.execute("SELECT name, sections_json, project_name FROM estimates WHERE id=%s", (estimate_id,))
+        cur.execute("SELECT name, sections_json, project_name FROM estimates WHERE id=%s AND company_id=%s", (estimate_id, _current_user["companyId"]))
         row = cur.fetchone()
         if not row:
             cur.close(); conn.close()

@@ -4,6 +4,7 @@ from typing import Optional
 
 import psycopg2
 import psycopg2.extras
+from ..input_validation import internal_error
 from fastapi import APIRouter, Depends, Header, HTTPException
 
 
@@ -435,7 +436,7 @@ def register_work_journal_write_module(app, deps):
             raise
         except Exception as e:
             conn.rollback()
-            raise HTTPException(status_code=500, detail=str(e))
+            raise HTTPException(status_code=500, detail=internal_error(e))
         finally:
             cur.close()
             conn.close()
@@ -566,7 +567,8 @@ def register_work_journal_write_module(app, deps):
                 x_company_mode=x_company_mode,
                 _current_user=request_user,
             )
-        # Динамически обновляем только переданные поля. Старая логика (status/confirmedBy/...) продолжает работать.
+        from .service import confirmation_fields
+        data = confirmation_fields(data, project_row.get("status"), _current_user)
         fields_map = [
             ('status', 'status'),
             ('quantity', 'quantity'),
@@ -755,7 +757,7 @@ def register_work_journal_write_module(app, deps):
             raise
         except Exception as e:
             conn.rollback()
-            raise HTTPException(status_code=500, detail=str(e))
+            raise HTTPException(status_code=500, detail=internal_error(e))
         finally:
             cur.close()
             conn.close()
@@ -883,7 +885,7 @@ def register_work_journal_write_module(app, deps):
             raise
         except Exception as e:
             conn.rollback()
-            raise HTTPException(status_code=500, detail=str(e))
+            raise HTTPException(status_code=500, detail=internal_error(e))
         finally:
             cur.close()
             conn.close()
@@ -963,7 +965,7 @@ def register_work_journal_write_module(app, deps):
             YANDEX_FOLDER_ID,
         )
         if not (answer or "").strip():
-            raise HTTPException(status_code=502, detail="AI вернул пустой ответ: " + str(err))
+            raise HTTPException(status_code=502, detail="Не удалось получить ответ ИИ. Попробуйте ещё раз.")
 
         text = answer.strip()
         m = re.search(r"\{.*\}", text, re.DOTALL)
@@ -972,7 +974,7 @@ def register_work_journal_write_module(app, deps):
         try:
             parsed = j.loads(text)
         except Exception as e:
-            raise HTTPException(status_code=502, detail="AI вернул невалидный JSON: " + str(e)[:200])
+            raise HTTPException(status_code=502, detail=internal_error(e))
 
         normatives = (parsed.get("normatives") or "").strip()
         project_docs = (parsed.get("projectDocs") or "").strip()

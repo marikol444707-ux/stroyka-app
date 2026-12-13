@@ -1,6 +1,8 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 
 export default function EstimateImportSettings({
+  API,
+  companyId,
   inp,
   projects,
   newEstimate,
@@ -9,6 +11,22 @@ export default function EstimateImportSettings({
   estimatePackages,
   canActivate = true,
 }) {
+  const [aiStatus, setAiStatus] = useState('');
+  useEffect(() => {
+    if (API == null || typeof fetch !== 'function') return undefined;
+    let active = true;
+    setAiStatus('Проверяем доступность ИИ…');
+    const headers = companyId ? { 'X-Company-Id': String(companyId) } : {};
+    fetch(API + '/company/ai-feature', {credentials: 'include', cache: 'no-store', headers})
+      .then(async response => {
+        if (!response.ok || (response.headers && !response.headers.get('content-type')?.includes('json'))) throw new Error();
+        const {enabled} = await response.json();
+        if (typeof enabled !== 'boolean') throw new Error();
+        if (active) setAiStatus(enabled ? 'ИИ включён' : 'ИИ выключен — распознавание только по формату Гранд Сметы');
+      })
+      .catch(() => { if (active) setAiStatus('Не удалось получить состояние ИИ. Обновите страницу.'); });
+    return () => { active = false; };
+  }, [API, companyId]);
   useEffect(() => {
     if (!canActivate && newEstimate.status !== 'Черновик') {
       setNewEstimate((current) => ({...current, status: 'Черновик'}));
@@ -16,6 +34,7 @@ export default function EstimateImportSettings({
   }, [canActivate, newEstimate.status, setNewEstimate]);
   return (
     <>
+      {aiStatus && <p role="status">{aiStatus}</p>}
       <select
         value={newEstimate.projectId}
         onChange={e=>{

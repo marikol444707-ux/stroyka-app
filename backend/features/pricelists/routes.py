@@ -36,19 +36,19 @@ def register_pricelists_module(app, deps):
                 return []
             cur.execute("""SELECT DISTINCT pl.id,pl.name,pl.description,pl.for_who as "forWho",pl.coefficient
                            FROM pricelists pl
-                           JOIN projects p ON p.pricelist_id=pl.id
-                           WHERE p.name = ANY(%s)
+                           JOIN projects p ON p.pricelist_id=pl.id AND p.company_id=pl.company_id
+                           WHERE pl.company_id=%s AND p.name = ANY(%s)
                              AND NOT EXISTS (
                                  SELECT 1 FROM estimates e
-                                 WHERE e.project_name=p.name
+                                 WHERE e.project_name=p.name AND e.company_id=p.company_id
                                    AND e.status='Активная'
                                    AND COALESCE(e.smeta_type,'Заказчик')='Заказчик'
-                             )""", (projects,))
+                             )""", (_current_user["companyId"], projects))
         elif role not in PRICELIST_VIEW_ROLES:
             cur.close(); conn.close()
             raise HTTPException(status_code=403, detail="Нет доступа к прайс-листам")
         else:
-            cur.execute("SELECT id,name,description,for_who as \"forWho\",coefficient FROM pricelists")
+            cur.execute("SELECT id,name,description,for_who as \"forWho\",coefficient FROM pricelists WHERE company_id=%s", (_current_user["companyId"],))
         rows = cur.fetchall()
         conn.close()
         return [dict(r) for r in rows]
@@ -57,8 +57,8 @@ def register_pricelists_module(app, deps):
     def create_pricelist(p: PricelistModel, _current_user: dict = Depends(require_roles(*PRICELIST_MANAGE_ROLES))):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        cur.execute("INSERT INTO pricelists (name,description,for_who,coefficient) VALUES (%s,%s,%s,%s) RETURNING id,name,description,for_who as \"forWho\",coefficient",
-                    (p.name,p.description,p.forWho,p.coefficient))
+        cur.execute("INSERT INTO pricelists (company_id,name,description,for_who,coefficient) VALUES (%s,%s,%s,%s,%s) RETURNING id,name,description,for_who as \"forWho\",coefficient",
+                    (_current_user["companyId"],p.name,p.description,p.forWho,p.coefficient))
         row = cur.fetchone()
         conn.close()
         return dict(row)
@@ -67,8 +67,11 @@ def register_pricelists_module(app, deps):
     def update_pricelist(id: int, p: PricelistModel, _current_user: dict = Depends(require_roles(*PRICELIST_MANAGE_ROLES))):
         conn = get_db()
         cur = conn.cursor()
-        cur.execute("UPDATE pricelists SET name=%s,description=%s,for_who=%s,coefficient=%s WHERE id=%s",
-                    (p.name,p.description,p.forWho,p.coefficient,id))
+        cur.execute("UPDATE pricelists SET name=%s,description=%s,for_who=%s,coefficient=%s WHERE id=%s AND company_id=%s",
+                    (p.name,p.description,p.forWho,p.coefficient,id,_current_user["companyId"]))
+        if not cur.rowcount:
+            conn.close()
+            raise HTTPException(404, "Прайс не найден")
         conn.close()
         return {"ok": True}
 
@@ -76,8 +79,14 @@ def register_pricelists_module(app, deps):
     def delete_pricelist(id: int, _current_user: dict = Depends(require_roles(*PRICELIST_MANAGE_ROLES))):
         conn = get_db()
         cur = conn.cursor()
-        cur.execute("DELETE FROM pricelists WHERE id=%s", (id,))
+        conn.autocommit = False
+        cur.execute("SELECT id FROM pricelists WHERE id=%s AND company_id=%s FOR UPDATE", (id, _current_user["companyId"]))
+        if not cur.fetchone():
+            conn.close()
+            raise HTTPException(404, "Прайс не найден")
         cur.execute("DELETE FROM pricelist_items WHERE pricelist_id=%s", (id,))
+        cur.execute("DELETE FROM pricelists WHERE id=%s AND company_id=%s", (id, _current_user["companyId"]))
+        conn.commit()
         conn.close()
         return {"ok": True}
 
@@ -85,16 +94,19 @@ def register_pricelists_module(app, deps):
     def copy_pricelist(id: int, data: CopyPricelistModel, _current_user: dict = Depends(require_roles(*PRICELIST_MANAGE_ROLES))):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        cur.execute("SELECT * FROM pricelists WHERE id=%s", (id,))
+        conn.autocommit = False
+        cur.execute("SELECT * FROM pricelists WHERE id=%s AND company_id=%s FOR SHARE", (id, _current_user["companyId"]))
         pl = cur.fetchone()
-        cur.execute("INSERT INTO pricelists (name,description,for_who,coefficient) VALUES (%s,%s,%s,%s) RETURNING *",
-                    (data.name,pl['description'],pl['for_who'],pl['coefficient']))
+        if not pl:
+            conn.close()
+            raise HTTPException(404, "Прайс не найден")
+        cur.execute("INSERT INTO pricelists (company_id,name,description,for_who,coefficient) VALUES (%s,%s,%s,%s,%s) RETURNING *",
+                    (_current_user["companyId"],data.name,pl['description'],pl['for_who'],pl['coefficient']))
         new_pl = cur.fetchone()
-        cur.execute("SELECT * FROM pricelist_items WHERE pricelist_id=%s", (id,))
-        items = cur.fetchall()
-        for item in items:
-            cur.execute("INSERT INTO pricelist_items (pricelist_id,name,unit,price,category,specialization) VALUES (%s,%s,%s,%s,%s,%s)",
-                        (new_pl['id'],item['name'],item['unit'],item['price'],item['category'],item['specialization']))
+        cur.execute("""INSERT INTO pricelist_items (pricelist_id,name,unit,price,category,specialization,item_type)
+                       SELECT %s,name,unit,price,category,specialization,item_type
+                       FROM pricelist_items WHERE pricelist_id=%s""", (new_pl["id"], id))
+        conn.commit()
         conn.close()
         return dict(new_pl)
 
@@ -108,14 +120,14 @@ def register_pricelists_module(app, deps):
             conn = get_db()
             cur = conn.cursor()
             cur.execute("""SELECT COUNT(*) FROM projects p
-                           WHERE p.pricelist_id=%s
+                           WHERE p.pricelist_id=%s AND p.company_id=%s
                              AND p.name = ANY(%s)
                              AND NOT EXISTS (
                                  SELECT 1 FROM estimates e
-                                 WHERE e.project_name=p.name
+                                 WHERE e.project_name=p.name AND e.company_id=p.company_id
                                    AND e.status='Активная'
                                    AND COALESCE(e.smeta_type,'Заказчик')='Заказчик'
-                             )""", (id, projects))
+                             )""", (id, _current_user["companyId"], projects))
             allowed = (cur.fetchone() or [0])[0]
             cur.close(); conn.close()
             if not allowed:
@@ -124,6 +136,10 @@ def register_pricelists_module(app, deps):
             raise HTTPException(status_code=403, detail="Нет доступа к прайс-листу")
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute("SELECT id FROM pricelists WHERE id=%s AND company_id=%s", (id, _current_user["companyId"]))
+        if not cur.fetchone():
+            conn.close()
+            raise HTTPException(404, "Прайс не найден")
         cur.execute("SELECT id,pricelist_id as \"pricelistId\",name,unit,price,category,specialization FROM pricelist_items WHERE pricelist_id=%s ORDER BY category,name", (id,))
         rows = cur.fetchall()
         conn.close()

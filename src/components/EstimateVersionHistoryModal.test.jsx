@@ -18,7 +18,7 @@ function Harness() {
   state = useAppMainState();
   const shellOverlayState = useShellOverlayState();
   const props = buildAppShellProps({
-    appMainState: state, API: '/api', user: {name: 'Тест'}, ui: {C: {}},
+    appMainState: state, API: '/api', user: {name: 'Тест', role: 'сметчик'}, ui: {C: {}},
     shellOverlayState,
     estimateWorkflowState: {
       showVersionHistory: true, setShowVersionHistory: closeHistory,

@@ -268,7 +268,7 @@ def mask_work_journal_money(row, actor, worker_roles):
     if role == 'заказчик':
         from ..customer_cabinet.projections import customer_journal_entry
         item = customer_journal_entry(item)
-    if role in ("заказчик", "технадзор", "стройконтроль"):
+    if role in ("заказчик", "технадзор", "стройконтроль", "кладовщик", "снабженец"):
         for key in (
             "pricePerUnit", "total", "executionPricePerUnit", "executionTotal",
             "customerPricePerUnit", "customerTotal",
@@ -338,3 +338,11 @@ def resolve_work_journal_mutation_scope(
     if _positive_int(project.get("companyId")) != stored_company:
         raise HTTPException(status_code=409, detail="Владелец ЖПР не совпадает с объектом")
     return actor, project, row
+
+def confirmation_fields(payload, previous_status, actor):
+    from datetime import datetime, timezone
+    data = {key: value for key, value in payload.items() if key not in ("confirmedBy", "confirmedAt")}
+    if data.get("status") == "Подтверждено" and previous_status != "Подтверждено":
+        data["confirmedBy"] = actor.get("name") or str(actor["id"])
+        data["confirmedAt"] = datetime.now(timezone.utc).isoformat()
+    return data

@@ -89,7 +89,7 @@ describe('EstimateSectionsEditor', () => {
     expect(screen.getByRole('option', {name: 'мешок'})).toBeInTheDocument();
   });
 
-  it('hides row deletion for a foreman and keeps the price', () => {
+  it('lets a foreman report progress without editing the plan', () => {
     const estimate = {
       id: 27,
       sections: [{
@@ -110,6 +110,7 @@ describe('EstimateSectionsEditor', () => {
         setEstimatesList={jest.fn()}
         persistEstimate={jest.fn()}
         canDeleteEstimateRows={false}
+        progressOnly
         newEstimateItem={{sectionId: '', name: '', quantity: '', priceWork: '', priceMaterial: ''}}
         setNewEstimateItem={jest.fn()}
         estimateIssueFocusKey=""
@@ -117,6 +118,9 @@ describe('EstimateSectionsEditor', () => {
     );
     expect(screen.queryByRole('button', {name: 'Удалить строку: Покраска'})).not.toBeInTheDocument();
     expect(screen.getByRole('columnheader', {name: 'Цена'})).toBeInTheDocument();
+    expect(screen.getByLabelText('План: Покраска')).toBeDisabled();
+    expect(screen.queryByPlaceholderText(/Добавить строку/)).toBeNull();
+    expect(screen.getByLabelText('Сделано: Покраска')).toBeEnabled();
     rerender(
       <EstimateSectionsEditor
         selectedEstimate={estimate}

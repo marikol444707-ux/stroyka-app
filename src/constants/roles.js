@@ -1,6 +1,6 @@
 export const ROLES = {
-  директор: ['dashboard','projects','assignments','site','clients','warehouse','pricelists','supply','accounting','analytics','personnel','users','crm','activitylog','companychat','estimates','settings','myexpenses'],
-  зам_директора: ['dashboard','projects','assignments','site','clients','warehouse','pricelists','supply','analytics','accounting','personnel','users','crm','activitylog','companychat','estimates','settings','myexpenses'],
+  директор: ['dashboard','projects','assignments','clients','warehouse','pricelists','supply','accounting','analytics','personnel','users','crm','activitylog','companychat','estimates','settings','myexpenses'],
+  зам_директора: ['dashboard','projects','assignments','clients','warehouse','pricelists','supply','analytics','accounting','personnel','users','crm','activitylog','companychat','estimates','settings','myexpenses'],
   главный_инженер: ['dashboard','projects','assignments','warehouse','supply','personnel','companychat','estimates','weather','myexpenses'],
   прораб: ['projects','assignments','estimates','supply','warehouse','companychat','weather','myexpenses'],
   кладовщик: ['warehouse','assignments','supply','companychat','myexpenses'],
