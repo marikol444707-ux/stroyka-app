@@ -69,7 +69,8 @@ class SupplyReceiptStockCompanyTests(unittest.TestCase):
         tree = ast.parse(MAIN_PATH.read_text(encoding="utf-8"), filename=str(MAIN_PATH))
         function = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
                         and node.name == "_add_project_material")
-        namespace = {"_norm_base_unit": lambda value: value, "_sql_norm_unit": lambda column: column}
+        from ..warehouse_history.clock import movement_timestamp
+        namespace = {"movement_timestamp": movement_timestamp, "_norm_base_unit": lambda value: value, "_sql_norm_unit": lambda column: column}
         exec(compile(ast.Module(body=[function], type_ignores=[]), str(MAIN_PATH), "exec"), namespace)
         cls.add_material = staticmethod(namespace["_add_project_material"])
 

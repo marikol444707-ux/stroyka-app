@@ -39,7 +39,7 @@ def submissions(estimate_id, sections, requested, can_edit):
     return resolved
 
 
-def progress_sections(old, data, previous):
+def progress_sections(old, data, previous, *, projected=False):
     def deny():
         raise HTTPException(403, PLAN_DENIED)
 
@@ -55,19 +55,24 @@ def progress_sections(old, data, previous):
     if not isinstance(incoming, list) or len(incoming) != len(old):
         deny()
     result = deepcopy(old)
-    for section, proposed in zip(result, incoming):
+    if projected and "sections" in data:
+        from .calculations import project_sections
+        reference = project_sections("прораб", old)
+    else:
+        reference = old
+    for section, visible, proposed in zip(result, reference, incoming):
         if not isinstance(proposed, dict):
             deny()
         items = section.get("items", [])
         edits = proposed.get("items", [])
         if not isinstance(edits, list) or len(items) != len(edits):
             deny()
-        if {**section, "items": [], "_idx": None} != {**proposed, "items": [], "_idx": None}:
+        if {**visible, "items": [], "_idx": None} != {**proposed, "items": [], "_idx": None}:
             deny()
-        for item, edit in zip(items, edits):
+        for item, shown, edit in zip(items, visible.get("items", []), edits):
             if not isinstance(edit, dict):
                 deny()
-            if {**item, "_idx": None, "doneQuantity": None, "comment": None} != {**edit, "_idx": None, "doneQuantity": None, "comment": None}:
+            if {**shown, "_idx": None, "doneQuantity": None, "comment": None} != {**edit, "_idx": None, "doneQuantity": None, "comment": None}:
                 deny()
             if "doneQuantity" in edit:
                 try:

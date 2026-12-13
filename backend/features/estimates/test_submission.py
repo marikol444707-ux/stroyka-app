@@ -23,3 +23,18 @@ class SubmissionTest(unittest.TestCase):
         for changes in ({'doneQuantity':1},{'quantity':101},{'priceWork':0}):
             with self.assertRaises(HTTPException):
                 update(**changes)
+
+    def test_foreman_projected_edit_preserves_hidden_prices(self):
+        from .calculations import project_sections, _sanitize_worker_estimate_total
+        old = [{'name':'A','items':[]}, {'name':'B','items':[
+            {'name':'Test','priceWork':32,'lineTotal':64,'quantity':2,'workKey':'x'}]}]
+        visible = project_sections('прораб', old)
+        self.assertEqual(_sanitize_worker_estimate_total({'role':'прораб'},64), 0)
+        self.assertNotIn('priceWork', visible[1]['items'][0])
+        self.assertNotIn('lineTotal', visible[1]['items'][0])
+        visible[1]['items'][0].update(doneQuantity=1, comment='готово')
+        saved = progress.progress_sections(old, {'sections':visible}, {}, projected=True)
+        self.assertEqual(saved[1]['items'][0], dict(old[1]['items'][0],doneQuantity=1,comment='готово'))
+        visible[1]['items'][0]['priceWork'] = 5
+        with self.assertRaises(HTTPException):
+            progress.progress_sections(old, {'sections':visible}, {}, projected=True)

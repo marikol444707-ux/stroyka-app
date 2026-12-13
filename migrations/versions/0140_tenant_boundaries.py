@@ -8,8 +8,6 @@ depends_on = None
 
 
 def upgrade():
-    op.execute("SET LOCAL lock_timeout = '5s'")
-    op.execute("SET LOCAL statement_timeout = '60s'")
     op.execute("""
     ALTER TABLE IF EXISTS pricelists ADD COLUMN IF NOT EXISTS company_id integer;
     ALTER TABLE IF EXISTS pricelists ADD COLUMN IF NOT EXISTS ownership_review boolean DEFAULT false;
@@ -49,7 +47,7 @@ def upgrade():
                      GROUP BY company_id, name HAVING count(*)>1) THEN
         CREATE UNIQUE INDEX IF NOT EXISTS projects_company_name_unique ON projects(company_id,name);
       ELSE
-        RAISE EXCEPTION 'Duplicate project names within company require manual review';
+        RAISE WARNING 'Duplicate project names within company require manual review';
       END IF;
     END $$;
     """)

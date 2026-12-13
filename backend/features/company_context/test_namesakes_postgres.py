@@ -144,6 +144,32 @@ class NamesakeProjects(unittest.TestCase):
                 self.api('foreman', 'POST', path, {'status': 'Черновик'}, expected=403, **headers)
         self.api('director', 'POST', '/parse-smeta', {}, expected=422, **headers)
 
+    def test_foreman_only_sees_execution_money(self):
+        self.sql("""ALTER TABLE projects ADD COLUMN IF NOT EXISTS client_id INTEGER,
+                  ADD COLUMN IF NOT EXISTS archived BOOLEAN DEFAULT FALSE, ADD COLUMN IF NOT EXISTS archived_at TIMESTAMP,
+                  ADD COLUMN IF NOT EXISTS floors INT, ADD COLUMN IF NOT EXISTS liters TEXT,
+                  ADD COLUMN IF NOT EXISTS warranty_start_date DATE, ADD COLUMN IF NOT EXISTS warranty_end_date DATE,
+                  ADD COLUMN IF NOT EXISTS warranty_contact TEXT, ADD COLUMN IF NOT EXISTS address TEXT""")
+        f = self.fixture
+        self.sql("ALTER TABLE estimates ADD COLUMN IF NOT EXISTS creator_user_id int")
+        self.sql("ALTER TABLE brigade_contracts ADD COLUMN IF NOT EXISTS settlement_version int")
+        wid = self.sql("""INSERT INTO work_journal(company_id,project_id,project,work_package,description,
+              quantity,price_per_unit,total,customer_price_per_unit,customer_total,
+              execution_price_per_unit,execution_total,status)
+              VALUES(2,%s,%s,'Основная','Тест цен',2,53.77,107.54,53.77,107.54,20.03,40.06,'Подтверждено')
+              RETURNING id""", (f['projectId'],f['project']))[0][0]
+        def record(actor, url, key):
+            return next(x for x in self.api(actor, 'GET', url) if x['id'] == key)
+        director = record('director', '/work-journal', wid)
+        self.assertEqual((director['customerPricePerUnit'],director['customerTotal']), (53.77,107.54))
+        foreman = record('foreman', '/work-journal', wid)
+        self.assertTrue({'customerPricePerUnit','customerTotal'}.isdisjoint(foreman))
+        self.assertEqual((foreman['pricePerUnit'],foreman['total']), (20.03,40.06))
+        self.assertEqual((foreman['executionPricePerUnit'],foreman['executionTotal']), (20.03,40.06))
+        project = record('foreman', '/projects', f['projectId'])
+        self.assertTrue({'budget','estimateSummary','signedActSummary','plan','done'}.isdisjoint(project))
+        self.assertGreater(record('director', '/projects', f['projectId'])['budget'], 0)
+
     def test_signed_totals_for_finance_only_and_no_cross_company_or_draft(self):
         self.sql("""ALTER TABLE projects ADD COLUMN IF NOT EXISTS client_id INTEGER,
                   ADD COLUMN IF NOT EXISTS archived BOOLEAN DEFAULT FALSE, ADD COLUMN IF NOT EXISTS archived_at TIMESTAMP,

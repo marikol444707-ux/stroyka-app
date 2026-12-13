@@ -28,7 +28,10 @@ def register_invite_codes_module(app, deps):
             cur.execute("SELECT to_regclass('public.supplier_team_invites') AS relation")
             has_team = cur.fetchone()['relation']
             team_filter = ' AND NOT EXISTS(SELECT 1 FROM supplier_team_invites t WHERE t.invite_id=i.id)' if has_team else ''
-            cur.execute('''SELECT i.* FROM invite_codes i LEFT JOIN supplier_invite_companies b ON b.invite_id=i.id
+            cur.execute('''SELECT i.*, EXISTS (SELECT 1 FROM audit_log a WHERE a.entity_type='invite_code'
+                    AND a.action='invite_revoked' AND a.entity_id=i.id AND a.owner_scope='company'
+                    AND a.company_id=COALESCE(b.company_id,i.company_id)) AS revoked
+                FROM invite_codes i LEFT JOIN supplier_invite_companies b ON b.invite_id=i.id
                 WHERE ((b.invite_id IS NULL AND i.company_id=%s AND i.role=ANY(%s))
                     OR b.company_id=%s)'''+team_filter+' ORDER BY i.id DESC',
                 (company,list(COMPANY_ROLES),company))
@@ -141,6 +144,12 @@ def register_invite_codes_module(app, deps):
         team = None
         company_name = ''
         try:
+            if row and row.get('used') and row.get('company_id'):
+                cur.execute('''SELECT 1 FROM audit_log WHERE entity_type='invite_code'
+                    AND action='invite_revoked' AND entity_id=%s AND owner_scope='company'
+                    AND company_id=%s LIMIT 1''', (row['id'], row['company_id']))
+                if cur.fetchone():
+                    return {"valid": False, "error": "Приглашение отозвано"}
             if row and not row.get('used'):
                 from ..supplier_team.invitations import validate_binding
                 team = validate_binding(cur, row)

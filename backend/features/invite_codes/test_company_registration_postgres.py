@@ -152,7 +152,11 @@ class CompanyInvitationTests(unittest.TestCase):
         self.assertEqual(self.sql("""SELECT count(*) FROM audit_log WHERE company_id=2 AND
                   action='invite_revoked' AND entity_id=%s AND user_id=%s""",
                   (invite['id'],actor['id'])), [(1,)])
-        self.assertFalse(self.client.get('/invite-codes/'+invite['code']+'/info').json()['valid'])
+        info = self.client.get('/invite-codes/'+invite['code']+'/info').json()
+        self.assertFalse(info['valid'])
+        self.assertIn('отозван',info['error'].lower())
+        item = next(r for r in self.api(actor,'GET','/invite-codes') if r['id']==invite['id'])
+        self.assertTrue(item['revoked'])
         body = {'code':invite['code'], 'name':'Employee', 'email':'revoked@example.test',
                 'password':'test-password', 'consentAccepted':True, 'consentVersion':'soglasie-v1-2026-11-30'}
         self.assertEqual(self.client.post('/register', json=body).status_code,400)

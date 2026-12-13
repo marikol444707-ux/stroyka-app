@@ -1,5 +1,6 @@
 """Routes moved verbatim from backend/main.py."""
 
+from ..warehouse_history.clock import movement_timestamp
 import math
 from typing import Optional
 
@@ -311,7 +312,7 @@ def register_material_transfers_module(app, deps):
                         source_type,source_id,source_invoice_id,source_invoice_line_index)
                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                 (company_id, material_name, "расход", qty, unit, data.get("transferDate") or None,
-                 from_location, created_by, work_package, __import__("datetime").datetime.now().strftime("%d.%m.%Y, %H:%M"),
+                 from_location, created_by, work_package, movement_timestamp(),
                  "material_transfer", new_id, invoice_id, invoice_line_index))
 
             conn.commit()
@@ -488,7 +489,7 @@ def register_material_transfers_module(app, deps):
                        (company_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time,source_type,source_id)
                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
                 (company_id, material_name, "возврат от мастера", qty, unit, return_date, project_name,
-                 "Склад объекта", person_name, work_package, __import__("datetime").datetime.now().strftime("%d.%m.%Y, %H:%M"),
+                 "Склад объекта", person_name, work_package, movement_timestamp(),
                  "material_return_user", person_id))
             history_id = cur.fetchone().get("id")
             conn.commit()
@@ -583,7 +584,7 @@ def register_material_transfers_module(app, deps):
                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                 (transfer["companyId"], material_name, "отмена передачи", qty, unit or "шт", None,
                  from_location or project_name or "", to_person or "", actor.get("name",""), work_package,
-                 __import__("datetime").datetime.now().strftime("%d.%m.%Y, %H:%M")))
+                 movement_timestamp()))
             conn.commit()
             _run_project_ai_control_safely(project_name or "", "material_transfer:delete")
             return {"ok": True}

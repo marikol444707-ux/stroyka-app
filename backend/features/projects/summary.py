@@ -6,7 +6,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from ..estimates.calculations import _estimate_item_total_for_summary, _estimate_item_type_backend
 from ..work_journal.service import work_journal_project_join_sql
 
-SUMMARY_ROLES = {'директор', 'зам_директора', 'бухгалтер', 'главный_инженер', 'сметчик', 'прораб', 'заказчик'}
+SUMMARY_ROLES = {'директор', 'зам_директора', 'бухгалтер', 'главный_инженер', 'сметчик', 'заказчик'}
 CENT = Decimal('0.01')
 
 

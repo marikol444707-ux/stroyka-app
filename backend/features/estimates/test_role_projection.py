@@ -10,7 +10,8 @@ class ProjectionTests(unittest.TestCase):
             result = project_sections(role, data)
             self.assertNotIn("private", str(result))
             self.assertEqual(len(result[0]["items"]), 2 if role == "технадзор" else 1)
-        self.assertEqual(project_sections("прораб", data), data)
+        self.assertNotIn("private", str(project_sections("прораб", data)))
+        self.assertEqual(project_sections("директор", data), data)
 
     def test_author_from_session(self):
         from ..work_journal.service import confirmation_fields

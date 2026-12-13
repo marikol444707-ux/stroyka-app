@@ -9,8 +9,8 @@ on main.py: the invoice link columns, the warehouse accounting columns, and the
 supply invoice lookup. This module does not import backend.main.
 """
 
+from ..warehouse_history.clock import movement_timestamp
 from fastapi import HTTPException
-import datetime as dt
 import json
 import re
 import psycopg2
@@ -1060,7 +1060,7 @@ def _create_warehouse_invoice_record(data: dict, current_user: dict, *, x_compan
         sup = data.get("supplierName","")
         rcv_date = data.get("date") or None
         accepted_by = data.get("acceptedBy") or data.get("addedBy") or current_user.get("name","")
-        date_time = dt.datetime.now(dt.timezone.utc).isoformat()
+        date_time = movement_timestamp()
         inspections_added = 0
         cables_added = 0
         stock_rows_added = 0

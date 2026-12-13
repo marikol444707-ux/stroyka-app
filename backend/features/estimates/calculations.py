@@ -46,7 +46,7 @@ def _worker_estimate_item_kind_for_sanitize(item):
     return "work"
 
 
-LIMITED_ROLES = {"снабженец", "кладовщик", "технадзор", "стройконтроль"}
+LIMITED_ROLES = {"прораб", "снабженец", "кладовщик", "технадзор", "стройконтроль"}
 
 
 def project_sections(role, sections):
@@ -63,7 +63,7 @@ def project_sections(role, sections):
                 "workPackage", "sectionName", "estimateItemKey", "hiddenWork", "comment", "isImported",
                 "parentWorkKey", "parentWorkName", "workKey", "workName", "resourceRole",
             ) if key in item})
-        if rows:
+        if rows or role == "прораб":
             result.append({"id": section.get("id"), "name": section.get("name"), "items": rows})
     return result
 
@@ -175,7 +175,7 @@ def _worker_allowed_estimate_items_for_scopes(cur, user: dict, scopes: list[tupl
 
 
 def _sanitize_worker_estimate_total(user: dict, total):
-    return 0 if user.get("role") in (*WORKER_EXECUTION_ROLES, *LIMITED_ROLES) else float(total or 0)
+    return 0 if user.get("role") in LIMITED_ROLES or user.get("role") in WORKER_EXECUTION_ROLES else float(total or 0)
 
 
 def _estimate_item_total_for_summary(item: dict) -> float:

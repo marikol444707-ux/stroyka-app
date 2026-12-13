@@ -138,7 +138,8 @@ jobs:
             backend.features.material_aliases.test_owned_http_postgres.OwnedAliasHttpPostgresTests \
             backend.features.company_context.test_namesakes_postgres \
             backend.features.quality_journals.test_legacy_backfill_postgres \
-            backend.features.invite_codes.test_company_registration_postgres.CompanyInvitationTests
+            backend.features.invite_codes.test_company_registration_postgres.CompanyInvitationTests \
+            backend.features.participant_support.test_directory_postgres.OrganizationDirectoryPostgresTests.test_invites_verified_purpose_scope_status_and_no_secrets
 
       - name: Run project company link migration on PostgreSQL
         run: |

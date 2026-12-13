@@ -93,8 +93,8 @@ def apply(cur, session, actor, event_id, deductions):
                 VALUES(%s,%s,%s,'inventory_shortage',%s,%s,%s,%s,%s)''',
                 (lot_id, company_id, movement_id, raw, row['unit'], MAIN, 'Инвентаризация', actor.get('name') or ''))
         cur.execute('''INSERT INTO warehouse_history(company_id,material,type,quantity,unit,date,project,
-            issued_to,issued_by,work_package,source_type,source_id)
-            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'inventory_reconciliation',%s) RETURNING id''',
+            issued_to,issued_by,work_package,source_type,source_id,date_time)
+            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'inventory_reconciliation',%s,to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"')) RETURNING id''',
             (company_id, row['name'], 'инвентаризация: недостача' if delta < 0 else 'инвентаризация: излишек',
              amount, row['unit'], date.today().isoformat(), location, '', actor.get('name') or '',
              row['package'], session['inventory_id']))

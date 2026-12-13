@@ -1,3 +1,4 @@
+from ..warehouse_history.clock import movement_timestamp
 import datetime as dt
 from decimal import Decimal, InvalidOperation
 import hashlib
@@ -336,7 +337,7 @@ def decide(cur, actor, company_id, transfer_id, action, reason=""):
             VALUES(%s,%s,%s,'intercompany_receipt',%s,%s,%s,'Основной склад',%s)""",
             (destination_lot_id, item["destinationCompanyId"], destination_movement_id, quantity,
              item["unit"], transit, actor.get("name") or ""))
-        now_text = dt.datetime.now().strftime("%d.%m.%Y, %H:%M")
+        now_text = movement_timestamp()
         for owner, kind, project, counterpart, movement_id in (
             (item["sourceCompanyId"], "межфирменная передача: списание", "Основной склад", item["destinationCompanyName"], source_movement_id),
             (item["destinationCompanyId"], "межфирменная передача: приход", "Основной склад", item["sourceCompanyName"], destination_movement_id),

@@ -292,7 +292,7 @@ class CompanyBoundaries(unittest.TestCase):
 
     def test_legacy_supplements(self):
         from importlib import import_module
-        migration = import_module('migrations.versions.0141_agreement_numbers')
+        migration = import_module('migrations.versions.0147_project_agreements')
         project = self.sql("INSERT INTO projects(name,company_id) VALUES ('Archive',2) RETURNING id")[0][0]
         for n,status in enumerate(('Утверждено','Аннулировано','Утверждено отдельной допработой','Утверждено','Включено в новую смету')):
             self.sql("""INSERT INTO unexpected_works(company_id,project_id,project_name,description,quantity,status,approved_at)
@@ -356,7 +356,7 @@ class CompanyBoundaries(unittest.TestCase):
 
     def test_duplicate_projects_stop_migration(self):
         from importlib import import_module
-        migration = import_module("migrations.versions.0140_tenant_boundaries")
+        migration = import_module("migrations.versions.0147_project_agreements")
         with self.main.get_db() as conn, conn.cursor() as cur:
             conn.autocommit = False
             cur.execute('CREATE TEMP TABLE projects(company_id int,name text)')

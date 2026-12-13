@@ -31,6 +31,7 @@ SUITES = (
     'company_users.test_limits_postgres',
     'quality_journals.test_legacy_backfill_postgres',
     'invite_codes.test_company_registration_postgres.CompanyInvitationTests',
+    'participant_support.test_directory_postgres.OrganizationDirectoryPostgresTests.test_invites_verified_purpose_scope_status_and_no_secrets',
 )
 
 

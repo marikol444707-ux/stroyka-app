@@ -132,8 +132,8 @@ def post(cur, project, actor, journal_id, operation_id, items, work_date):
             entry_id = row['id'] if isinstance(row, dict) else row[0]
             cur.execute('''INSERT INTO warehouse_history
                 (company_id,material,type,quantity,unit,date,project,issued_to,issued_by,
-                 work_package,source_type,source_id)
-                VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)''',
+                 work_package,source_type,source_id,date_time)
+                VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'))''',
                         (company_id, item['name'], 'расход (работа мастера)', used,
                          item['unit'], work_date or None, project['name'], actor.get('name') or '',
                          actor.get('name') or '', item['workPackage'], 'work_material_entry', entry_id))

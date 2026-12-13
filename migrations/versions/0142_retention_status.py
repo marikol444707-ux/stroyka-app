@@ -73,8 +73,6 @@ END $$;
 
 
 def upgrade():
-    op.execute("SET LOCAL lock_timeout = '5s'")
-    op.execute("SET LOCAL statement_timeout = '60s'")
     op.execute(SCHEMA_SQL)
 
 

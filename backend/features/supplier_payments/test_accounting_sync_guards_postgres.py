@@ -172,6 +172,10 @@ class AccountingSyncGuardTests(unittest.TestCase):
         self.assertEqual(self.sql('SELECT count(*) FROM warehouse_history WHERE company_id=2 AND material=%s',
                                  (self.material,)), [(1,)])
 
+        stamp = self.sql('SELECT date_time FROM warehouse_history WHERE company_id=2 AND material=%s',
+                         (self.material,))[0][0]
+        self.assertRegex(stamp, r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$')
+
     def test_explicit_link_rechecks_cancellation_after_company_lock_wait(self):
         invoice = self.invoice(registered=False)
         before = self.snapshot()

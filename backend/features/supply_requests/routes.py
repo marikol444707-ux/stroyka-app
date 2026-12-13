@@ -1,5 +1,6 @@
 """Routes moved verbatim from backend/main.py."""
 
+from ..warehouse_history.clock import movement_timestamp
 import json
 from typing import Optional
 
@@ -1444,7 +1445,7 @@ def register_supply_request_write_module(app, deps):
                     else:
                         cur.execute("UPDATE materials SET quantity=%s WHERE id=%s", (remaining_qty, mat.get("id")))
                     cur.execute("INSERT INTO warehouse_history (company_id,material,type,quantity,unit,date,project,issued_by,work_package,date_time) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                                (company_id, name, "откат поставки (удаление заявки)", qty, unit, datetime.now().date().isoformat(), project, effective_user.get("name") or "", work_package, datetime.now().strftime("%d.%m.%Y, %H:%M")))
+                                (company_id, name, "откат поставки (удаление заявки)", qty, unit, datetime.now().date().isoformat(), project, effective_user.get("name") or "", work_package, movement_timestamp()))
                     restored += 1
 
             cur.execute("UPDATE supply_requests SET status=%s WHERE id=%s", ("Отменена с откатом", id))

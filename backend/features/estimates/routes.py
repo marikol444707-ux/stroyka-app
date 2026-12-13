@@ -750,7 +750,7 @@ def register_estimate_write_module(app, deps):
             new_sections = progress_sections(old_sections, data, {
                 "name": prev[1], "version": prev[2], "projectName": prev[3], "smetaType": prev[4],
                 "status": prev[5], "workPackage": prev[6], "work_package": prev[6],
-            })
+            }, projected=_current_user.get("role") == "прораб")
         else:
             incoming = data.get("sections", old_sections)
             if "sections" in data and _current_user.get("role") not in WORKER_EXECUTION_ROLES:

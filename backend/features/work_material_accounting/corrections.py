@@ -54,8 +54,8 @@ def correct(cur, owner, project, actor, operation_id, data, personal_balance):
          entry['unit_price'], reason.strip()))
     correction_id = cur.fetchone()['id']
     cur.execute('''INSERT INTO warehouse_history(company_id,material,type,quantity,unit,date,project,
-        issued_to,issued_by,work_package,source_type,source_id)
-        VALUES(%s,%s,'корректировка расхода по работе',%s,%s,CURRENT_DATE,%s,%s,%s,%s,'work_material_entry',%s)''',
+        issued_to,issued_by,work_package,source_type,source_id,date_time)
+        VALUES(%s,%s,'корректировка расхода по работе',%s,%s,CURRENT_DATE,%s,%s,%s,%s,'work_material_entry',%s,to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'))''',
         (owner['company_id'], entry['material_name'], delta, entry['unit'], project['name'], owner['actor_name'],
          actor.get('name') or '', entry['work_package'], correction_id))
     # Projection for old readers; immutable original/delta entries remain the evidence.

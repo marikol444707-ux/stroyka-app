@@ -358,7 +358,7 @@ def register_estimate_changes_module(app, deps):
                 actor = actors_by_company.get(_positive_int(row.get("company_id")))
                 if not actor:
                     continue
-                hide_money = actor.get("role") in (*worker_execution_roles, "кладовщик", "снабженец", "технадзор", "стройконтроль")
+                hide_money = actor.get("role") in (*worker_execution_roles, "прораб", "кладовщик", "снабженец", "технадзор", "стройконтроль")
                 result.append({
                     "id": row.get("id"),
                     "projectName": row.get("project_name"),

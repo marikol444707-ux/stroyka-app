@@ -1,5 +1,6 @@
 """Routes moved verbatim from backend/main.py."""
 
+from ..warehouse_history.clock import movement_timestamp
 import datetime as dt
 import json
 from typing import Optional
@@ -704,7 +705,7 @@ def register_warehouse_invoices_delete_module(app, deps):
                 items_list = []
             restored = 0
             actor_name = _current_user.get("name") or row.get("accepted_by") or row.get("added_by") or ""
-            date_time = dt.datetime.now().strftime("%d.%m.%Y, %H:%M")
+            date_time = movement_timestamp()
             for it in items_list:
                 name = (it.get("name") or "").strip()
                 try:

@@ -7,6 +7,7 @@ that replaces a helper on main.py is still the one that runs. This module does
 not import backend.main.
 """
 
+from ..warehouse_history.clock import movement_timestamp
 from fastapi import HTTPException
 import json
 import math
@@ -302,7 +303,7 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
                    (company_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time)
                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
         (company_id, name, "расход (работа мастера)", qty, unit, date_value or None, project,
-         actor_name, actor_name, work_package, __import__("datetime").datetime.now().strftime("%d.%m.%Y, %H:%M")))
+         actor_name, actor_name, work_package, movement_timestamp()))
 
 
 def _validate_requested_work_material_quantities(raw):
@@ -770,7 +771,7 @@ def _restore_material_work_writeoff(cur, project: str, material: dict, work_row:
     )
     if personal_balance["issued"] > 0:
         cur.execute("INSERT INTO warehouse_history (company_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                    (company_id, name, "корректировка списания мастера", qty, unit, date_value or None, project, master_name, actor_name or master_name, work_package, __import__("datetime").datetime.now().strftime("%d.%m.%Y, %H:%M")))
+                    (company_id, name, "корректировка списания мастера", qty, unit, date_value or None, project, master_name, actor_name or master_name, work_package, movement_timestamp()))
         return
     mat = _stock_row_by_material_key(
         cur,
@@ -787,7 +788,7 @@ def _restore_material_work_writeoff(cur, project: str, material: dict, work_row:
         cur.execute("INSERT INTO materials (company_id,name,unit,quantity,price,min_quantity,project,category,work_package) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                     (company_id, name, unit, qty, 0, 0, project, "Возврат", work_package))
     cur.execute("INSERT INTO warehouse_history (company_id,material,type,quantity,unit,date,project,issued_by,work_package,date_time) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                (company_id, name, "возврат (корректировка работы)", qty, unit, date_value or None, project, actor_name or master_name, work_package, __import__("datetime").datetime.now().strftime("%d.%m.%Y, %H:%M")))
+                (company_id, name, "возврат (корректировка работы)", qty, unit, date_value or None, project, actor_name or master_name, work_package, movement_timestamp()))
 
 
 def _apply_work_material_delta(cur, work_row: dict, old_items, new_items, current_user: dict, date_value: str):

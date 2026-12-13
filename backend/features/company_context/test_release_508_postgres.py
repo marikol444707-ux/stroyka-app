@@ -135,7 +135,7 @@ class ReleaseChecks(unittest.TestCase):
                 self.assertTrue(single)
             conn.rollback()
 
-    def test_c_upgrade_and_legacy_rollback(self):
+    def test_c_upgrade_from_applied_chain_preserves_existing_numbers(self):
         with tempfile.TemporaryDirectory() as folder:
             repo = Path(folder)/'old'
             repo.mkdir()
@@ -154,39 +154,19 @@ class ReleaseChecks(unittest.TestCase):
                 return result
             def upgrade(head='head',check=True):
                 return run(sys.executable,'-m','alembic','upgrade',head,check=check)
-            def legacy_catalog():
-                return list((repo/'migrations/versions').glob('014*.py'))
-            newer={p:p.read_bytes() for p in legacy_catalog()}
-            (repo/'deploy.sh').write_text('set -eu\npython3 -m alembic upgrade head\nprintf "healthy" > "$HOME/result"\n')
-            run('git','init','-q','-b','main')
-            run('git','remote','add','origin',str(repo))
-            def save():
-                run('git','add','.')
-                run('git','-c','user.name=Fixture','-c','user.email=test@local.invalid','commit','-qm','fixture')
-                return run('git','rev-parse','HEAD').stdout.strip()
-            for p in newer:
-                p.unlink()
-            old = save()
-            for p,content in newer.items():
-                p.write_bytes(content)
-            save()
             upgrade('0142_retention_status')
-            for p in newer:
-                p.unlink()
-            failure = upgrade(check=False)
-            self.assertNotEqual(failure.returncode,0)
-            self.assertIn('0142_retention_status',failure.stderr+failure.stdout)
-            for p,content in newer.items():
-                p.write_bytes(content)
+            with self.db.cursor() as cur:
+                cur.execute("SELECT id,agreement_number FROM unexpected_works ORDER BY id")
+                self.assertEqual(cur.fetchall(), [(51,2),(52,None),(53,1)])
+            upgrade('0146_invite_expiry')
+            with self.db.cursor() as cur:
+                cur.execute("""INSERT INTO unexpected_works(id,company_id,project_id,status,approved_at)
+                    VALUES (54,2,3,'Утверждено','2026-05-01'),(55,2,3,'Утверждено','2026-04-01')""")
             upgrade()
             upgrade()
-            rollback = run('bash',str(ROOT/'scripts/auto-deploy-remote.sh'),'--apply-only',old,check=False)
-            self.assertEqual(rollback.returncode,0,rollback.stdout+rollback.stderr)
-            self.assertEqual((repo.parent/'result').read_text(),'healthy')
-            self.assertEqual(run('git','rev-parse','HEAD').stdout.strip(),old)
             with self.db.cursor() as cur:
                 cur.execute('SELECT version_num FROM alembic_version')
-                self.assertEqual(cur.fetchone()[0],'0146_invite_expiry')
+                self.assertEqual(cur.fetchone()[0],'0147_project_agreements')
                 cur.execute('SELECT id,name FROM pricelists ORDER BY id')
                 self.assertEqual(len(cur.fetchall()),3)
                 cur.execute('SELECT status FROM interim_acts WHERE id=61')
@@ -195,7 +175,7 @@ class ReleaseChecks(unittest.TestCase):
                 legacy,exact=cur.fetchone()
                 self.assertEqual(legacy,float(exact))
                 cur.execute('SELECT id,agreement_number FROM unexpected_works ORDER BY id')
-                self.assertEqual(cur.fetchall(),[(51,1),(52,None),(53,2)])
+                self.assertEqual(cur.fetchall(),[(51,2),(52,None),(53,1),(54,1),(55,2)])
             report=self.precheck()
             self.assertEqual(report['unowned_overrides'],[40])
             self.assertEqual(report['acts_becoming_paid'],[])

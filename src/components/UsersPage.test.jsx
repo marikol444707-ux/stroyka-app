@@ -84,6 +84,7 @@ test('invitation shows author, dates and confirms revocation, expired codes cann
   try {
     const invites=[
       {id:7,code:'CONTROL',role:'бухгалтер',created_by:'Автор кода',created_at:'2026-01-02T12:00:00',expires_at:'2099-01-09T12:00:00'},
+      {id:9,code:'REVOKED',role:'мастер',used:true,revoked:true},
       {id:8,code:'EXPIRED',role:'директор',expires_at:'2020-02-02T12:00:00'},
     ];
     render(<UsersPage C={{}} users={[]} projects={[]} user={{role:'директор'}}
@@ -91,6 +92,8 @@ test('invitation shows author, dates and confirms revocation, expired codes cann
       searchUser="" showInvites inviteCodes={invites} newInviteRole="бухгалтер" deleteInvite={remove}/>);
     expect(screen.getByText(/Автор кода/)).toHaveTextContent('02.01.2026');
     expect(screen.getByText(/09.01.2099/)).toBeInTheDocument();
+    expect(screen.getByText('Отозвано')).toBeInTheDocument();
+    expect(screen.queryByText('REVOKED')).not.toBeInTheDocument();
     expect(screen.getByText(/Срок истёк/)).toBeInTheDocument();
     expect(screen.getAllByRole('button',{name:/Скопировать/})).toHaveLength(1);
     const button=screen.getByRole('button',{name:/Отозвать/});

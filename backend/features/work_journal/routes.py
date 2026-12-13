@@ -1,5 +1,6 @@
 """Routes moved verbatim from backend/main.py."""
 
+from ..warehouse_history.clock import movement_timestamp
 from ..money import amount_column
 from typing import Optional
 
@@ -69,13 +70,17 @@ def register_work_journal_read_module(app, deps):
                 customer_roles=("заказчик",),
                 package_limit_roles=PACKAGE_LIMIT_ROLES,
             )
+            # Mixed-company responses are filtered again using each row's own actor.
+            customer_fields = ''
+            if any(actor.get('role') != 'прораб' for actor in company_actors):
+                customer_fields = f'''{amount_column('wj', 'customer_price_per_unit', cur)} as "customerPricePerUnit",{amount_column('wj', 'customer_total', cur)} as "customerTotal",'''
             select_sql = f"""SELECT wj.id,wj.master_id as "masterId",wj.master_name as "masterName",
                                   (SELECT m.role FROM user_company_roles m
                                     WHERE m.company_id=wj.company_id AND m.user_id=wj.master_id AND m.active
                                     ORDER BY m.is_default DESC, m.role LIMIT 1) AS "masterRole",
                                   p.name as project,wj.description,wj.unit,wj.quantity,
                                   {amount_column('wj', 'price_per_unit', cur)} as "pricePerUnit",{amount_column('wj', 'total', cur)} AS total,wj.date,wj.status,wj.comment,
-                                  {amount_column('wj', 'customer_price_per_unit', cur)} as "customerPricePerUnit",{amount_column('wj', 'customer_total', cur)} as "customerTotal",
+                                  {customer_fields}
                                   {amount_column('wj', 'execution_price_per_unit', cur)} as "executionPricePerUnit",{amount_column('wj', 'execution_total', cur)} as "executionTotal",
                                   wj.execution_price_mode as "executionPriceMode",wj.photo_url as "photoUrl",
                                   wj.confirmed_by as "confirmedBy",wj.confirmed_at as "confirmedAt",
@@ -828,7 +833,7 @@ def register_work_journal_write_module(app, deps):
                 )
                 if personal_balance["issued"] > 0:
                     cur.execute("INSERT INTO warehouse_history (company_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                                (company_id, name, "отмена списания мастера", qty, unit, str(work.get("date") or ""), project_name, master_name, _current_user.get("name") or "", work_package, datetime.now().strftime("%d.%m.%Y, %H:%M")))
+                                (company_id, name, "отмена списания мастера", qty, unit, str(work.get("date") or ""), project_name, master_name, _current_user.get("name") or "", work_package, movement_timestamp()))
                     continue
                 cur.execute(f"""SELECT id FROM materials
                                WHERE company_id=%s AND name=%s AND project=%s AND COALESCE(work_package,'')=%s
@@ -841,7 +846,7 @@ def register_work_journal_write_module(app, deps):
                     cur.execute("INSERT INTO materials (company_id,name,unit,quantity,price,min_quantity,project,category,work_package) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                                 (company_id, name, unit, qty, 0, 0, project_name, "Возврат", work_package))
                 cur.execute("INSERT INTO warehouse_history (company_id,material,type,quantity,unit,date,project,issued_by,work_package,date_time) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                            (company_id, name, "возврат (удаление работы)", qty, unit, str(work.get("date") or ""), project_name, master_name, work_package, datetime.now().strftime("%d.%m.%Y, %H:%M")))
+                            (company_id, name, "возврат (удаление работы)", qty, unit, str(work.get("date") or ""), project_name, master_name, work_package, movement_timestamp()))
             cur.execute(
                 "SELECT COUNT(*) AS cnt FROM piecework WHERE work_journal_id=%s AND company_id=%s",
                 (id, work.get("company_id")),

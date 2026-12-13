@@ -7,8 +7,8 @@ read main.py's current function, so a test that replaces a helper on main.py is
 still the one that runs. This module does not import backend.main.
 """
 
+from ..warehouse_history.clock import movement_timestamp
 from fastapi import HTTPException
-import datetime as dt
 import json
 import psycopg2
 
@@ -614,7 +614,7 @@ def _apply_warehouse_movement(cur, m, company_id, _current_user):
             )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc))
-    date_time = dt.datetime.now(dt.timezone.utc).isoformat()
+    date_time = movement_timestamp()
     cur.execute("""INSERT INTO warehouse_history
                       (company_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time,
                        source_type,source_id,source_invoice_id,source_invoice_line_index)

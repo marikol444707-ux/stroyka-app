@@ -425,7 +425,7 @@ export default function ProjectsPage({ ctx }) {
                         openConfirmModal={openConfirmModal}
                         setRejectingEntry={setRejectingEntry}
                         canConfirm={isProrab()}
-                        showCustomerTotals={['директор','зам_директора','бухгалтер','сметчик','главный_инженер','прораб'].includes(user?.role)}
+                        showCustomerTotals={['директор','зам_директора','бухгалтер','сметчик','главный_инженер'].includes(user?.role)}
                         fileSrc={fileSrc}
                         setShowPhotoModal={setShowPhotoModal}
                         C={C}

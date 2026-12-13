@@ -1,10 +1,10 @@
 """Routes moved verbatim from backend/main.py."""
 
+from ..warehouse_history.clock import movement_timestamp
 from fastapi import APIRouter, Depends, HTTPException, Header
 from pydantic import BaseModel
 from typing import Optional
 import psycopg2
-from datetime import datetime, timezone
 
 def register_warehouse_history_module(app, deps):
     CLIENT_ACCOUNT_ROLES = deps['CLIENT_ACCOUNT_ROLES']
@@ -133,7 +133,7 @@ def register_warehouse_history_module(app, deps):
                 raise HTTPException(status_code=403, detail="Нет доступа к разделу сметы движения: " + (work_package or "Основная"))
             unit = (h.unit or "шт").strip() or "шт"
             cur.execute("INSERT INTO warehouse_history (material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time,company_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *",
-                (h.material,movement_type,h.quantity,unit,h.date,h.project,h.issuedTo,actor.get("name"),work_package,datetime.now(timezone.utc).isoformat(),company_id))
+                (h.material,movement_type,h.quantity,unit,h.date,h.project,h.issuedTo,actor.get("name"),work_package,movement_timestamp(),company_id))
             row = cur.fetchone()
             conn.commit()
         except Exception:

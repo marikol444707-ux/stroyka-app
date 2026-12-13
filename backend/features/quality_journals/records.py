@@ -9,6 +9,7 @@ replace on main.py: delivery history, the prepared delivery invoice, and the
 journal source columns. This module does not import backend.main.
 """
 
+from ..warehouse_history.clock import movement_timestamp
 from ..input_validation import internal_error
 from fastapi import HTTPException
 import psycopg2
@@ -171,7 +172,7 @@ def _add_project_material(
             project,
             "Снабжение",
             package_name,
-            __import__("datetime").datetime.now().strftime("%d.%m.%Y, %H:%M"),
+            movement_timestamp(),
             source_type or None,
             source_id,
             source_invoice_id,
