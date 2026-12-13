@@ -306,7 +306,7 @@ export function RecipientDiagnosticsPanel({ C, badge, btnB, rows, onOpenSupplier
                 {groupIds.length > 1 ? ' · группа карточек: ' + groupIds.join(', ') : ''}
               </p>
               {row.approvalComplete === false && (
-                <p style={{ color: C.warning, margin: '3px 0 0', fontSize: '11px' }}>{row.approvalBlockReason || 'Нет подтверждения прораба и утверждения директора. Доступ к запросу закрыт.'}</p>
+                <p style={{ color: C.warning, margin: '3px 0 0', fontSize: '11px' }}>{row.approvalBlockReason || 'Заявка ещё не утверждена. Доступ к запросу закрыт.'}</p>
               )}
               <p style={{ color: C.textSec, margin: '3px 0 0', fontSize: '11px' }}>Доступ к запросу: {accessConfirmed ? 'разрешён' : 'не подтверждён'}</p>
               <p style={{ color: C.textSec, margin: '3px 0 0', fontSize: '11px' }}>Email: {supplierEmailNotificationLabel(row)}</p>
@@ -578,7 +578,7 @@ export function SupplyRequestCard(props) {
   const selectedSupplierCount = Array.isArray(request.selectedSuppliers)
     ? request.selectedSuppliers.filter(Boolean).length
     : (String(request.selectedSuppliers || '').match(/\d+/g) || []).length;
-  const canDispatchKp = canApprove || user?.role === 'снабженец';
+  const canDispatchKp = !['Отклонена','Отменена'].includes(request.status) && (canApprove || user?.role === 'снабженец');
   const needsSupplierDispatch = ['Утверждена', 'КП запрошены'].includes(request.status) && supplierOffersForRequest.length === 0;
 
   return (
@@ -623,9 +623,7 @@ export function SupplyRequestCard(props) {
             {request.status === 'Новая' && canConfirmProrab && (
               <button onClick={() => confirmSupplyAsProrab(request.id)} style={{ ...btnGr, padding: '4px 10px', fontSize: '11px' }}>
                 <Check size={11} />
-                {['директор', 'зам_директора'].includes(user.role)
-                  ? 'Подтвердить вместо прораба'
-                  : 'Подтвердить'}
+                Утвердить
               </button>
             )}
             {request.status === 'Подтверждена прорабом' && canApprove && (

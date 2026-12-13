@@ -1,3 +1,4 @@
+import {displayedProjectBudget} from '../../utils/projectBudgetDisplay';
 import React from 'react';
 import { qualityJournalLoadIssue, selectQualityJournalRows } from '../../utils/qualityJournalScope';
 import {
@@ -197,6 +198,7 @@ export default function ProjectsPage({ ctx }) {
               <div style={{display:'flex',gap:'10px',marginTop:'15px'}}><button onClick={saveProject} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Создать'}</button><button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={btnG}><X size={14}/>Отмена</button></div>
             </div>)}
             {visibleProjects((showArchive?projects.filter(pr=>pr.archived):projects.filter(pr=>!pr.archived))).map(p=>{
+              const displayProject={...p,budget:displayedProjectBudget(p,estimatesList)};
               const _bs=projectBudgetSpent(p);const total=_bs.total;
               const isOpen=expandedProject===p.id;
               const shouldRenderProjectOverview=isOpen&&activeProjectTab==='Общее';
@@ -208,7 +210,7 @@ export default function ProjectsPage({ ctx }) {
                   C={C}
                   btnG={btnG}
                   badge={badge}
-                  project={p}
+                  project={displayProject}
                   statusColors={statusColors}
                   isOpen={isOpen}
                   total={total}
@@ -234,7 +236,7 @@ export default function ProjectsPage({ ctx }) {
                     {activeProjectTab==='Общее'&&(
                       <ProjectOverviewTab
                         ctx={ctx}
-                        project={p}
+                        project={displayProject}
                         cat={cat}
                         economy={economy}
                         total={total}
@@ -602,7 +604,7 @@ export default function ProjectsPage({ ctx }) {
                         setNewPrescription={setNewPrescription}
                         savePrescription={savePrescription}
                         loadAll={() => refreshData('project-prescriptions')}
-                        canClose={isProrab()}
+                        uploadPhoto={uploadPhoto} fileSrc={fileSrc} setShowPhotoModal={setShowPhotoModal}
                         C={C}
                         card={card}
                         inp={inp}

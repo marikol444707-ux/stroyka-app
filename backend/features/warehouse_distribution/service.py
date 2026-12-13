@@ -228,8 +228,21 @@ def allocation_view(cur, row):
     return allocation_views(cur, [row])[0]
 
 
+def company_recipients(cur, company_id):
+    cur.execute('''SELECT DISTINCT ON (u.id) u.id, u.name, m.role
+                     FROM user_company_roles m JOIN users u ON u.id=m.user_id
+                    WHERE m.company_id=%s AND m.active IS TRUE AND u.active IS TRUE
+                      AND m.role IN ('мастер','бригадир','субподрядчик','прораб','главный_инженер',
+                                     'директор','зам_директора','кладовщик','снабженец')
+                    ORDER BY u.id, m.role''', (company_id,))
+    return {row['id']: dict(row) for row in cur.fetchall()}
+
+
 def serialize_allocation(row, history):
-    return dict(id=row['id'], companyId=row['company_id'], warehouseInvoiceId=row['receipt_id'],
+    snapshot = row.get('movement_snapshot') or {}
+    recipient = snapshot.get('recipient') if isinstance(snapshot, dict) else None
+    return dict(**({'recipientId': recipient['id'], 'recipientName': recipient['name']} if recipient else {}),
+                id=row['id'], companyId=row['company_id'], warehouseInvoiceId=row['receipt_id'],
                 invoiceNumber=row['receipt_number'], lotId=row['lot_id'], invoiceLineIndex=row['invoice_line_index'],
                 projectId=row['project_id'], projectName=row['project_name'], materialName=row['material_name'],
                 unit=row['unit'], workPackage=row['work_package'], quantity=decimal_text(row['quantity']),
@@ -250,8 +263,11 @@ def issue(cur, deps, data, actor):
         return replay
     lots, receipts = lock_sources(cur, data.companyId, [r.lotId for r in data.rows])
     projects = lock_projects(cur, data.companyId, [r.projectId for r in data.rows])
+    recipients = company_recipients(cur, data.companyId) if any(r.recipientId for r in data.rows) else {}
     totals = {}
     for row in data.rows:
+        if row.recipientId and row.recipientId not in recipients:
+            raise HTTPException(404, 'Получатель не найден в выбранной компании')
         totals[row.lotId] = totals.get(row.lotId, Decimal(0)) + row.quantity
     for lot_id, quantity in totals.items():
         if quantity > lots[lot_id]['available_quantity']:
@@ -263,6 +279,8 @@ def issue(cur, deps, data, actor):
         receipt = receipts[lot['warehouse_invoice_id']]
         movement = apply(cur, deps, data.companyId, actor, lot, receipt,
                          projects[row.projectId], row.quantity, data.reason)
+        if row.recipientId:
+            movement = {**movement, 'recipient': recipients[row.recipientId]}
         lot_movement_id = journal(cur, data.companyId, actor, lot, movement, row.quantity)
         cur.execute('''INSERT INTO warehouse_distribution_allocations
             (company_id,operation_id,lot_id,receipt_id,receipt_number,invoice_line_index,project_id,

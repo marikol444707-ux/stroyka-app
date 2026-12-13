@@ -994,10 +994,10 @@ def register_material_norm_suggestions_module(app, deps):
         estimate_name = (data.get("name") or f"Черновик материалов по нормам — {project_name}").strip()
         version = data.get("version") or "norm-" + dt.datetime.now().strftime("%Y%m%d-%H%M")
         cur.execute("""INSERT INTO estimates
-                       (company_id, project_id, project_name, name, version, sections_json, smeta_type, work_package, status)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                       (company_id, project_id, project_name, name, version, sections_json, smeta_type, work_package, status, creator_user_id)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                        RETURNING id""",
-            (project_owner["companyId"], project["id"], project_name, estimate_name, version, _json.dumps(sections, ensure_ascii=False), smeta_type, work_package, status))
+            (project_owner["companyId"], project["id"], project_name, estimate_name, version, _json.dumps(sections, ensure_ascii=False), smeta_type, work_package, status, current_user.get("id")))
         estimate_id = cur.fetchone()["id"]
         supply_request = None
         supply_requests = []

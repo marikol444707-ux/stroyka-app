@@ -168,7 +168,7 @@ export default function AppSecondaryPages({ activePage, ui, constants, state, ac
       )}
 
       {activePage === 'analytics' && (
-        <AnalyticsPage
+        <AnalyticsPage estimates={estimatesList}
           C={C}
           badge={badge}
           card={card}

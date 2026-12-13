@@ -106,3 +106,16 @@ test('uses server settlement totals for the newer settlement flow', () => {
   expect(screen.getByText('2 000,00 ₽')).toBeInTheDocument();
   expect(screen.getByRole('region', {name: 'Сводка по исполнителю'})).toHaveTextContent('Следующий шаг: Проверьте расчёты и оплату');
 });
+
+test('только директор завершает подписанный договор с причиной', async () => {
+  const p = props({selectedBrigadeContract:{id:17,status:'Подписан',brigadeName:'Группа'}});
+  const {rerender}=render(<ProjectBrigadeSelectedHeader {...p} user={{role:'зам_директора'}}/>);
+  expect(screen.queryByText('Расторгнуть')).toBeNull();
+  rerender(<ProjectBrigadeSelectedHeader {...p} user={{role:'директор'}}/>);
+  fireEvent.click(screen.getByText('Завершить'));
+  expect(global.fetch).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Причина'),{target:{value:'Выполнено'}});
+  fireEvent.click(screen.getByText('Завершить'));
+  await waitFor(()=>expect(p.setSelectedBrigadeContract).toHaveBeenCalledWith(expect.objectContaining({status:'Завершён'})));
+  expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({status:'Завершён',reason:'Выполнено'});
+});

@@ -121,8 +121,8 @@ describe('supply request card clarity', () => {
     const second = screen.getByRole('article', { name: 'Заявка #102' });
     expect(within(first).getByText('Заявка #101')).toBeVisible();
     expect(within(second).getByText('Заявка #102')).toBeVisible();
-    fireEvent.click(within(first).getByRole('button', { name: 'Подтвердить' }));
-    fireEvent.click(within(second).getByRole('button', { name: 'Подтвердить' }));
+    fireEvent.click(within(first).getByRole('button', { name: 'Утвердить' }));
+    fireEvent.click(within(second).getByRole('button', { name: 'Утвердить' }));
     expect(confirm.mock.calls).toEqual([[101], [102]]);
   });
 
@@ -192,4 +192,10 @@ describe('permissions on quote dispatch controls', () => {
     render(<SupplyRequestCard {...props} request={request([item('Кабель')], {status:'Утверждена'})} />);
     expect(screen.queryByRole('button', {name:/Запросить КП/})).not.toBeInTheDocument();
   });
+});
+
+test('rejected requests never offer to share delivery details',()=>{
+ render(<SupplyRequestCard {...cardProps({canApprove:true})} request={request([item('Позиция')],{status:'Отклонена'})}/>);
+ expect(screen.queryByText(/Показать поставщику данные доставки/)).toBeNull();
+ expect(screen.queryByText(/Заполните адрес и окно/)).toBeNull();
 });

@@ -106,7 +106,7 @@ export const usePublicSiteLeadForms = ({ result, selectedLeadProject, onLeadFile
           calculation: {
             typeLabel: result.typeLabel,
             summary: result.summary,
-            rangeText: `${formatMoney(result.min)} - ${formatMoney(result.max)} ₽`,
+            rangeText: result.min==null ? 'Стоимость по запросу' : result.min===result.max ? result.min.toLocaleString('ru-RU')+' ₽' : `${formatMoney(result.min)} - ${formatMoney(result.max)} ₽`,
           },
           selectedProject: selectedLeadProject,
           attachmentTokens,

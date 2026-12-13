@@ -129,7 +129,7 @@ class PrescriptionsAndSupervisorActsTest(unittest.TestCase):
         self.assertEqual(params[-3:], (1,1,1))
 
     def test_worker_can_only_send_to_review(self):
-        cursor = FakeCursor()
+        cursor = FakeCursor(fetchone_results=[('Открыто','Test','')])
         app = FakeApp()
         _conn, deps = deps_for(cursor)
         register_prescriptions_module(app, deps)
@@ -139,7 +139,7 @@ class PrescriptionsAndSupervisorActsTest(unittest.TestCase):
             )
         self.assertEqual(ctx.exception.status_code, 403)
         ok = app.routes[("PUT", "/prescriptions/{id}")](
-            id=3, data={"status": "На проверке"}, current_user={"role": "мастер"}
+            id=3, data={"status": "На проверке","fixNotes":"Проверено"}, current_user={"role": "мастер"}
         )
         self.assertEqual(ok, {"ok": True})
 
@@ -148,7 +148,7 @@ class PrescriptionsAndSupervisorActsTest(unittest.TestCase):
         app = FakeApp()
         connection, deps = deps_for(cursor)
         register_prescriptions_module(app, deps)
-        result = app.routes[("DELETE", "/prescriptions/{id}")](id=3, current_user={})
+        result = app.routes[("DELETE", "/prescriptions/{id}")](id=3, current_user={"role":"директор"})
         self.assertEqual(result, {"ok": True})
         self.assertIn("SET status='Аннулировано'", cursor.calls[0][0])
         self.assertTrue(connection.committed)
@@ -180,3 +180,22 @@ class PrescriptionsAndSupervisorActsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ReviewTests(unittest.TestCase):
+    def test_review_is_independent(self):
+        for role,status,old in [('прораб','Закрыто','На проверке'),('стройконтроль','Закрыто','На проверке'),
+                                ('стройконтроль','В работе','На проверке'),('прораб','На проверке','Открыто')]:
+            with self.subTest(role=role,status=status):
+                cur=FakeCursor(fetchone_results=[(old,'Test',''),(3,)])
+                app=FakeApp()
+                register_prescriptions_module(app,deps_for(cur)[1])
+                put=app.routes['PUT','/prescriptions/{id}']
+                if role=='прораб' and status=='Закрыто':
+                    with self.assertRaises(HTTPException) as err:
+                        put(3,{'status':status},{'id':2,'role':role})
+                    self.assertEqual(err.exception.status_code,403)
+                else:
+                    put(3,{'status':status,'comment':'Ответ','fixNotes':'Ответ'},{'id':2,'role':role})
+                    self.assertTrue(any(status in params for _,params in cur.calls))
+                    if status=='На проверке':
+                        self.assertTrue(any('INSERT INTO ai_tasks' in sql and 'стройконтроль' in params for sql,params in cur.calls))

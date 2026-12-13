@@ -36,7 +36,6 @@ class ComparisonChainPostgresTests(unittest.TestCase):
             project=f['project'], workPackage=f['workPackage'], items=items, notes='Disposable comparison QA'))
         path = '/supply-requests/'+str(request['id'])
         self.api('foreman', 'PUT', path, {'action': 'confirm_prorab'})
-        self.api('director', 'PUT', path, {'action': 'approve_director'})
         recipients = {'supplierIds': [f['supplierId'], self.second_supplier]}
         self.api('director', 'POST', path+'/request-kp', recipients)
         self.api('director', 'POST', path+'/request-kp', recipients)

@@ -48,3 +48,15 @@ test('missing project identity or different selected company remains unconfirmed
 test('snake-case ownership is accepted only when both exact IDs are proven', () => {
   expect(journalLink({ materialInspections: [{ id: 1, company_id: 2, project_id: 11 }] }).count).toBe(1);
 });
+
+test('N107 counts planned positions and reports a position with two issues once', () => {
+  const planned = {planQty: 1, unitMismatch: true, stockMismatch: true};
+  const extra = {planQty: 0};
+  const link = buildProjectObjectLinks({ project, user, companyContext, C:{},
+    materialControlSummaryForProject: () => ({
+      rows: [planned, extra], planRows: [planned], suppliedRows: [extra],
+      mismatchRows: [planned], stockMismatchRows: [planned],
+    }),
+  }).find(item => item.key === 'materials');
+  expect(link).toMatchObject({count:1, hint:expect.stringContaining('по смете'), status:'Требуют проверки позиций — 1'});
+});

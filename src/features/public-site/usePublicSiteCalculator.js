@@ -6,15 +6,31 @@ import {
   repairObjects,
   repairConditions,
   repairLevels,
-  materialModes,
   commerceTypes,
   commerceLevels,
   reconstructionScopes,
-  getOptionLabel,
   parseProjectArea,
   formatCompactMoney,
   publicCalcDefaults,
 } from './publicSiteContent';
+
+const repairWorks = {demolition:'Демонтаж',electric:'Электрика',plumbing:'Сантехника',walls:'Стены',
+  floorsWork:'Полы',ceiling:'Потолки',tiles:'Плитка',trash:'Вывоз мусора'};
+
+function repairQuote(input, pricingValue) {
+  const area=Number(String(input.area||'').replace(',','.'));
+  const breakdown=[];
+  const missing=[];
+  for (const [key,label] of Object.entries(repairWorks)) {
+    if (!input[key]) continue;
+    const rate=pricingValue('repair_work',key,null);
+    if (!rate || !Number.isFinite(area) || area<=0) missing.push(label);
+    else breakdown.push({label,value:Math.round(area*rate*100)/100});
+  }
+  const total=missing.length || !breakdown.length ? null
+    : breakdown.reduce((sum,row)=>sum+Math.round(row.value*100),0)/100;
+  return {min:total,max:total,breakdown,missing};
+}
 
 export const usePublicSiteCalculator = ({ calc, setCalc, sitePricingRules }) => {
   const pricingMap = useMemo(() => {
@@ -81,35 +97,11 @@ export const usePublicSiteCalculator = ({ calc, setCalc, sitePricingRules }) => 
       const object = repairObjects.find((item) => item.value === calc.repairObject) || repairObjects[0];
       const condition = repairConditions.find((item) => item.value === calc.repairCondition) || repairConditions[0];
       const level = repairLevels.find((item) => item.value === calc.repairLevel) || repairLevels[1];
-      const materials = materialModes.find((item) => item.value === calc.materialMode) || materialModes[1];
-      const objectMultiplier = pricingValue('repair_object', object.value, object.multiplier);
-      const conditionMultiplier = pricingValue('repair_condition', condition.value, condition.multiplier);
-      const levelRate = pricingValue('repair_level', level.value, level.rate);
-      const materialsMultiplier = pricingValue('material_mode', materials.value, materials.multiplier);
-      const roomComplexity = 1 + Math.max(0, roomsCount - 2) * 0.025;
-      const base = area * levelRate * objectMultiplier * conditionMultiplier * roomComplexity;
-      const roomWorks = roomsCount * 26000 + Math.max(0, roomsCount - 2) * 18000;
-      const demolition = calc.demolition ? area * 2400 : 0;
-      const engineering = (calc.electric ? area * 4300 : 0) + (calc.plumbing ? Number(calc.bathrooms || 1) * 95000 : 0);
-      const surfaces = (calc.walls ? area * 2200 : 0) + (calc.floorsWork ? area * 2600 : 0) + (calc.ceiling ? area * 1700 : 0) + (calc.tiles ? Number(calc.bathrooms || 1) * 120000 : 0);
-      const materialsPart = base * 0.32 * materialsMultiplier;
-      const logistics = calc.trash ? area * 900 + 25000 : area * 300;
-      total = (base + roomWorks + demolition + engineering + surfaces + materialsPart + logistics) * deadlineMultiplier;
-      packageLabel = level.label;
-      summary = `${object.label}, ${roomsCount} комн., ${level.label}, ${getOptionLabel(repairConditions, calc.repairCondition)}`;
-      confidence += 5;
-      spread = calc.files ? 0.12 : 0.2;
-      breakdown = [
-        { label: 'Черновые и основные работы', value: base },
-        { label: 'Комнаты, двери и примыкания', value: roomWorks },
-        { label: 'Демонтаж', value: demolition },
-        { label: 'Электрика и сантехника', value: engineering },
-        { label: 'Стены, полы, потолки, плитка', value: surfaces },
-        { label: 'Материалы и логистика', value: materialsPart + logistics },
-      ];
-      if (!calc.files) advice.push('Для ремонта особенно нужны фото текущего состояния помещения.');
-      if (!calc.demolition && calc.repairCondition !== 'new') advice.push('Если нужен демонтаж, включите его — он заметно влияет на сумму.');
-      if (calc.materialMode === 'client') advice.push('Материалы клиента уменьшают расчёт, но точность зависит от фактических закупок.');
+      const quote=repairQuote(calc,pricingValue);
+      return {...quote,typeLabel:typeMeta.label,packageLabel:level.label,
+        summary:[object.label,condition.label,level.label].join(', '),
+        advice:[quote.missing.length ? 'Требуется уточнить стоимость работ — '+quote.missing.join(', ')
+          : quote.min==null ? 'Выберите виды работ и укажите площадь' : 'Сумма выбранных работ по ставкам за м² объекта']};
     }
 
     if (calc.type === 'commerce') {
@@ -220,24 +212,9 @@ export const usePublicSiteCalculator = ({ calc, setCalc, sitePricingRules }) => 
       total = coreWorks + roomPlanning + foundation + communications + management;
       spread = 0.13;
     } else if (projectCalc.type === 'repair') {
-      const object = repairObjects.find((item) => item.value === projectCalc.repairObject) || repairObjects[0];
-      const condition = repairConditions.find((item) => item.value === projectCalc.repairCondition) || repairConditions[0];
-      const level = repairLevels.find((item) => item.value === projectCalc.repairLevel) || repairLevels[1];
-      const materials = materialModes.find((item) => item.value === projectCalc.materialMode) || materialModes[1];
-      const objectMultiplier = pricingValue('repair_object', object.value, object.multiplier);
-      const conditionMultiplier = pricingValue('repair_condition', condition.value, condition.multiplier);
-      const levelRate = pricingValue('repair_level', level.value, level.rate);
-      const materialsMultiplier = pricingValue('material_mode', materials.value, materials.multiplier);
-      const roomComplexity = 1 + Math.max(0, roomsCount - 2) * 0.025;
-      const base = area * levelRate * objectMultiplier * conditionMultiplier * roomComplexity;
-      const roomWorks = roomsCount * 26000 + Math.max(0, roomsCount - 2) * 18000;
-      const demolition = projectCalc.demolition ? area * 2400 : 0;
-      const engineering = (projectCalc.electric ? area * 4300 : 0) + (projectCalc.plumbing ? Number(projectCalc.bathrooms || 1) * 95000 : 0);
-      const surfaces = (projectCalc.walls ? area * 2200 : 0) + (projectCalc.floorsWork ? area * 2600 : 0) + (projectCalc.ceiling ? area * 1700 : 0) + (projectCalc.tiles ? Number(projectCalc.bathrooms || 1) * 120000 : 0);
-      const materialsPart = base * 0.32 * materialsMultiplier;
-      const logistics = projectCalc.trash ? area * 900 + 25000 : area * 300;
-      total = base + roomWorks + demolition + engineering + surfaces + materialsPart + logistics;
-      spread = 0.16;
+      const quote=repairQuote({...projectCalc,area},pricingValue);
+      const label=quote.min==null ? 'Стоимость по запросу' : formatCompactMoney(quote.min);
+      return {...quote,rangeLabel:label,fromLabel:label};
     } else if (projectCalc.type === 'commerce') {
       const object = commerceTypes.find((item) => item.value === projectCalc.commerceType) || commerceTypes[0];
       const level = commerceLevels.find((item) => item.value === projectCalc.commerceLevel) || commerceLevels[2];

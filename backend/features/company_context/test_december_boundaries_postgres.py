@@ -178,3 +178,213 @@ class CompanyBoundaries(unittest.TestCase):
         profile = self.api("director", "GET", f"/staff/{sid}/profile")
         self.assertIn("LocalWork", str(profile))
         self.assertNotIn("ForeignWork", str(profile))
+
+    def test_manual_ownership(self):
+        from scripts.review_december import pending, assign
+        conn = self.main.get_db()
+        self.addCleanup(conn.close)
+        conn.autocommit = False
+        with conn.cursor() as cur:
+            director = self.fixture["users"]["director"]["id"]
+            with self.assertRaises(PermissionError):
+                pending(cur, director)
+            cur.execute("UPDATE users SET role='system_owner' WHERE id=%s", (director,))
+            items = pending(cur, director)
+            key = next(row[1] for row in items if row[0]=='pricelists' and row[2]=='Unassigned')
+            self.assertNotIn("Unassigned", str(self.api("stranger","GET","/pricelists")))
+            assign(cur, director, "pricelists", key, 2, "Подтверждение владельца")
+            self.assertFalse(any(row[:2]==('pricelists',key) for row in pending(cur, director)))
+            with self.assertRaises(ValueError):
+                assign(cur, director, "pricelists", key, 3, "Повтор")
+            cur.execute("UPDATE users SET role='директор' WHERE id=%s", (director,))
+        conn.commit()
+        self.assertIn("Unassigned", str(self.api("director","GET","/pricelists")))
+        self.assertNotIn("Unassigned", str(self.api("stranger","GET","/pricelists")))
+        self.assertEqual(self.sql("SELECT company_id FROM audit_log WHERE action='assign_legacy_owner' AND entity_id=%s",(key,)),[(2,)])
+
+    def test_legacy_supplements(self):
+        from importlib import import_module
+        migration = import_module('migrations.versions.0141_agreement_numbers')
+        project = self.sql("INSERT INTO projects(name,company_id) VALUES ('Archive',2) RETURNING id")[0][0]
+        for n,status in enumerate(('Утверждено','Аннулировано','Утверждено отдельной допработой','Утверждено','Включено в новую смету')):
+            self.sql("""INSERT INTO unexpected_works(company_id,project_id,project_name,description,quantity,status,approved_at)
+                        VALUES (2,%s,'Archive','Document',1,%s,%s)""",(project,status,f'2026-01-0{5-n}'))
+        with patch.object(migration.op,'execute',self.sql):
+            migration.upgrade()
+            migration.upgrade()
+        self.assertEqual(self.sql("SELECT agreement_number FROM unexpected_works WHERE project_id=%s ORDER BY id",(project,)),
+                         [(1,), (None,), (2,), (3,), (None,)])
+
+    def test_director_closes_signed_contract(self):
+        f = self.fixture
+        for status in ('Завершён','Расторгнут'):
+            with self.subTest(status=status):
+                cid = self.sql("""INSERT INTO brigade_contracts(company_id,project_id,project_name,brigade_name,pricelist_id,status)
+                    VALUES(2,%s,%s,'Team',%s,'Подписан') RETURNING id""", (f['projectId'],f['project'],self.pl))[0][0]
+                path = f'/brigade-contracts/{cid}'
+                data = {'status':status,'reason':'Решение сторон'}
+                self.api('foreman','PUT',path,data,expected=403)
+                self.api('director','PUT',path,{'status':status,'reason':' '},expected=400)
+                self.api('director','PUT',path,{**data,'pricelistId':None},expected=409)
+                self.api('director','PUT',path,data)
+                self.api('director','PUT',path,{'status':'Черновик'},expected=409)
+                self.assertEqual(self.sql("SELECT status,pricelist_id FROM brigade_contracts WHERE id=%s",(cid,)),[(status,self.pl)])
+                self.assertEqual(self.sql("SELECT user_id,description FROM audit_log WHERE action='close_brigade_contract' AND entity_id=%s",(cid,)),
+                                 [(f['users']['director']['id'],status+' — Решение сторон')])
+
+    def test_selected_company_dependencies_reject_unrelated_headers(self):
+        import json
+        from pathlib import Path
+        routes = json.loads((Path(__file__).resolve().parents[3] / 'docs/route-access-inventory.json').read_text())['routes']
+        selected = [r for r in routes if any(d['callable'] in ('company_scoped_user', 'participant_or_company_user')
+                                               for d in r['dependencies'])]
+        self.assertGreaterEqual(len(selected), 25)
+        import re
+        token = self.main.create_auth_token(self.fixture['users']['stranger'], two_factor_passed=True)
+        for r in selected:
+            path = re.sub(r'{[^}]+}', str(self.pl), r['path'])
+            for method in r['methods']:
+                with self.subTest(method=method, path=path):
+                    response = self.client.request(method, path, json={},
+                        headers={'Authorization': 'Bearer ' + token, 'X-Company-Id': '2'})
+                    self.assertIn(response.status_code, (403, 404))
+                    self.assertNotIn('Hidden', response.text)
+
+    def test_access_cache_is_scoped_to_request_and_company(self):
+        from unittest.mock import patch
+        actor = {'companyId': 2, 'role': 'директор'}
+        name = self.fixture['project']
+        cache = self.main._project_names_cache
+        for _ in range(2):
+            token = cache.set({})
+            try:
+                with patch.object(self.main, 'get_db', wraps=self.main.get_db) as connect:
+                    self.assertTrue(self.main.has_project_access(actor, name))
+                    self.assertFalse(self.main.has_project_access(actor, 'Unknown project'))
+                    self.assertFalse(self.main.has_project_access(dict(actor, companyId=999999), name))
+                    self.assertEqual(connect.call_count, 2)
+            finally:
+                cache.reset(token)
+
+    def test_duplicate_projects_stop_migration(self):
+        from importlib import import_module
+        migration = import_module("migrations.versions.0140_tenant_boundaries")
+        with self.main.get_db() as conn, conn.cursor() as cur:
+            conn.autocommit = False
+            cur.execute('CREATE TEMP TABLE projects(company_id int,name text)')
+            cur.execute("INSERT INTO projects VALUES(1,'Duplicate'),(1,'Duplicate')")
+            with patch.object(migration.op, 'execute', cur.execute):
+                with self.assertRaisesRegex(Exception, 'Duplicate project names'):
+                    migration.upgrade()
+            conn.rollback()
+
+    def test_storekeeper_quantities_and_company_receipts_without_money(self):
+        import json
+        from copy import deepcopy
+        users = self.fixture["users"]
+        actor = users["accountant"]["id"]
+        self.sql("UPDATE users SET role='кладовщик' WHERE id=%s", (actor,))
+        self.sql("UPDATE user_company_roles SET role='кладовщик' WHERE user_id=%s", (actor,))
+        backup = deepcopy(users["accountant"])
+        users["accountant"]["role"] = 'кладовщик'
+        try:
+            self.sql("INSERT INTO tools(name,company_id,owner_scope) VALUES('Tool',2,'company')")
+            self.sql("INSERT INTO materials(name,company_id,quantity,project) VALUES('Item',2,1,%s)",(self.fixture['project'],))
+            self.sql("INSERT INTO warehouse_main(name,company_id,quantity) VALUES('Item',2,1)")
+            line = {'name':'Item','quantity':1,'price':None,'total':None,'estimateControl':{'planPrice':None}}
+            self.sql("INSERT INTO warehouse_invoices(company_id,number,project,location,items) VALUES(2,'Main','','Основной склад',%s)",(json.dumps([line]),))
+            for path, field, value in (('/warehouse-invoices','number','Main'), ('/tools','name','Tool'),
+                                       ('/materials','name','Item'), ('/warehouse-main','name','Item')):
+                with self.subTest(path=path):
+                    rows = self.api("accountant","GET",path)
+                    row = next((r for r in rows if r.get(field)==value),None)
+                    self.assertIsNotNone(row)
+                    self.assertNotRegex(json.dumps(row), r'(?i)"[^"]*(?:price|cost|totalBase|totalVat|totalWithVat|paidAmount|^total)[^"]*":')
+                    if path == '/warehouse-invoices':
+                        self.assertEqual(row['items'][0]['quantity'],1)
+                        self.assertNotIn('total',row['items'][0])
+            self.api("accountant","GET","/material-price-history?material=Item",expected=403)
+        finally:
+            users["accountant"] = backup
+            self.sql("UPDATE users SET role='бухгалтер' WHERE id=%s",(actor,))
+            self.sql("UPDATE user_company_roles SET role='бухгалтер' WHERE user_id=%s",(actor,))
+
+    def test_manual_estimate_numbers_create_and_edit(self):
+        import json
+        payload = dict(projectId=self.fixture['projectId'], companyId=2, status='Черновик',name='Расчёт')
+        def rows(qty, price):
+            return [{'name':'Раздел','items':[dict(name='Позиция',type='work',unit='м',quantity=qty,priceWork=price)]}]
+        for q, p in [(-1,-1), ('2,5',-1), (0,'333,33'), ('abc',None)]:
+            with self.subTest(quantity=q, price=p):
+                self.api('director','POST','/estimates',dict(payload,sections=rows(q,p)),expected=400)
+        result = self.api('director','POST','/estimates',dict(payload,sections=rows('2,5','333,33')))
+        key = result['id']
+        before = self.sql("SELECT sections_json,revision FROM estimates WHERE id=%s",(key,))
+        self.assertEqual(json.loads(before[0][0]), rows(2.5,333.33))
+        self.api('director','PUT',f'/estimates/{key}',dict(payload,sections=rows(-1,-1),expectedRevision=before[0][1]),expected=400)
+        self.assertEqual(self.sql("SELECT sections_json,revision FROM estimates WHERE id=%s",(key,)),before)
+
+    def test_crm_detail_and_audit_after_create(self):
+        for table in ('crm_lead_documents','crm_lead_tasks','crm_leads'):
+            self.sql(f'ALTER TABLE {table} ADD COLUMN IF NOT EXISTS company_id int, ADD COLUMN IF NOT EXISTS project_id int')
+        path = f'/crm/leads/{self.lead}'
+        self.api('stranger','GET',path+'/details',expected=404)
+        task = self.api('director','POST',path+'/tasks',{'title':'Тестовый звонок'})
+        detail = self.api('director','GET',path+'/details')
+        self.assertEqual(detail['lead']['openTasksCount'],1)
+        self.assertEqual([row['id'] for row in detail['tasks']],[task['id']])
+        self.assertEqual(self.sql("SELECT company_id FROM audit_log WHERE entity_type='crm_lead_task' AND entity_id=%s",(task['id'],)),[(2,)])
+
+    def test_project_summary_from_confirmed_work_and_active_customer_estimate(self):
+        self.sql("""ALTER TABLE projects ADD COLUMN IF NOT EXISTS client_id INTEGER,
+                  ADD COLUMN IF NOT EXISTS archived BOOLEAN DEFAULT FALSE, ADD COLUMN IF NOT EXISTS archived_at TIMESTAMP,
+                  ADD COLUMN IF NOT EXISTS floors INT, ADD COLUMN IF NOT EXISTS liters TEXT,
+                  ADD COLUMN IF NOT EXISTS warranty_start_date DATE, ADD COLUMN IF NOT EXISTS warranty_end_date DATE,
+                  ADD COLUMN IF NOT EXISTS warranty_contact TEXT, ADD COLUMN IF NOT EXISTS address TEXT""")
+        import json
+        project_id = self.sql("INSERT INTO projects(name,company_id,budget) VALUES('Секция расчётов',2,0) RETURNING id")[0][0]
+        rows = [{'name':'Работа','items':[{'name':'Задание','quantity':2.5,'priceWork':333.33,'workKey':'line'}]}]
+        for kind, status in (('Материалы','Активная'), ('Заказчик','Черновик'), ('Заказчик','Активная')):
+            estimate = self.sql("""INSERT INTO estimates (company_id,project_id,project_name,sections_json,smeta_type,status)
+                                   VALUES(2,%s,'Секция расчётов',%s,%s,%s) RETURNING id""",
+                                (project_id, json.dumps(rows), kind, status))[0][0]
+        for status in ('На проверке', 'Подтверждено'):
+            self.sql("""INSERT INTO work_journal(company_id,project_id,project,estimate_id,estimate_item_key,quantity,status)
+                         VALUES(2,%s,'Секция расчётов',%s,'line',1.25,%s)""",(project_id,estimate,status))
+        def summary(user):
+            projects = self.api(user, 'GET', '/projects')
+            return next(row for row in projects if row['id']==project_id).get('estimateSummary')
+        result = summary('director')
+        self.assertIsNotNone(result)
+        self.assertEqual((result['plan'],result['budget'],result['percent']), (833.33,833.33,50))
+        self.assertEqual(summary('accountant'),result)
+        self.assertNotIn(project_id, [row['id'] for row in self.api('stranger','GET','/projects')])
+        self.sql("UPDATE projects SET budget=%s WHERE id=%s",(333.33,project_id))
+        self.assertEqual(summary('director')['budget'],333.33)
+
+    def test_material_options_only_active_package_with_exact_unit(self):
+        import json
+        f = self.fixture
+        path = f"/supply-requests/material-options?companyId=2&projectId={f['projectId']}"
+        self.sql("INSERT INTO warehouse_main(name,unit,company_id,quantity) VALUES(%s,'шт',2,3),(%s,'м',2,4),(%s,'шт',3,5)",
+                 (f['materialName'],)*3)
+        rows = json.dumps([{'items':[{'type':'material','name':'Скрытая строка','unit':'шт','quantity':1}]}])
+        self.sql("""INSERT INTO estimates (company_id,project_id,project_name,sections_json,smeta_type,status,work_package)
+                    VALUES(2,%s,%s,%s,'Материалы','Черновик',%s)""",
+                 (f['projectId'], f['project'], rows, f['workPackage']))
+        result = self.api('foreman','GET', path)
+        self.assertEqual(result, [dict(materialName=f['materialName'], unit='шт', workPackage=f['workPackage'], available=3)])
+        self.api('stranger','GET',path.replace('companyId=2','companyId=3'),expected=404)
+
+    def test_closed_assignment_archive_preserves_decision_and_is_scoped(self):
+        task_id = self.sql("""INSERT INTO ai_tasks(owner_scope,company_id,project_id,project_name,
+                                 title,assigned_role,status,closed_by)
+                            VALUES('company',2,%s,%s,'Осмотр','прораб','Отклонено','Автор')
+                            RETURNING id""", (self.fixture['projectId'], self.fixture['project']))[0][0]
+        path = f"/ai-tasks/{task_id}/close"
+        self.api('stranger','POST',path,{'archive':True},expected=404)
+        result = self.api('director','POST',path,{'archive':True})['task']
+        self.assertTrue(result['archivedAt'])
+        self.assertEqual((result['status'], result['closedBy']), ('Отклонено','Автор'))
+        self.api('director','POST',path,{'status':'Закрыто'},expected=409)
+        self.api('director','PUT',f'/ai-tasks/{task_id}',{'status':'Новое'},expected=409)

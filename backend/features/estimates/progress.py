@@ -10,6 +10,35 @@ PROGRESS_ROLES = {"прораб", "главный_инженер"}
 PLAN_DENIED = "Можно менять только выполненный объём и комментарии"
 
 
+def submissions(estimate_id, sections, requested, can_edit):
+    """Resolve only explicitly submitted increments against the locked full estimate."""
+    if not isinstance(requested, dict) or not requested:
+        raise HTTPException(400, "Укажите объём сдачи")
+    resolved = {}
+    seen = set()
+    for si, section in enumerate(sections):
+        for ii, item in enumerate(section.get("items", [])):
+            key = str(item.get("estimateItemKey") or item.get("estimate_item_key") or f"{estimate_id}:{si}:{ii}")
+            if key not in requested:
+                continue
+            if key in seen:
+                raise HTTPException(409, "Неоднозначный ключ работы в смете")
+            seen.add(key)
+            if not can_edit(section.get("name", ""), dict(item, estimateItemKey=key)):
+                raise HTTPException(403, "Работа не назначена исполнителю")
+            try:
+                value = float(requested[key])
+                remaining = float(item.get("quantity") or 0) - float(item.get("doneQuantity") or 0)
+                if not math.isfinite(value) or value <= 0 or value > remaining + 1e-6:
+                    raise ValueError
+            except (TypeError, ValueError, OverflowError):
+                raise HTTPException(400, "Проверьте объём сдачи и остаток работы") from None
+            resolved[si,ii] = value
+    if seen != set(requested):
+        raise HTTPException(409, "Строка сметы изменилась. Обновите данные")
+    return resolved
+
+
 def progress_sections(old, data, previous):
     def deny():
         raise HTTPException(403, PLAN_DENIED)
@@ -33,12 +62,12 @@ def progress_sections(old, data, previous):
         edits = proposed.get("items", [])
         if not isinstance(edits, list) or len(items) != len(edits):
             deny()
-        if {**section, "items": []} != {**proposed, "items": []}:
+        if {**section, "items": [], "_idx": None} != {**proposed, "items": [], "_idx": None}:
             deny()
         for item, edit in zip(items, edits):
             if not isinstance(edit, dict):
                 deny()
-            if {**item, "doneQuantity": None, "comment": None} != {**edit, "doneQuantity": None, "comment": None}:
+            if {**item, "_idx": None, "doneQuantity": None, "comment": None} != {**edit, "_idx": None, "doneQuantity": None, "comment": None}:
                 deny()
             if "doneQuantity" in edit:
                 try:
@@ -47,6 +76,8 @@ def progress_sections(old, data, previous):
                         raise ValueError()
                 except (TypeError, ValueError):
                     raise HTTPException(400, "Проверьте выполненный объём")
+                if value < float(item.get("doneQuantity") or 0):
+                    raise HTTPException(403, "Уменьшить выполнение может руководство")
                 item["doneQuantity"] = value
             if "comment" in edit:
                 if not isinstance(edit["comment"], str):

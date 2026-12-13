@@ -1,3 +1,4 @@
+import {portfolioTotals,expenseBasis} from '../utils/projectEconomyUtils';
 import React, { useState } from 'react';
 import { FileText, Image, Paperclip, Plus } from 'lucide-react';
 import { API } from '../api';
@@ -49,13 +50,13 @@ export default function ProjectFinancePanel({
   const [customerPaymentError, setCustomerPaymentError] = useState('');
   const [customerPaymentBusy, setCustomerPaymentBusy] = useState(false);
   const cat = expByCategory(project);
-  const total = Object.values(cat).reduce((sum, value) => sum + value, 0);
+
   const projectPays = projectPayments.filter(pay => financeRowMatchesProject(pay, project));
   const received = projectPays.reduce((sum, pay) => sum + projectPaymentInAmount(pay), 0);
   const inAccountable = accountablePayments
     .filter(ac => financeRowMatchesProject(ac, project))
     .reduce((sum, ac) => sum + Math.max(0, Number(ac.amount || 0) - Number(ac.spentAmount || 0)), 0);
-  const profit = received - total - inAccountable;
+  const {expenses:total,profit}=portfolioTotals([project],[],()=>cat,received);
   const toReimburse = ownExpenses.filter(e => financeRowMatchesProject(e, project) && e.status === 'Ожидает');
   const categoryById = new Map(expenseCategories.map(c => [c.id, c]));
   const projectManualExpenses = [...manualExpenses]
@@ -257,7 +258,7 @@ export default function ProjectFinancePanel({
 
       {showBalanceDetails && (
         <div style={{...card, padding: '16px', marginBottom: '12px'}}>
-          <b style={{color: C.text, fontSize: '14px', display: 'block', marginBottom: '10px'}}>📊 Расходы по категориям</b>
+          <b style={{color: C.text, fontSize: '14px', display: 'block', marginBottom: '10px'}}>📊 Расходы по категориям</b><small>{expenseBasis}</small>
           <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px'}}>
             {activeCategories.map(c => (
               <div key={c.id} style={{padding: '10px', backgroundColor: C.bg, borderRadius: '8px', border: '1.5px solid ' + C.border}}>

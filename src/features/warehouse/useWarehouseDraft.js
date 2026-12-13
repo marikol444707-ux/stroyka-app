@@ -15,7 +15,7 @@ const forgetRecovery = key => {
 };
 const encode = value => JSON.stringify(value);
 const positive = value => Number.isSafeInteger(value) && value > 0;
-export default function useWarehouseDraft({ companyId, userId, enabled, document: inputDocument, applyDocument, validate, path, downloadName, onDenied }) {
+export default function useWarehouseDraft({ companyId, userId, enabled, document: inputDocument, applyDocument, validate, path, downloadName, onDenied, delay = 350 }) {
   const [state, setState] = useState({ phase: enabled ? 'loading' : 'disabled', error: '', lastOperation: null });
   const phase = useRef(state.phase), generation = useRef(0), revision = useRef(0), saved = useRef(null);
   const latest = useRef(null), flight = useRef(null), retry = useRef(null);
@@ -102,9 +102,9 @@ export default function useWarehouseDraft({ companyId, userId, enabled, document
   const snapshot = encode(latest.current);
   useEffect(() => {
     if (!enabled || state.phase !== 'ready' || saved.current === snapshot) return undefined;
-    const timer = setTimeout(() => { flush().catch(() => {}); }, 350);
+    const timer = setTimeout(() => { flush().catch(() => {}); }, delay);
     return () => clearTimeout(timer);
-  }, [enabled, flush, snapshot, state.phase]);
+  }, [enabled, flush, snapshot, state.phase, delay]);
   useEffect(() => {
     const warn = event => {
       if (enabled && phase.current !== 'denied' && saved.current !== null && (retry.current || saved.current !== encode(latest.current))) {

@@ -9,7 +9,7 @@ export default function AnalyticsPage({
   card,
   contracts,
   expByCategory,
-  projects,
+  projects, estimates,
   staff,
   suppliers,
   tbl,
@@ -21,7 +21,7 @@ export default function AnalyticsPage({
     <div>
       <h3 style={{color:C.text,marginBottom:'20px',fontSize:'16px',fontWeight:'700'}}>Аналитика</h3>
       <AnalyticsStatsGrid C={C} card={card} projects={projects} staff={staff} suppliers={suppliers} contracts={contracts}/>
-      <AnalyticsProjectExpensesPanel C={C} card={card} projects={projects} expByCategory={expByCategory}/>
+      <AnalyticsProjectExpensesPanel estimates={estimates} C={C} card={card} projects={projects} expByCategory={expByCategory}/>
       <AnalyticsWorkJournalActivityPanel C={C} card={card} tbl={tbl} tblH={tblH} tblC={tblC} badge={badge} workJournal={workJournal}/>
     </div>
   );

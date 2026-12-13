@@ -331,7 +331,7 @@ def register_estimate_changes_module(app, deps):
                             uw.approved_at,uw.notes,uw.photo_url,uw.change_type,uw.estimate_id,
                             uw.section_name,uw.estimate_item_name,uw.base_quantity,
                             uw.new_required_quantity,uw.delta_quantity,uw.included_in_estimate_id,
-                            uw.reason,uw.company_id,uw.agreement_number
+                            uw.reason,uw.company_id,uw.agreement_number,uw.project_id
                        FROM unexpected_works uw
                        JOIN projects p ON p.id=uw.project_id AND p.company_id=uw.company_id
                       WHERE {visibility_sql}
@@ -351,6 +351,8 @@ def register_estimate_changes_module(app, deps):
                 result.append({
                     "id": row.get("id"),
                     "projectName": row.get("project_name"),
+                    "companyId": row.get("company_id"),
+                    "projectId": row.get("project_id"),
                     "description": row.get("description"),
                     "unit": row.get("unit"),
                     "quantity": _number(row.get("quantity")),
@@ -1025,8 +1027,8 @@ def register_estimate_changes_module(app, deps):
             )
             cur.execute(
                 """INSERT INTO estimates
-                   (company_id,project_id,project_name,name,version,sections_json,smeta_type,work_package,status)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'Активная')
+                   (company_id,project_id,project_name,name,version,sections_json,smeta_type,work_package,status,creator_user_id)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'Активная',%s)
                    RETURNING id,created_at""",
                 (
                     company_id,
@@ -1037,6 +1039,7 @@ def register_estimate_changes_module(app, deps):
                     json.dumps(sections, ensure_ascii=False),
                     smeta_type,
                     work_package,
+                    actor.get("id"),
                 ),
             )
             created = cur.fetchone()

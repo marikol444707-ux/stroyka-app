@@ -2,6 +2,7 @@ import asyncio
 import ast
 import copy
 import hashlib
+from contextvars import ContextVar
 import inspect
 import json
 import os
@@ -488,6 +489,7 @@ class WarehouseAnomalyRuntimeMainAndNginxContractTests(unittest.TestCase):
                 "Response", (), {"status_code": status_code},
             )(),
             "_log_api_error": log_error,
+            "_project_names_cache": ContextVar("test_projects", default=None),
         }
         module = ast.Module(body=[helper, middleware], type_ignores=[])
         ast.fix_missing_locations(module)

@@ -19,6 +19,7 @@ class StrictInput(BaseModel):
 
 
 class RowInput(StrictInput):
+    recipientId: Id | None = None
     lotId: Id
     projectId: Id
     quantity: Quantity
@@ -90,7 +91,8 @@ def payload_hash(data, kind):
         if isinstance(value, UUID):
             return str(value)
         if isinstance(value, dict):
-            return {key: canonical(item) for key, item in value.items()}
+            # Keep hashes for commands issued before optional recipients were introduced.
+            return {key: canonical(item) for key, item in value.items() if key != 'recipientId' or item is not None}
         if isinstance(value, list):
             return [canonical(item) for item in value]
         return value
@@ -126,6 +128,10 @@ def validate_source(lot, receipt):
         qty = Decimal(str(item['quantity']))
         document_qty = Decimal(str(item.get('documentQuantity', item['quantity'])))
         document_unit = str(item.get('documentUnit') or unit).strip()
+        shortage = Decimal(str(item.get('shortage') or 0))
+        defective = Decimal(str(item.get('defective') or 0))
+        if not shortage.is_finite() or not defective.is_finite() or min(shortage, defective) < 0:
+            raise ValueError()
         received = Decimal(lot['received_quantity'])
         available = Decimal(lot['available_quantity'])
         if not all(x.is_finite() for x in (qty, document_qty, received, available)):
@@ -133,7 +139,7 @@ def validate_source(lot, receipt):
         if (not name or name != lot['material_name'] or unit != lot['unit']
                 or qty <= 0 or qty != received or not 0 <= available <= received
                 or document_qty != lot['document_quantity'] or document_unit != lot['document_unit']
-                or document_unit != unit or document_qty != qty):
+                or document_unit != unit or document_qty != qty + shortage + defective):
             raise ValueError()
     except (ValueError, TypeError, KeyError, IndexError, AttributeError, InvalidOperation):
         conflict('Строка накладной не подтверждает партию или преобразование единиц не поддерживается')

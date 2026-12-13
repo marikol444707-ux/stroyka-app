@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { isOpenAiStatus } from '../utils/statusMetaUtils';
 
-const CLOSED_STATUSES = ['Закрыто', 'Отклонено', 'Отменено'];
+const CLOSED_STATUSES = ['Закрыто', 'Отклонено', 'Отменено', 'Исправлено'];
 const REVIEW_STATUS = 'На проверке';
 const DEFAULT_ROLE_OPTIONS = [
   'прораб',
@@ -271,12 +271,12 @@ function AssignmentCard({
   isMobile,
   acceptAiTask,
   closeAiTask,
-  openAiTaskAction,
   submitAiTaskReport,
   task,
   uploadPhoto,
   user,
 }) {
+  const [expanded, setExpanded] = React.useState(false);
   const [closing, setClosing] = React.useState(false);
   const [closeText, setCloseText] = React.useState('');
   const latestReport = latestReportOf(task);
@@ -301,7 +301,8 @@ function AssignmentCard({
   };
 
   return (
-    <div style={{ ...card, padding: isMobile ? '14px' : '16px', marginBottom: '12px' }}>
+    <div role={expanded ? 'region' : undefined} aria-label={expanded ? task.title : undefined}
+      style={{ ...card, ...(expanded ? {outline:'2px solid '+C.accent} : {}), padding: isMobile ? '14px' : '16px', marginBottom: '12px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' }}>
         <div style={{ minWidth: 0, flex: '1 1 280px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '7px' }}>
@@ -319,10 +320,14 @@ function AssignmentCard({
           </div>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: isMobile ? 'flex-start' : 'flex-end' }}>
-          {typeof openAiTaskAction === 'function' && (
-            <button onClick={() => openAiTaskAction(task)} style={{ ...btnG, padding: '8px 10px' }}>
-              <ExternalLink size={14} />Открыть
-            </button>
+          <button type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)} style={{ ...btnG, padding: '8px 10px' }}>
+            <ExternalLink size={14} />{expanded ? 'Свернуть' : 'Открыть'}
+          </button>
+          {closed && !task.archivedAt && task.ownerScope !== 'platform' && ['директор', 'зам_директора'].includes(user?.role) && (
+            <button type="button" disabled={closing} style={btnG} onClick={async () => {
+              setClosing(true);
+              try { await closeAiTask(task.id, {archive:true}); } finally { setClosing(false); }
+            }}>В архив</button>
           )}
           {!closed && task.status !== 'В работе' && task.status !== REVIEW_STATUS && (
             <button onClick={runAccept} style={{ ...btnB, padding: '8px 10px' }}>
@@ -332,6 +337,16 @@ function AssignmentCard({
         </div>
       </div>
 
+      {expanded && (
+        <dl style={{display:'grid', gridTemplateColumns:'auto 1fr', gap:8, color:C.text, overflowWrap:'anywhere'}}>
+          <dt>Поручение</dt><dd>№ {task.id}</dd>
+          <dt>Автор</dt><dd>{task.createdBy || 'Не указан'}</dd>
+          <dt>Создано</dt><dd>{moscowDateKey(task.createdAt) || 'Дата не указана'}</dd>
+          {task.acceptedBy && <><dt>Принял</dt><dd>{task.acceptedBy}</dd></>}
+          {task.closedBy && <><dt>Закрыл</dt><dd>{task.closedBy}</dd></>}
+          {task.archivedAt && <><dt>В архиве с</dt><dd>{moscowDateKey(task.archivedAt)}</dd></>}
+        </dl>
+      )}
       {task.description && (
         <p style={{ margin: '12px 0 0', color: C.text, fontSize: '13px', lineHeight: 1.55, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
           {task.description}
@@ -409,7 +424,6 @@ export default function AssignmentsPage({
   createAiTask,
   inp,
   isMobile,
-  openAiTaskAction,
   projects = [],
   refreshData,
   submitAiTaskReport,
@@ -457,19 +471,17 @@ export default function AssignmentsPage({
   }, [assignmentTasks, projectOptions]);
 
   const statusOptions = React.useMemo(() => Array.from(new Set(assignmentTasks.map(task => task.status || 'Новое'))), [assignmentTasks]);
-  const roleOptions = React.useMemo(() => {
-    const roles = new Set(ROLE_OPTIONS);
-    (users || []).forEach(item => item.role && !PLATFORM_ASSIGNMENT_ROLES.has(item.role) && roles.add(item.role));
-    assignmentTasks.forEach(task => task.assignedRole && !PLATFORM_ASSIGNMENT_ROLES.has(task.assignedRole) && roles.add(task.assignedRole));
-    return Array.from(roles).sort((a, b) => (
-      roleOrder(a) - roleOrder(b) || roleLabel(a).localeCompare(roleLabel(b), 'ru')
-    ));
-  }, [assignmentTasks, users]);
+  const roleOptions = ROLE_OPTIONS;
+  const filterRoles = React.useMemo(() => {
+    const roles = new Set(assignmentTasks.map(task => task.assignedRole));
+    return ROLE_OPTIONS.filter(role => roles.has(role));
+  }, [assignmentTasks]);
 
   const stats = React.useMemo(() => {
-    const rows = Array.isArray(assignmentTasks) ? assignmentTasks : [];
+    const rows = assignmentTasks.filter(task => !task.archivedAt);
+    const archived = assignmentTasks.length - rows.length;
     return {
-      all: rows.length,
+      all: rows.length, archived,
       open: rows.filter(isOpenTask).length,
       mine: rows.filter(task => isTaskAssignedToUser(task, user, selectedCompanyRole) && isOpenTask(task)).length,
       review: rows.filter(task => task.status === REVIEW_STATUS).length,
@@ -481,6 +493,7 @@ export default function AssignmentsPage({
     const term = lower(filters.search);
     return assignmentTasks
       .filter(task => {
+        if (Boolean(task.archivedAt) !== (filters.scope === 'archive')) return false;
         if (filters.project && task.projectName !== filters.project) return false;
         if (filters.status && (task.status || 'Новое') !== filters.status) return false;
         if (filters.role && task.assignedRole !== filters.role) return false;
@@ -507,8 +520,14 @@ export default function AssignmentsPage({
   }, [assignmentTasks, filters, selectedCompanyRole, user]);
 
   const sortedAssignees = React.useMemo(() => {
+    const seen = new Set();
     return (users || [])
-      .filter(item => userDisplayName(item))
+      .filter(item => {
+        const identity = JSON.stringify([item.role, item.id || item.email || userDisplayName(item)]);
+        if (!userDisplayName(item) || PLATFORM_ASSIGNMENT_ROLES.has(item.role) || seen.has(identity)) return false;
+        seen.add(identity);
+        return true;
+      })
       .sort((a, b) => (
         roleOrder(a.role) - roleOrder(b.role)
         || roleLabel(a.role).localeCompare(roleLabel(b.role), 'ru')
@@ -632,12 +651,13 @@ export default function AssignmentsPage({
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(5, minmax(120px, 1fr))', gap: '10px', marginBottom: '14px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(110px, 1fr))', gap: '10px', marginBottom: '14px' }}>
         {statButton('open', 'Открытые', stats.open)}
         {statButton('mine', 'Мои', stats.mine)}
         {statButton('review', 'На проверке', stats.review)}
         {statButton('overdue', 'Просрочены', stats.overdue)}
         {statButton('all', 'Все', stats.all)}
+        {statButton('archive', 'Архив', stats.archived)}
       </div>
 
       {showCreate && canCreate && (
@@ -750,7 +770,7 @@ export default function AssignmentsPage({
         </select>
         <select value={filters.role} onChange={e => setFilters(prev => ({ ...prev, role: e.target.value }))} style={inp}>
           <option value="">Все роли</option>
-          {roleOptions.map(role => <option key={role} value={role}>{roleLabel(role)}</option>)}
+          {filterRoles.map(role => <option key={role} value={role}>{roleLabel(role)}</option>)}
         </select>
         <select value={filters.status} onChange={e => setFilters(prev => ({ ...prev, status: e.target.value }))} style={inp}>
           <option value="">Все статусы</option>
@@ -796,7 +816,6 @@ export default function AssignmentsPage({
           inp={inp}
           isMobile={isMobile}
           acceptAiTask={acceptAiTask}
-          openAiTaskAction={openAiTaskAction}
           submitAiTaskReport={submitAiTaskReport}
           task={task}
           uploadPhoto={uploadPhoto}

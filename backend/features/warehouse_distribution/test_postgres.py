@@ -72,6 +72,27 @@ class PostgresTests(TestCase):
             conn.close()
         self.assertEqual(self.stock(), Decimal(6))
 
+    def test_recipient_is_a_company_member_and_saved_with_movement(self):
+        path = '/warehouse-distributions'
+        choices = self.client.get(path + '/sources?companyId=2').json().get('recipients', [])
+        ids = [row['id'] for row in choices]
+        self.assertIn(4, ids)
+        self.assertNotIn(104, ids)
+        self.assertNotIn(5, ids)
+        for denied in (104, 5):
+            data = self.issue()
+            data['rows'][0]['recipientId'] = denied
+            self.assertEqual(self.client.post(path, json=data).status_code, 404)
+            self.assertEqual(self.stock(), Decimal(10))
+        data = self.issue()
+        data['rows'][0]['recipientId'] = 4
+        saved = self.client.post(path, json=data)
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertEqual(saved.json()['items'][0]['recipientId'], 4)
+        self.assertEqual(self.client.post(path, json=data).json(), saved.json())
+        self.assertEqual(self.stock(), Decimal(6))
+        self.assertEqual(self.client.get(path + '?companyId=2').json()['items'][0]['recipientId'], 4)
+
     def test_supplierless_main_receipt_can_be_issued_to_a_project(self):
         self.fixture.query("""UPDATE warehouse_invoices SET number='QA-ПРИХ-1', supplier_name='',
             location='Основной склад', project='', status='Принята' WHERE id=1 AND company_id=2""")

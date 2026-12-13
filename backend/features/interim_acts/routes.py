@@ -9,6 +9,8 @@ need arrives through deps. The model moved here — sole user.
 """
 
 from typing import Optional
+from decimal import Decimal
+from ..money import amount_column, cents
 from ..accountable_payments import advances
 from . import retention
 from ..tool_deductions import service as tool_deductions
@@ -27,8 +29,8 @@ class InterimActModel(BaseModel):
     workPackage: str = ""
     periodStart: str
     periodEnd: str
-    totalAmount: float = 0
-    paidAmount: float = 0
+    totalAmount: Decimal = 0
+    paidAmount: Decimal = 0
     contractId: Optional[int] = None
     workJournalIds: list[int] = []
 
@@ -130,7 +132,7 @@ def register_interim_acts_module(app, deps):
             if package_sql:
                 where.append("1=1" + package_sql)
                 params.extend(package_params)
-        q = "SELECT id,company_id as \"companyId\",master_id as \"masterId\",master_name as \"masterName\",project,COALESCE(work_package,'') as \"workPackage\",period_start as \"periodStart\",period_end as \"periodEnd\",total_amount as \"totalAmount\",paid_amount as \"paidAmount\",contract_id as \"contractId\",status,scan_url as \"scanUrl\",COALESCE(work_journal_ids,'[]') as \"workJournalIds\",COALESCE(source_type,'') as \"sourceType\",COALESCE(photo_urls,'[]') as \"photoUrls\",COALESCE((SELECT sum(al.amount) FROM performer_advance_allocations al WHERE al.act_id=interim_acts.id AND al.company_id=interim_acts.company_id),0) as \"advanceAmount\",retention_amount as \"retentionAmount\",retention_released as \"retentionReleased\",retention_revision as \"retentionRevision\",retention_basis as \"retentionBasis\",COALESCE((SELECT sum(td.amount-td.refunded) FROM tool_deduction_allocations td WHERE td.act_id=interim_acts.id AND td.company_id=interim_acts.company_id),0) as \"toolDeductionAmount\" FROM interim_acts"
+        q = f"SELECT id,company_id as \"companyId\",master_id as \"masterId\",master_name as \"masterName\",project,COALESCE(work_package,'') as \"workPackage\",period_start as \"periodStart\",period_end as \"periodEnd\",{amount_column('interim_acts', 'total_amount', cur)} as \"totalAmount\",{amount_column('interim_acts', 'paid_amount', cur)} as \"paidAmount\",contract_id as \"contractId\",status,scan_url as \"scanUrl\",COALESCE(work_journal_ids,'[]') as \"workJournalIds\",COALESCE(source_type,'') as \"sourceType\",COALESCE(photo_urls,'[]') as \"photoUrls\",COALESCE((SELECT sum(al.amount) FROM performer_advance_allocations al WHERE al.act_id=interim_acts.id AND al.company_id=interim_acts.company_id),0) as \"advanceAmount\",retention_amount as \"retentionAmount\",retention_released as \"retentionReleased\",retention_revision as \"retentionRevision\",retention_basis as \"retentionBasis\",COALESCE((SELECT sum(td.amount-td.refunded) FROM tool_deduction_allocations td WHERE td.act_id=interim_acts.id AND td.company_id=interim_acts.company_id),0) as \"toolDeductionAmount\" FROM interim_acts"
         if where:
             q += " WHERE " + " AND ".join(where)
         q += " ORDER BY id DESC"
@@ -166,8 +168,8 @@ def register_interim_acts_module(app, deps):
             if deps.get('lock_settlement'):
                 deps['lock_settlement'](cur)
                 deps['require_legacy_work'](cur, a.workJournalIds, a.contractId)
-            total_amount = float(a.totalAmount or 0)
-            paid_amount = float(a.paidAmount or 0)
+            total_amount = cents(a.totalAmount or 0)
+            paid_amount = cents(a.paidAmount or 0)
             if _current_user.get("role") not in finance_roles and paid_amount > 0:
                 cur.close(); conn.close()
                 raise HTTPException(status_code=403, detail="Оплату по акту указывает только директор, замдиректора или бухгалтер")
@@ -175,10 +177,10 @@ def register_interim_acts_module(app, deps):
             if total_amount <= 0:
                 cur.close(); conn.close()
                 raise HTTPException(status_code=400, detail="Сумма акта должна быть больше нуля")
-            if total_amount > available_total + 0.01:
+            if total_amount > cents(available_total):
                 cur.close(); conn.close()
                 raise HTTPException(status_code=400, detail=f"Сумма акта превышает подтверждённые работы за период. Доступно к акту: {available_total:.2f} ₽")
-            if paid_amount < 0 or paid_amount > total_amount + 0.01:
+            if paid_amount < 0 or paid_amount > total_amount:
                 cur.close(); conn.close()
                 raise HTTPException(status_code=400, detail="Оплата по акту не может быть меньше 0 или больше суммы акта")
             import json as _json
@@ -188,7 +190,7 @@ def register_interim_acts_module(app, deps):
                 raise HTTPException(status_code=400, detail="Акт должен быть привязан к конкретным подтверждённым работам ЖПР")
             package = (a.workPackage or "Основная").strip() or "Основная"
             master_name = (a.masterName or "").strip().lower()
-            cur.execute("""SELECT id, COALESCE(execution_total,0) AS execution_total
+            cur.execute(f"""SELECT id, COALESCE({amount_column('work_journal','execution_total', cur)},0) AS execution_total
                            FROM work_journal
                            WHERE id = ANY(%s)
                              AND company_id=%s AND project=%s
@@ -213,8 +215,8 @@ def register_interim_acts_module(app, deps):
             if duplicate_act:
                 cur.close(); conn.close()
                 raise HTTPException(status_code=400, detail="Одна или несколько работ ЖПР уже включены в другой акт")
-            selected_total = sum(float(r["execution_total"] or 0) for r in selected_rows)
-            if abs(total_amount - selected_total) > 0.01:
+            selected_total = sum((cents(r["execution_total"] or 0) for r in selected_rows), Decimal(0))
+            if total_amount != selected_total:
                 cur.close(); conn.close()
                 raise HTTPException(status_code=400, detail=f"Сумма акта должна равняться выбранным подтверждённым ЖПР: {selected_total:.2f} ₽. Удержания и частичную оплату фиксируйте отдельными полями.")
             cur.execute("""INSERT INTO interim_acts
@@ -251,8 +253,9 @@ def register_interim_acts_module(app, deps):
             advances.guard_act_edit(cur, id, data)
             retention.guard_edit(cur, id, data)
             tool_deductions.guard_act_edit(cur, id, data)
-            cur.execute("""SELECT master_id, master_name, project, COALESCE(NULLIF(work_package,''),'Основная'),
-                                  period_start, period_end, total_amount, paid_amount,
+            cur.execute(f"""SELECT master_id, master_name, project, COALESCE(NULLIF(work_package,''),'Основная'),
+                                  period_start, period_end, {amount_column('interim_acts', 'total_amount', cur)},
+                                  {amount_column('interim_acts', 'paid_amount', cur)},
                                   COALESCE(status,''), COALESCE(scan_url,''), COALESCE(work_journal_ids,'[]'),
                                   COALESCE(source_type,'')
                            FROM interim_acts WHERE id=%s""", (id,))
@@ -264,10 +267,10 @@ def register_interim_acts_module(app, deps):
             if not has_package_access(_current_user, work_package or "Основная"):
                 cur.close(); conn.close()
                 raise HTTPException(status_code=403, detail="Нет доступа к разделу сметы акта")
-            total_amount = float(total_amount or 0)
-            current_paid = float(current_paid or 0)
-            new_paid = float(data.get("paidAmount", current_paid) or 0)
-            new_total = float(data.get("totalAmount", total_amount) or 0)
+            total_amount = cents(total_amount or 0)
+            current_paid = cents(current_paid or 0)
+            new_paid = cents(data.get("paidAmount", current_paid) or 0)
+            new_total = cents(data.get("totalAmount", total_amount) or 0)
             finance_update_keys = {"paidAmount", "totalAmount", "workJournalIds"}
             finance_statuses = interim_act_locked_statuses
             if str(source_type or "") == daily_work_act_source_type and (
@@ -289,7 +292,7 @@ def register_interim_acts_module(app, deps):
                     cur.close(); conn.close()
                     raise HTTPException(status_code=400, detail="Акт должен быть привязан к конкретным подтверждённым работам ЖПР")
                 master_name_key = (master_name or "").strip().lower()
-                cur.execute("""SELECT id, COALESCE(execution_total,0) AS execution_total
+                cur.execute(f"""SELECT id, COALESCE({amount_column('work_journal','execution_total', cur)},0) AS execution_total
                                FROM work_journal
                                WHERE id = ANY(%s)
                                  AND company_id=%s AND project=%s
@@ -306,23 +309,23 @@ def register_interim_acts_module(app, deps):
                     cur.close(); conn.close()
                     raise HTTPException(status_code=400, detail="В акт попали работы не этого исполнителя, пакета или периода: " + ", ".join(map(str, missing_ids[:10])))
                 cur.execute("""SELECT id FROM interim_acts
-                               WHERE id<>%s
+                               WHERE company_id=%s AND id<>%s
                                  AND COALESCE(status,'') <> 'Аннулирован'
                                  AND COALESCE(source_type,'') <> %s
                                  AND COALESCE(NULLIF(work_journal_ids,''),'[]')::jsonb ?| %s
-                               LIMIT 1""", (id, daily_work_act_source_type, [str(x) for x in work_journal_ids]))
+                               LIMIT 1""", (company_id, id, daily_work_act_source_type, [str(x) for x in work_journal_ids]))
                 duplicate_act = cur.fetchone()
                 if duplicate_act:
                     cur.close(); conn.close()
                     raise HTTPException(status_code=400, detail="Одна или несколько работ ЖПР уже включены в другой акт")
-                selected_total = sum(float(r[1] or 0) for r in selected_rows)
-                if abs(new_total - selected_total) > 0.01:
+                selected_total = sum((cents(r[1] or 0) for r in selected_rows), Decimal(0))
+                if new_total != selected_total:
                     cur.close(); conn.close()
                     raise HTTPException(status_code=400, detail=f"Сумма акта должна равняться выбранным подтверждённым ЖПР: {selected_total:.2f} ₽")
                 cur.execute("UPDATE interim_acts SET total_amount=%s, work_journal_ids=%s WHERE id=%s",
                             (new_total, _json.dumps(work_journal_ids, ensure_ascii=False), id))
                 total_amount = new_total
-            if new_paid < 0 or new_paid > total_amount + 0.01:
+            if new_paid < 0 or new_paid > total_amount:
                 cur.close(); conn.close()
                 raise HTTPException(status_code=400, detail="Оплата по акту не может быть меньше 0 или больше суммы акта")
             if data.get("status") == "Оплачен" and new_paid <= 0:
@@ -331,7 +334,7 @@ def register_interim_acts_module(app, deps):
             if 'status' in data:
                 cur.execute("UPDATE interim_acts SET status=%s WHERE id=%s", (data['status'],id))
             if 'paidAmount' in data:
-                cur.execute("UPDATE interim_acts SET paid_amount=%s WHERE id=%s", (data['paidAmount'],id))
+                cur.execute("UPDATE interim_acts SET paid_amount=%s WHERE id=%s", (new_paid,id))
             if 'scanUrl' in data:
                 cur.execute("UPDATE interim_acts SET scan_url=%s WHERE id=%s", (data['scanUrl'],id))
             conn.commit()
@@ -369,7 +372,7 @@ def register_interim_acts_module(app, deps):
             if deps.get('lock_settlement'):
                 deps['lock_settlement'](cur)
                 deps['require_legacy_interim'](cur, id)
-            cur.execute("""SELECT total_amount, paid_amount, project, COALESCE(work_package,''), master_name, COALESCE(source_type,''), retention_amount-retention_released
+            cur.execute(f"""SELECT {amount_column('interim_acts', 'total_amount', cur)}, {amount_column('interim_acts', 'paid_amount', cur)}, project, COALESCE(work_package,''), master_name, COALESCE(source_type,''), retention_amount-retention_released
                            FROM interim_acts WHERE id=%s FOR UPDATE""", (id,))
             act = cur.fetchone()
             if not act:

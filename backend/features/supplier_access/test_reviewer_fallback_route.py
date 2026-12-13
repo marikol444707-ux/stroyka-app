@@ -67,7 +67,9 @@ class ReviewerFallbackRouteTests(unittest.TestCase):
         node.args.defaults = [ast.Constant(None) for _ in node.args.defaults]
         for arg in node.args.args:
             arg.annotation = None
-        ns = dict(get_db=lambda: db, psycopg2=SimpleNamespace(extras=SimpleNamespace(RealDictCursor=None)),
+        ns = dict(_attach_supply_estimate_control=lambda *a,**kw: [],
+                  _enforce_supply_estimate_control=lambda *a,**kw:None,
+                  json=__import__('json'),get_db=lambda: db, psycopg2=SimpleNamespace(extras=SimpleNamespace(RealDictCursor=None)),
                   HTTPException=HttpError, resolve_resource_company_actor=company_actor,
                   PLATFORM_STAFF_ROLES=(), CLIENT_ACCOUNT_ROLES=(), SUPPLY_ROLES=supply_roles,
                   WORKER_EXECUTION_ROLES=(), LEADERSHIP_ROLES=("директор", "зам_директора"),
@@ -84,37 +86,24 @@ class ReviewerFallbackRouteTests(unittest.TestCase):
             ns["update_supply_request"](12, dict(action=action, reviewerAbsenceReason=reason,
                                                 userId=999, userName="Spoofed"), _current_user=actor)
 
-    def test_chief_engineer_cannot_change_a_request_even_if_listed_as_supply(self):
-        for action in ("confirm_prorab", "reject", "cancel"):
-            with self.subTest(action=action):
-                with self.assertRaises(HttpError) as error:
-                    self.run_route(
-                        "Отпуск",
-                        actor_role="главный_инженер",
-                        supply_roles=("директор", "главный_инженер"),
-                        action=action,
-                    )
-                self.assertEqual(error.exception.status_code, 403)
-                self.assertEqual(self.db.events, [])
+    def test_one_approval_with_real_actor(self):
+        for role in ("директор","зам_директора","прораб","снабженец","главный_инженер"):
+            with self.subTest(role=role):
+                self.run_route(None, actor_role=role,supply_roles=(role,))
+                self.assertEqual(self.audit_fields["user_id"],77)
+                self.assertEqual(self.audit_fields["user_role"],role)
+                self.assertEqual(self.audit_fields["company_id"],202)
+                self.assertEqual([e[0] for e in self.db.events],["update","audit","commit"])
+                self.assertIn("Утверждена",self.db.events[0][2])
+                self.assertFalse(self.db.events[0][1])
+                self.assertFalse(self.db.events[1][1])
 
-    def test_reason_and_real_actor_are_saved_before_commit(self):
-        self.run_route("  Прораб в отпуске  ")
-        self.assertEqual(self.audit_fields["user_id"], 77)
-        self.assertEqual(self.audit_fields["company_id"], 202)
-        self.assertIn("Прораб в отпуске", self.audit_fields["description"])
-        self.assertEqual([e[0] for e in self.db.events], ["update", "audit", "commit"])
-        self.assertFalse(self.db.events[0][1])
-        self.assertFalse(self.db.events[1][1])
-
-    def test_no_assignment_is_recorded_without_inventing_a_foreman(self):
-        self.run_route(None, assigned=False)
-        self.assertIn("не назначен", self.audit_fields["description"])
-        self.assertEqual(self.db.events[0][2][1], 77)
-
-    def test_missing_reason_does_not_write(self):
-        with self.assertRaises(HttpError):
-            self.run_route("  ")
-        self.assertEqual(self.db.events, [])
+    def test_denied_roles_cannot_write(self):
+        for role in ("мастер","кладовщик"):
+            with self.assertRaises(HttpError) as error:
+                self.run_route(None,actor_role=role,supply_roles=(role,))
+            self.assertEqual(error.exception.status_code,403)
+            self.assertEqual(self.db.events,[])
 
     def test_audit_failure_rolls_back_confirmation(self):
         with self.assertRaises(RuntimeError):

@@ -124,3 +124,15 @@ export const roomMeasurementMessage = (check) => {
     ? 'По обмеру «' + check.room.name + ' / ' + check.surface + '» доступно ' + fmtMeasure(check.limit, 'м2') + ', уже учтено ' + fmtMeasure(check.doneInRoom, 'м2') + ', вводите ' + fmtMeasure(check.requested, 'м2') + '. Превышение ' + fmtMeasure(check.over, 'м2') + '. Обновите фактический обмер или оформите изменение к смете.'
     : 'Обмер: ' + check.room.name + ' / ' + check.surface + ' — осталось ' + fmtMeasure(left, 'м2') + ', после отправки будет ' + fmtMeasure(check.total, 'м2') + ' из ' + fmtMeasure(check.limit, 'м2') + '.';
 };
+
+export function roomDimensions(room) {
+  const length = toNum(room.length);
+  const width = toNum(room.width);
+  const height = toNum(room.height);
+  if (!(length > 0 && width > 0)) return {...room, perimeter:''};
+  const rounded = x => Number(x.toFixed(4));
+  const floorArea = rounded(length * width);
+  const perimeter = rounded(2 * (length + width));
+  return {...room, floorArea, ceilingArea:floorArea, perimeter,
+    ...(height > 0 ? {wallArea:rounded(perimeter * height)} : {})};
+}

@@ -977,6 +977,8 @@ def _create_warehouse_invoice_record(data: dict, current_user: dict, *, x_compan
             if amount_errors:
                 raise HTTPException(422, "; ".join(amount_errors))
         items_list = normalized_invoice.get("items") or items_list
+        from ..warehouse_receipts.discrepancies import apply_discrepancies
+        apply_discrepancies(items_list)
         invoice_vat = normalized_invoice.get("vat") or data.get("vat") or "Без НДС"
         total_base = normalized_invoice.get("totalBase", 0)
         total_vat = normalized_invoice.get("totalVat", 0)
@@ -1057,7 +1059,7 @@ def _create_warehouse_invoice_record(data: dict, current_user: dict, *, x_compan
         sup = data.get("supplierName","")
         rcv_date = data.get("date") or None
         accepted_by = data.get("acceptedBy") or data.get("addedBy") or current_user.get("name","")
-        date_time = dt.datetime.now().strftime("%d.%m.%Y, %H:%M")
+        date_time = dt.datetime.now(dt.timezone.utc).isoformat()
         inspections_added = 0
         cables_added = 0
         stock_rows_added = 0
@@ -1130,7 +1132,7 @@ def _create_warehouse_invoice_record(data: dict, current_user: dict, *, x_compan
                               (company_id,material,type,quantity,unit,date,project,issued_by,work_package,date_time,
                                source_type,source_id,source_invoice_id,source_invoice_line_index)
                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-                        (company_id, name, "приход", qty, unit, rcv_date, history_project, accepted_by, work_package, date_time,
+                        (company_id, name, "приход", qty, unit, rcv_date, history_project, current_user.get("name") or accepted_by, work_package, date_time,
                          source_type or "warehouse_invoice", invoice_id, invoice_id, item_index))
             receipt_history_id = cur.fetchone()[0]
             if owned_quality and target_project:

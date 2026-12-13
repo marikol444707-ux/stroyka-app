@@ -1,3 +1,4 @@
+import { warehouseStamp } from '../utils/moscowTime';
 import React from 'react';
 import { Check, Edit2, Eye, Plus, Trash2, X } from 'lucide-react';
 import { API } from '../api';
@@ -58,6 +59,8 @@ export default function WarehouseOperationsPanel({
   user,
   isMobile = false,
 }) {
+  const [inventoryError,setInventoryError]=React.useState('');
+  const [inventoryBusy,setInventoryBusy]=React.useState(false);
   const [movementSearch, setMovementSearch] = React.useState('');
   const [selectedOnly, setSelectedOnly] = React.useState(false);
   const [movementBusy, setMovementBusy] = React.useState(false);
@@ -371,7 +374,7 @@ export default function WarehouseOperationsPanel({
                   <span style={{overflowWrap:'anywhere'}}><b style={{color:C.text}}>Откуда:</b> {movement.fromLocation || '—'}</span>
                   <span style={{overflowWrap:'anywhere'}}><b style={{color:C.text}}>Куда:</b> {movement.toLocation || '—'}</span>
                   <span><b style={{color:C.text}}>Кол-во:</b> {movement.quantity} {movement.unit}</span>
-                  <span><b style={{color:C.text}}>Дата:</b> {movement.date || '—'}</span>
+                  <span><b style={{color:C.text}}>Дата:</b> {warehouseStamp(movement)}</span>
                 </div>
                 {movement.documentSnapshot && <button type="button" onClick={() => printSavedMovement(movement)} style={btnG}>Открыть М-11</button>}
               </div>
@@ -398,7 +401,7 @@ export default function WarehouseOperationsPanel({
                 <td style={tblC}>{movement.fromLocation}</td>
                 <td style={tblC}>{movement.toLocation}</td>
                 <td style={tblC}>{movement.quantity + ' ' + movement.unit}</td>
-                <td style={tblC}>{movement.date}</td>
+                <td style={tblC}>{warehouseStamp(movement)}</td>
                 <td style={{...tblC,fontSize:'10px',color:movement.documentSnapshot?C.textMuted:C.warning}}>
                   {movement.documentSnapshot
                     ? <button type="button" onClick={() => printSavedMovement(movement)} style={btnG}>Открыть М-11</button>
@@ -455,7 +458,7 @@ export default function WarehouseOperationsPanel({
                 onChange={e => setNewTool({ ...newTool, inventoryNumber: e.target.value })}
                 style={{ ...inp, marginBottom: 0 }}
               />
-              <input
+              {user?.role !== 'кладовщик' && <><input
                 placeholder="Стоимость (₽)"
                 type="number"
                 step="any"
@@ -463,7 +466,7 @@ export default function WarehouseOperationsPanel({
                 value={newTool.cost}
                 onChange={e => setNewTool({ ...newTool, cost: e.target.value })}
                 style={{ ...inp, marginBottom: 0 }}
-              />
+              /></>}
               <select
                 value={newTool.status}
                 onChange={e => setNewTool({ ...newTool, status: e.target.value })}
@@ -491,6 +494,7 @@ export default function WarehouseOperationsPanel({
           </div>
         )}
 
+        {toolsTab === 'list' && !tools.length && <p>Инструментов пока нет</p>}
         {toolsTab === 'list' && (
           <table style={tbl}>
             <thead>
@@ -499,7 +503,7 @@ export default function WarehouseOperationsPanel({
                 <th style={tblH}>Инв. №</th>
                 <th style={tblH}>Статус</th>
                 <th style={tblH}>У кого</th>
-                <th style={tblH}>Стоимость</th>
+                {user?.role !== 'кладовщик' && <><th style={tblH}>Стоимость</th></>}
                 <th style={tblH}></th>
               </tr>
             </thead>
@@ -521,14 +525,14 @@ export default function WarehouseOperationsPanel({
                     </span>
                   </td>
                   <td style={tblC}>{tool.masterName ? tool.masterName + (tool.project ? ' (' + tool.project + ')' : '') : '—'}</td>
-                  <td style={tblC}>
+                  {user?.role !== 'кладовщик' && <><td style={tblC}>
                     {tool.cost ? formatRub(tool.cost) : '—'}
                     {tool.issueType === 'В счёт зарплаты' && (
                       <span style={{ ...badge(C.danger, C.dangerLight, C.dangerBorder), marginLeft: '4px', fontSize: '10px' }}>
                         Удержание — по распределению бухгалтера
                       </span>
                     )}
-                  </td>
+                  </td></>}
                   <td style={tblC}>
                     <div style={{ display: 'flex', gap: '4px' }}>
                       {tool.status === 'На складе' && isProrab() && (
@@ -632,17 +636,29 @@ export default function WarehouseOperationsPanel({
             <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
               <button
                 onClick={async () => {
-                  if (!newInventory.project || !newInventory.date) return;
-                  const res = await fetch(API + '/inventory', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ ...newInventory, createdBy: user.name }),
-                  });
-                  const inv = await res.json();
-                  await refreshData();
-                  setSelectedInventory(inv);
-                  setShowForm(false);
+                  if (!newInventory.project || !newInventory.date) return setInventoryError('Выберите объект и дату');
+                  setInventoryError('');
+                  setInventoryBusy(true);
+                  try {
+                    const res = await fetch(API + '/inventory', {
+                      method:'POST',headers:{'Content-Type':'application/json'},
+                      body:JSON.stringify({...newInventory, createdBy:user.name}),
+                    });
+                    const inv = await res.json().catch(()=>null);
+                    if (!res.ok || !inv?.id || !inv.project) {
+                      setInventoryError(typeof inv?.detail==='string' ? inv.detail : 'Не удалось создать инвентаризацию');
+                      return;
+                    }
+                    setSelectedInventory(inv);
+                    setShowForm(false);
+                    await refreshData();
+                  } catch (_) {
+                    setInventoryError('Проверьте соединение и обновите список инвентаризаций');
+                  } finally {
+                    setInventoryBusy(false);
+                  }
                 }}
+                disabled={inventoryBusy}
                 style={btnO}
               >
                 <Check size={14} />
@@ -656,7 +672,8 @@ export default function WarehouseOperationsPanel({
           </div>
         )}
 
-        {selectedInventory && (
+        {inventoryError && <p role="alert">{inventoryError}</p>}
+        {selectedInventory?.id && selectedInventory.project && (
           <div style={{ ...card, padding: '20px', marginBottom: '15px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
               <b style={{ color: C.text }}>{'Инвентаризация: ' + selectedInventory.project}</b>

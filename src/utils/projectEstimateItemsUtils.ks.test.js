@@ -46,3 +46,10 @@ test('confirmed fractional work reaches both actual KS document actions with the
   expect(total.cells[1].textContent).toBe('25,00 ₽');
   expect(ks3.body.textContent).toContain('ООО Подрядчик, ИНН 2632090186');
 });
+
+test('журнал без ключа с дробным объёмом приоритетнее целого итога строки',()=>{
+  const journal=[{...entry,estimateItemKey:'',description:item.name,quantity:166.5,customerPricePerUnit:33.33}];
+  const result=rows({...item,quantity:200,doneQuantity:167,priceWork:33.33,priceMaterial:0},journal);
+  expect(result[0]).toMatchObject({quantity:166.5,total:5549.45});
+  expect(rows({...item,doneQuantity:1},[{...journal[0],status:'На проверке'}])).toEqual([]);
+});

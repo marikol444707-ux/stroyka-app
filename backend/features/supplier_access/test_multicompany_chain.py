@@ -50,7 +50,6 @@ class MultiCompanyChainTest(unittest.TestCase):
             'project': project, 'companyId': company, 'workPackage': f['workPackage'], 'items': [item]})['id']
         path = f'/supply-requests/{request_id}'
         self.api(actor, 'PUT', path, {'action': 'confirm_prorab', 'reviewerAbsenceReason': 'Тест замещения отсутствующего прораба'})
-        self.api(actor, 'PUT', path, {'action': 'approve_director'})
         self.api(actor, 'POST', path + '/request-kp', {'supplierIds': [f['supplierId']]})
         offer = next(row for row in self.api('supplier', 'GET', '/supplier-offers') if row['requestId'] == request_id)
         path = f"/supplier-offers/{offer['id']}"

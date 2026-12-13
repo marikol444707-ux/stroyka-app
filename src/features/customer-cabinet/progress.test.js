@@ -90,3 +90,8 @@ test('legacy position and stable aliases contribute once to the same planned lin
     { ...entry, estimateId: 7, estimateItemKey: 'normalized-work-1', quantity: 1 },
   ])).toMatchObject({ plan: 1000, done: 300, percent: 30, source: 'confirmed' });
 });
+
+test('согласованный сервером результат доступен до подгрузки строк', () => {
+  const estimateSummary = {source:'confirmed', plan:833.33, done:333.33, percent:40};
+  expect(customerProgress({estimateSummary}, [{sectionsLoaded:false}], [])).toEqual(estimateSummary);
+});

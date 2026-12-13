@@ -525,20 +525,21 @@ export const buildWorkJournalDocContent = (records = [], projectOrName, dateFrom
   const identity = journalExportIdentity('wj', project, companyRequisites, companyName, generatedAt);
   const orgName = identity.orgName;
   const sum = scopedRecords.reduce((total, record) => total + Number(record.total || 0), 0);
-  let html = '<style>'
+  let html = '<section><style>'
     + '.wj-meta{margin:6px 0;font-size:11px}'
     + '.wj-title{text-align:center;font-weight:700;font-size:14px;margin:14px 0 4px}'
     + '.wj-sub{text-align:center;font-size:12px;margin:0 0 14px;color:#444}'
-    + '.wj-info{display:grid;grid-template-columns:160px 1fr;gap:4px 10px;font-size:11px;margin:10px 0}'
-    + '.wj-tbl{border-collapse:collapse;width:100%;font-size:10px;margin-top:10px}'
+    + '.wj-info{display:grid;grid-template-columns:140px minmax(0,1fr);overflow-wrap:anywhere;gap:4px 10px;font-size:11px;margin:10px 0}'
+    + '.wj-tbl{border-collapse:collapse;width:100%;font-size:10px;margin-top:10px;table-layout:fixed;overflow-wrap:anywhere}'
     + '.wj-tbl th,.wj-tbl td{border:1px solid #333;padding:4px 5px;vertical-align:top}'
     + '.wj-tbl th{background:#f3f4f6;font-weight:600;text-align:center}'
-    + '.wj-tbl td.num{text-align:right;white-space:nowrap}'
+    + '.wj-tbl td.num{text-align:right;white-space:normal}'
     + '.wj-foot{margin-top:18px;font-size:11px;color:#444}'
     + '.wj-sigs{margin-top:30px;display:grid;grid-template-columns:1fr 1fr;gap:30px}'
     + '.wj-sig-label{font-weight:600;margin-bottom:30px;font-size:11px}'
     + '.wj-sig-line{border-bottom:1px solid #333;min-height:18px;font-size:12px;font-weight:600}'
     + '.wj-sig-sub{font-size:9px;color:#555;margin-top:2px}'
+    + '.wj-tbl th[style]{width:auto!important}.wj-tbl tr{break-inside:avoid}'
     + '</style>';
   html += identity.html;
   html += '<div class="wj-title">ЖУРНАЛ УЧЁТА ВЫПОЛНЕННЫХ РАБОТ</div>';
@@ -569,12 +570,16 @@ export const buildWorkJournalDocContent = (records = [], projectOrName, dateFrom
   });
   html += '<tr><td colspan="10" style="text-align:right;font-weight:700">ИТОГО, ₽:</td><td class="num" style="font-weight:700">' + formatMoney(sum) + '</td></tr>';
   html += '</tbody></table>';
+  if (scopedRecords.some(row => Number(row.total || 0) === 0)) {
+    html += '<p class="wj-foot">Нулевая сумма означает, что стоимость в выгруженной строке равна нулю или не указана. Проверьте объём и расценку в журнале работ.</p>';
+  }
   html += '<div class="wj-foot">Журнал ведётся в соответствии с РД-11-05-2007 «Порядок ведения общего и (или) специального журналов учёта выполнения работ при строительстве» и СП 48.13330.2019 «Организация строительства».</div>';
   html += '<div class="wj-sigs">';
   html += '<div><div class="wj-sig-label">Должностное лицо, ответственное за совершение операций и правильность их оформления:</div><div class="wj-sig-line"></div><div class="wj-sig-sub">(должность, подпись, ФИО)</div></div>';
   html += '<div><div class="wj-sig-label">Представитель технического надзора заказчика:</div><div class="wj-sig-line"></div><div class="wj-sig-sub">(должность, подпись, ФИО)</div></div>';
   html += '</div>';
   html += journalArchiveNote;
+  html += '</section>';
   return html;
 };
 
@@ -585,20 +590,21 @@ export const buildMaterialInspectionDocContent = (records = [], projectOrName, d
   const scopedRecords = selectQualityJournalRows(records, project);
   const identity = journalExportIdentity('mic', project, companyRequisites, companyName, generatedAt);
   const orgName = identity.orgName;
-  let html = '<style>'
+  let html = '<section><style>'
     + '.mic-meta{margin:6px 0;font-size:11px}'
     + '.mic-title{text-align:center;font-weight:700;font-size:14px;margin:14px 0 4px}'
     + '.mic-sub{text-align:center;font-size:12px;margin:0 0 14px;color:#444}'
-    + '.mic-info{display:grid;grid-template-columns:160px 1fr;gap:4px 10px;font-size:11px;margin:10px 0}'
-    + '.mic-tbl{border-collapse:collapse;width:100%;font-size:10px;margin-top:10px}'
+    + '.mic-info{display:grid;grid-template-columns:140px minmax(0,1fr);overflow-wrap:anywhere;gap:4px 10px;font-size:11px;margin:10px 0}'
+    + '.mic-tbl{border-collapse:collapse;width:100%;font-size:10px;margin-top:10px;table-layout:fixed;overflow-wrap:anywhere}'
     + '.mic-tbl th,.mic-tbl td{border:1px solid #333;padding:4px 5px;vertical-align:top}'
     + '.mic-tbl th{background:#f3f4f6;font-weight:600;text-align:center}'
-    + '.mic-tbl td.num{text-align:right;white-space:nowrap}'
+    + '.mic-tbl td.num{text-align:right;white-space:normal}'
     + '.mic-foot{margin-top:18px;font-size:11px;color:#444}'
     + '.mic-sigs{margin-top:30px;display:grid;grid-template-columns:1fr 1fr;gap:30px}'
     + '.mic-sig-label{font-weight:600;margin-bottom:30px;font-size:11px}'
     + '.mic-sig-line{border-bottom:1px solid #333;min-height:18px;font-size:12px;font-weight:600}'
     + '.mic-sig-sub{font-size:9px;color:#555;margin-top:2px}'
+    + '.mic-tbl th[style]{width:auto!important}.mic-tbl tr{break-inside:avoid}'
     + '</style>';
   html += identity.html;
   html += '<div class="mic-title">ЖУРНАЛ ВХОДНОГО КОНТРОЛЯ МАТЕРИАЛОВ, КОНСТРУКЦИЙ И ИЗДЕЛИЙ</div>';
@@ -637,6 +643,7 @@ export const buildMaterialInspectionDocContent = (records = [], projectOrName, d
   html += '<div><div class="mic-sig-label">Представитель технического надзора заказчика:</div><div class="mic-sig-line"></div><div class="mic-sig-sub">(должность, подпись, ФИО)</div></div>';
   html += '</div>';
   html += journalArchiveNote;
+  html += '</section>';
   return html;
 };
 

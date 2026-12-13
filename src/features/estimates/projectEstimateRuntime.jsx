@@ -1,3 +1,4 @@
+import {confirmedProgress} from '../../utils/projectEconomyUtils';
 import React from 'react';
 import EstimateReconciliationsPanel from '../../components/EstimateReconciliationsPanel';
 import EstimateMeasurementComparisonPanel from '../../components/EstimateMeasurementComparisonPanel';
@@ -189,7 +190,12 @@ export function createProjectEstimateRuntime({
     );
   };
 
-  const projectPlanDone = (p) => projectPlanDoneFor(activeEstimatesForProject(p, 'Заказчик'));
+  const projectPlanDone = p => {
+    const active = activeEstimatesForProject(p,'Заказчик');
+    const summary = confirmedProgress(p,active,workJournal||[]);
+    const fallback = projectPlanDoneFor(active);
+    return {...fallback,plan:summary.plan ?? fallback.plan,done:summary.done ?? 0,percent:summary.percent,source:summary.source};
+  };
 
   const workJournalEstimateSummary = (project) => workJournalEstimateSummaryFor(project, {
     activeEstimates: project ? activeEstimatesForProject(project, 'Заказчик') : [],

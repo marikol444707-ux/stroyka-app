@@ -51,7 +51,7 @@ export function useDarkModeState() {
 
 export function useAuthEntryState() {
   const [user, setUser] = useState(loadStoredUser);
-  const [sessionChecked, setSessionChecked] = useState(() => Boolean(loadStoredUser()));
+  const [sessionChecked, setSessionChecked] = useState(() => Boolean(loadStoredUser()) || initialGuestPage() === 'site');
   const [page, setPage] = useState(initialGuestPage);
   const [email, setEmail] = useState(() => passwordResetLinkFromLocation(
     typeof window === 'undefined' ? '' : window.location.search
@@ -90,7 +90,7 @@ export function useAuthEntryState() {
   });
 
   useEffect(() => {
-    if (loadStoredUser()) {
+    if (loadStoredUser() || initialGuestPage() === 'site') {
       setSessionChecked(true);
       return undefined;
     }

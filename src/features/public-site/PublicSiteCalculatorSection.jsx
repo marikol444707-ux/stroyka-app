@@ -281,16 +281,16 @@ export const PublicSiteCalculatorSection = ({
               <div className="public-result-main">
                 <div>
                   <span>Предварительно</span>
-                  <strong className="public-design-price-range"><span>{formatMoney(result.min)} ₽</span><span>– {formatMoney(result.max)} ₽</span></strong>
+                  {calc.type==='repair' ? <strong>{result.min==null ? 'Стоимость по запросу' : result.min.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽'}</strong> : <strong className="public-design-price-range"><span>{formatMoney(result.min)} ₽</span><span>– {formatMoney(result.max)} ₽</span></strong>}
                   <small>{result.typeLabel}: {result.summary}</small>
                 </div>
-                <div className="public-confidence">
+                {calc.type!=='repair' && <div className="public-confidence">
                   <div className="public-confidence-top">
                     <span>Точность расчёта</span>
                     <b>{result.confidence}%</b>
                   </div>
                   <div className="public-progress"><i style={{ width: `${result.confidence}%` }} /></div>
-                </div>
+                </div>}
                 <button className="public-primary public-result-button" type="button" onClick={() => scrollTo('request')}>
                   Получить точную смету
                 </button>
@@ -300,7 +300,7 @@ export const PublicSiteCalculatorSection = ({
                 {result.breakdown.map((item) => (
                   <div className="public-breakdown-row" key={item.label}>
                     <span>{item.label}</span>
-                    <b>{formatMoney(item.value)} ₽</b>
+                    <b>{calc.type==='repair' ? item.value.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2}) : formatMoney(item.value)} ₽</b>
                   </div>
                 ))}
               </div>

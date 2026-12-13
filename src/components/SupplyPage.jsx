@@ -123,8 +123,8 @@ export default function SupplyPage({
   const isLeadershipUser = typeof isLeadership === 'function' ? isLeadership() : Boolean(isLeadership);
   const isFinanceUser = typeof isFinanceRole === 'function' ? isFinanceRole() : Boolean(isFinanceRole);
   const canCreate = ['мастер', 'субподрядчик', 'бригадир', 'прораб', 'директор', 'зам_директора', 'кладовщик', 'снабженец'].includes(role);
-  const canConfirmProrab = role === 'прораб' || isLeadershipUser;
-  const canApprove = isLeadershipUser;
+  const canConfirmProrab = ['прораб', 'главный_инженер', 'снабженец'].includes(role) || isLeadershipUser;
+  const canApprove = canConfirmProrab;
   const canChooseOffer = isLeadershipUser || role === 'снабженец';
   const canViewSuppliers = ['директор', 'зам_директора', 'прораб', 'кладовщик', 'снабженец', 'бухгалтер'].includes(role);
   const canViewDeliveries = ['директор', 'зам_директора', 'прораб', 'кладовщик', 'снабженец', 'бухгалтер', 'главный_инженер'].includes(role);

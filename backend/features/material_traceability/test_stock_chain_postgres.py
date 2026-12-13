@@ -290,7 +290,6 @@ class StockChainPostgresTests(unittest.TestCase):
             project=self.f['project'], workPackage='Основная', items=[item]))['id']
         path = '/supply-requests/'+str(rid)
         self.api('foreman', 'PUT', path, {'action': 'confirm_prorab'})
-        self.api('director', 'PUT', path, {'action': 'approve_director'})
         self.api('director', 'POST', path+'/request-kp', {'supplierIds': [self.f['supplierId']]})
         offer = next(r for r in self.api('supplier', 'GET', '/supplier-offers') if r['requestId'] == rid)
         path = '/supplier-offers/'+str(offer['id'])

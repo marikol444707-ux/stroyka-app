@@ -1,5 +1,7 @@
+import {customerProgress} from '../features/customer-cabinet/progress';
+import {displayedProjectBudget} from './projectBudgetDisplay';
 import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
-import { ks2ItemsFromActiveEstimates } from './projectEstimateItemsUtils';
+import { roundKopecks, ks2ItemsFromActiveEstimates } from './projectEstimateItemsUtils';
 import { projectPaymentSettlesDirectExpense } from './projectPaymentUtils';
 
 const positiveId = value => {
@@ -196,7 +198,8 @@ export const projectRealProgressValue = ({
   projectPlanDone = () => ({ plan: 0, done: 0 }),
 } = {}) => {
   if (!project) return 0;
-  const { plan, done } = projectPlanDone(project);
+  const { plan, done, percent } = projectPlanDone(project);
+  if (percent != null) return percent;
   const planned = Number(plan);
   const completed = Number(done);
   if (Number.isFinite(planned) && planned > 0) {
@@ -208,3 +211,15 @@ export const projectRealProgressValue = ({
   const stored = Number(project.progress);
   return Number.isFinite(stored) ? Math.max(0, Math.min(100, stored)) : 0;
 };
+
+export const expenseBasis = 'Работы, материалы, допработы, прямые расходы и израсходованный подотчёт';
+
+export function portfolioTotals(projects, estimates, categories, received=0) {
+  const budget=roundKopecks(projects.reduce((s,p)=>s+displayedProjectBudget(p,estimates),0));
+  const expenses=roundKopecks(projects.reduce((s,p)=>s+roundKopecks(projectBudgetSpentSummary(p,categories(p)).total),0));
+  return {budget,expenses,profit:roundKopecks(received-expenses)};
+}
+
+export function confirmedProgress(project, estimates, journal) {
+  return customerProgress(project, estimates.map(e=>({...e,sectionsLoaded:e.sectionsLoaded ?? Array.isArray(e.sections)})), journal);
+}

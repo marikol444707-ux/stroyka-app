@@ -260,7 +260,7 @@ export default function CustomerCabinetPage(props) {
               </div>
               <div style={{ ...card, padding: '16px', textAlign: 'center' }}>
                 <p style={{ color: C.textSec, fontSize: '12px', margin: '0 0 4px' }}>Бюджет</p>
-                <b style={{ color: C.text, fontSize: '16px' }}>{formatRub(budgetShown)}</b>
+                <b style={{ color: C.text, fontSize: '16px' }}>{progressUnavailable && !Number(myProject.budget) ? progressUnavailable : formatRub(budgetShown)}</b>
               </div>
               <div style={{ ...card, padding: '16px', textAlign: 'center' }}>
                 <p style={{ color: C.textSec, fontSize: '12px', margin: '0 0 4px' }}>Срок сдачи</p>

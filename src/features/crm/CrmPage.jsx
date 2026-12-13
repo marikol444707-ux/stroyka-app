@@ -3,7 +3,8 @@ import { AlertTriangle, Building2, Check, ClipboardList, Edit2, ExternalLink, Fi
 import DocumentRecognitionPanel from '../../components/DocumentRecognitionPanel';
 import PhotoAttachmentField from '../../components/PhotoAttachmentField';
 import { takeRememberedCrmLead } from './crmLeadLink';
-import { publicComparisonUrlFromLeadNotes } from './leadUtils';
+import { phoneMask } from '../public-site/phoneMask';
+import { leadReviewStatus, publicComparisonUrlFromLeadNotes } from './leadUtils';
 import OpportunityCandidatesPanel from './OpportunityCandidatesPanel';
 import { formatRub } from '../../utils/formatMoney';
 import { promptAction } from '../../utils/actionDialogs';
@@ -119,18 +120,26 @@ export default function CrmPage({
   }, [today]);
 
   const reloadLeads = React.useCallback(async () => {
-    if (!API || !setLeads) return;
+    if (!setLeads) return;
     const rows = await fetch(API + '/crm/lead-summaries').then(r => r.json()).catch(() => []);
     setLeads(Array.isArray(rows) ? rows : []);
   }, [API, setLeads]);
 
+  const detailRequest = React.useRef(0);
+  const [detailsError, setDetailsError] = React.useState(false);
   const loadDetails = React.useCallback(async (leadId) => {
-    if (!API || !leadId) {
+    const request = ++detailRequest.current;
+    setDetailsError(false);
+    if (!leadId) {
+      setDetailsLoading(false);
       setDetails({ documents: [], tasks: [] });
       return;
     }
+    setDetails({ documents: [], tasks: [] });
     setDetailsLoading(true);
     const data = await fetch(API + '/crm/leads/' + leadId + '/details').then(r => r.ok ? r.json() : null).catch(() => null);
+    if (request !== detailRequest.current) return;
+    setDetailsError(!data);
     setDetails({
       documents: safeList(data?.documents),
       tasks: safeList(data?.tasks),
@@ -139,6 +148,7 @@ export default function CrmPage({
   }, [API]);
 
   const startNew = () => {
+    detailRequest.current += 1;
     setShowForm(!showForm);
     setEditingItem(null);
     setNewLead(EMPTY_LEAD);
@@ -388,7 +398,7 @@ export default function CrmPage({
   );
 
   const summary = React.useMemo(() => {
-    const openStages = new Set(['Новый', 'На проверке', 'Квалификация', 'Замер / ТЗ', 'Смета / КП', 'Договор']);
+    const openStages = new Set(['На проверке', 'Квалификация', 'Замер / ТЗ', 'Смета / КП', 'Договор']);
     const open = allLeads.filter(lead => openStages.has(lead.stage || 'Новый'));
     const overdue = allLeads.filter(lead => attentionForLead(lead).overdue);
     const todayRows = allLeads.filter(lead => attentionForLead(lead).today);
@@ -449,7 +459,7 @@ export default function CrmPage({
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', marginTop: '8px' }}>
           {lead.source && <span style={miniBadge(C.textSec, C.bg, C.border)}>Источник: {lead.source}</span>}
-          {lead.reviewStatus && <span style={miniBadge(C.info || C.accent, C.infoLight || C.accentLight, C.infoBorder || C.accentBorder || C.border)}>{lead.reviewStatus}</span>}
+          {lead.reviewStatus && <span style={miniBadge(C.info || C.accent, C.infoLight || C.accentLight, C.infoBorder || C.accentBorder || C.border)}>{leadReviewStatus(lead)}</span>}
           {lead.documentStatus && <span style={miniBadge(C.warning, C.warningLight, C.warningBorder)}>{lead.documentStatus}</span>}
           {Number(lead.openTasksCount || 0) > 0 && <span style={miniBadge(C.textSec, C.bg, C.border)}>Задач: {lead.openTasksCount}</span>}
           {Number(lead.documentsCount || 0) > 0 && <span style={miniBadge(C.success, C.successLight, C.successBorder)}>Док: {lead.documentsCount}</span>}
@@ -604,7 +614,7 @@ export default function CrmPage({
             }} style={field(inp)}>{CRM_STAGES.map(x => <option key={x} disabled={x === 'Передан в объект' && !(newLead.projectId || editingItem?.projectId)}>{x}</option>)}</select>
             {objectError && <p role="alert" style={{ color: C.danger, fontSize: '12px' }}>{objectError}</p>}
             <input placeholder="Имя / компания *" value={newLead.name || ''} onChange={e => setNewLead({ ...newLead, name: e.target.value })} style={field(inp)} />
-            <input placeholder="Телефон" value={newLead.phone || ''} onChange={e => setNewLead({ ...newLead, phone: e.target.value })} style={field(inp)} />
+            <input placeholder="Телефон" value={newLead.phone || ''} onChange={e => setNewLead({ ...newLead, phone: phoneMask(e.target.value) })} style={field(inp)} />
             <input placeholder="Email" value={newLead.email || ''} onChange={e => setNewLead({ ...newLead, email: e.target.value })} style={field(inp)} />
             <input placeholder="Источник" value={newLead.source || ''} onChange={e => setNewLead({ ...newLead, source: e.target.value })} style={field(inp)} />
             {!editingItem && (
@@ -691,7 +701,9 @@ export default function CrmPage({
                 uploadCrmDocument={uploadCrmDocument}
                 deleteCrmDocument={deleteCrmDocument}
               />
-              <TasksPanel
+              {detailsLoading ? <p role="status">Загрузка задач…</p> : detailsError ? (
+                <button type="button" onClick={() => loadDetails(editingItem.id)}>Не удалось загрузить карточку. Повторить</button>
+              ) : <TasksPanel
                 C={C}
                 inp={inp}
                 btnG={btnG}
@@ -701,7 +713,7 @@ export default function CrmPage({
                 users={users}
                 createTask={createTask}
                 closeTask={closeTask}
-              />
+              />}
             </div>
           )}
 
@@ -772,7 +784,7 @@ function PublicSiteLeadStats({ C, card, compact, leads }) {
   if (!leads.length) return null;
   const converted = filtered.filter(lead => ['Договор', 'Передан в объект'].includes(lead.stage) || Boolean(lead.projectId)).length;
   const rejected = filtered.filter(lead => lead.stage === 'Отказ').length;
-  const active = filtered.filter(lead => !['Договор', 'Передан в объект', 'Отказ'].includes(lead.stage) && !lead.projectId).length;
+  const active = filtered.filter(lead => !['Новый', 'Договор', 'Передан в объект', 'Отказ'].includes(lead.stage || 'Новый') && !lead.projectId).length;
   const metrics = [
     { label: 'Заявок с сайта', value: filtered.length, color: C.text },
     { label: 'В работе', value: active, color: C.accent },

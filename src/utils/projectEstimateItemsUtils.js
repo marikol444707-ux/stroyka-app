@@ -7,11 +7,8 @@ import {
   isEstimateWorkItem,
 } from './estimateUtils';
 
-export const roundKopecks = (value) => {
-  const number = Number(value);
-  if (!Number.isFinite(number)) return 0;
-  return Math.round(number * 100) / 100;
-};
+import { roundKopecks } from './formatMoney';
+export { roundKopecks };
 
 export const projectPlanDoneFor = (activeEstimates = []) => {
   if (!activeEstimates.length) return {plan: 0, done: 0};
@@ -44,14 +41,15 @@ export const ks2ItemsFromActiveEstimates = ({ project = {}, activeEstimates = []
       item,
     };
     itemByKey[key] = row;
+    if (item.estimateItemKey) itemByKey[item.estimateItemKey] = row;
     fallbackByName[(pkg || '') + '|' + (section.name || '') + '|' + (item.name || '')] = row;
     const nameKey = (item.name || '').trim().toLowerCase();
-    fallbackByName[nameKey] = fallbackByName[nameKey] || row;
+    fallbackByName[nameKey] = Object.hasOwn(fallbackByName,nameKey) ? null : row;
   })));
 
-  const linkedJournal = (workJournal || []).filter(j => journalRowMatchesProject(j, project) && !j.unexpectedWorkId && j.estimateItemKey);
+  const linkedJournal = (workJournal || []).filter(j => journalRowMatchesProject(j, project) && !j.unexpectedWorkId);
   if (linkedJournal.length > 0) {
-    const grouped = {};
+    const grouped = Object.create(null);
     linkedJournal.filter(j => j.status === 'Подтверждено').forEach(j => {
       const meta = itemByKey[j.estimateItemKey] ||
         fallbackByName[(j.workPackage || '') + '|' + (j.sectionName || '') + '|' + (j.estimateItemName || j.description || '')] ||
@@ -60,8 +58,10 @@ export const ks2ItemsFromActiveEstimates = ({ project = {}, activeEstimates = []
       const key = j.estimateItemKey || (meta.section + '|' + meta.description);
       if (!grouped[key]) grouped[key] = {...meta, quantity: 0, total: 0};
       const qty = Number(j.quantity || 0);
-      grouped[key].quantity += qty;
-      grouped[key].total += Number(j.customerTotal || 0) || qty * Number(meta.pricePerUnit || 0);
+      grouped[key].quantity = Number((grouped[key].quantity + qty).toFixed(6));
+      const price = Number(j.customerPricePerUnit || meta.pricePerUnit || 0);
+      grouped[key].pricePerUnit = price;
+      grouped[key].total += roundKopecks(Number(j.customerTotal || 0) || qty * price);
     });
     return Object.values(grouped)
       .map(r => ({...r, total: roundKopecks(r.total), pricePerUnit: roundKopecks(r.pricePerUnit)}))

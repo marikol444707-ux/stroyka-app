@@ -95,6 +95,21 @@ export default function ConstructionControlCabinetPage({
     : [];
   const openFile = typeof fileSrc === 'function' ? fileSrc : (value) => value;
 
+  const [comments,setComments] = useState({});
+  const pending = remarks.filter(r=>r.status==='На проверке').length;
+  const review = async (id,status)=>{
+    const comment=(comments[id]||'').trim();
+    if(status==='В работе' && !comment) return setFormError('Укажите причину возврата');
+    setSaving(true);
+    setFormError('');
+    try {
+      const res=await fetch(API+'/prescriptions/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({status,comment})});
+      if(!res.ok) throw new Error((await res.json()).detail||'Не удалось сохранить решение');
+      await refreshRef.current?.('project-prescriptions');
+      setComments(prev=>({...prev,[id]:''}));
+    } catch(e){setFormError(e.message);}
+    finally{setSaving(false);}
+  };
   const issueRemark = async (event) => {
     event.preventDefault();
     if (!selected || saving) return;
@@ -148,6 +163,7 @@ export default function ConstructionControlCabinetPage({
       onSelect={setSection}
       onLogout={handleLogout}
     >
+      {pending>0 && <button style={btnO} onClick={()=>setSection('remarks')}>🔔 На проверке · {pending}</button>}
       {objects.length > 1 && (
         <label style={{ display: 'block', marginBottom: '12px' }}>
           Объект
@@ -264,6 +280,14 @@ export default function ConstructionControlCabinetPage({
                   <p style={{ margin: '2px 0 0', color: colors.textSec, fontSize: '12px' }}>
                     {[item.priority, item.status || 'Открыто', item.deadline ? 'до ' + item.deadline : ''].filter(Boolean).join(' · ')}
                   </p>
+                  {item.fixNotes && <p>{item.fixNotes}</p>}
+                  {item.fixPhotoUrl && <button onClick={()=>setShowPhotoModal?.(openFile(item.fixPhotoUrl))}>Фото устранения</button>}
+                  {item.status==='На проверке' && <div>
+                    <input aria-label="Комментарий к решению" placeholder="Причина возврата" value={comments[item.id]||''}
+                      onChange={e=>setComments({...comments,[item.id]:e.target.value})}/>
+                    <button disabled={saving} style={btnO} onClick={()=>review(item.id,'Закрыто')}>Принять</button>
+                    <button disabled={saving} style={btnG} onClick={()=>review(item.id,'В работе')}>Вернуть</button>
+                  </div>}
                   {item.photoUrl && typeof setShowPhotoModal === 'function' && (
                     <button type="button" onClick={() => setShowPhotoModal(openFile(String(item.photoUrl).split(',')[0]))}>Открыть фото</button>
                   )}

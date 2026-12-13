@@ -31,6 +31,7 @@ function DocumentLibrary({ project, user, documents = [], letters = [], loadStat
     const issue = recordLoadIssue(loadState, kind, project, user);
     if (issue) return <p role="status">{issue}</p>;
     const visible = rows.filter(row => customerProjectRecord(row, project) && row.side === 'customer'
+      && (row.docType !== 'Сверка смет' || row.signStatus === 'Подписан')
       && row.signStatus !== 'Аннулирован' && row.status !== 'Аннулировано')
       .filter(row => kindFilter !== 'contracts' || ['Договор', 'Доп.соглашение'].includes(row.docType))
       .filter(row => !query || [row.docType, row.number, row.subject, row.body].filter(Boolean).join(' ').toLocaleLowerCase('ru-RU').includes(query));

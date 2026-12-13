@@ -253,7 +253,6 @@ class CompanyDirectoryPostgresTests(unittest.TestCase):
             'companyId': 2, 'project': f['project'], 'workPackage': f['workPackage'], 'items': [item]})
         path = f"/supply-requests/{request['id']}"
         self.api('foreman', 'PUT', path, {'action': 'confirm_prorab'})
-        self.api('director', 'PUT', path, {'action': 'approve_director'})
         candidates = self.api('director', 'GET', path + '/suggest-suppliers')
         self.assertIn(sid, [row['id'] for row in candidates['suppliers']])
         self.api('stranger', 'GET', path + '/suggest-suppliers', expected=403)

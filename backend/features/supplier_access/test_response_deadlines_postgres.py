@@ -24,7 +24,6 @@ class ResponseDeadlinesPostgresTests(unittest.TestCase):
         request=self.api('director','POST','/supply-requests',{'project':f['project'],'companyId':f['companyId'],'workPackage':f['workPackage'],'items':[{**{k:f[k] for k in ('materialName','unit','workPackage')},'quantity':1}]})
         path='/supply-requests/'+str(request['id'])
         self.api('foreman','PUT',path,{'action':'confirm_prorab'})
-        self.api('director','PUT',path,{'action':'approve_director'})
         self.api('director','POST',path+'/request-kp',{'supplierIds':[f['supplierId']],'responseDueAt':'2000-01-01T00:00:00Z'},expected=400)
         self.assertEqual(self.sql('SELECT count(*) FROM supplier_offers WHERE request_id=%s',(request['id'],)),[(0,)])
         self.assertEqual(self.sql('SELECT count(*) FROM supply_request_recipients WHERE request_id=%s',(request['id'],)),[(0,)])

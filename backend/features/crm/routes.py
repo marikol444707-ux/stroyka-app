@@ -3,6 +3,7 @@ import json
 import uuid
 
 import psycopg2.extras
+from ..audit_ownership.runtime import insert_audit_event
 from ..input_validation import internal_error
 from fastapi import Depends, Header, HTTPException
 
@@ -635,7 +636,7 @@ def register_crm_module(app, deps):
             raise
         except Exception as error:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(error))
+            raise HTTPException(status_code=400, detail=internal_error(error))
         finally:
             cur.close()
             conn.close()
@@ -785,7 +786,7 @@ def register_crm_module(app, deps):
             raise
         except Exception as error:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(error))
+            raise HTTPException(status_code=400, detail=internal_error(error))
         finally:
             cur.close()
             conn.close()
@@ -823,7 +824,7 @@ def register_crm_module(app, deps):
             raise
         except Exception as error:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(error))
+            raise HTTPException(status_code=400, detail=internal_error(error))
         finally:
             cur.close()
             conn.close()
@@ -854,7 +855,7 @@ def register_crm_module(app, deps):
             raise
         except Exception as error:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(error))
+            raise HTTPException(status_code=400, detail=internal_error(error))
         finally:
             cur.close()
             conn.close()
@@ -868,6 +869,7 @@ def register_crm_module(app, deps):
         current_user: dict = Depends(crm_access),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             lead = fetch_lead(cur, lead_id, for_update=True)
@@ -882,6 +884,13 @@ def register_crm_module(app, deps):
                 data.get("notes") or "", current_user.get("name") or "",
             ))
             row = _task_dict(cur.fetchone())
+            insert_audit_event(
+                cur, action="create", entity_type="crm_lead_task", entity_id=row["id"],
+                description=f"Создана задача CRM для заявки №{lead_id}",
+                user_id=current_user.get("id"), user_role=current_user.get("role", ""),
+                user_name=current_user.get("name", ""), owner_scope="company",
+                company_id=owner["companyId"], project_id=owner["projectId"],
+            )
             conn.commit()
             return row
         except HTTPException:
@@ -889,7 +898,7 @@ def register_crm_module(app, deps):
             raise
         except Exception as error:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(error))
+            raise HTTPException(status_code=400, detail=internal_error(error))
         finally:
             cur.close()
             conn.close()
@@ -927,7 +936,7 @@ def register_crm_module(app, deps):
             raise
         except Exception as error:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(error))
+            raise HTTPException(status_code=400, detail=internal_error(error))
         finally:
             cur.close()
             conn.close()
@@ -958,7 +967,7 @@ def register_crm_module(app, deps):
             raise
         except Exception as error:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(error))
+            raise HTTPException(status_code=400, detail=internal_error(error))
         finally:
             cur.close()
             conn.close()

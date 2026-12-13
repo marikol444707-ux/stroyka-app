@@ -12,7 +12,7 @@ from psycopg2 import Error as DatabaseError
 from psycopg2.extras import RealDictCursor
 
 from .models import DistributionInput, ProjectReturnInput, ReturnInput, TransferInput, TransferReceiptInput, MAX_ID, MAIN, decimal_text
-from .service import allocation_views, issue, physical_return, return_project_stock
+from .service import company_recipients, allocation_views, issue, physical_return, return_project_stock
 from . import transfers, drafts, return_drafts, transfer_drafts
 
 
@@ -146,7 +146,7 @@ def register_warehouse_distribution_module(app, deps):
     ):
         q = validate_search(q)
         with transaction() as cur:
-            company_id, _ = authorize(cur, current_user, companyId, False, x_company_id, x_company_mode)
+            company_id, actor = authorize(cur, current_user, companyId, False, x_company_id, x_company_mode)
             conditions, values = [], [company_id, MAIN]
             if beforeId is not None:
                 conditions.append('l.id<%s')
@@ -166,7 +166,8 @@ def register_warehouse_distribution_module(app, deps):
             rows = cur.fetchall()
             more = len(rows) > limit
             rows = rows[:limit]
-            return dict(items=[dict(lotId=r['id'], warehouseInvoiceId=r['warehouse_invoice_id'],
+            recipients = list(company_recipients(cur, company_id).values()) if actor.get('role') in WAREHOUSE_WRITERS else []
+            return dict(recipients=recipients, items=[dict(lotId=r['id'], warehouseInvoiceId=r['warehouse_invoice_id'],
                                     invoiceNumber=str(r['number'] or ''), invoiceLineIndex=r['invoice_line_index'],
                                     materialName=r['material_name'], unit=r['unit'],
                                     availableQuantity=decimal_text(r['available_quantity'])) for r in rows],

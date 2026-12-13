@@ -248,6 +248,63 @@ def register_supply_request_read_module(app, deps):
     _bind(deps, ('CLIENT_ACCOUNT_ROLES', 'PLATFORM_STAFF_ROLES', 'SUPPLIER_REQUEST_VISIBILITY_SQL', 'SUPPLY_INTERNAL_ROLES', 'SUPPLY_SELECT', 'WORKER_EXECUTION_ROLES', 'YANDEX_API_KEY', 'YANDEX_FOLDER_ID', '_ensure_supply_request_recipients_table', '_normalize_supplier_ids', '_resolve_work_company_context', '_row_get', '_supplier_visibility_for_scope', '_supply_response_for_role', 'assert_rows_company_scope', 'attach_recipient_delivery_diagnostics', 'attach_requester_identity', 'attach_supply_allocation_projection', 'authorize_procurement_document', 'can_see_all_company_data', 'company_id_scope_filter', 'current_supplier_access_ids', 'generate_supply_kp_comparison', 'get_current_user', 'get_db', 'has_package_access', 'limit_offset_sql', 'package_access_filter', 'procurement_read_cursor', 'require_project_or_warehouse_access', 'resolve_resource_company_actor', 'scoped_project_filter', 'supplier_offer_targets_for_groups', 'supplier_offer_visibility_filter', 'supplier_request_visibility_params', 'user_project_names'))
     router = APIRouter()
 
+    @router.get("/supply-requests/material-options")
+    def material_options(
+        companyId: int, projectId: int,
+        x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
+        current_user: dict = Depends(get_current_user),
+    ):
+        from ..estimates.calculations import _estimate_item_type_backend
+        conn = get_db()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        try:
+            _, actor = resolve_resource_company_actor(
+                cur, current_user, companyId, "read", x_company_id=x_company_id, x_company_mode=x_company_mode,
+                allowed_roles=("директор", "зам_директора", "главный_инженер", "прораб",
+                               "мастер", "бригадир", "субподрядчик", "кладовщик", "снабженец"),
+                platform_staff_roles=PLATFORM_STAFF_ROLES, client_account_roles=CLIENT_ACCOUNT_ROLES,
+            )
+            cur.execute("SELECT name FROM projects WHERE company_id=%s AND id=%s", (companyId, projectId))
+            project = cur.fetchone()
+            if not project:
+                raise HTTPException(404, "Объект недоступен в выбранной компании")
+            require_project_or_warehouse_access(actor, project["name"])
+            cur.execute("""SELECT sections_json, COALESCE(NULLIF(work_package,''),'Основная') AS package
+                           FROM estimates WHERE company_id=%s AND project_id=%s AND status='Активная'
+                             AND NOT COALESCE(is_template,false)
+                             AND COALESCE(smeta_type,'Заказчик') IN ('Заказчик','Материалы')""", (companyId, projectId))
+            options = set()
+            for estimate in cur.fetchall():
+                package = estimate["package"]
+                if not has_package_access(actor, package):
+                    continue
+                try:
+                    sections = json.loads(estimate['sections_json'] or '[]')
+                except (TypeError, ValueError):
+                    continue
+                for section in sections if isinstance(sections, list) else []:
+                    if not isinstance(section, dict):
+                        continue
+                    for item in section.get("items") or []:
+                        if not isinstance(item, dict):
+                            continue
+                        name = str(item.get("name") or "").strip()
+                        unit = str(item.get("unit") or "").strip()
+                        if name and unit and _estimate_item_type_backend(item, section.get("name") or "") == "material":
+                            options.add((name, unit, package))
+            if not options:
+                return []
+            cur.execute("""SELECT name,unit,SUM(quantity) AS available FROM warehouse_main
+                            WHERE company_id=%s AND name=ANY(%s) GROUP BY name,unit""",
+                        (companyId, list({name for name, _, _ in options})))
+            stock = {(row["name"],row["unit"]): row["available"] or 0 for row in cur.fetchall()}
+            return [dict(materialName=name, unit=unit, workPackage=package, available=stock.get((name,unit),0))
+                    for name,unit,package in sorted(options)]
+        finally:
+            cur.close()
+            conn.close()
+
     @router.get("/supply-requests")
     def get_supply_requests(
         limit: Optional[int] = None,
@@ -903,15 +960,10 @@ def register_supply_request_write_module(app, deps):
             raise HTTPException(status_code=400, detail="Заявка снабжения должна быть привязана к объекту или складу")
         created_by = _current_user.get("name") or r.createdBy or ""
         requested_by_id = _current_user.get("id")
-        # Creation is not a director approval: supplier reads require both stages.
-        if role == "прораб":
-            initial_status = "Подтверждена прорабом"
-        else:
-            initial_status = "Новая"
+        # Creation and explicit approval are separate actions for every role.
+        initial_status = "Новая"
         now = datetime.now()
-        prorab_id = requested_by_id if role == "прораб" else None
-        prorab_name = created_by if role == "прораб" else None
-        prorab_at = now if role == "прораб" else None
+        prorab_id = prorab_name = prorab_at = None
         director_id = None
         director_name = None
         director_at = None
@@ -1150,7 +1202,7 @@ def register_supply_request_write_module(app, deps):
             conn.close()
             raise
         role = effective_user.get("role") or ""
-        if role == "главный_инженер" or role not in SUPPLY_ROLES:
+        if role not in SUPPLY_ROLES or (role == "главный_инженер" and action not in ("confirm_prorab","approve_director")):
             cur.close()
             conn.close()
             raise HTTPException(status_code=403, detail="Роль в выбранной компании не позволяет менять заявки снабжения")
@@ -1181,109 +1233,50 @@ def register_supply_request_write_module(app, deps):
             if (req.get("status") or "Новая") not in ("Новая", "Подтверждена прорабом"):
                 conn.close()
                 raise HTTPException(status_code=400, detail="Заявка уже в обработке, отмену делает снабжение или руководитель")
-        assigned_reviewer_exists = None
-        if (
-            action == "confirm_prorab"
-            and role in LEADERSHIP_ROLES
-        ):
-            assigned_reviewer_exists = (
-                _supply_project_has_active_reviewer(
-                    cur,
-                    req.get("company_id"),
-                    req.get("project"),
-                )
-            )
-
         if action in ("confirm_prorab", "approve_director"):
-            try:
-                validate_supply_request_transition(
-                    action=action,
-                    role=role,
-                    current_status=req.get("status"),
-                    assigned_reviewer_exists=(
-                        assigned_reviewer_exists
-                    ),
-                    reviewer_absence_reason=data.get("reviewerAbsenceReason"),
-                )
-            except SupplyRequestWorkflowViolation as exc:
-                conn.close()
-                raise HTTPException(
-                    status_code=exc.status_code,
-                    detail=exc.detail,
-                )
-
-        if action == 'confirm_prorab':
             from backend.features.audit_ownership.runtime import insert_audit_event
 
-            # The real confirming actor and the reason must be durable together.
             conn.autocommit = False
             try:
+                validate_supply_request_transition(action=action, role=role, current_status=req.get("status"))
+                refreshed_items = _attach_supply_estimate_control(
+                    cur, req.get("project") or "", request_items, exclude_request_id=id,
+                    company_id=req.get("company_id"),
+                )
+                if req.get("project") and req.get("project") != "Основной склад":
+                    _enforce_supply_estimate_control(refreshed_items, source="заявка")
+                # Both legacy timestamps gate supplier visibility. A single human
+                # decision satisfies them. Do not invent a second signer.
                 cur.execute(
-                    """UPDATE supply_requests
-                          SET status=%s,
-                              prorab_id=%s,
-                              prorab_name=%s,
-                              prorab_confirmed_at=%s
+                    """UPDATE supply_requests SET status=%s,prorab_id=%s,prorab_name=%s,
+                          prorab_confirmed_at=%s,director_approved_at=%s,items_json=%s
                         WHERE id=%s AND company_id=%s
-                          AND COALESCE(status,'Новая')='Новая'""",
-                    ('Подтверждена прорабом', user_id, user_name, now, id, req.get("company_id")),
+                          AND COALESCE(status,'Новая') IN ('Новая','Подтверждена прорабом')""",
+                    ('Утверждена', user_id, user_name, now, now, json.dumps(refreshed_items,ensure_ascii=False),
+                     id, req.get("company_id")),
                 )
                 if cur.rowcount != 1:
-                    raise HTTPException(
-                        status_code=409,
-                        detail="Статус заявки изменился до подтверждения потребности",
-                    )
-                description = "Подтверждение потребности"
-                if role in LEADERSHIP_ROLES:
-                    reason = (data.get("reviewerAbsenceReason") or "").strip()
-                    assignment = ("Ответственный временно отсутствует" if assigned_reviewer_exists
-                                  else "Прораб или главный инженер не назначен")
-                    description += ": руководитель вместо ответственного. " + assignment
-                    if reason:
-                        description += ". Причина: " + reason
+                    raise HTTPException(status_code=409, detail="Статус заявки изменился до подтверждения")
                 insert_audit_event(
                     cur, user_id=user_id, user_name=user_name, user_role=role,
                     action="confirm_prorab", entity_type="supply_request", entity_id=id,
-                    description=description, project_name=req.get("project") or "",
+                    description="Заявка утверждена", project_name=req.get("project") or "",
                     owner_scope="company", company_id=req.get("company_id"),
                 )
-                cur.execute(SUPPLY_SELECT + " WHERE id=%s", (id,))
+                cur.execute(SUPPLY_SELECT + " WHERE id=%s AND company_id=%s", (id,req.get("company_id")))
                 row = cur.fetchone()
+                result = _supply_response_for_role(row, effective_user) if row else {"ok": True}
                 conn.commit()
-                return _supply_response_for_role(row, effective_user) if row else {"ok": True}
+                return result
+            except SupplyRequestWorkflowViolation as exc:
+                conn.rollback()
+                raise HTTPException(status_code=exc.status_code,detail=exc.detail)
             except Exception:
                 conn.rollback()
                 raise
             finally:
                 cur.close()
                 conn.close()
-        elif action == 'approve_director':
-            refreshed_items = _attach_supply_estimate_control(
-                cur,
-                req.get("project") or "",
-                request_items,
-                exclude_request_id=id,
-                company_id=req.get("company_id"),
-            )
-            if req.get("project") and req.get("project") != "Основной склад":
-                _enforce_supply_estimate_control(refreshed_items, source="заявка")
-                cur.execute("UPDATE supply_requests SET items_json=%s WHERE id=%s", (json.dumps(refreshed_items, ensure_ascii=False), id))
-            cur.execute(
-                """UPDATE supply_requests
-                      SET status=%s,
-                          director_id=%s,
-                          director_name=%s,
-                          director_approved_at=%s
-                    WHERE id=%s
-                      AND status='Подтверждена прорабом'""",
-                ('Утверждена', user_id, user_name, now, id),
-            )
-            if cur.rowcount != 1:
-                conn.close()
-                raise HTTPException(
-                    status_code=409,
-                    detail="Статус заявки изменился до утверждения директором",
-                )
         elif action == 'reject':
             if role not in (*LEADERSHIP_ROLES, "прораб", "снабженец", "кладовщик"):
                 conn.close()

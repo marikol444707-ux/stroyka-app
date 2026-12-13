@@ -86,3 +86,11 @@ test('keeps the menu when the object is not assigned', () => {
   expect(screen.getByRole('button', { name: 'Выйти' })).toBeInTheDocument();
   expect(screen.getByRole('status')).toHaveTextContent('Объекты не назначены');
 });
+
+test('контроль может принять или вернуть устранение с комментарием',async()=>{
+  renderCabinet({prescriptionsList:[{id:5,projectId:9,companyId:2,status:'На проверке',violation:'Проверить',fixNotes:'Выполнено'}]});
+  fireEvent.click(screen.getByRole('button',{name:/Предписания/}));
+  expect(screen.getByText('Выполнено')).toBeInTheDocument();
+  expect(screen.getByText('Принять')).toBeInTheDocument();
+  expect(screen.getByText('Вернуть')).toBeInTheDocument();
+});

@@ -157,14 +157,14 @@ class MaterialsRoutesTest(unittest.TestCase):
         self.assertEqual(result[0]["minQuantity"], 0)
         self.assertEqual(result[0]["price"], 0)
 
-    def test_storekeeper_sees_stock_and_prices(self):
+    def test_storekeeper_sees_stock_without_prices(self):
         cursor = FakeCursor(rows=[dict(ROW)])
         app, _conn = build(cursor, warehouse_data=True)
         result = app.routes[("GET", "/materials")](
             search="", project_name="", limit=None, offset=0, current_user={"role": "кладовщик"}
         )
         self.assertEqual(result[0]["quantity"], 100)
-        self.assertEqual(result[0]["price"], 12)
+        self.assertNotIn("price", result[0])
 
     def test_object_stock_creation_is_forbidden(self):
         app, _conn = build(FakeCursor())
@@ -235,7 +235,7 @@ class MaterialsRoutesTest(unittest.TestCase):
                 columns = [part.split("=", 1)[0].strip() for part in assignments.split(",")]
                 self.assertNotIn("quantity", columns)
                 self.assertEqual(params, (
-                    "Новое имя", "кг", 12, 10, "Объект", "смеси", "Отделка", 1, 2,
+                    "Новое имя", "кг", None, 10, "Объект", "смеси", "Отделка", 1, 2,
                 ))
                 self.assertTrue(connection.committed)
 
@@ -268,9 +268,9 @@ class MaterialsRoutesTest(unittest.TestCase):
                     _current_user={"id": 1, "role": "кладовщик"},
                 )
                 self.assertEqual(result, {"ok": True})
-                self.assertIn("unit=%s,quantity=%s,price=%s", cursor.calls[1][0])
+                self.assertIn("unit=%s,quantity=%s,price=COALESCE(%s,price)", cursor.calls[1][0])
                 self.assertEqual(cursor.calls[1][1], (
-                    "Цемент", "шт", 80, 0, 0, "", "", "Основная", 1, 2,
+                    "Цемент", "шт", 80, None, 0, "", "", "Основная", 1, 2,
                 ))
                 self.assertTrue(connection.committed)
 

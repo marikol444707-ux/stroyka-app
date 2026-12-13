@@ -161,6 +161,9 @@ def register_inventory_module(app, deps):
                     if row['masterId'] != actor['id']:
                         row.update(masterId=None, masterName='', project='', projectId=None,
                                    status='Происшествие', location='', issueType='', notes='', cost=0)
+            if role == "кладовщик":
+                for row in result:
+                    row.pop("cost", None)
             return result
         finally:
             cur.close(); conn.close()
@@ -188,9 +191,13 @@ def register_inventory_module(app, deps):
             cur.execute(
                 "INSERT INTO tools (name,inventory_number,cost,status,location,project,master_id,master_name,issue_type,photo_url,notes,owner_scope,company_id,project_id) "
                 "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *",
-                (tool.name,tool.inventoryNumber,tool.cost,tool.status,tool.location,tool.project,tool.masterId,tool.masterName,tool.issueType,tool.photoUrl,tool.notes,scope,company_id,project_id),
+                (tool.name,tool.inventoryNumber,None if actor.get("role") == "кладовщик" else tool.cost,tool.status,tool.location,tool.project,tool.masterId,tool.masterName,tool.issueType,tool.photoUrl,tool.notes,scope,company_id,project_id),
             )
-            row = dict(cur.fetchone()); conn.commit(); return row
+            row = dict(cur.fetchone())
+            if actor.get("role") == "кладовщик":
+                row.pop("cost", None)
+            conn.commit()
+            return row
         except Exception:
             conn.rollback(); raise
         finally:
@@ -214,8 +221,8 @@ def register_inventory_module(app, deps):
             if actor.get("role") == "прораб" and tool.project:
                 project_access(actor, tool.project)
             cur.execute(
-                "UPDATE tools SET name=%s,inventory_number=%s,cost=%s,status=%s,location=%s,project=%s,master_id=%s,master_name=%s,issue_type=%s,photo_url=%s,notes=%s,owner_scope=%s,project_id=%s WHERE id=%s AND company_id=%s",
-                (tool.name,tool.inventoryNumber,tool.cost,tool.status,tool.location,tool.project,tool.masterId,tool.masterName,tool.issueType,tool.photoUrl,tool.notes,scope,project_id,tool_id,company_id),
+                "UPDATE tools SET name=%s,inventory_number=%s,cost=COALESCE(%s,cost),status=%s,location=%s,project=%s,master_id=%s,master_name=%s,issue_type=%s,photo_url=%s,notes=%s,owner_scope=%s,project_id=%s WHERE id=%s AND company_id=%s",
+                (tool.name,tool.inventoryNumber,None if actor.get("role") == "кладовщик" else tool.cost,tool.status,tool.location,tool.project,tool.masterId,tool.masterName,tool.issueType,tool.photoUrl,tool.notes,scope,project_id,tool_id,company_id),
             )
             if cur.rowcount != 1: raise HTTPException(status_code=409, detail="Инструмент изменился одновременно с запросом")
             conn.commit(); return {"ok": True}
@@ -307,6 +314,15 @@ def register_inventory_module(app, deps):
 
     register_tool_custody(app, deps, selected_actor)
     register_inventory_reconciliation(app, deps, selected_actor)
+
+    @app.get("/inventory/features")
+    def warehouse_features(current_user: dict = Depends(require_roles(*project_document_roles))):
+        import os
+        from ..inventory_reconciliation.policy import enabled
+        distribution = os.environ.get('WAREHOUSE_DISTRIBUTION_ENABLED') == '1'
+        return {"inventoryReconciliation": enabled(), "toolCustody": tool_policy.enabled(),
+                "distribution": distribution,
+                "transfers": distribution and os.environ.get('WAREHOUSE_DISTRIBUTION_TRANSFERS_ENABLED') == '1'}
 
     @app.get("/inventory")
     def get_inventory(

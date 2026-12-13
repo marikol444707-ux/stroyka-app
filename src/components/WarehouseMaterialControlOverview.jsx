@@ -56,10 +56,10 @@ export default function WarehouseMaterialControlOverview({
             <b style={{color:C.text,fontSize:'14px'}}>{p.name}</b>
             <div style={{display:'flex',gap:'6px',flexWrap:'wrap',marginTop:'6px'}}>
               <span style={badge(C.textSec,C.bgGray,C.border)}>{'План: '+s.planRows.length}</span>
-              <span style={badge(C.success,C.successLight,C.successBorder)}>{'Поставлялось: '+s.suppliedRows.length}</span>
+              <span style={badge(C.success,C.successLight,C.successBorder)}>{'Поставлялось, позиций: '+s.suppliedRows.length}</span>
               {s.invoiceRows.length>0&&<span style={badge(C.info,C.infoLight,C.infoBorder)}>{'Накладные: '+s.invoiceRows.length}</span>}
               {s.deliveryRows.length>0&&<span style={badge(C.success,C.successLight,C.successBorder)}>{'Поставки: '+s.deliveryRows.length}</span>}
-              {s.movedRows.length>0&&<span style={badge(C.info,C.infoLight,C.infoBorder)}>{'Перемещ.: '+s.movedRows.length}</span>}
+              {s.movedRows.length>0&&<span style={badge(C.info,C.infoLight,C.infoBorder)}>{'Перемещено, позиций: '+s.movedRows.length}</span>}
               {s.masterBalanceRows.length>0&&<span style={badge(C.info,C.infoLight,C.infoBorder)}>{'У мастеров: '+s.masterBalanceRows.length}</span>}
               <span style={badge(s.toBuyRows.length?C.warning:C.success,s.toBuyRows.length?C.warningLight:C.successLight,s.toBuyRows.length?C.warningBorder:C.successBorder)}>{'Докупить: '+s.toBuyRows.length}</span>
               {s.normOverEstimateRows?.length>0&&<span style={badge(C.warning,C.warningLight,C.warningBorder)}>{'Норма выше сметы: '+s.normOverEstimateRows.length}</span>}

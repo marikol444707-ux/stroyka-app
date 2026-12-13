@@ -110,6 +110,7 @@ export function renderAppEarlyRoleRoute({
           pricelists: appMainState.pricelists,
           profileData: appMainState.profileData,
           projects: appMainState.projects,
+          initialDataLoaded: appMainState.initialDataLoaded,
           rooms: appMainState.rooms,
           selectableActiveProjects: actions.selectableActiveProjects,
           selectedBrigadeContract: appMainState.selectedBrigadeContract,

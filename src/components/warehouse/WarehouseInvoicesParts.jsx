@@ -8,6 +8,22 @@ import { formatRub } from '../../utils/formatMoney';
 import FormErrorNotice from '../common/FormErrorNotice';
 import { receiptRecoveryTarget } from '../../utils/receiptRecovery';
 
+function ReceiptDifference({item, index, onChange, style}) {
+  const short = Number(item.shortage || 0);
+  const rejected = Number(item.defective || 0);
+  const accepted = Math.round((Number(item.quantity) - short - rejected) * 1e6) / 1e6;
+  const invalid = short < 0 || rejected < 0 || !Number.isFinite(accepted) || accepted < 0;
+  return <div style={{gridColumn: '1 / -1', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center'}}>
+    {[['shortage', 'Недостача'], ['defective', 'Брак']].map(([key, label]) =>
+      <label key={key} style={{fontSize: 13}}>{label}
+        <input type="number" min="0" step="any" inputMode="decimal" aria-label={label + ' ' + (index + 1)}
+          style={{...style, width: 92}} value={item[key] ?? ''} onChange={event => onChange(index, {[key]:event.target.value})} />
+      </label>)}
+    {item.quantity && (invalid ? <span role="alert">Проверьте недостачу и брак</span>
+      : <span>К приёмке {accepted.toLocaleString('ru-RU', {maximumFractionDigits:6})} {item.unit}</span>)}
+  </div>;
+}
+
 export function WarehouseInvoiceForm({
   user,
   newInvoice,
@@ -279,7 +295,7 @@ export function WarehouseInvoiceForm({
                 </select>
               </div>
               <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(0,1fr)',gap:'8px'}}>
-                <input placeholder="Цена ₽" type="number" step="any" inputMode="decimal" value={item.price} onChange={event => setItem(idx, {price: event.target.value})} style={compactInput}/>
+                {user?.role !== 'кладовщик' && <><input placeholder="Цена ₽" type="number" step="any" inputMode="decimal" value={item.price} onChange={event => setItem(idx, {price: event.target.value})} style={compactInput}/></>}
                 <select value={item.category} onChange={event => setItem(idx, {category: event.target.value})} style={compactInput}>
                   <option value="">Категория</option>
                   {MATERIAL_CATEGORIES.map(category => <option key={category}>{category}</option>)}
@@ -303,7 +319,7 @@ export function WarehouseInvoiceForm({
               <select value={item.unit} onChange={event => setItem(idx, {unit: event.target.value})} style={compactInput}>
                 {UNITS.map(unit => <option key={unit}>{unit}</option>)}
               </select>
-              <input placeholder="Цена ₽" type="number" step="any" inputMode="decimal" value={item.price} onChange={event => setItem(idx, {price: event.target.value})} style={compactInput}/>
+              {user?.role !== 'кладовщик' && <><input placeholder="Цена ₽" type="number" step="any" inputMode="decimal" value={item.price} onChange={event => setItem(idx, {price: event.target.value})} style={compactInput}/></>}
               <select value={item.category} onChange={event => setItem(idx, {category: event.target.value})} style={compactInput}>
                 <option value="">Категория</option>
                 {MATERIAL_CATEGORIES.map(category => <option key={category}>{category}</option>)}
@@ -321,6 +337,7 @@ export function WarehouseInvoiceForm({
               <button onClick={() => removeItem(idx)} style={{...btnR,padding:'5px 8px'}}><X size={12}/></button>
             </>
           )}
+          <ReceiptDifference item={item} index={idx} onChange={setItem} style={compactInput}/>
         </div>
       ))}
 
@@ -366,7 +383,7 @@ export function WarehouseInvoiceForm({
         ))}
       </div>
 
-      <div style={{backgroundColor:C.bg,borderRadius:'10px',padding:'12px',marginBottom:'15px',border:'1.5px solid '+C.border}}>
+      {user?.role !== 'кладовщик' && <><div style={{backgroundColor:C.bg,borderRadius:'10px',padding:'12px',marginBottom:'15px',border:'1.5px solid '+C.border}}>
         <div style={{display:'flex',justifyContent:'space-between',marginBottom:'4px'}}>
           <span style={{color:C.textSec,fontSize:'13px'}}>Итого без НДС:</span>
           <b style={{color:C.text,fontSize:'13px'}}>{formatRub(invoiceBaseAmount)}</b>
@@ -383,7 +400,7 @@ export function WarehouseInvoiceForm({
             </div>
           </>
         )}
-      </div>
+      </div></>}
 
       <div style={{display:'flex',gap:'8px',flexWrap:'wrap'}}>
         <button onClick={saveInvoiceNew} style={{...btnO, ...(isMobile ? {flex:'1 1 100%',justifyContent:'center'} : {})}}><Check size={14}/>Сохранить и оприходовать</button>
@@ -394,6 +411,7 @@ export function WarehouseInvoiceForm({
 }
 
 export function WarehouseInvoiceCard({
+  user,
   inv,
   invoiceRows,
   estimateControl,
@@ -527,13 +545,13 @@ export function WarehouseInvoiceCard({
                   (sum.composite ? ' · комплектация работ ' + sum.composite : '') +
                   (sum.outside ? ' · вне сметы ' + sum.outside : '') +
                   (sum.over ? ' · сверх плана ' + sum.over : '') +
-                  (sum.price ? ' · цена выше ' + sum.price : '');
+                  (user?.role !== 'кладовщик' && sum.price ? ' · цена выше ' + sum.price : '');
               })()}
             </p>
           )}
         </div>
         <div style={{display:'flex',gap:'6px',alignItems:'center',flexWrap:'wrap',width:isMobile?'100%':undefined,justifyContent:isMobile?'space-between':'flex-start'}}>
-          <b style={{color:C.success,fontSize:'14px'}}>{formatRub((inv.totalWithVat||inv.totalBase||0))}</b>
+          {user?.role !== 'кладовщик' && <><b style={{color:C.success,fontSize:'14px'}}>{formatRub((inv.totalWithVat||inv.totalBase||0))}</b></>}
           <div style={{display:'flex',gap:'6px',flexWrap:'wrap',justifyContent:isMobile?'flex-end':'flex-start'}}>
             {onPrepareTransfer && projectName && items.length > 0 && (
               <button disabled={inv.receiptAccepted === false} onClick={onPrepareTransfer} style={{...btnG,padding:'6px 9px'}} title="Подготовить выдачу по материалам этой накладной">
@@ -565,6 +583,7 @@ export function WarehouseInvoiceCard({
                       {renderControlBadge(ctrl)}
                     </div>
                     {item.invoiceOriginalName && item.invoiceOriginalName !== item.name && <p style={{color:C.textMuted,fontSize:'11px',margin:'2px 0 0'}}>Из накладной: {item.invoiceOriginalName}</p>}
+                    {(item.shortage > 0 || item.defective > 0) && <p>По документу {item.documentQuantity} · недостача {item.shortage} · брак {item.defective}</p>}
                     {item.conversionStatus === 'needs_review' && <p style={{color:C.warning,fontSize:'11px',margin:'2px 0 0',fontWeight:'700'}}>Проверить упаковку: {item.documentQuantity ?? item.quantity} {item.documentUnit || item.unit || ''} · {item.conversionReviewReason || 'Нет подтвержденного правила'}</p>}
                     {ctrl.canonicalName && ctrl.canonicalName !== item.name && <p style={{color:C.info,fontSize:'11px',margin:'2px 0 0'}}>Смета: {ctrl.canonicalName}</p>}
                     {ctrl.planSourceCount > 0 && <p style={{color:C.textMuted,fontSize:'11px',margin:'2px 0 0'}}>Сгруппировано из {ctrl.planSourceCount} строк сметы</p>}
@@ -574,11 +593,11 @@ export function WarehouseInvoiceCard({
                     {item.parentWorkName && !(ctrl.workRefs||[]).includes(item.parentWorkName) && <p style={{color:C.accent,fontSize:'11px',margin:'2px 0 0'}}>Комплектация: {item.parentWorkName}</p>}
                     <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginTop:'10px',fontSize:'12px'}}>
                       <span style={{color:C.textSec}}>Кол-во<br/><b style={{color:C.text}}>{item.quantity || 0} {item.unit || ''}</b></span>
-                      <span style={{color:C.textSec}}>Сумма<br/><b style={{color:C.success}}>{formatRub(rowSum)}</b></span>
+                      {user?.role !== 'кладовщик' && <><span style={{color:C.textSec}}>Сумма<br/><b style={{color:C.success}}>{formatRub(rowSum)}</b></span></>}
                       <span style={{color:C.textSec}}>План<br/><b style={{color:C.text}}>{ctrl.planText || '—'}</b></span>
                       <span style={{color:C.textSec}}>После<br/><b style={{color:ctrl.severity==='danger'?C.danger:C.text}}>{ctrl.afterText || '—'}</b></span>
                       <span style={{color:C.textSec}}>Накладная<br/><b style={{color:C.info}}>{ctrl.incomingText || item.quantity + ' ' + (item.unit || '')}</b></span>
-                      <span style={{color:C.textSec}}>Цена<br/><b style={{color:ctrl.priceOverText && ctrl.priceOverText !== '—' ? C.warning : C.text}}>{ctrl.invoicePriceText||'—'}</b></span>
+                      {user?.role !== 'кладовщик' && <><span style={{color:C.textSec}}>Цена<br/><b style={{color:ctrl.priceOverText && ctrl.priceOverText !== '—' ? C.warning : C.text}}>{ctrl.invoicePriceText||'—'}</b></span></>}
                     </div>
                     {projectName && (
                       <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginTop:'10px',padding:'10px',borderRadius:'10px',border:'1px solid '+(fact?C.infoBorder:C.border),backgroundColor:fact?C.infoLight:C.bgWhite,fontSize:'12px'}}>
@@ -603,7 +622,7 @@ export function WarehouseInvoiceCard({
           ) : (
             <div style={{marginTop:'8px',overflowX:'auto'}}>
               <table style={{...tbl,fontSize:'11px',minWidth:'1380px'}}>
-                <thead><tr><th style={tblH}>Наименование</th><th style={tblH}>Ед.</th><th style={tblH}>Кол-во</th><th style={tblH}>Сумма</th><th style={tblH}>Смета</th><th style={tblH}>План</th><th style={tblH}>До</th><th style={tblH}>Накладная</th><th style={tblH}>После</th><th style={tblH}>Докупить / сверх</th><th style={tblH}>Цена</th><th style={tblH}>Склад объекта</th><th style={tblH}>Действие</th></tr></thead>
+                <thead><tr><th style={tblH}>Наименование</th><th style={tblH}>Ед.</th><th style={tblH}>Кол-во</th>{user?.role !== 'кладовщик' && <th style={tblH}>Сумма</th>}<th style={tblH}>Смета</th><th style={tblH}>План</th><th style={tblH}>До</th><th style={tblH}>Накладная</th><th style={tblH}>После</th><th style={tblH}>Докупить / сверх</th>{user?.role !== 'кладовщик' && <th style={tblH}>Цена</th>}<th style={tblH}>Склад объекта</th><th style={tblH}>Действие</th></tr></thead>
                 <tbody>
                   {items.map((item, index) => {
                     const rowSum = Number(item.total || 0) || Number((item.quantity || 0) * (item.price || 0));
@@ -616,7 +635,8 @@ export function WarehouseInvoiceCard({
                         <td style={tblC}>
                           <b style={{fontSize:'11px'}}>{item.name || ''}</b>
                           {item.invoiceOriginalName && item.invoiceOriginalName !== item.name && <p style={{color:C.textMuted,fontSize:'10px',margin:'2px 0 0'}}>Из накладной: {item.invoiceOriginalName}</p>}
-                          {item.conversionStatus === 'needs_review' && <p style={{color:C.warning,fontSize:'10px',margin:'2px 0 0',fontWeight:'700'}}>Проверить упаковку: {item.documentQuantity ?? item.quantity} {item.documentUnit || item.unit || ''} · {item.conversionReviewReason || 'Нет подтвержденного правила'}</p>}
+                          {(item.shortage > 0 || item.defective > 0) && <p>По документу {item.documentQuantity} · недостача {item.shortage} · брак {item.defective}</p>}
+                    {item.conversionStatus === 'needs_review' && <p style={{color:C.warning,fontSize:'10px',margin:'2px 0 0',fontWeight:'700'}}>Проверить упаковку: {item.documentQuantity ?? item.quantity} {item.documentUnit || item.unit || ''} · {item.conversionReviewReason || 'Нет подтвержденного правила'}</p>}
                           {ctrl.canonicalName && ctrl.canonicalName !== item.name && <p style={{color:C.info,fontSize:'10px',margin:'2px 0 0'}}>Смета: {ctrl.canonicalName}</p>}
                           {ctrl.planSourceCount > 0 && <p style={{color:C.textMuted,fontSize:'10px',margin:'2px 0 0'}}>Сгруппировано из {ctrl.planSourceCount} строк сметы</p>}
                           {ctrl.sectionsList?.length > 0 && <p style={{color:C.textMuted,fontSize:'10px',margin:'2px 0 0'}}>{ctrl.sectionsList.slice(0,2).join(' · ')}{ctrl.sectionsList.length > 2 ? '…' : ''}</p>}
@@ -626,7 +646,7 @@ export function WarehouseInvoiceCard({
                         </td>
                         <td style={tblC}>{item.unit || ''}</td>
                         <td style={tblC}>{item.quantity || 0}</td>
-                        <td style={tblC}>{formatRub(rowSum)}</td>
+                        {user?.role !== 'кладовщик' && <><td style={tblC}>{formatRub(rowSum)}</td></>}
                         <td style={tblC}>{renderControlBadge(ctrl)}</td>
                         <td style={tblC}>{ctrl.planText || '—'}</td>
                         <td style={tblC}>{ctrl.beforeText || '—'}</td>
@@ -635,9 +655,9 @@ export function WarehouseInvoiceCard({
                         <td style={{...tblC,color:ctrl.overText && ctrl.overText !== '—' ? C.danger : ctrl.shortageText && ctrl.shortageText !== '—' ? C.warning : C.success}}>
                           {ctrl.overText && ctrl.overText !== '—' ? 'сверх '+ctrl.overText : ctrl.shortageText && ctrl.shortageText !== '—' ? 'докупить '+ctrl.shortageText : 'закрыто'}
                         </td>
-                        <td style={{...tblC,color:ctrl.priceOverText && ctrl.priceOverText !== '—' ? C.warning : C.textSec}}>
+                        {user?.role !== 'кладовщик' && <><td style={{...tblC,color:ctrl.priceOverText && ctrl.priceOverText !== '—' ? C.warning : C.textSec}}>
                           {(ctrl.invoicePriceText||'—')+' / '+(ctrl.planPriceText||'—')+(ctrl.priceOverText && ctrl.priceOverText !== '—' ? ' · +'+ctrl.priceOverText : '')}
-                        </td>
+                        </td></>}
                         <td style={tblC}>
                           {projectName ? (
                             <div style={{display:'grid',gap:'2px',fontSize:'10px',color:C.textSec}}>

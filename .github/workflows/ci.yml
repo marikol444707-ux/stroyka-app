@@ -100,6 +100,23 @@ jobs:
           export PATH="$(pg_config --bindir):$PATH"
           python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips backend.features.interim_acts.test_retention_postgres
 
+      - name: Run mandatory PostgreSQL checks for exact money
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips backend.features.interim_acts.test_exact_money.ExactPostgresTests
+
+      - name: Run mandatory PostgreSQL checks for warehouse receipts and recipients
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips \
+            backend.features.warehouse_receipts.test_inventory_admission_postgres \
+            backend.features.warehouse_distribution.test_postgres.PostgresTests.test_recipient_is_a_company_member_and_saved_with_movement
+
+      - name: Run mandatory PostgreSQL checks for migration locks and rollback
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips backend.features.company_context.test_release_508_postgres
+
       - name: Run project company link migration on PostgreSQL
         run: |
           export PATH="$(pg_config --bindir):$PATH"

@@ -8,6 +8,8 @@ still the one that runs. This module does not import backend.main.
 """
 
 from fastapi import HTTPException
+from decimal import Decimal
+from ..money import cents
 import json
 import re
 
@@ -191,15 +193,19 @@ def _estimate_item_total_for_summary(item: dict) -> float:
             total = _safe_float(item.get(field))
             if total:
                 return total
-    return qty * (_safe_float(item.get("priceWork")) + _safe_float(item.get("priceMaterial")))
+    work = _safe_float(item.get("priceWork"))
+    material = _safe_float(item.get("priceMaterial"))
+    if min(qty, work, material) < 0:
+        return 0
+    return float(cents(Decimal(str(qty)) * (Decimal(str(work)) + Decimal(str(material)))))
 
 
 def _estimate_sections_total_for_summary(sections) -> float:
-    total = 0.0
+    total = Decimal(0)
     for sec in sections or []:
         for item in (sec or {}).get("items", []) or []:
-            total += _estimate_item_total_for_summary(item)
-    return round(total, 2)
+            total += cents(_estimate_item_total_for_summary(item))
+    return float(total)
 
 
 def _estimate_response_payload_from_row(r, sections, *, sections_loaded: bool, total_override=None):

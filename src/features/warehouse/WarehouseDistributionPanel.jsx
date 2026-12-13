@@ -1,3 +1,4 @@
+import { moscowTime } from '../../utils/moscowTime';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { API } from '../../api';
 import { warehouseRequestId, pendingCommand, saveCommand, clearCommand, readResponse, validateList, validateCommandResult } from './distributionCommands';
@@ -24,7 +25,7 @@ const countLabel = (count, one, few, many) => {
   return last === 1 ? one : last >= 2 && last <= 4 ? few : many;
 };
 export default function WarehouseDistributionPanel(props) {
-  return process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_ENABLED === 'true' ? <DistributionWorkspace {...props} /> : null;
+  return (props.enabled ?? (process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_ENABLED === 'true')) ? <DistributionWorkspace {...props} /> : null;
 }
 
 export function DistributionWorkspace({ companyContext = {}, ...props }) {
@@ -37,11 +38,13 @@ export function DistributionWorkspace({ companyContext = {}, ...props }) {
   return <CompanyDistribution key={`${props.user?.id}:${selectedCompanyId}:${editable}`} {...props} companyId={Number(selectedCompanyId)} companies={companies} editable={editable} />;
 }
 
-function CompanyDistribution({ companyId, companies, editable, user, projects = [], warehouseMain = [], refreshData, C = {} }) {
-  const transfersEnabled = process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_TRANSFERS_ENABLED === 'true';
+function CompanyDistribution({ transfersEnabled: serverTransfersEnabled, companyId, companies, editable, user, projects = [], warehouseMain = [], refreshData, C = {} }) {
+  const transfersEnabled = serverTransfersEnabled ?? (process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_TRANSFERS_ENABLED === 'true');
   const [transferSource, setTransferSource] = useState(null);
+  const [stockRevision, setStockRevision] = useState(0);
   const [transferBlocked, setTransferBlocked] = useState(false);
   const [sources, setSources] = useState([]);
+  const [recipients, setRecipients] = useState([]);
   const [records, setRecords] = useState([]);
   const [pages, setPages] = useState({ history: {}, sources: {} });
   const loading = Boolean(pages.history.loading || pages.sources.loading);
@@ -77,7 +80,7 @@ function CompanyDistribution({ companyId, companies, editable, user, projects = 
     generation.current.history += 1; generation.current.sources += 1;
     inFlight.current = { history: false, sources: false };
     setPages({ history: {}, sources: {} });
-    setRecords([]); setSources([]); setSelectedSources([]); setRows([emptyRow()]); setReason('');
+    setRecords([]); setSources([]); setRecipients([]); setSelectedSources([]); setRows([emptyRow()]); setReason('');
     setReturning(null); setReturnQuantity(''); setReturnReason(''); setConfirmed(false); setTransferSource(null); setTransferBlocked(false); setAccessDenied(true);
   }, []);
   const draft = useWarehouseBatchDraft({ companyId, userId: user?.id, enabled: editable && !accessDenied, rows, reason, setRows, setReason, setSelectedSources, onDenied: denyAccess });
@@ -103,6 +106,7 @@ function CompanyDistribution({ companyId, companies, editable, user, projects = 
       const data = await fetch(`${API}/warehouse-distributions${source ? '/sources' : ''}?${query}`, options)
         .then(readResponse).then(value => validateList(value, source, beforeId));
       if (!active.current || current !== generation.current[kind]) return;
+      if (source) setRecipients(Array.isArray(data.recipients) ? data.recipients : []);
       setItems(previous => beforeId ? [...previous, ...data.items] : data.items);
       // A selected lot can outlive the search page. Always retain its newest
       // observed balance, never the older snapshot captured at selection time.
@@ -165,6 +169,7 @@ function CompanyDistribution({ companyId, companies, editable, user, projects = 
       else reset();
       if (!returningCommand) setQuietForm(true);
       if (!active.current) return;
+      setStockRevision(value => value + 1);
       setNotice('Операция сохранена. Ниже — результат последнего обновления истории.');
       await load();
       if (!active.current) return;
@@ -196,6 +201,7 @@ function CompanyDistribution({ companyId, companies, editable, user, projects = 
     const selected = sourceOptions.find(source => source.lotId === Number(row.lotId));
     if (!selected) missing.push('выберите партию');
     else if (selected.availabilityUnknown) missing.push('обновите остаток выбранной партии: найдите её в списке');
+    if (row.recipientId && !recipients.some(person => person.id === Number(row.recipientId))) missing.push('получатель недоступен');
     if (!ownProjects.some(project => Number(project.id) === Number(row.projectId))) missing.push('выберите объект');
     if (!validQuantity(row.quantity)) missing.push('укажите количество больше нуля (до 6 знаков после запятой)');
     return missing.length ? [`Строка ${index + 1}: ${missing.join('; ')}.`] : [];
@@ -249,7 +255,7 @@ function CompanyDistribution({ companyId, companies, editable, user, projects = 
       <button disabled={busy || accessDenied}>Найти партии</button>
       {pages.sources.nextCursor && <button type="button" disabled={busy || pages.sources.loading || accessDenied} onClick={() => loadPage('sources', pages.sources.nextCursor)}>Загрузить ещё партии</button>}
     </form>}
-    {editable && <form onSubmit={e => { e.preventDefault(); if (batchValid && !batchBlocked && draft.readyToSubmit) submit('/warehouse-distributions', { companyId, reason: reason.trim(), rows: rows.map(r => ({ lotId: Number(r.lotId), projectId: Number(r.projectId), quantity: r.quantity })) }, () => { setRows([emptyRow()]); setReason(''); setSelectedSources([]); }); }}>
+    {editable && <form onSubmit={e => { e.preventDefault(); if (batchValid && !batchBlocked && draft.readyToSubmit) submit('/warehouse-distributions', { companyId, reason: reason.trim(), rows: rows.map(r => ({ lotId: Number(r.lotId), projectId: Number(r.projectId), quantity: r.quantity, ...(r.recipientId ? {recipientId: Number(r.recipientId)} : {}) })) }, () => { setRows([emptyRow()]); setReason(''); setSelectedSources([]); }); }}>
       <div aria-live="polite">
         {draft.loading ? <p role="status">Загружаем ваш серверный черновик…</p> : draft.error ? <div role="alert"><p>{draft.error}</p><p>Введённые правки остаются в форме. Не закрывайте страницу, пока они не сохранены.</p></div>
           : <p role="status">{draft.saving ? 'Сохраняем черновик…' : draft.dirty ? 'Есть несохранённые изменения.' : 'Черновик сохранён на сервере.'}</p>}
@@ -273,8 +279,12 @@ function CompanyDistribution({ companyId, companies, editable, user, projects = 
           <div className="wd-row-heading"><strong>Материал {index + 1}</strong></div>
           <label>Партия {index + 1}<select value={row.lotId} onChange={e => updateRow(index, 'lotId', e.target.value)}><option value="">Выберите поступление</option>{row.lotId && !selectedLot && <option value={row.lotId}>Партия #{row.lotId} — загрузите доступный остаток</option>}{sourceOptions.map(s => <option key={s.lotId} value={s.lotId}>{s.invoiceNumber || `Накладная #${s.warehouseInvoiceId}`} · {s.materialName} · {s.availabilityUnknown ? 'остаток не подтверждён' : `доступно ${s.availableQuantity} ${s.unit}`} · строка {s.invoiceLineIndex + 1}</option>)}</select></label>
           <label>Объект {index + 1}<select value={row.projectId} onChange={e => updateRow(index, 'projectId', e.target.value)}><option value="">Выберите объект</option>{row.projectId && !ownProjects.some(p => Number(p.id) === Number(row.projectId)) && <option value={row.projectId}>Объект #{row.projectId} недоступен</option>}{ownProjects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-          <label>Количество {index + 1}<input inputMode="decimal" maxLength={100} value={row.quantity} onChange={e => updateRow(index, 'quantity', e.target.value.replace(',', '.'))} /></label>
-          <p className={`wd-row-available${remaining != null && Number(remaining) < 0 ? ' wd-overdrawn' : ''}`}>{selectedLot?.availabilityUnknown ? 'Выбранная партия сохранена. Остаток не подтверждён: обновите её данные через поиск или список.' : selectedLot ? `Доступно ${selectedLot.availableQuantity} ${selectedLot.unit}${remaining != null ? ` · останется ${remaining} ${selectedLot.unit}` : ''}` : 'Выберите партию'}</p>
+          <label>Получатель {index + 1}<select value={row.recipientId || ''} onChange={event => updateRow(index, 'recipientId', event.target.value)}>
+            <option value="">Только на объект</option>
+            {recipients.map(person => <option key={person.id} value={person.id}>{person.name} · {person.role}</option>)}
+          </select></label>
+          <label>Количество {index + 1}<input inputMode="decimal" maxLength={100} value={row.quantity} onChange={e => { const value = e.target.value.replace(',', '.'); if (/^\d*(?:\.\d*)?$/.test(value)) updateRow(index, 'quantity', value); }} /></label>
+          <p className={`wd-row-available${remaining != null && Number(remaining) < 0 ? ' wd-overdrawn' : ''}`}>{selectedLot?.availabilityUnknown ? 'Выбранная партия сохранена. Остаток не подтверждён: обновите её данные через поиск или список.' : selectedLot && remaining != null && Number(remaining) < 0 ? `Больше, чем на складе. Доступно ${selectedLot.availableQuantity} ${selectedLot.unit}` : selectedLot ? `Доступно ${selectedLot.availableQuantity} ${selectedLot.unit}${remaining != null ? ` · останется ${remaining} ${selectedLot.unit}` : ''}` : 'Выберите партию'}</p>
           <button type="button" disabled={rows.length === 1} aria-label={`Удалить строку ${index + 1}`} onClick={() => setRows(rows.filter((_, i) => i !== index))}>Удалить</button>
         </div>;
         })}
@@ -322,13 +332,14 @@ function CompanyDistribution({ companyId, companies, editable, user, projects = 
       <p>Выдано: {record.quantity} {record.unit} · Возвращено: {record.returnedQuantity} {record.unit}</p>
       {Number(record.transferredQuantity) > 0 && <p>Отправлено на другие объекты: {record.transferredQuantity} {record.unit}</p>}
       <strong>Осталось по распределению: {record.netQuantity} {record.unit}</strong>
-      <p>{record.reason} {record.createdAt && `· ${record.createdAt}`} {record.createdBy && `· ${record.createdBy}`}</p>
-      {record.returns?.length > 0 && <details><summary>Возвраты ({record.returns.length})</summary><ul>{record.returns.map(r => <li key={r.id}>{r.quantity} {record.unit} · {r.reason} · {r.createdAt} · {r.createdBy}</li>)}</ul></details>}
+      {record.recipientName && <p>Получатель · {record.recipientName}</p>}
+      <p>{record.reason} {record.createdAt && `· ${moscowTime(record.createdAt)}`} {record.createdBy && `· ${record.createdBy}`}</p>
+      {record.returns?.length > 0 && <details><summary>Возвраты ({record.returns.length})</summary><ul>{record.returns.map(r => <li key={r.id}>{r.quantity} {record.unit} · {r.reason} · {moscowTime(r.createdAt)} · {r.createdBy}</li>)}</ul></details>}
       {editable && Number(record.netQuantity) > 0 && <button type="button" disabled={returnBlocked || Boolean(returning)} onClick={() => { closeReturn(); setReturning(record); }}>Оформить возврат</button>}
       {transfersEnabled && editable && Number(record.netQuantity) > 0 && <button type="button" disabled={busy || loading || Boolean(pending) || Boolean(pendingError) || accessDenied || transferBlocked || Boolean(transferSource || returning) || returnDraft.loading} onClick={() => { closeReturn(); setTransferSource(record); }}>Отправить на другой объект</button>}
     </article>)}</div>
     {pages.history.nextCursor && <button type="button" disabled={busy || pages.history.loading || accessDenied} onClick={() => loadPage('history', pages.history.nextCursor)}>Загрузить ещё распределения</button>}
-    {transfersEnabled && <WarehouseTransfersPanel userId={user?.id} onRestoreSource={setTransferSource} companyId={companyId} editable={editable} source={loadedTransferSource || transferSource} sourceUnavailable={transferSourceUnavailable} projects={projects}
+    {transfersEnabled && <WarehouseTransfersPanel enabled={transfersEnabled} userId={user?.id} onRestoreSource={setTransferSource} companyId={companyId} editable={editable} source={loadedTransferSource || transferSource} sourceUnavailable={transferSourceUnavailable} projects={projects}
       accessDenied={accessDenied} blocked={busy || loading || returnDraft.loading || Boolean(pending) || Boolean(pendingError) || Boolean(returning)}
       onClose={() => setTransferSource(null)} onDenied={denyAccess} onPendingChange={setTransferBlocked}
       onChanged={async () => { await load(); await refreshData?.(); }} />}
@@ -343,6 +354,6 @@ function CompanyDistribution({ companyId, companies, editable, user, projects = 
         <div className="wd-heading"><button type="submit" disabled={!returnValid}>Подтвердить возврат</button><button type="button" onClick={closeReturn}>Отмена</button></div>
       </fieldset>
     </form>}
-  </section><IntercompanyWarehouseTransfersPanel companyId={companyId} companies={companies} warehouseMain={warehouseMain} editable={editable} onChanged={refreshData}
+  </section><IntercompanyWarehouseTransfersPanel stockRevision={stockRevision} companyId={companyId} companies={companies} warehouseMain={warehouseMain} editable={editable} onChanged={refreshData}
     style={{ '--wd-text': C.text, '--wd-muted': C.textSec || C.textMuted, '--wd-border': C.border, '--wd-surface': C.bgWhite || C.card, '--wd-accent': C.accent }} /></>;
 }

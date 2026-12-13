@@ -101,17 +101,24 @@ export function useAppNavigationRuntime({
   };
 
   const searchTerm = String(globalSearch || '').trim().toLowerCase();
+  const company = Number(state.companyContext?.selectedCompanyId || user?.companyId);
+  const scoped = (rows) => (rows || []).filter(row => {
+    const id = row.companyId ?? row.company_id;
+    return id == null || (state.companyContext?.mode === 'all_companies'
+      ? state.companyContext.companies?.some(member => member.active !== false && Number(member.companyId) === Number(id))
+      : Number(id) === company);
+  });
   const searchResults = (!isMobile && searchTerm.length >= 2) ? [
-    ...(projects || [])
+    ...scoped(projects)
       .filter(project => String(project.name || '').toLowerCase().includes(searchTerm))
       .map(project => ({ icon: '📋', title: project.name, subtitle: project.client, page: 'projects' })),
-    ...(clients || [])
+    ...scoped(clients)
       .filter(client => String(client.name || '').toLowerCase().includes(searchTerm))
       .map(client => ({ icon: '👥', title: client.name, subtitle: client.phone, page: 'clients' })),
-    ...(materials || [])
+    ...scoped(materials)
       .filter(material => String(material.name || '').toLowerCase().includes(searchTerm))
       .map(material => ({ icon: '📦', title: material.name, subtitle: `${material.quantity} ${material.unit}`, page: 'warehouse' })),
-    ...(tools || [])
+    ...scoped(tools)
       .filter(tool => String(tool.name || '').toLowerCase().includes(searchTerm))
       .map(tool => ({ icon: '🔧', title: tool.name, subtitle: tool.status, page: 'warehouse' })),
   ].slice(0, 8) : [];

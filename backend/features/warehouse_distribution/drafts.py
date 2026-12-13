@@ -9,6 +9,7 @@ from .models import StrictInput, Id, MAX_ID, DistributionInput
 EMPTY={'rows':[{'lotId':None,'projectId':None,'quantity':''}],'reason':''}
 
 class DraftRow(StrictInput):
+    recipientId: Optional[Id]=None
     lotId: Optional[Id]=None
     projectId: Optional[Id]=None
     quantity: str=Field(strict=True,max_length=100)
@@ -64,6 +65,9 @@ def view(cur,company_id,user_id,row):
 def save(cur,data,user_id):
     require_schema(cur)
     document=data.document.model_dump()
+    for row in document['rows']:
+        if row['recipientId'] is None:
+            del row['recipientId']
     # Values identify exact entities. Names and cached balances are never trusted.
     for table,key in (('warehouse_receipt_lots','lotId'),('projects','projectId')):
         ids=sorted({r[key] for r in document['rows'] if r[key]})

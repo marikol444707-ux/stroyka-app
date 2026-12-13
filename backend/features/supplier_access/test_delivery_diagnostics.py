@@ -59,7 +59,7 @@ class DeliveryDiagnosticsTests(unittest.TestCase):
             {'id': 2, 'company_id': 1, 'director_approved_at': 'now'}, rows)
         self.assertTrue(result[0]['visibleToSupplier'])
         self.assertFalse(result[0]['approvalComplete'])
-        self.assertIn('прораб', result[0]['approvalBlockReason'])
+        self.assertIn('подтверждения заявки', result[0]['approvalBlockReason'])
         self.assertIsNone(result[0]['actualMaxQueueStatus'])
         cur.execute.assert_not_called()
 

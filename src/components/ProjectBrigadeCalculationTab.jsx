@@ -107,7 +107,7 @@ export default function ProjectBrigadeCalculationTab({
 
       {selectedBrigadeContract ? (
         <div>
-          <ProjectBrigadeSelectedHeader
+          <ProjectBrigadeSelectedHeader user={user}
             projectName={project.name}
             projectId={project.id}
             selectedBrigadeContract={selectedBrigadeContract}

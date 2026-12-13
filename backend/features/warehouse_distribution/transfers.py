@@ -106,8 +106,8 @@ def movement_leg(cur, a, project, qty, actor, reason, receiving):
         (a['lot_id'],a['company_id'],movement['id'],kind,qty,a['unit'],origin,destination,actor.get('name') or ''))
     lot_id = cur.fetchone()['id']
     cur.execute('''INSERT INTO warehouse_history(company_id,material,type,quantity,unit,date,project,issued_to,
-        issued_by,work_package,source_type,source_id,source_invoice_id,source_invoice_line_index)
-        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'warehouse_movement',%s,%s,%s) RETURNING id,quantity''',
+        issued_by,work_package,source_type,source_id,source_invoice_id,source_invoice_line_index,date_time)
+        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'warehouse_movement',%s,%s,%s,to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"')) RETURNING id,quantity''',
         (a['company_id'],a['material_name'],'перемещение: приход' if receiving else 'перемещение: списание',
          qty,a['unit'],today,project,TRANSIT,actor.get('name') or '',a['work_package'],
          movement['id'],a['receipt_id'],a['invoice_line_index']))

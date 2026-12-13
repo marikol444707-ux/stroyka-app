@@ -295,14 +295,14 @@ def register_ai_tasks_module(app, deps):
             if str(current_user.get("role") or "").strip() in platform_task_roles:
                 actor = dict(current_user)
                 cur.execute(
-                    "SELECT id,owner_scope,company_id,project_id,project_name,assigned_role,assigned_to,created_by "
+                    "SELECT id,owner_scope,company_id,project_id,project_name,assigned_role,assigned_to,created_by,archived_at "
                     "FROM ai_tasks WHERE id=%s AND owner_scope='platform' AND company_id IS NULL AND project_id IS NULL",
                     (id,),
                 )
             else:
                 actor = selected_actor(cur, current_user, "update", x_company_id, x_company_mode)
                 cur.execute(
-                    "SELECT id,owner_scope,company_id,project_id,project_name,assigned_role,assigned_to,created_by "
+                    "SELECT id,owner_scope,company_id,project_id,project_name,assigned_role,assigned_to,created_by,archived_at "
                     "FROM ai_tasks WHERE id=%s AND owner_scope='company' AND company_id=%s",
                     (id, actor["companyId"]),
                 )
@@ -311,6 +311,8 @@ def register_ai_tasks_module(app, deps):
                 raise HTTPException(status_code=404, detail="Поручение не найдено")
             owner = task_owner_for_actor(cur, actor, task, for_update=True)
             owner_sql, owner_params = task_owner_filter(owner)
+            if task.get("archived_at"):
+                raise HTTPException(status_code=409, detail="Поручение уже в архиве")
             editable = {
                 "title": "title", "description": "description", "assignedRole": "assigned_role",
                 "assignedTo": "assigned_to", "status": "status", "dueDate": "due_date",
@@ -329,7 +331,7 @@ def register_ai_tasks_module(app, deps):
                 values.append(actor.get("name") or "")
             if sets:
                 cur.execute(
-                    "UPDATE ai_tasks SET " + ", ".join(sets) + ", updated_at=NOW() WHERE " + owner_sql + " AND id=%s",
+                    "UPDATE ai_tasks SET " + ", ".join(sets) + ", updated_at=NOW() WHERE " + owner_sql + " AND id=%s AND archived_at IS NULL",
                     (*values, *owner_params, id),
                 )
             cur.execute(task_select + " WHERE " + owner_sql + " AND id=%s", (*owner_params, id))

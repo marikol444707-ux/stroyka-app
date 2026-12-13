@@ -1,0 +1,169 @@
+"""Isolated rehearsal with the legacy catalog and real PostgreSQL DDL."""
+from contextlib import closing
+from importlib import import_module
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+import psycopg2
+from ..supplier_access.test_postgres_chain_support import connection_settings, _assert_empty_database
+
+ROOT = Path(__file__).resolve().parents[3]
+MONEY = import_module('migrations.versions.0143_exact_money')
+
+
+@unittest.skipUnless(os.getenv('SUPPLY_CHAIN_RUN_POSTGRES') == '1', 'Needs disposable PostgreSQL')
+class ReleaseChecks(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.settings = connection_settings(os.environ)
+        cls.db = psycopg2.connect(**cls.settings)
+        cls.addClassCleanup(cls.db.close)
+        cls.db.autocommit = True
+        _assert_empty_database(cls.db, cls.settings)
+        cls.env = dict(PATH=os.environ['PATH'], PYTHONPATH=str(ROOT),
+                       PGDATABASE=cls.settings['dbname'], PGHOST=cls.settings['host'],
+                       PGPORT=cls.settings['port'], PGUSER=cls.settings['user'],
+                       PYTHONDONTWRITEBYTECODE='1', LC_ALL='C.UTF-8')
+        with cls.db.cursor() as cur:
+            cur.execute("""
+                CREATE TABLE projects(id int, name text, company_id int, pricelist_id int);
+                CREATE TABLE brigade_contracts(id int,company_id int,pricelist_id int);
+                CREATE TABLE pricelists(id int, name text);
+                CREATE TABLE material_norms(id int);
+                CREATE TABLE material_norm_overrides(id int, work_name text, project_name text,estimate_id int);
+                CREATE TABLE estimates(id int,project_name text,company_id int);
+                CREATE TABLE unexpected_works(id int,company_id int,project_id int,status text,approved_at timestamp);
+                CREATE TABLE performer_advance_allocations(act_id int,amount numeric);
+                CREATE TABLE tool_deduction_allocations(act_id int,amount numeric,refunded numeric);
+                CREATE TABLE ai_tasks(id int, status text);
+                CREATE TABLE alembic_version(version_num varchar(32) primary key);
+                INSERT INTO alembic_version VALUES ('0139_repair_company_ai');
+                INSERT INTO projects VALUES(1,'Контур',2,10),(2,'Контур',3,10),(3,'Участок',2,20);
+                INSERT INTO pricelists VALUES(10,'Спорный'),(20,'Рабочий'),(30,'Без связей');
+                INSERT INTO material_norm_overrides VALUES (40,'Строка','Контур',NULL),(41,'Строка','Участок',NULL);
+                INSERT INTO unexpected_works VALUES
+                  (51,2,1,'Утверждено','2026-01-02'),(52,2,1,'Аннулировано',NULL),
+                  (53,2,1,'Утверждено отдельной допработой','2026-01-01');
+            """)
+            for table, columns in MONEY.COLUMNS.items():
+                fields = ','.join(c+' double precision' for c in columns)
+                cur.execute(f'CREATE TABLE {table}(id int,{fields})')
+            cur.execute("""ALTER TABLE interim_acts ADD COLUMN company_id int, ADD COLUMN status text,
+                ADD COLUMN retention_amount numeric, ADD COLUMN retention_released numeric;
+                INSERT INTO interim_acts VALUES(61,33.33,0,2,'Частично оплачен',33.33,0);
+                INSERT INTO work_journal(id,total) VALUES (72,33.33);""")
+
+    def precheck(self):
+        res = subprocess.run(['bash', str(ROOT/'scripts/precheck_release_508.sh')],
+                             capture_output=True,text=True,env=self.env,timeout=15)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        report = json.loads(res.stdout)
+        self.assertTrue(report['read_only'])
+        self.assertEqual(set(report['table_bytes']),set(MONEY.COLUMNS))
+        return report
+
+    def test_a_read_only_precheck(self):
+        with self.db.cursor() as cur:
+            cur.execute("INSERT INTO projects VALUES(4,'Участок',2,NULL)")
+            try:
+                report = self.precheck()
+                self.assertEqual(report['duplicate_projects'], [[2,[3,4]]])
+                self.assertEqual(report['unowned_pricelists'], [10,30])
+                self.assertEqual(report['unowned_overrides'], [40,41])
+                self.assertEqual(report['changed_agreements'], [])
+                self.assertEqual(report['acts_becoming_paid'], [61])
+                cur.execute("SELECT status FROM interim_acts WHERE id=61")
+                self.assertEqual(cur.fetchone()[0],'Частично оплачен')
+            finally:
+                cur.execute("DELETE FROM projects WHERE id=4")
+
+    def test_b_money_timeout_rolls_back_all_tables(self):
+        with closing(psycopg2.connect(**self.settings)) as reader, reader.cursor() as hold:
+            hold.execute('SELECT id FROM work_journal LIMIT 1')
+            with closing(psycopg2.connect(**self.settings)) as writer, writer.cursor() as cur:
+                cur.execute("SET LOCAL lock_timeout='200ms'")
+                cur.execute("SET LOCAL statement_timeout='8s'")
+                start = time.monotonic()
+                with patch.object(MONEY.op,'execute',cur.execute):
+                    with self.assertRaises(psycopg2.errors.LockNotAvailable):
+                        MONEY.upgrade()
+                self.assertGreaterEqual(time.monotonic()-start,4.8)
+                self.assertLess(time.monotonic()-start,10)
+                writer.rollback()
+                cur.execute("SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND right(column_name,6)='_money'")
+                self.assertEqual(cur.fetchone()[0],0)
+                cur.execute('SELECT total FROM work_journal WHERE id=72')
+                self.assertEqual(cur.fetchone()[0],33.33)
+
+    def test_c_upgrade_and_legacy_rollback(self):
+        with tempfile.TemporaryDirectory() as folder:
+            repo = Path(folder)/'old'
+            repo.mkdir()
+            shutil.copy(ROOT/'alembic.ini',repo)
+            shutil.copytree(ROOT/'migrations',repo/'migrations',ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
+            (repo/'backend').mkdir()
+            (repo/'backend/__init__.py').write_text('__path__.append(' + repr(str(ROOT/'backend')) + ')')
+            (repo/'backend/db.py').write_text('DB_CONFIG = '+repr(self.settings))
+            env = dict(self.env, PYTHONPATH=str(repo), HOME=folder,
+                       GIT_CONFIG_NOSYSTEM='1',STROYKA_APP_ROOT=str(repo),
+                       DEPLOY_LOCK_FILE=str(repo.parent/'roll.lock'))
+            def run(*cmd, check=True):
+                result = subprocess.run(cmd,env=env,cwd=repo,text=True,capture_output=True,timeout=45)
+                if check:
+                    self.assertEqual(result.returncode,0,result.stderr[-1700:])
+                return result
+            def upgrade(head='head',check=True):
+                return run(sys.executable,'-m','alembic','upgrade',head,check=check)
+            def legacy_catalog():
+                return list((repo/'migrations/versions').glob('014*.py'))
+            newer={p:p.read_bytes() for p in legacy_catalog()}
+            (repo/'deploy.sh').write_text('set -eu\npython3 -m alembic upgrade head\nprintf "healthy" > "$HOME/result"\n')
+            run('git','init','-q','-b','main')
+            run('git','remote','add','origin',str(repo))
+            def save():
+                run('git','add','.')
+                run('git','-c','user.name=Fixture','-c','user.email=test@local.invalid','commit','-qm','fixture')
+                return run('git','rev-parse','HEAD').stdout.strip()
+            for p in newer:
+                p.unlink()
+            old = save()
+            for p,content in newer.items():
+                p.write_bytes(content)
+            save()
+            upgrade('0142_retention_status')
+            for p in newer:
+                p.unlink()
+            failure = upgrade(check=False)
+            self.assertNotEqual(failure.returncode,0)
+            self.assertIn('0142_retention_status',failure.stderr+failure.stdout)
+            for p,content in newer.items():
+                p.write_bytes(content)
+            upgrade()
+            upgrade()
+            rollback = run('bash',str(ROOT/'scripts/auto-deploy-remote.sh'),'--apply-only',old,check=False)
+            self.assertEqual(rollback.returncode,0,rollback.stdout+rollback.stderr)
+            self.assertEqual((repo.parent/'result').read_text(),'healthy')
+            self.assertEqual(run('git','rev-parse','HEAD').stdout.strip(),old)
+            with self.db.cursor() as cur:
+                cur.execute('SELECT version_num FROM alembic_version')
+                self.assertEqual(cur.fetchone()[0],'0145_assignment_archive')
+                cur.execute('SELECT id,name FROM pricelists ORDER BY id')
+                self.assertEqual(len(cur.fetchall()),3)
+                cur.execute('SELECT status FROM interim_acts WHERE id=61')
+                self.assertEqual(cur.fetchone()[0],'Оплачен')
+                cur.execute('INSERT INTO work_journal(id,total) VALUES(73,33.33) RETURNING total,total_money')
+                legacy,exact=cur.fetchone()
+                self.assertEqual(legacy,float(exact))
+                cur.execute('SELECT id,agreement_number FROM unexpected_works ORDER BY id')
+                self.assertEqual(cur.fetchall(),[(51,1),(52,None),(53,2)])
+            report=self.precheck()
+            self.assertEqual(report['unowned_overrides'],[40])
+            self.assertEqual(report['acts_becoming_paid'],[])
