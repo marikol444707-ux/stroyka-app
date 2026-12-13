@@ -614,7 +614,7 @@ def _apply_warehouse_movement(cur, m, company_id, _current_user):
             )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc))
-    date_time = dt.datetime.now().strftime("%d.%m.%Y, %H:%M")
+    date_time = dt.datetime.now(dt.timezone.utc).isoformat()
     cur.execute("""INSERT INTO warehouse_history
                       (company_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time,
                        source_type,source_id,source_invoice_id,source_invoice_line_index)

@@ -1,7 +1,7 @@
 // Return persistence is verified separately in WarehouseReturnPersistence.test.jsx.
 jest.mock('./useWarehouseReturnDraft', () => () => ({ loading: false, saving: false, dirty: false, error: '', phase: 'ready', readyToSubmit: true, flush: async () => undefined, rejectConflict: () => {} }));
 import React from 'react';
-import { fireEvent, render, screen, waitFor, act, within } from '@testing-library/react';
+import { configure, fireEvent, render, screen, waitFor, act, within } from '@testing-library/react';
 import { DistributionWorkspace } from './WarehouseDistributionPanel';
 const lot={lotId:5,warehouseInvoiceId:10,invoiceNumber:'DRAFT-10',invoiceLineIndex:0,materialName:'Кабель',unit:'м',availableQuantity:'10'};
 const props={user:{id:1},companyContext:{mode:'company',selectedCompanyId:2,companies:[{companyId:2,role:'директор'}]},projects:[{id:11,companyId:2,name:'Объект'}]};
@@ -10,6 +10,8 @@ const ok=(data,status=200)=>({ok:status<400,status,json:async()=>data});
 const originalCrypto=global.crypto;
 beforeAll(()=>Object.defineProperty(global,'crypto',{configurable:true,value:require('crypto').webcrypto}));
 afterAll(()=>Object.defineProperty(global,'crypto',{configurable:true,value:originalCrypto}));
+beforeAll(()=>configure({asyncUtilTimeout:2500}));
+afterAll(()=>configure({asyncUtilTimeout:1000}));
 let nextUser=100;
 let server,writeBodies,fetcher,issues,loseIssueReply,loseSaveReply,sourceItems;
 beforeEach(()=>{
@@ -173,4 +175,13 @@ test('revoked list access invalidates a pending draft load',async()=>{
  await act(async()=>finish(ok({...server,document:{...empty(),reason:'Скрытый черновик'}})));
  expect(screen.queryByDisplayValue('Скрытый черновик')).not.toBeInTheDocument();
  expect(screen.getByRole('button',{name:'Распределить одним пакетом'})).toBeDisabled();
+});
+
+test('typing in the same draft pauses the save timer for a second',async()=>{
+ render(<DistributionWorkspace {...props}/>);await fill();
+ await act(async()=>new Promise(resolve=>setTimeout(resolve,550)));
+ fireEvent.change(screen.getByLabelText('Количество 1'),{target:{value:'2.1'}});
+ expect(writeBodies).toHaveLength(0);
+ await waitFor(()=>expect(writeBodies).toHaveLength(1),{timeout:2000});
+ expect(server.document.rows[0].quantity).toEqual('2.1');
 });

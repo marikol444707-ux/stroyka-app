@@ -277,3 +277,34 @@ class CompanyBoundaries(unittest.TestCase):
                 with self.assertRaisesRegex(Exception, 'Duplicate project names'):
                     migration.upgrade()
             conn.rollback()
+
+    def test_storekeeper_quantities_and_company_receipts_without_money(self):
+        import json
+        from copy import deepcopy
+        users = self.fixture["users"]
+        actor = users["accountant"]["id"]
+        self.sql("UPDATE users SET role='кладовщик' WHERE id=%s", (actor,))
+        self.sql("UPDATE user_company_roles SET role='кладовщик' WHERE user_id=%s", (actor,))
+        backup = deepcopy(users["accountant"])
+        users["accountant"]["role"] = 'кладовщик'
+        try:
+            self.sql("INSERT INTO tools(name,company_id,owner_scope) VALUES('Tool',2,'company')")
+            self.sql("INSERT INTO materials(name,company_id,quantity,project) VALUES('Item',2,1,%s)",(self.fixture['project'],))
+            self.sql("INSERT INTO warehouse_main(name,company_id,quantity) VALUES('Item',2,1)")
+            line = {'name':'Item','quantity':1,'price':None,'total':None,'estimateControl':{'planPrice':None}}
+            self.sql("INSERT INTO warehouse_invoices(company_id,number,project,location,items) VALUES(2,'Main','','Основной склад',%s)",(json.dumps([line]),))
+            for path, field, value in (('/warehouse-invoices','number','Main'), ('/tools','name','Tool'),
+                                       ('/materials','name','Item'), ('/warehouse-main','name','Item')):
+                with self.subTest(path=path):
+                    rows = self.api("accountant","GET",path)
+                    row = next((r for r in rows if r.get(field)==value),None)
+                    self.assertIsNotNone(row)
+                    self.assertNotRegex(json.dumps(row), r'(?i)"[^"]*(?:price|cost|totalBase|totalVat|totalWithVat|paidAmount|^total)[^"]*":')
+                    if path == '/warehouse-invoices':
+                        self.assertEqual(row['items'][0]['quantity'],1)
+                        self.assertNotIn('total',row['items'][0])
+            self.api("accountant","GET","/material-price-history?material=Item",expected=403)
+        finally:
+            users["accountant"] = backup
+            self.sql("UPDATE users SET role='бухгалтер' WHERE id=%s",(actor,))
+            self.sql("UPDATE user_company_roles SET role='бухгалтер' WHERE user_id=%s",(actor,))

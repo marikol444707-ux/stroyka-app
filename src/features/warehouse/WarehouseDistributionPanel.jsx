@@ -40,6 +40,7 @@ export function DistributionWorkspace({ companyContext = {}, ...props }) {
 function CompanyDistribution({ transfersEnabled: serverTransfersEnabled, companyId, companies, editable, user, projects = [], warehouseMain = [], refreshData, C = {} }) {
   const transfersEnabled = serverTransfersEnabled ?? (process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_TRANSFERS_ENABLED === 'true');
   const [transferSource, setTransferSource] = useState(null);
+  const [stockRevision, setStockRevision] = useState(0);
   const [transferBlocked, setTransferBlocked] = useState(false);
   const [sources, setSources] = useState([]);
   const [records, setRecords] = useState([]);
@@ -165,6 +166,7 @@ function CompanyDistribution({ transfersEnabled: serverTransfersEnabled, company
       else reset();
       if (!returningCommand) setQuietForm(true);
       if (!active.current) return;
+      setStockRevision(value => value + 1);
       setNotice('Операция сохранена. Ниже — результат последнего обновления истории.');
       await load();
       if (!active.current) return;
@@ -273,8 +275,8 @@ function CompanyDistribution({ transfersEnabled: serverTransfersEnabled, company
           <div className="wd-row-heading"><strong>Материал {index + 1}</strong></div>
           <label>Партия {index + 1}<select value={row.lotId} onChange={e => updateRow(index, 'lotId', e.target.value)}><option value="">Выберите поступление</option>{row.lotId && !selectedLot && <option value={row.lotId}>Партия #{row.lotId} — загрузите доступный остаток</option>}{sourceOptions.map(s => <option key={s.lotId} value={s.lotId}>{s.invoiceNumber || `Накладная #${s.warehouseInvoiceId}`} · {s.materialName} · {s.availabilityUnknown ? 'остаток не подтверждён' : `доступно ${s.availableQuantity} ${s.unit}`} · строка {s.invoiceLineIndex + 1}</option>)}</select></label>
           <label>Объект {index + 1}<select value={row.projectId} onChange={e => updateRow(index, 'projectId', e.target.value)}><option value="">Выберите объект</option>{row.projectId && !ownProjects.some(p => Number(p.id) === Number(row.projectId)) && <option value={row.projectId}>Объект #{row.projectId} недоступен</option>}{ownProjects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-          <label>Количество {index + 1}<input inputMode="decimal" maxLength={100} value={row.quantity} onChange={e => updateRow(index, 'quantity', e.target.value.replace(',', '.'))} /></label>
-          <p className={`wd-row-available${remaining != null && Number(remaining) < 0 ? ' wd-overdrawn' : ''}`}>{selectedLot?.availabilityUnknown ? 'Выбранная партия сохранена. Остаток не подтверждён: обновите её данные через поиск или список.' : selectedLot ? `Доступно ${selectedLot.availableQuantity} ${selectedLot.unit}${remaining != null ? ` · останется ${remaining} ${selectedLot.unit}` : ''}` : 'Выберите партию'}</p>
+          <label>Количество {index + 1}<input inputMode="decimal" maxLength={100} value={row.quantity} onChange={e => { const value = e.target.value.replace(',', '.'); if (/^\d*(?:\.\d*)?$/.test(value)) updateRow(index, 'quantity', value); }} /></label>
+          <p className={`wd-row-available${remaining != null && Number(remaining) < 0 ? ' wd-overdrawn' : ''}`}>{selectedLot?.availabilityUnknown ? 'Выбранная партия сохранена. Остаток не подтверждён: обновите её данные через поиск или список.' : selectedLot && remaining != null && Number(remaining) < 0 ? `Больше, чем на складе (доступно ${selectedLot.availableQuantity} ${selectedLot.unit})` : selectedLot ? `Доступно ${selectedLot.availableQuantity} ${selectedLot.unit}${remaining != null ? ` · останется ${remaining} ${selectedLot.unit}` : ''}` : 'Выберите партию'}</p>
           <button type="button" disabled={rows.length === 1} aria-label={`Удалить строку ${index + 1}`} onClick={() => setRows(rows.filter((_, i) => i !== index))}>Удалить</button>
         </div>;
         })}
@@ -343,6 +345,6 @@ function CompanyDistribution({ transfersEnabled: serverTransfersEnabled, company
         <div className="wd-heading"><button type="submit" disabled={!returnValid}>Подтвердить возврат</button><button type="button" onClick={closeReturn}>Отмена</button></div>
       </fieldset>
     </form>}
-  </section><IntercompanyWarehouseTransfersPanel companyId={companyId} companies={companies} warehouseMain={warehouseMain} editable={editable} onChanged={refreshData}
+  </section><IntercompanyWarehouseTransfersPanel stockRevision={stockRevision} companyId={companyId} companies={companies} warehouseMain={warehouseMain} editable={editable} onChanged={refreshData}
     style={{ '--wd-text': C.text, '--wd-muted': C.textSec || C.textMuted, '--wd-border': C.border, '--wd-surface': C.bgWhite || C.card, '--wd-accent': C.accent }} /></>;
 }

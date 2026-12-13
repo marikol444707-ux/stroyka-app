@@ -23,6 +23,7 @@ export default function WarehouseMainStockPanel({
   isMobile,
 }) {
   const [visibleRows, setVisibleRows] = React.useState(60);
+  const showMoney = user?.role !== 'кладовщик';
   const canDeleteMainMaterial = user?.role === 'директор';
   const touchCompact = typeof window !== 'undefined'
     && (window.visualViewport?.width || window.innerWidth || 0) < 1100
@@ -59,8 +60,8 @@ export default function WarehouseMainStockPanel({
           Наименование: material.name,
           Единица: material.unit,
           Количество: material.quantity,
-          Цена: material.price,
-          Сумма: material.quantity * material.price,
+          ...(showMoney ? {Цена: material.price,
+          Сумма: material.quantity * material.price} : {}),
         })), 'Основной_склад')} style={{...btnG,justifyContent:'center',width:compactRows?'100%':undefined,maxWidth:compactRows?'160px':undefined}}><Download size={14}/>Excel</button>
         <div style={{position:'relative',flex:compactRows?'0 0 100%':1,minWidth:0,width:compactRows?'100%':undefined}}>
           <Search size={14} style={{position:'absolute',left:'10px',top:'50%',transform:'translateY(-50%)',color:C.textMuted}}/>
@@ -101,14 +102,14 @@ export default function WarehouseMainStockPanel({
                     <span style={{display:'block',color:C.textMuted,fontSize:'10px',textTransform:'uppercase',fontWeight:700}}>Кол-во</span>
                     <b style={{display:'block',color:C.text,fontSize:'13px',overflowWrap:'anywhere'}}>{material.quantity+' '+material.unit}</b>
                   </div>
-                  <div>
+                  {showMoney && <><div>
                     <span style={{display:'block',color:C.textMuted,fontSize:'10px',textTransform:'uppercase',fontWeight:700}}>Цена</span>
                     <b style={{display:'block',color:C.text,fontSize:'13px',overflowWrap:'anywhere'}}>{formatRub(material.price)}</b>
                   </div>
                   <div>
                     <span style={{display:'block',color:C.textMuted,fontSize:'10px',textTransform:'uppercase',fontWeight:700}}>Сумма</span>
                     <b style={{display:'block',color:C.success,fontSize:'13px',overflowWrap:'anywhere'}}>{formatRub((material.price*material.quantity))}</b>
-                  </div>
+                  </div></>}
                 </div>
                 {low && <span style={{...badge(C.danger,C.dangerLight,C.dangerBorder),justifySelf:'start',fontSize:'10px'}}>Мало!</span>}
               </div>
@@ -123,8 +124,8 @@ export default function WarehouseMainStockPanel({
             <th style={tblH}>Наименование</th>
             <th style={tblH}>Категория</th>
             <th style={tblH}>Кол-во</th>
-            <th style={tblH}>Цена</th>
-            <th style={tblH}>Сумма</th>
+            {showMoney && <><th style={tblH}>Цена</th>
+            <th style={tblH}>Сумма</th></>}
             <th style={tblH}></th>
           </tr>
         </thead>
@@ -137,8 +138,8 @@ export default function WarehouseMainStockPanel({
               </td>
               <td style={{...tblC,fontSize:'11px',color:C.textSec}}>{material.category||'—'}</td>
               <td style={tblC}>{material.quantity+' '+material.unit}</td>
-              <td style={tblC}>{formatRub(material.price)}</td>
-              <td style={{...tblC,fontWeight:'600'}}>{formatRub((material.price*material.quantity))}</td>
+              {showMoney && <><td style={tblC}>{formatRub(material.price)}</td>
+              <td style={{...tblC,fontWeight:'600'}}>{formatRub((material.price*material.quantity))}</td></>}
               <td style={tblC}>
                 {canDeleteMainMaterial && (
                   <button onClick={() => deleteMainMaterial(material.id)} style={{...btnR,padding:'3px 7px'}}><Trash2 size={11}/></button>

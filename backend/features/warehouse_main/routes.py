@@ -51,7 +51,7 @@ def register_warehouse_main_module(app, deps):
             )
             company_filter_sql, company_filter_params = company_id_scope_filter(company_context, "wm.company_id")
             cur.execute(
-                "SELECT wm.id,wm.name,wm.unit,wm.quantity,wm.price,wm.min_quantity as \"minQuantity\",wm.category "
+                "SELECT wm.id,wm.name,wm.unit,wm.quantity,wm.price,wm.min_quantity as \"minQuantity\",wm.category,wm.company_id AS \"companyId\" "
                 "FROM warehouse_main wm WHERE TRUE" + company_filter_sql,
                 company_filter_params,
             )
@@ -60,11 +60,14 @@ def register_warehouse_main_module(app, deps):
             raise
         rows = cur.fetchall()
         conn.close()
-        can_see_prices = current_user.get("role") in MATERIAL_PRICE_HISTORY_ROLES or current_user.get("role") in FINANCE_ROLES
+        roles = {a["companyId"]: a["role"] for a in effective_company_actors(current_user, company_context)}
         out = []
         for r in rows:
             d = dict(r)
-            if not can_see_prices:
+            role = roles.get(d.get("companyId"), current_user.get("role"))
+            if role == "кладовщик":
+                d.pop("price", None)
+            elif role not in MATERIAL_PRICE_HISTORY_ROLES and role not in FINANCE_ROLES:
                 d["price"] = 0
             out.append(d)
         return out
@@ -104,6 +107,8 @@ def register_warehouse_main_module(app, deps):
             raise
         finally:
             cur.close(); conn.close()
+        if actor.get("role") == "кладовщик":
+            row.pop("price", None)
         return dict(row)
 
     @router.put("/warehouse-main/{id}")
@@ -143,8 +148,8 @@ def register_warehouse_main_module(app, deps):
             except ModuleNotFoundError:
                 from features.material_traceability.guards import guard_main_stock_edit
             guard_main_stock_edit(cur, row, name=m.name, unit=unit, quantity=m.quantity)
-            cur.execute("UPDATE warehouse_main SET name=%s,unit=%s,quantity=%s,price=%s,min_quantity=%s,category=%s WHERE id=%s AND company_id=%s",
-                        (m.name,unit,m.quantity,m.price,m.minQuantity,m.category,id,row.get("company_id")))
+            cur.execute("UPDATE warehouse_main SET name=%s,unit=%s,quantity=%s,price=COALESCE(%s,price),min_quantity=%s,category=%s WHERE id=%s AND company_id=%s",
+                        (m.name,unit,m.quantity,None if _actor.get("role") == "кладовщик" else m.price,m.minQuantity,m.category,id,row.get("company_id")))
             conn.commit()
         except Exception:
             conn.rollback()

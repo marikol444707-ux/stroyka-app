@@ -552,3 +552,15 @@ test('shows combined shortage when the same lot is used for two projects before 
   fireEvent.click(screen.getByRole('button', { name: 'Распределить одним пакетом' }));
   await waitFor(() => expect(global.fetch.mock.calls.filter(call => call[1]?.method === 'POST')).toHaveLength(1));
 });
+
+test('distribution accepts decimals only and explains overdraw without negative remainder', async () => {
+  render(<DistributionWorkspace {...props} />);
+  await screen.findByText(/Осталось по распределению/);
+  fireEvent.change(screen.getByLabelText('Партия 1'), { target: { value:'5' } });
+  const input=screen.getByLabelText('Количество 1');
+  fireEvent.change(input,{target:{value:'abc'}});
+  expect(input).toHaveValue('');
+  fireEvent.change(input,{target:{value:'110'}});
+  expect(screen.getByText(/Больше, чем на складе/)).toBeInTheDocument();
+  expect(screen.queryByText(/останется -/)).toBeNull();
+});

@@ -1,3 +1,4 @@
+import { warehouseStamp } from '../utils/moscowTime';
 import React from 'react';
 import { Check, Edit2, Eye, Plus, Trash2, X } from 'lucide-react';
 import { API } from '../api';
@@ -373,7 +374,7 @@ export default function WarehouseOperationsPanel({
                   <span style={{overflowWrap:'anywhere'}}><b style={{color:C.text}}>Откуда:</b> {movement.fromLocation || '—'}</span>
                   <span style={{overflowWrap:'anywhere'}}><b style={{color:C.text}}>Куда:</b> {movement.toLocation || '—'}</span>
                   <span><b style={{color:C.text}}>Кол-во:</b> {movement.quantity} {movement.unit}</span>
-                  <span><b style={{color:C.text}}>Дата:</b> {movement.date || '—'}</span>
+                  <span><b style={{color:C.text}}>Дата:</b> {warehouseStamp(movement)}</span>
                 </div>
                 {movement.documentSnapshot && <button type="button" onClick={() => printSavedMovement(movement)} style={btnG}>Открыть М-11</button>}
               </div>
@@ -400,7 +401,7 @@ export default function WarehouseOperationsPanel({
                 <td style={tblC}>{movement.fromLocation}</td>
                 <td style={tblC}>{movement.toLocation}</td>
                 <td style={tblC}>{movement.quantity + ' ' + movement.unit}</td>
-                <td style={tblC}>{movement.date}</td>
+                <td style={tblC}>{warehouseStamp(movement)}</td>
                 <td style={{...tblC,fontSize:'10px',color:movement.documentSnapshot?C.textMuted:C.warning}}>
                   {movement.documentSnapshot
                     ? <button type="button" onClick={() => printSavedMovement(movement)} style={btnG}>Открыть М-11</button>
@@ -457,7 +458,7 @@ export default function WarehouseOperationsPanel({
                 onChange={e => setNewTool({ ...newTool, inventoryNumber: e.target.value })}
                 style={{ ...inp, marginBottom: 0 }}
               />
-              <input
+              {user?.role !== 'кладовщик' && <><input
                 placeholder="Стоимость (₽)"
                 type="number"
                 step="any"
@@ -465,7 +466,7 @@ export default function WarehouseOperationsPanel({
                 value={newTool.cost}
                 onChange={e => setNewTool({ ...newTool, cost: e.target.value })}
                 style={{ ...inp, marginBottom: 0 }}
-              />
+              /></>}
               <select
                 value={newTool.status}
                 onChange={e => setNewTool({ ...newTool, status: e.target.value })}
@@ -493,6 +494,7 @@ export default function WarehouseOperationsPanel({
           </div>
         )}
 
+        {toolsTab === 'list' && !tools.length && <p>Инструментов пока нет</p>}
         {toolsTab === 'list' && (
           <table style={tbl}>
             <thead>
@@ -501,7 +503,7 @@ export default function WarehouseOperationsPanel({
                 <th style={tblH}>Инв. №</th>
                 <th style={tblH}>Статус</th>
                 <th style={tblH}>У кого</th>
-                <th style={tblH}>Стоимость</th>
+                {user?.role !== 'кладовщик' && <><th style={tblH}>Стоимость</th></>}
                 <th style={tblH}></th>
               </tr>
             </thead>
@@ -523,14 +525,14 @@ export default function WarehouseOperationsPanel({
                     </span>
                   </td>
                   <td style={tblC}>{tool.masterName ? tool.masterName + (tool.project ? ' (' + tool.project + ')' : '') : '—'}</td>
-                  <td style={tblC}>
+                  {user?.role !== 'кладовщик' && <><td style={tblC}>
                     {tool.cost ? formatRub(tool.cost) : '—'}
                     {tool.issueType === 'В счёт зарплаты' && (
                       <span style={{ ...badge(C.danger, C.dangerLight, C.dangerBorder), marginLeft: '4px', fontSize: '10px' }}>
                         Удержание — по распределению бухгалтера
                       </span>
                     )}
-                  </td>
+                  </td></>}
                   <td style={tblC}>
                     <div style={{ display: 'flex', gap: '4px' }}>
                       {tool.status === 'На складе' && isProrab() && (

@@ -66,6 +66,7 @@ export default function WarehouseObjectsPanel({
   const useCompactRows = isMobile || (typeof window !== 'undefined' && window.innerWidth <= 1100);
   const currentUser = user || {};
   const isLeadershipUser = typeof isLeadership === 'function' ? isLeadership() : Boolean(isLeadership);
+  const showMoney = user?.role !== 'кладовщик';
   const canDeleteProjectMaterial = currentUser.role === 'директор';
   const materialsByProject = React.useMemo(() => {
     const grouped = new Map();
@@ -285,7 +286,7 @@ export default function WarehouseObjectsPanel({
               >
                 <div style={{ minWidth: 0 }}>
                   <b style={{ display: 'block', color: C.text, fontSize: '14px', lineHeight: 1.25, overflowWrap: 'anywhere' }}>{project.name}</b>
-                  <p style={{ color: C.textSec, margin: '3px 0', fontSize: '12px', overflowWrap: 'anywhere' }}>{summary.count + ' загруж. позиций · ' + formatRub(summary.total)}</p>
+                  <p style={{ color: C.textSec, margin: '3px 0', fontSize: '12px', overflowWrap: 'anywhere' }}>{summary.count + ' загруж. позиций' + (showMoney ? ' · ' + formatRub(summary.total) : '')}</p>
                 </div>
                 <ChevronRight size={18} color={C.textMuted} style={{ alignSelf: useCompactRows ? 'flex-end' : 'center', flex: '0 0 auto' }} />
               </div>
@@ -327,8 +328,8 @@ export default function WarehouseObjectsPanel({
                   Пакет: material.workPackage || material.work_package || '',
                   Единица: material.unit,
                   Количество: material.quantity,
-                  Цена: material.price,
-                  Сумма: Number(material.quantity || 0) * Number(material.price || 0),
+                  ...(showMoney ? {Цена: material.price,
+                  Сумма: Number(material.quantity || 0) * Number(material.price || 0)} : {}),
                   Проект: material.project,
                 })),
                 'Склад_' + selectedWarehouseProject,
@@ -401,14 +402,14 @@ export default function WarehouseObjectsPanel({
                         <div style={{ fontSize: '10px', color: C.textSec, textTransform: 'uppercase', letterSpacing: '.03em' }}>Кол-во</div>
                         <b style={{ color: C.text, fontSize: '13px', overflowWrap: 'anywhere' }}>{material.quantity} {material.unit}</b>
                       </div>
-                      <div>
+                      {showMoney && <><div>
                         <div style={{ fontSize: '10px', color: C.textSec, textTransform: 'uppercase', letterSpacing: '.03em' }}>Цена</div>
                         <b style={{ color: C.text, fontSize: '13px', overflowWrap: 'anywhere' }}>{formatRub(price)}</b>
                       </div>
                       <div>
                         <div style={{ fontSize: '10px', color: C.textSec, textTransform: 'uppercase', letterSpacing: '.03em' }}>Сумма</div>
                         <b style={{ color: C.success, fontSize: '13px', overflowWrap: 'anywhere' }}>{formatRub(total)}</b>
-                      </div>
+                      </div></>}
                     </div>
                     {isLow && <span style={{ ...badge(C.danger, C.dangerLight, C.dangerBorder), justifySelf: 'start', fontSize: '11px' }}>Мало!</span>}
                   </div>
@@ -423,8 +424,8 @@ export default function WarehouseObjectsPanel({
                     <th style={tblH}>Наименование</th>
                     <th style={tblH}>Кат.</th>
                     <th style={tblH}>Кол-во</th>
-                    <th style={tblH}>Цена</th>
-                    <th style={tblH}>Сумма</th>
+                    {showMoney && <><th style={tblH}>Цена</th>
+                    <th style={tblH}>Сумма</th></>}
                     <th style={tblH}></th>
                   </tr>
                 </thead>
@@ -442,8 +443,8 @@ export default function WarehouseObjectsPanel({
                       </td>
                       <td style={{ ...tblC, fontSize: '11px', color: C.textSec }}>{material.category || '—'}</td>
                       <td style={tblC}>{material.quantity + ' ' + material.unit}</td>
-                      <td style={tblC}>{formatRub(Number(material.price || 0))}</td>
-                      <td style={{ ...tblC, fontWeight: '600' }}>{formatRub((Number(material.price || 0) * Number(material.quantity || 0)))}</td>
+                      {showMoney && <><td style={tblC}>{formatRub(Number(material.price || 0))}</td>
+                      <td style={{ ...tblC, fontWeight: '600' }}>{formatRub((Number(material.price || 0) * Number(material.quantity || 0)))}</td></>}
                       <td style={tblC}>
                         {canDeleteProjectMaterial && (
                           <button onClick={() => deleteMaterial(material.id)} style={{ ...btnR, padding: '3px 7px' }}>

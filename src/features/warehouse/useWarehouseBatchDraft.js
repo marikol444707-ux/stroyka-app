@@ -21,7 +21,7 @@ export default function useWarehouseBatchDraft({ rows, reason, setRows, setReaso
     setReason(document.reason);
     setSelectedSources(data.sources.map(source => ({ ...source, availabilityUnknown: true })));
   }, [setRows, setReason, setSelectedSources]);
-  const draft = useWarehouseDraft({ ...options, document: batchDocument(rows, reason), applyDocument, validate: validateDraft,
+  const draft = useWarehouseDraft({ ...options, delay: 1000, document: batchDocument(rows, reason), applyDocument, validate: validateDraft,
     path: '/draft', downloadName: 'warehouse-batch-draft.json' });
   const clear = () => { setRows([{ lotId: '', projectId: '', quantity: '' }]); setReason(''); setSelectedSources([]); };
   return { ...draft, clear, reloadAfterIssue: draft.reloadAfterOperation };
