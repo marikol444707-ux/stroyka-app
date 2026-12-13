@@ -82,8 +82,8 @@ def dispatch_supplier_message(get_db, message_id, send):
             cur.execute("""UPDATE messenger_outbox SET status='sent',provider_message_id=%s,
                 sent_at=NOW(),updated_at=NOW(),last_error='',next_attempt_at=NULL
                 WHERE id=%s AND company_id=%s AND provider='max' AND owner_scope='company'
-                  AND event_type='supplier_kp_requested' AND status='sending' RETURNING *""",
-                (provider_id, message_id, row['company_id']))
+                  AND event_type='supplier_kp_requested' AND status='sending' AND updated_at=%s RETURNING *""",
+                (provider_id, message_id, row['company_id'], row['updated_at']))
             updated = cur.fetchone()
         conn.commit()
         return {'id': message_id, 'status': 'sent' if updated else 'unconfirmed',

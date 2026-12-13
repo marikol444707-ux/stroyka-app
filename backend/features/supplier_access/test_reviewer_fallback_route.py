@@ -84,7 +84,7 @@ class ReviewerFallbackRouteTests(unittest.TestCase):
         exec(compile(ast.fix_missing_locations(ast.Module(body=[node], type_ignores=[])), "route", "exec"), ns)
         with patch("backend.features.audit_ownership.runtime.insert_audit_event", side_effect=audit):
             ns["update_supply_request"](12, dict(action=action, reviewerAbsenceReason=reason,
-                                                userId=999, userName="Spoofed"), _current_user=actor)
+                                                userId=999, userName="Spoofed"), background_tasks=None, _current_user=actor)
 
     def test_one_approval_with_real_actor(self):
         for role in ("директор","зам_директора","прораб","снабженец","главный_инженер"):

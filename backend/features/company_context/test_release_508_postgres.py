@@ -34,6 +34,9 @@ class ReleaseChecks(unittest.TestCase):
                        PYTHONDONTWRITEBYTECODE='1', LC_ALL='C.UTF-8')
         with cls.db.cursor() as cur:
             cur.execute("""
+                CREATE TABLE api_errors(id serial primary key,method text,path text,status_code int,error_type text,
+                    error_message text,user_id int,user_name text,user_role text,created_at timestamp default now());
+                INSERT INTO api_errors(path) VALUES ('/before');
                 CREATE TABLE projects(id int, name text, company_id int, pricelist_id int);
                 CREATE TABLE brigade_contracts(id int,company_id int,pricelist_id int);
                 CREATE TABLE pricelists(id int, name text);
@@ -166,7 +169,12 @@ class ReleaseChecks(unittest.TestCase):
             upgrade()
             with self.db.cursor() as cur:
                 cur.execute('SELECT version_num FROM alembic_version')
-                self.assertEqual(cur.fetchone()[0],'0147_project_agreements')
+                self.assertEqual(cur.fetchone()[0],'0148_api_error_owner')
+                from backend.features.api_error_ownership.runtime import insert_api_error
+                insert_api_error(cur, method='GET', path='/after', status_code=500, error_type='Test',
+                                 error_message='synthetic', owner=dict(ownerScope='company',companyId=2,projectId=1))
+                cur.execute('SELECT owner_scope,company_id,project_id FROM api_errors ORDER BY id')
+                self.assertEqual(cur.fetchall(),[(None,None,None),('company',2,1)])
                 cur.execute('SELECT id,name FROM pricelists ORDER BY id')
                 self.assertEqual(len(cur.fetchall()),3)
                 cur.execute('SELECT status FROM interim_acts WHERE id=61')

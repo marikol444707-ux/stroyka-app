@@ -4852,6 +4852,32 @@
     {
       "dependencies": [
         {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/messenger-outbox/max-review"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/messenger-outbox/max-review/{message_id}"
+    },
+    {
+      "dependencies": [
+        {
           "callable": "participant_or_company_user",
           "parameter": "_current_user",
           "roles": null

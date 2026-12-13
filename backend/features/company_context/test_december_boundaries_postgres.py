@@ -562,3 +562,43 @@ class CompanyBoundaries(unittest.TestCase):
 
     def test_foreman_cannot_read_project_limit(self):
         self.api('foreman','GET','/unexpected-works/limit-check?project_name='+self.fixture['project'], expected=403)
+
+    def test_foreman_stale_assignment_skips_only_missing_project(self):
+        f = self.fixture
+        uid = f["users"]["foreman"]["id"]
+        update = "UPDATE user_company_roles SET assigned_projects=%s WHERE user_id=%s AND company_id=2"
+        other = self.sql("INSERT INTO projects(name,company_id) VALUES ('Вне назначения',2) RETURNING id")[0][0]
+        def task(project):
+            return self.sql("""INSERT INTO ai_tasks(company_id,owner_scope,project_id,project_name,title,status,assigned_role)
+                SELECT 2,'company',id,name,'Осмотр','Новое','прораб' FROM projects WHERE id=%s RETURNING id""",(project,))[0][0]
+        visible, hidden = task(f["projectId"]), task(other)
+        try:
+            self.sql(update, (json.dumps([f["project"],"Старое название"]),uid))
+            ids = {row["id"] for row in self.api("foreman","GET","/assignments")}
+            self.assertIn(visible,ids)
+            self.assertNotIn(hidden,ids)
+        finally:
+            self.sql(update,(json.dumps([f["project"]]),uid))
+
+    def test_ai_control_persists_project_task_on_repeat(self):
+        from psycopg2.extras import RealDictCursor
+        f = self.fixture
+        self.sql("""INSERT INTO rooms(company_id,project_id,project,name,floor_area,wall_area,ceiling_area,height)
+            VALUES(2,%s,%s,'Проверка замечания',0,12,10,3)""",(f['projectId'],f['project']))
+        transfer = self.sql("""INSERT INTO material_transfers(company_id,project_id,project_name,material_name,quantity,signed)
+            VALUES(2,%s,%s,'Проверка передачи',1,false) RETURNING id""",(f['projectId'],f['project']))[0][0]
+        key = f'MATERIAL_RULE:transfer_unsigned:{transfer}'
+        db = self.main.get_db()
+        try:
+            db.autocommit = False
+            for _ in range(2):
+                with db.cursor(cursor_factory=RealDictCursor) as cur:
+                    self.main._run_project_ai_control(cur,f['project'],f['users']['director'],
+                        project_owner=dict(id=f['projectId'],companyId=2,name=f['project']))
+                db.commit()
+                self.assertEqual(self.sql("SELECT company_id,project_id FROM ai_findings WHERE title=%s",
+                                          ('Нет площади пола: Проверка замечания',)), [(2,f['projectId'])])
+                self.assertEqual(self.sql("SELECT owner_scope,company_id,project_id FROM ai_tasks WHERE dedupe_key=%s",(key,)),
+                                 [('company',2,f['projectId'])])
+        finally:
+            db.close()

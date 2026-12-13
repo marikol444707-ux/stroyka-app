@@ -152,3 +152,26 @@ class ComparisonChainPostgresTests(unittest.TestCase):
                   and o['status']=='Утверждено']
         self.assertEqual([o['id'] for o in chosen],[offers[2]])
         self.assertTrue(chosen[0]['requestedAt'])
+
+    def test_category_approval_sends_email_after_commit(self):
+        f = self.fixture
+        supplier = f['supplierId']
+        self.sql("UPDATE suppliers SET email='synthetic@example.com' WHERE id=%s",(supplier,))
+        self.sql("UPDATE company_supplier_links SET local_category='Почта' WHERE company_id=2 AND supplier_id=%s",(supplier,))
+        try:
+            item = dict(materialName=f['materialName'],quantity=1,unit='шт',workPackage=f['workPackage'])
+            request = self.api('director','POST','/supply-requests',dict(companyId=2,project=f['project'],
+                category='Почта',workPackage=f['workPackage'],items=[item]))
+            rid = request['id']
+            states = []
+            def smtp(*args, **kwargs):
+                states.extend(self.sql("SELECT status FROM supply_requests WHERE id=%s",(rid,)))
+                return True
+            with patch.object(self.main,'_smtp_configured',return_value=True), patch.object(self.main,'_send_rfq_email',side_effect=smtp) as send:
+                self.api('foreman','PUT',f'/supply-requests/{rid}',{'action':'confirm_prorab'})
+                send.assert_called_once()
+            self.assertEqual(states,[('КП запрошены',)])
+            self.assertEqual(self.sql("SELECT email_notification_status,email_sent_at IS NOT NULL FROM supply_request_recipients WHERE request_id=%s",(rid,)),[('Отправлено',True)])
+        finally:
+            self.sql("UPDATE suppliers SET email=%s WHERE id=%s",(f['users']['supplier']['email'],supplier))
+            self.sql("UPDATE company_supplier_links SET local_category=DEFAULT WHERE company_id=2 AND supplier_id=%s",(supplier,))

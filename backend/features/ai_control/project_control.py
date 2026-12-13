@@ -1084,9 +1084,11 @@ def _run_project_ai_control(
             assignment,
         )
 
+    from ..ai_tasks.service import normalize_task_owner
+    task_owner = normalize_task_owner(cur, project_name, finding_project_owner, system_project_name=SYSTEM_PROJECT_NAME)
     for task in tasks:
         task.pop("_group", None)
-        _, is_created = _upsert_ai_task(cur, task, current_user, finding_project_owner)
+        _, is_created = _upsert_ai_task(cur, task, current_user, task_owner)
         if is_created:
             tasks_created += 1
         else:
@@ -1098,7 +1100,7 @@ def _run_project_ai_control(
         ["MATERIAL_RULE:", "ESTIMATE_RULE:", "MATERIAL_CONTROL:", "ROOM_CONTROL:", "WORK_ROOM_LINK:"],
         active_task_keys,
         current_user.get("name") or "ИИ-контроль",
-        finding_project_owner,
+        task_owner,
     )
     return {
         "ok": True,

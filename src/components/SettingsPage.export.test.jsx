@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 import SettingsPage from './SettingsPage';
 
@@ -35,4 +35,41 @@ test('partial requisites do not look complete',()=>{
   render(<SettingsPage {...props('директор')} companyRequisites={{fullName:'Пример'}}/>);
   expect(screen.queryByText(/Реквизиты компании сохранены/)).toBeNull();
   expect(screen.getByText(/Не заполнены/)).toHaveTextContent('ИНН');
+});
+
+const maxMessage = {id: 44, title: 'Поставка', recipient: 'Получатель', ready: true, canRetry: true, version: '2026-12-13T10:00:00'};
+function maxQueue() {
+  global.fetch = jest.fn(async url => ({ok:true, json:async () => ({items:url.endsWith('/max-review') ? [maxMessage] : []})}));
+}
+
+test('повтор MAX требует сверки и привязан к показанной попытке и компании', async () => {
+  maxQueue();
+  const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+  try {
+    const view = render(<SettingsPage {...props('директор')} />);
+    fireEvent.click(screen.getByText('Проверить отправки'));
+    const retry = await screen.findByText('Отправить повторно');
+    fireEvent.click(retry);
+    expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/max-review/44'))).toBe(false);
+    fireEvent.click(retry);
+    expect(await screen.findByText(/поставлено в очередь MAX повторно/)).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledWith('/messenger-outbox/max-review/44',expect.objectContaining({
+      method:'POST', headers:expect.objectContaining({'X-Company-Id':'10'}),
+      body:JSON.stringify({decision:'retry',confirmed:true,version:maxMessage.version}),
+    }));
+    view.rerender(<SettingsPage {...props('директор')} selectedCompanyId={11} />);
+    expect(screen.queryByText(/поставлено в очередь MAX/)).toBeNull();
+  } finally { confirm.mockRestore(); }
+});
+
+test('режим просмотра администратора позволяет только проверять отправки', async () => {
+  maxQueue();
+  const view = render(<SettingsPage {...props('директор')}
+    user={{role:'директор',platformRole:'platform_admin',supportDataSession:{id:7,accessMode:'read'}}} />);
+  fireEvent.click(screen.getByText('Проверить отправки'));
+  expect(await screen.findByText(/№44/)).toBeInTheDocument();
+  expect(screen.queryByText('Отправить повторно')).toBeNull();
+  expect(screen.queryByText('Доставлено')).toBeNull();
+  view.rerender(<SettingsPage {...props('прораб')} />);
+  expect(screen.queryByText('Проверить отправки')).toBeNull();
 });

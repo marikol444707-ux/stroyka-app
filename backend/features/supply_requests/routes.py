@@ -1171,10 +1171,18 @@ def register_supply_request_write_module(app, deps):
         response = _supply_response_for_role(row, _current_user)
         return response
 
+    def _schedule_rfq_email(background_tasks, id, company_id, notification_rows):
+        for notification in notification_rows:
+            if notification.get("emailStatus") == EMAIL_QUEUED:
+                background_tasks.add_task(
+                    _dispatch_supply_recipient_email, id, company_id, notification["recipientId"],
+                )
+
     @router.put("/supply-requests/{id}")
     def update_supply_request(
         id: int,
         data: dict,
+        background_tasks: BackgroundTasks,
         x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         _current_user: dict = Depends(get_current_user),
@@ -1246,6 +1254,7 @@ def register_supply_request_write_module(app, deps):
             conn.autocommit = False
             try:
                 validate_supply_request_transition(action=action, role=role, current_status=req.get("status"))
+                notification_rows = []
                 category = str(req.get('category') or '').strip()
                 if category:
                     # Match the manual route's company -> request -> supplier lock order.
@@ -1293,12 +1302,14 @@ def register_supply_request_write_module(app, deps):
                     targets = sorted({row['supplier_id'] for row in cur.fetchall()})
                     if targets:
                         validate_rfq_dispatch_request(approved)
-                        _stage_rfq(cur, approved, effective_user, targets, {}, _payment_ledger_available(cur))
-                        # The durable email queue is drained by the existing worker after commit.
+                        _, _, notification_rows = _stage_rfq(
+                            cur, approved, effective_user, targets, {}, _payment_ledger_available(cur))
                 cur.execute(SUPPLY_SELECT + " WHERE id=%s AND company_id=%s", (id,req.get("company_id")))
                 row = cur.fetchone()
                 result = _supply_response_for_role(row, effective_user) if row else {"ok": True}
                 conn.commit()
+                if notification_rows:
+                    _schedule_rfq_email(background_tasks, id, req["company_id"], notification_rows)
                 return result
             except SupplyRequestWorkflowViolation as exc:
                 conn.rollback()
@@ -1664,11 +1675,7 @@ def register_supply_request_write_module(app, deps):
                 cur, req, effective_user, supplier_ids, data, ledger_present)
             selected_scope_ids = supplier_ids
             conn.commit()
-            for notification in notification_rows:
-                if notification.get("emailStatus") == EMAIL_QUEUED:
-                    background_tasks.add_task(
-                        _dispatch_supply_recipient_email, id, company_id, notification["recipientId"],
-                    )
+            _schedule_rfq_email(background_tasks, id, company_id, notification_rows)
             return {
                 "ok": True,
                 "created": len(created),

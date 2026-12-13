@@ -1,3 +1,4 @@
+import MaxDeliveryReview from '../features/settings/MaxDeliveryReview';
 import CompanyDocumentArchive from '../features/counterparty-documents/CompanyDocumentArchive';
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Eye, FileText, Plus, Trash2, Upload, X } from 'lucide-react';
@@ -93,6 +94,7 @@ export default function SettingsPage({
       if (scopeRef.current === owner) setDocumentBusy(false);
     }
   };
+  const canManageMaxSupport = ['system_owner','platform_admin'].includes(user?.platformRole);
   const canManageSitePricing = ['system_owner', 'platform_admin'].includes(user?.role);
   const canManageArchive = ['директор', 'зам_директора'].includes(user?.role);
   const missing = Object.entries({fullName:'Наименование',inn:'ИНН',directorName:'Руководитель',bankName:'Банк',rs:'Расчётный счёт'})
@@ -101,6 +103,11 @@ export default function SettingsPage({
     <div>
       {user?.role === 'директор' && (
         <CompanyDataExportCard API={API} companyId={companyId} C={C} card={card} btnO={btnO} btnG={btnG} />
+      )}
+      {user?.role === 'директор' && (!user.supportDataSession || canManageMaxSupport) && (
+        <MaxDeliveryReview key={[companyId,user.id,user.supportDataSession?.id].join('/')}
+          API={API} companyId={companyId} C={C} card={card} btnO={btnO} btnG={btnG}
+          readOnly={Boolean(user.supportDataSession && user.supportDataSession.accessMode !== 'write')} />
       )}
       <SettingsTabsNav settingsTab={settingsTab} setSettingsTab={setSettingsTab} btnO={btnO} btnG={btnG} canManageSitePricing={canManageSitePricing} canManageArchive={canManageArchive}/>
 

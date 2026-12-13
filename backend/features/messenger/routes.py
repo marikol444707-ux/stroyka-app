@@ -3469,8 +3469,8 @@ def register_messenger_module(app, deps):
                                last_error=%s, failed_at=NOW(), next_attempt_at=NOW()+INTERVAL '5 minutes',
                                updated_at=NOW()
                          WHERE provider='max' AND id=%s AND company_id=%s AND owner_scope='company'
-                           AND status='sending' RETURNING *
-                    """, (detail, claimed['id'], claimed['company_id']))
+                           AND status='sending' AND updated_at=%s RETURNING *
+                    """, (detail, claimed['id'], claimed['company_id'], claimed['updated_at']))
                     updated = cur.fetchone()
                     conn.commit()
                     failed.append({"id": claimed["id"], "error": detail,
@@ -3480,10 +3480,12 @@ def register_messenger_module(app, deps):
                     UPDATE messenger_outbox SET status='sent', provider_message_id=%s,
                            sent_at=NOW(),last_error='',next_attempt_at=NULL,updated_at=NOW()
                      WHERE provider='max' AND id=%s AND company_id=%s AND owner_scope='company'
-                       AND status='sending' RETURNING *
-                """, (provider_message_id, claimed['id'], claimed['company_id']))
+                       AND status='sending' AND updated_at=%s RETURNING *
+                """, (provider_message_id, claimed['id'], claimed['company_id'], claimed['updated_at']))
                 updated = cur.fetchone()
                 conn.commit()
+                if not updated:
+                    continue
                 sent.append({"id": claimed["id"], "providerMessageId": provider_message_id,
                              "response": response, "item": _public_messenger_outbox_item(updated)})
 
@@ -3534,7 +3536,7 @@ def register_messenger_module(app, deps):
                            last_error='',
                            next_attempt_at=NULL,
                            updated_at=NOW()
-                     WHERE provider='max' AND id=%s
+                     WHERE provider='max' AND id=%s AND status<>'sending'
                        AND COALESCE(event_type,'')<>'supplier_kp_requested'
                        AND {WORKER_OUTBOX_SCOPE_SQL}
                  RETURNING *
@@ -3551,7 +3553,7 @@ def register_messenger_module(app, deps):
                            failed_at=NOW(),
                            next_attempt_at=NOW() + (%s || ' seconds')::interval,
                            updated_at=NOW()
-                     WHERE provider='max' AND id=%s
+                     WHERE provider='max' AND id=%s AND status<>'sending'
                        AND COALESCE(event_type,'')<>'supplier_kp_requested'
                        AND {WORKER_OUTBOX_SCOPE_SQL}
                  RETURNING *
@@ -3566,7 +3568,7 @@ def register_messenger_module(app, deps):
                            last_error='',
                            next_attempt_at=NULL,
                            updated_at=NOW()
-                     WHERE provider='max' AND id=%s
+                     WHERE provider='max' AND id=%s AND status<>'sending'
                        AND COALESCE(event_type,'')<>'supplier_kp_requested'
                        AND {WORKER_OUTBOX_SCOPE_SQL}
                  RETURNING *
@@ -3580,7 +3582,7 @@ def register_messenger_module(app, deps):
                        SET status='skipped',
                            last_error=%s,
                            updated_at=NOW()
-                     WHERE provider='max' AND id=%s
+                     WHERE provider='max' AND id=%s AND status<>'sending'
                        AND COALESCE(event_type,'')<>'supplier_kp_requested'
                        AND {WORKER_OUTBOX_SCOPE_SQL}
                  RETURNING *
@@ -3629,6 +3631,92 @@ def register_messenger_module(app, deps):
             body["secret"] = max_webhook_secret
         result = max_api_request("POST", "/subscriptions", data=body)
         return {"ok": True, "subscription": body, "result": result}
+
+    def review_company(cur, user, company, mode, action):
+        if user.get("supportDataSession") and user.get("platformRole") not in ("system_owner", "platform_admin"):
+            raise HTTPException(403, "Требуется доступ администратора")
+        context = resolve_work_company_context(cur, user, None, action,
+            x_company_id=company, x_company_mode=mode)
+        if context.get("mode") != "company":
+            raise HTTPException(409, "Выберите одну компанию")
+        return resolve_outbox_read_company_ids(context, effective_company_actors(user, context),
+            leadership_roles=("директор",))[0]
+
+    # Re-check all conditions atomically on write. A refreshed sending attempt
+    # must never be released by a previous review screen.
+    review_time = "COALESCE(o.updated_at,o.created_at)"
+    review_ready = f"{review_time} <= NOW() - interval '10 minutes'"
+    retry_allowed = f"""(COALESCE(o.event_type,'') <> 'supplier_kp_requested'
+                          OR (o.entity_type='supply_request' AND {SUPPLIER_MESSAGE_ELIGIBLE_SQL}))"""
+    review_scope = """o.provider='max' AND o.owner_scope='company'
+                      AND o.company_id=%s AND o.status='sending'"""
+
+    @app.get("/messenger-outbox/max-review")
+    def list_max_review(
+        x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
+        current_user: dict = Depends(get_current_user),
+    ):
+        conn = get_db()
+        try:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                company = review_company(cur, current_user, x_company_id, x_company_mode, "read")
+                cur.execute(f"""SELECT o.id,o.title,o.event_type,o.entity_id,
+                            COALESCE(NULLIF(u.name,''),o.chat_id,o.external_user_id) AS recipient,
+                            {review_time} AS started, {review_ready} AS ready, {retry_allowed} AS eligible
+                        FROM messenger_outbox o LEFT JOIN users u ON u.id=o.user_id
+                        WHERE {review_scope} ORDER BY started,o.id""", (company,))
+                return {"items": [dict(id=r["id"], title=r["title"], eventType=r["event_type"],
+                    entityId=r["entity_id"], recipient=r["recipient"], version=_iso_value(r["started"]),
+                    ready=bool(r["ready"]), canRetry=bool(r["ready"] and r["eligible"]))
+                    for r in cur.fetchall()]}
+        finally:
+            conn.close()
+
+    @app.post("/messenger-outbox/max-review/{message_id}")
+    def resolve_max_review(
+        message_id: int, data: dict,
+        x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
+        current_user: dict = Depends(get_current_user),
+    ):
+        from ..audit_ownership.runtime import insert_audit_event
+        decision = data.get("decision")
+        if data.get("confirmed") is not True or decision not in ("retry", "delivered"):
+            raise HTTPException(400, "Подтвердите проверку доставки в MAX")
+        try:
+            version = dt.datetime.fromisoformat(data["version"])
+            if version.tzinfo is not None:
+                raise ValueError()
+        except (KeyError, ValueError, TypeError):
+            raise HTTPException(400, "Обновите список сообщений")
+        retry = decision == "retry"
+        status = "queued" if retry else "sent"
+        conn = get_db()
+        conn.autocommit = False
+        try:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                company = review_company(cur, current_user, x_company_id, x_company_mode, "update")
+                cur.execute(f"""UPDATE messenger_outbox o SET status=%s, updated_at=clock_timestamp(),
+                        next_attempt_at=NULL, last_error='', failed_at=NULL,
+                        sent_at=CASE WHEN %s THEN NULL ELSE NOW() END
+                    WHERE {review_scope} AND o.id=%s AND {review_ready} AND {review_time}=%s
+                        AND (NOT %s OR {retry_allowed})
+                    RETURNING o.id""", (status,retry,company,message_id,version,retry))
+                if not cur.fetchone():
+                    raise HTTPException(409, "Сообщение ещё отправляется, изменилось или недоступно. Обновите список.")
+                insert_audit_event(cur, user_id=current_user["id"], user_name=current_user.get("name"),
+                    user_role=current_user.get("platformRole") or current_user.get("role"),
+                    action="max_review_"+decision, entity_type="messenger_outbox", entity_id=message_id,
+                    description="Повтор MAX после проверки" if retry else "Доставка MAX подтверждена вручную",
+                    owner_scope="company", company_id=company)
+            conn.commit()
+            return {"id": message_id, "status": status}
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
     @app.get("/messenger-outbox")
     def list_messenger_outbox(
