@@ -49,7 +49,7 @@ class EstimateOwnerTests(unittest.TestCase):
         start = source.index("def ai_generate_estimate")
         end = source.index("app.include_router", start)
         body = source[start:end]
-        self.assertIn("(company_id, project_id, project_name, name, version, sections_json, smeta_type, work_package, status)", body)
+        self.assertIn("(company_id, project_id, project_name, name, version, sections_json, smeta_type, work_package, status, creator_user_id)", body)
         self.assertIn("explicit_estimate_company_id", body)
         self.assertNotIn("INSERT INTO estimates\n                   (project_id, project_name", body)
 

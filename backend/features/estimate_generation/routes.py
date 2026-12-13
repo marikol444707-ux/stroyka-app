@@ -212,9 +212,9 @@ def register_estimate_generation_module(app, deps):
 
         final_name = (parsed.get("name") or name_hint or "Сгенерированная смета")
         cur.execute("""INSERT INTO estimates
-                       (company_id, project_id, project_name, name, version, sections_json, smeta_type, work_package, status)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-            (company_id, int(project_id) if project_id else None, project_name, final_name, version, _json.dumps(sections, ensure_ascii=False), smeta_type, work_package, status))
+                       (company_id, project_id, project_name, name, version, sections_json, smeta_type, work_package, status, creator_user_id)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+            (company_id, int(project_id) if project_id else None, project_name, final_name, version, _json.dumps(sections, ensure_ascii=False), smeta_type, work_package, status, actor.get("id")))
         new_id = cur.fetchone()[0]
         conn.commit()
         cur.close(); conn.close()

@@ -21,7 +21,7 @@ def receipt_quantities(receipt):
         "warehouseTarget", "selectedAction", "companyId",
     ) if k in receipt}
     visible["items"] = [
-        {k: line[k] for k in ("id", "name", "materialName", "quantity", "unit", "category", "workPackage",
+        {k: line[k] for k in ("id", "name", "materialName", "quantity", "documentQuantity", "shortage", "defective", "unit", "category", "workPackage",
                               "shortage", "defective", "receivedQuantity") if k in line}
         for line in receipt["items"] if isinstance(line, dict)
     ]

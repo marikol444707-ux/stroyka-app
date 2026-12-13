@@ -1027,8 +1027,8 @@ def register_estimate_changes_module(app, deps):
             )
             cur.execute(
                 """INSERT INTO estimates
-                   (company_id,project_id,project_name,name,version,sections_json,smeta_type,work_package,status)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'Активная')
+                   (company_id,project_id,project_name,name,version,sections_json,smeta_type,work_package,status,creator_user_id)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'Активная',%s)
                    RETURNING id,created_at""",
                 (
                     company_id,
@@ -1039,6 +1039,7 @@ def register_estimate_changes_module(app, deps):
                     json.dumps(sections, ensure_ascii=False),
                     smeta_type,
                     work_package,
+                    actor.get("id"),
                 ),
             )
             created = cur.fetchone()

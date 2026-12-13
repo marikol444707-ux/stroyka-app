@@ -564,3 +564,19 @@ test('distribution accepts decimals only and explains overdraw without negative 
   expect(screen.getByText(/Больше, чем на складе/)).toBeInTheDocument();
   expect(screen.queryByText(/останется -/)).toBeNull();
 });
+
+test('выбранный получатель сохраняется вместе с объектом', async () => {
+  const read = global.fetch;
+  global.fetch = jest.fn(async (url, opts) => url.includes('/sources')
+    ? {ok: true, json: async () => ({items: sources, recipients:[{id: 4, name:'Получатель', role:'мастер'}]})}
+    : read(url, opts));
+  render(<DistributionWorkspace {...props}/>);
+  await screen.findByText(/Осталось по распределению/);
+  for (const [label, value] of [['Партия 1','5'],['Объект 1','11'],['Получатель 1','4'],['Количество 1','1'],['Основание распределения','Выдача']]) {
+    fireEvent.change(screen.getByLabelText(label), {target:{value}});
+  }
+  fireEvent.click(screen.getByRole('button',{name:'Распределить одним пакетом'}));
+  await waitFor(() => expect(global.fetch.mock.calls.some(call => call[1]?.method === 'POST')).toBe(true));
+  const [, options] = global.fetch.mock.calls.find(call => call[1]?.method === 'POST');
+  expect(JSON.parse(options.body).rows[0]).toMatchObject({projectId: 11, recipientId: 4});
+});

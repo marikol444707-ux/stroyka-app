@@ -8,6 +8,22 @@ import { formatRub } from '../../utils/formatMoney';
 import FormErrorNotice from '../common/FormErrorNotice';
 import { receiptRecoveryTarget } from '../../utils/receiptRecovery';
 
+function ReceiptDifference({item, index, onChange, style}) {
+  const short = Number(item.shortage || 0);
+  const rejected = Number(item.defective || 0);
+  const accepted = Math.round((Number(item.quantity) - short - rejected) * 1e6) / 1e6;
+  const invalid = short < 0 || rejected < 0 || !Number.isFinite(accepted) || accepted < 0;
+  return <div style={{gridColumn: '1 / -1', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center'}}>
+    {[['shortage', 'Недостача'], ['defective', 'Брак']].map(([key, label]) =>
+      <label key={key} style={{fontSize: 13}}>{label}
+        <input type="number" min="0" step="any" inputMode="decimal" aria-label={label + ' ' + (index + 1)}
+          style={{...style, width: 92}} value={item[key] ?? ''} onChange={event => onChange(index, {[key]:event.target.value})} />
+      </label>)}
+    {item.quantity && (invalid ? <span role="alert">Проверьте недостачу и брак</span>
+      : <span>К приёмке {accepted.toLocaleString('ru-RU', {maximumFractionDigits:6})} {item.unit}</span>)}
+  </div>;
+}
+
 export function WarehouseInvoiceForm({
   user,
   newInvoice,
@@ -321,6 +337,7 @@ export function WarehouseInvoiceForm({
               <button onClick={() => removeItem(idx)} style={{...btnR,padding:'5px 8px'}}><X size={12}/></button>
             </>
           )}
+          <ReceiptDifference item={item} index={idx} onChange={setItem} style={compactInput}/>
         </div>
       ))}
 
@@ -566,6 +583,7 @@ export function WarehouseInvoiceCard({
                       {renderControlBadge(ctrl)}
                     </div>
                     {item.invoiceOriginalName && item.invoiceOriginalName !== item.name && <p style={{color:C.textMuted,fontSize:'11px',margin:'2px 0 0'}}>Из накладной: {item.invoiceOriginalName}</p>}
+                    {(item.shortage > 0 || item.defective > 0) && <p>По документу {item.documentQuantity} · недостача {item.shortage} · брак {item.defective}</p>}
                     {item.conversionStatus === 'needs_review' && <p style={{color:C.warning,fontSize:'11px',margin:'2px 0 0',fontWeight:'700'}}>Проверить упаковку: {item.documentQuantity ?? item.quantity} {item.documentUnit || item.unit || ''} · {item.conversionReviewReason || 'Нет подтвержденного правила'}</p>}
                     {ctrl.canonicalName && ctrl.canonicalName !== item.name && <p style={{color:C.info,fontSize:'11px',margin:'2px 0 0'}}>Смета: {ctrl.canonicalName}</p>}
                     {ctrl.planSourceCount > 0 && <p style={{color:C.textMuted,fontSize:'11px',margin:'2px 0 0'}}>Сгруппировано из {ctrl.planSourceCount} строк сметы</p>}
@@ -617,7 +635,8 @@ export function WarehouseInvoiceCard({
                         <td style={tblC}>
                           <b style={{fontSize:'11px'}}>{item.name || ''}</b>
                           {item.invoiceOriginalName && item.invoiceOriginalName !== item.name && <p style={{color:C.textMuted,fontSize:'10px',margin:'2px 0 0'}}>Из накладной: {item.invoiceOriginalName}</p>}
-                          {item.conversionStatus === 'needs_review' && <p style={{color:C.warning,fontSize:'10px',margin:'2px 0 0',fontWeight:'700'}}>Проверить упаковку: {item.documentQuantity ?? item.quantity} {item.documentUnit || item.unit || ''} · {item.conversionReviewReason || 'Нет подтвержденного правила'}</p>}
+                          {(item.shortage > 0 || item.defective > 0) && <p>По документу {item.documentQuantity} · недостача {item.shortage} · брак {item.defective}</p>}
+                    {item.conversionStatus === 'needs_review' && <p style={{color:C.warning,fontSize:'10px',margin:'2px 0 0',fontWeight:'700'}}>Проверить упаковку: {item.documentQuantity ?? item.quantity} {item.documentUnit || item.unit || ''} · {item.conversionReviewReason || 'Нет подтвержденного правила'}</p>}
                           {ctrl.canonicalName && ctrl.canonicalName !== item.name && <p style={{color:C.info,fontSize:'10px',margin:'2px 0 0'}}>Смета: {ctrl.canonicalName}</p>}
                           {ctrl.planSourceCount > 0 && <p style={{color:C.textMuted,fontSize:'10px',margin:'2px 0 0'}}>Сгруппировано из {ctrl.planSourceCount} строк сметы</p>}
                           {ctrl.sectionsList?.length > 0 && <p style={{color:C.textMuted,fontSize:'10px',margin:'2px 0 0'}}>{ctrl.sectionsList.slice(0,2).join(' · ')}{ctrl.sectionsList.length > 2 ? '…' : ''}</p>}

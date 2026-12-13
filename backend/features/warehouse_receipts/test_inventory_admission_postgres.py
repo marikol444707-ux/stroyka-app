@@ -53,6 +53,24 @@ class InventoryAdmissionPostgresTests(unittest.TestCase):
         self.assertEqual(self.state(),before)
         return result
 
+    def test_shortage_and_rejects_reduce_only_stock(self):
+        payload = self.act_payload()
+        line = payload['items'][0]
+        line.update(shortage='0.5', defective='0.5')
+        result = self.api('director','POST','/warehouse-invoices',payload)
+        self.assertEqual(self.sql("SELECT quantity FROM warehouse_main WHERE name=%s",(line['name'],)), [(1,)])
+        self.assertEqual(self.sql("SELECT document_quantity,received_quantity,available_quantity FROM warehouse_receipt_lots WHERE warehouse_invoice_id=%s",(result['id'],)),[(2,1,1)])
+        saved = json.loads(self.sql("SELECT items FROM warehouse_invoices WHERE id=%s",(result['id'],))[0][0])[0]
+        self.assertEqual(saved['documentQuantity'], 2)
+        self.assertEqual(saved['quantity'], 1)
+
+    def test_impossible_shortage_leaves_stock_unchanged(self):
+        payload = self.act_payload()
+        for shortage in ('-1', '3', 'текст'):
+            with self.subTest(shortage=shortage):
+                payload['items'][0].update(shortage=shortage)
+                self.reject(payload, expected=400)
+
     def test_original_act_adds_owned_stock_once_without_supplier_or_debt(self):
         payload=self.act_payload();before=self.state()
         result=self.api('director','POST','/warehouse-invoices',payload)

@@ -920,6 +920,7 @@ def init_db():
         ALTER TABLE supply_requests ADD COLUMN IF NOT EXISTS company_id INT;
         ALTER TABLE supplier_invoices ADD COLUMN IF NOT EXISTS company_id INT;
         ALTER TABLE estimates ADD COLUMN IF NOT EXISTS company_id INT;
+        ALTER TABLE estimates ADD COLUMN IF NOT EXISTS creator_user_id INTEGER;
         ALTER TABLE materials ADD COLUMN IF NOT EXISTS company_id INT;
         ALTER TABLE warehouse_main ADD COLUMN IF NOT EXISTS company_id INT;
         ALTER TABLE work_journal ADD COLUMN IF NOT EXISTS company_id INT;

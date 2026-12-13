@@ -21,7 +21,7 @@ test('a PDF original is a link, and a rejected save stays on the form', () => {
       materialEstimates={[]}
       getProjectWorkPackageOptions={() => []}
       getProjectEstimateWorkOptions={() => []}
-      invoiceItems={[]}
+      invoiceItems={[{name:'Материал', quantity:2, unit:'шт', shortage:'0.5', defective:'0.5'}]}
       invoiceTotal={0}
       draftEstimateControl={[]}
       draftControlIssues={[]}
@@ -46,6 +46,9 @@ test('a PDF original is a link, and a rejected save stays on the form', () => {
     />,
   );
 
+  expect(screen.getByLabelText('Недостача 1')).toHaveValue(0.5);
+  expect(screen.getByLabelText('Брак 1')).toHaveValue(0.5);
+  expect(screen.getByText('К приёмке 1 шт')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'PDF' })).toHaveAttribute('href', '/tenant-files/16/content');
   expect(document.querySelector('img')).toBeNull();
   expect(screen.getByRole('alert')).toHaveTextContent('проверенный оригинал');

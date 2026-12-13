@@ -100,9 +100,10 @@ describe('app shell iOS safe area', () => {
     expect(screen.getByRole('heading', { name: 'СтройКа' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Отметиться/ })).toBeInTheDocument();
     expect(screen.getByText('Иван — Субподрядчик')).toBeInTheDocument();
-    for (const label of ['Работы', 'Поруч.', 'История', 'Склад', 'Кабель', 'Снабжение', 'Документы']) {
+    for (const label of ['Работы', 'Поруч.', 'История', 'Склад', 'Снабжение', 'Документы']) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
+    expect(screen.queryByText('Кабель')).not.toBeInTheDocument();
     const header = screen.getByRole('heading', { name: 'СтройКа' }).closest('.safe-sticky-header');
     const nav = document.querySelector('.master-cabinet-nav');
     expect(header.style.getPropertyValue('--safe-pad-top')).toBe('15px');

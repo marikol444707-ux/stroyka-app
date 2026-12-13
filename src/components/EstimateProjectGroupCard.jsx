@@ -1,3 +1,4 @@
+import { promptAction } from '../utils/actionDialogs';
 import React from 'react';
 import { CheckCircle, ChevronDown, ChevronRight, ChevronUp, FileText, GitBranch, Trash2 } from 'lucide-react';
 import { formatRub } from '../utils/formatMoney';
@@ -98,6 +99,7 @@ export default function EstimateProjectGroupCard({
 
             <div style={{ padding: '2px 8px' }}>
               {group.sorted.map(est => {
+                const canManageDraft = canHardDeleteEstimate || est.ownEstimate === true;
                 const st = estimateStatusView(est, group.sorted);
                 const isUsed = group.active?.id === est.id;
                 const diffBase = (group.active && group.active.id !== est.id) ? group.active : group.sorted.find(other => other.id !== est.id);
@@ -118,7 +120,18 @@ export default function EstimateProjectGroupCard({
                       {diffBase && onCreateReconciliation && <button onClick={e => { e.stopPropagation(); onCreateReconciliation(diffBase, est); }} style={{ ...(btnO || btnB), padding: '4px 8px', fontSize: '11px' }}><GitBranch size={11} />Сверка</button>}
                       {canActivateEstimate && est.status !== 'Активная' && <button onClick={e => { e.stopPropagation(); setEstimateStatusRemote(est, 'Активная'); }} style={{ ...btnGr, padding: '4px 8px', fontSize: '11px' }}><CheckCircle size={11} />Активной</button>}
                       {canActivateEstimate && est.status === 'Активная' && <button onClick={e => { e.stopPropagation(); setEstimateStatusRemote(est, 'Черновик'); }} style={{ ...btnG, padding: '4px 8px', fontSize: '11px' }}>Снять активность</button>}
-                      {canHardDeleteEstimate && est.status === 'Черновик' && <button onClick={e => { e.stopPropagation(); deleteEstimateRemote(est); }} title="Удалить неиспользуемый черновик" style={{ ...btnR, padding: '4px 8px', fontSize: '11px' }}><Trash2 size={11} />Удалить</button>}
+                      {canManageDraft && <button type="button" style={btnG} onClick={async event => {
+                        event.stopPropagation();
+                        const answer = await promptAction({
+                          title: 'Переименовать смету', submitLabel: 'Сохранить',
+                          fields: [{name: 'name', label: 'Название', required: true, defaultValue: est.name}],
+                        });
+                        const name = answer?.name?.trim();
+                        if (name && name !== est.name) setEstimateStatusRemote(est, est.status || 'Черновик', name);
+                      }}>Переименовать</button>}
+                      {canManageDraft && !isArchivedEstimate(est) && <button type="button" style={btnG}
+                        onClick={event => { event.stopPropagation(); setEstimateStatusRemote(est, 'Архив'); }}>В архив</button>}
+                      {canManageDraft && est.status === 'Черновик' && <button onClick={e => { e.stopPropagation(); deleteEstimateRemote(est); }} title="Удалить неиспользуемый черновик" style={{ ...btnR, padding: '4px 8px', fontSize: '11px' }}><Trash2 size={11} />Удалить</button>}
                       <ChevronRight size={16} color={C.textMuted} />
                     </div>
                   </div>

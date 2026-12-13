@@ -19,7 +19,7 @@ class ReleaseRevisionGraphTests(unittest.TestCase):
         config = Config(str(root / 'alembic.ini'))
         config.set_main_option('script_location', str(root / 'migrations'))
         graph = ScriptDirectory.from_config(config)
-        self.assertEqual(graph.get_heads(), ['0143_exact_money'])
+        self.assertEqual(graph.get_heads(), ['0144_estimate_author'])
         for revision in graph.walk_revisions():
             self.assertLessEqual(len(revision.revision), 32, revision.revision)
         main_job = graph.get_revision('0101_job_candidates')
@@ -66,11 +66,12 @@ class ReleaseRevisionGraphTests(unittest.TestCase):
             '0141_agreement_numbers',
             '0142_retention_status',
             '0143_exact_money',
+            '0144_estimate_author',
         ])
         # A database stamped with main's previous head receives the server chain.
         from_main = upgrade_ids('0102_platform_company_features')
         self.assertEqual(from_main[0], '0101_manual_brigade_origins')
-        self.assertEqual(from_main[-27:], [
+        self.assertEqual(from_main[-28:], [
             '0117_invoice_template_owners',
             '0118_main_server_heads',
             '0119_room_measurement_owners',
@@ -98,6 +99,7 @@ class ReleaseRevisionGraphTests(unittest.TestCase):
             '0141_agreement_numbers',
             '0142_retention_status',
             '0143_exact_money',
+            '0144_estimate_author',
         ])
         self.assertNotIn('0101_job_candidates', from_main)
         self.assertEqual(upgrade_ids('0101_job_candidates')[0], '0102_platform_company_features')

@@ -215,7 +215,7 @@ def register_estimate_read_module(app, deps):
                        COALESCE(e.smeta_type,'Заказчик'),COALESCE(e.work_package,'Основная'),COALESCE(e.is_template,FALSE),e.status,e.created_at,
                        (SELECT COUNT(*) FROM estimate_versions ev WHERE ev.estimate_id=e.id) as version_count,
                        (SELECT MAX(ev.created_at) FROM estimate_versions ev WHERE ev.estimate_id=e.id) as latest_version_at,
-                       e.company_id,e.revision"""
+                       e.company_id,e.revision,e.creator_user_id"""
         where_sql = visibility_sql
         query_params = list(visibility_params)
         if requested_ids:
@@ -291,6 +291,8 @@ def register_estimate_read_module(app, deps):
                 sections_loaded=sections_loaded,
                 total_override=summary_total,
             ))
+            if role == "сметчик":
+                result[-1]["ownEstimate"] = bool(row_actor.get("id") and len(r) > 15 and r[15] == row_actor["id"])
         return result
 
 
@@ -350,7 +352,7 @@ def register_estimate_read_module(app, deps):
                        COALESCE(e.smeta_type,'Заказчик'),COALESCE(e.work_package,'Основная'),COALESCE(e.is_template,FALSE),e.status,e.created_at,
                        (SELECT COUNT(*) FROM estimate_versions ev WHERE ev.estimate_id=e.id) as version_count,
                        (SELECT MAX(ev.created_at) FROM estimate_versions ev WHERE ev.estimate_id=e.id) as latest_version_at,
-                       e.company_id,e.revision"""
+                       e.company_id,e.revision,e.creator_user_id"""
         cur.execute(
             f"SELECT {base_cols} FROM estimates e WHERE e.id=%s AND {visibility_sql}",
             (id, *visibility_params),
@@ -406,12 +408,15 @@ def register_estimate_read_module(app, deps):
             sections = []
             summary_total = 0
         cur.close(); conn.close()
-        return _estimate_response_payload_from_row(
+        result = _estimate_response_payload_from_row(
             r,
             sections,
             sections_loaded=role != "бухгалтер",
             total_override=summary_total,
         )
+        if role == "сметчик":
+            result["ownEstimate"] = bool(row_actor.get("id") and len(r) > 15 and r[15] == row_actor["id"])
+        return result
 
     app.include_router(router)
     globals()['get_estimates'] = get_estimates
@@ -553,9 +558,9 @@ def register_estimate_write_module(app, deps):
                                       for row in cur.fetchall()]
             sections, _ = _normalize_estimate_adjustment_rows(validated_sections(data.get("sections", [])))
             cur.execute("""INSERT INTO estimates
-                           (company_id,project_id,project_name,name,version,sections_json,smeta_type,work_package,status)
-                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-                (company_id,project_id,project_name,data.get("name",""),data.get("version","1.0"),j.dumps(sections,ensure_ascii=False),smeta_type,work_package,status))
+                           (company_id,project_id,project_name,name,version,sections_json,smeta_type,work_package,status,creator_user_id)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                (company_id,project_id,project_name,data.get("name",""),data.get("version","1.0"),j.dumps(sections,ensure_ascii=False),smeta_type,work_package,status,actor.get("id") or current_user.get("id")))
             row = cur.fetchone()
             new_estimate_id = row.get("id")
             if status == "Активная" and smeta_type == "Заказчик" and project_id:
@@ -677,7 +682,7 @@ def register_estimate_write_module(app, deps):
             raise HTTPException(409, detail="Обновите страницу и проверьте источники расхода материалов")
         expected_revision = require_estimate_revision(cur, id, estimate_scope["companyId"], data)
         cur.execute("""SELECT sections_json, name, version, project_name, COALESCE(smeta_type,'Заказчик'), status,
-                              COALESCE(work_package,'Основная')
+                              COALESCE(work_package,'Основная'), creator_user_id
                          FROM estimates WHERE id=%s AND company_id=%s""",
                     (id, estimate_scope["companyId"]))
         prev = cur.fetchone()
@@ -768,6 +773,10 @@ def register_estimate_write_module(app, deps):
         new_smeta_type = data.get("smetaType") or prev[4] or "Заказчик"
         new_work_package = data.get("workPackage") or data.get("work_package") or prev[6] or "Основная"
         prev_status = prev[5] or "Черновик"
+        if (_current_user.get("role") == "сметчик" and new_name != (prev[1] or "")
+                and (not _current_user.get("id") or prev[7] != _current_user["id"])):
+            cur.close()
+            raise HTTPException(403, detail="Сметчик может переименовывать только свои сметы")
         current_work_package = prev[6] or "Основная"
         if _current_user.get("role") in WORKER_EXECUTION_ROLES:
             allowed_rows = _worker_allowed_estimate_items_for_scopes(cur, _current_user, [(project_name, current_work_package)]).get((project_name, current_work_package), [])
@@ -888,7 +897,7 @@ def register_estimate_write_module(app, deps):
         elif not _sections_equal_except_done(old_sections, new_sections) and _current_user.get("role") in WORKER_EXECUTION_ROLES:
             cur.close(); conn.close()
             raise HTTPException(status_code=403, detail="Исполнитель может менять в смете только выполненный объём")
-        if new_status not in ("Активная", "Черновик"):
+        if new_status not in ("Активная", "Черновик") and not (new_status == prev_status == "Архив"):
             cur.close(); conn.close()
             raise HTTPException(status_code=400, detail="Недопустимый статус сметы")
         if _current_user.get("role") in PACKAGE_LIMIT_ROLES and (
@@ -1259,7 +1268,7 @@ def register_estimate_write_module(app, deps):
         current_user: dict = Depends(get_current_user),
     ):
         status = data.get("status") or "Черновик"
-        if status not in ("Активная", "Черновик"):
+        if status not in ("Активная", "Черновик", "Архив"):
             raise HTTPException(status_code=400, detail="Недопустимый статус сметы")
         conn = get_db()
         conn.autocommit = False
@@ -1286,7 +1295,7 @@ def register_estimate_write_module(app, deps):
             raise
         cur.execute("""SELECT project_id, project_name, COALESCE(smeta_type,'Заказчик'),
                               COALESCE(work_package,'Основная'), COALESCE(version,'1.0'),
-                              sections_json, COALESCE(status,'Черновик')
+                              sections_json, COALESCE(status,'Черновик'), creator_user_id
                          FROM estimates WHERE id=%s AND company_id=%s""", (id, estimate["companyId"]))
         row = cur.fetchone()
         if not row:
@@ -1303,7 +1312,21 @@ def register_estimate_write_module(app, deps):
         except Exception:
             estimate_sections = None
         affected_estimates = []
-        if status == "Активная":
+        metadata_only = status == "Архив" or "name" in data
+        name = data.get("name")
+        if metadata_only:
+            if actor["role"] == "сметчик" and (not row[7] or actor.get("id") != row[7]):
+                cur.close(); conn.rollback(); conn.close()
+                raise HTTPException(403, detail="Сметчик может переименовывать и архивировать только свои сметы")
+            if status != "Архив" and status != previous_status:
+                cur.close(); conn.rollback(); conn.close()
+                raise HTTPException(400, detail="Измените статус отдельно от названия")
+            if "name" in data:
+                if not isinstance(name, str) or not name.strip():
+                    cur.close(); conn.rollback(); conn.close()
+                    raise HTTPException(400, detail="Укажите название сметы")
+                name = name.strip()
+        if status == "Активная" and not metadata_only:
             if not _positive_int_or_none(project_id):
                 cur.close()
                 conn.rollback()
@@ -1323,18 +1346,19 @@ def register_estimate_write_module(app, deps):
                         (id, estimate["companyId"], project_id, smeta_type, work_package))
             affected_estimates = [{"id": row[0], "revision": row[1], "previousRevision": row[2], "status": "Черновик"}
                                   for row in cur.fetchall()]
-        cur.execute("UPDATE estimates SET status=%s WHERE id=%s AND company_id=%s RETURNING revision", (status, id, estimate["companyId"]))
+        cur.execute("UPDATE estimates SET status=%s,name=COALESCE(%s,name) WHERE id=%s AND company_id=%s RETURNING revision",
+                    (status, name, id, estimate["companyId"]))
         saved_revision = cur.fetchone()[0]
         affected_estimates.append({"id": id, "revision": saved_revision, "previousRevision": data["expectedRevision"], "status": status})
         supply_refresh = {"scanned": 0, "updated": 0}
-        if status == "Активная" and project_name:
+        if not metadata_only and status == "Активная" and project_name:
             supply_refresh = _refresh_open_supply_controls_for_estimate(
                 cur,
                 project_name,
                 estimate["companyId"],
                 project_id,
             )
-        if status == "Активная" and smeta_type == "Заказчик":
+        if not metadata_only and status == "Активная" and smeta_type == "Заказчик":
             ensure_active_estimate_snapshot(
                 cur,
                 estimate_id=id,
@@ -1344,6 +1368,11 @@ def register_estimate_write_module(app, deps):
             )
         conn.commit()
         cur.close(); conn.close()
+        if metadata_only:
+            if name is not None:
+                affected_estimates[-1]["name"] = name
+            return {"ok": True, "revision": saved_revision, "status": status, "name": name,
+                    "affectedEstimates": affected_estimates, "supplyControlRefresh": supply_refresh}
         agent_dispatch_report = handoff_estimate_activation_transition(
             previous_status=previous_status,
             next_status=status,
@@ -1450,12 +1479,13 @@ def register_estimate_delete_module(app, deps):
             context = _resolve_work_company_context(
                 cur, current_user, None, "write", x_company_id=x_company_id, x_company_mode=x_company_mode,
             )
-            actor = next((item for item in effective_company_actors(current_user, context) if item.get("role") == "директор"), None)
+            actors = list(effective_company_actors(current_user, context))
+            actor = next((item for role in ("директор", "сметчик") for item in actors if item.get("role") == role), None)
             if not actor:
-                raise HTTPException(status_code=403, detail="Удалять неиспользуемые сметы может только директор выбранной компании")
+                raise HTTPException(status_code=403, detail="Удалить черновик может директор или сметчик, который его создал")
             cur.execute(
                 """SELECT id,company_id,project_id,COALESCE(project_name,'') AS project_name,
-                          COALESCE(status,'Черновик') AS status
+                          COALESCE(status,'Черновик') AS status, creator_user_id
                      FROM estimates
                     WHERE id=%s AND company_id=%s
                     FOR UPDATE""",
@@ -1470,6 +1500,8 @@ def register_estimate_delete_module(app, deps):
                 "projectId": row.get("project_id"),
                 "projectName": row.get("project_name") or "",
             }
+            if actor["role"] == "сметчик" and (not actor.get("id") or row.get("creator_user_id") != actor["id"]):
+                raise HTTPException(403, detail="Сметчик может удалить только свой черновик")
             require_estimate_revision(cur, id, actor["companyId"], {"expectedRevision": expectedRevision})
             if (row.get("status") or "Черновик") != "Черновик":
                 raise HTTPException(status_code=409, detail="Удалять можно только черновик. Активную смету сначала снимите с активности.")
@@ -1508,7 +1540,7 @@ def register_estimate_delete_module(app, deps):
             conn.close()
         log_audit(
             user_name=actor.get("name") or current_user.get("name") or "",
-            user_role="директор",
+            user_role=actor["role"],
             action="estimate_delete",
             entity_type="estimate",
             entity_id=id,

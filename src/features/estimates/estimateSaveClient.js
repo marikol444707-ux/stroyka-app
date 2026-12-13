@@ -36,6 +36,6 @@ export function applyConfirmedEstimateStatuses(list, originals, affected = []) {
     const change = byId.get(item.id);
     if (!change || originals.find(original => original.id === item.id) !== item
       || item.revision !== change.previousRevision) return item;
-    return {...item, status: change.status, revision: change.revision};
+    return {...item, status: change.status, revision: change.revision, ...(change.name != null ? {name: change.name} : {})};
   });
 }

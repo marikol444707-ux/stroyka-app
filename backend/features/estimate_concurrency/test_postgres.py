@@ -71,7 +71,7 @@ class EstimateConcurrencyPostgresTests(unittest.TestCase):
                 raise RuntimeError('Not the intended socket-only test database.')
             cur.execute('''CREATE TABLE projects (id INTEGER PRIMARY KEY,company_id INTEGER NOT NULL,name TEXT);
             CREATE TABLE estimates (
-                id SERIAL PRIMARY KEY, company_id INTEGER NOT NULL, project_id INTEGER,
+                id SERIAL PRIMARY KEY, company_id INTEGER NOT NULL, project_id INTEGER, creator_user_id INTEGER,
                 project_name TEXT NOT NULL DEFAULT '', name TEXT NOT NULL,
                 version TEXT NOT NULL DEFAULT '1.0', sections_json TEXT NOT NULL DEFAULT '[]',
                 smeta_type TEXT NOT NULL DEFAULT 'Заказчик', status TEXT NOT NULL DEFAULT 'Черновик',
@@ -769,6 +769,40 @@ class EstimateConcurrencyPostgresTests(unittest.TestCase):
         self.assertEqual(self.sql('SELECT id,company_id,name,sections_json FROM estimates ORDER BY id'), before)
         self.assertEqual(self.sql('SELECT revision FROM estimates ORDER BY id'), [(1,), (1,)])
         self.assertEqual(self.put()['revision'], 2)
+
+
+    def test_estimator_owns_only_their_drafts(self):
+        actor = dict(id=10, companyId=1, role='сметчик')
+        kwargs = dict(current_user=actor, x_company_id='1', x_company_mode='company')
+        remove = self.routes['delete_estimate']
+        for key, status, author, expected in [(8, 'Черновик', 10, 404), (7, 'Активная', 10, 409),
+                                               (7, 'Черновик', 11, 403), (7, 'Черновик', None, 403)]:
+            with self.subTest(key=key, status=status, author=author):
+                revision = self.sql('UPDATE estimates SET status=%s,creator_user_id=%s WHERE id=%s RETURNING revision',
+                                    (status, author, key))[0][0]
+                with self.assertRaises(HTTPException) as caught:
+                    remove(key, hard=True, expectedRevision=revision, **kwargs)
+                self.assertEqual(caught.exception.status_code, expected)
+        revision = self.sql('UPDATE estimates SET creator_user_id=10 WHERE id=7 RETURNING revision')[0][0]
+        with patch('backend.features.estimate_deletion.service.find_estimate_delete_blockers', return_value=[]), \
+             patch('backend.features.estimate_deletion.service.delete_estimate_technical_records'):
+            self.assertTrue(remove(7, hard=True, expectedRevision=revision, **kwargs)['ok'])
+        self.assertEqual(self.sql('SELECT id FROM estimates'), [(8,)])
+
+    def test_estimator_rename_archive_preserves_sections(self):
+        actor = dict(id=10, companyId=1, role='сметчик')
+        kwargs = dict(current_user=actor, x_company_id='1', x_company_mode='company')
+        change = self.routes['update_estimate_status']
+        revision = self.sql('UPDATE estimates SET creator_user_id=11 WHERE id=7 RETURNING revision')[0][0]
+        with self.assertRaises(HTTPException) as caught:
+            change(7, dict(expectedRevision=revision, status='Архив'), BackgroundTasks(), **kwargs)
+        self.assertEqual(caught.exception.status_code, 403)
+        revision = self.sql('UPDATE estimates SET creator_user_id=10 WHERE id=7 RETURNING revision')[0][0]
+        result = change(7, dict(expectedRevision=revision, status='Архив', name='Редакция'),
+                        BackgroundTasks(), **kwargs)
+        self.assertGreater(result['revision'], revision)
+        self.assertEqual(self.sql('SELECT name,status,sections_json FROM estimates WHERE id=7'),
+                         [('Редакция','Архив','[]')])
 
 
 if __name__ == '__main__':

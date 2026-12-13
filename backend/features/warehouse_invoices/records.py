@@ -977,6 +977,8 @@ def _create_warehouse_invoice_record(data: dict, current_user: dict, *, x_compan
             if amount_errors:
                 raise HTTPException(422, "; ".join(amount_errors))
         items_list = normalized_invoice.get("items") or items_list
+        from ..warehouse_receipts.discrepancies import apply_discrepancies
+        apply_discrepancies(items_list)
         invoice_vat = normalized_invoice.get("vat") or data.get("vat") or "Без НДС"
         total_base = normalized_invoice.get("totalBase", 0)
         total_vat = normalized_invoice.get("totalVat", 0)
