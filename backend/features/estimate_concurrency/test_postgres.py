@@ -80,6 +80,9 @@ class EstimateConcurrencyPostgresTests(unittest.TestCase):
             ); CREATE TABLE work_journal (
                 id SERIAL PRIMARY KEY, company_id INTEGER, estimate_id INTEGER, quantity NUMERIC,
                 status TEXT, estimate_item_key TEXT, section_name TEXT, estimate_item_name TEXT, description TEXT
+            ); CREATE TABLE audit_log (
+                user_id int, user_name text, user_role text, action text, entity_type text, entity_id int,
+                description text, project_name text, owner_scope text, company_id int, project_id int
             ); CREATE TABLE estimate_versions (
                 id SERIAL PRIMARY KEY, estimate_id INTEGER NOT NULL,
                 version_label TEXT, sections_json TEXT, total NUMERIC, comment TEXT, created_by TEXT
@@ -146,7 +149,7 @@ class EstimateConcurrencyPostgresTests(unittest.TestCase):
             '_normalize_estimate_adjustment_rows': lambda rows: (rows, []),
             '_safe_float': lambda value: float(value or 0),
             '_float_or_zero': lambda value: float(value or 0),
-            'ESTIMATE_WRITE_ROLES': ('директор',), 'WORKER_EXECUTION_ROLES': (),
+            'ESTIMATE_WRITE_ROLES': ('директор','прораб','главный_инженер','сметчик'), 'WORKER_EXECUTION_ROLES': (),
             'PACKAGE_LIMIT_ROLES': (), 'LEADERSHIP_ROLES': ('директор',),
             'can_activate_estimate': can_activate_estimate,
             'foreman_removed_estimate_rows': foreman_removed_estimate_rows,
@@ -313,6 +316,34 @@ class EstimateConcurrencyPostgresTests(unittest.TestCase):
             self.assertEqual(caught.exception.status_code, 409)
         self.assertEqual(result['estimate']['revision'], 1)
         self.assertEqual(self.sql('SELECT name,revision FROM estimates WHERE id=7'), [('A', 3)])
+
+    def test_restricted_changes_never_write_estimate_or_version(self):
+        original = [{"name": "Section", "items": [{"id": 1, "name": "Work", "quantity": 2, "isImported": True}]}]
+        self.sql("UPDATE estimates SET sections_json=%s WHERE id=7", (json.dumps(original),))
+        before = self.snapshot()
+        for role in ("прораб", "главный_инженер"):
+            for field, value in [("name", "Other"), ("quantity", 3), ("priceWork", "changed"), ("unit", "м"), ("append", None)]:
+                rows = copy.deepcopy(original)
+                if field == "append":
+                    rows[0]["items"].append({"name": "New"})
+                else:
+                    rows[0]["items"][0][field] = value
+                with self.subTest(role=role, field=field):
+                    with self.assertRaises(HTTPException) as error:
+                        self.route(7, dict(sections=rows, expectedRevision=2), "1", "company",
+                                   {"companyId": 1, "role": role, "name": "Actor"})
+                    self.assertEqual(error.exception.status_code, 403)
+                    self.assertEqual(self.snapshot(), before)
+
+    def test_saved_snapshot_uses_actor_and_server_sections(self):
+        for role in ("прораб", "главный_инженер", "сметчик"):
+            rows = [{"items": [{"name": "Work", "isImported": True, "quantity": 2}]}]
+            revision = self.sql("UPDATE estimates SET sections_json=%s WHERE id=7 RETURNING revision", (json.dumps(rows),))[0][0]
+            rows[0]["items"][0]["comment"] = role
+            result = self.route(7, dict(sections=rows, expectedRevision=revision, updatedBy="Spoof"), "1", "company",
+                                {"companyId": 1, "role": role, "name": "Actor"})
+            self.assertEqual(result["sections"], rows)
+            self.assertEqual(self.sql("SELECT created_by,sections_json::jsonb FROM estimate_versions ORDER BY id DESC LIMIT 1"), [("Actor", rows)])
 
     def test_put_returns_new_revision_and_old_revision_conflicts_without_history(self):
         result = self.put('newer')

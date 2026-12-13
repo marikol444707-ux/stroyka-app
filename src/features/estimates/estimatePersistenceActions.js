@@ -30,8 +30,8 @@ export async function persistEstimateAction({
   }
   // Without an editor/session token there is no safe basis for background reviews.
   if (!isCurrent()) return {ok: true, stale: true, revision: data.revision, isCurrent};
-  const saved = {...est, revision: data.revision};
-  operation.finish({status: 'saved', revision: data.revision});
+  const saved = {...est, sections: data.sections ?? est.sections, revision: data.revision};
+  operation.finish({status: 'saved', revision: data.revision, estimate: saved});
   setEstimatesList?.(prev => prev.map(item => item.id === est.id ? saved : item));
   acknowledged = saved;
   const nextEstimates = estimateListWithUpdatedEstimate ? estimateListWithUpdatedEstimate(saved) : estimatesList;

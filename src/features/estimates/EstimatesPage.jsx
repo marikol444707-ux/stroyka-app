@@ -32,6 +32,7 @@ export default function EstimatesPage({ ctx }) {
     WorkAssignmentStatusPanel,
   } = ctx;
   const effectiveUserRole = estimateRoleForContext(user, companyContext);
+  const progressOnly = ['прораб', 'главный_инженер'].includes(effectiveUserRole);
   const isLeadershipUser = canManageEstimateForContext(user, companyContext);
   const canActivateEstimate = canActivateEstimateForContext(user, companyContext);
 
@@ -184,14 +185,14 @@ export default function EstimatesPage({ ctx }) {
                   buildEstimateWorkSummary={buildEstimateWorkSummary}
                   estimateIssueDomId={estimateIssueDomId}
                 />
-	                <EstimateAddSectionForm
+	                {!progressOnly && <EstimateAddSectionForm
 	                  card={card}
 	                  inp={inp}
                   btnO={btnO}
                   newEstimateSection={newEstimateSection}
                   setNewEstimateSection={setNewEstimateSection}
                   onAdd={()=>{if(!newEstimateSection.name) return;const section={id:Date.now(),name:newEstimateSection.name,items:[]};const updated={...selectedEstimate,sections:[...(selectedEstimate.sections||[]),section]};setSelectedEstimate(updated);setEstimatesList(prev=>prev.map(e=>e.id===updated.id?updated:e));setNewEstimateSection({name:''});}}
-                />
+                />}
                 <EstimateSectionsEditor
                   selectedEstimate={selectedEstimate}
                   showEstimateIssuesOnly={showEstimateIssuesOnly}
@@ -202,7 +203,8 @@ export default function EstimatesPage({ ctx }) {
                   setSelectedEstimate={setSelectedEstimate}
                   setEstimatesList={setEstimatesList}
                   persistEstimate={persistEstimate}
-                  canDeleteEstimateRows={effectiveUserRole !== 'прораб'}
+                  canDeleteEstimateRows={!progressOnly}
+                  progressOnly={progressOnly}
                   newEstimateItem={newEstimateItem}
                   setNewEstimateItem={setNewEstimateItem}
                   estimateIssueFocusKey={estimateIssueFocusKey}

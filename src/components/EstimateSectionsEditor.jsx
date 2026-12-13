@@ -31,6 +31,7 @@ export default function EstimateSectionsEditor({
   setEstimatesList,
   persistEstimate,
   canDeleteEstimateRows = true,
+  progressOnly = false,
   newEstimateItem,
   setNewEstimateItem,
   estimateIssueFocusKey,
@@ -193,34 +194,41 @@ export default function EstimateSectionsEditor({
                           <tr key={item.id || item._idx} id={rowDomId} data-estitem={item.id || item.name || item._idx} style={isIssueFocused ? {outline: '2px solid ' + C.warning, backgroundColor: C.warningLight} : undefined}>
                             <td style={estimateTblC}>
                               <div style={{display: 'flex', alignItems: 'center', gap: '3px'}}>
-                                {isWork ? (
+                                {isWork && !progressOnly ? (
                                   <button onClick={() => updateItem(item._idx, 'hiddenWork', !item.hiddenWork, true)} title={item.hiddenWork ? 'По этой работе будет подготовлен АОСР' : 'АОСР не требуется'} style={{border: 'none', background: 'none', cursor: 'pointer', padding: '0 1px', fontSize: '12px', opacity: item.hiddenWork ? 1 : 0.3}}>{item.hiddenWork ? '🔒' : '🔓'}</button>
                                 ) : (
                                   <span title={meta.label} style={{fontSize: '12px', width: '16px', textAlign: 'center'}}>{meta.icon}</span>
                                 )}
-                                <input value={item.name || ''} onChange={e => updateItem(item._idx, 'name', e.target.value)} onBlur={persist} style={inpCell} />
+                                <input disabled={progressOnly} value={item.name || ''} onChange={e => updateItem(item._idx, 'name', e.target.value)} onBlur={persist} style={inpCell} />
                               </div>
                             </td>
                             <td style={estimateTblC}>{autoPill(meta.icon, meta.label)}</td>
                             <td style={estimateTblC}>{autoPill(basisMeta.icon, isWork ? basisMeta.label : '—', !isWork)}</td>
                             <td style={estimateTblC}>{item.isImported ? autoPill('', qtyNorm.unit || item.unit || 'шт') : (
-                              <select aria-label={`Единица: ${item.name || 'позиция'}`} value={item.unit || 'шт'} onChange={e => updateItem(item._idx, 'unit', e.target.value, true)} style={inpCell}>
+                              <select disabled={progressOnly} aria-label={`Единица: ${item.name || 'позиция'}`} value={item.unit || 'шт'} onChange={e => updateItem(item._idx, 'unit', e.target.value, true)} style={inpCell}>
                                 {!UNITS.includes(item.unit) && item.unit ? <option value={item.unit}>{item.unit}</option> : null}
                                 {UNITS.map(unit => <option key={unit} value={unit}>{unit}</option>)}
                               </select>
                             )}</td>
-                            <td style={estimateTblC}><input aria-label={`План: ${item.name || 'позиция'}`} type="number" step="any" inputMode="decimal" value={qtyNorm.qty || ''} onChange={e => updateItem(item._idx, 'quantity', denormalizeMeasure(e.target.value, item.unit, item.quantity))} onBlur={persist} style={inpCell} /></td>
+                            <td style={estimateTblC}><input disabled={progressOnly} aria-label={`План: ${item.name || 'позиция'}`} type="number" step="any" inputMode="decimal" value={qtyNorm.qty || ''} onChange={e => updateItem(item._idx, 'quantity', denormalizeMeasure(e.target.value, item.unit, item.quantity))} onBlur={persist} style={inpCell} /></td>
                             <td style={estimateTblC}>
-                              <span
+                              {progressOnly && isWork ? <>
+                                <input aria-label={'Сделано: ' + item.name} type="number" min="0" max={qty} step="any"
+                                  value={item.doneQuantity ?? ''} onChange={e => updateItem(item._idx, 'doneQuantity', e.target.value)}
+                                  onBlur={persist} style={inpCell}/>
+                                <input aria-label={'Комментарий: ' + item.name} placeholder="Комментарий"
+                                  value={item.comment || ''} onChange={e => updateItem(item._idx, 'comment', e.target.value)}
+                                  onBlur={persist} style={inpCell}/>
+                              </> : <span
                                 aria-label={`Выполнено: ${item.name || 'работа'}`}
                                 title="Факт формируется из подтвержденного ЖПР"
                                 style={{display: 'block', color: done > 0 ? C.success : C.textMuted, fontWeight: '700'}}
                               >
                                 {isWork && done > 0 ? fmtMeasure(done, item.unit) : '—'}
-                              </span>
+                              </span>}
                             </td>
                             <td style={{...estimateTblC, color: isWork ? (qty > 0 && remain === 0 ? C.success : remain > 0 ? C.warning : C.textMuted) : C.textMuted, fontWeight: '600'}}>{isWork && qty > 0 ? fmtMeasure(remain, item.unit) : '—'}</td>
-                            <td style={estimateTblC}>{item.isImported ? <div title={importMeta || ''} style={{...inpCell, backgroundColor: C.bg, whiteSpace: 'normal', lineHeight: 1.15}}><b style={{color: C.success}}>{formatRub(importedLineTotal)}</b><div style={{color: C.textMuted, fontSize: '9px', marginTop: '1px'}}>≈ {importedUnitPrice ? formatRub(importedUnitPrice) : formatRub(0)}/{qtyNorm.unit || item.unit || 'ед.'}</div></div> : <input type="number" step="any" inputMode="decimal" title="Цена за единицу" value={item[priceField] || ''} onChange={e => updateItem(item._idx, priceField, e.target.value)} onBlur={persist} style={inpCell} />}</td>
+                            <td style={estimateTblC}>{item.isImported ? <div title={importMeta || ''} style={{...inpCell, backgroundColor: C.bg, whiteSpace: 'normal', lineHeight: 1.15}}><b style={{color: C.success}}>{formatRub(importedLineTotal)}</b><div style={{color: C.textMuted, fontSize: '9px', marginTop: '1px'}}>≈ {importedUnitPrice ? formatRub(importedUnitPrice) : formatRub(0)}/{qtyNorm.unit || item.unit || 'ед.'}</div></div> : <input disabled={progressOnly} type="number" step="any" inputMode="decimal" title="Цена за единицу" value={item[priceField] || ''} onChange={e => updateItem(item._idx, priceField, e.target.value)} onBlur={persist} style={inpCell} />}</td>
                             <td style={{...estimateTblC, ...stickySumStyle, backgroundColor: rowStickyBg, fontWeight: '700', color: C.success, whiteSpace: 'nowrap', fontSize: '12px'}}>{formatRub(sumOf(item))}</td>
                             {canDeleteEstimateRows && <td style={{...estimateTblC, ...stickyDeleteStyle, backgroundColor: rowStickyBg}}><button aria-label={`Удалить строку: ${item.name || 'позиция'}`} onClick={() => removeAt(item._idx)} style={{...btnR, padding: '3px 6px'}}><Trash2 size={11} /></button></td>}
                           </tr>
@@ -239,19 +247,19 @@ export default function EstimateSectionsEditor({
 
         return (
           <div key={section.id} style={{...card, marginBottom: '12px'}}>
-            <EstimateSectionHeader C={C} btnG={btnG} sectionName={section.name} total={total} onMarkSectionBasis={markSectionBasis} />
+            <EstimateSectionHeader C={C} btnG={btnG} sectionName={section.name} total={total} onMarkSectionBasis={progressOnly ? null : markSectionBasis} />
             <div style={{padding: '12px 16px'}}>
               {renderGroup('Работы', '🔨', works, totalW, C.accent)}
               {renderGroup('Материалы', '📦', mats, totalM, C.info)}
               {adjustments.length > 0 && renderGroup('Корректировки / исключения', '↕️', adjustments, totalAdjustment, C.warning)}
               {renderGroup('Оборудование / доставка / прочее', '⚙️', others, totalOther, C.textSec)}
-              <div style={{display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'minmax(240px,2fr) 92px 108px 108px 42px', gap: '6px', marginTop: '10px', alignItems: 'center'}}>
+              {!progressOnly && <div style={{display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'minmax(240px,2fr) 92px 108px 108px 42px', gap: '6px', marginTop: '10px', alignItems: 'center'}}>
                 <input placeholder="Добавить строку вручную: название *" value={newEstimateItem.sectionId === section.id ? newEstimateItem.name : ''} onChange={e => setNewEstimateItem({...newEstimateItem, sectionId: section.id, name: e.target.value})} style={{...inp, marginBottom: 0, fontSize: '12px'}} />
                 <input placeholder="Кол-во" type="number" step="any" inputMode="decimal" value={newEstimateItem.sectionId === section.id ? newEstimateItem.quantity : ''} onChange={e => setNewEstimateItem({...newEstimateItem, sectionId: section.id, quantity: e.target.value})} style={{...inp, marginBottom: 0, fontSize: '12px'}} />
                 <input placeholder="Цена работ" type="number" step="any" inputMode="decimal" value={newEstimateItem.sectionId === section.id ? newEstimateItem.priceWork : ''} onChange={e => setNewEstimateItem({...newEstimateItem, sectionId: section.id, priceWork: e.target.value})} style={{...inp, marginBottom: 0, fontSize: '12px'}} />
                 <input placeholder="Цена мат." type="number" step="any" inputMode="decimal" value={newEstimateItem.sectionId === section.id ? newEstimateItem.priceMaterial : ''} onChange={e => setNewEstimateItem({...newEstimateItem, sectionId: section.id, priceMaterial: e.target.value})} style={{...inp, marginBottom: 0, fontSize: '12px'}} />
                 <button onClick={() => {if (!newEstimateItem.name || newEstimateItem.sectionId !== section.id) return; const draft = {id: Date.now(), name: newEstimateItem.name, quantity: newEstimateItem.quantity, priceWork: newEstimateItem.priceWork, priceMaterial: newEstimateItem.priceMaterial}; const item = normalizeEstimateWorkingItem(draft, section.name); const sections = (selectedEstimate.sections || []).map((s, idx) => idx === si ? {...s, items: [...(s.items || []), item]} : s); const updated = {...selectedEstimate, sections}; setSelectedEstimate(updated); setEstimatesList(prev => prev.map(e => e.id === updated.id ? updated : e)); persistEstimate(updated); setNewEstimateItem({sectionId: '', itemType: 'work', name: '', unit: 'м2', quantity: '', priceWork: '', priceMaterial: '', measurementBasis: ''});}} style={{...btnO, padding: '7px 12px'}}><Plus size={13} /></button>
-              </div>
+              </div>}
             </div>
           </div>
         );
