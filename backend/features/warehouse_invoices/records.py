@@ -800,7 +800,7 @@ def _create_warehouse_invoice_record(data: dict, current_user: dict, *, x_compan
                     {'x_company_id': x_company_id, 'x_company_mode': x_company_mode}, _receipt_workflow_deps)
             original_urls = receipt_admission_result['originalUrls']
             data = {**data, 'photos': original_urls, 'photoUrls': original_urls,
-                    'photoUrl': original_urls[0], 'pagesCount': len(original_urls)}
+                    'photoUrl': original_urls[0] if original_urls else '', 'pagesCount': len(original_urls)}
         if ledger_present:
             # Stock-table locks and physical-document serialization precede
             # company serialization; project row locks are acquired afterward.
@@ -958,7 +958,8 @@ def _create_warehouse_invoice_record(data: dict, current_user: dict, *, x_compan
         first_photo_url = (data.get("photoUrl") or (photo_urls[0] if photo_urls else "") or "").strip()
         if first_photo_url and first_photo_url not in photo_urls:
             photo_urls.insert(0, first_photo_url)
-        pages_count = int(data.get("pagesCount") or data.get("pages_count") or len(photo_urls) or 1)
+        pages_count = (len(photo_urls) if receipt_admission else
+                       int(data.get("pagesCount") or data.get("pages_count") or len(photo_urls) or 1))
         warehouse_target = str(data.get("warehouseTarget") or data.get("warehouse_target") or ("object" if target_project else "main")).strip()
         warehouse_target = warehouse_target if warehouse_target in {"main", "object"} else ("object" if target_project else "main")
         selected_action = receipt_policy.get("selectedAction") or "receive_to_warehouse"

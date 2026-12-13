@@ -9,7 +9,7 @@ import json
 
 from fastapi import HTTPException
 
-from .access import build_payment_access
+from .access import build_payment_access, build_payment_membership
 from .commands import positive_id
 from .documents import build_document_resolver
 from .allocation_receipt_proofs import receipt_taxes
@@ -56,6 +56,7 @@ def _package(raw):
 
 
 def build_allocation_access(deps, operation='update'):
+    membership = build_payment_membership(deps, operation=operation)
     access = build_payment_access(deps, operation=operation)
     resolve_invoice = build_document_resolver(access)
 
@@ -73,7 +74,7 @@ def build_allocation_access(deps, operation='update'):
         cur.execute('SELECT pg_advisory_xact_lock(%s,%s)', (1735289201, company_id))
         # Current selected-company authority precedes even schema discovery.
         # Its user/company/membership locks pin this actor until caller exit.
-        actor = access(cur, actor_id, company_id, '', '')
+        actor = membership(cur, actor_id, company_id)
 
         def scope_access(project, package):
             deps['require_project_access'](actor, project)

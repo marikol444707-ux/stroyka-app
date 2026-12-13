@@ -113,6 +113,17 @@ jobs:
             backend.features.warehouse_receipts.test_inventory_admission_postgres \
             backend.features.warehouse_distribution.test_postgres.PostgresTests.test_recipient_is_a_company_member_and_saved_with_movement
 
+      - name: Run mandatory PostgreSQL checks for manual receipts and payment allocation
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips \
+            backend.features.supplier_payments.test_access_postgres.PaymentAccessTests \
+            backend.features.supplier_payments.test_accounting_sync_guards_postgres.AccountingSyncGuardTests \
+            backend.features.supplier_payments.test_delivery_payment_guards_postgres.DeliveryPaymentGuardTests \
+            backend.features.supplier_payments.test_allocation_routes_postgres.AllocationHTTPPostgresTests \
+            backend.features.supplier_payments.test_allocation_access_postgres \
+            backend.features.supplier_payments.test_cancellations_postgres.CancellationTests
+
       - name: Run mandatory PostgreSQL checks for migration locks and rollback
         run: |
           export PATH="$(pg_config --bindir):$PATH"
