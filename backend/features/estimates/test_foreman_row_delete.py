@@ -60,3 +60,8 @@ class ForemanEstimateRowDeletionTests(unittest.TestCase):
             with self.assertRaises(HTTPException) as caught:
                 progress_sections(old, {"sections": _sections({**edit, key: "changed"})}, {})
             self.assertEqual(caught.exception.status_code, 403)
+
+    def test_grand_line_total_has_priority_over_auxiliary_breakdown(self):
+        from .calculations import _estimate_sections_total_for_summary
+        row = {"isImported": True, "lineTotal": "33.33", "totalWork": "33.33", "totalMaterial": "33.33"}
+        self.assertEqual(_estimate_sections_total_for_summary(_sections(row)), float(row["lineTotal"]))

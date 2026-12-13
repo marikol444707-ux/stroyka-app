@@ -180,6 +180,9 @@ def _estimate_item_total_for_summary(item: dict) -> float:
     item = item or {}
     qty = _safe_float(item.get("quantity"))
     if item.get("isImported"):
+        line_total = _safe_float(item.get("lineTotal") or item.get("currentTotal"))
+        if line_total:
+            return line_total
         work_total = _safe_float(item.get("totalWork") or item.get("workTotal") or item.get("workSum"))
         material_total = _safe_float(item.get("totalMaterial") or item.get("materialTotal") or item.get("materialSum"))
         if work_total or material_total:

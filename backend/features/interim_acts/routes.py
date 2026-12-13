@@ -171,7 +171,7 @@ def register_interim_acts_module(app, deps):
             if _current_user.get("role") not in finance_roles and paid_amount > 0:
                 cur.close(); conn.close()
                 raise HTTPException(status_code=403, detail="Оплату по акту указывает только директор, замдиректора или бухгалтер")
-            available_total = confirmed_execution_total_for_act(cur, a.masterId, a.masterName, a.project, a.workPackage, a.periodStart, a.periodEnd)
+            available_total = confirmed_execution_total_for_act(cur, a.masterId, a.masterName, a.project, a.workPackage, a.periodStart, a.periodEnd, company_id)
             if total_amount <= 0:
                 cur.close(); conn.close()
                 raise HTTPException(status_code=400, detail="Сумма акта должна быть больше нуля")
@@ -205,10 +205,10 @@ def register_interim_acts_module(app, deps):
                 cur.close(); conn.close()
                 raise HTTPException(status_code=400, detail="В акт попали работы не этого исполнителя, пакета или периода: " + ", ".join(map(str, missing_ids[:10])))
             cur.execute("""SELECT id FROM interim_acts
-                           WHERE COALESCE(status,'') <> 'Аннулирован'
+                           WHERE company_id=%s AND COALESCE(status,'') <> 'Аннулирован'
                              AND COALESCE(source_type,'') <> %s
                              AND COALESCE(NULLIF(work_journal_ids,''),'[]')::jsonb ?| %s
-                           LIMIT 1""", (daily_work_act_source_type, [str(x) for x in work_journal_ids]))
+                           LIMIT 1""", (company_id, daily_work_act_source_type, [str(x) for x in work_journal_ids]))
             duplicate_act = cur.fetchone()
             if duplicate_act:
                 cur.close(); conn.close()

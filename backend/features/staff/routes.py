@@ -1007,13 +1007,13 @@ def register_staff_module(app, deps):
             contracts_list = []
             acts_list = []
             pd_consents = []
-            if user_id is not None and allowed_staff_projects:
+            if allowed_staff_projects:
                 cur.execute(
                     """SELECT id,contract_number,project,start_date,end_date
                          FROM public.contracts
-                        WHERE master_id=%s AND project=ANY(%s)
+                        WHERE company_id=%s AND master_id=%s AND project=ANY(%s)
                         ORDER BY id DESC""",
-                    (user_id, allowed_staff_projects),
+                    (company_id, staff_id, allowed_staff_projects),
                 )
                 for item in cur.fetchall():
                     contracts_list.append({
@@ -1028,9 +1028,9 @@ def register_staff_module(app, deps):
                     """SELECT id,project,COALESCE(work_package,'') AS work_package,
                               period_start,period_end,total_amount,paid_amount,status
                          FROM public.interim_acts
-                        WHERE master_id=%s AND project=ANY(%s)
+                        WHERE company_id=%s AND master_id=%s AND project=ANY(%s)
                         ORDER BY id DESC""",
-                    (user_id, allowed_staff_projects),
+                    (company_id, staff_id, allowed_staff_projects),
                 )
                 for item in cur.fetchall():
                     item_id = _row_value(item, "id", 0)
@@ -1081,9 +1081,9 @@ def register_staff_module(app, deps):
                 cur.execute(
                     """SELECT project,description,quantity,unit,total,date,status
                          FROM public.work_journal
-                        WHERE master_name=%s AND project=ANY(%s)
+                        WHERE company_id=%s AND master_name=%s AND project=ANY(%s)
                         ORDER BY id DESC LIMIT 50""",
-                    (staff_name, allowed_staff_projects),
+                    (company_id, staff_name, allowed_staff_projects),
                 )
                 for item in cur.fetchall():
                     works.append({

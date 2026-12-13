@@ -60,8 +60,8 @@ def register_contracts_module(app, deps):
             where = ["TRUE"]
             params = []
             if actor.get("role") in worker_roles:
-                where.append("(COALESCE(master_id,0)=%s OR (COALESCE(master_id,0)=0 AND master_name=%s))")
-                params.extend([actor.get("id"), actor.get("name") or ""])
+                where.append("(master_id=NULLIF(%s,0) OR (COALESCE(master_id,0)=0 AND master_name=%s))")
+                params.extend([actor.get("staffId") or actor.get("staff_id") or 0, actor.get("name") or ""])
             allowed = None if all_leadership else limited_projects(actor)
             if allowed is not None:
                 if not allowed:

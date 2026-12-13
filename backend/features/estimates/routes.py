@@ -684,18 +684,7 @@ def register_estimate_write_module(app, deps):
             except Exception:
                 return 0
 
-        def _estimate_item_total(it):
-            qty = _num(it.get("quantity"))
-            if it.get("isImported"):
-                total_work = _num(it.get("totalWork") or it.get("workTotal") or it.get("workSum"))
-                total_material = _num(it.get("totalMaterial") or it.get("materialTotal") or it.get("materialSum"))
-                line_total = _num(it.get("lineTotal") or it.get("currentTotal") or it.get("total") or it.get("sum") or it.get("amount") or it.get("totalSum"))
-                if total_work or total_material:
-                    return total_work + total_material
-                if line_total:
-                    return line_total
-                return qty * (_num(it.get("priceWork")) + _num(it.get("priceMaterial")))
-            return qty * (_num(it.get("priceWork")) + _num(it.get("priceMaterial")))
+        from .calculations import _estimate_item_total_for_summary as _estimate_item_total
 
         def _estimate_item_unit_price(it):
             qty = _num(it.get("quantity"))

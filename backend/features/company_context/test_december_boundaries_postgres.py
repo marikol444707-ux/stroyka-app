@@ -167,3 +167,14 @@ class CompanyBoundaries(unittest.TestCase):
             cur.execute("SELECT company_id FROM staff WHERE id=%s", (sid,))
             self.assertEqual(cur.fetchone()['company_id'], 2)
         conn.rollback()
+
+    def test_staff_profile_does_not_include_namesake_from_another_company(self):
+        project = self.fixture["project"]
+        self.sql("ALTER TABLE staff ADD COLUMN IF NOT EXISTS company_scope_verified BOOLEAN DEFAULT FALSE")
+        self.sql("ALTER TABLE tb_journal ADD COLUMN IF NOT EXISTS project_id integer, ADD COLUMN IF NOT EXISTS company_id integer")
+        sid = self.sql("INSERT INTO staff(company_scope_verified,company_id,name,project) VALUES (true,2,'WorkerZ',%s) RETURNING id", (project,))[0][0]
+        self.sql("""INSERT INTO work_journal(company_id,project,master_name,description)
+                    VALUES (3,%s,'WorkerZ','ForeignWork'),(2,%s,'WorkerZ','LocalWork')""", (project, project))
+        profile = self.api("director", "GET", f"/staff/{sid}/profile")
+        self.assertIn("LocalWork", str(profile))
+        self.assertNotIn("ForeignWork", str(profile))

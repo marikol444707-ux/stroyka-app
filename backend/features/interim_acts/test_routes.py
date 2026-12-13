@@ -98,7 +98,7 @@ def build(cursor, confirmed_total=1000.0, audit_calls=None, actor=None, contract
         "require_project_access": lambda user, project: None,
         "has_package_access": lambda user, pkg: True,
         "require_row_project_access": lambda cur, table, row_id, user, col: None,
-        "confirmed_execution_total_for_act": lambda cur, mid, mn, pr, wp, ps, pe: confirmed_total,
+        "confirmed_execution_total_for_act": lambda cur, mid, mn, pr, wp, ps, pe, company_id: confirmed_total,
         "resolve_project_payment_actor": lambda cur, user, project, pkg, **kw: (3, {"name": "Тест", "role": "директор"}),
         "daily_work_act_source_type": "daily_work",
         "interim_act_locked_statuses": ("Подписан", "Оплачен", "Частично оплачен"),
@@ -144,6 +144,15 @@ class InterimActsRoutesTest(unittest.TestCase):
         for key in [("GET", "/interim-acts"), ("POST", "/interim-acts"), ("PUT", "/interim-acts/{id}"),
                     ("POST", "/interim-acts/{id}/pay"), ("DELETE", "/interim-acts/{id}")]:
             self.assertIn(key, app.routes)
+
+    def test_namesake_project_ceiling_is_scoped_by_company(self):
+        from ..work_journal.helpers import _confirmed_execution_total_for_act
+        cursor = FakeCursor()
+        _confirmed_execution_total_for_act(cursor, 1, "Worker", "Shared", "", "2026-01-01", "2026-01-02", 7)
+        self.assertEqual(len(cursor.calls), 2)
+        for sql, args in cursor.calls:
+            self.assertIn("company_id=%s", sql)
+            self.assertIn(7, args)
 
     def test_create_rejects_amount_above_confirmed_work(self):
         app, _conn = build(FakeCursor(), confirmed_total=100.0)

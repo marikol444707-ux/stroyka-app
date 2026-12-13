@@ -1227,7 +1227,7 @@ def _detect_hidden_by_keywords(name):
     return any(k in n for k in HIDDEN_WORK_KEYWORDS)
 
 
-def _confirmed_execution_total_for_act(cur, master_id, master_name, project, work_package, period_start, period_end):
+def _confirmed_execution_total_for_act(cur, master_id, master_name, project, work_package, period_start, period_end, company_id):
     def scalar(row, key="total"):
         if not row:
             return 0
@@ -1238,26 +1238,26 @@ def _confirmed_execution_total_for_act(cur, master_id, master_name, project, wor
     cur.execute(
         """SELECT COALESCE(SUM(COALESCE(execution_total,0)),0) AS total
            FROM work_journal
-           WHERE project=%s
+           WHERE company_id=%s AND project=%s
              AND COALESCE(NULLIF(work_package,''),'Основная')=%s
              AND status='Подтверждено'
              AND (room_id IS NOT NULL OR COALESCE(NULLIF(room_name,''),'') <> '')
              AND date BETWEEN %s AND %s
              AND ((%s::int IS NOT NULL AND master_id=%s) OR (%s::int IS NULL AND LOWER(TRIM(COALESCE(master_name,'')))=%s))""",
-        (project, package, period_start, period_end, master_id, master_id, master_id, name),
+        (company_id, project, package, period_start, period_end, master_id, master_id, master_id, name),
     )
     confirmed_total = float(scalar(cur.fetchone()) or 0)
     cur.execute(
         """SELECT COALESCE(SUM(COALESCE(total_amount,0)),0) AS total
            FROM interim_acts
-           WHERE project=%s
+           WHERE company_id=%s AND project=%s
              AND COALESCE(NULLIF(work_package,''),'Основная')=%s
              AND period_start=%s
              AND period_end=%s
              AND COALESCE(status,'') <> 'Аннулирован'
              AND COALESCE(source_type,'') <> %s
              AND ((%s::int IS NOT NULL AND master_id=%s) OR (%s::int IS NULL AND LOWER(TRIM(COALESCE(master_name,'')))=%s))""",
-        (project, package, period_start, period_end, DAILY_WORK_ACT_SOURCE_TYPE, master_id, master_id, master_id, name),
+        (company_id, project, package, period_start, period_end, DAILY_WORK_ACT_SOURCE_TYPE, master_id, master_id, master_id, name),
     )
     already_acted = float(scalar(cur.fetchone()) or 0)
     return max(0, confirmed_total - already_acted)
