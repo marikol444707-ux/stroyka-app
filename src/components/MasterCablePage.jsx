@@ -51,7 +51,9 @@ export default function MasterCablePage({
   return (
     <div>
       <h3 style={{ color: C.text, marginBottom: '14px', fontSize: '18px', fontWeight: '700' }}>⚡ Кабель и слаботочка</h3>
-      {issue && <div role="alert" style={{ ...card, padding: '20px', color: C.danger }}>{issue}</div>}
+      {issue && <div role="alert" style={{ ...card, padding: '20px', color: C.danger }}>
+        {companyContext.selectedCompanyId ? issue : 'Выберите компанию в меню вверху экрана, чтобы открыть журнал кабеля. Если списка нет, уточните доступ у директора.'}
+      </div>}
       <div style={{ ...card, padding: '12px', marginBottom: '14px', backgroundColor: C.infoLight, border: '1.5px solid ' + C.infoBorder }}>
         <p style={{ color: C.text, fontSize: '12px', margin: 0 }}>
           Заполняй фактический монтаж силового кабеля, СКС/интернета, слаботочки и пожарной сигнализации: помещение/трасса, способ прокладки, длину, дату и замеры. Эти данные попадут в журнал кабельной продукции по объекту.

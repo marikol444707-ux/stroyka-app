@@ -220,3 +220,9 @@ test.each(['complete', 'company-change'])('master pending row survives blocked l
   expect(screen.queryAllByPlaceholderText('Проложено, м').map(input => input.value)).toEqual(next === 'complete' ? ['7', '2'] : []);
   expect(screen.queryAllByRole('button', { name: /Сохранить монтаж|Печать/ }).every(button => !button.disabled)).toBe(true);
 });
+
+test('cable journal explains missing company selection without showing an empty journal', () => {
+  render(<MasterCablePage {...styles} {...masterScopeProps()} companyContext={{}} projects={[]} cableJournal={[]} />);
+  expect(screen.getByRole('alert')).toHaveTextContent('Выберите компанию в меню');
+  expect(screen.queryByText(/Кабельных позиций пока нет/)).toBeNull();
+});
