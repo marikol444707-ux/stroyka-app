@@ -14,6 +14,7 @@ SUITES = (
     'warehouse_distribution.test_postgres.PostgresTests.test_recipient_is_a_company_member_and_saved_with_movement',
     'company_context.test_release_508_postgres',
     'company_context.test_namesakes_postgres',
+    'supplier_access.test_comparison_chain_postgres.ComparisonChainPostgresTests',
     'supplier_access.test_postgres_chain.PostgresSupplyChainTests',
     'material_aliases.test_owned_http_postgres.OwnedAliasHttpPostgresTests',
     'supplier_access.test_company_directory_postgres.CompanyDirectoryPostgresTests',

@@ -46,6 +46,8 @@ class FakeCursor:
 
     def fetchone(self):
         sql = self.calls[-1][0] if self.calls else ""
+        if "AS assigned_customer" in sql:
+            return {"assigned_customer": False}
         if "FROM unexpected_works" in sql and "FOR UPDATE" in sql:
             return self.row
         if "SELECT id FROM work_journal" in sql:

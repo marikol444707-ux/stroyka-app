@@ -46,10 +46,12 @@ export default function EstimateSectionsEditor({
   persistEstimate,
   canDeleteEstimateRows = true,
   progressOnly = false,
+  userRole,
   newEstimateItem,
   setNewEstimateItem,
   estimateIssueFocusKey,
 }) {
+  const showMoney = userRole !== 'прораб';
   const latestEstimateRef = React.useRef(selectedEstimate);
   latestEstimateRef.current = selectedEstimate;
   const persistLatestEstimate = () => {
@@ -162,7 +164,7 @@ export default function EstimateSectionsEditor({
           const hiddenRows = list.length - groupRows.length;
           return (
             <div style={{marginBottom: '10px'}}>
-              <EstimateItemGroupHeader title={title} emoji={emoji} count={list.length} total={groupTotal} accent={accent} />
+              <EstimateItemGroupHeader title={title} emoji={emoji} count={list.length} total={showMoney ? groupTotal : null} accent={accent} />
               {list.length > 0 ? (
                 <div style={{overflowX: 'auto', paddingBottom: '2px'}}>
                   <table style={estimateTbl}>
@@ -175,8 +177,8 @@ export default function EstimateSectionsEditor({
                         <th style={{...estimateTblH, width: '68px'}}>План</th>
                         <th style={{...estimateTblH, width: '68px'}}>Сделано</th>
                         <th style={{...estimateTblH, width: '68px'}}>Ост.</th>
-                        <th style={{...estimateTblH, width: '86px'}}>Цена</th>
-                        <th style={{...estimateTblH, width: '96px', ...stickySumStyle, top: 0, zIndex: 3, backgroundColor: C.bg}}>Сумма</th>
+                        {showMoney && <th style={{...estimateTblH, width: '86px'}}>Цена</th>}
+                        {showMoney && <th style={{...estimateTblH, width: '96px', ...stickySumStyle, top: 0, zIndex: 3, backgroundColor: C.bg}}>Сумма</th>}
                         {canDeleteEstimateRows && <th style={{...estimateTblH, width: '30px', ...stickyDeleteStyle, top: 0, zIndex: 4, backgroundColor: C.bg}}></th>}
                       </tr>
                     </thead>
@@ -242,8 +244,8 @@ export default function EstimateSectionsEditor({
                               </span>}
                             </td>
                             <td style={{...estimateTblC, color: isWork ? (qty > 0 && remain === 0 ? C.success : remain > 0 ? C.warning : C.textMuted) : C.textMuted, fontWeight: '600'}}>{isWork && qty > 0 ? fmtMeasure(remain, item.unit) : '—'}</td>
-                            <td style={estimateTblC}>{item.isImported ? <div title={importMeta || ''} style={{...inpCell, backgroundColor: C.bg, whiteSpace: 'normal', lineHeight: 1.15}}><b style={{color: C.success}}>{formatRub(importedLineTotal)}</b><div style={{color: C.textMuted, fontSize: '9px', marginTop: '1px'}}>≈ {importedUnitPrice ? formatRub(importedUnitPrice) : formatRub(0)}/{qtyNorm.unit || item.unit || 'ед.'}</div></div> : <EstimateNumber disabled={progressOnly} title="Цена за единицу" value={item[priceField] || ''} onChange={value => updateItem(item._idx, priceField, value)} onBlur={persist} style={inpCell} />}</td>
-                            <td style={{...estimateTblC, ...stickySumStyle, backgroundColor: rowStickyBg, fontWeight: '700', color: C.success, whiteSpace: 'nowrap', fontSize: '12px'}}>{formatRub(sumOf(item))}</td>
+                            {showMoney && <td style={estimateTblC}>{item.isImported ? <div title={importMeta || ''} style={{...inpCell, backgroundColor: C.bg, whiteSpace: 'normal', lineHeight: 1.15}}><b style={{color: C.success}}>{formatRub(importedLineTotal)}</b><div style={{color: C.textMuted, fontSize: '9px', marginTop: '1px'}}>≈ {importedUnitPrice ? formatRub(importedUnitPrice) : formatRub(0)}/{qtyNorm.unit || item.unit || 'ед.'}</div></div> : <EstimateNumber disabled={progressOnly} title="Цена за единицу" value={item[priceField] || ''} onChange={value => updateItem(item._idx, priceField, value)} onBlur={persist} style={inpCell} />}</td>}
+                            {showMoney && <td style={{...estimateTblC, ...stickySumStyle, backgroundColor: rowStickyBg, fontWeight: '700', color: C.success, whiteSpace: 'nowrap', fontSize: '12px'}}>{formatRub(sumOf(item))}</td>}
                             {canDeleteEstimateRows && <td style={{...estimateTblC, ...stickyDeleteStyle, backgroundColor: rowStickyBg}}><button aria-label={`Удалить строку: ${item.name || 'позиция'}`} onClick={() => removeAt(item._idx)} style={{...btnR, padding: '3px 6px'}}><Trash2 size={11} /></button></td>}
                           </tr>
                         );
@@ -260,8 +262,8 @@ export default function EstimateSectionsEditor({
         };
 
         return (
-          <div key={section.id} style={{...card, marginBottom: '12px'}}>
-            <EstimateSectionHeader C={C} btnG={btnG} sectionName={section.name} total={total} onMarkSectionBasis={progressOnly ? null : markSectionBasis} />
+          <div key={section.id ?? "section-"+si} style={{...card, marginBottom: '12px'}}>
+            <EstimateSectionHeader C={C} btnG={btnG} sectionName={section.name || 'Раздел '+(si+1)} total={showMoney ? total : null} onMarkSectionBasis={progressOnly ? null : markSectionBasis} />
             <div style={{padding: '12px 16px'}}>
               {renderGroup('Работы', '🔨', works, totalW, C.accent)}
               {renderGroup('Материалы', '📦', mats, totalM, C.info)}

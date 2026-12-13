@@ -10,7 +10,7 @@ export default function EstimateSectionHeader({C, btnG, sectionName, total, onMa
         {onMarkSectionBasis && <button onClick={onMarkSectionBasis} style={{...btnG,padding:'4px 9px',fontSize:'11px'}} title='Автоматически подобрать основание расчёта для работ раздела'>
           <Bot size={11}/>Основания
         </button>}
-        <b style={{color:C.text,fontSize:'13px'}}>{formatRub(total)}</b>
+        {total != null && <b style={{color:C.text,fontSize:'13px'}}>{formatRub(total)}</b>}
       </div>
     </div>
   );

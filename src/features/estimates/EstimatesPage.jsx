@@ -197,6 +197,7 @@ export default function EstimatesPage({ ctx }) {
                   onAdd={()=>{if(!newEstimateSection.name) return;const section={id:Date.now(),name:newEstimateSection.name,items:[]};const updated={...selectedEstimate,sections:[...(selectedEstimate.sections||[]),section]};setSelectedEstimate(updated);setEstimatesList(prev=>prev.map(e=>e.id===updated.id?updated:e));setNewEstimateSection({name:''});}}
                 />}
                 <EstimateSectionsEditor
+                  userRole={effectiveUserRole}
                   selectedEstimate={selectedEstimate}
                   showEstimateIssuesOnly={showEstimateIssuesOnly}
                   mobileExpandedRenderLists={mobileExpandedRenderLists}
@@ -212,7 +213,7 @@ export default function EstimatesPage({ ctx }) {
                   setNewEstimateItem={setNewEstimateItem}
                   estimateIssueFocusKey={estimateIssueFocusKey}
                 />
-                <EstimateTotalCard C={C} card={card} total={(selectedEstimate.sections||[]).flatMap(s=>s.items||[]).reduce((sum,i)=>sum+estimateItemTotal(i),0)} />
+                {effectiveUserRole !== 'прораб' && <EstimateTotalCard C={C} card={card} total={(selectedEstimate.sections||[]).flatMap(s=>s.items||[]).reduce((sum,i)=>sum+estimateItemTotal(i),0)} />}
               </div>):(<div>
                 <EstimatesListView
                   C={C}

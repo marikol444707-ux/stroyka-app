@@ -89,3 +89,43 @@ class ComparisonChainPostgresTests(unittest.TestCase):
             result = self.api('director', 'GET', path+'/compare-kp')
         self.assertEqual(result['bestOfferId'], ids[0])
         self.assertEqual(len(result['excludedOffers']), 1)
+
+    def test_three_category_suppliers_price_delivery_and_deferred_payment(self):
+        f = self.fixture
+        # The minimal supply fixture predates migration 0022.
+        self.sql("ALTER TABLE company_supplier_links ADD COLUMN IF NOT EXISTS profile jsonb NOT NULL DEFAULT '{}'::jsonb")
+        uid = self.sql("""INSERT INTO users(name,email,password,role,active)
+            SELECT 'Третий','third@supply-chain.invalid',password,role,true FROM users WHERE id=%s
+            RETURNING id""",(f['users']['supplier']['id'],))[0][0]
+        f['users']['third'] = dict(f['users']['supplier'], id=uid, name='Третий',email='third@supply-chain.invalid')
+        third = self.sql("""INSERT INTO suppliers(name,email,inn,status,user_id,registered_at)
+            VALUES('Третий','third@supply-chain.invalid','7703333333','Активный',%s,NOW()) RETURNING id""",(uid,))[0][0]
+        self.sql('INSERT INTO company_supplier_links(company_id,supplier_id,platform_account_id) VALUES(2,%s,1)',(third,))
+        ids = [f['supplierId'],self.second_supplier,third]
+        self.sql("UPDATE company_supplier_links SET local_category='Категория А' WHERE company_id=2 AND supplier_id=ANY(%s)",(ids,))
+        item = dict(materialName=f['materialName'],quantity=1,unit='шт',workPackage=f['workPackage'])
+        request = self.api('director','POST','/supply-requests',dict(companyId=2,project=f['project'],
+            category='Категория А',workPackage=f['workPackage'],items=[item]))
+        path = '/supply-requests/'+str(request['id'])
+        self.api('foreman','PUT',path,{'action':'confirm_prorab'})
+        suggested = self.api('director','GET',path+'/suggest-suppliers')
+        selected = [s['id'] for s in suggested['suppliers'] if s['category']==suggested['category']]
+        self.assertCountEqual(selected,ids)
+        self.api('director','POST',path+'/request-kp',{'supplierIds':selected})
+        offers = []
+        for actor,price,days,terms in [('supplier',9,9,'Предоплата 100%'),
+                                        ('stranger_supplier',12,2,'Постоплата'),('third',10,2,'Отсрочка 14 дней')]:
+            row = next(o for o in self.api(actor,'GET','/supplier-offers') if o['requestId']==request['id'])
+            offers.append(row['id'])
+            self.api(actor,'PUT','/supplier-offers/'+str(row['id']),dict(action='respond',pricePerUnit=price,
+                totalPrice=price,deliveryDays=days,paymentTerms=terms,vatIncluded=True,itemsKp=[dict(item,pricePerUnit=price)]))
+        with patch.object(self.main,'generate_supply_kp_comparison',side_effect=RuntimeError('offline')):
+            result = self.api('director','GET',path+'/compare-kp')
+        self.assertEqual(result['comparableOffersCount'],3)
+        self.assertEqual(result['bestOfferId'],offers[2])
+        self.assertFalse(result['automaticApprovalAllowed'])
+        self.api('director','PUT','/supplier-offers/'+str(offers[2]),{'action':'select'})
+        chosen = [o for o in self.api('director','GET','/supplier-offers') if o['requestId']==request['id']
+                  and o['status']=='Утверждено']
+        self.assertEqual([o['id'] for o in chosen],[offers[2]])
+        self.assertTrue(chosen[0]['requestedAt'])

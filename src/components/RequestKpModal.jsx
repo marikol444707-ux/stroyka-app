@@ -44,6 +44,10 @@ export default function RequestKpModal({
   if (!showRequestKpModal) return null;
 
   const req = supplyRequests.find(r=>r.id===showRequestKpModal);
+  const category = String(suggestedSuppliers?.category || '').trim();
+  const matching = category && suggestedSuppliers?.requestId === req?.id
+    ? suggestedSupplierGroups.filter(s => !s.alreadyRequested &&
+      String(s.category || '').trim().toLowerCase() === category.toLowerCase()).map(s=>s.id) : [];
   const items = req ? parseSupplyItems(req) : [];
   const selectedPositions = id => supplierItems[id] ?? items.map((_,index)=>index);
   const validPositions = selectedSupplierIds.every(id => selectedPositions(id).length > 0);
@@ -84,6 +88,10 @@ export default function RequestKpModal({
           <div style={{padding:'10px 12px',backgroundColor:C.infoLight,border:'1.5px solid '+C.infoBorder,borderRadius:'8px',marginBottom:'12px',fontSize:'12px',color:C.text}}>
             Поставщиков вашей компании: {suggestedSupplierGroups.length}. Отметьте адресатов запроса. Рейтинг и история поставок не подтверждают наличие нужного материала.
           </div>
+          {matching.length > 0 && <button type="button" disabled={sending}
+            style={{...btnG,minHeight:44,marginBottom:12}} onClick={()=>setSelectedSupplierIds(matching)}>
+            Выбрать всех из категории «{category}» ({matching.length})
+          </button>}
           <label style={{display:'block',marginBottom:12,color:C.text,fontSize:13}}>Ответить на КП до (МСК)
             <input type="datetime-local" aria-label="Ответить на КП до (МСК)" value={responseDueAt} onChange={event=>setResponseDueAt(event.target.value)} style={{display:'block',maxWidth:'100%',padding:8,marginTop:6}}/>
           </label>
