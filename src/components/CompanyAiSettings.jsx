@@ -13,10 +13,17 @@ export default function CompanyAiSettings({ API, C, btnO, btnG, card, companyId,
     if (!API || typeof fetch !== 'function') return undefined;
     let cancelled = false;
     const headers = companyId ? { 'X-Company-Id': String(companyId) } : {};
-    fetch(API + '/company/ai-feature', { credentials: 'include', headers })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => { if (!cancelled && data) setState(data); })
-      .catch(() => {});
+    setState(null);
+    setError('');
+    setAcknowledged(false);
+    fetch(API + '/company/ai-feature', { credentials: 'include', headers, cache: 'no-store' })
+      .then(async response => {
+        if (!response.ok || (response.headers && !response.headers.get('content-type')?.includes('json'))) throw new Error();
+        const data = await response.json();
+        if (typeof data?.enabled !== 'boolean') throw new Error();
+        if (!cancelled) setState(data);
+      })
+      .catch(() => { if (!cancelled) setError('Не удалось получить состояние ИИ. Обновите страницу.'); });
     return () => { cancelled = true; };
   }, [API, companyId]);
 
@@ -45,7 +52,8 @@ export default function CompanyAiSettings({ API, C, btnO, btnG, card, companyId,
     }
   };
 
-  const enabled = Boolean(state?.enabled);
+  if (!state) return <div style={card} role={error ? 'alert' : 'status'}>{error || 'Проверяем состояние ИИ…'}</div>;
+  const enabled = state.enabled;
   const ackText = state?.acknowledgementText || FALLBACK_ACK;
   const hint = state?.hint || 'Функция ИИ выключена. Включить её может только директор в разделе «Настройки».';
 

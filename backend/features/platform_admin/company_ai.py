@@ -8,7 +8,7 @@ import datetime as dt
 import json
 
 import psycopg2.extras
-from fastapi import Depends, Header, HTTPException, Request
+from fastapi import Depends, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
 AI_FEATURE_CODE = "company_ai"
@@ -199,9 +199,11 @@ def register_company_ai(app, deps):
 
     @app.get("/company/ai-feature")
     def read_company_ai_feature(
+        response: Response,
         current_user: dict = Depends(get_current_user),
         x_company_id: str = Header(default=None, alias="X-Company-Id"),
     ):
+        response.headers["Cache-Control"] = "no-store"
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:

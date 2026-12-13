@@ -1671,6 +1671,7 @@ def init_db():
         CREATE UNIQUE INDEX IF NOT EXISTS idx_expenses_own_expense_id ON expenses(own_expense_id) WHERE own_expense_id IS NOT NULL;
         CREATE TABLE IF NOT EXISTS unexpected_works (
             id SERIAL PRIMARY KEY,
+            agreement_number INT,
             project_name VARCHAR(255),
             description TEXT,
             unit VARCHAR(50),

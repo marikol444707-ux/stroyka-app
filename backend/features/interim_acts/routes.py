@@ -15,6 +15,7 @@ from ..tool_deductions import service as tool_deductions
 from ..tool_deductions.routes import register_tool_deductions
 
 import psycopg2.extras
+from ..input_validation import internal_error
 from fastapi import Depends, Header, HTTPException
 from pydantic import BaseModel
 
@@ -432,7 +433,7 @@ def register_interim_acts_module(app, deps):
             raise
         except Exception as e:
             conn.rollback()
-            raise HTTPException(status_code=500, detail=str(e))
+            raise HTTPException(status_code=500, detail=internal_error(e))
         finally:
             cur.close()
             conn.close()

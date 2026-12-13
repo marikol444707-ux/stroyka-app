@@ -239,6 +239,7 @@ export function createEstimatePageActions({
     try {
       const data = await readApiResult(await fetchFn(API + '/parse-smeta', {method: 'POST', body: fd}));
       if (data.error) throw new Error(data.error);
+      if (data.meta?.warning) alertFn(data.meta.warning);
       if (!Array.isArray(data.items) || !data.items.length) {
         throw new Error('В файле не найдены рабочие строки сметы. Если это ССР/сводный расчёт, загрузите его как документ, а рабочую смету импортируйте из ЛСР или СК.');
       }
@@ -385,16 +386,7 @@ export function createEstimatePageActions({
               ? 'ИИ выключен в настройках компании.' : 'Сервис проверки смет временно недоступен.');
           }
           const raw = String(d.response || '').trim();
-          const clean = raw.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
-          const s = clean.indexOf('{');
-          const en = clean.lastIndexOf('}');
-          if (s >= 0 && en > s) {
-            const p = JSON.parse(clean.slice(s, en + 1));
-            if (!Array.isArray(p.warnings)) throw new Error('Не удалось прочитать результат проверки.');
-            setImportValidationWarnings([...qualityWarnings, ...p.warnings]);
-          } else {
-            throw new Error('Нет результата проверки. Повторите анализ из карточки сметы.');
-          }
+          setImportValidationWarnings([...qualityWarnings, ...parseWarningResponse(raw)]);
         } catch (err) {
           setImportValidationWarnings(prev => [...(prev || []), {
             type: 'проверка',
@@ -695,4 +687,18 @@ export function createEstimatePageActions({
     sendAiAssistantMessage,
     sendEstimateChatMessage,
   };
+}
+
+export function parseWarningResponse(raw) {
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new Error('Не удалось прочитать результат проверки.');
+  const text = raw.slice(start, end + 1).replace(/"(?:[^"\\]|\\.)*"|,(?=\s*[\]}])/g, part => part === ',' ? '' : part);
+  try {
+    const {warnings} = JSON.parse(text);
+    if (Array.isArray(warnings) && warnings.every(row => row && typeof row.message === 'string')) return warnings;
+  } catch {
+    // A truncated reply cannot be turned into reliable findings.
+  }
+  throw new Error('Не удалось прочитать результат проверки.');
 }

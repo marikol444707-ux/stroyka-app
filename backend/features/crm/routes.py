@@ -3,6 +3,7 @@ import json
 import uuid
 
 import psycopg2.extras
+from ..input_validation import internal_error
 from fastapi import Depends, Header, HTTPException
 
 from .lead_notifications import enqueue_lead_owner_notification
@@ -523,7 +524,7 @@ def register_crm_module(app, deps):
             raise
         except Exception as e:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(e))
+            raise HTTPException(status_code=400, detail=internal_error(e))
         finally:
             cur.close()
             conn.close()
@@ -583,7 +584,7 @@ def register_crm_module(app, deps):
             raise
         except Exception as e:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(e))
+            raise HTTPException(status_code=400, detail=internal_error(e))
         finally:
             cur.close()
             conn.close()
@@ -740,7 +741,7 @@ def register_crm_module(app, deps):
             raise
         except Exception as e:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(e))
+            raise HTTPException(status_code=400, detail=internal_error(e))
         finally:
             cur.close()
             conn.close()
@@ -1052,7 +1053,7 @@ def register_crm_module(app, deps):
             raise
         except Exception as e:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(e))
+            raise HTTPException(status_code=400, detail=internal_error(e))
         finally:
             cur.close()
             conn.close()
@@ -1121,7 +1122,7 @@ def register_crm_module(app, deps):
             raise
         except Exception as e:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(e))
+            raise HTTPException(status_code=400, detail=internal_error(e))
         finally:
             cur.close()
             conn.close()
@@ -1197,7 +1198,7 @@ def register_crm_module(app, deps):
             raise
         except Exception as e:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(e))
+            raise HTTPException(status_code=400, detail=internal_error(e))
         finally:
             cur.close()
             conn.close()
@@ -1296,7 +1297,7 @@ def register_crm_module(app, deps):
             raise
         except Exception as e:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(e))
+            raise HTTPException(status_code=400, detail=internal_error(e))
         finally:
             cur.close()
             conn.close()

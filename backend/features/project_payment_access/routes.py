@@ -9,6 +9,7 @@ feature's service; company actor resolution from company_context.
 
 from typing import Optional
 
+from ..input_validation import number
 import psycopg2.extras
 from fastapi import Depends, Header, HTTPException
 
@@ -219,11 +220,11 @@ def register_project_payments_module(app, deps):
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             project_name = str(data.get("projectName") or data.get("project_name") or "").strip()
-            amount = data.get("amount", 0)
+            amount = data.get("amount")
+            number(amount, "Сумма платежа", positive=True)
             note = data.get("note", "")
             work_package = (data.get("workPackage") or data.get("work_package") or "").strip()
             pay_date = data.get("date") or None
-            added_by = data.get("addedBy") or data.get("paidBy") or ""
             claimed_company_id = data.get("companyId") if "companyId" in data else data.get("company_id")
             project_id = data.get("projectId") if "projectId" in data else data.get("project_id")
             company_id, actor = resolve_project_payment_actor(
@@ -236,6 +237,7 @@ def register_project_payments_module(app, deps):
                 x_company_id=x_company_id,
                 x_company_mode=x_company_mode,
             )
+            added_by = actor.get("name") or _current_user.get("name") or ""
             project_name = str(actor.get("resolvedProjectName") or project_name)
             if note:
                 # Serialize the existing duplicate check and INSERT within the

@@ -2375,6 +2375,7 @@ def register_platform_admin_routes(app, deps):
         if not reason:
             raise HTTPException(status_code=400, detail="Укажите причину изменения доступа")
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cur.execute("""SELECT u.id, u.name, u.email, u.role, COALESCE(u.active,TRUE) AS active,
                               u.company_id, u.project_name, u.two_factor_required, u.two_factor_enabled, u.created_at, u.last_login_at, u.deleted_at,
@@ -2510,6 +2511,7 @@ def register_platform_admin_routes(app, deps):
                 "after": _system_client_user_row(after),
                 "targetCompany": dict(target_company) if target_company else None,
             })
+        conn.commit()
         conn.close()
         return {"ok": True, "user": _system_client_user_row(after)}
 

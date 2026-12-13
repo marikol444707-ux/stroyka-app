@@ -93,7 +93,7 @@ def register_projects_module(app, deps):
             if row_actor.get('role') == 'заказчик':
                 from ..customer_cabinet.projections import customer_project_card
                 d = customer_project_card(d)
-            elif row_actor.get("role") in worker_execution_roles:
+            elif row_actor.get("role") in (*worker_execution_roles, "кладовщик"):
                 d["budget"] = 0
                 d["pricelistId"] = None
                 d["warrantyStartDate"] = ""

@@ -24,6 +24,9 @@ class CompanyBoundaries(unittest.TestCase):
         with patch.object(migration.op, "execute", self.sql):
             migration.upgrade()
             migration.upgrade()
+            numbers = import_module("migrations.versions.0141_agreement_numbers")
+            numbers.upgrade()
+            numbers.upgrade()
         self.assertEqual(self.sql("SELECT company_id,ownership_review FROM pricelists WHERE name='Legacy'"), [(2, False)])
         self.assertEqual(self.sql("SELECT company_id,ownership_review FROM pricelists WHERE name='Unassigned'"), [(None, True)])
         self.sql("""ALTER TABLE brigade_contract_items ADD COLUMN IF NOT EXISTS source_type text,
@@ -123,3 +126,44 @@ class CompanyBoundaries(unittest.TestCase):
         for _ in range(2):
             self.api('director', 'PUT', path, {"status": "Утверждено"})
         self.assertEqual(self.sql("SELECT count(*) FROM work_journal WHERE company_id=2 AND unexpected_work_id=%s", (change,)), [(1,)])
+
+    def test_partial_signed_contract(self):
+        f = self.fixture
+        cid = self.sql("""INSERT INTO brigade_contracts(company_id,project_id,project_name,brigade_name,pricelist_id,status)
+            VALUES(2,%s,%s,'Team',%s,'Подписан') RETURNING id""", (f['projectId'], f['project'], self.pl))[0][0]
+        path = f'/brigade-contracts/{cid}'
+        self.api('director', 'PUT', path, {'notes': 'note'})
+        self.assertEqual(self.sql("SELECT status,brigade_name,pricelist_id FROM brigade_contracts WHERE id=%s", (cid,)),
+                         [('Подписан','Team',self.pl)])
+        self.api('director', 'PUT', path, {'pricelistId': None}, expected=409)
+        self.api('director', 'PUT', path, {'totalAmount': 'NaN'}, expected=400)
+
+    def test_stable_supplement_number(self):
+        f = self.fixture
+        ids = self.sql("""INSERT INTO unexpected_works(company_id,project_id,project_name,description,quantity,status)
+            SELECT 2,%s,%s,'Entry ' || n,1,'Ожидает согласования' FROM generate_series(1,2) n RETURNING id""",
+            (f["projectId"], f["project"]))
+        for (row,) in ids:
+            path = f'/unexpected-works/{row}'
+            self.api('director', 'PUT', path, {'status': 'invalid'}, expected=400)
+            self.api('foreman', 'PUT', path, {'status': 'Утверждено', 'approvedAt': 'invalid'})
+            self.api('director', 'PUT', path, {'status': 'Утверждено', 'price': 'NaN'}, expected=400)
+        numbers = self.sql("SELECT agreement_number FROM unexpected_works WHERE id IN (%s,%s) ORDER BY id",
+                           (ids[0][0], ids[1][0]))
+        self.assertEqual(numbers[0][0] + 1, numbers[1][0])
+        self.sql("UPDATE unexpected_works SET status='Аннулировано' WHERE id=%s", ids[0])
+        self.assertEqual(self.sql("SELECT agreement_number FROM unexpected_works WHERE id=%s", ids[1]), [numbers[1]])
+
+    def test_staff_card_is_bound_in_selected_company_only(self):
+        from ..account_registration.routes import invitation_staff
+        email = "worker@local.invalid"
+        self.sql("INSERT INTO staff(company_id,name,email_work) VALUES (3,'Different',%s)", (email,))
+        conn = self.main.get_db()
+        self.addCleanup(conn.close)
+        conn.autocommit = False
+        with conn.cursor(cursor_factory=self.main.psycopg2.extras.RealDictCursor) as cur:
+            sid = invitation_staff(cur, 2, email, 'Worker', 'мастер')
+            self.assertEqual(sid, invitation_staff(cur, 2, email, 'Worker', 'мастер'))
+            cur.execute("SELECT company_id FROM staff WHERE id=%s", (sid,))
+            self.assertEqual(cur.fetchone()['company_id'], 2)
+        conn.rollback()

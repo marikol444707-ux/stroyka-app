@@ -144,6 +144,17 @@ class ProjectPaymentRoutesTest(unittest.TestCase):
         self.assertEqual(result, [])
         self.assertEqual(cursor.calls, [])
 
+    def test_invalid_amount_never_reaches_insert(self):
+        for amount in ("NaN", "Infinity", "abc", 0, -5, "", None):
+            cur = FakeCursor(fetchone_results=[{"id": 7}])
+            app, _, _ = build(cur)
+            with self.subTest(value=amount), self.assertRaises(HTTPException) as error:
+                app.routes[("POST", "/project-payments")](
+                    {"projectName": "Test", "amount": amount}, x_company_id="3",
+                    x_company_mode="company", _current_user={"name": "Actor"})
+            self.assertEqual(error.exception.status_code, 400)
+            self.assertFalse(any("INSERT INTO" in call[0] for call in cur.calls))
+
     def test_create_with_note_short_circuits_duplicate(self):
         cursor = FakeCursor(fetchone_results=[{"id": 77}])
         app, connection, _v = build(cursor)

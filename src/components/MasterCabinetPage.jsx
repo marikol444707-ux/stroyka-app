@@ -89,6 +89,7 @@ const estimateItemIsMaterial = (item) => {
 
 export const resolveMasterContractDocument = ({
   user = {},
+  selectedProject = null,
   contracts = [],
   brigadeContracts = [],
   brigadeContractItems = [],
@@ -96,6 +97,14 @@ export const resolveMasterContractDocument = ({
   const userId = Number(user.id);
   const userNameKey = String(user.name || '').trim().toLowerCase();
   const belongsToUser = (contract) => {
+    if (selectedProject) {
+      const company = contract.companyId ?? contract.company_id;
+      const projectCompany = selectedProject.companyId ?? selectedProject.company_id;
+      if (company && projectCompany && Number(company) !== Number(projectCompany)) return false;
+      const id = contract.projectId ?? contract.project_id;
+      const name = contract.projectName ?? contract.project_name ?? contract.project;
+      if (id ? Number(id) !== Number(selectedProject.id) : name !== selectedProject.name) return false;
+    }
     if (!Number.isInteger(userId) || userId <= 0) return false;
     const ownerId = Number(
       contract.masterId ?? contract.master_id ?? contract.contractorId ?? contract.contractor_id ?? 0
@@ -659,12 +668,6 @@ export default function MasterCabinetPage(props) {
     return assignedRole && assignedRole === String(user.role || '').trim().toLowerCase();
   }).length;
   const categories = [...new Set(pricelistItems.map(item => item.category))];
-  const {contract: myContract, items: myContractItems} = resolveMasterContractDocument({
-    user,
-    contracts,
-    brigadeContracts,
-    brigadeContractItems,
-  });
   const myActs = interimActs.filter(act => actBelongsToMaster(act, user, workJournal));
   const userAssignedProjectNames = [
     ...(Array.isArray(user?.assignedProjects) ? user.assignedProjects : []),
@@ -679,6 +682,10 @@ export default function MasterCabinetPage(props) {
     : [];
   const masterProjectOptions = directAssignedProjectOptions.length ? directAssignedProjectOptions : parentProjectOptions;
   const selectedMasterProject = masterProjectOptions.find(project => project.id === Number(masterProjectId)) || projects.find(project => project.id === Number(masterProjectId));
+  const documentProject = selectedMasterProject || (masterProjectOptions.length === 1 ? masterProjectOptions[0] : null);
+  const {contract: myContract, items: myContractItems} = !documentProject && masterProjectOptions.length > 1
+    ? {contract: null, items: []}
+    : resolveMasterContractDocument({user, contracts, brigadeContracts, brigadeContractItems, selectedProject: documentProject});
   const projectRooms = masterProjectId ? rooms.filter(room => {
     const roomProjectId = Number(room.projectId || room.project_id || 0);
     const selectedProjectId = Number(selectedMasterProject?.id || 0);
@@ -2135,6 +2142,12 @@ export default function MasterCabinetPage(props) {
         )}
 
         {activePage === 'documents' && (
+          <>
+          {masterProjectOptions.length > 1 && <nav aria-label="Объект для документов">
+            {masterProjectOptions.map(project => <button key={project.id} type="button"
+              aria-pressed={documentProject?.id === project.id} onClick={() => selectMasterProject(project.id)}
+              style={documentProject?.id === project.id ? btnO : btnG}>{project.name}</button>)}
+          </nav>}
           <MasterDocumentsPage
             API={API}
             C={C}
@@ -2165,6 +2178,7 @@ export default function MasterCabinetPage(props) {
             uploadPhoto={uploadPhoto}
             user={user}
           />
+          </>
         )}
 
         {activePage === 'assignments' && (

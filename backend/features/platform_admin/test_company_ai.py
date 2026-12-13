@@ -117,6 +117,14 @@ class CompanyAiFlagTests(unittest.TestCase):
         })
         return app, cursor, conn
 
+    def test_get_ai_state_is_not_cached(self):
+        from fastapi import Response
+        app, _, _ = self.build(None)
+        response = Response()
+        app.routes[("GET", "/company/ai-feature")](response=response,
+            current_user={"id": 5, "role": "директор", "company_id": 2}, x_company_id=None)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+
     def test_only_a_director_can_switch_ai_on_and_must_confirm_the_notice(self):
         app, cursor, conn = self.build(None, role="бухгалтер")
         with self.assertRaises(HTTPException) as denied:

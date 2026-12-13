@@ -84,7 +84,8 @@ class AliasRuntimeContractTests(unittest.TestCase):
                              body=[guarded], decorator_list=[])
         for failure in (HTTPException(409, 'Owner missing'), RuntimeError('Missing schema')):
             conn, cur = Mock(), Mock()
-            ns = dict(conn=conn, cur=cur, HTTPException=HTTPException, new_materials=[{'name': 'A'}],
+            from backend.features.input_validation import internal_error
+            ns = dict(conn=conn, cur=cur, HTTPException=HTTPException, new_materials=[{'name': 'A'}], internal_error=internal_error,
                       project_row={'company_id': 2}, project_name='Object', data={}, new_qty=1,
                       _current_user={'role': 'директор'},
                       _validate_work_material_norm_reasons=Mock(side_effect=failure))

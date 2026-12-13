@@ -4,6 +4,7 @@ import math
 from typing import Optional
 
 import psycopg2
+from ..input_validation import internal_error
 from fastapi import APIRouter, Depends, Header, HTTPException
 
 
@@ -321,7 +322,7 @@ def register_material_transfers_module(app, deps):
             raise
         except Exception as e:
             conn.rollback()
-            raise HTTPException(status_code=500, detail=str(e))
+            raise HTTPException(status_code=500, detail=internal_error(e))
         finally:
             cur.close()
             conn.close()
@@ -498,7 +499,7 @@ def register_material_transfers_module(app, deps):
             raise
         except Exception as e:
             conn.rollback()
-            raise HTTPException(status_code=500, detail=str(e))
+            raise HTTPException(status_code=500, detail=internal_error(e))
         finally:
             cur.close(); conn.close()
 
@@ -591,7 +592,7 @@ def register_material_transfers_module(app, deps):
             raise
         except Exception as e:
             conn.rollback()
-            raise HTTPException(status_code=500, detail=str(e))
+            raise HTTPException(status_code=500, detail=internal_error(e))
         finally:
             cur.close(); conn.close()
 

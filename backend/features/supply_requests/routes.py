@@ -5,6 +5,7 @@ from typing import Optional
 
 import psycopg2
 import psycopg2.extras
+from ..input_validation import internal_error
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 
 
@@ -1470,7 +1471,7 @@ def register_supply_request_write_module(app, deps):
             raise
         except Exception as e:
             conn.rollback()
-            raise HTTPException(status_code=500, detail=str(e))
+            raise HTTPException(status_code=500, detail=internal_error(e))
         finally:
             cur.close()
             conn.close()

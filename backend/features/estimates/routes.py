@@ -275,6 +275,11 @@ def register_estimate_read_module(app, deps):
                     sections = []
                 else:
                     sections = customer_estimate_sections(sections)
+            try:
+                from backend.features.estimates.calculations import project_sections
+            except ModuleNotFoundError:
+                from features.estimates.calculations import project_sections
+            sections = project_sections(role, sections)
             summary_total = _estimate_sections_total_for_summary(sections)
             if role == "бухгалтер":
                 sections = []
@@ -391,6 +396,11 @@ def register_estimate_read_module(app, deps):
                 sections = []
             else:
                 sections = customer_estimate_sections(sections)
+        try:
+            from backend.features.estimates.calculations import project_sections
+        except ModuleNotFoundError:
+            from features.estimates.calculations import project_sections
+        sections = project_sections(role, sections)
         summary_total = _estimate_sections_total_for_summary(sections)
         if role == "бухгалтер":
             sections = []
@@ -1157,8 +1167,6 @@ def register_estimate_write_module(app, deps):
             or new_work_package != current_work_package
         )
         try:
-            save_history(cur, estimate_scope, _current_user, id, new_version, data.get("versionComment", ""),
-                         old_sections, new_sections)
             if new_status == "Активная" and project_name and (estimate_materials_changed or estimate_scope_changed):
                 supply_refresh = _refresh_open_supply_controls_for_estimate(
                     cur,
@@ -1166,6 +1174,8 @@ def register_estimate_write_module(app, deps):
                     estimate_scope["companyId"],
                     estimate_scope.get("projectId"),
                 )
+            save_history(cur, estimate_scope, _current_user, id, new_version, data.get("versionComment", ""),
+                         old_sections, new_sections)
             if (
                 new_status == "Активная"
                 and new_smeta_type == "Заказчик"

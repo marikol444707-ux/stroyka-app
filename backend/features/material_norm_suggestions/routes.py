@@ -1183,6 +1183,7 @@ def register_material_norm_suggestions_module(app, deps):
             x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
             x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode")):
         conn, cur, row, owner = _owned_suggestion(id, current_user, x_company_id, x_company_mode)
+        conn.autocommit = False
         suggestion = _material_norm_suggestion_row(dict(row))
         raw_qty = (payload or {}).get("qtyPerUnit") if isinstance(payload, dict) else None
         qty = _safe_float(raw_qty, 0.0) if raw_qty not in (None, "") else suggestion["suggestedQtyPerUnit"]
@@ -1253,6 +1254,7 @@ def register_material_norm_suggestions_module(app, deps):
         cur.execute("""UPDATE ai_findings
                        SET status='Закрыто', updated_at=NOW()
                        WHERE linked_entity_type='material_norm_suggestion' AND linked_entity_id=%s""", (str(id),))
+        conn.commit()
         cur.close(); conn.close()
         return _material_norm_suggestion_row(dict(row))
 
@@ -1261,6 +1263,7 @@ def register_material_norm_suggestions_module(app, deps):
             x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
             x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode")):
         conn, cur, row, owner = _owned_suggestion(id, current_user, x_company_id, x_company_mode)
+        conn.autocommit = False
         suggestion = _material_norm_suggestion_row(dict(row))
         raw_qty = (payload or {}).get("qtyPerUnit") if isinstance(payload, dict) else None
         qty = _safe_float(raw_qty, 0.0) if raw_qty not in (None, "") else suggestion["suggestedQtyPerUnit"]
@@ -1299,6 +1302,7 @@ def register_material_norm_suggestions_module(app, deps):
         override_id = norm_row["id"] if norm_row else None
         cur.execute("UPDATE material_norm_suggestions SET status='Принята', suggested_qty_per_unit=%s, label=%s, applied_norm_id=%s, updated_at=NOW() WHERE id=%s AND company_id=%s RETURNING *", (qty, label, override_id, id, owner["companyId"]))
         row = cur.fetchone()
+        conn.commit()
         cur.close(); conn.close()
         return _material_norm_suggestion_row(dict(row))
 

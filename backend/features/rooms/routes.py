@@ -9,6 +9,7 @@ import psycopg2.extras
 from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel
 
+from ..input_validation import number
 from ..room_ownership.access import RoomOwnership
 
 
@@ -103,6 +104,7 @@ def register_rooms_module(app, deps):
     @app.put("/rooms/{id}")
     def update_room(id: int, r: RoomModel, _current_user: dict = Depends(require_roles(*write_roles)), request: Request = None):
         conn = get_db()
+        conn.autocommit = False
         try:
             cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
             actors, mode = scope.actors(cur, _current_user, request, write=True)
@@ -117,6 +119,10 @@ def register_rooms_module(app, deps):
             cur.execute("UPDATE room_doors SET company_id=%s, project_id=%s WHERE room_id=%s", (parent["companyId"], parent["id"], id))
             cur.execute("UPDATE room_works SET project=%s, company_id=%s, project_id=%s WHERE room_id=%s", (parent["name"], parent["companyId"], parent["id"], id))
             project_name = parent["name"]
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
         finally:
             conn.close()
         run_project_ai_control_safely(project_name, "room:update")
@@ -125,6 +131,7 @@ def register_rooms_module(app, deps):
     @app.delete("/rooms/{id}")
     def delete_room(id: int, _current_user: dict = Depends(require_roles(*write_roles)), request: Request = None):
         conn = get_db()
+        conn.autocommit = False
         try:
             cur = conn.cursor()
             actors, mode = scope.actors(cur, _current_user, request, write=True)
@@ -133,6 +140,10 @@ def register_rooms_module(app, deps):
             cur.execute("DELETE FROM room_doors WHERE room_id=%s", (id,))
             cur.execute("DELETE FROM room_works WHERE room_id=%s", (id,))
             cur.execute("DELETE FROM rooms WHERE id=%s", (id,))
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
         finally:
             conn.close()
         return {"ok": True}
@@ -176,7 +187,7 @@ def register_rooms_module(app, deps):
             cur.execute("""INSERT INTO room_windows (room_id,name,width,height,window_type,reveal_depth,reveal_material,order_num,company_id,project_id)
                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                            RETURNING id,room_id,name,width,height,window_type,reveal_depth,reveal_material,order_num""",
-                        (room_id, data.get("name", ""), float(data.get("width", 0)), float(data.get("height", 0)), data.get("windowType") or data.get("window_type", "ПВХ"), float(data.get("revealDepth") or data.get("reveal_depth") or 0), data.get("revealMaterial") or data.get("reveal_material", "Штукатурка"), int(data.get("orderNum") or data.get("order_num") or 0), owner["companyId"], owner["projectId"]))
+                        (room_id, data.get("name", ""), number(data.get("width", 0), "Размер", minimum=0), number(data.get("height", 0), "Размер", minimum=0), data.get("windowType") or data.get("window_type", "ПВХ"), number(data.get("revealDepth", data.get("reveal_depth", 0)), "Глубина", minimum=0), data.get("revealMaterial") or data.get("reveal_material", "Штукатурка"), int(number(data.get("orderNum", data.get("order_num", 0)), "Порядок", minimum=0)), owner["companyId"], owner["projectId"]))
             conn.commit()
             row = cur.fetchone()
             project_name = owner["name"]
@@ -201,7 +212,7 @@ def register_rooms_module(app, deps):
             cur.execute("""UPDATE room_windows
                            SET room_id=%s,name=%s,width=%s,height=%s,window_type=%s,reveal_depth=%s,reveal_material=%s,order_num=%s,company_id=%s,project_id=%s
                            WHERE id=%s""",
-                        (_room_id, data.get("name", ""), float(data.get("width", 0)), float(data.get("height", 0)), data.get("windowType") or data.get("window_type", "ПВХ"), float(data.get("revealDepth") or data.get("reveal_depth") or 0), data.get("revealMaterial") or data.get("reveal_material", "Штукатурка"), int(data.get("orderNum") or data.get("order_num") or 0), owner["companyId"], owner["projectId"], id))
+                        (_room_id, data.get("name", ""), number(data.get("width", 0), "Размер", minimum=0), number(data.get("height", 0), "Размер", minimum=0), data.get("windowType") or data.get("window_type", "ПВХ"), number(data.get("revealDepth", data.get("reveal_depth", 0)), "Глубина", minimum=0), data.get("revealMaterial") or data.get("reveal_material", "Штукатурка"), int(number(data.get("orderNum", data.get("order_num", 0)), "Порядок", minimum=0)), owner["companyId"], owner["projectId"], id))
             project_name = owner["name"]
         finally:
             conn.close()
@@ -238,7 +249,7 @@ def register_rooms_module(app, deps):
             cur.execute("""INSERT INTO room_doors (room_id,name,width,height,door_type,door_purpose,reveal_depth,reveal_material,order_num,company_id,project_id)
                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                            RETURNING id,room_id,name,width,height,door_type,door_purpose,reveal_depth,reveal_material,order_num""",
-                        (room_id, data.get("name", ""), float(data.get("width", 0)), float(data.get("height", 0)), data.get("doorType") or data.get("door_type", "Деревянная"), data.get("doorPurpose") or data.get("door_purpose", "Межкомнатная"), float(data.get("revealDepth") or data.get("reveal_depth") or 0), data.get("revealMaterial") or data.get("reveal_material", "Штукатурка"), int(data.get("orderNum") or data.get("order_num") or 0), owner["companyId"], owner["projectId"]))
+                        (room_id, data.get("name", ""), number(data.get("width", 0), "Размер", minimum=0), number(data.get("height", 0), "Размер", minimum=0), data.get("doorType") or data.get("door_type", "Деревянная"), data.get("doorPurpose") or data.get("door_purpose", "Межкомнатная"), number(data.get("revealDepth", data.get("reveal_depth", 0)), "Глубина", minimum=0), data.get("revealMaterial") or data.get("reveal_material", "Штукатурка"), int(number(data.get("orderNum", data.get("order_num", 0)), "Порядок", minimum=0)), owner["companyId"], owner["projectId"]))
             conn.commit()
             row = cur.fetchone()
             project_name = owner["name"]
@@ -263,7 +274,7 @@ def register_rooms_module(app, deps):
             cur.execute("""UPDATE room_doors
                            SET room_id=%s,name=%s,width=%s,height=%s,door_type=%s,door_purpose=%s,reveal_depth=%s,reveal_material=%s,order_num=%s,company_id=%s,project_id=%s
                            WHERE id=%s""",
-                        (_room_id, data.get("name", ""), float(data.get("width", 0)), float(data.get("height", 0)), data.get("doorType") or data.get("door_type", "Деревянная"), data.get("doorPurpose") or data.get("door_purpose", "Межкомнатная"), float(data.get("revealDepth") or data.get("reveal_depth") or 0), data.get("revealMaterial") or data.get("reveal_material", "Штукатурка"), int(data.get("orderNum") or data.get("order_num") or 0), owner["companyId"], owner["projectId"], id))
+                        (_room_id, data.get("name", ""), number(data.get("width", 0), "Размер", minimum=0), number(data.get("height", 0), "Размер", minimum=0), data.get("doorType") or data.get("door_type", "Деревянная"), data.get("doorPurpose") or data.get("door_purpose", "Межкомнатная"), number(data.get("revealDepth", data.get("reveal_depth", 0)), "Глубина", minimum=0), data.get("revealMaterial") or data.get("reveal_material", "Штукатурка"), int(number(data.get("orderNum", data.get("order_num", 0)), "Порядок", minimum=0)), owner["companyId"], owner["projectId"], id))
             project_name = owner["name"]
         finally:
             conn.close()

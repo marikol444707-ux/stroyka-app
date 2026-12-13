@@ -7,6 +7,9 @@ import copy
 import json
 import re
 import time
+from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
+from ..input_validation import number
 from typing import Optional
 
 import psycopg2.extras
@@ -235,7 +238,7 @@ def register_estimate_changes_module(app, deps):
         )
         cur.execute(
             """SELECT id,company_id,project_id,project_name,status,description,unit,quantity,
-                      added_by,change_type
+                      added_by,change_type,price,total,approved_at,approved_by,agreement_number
                  FROM unexpected_works
                 WHERE id=%s
                 FOR UPDATE""",
@@ -328,7 +331,7 @@ def register_estimate_changes_module(app, deps):
                             uw.approved_at,uw.notes,uw.photo_url,uw.change_type,uw.estimate_id,
                             uw.section_name,uw.estimate_item_name,uw.base_quantity,
                             uw.new_required_quantity,uw.delta_quantity,uw.included_in_estimate_id,
-                            uw.reason,uw.company_id
+                            uw.reason,uw.company_id,uw.agreement_number
                        FROM unexpected_works uw
                        JOIN projects p ON p.id=uw.project_id AND p.company_id=uw.company_id
                       WHERE {visibility_sql}
@@ -344,7 +347,7 @@ def register_estimate_changes_module(app, deps):
                 actor = actors_by_company.get(_positive_int(row.get("company_id")))
                 if not actor:
                     continue
-                hide_money = actor.get("role") in worker_execution_roles
+                hide_money = actor.get("role") in (*worker_execution_roles, "кладовщик", "снабженец", "технадзор", "стройконтроль")
                 result.append({
                     "id": row.get("id"),
                     "projectName": row.get("project_name"),
@@ -354,6 +357,7 @@ def register_estimate_changes_module(app, deps):
                     "price": 0 if hide_money else _number(row.get("price")),
                     "total": 0 if hide_money else _number(row.get("total")),
                     "addedBy": row.get("added_by"),
+                    "agreementNumber": row.get("agreement_number"),
                     "addedByRole": row.get("added_by_role"),
                     "status": row.get("status"),
                     "approvedBy": row.get("approved_by"),
@@ -564,6 +568,7 @@ def register_estimate_changes_module(app, deps):
             "includedInEstimateId",
         )
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             company_context = resolve_work_company_context(
@@ -606,11 +611,12 @@ def register_estimate_changes_module(app, deps):
             if role in package_limit_roles and not has_package_access(actor, section_name):
                 raise HTTPException(status_code=403, detail="Нет доступа к пакету работ: " + section_name)
 
-            price = float(payload.get("price", 0) or 0)
-            total = float(payload.get("total", 0) or 0)
-            status = payload.get("status", "Ожидает согласования")
-            added_by = payload.get("addedBy", "") or actor.get("name", "")
-            added_by_role = payload.get("addedByRole", "") or role
+            price = number(payload.get("price", 0), "Цена", minimum=0)
+            quantity = number(payload.get("quantity", 0), "Количество")
+            total = round(price * quantity, 2)
+            status = "Ожидает согласования"
+            added_by = actor.get("name", "")
+            added_by_role = role
             if role in worker_execution_roles:
                 price = 0
                 total = 0
@@ -632,7 +638,7 @@ def register_estimate_changes_module(app, deps):
                     company_id,
                     payload.get("description", ""),
                     payload.get("unit", "шт"),
-                    float(payload.get("quantity", 0)),
+                    quantity,
                     price,
                     total,
                     added_by,
@@ -644,9 +650,9 @@ def register_estimate_changes_module(app, deps):
                     estimate_id,
                     section_name,
                     payload.get("estimateItemName", ""),
-                    float(payload.get("baseQuantity") or 0),
-                    float(payload.get("newRequiredQuantity") or 0),
-                    float(payload.get("deltaQuantity") or 0),
+                    number(payload.get("baseQuantity", 0), "Объём"),
+                    number(payload.get("newRequiredQuantity", 0), "Объём"),
+                    number(payload.get("deltaQuantity", 0), "Объём"),
                     included_estimate_id,
                     payload.get("reason", ""),
                 ),
@@ -697,16 +703,35 @@ def register_estimate_changes_module(app, deps):
                 _assert_same_project(included_estimate, project, "Смета включения")
 
             old_status = str(row.get("status") or "")
-            new_status = str(payload.get("status") or "")
-            price = _number(payload.get("price"))
-            total = _number(payload.get("total"))
-            approved_by = str(actor.get("name") or payload.get("approvedBy") or "")
-            approved_at = payload.get("approvedAt", "")
+            if actor["role"] not in ("директор", "зам_директора", "прораб", "главный_инженер"):
+                raise HTTPException(403, "Нет права принимать допработу")
+            new_status = str(payload.get("status") or old_status)
+            if new_status not in approved_statuses | {"Отклонено", "Ожидает согласования", "Включено в новую смету"}:
+                raise HTTPException(400, "Неизвестный статус допработы")
+            raw_price = payload.get("price", row.get("price") or 0)
+            number(raw_price, "Цена", minimum=0)
+            price = Decimal(str(raw_price)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            if old_status in approved_statuses | {"Включено в новую смету"}:
+                if price != Decimal(str(row.get("price") or 0)) or new_status != old_status or included_estimate_id:
+                    raise HTTPException(409, "Утверждённая допработа уже зафиксирована")
+                conn.commit()
+                return {"ok": True, "journalId": None}
+            if old_status not in ("На рассмотрении", "Ожидает согласования") or included_estimate_id or new_status == "Включено в новую смету":
+                raise HTTPException(409, "Недопустимый переход статуса допработы")
+            total = (price * Decimal(str(row.get("quantity") or 0))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            approved_by = actor.get("name") or ""
+            approved_at = date.today().isoformat()
+            if new_status in approved_statuses:
+                cur.execute("SELECT pg_advisory_xact_lock(%s,%s)", (company_id, project_id))
             cur.execute(
                 """UPDATE unexpected_works SET
                        status=%s, price=%s, total=%s, approved_by=%s, approved_at=%s,
                        included_in_estimate_id=COALESCE(%s,included_in_estimate_id),
-                       reason=COALESCE(%s,reason)
+                       reason=COALESCE(%s,reason),
+                       agreement_number=CASE WHEN %s THEN COALESCE(agreement_number,(
+                           SELECT COALESCE(MAX(u.agreement_number),0)+1 FROM unexpected_works u
+                           WHERE u.company_id=%s AND u.project_id=%s
+                       )) ELSE agreement_number END
                      WHERE id=%s AND company_id=%s AND project_id=%s
                      RETURNING id""",
                 (
@@ -717,6 +742,7 @@ def register_estimate_changes_module(app, deps):
                     approved_at,
                     included_estimate_id,
                     payload.get("reason") if "reason" in payload else None,
+                    new_status in approved_statuses, company_id, project_id,
                     id,
                     company_id,
                     project_id,
@@ -737,8 +763,6 @@ def register_estimate_changes_module(app, deps):
                 description = str(row.get("description") or "").strip()
                 if not existing and description:
                     try:
-                        from datetime import date
-
                         cur.execute(
                             """INSERT INTO work_journal
                                (company_id,master_id,master_name,project,description,unit,quantity,
@@ -808,6 +832,7 @@ def register_estimate_changes_module(app, deps):
         current_user: dict = Depends(get_current_user),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             _actor, _project, row = mutation_scope(

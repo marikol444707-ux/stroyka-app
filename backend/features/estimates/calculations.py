@@ -44,6 +44,28 @@ def _worker_estimate_item_kind_for_sanitize(item):
     return "work"
 
 
+LIMITED_ROLES = {"снабженец", "кладовщик", "технадзор", "стройконтроль"}
+
+
+def project_sections(role, sections):
+    if role not in LIMITED_ROLES:
+        return sections
+    result = []
+    for section in sections:
+        rows = []
+        for item in section.get("items") or []:
+            if role in ("снабженец", "кладовщик") and _worker_estimate_item_kind_for_sanitize(item) not in ("material", "материал"):
+                continue
+            rows.append({key: item[key] for key in (
+                "id", "name", "unit", "quantity", "doneQuantity", "itemType", "type", "sourceCode",
+                "workPackage", "sectionName", "estimateItemKey", "hiddenWork", "comment", "isImported",
+                "parentWorkKey", "parentWorkName", "workKey", "workName", "resourceRole",
+            ) if key in item})
+        if rows:
+            result.append({"id": section.get("id"), "name": section.get("name"), "items": rows})
+    return result
+
+
 def _sanitize_worker_estimate_sections(sections, allowed_items=None, estimate_id=None):
     money_keys = (
         "priceWork", "priceMaterial", "totalWork", "totalMaterial", "lineTotal",
@@ -52,7 +74,7 @@ def _sanitize_worker_estimate_sections(sections, allowed_items=None, estimate_id
         "customerPricePerUnit", "customerTotal", "baseUnitPrice", "baseTotal",
         "baseWork", "baseMaterial", "basePrice", "baseSum", "baseAmount",
         "costCoefficient", "coefficient", "index", "indexValue", "currentIndex",
-        "priceBase", "estimatedCost", "resourceCost", "executionPricePerUnit",
+        "priceBase", "costIndex", "price", "estimatedCost", "resourceCost", "executionPricePerUnit",
         "internalPricePerUnit", "masterPricePerUnit", "contractorPricePerUnit",
         "executorPricePerUnit", "executionPriceMode", "executionCoefficient",
         "masterCoefficient", "contractorCoefficient",
@@ -151,7 +173,7 @@ def _worker_allowed_estimate_items_for_scopes(cur, user: dict, scopes: list[tupl
 
 
 def _sanitize_worker_estimate_total(user: dict, total):
-    return 0 if user.get("role") in WORKER_EXECUTION_ROLES else float(total or 0)
+    return 0 if user.get("role") in (*WORKER_EXECUTION_ROLES, *LIMITED_ROLES) else float(total or 0)
 
 
 def _estimate_item_total_for_summary(item: dict) -> float:

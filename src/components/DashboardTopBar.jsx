@@ -39,7 +39,7 @@ export default function DashboardTopBar({
   React.useEffect(() => {
     if (!API || typeof fetch !== 'function' || process.env.NODE_ENV === 'test') return undefined;
     let cancelled = false;
-    fetch(API + '/company/ai-feature', { credentials: 'include' })
+    fetch(API + '/company/ai-feature', { credentials: 'include', cache: 'no-store' })
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => {
         if (!cancelled && data && typeof data.enabled === 'boolean') setCompanyAiEnabled(data.enabled);
