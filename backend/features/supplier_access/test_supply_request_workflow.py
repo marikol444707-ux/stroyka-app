@@ -14,6 +14,18 @@ from backend.features.supplier_access.supply_request_workflow import (
 
 
 class SupplyRequestTransitionPolicyTests(unittest.TestCase):
+    def test_foreman_keeps_quantities_without_customer_sums(self):
+        from unittest.mock import patch
+        from backend.features.supply_requests import estimate_control as control
+        quantities = {"plannedQty": 9, "remainingQty": 4}
+        items = [{"estimateControl": {**quantities, "plannedSum": 52, "plannedWorkSum": 91}}]
+        row = {"itemsJson": json.dumps(items)}
+        with patch.multiple(control, WORKER_EXECUTION_ROLES=("мастер",), _json_list_or_empty=json.loads):
+            limited = control._supply_response_for_role(row, {"role": "прораб"})
+            full = control._supply_response_for_role(row, {"role": "директор"})
+        self.assertEqual(json.loads(limited["itemsJson"]), [{"estimateControl": quantities}])
+        self.assertEqual(json.loads(full["itemsJson"]), items)
+
     def test_single_confirmation_for_each_authorized_role(self):
         for action in ("confirm_prorab","approve_director"):
             for role in ("директор","зам_директора","прораб","снабженец","главный_инженер"):

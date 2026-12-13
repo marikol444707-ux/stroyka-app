@@ -210,7 +210,7 @@ const fmtQty = (value) => {
 const materialTitleWork = (item) => String(item.materialName || item.name || '')
   .replace(/^Материалы по позиции:\s*/i, '').trim();
 
-function SupplyEstimateControlBlock({ C, items }) {
+function SupplyEstimateControlBlock({ C, items, role }) {
   const rows = (items || [])
     .map((item, itemIndex) => ({ item, itemIndex, control: item?.estimateControl || item?.estimate_control || null }))
     .filter(row => row.control);
@@ -260,7 +260,7 @@ function SupplyEstimateControlBlock({ C, items }) {
                 <span>В заявках: <b style={{ color: C.text }}>{fmtQty(control.requestedQty)} {unit}</b></span>
                 <span>Остаток: <b style={{ color }}>{fmtQty(control.remainingQty)} {unit}</b></span>
                 <span>После заявки: <b style={{ color }}>{fmtQty(control.remainingAfterRequest)} {unit}</b></span>
-                {control.plannedSum > 0 && <span>По смете: <b style={{ color: C.text }}>{formatRub(Number(control.plannedSum))}</b></span>}
+                {role !== 'прораб' && control.plannedSum > 0 && <span>По смете: <b style={{ color: C.text }}>{formatRub(Number(control.plannedSum))}</b></span>}
                 {showWork && <span>Работа: <b style={{ color: C.text }}>{control.workName}</b></span>}
                 {control.status === 'composite_work_material' && control.sectionName && <span>Раздел: <b style={{ color: C.text }}>{control.sectionName}</b></span>}
               </div>
@@ -623,7 +623,7 @@ export function SupplyRequestCard(props) {
           {request.status === 'Отклонена' && request.rejectReason && <p style={{ color: C.danger, margin: '4px 0 0', fontSize: '11px' }}>❌ Причина: {request.rejectReason}</p>}
           {request.prorabName && <p style={{ color: C.textMuted, margin: '2px 0 0', fontSize: '10px' }}>✅ Подтвердил заявку: {request.prorabName}</p>}
           {request.directorName && <p style={{ color: C.textMuted, margin: '2px 0 0', fontSize: '10px' }}>👑 Директор: {request.directorName}</p>}
-          {!['Отклонена','Отменена'].includes(request.status) && <SupplyEstimateControlBlock C={C} items={items} />}
+          {!['Отклонена','Отменена'].includes(request.status) && <SupplyEstimateControlBlock C={C} items={items} role={user?.role} />}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'flex-end' }}>
           <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>

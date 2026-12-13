@@ -225,3 +225,9 @@ test('chief engineer sees the supplier from the quote without catalog access', (
   expect(screen.getAllByText(/Тестовый поставщик/).length).toBeGreaterThan(0);
   expect(screen.queryByText(/Поставщик #71/)).toBeNull();
 });
+
+test('foreman sees quantities without customer sums even with cached full data', () => {
+  render(<SupplyRequestCard {...cardProps({ user: { role: 'прораб' } })} request={request([item('Кабель')])} />);
+  expect(screen.getByText('12 компл')).toBeVisible();
+  expect(screen.queryByText(/По смете:/)).toBeNull();
+});
