@@ -292,7 +292,7 @@ export function RecipientDiagnosticsPanel({ C, badge, btnB, rows, onOpenSupplier
         const visible = Boolean(row.visibleToSupplier);
         const accessConfirmed = visible && row.approvalComplete === true;
         const accountLinked = Boolean(row.supplierUserId || visible);
-        const supplierName = row.targetSupplierName || row.supplierName || ('Поставщик #' + (row.targetSupplierId || row.supplierId || ''));
+        const supplierName = row.targetSupplierName || row.supplierName || 'Поставщик без названия';
         const groupIds = Array.isArray(row.supplierGroupIds) ? row.supplierGroupIds.filter(Boolean) : [];
         const offerStatuses = Array.isArray(row.offerStatuses) ? row.offerStatuses : [];
         const statusSummary = supplierRecipientStatusSummary(offerStatuses);
@@ -615,6 +615,8 @@ export function SupplyRequestCard(props) {
           <p style={{ color: C.textMuted, margin: '0', fontSize: '11px' }}><span>Заявка #{request.id}</span>{' · ' + (request.date || '') + ' · ' + (request.createdBy || '') + (request.requestedByRole ? ' (' + request.requestedByRole + ')' : '')}</p>
           {renderSupplyRequestOrigin(request, { omitWorkNames: displayedWorkNames })}
           {request.notes && !supplyRequestOrigin(request) && <p style={{ color: C.textSec, margin: '4px 0 0', fontSize: '11px', fontStyle: 'italic' }}>«{request.notes}»</p>}
+          {request.dispatchFailed && <p role="alert">Заявка утверждена. Рассылка не создана. Запросите КП вручную.</p>}
+          {request.status === 'Отменена' && request.rejectReason && <p>{request.rejectReason}</p>}
           {request.category?.trim() && ['Новая', 'Подтверждена прорабом'].includes(request.status) && (
             <p style={{ color: C.textSec, fontSize: '12px' }}>
               После утверждения запрос КП получат все активные поставщики категории «{request.category}».

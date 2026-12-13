@@ -30,3 +30,9 @@ test('при положительной цене обновляем данные
   expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toMatchObject({price: 12.34, total: 12.34});
   expect(refreshData).toHaveBeenCalledTimes(1);
 });
+
+test('прораб подтверждает только объём без цены',async()=>{
+  const actions = createProjectOperationActions({API:'',user:{role:'прораб'},refreshData});
+  await actions.approveUnexpectedWork(work);
+  expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({status:'Утверждено отдельной допработой'});
+});

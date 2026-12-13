@@ -8024,6 +8024,19 @@
         }
       ],
       "methods": [
+        "POST"
+      ],
+      "path": "/supply-requests/combine"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "GET"
       ],
       "path": "/supply-requests/material-options"

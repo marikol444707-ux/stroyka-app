@@ -67,6 +67,8 @@ def register_hidden_works_module(app, deps):
         if project_name:
             if allowed_projects is not None and project_name not in allowed_projects:
                 cur.close(); conn.close()
+                if role == "стройконтроль":
+                    raise HTTPException(403, "Объект недоступен")
                 return []
             package_sql, package_params = package_access_filter(current_user, "work_package")
             cur.execute(f"SELECT {cols} FROM hidden_works_acts WHERE {owner_sql} AND project_name=%s{package_sql} ORDER BY id DESC", owner_params + [project_name] + package_params)
@@ -114,7 +116,7 @@ def register_hidden_works_module(app, deps):
                  "paidAt":"" if role in WORKER_EXECUTION_ROLES else (str(r[31]) if r[31] else ""),"paidBy":"" if role in WORKER_EXECUTION_ROLES else (r[32] or ""),"paidNote":"" if role in WORKER_EXECUTION_ROLES else (r[33] or ""),
                  "workJournalId":r[34],
                  "createdAt":str(r[36])})
-            if role == "прораб":
+            if role in ("прораб", "стройконтроль"):
                 for field in ("pricePerUnit", "total", "paidAmount", "paidStatus", "paidAt", "paidBy", "paidNote"):
                     result[-1].pop(field, None)
         return result
@@ -127,7 +129,7 @@ def register_hidden_works_module(app, deps):
         try:
             _lock_legacy_work_settlement(cur)
             try:
-                _current_user = hidden_act_internal_actor(cur, project_record_scope, _current_user, request, act_id, (*PROJECT_DOCUMENT_CONTENT_WRITE_ROLES, *WORKER_EXECUTION_ROLES))
+                _current_user = hidden_act_internal_actor(cur, project_record_scope, _current_user, request, act_id, tuple(r for r in (*PROJECT_DOCUMENT_CONTENT_WRITE_ROLES, *WORKER_EXECUTION_ROLES) if r != "стройконтроль"))
             except Exception:
                 cur.close(); conn.close()
                 raise
@@ -269,7 +271,7 @@ def register_hidden_works_module(app, deps):
         cur = conn.cursor()
         try:
             try:
-                _current_user = hidden_act_internal_actor(cur, project_record_scope, _current_user, request, act_id, PROJECT_DOCUMENT_WRITE_ROLES)
+                _current_user = hidden_act_internal_actor(cur, project_record_scope, _current_user, request, act_id, tuple(r for r in PROJECT_DOCUMENT_WRITE_ROLES if r != "стройконтроль"))
             except Exception:
                 cur.close(); conn.close()
                 raise

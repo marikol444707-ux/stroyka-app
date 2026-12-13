@@ -14,10 +14,10 @@ test.each(['прораб','главный_инженер'])('список изм
   render(<ProjectEstimateChangesTab project={{name:'Участок'}} ctx={ctx}/>);
   expect(screen.getByText(/Тестовая работа/)).toBeInTheDocument();
   expect(screen.queryByText(/Посторонняя работа/)).toBeNull();
-  const price = screen.getByPlaceholderText('Цена ₽');
-  fireEvent.change(price, {target: {value: ''}});
+  expect(screen.queryByPlaceholderText('Цена ₽')).toBeNull();
+  if (role === "прораб") expect(screen.queryByText(/20.*₽/)).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:/Утвердить/}));
-  expect(ctx.approveUnexpectedWork).toHaveBeenCalledWith(ctx.unexpectedWorksList[0], '');
+  expect(ctx.approveUnexpectedWork).toHaveBeenCalledWith(ctx.unexpectedWorksList[0]);
 });
 
 test('аннулирование соглашения с причиной доступно директору, затем обновляется версия', async () => {

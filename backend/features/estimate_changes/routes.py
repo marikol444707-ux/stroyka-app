@@ -23,6 +23,9 @@ except ModuleNotFoundError:
     from features.estimate_changes.price_model import generate_estimate_change_price
 
 
+PRICE_ROLES = frozenset(("директор", "зам_директора", "сметчик"))
+
+
 def _audit_work(cur, actor, project, work_id, action, description):
     """Use the validated parent and the same transaction as the work and its journal."""
     cur.execute(
@@ -419,7 +422,7 @@ def register_estimate_changes_module(app, deps):
             row = cur.fetchone()
             if not row:
                 raise HTTPException(status_code=404, detail="запись не найдена")
-            if any(actor["companyId"] == row["company_id"] and actor["role"] == "прораб" for actor in _actors):
+            if any(actor["companyId"] == row["company_id"] and actor["role"] not in PRICE_ROLES for actor in _actors):
                 raise HTTPException(status_code=403, detail="Оценка по прайс-листу недоступна")
             description = str(row.get("description") or "")
             unit = str(row.get("unit") or "")
@@ -598,7 +601,7 @@ def register_estimate_changes_module(app, deps):
             )
             actor = require_project_write_actor(
                 effective_company_actors(current_user, company_context),
-                journal_write_roles,
+                (*journal_write_roles, *PRICE_ROLES),
             )
             project = resolve_project_parent(
                 cur,
@@ -628,6 +631,8 @@ def register_estimate_changes_module(app, deps):
             if role in package_limit_roles and not has_package_access(actor, section_name):
                 raise HTTPException(status_code=403, detail="Нет доступа к пакету работ: " + section_name)
 
+            if role not in PRICE_ROLES and role not in worker_execution_roles and {"price","total"} & payload.keys():
+                raise HTTPException(403, "Нет права устанавливать цену допработы")
             price = number(payload.get("price", 0), "Цена", minimum=0)
             quantity = number(payload.get("quantity", 0), "Количество")
             total = round(price * quantity, 2)
@@ -721,7 +726,10 @@ def register_estimate_changes_module(app, deps):
                 _assert_same_project(included_estimate, project, "Смета включения")
 
             old_status = str(row.get("status") or "")
-            if actor["role"] not in ("директор", "зам_директора", "прораб", "главный_инженер"):
+            pricing = "price" in payload and set(payload) <= {"price", "companyId", "projectId"}
+            if actor["role"] not in PRICE_ROLES and {"price","total"} & payload.keys():
+                raise HTTPException(403, "Нет права устанавливать цену допработы")
+            if not pricing and actor["role"] not in ("директор", "зам_директора", "прораб", "главный_инженер"):
                 raise HTTPException(403, "Нет права принимать допработу")
             new_status = str(payload.get("status") or old_status)
             if old_status == "Ожидает согласования" and row.get("approved_at"):
@@ -788,7 +796,7 @@ def register_estimate_changes_module(app, deps):
                 price = Decimal(str(raw_price)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
             except InvalidOperation:
                 raise HTTPException(400, "Укажите цену") from None
-            if approving and price <= 0:
+            if (approving or pricing) and price <= 0:
                 raise HTTPException(400, "Укажите цену")
             if old_status in approved_statuses | {"Включено в новую смету"}:
                 if price != Decimal(str(row.get("price") or 0)) or new_status != old_status or included_estimate_id:
@@ -804,6 +812,14 @@ def register_estimate_changes_module(app, deps):
             if approving and (not total.is_finite() or total == 0 or
                               (total < 0 and row.get("change_type") != "Исключение объёма")):
                 raise HTTPException(400, "Проверьте количество и цену")
+            if pricing:
+                if row.get("approved_at"):
+                    raise HTTPException(409, "Цена уже зафиксирована")
+                cur.execute("""UPDATE unexpected_works SET price=%s,total=%s
+                    WHERE id=%s AND company_id=%s AND project_id=%s""", (price,total,id,company_id,project_id))
+                _audit_work(cur,actor,project,id,"price_change",f"Цена допработы № {id} изменена")
+                conn.commit()
+                return {"ok": True}
             # An assigned customer makes the final decision before a supplement exists.
             publish = False
             if approving:

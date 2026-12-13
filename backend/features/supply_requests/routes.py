@@ -416,6 +416,16 @@ def register_supply_request_read_module(app, deps):
             rows = attach_requester_identity(cur, rows)
         if is_internal_supply_reader:
             rows = attach_supply_allocation_projection(cur, rows)
+            waiting = [row["id"] for row in rows if row.get("status") == "Утверждена" and row.get("category")]
+            if role == "директор" and waiting:
+                cur.execute("""SELECT DISTINCT a.entity_id FROM audit_log a JOIN supply_requests r
+                    ON r.id=a.entity_id AND r.company_id=a.company_id
+                    WHERE a.owner_scope='company' AND a.entity_type='supply_request'
+                    AND a.action='rfq_dispatch_failed' AND a.entity_id=ANY(%s)""",(waiting,))
+                failed = {record["entity_id"] for record in cur.fetchall()}
+                for row in rows:
+                    if row["id"] in failed:
+                        row["dispatchFailed"] = True
         try:
             from backend.features.supplier_access.supplier_delivery_disclosure import (
                 annotate_delivery_visibility,
@@ -1171,6 +1181,83 @@ def register_supply_request_write_module(app, deps):
         response = _supply_response_for_role(row, _current_user)
         return response
 
+    @router.post("/supply-requests/combine")
+    def combine_requests(data: dict, x_company_id: Optional[str] = Header(None, alias="X-Company-Id"),
+                         x_company_mode: Optional[str] = Header(None, alias="X-Company-Mode"),
+                         current_user: dict = Depends(get_current_user)):
+        from ..audit_ownership.runtime import insert_audit_event
+        ids = data.get("requestIds")
+        company = data.get("companyId")
+        if (type(company) is not int or company < 1 or not isinstance(ids,list) or not 2 <= len(ids) <= 100
+                or any(type(v) is not int or not 1 <= v <= 2147483647 for v in ids) or len(set(ids)) != len(ids)):
+            raise HTTPException(400,"Выберите от 2 до 100 разных заявок одной компании")
+        conn = get_db()
+        conn.autocommit = False
+        try:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                _, actor = resolve_resource_company_actor(cur,current_user,company,"create",
+                    claimed_company_id=company,x_company_id=x_company_id,x_company_mode=x_company_mode,
+                    platform_staff_roles=PLATFORM_STAFF_ROLES,client_account_roles=CLIENT_ACCOUNT_ROLES)
+                if actor["role"] not in ("прораб","директор"):
+                    raise HTTPException(403,"Объединение доступно прорабу и директору")
+                cur.execute("SELECT pg_advisory_xact_lock(%s,%s)",(1735289201,company))
+                cur.execute("""SELECT id,project_id,project,category,work_package,delivery_address,items_json,
+                            material_name,quantity,unit,urgency,notes FROM supply_requests
+                    WHERE id=ANY(%s) AND company_id=%s AND status='Новая'
+                      AND requested_by_role IN ('мастер','бригадир','субподрядчик')
+                      AND prorab_confirmed_at IS NULL AND director_approved_at IS NULL
+                      AND NOT EXISTS(SELECT 1 FROM supplier_offers WHERE request_id=supply_requests.id)
+                    ORDER BY id FOR UPDATE""",(ids,company))
+                rows = cur.fetchall()
+                if len(rows) != len(ids):
+                    raise HTTPException(409,"Часть заявок недоступна или уже обработана")
+                base = rows[0]
+                if not base["project_id"] or any(row[k] != base[k] for row in rows
+                        for k in ("project_id","project","category","work_package","delivery_address")):
+                    raise HTTPException(409,"Выберите один объект, категорию, раздел и адрес доставки")
+                require_project_access(actor,base["project"])
+                try:
+                    resolve_supply_project(cur,company_id=company,project_id=base["project_id"],project_name=base["project"])
+                except SupplyProjectIdentityError as exc:
+                    raise HTTPException(exc.status_code,str(exc)) from exc
+                items = []
+                for row in rows:
+                    raw = _json_list_or_empty(row["items_json"])
+                    group = _normalize_supply_request_items(raw,row["material_name"],row["quantity"],row["unit"],row["work_package"])
+                    if not group or (raw and len(group)!=len(raw)):
+                        raise HTTPException(409,"Проверьте позиции исходных заявок")
+                    items.extend(group)
+                package = _resolve_supply_request_package(actor,items,base["work_package"])
+                cur.execute("""UPDATE supply_requests SET status='Отменена' WHERE id=ANY(%s) AND company_id=%s
+                               AND status='Новая'""",(ids,company))
+                if cur.rowcount != len(ids):
+                    raise HTTPException(409,"Состав заявок изменился")
+                items = _attach_supply_estimate_control(cur,base["project"],items,company_id=company,project_id=base["project_id"])
+                _enforce_supply_estimate_control(items,source="общая заявка")
+                reason = "Объединены заявки " + ", ".join("№"+str(row["id"]) for row in rows)
+                cur.execute("""INSERT INTO supply_requests(material_name,quantity,unit,project,project_id,company_id,work_package,
+                    delivery_address,created_by,date,status,requested_by_role,requested_by_id,urgency,category,items_json,notes)
+                    VALUES(%s,%s,'поз.',%s,%s,%s,%s,%s,%s,CURRENT_DATE,'Новая',%s,%s,%s,%s,%s,%s) RETURNING id""",
+                    (items[0]["materialName"][:160]+" и ещё "+str(len(items)-1)+" поз.",len(items),base["project"],
+                     base["project_id"],company,package,base["delivery_address"],actor["name"],actor["role"],actor["id"],
+                     next((r["urgency"] for r in rows if r["urgency"] and r["urgency"]!="обычная"),base["urgency"]),
+                     base["category"],json.dumps(items,ensure_ascii=False),reason))
+                new_id = cur.fetchone()["id"]
+                cur.execute("UPDATE supply_requests SET reject_reason=%s WHERE id=ANY(%s) AND company_id=%s",
+                            (f"В общей заявке №{new_id}",ids,company))
+                insert_audit_event(cur,user_id=actor["id"],user_name=actor["name"],user_role=actor["role"],
+                    action="combine",entity_type="supply_request",entity_id=new_id,description=reason,
+                    project_name=base["project"],owner_scope="company",company_id=company,project_id=base["project_id"])
+                cur.execute(SUPPLY_SELECT+" WHERE company_id=%s AND id=%s",(company,new_id))
+                result = _supply_response_for_role(cur.fetchone(),actor)
+            conn.commit()
+            return result
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
     def _schedule_rfq_email(background_tasks, id, company_id, notification_rows):
         for notification in notification_rows:
             if notification.get("emailStatus") == EMAIL_QUEUED:
@@ -1284,30 +1371,44 @@ def register_supply_request_write_module(app, deps):
                     description="Заявка утверждена", project_name=req.get("project") or "",
                     owner_scope="company", company_id=req.get("company_id"),
                 )
+                dispatch_failed = False
                 if category:
-                    # The status transition above is the single dispatch trigger.
-                    # Do not enqueue anything until we own the approved request.
-                    cur.execute("SELECT * FROM supply_requests WHERE id=%s AND company_id=%s", (id,req['company_id']))
-                    approved = cur.fetchone()
-                    cur.execute("""SELECT link.supplier_id FROM company_supplier_links link
-                        JOIN companies c ON c.id=link.company_id AND c.platform_account_id=link.platform_account_id
-                        JOIN suppliers s ON s.id=link.supplier_id
-                        JOIN users u ON u.id=s.user_id AND u.role='поставщик' AND COALESCE(u.active,TRUE)
-                        WHERE link.company_id=%s AND link.status='Активный'
-                          AND COALESCE(s.status,'Активный') IN ('Активный','')
-                          AND COALESCE(to_jsonb(link)->'profile'->>'portalInviteRequired','false')='false'
-                          AND lower(btrim(link.local_category))=lower(btrim(%s))
-                        ORDER BY link.supplier_id FOR SHARE OF link,s,u""",
-                        (approved['company_id'], approved['category']))
-                    targets = sorted({row['supplier_id'] for row in cur.fetchall()})
-                    if targets:
-                        validate_rfq_dispatch_request(approved)
-                        _, _, notification_rows = _stage_rfq(
-                            cur, approved, effective_user, targets, {}, _payment_ledger_available(cur))
+                    cur.execute("SAVEPOINT category_rfq")
+                    try:
+                        # The status transition above is the single dispatch trigger.
+                        # Do not enqueue anything until we own the approved request.
+                        cur.execute("SELECT * FROM supply_requests WHERE id=%s AND company_id=%s", (id,req['company_id']))
+                        approved = cur.fetchone()
+                        cur.execute("""SELECT link.supplier_id FROM company_supplier_links link
+                            JOIN companies c ON c.id=link.company_id AND c.platform_account_id=link.platform_account_id
+                            JOIN suppliers s ON s.id=link.supplier_id
+                            JOIN users u ON u.id=s.user_id AND u.role='поставщик' AND COALESCE(u.active,TRUE)
+                            WHERE link.company_id=%s AND link.status='Активный'
+                              AND COALESCE(s.status,'Активный') IN ('Активный','')
+                              AND COALESCE(to_jsonb(link)->'profile'->>'portalInviteRequired','false')='false'
+                              AND lower(btrim(link.local_category))=lower(btrim(%s))
+                            ORDER BY link.supplier_id FOR SHARE OF link,s,u""",
+                            (approved['company_id'], approved['category']))
+                        targets = sorted({row['supplier_id'] for row in cur.fetchall()})
+                        if targets:
+                            validate_rfq_dispatch_request(approved)
+                            _, _, notification_rows = _stage_rfq(
+                                cur, approved, effective_user, targets, {}, _payment_ledger_available(cur))
+                    except Exception:
+                        cur.execute("ROLLBACK TO SAVEPOINT category_rfq")
+                        notification_rows = []
+                        dispatch_failed = True
+                        insert_audit_event(cur,user_id=user_id,user_name=user_name,user_role=role,
+                            action="rfq_dispatch_failed",entity_type="supply_request",entity_id=id,
+                            description="Заявка утверждена. Не удалось создать запросы КП.",
+                            project_name=req["project"],owner_scope="company",company_id=req["company_id"])
+                    cur.execute("RELEASE SAVEPOINT category_rfq")
                 cur.execute(SUPPLY_SELECT + " WHERE id=%s AND company_id=%s", (id,req.get("company_id")))
                 row = cur.fetchone()
                 result = _supply_response_for_role(row, effective_user) if row else {"ok": True}
                 conn.commit()
+                if dispatch_failed:
+                    result["dispatchFailed"] = True
                 if notification_rows:
                     _schedule_rfq_email(background_tasks, id, req["company_id"], notification_rows)
                 return result

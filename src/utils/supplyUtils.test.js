@@ -177,3 +177,8 @@ describe('supply request source grouping', () => {
     });
   });
 });
+
+test('имя из КП вместо номера и понятное отсутствие названия',()=>{
+  expect(offerPartyName({supplierId:77,supplierName:'Проба'})).toBe('Проба');
+  expect(offerPartyName({supplierId:77})).toBe('Поставщик без названия');
+});

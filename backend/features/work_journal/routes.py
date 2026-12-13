@@ -62,8 +62,17 @@ def register_work_journal_read_module(app, deps):
                 x_company_id=x_company_id,
                 x_company_mode=x_company_mode,
             )
+            actors = effective_company_actors(current_user, context)
+            if (project_id or project_name) and any(a["role"] == "стройконтроль" for a in actors):
+                from ..project_access.service import project_visibility_filter
+                scope, args = project_visibility_filter(actors, BRIGADE_FULL_VIEW_ROLES, column_prefix="p")
+                cur.execute(f"SELECT 1 FROM projects p WHERE ({scope}) AND "
+                            + ("p.id=%s" if project_id else "p.name=%s") + " LIMIT 1",
+                            (*args,project_id or project_name))
+                if not cur.fetchone():
+                    raise HTTPException(403, "Объект недоступен")
             visibility_sql, visibility_params, company_actors = work_journal_visibility_filter(
-                effective_company_actors(current_user, context),
+                actors,
                 full_view_roles=BRIGADE_FULL_VIEW_ROLES,
                 scoped_roles=("прораб", "стройконтроль", "технадзор"),
                 worker_roles=WORKER_EXECUTION_ROLES,
