@@ -62,7 +62,8 @@ class OwnedAliasHttpPostgresTests(support.ScopedAliasPostgresTests):
         self.api(path=path+'&limit=501', expected=422)
 
     def test_http_header_conflict_aggregate_and_revoked_membership(self):
-        self.api(expected=409, **{'X-Company-Id': '3'})
+        self.api(expected=403, **{'X-Company-Id': '3'})
+        self.api(path='/company-material-aliases?companyId=3', expected=409, **{'X-Company-Id': '2'})
         self.api(expected=400, **{'X-Company-Mode': 'all_companies'})
         uid = self.fixture['users']['director']['id']
         self.sql('UPDATE user_company_roles SET active=FALSE WHERE user_id=%s', (uid,))

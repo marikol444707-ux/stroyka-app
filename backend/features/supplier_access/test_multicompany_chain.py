@@ -19,6 +19,7 @@ class MultiCompanyChainTest(unittest.TestCase):
         from fastapi.testclient import TestClient
         cls.main, cls.fixture, cleanup = build_fixture(contract_review=True)
         cls.addClassCleanup(cleanup)
+        baseline.install_receipt_ownership(cls.main)
         cls.client = TestClient(cls.main.app)
         cls.addClassCleanup(cls.client.close)
 
@@ -222,6 +223,9 @@ class MultiCompanyChainTest(unittest.TestCase):
         replay = self.api(actor, 'POST', receive, body)
         self.assertTrue(replay['alreadyReceived'])
         self.assertEqual(replay['warehouseInvoiceIds'], accepted['warehouseInvoiceIds'])
+        self.assertEqual(self.sql('''SELECT j.company_id,p.name FROM material_inspection_journal j
+            JOIN projects p ON p.id=j.project_id AND p.company_id=j.company_id WHERE j.delivery_id=%s''',
+            (delivery,)), [(company,project)])
         self.assertEqual(self.sql('SELECT receipt_original_urls FROM supply_deliveries WHERE id=%s', (delivery,)), [(body['originalUrls'],)])
         self.api(other, 'POST', receive, body, expected=403)
         self.api(other, 'POST', receive, body, expected=403, **{'X-Company-Id': str(company)})

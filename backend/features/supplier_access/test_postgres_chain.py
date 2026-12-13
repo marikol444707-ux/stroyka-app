@@ -10,6 +10,21 @@ import os
 import unittest
 
 
+def install_receipt_ownership(main):
+    # This case confirms a physical receipt. Keep the common fixture
+    # pre-0023 for the separate tests of the ownership migration itself.
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from backend.features.quality_journals.test_owner_migration import load_migration
+    migration = load_migration()
+    conn = main.get_db()
+    try:
+        with conn, conn.cursor() as cur, patch.object(migration, 'op', SimpleNamespace(execute=cur.execute)):
+            migration.upgrade()
+    finally:
+        conn.close()
+
+
 @unittest.skipUnless(os.environ.get("SUPPLY_CHAIN_RUN_POSTGRES") == "1",
                      "Requires an explicitly provisioned isolated PostgreSQL database")
 class PostgresSupplyChainTests(unittest.TestCase):
@@ -42,18 +57,7 @@ class PostgresSupplyChainTests(unittest.TestCase):
             conn.close()
 
     def test_addressed_supplier_to_paid_invoice_and_exact_company_stock(self):
-        # This case confirms a physical receipt. Keep the common fixture
-        # pre-0023 for the separate tests of the ownership migration itself.
-        from types import SimpleNamespace
-        from unittest.mock import patch
-        from backend.features.quality_journals.test_owner_migration import load_migration
-        migration = load_migration()
-        conn = self.main.get_db()
-        try:
-            with conn, conn.cursor() as cur, patch.object(migration, 'op', SimpleNamespace(execute=cur.execute)):
-                migration.upgrade()
-        finally:
-            conn.close()
+        install_receipt_ownership(self.main)
         self.sql("INSERT INTO company_requisites(company_id,full_name,inn) SELECT 2,'Synthetic buyer','7702222222' WHERE NOT EXISTS (SELECT 1 FROM company_requisites WHERE company_id=2)")
         f = self.fixture
         item = {key: f[key] for key in ("materialName", "quantity", "unit", "workPackage")}

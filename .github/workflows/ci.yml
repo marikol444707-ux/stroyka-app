@@ -124,6 +124,7 @@ jobs:
           python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips \
             backend.features.company_users.test_postgres \
             backend.features.company_users.test_limits_postgres \
+            backend.features.material_aliases.test_owned_http_postgres.OwnedAliasHttpPostgresTests \
             backend.features.company_context.test_namesakes_postgres \
             backend.features.quality_journals.test_legacy_backfill_postgres \
             backend.features.invite_codes.test_company_registration_postgres.CompanyInvitationTests
@@ -144,7 +145,7 @@ jobs:
       - name: Run supplier quote and staff access PostgreSQL checks
         run: |
           export PATH="$(pg_config --bindir):$PATH"
-          python scripts/run_supplier_catalog_postgres_tests.py \
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips \
             backend.features.supplier_offers.test_response_postgres.SupplierResponsePostgresTests \
             backend.features.supplier_access.test_comparison_chain_postgres.ComparisonChainPostgresTests \
             backend.features.supplier_offers.test_offer_mutation_ledger_postgres.OfferMutationLedgerTests \
@@ -199,7 +200,7 @@ jobs:
       - name: Run supplier document and supply history company boundaries
         run: |
           export PATH="$(pg_config --bindir):$PATH"
-          python scripts/run_supplier_catalog_postgres_tests.py \
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips \
             backend.features.supplier_access.test_multicompany_chain \
             backend.features.supplier_payments.test_contract_context_postgres \
             backend.features.supplier_deal_parties.test_supplier_invoice_chain_postgres \

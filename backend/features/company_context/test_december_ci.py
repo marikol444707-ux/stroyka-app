@@ -15,6 +15,11 @@ SUITES = (
     'company_context.test_release_508_postgres',
     'company_context.test_namesakes_postgres',
     'supplier_access.test_postgres_chain.PostgresSupplyChainTests',
+    'material_aliases.test_owned_http_postgres.OwnedAliasHttpPostgresTests',
+    'supplier_access.test_company_directory_postgres.CompanyDirectoryPostgresTests',
+    'participant_support.test_issued_access_corrections_postgres.SupplierIssuedAccessCorrectionsPostgresTests',
+    'participant_support.test_capabilities_postgres.SupportCapabilitiesPostgresTests',
+    'supplier_access.test_multicompany_chain',
     'company_users.test_postgres',
     'company_users.test_limits_postgres',
     'quality_journals.test_legacy_backfill_postgres',
@@ -24,7 +29,9 @@ SUITES = (
 
 def required_commands(workflow):
     for step in re.split(r'^      - name: ', workflow, flags=re.M)[1:]:
-        if not step.startswith('Run mandatory PostgreSQL checks for '):
+        if not step.startswith(('Run mandatory PostgreSQL checks for ',
+                                'Run supplier quote and staff access PostgreSQL checks',
+                                'Run supplier document and supply history company boundaries')):
             continue
         if re.search(r'^        (if|continue-on-error):', step, re.M):
             continue

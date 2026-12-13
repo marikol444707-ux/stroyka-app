@@ -256,7 +256,18 @@ class CompanyDirectoryPostgresTests(unittest.TestCase):
         candidates = self.api('director', 'GET', path + '/suggest-suppliers')
         self.assertIn(sid, [row['id'] for row in candidates['suppliers']])
         self.api('stranger', 'GET', path + '/suggest-suppliers', expected=403)
-        self.api('director', 'GET', path + '/compare-kp', expected=409, **{'X-Company-Id': '3'})
+        # No membership: deny before looking up a request, including unknown IDs.
+        for target in (path, '/supply-requests/2147483647'):
+            self.api('director', 'GET', target + '/compare-kp', expected=403, **{'X-Company-Id': '3'})
+        # With access to both companies, a header conflicting with the actual
+        # request is still rejected by the document guard.
+        uid = f['users']['director']['id']
+        self.sql('''INSERT INTO user_company_roles(user_id,company_id,platform_account_id,role,active,is_default)
+                    VALUES(%s,3,1,'директор',TRUE,FALSE)''', (uid,))
+        try:
+            self.api('director', 'GET', path + '/compare-kp', expected=409, **{'X-Company-Id': '3'})
+        finally:
+            self.sql('DELETE FROM user_company_roles WHERE user_id=%s AND company_id=3', (uid,))
         for version, status in enumerate(('Неактивный', 'На проверке', 'Нужно уточнение'), start=1):
             self.api('director', 'PUT', f'/suppliers/{sid}', {'status': status, 'relationshipVersion': version})
             self.api('director', 'POST', path + '/request-kp', {'supplierIds': [sid]}, expected=409)
