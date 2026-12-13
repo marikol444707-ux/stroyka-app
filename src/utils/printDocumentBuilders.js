@@ -1,3 +1,4 @@
+import {displayedProjectBudget} from './projectBudgetDisplay';
 import { selectRegulatoryRecords } from './regulatoryRecordScope';
 import { docEsc, normalizeDocDate, parseWorkMaterials, photoCount, workDocDate } from './documentFormatUtils';
 import { fmtMeasure } from './measureUtils';
@@ -50,7 +51,7 @@ export const buildDirectorBriefReportDocContent = (date, context = {}) => {
   const targetDate = normalizeDocDate(date) || new Date().toISOString().split('T')[0];
   const fmtDate = (value) => new Date((normalizeDocDate(value) || targetDate) + 'T00:00:00').toLocaleDateString('ru-RU');
   const activeProjects = projects.filter((project) => !project.archived && project.status !== 'Завершён');
-  const todayWorks = workJournal.filter((work) => workDocDate(work) === targetDate);
+  const todayWorks = workJournal.filter(work => work.status==='Подтверждено' && workDocDate(work) === targetDate);
   const pendingWorks = workJournal.filter((work) => !work.status || work.status === 'На проверке' || work.status === 'Автоматически из сметы');
   const worksWithoutPhoto = todayWorks.filter((work) => Number(work.quantity || 0) > 0 && !work.photoUrl);
   const overdueProjects = activeProjects.filter((project) => project.deadline && project.deadline < targetDate);
@@ -62,7 +63,7 @@ export const buildDirectorBriefReportDocContent = (date, context = {}) => {
   const supplierDebt = supplierInvoiceRows.reduce((sum, invoice) => (
     sum + Math.max(0, Number(invoice.effectiveAmount ?? invoice.amount ?? invoice.totalAmount ?? 0) - Number(invoice.paidAmount || 0))
   ), 0);
-  const totalBudget = activeProjects.reduce((sum, project) => sum + Number(project.budget || 0), 0);
+  const totalBudget = activeProjects.reduce((sum, project) => sum + displayedProjectBudget(project,context.estimatesList), 0);
   const totalSpent = activeProjects.reduce((sum, project) => sum + projectBudgetSpent(project).total, 0);
   const todaySum = todayWorks.reduce((sum, work) => sum + Number(work.total || 0), 0);
   const actions = [];

@@ -1,3 +1,4 @@
+import {signedPiecework,contractorRole} from '../utils/signedPiecework';
 import RegistryExcel from './RegistryExcel';
 import React, {useEffect, useState} from 'react';
 import { Plus, Search, Trash2 } from 'lucide-react';
@@ -22,6 +23,7 @@ export default function AccountingSalaryPanel({
   salaryEdits,
   payrollExtras,
   piecework,
+  interimActs,
   tools,
   staff,
   matchSearch,
@@ -52,10 +54,7 @@ export default function AccountingSalaryPanel({
   }, [company, salaryMonth, salaryPayments, reloadTools]);
   const stateCurrent = toolState?.companyId === company && toolState?.month === salaryMonth;
   const monthStr = salaryMonth;
-  const monthStart = monthStr + '-01';
-  const nextMonth = new Date(monthStart);
-  nextMonth.setMonth(nextMonth.getMonth() + 1);
-  const nextStr = nextMonth.toISOString().slice(0, 7) + '-01';
+  const ledger=signedPiecework(company,staff,interimActs,piecework,monthStr);
   const edits = (salaryEdits || {})[monthStr] || {};
   const extras = (payrollExtras || {})[monthStr] || [];
   const normalizePayType = value => {
@@ -66,10 +65,13 @@ export default function AccountingSalaryPanel({
   };
 
   const buildRow = staffRow => {
-    const pieceworkRows = (piecework || []).filter(row => Number(row.staffId) === staffRow.id && row.date && row.date >= monthStart && row.date < nextStr);
+    const pieceworkRows = ledger.journal.filter(row => Number(row.staffId) === Number(staffRow.id));
+    const acts = ledger.rows.filter(row => row.staffId === Number(staffRow.id));
+    const actAmount = acts.reduce((s,a)=>s+a.total,0);
+    const remaining = acts.reduce((s,a)=>s+a.remaining,0);
     const pieceworkSum = pieceworkRows.reduce((sum, row) => sum + Number(row.total || 0), 0);
     const salary = Number(staffRow.salary || 0);
-    const payTypeKind = normalizePayType(staffRow.payType);
+    const payTypeKind = contractorRole(staffRow) && !salary ? 'piecework' : normalizePayType(staffRow.payType);
     const baseRaw = payTypeKind === 'piecework' ? pieceworkSum : (payTypeKind === 'salary' ? salary : salary + pieceworkSum);
     const editRow = edits[staffRow.id] || {};
     const bonus = Number(editRow.bonus || 0);
@@ -88,7 +90,7 @@ export default function AccountingSalaryPanel({
       payTypeKind,
       employmentType: staffRow.employmentType || '',
       salary,
-      pwSum: pieceworkSum,
+      pwSum: pieceworkSum, actAmount, remaining, acts,
       base: baseRaw,
       bonus,
       toolHold,
@@ -103,19 +105,18 @@ export default function AccountingSalaryPanel({
   };
 
   const allStaff = (staff || [])
+    .filter(staffRow => !company || staffRow.companyId==null || Number(staffRow.companyId)===company)
     .filter(staffRow => staffRow.status !== 'Уволен' && staffRow.status !== 'Архив')
     .filter(staffRow => matchSearch(listSearch, staffRow.name, staffRow.role));
 
-  const staffRows = allStaff
-    .filter(staffRow => ['ТД', 'Оклад', 'Штат'].includes(staffRow.employmentType)
-      || normalizePayType(staffRow.payType) === 'salary'
-      || (!staffRow.employmentType && ['прораб', 'инженер', 'бухгалтер', 'снабженец', 'кладовщик', 'директор', 'менеджер'].some(key => String(staffRow.role || '').toLowerCase().includes(key))))
-    .map(buildRow);
+  const staffRows = allStaff.filter(row=>!contractorRole(row) &&
+    normalizePayType(row.payType)!=='piecework' && !['Субподряд','ГПХ'].includes(row.employmentType)).map(buildRow);
 
   const sdelRows = allStaff.filter(staffRow => !staffRows.some(row => row.id === staffRow.id)).map(buildRow);
   const sumOf = (rows, key) => rows.reduce((sum, row) => sum + (row[key] || 0), 0);
   const allRows = [...staffRows, ...sdelRows];
-  const grandAccrued = sumOf(allRows, 'accrued');
+  const actAccrued = sumOf(allRows,'actAmount');
+  const grandAccrued = sumOf(allRows, 'accrued') + actAccrued;
   const grandNdfl = sumOf(allRows, 'ndfl');
   const grandIns = sumOf(allRows, 'insurance');
   const grandNet = sumOf(allRows, 'net');
@@ -151,7 +152,7 @@ export default function AccountingSalaryPanel({
                   <td style={tblC}><b style={{ fontSize: '12px' }}>{row.name}</b></td>
                   <td style={tblC}>{row.role}</td>
                   <td style={tblC}>{row.salary ? formatRub(row.salary) : '—'}</td>
-                  <td style={tblC}>{row.pwSum > 0 ? formatRub(row.pwSum) : '—'}</td>
+                  <td style={tblC}>{row.pwSum + row.actAmount > 0 ? formatRub(row.pwSum+row.actAmount) : '—'}</td>
                   <td style={tblC}>
                     <input
                       type='number'
@@ -175,7 +176,9 @@ export default function AccountingSalaryPanel({
                       style={{ ...inp, marginBottom: 0, width: '70px', fontSize: '11px', padding: '3px 6px' }}
                     />
                   </td>
-                  <td style={{ ...tblC, fontWeight: '600' }}>{formatRub(row.accrued)}</td>
+                  <td style={{ ...tblC, fontWeight: '600' }}>{formatRub(row.accrued+row.actAmount)}
+                    {!!row.acts.length && <small style={{display:'block'}}>В том числе по актам № {row.acts.map(a=>a.actId).join(', ')} — {formatRub(row.actAmount)}</small>}
+                  </td>
                   <td style={{ ...tblC, color: C.info }}>{formatRub(row.ndfl)}</td>
                   <td style={{ ...tblC, color: C.warning, fontSize: '11px' }}>{formatRub(row.insurance)}</td>
                   <td style={{ ...tblC, fontWeight: '700', color: C.success }}>{formatRub(row.net)}</td>
@@ -203,7 +206,7 @@ export default function AccountingSalaryPanel({
                       }
                       return (
                         <button disabled={!row.expectedToolState || row.net < 0 || (row.net === 0 && !row.toolHold)} onClick={() => paySalary(row, monthStr)} style={{ ...btnO, padding: '3px 8px', fontSize: '10px' }}>
-                          Выплатить
+                          {row.net===0 && row.toolHold>0 ? 'Зачесть удержание' : 'Выплатить'}
                         </button>
                       );
                     })()}
@@ -225,8 +228,8 @@ export default function AccountingSalaryPanel({
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px', flexWrap: 'wrap', gap: '8px' }}>
         <b style={{ color: C.text, fontSize: '15px', fontWeight: '700' }}>👥 Зарплата по сотрудникам</b>
         <RegistryExcel style={btnG} title={'Зарплата ' + salaryMonth} moneyFrom={3} disabled={!stateCurrent || !allRows.length}
-          columns={['Сотрудник','Должность','Вид оплаты','База, ₽','Премия, ₽','Прочие удержания, ₽','Начислено, ₽','НДФЛ, ₽','Инструмент, ₽','К выплате, ₽']}
-          rows={() => allRows.map(r => [r.name,r.role,r.payType,r.base,r.bonus,r.deductExtra,r.accrued,r.ndfl,r.toolHold,r.net])}/>
+          columns={['Сотрудник','Должность','Вид оплаты','База, ₽','Премия, ₽','Прочие удержания, ₽','Начислено, ₽','НДФЛ, ₽','Инструмент, ₽','К выплате, ₽','В т. ч. по актам, ₽','Остаток по актам, ₽']}
+          rows={() => allRows.map(r => [r.name,r.role,r.payType,r.base,r.bonus,r.deductExtra,r.accrued+r.actAmount,r.ndfl,r.toolHold,r.net,r.actAmount,r.remaining])}/>
         <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
           <button onClick={() => { const d = new Date(salaryMonth + '-01'); d.setMonth(d.getMonth() - 1); setSalaryMonth(d.toISOString().slice(0, 7)); }} style={{ ...btnG, padding: '5px 10px' }}>‹</button>
           <input type='month' value={salaryMonth} onChange={e => setSalaryMonth(e.target.value)} style={{ ...inp, marginBottom: 0, width: 'auto', padding: '5px 8px', fontSize: '12px' }} />
@@ -247,6 +250,11 @@ export default function AccountingSalaryPanel({
         <div style={{ ...card, padding: '12px', backgroundColor: C.successLight }}><p style={{ color: C.success, fontSize: '11px', margin: '0 0 4px' }}>На руки</p><b style={{ color: C.success, fontSize: '15px' }}>{formatRub(grandNet)}</b></div>
         <div style={{ ...card, padding: '12px', backgroundColor: C.dangerLight, border: '1.5px solid ' + C.dangerBorder }}><p style={{ color: C.danger, fontSize: '11px', margin: '0 0 4px' }}>💰 Расход фирмы итого</p><b style={{ color: C.danger, fontSize: '15px' }}>{formatRub(grandTotalExpense)}</b><p style={{ color: C.textMuted, fontSize: '10px', margin: '2px 0 0' }}>Нач. + Страх. + Прочие</p></div>
       </div>
+      {!!ledger.review.length && <p role="alert">Проверьте привязку и период актов № {ledger.review.join(', ')}. Возможно расхождение начислений.</p>}
+      {actAccrued>0 && <p style={{color:C.text,fontSize:'13px'}}>
+        По подписанным актам начислено {formatRub(actAccrued)}. Остаток к выплате через «Закрытие» — {formatRub(sumOf(allRows,'remaining'))}.
+        Суммы актов входят в начисления за месяц окончания работ. В зарплатную выплату и расчёт удержаний по зарплате они не включены.
+      </p>}
       {renderTable(staffRows, '👔 Штатные (оклад/ТД)')}
       {renderTable(sdelRows, '👷 Сдельщики/субподряд')}
       <div style={{ ...card, padding: '14px', marginTop: '14px', backgroundColor: C.bg }}>

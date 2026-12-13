@@ -100,8 +100,9 @@ def register_projects_module(app, deps):
                 d["warrantyContact"] = ""
             out.append(d)
         try:
-            from .summary import attach_summaries
+            from .summary import attach_summaries, attach_signed_totals
             attach_summaries(cur, out, actors_by_company)
+            attach_signed_totals(cur, out, actors_by_company, company_context)
         finally:
             cur.close()
             conn.close()

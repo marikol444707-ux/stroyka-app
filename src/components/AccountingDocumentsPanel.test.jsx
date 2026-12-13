@@ -64,11 +64,11 @@ test('document cost preserves legacy brigade and act expenses', () => {
   expect(screen.getByText('Факт расходов').parentElement.querySelector('b')).toHaveTextContent(/^50,00 ₽$/);
 });
 
-test('документы используют те же категории и поступления, что финансовая вкладка', () => {
-  const project = {id: 7, companyId: 2, name:'Секция', estimateSummary:{budget:833.33}};
+test('документы используют те же категории и закрытие по актам, что финансовая вкладка', () => {
+  const project = {id: 7, companyId: 2, name:'Секция', signedActSummary:{count:1,total:333.33}, estimateSummary:{budget:833.33}};
   render(<AccountingDocumentsPanel C={{}} card={{}} btnO={{}} btnG={{}} btnB={{}}
     accountingDocProject="Секция" projects={[project]} expByCategory={() => ({works:333.33})}
-    projectPayments={[{projectId:7,companyId:2,amount:333.33},{projectId:8,companyId:3,amount:333.33}]}
+    projectPayments={[{projectId:7,companyId:2,amount:1500},{projectId:8,companyId:3,amount:333.33}]}
     projectPaymentInAmount={p=>p.amount} projectPlanDone={()=>({done:0})} badge={() => null}
     materialControlSummaryForProject={() => ({outsideRows:[],stockMismatchRows:[],toBuyRows:[]})} />);
   expect(screen.getByText('Факт расходов').parentElement.querySelector('b')).toHaveTextContent('333,33 ₽');

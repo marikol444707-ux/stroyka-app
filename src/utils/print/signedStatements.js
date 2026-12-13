@@ -1,3 +1,4 @@
+import {signedAct} from '../signedPiecework';
 import {journalRowMatchesProject} from '../../features/work-journal/journalProjectMatch';
 import {docEsc, normalizeDocDate} from '../documentFormatUtils';
 import {companyOrganizationLine} from '../printDocumentShared';
@@ -5,7 +6,6 @@ import {formatRub} from '../formatMoney';
 import {paymentKopecks} from '../paymentMoney';
 import {actDate, actQuantity, actUnit, lineCents} from './actAmounts';
 
-const approved = new Set(['Подписан','Частично оплачен','Оплачен частично','Оплачен']);
 const company = row => Number(row.companyId ?? row.company_id);
 const day = value => {
   const iso = normalizeDocDate(value);
@@ -52,7 +52,7 @@ export function signedStatement(kind, project, context, settings={}) {
     return error('Проверьте границы отчётного периода.');
   }
   const belongs = row=>company(row)===owner && journalRowMatchesProject(row,project,projects);
-  const acts=(interimActs || []).filter(a=>approved.has(a.status) && belongs(a)).filter(a=>{
+  const acts=(interimActs || []).filter(a=>signedAct(a) && belongs(a)).filter(a=>{
     const start=day(a.periodStart ?? a.period_start), end=day(a.periodEnd ?? a.period_end);
     return (!from || (start && start>=from)) && (!to || (end && end<=to));
   }).sort((a,b)=>a.id-b.id);

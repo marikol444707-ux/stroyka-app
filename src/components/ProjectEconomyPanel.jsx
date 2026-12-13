@@ -1,8 +1,9 @@
 import React from 'react';
 import { formatRub } from '../utils/formatMoney';
 
-const fmtMoney = (value) => formatRub(Number(value || 0));
+const fmtMoney = (value) => value===null ? 'Нужна сверка актов' : formatRub(Number(value || 0));
 const fmtPct = (value) => {
+  if (value===null) return '—';
   if (!Number.isFinite(value)) return '0%';
   return (Math.round(value * 10) / 10).toLocaleString('ru-RU') + '%';
 };
@@ -72,7 +73,7 @@ export default function ProjectEconomyPanel({
         <div>
           <b style={{display: 'block', color: C.text, fontSize: '15px'}}>💼 Экономика объекта</b>
           <p style={{margin: '4px 0 0', color: C.textSec, fontSize: '12px', lineHeight: 1.4}}>
-            Заказчик считается по смете и КС, исполнители - по внутренней цене из ЖПР.
+            Закрытие считается по подписанным актам. Стоимость работ для исполнителей берётся из подтверждённых записей ЖПР.
           </p>
         </div>
         <div style={{display: 'flex', gap: '8px', flexWrap: 'wrap'}}>

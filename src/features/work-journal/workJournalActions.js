@@ -56,7 +56,6 @@ export const createWorkJournalActions = ({
   setSelectedWorks,
   setWorkSubmitNotice,
   toNum,
-  updateProjectProgress,
   user,
 }) => {
   const selectedCompanyHeaders = () => {
@@ -322,7 +321,6 @@ export const createWorkJournalActions = ({
       return;
     }
     await refreshData();
-    await updateProjectProgress(e.project||"");
     setConfirmingEntry(null); setConfirmAcceptedQty(''); setConfirmComment('');
     const msg = (accepted<planQty)?('Принято '+accepted+' из '+planQty+' '+(e.unit||'')+' · '+e.description):'Работа подтверждена: '+e.description;
     notify(msg,'work'); addActivity(msg);

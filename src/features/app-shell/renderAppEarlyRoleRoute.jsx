@@ -211,7 +211,6 @@ export function renderAppEarlyRoleRoute({
           toNum: selectors.toNum,
           toggleNotifications: actions.toggleNotifications,
           updateEstimateWorkMaterialQty: actions.updateEstimateWorkMaterialQty,
-          updateProjectProgress: actions.updateProjectProgress,
           updateSelectedWorkMaterialQty: actions.updateSelectedWorkMaterialQty,
           uploadPhoto: actions.uploadPhoto,
           upsertEstimateWorkMaterial: actions.upsertEstimateWorkMaterial,

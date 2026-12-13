@@ -19,7 +19,7 @@ export default function AccountingDocumentsPanel({
   accountingDocProject,
   setAccountingDocProject,
   projects,
-  projectPayments, expByCategory, projectPaymentInAmount, estimatesList,
+  projectPayments, expByCategory, estimatesList,
   manualExpenses,
   projectPlanDone,
   ownExpenses,
@@ -109,9 +109,7 @@ export default function AccountingDocumentsPanel({
     if (!selectedProject) return null;
 
     const planDone = projectPlanDone(selectedProject);
-    const incoming = (projectPayments || []).filter(payment => financeRowMatchesProject(payment, selectedProject))
-      .reduce((sum, payment) => sum + (projectPaymentInAmount?.(payment) || 0), 0);
-    const totals = portfolioTotals([selectedProject], estimatesList, expByCategory || (() => ({})), incoming);
+    const totals = portfolioTotals([selectedProject], estimatesList, expByCategory || (() => ({})));
     const budget = totals.budget;
     const onThisObject = row => financeRowMatchesProject(row, selectedProject);
     const ownExp = (ownExpenses || [])
@@ -208,10 +206,10 @@ export default function AccountingDocumentsPanel({
             <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Бюджет (договор)</p><b style={{ color: C.text, fontSize: '14px' }}>{formatRub(budget)}</b></div>
             <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Выполнено по смете</p><b style={{ color: C.accent, fontSize: '14px' }}>{formatRub(planDone.done)}</b></div>
             <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Факт расходов</p><b style={{ color: C.warning, fontSize: '14px' }}>{formatRub(factCost)}</b></div>
-            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>{expByCategory ? 'Прибыль' : 'Маржа'}</p><b style={{ color: margin >= 0 ? C.success : C.danger, fontSize: '14px' }}>{formatRub(margin)}</b></div>
+            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>{expByCategory ? 'Прибыль' : 'Маржа'}</p><b style={{ color: margin >= 0 ? C.success : C.danger, fontSize: '14px' }}>{margin===null ? 'Нужна сверка актов' : formatRub(margin)}</b></div>
           </div>
           <p style={{ color: C.textMuted, fontSize: '10px', margin: '8px 0 0', lineHeight: 1.4 }}>
-            {expByCategory ? <>{expenseBasis}. Прибыль равна поступлениям от заказчика за вычетом этих расходов.</> : <>Факт = платежный журнал ({formatRub(paymentJournalOut)}) + прямые расходы ({formatRub(directExp)}) + подотчётные ({formatRub(accExp)}). Расшифровка: возмещения ({formatRub(ownExp)}), поставщики ({formatRub(supExp)}), бригады ({formatRub(brigExp)}).</>}
+            {expByCategory ? <>{expenseBasis}. Прибыль равна сумме подписанных актов за вычетом расходов.</> : <>Факт = платежный журнал ({formatRub(paymentJournalOut)}) + прямые расходы ({formatRub(directExp)}) + подотчётные ({formatRub(accExp)}). Расшифровка: возмещения ({formatRub(ownExp)}), поставщики ({formatRub(supExp)}), бригады ({formatRub(brigExp)}).</>}
           </p>
         </div>
 

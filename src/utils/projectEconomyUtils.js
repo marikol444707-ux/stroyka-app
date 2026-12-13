@@ -1,7 +1,7 @@
 import {customerProgress} from '../features/customer-cabinet/progress';
 import {displayedProjectBudget} from './projectBudgetDisplay';
 import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
-import { roundKopecks, ks2ItemsFromActiveEstimates } from './projectEstimateItemsUtils';
+import { roundKopecks } from './projectEstimateItemsUtils';
 import { projectPaymentSettlesDirectExpense } from './projectPaymentUtils';
 
 const positiveId = value => {
@@ -27,6 +27,18 @@ export const financeRowMatchesProject = (row, project) => {
   return true;
 };
 
+// Legacy expense entries are posted on creation and have no status.
+// Never mix draft or rejected rows into posted costs.
+const postedCost = row => !row.status || [
+  'Подтверждено','Подтверждён','Подтверждена','Подписан','Принят','Согласовано',
+  'Утверждён','Утверждена','Утверждено','Оплачено','Оплачен','Оплачена','Возмещено','Закрыт',
+].includes(row.status);
+
+export const closedAmount = project => {
+  const amount=project?.signedActSummary?.total;
+  return Number.isFinite(amount) ? amount : null;
+};
+
 export const projectMaterialCost = (project, materialControlSummaryForProject) => (
   Number(materialControlSummaryForProject?.(project)?.suppliedSum || 0)
 );
@@ -34,15 +46,15 @@ export const projectMaterialCost = (project, materialControlSummaryForProject) =
 export const projectLaborCost = ({ project, projectName, allBrigadeItems = [], staff = [], piecework = [], calcSalary = () => 0 }) => {
   const object = project || { name: projectName };
   const brigadeCost = (allBrigadeItems || [])
-    .filter(item => financeRowMatchesProject(item, object) && Number(item.doneQuantity || 0) > 0)
+    .filter(item => postedCost(item) && financeRowMatchesProject(item, object) && Number(item.doneQuantity || 0) > 0)
     .reduce((sum, item) => sum + Number(item.doneQuantity || 0) * Number(item.priceBrigade || 0), 0);
   const salaryCost = (staff || [])
     .filter(person => financeRowMatchesProject(person, object))
     .reduce((sum, person) => sum + Number(calcSalary(person) || 0), 0);
   const pieceworkCost = (piecework || [])
-    .filter(item => financeRowMatchesProject(item, object))
+    .filter(item => postedCost(item) && financeRowMatchesProject(item, object))
     .reduce((sum, item) => sum + Number(item.total || 0), 0);
-  return brigadeCost + salaryCost + pieceworkCost;
+  return roundKopecks(brigadeCost + salaryCost + pieceworkCost);
 };
 
 export const projectExpenseCategories = ({
@@ -51,6 +63,7 @@ export const projectExpenseCategories = ({
   expenseCategories = [],
   materialControlSummaryForProject,
   allBrigadeItems = [],
+  workJournal = [],
   staff = [],
   piecework = [],
   calcSalary = () => 0,
@@ -66,6 +79,11 @@ export const projectExpenseCategories = ({
   });
   result.materials = projectMaterialCost(project, materialControlSummaryForProject);
   result.works = projectLaborCost({ project, projectName, allBrigadeItems, staff, piecework, calcSalary });
+  const confirmedLabor = workJournal.filter(w => w.status==='Подтверждено' && journalRowMatchesProject(w,project))
+    .reduce((sum,w)=>sum+workExecutionTotalValue(w),0);
+  // Journal and labor ledger can represent the same work. Keep the existing
+  // reconciliation rule in one place for all consumers.
+  result.works = roundKopecks(Math.max(result.works,confirmedLabor));
   const settledOwnExpenseIds = new Set();
   (projectPayments || []).forEach(payment => {
     if (!projectPaymentSettlesDirectExpense(payment, manualExpenses)) return;
@@ -73,7 +91,7 @@ export const projectExpenseCategories = ({
     if (ownId) settledOwnExpenseIds.add(ownId);
   });
 
-  (manualExpenses || []).filter(item => financeRowMatchesProject(item, project || { name: projectName })).forEach(item => {
+  (manualExpenses || []).filter(item => postedCost(item) && financeRowMatchesProject(item, project || { name: projectName })).forEach(item => {
     const ownId = positiveId(item.ownExpenseId ?? item.own_expense_id);
     if (ownId && settledOwnExpenseIds.has(ownId)) return;
     const category = String(item.category || 'other').trim() || 'other';
@@ -106,8 +124,8 @@ export const projectBudgetSpentSummary = (project, categories = {}) => {
     works: categories.works || 0,
     materials: categories.materials || 0,
     unexpected: categories.unexpected || 0,
-    other,
-    total,
+    other:roundKopecks(other),
+    total:roundKopecks(total),
   };
 };
 
@@ -127,10 +145,10 @@ export const projectFactSpentValue = ({
 } = {}) => {
   if (!project) return { works: 0, materials: 0, total: 0 };
   const journal = (workJournal || [])
-    .filter(work => journalRowMatchesProject(work, project))
+    .filter(work => work.status==='Подтверждено' && journalRowMatchesProject(work, project))
     .reduce((sum, work) => sum + Number(work.total || 0), 0);
   const brigades = (allBrigadeItems || [])
-    .filter(item => financeRowMatchesProject(item, project) && Number(item.doneQuantity || 0) > 0)
+    .filter(item => postedCost(item) && financeRowMatchesProject(item, project) && Number(item.doneQuantity || 0) > 0)
     .reduce((sum, item) => sum + Number(item.doneQuantity || 0) * Number(item.priceSmeta || 0), 0);
   const works = Math.max(journal, brigades);
   const materialTotal = (materials || [])
@@ -159,23 +177,17 @@ export const buildProjectEconomy = ({
   const pendingWorks = projectWorks.filter(work => !work.status || work.status === 'На проверке' || work.status === 'Автоматически из сметы');
   const executionConfirmed = confirmedWorks.reduce((sum, work) => sum + workExecutionTotalValue(work), 0);
   const executionPending = pendingWorks.reduce((sum, work) => sum + workExecutionTotalValue(work), 0);
-  // Same source as КС-2: accepted journal quantity × the estimate unit price.
-  // Estimate doneQuantity can hold a whole row and must not replace that total.
-  const customerClosed = ks2ItemsFromActiveEstimates({
-    project,
-    activeEstimates,
-    workJournal,
-  }).reduce((sum, row) => sum + Number(row.total || 0), 0);
+  const customerClosed = closedAmount(project);
   const legacyWorkCost = Math.max(0, Number(spent.works || 0) - executionConfirmed);
   const otherCost = Number(spent.other || 0) + Number(spent.unexpected || 0);
   const currentCost = executionConfirmed + legacyWorkCost + Number(spent.materials || 0) + otherCost;
   const forecastCost = executionConfirmed + executionPending + legacyWorkCost + Number(spent.materials || 0) + otherCost;
-  const marginClosed = customerClosed - currentCost;
+  const marginClosed = customerClosed===null ? null : roundKopecks(customerClosed - roundKopecks(currentCost));
 
   return {
     customerPlan: Number(planDone.plan || 0),
     customerClosed,
-    customerProgress: Number(planDone.plan || 0) > 0 ? (customerClosed / Number(planDone.plan)) * 100 : 0,
+    customerProgress: customerClosed===null ? null : Number(planDone.plan || 0) > 0 ? (customerClosed / Number(planDone.plan)) * 100 : 0,
     activeEstimates: activeEstimates.length,
     packages,
     confirmedWorks: confirmedWorks.length,
@@ -188,7 +200,7 @@ export const buildProjectEconomy = ({
     materialCost: Number(spent.materials || 0),
     otherCost,
     marginClosed,
-    marginClosedPct: customerClosed > 0 ? (marginClosed / customerClosed) * 100 : 0,
+    marginClosedPct: customerClosed===null ? null : customerClosed > 0 ? (marginClosed / customerClosed) * 100 : 0,
     marginForecast: Number(planDone.plan || 0) - forecastCost,
   };
 };
@@ -214,10 +226,12 @@ export const projectRealProgressValue = ({
 
 export const expenseBasis = 'Работы, материалы, допработы, прямые расходы и израсходованный подотчёт';
 
-export function portfolioTotals(projects, estimates, categories, received=0) {
+export function portfolioTotals(projects, estimates, categories) {
   const budget=roundKopecks(projects.reduce((s,p)=>s+displayedProjectBudget(p,estimates),0));
   const expenses=roundKopecks(projects.reduce((s,p)=>s+roundKopecks(projectBudgetSpentSummary(p,categories(p)).total),0));
-  return {budget,expenses,profit:roundKopecks(received-expenses)};
+  const amounts=projects.map(closedAmount);
+  const closed=amounts.includes(null) ? null : roundKopecks(amounts.reduce((s,n)=>s+n,0));
+  return {budget,expenses,closed,profit:closed===null ? null : roundKopecks(closed-expenses)};
 }
 
 export function confirmedProgress(project, estimates, journal) {

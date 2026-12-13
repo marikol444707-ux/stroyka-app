@@ -233,6 +233,7 @@ def register_expense_reports_module(app, deps):
                 except (TypeError, ValueError):
                     items = []
                 output.append({
+                    "companyId": actor["companyId"],
                     "id": _row_value(row, "id", 0),
                     "employeeId": _row_value(row, "employee_id", 1),
                     "employeeName": _row_value(row, "employee_name", 2) or "",

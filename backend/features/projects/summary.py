@@ -89,3 +89,37 @@ def attach_summaries(cur, projects, actors):
             result = {'source': 'invalid', 'plan': None, 'done': None, 'percent': None, 'budget': None}
         if result:
             visible[key]['estimateSummary'] = result
+
+
+def attach_signed_totals(cur, projects, actors, context):
+    """Mirror the finance-only project view in one grouped query, with no name guessing."""
+    if (context or {}).get('mode') != 'company':
+        return
+    cid = context.get('companyId') or context.get('company_id')
+    if actors.get(cid, {}).get('role') not in {'директор', 'зам_директора', 'бухгалтер'}:
+        return
+    visible = {p['id']: p for p in projects if p['companyId'] == cid}
+    if not visible:
+        return
+    from ..money import amount_column
+    total = amount_column('interim_acts', 'total_amount', cur)
+    cur.execute(f"""
+        WITH unique_names AS (
+            SELECT btrim(name) AS name, min(id) AS id
+              FROM projects WHERE company_id=%s AND btrim(name)<>''
+             GROUP BY btrim(name) HAVING count(*)=1
+        )
+        SELECT p.id, count(interim_acts.id) AS number, coalesce(sum({total}),0) AS closed,
+               count(interim_acts.id) FILTER (WHERE interim_acts.total_amount IS NULL) AS missing
+          FROM unique_names p
+          LEFT JOIN interim_acts ON interim_acts.company_id=%s AND btrim(interim_acts.project)=p.name
+           AND interim_acts.status IN ('Подписан','Оплачен','Частично оплачен','Оплачен частично')
+         WHERE p.id=ANY(%s)
+         GROUP BY p.id""", (cid, cid, list(visible)))
+    for p in visible.values():
+        p['signedActSummary'] = None
+    for row in cur.fetchall():
+        if row.get('id') in visible and not row.get('missing') and row.get('number') is not None:
+            closed = Decimal(str(row['closed']))
+            if closed.is_finite():
+                visible[row['id']]['signedActSummary'] = {'count': row['number'], 'total': float(closed)}

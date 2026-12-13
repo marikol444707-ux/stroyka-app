@@ -28,8 +28,8 @@ test('expense totals use the object id and ignore another company with the same 
   expect(categories.accountable).toBe(20);
 });
 
-test('closed to the customer equals the accepted KS-2 lines, not the whole estimate rows', () => {
-  const project = { id: 128, companyId: 2, name: 'Общее' };
+test('customer closing follows signed acts even when approved journal rows total 668', () => {
+  const project = { id: 128, companyId: 2, name: 'Общее', signedActSummary:{count:2,total:400.63} };
   const estimate = {
     id: 9,
     sections: [{
@@ -50,7 +50,7 @@ test('closed to the customer equals the accepted KS-2 lines, not the whole estim
       { projectId: 128, companyId: 2, status: 'Отклонено', estimateItemKey: '9:0:0', quantity: 100, customerTotal: 2441933 },
     ],
   });
-  expect(economy.customerClosed).toBe(668);
+  expect(economy.customerClosed).toBe(400.63);
   expect(economy.customerPlan).toBe(2581705);
 });
 

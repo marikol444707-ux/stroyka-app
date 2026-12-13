@@ -116,6 +116,8 @@ class NamesakeProjects(unittest.TestCase):
                         else:
                             self.assertIn("ThisSide", str(data))
                         self.assertNotIn("OtherSide", str(data))
+                        if table == "staff" and role == "director":
+                            self.assertTrue(all(r.get("companyId") == 2 for r in data))
 
     def test_invalid_numbers_are_not_saved_as_zero(self):
         f = self.fixture
@@ -141,3 +143,34 @@ class NamesakeProjects(unittest.TestCase):
             with self.subTest(path=path):
                 self.api('foreman', 'POST', path, {'status': 'Черновик'}, expected=403, **headers)
         self.api('director', 'POST', '/parse-smeta', {}, expected=422, **headers)
+
+    def test_signed_totals_for_finance_only_and_no_cross_company_or_draft(self):
+        self.sql("""ALTER TABLE projects ADD COLUMN IF NOT EXISTS client_id INTEGER,
+                  ADD COLUMN IF NOT EXISTS archived BOOLEAN DEFAULT FALSE, ADD COLUMN IF NOT EXISTS archived_at TIMESTAMP,
+                  ADD COLUMN IF NOT EXISTS floors INT, ADD COLUMN IF NOT EXISTS liters TEXT,
+                  ADD COLUMN IF NOT EXISTS warranty_start_date DATE, ADD COLUMN IF NOT EXISTS warranty_end_date DATE,
+                  ADD COLUMN IF NOT EXISTS warranty_contact TEXT, ADD COLUMN IF NOT EXISTS address TEXT""")
+        name = 'Тестовая секция с двумя актами'
+        pk = self.sql('INSERT INTO projects(name,company_id,budget) VALUES(%s,2,0) RETURNING id', (name,))[0][0]
+        self.sql('INSERT INTO projects(name,company_id) VALUES(%s,3)', (name,))
+        sections = json.dumps([{'name': 'Работы', 'items': [
+            {'name': 'Первая строка', 'quantity': 1, 'priceWork': 2581705.23}]}])
+        self.sql("""INSERT INTO estimates(company_id,project_id,project_name,sections_json,smeta_type,status)
+                    VALUES(2,%s,%s,%s,'Заказчик','Активная')""", (pk, name, sections))
+        for cid, status, value in [(2, 'Подписан', 256.68), (2, 'Оплачен', 143.95),
+                                   (2, 'Новый', 4000), (3, 'Подписан', 9999)]:
+            self.sql("""INSERT INTO interim_acts(company_id,project,status,total_amount)
+                        VALUES(%s,%s,%s,%s)""", (cid, name, status, value))
+
+        def project(actor):
+            return next(r for r in self.api(actor, 'GET', '/projects') if r['id'] == pk)
+
+        for actor in ('director', 'accountant'):
+            card = project(actor)
+            self.assertEqual(card['estimateSummary']['budget'], 2581705.23)
+            self.assertEqual(card.get('signedActSummary'), {'count': 2, 'total': 400.63})
+        self.assertTrue(all('signedActSummary' not in r for r in self.api('foreman', 'GET', '/projects')))
+        self.sql("UPDATE projects SET budget=100000 WHERE id=%s", (pk,))
+        self.assertEqual(project('director')['estimateSummary']['budget'], 100000)
+        self.sql("INSERT INTO projects(name,company_id) VALUES(%s,2)", (' '+name+' ',))
+        self.assertIsNone(project('director').get('signedActSummary'))

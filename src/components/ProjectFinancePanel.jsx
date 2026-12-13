@@ -56,7 +56,7 @@ export default function ProjectFinancePanel({
   const inAccountable = accountablePayments
     .filter(ac => financeRowMatchesProject(ac, project))
     .reduce((sum, ac) => sum + Math.max(0, Number(ac.amount || 0) - Number(ac.spentAmount || 0)), 0);
-  const {expenses:total,profit}=portfolioTotals([project],[],()=>cat,received);
+  const {expenses:total,profit}=portfolioTotals([project],[],()=>cat);
   const toReimburse = ownExpenses.filter(e => financeRowMatchesProject(e, project) && e.status === 'Ожидает');
   const categoryById = new Map(expenseCategories.map(c => [c.id, c]));
   const projectManualExpenses = [...manualExpenses]
@@ -238,6 +238,7 @@ export default function ProjectFinancePanel({
           <div style={{padding: '10px', backgroundColor: C.bgWhite, borderRadius: '8px'}}>
             <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>Получено от заказчика</p>
             <b style={{color: C.success, fontSize: '15px'}}>{formatRub(received)}</b>
+            <small style={{display:'block'}}>Закрыто по актам — {project.signedActSummary ? formatRub(project.signedActSummary.total) : 'нужна сверка'}</small>
           </div>
           <div style={{padding: '10px', backgroundColor: C.bgWhite, borderRadius: '8px'}}>
             <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>Все расходы</p>
@@ -250,7 +251,7 @@ export default function ProjectFinancePanel({
           {showProfit && (
             <div style={{padding: '10px', backgroundColor: profit >= 0 ? C.successLight : C.dangerLight, borderRadius: '8px', border: '1.5px solid ' + (profit >= 0 ? C.successBorder : C.dangerBorder)}}>
               <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>Прибыль</p>
-              <b style={{color: profit >= 0 ? C.success : C.danger, fontSize: '15px'}}>{formatRub(profit)}</b>
+              <b style={{color: profit >= 0 ? C.success : C.danger, fontSize: '15px'}}>{profit===null ? 'Нужна сверка актов' : formatRub(profit)}</b>
             </div>
           )}
         </div>

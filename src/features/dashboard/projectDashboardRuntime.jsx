@@ -75,6 +75,7 @@ export function createProjectDashboardRuntime({
     project,
     projectName: project?.name || '',
     expenseCategories: EXPENSE_CATEGORIES,
+    workJournal,
     materialControlSummaryForProject,
     allBrigadeItems,
     staff,

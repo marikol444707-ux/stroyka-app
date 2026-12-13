@@ -14,6 +14,7 @@ SUITES = (
     'warehouse_distribution.test_postgres.PostgresTests.test_recipient_is_a_company_member_and_saved_with_movement',
     'company_context.test_release_508_postgres',
     'company_context.test_namesakes_postgres',
+    'supplier_access.test_postgres_chain.PostgresSupplyChainTests',
     'company_users.test_postgres',
     'company_users.test_limits_postgres',
     'quality_journals.test_legacy_backfill_postgres',

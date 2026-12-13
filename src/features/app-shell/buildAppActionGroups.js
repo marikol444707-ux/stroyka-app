@@ -489,7 +489,6 @@ export function buildAppActionGroups({
     setRejectingEntry,
     setSelectedWorks,
     toNum,
-    updateProjectProgress: projectCrudActions.updateProjectProgress,
     user
   });
 

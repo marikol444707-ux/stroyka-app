@@ -534,6 +534,7 @@ def register_staff_module(app, deps):
                 d = _sanitize_staff_for_project_roles(d)
             elif role in staff_full_view_roles:
                 d = mask_staff_row(d)
+                d["companyId"] = company_id
             else:
                 d = _sanitize_staff_for_project_roles(d)
             for k in ("birthDate", "passportIssuedDate", "hiredDate", "firedDate"):
