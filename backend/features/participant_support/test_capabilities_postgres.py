@@ -91,7 +91,8 @@ class SupportCapabilitiesPostgresTests(unittest.TestCase):
                      '/supplier-invoices', '/tenant-files/999999', '/tenant-files/999999/content', '/agent-jobs', '/pricelists', '/system/support-sessions'):
             self.api('support', 'GET', path, expected=403, **{'X-Support-Access': grant['id'], 'X-Company-Id': '2'})
         self.api('support', 'POST', '/participant-support/workspace/' + grant['id'] + '/diagnostic', {}, expected=405)
-        self.read(grant, **{'X-Company-Id': '3'})  # Headers cannot replace the server-owned scope.
+        card = self.read(grant, **{'X-Company-Id': '3'})
+        self.assertEqual((card['companyId'], card['ticketId']), (2, tid))
 
     def test_unknown_action_and_payload_are_rejected(self):
         tid = self.ticket()

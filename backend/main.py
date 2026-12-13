@@ -555,7 +555,8 @@ def _authenticate_request(request: Request, authorization: Optional[str], *, tou
         from backend.features.participant_support.capabilities import enforce_support_route
     except ImportError:
         from features.participant_support.capabilities import enforce_support_route
-    enforce_support_route(user, request, get_db=get_db)
+    if enforce_support_route(user, request, get_db=get_db):
+        return user  # Scoped workspace. Its handler must validate the grant.
     # Legacy handlers may omit selection entirely. Reject an unrelated tenant
     # before evaluating a role, even on routes without a company dependency.
     selected = request.headers.get("X-Company-Id") if request else None

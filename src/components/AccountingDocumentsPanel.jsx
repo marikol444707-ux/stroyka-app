@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import {statementToday} from '../utils/print/signedStatements';
+import {journalRowMatchesProject} from '../features/work-journal/journalProjectMatch';
 import { Eye, FileText } from 'lucide-react';
 import { uniqueStoredProjectForName } from '../features/estimates/projectEstimateOwnership';
 import { contractsForProject } from '../features/projects/projectContractScope';
@@ -51,10 +53,13 @@ export default function AccountingDocumentsPanel({
   const [journalError, setJournalError] = useState(null);
   const selectedProject = uniqueStoredProjectForName(projects, accountingDocProject);
 
+  const [statement, setStatement] = useState({});
+  const scope = selectedProject && [selectedProject.companyId,selectedProject.id].join('/');
+  const fields = statement.scope===scope ? statement : {scope, date:statementToday()};
   const handleDocAction = (doc, project) => {
     if (doc === 'Паспорт') showPreview(buildPassportContent(project), 'Паспорт объекта');
-    if (doc === 'КС-2') showKS2(project);
-    if (doc === 'КС-3') showPreview(buildKS3Content(project), 'КС-3');
+    if (doc === 'КС-2') showKS2(project,fields);
+    if (doc === 'КС-3') showPreview(buildKS3Content(project,fields), 'КС-3');
     if (doc === 'ЖПР') {
       setJournalError(null);
       try {
@@ -165,6 +170,23 @@ export default function AccountingDocumentsPanel({
 
     return (
       <div>
+        <details style={{...card,padding:14,marginBottom:12}}>
+          <summary style={{cursor:'pointer',fontWeight:600}}>КС-2 и КС-3 · период и реквизиты</summary>
+          <p>Включаются подписанные и оплаченные акты за весь выбранный период. Без дат учитываются все такие акты объекта. Акт на границе периода не делится.</p>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(195px,100%),1fr))',gap:12}}>
+            {[
+              ['from','Начало периода','date'],['to','Конец периода','date'],
+              ['date','Дата документа','date'],['number','Номер документа'],
+              ['contract','Договор', 'text',selectedProject.contractNumber],
+              ['customer','Заказчик','text',selectedProject.client],
+              ['sender','Сдал'],['receiver','Принял'],
+            ].map(([key,label,type='text',placeholder])=><label key={key} style={{fontSize:13}}>
+              {label}<input type={type} maxLength={160} placeholder={placeholder || ''} value={fields[key] || ''}
+                style={{display:'block',marginTop:5,padding:9,border:'1px solid #94a3b8',borderRadius:7,width:'100%',boxSizing:'border-box'}}
+                onChange={e=>setStatement({...fields,[key]:e.target.value})}/>
+            </label>)}
+          </div>
+        </details>
         <div style={{ display: 'flex', gap: '8px', marginBottom: '15px', flexWrap: 'wrap' }}>
           {DOC_BUTTONS.map(doc => (
             <button
@@ -279,7 +301,8 @@ export default function AccountingDocumentsPanel({
 
         <div>
           <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '10px' }}>Акты по проекту:</b>
-          {(interimActs || []).filter(act => act.project === accountingDocProject).map(act => (
+          {(interimActs || []).filter(act => Number(act.companyId)===Number(selectedProject.companyId)
+            && journalRowMatchesProject(act,selectedProject,projects)).map(act => (
             <div key={act.id} style={{ ...card, padding: '12px', marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <b style={{ fontSize: '13px', color: C.text }}>{'Акт №' + act.id + ' · ' + act.masterName}</b>

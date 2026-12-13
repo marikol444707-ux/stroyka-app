@@ -3,7 +3,6 @@ import { docEsc, normalizeDocDate, parseWorkMaterials, photoCount, workDocDate }
 import { fmtMeasure } from './measureUtils';
 import { resolveQualityJournalProject, selectQualityJournalRows } from './qualityJournalScope';
 import {
-  companyOrganizationLine,
   companyTitle,
   directorDocStyles,
   fmtDocMoney,
@@ -355,87 +354,6 @@ export const buildJPRDocContent = (projectOrName, context = {}) => {
   html += '</div>';
   html += '<p style="margin-top:18px;font-size:10px;color:#666;text-align:center">Журнал ведётся в соответствии с РД-11-05-2007 и СП 48.13330.2019 «Организация строительства». Является обязательным документом исполнительной документации.</p>';
   html += journalArchiveNote;
-  return html;
-};
-
-export const buildKS2DocContent = (project = {}, data = {}, context = {}) => {
-  const { companyRequisites = {}, companyName = '' } = context;
-  const organization = companyOrganizationLine(companyRequisites, companyName);
-  const {
-    sourceItems = [],
-    additionalVolumeItems = [],
-    outsideEstimateItems = [],
-  } = data;
-  const req = companyRequisites || {};
-  const money = (value) => {
-    const number = Math.round((Number(value) || 0) * 100) / 100;
-    return number.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₽';
-  };
-  const tableRows = (rows) => rows.map((item, index) => (
-    '<tr><td>' + (index + 1) + '</td><td>' + (item.description || '') + '</td><td>' + (item.unit || '') + '</td><td>' + (item.quantity || '') + '</td><td>' + money(item.pricePerUnit) + '</td><td>' + money(item.total) + '</td></tr>'
-  )).join('');
-  const sectionTable = (title, rows) => {
-    const total = rows.reduce((sum, item) => sum + Number(item.total || 0), 0);
-    return '<h3>' + title + '</h3>'
-      + '<table><tr><th>N</th><th>Наименование работ</th><th>Ед.</th><th>Кол-во</th><th>Цена</th><th>Сумма</th></tr>'
-      + tableRows(rows)
-      + '<tr><td colspan="5"><b>Итого по разделу:</b></td><td><b>' + money(total) + '</b></td></tr></table>';
-  };
-  const mainTotal = sourceItems.reduce((sum, item) => sum + Number(item.total || 0), 0);
-  const changesTotal = [...additionalVolumeItems, ...outsideEstimateItems].reduce((sum, item) => sum + Number(item.total || 0), 0);
-  let html = '<h2 style="text-align:center">УНИФИЦИРОВАННАЯ ФОРМА КС-2</h2><h3 style="text-align:center">АКТ О ПРИЁМКЕ ВЫПОЛНЕННЫХ РАБОТ</h3>';
-  html += '<table><tr><th>Организация</th><td>' + docEsc(organization) + '</td><th>Объект</th><td>' + (project.name || '') + '</td></tr></table>';
-  html += sectionTable('Раздел 1. Основные работы (по смете)', sourceItems).replace('Итого по разделу:', 'Итого по разделу 1:');
-  if (additionalVolumeItems.length > 0) html += sectionTable('Раздел 2. Дополнительные объёмы к строкам сметы', additionalVolumeItems).replace('Итого по разделу:', 'Итого по разделу 2:');
-  if (outsideEstimateItems.length > 0) html += sectionTable('Раздел 3. Работы вне сметы', outsideEstimateItems).replace('Итого по разделу:', 'Итого по разделу 3:');
-  html += '<p style="text-align:right;font-size:14px"><b>ВСЕГО к оплате: ' + money(mainTotal + changesTotal) + '</b></p>';
-  html += '<div class="signatures"><div class="sig"><div class="sig-line">Сдал: ' + (req.directorName || '') + '</div></div><div class="sig"><div class="sig-line">Принял:</div></div></div>';
-  return html;
-};
-
-export const buildKS3DocContent = (project = {}, context = {}) => {
-  const {
-    companyRequisites = null,
-    companyName = '',
-    ks2ItemsFromEstimate = () => [],
-    estimateChangeRowsForDocs = () => [],
-  } = context;
-  const rows = ks2ItemsFromEstimate(project);
-  const bySection = {};
-  rows.forEach((row) => {
-    const key = row.section || 'Работы по смете';
-    bySection[key] = (bySection[key] || 0) + Number(row.total || 0);
-  });
-  const worksTotal = rows.reduce((sum, row) => sum + Number(row.total || 0), 0);
-  const additionalVolumeItems = estimateChangeRowsForDocs(project.name, 'additional');
-  const outsideEstimateItems = estimateChangeRowsForDocs(project.name, 'outside');
-  const addTotal = additionalVolumeItems.reduce((sum, item) => sum + Number(item.total || 0), 0);
-  const outTotal = outsideEstimateItems.reduce((sum, item) => sum + Number(item.total || 0), 0);
-  const grand = worksTotal + addTotal + outTotal;
-  const req = companyRequisites || {};
-  const moneyText = (value) => formatRub(Number(value) || 0);
-  let html = '<h2 style="text-align:center">УНИФИЦИРОВАННАЯ ФОРМА № КС-3</h2><h3 style="text-align:center">СПРАВКА О СТОИМОСТИ ВЫПОЛНЕННЫХ РАБОТ И ЗАТРАТ</h3>';
-  html += '<table><tr><th>Организация (подрядчик)</th><td>' + docEsc(companyOrganizationLine(companyRequisites, companyName) || '_____') + '</td><th>Объект</th><td>' + project.name + '</td></tr></table>';
-  html += '<table><tr><th>N</th><th>Наименование работ и затрат</th><th>Стоимость выполненных работ (руб.)</th></tr>';
-  let index = 0;
-  Object.keys(bySection).forEach((section) => {
-    index += 1;
-    html += '<tr><td>' + index + '</td><td>' + section + '</td><td style="text-align:right">' + moneyText(bySection[section]) + '</td></tr>';
-  });
-  if (addTotal > 0) {
-    index += 1;
-    html += '<tr><td>' + index + '</td><td>Дополнительные объёмы к строкам сметы</td><td style="text-align:right">' + moneyText(addTotal) + '</td></tr>';
-  }
-  if (outTotal > 0) {
-    index += 1;
-    html += '<tr><td>' + index + '</td><td>Работы вне сметы</td><td style="text-align:right">' + moneyText(outTotal) + '</td></tr>';
-  }
-  if (index === 0) html += '<tr><td colspan="3" style="text-align:center;color:#777">Выполненных работ по смете пока нет</td></tr>';
-  html += '<tr><td colspan="2"><b>ИТОГО выполнено работ:</b></td><td style="text-align:right"><b>' + moneyText(grand) + '</b></td></tr>';
-  html += '<tr><td colspan="2">в т.ч. НДС 20%:</td><td style="text-align:right">' + moneyText(grand / 120 * 20) + '</td></tr>';
-  html += '</table>';
-  html += '<p style="font-size:11px;color:#555">Стоимость рассчитана по выполненным позициям сметы (цена заказчику) и соответствует Разделу 1 формы КС-2 за отчётный период.</p>';
-  html += '<div class="signatures"><div class="sig"><div class="sig-line">Подрядчик<br/>' + (req.directorName || '') + '</div></div><div class="sig"><div class="sig-line">Заказчик</div></div></div>';
   return html;
 };
 

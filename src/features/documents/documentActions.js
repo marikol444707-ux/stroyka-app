@@ -1,4 +1,4 @@
-import { journalRowMatchesProject } from '../work-journal/journalProjectMatch';
+import {signedStatement} from '../../utils/print/signedStatements';
 import { buildPerformerContractHtml } from '../../utils/contractTemplates';
 import { buildInvoicePrintPayload } from '../../utils/accountingInvoices';
 import { qualityJournalLoadIssue, resolveQualityJournalProject } from '../../utils/qualityJournalScope';
@@ -11,8 +11,6 @@ import {
   buildInventoryDocContent,
   buildInvoiceDocContent,
   buildJPRDocContent,
-  buildKS2DocContent,
-  buildKS3DocContent,
   buildMaterialInspectionDocContent,
   buildMasterActDocContent,
   buildMovementDocContent,
@@ -41,7 +39,6 @@ export const createDocumentActions = ({
   companyName,
   companyRequisites,
   contractRequisitesWarning,
-  estimateChangeRowsForDocs,
   estimateWorkNormRequirementRows,
   expByCategory,
   generateQR,
@@ -50,7 +47,6 @@ export const createDocumentActions = ({
   interimActs,
   isFinanceRole,
   isSupplyDeliveryInvoice,
-  ks2ItemsFromEstimate,
   materialInspections,
   materialNormControlSummaryForProject,
   materialReconciliationRows,
@@ -154,29 +150,18 @@ export const createDocumentActions = ({
     accountablePayments,
   });
 
-  const showKS2 = (project) => {
-    let sourceItems = ks2ItemsFromEstimate(project);
-    const confirmedWorks = workJournal.filter(j => journalRowMatchesProject(j, project) && j.status === 'Подтверждено');
-    if (sourceItems.length === 0) sourceItems = confirmedWorks.filter(j => !j.unexpectedWorkId);
-    const additionalVolumeItems = estimateChangeRowsForDocs(project.name, 'additional');
-    const outsideEstimateItems = estimateChangeRowsForDocs(project.name, 'outside');
-    const html = buildKS2DocContent(project, {
-      sourceItems,
-      additionalVolumeItems,
-      outsideEstimateItems,
-    }, {
-      companyRequisites,
-      companyName: companyName || companyContext?.selectedCompany?.companyName || companyContext?.selectedCompany?.shortName || companyContext?.selectedCompany?.name || '',
-    });
-    showPreview(html, 'КС-2 — ' + project.name);
+  const statement = (kind,project,period) => {
+    const selected = companyContext?.selectedCompany;
+    const same = Number(project.companyId) === Number(companyContext?.selectedCompanyId ?? selected?.id);
+    const scoped = !companyContext || (companyContext.mode==='company' && same);
+    return signedStatement(kind, project, {
+      projects,interimActs,workJournal,
+      companyRequisites:scoped ? companyRequisites : null,
+      companyName:scoped ? companyName || selected?.companyName || selected?.shortName || selected?.name : '',
+    },period);
   };
-
-  const buildKS3Content = (project) => buildKS3DocContent(project, {
-    companyRequisites,
-    companyName,
-    ks2ItemsFromEstimate,
-    estimateChangeRowsForDocs,
-  });
+  const showKS2 = (project,period) => showPreview(statement('КС-2',project,period), 'КС-2 — ' + project.name);
+  const buildKS3Content = (project,period) => statement('КС-3',project,period);
 
   const buildBrigadeActContent = (bc) => buildBrigadeActDocContent(bc, {
     companyRequisites,

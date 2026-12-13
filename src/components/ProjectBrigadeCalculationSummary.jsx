@@ -1,3 +1,4 @@
+import { brigadeAmounts } from '../utils/print/actAmounts';
 import React from 'react';
 import { formatRub } from '../utils/formatMoney';
 
@@ -7,9 +8,7 @@ export default function ProjectBrigadeCalculationSummary({
   C,
   card,
 }) {
-  const brigadeTotal = brigadeContractItems.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.priceBrigade || 0), 0);
-  const estimateTotal = brigadeContractItems.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.priceSmeta || 0), 0);
-  const economy = estimateTotal - brigadeTotal;
+  const {payable:brigadeTotal, estimate:estimateTotal, savings:economy} = brigadeAmounts(brigadeContractItems, 'quantity');
 
   if (brigadeTotal === 0 && estimateTotal === 0) {
     return (

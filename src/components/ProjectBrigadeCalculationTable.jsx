@@ -1,3 +1,4 @@
+import { brigadeAmounts } from '../utils/print/actAmounts';
 import React, { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { API } from '../api';
@@ -87,8 +88,7 @@ export default function ProjectBrigadeCalculationTable({
       <tbody>
         {brigadeContractItems.map((item, index) => {
           const pct = item.quantity > 0 ? Math.round(item.doneQuantity / item.quantity * 100) : 0;
-          const toPay = Math.round(item.doneQuantity * item.priceBrigade);
-          const economy = Math.round(item.doneQuantity * (item.priceSmeta - item.priceBrigade));
+          const {payable:toPay,savings:economy} = brigadeAmounts([item]);
           const remain = Math.max(0, Number(item.quantity || 0) - Number(item.doneQuantity || 0));
           const unit = normalizeMeasure(1, item.unit).unit || item.unit;
 

@@ -30,15 +30,17 @@ test.each([0, -1, 'bad', Infinity])('invalid planned volume %s never invents a u
   expect(result[0]).toMatchObject({ pricePerUnit: 0, total: 0 });
 });
 
-test('confirmed fractional work reaches both actual KS document actions with the same total', () => {
+test('signed fractional work reaches both actual KS document actions with the same total', () => {
   const showPreview = jest.fn();
-  const actions = createDocumentActions({ workJournal: [entry],
+  const actions = createDocumentActions({
+    interimActs:[{companyId:2,id:42,project:project.name,status:'Подписан',workJournalIds:[7],totalAmount:25}],
+    workJournal: [{...entry,id:7,companyId:2,description:item.name,unit:item.unit,executionPricePerUnit:100,executionTotal:25}],
     ks2ItemsFromEstimate: () => rows(), estimateChangeRowsForDocs: () => [], showPreview,
     companyRequisites: { fullName: 'ООО Подрядчик', inn: '2632090186' }, companyName: 'Короткое' });
   actions.showKS2(project);
   const ks2 = new DOMParser().parseFromString(showPreview.mock.calls[0][0], 'text/html');
   const row = [...ks2.querySelectorAll('tr')].find(tr => tr.textContent.includes(item.name));
-  expect([...row.cells].slice(3).map(cell => cell.textContent)).toEqual(['0.25', '100,00 ₽', '25,00 ₽']);
+  expect([...row.cells].slice(3).map(cell => cell.textContent)).toEqual(['0,25', '100,00 ₽', '25,00 ₽']);
   expect(ks2.body.textContent).toContain('ВСЕГО к оплате: 25,00 ₽');
   expect(ks2.body.textContent).toContain('ООО Подрядчик, ИНН 2632090186');
   const ks3 = new DOMParser().parseFromString(actions.buildKS3Content(project), 'text/html');
