@@ -321,6 +321,10 @@ export function createProjectOperationActions({
   };
 
   const approveUnexpectedWork = async (work, price) => {
+    if (!Number.isFinite(Number(price)) || Math.round(Number(price) * 100) <= 0) {
+      alert('Укажите цену');
+      return;
+    }
     const qty = Number(work.deltaQuantity || work.quantity || 0);
     const total = qty * Number(price);
     const status = work.changeType === 'Исключение объёма' ? 'Утверждено' : 'Утверждено отдельной допработой';

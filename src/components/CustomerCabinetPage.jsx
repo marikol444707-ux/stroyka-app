@@ -432,7 +432,7 @@ export default function CustomerCabinetPage(props) {
                               {row.description + ' · ' + row.status + ' · ' +formatRub((row.total || 0)) + ' · ' + row.approvedAt}
                             </span>
                             {isApprovedEstimateChangeStatus(row.status) && <button
-                              onClick={() => showPreview(buildSupplementaryAgreementContent(row, myProject), 'Доп.соглашение № ' + row.id)}
+                              onClick={() => showPreview(buildSupplementaryAgreementContent(row, myProject), 'Доп.соглашение № ' + (row.agreementNumber || '____'))}
                               style={{ ...btnB, padding: '3px 8px', fontSize: '10px' }}
                               title="Распечатать доп.соглашение"
                             >

@@ -20,6 +20,7 @@ SUITES = (
     'participant_support.test_issued_access_corrections_postgres.SupplierIssuedAccessCorrectionsPostgresTests',
     'participant_support.test_capabilities_postgres.SupportCapabilitiesPostgresTests',
     'supplier_access.test_multicompany_chain',
+    'customer_cabinet.test_extra_works_postgres.CustomerExtraWorksTests',
     'company_users.test_postgres',
     'company_users.test_limits_postgres',
     'quality_journals.test_legacy_backfill_postgres',

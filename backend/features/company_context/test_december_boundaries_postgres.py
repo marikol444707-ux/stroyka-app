@@ -123,9 +123,97 @@ class CompanyBoundaries(unittest.TestCase):
         change = self.sql("""INSERT INTO unexpected_works(company_id,project_id,project_name,description,quantity,status)
                             VALUES(2,%s,%s,'Test entry',1,'Ожидает согласования') RETURNING id""", (f["projectId"], f["project"]))[0][0]
         path = f"/unexpected-works/{change}"
-        for _ in range(2):
-            self.api('director', 'PUT', path, {"status": "Утверждено"})
+        def snapshot():
+            return (
+                self.sql("SELECT * FROM unexpected_works WHERE id=%s", (change,)),
+                self.sql("SELECT * FROM work_journal WHERE unexpected_work_id=%s", (change,)),
+                self.sql("SELECT * FROM projects WHERE id=%s", (f["projectId"],)),
+            )
+
+        before = snapshot()
+        for status in ("Утверждено", "Утверждено отдельной допработой"):
+            for supplied in ({}, {"price": 0}, {"price": None}, {"price": ""}, {"price": "0.004"}):
+                result = self.api("director", "PUT", path, {"status": status, "total": 100, **supplied}, expected=400)
+                self.assertEqual(result["detail"], "Укажите цену")
+                self.assertEqual(snapshot(), before)
+        self.api("director", "PUT", path, {"status": "Утверждено", "price": "12.34"})
+        approved = snapshot()
+        self.api("director", "PUT", path, {"status": "Утверждено"})
+        self.assertEqual(snapshot(), approved)
         self.assertEqual(self.sql("SELECT count(*) FROM work_journal WHERE company_id=2 AND unexpected_work_id=%s", (change,)), [(1,)])
+
+    def test_supplement_history_and_approval_rollback(self):
+        f = self.fixture
+        change = self.api("director", "POST", "/unexpected-works", {
+            "projectName": f["project"], "projectId": f["projectId"],
+            "description": "Пробная работа", "quantity": 2,
+        })["id"]
+        path = f"/unexpected-works/{change}"
+
+        def history():
+            return self.sql("""SELECT action,company_id,project_id,user_id FROM audit_log
+                WHERE entity_type='unexpected_work' AND entity_id=%s ORDER BY id""", (change,))
+
+        owner = (2, f["projectId"], f["users"]["director"]["id"])
+        self.assertEqual(history(), [("create", *owner)])
+        self.api("director", "PUT", path, {"price": "5.01"})
+        self.assertEqual(history()[-1], ("price_change", *owner))
+        original = self.sql("SELECT * FROM unexpected_works WHERE id=%s", (change,))
+        self.sql(f"""ALTER TABLE work_journal ADD CONSTRAINT test_failed_auto_journal
+                      CHECK (unexpected_work_id IS DISTINCT FROM {int(change)})""")
+        try:
+            self.api("director", "PUT", path, {"status": "Утверждено", "price": 6}, expected=409)
+            self.assertEqual(self.sql("SELECT * FROM unexpected_works WHERE id=%s", (change,)), original)
+            self.assertEqual(len(history()), 2)
+        finally:
+            self.sql("ALTER TABLE work_journal DROP CONSTRAINT test_failed_auto_journal")
+        self.api("director", "PUT", path, {"status": "Утверждено"})
+        self.api("director", "PUT", path, {"status": "Утверждено"})
+        self.assertEqual(history(), [(key, *owner) for key in ("create", "price_change", "status_change")])
+
+    def test_cancel_only_by_director_with_reason_and_no_number_reuse(self):
+        f = self.fixture
+
+        def approve():
+            change = self.api("director", "POST", "/unexpected-works", {
+                "projectName": f["project"], "projectId": f["projectId"],
+                "description": "Тест отмены", "quantity": 1,
+            })["id"]
+            self.api("director", "PUT", f"/unexpected-works/{change}",
+                     {"status": "Утверждено отдельной допработой", "price": 20})
+            return change, self.sql("SELECT agreement_number FROM unexpected_works WHERE id=%s", (change,))[0][0]
+
+        row, number = approve()
+        path = f"/unexpected-works/{row}"
+        cancel = {"status": "Аннулировано", "reason": "Повторное внесение"}
+        self.api("foreman", "PUT", path, cancel, expected=403)
+        self.api("director", "DELETE", path, expected=409)
+        self.api("director", "PUT", path, {**cancel, "reason": " "}, expected=400)
+        self.assertEqual(self.sql("SELECT status FROM work_journal WHERE unexpected_work_id=%s", (row,)),
+                         [("На проверке",)])
+        for _ in range(2):
+            self.api("director", "PUT", path, cancel)
+        self.assertEqual(self.sql("SELECT status,agreement_number FROM unexpected_works WHERE id=%s", (row,)),
+                         [("Аннулировано", number)])
+        self.assertEqual(self.sql("SELECT status FROM work_journal WHERE unexpected_work_id=%s", (row,)),
+                         [("Аннулировано",)])
+        events = self.sql("""SELECT description FROM audit_log WHERE company_id=2 AND project_id=%s
+                           AND action='cancel' AND entity_type='unexpected_work' AND entity_id=%s""",
+                          (f["projectId"], row))
+        self.assertEqual(len(events), 1)
+        self.assertIn(cancel["reason"], events[0][0])
+        other, new_number = approve()
+        self.assertGreater(new_number, number)
+        act = self.sql("""INSERT INTO interim_acts(company_id,project,status,total_amount,work_journal_ids)
+                         SELECT 2,%s,'Подписан',20,json_build_array(id)::text FROM work_journal
+                         WHERE unexpected_work_id=%s RETURNING id""", (f["project"], other))[0][0]
+        blocked = self.api("director", "PUT", f"/unexpected-works/{other}", cancel, expected=409)
+        self.assertIn("включена в акт", blocked["detail"])
+        self.sql("UPDATE interim_acts SET status='Аннулирован' WHERE id=%s", (act,))
+        self.sql("UPDATE work_journal SET status='Подтверждено' WHERE unexpected_work_id=%s", (other,))
+        self.api("director", "PUT", f"/unexpected-works/{other}", cancel, expected=409)
+        self.assertEqual(self.sql("SELECT status FROM unexpected_works WHERE id=%s", (other,)),
+                         [("Утверждено отдельной допработой",)])
 
     def test_partial_signed_contract(self):
         f = self.fixture
@@ -146,7 +234,7 @@ class CompanyBoundaries(unittest.TestCase):
         for (row,) in ids:
             path = f'/unexpected-works/{row}'
             self.api('director', 'PUT', path, {'status': 'invalid'}, expected=400)
-            self.api('foreman', 'PUT', path, {'status': 'Утверждено', 'approvedAt': 'invalid'})
+            self.api('foreman', 'PUT', path, {'status': 'Утверждено', 'price': 5, 'approvedAt': 'invalid'})
             self.api('director', 'PUT', path, {'status': 'Утверждено', 'price': 'NaN'}, expected=400)
         numbers = self.sql("SELECT agreement_number FROM unexpected_works WHERE id IN (%s,%s) ORDER BY id",
                            (ids[0][0], ids[1][0]))

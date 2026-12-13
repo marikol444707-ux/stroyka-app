@@ -206,6 +206,7 @@ jobs:
             backend.features.supplier_deal_parties.test_supplier_invoice_chain_postgres \
             backend.features.supplier_payments.test_policy_postgres \
             backend.features.supplier_payments.test_settlements_postgres \
+            backend.features.customer_cabinet.test_extra_works_postgres.CustomerExtraWorksTests \
             backend.features.customer_cabinet.test_prescriptions_postgres
 
       - name: Run master profile membership boundaries

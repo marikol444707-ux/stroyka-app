@@ -8,7 +8,7 @@ import json
 import re
 import time
 from datetime import date
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from ..input_validation import internal_error, number
 from typing import Optional
 
@@ -21,6 +21,18 @@ try:
     )
 except ModuleNotFoundError:
     from features.estimate_changes.price_model import generate_estimate_change_price
+
+
+def _audit_work(cur, actor, project, work_id, action, description):
+    """Use the validated parent and the same transaction as the work and its journal."""
+    cur.execute(
+        """INSERT INTO audit_log(user_id,user_name,user_role,action,entity_type,entity_id,
+                   description,project_name,owner_scope,company_id,project_id)
+           VALUES(%s,%s,%s,%s,'unexpected_work',%s,%s,%s,'company',%s,%s)""",
+        (actor.get("id"), actor.get("name") or "", actor.get("role"), action, work_id,
+         description, project.get("name") or "", project.get("companyId") or project.get("company_id"),
+         project["id"]),
+    )
 
 
 def _positive_int(value):
@@ -110,7 +122,6 @@ def register_estimate_changes_module(app, deps):
     leadership_roles = tuple(deps["leadership_roles"])
     estimate_write_roles = tuple(deps["estimate_write_roles"])
     ensure_active_estimate_snapshot = deps["ensure_active_estimate_snapshot"]
-    log_audit = deps["log_audit"]
     yandex_api_key = deps.get("yandex_api_key")
     yandex_folder_id = deps.get("yandex_folder_id")
 
@@ -238,7 +249,7 @@ def register_estimate_changes_module(app, deps):
         )
         cur.execute(
             """SELECT id,company_id,project_id,project_name,status,description,unit,quantity,
-                      added_by,change_type,price,total,approved_at,approved_by,agreement_number
+                      added_by,change_type,price,total,approved_at,approved_by,agreement_number,included_in_estimate_id
                  FROM unexpected_works
                 WHERE id=%s
                 FOR UPDATE""",
@@ -659,9 +670,12 @@ def register_estimate_changes_module(app, deps):
                     payload.get("reason", ""),
                 ),
             )
-            row = cur.fetchone()
+            work_id = _row_id(cur.fetchone())
+            if not work_id:
+                raise HTTPException(409, "Не удалось сохранить допработу")
+            _audit_work(cur, actor, project, work_id, "create", f"Создана допработа № {work_id}")
             conn.commit()
-            return {"id": _row_id(row), "ok": True}
+            return {"id": work_id, "ok": True}
         except Exception:
             conn.rollback()
             raise
@@ -686,8 +700,6 @@ def register_estimate_changes_module(app, deps):
         conn = get_db()
         conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        audit_payload = None
-        response = None
         try:
             actor, project, row = mutation_scope(
                 cur,
@@ -708,11 +720,57 @@ def register_estimate_changes_module(app, deps):
             if actor["role"] not in ("директор", "зам_директора", "прораб", "главный_инженер"):
                 raise HTTPException(403, "Нет права принимать допработу")
             new_status = str(payload.get("status") or old_status)
+            if new_status == "Аннулировано":
+                if actor["role"] != "директор":
+                    raise HTTPException(403, "Аннулировать утверждённую допработу может только директор")
+                reason = payload.get("reason")
+                if not isinstance(reason, str) or not reason.strip() or len(reason.strip()) > 500:
+                    raise HTTPException(400, "Укажите причину аннулирования до 500 символов")
+                if set(payload) != {"status", "reason"}:
+                    raise HTTPException(400, "Аннулирование не меняет условия соглашения")
+                if old_status == "Аннулировано":
+                    conn.commit()
+                    return {"ok": True}
+                if old_status not in approved_statuses or row.get("included_in_estimate_id"):
+                    raise HTTPException(409, "Проверьте статус и включение допработы в смету")
+                cur.execute("""SELECT id,company_id,project_id,status FROM work_journal
+                               WHERE unexpected_work_id=%s ORDER BY id FOR UPDATE""", (id,))
+                journal = cur.fetchall()
+                if any(item["company_id"] != company_id or item["project_id"] != project_id
+                       or item["status"] not in ("На проверке", "Отклонено", "Аннулировано")
+                       for item in journal):
+                    raise HTTPException(409, "Сначала сверьте выполнение и принадлежность записей журнала работ")
+                if journal:
+                    cur.execute("""SELECT 1 FROM interim_acts ia
+                        WHERE ia.company_id=%s AND COALESCE(ia.status,'') <> 'Аннулирован'
+                          AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(
+                            COALESCE(NULLIF(ia.work_journal_ids,''),'[]')::jsonb) AS items(item)
+                            WHERE item = ANY(%s)) LIMIT 1""",
+                                (company_id, [str(item["id"]) for item in journal]))
+                    if cur.fetchone():
+                        raise HTTPException(409, "Работа включена в акт. Сначала проведите сверку акта")
+                    cur.execute("""UPDATE work_journal SET status='Аннулировано'
+                                   WHERE unexpected_work_id=%s AND company_id=%s AND project_id=%s
+                                     AND status='На проверке'""", (id, company_id, project_id))
+                cur.execute("""UPDATE unexpected_works SET status='Аннулировано'
+                               WHERE id=%s AND company_id=%s AND project_id=%s""", (id, company_id, project_id))
+                _audit_work(cur, actor, project, id, "cancel",
+                            f"Допработа № {id}, ДС № {row.get('agreement_number') or '—'} аннулировано. {reason.strip()}")
+                conn.commit()
+                return {"ok": True}
             if new_status not in approved_statuses | {"Отклонено", "Ожидает согласования", "Включено в новую смету"}:
                 raise HTTPException(400, "Неизвестный статус допработы")
             raw_price = payload.get("price", row.get("price") or 0)
+            approving = new_status in approved_statuses and old_status not in approved_statuses
+            if approving and (raw_price is None or not str(raw_price).strip()):
+                raise HTTPException(400, "Укажите цену")
             number(raw_price, "Цена", minimum=0)
-            price = Decimal(str(raw_price)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            try:
+                price = Decimal(str(raw_price)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            except InvalidOperation:
+                raise HTTPException(400, "Укажите цену") from None
+            if approving and price <= 0:
+                raise HTTPException(400, "Укажите цену")
             if old_status in approved_statuses | {"Включено в новую смету"}:
                 if price != Decimal(str(row.get("price") or 0)) or new_status != old_status or included_estimate_id:
                     raise HTTPException(409, "Утверждённая допработа уже зафиксирована")
@@ -720,7 +778,13 @@ def register_estimate_changes_module(app, deps):
                 return {"ok": True, "journalId": None}
             if old_status not in ("На рассмотрении", "Ожидает согласования") or included_estimate_id or new_status == "Включено в новую смету":
                 raise HTTPException(409, "Недопустимый переход статуса допработы")
-            total = (price * Decimal(str(row.get("quantity") or 0))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            try:
+                total = (price * Decimal(str(row.get("quantity") or 0))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            except InvalidOperation:
+                raise HTTPException(400, "Проверьте количество и цену") from None
+            if approving and (not total.is_finite() or total == 0 or
+                              (total < 0 and row.get("change_type") != "Исключение объёма")):
+                raise HTTPException(400, "Проверьте количество и цену")
             approved_by = actor.get("name") or ""
             approved_at = date.today().isoformat()
             if new_status in approved_statuses:
@@ -798,33 +862,19 @@ def register_estimate_changes_module(app, deps):
                     except Exception as error:
                         raise HTTPException(409, "Утверждение отменено. Не удалось создать запись в журнале работ.") from error
 
-            conn.commit()
+            if price != Decimal(str(row.get("price") or 0)):
+                _audit_work(cur, actor, project, id, "price_change", f"Цена допработы № {id} изменена")
             if new_status != old_status:
-                audit_payload = {
-                    "user_name": actor.get("name") or "—",
-                    "user_role": actor.get("role") or "—",
-                    "action": "status_change",
-                    "entity_type": "unexpected_work",
-                    "entity_id": id,
-                    "description": "Статус: "
-                    + (old_status or "—")
-                    + " → "
-                    + new_status
-                    + ", сумма: "
-                    + str(total)
-                    + " ₽",
-                    "project_name": project_name,
-                }
-            response = {"ok": True, "journalId": auto_journal_id}
+                _audit_work(cur, actor, project, id, "status_change",
+                            f"Допработа № {id}. Статус изменён с «{old_status}» на «{new_status}»")
+            conn.commit()
+            return {"ok": True, "journalId": auto_journal_id}
         except Exception:
             conn.rollback()
             raise
         finally:
             cur.close()
             conn.close()
-        if audit_payload:
-            log_audit(**audit_payload)
-        return response
 
     @app.delete("/unexpected-works/{id}")
     def delete_unexpected_work(
@@ -837,7 +887,7 @@ def register_estimate_changes_module(app, deps):
         conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
-            _actor, _project, row = mutation_scope(
+            actor, project, row = mutation_scope(
                 cur,
                 current_user,
                 id,
@@ -847,6 +897,11 @@ def register_estimate_changes_module(app, deps):
             )
             company_id = _positive_int(row.get("company_id"))
             project_id = _positive_int(row.get("project_id"))
+            if row.get("status") in approved_statuses | {"Включено в новую смету"} or row.get("included_in_estimate_id"):
+                raise HTTPException(409, "Используйте аннулирование директором с указанием причины")
+            if row.get("status") == "Аннулировано":
+                conn.commit()
+                return {"ok": True}
             cur.execute(
                 """UPDATE unexpected_works
                       SET status='Аннулировано'
@@ -856,6 +911,7 @@ def register_estimate_changes_module(app, deps):
             )
             if not _row_id(cur.fetchone()):
                 raise HTTPException(status_code=409, detail="Изменение изменилось во время проверки владельца")
+            _audit_work(cur, actor, project, id, "cancel", f"Аннулирована допработа № {id}")
             conn.commit()
             return {"ok": True}
         except Exception:
