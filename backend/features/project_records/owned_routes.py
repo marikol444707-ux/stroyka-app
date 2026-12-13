@@ -54,6 +54,8 @@ def register_owned_record_routes(app, deps):
                     role = actor.get('role')
                     if role == 'заказчик':
                         where += " AND r.side='customer'"
+                        if table == 'project_documents':
+                            where += " AND (r.doc_type IS DISTINCT FROM 'Сверка смет' OR r.sign_status='Подписан')"
                         if table == 'project_letters':
                             where += " AND r.published_at IS NOT NULL AND r.delivery_status IN ('sent','received')"
                         customer_companies.add(int(actor.get('companyId') or actor.get('company_id')))

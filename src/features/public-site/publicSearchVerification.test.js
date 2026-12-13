@@ -203,3 +203,8 @@ test('Metrika initialises on public routes only after consent and stays off on E
   signingIn.sandbox.localStorage.setItem('user', ERP_USER);
   expect(queuedCalls(signingIn.sandbox).some((call) => call[1] === 'destruct')).toBe(true);
 });
+
+test('дата политики в карте совпадает с версией на странице', () => {
+  const date = read('public/privacy.html').match(/privacy-v\d+-(\d{4}-\d{2}-\d{2})/)[1];
+  expect(read('public/sitemap.xml').split('/privacy.html</loc>')[1].split('</url>')[0]).toContain('<lastmod>' + date + '</lastmod>');
+});

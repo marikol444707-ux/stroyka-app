@@ -323,3 +323,14 @@ class CompanyBoundaries(unittest.TestCase):
         self.assertEqual(json.loads(before[0][0]), rows(2.5,333.33))
         self.api('director','PUT',f'/estimates/{key}',dict(payload,sections=rows(-1,-1),expectedRevision=before[0][1]),expected=400)
         self.assertEqual(self.sql("SELECT sections_json,revision FROM estimates WHERE id=%s",(key,)),before)
+
+    def test_crm_detail_and_audit_after_create(self):
+        for table in ('crm_lead_documents','crm_lead_tasks','crm_leads'):
+            self.sql(f'ALTER TABLE {table} ADD COLUMN IF NOT EXISTS company_id int, ADD COLUMN IF NOT EXISTS project_id int')
+        path = f'/crm/leads/{self.lead}'
+        self.api('stranger','GET',path+'/details',expected=404)
+        task = self.api('director','POST',path+'/tasks',{'title':'Тестовый звонок'})
+        detail = self.api('director','GET',path+'/details')
+        self.assertEqual(detail['lead']['openTasksCount'],1)
+        self.assertEqual([row['id'] for row in detail['tasks']],[task['id']])
+        self.assertEqual(self.sql("SELECT company_id FROM audit_log WHERE entity_type='crm_lead_task' AND entity_id=%s",(task['id'],)),[(2,)])

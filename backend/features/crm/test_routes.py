@@ -1,4 +1,5 @@
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import psycopg2.extras
@@ -800,7 +801,7 @@ class CrmRouteOwnershipTests(unittest.TestCase):
             "lead_id": 10,
             "created_at": "2026-07-15",
         }
-        cursor = FakeCursor(fetchone_values=[lead_row(), inserted])
+        cursor = FakeCursor(fetchone_values=[lead_row(), inserted, {"id": 42}])
         app, connection, _, resource_calls = self.build_app(cursor)
 
         response = app.routes[("POST", "/crm/leads/{lead_id}/tasks")](

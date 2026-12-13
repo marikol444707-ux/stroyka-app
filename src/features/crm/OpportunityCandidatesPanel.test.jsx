@@ -99,7 +99,7 @@ test('hides candidate actions for an organization without a JEV subscription', a
 
   render(<OpportunityCandidatesPanel API="/api" />);
 
-  expect(await screen.findByText(/функция пока не подключена вашей организации/i)).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole('region', {name:'Кандидаты заказов'})).not.toBeInTheDocument());
   expect(screen.queryByRole('button', { name: 'Добавить находку' })).not.toBeInTheDocument();
 });
 

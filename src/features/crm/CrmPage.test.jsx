@@ -188,3 +188,15 @@ test('object creation uses a dialog and keeps the object-limit error', async () 
   expect(screen.getAllByRole('alert').some(node => node.textContent.includes('привязки объекта'))).toBe(true);
   prompt.mockRestore();
 });
+
+test('открывает задачи заявки на одном домене с API', async () => {
+  const original = global.fetch;
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ tasks: [{ id: 3, title: 'Тестовый звонок' }] }) }));
+  try {
+    render(<CrmPage API="" C={crmColors} CRM_STAGES={['Новый']} leads={[{id: 1, name: 'Участок', stage: 'Новый'}]}
+      btnG={{}} btnB={{}} btnO={{}} btnR={{}} card={{}} inp={{}} newLead={{}} isMobile
+      setEditingItem={jest.fn()} setNewLead={jest.fn()} setShowForm={jest.fn()} setLeads={jest.fn()} />);
+    fireEvent.click(screen.getByRole('button', {name:'Открыть'}));
+    expect(global.fetch).toHaveBeenCalledWith('/crm/leads/1/details');
+  } finally { global.fetch = original; }
+});
