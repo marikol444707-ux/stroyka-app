@@ -37,8 +37,8 @@ export function DistributionWorkspace({ companyContext = {}, ...props }) {
   return <CompanyDistribution key={`${props.user?.id}:${selectedCompanyId}:${editable}`} {...props} companyId={Number(selectedCompanyId)} companies={companies} editable={editable} />;
 }
 
-function CompanyDistribution({ companyId, companies, editable, user, projects = [], warehouseMain = [], refreshData, C = {} }) {
-  const transfersEnabled = props.transfersEnabled ?? (process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_TRANSFERS_ENABLED === 'true');
+function CompanyDistribution({ transfersEnabled: serverTransfersEnabled, companyId, companies, editable, user, projects = [], warehouseMain = [], refreshData, C = {} }) {
+  const transfersEnabled = serverTransfersEnabled ?? (process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_TRANSFERS_ENABLED === 'true');
   const [transferSource, setTransferSource] = useState(null);
   const [transferBlocked, setTransferBlocked] = useState(false);
   const [sources, setSources] = useState([]);

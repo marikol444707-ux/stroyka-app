@@ -47,7 +47,7 @@ def upgrade():
                      GROUP BY company_id, name HAVING count(*)>1) THEN
         CREATE UNIQUE INDEX IF NOT EXISTS projects_company_name_unique ON projects(company_id,name);
       ELSE
-        RAISE WARNING 'Duplicate project names within company require manual review';
+        RAISE EXCEPTION 'Duplicate project names within company require manual review';
       END IF;
     END $$;
     """)

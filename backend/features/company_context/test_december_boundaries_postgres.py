@@ -231,3 +231,49 @@ class CompanyBoundaries(unittest.TestCase):
                 self.assertEqual(self.sql("SELECT status,pricelist_id FROM brigade_contracts WHERE id=%s",(cid,)),[(status,self.pl)])
                 self.assertEqual(self.sql("SELECT user_id,description FROM audit_log WHERE action='close_brigade_contract' AND entity_id=%s",(cid,)),
                                  [(f['users']['director']['id'],status+' — Решение сторон')])
+
+    def test_selected_company_dependencies_reject_unrelated_headers(self):
+        import json
+        from pathlib import Path
+        routes = json.loads((Path(__file__).resolve().parents[3] / 'docs/route-access-inventory.json').read_text())['routes']
+        selected = [r for r in routes if any(d['callable'] in ('company_scoped_user', 'participant_or_company_user')
+                                               for d in r['dependencies'])]
+        self.assertGreaterEqual(len(selected), 25)
+        import re
+        token = self.main.create_auth_token(self.fixture['users']['stranger'], two_factor_passed=True)
+        for r in selected:
+            path = re.sub(r'{[^}]+}', str(self.pl), r['path'])
+            for method in r['methods']:
+                with self.subTest(method=method, path=path):
+                    response = self.client.request(method, path, json={},
+                        headers={'Authorization': 'Bearer ' + token, 'X-Company-Id': '2'})
+                    self.assertIn(response.status_code, (403, 404))
+                    self.assertNotIn('Hidden', response.text)
+
+    def test_access_cache_is_scoped_to_request_and_company(self):
+        from unittest.mock import patch
+        actor = {'companyId': 2, 'role': 'директор'}
+        name = self.fixture['project']
+        cache = self.main._project_names_cache
+        for _ in range(2):
+            token = cache.set({})
+            try:
+                with patch.object(self.main, 'get_db', wraps=self.main.get_db) as connect:
+                    self.assertTrue(self.main.has_project_access(actor, name))
+                    self.assertFalse(self.main.has_project_access(actor, 'Unknown project'))
+                    self.assertFalse(self.main.has_project_access(dict(actor, companyId=999999), name))
+                    self.assertEqual(connect.call_count, 2)
+            finally:
+                cache.reset(token)
+
+    def test_duplicate_projects_stop_migration(self):
+        from importlib import import_module
+        migration = import_module("migrations.versions.0140_tenant_boundaries")
+        with self.main.get_db() as conn, conn.cursor() as cur:
+            conn.autocommit = False
+            cur.execute('CREATE TEMP TABLE projects(company_id int,name text)')
+            cur.execute("INSERT INTO projects VALUES(1,'Duplicate'),(1,'Duplicate')")
+            with patch.object(migration.op, 'execute', cur.execute):
+                with self.assertRaisesRegex(Exception, 'Duplicate project names'):
+                    migration.upgrade()
+            conn.rollback()

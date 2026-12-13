@@ -389,6 +389,7 @@ def _site_price_rules(get_db) -> list[dict]:
 def register_public_site_routes(app, deps):
     get_db = deps["get_db"]
     require_roles = deps["require_roles"]
+    require_company_roles = deps.get("require_company_roles", require_roles)
     leadership_roles = deps["leadership_roles"]
     require_project_access = deps["require_project_access"]
     log_audit = deps.get("log_audit")
@@ -720,7 +721,7 @@ def register_public_site_routes(app, deps):
         return {"ok": True, "id": new_id, "attachments": len(attachment_tokens)}
 
     @app.put("/projects/{id}/site-publication")
-    def update_project_site_publication(id: int, data: dict, current_user: dict = Depends(require_roles(*leadership_roles))):
+    def update_project_site_publication(id: int, data: dict, current_user: dict = Depends(require_company_roles(*leadership_roles))):
         company_id = current_user["companyId"]
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)

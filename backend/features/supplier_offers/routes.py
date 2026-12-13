@@ -171,7 +171,7 @@ def register_supplier_offers_module(app, deps):
                 package_sql, package_params = package_access_filter(current_user)
                 cur.execute(
                     OFFERS_SELECT
-                    + " WHERE request_id IN (SELECT id FROM supply_requests WHERE project = ANY(%s)"
+                    + " WHERE request_id IN (SELECT id FROM supply_requests WHERE company_id=supplier_offers.company_id AND project = ANY(%s)"
                     + package_sql
                     + ")"
                     + company_filter_sql
@@ -185,7 +185,7 @@ def register_supplier_offers_module(app, deps):
                     return []
                 cur.execute(
                     OFFERS_SELECT
-                    + " WHERE request_id IN (SELECT id FROM supply_requests WHERE project = ANY(%s))"
+                    + " WHERE request_id IN (SELECT id FROM supply_requests WHERE company_id=supplier_offers.company_id AND project = ANY(%s))"
                     + company_filter_sql
                     + " ORDER BY id DESC",
                     [projects] + company_filter_params,

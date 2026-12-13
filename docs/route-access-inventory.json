@@ -397,6 +397,11 @@
           ]
         },
         {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
+        },
+        {
           "callable": "get_current_user",
           "parameter": "user",
           "roles": null
@@ -1539,6 +1544,11 @@
           ]
         },
         {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
+        },
+        {
           "callable": "get_current_user",
           "parameter": "user",
           "roles": null
@@ -1559,6 +1569,11 @@
             "зам_директора",
             "менеджер_crm"
           ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
         },
         {
           "callable": "get_current_user",
@@ -3998,6 +4013,11 @@
           ]
         },
         {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
+        },
+        {
           "callable": "get_current_user",
           "parameter": "user",
           "roles": null
@@ -4020,6 +4040,11 @@
             "прораб",
             "сметчик"
           ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
         },
         {
           "callable": "get_current_user",
@@ -4046,6 +4071,11 @@
           ]
         },
         {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
+        },
+        {
           "callable": "get_current_user",
           "parameter": "user",
           "roles": null
@@ -4068,6 +4098,11 @@
             "прораб",
             "сметчик"
           ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
         },
         {
           "callable": "get_current_user",
@@ -4199,6 +4234,11 @@
             "кладовщик",
             "снабженец"
           ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
         },
         {
           "callable": "get_current_user",
@@ -4811,8 +4851,13 @@
     {
       "dependencies": [
         {
-          "callable": "get_current_user",
+          "callable": "participant_or_company_user",
           "parameter": "_current_user",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
           "roles": null
         }
       ],
@@ -4824,8 +4869,13 @@
     {
       "dependencies": [
         {
-          "callable": "get_current_user",
+          "callable": "participant_or_company_user",
           "parameter": "current_user",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
           "roles": null
         }
       ],
@@ -5150,6 +5200,11 @@
           ]
         },
         {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
+        },
+        {
           "callable": "get_current_user",
           "parameter": "user",
           "roles": null
@@ -5172,6 +5227,11 @@
             "прораб",
             "сметчик"
           ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
         },
         {
           "callable": "get_current_user",
@@ -5198,6 +5258,11 @@
           ]
         },
         {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
+        },
+        {
           "callable": "get_current_user",
           "parameter": "user",
           "roles": null
@@ -5211,8 +5276,13 @@
     {
       "dependencies": [
         {
-          "callable": "get_current_user",
+          "callable": "company_scoped_user",
           "parameter": "_current_user",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
           "roles": null
         }
       ],
@@ -5233,6 +5303,11 @@
             "прораб",
             "сметчик"
           ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
         },
         {
           "callable": "get_current_user",
@@ -5257,6 +5332,11 @@
             "прораб",
             "сметчик"
           ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
         },
         {
           "callable": "get_current_user",
@@ -5283,6 +5363,11 @@
           ]
         },
         {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
+        },
+        {
           "callable": "get_current_user",
           "parameter": "user",
           "roles": null
@@ -5305,6 +5390,11 @@
             "прораб",
             "сметчик"
           ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
         },
         {
           "callable": "get_current_user",
@@ -5331,6 +5421,11 @@
           ]
         },
         {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
+        },
+        {
           "callable": "get_current_user",
           "parameter": "user",
           "roles": null
@@ -5344,8 +5439,13 @@
     {
       "dependencies": [
         {
-          "callable": "get_current_user",
+          "callable": "company_scoped_user",
           "parameter": "_current_user",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
           "roles": null
         }
       ],
@@ -6052,6 +6152,11 @@
             "директор",
             "зам_директора"
           ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
         },
         {
           "callable": "get_current_user",
@@ -6894,8 +6999,13 @@
     {
       "dependencies": [
         {
-          "callable": "get_current_user",
+          "callable": "participant_or_company_user",
           "parameter": "current_user",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
           "roles": null
         }
       ],
@@ -6907,8 +7017,13 @@
     {
       "dependencies": [
         {
-          "callable": "get_current_user",
+          "callable": "participant_or_company_user",
           "parameter": "current_user",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
           "roles": null
         }
       ],
@@ -6920,8 +7035,13 @@
     {
       "dependencies": [
         {
-          "callable": "get_current_user",
+          "callable": "participant_or_company_user",
           "parameter": "current_user",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
           "roles": null
         }
       ],
@@ -6933,8 +7053,13 @@
     {
       "dependencies": [
         {
-          "callable": "get_current_user",
+          "callable": "participant_or_company_user",
           "parameter": "current_user",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
           "roles": null
         }
       ],
