@@ -476,6 +476,10 @@ def register_estimate_write_module(app, deps):
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         current_user: dict = Depends(get_current_user),
     ):
+        try:
+            from backend.features.estimates.manual_rows import validated_sections
+        except ModuleNotFoundError:
+            from features.estimates.manual_rows import validated_sections
         import json as j
         try:
             from backend.features.project_access.service import (
@@ -547,7 +551,7 @@ def register_estimate_write_module(app, deps):
                 affected_estimates = [{"id": row["id"], "revision": row["revision"],
                                        "previousRevision": row["previous_revision"], "status": "Черновик"}
                                       for row in cur.fetchall()]
-            sections, _ = _normalize_estimate_adjustment_rows(data.get("sections", []))
+            sections, _ = _normalize_estimate_adjustment_rows(validated_sections(data.get("sections", [])))
             cur.execute("""INSERT INTO estimates
                            (company_id,project_id,project_name,name,version,sections_json,smeta_type,work_package,status)
                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
@@ -641,6 +645,10 @@ def register_estimate_write_module(app, deps):
 
 
     def _update_estimate_with_connection(conn, id, data, x_company_id, x_company_mode, current_user):
+        try:
+            from backend.features.estimates.manual_rows import validated_sections
+        except ModuleNotFoundError:
+            from features.estimates.manual_rows import validated_sections
         import json as j
         from datetime import date as _date
         conn.autocommit = False
@@ -739,7 +747,10 @@ def register_estimate_write_module(app, deps):
                 "status": prev[5], "workPackage": prev[6], "work_package": prev[6],
             })
         else:
-            new_sections, _ = _normalize_estimate_adjustment_rows(data.get("sections", old_sections) or [])
+            incoming = data.get("sections", old_sections)
+            if "sections" in data and _current_user.get("role") not in WORKER_EXECUTION_ROLES:
+                validated_sections(incoming)
+            new_sections, _ = _normalize_estimate_adjustment_rows(incoming or [])
         for s in ([] if restricted else new_sections):
             for it in (s.get("items") or []):
                 try:

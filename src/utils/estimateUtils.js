@@ -6,6 +6,7 @@ import {
   ESTIMATE_WORK_ACTION_TOKENS,
   ESTIMATE_WORK_START_TOKENS,
 } from '../constants/estimateConstants';
+import { roundKopecks } from './formatMoney';
 import { _normalizeUnit, normalizeMeasure, toNum, unglueEstimateUnit } from './measureUtils';
 
 export const estimateTextKey = (value) => String(value||'').toLowerCase().replace(/ё/g,'е').replace(/[.,;:()[\]{}«»"'`]/g,' ').replace(/[-–—]/g,' ').replace(/\s+/g,' ').trim();
@@ -417,7 +418,8 @@ export const estimateItemTotal = (it) => {
   if (type === 'note') return 0;
   if (type === 'adjustment') return estimateImportedAdjustmentTotal(it);
   const stored = it?.isImported && toNum(it.lineTotal || it.currentTotal);
-  return stored || estimateItemWorkSum(it) + estimateItemMaterialSum(it);
+  if (!it?.isImported && [it?.quantity, it?.priceWork, it?.priceMaterial].some(v => toNum(v) < 0)) return 0;
+  return roundKopecks(stored || estimateItemWorkSum(it) + estimateItemMaterialSum(it));
 };
 export const estimateWorkGroupNameKey = (name='') => estimateTextKey(name);
 export const buildEstimateWorkSummary = (estimate={}) => {

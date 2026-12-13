@@ -129,6 +129,8 @@ export const estimateMeasurementComparisonSummaryFor = (project, options = {}) =
   const rows = options.rows || estimateMeasurementComparisonRowsFor(project, options);
   return {
     rows,
+    activeCount: options.activeEstimates?.length || 0,
+    incomplete: (options.activeEstimates || []).some(est => est.sectionsLoaded === false),
     overRows: rows.filter(r => r.status === 'Сверх сметы'),
     shortageRows: rows.filter(r => r.status === 'В смете больше'),
     missingRows: rows.filter(r => r.status === 'Нет обмера'),

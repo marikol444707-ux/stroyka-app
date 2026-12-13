@@ -7,11 +7,8 @@ import {
   isEstimateWorkItem,
 } from './estimateUtils';
 
-export const roundKopecks = (value) => {
-  const number = Number(value);
-  if (!Number.isFinite(number)) return 0;
-  return Math.sign(number) * Math.round((Math.abs(number) + Number.EPSILON * Math.abs(number)) * 100) / 100;
-};
+import { roundKopecks } from './formatMoney';
+export { roundKopecks };
 
 export const projectPlanDoneFor = (activeEstimates = []) => {
   if (!activeEstimates.length) return {plan: 0, done: 0};

@@ -84,7 +84,7 @@ describe('EstimateSectionsEditor', () => {
         estimateIssueFocusKey=""
       />
     );
-    expect(screen.getByLabelText('План: Штукатурка')).toHaveValue(100);
+    expect(screen.getByLabelText('План: Штукатурка')).toHaveValue('100');
     expect(screen.getByLabelText('Единица: Штукатурка')).toHaveValue('100 м2');
     expect(screen.getByRole('option', {name: 'мешок'})).toBeInTheDocument();
   });

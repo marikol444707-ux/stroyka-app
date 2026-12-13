@@ -308,3 +308,18 @@ class CompanyBoundaries(unittest.TestCase):
             users["accountant"] = backup
             self.sql("UPDATE users SET role='бухгалтер' WHERE id=%s",(actor,))
             self.sql("UPDATE user_company_roles SET role='бухгалтер' WHERE user_id=%s",(actor,))
+
+    def test_manual_estimate_numbers_create_and_edit(self):
+        import json
+        payload = dict(projectId=self.fixture['projectId'], companyId=2, status='Черновик',name='Расчёт')
+        def rows(qty, price):
+            return [{'name':'Раздел','items':[dict(name='Позиция',type='work',unit='м',quantity=qty,priceWork=price)]}]
+        for q, p in [(-1,-1), ('2,5',-1), (0,'333,33'), ('abc',None)]:
+            with self.subTest(quantity=q, price=p):
+                self.api('director','POST','/estimates',dict(payload,sections=rows(q,p)),expected=400)
+        result = self.api('director','POST','/estimates',dict(payload,sections=rows('2,5','333,33')))
+        key = result['id']
+        before = self.sql("SELECT sections_json,revision FROM estimates WHERE id=%s",(key,))
+        self.assertEqual(json.loads(before[0][0]), rows(2.5,333.33))
+        self.api('director','PUT',f'/estimates/{key}',dict(payload,sections=rows(-1,-1),expectedRevision=before[0][1]),expected=400)
+        self.assertEqual(self.sql("SELECT sections_json,revision FROM estimates WHERE id=%s",(key,)),before)
