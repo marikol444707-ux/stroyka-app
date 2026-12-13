@@ -37,3 +37,10 @@ test('removes an assignment only after the server confirms deletion', async () =
   await waitFor(() => expect(setItems).toHaveBeenCalledTimes(1));
   expect(setItems.mock.calls[0][0]([item])).toEqual([]);
 });
+
+test('without finance access the customer columns are absent from the DOM', () => {
+  renderTable(jest.fn());
+  expect(screen.queryByText('Цена смета')).toBeNull();
+  expect(screen.queryByText('Экономия')).toBeNull();
+  expect(screen.getByDisplayValue('300')).toBeVisible();
+});

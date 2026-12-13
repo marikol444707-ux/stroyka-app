@@ -53,3 +53,14 @@ test('journal shows the company audit log and ignores the shared browser feed', 
   expect(screen.getByRole('option', { name: 'Инженер QA-01' })).toBeTruthy();
   expect(screen.queryByRole('option', { name: 'Директор QA-02' })).toBeNull();
 });
+
+test('journal translates actions, limits the staff selector and exports the filtered rows', () => {
+  render(<ActivityLogPage C={theme} roleLabels={{}} users={[{name:'Сотрудник'}]} auditLog={[
+    {id:3,userName:'Бывший',action:'company_data_export',createdAt:'2026-12-01T00:26:00Z'},
+    {id:4,userName:'Сотрудник',action:'invite_revoked',createdAt:'2026-12-01T01:12:00Z'},
+  ]}/>);
+  expect(screen.getByRole('option',{name:'Выгрузка данных компании'})).toHaveValue('company_data_export');
+  expect(screen.queryByRole('option',{name:'Бывший'})).toBeNull();
+  expect(screen.getByText('03:26:00')).toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'Скачать Excel'})).toBeEnabled();
+});

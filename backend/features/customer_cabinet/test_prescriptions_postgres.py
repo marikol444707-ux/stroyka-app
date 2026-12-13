@@ -274,3 +274,13 @@ class PrescriptionPostgresTest(unittest.TestCase):
                     document_transfer_project(cur,{'companyId':1},{},{'projectId':2})
         finally:
             conn.rollback();conn.close()
+
+    def test_customer_does_not_see_unapproved_reconciliation_titles(self):
+        conn=self.connect()
+        with conn.cursor() as cur:
+            for status in ['Черновик','На проверке','Подписан','Отклонена']:
+                cur.execute("""INSERT INTO project_documents(project_name,company_id,project_id,side,sign_status,doc_type,number)
+                              VALUES('Участок',1,1,'customer',%s,'Сверка смет',%s)""",(status,status))
+        conn.commit();conn.close()
+        rows=self.documents_app().routes[('GET','/project-documents')](_current_user=self.customer)
+        self.assertEqual([row['number'] for row in rows],['Подписан'])

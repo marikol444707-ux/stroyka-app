@@ -46,7 +46,7 @@ def enforce_support_route(user, request, *, get_db=None):
     Public routes and auth logout/CSRF remain public/authenticated as before.
     """
     if not enabled() or user.get('role') != 'platform_support':
-        return
+        return False
     path = request.url.path.rstrip('/')
     allowed = path == '/participant-support/workspace' or bool(re.fullmatch(
         r'/participant-support/workspace/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/diagnostic', path))
@@ -54,6 +54,8 @@ def enforce_support_route(user, request, *, get_db=None):
         if get_db:
             record_denial(get_db, user, surface=surface_for_path(path), method=request.method)
         raise HTTPException(403, 'Поддержке доступны только назначенные обращения', headers={'Cache-Control':'private, no-store'})
+    # The workspace is bound to a server-side grant, never to X-Company-Id.
+    return True
 
 
 @contextmanager

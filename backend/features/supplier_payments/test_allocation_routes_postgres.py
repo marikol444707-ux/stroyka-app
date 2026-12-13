@@ -63,6 +63,24 @@ class AllocationHTTPPostgresTests(unittest.TestCase):
         self.assertEqual(response.headers['cache-control'], 'no-store')
         return response.json()
 
+    def test_empty_project_on_a_real_receipt_still_blocks_allocation(self):
+        saved = self.post(self.body())
+        self.assertEqual(saved['version'], 1)
+        warehouse = self.receipts[1]['warehouse']
+        conn = self.main.get_db()
+        try:
+            with conn, conn.cursor() as cur:
+                # Isolated fixture: simulate a legacy receipt without a recoverable project.
+                cur.execute('ALTER TABLE warehouse_invoices DISABLE TRIGGER a_allocation_physical')
+                cur.execute("UPDATE warehouse_invoices SET project='',location='' WHERE id=%s", (warehouse,))
+                cur.execute('ALTER TABLE warehouse_invoices ENABLE TRIGGER a_allocation_physical')
+            before = self.snapshot(allocations=True)
+            self.get(status=403)
+            self.post(self.body(version=1), status=403)
+            self.assertEqual(self.snapshot(allocations=True), before)
+        finally:
+            conn.close()
+
     def test_save_read_correct_and_exact_historical_replay_never_mutate_finances(self):
         finances = self.snapshot()
         original = self.body(); first = self.post(original)

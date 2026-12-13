@@ -125,8 +125,7 @@ describe.each(forms)('$name request submission', ({build}) => {
 test('leadership creation explains actual approvals instead of automatic approval', () => {
   render(forms[0].build(jest.fn()));
   expect(screen.queryByText(/утверждена автоматически/)).not.toBeInTheDocument();
-  expect(screen.queryByText(/главного инженера/)).not.toBeInTheDocument();
-  expect(screen.getByText(/подтверждения прораба.*утверждения директора/)).toBeInTheDocument();
+  expect(screen.getByText(/одного подтверждения.*главного инженера.*снабженца.*директора/i)).toBeInTheDocument();
 });
 
 test('supplier request form keeps delivery address separate from notes', () => {
@@ -151,4 +150,50 @@ test('supplier creation does not promise immediate RFQ and cannot be hidden whil
   }
   expect(close).not.toHaveBeenCalled();
   await act(async () => pending.resolve());
+});
+
+test('мастер выбирает единицу из сметы и видит остаток до создания заявки', async () => {
+  const previous = global.fetch;
+  const setDraft = jest.fn();
+  global.fetch = jest.fn(async () => ({ok:true, json: async () => [
+    {materialName:'Труба тестовая',unit:'м',available:2,workPackage:'Основная'},
+  ]}));
+  try {
+    render(<SupplyRequestForm {...common} role="мастер" API="" companyContext={{mode:'company',selectedCompanyId:2}}
+      priceHints={{}} UNITS={['шт']} newSupplyReq={{project:'Объект',items:[{...item,materialName:'Тру'}]}}
+      setNewSupplyReq={setDraft} renderSupplyPlanningHint={() => null}/>);
+    const choice = await screen.findByRole('button',{name:/Труба тестовая.*м/});
+    expect(screen.getByText(/На складе 2 м/)).toBeInTheDocument();
+    fireEvent.click(choice);
+    expect(setDraft.mock.calls[0][0].items[0]).toMatchObject({materialName:'Труба тестовая',unit:'м'});
+  } finally { global.fetch = previous; }
+});
+
+test.each(['0','-1',''])('неверное количество %s отмечено у поля и не отправляется', raw => {
+  const action = jest.fn();
+  render(<SupplyRequestForm {...common} role="мастер" priceHints={{}} UNITS={['шт']}
+    newSupplyReq={{project:'Объект',items:[{...item,quantity:raw}]}} createSupplyReq={action}
+    setNewSupplyReq={jest.fn()} renderSupplyPlanningHint={() => null} />);
+  fireEvent.click(screen.getByRole('button',{name:'Создать заявку'}));
+  expect(screen.getByPlaceholderText('Кол-во *')).toHaveAttribute('aria-invalid','true');
+  expect(action).not.toHaveBeenCalled();
+});
+
+test('мастер выбирает категорию для автоматического запроса КП', () => {
+  const setDraft = jest.fn();
+  render(<SupplyRequestForm {...common} role="мастер" priceHints={{}} UNITS={['шт']}
+    newSupplyReq={{project:'Объект',items:[item]}} setNewSupplyReq={setDraft}
+    renderSupplyPlanningHint={() => null} />);
+  fireEvent.change(screen.getByLabelText('Категория поставщиков'), {target:{value:'Электрика'}});
+  expect(setDraft).toHaveBeenCalledWith(expect.objectContaining({category:'Электрика',items:[item]}));
+});
+
+test('при выборе категории нет обещания ручной отправки и старых галочек', () => {
+  render(<SuppliersPage {...common} suppliersTab="requests" showForm suppliers={[]}
+    supplierCategories={['Электрика']} units={['шт']} supplyRequests={[]}
+    newRequest={createRequestForm({project:'Объект',items:[item],category:'Электрика'})}
+    setNewRequest={jest.fn()} saveRequest={jest.fn()} />);
+  expect(screen.getByText(/все активные поставщики категории/)).toBeInTheDocument();
+  expect(screen.queryByText(/никому не уйдёт/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
 });

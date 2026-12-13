@@ -3,8 +3,10 @@ import {useAuthEntryState} from './useAppShellState';
 
 describe('useAuthEntryState cookie restore', () => {
   const originalFetch = window.fetch;
+  beforeEach(() => window.history.replaceState({}, '', '/app'));
 
   afterEach(() => {
+    window.history.replaceState({}, '', '/');
     window.fetch = originalFetch;
     localStorage.clear();
     sessionStorage.clear();
@@ -62,4 +64,16 @@ describe('useAuthEntryState cookie restore', () => {
     expect(result.current.user).toEqual(expect.objectContaining({id: 3, role: 'директор'}));
     expect(window.fetch).not.toHaveBeenCalled();
   });
+});
+
+test('публичная главная открывается без запроса сессии', () => {
+  window.history.replaceState({}, '', '/');
+  const oldFetch = window.fetch;
+  window.fetch = jest.fn().mockResolvedValue({status: 401});
+  try {
+    const {result} = renderHook(() => useAuthEntryState());
+    expect(result.current.page).toBe('site');
+    expect(window.fetch).not.toHaveBeenCalled();
+    expect(result.current.sessionChecked).toBe(true);
+  } finally { window.fetch = oldFetch; }
 });

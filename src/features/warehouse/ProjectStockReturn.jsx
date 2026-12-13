@@ -4,7 +4,7 @@ import {readResponse, validateList, warehouseRequestId} from './distributionComm
 export default function ProjectStockReturn({companyContext: ctx, user, ...props}) {
   const companyId = Number(ctx?.selectedCompanyId);
   const member = ctx?.companies?.find(c => Number(c.companyId) === companyId) || ctx?.selectedCompany;
-  if (process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_ENABLED !== 'true' || !user?.id || !companyId ||
+  if (!(props.enabled ?? (process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_ENABLED === 'true')) || !user?.id || !companyId ||
       ctx?.mode !== 'company' || ctx.loading || ctx.error || ctx.readOnly || !member || member.readOnly ||
       member.active === false || member.companyActive === false || Number(member.companyId) !== companyId ||
       !['директор','зам_директора','кладовщик','снабженец'].includes(member.role)) return null;

@@ -1,5 +1,7 @@
 """Real allocation authority on isolated PG; no routes or production grants."""
+import hashlib
 import importlib
+import json
 import os
 import unittest
 from unittest.mock import Mock
@@ -52,12 +54,31 @@ class AllocationAccessPostgresTests(unittest.TestCase):
         _, offer = seed.create_offer('director', 2, cls.fixture['project'])
         path = f'/supplier-offers/{offer}'
         seed.api('director', 'PUT', path + '/parties', dict(buyerCompanyId=2, payerCompanyId=4,
-            expectedVersion=0, reason='Synthetic distinct payer allocation authority'))
+            expectedVersion=0, reason='Synthetic distinct payer allocation authority'), expected=409)
+        seed.api('director', 'PUT', path + '/parties', dict(buyerCompanyId=2, payerCompanyId=2,
+            expectedVersion=0, reason='Synthetic allocation buyer'))
         seed.check_contract('director', 'stranger', 2, offer,
                             seed.api('director', 'GET', path + '/contract-review-context'))
         contract = seed.api('supplier', 'GET', path + '/contracts')['items'][0]['id']
-        cls.distinct_payer_invoice = seed.api('supplier', 'POST', path + '/create-invoice',
+        # New agreements always have one buyer/payer. Recreate a historical version
+        # on a separate synthetic offer to exercise revocation for a legacy payer.
+        from psycopg2.extras import Json
+        invoice = seed.api('supplier', 'POST', path + '/create-invoice',
             dict(invoiceNumber='ALLOCATION-PAYER-4', amount=200, contractVersionId=contract))['id']
+        seed.sql("UPDATE supplier_deal_parties SET payer_company_id=4 WHERE offer_id=%s AND version=1", (offer,))
+        snapshot = seed.sql("SELECT snapshot_json FROM supplier_contract_versions WHERE id=%s", (contract,))[0][0]
+        snapshot['payer'].update(companyId=4)
+        digest = hashlib.sha256(json.dumps(snapshot, sort_keys=True, ensure_ascii=False,
+                                           separators=(',', ':')).encode()).hexdigest()
+        historical = seed.sql("""INSERT INTO supplier_contract_versions
+            (offer_id,company_id,party_version,version,source_file_id,snapshot_json,snapshot_hash,reason,reviewed_by_id,reviewed_by)
+            SELECT offer_id,company_id,party_version,version+1,source_file_id,%s,%s,
+                   'Synthetic legacy payer',reviewed_by_id,reviewed_by
+            FROM supplier_contract_versions WHERE id=%s RETURNING id""", (Json(snapshot), digest, contract))[0][0]
+        cls.distinct_payer_invoice = seed.sql("""INSERT INTO supplier_invoices
+            (company_id,offer_id,request_id,supplier_id,project_name,work_package,amount,contract_version_id)
+            SELECT company_id,offer_id,request_id,supplier_id,project_name,work_package,amount,%s
+            FROM supplier_invoices WHERE id=%s RETURNING id""", (historical, invoice))[0][0]
 
     def setUp(self):
         store_tests.AllocationStorePostgresTests.setUp(self)

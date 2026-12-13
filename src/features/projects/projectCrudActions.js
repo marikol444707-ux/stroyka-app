@@ -2,12 +2,10 @@ import {
   projectSitePublicationDraft,
   projectSitePublicationPayload,
 } from '../../utils/projectSitePublicationUtils';
-import { contractsForProject } from './projectContractScope';
 import { createClientForm, createProjectForm } from './projectInitialForms';
 
 export const createProjectCrudActions = ({
   API,
-  brigadeContracts,
   editingItem,
   newClient,
   newProject,
@@ -46,29 +44,6 @@ export const createProjectCrudActions = ({
       setShowForm(false);
     } catch (err) {
       alert('Не удалось сохранить проект: ' + (err.message || err));
-    }
-  };
-
-  const updateProjectProgress = async (projectName) => {
-    const named = (projects || []).filter(project => project.name === projectName);
-    for (const proj of named) {
-      const contracts = contractsForProject(brigadeContracts, proj);
-      if (!contracts.length) continue;
-      let totalQty = 0;
-      let doneQty = 0;
-      for (const bc of contracts) {
-        const res = await fetch(API + '/brigade-contract-items/' + bc.id);
-        const items = await res.json();
-        for (const item of items) {
-          totalQty += Number(item.quantity || 0);
-          doneQty += Number(item.doneQuantity || 0);
-        }
-      }
-      const pct = totalQty > 0 ? Math.round(doneQty / totalQty * 100) : 0;
-      if (proj.progress !== pct) {
-        await fetch(API + '/projects/' + proj.id, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...proj, progress: pct})});
-        await refreshData();
-      }
     }
   };
 
@@ -145,7 +120,6 @@ export const createProjectCrudActions = ({
 
   return {
     saveProject,
-    updateProjectProgress,
     editProject,
     projectSiteDraft,
     updateProjectSiteDraft,

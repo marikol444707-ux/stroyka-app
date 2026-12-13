@@ -1,3 +1,5 @@
+import {signedPiecework} from '../utils/signedPiecework';
+import {portfolioTotals,expenseBasis} from '../utils/projectEconomyUtils';
 import React from 'react';
 import { isSupplierLedgerPayment, projectPaymentObjectCost, projectPaymentOutgoingAmount } from '../utils/projectPaymentUtils';
 import {
@@ -10,12 +12,13 @@ import { formatRub } from '../utils/formatMoney';
 export default function AccountingSummaryPanel({
   C,
   card,
-  projects,
+  projects, expByCategory, estimatesList,
   projectPayments,
   projectPaymentInAmount,
   ownExpenses,
   manualExpenses,
   accountablePayments,
+  expenseReports, selectedCompanyId, staff, interimActs,
   supplierInvoices,
   brigadeContracts,
   piecework,
@@ -25,7 +28,7 @@ export default function AccountingSummaryPanel({
   setAccountingTab,
 }) {
   const activeProjectsCount = (projects || []).filter(project => project.status === 'В работе').length;
-  const totalBudget = (projects || []).reduce((sum, project) => sum + Number(project.budget || 0), 0);
+
   const totalPayIn = (projectPayments || []).reduce((sum, payment) => sum + (isSupplierLedgerPayment(payment) ? 0 : projectPaymentInAmount(payment)), 0);
   const outgoingProjectPayments = (projectPayments || []).filter(payment => projectPaymentOutgoingAmount(payment) !== 0);
   const totalProjectPaymentsOut = outgoingProjectPayments.reduce((sum, payment) => sum + projectPaymentObjectCost(payment, manualExpenses), 0);
@@ -47,15 +50,22 @@ export default function AccountingSummaryPanel({
   const directObjectExpenses = (manualExpenses || [])
     .filter(expense => !expense.ownExpenseId && expense.source !== 'own_expense')
     .reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
+  const reports = (expenseReports || []).filter(r=>Number(selectedCompanyId)>0 &&
+    Number(r.companyId)===Number(selectedCompanyId) && ['На утверждении','Утверждён'].includes(r.status));
+  const issuedReports = reports.reduce((s,r)=>s+Number(r.issuedAmount||0),0);
+  const reportBalance = reports.reduce((s,r)=>s+Number(r.balance||0),0);
   const totalAccountable = (accountablePayments || []).reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
   const totalSuppliers = (supplierInvoices || []).reduce((sum, invoice) => sum + Number(invoice.paidAmount || 0), 0);
   const totalBrigades = (brigadeContracts || []).reduce((sum, contract) => sum + Number(contract.paidAmount || 0), 0);
-  const totalPiecework = (piecework || []).reduce((sum, row) => sum + Number(row.total || 0), 0);
+  const ledger = signedPiecework(selectedCompanyId,staff,interimActs,piecework);
+  const totalPiecework = [...ledger.rows,...ledger.journal].reduce((sum, row) => sum + Number(row.total || 0), 0);
   const visibleSupplierPaid = Math.max(totalSuppliers, projectPaymentsOutByPurpose.suppliers);
   const visibleBrigadePaid = Math.max(totalBrigades, projectPaymentsOutByPurpose.brigades);
   const visibleReimbursedOwnExpenses = Math.max(reimbursedOwnExpenses, projectPaymentsOutByPurpose.reimbursements);
-  const totalExpenses = totalAccountable + totalProjectPaymentsOut + directObjectExpenses;
-  const netProfit = totalPayIn - totalExpenses;
+  const totals=portfolioTotals((projects||[]).filter(p=>!p.archived),estimatesList,expByCategory||(()=>({})));
+  const totalBudget=totals.budget;
+  const totalExpenses=expByCategory ? totals.expenses : totalAccountable + totalProjectPaymentsOut + directObjectExpenses;
+  const netProfit=expByCategory ? totals.profit : totalPayIn-totalExpenses;
   const accountingInvoiceRows = React.useMemo(
     () => buildAccountingInvoiceRows(invoices, warehouseInvoiceEstimateControl, { includeControls: false }),
     [invoices, warehouseInvoiceEstimateControl]
@@ -82,6 +92,7 @@ export default function AccountingSummaryPanel({
   const cards = [
     { label: 'Активных проектов', value: activeProjectsCount + ' из ' + (projects || []).length, color: C.accent },
     { label: 'Общий бюджет', value: formatRub(totalBudget), color: C.text },
+    ...(expByCategory && isLeadership ? [{label:'Закрыто по актам', value: totals.closed===null ? 'Нужна сверка' : formatRub(totals.closed),color:C.success}] : []),
     { label: 'Поступило от заказчиков', value: formatRub(totalPayIn), color: C.success },
     { label: 'Оплачено поставщикам', value: formatRub(visibleSupplierPaid), color: C.warning },
     { label: 'Оплачено бригадам', value: formatRub(visibleBrigadePaid), color: C.warning },
@@ -90,9 +101,13 @@ export default function AccountingSummaryPanel({
     { label: 'К возмещению сотрудникам', value: formatRub(pendingOwnExpenses), color: C.warning },
     { label: 'Возмещено сотрудникам', value: formatRub(visibleReimbursedOwnExpenses), color: C.textSec },
     ...(projectPaymentsOutByPurpose.other > 0 ? [{ label: 'Прочие выплаты', value: formatRub(projectPaymentsOutByPurpose.other), color: C.danger }] : []),
-    { label: 'Выдано сотрудникам (все типы)', value: formatRub(totalAccountable), color: C.warning },
+    ...(reports.length ? [
+      {label:'Выдано по авансовым отчётам',value:formatRub(issuedReports),color:C.warning},
+      {label:'Остаток по авансовым отчётам',value:formatRub(reportBalance),color:C.textSec},
+    ] : []),
+    { label: 'Выдано через подотчёт', value: formatRub(totalAccountable), color: C.warning },
     ...(isLeadership ? [{ label: 'Всего расходов', value: formatRub(totalExpenses), color: C.danger }] : []),
-    ...(isLeadership ? [{ label: 'Чистая прибыль', value: formatRub(netProfit), color: netProfit >= 0 ? C.success : C.danger }] : []),
+    ...(isLeadership ? [{ label: 'Чистая прибыль', value: netProfit===null ? 'Нужна сверка актов' : formatRub(netProfit), color: netProfit >= 0 ? C.success : C.danger }] : []),
     { label: 'Зарплата-сделка (начислено)', value: formatRub(totalPiecework), color: C.textSec },
   ];
 
@@ -100,6 +115,7 @@ export default function AccountingSummaryPanel({
     <div>
       <b style={{ color: C.text, fontSize: '15px', fontWeight: '700', display: 'block', marginBottom: '15px' }}>
         📊 Финансовая сводка по компании
+        {expByCategory && <small style={{display:'block'}}>{expenseBasis}</small>}
       </b>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: '10px', marginBottom: '20px' }}>
         {invoiceQueueCards.map(item => {

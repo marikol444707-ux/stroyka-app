@@ -301,3 +301,18 @@ describe('estimate comparison documents', () => {
     expect(html).toContain('90 000,00 ₽');
   });
 });
+
+describe('N63 document preview after HTML sanitization', () => {
+  const {sanitizeDocumentHtml} = require('./safeHtml');
+  const sample = {companyId: 4, id: 6, name: 'Контур'};
+  test.each([['wj', buildWorkJournalDocContent], ['mic', buildMaterialInspectionDocContent]])(
+    '%s retains a structured header and grid lines', (prefix, build) => {
+      const fragment = document.createElement('div');
+      fragment.innerHTML = sanitizeDocumentHtml(build([{projectId:6, companyId:4, total:0}], sample, '', ''));
+      const css = fragment.querySelector('style')?.textContent || '';
+      expect(css).toContain('.' + prefix + '-info{display:grid');
+      expect(css).toContain('.' + prefix + '-tbl td{border:');
+      expect(css).toContain('overflow-wrap:anywhere');
+      if (prefix === 'wj') expect(fragment.textContent).toContain('Нулевая сумма');
+    });
+});

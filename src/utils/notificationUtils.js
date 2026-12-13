@@ -8,7 +8,8 @@ const NOTIFICATION_PAGE_BY_TYPE = {
   invoice: 'accounting',
   act: 'accounting',
   contract: 'accounting',
-  unexpected: 'dashboard',
+  assignment: 'assignments',
+  unexpected: 'projects',
   prescription: 'projects',
   project: 'projects',
   crm: 'crm',
@@ -29,7 +30,7 @@ export const notificationsForUser = (notifications = [], user = null) => {
     return true;
   });
   if (['директор', 'зам_директора'].includes(user.role)) return addressedRows;
-  if (user.role === 'прораб') return addressedRows.filter(item => ['work', 'material', 'unexpected', 'prescription', 'supply'].includes(item.type));
+  if (user.role === 'прораб') return addressedRows.filter(item => ['assignment', 'work', 'material', 'unexpected', 'prescription', 'supply'].includes(item.type));
   if (['мастер', 'субподрядчик', 'бригадир'].includes(user.role)) {
     return addressedRows.filter(item => (
       item.recipientUserId !== undefined
@@ -37,8 +38,8 @@ export const notificationsForUser = (notifications = [], user = null) => {
       || (item.text && item.text.includes(user.name))
     ));
   }
-  if (user.role === 'бухгалтер') return addressedRows.filter(item => ['invoice', 'act', 'contract', 'pay', 'expreport', 'ownexp', 'supplyinv'].includes(item.type));
-  if (['кладовщик', 'снабженец'].includes(user.role)) return addressedRows.filter(item => ['stock', 'supply', 'delivery', 'supplyinv'].includes(item.type));
+  if (user.role === 'бухгалтер') return addressedRows.filter(item => ['assignment', 'invoice', 'act', 'contract', 'pay', 'expreport', 'ownexp', 'supplyinv'].includes(item.type));
+  if (['кладовщик', 'снабженец'].includes(user.role)) return addressedRows.filter(item => ['assignment', 'stock', 'supply', 'delivery', 'supplyinv'].includes(item.type));
   return addressedRows;
 };
 
@@ -102,7 +103,7 @@ export const buildComputedNotifications = ({
       out.push({
         type: 'supplyinv',
         title: 'Новый счёт от поставщика',
-        text: (invoice.supplierName || '—') + ' · ' + formatRub(amount) + ' — ждёт утверждения бухгалтером',
+        text: (invoice.supplierName || '—') + (user.role === 'кладовщик' ? '' : ' · ' + formatRub(amount)) + ' — ждёт утверждения бухгалтером',
         target: 'supply',
         icon: '📥',
         color: '#8b5cf6',
@@ -143,7 +144,9 @@ export const buildComputedNotifications = ({
       const project = (projects || []).find(item => (
         projectName && String(item?.name || '').trim() === projectName
       ));
-      const named = sameName(prescription.responsible, user.name) || sameName(project?.responsible || project?.foreman, user.name);
+      if (prescription.companyId && user.companyId && Number(prescription.companyId) !== Number(user.companyId)) return false;
+      if (user.role === 'директор' && prescription.issuedByRole === 'Заказчик') return true;
+      const named = Boolean(user.name) && (sameName(prescription.responsible, user.name) || sameName(project?.responsible || project?.foreman, user.name));
       const onObject = !names.size || names.has(projectName);
       if (user.role === 'прораб') return onObject || named;
       return named;

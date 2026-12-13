@@ -10,6 +10,21 @@ import os
 import unittest
 
 
+def install_receipt_ownership(main):
+    # This case confirms a physical receipt. Keep the common fixture
+    # pre-0023 for the separate tests of the ownership migration itself.
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from backend.features.quality_journals.test_owner_migration import load_migration
+    migration = load_migration()
+    conn = main.get_db()
+    try:
+        with conn, conn.cursor() as cur, patch.object(migration, 'op', SimpleNamespace(execute=cur.execute)):
+            migration.upgrade()
+    finally:
+        conn.close()
+
+
 @unittest.skipUnless(os.environ.get("SUPPLY_CHAIN_RUN_POSTGRES") == "1",
                      "Requires an explicitly provisioned isolated PostgreSQL database")
 class PostgresSupplyChainTests(unittest.TestCase):
@@ -42,6 +57,7 @@ class PostgresSupplyChainTests(unittest.TestCase):
             conn.close()
 
     def test_addressed_supplier_to_paid_invoice_and_exact_company_stock(self):
+        install_receipt_ownership(self.main)
         self.sql("INSERT INTO company_requisites(company_id,full_name,inn) SELECT 2,'Synthetic buyer','7702222222' WHERE NOT EXISTS (SELECT 1 FROM company_requisites WHERE company_id=2)")
         f = self.fixture
         item = {key: f[key] for key in ("materialName", "quantity", "unit", "workPackage")}
@@ -59,8 +75,7 @@ class PostgresSupplyChainTests(unittest.TestCase):
         self.api("director", "POST", request_path + "/request-kp",
                  {"supplierIds": [f["supplierId"]]}, expected=400)
         self.assertEqual(self.sql("SELECT COUNT(*) FROM supplier_offers WHERE request_id=%s", (request_id,)), [(0,)])
-        self.api("foreman", "PUT", request_path, {"action": "confirm_prorab"})
-        self.api("director", "PUT", request_path, {"action": "approve_director"})
+        self.assertEqual(self.api("foreman", "PUT", request_path, {"action": "confirm_prorab"})["status"], "Утверждена")
         self.api("director", "POST", request_path + "/request-kp", {"supplierIds": [f["supplierId"]]})
 
         offers = self.api("supplier", "GET", "/supplier-offers")
@@ -121,6 +136,8 @@ class PostgresSupplyChainTests(unittest.TestCase):
         received = confirm_test_receipt(self, "foreman", delivery_id, receipt)
         self.assertTrue(received["invoiceId"])
         replay = confirm_test_receipt(self, "foreman", delivery_id, receipt)
+        self.assertEqual(self.sql("SELECT company_id,project_id FROM material_inspection_journal WHERE delivery_id=%s",
+                                  (delivery_id,)), [(f["companyId"], f["projectId"])])
         self.assertTrue(replay["alreadyReceived"])
         self.assertEqual(replay["invoiceId"], received["invoiceId"])
         self.assertEqual(self.sql("SELECT company_id,quantity FROM materials WHERE project=%s AND name=%s",

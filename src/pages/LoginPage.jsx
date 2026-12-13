@@ -208,7 +208,7 @@ const LoginPage = ({email, setEmail, password, setPassword, handleLogin, handleT
         <div style={{padding:'16px 28px 28px'}}>
           <div style={{background:'#2c2c2e',borderRadius:'11px',padding:'11px 14px 11px 14px',marginBottom:'10px'}}>
             <span style={{fontSize:'11px',color:'#636366',display:'block',marginBottom:'2px'}}>E-mail</span>
-            <input type="email" placeholder="admin@stroyka.ru" value={email} onChange={e=>changeEmail(e.target.value)} onKeyDown={e=>e.key==='Enter'&&submitLogin()} style={{background:'none',border:'none',outline:'none',color:'#e5e5ea',fontSize:'14px',width:'100%'}}/>
+            <input type="email" name="username" autoComplete="username" placeholder="E-mail" value={email} onChange={e=>changeEmail(e.target.value)} onKeyDown={e=>e.key==='Enter'&&submitLogin()} style={{background:'none',border:'none',outline:'none',color:'#e5e5ea',fontSize:'14px',width:'100%'}}/>
           </div>
           <div style={{background:'#2c2c2e',borderRadius:'11px',padding:'11px 14px',marginBottom:'10px'}}>
             <span style={{fontSize:'11px',color:'#636366',display:'block',marginBottom:'2px'}}>Пароль</span>

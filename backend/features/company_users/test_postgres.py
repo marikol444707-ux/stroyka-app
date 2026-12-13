@@ -77,3 +77,41 @@ class CompanyUserTests(unittest.TestCase):
         finally:
             self.sql('DROP TRIGGER reject_company_user_audit ON audit_log')
             self.sql('DROP FUNCTION reject_company_user_audit()')
+
+    def test_seats_disable_reason_and_safe_login(self):
+        from ..auth_login.attempt_limits import LOGIN_ATTEMPT_BUCKETS_SQL
+        self.sql(LOGIN_ATTEMPT_BUCKETS_SQL)
+        actor = self.fixture['users']['director']
+        body = {'name':'Test worker','email':'seats@example.test','password':'a-strong-test-password','role':'бухгалтер'}
+        uid = self.api(actor,'POST','/users',body)['id']
+        def directory_row():
+            return next(u for u in self.api(actor,'GET','/users') if u['id']==uid)
+        self.sql('UPDATE companies SET max_users=100 WHERE id=2')
+        try:
+            capacity = directory_row()['userCapacity']
+            self.assertEqual(capacity['limit'],100)
+            self.assertEqual(capacity['available'],100-capacity['used'])
+            self.api(actor,'DELETE',f'/users/{uid}',{'reason':'Завершение работ'})
+            row = directory_row()
+            self.assertFalse(row['active'])
+            self.assertEqual(row['userCapacity']['used'],capacity['used']-1)
+            self.assertEqual(row['disabledBy'],actor['name'])
+            self.assertTrue(row['disabledAt'])
+            self.assertEqual(row['disabledReason'],'Завершение работ')
+            credentials = {k:body[k] for k in ('email','password')}
+            bad = self.client.post('/login',json=dict(credentials,password='not-this-one'))
+            self.assertEqual(bad.status_code,401,bad.text)
+            self.assertNotIn('Завершение работ',bad.text)
+            login = self.client.post('/login',json=credentials)
+            self.assertEqual(login.status_code,403,login.text)
+            self.assertIn('Завершение работ',login.text)
+            self.assertIn('руководител',login.text)
+            self.sql('UPDATE companies SET max_users=%s WHERE id=2',(capacity['used']-1,))
+            error=self.api(actor,'PUT',f'/users/{uid}',dict(body,active=True,password=''),expected=409)
+            self.assertIn(f"Занято {capacity['used']-1} из {capacity['used']-1}",error['detail'])
+            self.sql('UPDATE companies SET max_users=100 WHERE id=2')
+            self.api(actor,'PUT',f'/users/{uid}',dict(body,active=True,password=''))
+            self.assertTrue(directory_row()['active'])
+            self.assertIsNone(directory_row().get('disabledReason'))
+        finally:
+            self.sql('UPDATE companies SET max_users=NULL WHERE id=2')

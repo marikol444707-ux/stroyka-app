@@ -104,6 +104,7 @@ def register_supply_history_module(app, deps):
                               x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
                               x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode")):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             ensure_supply_runtime_columns(cur)

@@ -5,6 +5,7 @@ import { buildPerformerContractHtml } from '../utils/contractTemplates';
 import ProjectBrigadeOverview from './ProjectBrigadeOverview';
 
 export default function ProjectBrigadeSelectedHeader({
+  user,
   projectName,
   projectId,
   selectedBrigadeContract,
@@ -30,6 +31,27 @@ export default function ProjectBrigadeSelectedHeader({
   const contractFileRef = useRef(null);
   const [savingContract, setSavingContract] = useState(false);
   const [contractError, setContractError] = useState('');
+  const [reason, setReason] = useState('');
+  const closed = ['Завершён','Расторгнут'].includes(selectedBrigadeContract.status);
+  const finish = async status => {
+    if (!reason.trim()) return setContractError('Укажите причину закрытия');
+    setSavingContract(true);
+    setContractError('');
+    try {
+      const response = await fetch(API + '/brigade-contracts/' + selectedBrigadeContract.id, {
+        method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status, reason:reason.trim()}),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.detail || 'Не удалось закрыть договор');
+      const updated = {...selectedBrigadeContract, status};
+      setSelectedBrigadeContract(updated);
+      setBrigadeContracts(prev=>prev.map(row=>row.id===updated.id ? updated : row));
+    } catch (e) {
+      setContractError(e.message);
+    } finally {
+      setSavingContract(false);
+    }
+  };
   const closeContract = () => {
     setSelectedBrigadeContract(null);
     setBrigadeContractItems([]);
@@ -178,7 +200,12 @@ export default function ProjectBrigadeSelectedHeader({
       <p style={{color: C.textSec, fontSize: '12px', margin: '4px 0 0'}}>{projectName} · {selectedBrigadeContract.contractorType || 'Исполнитель'} · Договор {selectedBrigadeContract.contractNumber || 'БР-' + selectedBrigadeContract.id}</p>
     </div>
     <div style={{display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginTop: '14px'}}>
-      {!selectedBrigadeContract.partySnapshot && (
+      {selectedBrigadeContract.status === 'Подписан' && user?.role === 'директор' && <>
+        <input aria-label="Причина" placeholder="Причина закрытия" maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/>
+        <button style={btnB} disabled={savingContract} onClick={()=>finish('Завершён')}>Завершить</button>
+        <button style={btnO} disabled={savingContract} onClick={()=>finish('Расторгнут')}>Расторгнуть</button>
+      </>}
+      {!closed && !selectedBrigadeContract.partySnapshot && (
         <>
           <input ref={contractFileRef} type="file" accept="image/*,.pdf" style={{display: 'none'}} onChange={e => signContract(e.target.files?.[0])}/>
           <button disabled={savingContract} onClick={() => contractFileRef.current?.click()} style={btnO}>
@@ -188,7 +215,7 @@ export default function ProjectBrigadeSelectedHeader({
       )}
       {selectedBrigadeContract.partySnapshot && <span style={{fontSize: '12px', color: '#059669', display: 'flex', gap: 4, alignItems: 'center'}}><Check size={14}/>Стороны зафиксированы</span>}
       <button onClick={showContract} style={btnB}><Eye size={14}/>Договор</button>
-      {selectedBrigadeContract.pricelistId && (
+      {!closed && selectedBrigadeContract.pricelistId && (
         <button onClick={loadFromPricelist} style={{border: 'none', borderRadius: '10px', padding: '8px 16px', cursor: 'pointer', background: 'linear-gradient(135deg, #10b981, #059669)', color: 'white', fontWeight: '600', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px', boxShadow: '0 2px 8px rgba(16,185,129,0.3)'}}>
           <Download size={14}/>Подгрузить из прайса
         </button>

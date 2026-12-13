@@ -8,6 +8,8 @@ still the one that runs. This module does not import backend.main.
 """
 
 from fastapi import HTTPException
+from decimal import Decimal
+from ..money import cents
 import json
 import re
 
@@ -44,7 +46,7 @@ def _worker_estimate_item_kind_for_sanitize(item):
     return "work"
 
 
-LIMITED_ROLES = {"снабженец", "кладовщик", "технадзор", "стройконтроль"}
+LIMITED_ROLES = {"прораб", "снабженец", "кладовщик", "технадзор", "стройконтроль"}
 
 
 def project_sections(role, sections):
@@ -61,7 +63,9 @@ def project_sections(role, sections):
                 "workPackage", "sectionName", "estimateItemKey", "hiddenWork", "comment", "isImported",
                 "parentWorkKey", "parentWorkName", "workKey", "workName", "resourceRole",
             ) if key in item})
-        if rows:
+        if role == "прораб":
+            result.append({**{key: section[key] for key in ("id", "name") if key in section}, "items": rows})
+        elif rows:
             result.append({"id": section.get("id"), "name": section.get("name"), "items": rows})
     return result
 
@@ -173,7 +177,7 @@ def _worker_allowed_estimate_items_for_scopes(cur, user: dict, scopes: list[tupl
 
 
 def _sanitize_worker_estimate_total(user: dict, total):
-    return 0 if user.get("role") in (*WORKER_EXECUTION_ROLES, *LIMITED_ROLES) else float(total or 0)
+    return 0 if user.get("role") in LIMITED_ROLES or user.get("role") in WORKER_EXECUTION_ROLES else float(total or 0)
 
 
 def _estimate_item_total_for_summary(item: dict) -> float:
@@ -191,15 +195,19 @@ def _estimate_item_total_for_summary(item: dict) -> float:
             total = _safe_float(item.get(field))
             if total:
                 return total
-    return qty * (_safe_float(item.get("priceWork")) + _safe_float(item.get("priceMaterial")))
+    work = _safe_float(item.get("priceWork"))
+    material = _safe_float(item.get("priceMaterial"))
+    if min(qty, work, material) < 0:
+        return 0
+    return float(cents(Decimal(str(qty)) * (Decimal(str(work)) + Decimal(str(material)))))
 
 
 def _estimate_sections_total_for_summary(sections) -> float:
-    total = 0.0
+    total = Decimal(0)
     for sec in sections or []:
         for item in (sec or {}).get("items", []) or []:
-            total += _estimate_item_total_for_summary(item)
-    return round(total, 2)
+            total += cents(_estimate_item_total_for_summary(item))
+    return float(total)
 
 
 def _estimate_response_payload_from_row(r, sections, *, sections_loaded: bool, total_override=None):

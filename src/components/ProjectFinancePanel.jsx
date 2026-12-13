@@ -1,3 +1,4 @@
+import {portfolioTotals,expenseBasis} from '../utils/projectEconomyUtils';
 import React, { useState } from 'react';
 import { FileText, Image, Paperclip, Plus } from 'lucide-react';
 import { API } from '../api';
@@ -49,13 +50,13 @@ export default function ProjectFinancePanel({
   const [customerPaymentError, setCustomerPaymentError] = useState('');
   const [customerPaymentBusy, setCustomerPaymentBusy] = useState(false);
   const cat = expByCategory(project);
-  const total = Object.values(cat).reduce((sum, value) => sum + value, 0);
+
   const projectPays = projectPayments.filter(pay => financeRowMatchesProject(pay, project));
   const received = projectPays.reduce((sum, pay) => sum + projectPaymentInAmount(pay), 0);
   const inAccountable = accountablePayments
     .filter(ac => financeRowMatchesProject(ac, project))
     .reduce((sum, ac) => sum + Math.max(0, Number(ac.amount || 0) - Number(ac.spentAmount || 0)), 0);
-  const profit = received - total - inAccountable;
+  const {expenses:total,profit}=portfolioTotals([project],[],()=>cat);
   const toReimburse = ownExpenses.filter(e => financeRowMatchesProject(e, project) && e.status === 'Ожидает');
   const categoryById = new Map(expenseCategories.map(c => [c.id, c]));
   const projectManualExpenses = [...manualExpenses]
@@ -237,6 +238,7 @@ export default function ProjectFinancePanel({
           <div style={{padding: '10px', backgroundColor: C.bgWhite, borderRadius: '8px'}}>
             <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>Получено от заказчика</p>
             <b style={{color: C.success, fontSize: '15px'}}>{formatRub(received)}</b>
+            <small style={{display:'block'}}>Закрыто по актам — {project.signedActSummary ? formatRub(project.signedActSummary.total) : 'нужна сверка'}</small>
           </div>
           <div style={{padding: '10px', backgroundColor: C.bgWhite, borderRadius: '8px'}}>
             <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>Все расходы</p>
@@ -249,7 +251,7 @@ export default function ProjectFinancePanel({
           {showProfit && (
             <div style={{padding: '10px', backgroundColor: profit >= 0 ? C.successLight : C.dangerLight, borderRadius: '8px', border: '1.5px solid ' + (profit >= 0 ? C.successBorder : C.dangerBorder)}}>
               <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>Прибыль</p>
-              <b style={{color: profit >= 0 ? C.success : C.danger, fontSize: '15px'}}>{formatRub(profit)}</b>
+              <b style={{color: profit >= 0 ? C.success : C.danger, fontSize: '15px'}}>{profit===null ? 'Нужна сверка актов' : formatRub(profit)}</b>
             </div>
           )}
         </div>
@@ -257,7 +259,7 @@ export default function ProjectFinancePanel({
 
       {showBalanceDetails && (
         <div style={{...card, padding: '16px', marginBottom: '12px'}}>
-          <b style={{color: C.text, fontSize: '14px', display: 'block', marginBottom: '10px'}}>📊 Расходы по категориям</b>
+          <b style={{color: C.text, fontSize: '14px', display: 'block', marginBottom: '10px'}}>📊 Расходы по категориям</b><small>{expenseBasis}</small>
           <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px'}}>
             {activeCategories.map(c => (
               <div key={c.id} style={{padding: '10px', backgroundColor: C.bg, borderRadius: '8px', border: '1.5px solid ' + C.border}}>

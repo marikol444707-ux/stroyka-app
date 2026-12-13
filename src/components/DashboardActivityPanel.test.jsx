@@ -29,3 +29,8 @@ test('home activity uses the company audit row and not the shared browser fields
   expect(screen.queryByText(/Директор QA-02/)).toBeNull();
   expect(screen.queryByText(/Чужая лента/)).toBeNull();
 });
+
+test('dashboard uses the journal clock and Russian action labels', () => {
+  expect(activityFeedItems([{action:'customer_offer',createdAt:'2026-12-01T00:26:00Z'}])[0])
+    .toMatchObject({time:'01.12.2026 03:26',action:'Передача допработы заказчику'});
+});

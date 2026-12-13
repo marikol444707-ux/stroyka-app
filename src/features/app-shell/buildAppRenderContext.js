@@ -231,7 +231,6 @@ export function buildAppRenderContext({
     buildSupplementaryAgreementContent,
     showKS2
   } = documentActions;
-  const { updateProjectProgress } = projectCrudActions;
   const { addMasterWorks, submitEstimateWorkDone } = workJournalActions;
   const {
     createInvoiceFromOffer,
@@ -484,7 +483,7 @@ export function buildAppRenderContext({
         returnMaterialToProject, roleColor, saveProfile,
         selectableActiveProjects, sendCompanyChatMessage, showPreview, submitEstimateWorkDone,
         submitAiTaskReport,
-        toggleNotifications, updateEstimateWorkMaterialQty, updateProjectProgress,
+        toggleNotifications, updateEstimateWorkMaterialQty,
         updateSelectedWorkMaterialQty, uploadPhoto, upsertEstimateWorkMaterial,
         upsertSelectedWorkMaterial, visibleEstimatesForCurrentUser
       },

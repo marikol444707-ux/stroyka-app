@@ -642,7 +642,9 @@ def register_material_packaging_module(app, deps):
             raise HTTPException(status_code=400, detail="Опишите результат ручной сверки не менее чем в 8 символах")
         if not review_decision:
             raise HTTPException(status_code=400, detail="Выберите результат ручной сверки")
-        conn = get_db(); cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        conn = get_db()
+        conn.autocommit = False
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             actor, company_id = selected_actor(cur, current_user, "write", x_company_id, x_company_mode)
             if _text(actor.get("role"), 100) not in correction_roles:

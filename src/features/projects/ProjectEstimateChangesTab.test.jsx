@@ -1,0 +1,56 @@
+import {render, screen, fireEvent, waitFor} from '@testing-library/react';
+import ProjectEstimateChangesTab from './ProjectEstimateChangesTab';
+
+test.each(['прораб','главный_инженер'])('список изменений и согласование по объекту для роли %s', role => {
+  const status = 'Ожидает согласования';
+  const ctx = {
+    approveUnexpectedWork: jest.fn(), user:{role}, isLeadership: () => false, activeProjectTab:'Изменения к смете', C:{},
+    Plus: () => null, Check: () => null, X: () => null, fmtMeasure:String,
+    isApprovedEstimateChangeStatus: () => false, includableEstimateChanges: () => [],
+    estimateReconciliationsForProject: () => [], ESTIMATE_CHANGE_VISIBLE_STATUSES:[status],
+    unexpectedWorksList: [{id:1, price:20, projectName:'Участок', description:'Тестовая работа', status},
+      {id:2, projectName:'Секция', description:'Посторонняя работа', status}],
+  };
+  render(<ProjectEstimateChangesTab project={{name:'Участок'}} ctx={ctx}/>);
+  expect(screen.getByText(/Тестовая работа/)).toBeInTheDocument();
+  expect(screen.queryByText(/Посторонняя работа/)).toBeNull();
+  const price = screen.getByPlaceholderText('Цена ₽');
+  fireEvent.change(price, {target: {value: ''}});
+  fireEvent.click(screen.getByRole('button',{name:/Утвердить/}));
+  expect(ctx.approveUnexpectedWork).toHaveBeenCalledWith(ctx.unexpectedWorksList[0], '');
+});
+
+test('аннулирование соглашения с причиной доступно директору, затем обновляется версия', async () => {
+  const status = 'Утверждено отдельной допработой';
+  const project = {name: 'Участок', id: 14, companyId: 2};
+  const work = {projectName: project.name, projectId: 14, companyId: 2, status, total: 15.11};
+  const ctx = {
+    API: '', user:{role:'директор'}, isLeadership:true, activeProjectTab:'Изменения к смете',
+    C:{}, Plus: () => null, Eye: () => null, FileText: () => null, fmtMeasure:String,
+    isApprovedEstimateChangeStatus: s=>s===status, includableEstimateChanges: () => [],
+    estimateReconciliationsForProject: () => [], ESTIMATE_CHANGE_VISIBLE_STATUSES:[status],
+    refreshData:jest.fn(), unexpectedWorksList: [
+      {...work, id: 13, agreementNumber: 2}, {...work, id: 16, agreementNumber: 3},
+      {...work, id: 18, agreementNumber: 4, companyId: 3, projectId: 60},
+    ],
+  };
+  const prevFetch = global.fetch;
+  const prompt = jest.spyOn(window, 'prompt').mockReturnValue('  Повторное внесение  ');
+  global.fetch = jest.fn().mockResolvedValue({ok:true});
+  try {
+    const {rerender} = render(<ProjectEstimateChangesTab ctx={ctx} project={project}/>);
+    expect(screen.getByText(/версия v3/)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', {name:/Аннулировать/})[0]);
+    await waitFor(()=>expect(ctx.refreshData).toHaveBeenCalledTimes(1));
+    expect(global.fetch.mock.calls[0][0]).toBe('/unexpected-works/13');
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({
+      status:'Аннулировано', reason:'Повторное внесение',
+    });
+    rerender(<ProjectEstimateChangesTab ctx={{...ctx, user:{role:'прораб'}, unexpectedWorksList:ctx.unexpectedWorksList.slice(1)}} project={project}/>);
+    expect(screen.getByText(/версия v2/)).toBeInTheDocument();
+    expect(screen.queryByRole('button',{name:/Аннулировать/})).toBeNull();
+  } finally {
+    prompt.mockRestore();
+    global.fetch = prevFetch;
+  }
+});

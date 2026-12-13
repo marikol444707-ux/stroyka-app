@@ -26,7 +26,7 @@ export default function IntercompanyWarehouseTransfersPanel(props) {
   return <IntercompanyWarehouseTransfersWorkspace {...props} />;
 }
 
-export function IntercompanyWarehouseTransfersWorkspace({ companyId, companies = [], editable = false, onChanged, style }) {
+export function IntercompanyWarehouseTransfersWorkspace({ companyId, companies = [], editable = false, stockRevision = 0, onChanged, style }) {
   const headers = useMemo(() => ({ 'X-Company-Id': String(companyId), 'X-Company-Mode': 'company' }), [companyId]);
   const destinations = companies.filter(company => Number(company.companyId) !== Number(companyId)
     && company.active !== false && company.companyActive !== false);
@@ -51,7 +51,7 @@ export function IntercompanyWarehouseTransfersWorkspace({ companyId, companies =
       if (alive.current) { setItems([]); setLots([]); setError(e.message || 'Не удалось загрузить межфирменные перемещения.'); }
     } finally { if (alive.current) setLoading(false); }
   }, [headers]);
-  useEffect(() => { alive.current = true; load(); return () => { alive.current = false; }; }, [load]);
+  useEffect(() => { alive.current = true; load(); return () => { alive.current = false; }; }, [load, stockRevision]);
 
   const stock = lots.find(item => Number(item.lotId) === Number(form.sourceLotId));
   const valid = destinations.some(item => Number(item.companyId) === Number(form.destinationCompanyId))

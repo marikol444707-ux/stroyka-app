@@ -279,7 +279,7 @@ class EstimateChangeCreateRouteTests(unittest.TestCase):
             "project_name": "Клиентское название",
         })
         self.assertEqual([item[2] for item in calls["estimate"]], [100, 101])
-        sql, params = cursor.calls[-1]
+        sql, params = next(call for call in cursor.calls if "INSERT INTO unexpected_works" in call[0])
         self.assertIn("INSERT INTO unexpected_works", sql)
         self.assertIn("project_name,project_id,company_id", sql)
         self.assertEqual(params[:3], ("Alpha", 14, 4))
@@ -316,7 +316,7 @@ class EstimateChangeCreateRouteTests(unittest.TestCase):
             current_user={"id": 15, "name": "Глобальное имя", "role": "директор"},
         )
 
-        _sql, params = cursor.calls[-1]
+        _sql, params = next(call for call in cursor.calls if "INSERT INTO unexpected_works" in call[0])
         self.assertEqual(params[6:11], (0.0, 0.0, "Мастер выбранной компании", "мастер", "Ожидает согласования"))
 
     def test_create_rejects_all_companies_before_insert(self):

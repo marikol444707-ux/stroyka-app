@@ -31,6 +31,11 @@ class InventoryRouteRegistrationTests(unittest.TestCase):
             "inventory_item_model": Payload,
         })
 
+        from unittest.mock import patch
+        features = next(r.endpoint for r in app.routes if r.path == '/inventory/features')
+        with patch.dict('os.environ', INVENTORY_RECONCILIATION_ENABLED='1', WAREHOUSE_DISTRIBUTION_ENABLED='0'):
+            self.assertTrue(features({})['inventoryReconciliation'])
+            self.assertFalse(features({})['transfers'])
         actual = {(route.path, method) for route in app.routes for method in (route.methods or set())}
         expected = {
             ("/tools", "GET"), ("/tools", "POST"),

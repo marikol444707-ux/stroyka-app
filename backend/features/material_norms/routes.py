@@ -15,6 +15,7 @@ def register_material_norms_module(app, deps):
     limit_offset_sql = deps['limit_offset_sql']
     require_project_access = deps['require_project_access']
     require_roles = deps['require_roles']
+    require_company_roles = deps.get("require_company_roles", require_roles)
     visible_project_names = deps['visible_project_names']
     router = APIRouter()
 
@@ -191,7 +192,7 @@ def register_material_norms_module(app, deps):
         return _material_norm_row(row)
 
     @router.get("/material-norms/overrides")
-    def list_material_norm_overrides(project_name: str = None, estimate_id: int = None, current_user: dict = Depends(require_roles(*PROJECT_DOCUMENT_ROLES))):
+    def list_material_norm_overrides(project_name: str = None, estimate_id: int = None, current_user: dict = Depends(require_company_roles(*PROJECT_DOCUMENT_ROLES))):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         where = ["active=TRUE", "company_id=%s"]
@@ -219,7 +220,7 @@ def register_material_norms_module(app, deps):
         return [_material_norm_override_row(r) for r in rows]
 
     @router.post("/material-norms/overrides")
-    def create_material_norm_override(data: MaterialNormOverrideModel, current_user: dict = Depends(require_roles(*LEADERSHIP_ROLES, "прораб", "главный_инженер", "сметчик"))):
+    def create_material_norm_override(data: MaterialNormOverrideModel, current_user: dict = Depends(require_company_roles(*LEADERSHIP_ROLES, "прораб", "главный_инженер", "сметчик"))):
         project_name = (data.projectName or "").strip()
         if not project_name:
             raise HTTPException(status_code=400, detail="Укажите объект для поправки нормы")
@@ -250,7 +251,7 @@ def register_material_norms_module(app, deps):
         return _material_norm_override_row(row)
 
     @router.put("/material-norms/overrides/{id}")
-    def update_material_norm_override(id: int, data: MaterialNormOverrideModel, current_user: dict = Depends(require_roles(*LEADERSHIP_ROLES, "прораб", "главный_инженер", "сметчик"))):
+    def update_material_norm_override(id: int, data: MaterialNormOverrideModel, current_user: dict = Depends(require_company_roles(*LEADERSHIP_ROLES, "прораб", "главный_инженер", "сметчик"))):
         project_name = (data.projectName or "").strip()
         if not project_name:
             raise HTTPException(status_code=400, detail="Укажите объект для поправки нормы")
@@ -287,7 +288,7 @@ def register_material_norms_module(app, deps):
         return _material_norm_override_row(row)
 
     @router.delete("/material-norms/overrides/{id}")
-    def delete_material_norm_override(id: int, current_user: dict = Depends(require_roles(*LEADERSHIP_ROLES, "прораб", "главный_инженер", "сметчик"))):
+    def delete_material_norm_override(id: int, current_user: dict = Depends(require_company_roles(*LEADERSHIP_ROLES, "прораб", "главный_инженер", "сметчик"))):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         cur.execute("SELECT project_name FROM material_norm_overrides WHERE id=%s AND company_id=%s", (id,current_user["companyId"]))

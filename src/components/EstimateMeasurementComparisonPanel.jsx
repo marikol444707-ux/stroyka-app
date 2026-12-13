@@ -41,7 +41,7 @@ export default function EstimateMeasurementComparisonPanel({
         <div style={{padding:'10px',backgroundColor:C.successLight,borderRadius:'8px',border:'1px solid '+C.successBorder}}><p style={{color:C.success,fontSize:'10px',margin:'0 0 3px'}}>Стены чистые</p><b style={{color:C.success,fontSize:'14px'}}>{fmtMeasure(t.wall_net_area,'м2')}</b></div>
       </div>
       {(s.rows || []).length===0 ? (
-        <p style={{color:C.textMuted,fontSize:'12px',textAlign:'center',padding:'14px'}}>Нет активной сметы заказчика или рабочих строк для сравнения.</p>
+        <p style={{color:C.textMuted,fontSize:'12px',textAlign:'center',padding:'14px'}}>{s.incomplete ? 'Есть активная смета. Нужно загрузить строки для сравнения.' : s.activeCount ? 'В активной смете нет рабочих строк для сравнения.' : 'Нет активной сметы заказчика.'}</p>
       ) : (
         <div style={{overflowX:'auto'}}>
           <table style={{...tbl,fontSize:'11px',minWidth:'1080px'}}>

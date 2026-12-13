@@ -35,20 +35,23 @@ export default function EstimatesPage({ ctx }) {
   const progressOnly = ['прораб', 'главный_инженер'].includes(effectiveUserRole);
   const isLeadershipUser = canManageEstimateForContext(user, companyContext);
   const canActivateEstimate = canActivateEstimateForContext(user, companyContext);
+  const currentTab = canActivateEstimate ? estimatesTab : 'list';
 
   return (
 <div>
             <EstimatesTabsNav
-              estimatesTab={estimatesTab}
+              estimatesTab={currentTab}
+              canCreate={canActivateEstimate}
               setEstimatesTab={setEstimatesTab}
               setActivePage={setActivePage}
               btnO={btnO}
               btnG={btnG}
             />
 
-            {estimatesTab==='list'&&(<div>
+            {currentTab==='list'&&(<div>
               {(()=>{const visibleEstimateList=visibleEstimatesForCurrentUser(estimatesList);const estimateProjectOptions=Array.from(new Set((visibleEstimateList||[]).filter(e=>!isGlobalEstimateTemplate(e)).map(e=>e.projectName||e.project||'Без объекта').filter(Boolean))).sort((a,b)=>a.localeCompare(b,'ru'));const filteredEstimateList=estimateProjectFilter?visibleEstimateList.filter(e=>(e.projectName||e.project||'Без объекта')===estimateProjectFilter):visibleEstimateList;return(<>
               <EstimatesListToolbar
+                canCreate={canActivateEstimate}
                 C={C}
                 btnB={btnB}
                 btnO={btnO}
@@ -76,7 +79,7 @@ export default function EstimatesPage({ ctx }) {
                 fmtMeasure={fmtMeasure}
                 estimateItemTotal={estimateItemTotal}
               />
-              {showForm&&(<div style={{...card,padding:'20px',marginBottom:'16px'}}>
+              {canActivateEstimate&&showForm&&(<div style={{...card,padding:'20px',marginBottom:'16px'}}>
                 <EstimateCreateFormFields
                   inp={inp}
                   projects={projects}
@@ -194,6 +197,7 @@ export default function EstimatesPage({ ctx }) {
                   onAdd={()=>{if(!newEstimateSection.name) return;const section={id:Date.now(),name:newEstimateSection.name,items:[]};const updated={...selectedEstimate,sections:[...(selectedEstimate.sections||[]),section]};setSelectedEstimate(updated);setEstimatesList(prev=>prev.map(e=>e.id===updated.id?updated:e));setNewEstimateSection({name:''});}}
                 />}
                 <EstimateSectionsEditor
+                  userRole={effectiveUserRole}
                   selectedEstimate={selectedEstimate}
                   showEstimateIssuesOnly={showEstimateIssuesOnly}
                   mobileExpandedRenderLists={mobileExpandedRenderLists}
@@ -209,7 +213,7 @@ export default function EstimatesPage({ ctx }) {
                   setNewEstimateItem={setNewEstimateItem}
                   estimateIssueFocusKey={estimateIssueFocusKey}
                 />
-                <EstimateTotalCard C={C} card={card} total={(selectedEstimate.sections||[]).flatMap(s=>s.items||[]).reduce((sum,i)=>sum+estimateItemTotal(i),0)} />
+                {effectiveUserRole !== 'прораб' && <EstimateTotalCard C={C} card={card} total={(selectedEstimate.sections||[]).flatMap(s=>s.items||[]).reduce((sum,i)=>sum+estimateItemTotal(i),0)} />}
               </div>):(<div>
                 <EstimatesListView
                   C={C}
@@ -251,7 +255,7 @@ export default function EstimatesPage({ ctx }) {
               </>);})()}
             </div>)}
 
-            {estimatesTab==='import'&&(
+            {currentTab==='import'&&(
               <EstimateImportView
                 API={API}
                 companyId={companyContext?.selectedCompanyId}
@@ -279,7 +283,7 @@ export default function EstimatesPage({ ctx }) {
               />
             )}
 
-            {estimatesTab==='norms'&&(<div>
+            {currentTab==='norms'&&(<div>
               <MaterialNormsHeader
                 C={C}
                 badge={badge}

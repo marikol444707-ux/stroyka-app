@@ -21,6 +21,7 @@ class AccountingSyncGuardTests(unittest.TestCase):
     def setUpClass(cls):
         from fastapi.testclient import TestClient
         ledger.LedgerTests.setUpClass.__func__(cls)
+        chain.install_receipt_ownership(cls.main)
         cls.client = TestClient(cls.main.app)
         cls.addClassCleanup(cls.client.close)
 
@@ -81,8 +82,17 @@ class AccountingSyncGuardTests(unittest.TestCase):
         return dict(companyId=2, location='Основной склад', warehouseTarget='main',
                     supplierId=self.supplier, supplierName=self.supplier_name,
                     number=self.number, date='2026-09-18', vat='Без НДС',
+                    receiptDocument=dict(documentType='waybill', waybillNumber=self.number,
+                                         waybillDate='2026-09-18', supplierInn='7701234567', buyerInn='7702222222'),
+                    physicalReceiptConfirmed=True, newDocumentConfirmed=True, manualQuantityConfirmed=True,
                     items=[dict(name=self.material, unit='шт', quantity=2, price=100)],
                     syncSupplierInvoice=True)
+
+    def test_unconfirmed_no_photo_receipt_is_not_posted(self):
+        payload = {**self.payload(), 'manualQuantityConfirmed': False}
+        before = self.snapshot()
+        self.api('director', 'POST', '/warehouse-invoices', payload, expected=400)
+        self.assertEqual(self.snapshot(), before)
 
     def test_sync_rejects_registered_warehouse_without_writes(self):
         self.denied_sync(self.warehouse(registered=True))
@@ -152,6 +162,8 @@ class AccountingSyncGuardTests(unittest.TestCase):
     def test_unmanaged_manual_receipt_creates_stock_and_accounting_invoice(self):
         result = self.api('director', 'POST', '/warehouse-invoices', self.payload())
         self.assertNotIn('accountingWarning', result)
+        self.assertEqual(self.sql("SELECT photo_url,photo_urls::text,pages_count FROM warehouse_invoices WHERE id=%s",
+                                  (result['id'],)), [('', '[]', 0)])
         self.assertTrue(result['supplierInvoiceId'])
         self.assertEqual(self.sql('SELECT quantity FROM warehouse_main WHERE company_id=2 AND name=%s',
                                  (self.material,)), [(2,)])
@@ -159,6 +171,10 @@ class AccountingSyncGuardTests(unittest.TestCase):
                                  (result['supplierInvoiceId'],)), [(200, result['id'])])
         self.assertEqual(self.sql('SELECT count(*) FROM warehouse_history WHERE company_id=2 AND material=%s',
                                  (self.material,)), [(1,)])
+
+        stamp = self.sql('SELECT date_time FROM warehouse_history WHERE company_id=2 AND material=%s',
+                         (self.material,))[0][0]
+        self.assertRegex(stamp, r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$')
 
     def test_explicit_link_rechecks_cancellation_after_company_lock_wait(self):
         invoice = self.invoice(registered=False)

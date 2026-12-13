@@ -36,7 +36,6 @@ class ComparisonChainPostgresTests(unittest.TestCase):
             project=f['project'], workPackage=f['workPackage'], items=items, notes='Disposable comparison QA'))
         path = '/supply-requests/'+str(request['id'])
         self.api('foreman', 'PUT', path, {'action': 'confirm_prorab'})
-        self.api('director', 'PUT', path, {'action': 'approve_director'})
         recipients = {'supplierIds': [f['supplierId'], self.second_supplier]}
         self.api('director', 'POST', path+'/request-kp', recipients)
         self.api('director', 'POST', path+'/request-kp', recipients)
@@ -90,3 +89,89 @@ class ComparisonChainPostgresTests(unittest.TestCase):
             result = self.api('director', 'GET', path+'/compare-kp')
         self.assertEqual(result['bestOfferId'], ids[0])
         self.assertEqual(len(result['excludedOffers']), 1)
+
+    def test_auto_dispatch_skips_disabled_user_and_unrelated_category(self):
+        f = self.fixture
+        uid = f['users']['stranger_supplier']['id']
+        self.sql("UPDATE users SET active=false WHERE id=%s",(uid,))
+        try:
+            self.sql("UPDATE company_supplier_links SET local_category='Авто' WHERE company_id=2 AND supplier_id=%s",(self.second_supplier,))
+            item = dict(materialName=f['materialName'],quantity=1,unit='шт',workPackage=f['workPackage'])
+            request = self.api('director','POST','/supply-requests',dict(companyId=2,project=f['project'],
+                category='Авто',workPackage=f['workPackage'],items=[item]))
+            path = '/supply-requests/'+str(request['id'])
+            confirmed = self.api('foreman','PUT',path,{'action':'confirm_prorab'})
+            self.assertEqual(confirmed['status'], 'Утверждена')
+            self.assertEqual(self.sql("SELECT id FROM supplier_offers WHERE request_id=%s",(request['id'],)), [])
+        finally:
+            self.sql("UPDATE users SET active=true WHERE id=%s",(uid,))
+            self.sql("UPDATE company_supplier_links SET local_category=DEFAULT WHERE company_id=2 AND supplier_id=%s",(self.second_supplier,))
+
+    def test_three_category_suppliers_price_delivery_and_deferred_payment(self):
+        f = self.fixture
+        # The minimal supply fixture predates migration 0022.
+        self.sql("ALTER TABLE company_supplier_links ADD COLUMN IF NOT EXISTS profile jsonb NOT NULL DEFAULT '{}'::jsonb")
+        uid = self.sql("""INSERT INTO users(name,email,password,role,active)
+            SELECT 'Третий','third@supply-chain.invalid',password,role,true FROM users WHERE id=%s
+            RETURNING id""",(f['users']['supplier']['id'],))[0][0]
+        f['users']['third'] = dict(f['users']['supplier'], id=uid, name='Третий',email='third@supply-chain.invalid')
+        third = self.sql("""INSERT INTO suppliers(name,email,inn,status,user_id,registered_at)
+            VALUES('Третий','third@supply-chain.invalid','7703333333','Активный',%s,NOW()) RETURNING id""",(uid,))[0][0]
+        self.sql('INSERT INTO company_supplier_links(company_id,supplier_id,platform_account_id) VALUES(2,%s,1)',(third,))
+        ids = [f['supplierId'],self.second_supplier,third]
+        self.sql("UPDATE company_supplier_links SET local_category='Категория А' WHERE company_id=2 AND supplier_id=ANY(%s)",(ids,))
+        item = dict(materialName=f['materialName'],quantity=1,unit='шт',workPackage=f['workPackage'])
+        request = self.api('director','POST','/supply-requests',dict(companyId=2,project=f['project'],
+            category='Категория А',workPackage=f['workPackage'],items=[item]))
+        path = '/supply-requests/'+str(request['id'])
+        self.assertEqual(self.sql("SELECT id FROM supplier_offers WHERE request_id=%s",(request['id'],)), [])
+        confirmed = self.api('foreman','PUT',path,{'action':'confirm_prorab'})
+        self.assertEqual(confirmed['status'], 'КП запрошены')
+        stock = self.api('foreman','GET',path+'/stock-check')
+        self.assertIn('stockMatches',stock)
+        self.assertTrue(set(stock).isdisjoint(('projectBudget','projectApprovedCost','projectPendingCost','budgetRiskPercent')))
+        self.assertCountEqual([r[0] for r in self.sql(
+            'SELECT supplier_id FROM supply_request_recipients WHERE request_id=%s AND company_id=2 AND visible_to_supplier',
+            (request['id'],))], ids)
+        self.assertCountEqual([r[0] for r in self.sql(
+            'SELECT supplier_id FROM supplier_offers WHERE request_id=%s',(request['id'],))], ids)
+        offers = []
+        for actor,price,days,terms in [('supplier',9,9,'Предоплата 100%'),
+                                        ('stranger_supplier',12,2,'Постоплата'),('third',10,2,'Отсрочка 14 дней')]:
+            row = next(o for o in self.api(actor,'GET','/supplier-offers') if o['requestId']==request['id'])
+            offers.append(row['id'])
+            self.api(actor,'PUT','/supplier-offers/'+str(row['id']),dict(action='respond',pricePerUnit=price,
+                totalPrice=price,deliveryDays=days,paymentTerms=terms,vatIncluded=True,itemsKp=[dict(item,pricePerUnit=price)]))
+        with patch.object(self.main,'generate_supply_kp_comparison',side_effect=RuntimeError('offline')):
+            result = self.api('director','GET',path+'/compare-kp')
+        self.assertEqual(result['comparableOffersCount'],3)
+        self.assertEqual(result['bestOfferId'],offers[2])
+        self.assertFalse(result['automaticApprovalAllowed'])
+        self.api('director','PUT','/supplier-offers/'+str(offers[2]),{'action':'select'})
+        chosen = [o for o in self.api('director','GET','/supplier-offers') if o['requestId']==request['id']
+                  and o['status']=='Утверждено']
+        self.assertEqual([o['id'] for o in chosen],[offers[2]])
+        self.assertTrue(chosen[0]['requestedAt'])
+
+    def test_category_approval_sends_email_after_commit(self):
+        f = self.fixture
+        supplier = f['supplierId']
+        self.sql("UPDATE suppliers SET email='synthetic@example.com' WHERE id=%s",(supplier,))
+        self.sql("UPDATE company_supplier_links SET local_category='Почта' WHERE company_id=2 AND supplier_id=%s",(supplier,))
+        try:
+            item = dict(materialName=f['materialName'],quantity=1,unit='шт',workPackage=f['workPackage'])
+            request = self.api('director','POST','/supply-requests',dict(companyId=2,project=f['project'],
+                category='Почта',workPackage=f['workPackage'],items=[item]))
+            rid = request['id']
+            states = []
+            def smtp(*args, **kwargs):
+                states.extend(self.sql("SELECT status FROM supply_requests WHERE id=%s",(rid,)))
+                return True
+            with patch.object(self.main,'_smtp_configured',return_value=True), patch.object(self.main,'_send_rfq_email',side_effect=smtp) as send:
+                self.api('foreman','PUT',f'/supply-requests/{rid}',{'action':'confirm_prorab'})
+                send.assert_called_once()
+            self.assertEqual(states,[('КП запрошены',)])
+            self.assertEqual(self.sql("SELECT email_notification_status,email_sent_at IS NOT NULL FROM supply_request_recipients WHERE request_id=%s",(rid,)),[('Отправлено',True)])
+        finally:
+            self.sql("UPDATE suppliers SET email=%s WHERE id=%s",(f['users']['supplier']['email'],supplier))
+            self.sql("UPDATE company_supplier_links SET local_category=DEFAULT WHERE company_id=2 AND supplier_id=%s",(supplier,))

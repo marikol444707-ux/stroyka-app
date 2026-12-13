@@ -13,6 +13,7 @@ import re
 from typing import Optional
 
 import psycopg2.extras
+from ..input_validation import internal_error
 from fastapi import Depends, Header, HTTPException, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -266,7 +267,7 @@ def register_supplier_directory_module(app, deps):
             raise
         except Exception as exc:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(exc))
+            raise HTTPException(status_code=400, detail=internal_error(exc))
         finally:
             cur.close()
             conn.close()

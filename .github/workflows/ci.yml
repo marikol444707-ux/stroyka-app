@@ -105,6 +105,48 @@ jobs:
           export PATH="$(pg_config --bindir):$PATH"
           python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips backend.features.interim_acts.test_retention_postgres
 
+      - name: Run mandatory PostgreSQL checks for exact money
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips backend.features.interim_acts.test_exact_money.ExactPostgresTests
+
+      - name: Run mandatory PostgreSQL checks for warehouse receipts and recipients
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips \
+            backend.features.supplier_access.test_postgres_chain.PostgresSupplyChainTests \
+            backend.features.warehouse_receipts.test_inventory_admission_postgres \
+            backend.features.warehouse_distribution.test_postgres.PostgresTests.test_recipient_is_a_company_member_and_saved_with_movement \
+            backend.features.warehouse_distribution.test_transfers_postgres
+
+      - name: Run mandatory PostgreSQL checks for manual receipts and payment allocation
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips \
+            backend.features.supplier_payments.test_access_postgres.PaymentAccessTests \
+            backend.features.supplier_payments.test_accounting_sync_guards_postgres.AccountingSyncGuardTests \
+            backend.features.supplier_payments.test_delivery_payment_guards_postgres.DeliveryPaymentGuardTests \
+            backend.features.supplier_payments.test_allocation_routes_postgres.AllocationHTTPPostgresTests \
+            backend.features.supplier_payments.test_allocation_access_postgres \
+            backend.features.supplier_payments.test_cancellations_postgres.CancellationTests
+
+      - name: Run mandatory PostgreSQL checks for migration locks and rollback
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips backend.features.company_context.test_release_508_postgres
+
+      - name: Run mandatory PostgreSQL checks for company selection, journals and invitations
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips \
+            backend.features.company_users.test_postgres \
+            backend.features.company_users.test_limits_postgres \
+            backend.features.material_aliases.test_owned_http_postgres.OwnedAliasHttpPostgresTests \
+            backend.features.company_context.test_namesakes_postgres \
+            backend.features.quality_journals.test_legacy_backfill_postgres \
+            backend.features.invite_codes.test_company_registration_postgres.CompanyInvitationTests \
+            backend.features.participant_support.test_directory_postgres.OrganizationDirectoryPostgresTests.test_invites_verified_purpose_scope_status_and_no_secrets
+
       - name: Run project company link migration on PostgreSQL
         run: |
           export PATH="$(pg_config --bindir):$PATH"
@@ -121,8 +163,9 @@ jobs:
       - name: Run supplier quote and staff access PostgreSQL checks
         run: |
           export PATH="$(pg_config --bindir):$PATH"
-          python scripts/run_supplier_catalog_postgres_tests.py \
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips \
             backend.features.supplier_offers.test_response_postgres.SupplierResponsePostgresTests \
+            backend.features.messenger.test_supplier_dispatch_postgres.SupplierDispatchPostgresTests \
             backend.features.supplier_access.test_comparison_chain_postgres.ComparisonChainPostgresTests \
             backend.features.supplier_offers.test_offer_mutation_ledger_postgres.OfferMutationLedgerTests \
             backend.features.supplier_offers.test_offer_mutation_preledger_postgres.OfferMutationPreledgerTests \
@@ -146,7 +189,6 @@ jobs:
             backend.features.participant_support.test_admin_identity_postgres.AdminIdentityPostgresTests \
             backend.features.participant_support.test_history_contract_merge_postgres.SupplierHistoryContractMergePostgresTests \
             backend.features.invite_codes.test_supplier_registration_postgres.SupplierRegistrationPostgresTests \
-            backend.features.invite_codes.test_company_registration_postgres.CompanyInvitationTests \
             backend.features.invite_codes.test_merged_invitation_postgres.MergedInvitationPostgresTests \
             backend.features.supplier_access.test_profile_postgres.SupplierProfilePostgresTests \
             backend.features.supplier_access.test_identity_regression_postgres.SupplierIdentityRegressionPostgresTests \
@@ -177,12 +219,13 @@ jobs:
       - name: Run supplier document and supply history company boundaries
         run: |
           export PATH="$(pg_config --bindir):$PATH"
-          python scripts/run_supplier_catalog_postgres_tests.py \
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips \
             backend.features.supplier_access.test_multicompany_chain \
             backend.features.supplier_payments.test_contract_context_postgres \
             backend.features.supplier_deal_parties.test_supplier_invoice_chain_postgres \
             backend.features.supplier_payments.test_policy_postgres \
             backend.features.supplier_payments.test_settlements_postgres \
+            backend.features.customer_cabinet.test_extra_works_postgres.CustomerExtraWorksTests \
             backend.features.customer_cabinet.test_prescriptions_postgres
 
       - name: Run master profile membership boundaries

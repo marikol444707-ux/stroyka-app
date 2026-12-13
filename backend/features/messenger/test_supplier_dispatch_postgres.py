@@ -104,3 +104,125 @@ class SupplierDispatchPostgresTests(unittest.TestCase):
         finally:
             held.rollback();cur.close();held.close()
             self.sql('UPDATE users SET active=TRUE WHERE id=%s',(user,))
+
+    def test_dispatch_endpoint_commits_each_quote_before_next_send(self):
+        from contextlib import ExitStack
+        endpoint = next(r.endpoint for r in self.main.app.routes
+                        if getattr(r, 'path', None) == '/max/outbox/dispatch')
+        ensure_messenger_schema(self.main.get_db)
+        f = self.fixture
+        self.sql("""INSERT INTO messenger_accounts(provider,user_id,external_user_id)
+            VALUES('max',%s,'synthetic')""",(f['users']['supplier']['id'],))
+        self.sql("""UPDATE company_supplier_links SET local_category='Тест MAX'
+            WHERE company_id=2 AND supplier_id=%s""",(f['supplierId'],))
+
+        def approve():
+            request = self.api('director','POST','/supply-requests',dict(companyId=2,project=f['project'],
+                category='Тест MAX', workPackage=f['workPackage'], items=[dict(materialName=f['materialName'],
+                quantity=1, unit='шт', workPackage=f['workPackage'])]))
+            result = self.api('foreman','PUT',f"/supply-requests/{request['id']}",{'action':'confirm_prorab'})
+            self.assertEqual(result['status'], 'КП запрошены')
+            rows = self.sql("""SELECT max_outbox_id FROM supply_request_recipients
+                WHERE company_id=2 AND request_id=%s""",(request['id'],))
+            self.assertEqual(len(rows), 1)
+            self.assertIsNotNone(rows[0][0])
+            return rows[0][0]
+
+        first, second = approve(), approve()
+        self.sql("UPDATE messenger_outbox SET priority=1 WHERE id IN (%s,%s)", (first, second))
+        # Bound the regression even when the old dispatcher blocks its own connection.
+        def cell(fn, name):
+            return fn.__closure__[fn.__code__.co_freevars.index(name)]
+        connect = cell(endpoint, 'get_db')
+        original = connect.cell_contents
+        def bounded():
+            conn = original()
+            with conn.cursor() as cur:
+                cur.execute("SET lock_timeout='800ms'")
+            return conn
+        provider = cell(cell(endpoint, 'send_max_outbox_row').cell_contents, 'max_api_request')
+        observations = []
+        def post(method, path, data, query):
+            observations.append((method, path, query, self.sql(
+                'SELECT status FROM messenger_outbox WHERE id IN (%s,%s) ORDER BY id', (first, second))))
+            if len(observations) == 2:
+                raise TimeoutError()
+            return {'message_id': 'delivered'}
+        with ExitStack() as stack:
+            for slot, replacement in ((connect, bounded), (provider, post)):
+                stack.callback(setattr, slot, 'cell_contents', slot.cell_contents)
+                slot.cell_contents = replacement
+            endpoint(limit=2, dry_run=True, _bot={})
+            self.assertFalse(observations)
+            result = endpoint(limit=2, dry_run=False, _bot={})
+            self.assertEqual([x['id'] for x in result['sent']], [first])
+            self.assertEqual([x['id'] for x in result['failed']], [second])
+            endpoint(limit=2, dry_run=False, _bot={})
+        self.assertEqual(observations, [
+            ('POST', '/messages', {'user_id':'synthetic'}, [('sending',), ('queued',)]),
+            ('POST', '/messages', {'user_id':'synthetic'}, [('sent',), ('sending',)])])
+
+    def test_review_max_after_timeout_requires_current_director_confirmation(self):
+        mid, rid = self.queued()
+        dispatch_supplier_message(self.main.get_db, mid, Mock(side_effect=TimeoutError()))
+        path = '/messenger-outbox/max-review'
+        action = f'{path}/{mid}'
+        def review():
+            return next(row for row in self.api('director','GET',path)['items'] if row['id']==mid)
+        self.api('foreman','GET',path,expected=403)
+        self.assertNotIn(mid,[r['id'] for r in self.api('stranger','GET',path)['items']])
+        fresh = review()
+        self.assertFalse(fresh['ready'])
+        check = dict(confirmed=True, decision='retry', version=fresh['version'])
+        self.api('director','POST',action,check,expected=409)
+        self.sql("UPDATE messenger_outbox SET updated_at=now()-interval '15 minutes' WHERE id=%s",(mid,))
+        stale = review()
+        self.assertTrue(stale['ready'])
+        self.api('director','POST',action,check,expected=409)
+        check.update(version=stale['version'])
+        self.api('foreman','POST',action,check,expected=403)
+        self.api('stranger','POST',action,check,expected=409)
+        self.api('director','POST',action,dict(check,confirmed=False),expected=400)
+        self.assertEqual(self.api('director','POST',action,check)['status'],'queued')
+        self.api('director','POST',action,check,expected=409)
+        send = Mock(return_value=({},'confirmed',{}))
+        self.assertEqual(dispatch_supplier_message(self.main.get_db,mid,send)['status'],'sent')
+        self.assertIsNone(dispatch_supplier_message(self.main.get_db,mid,send))
+        send.assert_called_once()
+        self.assertEqual(self.sql("SELECT count(*) FROM audit_log WHERE entity_type='messenger_outbox' AND entity_id=%s AND company_id=2",(mid,)),[(1,)])
+
+    def test_review_max_prevents_revoked_retry_and_confirmed_duplicate(self):
+        mid, rid = self.queued()
+        self.sql("UPDATE messenger_outbox SET status='sending',updated_at=now()-interval '11 minutes' WHERE id=%s",(mid,))
+        self.sql('UPDATE supply_request_recipients SET visible_to_supplier=false WHERE request_id=%s',(rid,))
+        path = '/messenger-outbox/max-review'
+        row = next(r for r in self.api('director','GET',path)['items'] if r['id']==mid)
+        self.assertFalse(row['canRetry'])
+        check = dict(confirmed=True, decision='retry', version=row['version'])
+        self.api('director','POST',f'{path}/{mid}',check,expected=409)
+        check.update(decision='delivered')
+        self.assertEqual(self.api('director','POST',f'{path}/{mid}',check)['status'],'sent')
+        self.assertIsNone(dispatch_supplier_message(self.main.get_db,mid,Mock()))
+
+    def test_scoped_admin_can_review_ordinary_max_only_in_write_mode(self):
+        from backend.features.platform_admin.support_data_access import overlay_user
+        ensure_messenger_schema(self.main.get_db)
+        mid = self.sql("""INSERT INTO messenger_outbox(owner_scope,company_id,provider,event_type,status,updated_at)
+            VALUES('company',2,'max','notice','sending',now()-interval '11 minutes') RETURNING id""")[0][0]
+        endpoints = {r.path:r.endpoint for r in self.main.app.routes if hasattr(r,'endpoint')}
+        path = '/messenger-outbox/max-review'
+        actor = dict(self.fixture['users']['director'],role='platform_admin')
+        admin = overlay_user(actor,dict(id=13,company_id=2,platform_account_id=1,access_mode='read'))
+        options = dict(x_company_id='2',x_company_mode='company',current_user=admin)
+        row = next(r for r in endpoints[path](**options)['items'] if r['id']==mid)
+        data = dict(confirmed=True,decision='retry',version=row['version'])
+        action = endpoints[path+'/{message_id}']
+        with self.assertRaises(HTTPException) as exc:
+            action(mid,data,**options)
+        self.assertEqual(exc.exception.status_code,403)
+        admin['supportDataSession']['accessMode']='write'
+        with self.assertRaises(HTTPException) as exc:
+            action(mid,data,**dict(options,x_company_id='3'))
+        self.assertEqual(exc.exception.status_code,403)
+        self.assertEqual(action(mid,data,**options)['status'],'queued')
+        self.sql("UPDATE messenger_outbox SET status='sent' WHERE id=%s",(mid,))

@@ -80,7 +80,6 @@ def register_projects_module(app, deps):
             visibility_params,
         )
         rows = cur.fetchall()
-        cur.close(); conn.close()
         actors_by_company = {
             int(actor.get("companyId") or actor.get("company_id")): actor
             for actor in company_actors
@@ -93,6 +92,9 @@ def register_projects_module(app, deps):
             if row_actor.get('role') == 'заказчик':
                 from ..customer_cabinet.projections import customer_project_card
                 d = customer_project_card(d)
+            elif row_actor.get("role") == "прораб":
+                d.pop("budget", None)
+                d.pop("pricelistId", None)
             elif row_actor.get("role") in (*worker_execution_roles, "кладовщик"):
                 d["budget"] = 0
                 d["pricelistId"] = None
@@ -100,6 +102,13 @@ def register_projects_module(app, deps):
                 d["warrantyEndDate"] = ""
                 d["warrantyContact"] = ""
             out.append(d)
+        try:
+            from .summary import attach_summaries, attach_signed_totals
+            attach_summaries(cur, out, actors_by_company)
+            attach_signed_totals(cur, out, actors_by_company, company_context)
+        finally:
+            cur.close()
+            conn.close()
         return out
 
     @app.post("/projects")

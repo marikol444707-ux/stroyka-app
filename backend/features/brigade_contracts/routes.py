@@ -373,6 +373,26 @@ def register_brigade_contracts_module(app, deps):
                 for_update=True,
             )
             company_id = int(contract["companyId"])
+            terminal = ("Завершён", "Расторгнут")
+            if contract.get("status") in terminal:
+                raise HTTPException(409, "Закрытый договор хранится в истории")
+            if data.get("status") in terminal:
+                if _actor.get("role") != "директор":
+                    raise HTTPException(403, "Закрыть договор может только директор")
+                if contract.get("status") != "Подписан" or set(data) - {"status","reason","companyId","company_id"}:
+                    raise HTTPException(409, "Закрыть можно только подписанный договор без изменения условий")
+                reason = data.get("reason")
+                if not isinstance(reason, str) or not reason.strip() or len(reason) > 1000:
+                    raise HTTPException(400, "Укажите причину закрытия до 1000 символов")
+                cur.execute("UPDATE brigade_contracts SET status=%s WHERE id=%s AND company_id=%s",
+                            (data["status"], id, company_id))
+                cur.execute("""INSERT INTO audit_log(user_id,user_name,user_role,action,entity_type,entity_id,
+                                   description,owner_scope,company_id)
+                               VALUES (%s,%s,%s,'close_brigade_contract','brigade_contract',%s,%s,'company',%s)""",
+                            (_actor["id"], _actor.get("name"), _actor["role"], id,
+                             data["status"] + " — " + reason.strip(), company_id))
+                conn.commit()
+                return {"ok": True, "companyId": company_id, "status": data["status"]}
             if data.get("pricelistId"):
                 cur.execute("SELECT id FROM pricelists WHERE id=%s AND company_id=%s FOR SHARE", (data["pricelistId"], company_id))
                 if not cur.fetchone():
@@ -402,7 +422,7 @@ def register_brigade_contracts_module(app, deps):
                 amount, price_list = cur.fetchone()
                 if (("totalAmount" in values and Decimal(str(values["totalAmount"])) != (amount or 0))
                         or values.get("pricelistId", price_list) != price_list or values.get("status", "Подписан") != "Подписан"):
-                    raise HTTPException(409, "Сначала отмените подпись или оформите допсоглашение")
+                    raise HTTPException(409, "Нельзя менять условия подписанного договора")
             keys = [key for key in fields if key in values]
             if not keys:
                 return {"ok": True, "companyId": company_id}

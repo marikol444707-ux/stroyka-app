@@ -220,7 +220,7 @@ class EstimateRowTransferRouteTests(unittest.TestCase):
             },
             "require_project_parent_access": lambda _cur, _actor, project, _roles: project,
             "has_package_access": lambda _actor, _package: True,
-            "estimate_write_roles": ("директор", "зам_директора", "сметчик"),
+            "estimate_write_roles": ("директор", "зам_директора", "сметчик", "прораб"),
             "approval_roles": ("директор", "зам_директора"),
             "full_view_roles": ("директор", "зам_директора", "сметчик"),
             "package_limit_roles": ("прораб",),
@@ -371,6 +371,15 @@ class EstimateRowTransferRouteTests(unittest.TestCase):
         self.assertEqual(result["approvedPlanSha256"], result["planSha256"])
         self.assertEqual(calls, ["build", "approve"])
         self.assertEqual(connection.commits, 1)
+
+    def test_foreman_plan_only_exposes_transfer_quantities_and_identifiers(self):
+        app, _, _ = self._register(actor=dict(id=12,name="Тест",companyId=1,company_id=1,role="прораб",
+            assignedProjects=["Alpha"], assignedPackages=["Основная"]),stored=stored_plan())
+        plan = app.routes[("GET", "/estimate-row-transfer-plans/{plan_id}")](
+            5, x_company_id="1", x_company_mode="company", current_user={"id":12})
+        self.assertTrue(plan["entries"][0]["quantity"])
+        import json
+        self.assertNotRegex(json.dumps(plan), r'(?i)"(?:price[^"]*|impact|amount|total|coefficient|baseTotal|nextTotal)"')
 
     def test_writer_can_read_only_inside_selected_company(self):
         app, connection, _calls = self._register(stored=stored_plan())

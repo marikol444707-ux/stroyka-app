@@ -1,6 +1,6 @@
 import React from 'react';
 import { createDoorForm, createRoomForm, createWindowForm } from '../project-operations/projectOperationInitialForms';
-import { recordMatchesProject } from '../../utils/roomMeasurementUtils';
+import { roomDimensions, recordMatchesProject } from '../../utils/roomMeasurementUtils';
 
 export default function ProjectRoomsTab({ ctx, project }) {
   const p = project;
@@ -32,7 +32,11 @@ export default function ProjectRoomsTab({ ctx, project }) {
                             {[...'Комната,Кабинет,Коридор,Санузел,Кухня,Балкон,Лестница,Холл,Техническое'.split(','),...customRoomTypes,'Другое'].map(t=><option key={t}>{t}</option>)}
                           </select>
                           {(newRoom.roomType==='Другое'||(!['Комната','Кабинет','Коридор','Санузел','Кухня','Балкон','Лестница','Холл','Техническое','Другое',''].includes(newRoom.roomType||'Комната')))&&<input placeholder='Свой тип помещения, например: Серверная' value={newRoom.roomType==='Другое'?'':newRoom.roomType||''} onChange={e=>setNewRoom({...newRoom,roomType:e.target.value})} style={{...inp,marginBottom:0,gridColumn:'span 2'}}/>}
-                          <input placeholder="Высота (м)" type="number" step="any" inputMode="decimal" value={newRoom.height} onChange={e=>setNewRoom({...newRoom,height:e.target.value})} style={{...inp,marginBottom:0}}/>
+                          {['length', 'width'].map(key => <input key={key} type="number" step="any" min="0" inputMode="decimal"
+                            placeholder={key === 'length' ? 'Длина (м)' : 'Ширина (м)'} value={newRoom[key] ?? ''}
+                            onChange={e=>setNewRoom(roomDimensions({...newRoom,[key]:e.target.value}))} style={inp}/>)}
+                          {newRoom.perimeter > 0 && <output>Периметр {newRoom.perimeter} м</output>}
+                          <input placeholder="Высота (м)" type="number" step="any" inputMode="decimal" value={newRoom.height} onChange={e=>setNewRoom(roomDimensions({...newRoom,height:e.target.value}))} style={{...inp,marginBottom:0}}/>
                           <input placeholder="Площадь пола (м2)" type="number" step="any" inputMode="decimal" value={newRoom.floorArea} onChange={e=>setNewRoom({...newRoom,floorArea:e.target.value})} style={{...inp,marginBottom:0}}/>
                           <input placeholder="Площадь стен (м2)" type="number" step="any" inputMode="decimal" value={newRoom.wallArea} onChange={e=>setNewRoom({...newRoom,wallArea:e.target.value})} style={{...inp,marginBottom:0}}/>
                           <input placeholder="Площадь потолка (м2)" type="number" step="any" inputMode="decimal" value={newRoom.ceilingArea} onChange={e=>setNewRoom({...newRoom,ceilingArea:e.target.value})} style={{...inp,marginBottom:0}}/>
@@ -152,7 +156,11 @@ export default function ProjectRoomsTab({ ctx, project }) {
                                       <input placeholder="Название" value={w.name} onChange={e=>{const updated=roomWindows.map(x=>x.id===w.id?{...x,name:e.target.value}:x);setRoomWindows(updated);}} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
                                       <select value={w.window_type||w.windowType||'ПВХ'} onChange={e=>{const updated=roomWindows.map(x=>x.id===w.id?{...x,window_type:e.target.value}:x);setRoomWindows(updated);}} style={{...inp,marginBottom:0,fontSize:'12px'}}>{WINDOW_TYPES.map(t=><option key={t}>{t}</option>)}</select>
                                       <input placeholder="Ширина (м)" type="number" step="any" inputMode="decimal" value={w.width} onChange={e=>{const updated=roomWindows.map(x=>x.id===w.id?{...x,width:e.target.value}:x);setRoomWindows(updated);}} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
-                                      <input placeholder="Высота (м)" type="number" step="any" inputMode="decimal" value={w.height} onChange={e=>{const updated=roomWindows.map(x=>x.id===w.id?{...x,height:e.target.value}:x);setRoomWindows(updated);}} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
+                                      {['length', 'width'].map(key => <input key={key} type="number" step="any" min="0" inputMode="decimal"
+                            placeholder={key === 'length' ? 'Длина (м)' : 'Ширина (м)'} value={newRoom[key] ?? ''}
+                            onChange={e=>setNewRoom(roomDimensions({...newRoom,[key]:e.target.value}))} style={inp}/>)}
+                          {newRoom.perimeter > 0 && <output>Периметр {newRoom.perimeter} м</output>}
+                          <input placeholder="Высота (м)" type="number" step="any" inputMode="decimal" value={w.height} onChange={e=>{const updated=roomWindows.map(x=>x.id===w.id?{...x,height:e.target.value}:x);setRoomWindows(updated);}} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
                                       <input placeholder="Откос (см)" type="number" step="any" inputMode="decimal" value={w.reveal_depth||w.revealDepth||''} onChange={e=>{const updated=roomWindows.map(x=>x.id===w.id?{...x,reveal_depth:e.target.value}:x);setRoomWindows(updated);}} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
                                       <select value={w.reveal_material||w.revealMaterial||'Штукатурка'} onChange={e=>{const updated=roomWindows.map(x=>x.id===w.id?{...x,reveal_material:e.target.value}:x);setRoomWindows(updated);}} style={{...inp,marginBottom:0,fontSize:'12px'}}>{REVEAL_MATERIALS.map(t=><option key={t}>{t}</option>)}</select>
                                     </div>
@@ -167,7 +175,11 @@ export default function ProjectRoomsTab({ ctx, project }) {
                                     <input placeholder="Название" value={newWindow.name} onChange={e=>setNewWindow({...newWindow,name:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
                                     <select value={newWindow.windowType} onChange={e=>setNewWindow({...newWindow,windowType:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}>{WINDOW_TYPES.map(t=><option key={t}>{t}</option>)}</select>
                                     <input placeholder="Ширина (м)" type="number" step="any" inputMode="decimal" value={newWindow.width} onChange={e=>setNewWindow({...newWindow,width:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
-                                    <input placeholder="Высота (м)" type="number" step="any" inputMode="decimal" value={newWindow.height} onChange={e=>setNewWindow({...newWindow,height:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
+                                    {['length', 'width'].map(key => <input key={key} type="number" step="any" min="0" inputMode="decimal"
+                            placeholder={key === 'length' ? 'Длина (м)' : 'Ширина (м)'} value={newRoom[key] ?? ''}
+                            onChange={e=>setNewRoom(roomDimensions({...newRoom,[key]:e.target.value}))} style={inp}/>)}
+                          {newRoom.perimeter > 0 && <output>Периметр {newRoom.perimeter} м</output>}
+                          <input placeholder="Высота (м)" type="number" step="any" inputMode="decimal" value={newWindow.height} onChange={e=>setNewWindow({...newWindow,height:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
                                     <input placeholder="Откос (см)" type="number" step="any" inputMode="decimal" value={newWindow.revealDepth} onChange={e=>setNewWindow({...newWindow,revealDepth:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
                                     <select value={newWindow.revealMaterial} onChange={e=>setNewWindow({...newWindow,revealMaterial:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}>{REVEAL_MATERIALS.map(t=><option key={t}>{t}</option>)}</select>
                                   </div>
@@ -186,7 +198,11 @@ export default function ProjectRoomsTab({ ctx, project }) {
                                       <select value={d.door_type||d.doorType||'Деревянная'} onChange={e=>{const updated=roomDoors.map(x=>x.id===d.id?{...x,door_type:e.target.value}:x);setRoomDoors(updated);}} style={{...inp,marginBottom:0,fontSize:'12px'}}>{DOOR_TYPES.map(t=><option key={t}>{t}</option>)}</select>
                                       <select value={d.door_purpose||d.doorPurpose||'Межкомнатная'} onChange={e=>{const updated=roomDoors.map(x=>x.id===d.id?{...x,door_purpose:e.target.value}:x);setRoomDoors(updated);}} style={{...inp,marginBottom:0,fontSize:'12px'}}>{DOOR_PURPOSES.map(t=><option key={t}>{t}</option>)}</select>
                                       <input placeholder="Ширина (м)" type="number" step="any" inputMode="decimal" value={d.width} onChange={e=>{const updated=roomDoors.map(x=>x.id===d.id?{...x,width:e.target.value}:x);setRoomDoors(updated);}} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
-                                      <input placeholder="Высота (м)" type="number" step="any" inputMode="decimal" value={d.height} onChange={e=>{const updated=roomDoors.map(x=>x.id===d.id?{...x,height:e.target.value}:x);setRoomDoors(updated);}} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
+                                      {['length', 'width'].map(key => <input key={key} type="number" step="any" min="0" inputMode="decimal"
+                            placeholder={key === 'length' ? 'Длина (м)' : 'Ширина (м)'} value={newRoom[key] ?? ''}
+                            onChange={e=>setNewRoom(roomDimensions({...newRoom,[key]:e.target.value}))} style={inp}/>)}
+                          {newRoom.perimeter > 0 && <output>Периметр {newRoom.perimeter} м</output>}
+                          <input placeholder="Высота (м)" type="number" step="any" inputMode="decimal" value={d.height} onChange={e=>{const updated=roomDoors.map(x=>x.id===d.id?{...x,height:e.target.value}:x);setRoomDoors(updated);}} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
                                       <input placeholder="Откос (см)" type="number" step="any" inputMode="decimal" value={d.reveal_depth||d.revealDepth||''} onChange={e=>{const updated=roomDoors.map(x=>x.id===d.id?{...x,reveal_depth:e.target.value}:x);setRoomDoors(updated);}} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
                                       <select value={d.reveal_material||d.revealMaterial||'Штукатурка'} onChange={e=>{const updated=roomDoors.map(x=>x.id===d.id?{...x,reveal_material:e.target.value}:x);setRoomDoors(updated);}} style={{...inp,marginBottom:0,fontSize:'12px'}}>{REVEAL_MATERIALS.map(t=><option key={t}>{t}</option>)}</select>
                                     </div>
@@ -202,7 +218,11 @@ export default function ProjectRoomsTab({ ctx, project }) {
                                     <select value={newDoor.doorType} onChange={e=>setNewDoor({...newDoor,doorType:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}>{DOOR_TYPES.map(t=><option key={t}>{t}</option>)}</select>
                                     <select value={newDoor.doorPurpose} onChange={e=>setNewDoor({...newDoor,doorPurpose:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}>{DOOR_PURPOSES.map(t=><option key={t}>{t}</option>)}</select>
                                     <input placeholder="Ширина (м)" type="number" step="any" inputMode="decimal" value={newDoor.width} onChange={e=>setNewDoor({...newDoor,width:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
-                                    <input placeholder="Высота (м)" type="number" step="any" inputMode="decimal" value={newDoor.height} onChange={e=>setNewDoor({...newDoor,height:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
+                                    {['length', 'width'].map(key => <input key={key} type="number" step="any" min="0" inputMode="decimal"
+                            placeholder={key === 'length' ? 'Длина (м)' : 'Ширина (м)'} value={newRoom[key] ?? ''}
+                            onChange={e=>setNewRoom(roomDimensions({...newRoom,[key]:e.target.value}))} style={inp}/>)}
+                          {newRoom.perimeter > 0 && <output>Периметр {newRoom.perimeter} м</output>}
+                          <input placeholder="Высота (м)" type="number" step="any" inputMode="decimal" value={newDoor.height} onChange={e=>setNewDoor({...newDoor,height:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
                                     <input placeholder="Откос (см)" type="number" step="any" inputMode="decimal" value={newDoor.revealDepth} onChange={e=>setNewDoor({...newDoor,revealDepth:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
                                     <select value={newDoor.revealMaterial} onChange={e=>setNewDoor({...newDoor,revealMaterial:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}>{REVEAL_MATERIALS.map(t=><option key={t}>{t}</option>)}</select>
                                   </div>

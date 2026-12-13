@@ -3,6 +3,7 @@ import {
   notificationPageForType,
   notificationsForUser,
 } from '../../utils/notificationUtils';
+import { workflowNotifications } from './workflowNotifications';
 import { writePrivateJson } from '../app-shell/privateBrowserStorage';
 
 export const createNotificationActions = ({
@@ -11,6 +12,8 @@ export const createNotificationActions = ({
   hiddenWorkPhotoNotifications = [],
   pendingMasterReportNotifications = [],
   supplyTasks = [],
+  tasks = [],
+  unexpectedWorksList = [],
   loadAuditLog,
   notifications,
   prescriptionsList = [],
@@ -30,6 +33,7 @@ export const createNotificationActions = ({
       projects,
     }).filter(item => item.type === 'prescription');
     const merged = [
+      ...workflowNotifications(user, tasks, unexpectedWorksList),
       ...prescriptionNotes,
       ...hiddenWorkPhotoNotifications,
       ...pendingMasterReportNotifications,

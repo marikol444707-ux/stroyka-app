@@ -1,4 +1,5 @@
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import psycopg2.extras
@@ -544,9 +545,22 @@ class CrmRouteOwnershipTests(unittest.TestCase):
         sql, params = next(call for call in cursor.calls if call[0].startswith("INSERT INTO invite_codes"))
         self.assertIn("company_id,platform_account_id", sql)
         self.assertEqual(params[-2:], (4, 14))
+        self.assertRegex(params[0], r"^[A-F0-9]{20}$")
         self.assertEqual(resource_calls[0][:2], (4, "update"))
         self.assertEqual(response["invite"]["company_id"], 4)
         self.assertEqual(connection.commits, 1)
+
+    def test_invitation_requires_bounded_integer_lifetime(self):
+        for days in (0, -1, 91, True, "999"):
+            with self.subTest(days=days):
+                cursor = FakeCursor(fetchone_values=[lead_row(project_id=None), {"platform_account_id": 14}])
+                app, _, _, _ = self.build_app(cursor)
+                with self.assertRaises(HTTPException) as error:
+                    app.routes[("POST", "/crm/leads/{lead_id}/create-invite")](
+                        10, {"role": "мастер", "expiresInDays": days}, x_company_id="4",
+                        x_company_mode="company", current_user={"id": 9, "role": "директор"})
+                self.assertEqual(error.exception.status_code, 422)
+                self.assertFalse(any(sql.startswith("INSERT INTO invite_codes") for sql, _ in cursor.calls))
 
     def test_invite_rejects_project_outside_lead_company(self):
         cursor = FakeCursor(
@@ -800,7 +814,7 @@ class CrmRouteOwnershipTests(unittest.TestCase):
             "lead_id": 10,
             "created_at": "2026-07-15",
         }
-        cursor = FakeCursor(fetchone_values=[lead_row(), inserted])
+        cursor = FakeCursor(fetchone_values=[lead_row(), inserted, {"id": 42}])
         app, connection, _, resource_calls = self.build_app(cursor)
 
         response = app.routes[("POST", "/crm/leads/{lead_id}/tasks")](

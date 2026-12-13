@@ -88,8 +88,8 @@ export function buildPendingMasterReportNotifications({
       read: false,
       recipientUserId: user.id,
       time: String(row.date || ''),
-      text: 'Мастер ' + (row.masterName || row.master_name || '—')
+      text: ({бригадир:'Бригадир',субподрядчик:'Субподрядчик',мастер:'Мастер'}[row.masterRole] || 'Исполнитель') + ' ' + (row.masterName || row.master_name || '—')
         + ' сдал отчёт «' + (row.description || 'работа')
-        + '» по объекту «' + (row.project || '—') + '». Откройте журнал и проверьте.',
+        + '» по объекту «' + (row.project || '—') + '». ' + (row.comment ? row.comment + ' ' : '') + 'Откройте журнал и проверьте.',
     }));
 }

@@ -85,7 +85,7 @@ def register_estimate_reconciliations_module(app, deps):
             x_company_mode=x_company_mode,
         )
         actors = effective_company_actors(current_user, context)
-        return reconciliation_visibility_filter(
+        sql, params = reconciliation_visibility_filter(
             actors,
             document_roles,
             full_view_roles,
@@ -93,6 +93,20 @@ def register_estimate_reconciliations_module(app, deps):
             package_unrestricted_roles,
             customer_roles,
         )
+
+        restricted = {_positive_int(a.get("companyId") or a.get("company_id"))
+                      for a in actors if a.get("role") == "прораб"}
+        return sql, params, restricted
+
+    def present(row, restricted, items=None):
+        # Company belongs to the verified project, never to the request header.
+        result = reconciliation_payload(row[:25], items)
+        if restricted and (len(row) <= 25 or row[25] in restricted):
+            for entry in [result, *(result.get("items") or [])]:
+                for key in ("baseUnitPrice", "nextUnitPrice", "baseTotal", "nextTotal",
+                            "impact", "oldRow", "newRow", "notes"):
+                    entry.pop(key, None)
+        return result
 
     def write_actor(cur, current_user, x_company_id, x_company_mode, action_mode="update"):
         context = resolve_work_company_context(
@@ -117,12 +131,12 @@ def register_estimate_reconciliations_module(app, deps):
                            COUNT(i.id) AS item_count,
                            COALESCE(SUM(CASE
                              WHEN COALESCE(i.decision,'') ILIKE 'Проверить%%'
-                               OR COALESCE(i.decision,'')='На проверке' THEN 1 ELSE 0 END),0) AS review_count
+                               OR COALESCE(i.decision,'')='На проверке' THEN 1 ELSE 0 END),0) AS review_count, p.company_id
                       FROM estimate_reconciliations r
                       {owner_join}
                       LEFT JOIN estimate_reconciliation_items i ON i.reconciliation_id=r.id
                      WHERE {owner_match} AND ({where_sql})
-                     GROUP BY r.id,p.name
+                     GROUP BY r.id,p.name,p.company_id
                      ORDER BY r.id DESC"""
 
     def assert_package_access(actor, work_package):
@@ -218,13 +232,13 @@ def register_estimate_reconciliations_module(app, deps):
         conn = get_db()
         cur = conn.cursor()
         try:
-            visibility_sql, params = read_scope(cur, current_user, x_company_id, x_company_mode)
+            visibility_sql, params, restricted = read_scope(cur, current_user, x_company_id, x_company_mode)
             filters = [visibility_sql]
             if project_name:
                 filters.append("p.name=%s")
                 params.append(project_name)
             cur.execute(select_with_counts(" AND ".join(filters)), tuple(params))
-            return [reconciliation_payload(row) for row in (cur.fetchall() or [])]
+            return [present(row, restricted) for row in (cur.fetchall() or [])]
         finally:
             cur.close()
             conn.close()
@@ -239,7 +253,7 @@ def register_estimate_reconciliations_module(app, deps):
         conn = get_db()
         cur = conn.cursor()
         try:
-            visibility_sql, params = read_scope(cur, current_user, x_company_id, x_company_mode)
+            visibility_sql, params, restricted = read_scope(cur, current_user, x_company_id, x_company_mode)
             cur.execute(select_with_counts("r.id=%s AND " + visibility_sql), (id, *params))
             row = cur.fetchone()
             if not row:
@@ -257,7 +271,7 @@ def register_estimate_reconciliations_module(app, deps):
                              END,ABS(COALESCE(impact,0)) DESC,id""",
                 (id,),
             )
-            return reconciliation_payload(row, [item_payload(item) for item in (cur.fetchall() or [])])
+            return present(row, restricted, [item_payload(item) for item in (cur.fetchall() or [])])
         finally:
             cur.close()
             conn.close()
@@ -274,6 +288,7 @@ def register_estimate_reconciliations_module(app, deps):
         if base_id == next_id:
             raise HTTPException(status_code=400, detail="Нужно выбрать две разные сметы")
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor()
         try:
             actor = write_actor(cur, current_user, x_company_id, x_company_mode, action_mode="create")
@@ -427,6 +442,7 @@ def register_estimate_reconciliations_module(app, deps):
         if status and status not in ("Черновик", "На проверке", "Утверждена", "Отклонена"):
             raise HTTPException(status_code=400, detail="Недопустимый статус сверки")
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor()
         audit_payload = None
         try:
@@ -491,6 +507,7 @@ def register_estimate_reconciliations_module(app, deps):
         current_user: dict = Depends(get_current_user),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor()
         try:
             actor = write_actor(cur, current_user, x_company_id, x_company_mode)

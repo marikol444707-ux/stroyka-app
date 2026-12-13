@@ -55,3 +55,12 @@ test('late successful invitation cannot populate another company form',async()=>
  await createUserAccessActions(props).createSupplierInvite(()=>false);
  expect(props.setGeneratedInviteLink).not.toHaveBeenCalled();expect(props.refreshData).not.toHaveBeenCalled();
 });
+test('disable reason goes to the selected company, never into a URL', async()=>{
+ const props=setup();
+ global.fetch=jest.fn(async()=>({ok:true}));
+ await createUserAccessActions(props).deleteUser({id:9},'Завершение работ');
+ expect(fetch).toHaveBeenCalledWith('/api/users/9',expect.objectContaining({
+   method:'DELETE',body:JSON.stringify({reason:'Завершение работ'}),
+   headers:expect.objectContaining({'X-Company-Id':'7','Content-Type':'application/json'}),
+ }));
+});

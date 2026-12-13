@@ -3,8 +3,12 @@ import json
 from typing import Optional, Union
 from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from ..company_limits.service import require_user_capacity
+from ..company_limits.service import require_user_capacity, user_capacity
 from .access import ADMIN_ROLES, COMPANY_ROLES, transaction, target, assignments, require_role, save_membership, string_list, audit
+
+class Deactivation(BaseModel):
+    reason: str = Field(default='', max_length=240)
+
 
 class UserModel(BaseModel):
     name:str
@@ -16,6 +20,7 @@ class UserModel(BaseModel):
     assignedProjects:list[str]=Field(default_factory=list)
     assignedPackages:list[str]=Field(default_factory=list)
     active:Optional[bool]=None
+    disabledReason:str=Field(default='', max_length=240)
 
 
 def register_company_users(app,deps):
@@ -28,7 +33,11 @@ def register_company_users(app,deps):
             where='';params=[company,company,list(COMPANY_ROLES)]
             if actor['role'] not in (*ADMIN_ROLES,'бухгалтер'):
                 where=' AND u.id=%s';params.append(actor['id'])
+            admin = actor['role'] in ADMIN_ROLES
+            capacity = user_capacity(cur, company) if admin else None
             cur.execute('''SELECT u.id,u.name,u.email,u.company_id,u.project_id,u.project_name,
+                CASE WHEN NOT EXISTS(SELECT 1 FROM user_company_roles other
+                         WHERE other.user_id=u.id AND other.company_id<>%s) THEN u.last_login_at END AS last_login_at,
                 COALESCE(m.role,u.role) AS role,
                 CASE WHEN m.id IS NULL THEN u.assigned_projects ELSE m.assigned_projects END AS assigned_projects,
                 CASE WHEN m.id IS NULL THEN u.assigned_packages ELSE m.assigned_packages END AS assigned_packages,
@@ -38,9 +47,18 @@ def register_company_users(app,deps):
                 WHERE user_id=u.id AND company_id=%s ORDER BY active DESC,id DESC LIMIT 1) m ON TRUE
                 WHERE (m.id IS NOT NULL OR (u.company_id=%s AND NOT EXISTS
                     (SELECT 1 FROM user_company_roles any_membership WHERE any_membership.user_id=u.id))) AND u.role=ANY(%s)
-                    AND u.deleted_at IS NULL'''+where+' ORDER BY u.id',params)
+                    AND u.deleted_at IS NULL'''+where+' ORDER BY u.id',[company,*params])
+            rows = cur.fetchall()
+            disabled = [r['id'] for r in rows if not r['active']]
+            decisions = {}
+            if admin and disabled:
+                cur.execute('''SELECT DISTINCT ON (entity_id) entity_id,user_name,created_at,description,action
+                    FROM audit_log WHERE company_id=%s AND owner_scope='company' AND entity_type='user'
+                    AND entity_id=ANY(%s) AND action IN ('deactivate','access_enabled')
+                    ORDER BY entity_id,id DESC''', (company,disabled))
+                decisions = {r['entity_id']:r for r in cur.fetchall() if r['action']=='deactivate'}
             result=[]
-            for row in cur.fetchall():
+            for row in rows:
                 names=string_list(row['assigned_projects'])
                 result.append({'id':row['id'],'companyId':company,'name':row['name'],'email':row['email'],
                     'role':row['role'],'active':row['active'],'assignedProjects':names,
@@ -50,6 +68,14 @@ def register_company_users(app,deps):
                     'twoFactorRequired':bool(row['two_factor_required']) or requires_2fa(row['role']),
                     'twoFactorEnabled':bool(row['two_factor_enabled']),
                     'twoFactorConfirmedAt':str(row['two_factor_confirmed_at'] or '')})
+                if admin:
+                    data = result[-1]
+                    data['userCapacity'] = capacity
+                    data['lastLoginAt'] = row['last_login_at']
+                    decision = decisions.get(row['id'])
+                    if decision:
+                        data.update(disabledBy=decision['user_name'], disabledAt=decision['created_at'],
+                                    disabledReason=decision['description'])
             return result
 
     @app.post('/users')
@@ -107,7 +133,10 @@ def register_company_users(app,deps):
         elif requires_2fa(role):
             cur.execute('UPDATE users SET two_factor_required=TRUE WHERE id=%s',(user_id,))
         save_membership(cur,user_id,company,role,names,packages,active,membership)
-        audit(cur,actor,company,user_id,'access_update')
+        action = 'access_update'
+        if active != (membership.get('active') is not False):
+            action = 'access_enabled' if active else 'deactivate'
+        audit(cur,actor,company,user_id,action,values.get('disabledReason'))
         return {'ok':True}
 
     @app.put('/users/{user_id}')
@@ -125,7 +154,7 @@ def register_company_users(app,deps):
             return update(cur,actor,company,user_id,data,True)
 
     @app.delete('/users/{user_id}')
-    def deactivate(user_id:int,user:dict=Depends(authenticated),request:Request=None):
+    def deactivate(user_id:int,user:dict=Depends(authenticated),request:Request=None, data:Optional[Deactivation]=None):
         with transaction(deps,user,request,True) as (cur,actor,company):
             row,membership,shared=target(cur,user_id,company)
             if user_id==actor['id']:raise HTTPException(400,'Нельзя отключить собственный доступ')
@@ -135,7 +164,8 @@ def register_company_users(app,deps):
                             string_list(membership.get('assigned_packages')),False,membership)
             if not shared:
                 cur.execute('UPDATE users SET active=FALSE WHERE id=%s',(user_id,));revoke(cur,user_id)
-            audit(cur,actor,company,user_id,'deactivate')
+            if membership.get('active') is not False:
+                audit(cur,actor,company,user_id,'deactivate',data.reason if data else None)
             return {'ok':True}
 
     @app.post('/users/{user_id}/2fa-reset')

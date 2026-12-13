@@ -1,3 +1,4 @@
+import { brigadeAmounts } from '../utils/print/actAmounts';
 import React from 'react';
 import { formatRub } from '../utils/formatMoney';
 
@@ -7,9 +8,7 @@ export default function ProjectBrigadeCalculationSummary({
   C,
   card,
 }) {
-  const brigadeTotal = brigadeContractItems.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.priceBrigade || 0), 0);
-  const estimateTotal = brigadeContractItems.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.priceSmeta || 0), 0);
-  const economy = estimateTotal - brigadeTotal;
+  const {payable:brigadeTotal, estimate:estimateTotal, savings:economy} = brigadeAmounts(brigadeContractItems, 'quantity');
 
   if (brigadeTotal === 0 && estimateTotal === 0) {
     return (
@@ -28,14 +27,14 @@ export default function ProjectBrigadeCalculationSummary({
           <p style={{color: C.textSec, fontSize: '12px', margin: '0 0 4px'}}>Бригаде по договору</p>
           <b style={{color: C.accent, fontSize: '16px'}}>{formatRub(brigadeTotal)}</b>
         </div>
-        <div style={{display: showFinance ? 'block' : 'none'}}>
+        {showFinance && <div>
           <p style={{color: C.textSec, fontSize: '12px', margin: '0 0 4px'}}>По смете заказчика</p>
           <b style={{color: C.text, fontSize: '16px'}}>{formatRub(estimateTotal)}</b>
-        </div>
-        <div style={{display: showFinance ? 'block' : 'none'}}>
+        </div>}
+        {showFinance && <div>
           <p style={{color: C.textSec, fontSize: '12px', margin: '0 0 4px'}}>Экономия</p>
           <b style={{color: economy > 0 ? C.success : C.textMuted, fontSize: '16px'}}>{formatRub(economy)}</b>
-        </div>
+        </div>}
       </div>
     </div>
   );

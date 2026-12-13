@@ -47,7 +47,6 @@ class ItemScopesPostgresTests(unittest.TestCase):
             project=f['project'], companyId=f['companyId'], workPackage=f['workPackage'], items=items))
         path = '/supply-requests/%s' % request['id']
         self.api('foreman', 'PUT', path, {'action': 'confirm_prorab'})
-        self.api('director', 'PUT', path, {'action': 'approve_director'})
         return request, path, items
 
     def allocated(self):

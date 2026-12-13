@@ -1,6 +1,8 @@
-import React from 'react';
+import React, {useState} from 'react';
+import useMaterialOptions from '../features/supply/useMaterialOptions';
 import { Check, Plus, X } from 'lucide-react';
 import useAsyncSubmit from '../hooks/useAsyncSubmit';
+import { SUPPLIER_CATEGORIES } from '../constants/catalogs';
 import SupplyTemplates from '../features/supply/SupplyTemplates';
 import { templateItemsForProject } from '../features/supply/templateItems';
 import { formatRub } from '../utils/formatMoney';
@@ -13,7 +15,6 @@ function SupplyRequestForm({
   btnG,
   btnR,
   role,
-  isLeadership,
   newSupplyReq,
   setNewSupplyReq,
   priceHints,
@@ -30,6 +31,14 @@ function SupplyRequestForm({
     'Не удалось создать заявку. Проверьте список заявок перед повторной отправкой.',
   );
   const items = newSupplyReq.items || [];
+  const [attempted, setAttempted] = useState(false);
+  const options = useMaterialOptions(API, companyContext, projects, newSupplyReq.project, user?.id);
+  const invalidQuantity = item => !(Number.isFinite(Number(item.quantity)) && Number(item.quantity) > 0);
+  const submitValid = () => {
+    setAttempted(true);
+    if (items.some(row => !row.materialName?.trim() || invalidQuantity(row))) return;
+    return submit();
+  };
   const packageOptions = typeof getProjectWorkPackageOptions === 'function'
     ? getProjectWorkPackageOptions(newSupplyReq.project)
     : [];
@@ -69,32 +78,54 @@ function SupplyRequestForm({
       <SupplyTemplates API={API} companyContext={companyContext} user={user} C={C}
         draft={newSupplyReq} setDraft={setNewSupplyReq} disabled={pending}
         getProjectWorkPackageOptions={getProjectWorkPackageOptions} />
+      <select aria-label="Категория поставщиков" style={inp} value={newSupplyReq.category || ''}
+        onChange={e => setNewSupplyReq({...newSupplyReq, category:e.target.value})}>
+        <option value="">Без категории — ручной выбор поставщиков</option>
+        {SUPPLIER_CATEGORIES.map(category => <option key={category}>{category}</option>)}
+      </select>
       {items.map((it,idx)=>{
+        const term = it.materialName?.trim().toLocaleLowerCase('ru-RU');
+        const matches = term ? options.rows.filter(row => row.materialName.toLocaleLowerCase('ru-RU').includes(term)
+          && (!it.workPackage || it.workPackage === row.workPackage)) : [];
+        const exact = matches.find(row => row.materialName === it.materialName && row.unit === it.unit && row.workPackage === it.workPackage);
+        const badName = attempted && !term;
+        const badAmount = attempted && invalidQuantity(it);
         const hint = priceHints[(it.materialName||'').trim()];
         return (
           <React.Fragment key={idx}>
             <div className="supply-request-item">
-              <input placeholder="Материал *" value={it.materialName} onBlur={e=>fetchPriceHint(e.target.value)} onChange={e=>updateItem(idx,{materialName:e.target.value})} style={{...inp,marginBottom:0,fontSize:'13px'}}/>
+              <input placeholder="Материал *" aria-invalid={badName} value={it.materialName} onBlur={e=>{ if (role !== 'кладовщик') fetchPriceHint?.(e.target.value); }} onChange={e=>updateItem(idx,{materialName:e.target.value})} style={{...inp,...(badName ? {outline:'2px solid '+C.danger} : {}),marginBottom:0,fontSize:'13px'}}/>
               <select value={it.workPackage || ''} onChange={e=>updateItem(idx,{workPackage:e.target.value})} style={{...inp,marginBottom:0,fontSize:'13px'}}>
                 <option value="">Раздел сметы</option>
                 {packageOptions.map(pkg=><option key={pkg} value={pkg}>{pkg}</option>)}
               </select>
-              <input placeholder="Кол-во *" type="number" step="any" inputMode="decimal" value={it.quantity} onChange={e=>updateItem(idx,{quantity:e.target.value})} style={{...inp,marginBottom:0,fontSize:'13px'}}/>
+              <input placeholder="Кол-во *" type="number" step="any" inputMode="decimal" aria-invalid={badAmount} value={it.quantity} onChange={e=>updateItem(idx,{quantity:e.target.value})} style={{...inp,...(badAmount ? {outline:'2px solid '+C.danger} : {}),marginBottom:0,fontSize:'13px'}}/>
               <select value={it.unit} onChange={e=>updateItem(idx,{unit:e.target.value})} style={{...inp,marginBottom:0,fontSize:'13px'}}>
-                {UNITS.map(u=><option key={u}>{u}</option>)}
+                {[...new Set([...UNITS, it.unit].filter(Boolean))].map(u=><option key={u}>{u}</option>)}
               </select>
               {items.length>1
                 ? <button onClick={()=>removeItem(idx)} style={{...btnR,padding:'5px 8px'}}><X size={12}/></button>
                 : <span style={{width:'30px'}}/>}
             </div>
-            {hint && hint.stats && (
+            {badName && <p role="alert" style={{color:C.danger}}>В строке {idx+1} укажите материал</p>}
+            {badAmount && <p role="alert" style={{color:C.danger}}>В строке {idx+1} укажите количество больше нуля</p>}
+            {(exact ? [exact] : matches.slice(0, 6)).map(row => (
+              <div key={JSON.stringify([row.materialName,row.unit,row.workPackage])}>
+                {!exact && <button type="button" style={btnG} onClick={() =>
+                  updateItem(idx, {materialName:row.materialName, unit:row.unit, workPackage:row.workPackage})}>
+                  {row.materialName} · {row.unit} · {row.workPackage}
+                </button>}
+                {row.available > 0 && <span>На складе {row.available} {row.unit} · можно запросить выдачу</span>}
+              </div>
+            ))}
+            {role !== 'кладовщик' && hint && hint.stats && (
               <div style={{fontSize:'11px',color:C.textSec,margin:'0 0 8px 2px'}}>
                 💰 Раньше брали: от <b style={{color:C.success}}>{formatRub(hint.stats.min)}</b> до {formatRub(hint.stats.max)}, в среднем {formatRub(hint.stats.avg)}
                 {hint.catalog && hint.catalog[0] && <span> · мин. в каталоге: {formatRub(hint.catalog[0].price)} ({hint.catalog[0].supplierName})</span>}
               </div>
             )}
             {hint && hint.stats===null && <div style={{fontSize:'11px',color:C.textMuted,margin:'0 0 8px 2px'}}>💡 По этому материалу истории цен пока нет</div>}
-            {renderSupplyPlanningHint(it,idx)}
+            {renderSupplyPlanningHint(it,idx,Boolean(exact))}
           </React.Fragment>
         );
       })}
@@ -114,14 +145,12 @@ function SupplyRequestForm({
       <textarea placeholder="Комментарий (для чего, особенности)" value={newSupplyReq.notes} onChange={e=>setNewSupplyReq({...newSupplyReq,notes:e.target.value})} style={{...inp,height:'60px',resize:'vertical'}}/>
 
       <div style={{padding:'10px 12px',backgroundColor:C.infoLight||C.warningLight,border:'1.5px solid '+(C.infoBorder||C.warningBorder),borderRadius:'8px',marginBottom:'12px',fontSize:'12px',color:C.text}}>
-        {['мастер','субподрядчик','бригадир'].includes(role)?'ℹ️ После создания заявка попадёт прорабу на подтверждение':
-          role==='прораб'?'ℹ️ Заявка сразу пойдёт директору на утверждение':
-          isLeadership?'ℹ️ После создания заявка ожидает подтверждения прораба и утверждения директора. Затем можно запросить КП у поставщиков.':
-          'ℹ️ Заявка будет создана внутри снабжения. После утверждения директора выберите поставщиков через «Запросить КП».'}
+        Достаточно одного подтверждения от прораба, главного инженера, снабженца, замдиректора или директора. После утверждения система запросит КП у всех активных поставщиков указанной категории. Если совпадений нет, выберите поставщиков вручную.
       </div>
+      {options.error && <p role="status">Не удалось загрузить материалы сметы. Проверьте название и единицу вручную.</p>}
       {error && <p role="alert" style={{color:C.danger,fontSize:'12px'}}>{error}</p>}
       <div style={{display:'flex',gap:'8px',flexWrap:'wrap'}}>
-        <button onClick={submit} disabled={pending} aria-busy={pending} style={btnO}><Check size={14}/>{pending?'Создание…':'Создать заявку'}</button>
+        <button onClick={submitValid} disabled={pending} aria-busy={pending} style={btnO}><Check size={14}/>{pending?'Создание…':'Создать заявку'}</button>
         <button onClick={()=>setShowSupplyForm(false)} disabled={pending} style={btnG}><X size={14}/>Отмена</button>
       </div>
       </fieldset>

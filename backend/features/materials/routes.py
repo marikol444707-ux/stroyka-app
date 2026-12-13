@@ -5,6 +5,7 @@ project/package visibility, stock/price hiding and document-only object stock.
 Physical deletion remains disabled.
 """
 
+from ..money import amount_column
 from typing import Annotated, Optional
 
 import psycopg2.extras
@@ -98,7 +99,7 @@ def register_materials_module(app, deps):
     ):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        base = """SELECT id,company_id as "companyId",name,unit,quantity,price,min_quantity as "minQuantity",
+        base = f"""SELECT id,company_id as "companyId",name,unit,quantity,{amount_column('materials', 'price', cur)} AS price,min_quantity as "minQuantity",
                          project,category,COALESCE(work_package,'') as "workPackage"
                   FROM materials"""
         try:
@@ -169,7 +170,9 @@ def register_materials_module(app, deps):
                 if not can_select_stock:
                     d["quantity"] = 0
                 d["minQuantity"] = 0
-            if not can_see_prices:
+            if actor.get("role") == "кладовщик":
+                d.pop("price", None)
+            elif not can_see_prices:
                 d["price"] = 0
             out.append(d)
         return out
@@ -215,6 +218,8 @@ def register_materials_module(app, deps):
             owner_scope="company",
             company_id=actor["companyId"],
         )
+        if actor.get("role") == "кладовщик":
+            row.pop("price", None)
         return dict(row)
 
     @app.put("/materials/{id}")
@@ -253,14 +258,14 @@ def register_materials_module(app, deps):
             if old_project:
                 # Object stock belongs to document operations, never metadata edits.
                 cur.execute("""UPDATE materials
-                               SET name=%s,unit=%s,price=%s,min_quantity=%s,project=%s,category=%s,work_package=%s
+                               SET name=%s,unit=%s,price=COALESCE(%s,price),min_quantity=%s,project=%s,category=%s,work_package=%s
                                WHERE id=%s AND company_id=%s""",
-                            (m.name,unit,m.price,m.minQuantity,m.project,m.category,new_work_package,id,company_id))
+                            (m.name,unit,None if _current_user.get("role") == "кладовщик" else m.price,m.minQuantity,m.project,m.category,new_work_package,id,company_id))
             else:
                 cur.execute("""UPDATE materials
-                               SET name=%s,unit=%s,quantity=%s,price=%s,min_quantity=%s,project=%s,category=%s,work_package=%s
+                               SET name=%s,unit=%s,quantity=%s,price=COALESCE(%s,price),min_quantity=%s,project=%s,category=%s,work_package=%s
                                WHERE id=%s AND company_id=%s""",
-                            (m.name,unit,m.quantity,m.price,m.minQuantity,m.project,m.category,new_work_package,id,company_id))
+                            (m.name,unit,m.quantity,None if _current_user.get("role") == "кладовщик" else m.price,m.minQuantity,m.project,m.category,new_work_package,id,company_id))
             conn.commit()
         except psycopg2.Error as error:
             conn.rollback()

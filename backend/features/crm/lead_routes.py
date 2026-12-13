@@ -10,6 +10,7 @@ company_context.
 from typing import Optional
 
 import psycopg2.extras
+from ..input_validation import internal_error
 from fastapi import HTTPException, Depends, Header, HTTPException
 
 try:
@@ -23,6 +24,7 @@ except ModuleNotFoundError:
 def register_crm_leads_module(app, deps):
     get_db = deps["get_db"]
     require_roles = deps["require_roles"]
+    require_company_roles = deps.get("require_company_roles", require_roles)
     admin_roles = tuple(deps.get("admin_roles") or ())
     resolve_work_company_context = deps["resolve_work_company_context"]
     effective_company_actors = deps["effective_company_actors"]
@@ -87,6 +89,7 @@ def register_crm_leads_module(app, deps):
         _current_user: dict = Depends(require_roles(*admin_roles, "менеджер_crm")),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             owner = resolve_crm_create_owner(cur, _current_user, x_company_id, x_company_mode)
@@ -101,13 +104,13 @@ def register_crm_leads_module(app, deps):
             raise
         except Exception as error:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(error))
+            raise HTTPException(status_code=400, detail=internal_error(error))
         finally:
             cur.close()
             conn.close()
 
     @app.put("/crm-leads/{id}")
-    def update_crm_lead(id: int, data: dict, _current_user: dict = Depends(require_roles(*admin_roles, "менеджер_crm"))):
+    def update_crm_lead(id: int, data: dict, _current_user: dict = Depends(require_company_roles(*admin_roles, "менеджер_crm"))):
         conn = get_db()
         cur = conn.cursor()
         cur.execute("UPDATE crm_leads SET name=%s,phone=%s,email=%s,source=%s,budget=%s,notes=%s,stage=%s,photo_url=%s WHERE id=%s AND company_id=%s",
@@ -120,7 +123,7 @@ def register_crm_leads_module(app, deps):
         return {"ok": True}
 
     @app.delete("/crm-leads/{id}")
-    def delete_crm_lead(id: int, _current_user: dict = Depends(require_roles(*admin_roles, "менеджер_crm"))):
+    def delete_crm_lead(id: int, _current_user: dict = Depends(require_company_roles(*admin_roles, "менеджер_crm"))):
         conn = get_db()
         cur = conn.cursor()
         cur.execute("DELETE FROM crm_leads WHERE id=%s AND company_id=%s",(id, _current_user["companyId"]))

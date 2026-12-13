@@ -1,5 +1,6 @@
 """Routes moved verbatim from backend/main.py."""
 
+from ..warehouse_history.clock import movement_timestamp
 import datetime as dt
 import json
 from typing import Optional
@@ -8,6 +9,24 @@ import psycopg2
 import psycopg2.extras
 from ..input_validation import internal_error
 from fastapi import APIRouter, Depends, Header, HTTPException
+
+
+from ..company_context.service import effective_company_actors
+
+
+def receipt_quantities(receipt):
+    """Allow physical receipt fields only, including nested lines from OCR."""
+    visible = {k: receipt[k] for k in (
+        "id", "number", "date", "supplierId", "supplierName", "acceptedBy", "location", "project",
+        "status", "addedBy", "sourceType", "sourceId", "supplyDeliveryId", "supplyRequestId",
+        "warehouseTarget", "selectedAction", "companyId",
+    ) if k in receipt}
+    visible["items"] = [
+        {k: line[k] for k in ("id", "name", "materialName", "quantity", "documentQuantity", "shortage", "defective", "unit", "category", "workPackage",
+                              "shortage", "defective", "receivedQuantity") if k in line}
+        for line in receipt["items"] if isinstance(line, dict)
+    ]
+    return visible
 
 
 def register_warehouse_invoices_list_module(app, deps):
@@ -56,6 +75,10 @@ def register_warehouse_invoices_list_module(app, deps):
             cur.close(); conn.close()
             raise
         scope_cur.close()
+        actors = effective_company_actors(current_user, company_context)
+        by_company = {a["companyId"]: a for a in actors}
+        if len(actors) == 1:
+            current_user = actors[0]
         invoice_cols = (
             "id,number,date,supplier_id,supplier_name,accepted_by,location,project,vat,items,"
             "total_base,total_vat,total_with_vat,status,added_by,photo_url,source_type,source_id,"
@@ -72,10 +95,10 @@ def register_warehouse_invoices_list_module(app, deps):
             cur.execute(f"SELECT {invoice_cols} FROM warehouse_invoices WHERE TRUE{company_filter_sql} AND (project = ANY(%s) OR location = ANY(%s)) ORDER BY id DESC", tuple(company_filter_params + [allowed_projects, allowed_projects]))
         elif current_user.get("role") in ("снабженец", "кладовщик"):
             allowed_projects = user_project_names(current_user)
-            if not allowed_projects:
-                cur.close(); conn.close()
-                return []
-            cur.execute(f"SELECT {invoice_cols} FROM warehouse_invoices WHERE TRUE{company_filter_sql} AND (project = ANY(%s) OR location = ANY(%s)) ORDER BY id DESC", tuple(company_filter_params + [allowed_projects, allowed_projects]))
+            cur.execute(f"""SELECT {invoice_cols} FROM warehouse_invoices WHERE TRUE{company_filter_sql}
+                            AND ((COALESCE(project,'')='' AND COALESCE(NULLIF(warehouse_target,''),'main')='main')
+                                 OR project = ANY(%s)) ORDER BY id DESC""",
+                        tuple(company_filter_params + [allowed_projects]))
         else:
             cur.execute(f"SELECT {invoice_cols} FROM warehouse_invoices WHERE TRUE{company_filter_sql} ORDER BY id DESC", company_filter_params)
         rows = cur.fetchall()
@@ -135,6 +158,9 @@ def register_warehouse_invoices_list_module(app, deps):
             invoice_result["accountingRequired"] = warehouse_invoice_accounting_required(invoice_result)
             if r[0] in settlement_ids:
                 invoice_result.update(settlement_ids[r[0]])
+            actor = by_company.get(invoice_result["companyId"], current_user)
+            if actor.get("role") == "кладовщик":
+                invoice_result = receipt_quantities(invoice_result)
             result.append(invoice_result)
         return result
 
@@ -679,7 +705,7 @@ def register_warehouse_invoices_delete_module(app, deps):
                 items_list = []
             restored = 0
             actor_name = _current_user.get("name") or row.get("accepted_by") or row.get("added_by") or ""
-            date_time = dt.datetime.now().strftime("%d.%m.%Y, %H:%M")
+            date_time = movement_timestamp()
             for it in items_list:
                 name = (it.get("name") or "").strip()
                 try:

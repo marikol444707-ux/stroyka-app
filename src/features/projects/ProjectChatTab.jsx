@@ -1,3 +1,4 @@
+import { moscowTime } from '../../utils/moscowTime';
 import React from 'react';
 import {projectChatFeed} from '../data-loaders/dataLoadActions';
 
@@ -6,13 +7,13 @@ export default function ProjectChatTab({
   C,
   btnG,
   btnO,
-  fileSrc,
+  fileSrc = value=>value,
   inp,
   loadProjectChat,
   project,
   projectChatMessage,
   projectChatMessages,
-  roleColor,
+  roleColor = ()=>C.text,
   sendProjectChatMessage,
   setProjectChatMessage,
   setShowPhotoModal,
@@ -20,6 +21,11 @@ export default function ProjectChatTab({
 }) {
   const feed = projectChatFeed(projectChatMessages, companyId, project.name);
   const messages = feed.messages;
+  const loadRef = React.useRef(loadProjectChat);
+  loadRef.current = loadProjectChat;
+  React.useEffect(()=>{
+    if (feed.key) loadRef.current?.(project.name);
+  },[feed.key,project.name]);
 
   return (
     <div>
@@ -42,7 +48,7 @@ export default function ProjectChatTab({
                 {message.text && <p style={{ margin: 0, fontSize: '13px' }}>{message.text}</p>}
                 {messagePhoto && <img src={messagePhoto} alt="" style={{ width: '180px', borderRadius: '8px', display: 'block', marginTop: '6px', cursor: 'pointer' }} onClick={() => setShowPhotoModal(messagePhoto)} />}
                 <div style={{ fontSize: '10px', color: isMe ? 'rgba(255,255,255,0.7)' : C.textMuted, marginTop: '4px', textAlign: 'right' }}>
-                  {message.createdAt ? new Date(message.createdAt).toLocaleTimeString('ru-RU') : ''}
+                  {message.createdAt ? moscowTime(message.createdAt) : ''}
                 </div>
               </div>
             </div>

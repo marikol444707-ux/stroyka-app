@@ -66,3 +66,23 @@ class PublicLeadUploadPolicyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CleanupIsolationTests(unittest.TestCase):
+    def test_first_file_deletion_is_committed_before_second_storage_call(self):
+        from unittest.mock import MagicMock
+        from .routes import _cleanup_expired_public_lead_uploads
+        conn = MagicMock()
+        cur = conn.cursor.return_value
+        rows = [('token-one',1,'one',''),('token-two',2,'two','')]
+        cur.fetchall.return_value = rows
+        cur.fetchone.side_effect = [*rows, None]
+        visits = []
+        def delete(path, **kwargs):
+            visits.append((path, conn.commit.call_count))
+            if path == 'two':
+                raise OSError('offline')
+        count = _cleanup_expired_public_lead_uploads(lambda: conn, delete, MagicMock())
+        self.assertEqual(count, 1)
+        self.assertEqual([r[0] for r in visits], ['one','two'])
+        self.assertGreater(visits[1][1], visits[0][1])

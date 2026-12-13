@@ -63,3 +63,11 @@ it('loads only the selected company and actor sending', () => {
   rerender(<WorkSubmissionRecovery {...props} user={{id: 12}} />);
   expect(screen.queryByRole('region', {name: 'Сохранённая отправка'})).toBeNull();
 });
+
+it('N98 shows a confirmed batch without a recovery warning during refresh', () => {
+  pendingWorkBatch.mockReturnValueOnce({next: 1, commands: [{}]});
+  isWorkBatchInFlight.mockReturnValueOnce(false);
+  render(<WorkSubmissionRecovery {...props}/>);
+  expect(screen.queryByText('Нужно проверить результат отправки')).toBeNull();
+  expect(screen.getByText('Работы сохранены')).toBeInTheDocument();
+});

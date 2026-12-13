@@ -26,12 +26,13 @@ class SupplierIssuedAccessCorrectionsPostgresTests(unittest.TestCase):
     def setUpClass(cls):
         Fixture.setUpClass.__func__(cls)
         # The shared supplier-chain fixture intentionally uses the older
-        # baseline. Apply the real claims migration to this disposable DB.
+        # baseline. Apply the deployed journal ownership and claims migrations.
         root=Path(__file__).resolve().parents[3]
         conn=cls.main.get_db()
         try:
             with conn,conn.cursor() as cur:
-                for name,relation in (('0027_work_material_accounting','work_material_operations'),
+                for name,relation in (('0023_quality_journal_owners','quality_owner_bootstraps'),
+                                      ('0027_work_material_accounting','work_material_operations'),
                                       ('0033_supply_claim_cases','supply_claim_events')):
                     cur.execute('SELECT to_regclass(%s)',(relation,))
                     if cur.fetchone()[0]:continue
@@ -179,6 +180,8 @@ class SupplierIssuedAccessCorrectionsPostgresTests(unittest.TestCase):
         source,target,connection,request,recipient,offer,invoice,delivery,url=self.chain(ship=True,file=True,stock=True)
         receipt=confirm_test_receipt(self,'foreman',delivery,
             dict(receivedQuantity=1,qualityStatus='Принято',receivedBy='Synthetic receiver'))['invoiceId']
+        self.assertEqual(self.sql('SELECT company_id,project_id FROM material_inspection_journal WHERE delivery_id=%s',
+                                  (delivery,)), [(2,self.fixture['projectId'])])
         self.sql('UPDATE supplier_invoices SET file_url=%s WHERE id=%s',(url,invoice))
         self.sql('UPDATE supply_deliveries SET document_url=%s WHERE id=%s',(url,delivery))
         self.sql('UPDATE warehouse_invoices SET photo_url=%s,photo_urls=%s WHERE id=%s',(url,'["'+url+'"]',receipt))

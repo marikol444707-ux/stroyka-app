@@ -99,6 +99,13 @@ class OrganizationDirectoryPostgresTests(unittest.TestCase):
         self.assertTrue(all(set(r)=={'inviteId','purpose','role','status','createdAt','expiresAt','linkIssueCount'} for r in rows))
         self.assertEqual(before,self.sql('SELECT to_jsonb(i) FROM invite_codes i ORDER BY id'))
 
+        for company in (3, 2):
+            self.sql('''INSERT INTO audit_log(user_id,user_name,user_role,action,entity_type,entity_id,owner_scope,company_id)
+                VALUES(%s,'Автор','директор','invite_revoked','invite_code',%s,'company',%s)''',
+                (self.fixture['users']['director']['id'],used,company))
+            rows = self.api('admin','GET','/system/companies/2/participant-invitations?status=revoked')['items']
+            self.assertEqual([r['inviteId'] for r in rows], [used] if company == 2 else [])
+
     def test_platform_link_reissue_replaces_old_code_and_enforces_five(self):
         migration = importlib.import_module('migrations.versions.0130_invite_link_issues')
         from types import SimpleNamespace

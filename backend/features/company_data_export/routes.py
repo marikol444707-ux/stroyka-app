@@ -162,6 +162,16 @@ def _start_export(deps, cur, conn, user, company_id, source):
     sweep_expired_exports(cur, _export_dir(deps))
     if fetch_company(cur, company_id) is None:
         raise HTTPException(status_code=404, detail="Компания не найдена")
+    # Serialize creation only until commit. The worker builds the archive outside the lock.
+    cur.execute("SELECT pg_advisory_xact_lock(513104, %s)", (company_id,))
+    cur.execute("""SELECT * FROM company_data_exports WHERE company_id=%s AND source=%s
+                   AND requested_by_user_id=%s AND status IN ('queued','running')
+                   AND expires_at > %s ORDER BY id DESC LIMIT 1""",
+                (company_id, source, user["id"], utcnow()))
+    pending = cur.fetchone()
+    if pending:
+        conn.commit()
+        return public_export_job(pending, _download_url(source, company_id, pending["id"]))
     measured = measure_company_export(cur, company_id)
     row_limit, file_limit = _limits(deps)
     is_async = measured["rowCount"] > row_limit or measured["fileCount"] > file_limit

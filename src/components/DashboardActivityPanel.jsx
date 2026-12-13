@@ -1,14 +1,12 @@
 import React from 'react';
 
-const activityTimeText = (value) => {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString('ru-RU');
-};
+import { auditActionLabel } from '../utils/auditActionLabels';
+import { moscowTime } from '../utils/moscowTime';
+
+const activityTimeText = value => value ? moscowTime(value) : '';
 
 const activityActionText = (row) => {
-  const action = String(row?.action || '').trim();
+  const action = auditActionLabel(String(row?.action || '').trim());
   const description = String(row?.description || '').trim();
   if (action && description && description !== action) return `${action} — ${description}`;
   return action || description;

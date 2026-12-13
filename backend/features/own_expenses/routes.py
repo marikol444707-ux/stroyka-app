@@ -764,6 +764,7 @@ def register_own_expenses_module(app, deps):
             raise HTTPException(status_code=400, detail="Сумма траты должна быть больше нуля")
 
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             employee = _find_employee_by_telegram(cur, telegram_id, telegram_chat_id)

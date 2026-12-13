@@ -95,6 +95,7 @@ class LeadEmailNotifier:
             return {"processed": 0, "sent": 0, "retrying": 0, "paused": "configuration_incomplete"}
 
         conn = self.get_db()
+        conn.autocommit = False
         cur = conn.cursor()
         try:
             cur.execute(
@@ -132,6 +133,7 @@ class LeadEmailNotifier:
             outbox_id, company_id, lead_id, attempts = row
             sent = self.notify(company_id, lead_id)
             update_conn = self.get_db()
+            update_conn.autocommit = False
             update_cur = update_conn.cursor()
             try:
                 if sent:

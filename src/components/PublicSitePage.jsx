@@ -1,3 +1,4 @@
+import { phoneMask } from '../features/public-site/phoneMask';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Calculator,
@@ -72,6 +73,25 @@ import {
 const PublicSitePage = ({ onLogin }) => {
   const [calc, setCalc] = useState(publicCalcDefaults);
   const [showMobileActions, setShowMobileActions] = useState(false);
+  const [catalogLabels, setCatalogLabels] = useState({});
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const response = await fetch('/project-catalog.json');
+        if (!response.ok) return;
+        const catalog = await response.json();
+        const labels = {};
+        for (const direction of catalog.directions || []) {
+          const label = direction.summary?.split('·').pop().trim();
+          if (label && label.startsWith('от ')) labels[direction.title] = label;
+        }
+        if (active) setCatalogLabels(labels);
+      } catch { /* Без каталога цену направления не подменяем расчётом отдельного дома. */ }
+    };
+    load();
+    return () => { active = false; };
+  }, []);
   const [selectedReferenceId, setSelectedReferenceId] = useState(referenceDirections[0].id);
   const [selectedReferenceExample, setSelectedReferenceExample] = useState(getReferenceProjectCards(referenceDirections[0])[0].title);
   const [selectedReferenceMediaId, setSelectedReferenceMediaId] = useState('render-front');
@@ -652,7 +672,6 @@ const PublicSitePage = ({ onLogin }) => {
               {referenceDirections.map((item) => {
                 const isActive = selectedReference.id === item.id;
                 const projectCards = getReferenceProjectCards(item);
-                const directionEstimate = getReferenceProjectEstimate(item, projectCards[0]);
                 const mediaCount = getProjectMediaSequence(item, projectCards[0]).length;
                 const planCount = getProjectMediaSequence(item, projectCards[0])
                   .filter((media) => media.role === 'plan' || media.kind === 'plan').length;
@@ -666,7 +685,7 @@ const PublicSitePage = ({ onLogin }) => {
                   >
                     <ProjectConceptThumb direction={item} project={projectCards[0]} />
                     <span className="public-reference-count">{projectCards.length} проекта</span>
-                    <span className="public-reference-price">{directionEstimate.fromLabel}</span>
+                    <span className="public-reference-price">{catalogLabels[item.title] || 'Стоимость по запросу'}</span>
                     <span className="public-reference-media-note">{mediaCount} вида · {planCount} план</span>
                     <h3>{item.title}</h3>
                     <p>{item.text}</p>
@@ -1330,7 +1349,7 @@ const PublicSitePage = ({ onLogin }) => {
               ref={requestPhoneInputRef}
               className="ym-disable-keys ym-hide-content"
               value={lead.phone}
-              onChange={(event) => setLead({ ...lead, phone: event.target.value })}
+              onChange={(event) => setLead({ ...lead, phone: phoneMask(event.target.value) })}
               placeholder="+7"
               required
             />
@@ -1387,7 +1406,7 @@ const PublicSitePage = ({ onLogin }) => {
           </label>
           <label>
             Телефон
-            <input className="ym-disable-keys ym-hide-content" value={partnerLead.phone} onChange={(event) => setPartnerLead({ ...partnerLead, phone: event.target.value })} placeholder="+7" required />
+            <input className="ym-disable-keys ym-hide-content" value={partnerLead.phone} onChange={(event) => setPartnerLead({ ...partnerLead, phone: phoneMask(event.target.value) })} placeholder="+7" required />
           </label>
           <label>
             Email

@@ -390,3 +390,17 @@ describe('public project actions', () => {
     expect(screen.getByRole('textbox', { name: 'Дополнительные пожелания' })).toHaveValue('Кабинет рядом со входом');
   });
 });
+
+test('цены направлений совпадают с опубликованным каталогом', async () => {
+  const catalog = require('../../public/project-catalog.json');
+  global.fetch = jest.fn(async url => ({ok: url === '/project-catalog.json',json: async () => catalog}));
+  window.matchMedia = jest.fn().mockReturnValue({ matches: false });
+  const {container} = render(<PublicSitePage onLogin={jest.fn()} />);
+  await act(async () => {});
+  const cards = container.querySelectorAll('.public-reference-card');
+  expect(cards.length).toBe(catalog.directions.length);
+  for (const card of cards) {
+    const record = catalog.directions.find(d => d.title === card.querySelector('h3').textContent);
+    expect(card.querySelector('.public-reference-price').textContent).toBe(record.summary.split('·').pop().trim());
+  }
+});

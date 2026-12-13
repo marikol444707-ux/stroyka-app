@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
+import {statementToday} from '../utils/print/signedStatements';
+import {journalRowMatchesProject} from '../features/work-journal/journalProjectMatch';
 import { Eye, FileText } from 'lucide-react';
 import { uniqueStoredProjectForName } from '../features/estimates/projectEstimateOwnership';
 import { contractsForProject } from '../features/projects/projectContractScope';
-import { financeRowMatchesProject } from '../utils/projectEconomyUtils';
+import { expenseBasis, financeRowMatchesProject, portfolioTotals } from '../utils/projectEconomyUtils';
 import { isDirectObjectExpense, projectPaymentCostBesideDirectExpenses } from '../utils/projectPaymentUtils';
 import { formatRub } from '../utils/formatMoney';
 
@@ -17,7 +19,7 @@ export default function AccountingDocumentsPanel({
   accountingDocProject,
   setAccountingDocProject,
   projects,
-  projectPayments,
+  projectPayments, expByCategory, estimatesList,
   manualExpenses,
   projectPlanDone,
   ownExpenses,
@@ -51,10 +53,13 @@ export default function AccountingDocumentsPanel({
   const [journalError, setJournalError] = useState(null);
   const selectedProject = uniqueStoredProjectForName(projects, accountingDocProject);
 
+  const [statement, setStatement] = useState({});
+  const scope = selectedProject && [selectedProject.companyId,selectedProject.id].join('/');
+  const fields = statement.scope===scope ? statement : {scope, date:statementToday()};
   const handleDocAction = (doc, project) => {
     if (doc === 'Паспорт') showPreview(buildPassportContent(project), 'Паспорт объекта');
-    if (doc === 'КС-2') showKS2(project);
-    if (doc === 'КС-3') showPreview(buildKS3Content(project), 'КС-3');
+    if (doc === 'КС-2') showKS2(project,fields);
+    if (doc === 'КС-3') showPreview(buildKS3Content(project,fields), 'КС-3');
     if (doc === 'ЖПР') {
       setJournalError(null);
       try {
@@ -104,7 +109,8 @@ export default function AccountingDocumentsPanel({
     if (!selectedProject) return null;
 
     const planDone = projectPlanDone(selectedProject);
-    const budget = Number(selectedProject.budget || 0);
+    const totals = portfolioTotals([selectedProject], estimatesList, expByCategory || (() => ({})));
+    const budget = totals.budget;
     const onThisObject = row => financeRowMatchesProject(row, selectedProject);
     const ownExp = (ownExpenses || [])
       .filter(expense => onThisObject(expense) && expense.status === 'Возмещено')
@@ -118,8 +124,8 @@ export default function AccountingDocumentsPanel({
     const paymentJournalOut = (projectPayments || [])
       .filter(onThisObject)
       .reduce((sum, payment) => sum + projectPaymentCostBesideDirectExpenses(payment, directRows), 0);
-    const factCost = accExp + paymentJournalOut + directExp;
-    const margin = planDone.done - factCost;
+    const factCost = expByCategory ? totals.expenses : accExp + paymentJournalOut + directExp;
+    const margin = expByCategory ? totals.profit : planDone.done - factCost;
     const materialControl = materialControlSummaryForProject(selectedProject);
     const materialRiskRows = materialControl.outsideRows.length + materialControl.stockMismatchRows.length;
     const moneyText = (value) => formatRub(Number(value || 0));
@@ -162,6 +168,23 @@ export default function AccountingDocumentsPanel({
 
     return (
       <div>
+        <details style={{...card,padding:14,marginBottom:12}}>
+          <summary style={{cursor:'pointer',fontWeight:600}}>КС-2 и КС-3 · период и реквизиты</summary>
+          <p>Включаются подписанные и оплаченные акты за весь выбранный период. Без дат учитываются все такие акты объекта. Акт на границе периода не делится.</p>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(195px,100%),1fr))',gap:12}}>
+            {[
+              ['from','Начало периода','date'],['to','Конец периода','date'],
+              ['date','Дата документа','date'],['number','Номер документа'],
+              ['contract','Договор', 'text',selectedProject.contractNumber],
+              ['customer','Заказчик','text',selectedProject.client],
+              ['sender','Сдал'],['receiver','Принял'],
+            ].map(([key,label,type='text',placeholder])=><label key={key} style={{fontSize:13}}>
+              {label}<input type={type} maxLength={160} placeholder={placeholder || ''} value={fields[key] || ''}
+                style={{display:'block',marginTop:5,padding:9,border:'1px solid #94a3b8',borderRadius:7,width:'100%',boxSizing:'border-box'}}
+                onChange={e=>setStatement({...fields,[key]:e.target.value})}/>
+            </label>)}
+          </div>
+        </details>
         <div style={{ display: 'flex', gap: '8px', marginBottom: '15px', flexWrap: 'wrap' }}>
           {DOC_BUTTONS.map(doc => (
             <button
@@ -183,10 +206,10 @@ export default function AccountingDocumentsPanel({
             <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Бюджет (договор)</p><b style={{ color: C.text, fontSize: '14px' }}>{formatRub(budget)}</b></div>
             <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Выполнено по смете</p><b style={{ color: C.accent, fontSize: '14px' }}>{formatRub(planDone.done)}</b></div>
             <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Факт расходов</p><b style={{ color: C.warning, fontSize: '14px' }}>{formatRub(factCost)}</b></div>
-            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Маржа</p><b style={{ color: margin >= 0 ? C.success : C.danger, fontSize: '14px' }}>{formatRub(margin)}</b></div>
+            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>{expByCategory ? 'Прибыль' : 'Маржа'}</p><b style={{ color: margin >= 0 ? C.success : C.danger, fontSize: '14px' }}>{margin===null ? 'Нужна сверка актов' : formatRub(margin)}</b></div>
           </div>
           <p style={{ color: C.textMuted, fontSize: '10px', margin: '8px 0 0', lineHeight: 1.4 }}>
-            Факт = платежный журнал ({formatRub(paymentJournalOut)}) + прямые расходы ({formatRub(directExp)}) + подотчётные ({formatRub(accExp)}). Расшифровка: возмещения ({formatRub(ownExp)}), поставщики ({formatRub(supExp)}), бригады ({formatRub(brigExp)}).
+            {expByCategory ? <>{expenseBasis}. Прибыль равна сумме подписанных актов за вычетом расходов.</> : <>Факт = платежный журнал ({formatRub(paymentJournalOut)}) + прямые расходы ({formatRub(directExp)}) + подотчётные ({formatRub(accExp)}). Расшифровка: возмещения ({formatRub(ownExp)}), поставщики ({formatRub(supExp)}), бригады ({formatRub(brigExp)}).</>}
           </p>
         </div>
 
@@ -276,7 +299,8 @@ export default function AccountingDocumentsPanel({
 
         <div>
           <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '10px' }}>Акты по проекту:</b>
-          {(interimActs || []).filter(act => act.project === accountingDocProject).map(act => (
+          {(interimActs || []).filter(act => Number(act.companyId)===Number(selectedProject.companyId)
+            && journalRowMatchesProject(act,selectedProject,projects)).map(act => (
             <div key={act.id} style={{ ...card, padding: '12px', marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <b style={{ fontSize: '13px', color: C.text }}>{'Акт №' + act.id + ' · ' + act.masterName}</b>

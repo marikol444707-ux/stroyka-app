@@ -234,6 +234,8 @@ class ClientUserAccessTests(unittest.TestCase):
             def execute(self, sql, params=()):
                 statement = " ".join(sql.split()).lower()
                 self._row = None
+                if "select action,description from audit_log" in statement:
+                    return
                 if "select * from users" in statement:
                     self._row = user
                     return

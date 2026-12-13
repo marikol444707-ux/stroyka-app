@@ -25,7 +25,7 @@ except ModuleNotFoundError:
         reserve_ip_attempt,
     )
 
-BLOCKED_LOGIN_DETAIL = "Доступ отключён. Войти нельзя, пока доступ не вернут."
+BLOCKED_LOGIN_DETAIL = "Доступ отключён. Войти нельзя. Обратитесь к руководителю компании."
 
 
 def _reject_suspended_company_login(conn, cur, user):
@@ -76,9 +76,6 @@ def register_auth_login_module(app, deps):
         # Логинимся: пароль проверяем в Python, чтобы поддержать хеши и старые plaintext-пароли.
         cur.execute("SELECT * FROM users WHERE LOWER(email)=LOWER(%s)", (email,))
         user = cur.fetchone()
-        if user and user.get("active") is False:
-            conn.close()
-            raise HTTPException(status_code=403, detail=BLOCKED_LOGIN_DETAIL)
         if not user or not verify_password(data.password, user.get("password") or ""):
             blocked = record_account_failure(conn, cur, ip, email, now)
             error = login_rate_error(cur, ip, email, now) if blocked else None
@@ -86,6 +83,21 @@ def register_auth_login_module(app, deps):
             if error:
                 raise error
             raise HTTPException(status_code=401, detail="Неверный email или пароль")
+        if user.get("active") is False:
+            # Explain a company decision only after validating the password.
+            detail = BLOCKED_LOGIN_DETAIL
+            try:
+                if user.get('company_id'):
+                    cur.execute("""SELECT action,description FROM audit_log
+                        WHERE owner_scope='company' AND company_id=%s AND entity_type='user'
+                          AND entity_id=%s AND action IN ('deactivate','access_enabled')
+                        ORDER BY id DESC LIMIT 1""", (user['company_id'],user['id']))
+                    decision = cur.fetchone()
+                    if decision and decision['action']=='deactivate' and decision.get('description'):
+                        detail = f"Доступ отключён. {decision['description']}. Обратитесь к руководителю компании."
+            finally:
+                conn.close()
+            raise HTTPException(status_code=403, detail=detail)
         clear_account_failures(cur, ip, email)
         _reject_suspended_company_login(conn, cur, user)
         # Успех — сбрасываем счётчик

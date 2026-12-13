@@ -260,7 +260,7 @@ export default function CustomerCabinetPage(props) {
               </div>
               <div style={{ ...card, padding: '16px', textAlign: 'center' }}>
                 <p style={{ color: C.textSec, fontSize: '12px', margin: '0 0 4px' }}>Бюджет</p>
-                <b style={{ color: C.text, fontSize: '16px' }}>{formatRub(budgetShown)}</b>
+                <b style={{ color: C.text, fontSize: '16px' }}>{progressUnavailable && !Number(myProject.budget) ? progressUnavailable : formatRub(budgetShown)}</b>
               </div>
               <div style={{ ...card, padding: '16px', textAlign: 'center' }}>
                 <p style={{ color: C.textSec, fontSize: '12px', margin: '0 0 4px' }}>Срок сдачи</p>
@@ -327,6 +327,8 @@ export default function CustomerCabinetPage(props) {
                 if (issue) return <p role="status">{issue}</p>;
                 const pending = (unexpectedWorksList || []).filter(
                   (row) => customerProjectRecord(row, myProject) && row.status === 'Ожидает согласования'
+                    && Number(row.price) > 0 && (Number(row.total) > 0 ||
+                      (row.changeType === 'Исключение объёма' && Number(row.total) < 0))
                 );
                 const approved = (unexpectedWorksList || []).filter(
                   (row) => customerProjectRecord(row, myProject)
@@ -371,7 +373,7 @@ export default function CustomerCabinetPage(props) {
                                 ' ' +
                                 row.unit +
                                 (row.price > 0 ? ' · ' + formatRub(row.price) + '/' + row.unit : '') +
-                                (row.total > 0 ? ' · итого ' + formatRub(row.total) : '')}
+                                (Number(row.total) !== 0 ? ' · итого ' + formatRub(row.total) : '')}
                             </p>
                             <p style={{ color: '#92400e', margin: '0 0 8px', fontSize: '11px' }}>
                               {'Запросил: ' + row.addedBy + (row.reason ? ' · Причина: ' + row.reason : '')}
@@ -389,7 +391,7 @@ export default function CustomerCabinetPage(props) {
                                 style={{ ...btnGr, padding: '5px 10px', fontSize: '11px' }}
                               >
                                 <Check size={11} />
-                                Согласовать
+                                Согласен
                               </button>
                               <button
                                 onClick={async () => {
@@ -403,7 +405,7 @@ export default function CustomerCabinetPage(props) {
                                 style={{ ...btnR, padding: '5px 10px', fontSize: '11px' }}
                               >
                                 <X size={11} />
-                                Отказать
+                                Не согласен
                               </button>
                             </div>
                           </div>
@@ -432,7 +434,7 @@ export default function CustomerCabinetPage(props) {
                               {row.description + ' · ' + row.status + ' · ' +formatRub((row.total || 0)) + ' · ' + row.approvedAt}
                             </span>
                             {isApprovedEstimateChangeStatus(row.status) && <button
-                              onClick={() => showPreview(buildSupplementaryAgreementContent(row, myProject), 'Доп.соглашение № ' + row.id)}
+                              onClick={() => showPreview(buildSupplementaryAgreementContent(row, myProject), 'Доп.соглашение № ' + (row.agreementNumber || '____'))}
                               style={{ ...btnB, padding: '3px 8px', fontSize: '10px' }}
                               title="Распечатать доп.соглашение"
                             >

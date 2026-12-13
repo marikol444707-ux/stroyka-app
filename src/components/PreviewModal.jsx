@@ -1,4 +1,5 @@
 import React, {useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {statementFile} from '../utils/print/statementExport';
 import { Printer, X } from 'lucide-react';
 import {sanitizeDocumentHtml} from '../utils/safeHtml';
 import { journalScopeKey } from '../hooks/useJournalMutation';
@@ -46,6 +47,35 @@ export default function PreviewModal({content, title, onClose, onPrint}) {
     () => sanitizeDocumentHtml(content),
     [content],
   );
+  const statement = safeContent.includes('<section class="signed-statement"');
+  const [downloading,setDownloading]=useState(false);
+  const [downloadError,setDownloadError]=useState('');
+  const latest=useRef(null);
+  useLayoutEffect(()=>{
+    latest.current=safeContent;
+    return ()=>{latest.current=null;};
+  },[safeContent]);
+  const download=async format=>{
+    if (blocked || stale || invalid.current || downloading) return;
+    setDownloading(true);
+    setDownloadError('');
+    try {
+      const file=await statementFile(safeContent,format);
+      if (invalid.current || latest.current!==safeContent || opened.scope!==journalScopeKey() ||
+          opened.revision!==getQualityJournalRevision()) return;
+      const href=URL.createObjectURL(file);
+      const link=document.createElement('a');
+      link.href=href;
+      link.download=String(title || 'Документ').replace(/[^a-zа-яё0-9 _-]/gi,'_')+'.'+format;
+      document.body.appendChild(link);
+      try { link.click(); }
+      finally { link.remove(); setTimeout(()=>URL.revokeObjectURL(href),30000); }
+    } catch {
+      setDownloadError('Не удалось сформировать файл. Попробуйте ещё раз.');
+    } finally {
+      setDownloading(false);
+    }
+  };
   const isEstimateSummary = safeContent.includes('class="eps-table"');
 
   return (
@@ -54,6 +84,10 @@ export default function PreviewModal({content, title, onClose, onPrint}) {
         <div className="document-preview-header" style={{padding:'16px 24px',borderBottom:'1px solid #e5e7eb',display:'flex',justifyContent:'space-between',alignItems:'center',backgroundColor:'#f9fafb',borderRadius:'16px 16px 0 0'}}>
           <b style={{color:'#111827',fontSize:'15px'}}>{isEstimateSummary ? 'Изменения сметы' : '📄 '+title}</b>
           <div className="document-preview-actions" style={{display:'flex',gap:'10px'}}>
+            {statement && ['pdf','xlsx'].map(format=><button key={format} type="button"
+              aria-label={'Скачать '+format.toUpperCase()} disabled={blocked || stale || downloading}
+              onClick={()=>download(format)} style={{minWidth:56,borderRadius:8,border:'1px solid #94a3b8',
+                backgroundColor:'white',color:'#154c70',fontWeight:700,cursor:'pointer'}}>{format.toUpperCase()}</button>)}
             <button aria-label="Распечатать" disabled={blocked || stale} onClick={print} style={{padding:'8px 20px',background:'linear-gradient(135deg,#f97316,#ea580c)',color:'white',border:'none',borderRadius:'8px',cursor:'pointer',fontSize:'14px',fontWeight:'600',display:'flex',alignItems:'center',gap:'6px'}}>
               <Printer size={14}/><span>Распечатать</span>
             </button>
@@ -62,6 +96,7 @@ export default function PreviewModal({content, title, onClose, onPrint}) {
             </button>
           </div>
         </div>
+        {downloadError && <p role="alert">{downloadError}</p>}
         <div className="document-preview-body" style={{flex:1,overflowY:'auto',padding:'24px',backgroundColor:'white',borderRadius:'0 0 16px 16px',colorScheme:'light'}}>
           {blocked || stale
             ? <div role="alert">Предпросмотр устарел. Обновите данные и сформируйте документ заново.</div>

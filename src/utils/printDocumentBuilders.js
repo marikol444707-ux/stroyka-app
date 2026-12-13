@@ -1,9 +1,9 @@
+import {displayedProjectBudget} from './projectBudgetDisplay';
 import { selectRegulatoryRecords } from './regulatoryRecordScope';
 import { docEsc, normalizeDocDate, parseWorkMaterials, photoCount, workDocDate } from './documentFormatUtils';
 import { fmtMeasure } from './measureUtils';
 import { resolveQualityJournalProject, selectQualityJournalRows } from './qualityJournalScope';
 import {
-  companyOrganizationLine,
   companyTitle,
   directorDocStyles,
   fmtDocMoney,
@@ -51,7 +51,7 @@ export const buildDirectorBriefReportDocContent = (date, context = {}) => {
   const targetDate = normalizeDocDate(date) || new Date().toISOString().split('T')[0];
   const fmtDate = (value) => new Date((normalizeDocDate(value) || targetDate) + 'T00:00:00').toLocaleDateString('ru-RU');
   const activeProjects = projects.filter((project) => !project.archived && project.status !== 'Завершён');
-  const todayWorks = workJournal.filter((work) => workDocDate(work) === targetDate);
+  const todayWorks = workJournal.filter(work => work.status==='Подтверждено' && workDocDate(work) === targetDate);
   const pendingWorks = workJournal.filter((work) => !work.status || work.status === 'На проверке' || work.status === 'Автоматически из сметы');
   const worksWithoutPhoto = todayWorks.filter((work) => Number(work.quantity || 0) > 0 && !work.photoUrl);
   const overdueProjects = activeProjects.filter((project) => project.deadline && project.deadline < targetDate);
@@ -63,7 +63,7 @@ export const buildDirectorBriefReportDocContent = (date, context = {}) => {
   const supplierDebt = supplierInvoiceRows.reduce((sum, invoice) => (
     sum + Math.max(0, Number(invoice.effectiveAmount ?? invoice.amount ?? invoice.totalAmount ?? 0) - Number(invoice.paidAmount || 0))
   ), 0);
-  const totalBudget = activeProjects.reduce((sum, project) => sum + Number(project.budget || 0), 0);
+  const totalBudget = activeProjects.reduce((sum, project) => sum + displayedProjectBudget(project,context.estimatesList), 0);
   const totalSpent = activeProjects.reduce((sum, project) => sum + projectBudgetSpent(project).total, 0);
   const todaySum = todayWorks.reduce((sum, work) => sum + Number(work.total || 0), 0);
   const actions = [];
@@ -358,87 +358,6 @@ export const buildJPRDocContent = (projectOrName, context = {}) => {
   return html;
 };
 
-export const buildKS2DocContent = (project = {}, data = {}, context = {}) => {
-  const { companyRequisites = {}, companyName = '' } = context;
-  const organization = companyOrganizationLine(companyRequisites, companyName);
-  const {
-    sourceItems = [],
-    additionalVolumeItems = [],
-    outsideEstimateItems = [],
-  } = data;
-  const req = companyRequisites || {};
-  const money = (value) => {
-    const number = Math.round((Number(value) || 0) * 100) / 100;
-    return number.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₽';
-  };
-  const tableRows = (rows) => rows.map((item, index) => (
-    '<tr><td>' + (index + 1) + '</td><td>' + (item.description || '') + '</td><td>' + (item.unit || '') + '</td><td>' + (item.quantity || '') + '</td><td>' + money(item.pricePerUnit) + '</td><td>' + money(item.total) + '</td></tr>'
-  )).join('');
-  const sectionTable = (title, rows) => {
-    const total = rows.reduce((sum, item) => sum + Number(item.total || 0), 0);
-    return '<h3>' + title + '</h3>'
-      + '<table><tr><th>N</th><th>Наименование работ</th><th>Ед.</th><th>Кол-во</th><th>Цена</th><th>Сумма</th></tr>'
-      + tableRows(rows)
-      + '<tr><td colspan="5"><b>Итого по разделу:</b></td><td><b>' + money(total) + '</b></td></tr></table>';
-  };
-  const mainTotal = sourceItems.reduce((sum, item) => sum + Number(item.total || 0), 0);
-  const changesTotal = [...additionalVolumeItems, ...outsideEstimateItems].reduce((sum, item) => sum + Number(item.total || 0), 0);
-  let html = '<h2 style="text-align:center">УНИФИЦИРОВАННАЯ ФОРМА КС-2</h2><h3 style="text-align:center">АКТ О ПРИЁМКЕ ВЫПОЛНЕННЫХ РАБОТ</h3>';
-  html += '<table><tr><th>Организация</th><td>' + docEsc(organization) + '</td><th>Объект</th><td>' + (project.name || '') + '</td></tr></table>';
-  html += sectionTable('Раздел 1. Основные работы (по смете)', sourceItems).replace('Итого по разделу:', 'Итого по разделу 1:');
-  if (additionalVolumeItems.length > 0) html += sectionTable('Раздел 2. Дополнительные объёмы к строкам сметы', additionalVolumeItems).replace('Итого по разделу:', 'Итого по разделу 2:');
-  if (outsideEstimateItems.length > 0) html += sectionTable('Раздел 3. Работы вне сметы', outsideEstimateItems).replace('Итого по разделу:', 'Итого по разделу 3:');
-  html += '<p style="text-align:right;font-size:14px"><b>ВСЕГО к оплате: ' + money(mainTotal + changesTotal) + '</b></p>';
-  html += '<div class="signatures"><div class="sig"><div class="sig-line">Сдал: ' + (req.directorName || '') + '</div></div><div class="sig"><div class="sig-line">Принял:</div></div></div>';
-  return html;
-};
-
-export const buildKS3DocContent = (project = {}, context = {}) => {
-  const {
-    companyRequisites = null,
-    companyName = '',
-    ks2ItemsFromEstimate = () => [],
-    estimateChangeRowsForDocs = () => [],
-  } = context;
-  const rows = ks2ItemsFromEstimate(project);
-  const bySection = {};
-  rows.forEach((row) => {
-    const key = row.section || 'Работы по смете';
-    bySection[key] = (bySection[key] || 0) + Number(row.total || 0);
-  });
-  const worksTotal = rows.reduce((sum, row) => sum + Number(row.total || 0), 0);
-  const additionalVolumeItems = estimateChangeRowsForDocs(project.name, 'additional');
-  const outsideEstimateItems = estimateChangeRowsForDocs(project.name, 'outside');
-  const addTotal = additionalVolumeItems.reduce((sum, item) => sum + Number(item.total || 0), 0);
-  const outTotal = outsideEstimateItems.reduce((sum, item) => sum + Number(item.total || 0), 0);
-  const grand = worksTotal + addTotal + outTotal;
-  const req = companyRequisites || {};
-  const moneyText = (value) => formatRub(Number(value) || 0);
-  let html = '<h2 style="text-align:center">УНИФИЦИРОВАННАЯ ФОРМА № КС-3</h2><h3 style="text-align:center">СПРАВКА О СТОИМОСТИ ВЫПОЛНЕННЫХ РАБОТ И ЗАТРАТ</h3>';
-  html += '<table><tr><th>Организация (подрядчик)</th><td>' + docEsc(companyOrganizationLine(companyRequisites, companyName) || '_____') + '</td><th>Объект</th><td>' + project.name + '</td></tr></table>';
-  html += '<table><tr><th>N</th><th>Наименование работ и затрат</th><th>Стоимость выполненных работ (руб.)</th></tr>';
-  let index = 0;
-  Object.keys(bySection).forEach((section) => {
-    index += 1;
-    html += '<tr><td>' + index + '</td><td>' + section + '</td><td style="text-align:right">' + moneyText(bySection[section]) + '</td></tr>';
-  });
-  if (addTotal > 0) {
-    index += 1;
-    html += '<tr><td>' + index + '</td><td>Дополнительные объёмы к строкам сметы</td><td style="text-align:right">' + moneyText(addTotal) + '</td></tr>';
-  }
-  if (outTotal > 0) {
-    index += 1;
-    html += '<tr><td>' + index + '</td><td>Работы вне сметы</td><td style="text-align:right">' + moneyText(outTotal) + '</td></tr>';
-  }
-  if (index === 0) html += '<tr><td colspan="3" style="text-align:center;color:#777">Выполненных работ по смете пока нет</td></tr>';
-  html += '<tr><td colspan="2"><b>ИТОГО выполнено работ:</b></td><td style="text-align:right"><b>' + moneyText(grand) + '</b></td></tr>';
-  html += '<tr><td colspan="2">в т.ч. НДС 20%:</td><td style="text-align:right">' + moneyText(grand / 120 * 20) + '</td></tr>';
-  html += '</table>';
-  html += '<p style="font-size:11px;color:#555">Стоимость рассчитана по выполненным позициям сметы (цена заказчику) и соответствует Разделу 1 формы КС-2 за отчётный период.</p>';
-  html += '<div class="signatures"><div class="sig"><div class="sig-line">Подрядчик<br/>' + (req.directorName || '') + '</div></div><div class="sig"><div class="sig-line">Заказчик</div></div></div>';
-  return html;
-};
-
 export {
   buildEstimateReconciliationDocContent,
   buildEstimateMeasurementComparisonDocContent,
@@ -525,20 +444,21 @@ export const buildWorkJournalDocContent = (records = [], projectOrName, dateFrom
   const identity = journalExportIdentity('wj', project, companyRequisites, companyName, generatedAt);
   const orgName = identity.orgName;
   const sum = scopedRecords.reduce((total, record) => total + Number(record.total || 0), 0);
-  let html = '<style>'
+  let html = '<section><style>'
     + '.wj-meta{margin:6px 0;font-size:11px}'
     + '.wj-title{text-align:center;font-weight:700;font-size:14px;margin:14px 0 4px}'
     + '.wj-sub{text-align:center;font-size:12px;margin:0 0 14px;color:#444}'
-    + '.wj-info{display:grid;grid-template-columns:160px 1fr;gap:4px 10px;font-size:11px;margin:10px 0}'
-    + '.wj-tbl{border-collapse:collapse;width:100%;font-size:10px;margin-top:10px}'
+    + '.wj-info{display:grid;grid-template-columns:140px minmax(0,1fr);overflow-wrap:anywhere;gap:4px 10px;font-size:11px;margin:10px 0}'
+    + '.wj-tbl{border-collapse:collapse;width:100%;font-size:10px;margin-top:10px;table-layout:fixed;overflow-wrap:anywhere}'
     + '.wj-tbl th,.wj-tbl td{border:1px solid #333;padding:4px 5px;vertical-align:top}'
     + '.wj-tbl th{background:#f3f4f6;font-weight:600;text-align:center}'
-    + '.wj-tbl td.num{text-align:right;white-space:nowrap}'
+    + '.wj-tbl td.num{text-align:right;white-space:normal}'
     + '.wj-foot{margin-top:18px;font-size:11px;color:#444}'
     + '.wj-sigs{margin-top:30px;display:grid;grid-template-columns:1fr 1fr;gap:30px}'
     + '.wj-sig-label{font-weight:600;margin-bottom:30px;font-size:11px}'
     + '.wj-sig-line{border-bottom:1px solid #333;min-height:18px;font-size:12px;font-weight:600}'
     + '.wj-sig-sub{font-size:9px;color:#555;margin-top:2px}'
+    + '.wj-tbl th[style]{width:auto!important}.wj-tbl tr{break-inside:avoid}'
     + '</style>';
   html += identity.html;
   html += '<div class="wj-title">ЖУРНАЛ УЧЁТА ВЫПОЛНЕННЫХ РАБОТ</div>';
@@ -569,12 +489,16 @@ export const buildWorkJournalDocContent = (records = [], projectOrName, dateFrom
   });
   html += '<tr><td colspan="10" style="text-align:right;font-weight:700">ИТОГО, ₽:</td><td class="num" style="font-weight:700">' + formatMoney(sum) + '</td></tr>';
   html += '</tbody></table>';
+  if (scopedRecords.some(row => Number(row.total || 0) === 0)) {
+    html += '<p class="wj-foot">Нулевая сумма означает, что стоимость в выгруженной строке равна нулю или не указана. Проверьте объём и расценку в журнале работ.</p>';
+  }
   html += '<div class="wj-foot">Журнал ведётся в соответствии с РД-11-05-2007 «Порядок ведения общего и (или) специального журналов учёта выполнения работ при строительстве» и СП 48.13330.2019 «Организация строительства».</div>';
   html += '<div class="wj-sigs">';
   html += '<div><div class="wj-sig-label">Должностное лицо, ответственное за совершение операций и правильность их оформления:</div><div class="wj-sig-line"></div><div class="wj-sig-sub">(должность, подпись, ФИО)</div></div>';
   html += '<div><div class="wj-sig-label">Представитель технического надзора заказчика:</div><div class="wj-sig-line"></div><div class="wj-sig-sub">(должность, подпись, ФИО)</div></div>';
   html += '</div>';
   html += journalArchiveNote;
+  html += '</section>';
   return html;
 };
 
@@ -585,20 +509,21 @@ export const buildMaterialInspectionDocContent = (records = [], projectOrName, d
   const scopedRecords = selectQualityJournalRows(records, project);
   const identity = journalExportIdentity('mic', project, companyRequisites, companyName, generatedAt);
   const orgName = identity.orgName;
-  let html = '<style>'
+  let html = '<section><style>'
     + '.mic-meta{margin:6px 0;font-size:11px}'
     + '.mic-title{text-align:center;font-weight:700;font-size:14px;margin:14px 0 4px}'
     + '.mic-sub{text-align:center;font-size:12px;margin:0 0 14px;color:#444}'
-    + '.mic-info{display:grid;grid-template-columns:160px 1fr;gap:4px 10px;font-size:11px;margin:10px 0}'
-    + '.mic-tbl{border-collapse:collapse;width:100%;font-size:10px;margin-top:10px}'
+    + '.mic-info{display:grid;grid-template-columns:140px minmax(0,1fr);overflow-wrap:anywhere;gap:4px 10px;font-size:11px;margin:10px 0}'
+    + '.mic-tbl{border-collapse:collapse;width:100%;font-size:10px;margin-top:10px;table-layout:fixed;overflow-wrap:anywhere}'
     + '.mic-tbl th,.mic-tbl td{border:1px solid #333;padding:4px 5px;vertical-align:top}'
     + '.mic-tbl th{background:#f3f4f6;font-weight:600;text-align:center}'
-    + '.mic-tbl td.num{text-align:right;white-space:nowrap}'
+    + '.mic-tbl td.num{text-align:right;white-space:normal}'
     + '.mic-foot{margin-top:18px;font-size:11px;color:#444}'
     + '.mic-sigs{margin-top:30px;display:grid;grid-template-columns:1fr 1fr;gap:30px}'
     + '.mic-sig-label{font-weight:600;margin-bottom:30px;font-size:11px}'
     + '.mic-sig-line{border-bottom:1px solid #333;min-height:18px;font-size:12px;font-weight:600}'
     + '.mic-sig-sub{font-size:9px;color:#555;margin-top:2px}'
+    + '.mic-tbl th[style]{width:auto!important}.mic-tbl tr{break-inside:avoid}'
     + '</style>';
   html += identity.html;
   html += '<div class="mic-title">ЖУРНАЛ ВХОДНОГО КОНТРОЛЯ МАТЕРИАЛОВ, КОНСТРУКЦИЙ И ИЗДЕЛИЙ</div>';
@@ -637,6 +562,7 @@ export const buildMaterialInspectionDocContent = (records = [], projectOrName, d
   html += '<div><div class="mic-sig-label">Представитель технического надзора заказчика:</div><div class="mic-sig-line"></div><div class="mic-sig-sub">(должность, подпись, ФИО)</div></div>';
   html += '</div>';
   html += journalArchiveNote;
+  html += '</section>';
   return html;
 };
 

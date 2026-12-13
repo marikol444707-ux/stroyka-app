@@ -1,8 +1,9 @@
 import datetime as dt
 import json
-import uuid
+import secrets
 
 import psycopg2.extras
+from ..audit_ownership.runtime import insert_audit_event
 from ..input_validation import internal_error
 from fastapi import Depends, Header, HTTPException
 
@@ -465,6 +466,7 @@ def register_crm_module(app, deps):
         current_user: dict = Depends(crm_access),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             owner = create_owner(cur, current_user, x_company_id, x_company_mode)
@@ -538,6 +540,7 @@ def register_crm_module(app, deps):
         current_user: dict = Depends(crm_access),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             lead = fetch_lead(cur, lead_id, for_update=True)
@@ -597,6 +600,7 @@ def register_crm_module(app, deps):
         current_user: dict = Depends(crm_access),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             lead = fetch_lead(cur, lead_id, for_update=True)
@@ -635,7 +639,7 @@ def register_crm_module(app, deps):
             raise
         except Exception as error:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(error))
+            raise HTTPException(status_code=400, detail=internal_error(error))
         finally:
             cur.close()
             conn.close()
@@ -755,6 +759,7 @@ def register_crm_module(app, deps):
         current_user: dict = Depends(crm_access),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             lead = fetch_lead(cur, lead_id, for_update=True)
@@ -785,7 +790,7 @@ def register_crm_module(app, deps):
             raise
         except Exception as error:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(error))
+            raise HTTPException(status_code=400, detail=internal_error(error))
         finally:
             cur.close()
             conn.close()
@@ -799,6 +804,7 @@ def register_crm_module(app, deps):
         current_user: dict = Depends(crm_access),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             owner = fetch_stored_child_owner(cur, "crm_lead_documents", doc_id, "Документ CRM не найден")
@@ -823,7 +829,7 @@ def register_crm_module(app, deps):
             raise
         except Exception as error:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(error))
+            raise HTTPException(status_code=400, detail=internal_error(error))
         finally:
             cur.close()
             conn.close()
@@ -836,6 +842,7 @@ def register_crm_module(app, deps):
         current_user: dict = Depends(crm_access),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             owner = fetch_stored_child_owner(cur, "crm_lead_documents", doc_id, "Документ CRM не найден")
@@ -854,7 +861,7 @@ def register_crm_module(app, deps):
             raise
         except Exception as error:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(error))
+            raise HTTPException(status_code=400, detail=internal_error(error))
         finally:
             cur.close()
             conn.close()
@@ -868,6 +875,7 @@ def register_crm_module(app, deps):
         current_user: dict = Depends(crm_access),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             lead = fetch_lead(cur, lead_id, for_update=True)
@@ -882,6 +890,13 @@ def register_crm_module(app, deps):
                 data.get("notes") or "", current_user.get("name") or "",
             ))
             row = _task_dict(cur.fetchone())
+            insert_audit_event(
+                cur, action="create", entity_type="crm_lead_task", entity_id=row["id"],
+                description=f"Создана задача CRM для заявки №{lead_id}",
+                user_id=current_user.get("id"), user_role=current_user.get("role", ""),
+                user_name=current_user.get("name", ""), owner_scope="company",
+                company_id=owner["companyId"], project_id=owner["projectId"],
+            )
             conn.commit()
             return row
         except HTTPException:
@@ -889,7 +904,7 @@ def register_crm_module(app, deps):
             raise
         except Exception as error:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(error))
+            raise HTTPException(status_code=400, detail=internal_error(error))
         finally:
             cur.close()
             conn.close()
@@ -904,6 +919,7 @@ def register_crm_module(app, deps):
     ):
         completed_sql = ",completed_at=NOW()" if data.get("status") == "Закрыта" else ""
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             owner = fetch_stored_child_owner(cur, "crm_lead_tasks", task_id, "Задача CRM не найдена")
@@ -927,7 +943,7 @@ def register_crm_module(app, deps):
             raise
         except Exception as error:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(error))
+            raise HTTPException(status_code=400, detail=internal_error(error))
         finally:
             cur.close()
             conn.close()
@@ -940,6 +956,7 @@ def register_crm_module(app, deps):
         current_user: dict = Depends(crm_access),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             owner = fetch_stored_child_owner(cur, "crm_lead_tasks", task_id, "Задача CRM не найдена")
@@ -958,7 +975,7 @@ def register_crm_module(app, deps):
             raise
         except Exception as error:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=str(error))
+            raise HTTPException(status_code=400, detail=internal_error(error))
         finally:
             cur.close()
             conn.close()
@@ -973,6 +990,7 @@ def register_crm_module(app, deps):
     ):
         data = data or {}
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             lead = fetch_lead(cur, lead_id, for_update=True)
@@ -1071,6 +1089,7 @@ def register_crm_module(app, deps):
         if role not in ("мастер", "бригадир", "субподрядчик"):
             raise HTTPException(status_code=400, detail="Укажите роль: мастер, бригадир или субподрядчик")
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             lead = fetch_lead(cur, lead_id, for_update=True)
@@ -1137,6 +1156,7 @@ def register_crm_module(app, deps):
     ):
         data = data or {}
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             lead = fetch_lead(cur, lead_id, for_update=True)
@@ -1158,9 +1178,11 @@ def register_crm_module(app, deps):
                 [project_name, *assigned_projects],
             )
             supplier_id = supplier_id_for_lead(cur, lead, data) if role == "поставщик" else None
-            expires_in_days = int(data.get("expiresInDays") or 14)
+            expires_in_days = data.get("expiresInDays", 14)
+            if type(expires_in_days) is not int or not 1 <= expires_in_days <= 90:
+                raise HTTPException(422, "Срок приглашения должен быть от 1 до 90 дней")
             expires_at = dt.datetime.now() + dt.timedelta(days=expires_in_days)
-            code = str(uuid.uuid4())[:8].upper()
+            code = secrets.token_hex(10).upper()
             cur.execute("""
                 INSERT INTO invite_codes (
                     code,role,supplier_id,preset_name,preset_category,created_by,expires_at,
@@ -1183,7 +1205,7 @@ def register_crm_module(app, deps):
                  WHERE id=%s AND company_id=%s AND project_id IS NOT DISTINCT FROM %s
             """, (
                 "Приглашение создано",
-                "\n\nСоздано приглашение " + role + ": " + code,
+                "\n\nСоздано приглашение " + role + " №" + str(invite["id"]),
                 lead_id, owner["companyId"], owner["projectId"],
             ))
             if cur.rowcount == 0:
@@ -1213,6 +1235,7 @@ def register_crm_module(app, deps):
     ):
         data = data or {}
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             lead = fetch_lead(cur, lead_id, for_update=True)

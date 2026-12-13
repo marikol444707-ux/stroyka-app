@@ -148,6 +148,7 @@ def register_ai_summary_module(app, deps):
         if not str(project_name or "").strip():
             raise HTTPException(status_code=400, detail="projectName required")
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             actor = selected_actor(cur, current_user, "write", x_company_id, x_company_mode)

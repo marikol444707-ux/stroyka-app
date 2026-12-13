@@ -22,6 +22,7 @@ class DeliveryPaymentGuardTests(unittest.TestCase):
     def setUpClass(cls):
         from fastapi.testclient import TestClient
         ledger.LedgerTests.setUpClass.__func__(cls)
+        chain.install_receipt_ownership(cls.main)
         cls.client = TestClient(cls.main.app)
         cls.addClassCleanup(cls.client.close)
 

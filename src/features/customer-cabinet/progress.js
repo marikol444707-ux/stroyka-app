@@ -3,6 +3,7 @@ import { estimateSectionsOf, estimateItemTotal, estimateTotal, isEstimateWorkIte
 import { customerProjectRecord } from './projectSelection';
 
 export function customerProgress(project, estimates = [], journal = []) {
+  if (project?.estimateSummary) return project.estimateSummary;
   if (estimates.some(estimate => estimate.sectionsLoaded !== true)) {
     return { plan: null, done: null, percent: null, source: 'loading' };
   }

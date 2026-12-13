@@ -2,6 +2,8 @@ import React from 'react';
 import { Eye, Plus, ScrollText, Trash2, Upload } from 'lucide-react';
 import { API } from '../api';
 import ContractSettlementPanel from '../features/work-material-accounting/ContractSettlementPanel';
+import { brigadeAmounts, cents } from '../utils/print/actAmounts';
+import { buildBrigadeActDocContent } from '../utils/print/contractorActDocumentBuilders';
 import { formatRub } from '../utils/formatMoney';
 
 export default function ProjectBrigadeActPaymentPanel({
@@ -30,11 +32,9 @@ export default function ProjectBrigadeActPaymentPanel({
   if (selectedBrigadeContract.settlementVersion === 2) {
     return <ContractSettlementPanel contract={selectedBrigadeContract} {...{companyContext, user, C, showPreview, onChanged}} />;
   }
-  const due = Math.round(brigadeContractItems.reduce((sum, item) => sum + Number(item.doneQuantity || 0) * Number(item.priceBrigade || 0), 0));
-  const paid = Math.round((brigadePayments || []).reduce((sum, payment) => sum + Number(payment.amount || 0), 0));
-  const owe = Math.max(0, due - paid);
-  const brigadeTotal = brigadeContractItems.reduce((sum, item) => sum + Math.round(item.doneQuantity * item.priceBrigade), 0);
-  const economyTotal = brigadeContractItems.reduce((sum, item) => sum + Math.round(item.doneQuantity * (item.priceSmeta - item.priceBrigade)), 0);
+  const {payable:due, savings:economyTotal} = brigadeAmounts(brigadeContractItems);
+  const paid = (brigadePayments || []).reduce((sum,payment)=>sum+cents(payment.amount),0)/100;
+  const owe = Math.max(0, cents(due)-cents(paid))/100;
 
   const showActPreview = () => {
     const items = brigadeContractItems.filter(item => item.doneQuantity > 0);
@@ -43,11 +43,11 @@ export default function ProjectBrigadeActPaymentPanel({
       return;
     }
 
-    const total = items.reduce((sum, item) => sum + Math.round(item.doneQuantity * item.priceBrigade), 0);
-    const html = '<h2>АКТ ВЫПОЛНЕННЫХ РАБОТ</h2><p>Объект: ' + project.name + '</p><p>Исполнитель: ' + selectedBrigadeContract.brigadeName + '</p><table><tr><th>N</th><th>Наименование</th><th>Ед.</th><th>Выполнено</th><th>Цена</th><th>Сумма</th></tr>'
-      + items.map((item, index) => '<tr><td>' + (index + 1) + '</td><td>' + item.name + '</td><td>' + item.unit + '</td><td>' + item.doneQuantity + '</td><td>' + formatRub(item.priceBrigade) + '</td><td>' + formatRub(item.doneQuantity * item.priceBrigade) + '</td></tr>').join('')
-      + '<tr><td colspan=5><b>ИТОГО:</b></td><td><b>' + total.toLocaleString() + ' руб.</b></td></tr></table>';
-
+    const html = buildBrigadeActDocContent(
+      {...selectedBrigadeContract,projectName:project.name},
+      {allBrigadeItems:items.map(item=>({...item,contractId:item.contractId ?? selectedBrigadeContract.id})),
+       companyName:companyContext?.selectedCompany?.companyName}
+    );
     showPreview(html, 'Акт');
   };
 
@@ -89,8 +89,8 @@ export default function ProjectBrigadeActPaymentPanel({
           <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px'}}>
             <div><b style={{color: C.text, fontSize: '14px'}}>К оплате бригаде:</b></div>
             <div style={{textAlign: 'right'}}>
-              <b style={{color: C.accent, fontSize: '18px', display: 'block'}}>{brigadeTotal.toLocaleString() + ' руб.'}</b>
-              <b style={{color: C.success, fontSize: '13px'}}>{'+' + economyTotal.toLocaleString() + ' руб. экономия'}</b>
+              <b style={{color: C.accent, fontSize: '18px', display: 'block'}}>{formatRub(due)}</b>
+              <b style={{color: C.success, fontSize: '13px'}}>{formatRub(Math.abs(economyTotal)) + (economyTotal < 0 ? ' перерасход' : ' экономия')}</b>
             </div>
           </div>
           <button onClick={showActPreview} style={{...btnO, width: '100%', justifyContent: 'center'}}>

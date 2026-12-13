@@ -31,7 +31,7 @@ class InvitationItem(BaseModel):
     inviteId: int
     purpose: Literal['company_membership', 'supplier_registration']
     role: str
-    status: Literal['pending', 'used', 'expired', 'review']
+    status: Literal['pending', 'used', 'revoked', 'expired', 'review']
     createdAt: Optional[datetime]
     expiresAt: Optional[datetime]
     linkIssueCount: Optional[int] = None
@@ -83,7 +83,7 @@ def register_organization_directory(app, deps, admin):
     @app.get('/system/companies/{company_id}/participant-invitations', response_model=InvitationPage)
     def invitations(company_id: int, user: dict = Depends(admin), status: str = Query(''),
                     offset: int = Query(0, ge=0), limit: int = Query(25, ge=1, le=100)):
-        validate_status(status, ('pending', 'used', 'expired', 'review'))
+        validate_status(status, ('pending', 'used', 'revoked', 'expired', 'review'))
         with admin_transaction(deps, user, company_id) as (cur, company):
             cur.execute("SELECT to_regclass('public.supplier_team_invites') AS relation")
             team_filter = ('AND NOT EXISTS(SELECT 1 FROM supplier_team_invites t WHERE t.invite_id=i.id)'
@@ -95,7 +95,10 @@ def register_organization_directory(app, deps, admin):
                          THEN (to_jsonb(i)->>'link_issue_count')::int END AS issued_count,
                     CASE WHEN b.invite_id IS NULL THEN 'company_membership'
                         ELSE 'supplier_registration' END AS purpose,
-                    CASE WHEN i.used IS TRUE THEN 'used'
+                    CASE WHEN i.used IS TRUE AND EXISTS (SELECT 1 FROM audit_log a WHERE a.entity_type='invite_code'
+                    AND a.action='invite_revoked' AND a.entity_id=i.id AND a.owner_scope='company'
+                    AND a.company_id=COALESCE(b.company_id,i.company_id)) THEN 'revoked'
+                        WHEN i.used IS TRUE THEN 'used'
                         WHEN i.used IS NULL OR i.expires_at IS NULL THEN 'review'
                         WHEN i.expires_at<=LOCALTIMESTAMP THEN 'expired' ELSE 'pending' END AS state
                 FROM invite_codes i LEFT JOIN supplier_invite_companies b ON b.invite_id=i.id

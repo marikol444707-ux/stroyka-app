@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import WarehousePage from './WarehousePage';
 
 jest.mock('./WarehouseOperationsPanel', () => props => <div data-testid="legacy-operations">{props.warehouseTab}</div>);
@@ -13,6 +13,8 @@ jest.mock('./WarehouseCompanyWarehousesPanel', () => () => null);
 jest.mock('./WarehouseHistoryPanel', () => () => null);
 jest.mock('./WarehouseObjectsPanel', () => () => null);
 
+const originalFetch=global.fetch;
+afterEach(()=>{global.fetch=originalFetch;});
 const distributionFlag = 'REACT_APP_WAREHOUSE_DISTRIBUTION_ENABLED';
 const transferFlag = 'REACT_APP_WAREHOUSE_DISTRIBUTION_TRANSFERS_ENABLED';
 const original = { [distributionFlag]: process.env[distributionFlag], [transferFlag]: process.env[transferFlag] };
@@ -30,10 +32,15 @@ describe.each([
   ['1', 'true'],
   ['true', 'true'],
 ])('distribution=%s transfer=%s', (distribution, transfer) => {
-  test.each(['move', 'tools', 'inventory'])('%s hides legacy only for two-stage movements', warehouseTab => {
+  test.each(['move', 'tools', 'inventory'])('%s hides legacy only for two-stage movements', async warehouseTab => {
     setFlag(distributionFlag, distribution); setFlag(transferFlag, transfer);
+    global.fetch = jest.fn().mockResolvedValue({ok:true,json:async()=>({
+      distribution:distribution==='true',transfers:distribution==='true' && transfer==='true',
+      toolCustody:false,inventoryReconciliation:false,
+    })});
     const {container} = render(<WarehousePage warehouseTab={warehouseTab} C={{}} card={{}} projects={[]}
       companyContext={{ mode: 'company', selectedCompanyId: 2 }} user={{ role: 'директор' }} visibleActiveProjects={value => value} />);
+    await waitFor(()=>expect(screen.queryByText('Получаем настройки склада…')).toBeNull());
     const hideLegacy = warehouseTab === 'move' && distribution === 'true' && transfer === 'true';
     expect(container.firstChild).toHaveAttribute('data-warehouse-movement-mode',
       distribution === 'true' && transfer === 'true' ? 'two-stage-v1' : 'legacy-v1');

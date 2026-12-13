@@ -84,7 +84,7 @@ describe('EstimateSectionsEditor', () => {
         estimateIssueFocusKey=""
       />
     );
-    expect(screen.getByLabelText('План: Штукатурка')).toHaveValue(100);
+    expect(screen.getByLabelText('План: Штукатурка')).toHaveValue('100');
     expect(screen.getByLabelText('Единица: Штукатурка')).toHaveValue('100 м2');
     expect(screen.getByRole('option', {name: 'мешок'})).toBeInTheDocument();
   });
@@ -140,4 +140,13 @@ describe('EstimateSectionsEditor', () => {
     );
     expect(screen.getByRole('button', {name: 'Удалить строку: Покраска'})).toBeInTheDocument();
   });
+});
+
+test.each([true,false])('foreman can open the customer estimate without price cells, mobile=%s', isMobile=>{
+  render(<EstimateSectionsEditor selectedEstimate={{id:7,sections:[{items:[{name:'Монтаж',type:'work',quantity:3,unit:'шт',priceWork:102}]}]}}
+    progressOnly userRole="прораб" isMobile={isMobile} estimateQualityRows={()=>[]} mobileExpandedRenderLists={{}} canDeleteEstimateRows={false}/>);
+  expect(screen.getByLabelText('Сделано: Монтаж')).toBeEnabled();
+  expect(screen.getByLabelText('План: Монтаж')).toBeDisabled();
+  expect(screen.queryByRole('columnheader',{name:'Цена'})).toBeNull();
+  expect(screen.queryByText(/₽/)).toBeNull();
 });

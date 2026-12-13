@@ -24,6 +24,7 @@ from ..account_registration.password_policy import REGISTRATION_CONSENT_VERSION 
 SITE_PRICE_GROUP_LABELS = {
     "house_wall": "Дом: материал стен",
     "house_package": "Дом: комплектация",
+    "repair_work": "Ремонт по видам работ",
     "repair_object": "Ремонт: тип объекта",
     "repair_condition": "Ремонт: состояние",
     "repair_level": "Ремонт: уровень",
@@ -137,30 +138,34 @@ def _cleanup_expired_public_lead_uploads(get_db, delete_local_file, delete_s3_ob
     if not delete_local_file or not delete_s3_object:
         return 0
     conn = get_db()
+    conn.autocommit = False
     cur = conn.cursor()
     cleaned = 0
     try:
         _ensure_public_lead_uploads_schema(cur)
-        cur.execute("""
-            SELECT u.token,u.file_ownership_id,f.file_url,COALESCE(f.storage_key,'')
-            FROM public_lead_uploads u
-            JOIN file_ownership f ON f.id=u.file_ownership_id
-            WHERE u.status IN ('pending','cleanup_failed')
-              AND u.expires_at<=NOW()
-            ORDER BY u.expires_at,u.token
-            LIMIT %s
-            FOR UPDATE OF u SKIP LOCKED
-        """, (max(1, min(int(limit or 20), 100)),))
-        rows = cur.fetchall()
-        for token, ownership_id, file_url, storage_key in rows:
+        seen = []
+        for _ in range(max(1, min(int(limit or 20), 100))):
+            cur.execute("""
+                SELECT u.token,u.file_ownership_id,f.file_url,COALESCE(f.storage_key,'')
+                FROM public_lead_uploads u
+                JOIN file_ownership f ON f.id=u.file_ownership_id
+                WHERE u.status IN ('pending','cleanup_failed')
+                  AND u.expires_at<=NOW()
+                  AND NOT (u.token = ANY(%s::text[]))
+                ORDER BY u.expires_at,u.token
+                LIMIT 1
+                FOR UPDATE OF u SKIP LOCKED
+            """, (seen,))
+            row = cur.fetchone()
+            if not row:
+                break
+            token, ownership_id, file_url, storage_key = row
+            seen.append(token)
             try:
                 if storage_key:
                     delete_s3_object(storage_key)
                 else:
                     delete_local_file(file_url, missing_ok=True)
-                cur.execute("DELETE FROM public_lead_uploads WHERE token=%s", (token,))
-                cur.execute("DELETE FROM file_ownership WHERE id=%s", (ownership_id,))
-                cleaned += 1
             except Exception as error:
                 cur.execute(
                     "UPDATE public_lead_uploads SET status='cleanup_failed' WHERE token=%s",
@@ -172,6 +177,12 @@ def _cleanup_expired_public_lead_uploads(get_db, delete_local_file, delete_s3_ob
                            deletion_requested_at=NOW()
                      WHERE id=%s
                 """, (_public_text(str(error), 1000), ownership_id))
+                conn.commit()
+                continue
+            cur.execute("DELETE FROM public_lead_uploads WHERE token=%s", (token,))
+            cur.execute("DELETE FROM file_ownership WHERE id=%s", (ownership_id,))
+            conn.commit()
+            cleaned += 1
         conn.commit()
         return cleaned
     except Exception:
@@ -388,6 +399,7 @@ def _site_price_rules(get_db) -> list[dict]:
 def register_public_site_routes(app, deps):
     get_db = deps["get_db"]
     require_roles = deps["require_roles"]
+    require_company_roles = deps.get("require_company_roles", require_roles)
     leadership_roles = deps["leadership_roles"]
     require_project_access = deps["require_project_access"]
     log_audit = deps.get("log_audit")
@@ -418,6 +430,7 @@ def register_public_site_routes(app, deps):
         namespace = f"company-{public_site_company_id}-common-{context}"
 
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor()
         try:
             _ensure_public_lead_uploads_schema(cur)
@@ -629,6 +642,7 @@ def register_public_site_routes(app, deps):
         review_status = "На проверке" if partner_type else "Новая"
 
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor()
         try:
             pending_uploads = []
@@ -719,9 +733,10 @@ def register_public_site_routes(app, deps):
         return {"ok": True, "id": new_id, "attachments": len(attachment_tokens)}
 
     @app.put("/projects/{id}/site-publication")
-    def update_project_site_publication(id: int, data: dict, current_user: dict = Depends(require_roles(*leadership_roles))):
+    def update_project_site_publication(id: int, data: dict, current_user: dict = Depends(require_company_roles(*leadership_roles))):
         company_id = current_user["companyId"]
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             cur.execute("SELECT id,name,status,deadline,progress FROM projects WHERE id=%s AND company_id=%s", (id, company_id))

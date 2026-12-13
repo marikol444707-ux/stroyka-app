@@ -1,3 +1,8 @@
+export function leadReviewStatus(lead) {
+  if (lead.stage && lead.stage !== 'Новый') return lead.stage;
+  return 'Новая';
+}
+
 const PUBLIC_COMPARISON_LABEL = 'Ссылка на сравнение:';
 const PUBLIC_SITE_ORIGINS = new Set(['https://stroyka26.pro', 'https://www.stroyka26.pro']);
 
@@ -49,7 +54,7 @@ export const buildLeadPayload = (lead = {}, { createdBy = '', createdAt = '', in
     signerBasis: lead.signerBasis || '',
     estimateId: Number(lead.estimateId) || null,
     documentStatus: lead.documentStatus || 'Не собраны',
-    reviewStatus: lead.reviewStatus || 'Новая',
+    reviewStatus: leadReviewStatus(lead),
   };
 
   return includeCreateMeta ? { ...body, createdBy, createdAt, external: Boolean(lead.external) } : body;

@@ -1,6 +1,10 @@
 import React from 'react';
 import { Download, Search } from 'lucide-react';
 
+import { warehouseStamp } from '../utils/moscowTime';
+
+const incoming = item => /(?:^|:\s*)приход$/i.test(String(item.type || '').trim());
+
 export default function WarehouseHistoryPanel({
   history,
   listSearch,
@@ -24,15 +28,15 @@ export default function WarehouseHistoryPanel({
   );
   const rows = React.useMemo(() => (
     searchedRows.filter(item => {
-      if (mobileTypeFilter === 'income') return String(item.type || '').toLowerCase() === 'приход';
-      if (mobileTypeFilter === 'outcome') return String(item.type || '').toLowerCase() !== 'приход';
+      if (mobileTypeFilter === 'income') return incoming(item);
+      if (mobileTypeFilter === 'outcome') return !incoming(item);
       return true;
     })
   ), [searchedRows, mobileTypeFilter]);
   const displayedRows = rows.slice(0, visibleRows);
   const hiddenRows = Math.max(0, rows.length - displayedRows.length);
   const mobileStats = React.useMemo(() => {
-    const income = searchedRows.filter(item => String(item.type || '').toLowerCase() === 'приход').length;
+    const income = searchedRows.filter(item => incoming(item)).length;
     const outcome = searchedRows.length - income;
     const projects = new Set(searchedRows.map(item => item.project || 'Без объекта'));
     return { income, outcome, projects: projects.size };
@@ -47,8 +51,8 @@ export default function WarehouseHistoryPanel({
     return Array.from(grouped.entries()).map(([project, items]) => ({
       project,
       items,
-      income: items.filter(item => String(item.type || '').toLowerCase() === 'приход').length,
-      outcome: items.filter(item => String(item.type || '').toLowerCase() !== 'приход').length,
+      income: items.filter(item => incoming(item)).length,
+      outcome: items.filter(item => !incoming(item)).length,
     }));
   }, [displayedRows]);
 
@@ -87,7 +91,7 @@ export default function WarehouseHistoryPanel({
           Материал:item.material,
           Тип:item.type,
           Количество:item.quantity,
-          Дата:item.date,
+          Дата:warehouseStamp(item),
           Проект:item.project,
           Кому:item.issuedTo||'',
         })), 'История_склада')} style={{...btnG,...(isMobile ? {width:'100%',justifyContent:'center'} : {})}}><Download size={14}/>Excel</button>
@@ -145,7 +149,7 @@ export default function WarehouseHistoryPanel({
               </summary>
               <div style={{display:'grid',gap:'8px',padding:'0 10px 10px'}}>
                 {group.items.map((item, index) => {
-                  const isIncome = String(item.type || '').toLowerCase() === 'приход';
+                  const isIncome = incoming(item);
                   return (
                     <div key={item.id || `${group.project}-${index}`} style={{padding:'10px',borderRadius:'11px',backgroundColor:C.bg,border:'1px solid '+C.border,display:'grid',gap:'8px'}}>
                       <div style={{display:'flex',justifyContent:'space-between',gap:'8px',alignItems:'flex-start'}}>
@@ -168,7 +172,7 @@ export default function WarehouseHistoryPanel({
                       </div>
                       <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',fontSize:'12px',color:C.textSec}}>
                         <span><b style={{color:C.text}}>Кол-во:</b> {item.quantity || '—'}</span>
-                        <span><b style={{color:C.text}}>Дата:</b> {item.date || '—'}</span>
+                        <span><b style={{color:C.text}}>Дата:</b> {warehouseStamp(item)}</span>
                         {item.issuedTo && <span style={{gridColumn:'1 / -1',overflowWrap:'anywhere'}}><b style={{color:C.text}}>Кому:</b> {item.issuedTo}</span>}
                       </div>
                     </div>
@@ -192,10 +196,10 @@ export default function WarehouseHistoryPanel({
           {displayedRows.map((item, index) => (
             <tr key={index}>
               <td style={tblC}>{item.material}</td>
-              <td style={tblC}><span style={badge(item.type==='приход'?C.success:C.danger,item.type==='приход'?C.successLight:C.dangerLight,item.type==='приход'?C.successBorder:C.dangerBorder)}>{item.type}</span></td>
+              <td style={tblC}><span style={badge(incoming(item)?C.success:C.danger,incoming(item)?C.successLight:C.dangerLight,incoming(item)?C.successBorder:C.dangerBorder)}>{item.type}</span></td>
               <td style={tblC}>{item.quantity}</td>
               <td style={tblC}>{item.project}</td>
-              <td style={tblC}>{item.date}</td>
+              <td style={tblC}>{warehouseStamp(item)}</td>
             </tr>
           ))}
         </tbody>

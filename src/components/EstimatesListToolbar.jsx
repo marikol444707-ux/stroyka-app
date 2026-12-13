@@ -30,13 +30,14 @@ export default function EstimatesListToolbar({
   setProjectFilter = () => {},
   showLeadership = false,
   canActivate,
+  canCreate,
 }) {
   const allowActiveStatus = canActivate == null ? showLeadership : canActivate;
   return (
     <>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'15px',flexWrap:'wrap',gap:'10px'}}>
         <b style={{color:C.text,fontSize:'15px',fontWeight:'700'}}>Сметы</b>
-        <div style={{display:'flex',gap:'8px'}}>
+        {canCreate && <div style={{display:'flex',gap:'8px'}}>
           <button
             onClick={() => {
               setGenerateForm({...emptyGenerateEstimateForm, status: allowActiveStatus ? 'Активная' : 'Черновик'});
@@ -49,7 +50,7 @@ export default function EstimatesListToolbar({
           <button onClick={() => setShowForm(!showForm)} style={btnO}>
             <Plus size={14}/>Новая смета
           </button>
-        </div>
+        </div>}
       </div>
       <div style={{marginBottom:'14px',display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(240px,1fr))',gap:'8px',alignItems:'center'}}>
         <select

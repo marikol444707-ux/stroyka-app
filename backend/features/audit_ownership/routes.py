@@ -1,3 +1,5 @@
+from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 from typing import Optional
 
 import psycopg2.extras
@@ -107,12 +109,16 @@ def register_audit_log_module(app, deps):
                     COALESCE(description, '') ILIKE %s OR COALESCE(project_name, '') ILIKE %s
                 )""")
                 params.extend(["%" + search_value + "%"] * 6)
-            if date_from:
-                where.append("created_at >= %s")
-                params.append(date_from)
-            if date_to:
-                where.append("created_at < (%s::date + INTERVAL '1 day')")
-                params.append(date_to)
+            for value, end in ((date_from, False), (date_to, True)):
+                if not value:
+                    continue
+                try:
+                    day = date.fromisoformat(value) + timedelta(days=int(end))
+                    start = datetime.combine(day, time.min, ZoneInfo("Europe/Moscow"))
+                    params.append(start.astimezone(timezone.utc).replace(tzinfo=None))
+                except (ValueError, OverflowError):
+                    raise HTTPException(422, "Проверьте дату журнала") from None
+                where.append("created_at < %s" if end else "created_at >= %s")
 
             cur.execute(
                 """SELECT id,user_id,user_name,user_role,action,entity_type,entity_id,description,
@@ -136,8 +142,8 @@ def register_audit_log_module(app, deps):
                 "companyId": row.get("company_id"),
                 "projectId": row.get("project_id"),
                 "createdAt": (
-                    row.get("created_at").isoformat()
-                    if hasattr(row.get("created_at"), "isoformat")
+                    row["created_at"].isoformat() + ("Z" if row["created_at"].tzinfo is None else "")
+                    if isinstance(row.get("created_at"), datetime)
                     else str(row.get("created_at") or "")
                 ),
             } for row in rows]

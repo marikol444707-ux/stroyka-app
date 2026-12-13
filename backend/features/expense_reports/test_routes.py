@@ -157,6 +157,7 @@ class ExpenseReportsAndInviteCodesTest(unittest.TestCase):
         self.assertEqual(out[0]["items"][0]["name"], "бензин")
         self.assertEqual(out[0]["balance"], 100.0)
         self.assertEqual(out[0]["projectId"], 19)
+        self.assertEqual(out[0].get("companyId"), 4)
         sql, params = cursor.calls[-1]
         self.assertIn("company_id=%s", sql)
         self.assertIn("company_scope_verified IS TRUE", sql)

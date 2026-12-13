@@ -11,8 +11,8 @@ import json
 from typing import Any, Mapping, Sequence
 
 
-PRORAB_CONFIRM_ROLES = frozenset((
-    "прораб",
+APPROVAL_ROLES = frozenset((
+    "прораб", "главный_инженер", "директор", "зам_директора", "снабженец",
 ))
 
 LEADERSHIP_ROLES = frozenset((
@@ -117,56 +117,11 @@ def validate_supply_request_transition(
     role_value = _normal_role(role)
     status_value = _normal_status(current_status)
 
-    if action == "confirm_prorab":
-        if status_value != "Новая":
-            raise SupplyRequestWorkflowViolation(
-                "Подтверждать можно только новую заявку",
-                status_code=409,
-            )
-
-        if role_value in PRORAB_CONFIRM_ROLES:
-            return
-
-        if role_value in LEADERSHIP_ROLES:
-            if reviewer_absence_reason is not None and (
-                not isinstance(reviewer_absence_reason, str)
-                or not reviewer_absence_reason.strip()
-                or len(reviewer_absence_reason.strip()) > 500
-            ):
-                raise SupplyRequestWorkflowViolation(
-                    "Укажите причину замены ответственного (от 1 до 500 символов)",
-                    status_code=400,
-                )
-            if assigned_reviewer_exists is False:
-                return
-            if assigned_reviewer_exists is True and reviewer_absence_reason:
-                return
-            raise SupplyRequestWorkflowViolation(
-                "Для подтверждения вместо назначенного прораба или главного "
-                "инженера укажите причину его отсутствия",
-                status_code=409,
-            )
-
-        raise SupplyRequestWorkflowViolation(
-            "Подтвердить заявку может прораб "
-            "или руководство при отсутствии "
-            "ответственного",
-            status_code=403,
-        )
-
-    if action == "approve_director":
-        if role_value not in LEADERSHIP_ROLES:
-            raise SupplyRequestWorkflowViolation(
-                "Утвердить заявку может только директор "
-                "или заместитель директора",
-                status_code=403,
-            )
-        if status_value != "Подтверждена прорабом":
-            raise SupplyRequestWorkflowViolation(
-                "Директор может утвердить заявку только после "
-                "подтверждения прорабом",
-                status_code=409,
-            )
+    if action in ("confirm_prorab", "approve_director"):
+        if role_value not in APPROVAL_ROLES:
+            raise SupplyRequestWorkflowViolation("Роль не позволяет утверждать заявки", status_code=403)
+        if status_value not in ("Новая", "Подтверждена прорабом"):
+            raise SupplyRequestWorkflowViolation("Заявка уже обработана", status_code=409)
         return
 
     raise SupplyRequestWorkflowViolation(
@@ -189,16 +144,16 @@ def validate_rfq_dispatch_role(role: Any) -> None:
 def supply_request_approval_block_reason(request: Mapping[str, Any]) -> str:
     """Use the same approval evidence required by the supplier read boundary."""
     if request.get("prorab_confirmed_at") is None:
-        return "Нет подтверждения прораба или главного инженера: поставщик не увидит заявку"
+        return "Нет подтверждения заявки: поставщик не увидит заявку"
     if request.get("director_approved_at") is None:
-        return "Нет утверждения директора: поставщик не увидит заявку"
+        return "Нет отметки утверждения: поставщик не увидит заявку"
     return ""
 
 
 def validate_rfq_dispatch_request(request: Mapping[str, Any]) -> None:
     if _normal_status(request.get("status")) not in ("Утверждена", "КП запрошены"):
         raise SupplyRequestWorkflowViolation(
-            "Запрашивать КП можно только после утверждения заявки директором",
+            "Запрашивать КП можно только после утверждения заявки",
             status_code=400,
         )
     reason = supply_request_approval_block_reason(request)

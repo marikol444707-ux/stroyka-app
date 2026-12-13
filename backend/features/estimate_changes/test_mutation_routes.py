@@ -46,6 +46,8 @@ class FakeCursor:
 
     def fetchone(self):
         sql = self.calls[-1][0] if self.calls else ""
+        if "AS assigned_customer" in sql:
+            return {"assigned_customer": False}
         if "FROM unexpected_works" in sql and "FOR UPDATE" in sql:
             return self.row
         if "SELECT id FROM work_journal" in sql:
@@ -228,8 +230,11 @@ class EstimateChangeMutationRouteTests(unittest.TestCase):
         self.assertEqual(response, {"ok": True, "journalId": 901})
         self.assertTrue(connection.committed)
         self.assertFalse(connection.rolled_back)
-        self.assertEqual(audit_calls[0]["user_name"], "Директор Alpha")
-        self.assertEqual(audit_calls[0]["user_role"], "директор")
+        events = [args for sql, args in cursor.calls if "INSERT INTO audit_log" in sql]
+        self.assertEqual([event[3] for event in events], ["price_change", "status_change"])
+        self.assertEqual(events[0][:3], (9, "Директор Alpha", "директор"))
+        self.assertEqual(events[0][-2:], (4, 14))
+        self.assertFalse(audit_calls)  # no second write outside the transaction
 
     def test_update_rejects_cross_company_direct_id_before_write(self):
         cursor = FakeCursor(self._row(company_id=8, project_id=88, project_name="Other"))
@@ -247,7 +252,7 @@ class EstimateChangeMutationRouteTests(unittest.TestCase):
         connection = FakeConnection(FakeCursor(self._row(), fail_journal_insert=True))
         app, audit = self._register(connection)
         with self.assertRaises(HTTPException) as failure:
-            self._call(app, "PUT", {"status": "Утверждено"})
+            self._call(app, "PUT", {"status": "Утверждено", "price": 10})
         self.assertEqual(failure.exception.status_code, 409)
         self.assertFalse(connection.committed)
         self.assertTrue(connection.rolled_back)

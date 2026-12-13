@@ -46,6 +46,8 @@ class FakeCursor:
                 if self.reconciliation_visible
                 else []
             )
+        elif normalized.startswith("SELECT id,reconciliation_id,item_type"):
+            self.result = self.detail
         elif normalized.startswith("SELECT id,reconciliation_id FROM estimate_reconciliation_items"):
             self.result = [(55, 7)]
         elif "FROM estimates" in normalized and "sections_json" in normalized:
@@ -110,7 +112,7 @@ class EstimateReconciliationRouteTests(unittest.TestCase):
         actors=None,
         parents=None,
         add_change_calls=None,
-        package_allowed=True,
+        package_allowed=True, serializers=None,
     ):
         app = FakeApp()
         selected_actors = actors or [{
@@ -170,8 +172,8 @@ class EstimateReconciliationRouteTests(unittest.TestCase):
                 "nextRows": [],
             },
             "add_change_items": add_change_items,
-            "item_payload": lambda row: {"id": row[0]},
-            "reconciliation_payload": lambda row, items=None: {
+            "item_payload": serializers[1] if serializers else lambda row: {"id": row[0]},
+            "reconciliation_payload": serializers[0] if serializers else lambda row, items=None: {
                 "id": row[0],
                 **({"items": items} if items is not None else {}),
             },
@@ -189,6 +191,26 @@ class EstimateReconciliationRouteTests(unittest.TestCase):
     @staticmethod
     def _user():
         return {"id": 9, "name": "Глобальный директор", "role": "директор"}
+
+    def test_foreman_reconciliation_hides_totals_and_nested_source_rows(self):
+        from ..estimates.calculations import _estimate_reconciliation_payload, _estimate_reconciliation_item_payload
+        row = [7] + [None]*24 + [4]
+        row[10:13] = [110, 150, 40]
+        item = [55,7] + [None]*18
+        item[6:13] = [1, 2, 110, 75, 110, 150, 40]
+        item[16:18] = ['{"price":110}', '{"price":75}']
+        cursor = FakeCursor(list_rows=[row])
+        cursor.detail = [item]
+        app = self._register(FakeConnection(cursor), actors=[
+            dict(companyId=4,role='прораб',assignedProjects=['Alpha'],assignedPackages=['Основная'])],
+            serializers=(_estimate_reconciliation_payload, _estimate_reconciliation_item_payload))
+        kwargs = dict(x_company_id="4", x_company_mode="company", current_user=self._user())
+        entries = app.routes[("GET","/estimate-reconciliations")](**kwargs)
+        detail = app.routes[("GET","/estimate-reconciliations/{id}")](7, **kwargs)
+        for record in (entries[0], detail, detail["items"][0]):
+            self.assertTrue(set(record).isdisjoint(
+                ("impact","baseTotal","nextTotal","baseUnitPrice","nextUnitPrice","oldRow","newRow")))
+        self.assertEqual(detail["items"][0]["nextQuantity"], 2)
 
     def test_list_joins_both_estimates_and_filters_by_selected_company(self):
         row = tuple([7] + [None] * 24)

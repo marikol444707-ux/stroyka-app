@@ -15,15 +15,9 @@ def _row(cur, row):
     return dict(row) if isinstance(row, Mapping) else dict(zip((c[0] for c in cur.description), row))
 
 
-def build_payment_access(deps, *, operation='update'):
-    """Build an actor resolver using the existing company and scope policies.
-
-    Returns the owning-company actor, never user credentials. A distinct payer
-    needs its own current financial membership, not ownership of the buyer's
-    project. Project/package scope is checked on the document's owning actor.
-    All arguments must come from authenticated identity / canonical documents.
-    Read callers must explicitly request operation='read'; engine callers keep
-    the default update authority. Subscription write gating remains middleware.
+def build_payment_membership(deps, *, operation='update'):
+    """Lock and validate finance memberships before loading a document.
+    This alone never grants project or package access.
     """
     if operation not in ('read', 'update'):
         raise ValueError('Payment access operation must be read or update')
@@ -31,10 +25,8 @@ def build_payment_access(deps, *, operation='update'):
     finance_roles = tuple(deps['finance_roles'])
     platform_roles = tuple(deps['platform_staff_roles'])
     account_roles = tuple(deps['client_account_roles'])
-    require_project_access = deps['require_project_access']
-    has_package_access = deps['has_package_access']
 
-    def authorize(cur, actor_id, company_id, project, work_package, payer_company_id=None):
+    def membership(cur, actor_id, company_id, payer_company_id=None):
         positive_id(actor_id)
         positive_id(company_id)
         if payer_company_id is not None:
@@ -77,7 +69,27 @@ def build_payment_access(deps, *, operation='update'):
                     or (context.get('membershipId'), target_id) not in locked_memberships):
                 raise HTTPException(403, 'Требуется активное финансовое членство в компании')
             actors[target_id] = actor
-        actor = actors[company_id]
+        return actors[company_id]
+
+    return membership
+
+
+def build_payment_access(deps, *, operation='update'):
+    """Build an actor resolver using the existing company and scope policies.
+
+    Returns the owning-company actor, never user credentials. A distinct payer
+    needs its own current financial membership, not ownership of the buyer's
+    project. Project/package scope is checked on the document's owning actor.
+    All arguments must come from authenticated identity / canonical documents.
+    Read callers must explicitly request operation='read'; engine callers keep
+    the default update authority. Subscription write gating remains middleware.
+    """
+    membership = build_payment_membership(deps, operation=operation)
+    require_project_access = deps['require_project_access']
+    has_package_access = deps['has_package_access']
+
+    def authorize(cur, actor_id, company_id, project, work_package, payer_company_id=None):
+        actor = membership(cur, actor_id, company_id, payer_company_id)
         # History first verifies company membership, then checks each canonical
         # document, including the lookahead row, in _authorize_operations.
         if operation == "read" and project is None and work_package is None:

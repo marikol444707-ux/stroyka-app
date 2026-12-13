@@ -215,11 +215,11 @@ export const createSupplyActions = ({
     const approvalComplete = Boolean(data.prorabConfirmedAt && data.directorApprovedAt);
     if (Array.isArray(data.notifications)) {
       notify('Заявка создана. ' + supplyNotificationSummary(data), 'supply');
+    } else if (data.status === 'КП запрошены') {
+      notify('Запросы КП созданы для поставщиков категории.', 'supply');
     } else if (!approvalComplete) {
-      notify('Заявка создана — ожидает ' + (data.prorabConfirmedAt
-        ? 'утверждения директора'
-        : 'подтверждения прораба и утверждения директора') + '. Запрос КП поставщикам пока не создавался.', 'supply');
-    } else if (supplierIds.length > 0 && data.id && ['Утверждена', 'КП запрошены'].includes(data.status)) {
+      notify('Заявка создана и ожидает одного подтверждения. Запрос КП поставщикам пока не создавался.', 'supply');
+    } else if (supplierIds.length > 0 && data.id && data.status === 'Утверждена') {
       const kpRes = await fetch(API + '/supply-requests/' + data.id + '/request-kp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -311,21 +311,24 @@ export const createSupplyActions = ({
       ? ('Заявка из ' + valid.length + ' позиций — объект ' + newSupplyReq.project)
       : ('Заявка «' + valid[0].materialName + '» — объект ' + newSupplyReq.project);
     if (['мастер', 'субподрядчик', 'бригадир'].includes(currentUser.role)) {
-      notify('Новая заявка от ' + (currentUser.name || 'пользователя') + ': ' + msg, 'supply');
-    } else if (currentUser.role !== 'прораб' && ['Утверждена', 'КП запрошены'].includes(data.status)) {
-      notify(msg + ' — утверждена директором. Выберите поставщиков для запроса КП.', 'supply');
+      await refreshCreatedRequests();
+      return;
+    } else if (data.status === 'КП запрошены') {
+      notify(msg + ' — запросы КП созданы для поставщиков категории.', 'supply');
+    } else if (currentUser.role !== 'прораб' && data.status === 'Утверждена') {
+      notify(msg + ' — утверждена. Выберите поставщиков для запроса КП.', 'supply');
       await refreshCreatedRequests();
       await openRequestKpModal(data.id);
       return;
     } else if (currentUser.role !== 'прораб') {
-      notify(msg + ' — создана. После утверждения директора поставщиков нужно выбрать через «Запросить КП».', 'supply');
+      notify(msg + ' — создана. После утверждения система запросит КП у всех активных поставщиков указанной категории. Если совпадений нет, выберите поставщиков вручную.', 'supply');
     }
     await refreshCreatedRequests();
   });
 
   const fetchPriceHint = async (name) => {
     const role = companyContext?.selectedCompany?.role || user?.role;
-    if (!['директор', 'зам_директора', 'снабженец', 'кладовщик', 'бухгалтер'].includes(role)) return;
+    if (!['директор', 'зам_директора', 'снабженец', 'бухгалтер'].includes(role)) return;
     const key = (name || '').trim();
     if (!key || key.length < 2 || priceHints[key]) return;
     try {
@@ -337,23 +340,11 @@ export const createSupplyActions = ({
   };
   const confirmSupplyAsProrab = async (id) => {
     try {
-      const leadershipFallback = ['директор', 'зам_директора'].includes(currentUser.role);
-      let reviewerAbsenceReason;
-      if (leadershipFallback) {
-        const reason = window.prompt('Почему вы подтверждаете вместо прораба / главного инженера? Укажите отсутствие назначения или причину временного отсутствия (до 500 символов).');
-        if (reason === null) return false;
-        reviewerAbsenceReason = reason.trim();
-        if (!reviewerAbsenceReason || reviewerAbsenceReason.length > 500) {
-          alert('Укажите причину замены ответственного (от 1 до 500 символов)');
-          return false;
-        }
-      }
       const response = await fetch(API + '/supply-requests/' + id, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'confirm_prorab',
-          reviewerAbsenceReason,
           userId: currentUser.id || null,
           userName: currentUser.name || '',
         }),
@@ -368,6 +359,7 @@ export const createSupplyActions = ({
         return false;
       }
 
+      if (data.status === 'КП запрошены') notify('Заявка утверждена. Запросы КП созданы для поставщиков категории.', 'supply');
       await refreshData();
       return true;
     } catch (_) {
@@ -390,6 +382,7 @@ export const createSupplyActions = ({
       alert('Не удалось утвердить заявку: ' + (data.detail || data.error || r.status));
       return;
     }
+    if (data.status === 'КП запрошены') notify('Заявка утверждена. Запросы КП созданы для поставщиков категории.', 'supply');
     await refreshData();
   };
 

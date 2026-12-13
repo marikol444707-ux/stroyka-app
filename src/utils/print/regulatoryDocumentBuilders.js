@@ -4,7 +4,7 @@ import { companyTitle, formatPrescriptionDate } from '../printDocumentShared';
 import { selectRegulatoryRecords } from '../regulatoryRecordScope';
 import { docEsc } from '../documentFormatUtils';
 import { resolveQualityJournalProject, selectQualityJournalRows } from '../qualityJournalScope';
-import { formatRub } from '../formatMoney';
+import { formatMoney, formatRub } from '../formatMoney';
 
 export const buildKS14DocContent = (project = {}, context = {}) => {
   const { companyRequisites = {}, companyName = '' } = context;
@@ -193,18 +193,19 @@ export const buildSpecJournalDocContent = (projectName, kind, context = {}) => {
 
 export const buildSupplementaryAgreementDocContent = (unexpectedWork = {}, project = {}, context = {}) => {
   const { companyRequisites = {}, companyName = '' } = context;
-  const orgName = companyTitle(companyRequisites, companyName);
-  const number = unexpectedWork.id || '____';
+  const orgName = docEsc(companyTitle(companyRequisites, companyName));
+  const customer = docEsc(project.client || project.customerName || '____________');
+  const number = docEsc(unexpectedWork.agreementNumber || '____');
   const isReduction = unexpectedWork.changeType === 'Исключение объёма';
-  const total = Math.round(Math.abs(Number(unexpectedWork.total || 0))).toLocaleString('ru-RU');
+  const total = formatMoney(Math.abs(Number(unexpectedWork.total || 0)));
   let html = `<h2 style="text-align:center;margin:6px 0">ДОПОЛНИТЕЛЬНОЕ СОГЛАШЕНИЕ № ${number}</h2>`;
-  html += `<p style="text-align:center;font-size:11px;color:#444">к договору подряда на объект «${project.name}»</p>`;
-  html += `<div style="display:flex;justify-content:space-between;font-size:11px;margin:14px 0"><span>г. ${project.city || '____________'}</span><span>${formatPrescriptionDate(unexpectedWork.approvedAt || new Date().toISOString().slice(0, 10))}</span></div>`;
-  html += `<p style="font-size:12px;line-height:1.6">${project.client || '____________'}, именуемый в дальнейшем <b>«Заказчик»</b>, в лице руководителя, с одной стороны, и ${orgName}, именуемый <b>«Подрядчик»</b>, в лице ${companyRequisites.directorName || 'руководителя'}, с другой стороны, заключили настоящее дополнительное соглашение о нижеследующем:</p>`;
+  html += `<p style="text-align:center;font-size:11px;color:#444">к договору подряда на объект «${docEsc(project.name || '____________')}»</p>`;
+  html += `<div style="display:flex;justify-content:space-between;font-size:11px;margin:14px 0"><span>г. ${docEsc(project.city || '____________')}</span><span>${docEsc(formatPrescriptionDate(unexpectedWork.approvedAt))}</span></div>`;
+  html += `<p style="font-size:12px;line-height:1.6">${customer}, именуемый в дальнейшем <b>«Заказчик»</b>, в лице руководителя, с одной стороны, и ${orgName}, именуемый <b>«Подрядчик»</b>, в лице ${docEsc(companyRequisites.directorName || 'руководителя')}, с другой стороны, заключили настоящее дополнительное соглашение о нижеследующем:</p>`;
   html += '<h3 style="font-size:13px;margin-top:14px">1. Предмет соглашения</h3>';
-  html += `<p style="font-size:12px">Стороны согласовали изменение к смете: <b>${unexpectedWork.changeType || 'Работа вне сметы'}</b>${unexpectedWork.reason ? ` Причина: ${unexpectedWork.reason}.` : ''}</p>`;
+  html += `<p style="font-size:12px">Стороны согласовали изменение к смете: <b>${docEsc(unexpectedWork.changeType || 'Работа вне сметы')}</b>${unexpectedWork.reason ? ` Причина: ${docEsc(unexpectedWork.reason)}.` : ''}</p>`;
   html += '<table style="border-collapse:collapse;width:100%;font-size:11px;margin:8px 0"><tr style="background:#f3f4f6"><th style="border:1px solid #333;padding:5px 6px">Наименование работ</th><th style="border:1px solid #333;padding:5px 6px">Ед.</th><th style="border:1px solid #333;padding:5px 6px">Кол-во</th><th style="border:1px solid #333;padding:5px 6px">Цена</th><th style="border:1px solid #333;padding:5px 6px">Сумма</th></tr>';
-  html += `<tr><td style="border:1px solid #333;padding:5px 6px">${unexpectedWork.description || ''}</td><td style="border:1px solid #333;padding:5px 6px">${unexpectedWork.unit || ''}</td><td style="border:1px solid #333;padding:5px 6px">${unexpectedWork.deltaQuantity || unexpectedWork.quantity || 0}</td><td style="border:1px solid #333;padding:5px 6px">${Math.round(Number(unexpectedWork.price || 0)).toLocaleString('ru-RU')}</td><td style="border:1px solid #333;padding:5px 6px">${isReduction ? '- ' : ''}${total}</td></tr></table>`;
+  html += `<tr><td style="border:1px solid #333;padding:5px 6px">${docEsc(unexpectedWork.description || '')}</td><td style="border:1px solid #333;padding:5px 6px">${docEsc(unexpectedWork.unit || '')}</td><td style="border:1px solid #333;padding:5px 6px">${docEsc(unexpectedWork.deltaQuantity || unexpectedWork.quantity || 0)}</td><td style="border:1px solid #333;padding:5px 6px">${formatMoney(unexpectedWork.price)}</td><td style="border:1px solid #333;padding:5px 6px">${isReduction ? '- ' : ''}${total}</td></tr></table>`;
   html += '<h3 style="font-size:13px;margin-top:14px">2. Стоимость и порядок оплаты</h3>';
   html += isReduction
     ? `<p style="font-size:12px">Стоимость работ по договорной смете уменьшается на <b>${total} ₽</b>. Уменьшенный объём не подлежит включению в акты КС как выполненная работа.</p>`
@@ -214,8 +215,8 @@ export const buildSupplementaryAgreementDocContent = (unexpectedWork = {}, proje
   html += '<h3 style="font-size:13px;margin-top:14px">4. Прочие условия</h3>';
   html += '<p style="font-size:12px">В остальном применяются условия основного договора подряда. Соглашение составлено в 2 экземплярах — по одному для каждой стороны.</p>';
   html += '<div style="margin-top:30px;display:grid;grid-template-columns:1fr 1fr;gap:30px">';
-  html += `<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">ЗАКАЗЧИК:</div><div style="border-bottom:1px solid #333;min-height:18px">${project.client || ''}</div><div style="font-size:9px;color:#555;margin-top:2px">(должность, ФИО, подпись)</div></div>`;
-  html += `<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">ПОДРЯДЧИК:</div><div style="border-bottom:1px solid #333;min-height:18px">${companyRequisites.directorName || orgName}</div><div style="font-size:9px;color:#555;margin-top:2px">(должность, ФИО, подпись)</div></div>`;
+  html += `<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">ЗАКАЗЧИК:</div><div style="border-bottom:1px solid #333;min-height:18px">${customer}</div><div style="font-size:9px;color:#555;margin-top:2px">(должность, ФИО, подпись)</div></div>`;
+  html += `<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">ПОДРЯДЧИК:</div><div style="border-bottom:1px solid #333;min-height:18px">${docEsc(companyRequisites.directorName) || orgName}</div><div style="font-size:9px;color:#555;margin-top:2px">(должность, ФИО, подпись)</div></div>`;
   html += '</div>';
   return html;
 };

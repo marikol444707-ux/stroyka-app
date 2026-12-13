@@ -42,3 +42,23 @@ it('sends different overlapping item sets to suppliers and blocks empty sets', (
   fireEvent.click(screen.getByRole('button',{name:'Отправить (2)'}));
   expect(send).toHaveBeenCalledWith(expect.any(String),{'1':[0],'2':[0,1]});
 });
+
+it('selects every supplier of exactly the request category and waits for send',()=>{
+  const send=jest.fn();
+  function Form(){
+    const [ids,setIds]=React.useState([]);
+    return <RequestKpModal showRequestKpModal={7} setShowRequestKpModal={jest.fn()}
+      C={{}} card={{}} btnG={{}} btnO={{}} badge={()=>({})} supplyRequests={[{id:7}]}
+      parseSupplyItems={()=>[{materialName:'Материал',quantity:1,unit:'шт'}]} renderSupplyRequestOrigin={()=>null}
+      suggestedSuppliers={{requestId:7,category:' Кабель ',suppliers:[
+        {id:11,name:'А',category:'КАБЕЛЬ'},{id:12,name:'Б',category:'кабель'},
+        {id:13,name:'В',category:'Кабель'},{id:14,name:'Г',category:'Кабельные лотки'},
+      ]}} selectedSupplierIds={ids} setSelectedSupplierIds={setIds} sendKpRequest={send}/>;
+  }
+  render(<Form/>);
+  fireEvent.click(screen.getByRole('button',{name:/Выбрать всех.*Кабель.*3/}));
+  expect(send).not.toHaveBeenCalled();
+  expect(screen.getByRole('checkbox',{name:'Г'})).not.toBeChecked();
+  fireEvent.click(screen.getByRole('button',{name:'Отправить (3)'}));
+  expect(send).toHaveBeenCalledWith(expect.any(String),{'11':[0],'12':[0],'13':[0]});
+});

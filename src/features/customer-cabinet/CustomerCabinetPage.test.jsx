@@ -19,7 +19,7 @@ test.each([{ loading: true }, { loading: false, error: 'Load failed' }])('unavai
   expect(screen.queryByText('40%')).toBeNull();
 });
 
-test('budget card matches the contract total of rounded rows', () => {
+test('budget card keeps kopecks in both the project and contract totals', () => {
   useProgressData.mockReturnValue({
     loading: false,
     estimates: [{
@@ -34,8 +34,8 @@ test('budget card matches the contract total of rounded rows', () => {
   render(<CustomerCabinetPage {...props} projects={[{ id: 3, companyId: 2, name: 'Site', budget: 21.2 }]}
     estimatePackage={() => 'Основная'} sectionsOfEstimate={estimate => estimate.sections || []}
     estimateItemMaterialSum={() => 0} estimateItemTotal={item => Number(item.quantity) * Number(item.priceWork)} />);
-  expect(screen.getAllByText('22,00 ₽').length).toBeGreaterThanOrEqual(2);
-  expect(screen.queryByText('21,20 ₽')).not.toBeInTheDocument();
+  expect(screen.getAllByText('21,20 ₽').length).toBeGreaterThanOrEqual(2);
+  expect(screen.queryByText('22,00 ₽')).not.toBeInTheDocument();
 });
 
 test('customer decision sends only the displayed revision, not editable prices or an invented author', async () => {
@@ -45,9 +45,13 @@ test('customer decision sends only the displayed revision, not editable prices o
   const refreshData = jest.fn();
   render(<CustomerCabinetPage {...props} refreshData={refreshData} isApprovedEstimateChangeStatus={() => false}
     customerRecordsLoadState={{ extraWorks: { scope: '1:2:3:', status: 'ready' } }}
-    unexpectedWorksList={[{ id: 5, companyId: 2, projectId: 3, projectName: 'Site',
+    unexpectedWorksList={[
+      {id:4,companyId:2,projectId:3,projectName:'Site',status:'Ожидает согласования',description:'Без цены',price:0,total:0},
+      { id: 5, companyId: 2, projectId: 3, projectName: 'Site',
       status: 'Ожидает согласования', description: 'Extra', price: 150, total: 300, revision: 'revision-1' }]} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Согласовать' }));
+  expect(screen.queryByText(/Без цены/)).toBeNull();
+  expect(screen.getByRole('button',{name:'Не согласен'})).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Согласен' }));
   await waitFor(() => expect(refreshData).toHaveBeenCalledTimes(1));
   expect(fetch.mock.calls[0][0]).toContain('/unexpected-works/5/customer-decision');
   expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ decision: 'approve', revision: 'revision-1' });

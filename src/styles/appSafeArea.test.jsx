@@ -3,6 +3,7 @@ import path from 'path';
 import { render, screen } from '@testing-library/react';
 import AppHeaderBar from '../components/AppHeaderBar';
 import MobileBottomNav from '../components/MobileBottomNav';
+import MobileMenuSheet from '../components/MobileMenuSheet';
 import LoginPage from '../pages/LoginPage';
 import MasterCabinetPage from '../components/MasterCabinetPage';
 
@@ -100,9 +101,10 @@ describe('app shell iOS safe area', () => {
     expect(screen.getByRole('heading', { name: 'СтройКа' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Отметиться/ })).toBeInTheDocument();
     expect(screen.getByText('Иван — Субподрядчик')).toBeInTheDocument();
-    for (const label of ['Работы', 'Поруч.', 'История', 'Склад', 'Кабель', 'Снабжение', 'Документы']) {
+    for (const label of ['Работы', 'Поруч.', 'История', 'Склад', 'Снабжение', 'Документы']) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
+    expect(screen.queryByText('Кабель')).not.toBeInTheDocument();
     const header = screen.getByRole('heading', { name: 'СтройКа' }).closest('.safe-sticky-header');
     const nav = document.querySelector('.master-cabinet-nav');
     expect(header.style.getPropertyValue('--safe-pad-top')).toBe('15px');
@@ -111,4 +113,18 @@ describe('app shell iOS safe area', () => {
     expect(nav.style.getPropertyValue('--safe-pad-bottom')).toBe('14px');
     expect(nav.style.padding).toBe('');
   });
+});
+
+test('mobile navigation and the full menu expose touch targets of at least 44px', () => {
+  const menuItems = [{ id: 'dashboard', label: 'Главная' }, { id: 'projects', label: 'Объекты' },
+    { id: 'warehouse', label: 'Склад' }, { id: 'cable', label: 'Кабель' }];
+  const { container } = render(<><MobileBottomNav isMobile menuItems={menuItems} />
+    <MobileMenuSheet showMobileMenu menuItems={menuItems} /></>);
+  for (const [selector, expected] of [['.mobile-bottom-nav', 5], ['.safe-sheet', 4]]) {
+    const buttons = container.querySelectorAll(selector + ' button');
+    expect(buttons).toHaveLength(expected);
+    buttons.forEach(button => {
+      expect(button).toHaveStyle({ minWidth: '44px', minHeight: '44px' });
+    });
+  }
 });

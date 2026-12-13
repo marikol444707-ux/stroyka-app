@@ -1,4 +1,5 @@
 import React from 'react';
+import { moscowTime } from '../../utils/moscowTime';
 import SupplierDocumentButton from '../../features/uploads/SupplierDocumentButton';
 import CommercialComparison from './CommercialComparison';
 import OfferLineSelection from './OfferLineSelection';
@@ -7,6 +8,7 @@ import useSupplierOfferCheck from '../../features/supply/useSupplierOfferCheck';
 import { Bot, Check, X } from 'lucide-react';
 import {
   splitSupplierOffersByStatus,
+  offerPartyName,
   supplyEstimateControlSnapshotLabel,
   supplierRecipientLinkAction,
   supplierRecipientStatusSummary,
@@ -208,7 +210,7 @@ const fmtQty = (value) => {
 const materialTitleWork = (item) => String(item.materialName || item.name || '')
   .replace(/^Материалы по позиции:\s*/i, '').trim();
 
-function SupplyEstimateControlBlock({ C, items }) {
+function SupplyEstimateControlBlock({ C, items, role }) {
   const rows = (items || [])
     .map((item, itemIndex) => ({ item, itemIndex, control: item?.estimateControl || item?.estimate_control || null }))
     .filter(row => row.control);
@@ -258,7 +260,7 @@ function SupplyEstimateControlBlock({ C, items }) {
                 <span>В заявках: <b style={{ color: C.text }}>{fmtQty(control.requestedQty)} {unit}</b></span>
                 <span>Остаток: <b style={{ color }}>{fmtQty(control.remainingQty)} {unit}</b></span>
                 <span>После заявки: <b style={{ color }}>{fmtQty(control.remainingAfterRequest)} {unit}</b></span>
-                {control.plannedSum > 0 && <span>По смете: <b style={{ color: C.text }}>{formatRub(Number(control.plannedSum))}</b></span>}
+                {role !== 'прораб' && control.plannedSum > 0 && <span>По смете: <b style={{ color: C.text }}>{formatRub(Number(control.plannedSum))}</b></span>}
                 {showWork && <span>Работа: <b style={{ color: C.text }}>{control.workName}</b></span>}
                 {control.status === 'composite_work_material' && control.sectionName && <span>Раздел: <b style={{ color: C.text }}>{control.sectionName}</b></span>}
               </div>
@@ -306,7 +308,7 @@ export function RecipientDiagnosticsPanel({ C, badge, btnB, rows, onOpenSupplier
                 {groupIds.length > 1 ? ' · группа карточек: ' + groupIds.join(', ') : ''}
               </p>
               {row.approvalComplete === false && (
-                <p style={{ color: C.warning, margin: '3px 0 0', fontSize: '11px' }}>{row.approvalBlockReason || 'Нет подтверждения прораба и утверждения директора. Доступ к запросу закрыт.'}</p>
+                <p style={{ color: C.warning, margin: '3px 0 0', fontSize: '11px' }}>{row.approvalBlockReason || 'Заявка ещё не утверждена. Доступ к запросу закрыт.'}</p>
               )}
               <p style={{ color: C.textSec, margin: '3px 0 0', fontSize: '11px' }}>Доступ к запросу: {accessConfirmed ? 'разрешён' : 'не подтверждён'}</p>
               <p style={{ color: C.textSec, margin: '3px 0 0', fontSize: '11px' }}>Email: {supplierEmailNotificationLabel(row)}</p>
@@ -390,7 +392,6 @@ export function OffersBlock({
   const offerCounterText = ['loading', 'error'].includes(recipientCheck.status) ? '—' : activeOffers.length + ' активн.' + (historyOffers.length ? ' · история ' + historyOffers.length : '');
 
   const renderOffer = (o, compact = false) => {
-    const sup = suppliers.find(s => s.id === o.supplierId);
     const isWin = o.status === 'Утверждено';
     const isRecommended = !compareResult?.error && compareResult?.bestOfferId === o.id && o.status === 'Получено';
     const isWait = o.status === 'Ожидает ответа';
@@ -404,10 +405,10 @@ export function OffersBlock({
       <div id={`request-${request.id}-offer-${o.id}`} tabIndex={-1} key={o.id} style={{ padding: compact ? '8px' : '10px', backgroundColor: stBg, borderRadius: '6px', marginBottom: '6px', border: '1.5px solid ' + stBd, opacity: compact ? 0.92 : 1 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: '200px' }}>
-            <b style={{ fontSize: compact ? '12px' : '13px', color: C.text }}>{sup ? sup.name : 'Поставщик #' + o.supplierId}{isRecommended && <span style={{ marginLeft: '6px', fontSize: '12px', color: C.success }}>Лучшее по сравнению</span>}</b>
-            {o.pricePerUnit ? (
+            <b style={{ fontSize: compact ? '12px' : '13px', color: C.text }}>{offerPartyName(o, suppliers)}{isRecommended && <span style={{ marginLeft: '6px', fontSize: '12px', color: C.success }}>Лучшее по сравнению</span>}</b>
+            {o.pricePerUnit || o.totalPrice ? (
               <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>
-                {formatRub(Number(o.pricePerUnit)) + '/ед'}
+                {o.pricePerUnit ? formatRub(Number(o.pricePerUnit)) + '/ед' : ''}
                 {o.totalPrice ? ' · итого ' + formatRub(Number(o.totalPrice)) : ''}
                 {o.deliveryDays ? ' · ' + o.deliveryDays + ' дн.' : ''}
               </p>
@@ -442,7 +443,7 @@ export function OffersBlock({
           <b style={{ color: C.text, fontSize: '12px' }}>📊 КП от поставщиков ({offerCounterText}){winner ? ' · ✅ выбрано' : ''}</b>
           {winner && <QuoteChoiceJournal API={API} offerId={winner.id} color={C.textSec} />}
         </div>
-        {canChooseOffer && (
+        {canChooseOffer && !winner && (
           <button onClick={() => runCompareKp(request.id)} disabled={compareLoading || receivedOffers.length < 2} style={{ ...btnGr, padding: '4px 10px', fontSize: '11px', opacity: compareLoading ? 0.6 : 1 }}>
             <Bot size={11} />{compareLoading ? 'Сравниваем предложения…' : 'Сравнить предложения'}
           </button>
@@ -453,7 +454,7 @@ export function OffersBlock({
           </button>
         )}
       </div>
-      {canChooseOffer && receivedOffers.length < 2 && <p style={{ color: C.textSec, fontSize: 12 }}>Для сравнения нужны ответы двух поставщиков. Получено: {receivedOffers.length} из 2.</p>}
+      {canChooseOffer && !winner && receivedOffers.length < 2 && <p style={{ color: C.textSec, fontSize: 12 }}>Для сравнения нужны ответы двух поставщиков. Получено: {receivedOffers.length} из 2.</p>}
       <CommercialComparison C={C} compareResult={compareResult} hasSelectedOffer={Boolean(winner)} onShowOffer={id => { const card = document.getElementById(`request-${request.id}-offer-${id}`); card?.scrollIntoView({ block: 'center' }); card?.focus({ preventScroll: true }); }} />
       {recipientCheck.status === 'loading' && <p role='status'>Обновляем КП и сведения об уведомлениях…</p>}
       {recipientCheck.error && (
@@ -467,6 +468,14 @@ export function OffersBlock({
           Активных КП нет. Последние отозванные и отклоненные предложения сохранены ниже в истории.
         </div>
       )}
+      {canChooseOffer && offers.length > 0 && <section aria-label="Кому ушёл запрос">
+        <b>Кому ушёл запрос</b>
+        {offers.map(o => <p key={o.id} style={{fontSize:12,overflowWrap:'anywhere'}}>
+          {offerPartyName(o, suppliers)}
+          {' · '}{moscowTime(o.requestedAt)}{' · '}{o.status}
+          {o.respondedAt && ' · ответ ' + moscowTime(o.respondedAt)}
+        </p>)}
+      </section>}
       {activeOffers.map(o => renderOffer(o))}
       {winner && <React.Suspense fallback={null}><SupplierOfferContractPreparation API={API} user={user} companyContext={companyContext} request={request} offer={winner}/></React.Suspense>}
       {historyOffers.length > 0 && (
@@ -578,7 +587,9 @@ export function SupplyRequestCard(props) {
   const selectedSupplierCount = Array.isArray(request.selectedSuppliers)
     ? request.selectedSuppliers.filter(Boolean).length
     : (String(request.selectedSuppliers || '').match(/\d+/g) || []).length;
-  const canDispatchKp = canApprove || user?.role === 'снабженец';
+  const chosen = ['КП запрошены','Утверждена'].includes(request.status)
+    && supplierOffersForRequest.some(o => o.status === 'Утверждено');
+  const canDispatchKp = !['Отклонена','Отменена'].includes(request.status) && (canApprove || user?.role === 'снабженец');
   const needsSupplierDispatch = ['Утверждена', 'КП запрошены'].includes(request.status) && supplierOffersForRequest.length === 0;
 
   return (
@@ -604,6 +615,11 @@ export function SupplyRequestCard(props) {
           <p style={{ color: C.textMuted, margin: '0', fontSize: '11px' }}><span>Заявка #{request.id}</span>{' · ' + (request.date || '') + ' · ' + (request.createdBy || '') + (request.requestedByRole ? ' (' + request.requestedByRole + ')' : '')}</p>
           {renderSupplyRequestOrigin(request, { omitWorkNames: displayedWorkNames })}
           {request.notes && !supplyRequestOrigin(request) && <p style={{ color: C.textSec, margin: '4px 0 0', fontSize: '11px', fontStyle: 'italic' }}>«{request.notes}»</p>}
+          {request.category?.trim() && ['Новая', 'Подтверждена прорабом'].includes(request.status) && (
+            <p style={{ color: C.textSec, fontSize: '12px' }}>
+              После утверждения запрос КП получат все активные поставщики категории «{request.category}».
+            </p>
+          )}
           {needsSupplierDispatch && canDispatchKp && (
             <p style={{ color: C.warning, backgroundColor: C.warningLight, border: '1px solid ' + C.warningBorder, borderRadius: '6px', padding: '6px 8px', margin: '6px 0 0', fontSize: '11px' }}>
               Поставщикам не отправлено{selectedSupplierCount > 0 ? ': выбрано ' + selectedSupplierCount + ', но КП-запросы не созданы' : ''}. Нажмите «Запросить КП».
@@ -612,20 +628,18 @@ export function SupplyRequestCard(props) {
           {request.status === 'Отклонена' && request.rejectReason && <p style={{ color: C.danger, margin: '4px 0 0', fontSize: '11px' }}>❌ Причина: {request.rejectReason}</p>}
           {request.prorabName && <p style={{ color: C.textMuted, margin: '2px 0 0', fontSize: '10px' }}>✅ Подтвердил заявку: {request.prorabName}</p>}
           {request.directorName && <p style={{ color: C.textMuted, margin: '2px 0 0', fontSize: '10px' }}>👑 Директор: {request.directorName}</p>}
-          <SupplyEstimateControlBlock C={C} items={items} />
+          {!['Отклонена','Отменена'].includes(request.status) && <SupplyEstimateControlBlock C={C} items={items} role={user?.role} />}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'flex-end' }}>
           <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
             {request.urgency && request.urgency !== 'обычная' && <span style={badge(urgC, urgBg, urgBd)}>{request.urgency === 'срочная' ? '🔴 Срочно' : '🟢 Не срочно'}</span>}
-            <span style={badge(stC, stBg, stBd)}>{request.status}</span>
+            <span style={badge(stC, stBg, stBd)}>{chosen ? 'КП выбрано / к заказу' : request.status}</span>
           </div>
           <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             {request.status === 'Новая' && canConfirmProrab && (
               <button onClick={() => confirmSupplyAsProrab(request.id)} style={{ ...btnGr, padding: '4px 10px', fontSize: '11px' }}>
                 <Check size={11} />
-                {['директор', 'зам_директора'].includes(user.role)
-                  ? 'Подтвердить вместо прораба'
-                  : 'Подтвердить'}
+                Утвердить
               </button>
             )}
             {request.status === 'Подтверждена прорабом' && canApprove && (

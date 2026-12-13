@@ -44,7 +44,7 @@ def register_estimate_hidden_detection_module(app, deps):
         conn.autocommit = False
         cur = conn.cursor()
         try:
-            _, estimate = _resolve_estimate_mutation_actor(
+            actor, estimate = _resolve_estimate_mutation_actor(
                 conn, _current_user, id, ESTIMATE_WRITE_ROLES,
                 x_company_id=x_company_id, x_company_mode=x_company_mode,
             )
@@ -63,6 +63,13 @@ def register_estimate_hidden_detection_module(app, deps):
             sections = []
         if not isinstance(sections, list):
             sections = []
+        def visible_sections():
+            try:
+                from backend.features.estimates.calculations import project_sections
+            except ModuleNotFoundError:
+                from features.estimates.calculations import project_sections
+            return project_sections(actor.get("role"), sections)
+
         # Собираем уникальные названия работ
         names = []
         for sec in sections:
@@ -74,7 +81,7 @@ def register_estimate_hidden_detection_module(app, deps):
                 if nm and nm not in names:
                     names.append(nm)
         if not names:
-            return {"ok": True, "revision": expected_revision, "count": 0, "sections": sections, "method": "empty"}
+            return {"ok": True, "revision": expected_revision, "count": 0, "sections": visible_sections(), "method": "empty"}
 
         company_id = row[1]
         hidden_set = set()
@@ -135,7 +142,7 @@ def register_estimate_hidden_detection_module(app, deps):
         conn.autocommit = False
         cur = conn.cursor()
         try:
-            _, estimate = _resolve_estimate_mutation_actor(
+            actor, estimate = _resolve_estimate_mutation_actor(
                 conn, _current_user, id, ESTIMATE_WRITE_ROLES,
                 x_company_id=x_company_id, x_company_mode=x_company_mode,
             )
@@ -149,7 +156,7 @@ def register_estimate_hidden_detection_module(app, deps):
             raise
         finally:
             cur.close(); conn.close()
-        return {"ok": True, "revision": saved_revision, "count": count, "detected": len(hidden_set), "sections": sections, "method": method}
+        return {"ok": True, "revision": saved_revision, "count": count, "detected": len(hidden_set), "sections": visible_sections(), "method": method}
 
     app.include_router(router)
     globals()['ai_detect_hidden_works'] = ai_detect_hidden_works
@@ -215,7 +222,7 @@ def register_estimate_read_module(app, deps):
                        COALESCE(e.smeta_type,'Заказчик'),COALESCE(e.work_package,'Основная'),COALESCE(e.is_template,FALSE),e.status,e.created_at,
                        (SELECT COUNT(*) FROM estimate_versions ev WHERE ev.estimate_id=e.id) as version_count,
                        (SELECT MAX(ev.created_at) FROM estimate_versions ev WHERE ev.estimate_id=e.id) as latest_version_at,
-                       e.company_id,e.revision"""
+                       e.company_id,e.revision,e.creator_user_id"""
         where_sql = visibility_sql
         query_params = list(visibility_params)
         if requested_ids:
@@ -291,6 +298,8 @@ def register_estimate_read_module(app, deps):
                 sections_loaded=sections_loaded,
                 total_override=summary_total,
             ))
+            if role == "сметчик":
+                result[-1]["ownEstimate"] = bool(row_actor.get("id") and len(r) > 15 and r[15] == row_actor["id"])
         return result
 
 
@@ -350,7 +359,7 @@ def register_estimate_read_module(app, deps):
                        COALESCE(e.smeta_type,'Заказчик'),COALESCE(e.work_package,'Основная'),COALESCE(e.is_template,FALSE),e.status,e.created_at,
                        (SELECT COUNT(*) FROM estimate_versions ev WHERE ev.estimate_id=e.id) as version_count,
                        (SELECT MAX(ev.created_at) FROM estimate_versions ev WHERE ev.estimate_id=e.id) as latest_version_at,
-                       e.company_id,e.revision"""
+                       e.company_id,e.revision,e.creator_user_id"""
         cur.execute(
             f"SELECT {base_cols} FROM estimates e WHERE e.id=%s AND {visibility_sql}",
             (id, *visibility_params),
@@ -406,12 +415,15 @@ def register_estimate_read_module(app, deps):
             sections = []
             summary_total = 0
         cur.close(); conn.close()
-        return _estimate_response_payload_from_row(
+        result = _estimate_response_payload_from_row(
             r,
             sections,
             sections_loaded=role != "бухгалтер",
             total_override=summary_total,
         )
+        if role == "сметчик":
+            result["ownEstimate"] = bool(row_actor.get("id") and len(r) > 15 and r[15] == row_actor["id"])
+        return result
 
     app.include_router(router)
     globals()['get_estimates'] = get_estimates
@@ -476,6 +488,10 @@ def register_estimate_write_module(app, deps):
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         current_user: dict = Depends(get_current_user),
     ):
+        try:
+            from backend.features.estimates.manual_rows import validated_sections
+        except ModuleNotFoundError:
+            from features.estimates.manual_rows import validated_sections
         import json as j
         try:
             from backend.features.project_access.service import (
@@ -547,11 +563,11 @@ def register_estimate_write_module(app, deps):
                 affected_estimates = [{"id": row["id"], "revision": row["revision"],
                                        "previousRevision": row["previous_revision"], "status": "Черновик"}
                                       for row in cur.fetchall()]
-            sections, _ = _normalize_estimate_adjustment_rows(data.get("sections", []))
+            sections, _ = _normalize_estimate_adjustment_rows(validated_sections(data.get("sections", [])))
             cur.execute("""INSERT INTO estimates
-                           (company_id,project_id,project_name,name,version,sections_json,smeta_type,work_package,status)
-                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-                (company_id,project_id,project_name,data.get("name",""),data.get("version","1.0"),j.dumps(sections,ensure_ascii=False),smeta_type,work_package,status))
+                           (company_id,project_id,project_name,name,version,sections_json,smeta_type,work_package,status,creator_user_id)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                (company_id,project_id,project_name,data.get("name",""),data.get("version","1.0"),j.dumps(sections,ensure_ascii=False),smeta_type,work_package,status,actor.get("id") or current_user.get("id")))
             row = cur.fetchone()
             new_estimate_id = row.get("id")
             if status == "Активная" and smeta_type == "Заказчик" and project_id:
@@ -641,6 +657,10 @@ def register_estimate_write_module(app, deps):
 
 
     def _update_estimate_with_connection(conn, id, data, x_company_id, x_company_mode, current_user):
+        try:
+            from backend.features.estimates.manual_rows import validated_sections
+        except ModuleNotFoundError:
+            from features.estimates.manual_rows import validated_sections
         import json as j
         from datetime import date as _date
         conn.autocommit = False
@@ -669,7 +689,7 @@ def register_estimate_write_module(app, deps):
             raise HTTPException(409, detail="Обновите страницу и проверьте источники расхода материалов")
         expected_revision = require_estimate_revision(cur, id, estimate_scope["companyId"], data)
         cur.execute("""SELECT sections_json, name, version, project_name, COALESCE(smeta_type,'Заказчик'), status,
-                              COALESCE(work_package,'Основная')
+                              COALESCE(work_package,'Основная'), creator_user_id
                          FROM estimates WHERE id=%s AND company_id=%s""",
                     (id, estimate_scope["companyId"]))
         prev = cur.fetchone()
@@ -726,19 +746,23 @@ def register_estimate_write_module(app, deps):
             return True
 
         try:
-            from backend.features.estimates.progress import PROGRESS_ROLES, progress_sections, save_history
+            from backend.features.estimates.progress import PROGRESS_ROLES, progress_sections, save_history, submissions
         except ModuleNotFoundError:
-            from features.estimates.progress import PROGRESS_ROLES, progress_sections, save_history
+            from features.estimates.progress import PROGRESS_ROLES, progress_sections, save_history, submissions
 
         old_sections = j.loads(prev[0] or "[]")
+        submitted = None
         restricted = _current_user.get("role") in PROGRESS_ROLES
         if restricted:
             new_sections = progress_sections(old_sections, data, {
                 "name": prev[1], "version": prev[2], "projectName": prev[3], "smetaType": prev[4],
                 "status": prev[5], "workPackage": prev[6], "work_package": prev[6],
-            })
+            }, projected=_current_user.get("role") == "прораб")
         else:
-            new_sections, _ = _normalize_estimate_adjustment_rows(data.get("sections", old_sections) or [])
+            incoming = data.get("sections", old_sections)
+            if "sections" in data and _current_user.get("role") not in WORKER_EXECUTION_ROLES:
+                validated_sections(incoming)
+            new_sections, _ = _normalize_estimate_adjustment_rows(incoming or [])
         for s in ([] if restricted else new_sections):
             for it in (s.get("items") or []):
                 try:
@@ -756,6 +780,10 @@ def register_estimate_write_module(app, deps):
         new_smeta_type = data.get("smetaType") or prev[4] or "Заказчик"
         new_work_package = data.get("workPackage") or data.get("work_package") or prev[6] or "Основная"
         prev_status = prev[5] or "Черновик"
+        if (_current_user.get("role") == "сметчик" and new_name != (prev[1] or "")
+                and (not _current_user.get("id") or prev[7] != _current_user["id"])):
+            cur.close()
+            raise HTTPException(403, detail="Сметчик может переименовывать только свои сметы")
         current_work_package = prev[6] or "Основная"
         if _current_user.get("role") in WORKER_EXECUTION_ROLES:
             allowed_rows = _worker_allowed_estimate_items_for_scopes(cur, _current_user, [(project_name, current_work_package)]).get((project_name, current_work_package), [])
@@ -787,82 +815,87 @@ def register_estimate_write_module(app, deps):
                 if kind == "work":
                     return True
                 return not (_num((item or {}).get("priceMaterial")) > 0 and _num((item or {}).get("priceWork")) <= 0)
-            incoming_done = {}
-            unmatched = []
-            for section in new_sections or []:
-                section_name = section.get("name", "") if isinstance(section, dict) else ""
-                for item in (section.get("items") or []) if isinstance(section, dict) else []:
-                    item_id = item.get("id")
-                    item_name = item.get("name", "")
-                    keys = []
-                    if item_id is not None:
-                        keys.append(("id", str(item_id)))
-                    item_key = str(item.get("estimateItemKey") or item.get("estimate_item_key") or "").strip()
-                    if item_key:
-                        keys.append(("estimateItemKey", item_key))
-                    keys.append(("name", section_name, item_name))
-                    try:
-                        done_value = float(item.get("doneQuantity") or 0)
-                    except Exception:
-                        done_value = 0
-                    for key in keys:
-                        incoming_done[key] = done_value
-                    item_key = str(item.get("estimateItemKey") or item.get("estimate_item_key") or "").strip()
-                    unmatched.append((item_id, item_key, section_name, item_name))
-            merged_sections = []
-            matched = set()
-            for section in old_sections or []:
-                merged_section = dict(section)
-                merged_items = []
-                section_name = section.get("name", "")
-                for item in section.get("items") or []:
-                    merged_item = dict(item)
-                    if not _is_worker_work_item(item):
+            if "_submittedQuantities" in data:
+                submitted = submissions(id, old_sections, data["_submittedQuantities"],
+                    lambda name, item: _is_worker_work_item(item) and _worker_can_touch_estimate_item(name, item))
+                new_sections = j.loads(prev[0] or "[]")
+            else:
+                incoming_done = {}
+                unmatched = []
+                for section in new_sections or []:
+                    section_name = section.get("name", "") if isinstance(section, dict) else ""
+                    for item in (section.get("items") or []) if isinstance(section, dict) else []:
+                        item_id = item.get("id")
+                        item_name = item.get("name", "")
+                        keys = []
+                        if item_id is not None:
+                            keys.append(("id", str(item_id)))
+                        item_key = str(item.get("estimateItemKey") or item.get("estimate_item_key") or "").strip()
+                        if item_key:
+                            keys.append(("estimateItemKey", item_key))
+                        keys.append(("name", section_name, item_name))
+                        try:
+                            done_value = float(item.get("doneQuantity") or 0)
+                        except Exception:
+                            done_value = 0
+                        for key in keys:
+                            incoming_done[key] = done_value
+                        item_key = str(item.get("estimateItemKey") or item.get("estimate_item_key") or "").strip()
+                        unmatched.append((item_id, item_key, section_name, item_name))
+                merged_sections = []
+                matched = set()
+                for section in old_sections or []:
+                    merged_section = dict(section)
+                    merged_items = []
+                    section_name = section.get("name", "")
+                    for item in section.get("items") or []:
+                        merged_item = dict(item)
+                        if not _is_worker_work_item(item):
+                            merged_items.append(merged_item)
+                            continue
+                        item_id = item.get("id")
+                        keys = []
+                        if item_id is not None:
+                            keys.append(("id", str(item_id)))
+                        item_key = str(item.get("estimateItemKey") or item.get("estimate_item_key") or "").strip()
+                        if item_key:
+                            keys.append(("estimateItemKey", item_key))
+                        keys.append(("name", section_name, item.get("name", "")))
+                        for key in keys:
+                            if key in incoming_done:
+                                if not _worker_can_touch_estimate_item(section_name, item):
+                                    cur.close(); conn.close()
+                                    raise HTTPException(status_code=403, detail="Исполнитель может закрывать только назначенные ему строки сметы")
+                                done_value = incoming_done[key]
+                                try:
+                                    qty_value = float(item.get("quantity") or 0)
+                                except Exception:
+                                    qty_value = 0
+                                try:
+                                    old_done_value = float(item.get("doneQuantity") or 0)
+                                except Exception:
+                                    old_done_value = 0
+                                if done_value + 0.000001 < old_done_value:
+                                    cur.close(); conn.close()
+                                    raise HTTPException(status_code=403, detail="Исполнитель не может уменьшать уже закрытый объём. Корректировку делает прораб или директор.")
+                                if qty_value > 0:
+                                    done_value = min(done_value, qty_value)
+                                merged_item["doneQuantity"] = max(0, done_value)
+                                matched.add(key)
+                                break
                         merged_items.append(merged_item)
+                    merged_section["items"] = merged_items
+                    merged_sections.append(merged_section)
+                for item_id, item_key, section_name, item_name in unmatched:
+                    if item_id is not None and ("id", str(item_id)) in matched:
                         continue
-                    item_id = item.get("id")
-                    keys = []
-                    if item_id is not None:
-                        keys.append(("id", str(item_id)))
-                    item_key = str(item.get("estimateItemKey") or item.get("estimate_item_key") or "").strip()
-                    if item_key:
-                        keys.append(("estimateItemKey", item_key))
-                    keys.append(("name", section_name, item.get("name", "")))
-                    for key in keys:
-                        if key in incoming_done:
-                            if not _worker_can_touch_estimate_item(section_name, item):
-                                cur.close(); conn.close()
-                                raise HTTPException(status_code=403, detail="Исполнитель может закрывать только назначенные ему строки сметы")
-                            done_value = incoming_done[key]
-                            try:
-                                qty_value = float(item.get("quantity") or 0)
-                            except Exception:
-                                qty_value = 0
-                            try:
-                                old_done_value = float(item.get("doneQuantity") or 0)
-                            except Exception:
-                                old_done_value = 0
-                            if done_value + 0.000001 < old_done_value:
-                                cur.close(); conn.close()
-                                raise HTTPException(status_code=403, detail="Исполнитель не может уменьшать уже закрытый объём. Корректировку делает прораб или директор.")
-                            if qty_value > 0:
-                                done_value = min(done_value, qty_value)
-                            merged_item["doneQuantity"] = max(0, done_value)
-                            matched.add(key)
-                            break
-                    merged_items.append(merged_item)
-                merged_section["items"] = merged_items
-                merged_sections.append(merged_section)
-            for item_id, item_key, section_name, item_name in unmatched:
-                if item_id is not None and ("id", str(item_id)) in matched:
-                    continue
-                if item_key and ("estimateItemKey", item_key) in matched:
-                    continue
-                if ("name", section_name, item_name) in matched:
-                    continue
-                cur.close(); conn.close()
-                raise HTTPException(status_code=403, detail="Исполнитель может закрывать только строки своей сметы")
-            new_sections = merged_sections
+                    if item_key and ("estimateItemKey", item_key) in matched:
+                        continue
+                    if ("name", section_name, item_name) in matched:
+                        continue
+                    cur.close(); conn.close()
+                    raise HTTPException(status_code=403, detail="Исполнитель может закрывать только строки своей сметы")
+                new_sections = merged_sections
             new_name = prev[1] or ""
             new_version = prev[2] or "1.0"
             new_status = prev_status
@@ -871,7 +904,7 @@ def register_estimate_write_module(app, deps):
         elif not _sections_equal_except_done(old_sections, new_sections) and _current_user.get("role") in WORKER_EXECUTION_ROLES:
             cur.close(); conn.close()
             raise HTTPException(status_code=403, detail="Исполнитель может менять в смете только выполненный объём")
-        if new_status not in ("Активная", "Черновик"):
+        if new_status not in ("Активная", "Черновик") and not (new_status == prev_status == "Архив"):
             cur.close(); conn.close()
             raise HTTPException(status_code=400, detail="Недопустимый статус сметы")
         if _current_user.get("role") in PACKAGE_LIMIT_ROLES and (
@@ -891,7 +924,7 @@ def register_estimate_write_module(app, deps):
                 old_done[key] = float(it.get("doneQuantity") or 0)
 
         journal_sections = j.loads(j.dumps(new_sections, ensure_ascii=False))
-        if _current_user.get("role") in WORKER_EXECUTION_ROLES:
+        if submitted is None and _current_user.get("role") in WORKER_EXECUTION_ROLES:
             for s in new_sections:
                 for it in (s.get("items") or []):
                     key = (s.get("name",""), it.get("name",""))
@@ -986,7 +1019,7 @@ def register_estimate_write_module(app, deps):
                 new_done = float(it.get("doneQuantity") or 0)
                 key = (s.get("name",""), it.get("name",""))
                 old_q = old_done.get(key, 0)
-                delta = new_done - old_q
+                delta = submitted.get((section_idx,item_idx), 0) if submitted is not None else new_done - old_q
                 if delta <= 0:
                     continue
                 brigade = (it.get("brigadeName") or "").strip()
@@ -1004,7 +1037,7 @@ def register_estimate_write_module(app, deps):
                 ):
                     cur.close(); conn.close()
                     raise HTTPException(status_code=409, detail=HIDDEN_WORK_PHOTO_REQUIRED_DETAIL)
-                if _num(journal_params.get("customerPricePerUnit")) > 0:
+                if submitted is None and _num(journal_params.get("customerPricePerUnit")) > 0:
                     customer_price = _num(journal_params.get("customerPricePerUnit"))
                 if _num(journal_params.get("executionPricePerUnit")) > 0:
                     execution_price = _num(journal_params.get("executionPricePerUnit"))
@@ -1217,7 +1250,11 @@ def register_estimate_write_module(app, deps):
         _run_project_ai_control_safely(project_name, "estimate:update")
         response = {"ok": True, "revision": saved_revision, "journalEntries": journal_added, "hiddenWorkActs": acts_added, "brigadeItemsSynced": brigade_synced, "supplyControlRefresh": supply_refresh}
         if _current_user.get("role") not in WORKER_EXECUTION_ROLES:
-            response["sections"] = new_sections
+            try:
+                from backend.features.estimates.calculations import project_sections
+            except ModuleNotFoundError:
+                from features.estimates.calculations import project_sections
+            response["sections"] = project_sections(_current_user.get("role"), new_sections)
         if agent_dispatch_report is not None:
             response[
                 "agentDispatchShadow"
@@ -1242,7 +1279,7 @@ def register_estimate_write_module(app, deps):
         current_user: dict = Depends(get_current_user),
     ):
         status = data.get("status") or "Черновик"
-        if status not in ("Активная", "Черновик"):
+        if status not in ("Активная", "Черновик", "Архив"):
             raise HTTPException(status_code=400, detail="Недопустимый статус сметы")
         conn = get_db()
         conn.autocommit = False
@@ -1269,7 +1306,7 @@ def register_estimate_write_module(app, deps):
             raise
         cur.execute("""SELECT project_id, project_name, COALESCE(smeta_type,'Заказчик'),
                               COALESCE(work_package,'Основная'), COALESCE(version,'1.0'),
-                              sections_json, COALESCE(status,'Черновик')
+                              sections_json, COALESCE(status,'Черновик'), creator_user_id
                          FROM estimates WHERE id=%s AND company_id=%s""", (id, estimate["companyId"]))
         row = cur.fetchone()
         if not row:
@@ -1286,7 +1323,21 @@ def register_estimate_write_module(app, deps):
         except Exception:
             estimate_sections = None
         affected_estimates = []
-        if status == "Активная":
+        metadata_only = status == "Архив" or "name" in data
+        name = data.get("name")
+        if metadata_only:
+            if actor["role"] == "сметчик" and (not row[7] or actor.get("id") != row[7]):
+                cur.close(); conn.rollback(); conn.close()
+                raise HTTPException(403, detail="Сметчик может переименовывать и архивировать только свои сметы")
+            if status != "Архив" and status != previous_status:
+                cur.close(); conn.rollback(); conn.close()
+                raise HTTPException(400, detail="Измените статус отдельно от названия")
+            if "name" in data:
+                if not isinstance(name, str) or not name.strip():
+                    cur.close(); conn.rollback(); conn.close()
+                    raise HTTPException(400, detail="Укажите название сметы")
+                name = name.strip()
+        if status == "Активная" and not metadata_only:
             if not _positive_int_or_none(project_id):
                 cur.close()
                 conn.rollback()
@@ -1306,18 +1357,19 @@ def register_estimate_write_module(app, deps):
                         (id, estimate["companyId"], project_id, smeta_type, work_package))
             affected_estimates = [{"id": row[0], "revision": row[1], "previousRevision": row[2], "status": "Черновик"}
                                   for row in cur.fetchall()]
-        cur.execute("UPDATE estimates SET status=%s WHERE id=%s AND company_id=%s RETURNING revision", (status, id, estimate["companyId"]))
+        cur.execute("UPDATE estimates SET status=%s,name=COALESCE(%s,name) WHERE id=%s AND company_id=%s RETURNING revision",
+                    (status, name, id, estimate["companyId"]))
         saved_revision = cur.fetchone()[0]
         affected_estimates.append({"id": id, "revision": saved_revision, "previousRevision": data["expectedRevision"], "status": status})
         supply_refresh = {"scanned": 0, "updated": 0}
-        if status == "Активная" and project_name:
+        if not metadata_only and status == "Активная" and project_name:
             supply_refresh = _refresh_open_supply_controls_for_estimate(
                 cur,
                 project_name,
                 estimate["companyId"],
                 project_id,
             )
-        if status == "Активная" and smeta_type == "Заказчик":
+        if not metadata_only and status == "Активная" and smeta_type == "Заказчик":
             ensure_active_estimate_snapshot(
                 cur,
                 estimate_id=id,
@@ -1327,6 +1379,11 @@ def register_estimate_write_module(app, deps):
             )
         conn.commit()
         cur.close(); conn.close()
+        if metadata_only:
+            if name is not None:
+                affected_estimates[-1]["name"] = name
+            return {"ok": True, "revision": saved_revision, "status": status, "name": name,
+                    "affectedEstimates": affected_estimates, "supplyControlRefresh": supply_refresh}
         agent_dispatch_report = handoff_estimate_activation_transition(
             previous_status=previous_status,
             next_status=status,
@@ -1433,12 +1490,13 @@ def register_estimate_delete_module(app, deps):
             context = _resolve_work_company_context(
                 cur, current_user, None, "write", x_company_id=x_company_id, x_company_mode=x_company_mode,
             )
-            actor = next((item for item in effective_company_actors(current_user, context) if item.get("role") == "директор"), None)
+            actors = list(effective_company_actors(current_user, context))
+            actor = next((item for role in ("директор", "сметчик") for item in actors if item.get("role") == role), None)
             if not actor:
-                raise HTTPException(status_code=403, detail="Удалять неиспользуемые сметы может только директор выбранной компании")
+                raise HTTPException(status_code=403, detail="Удалить черновик может директор или сметчик, который его создал")
             cur.execute(
                 """SELECT id,company_id,project_id,COALESCE(project_name,'') AS project_name,
-                          COALESCE(status,'Черновик') AS status
+                          COALESCE(status,'Черновик') AS status, creator_user_id
                      FROM estimates
                     WHERE id=%s AND company_id=%s
                     FOR UPDATE""",
@@ -1453,6 +1511,8 @@ def register_estimate_delete_module(app, deps):
                 "projectId": row.get("project_id"),
                 "projectName": row.get("project_name") or "",
             }
+            if actor["role"] == "сметчик" and (not actor.get("id") or row.get("creator_user_id") != actor["id"]):
+                raise HTTPException(403, detail="Сметчик может удалить только свой черновик")
             require_estimate_revision(cur, id, actor["companyId"], {"expectedRevision": expectedRevision})
             if (row.get("status") or "Черновик") != "Черновик":
                 raise HTTPException(status_code=409, detail="Удалять можно только черновик. Активную смету сначала снимите с активности.")
@@ -1491,7 +1551,7 @@ def register_estimate_delete_module(app, deps):
             conn.close()
         log_audit(
             user_name=actor.get("name") or current_user.get("name") or "",
-            user_role="директор",
+            user_role=actor["role"],
             action="estimate_delete",
             entity_type="estimate",
             entity_id=id,

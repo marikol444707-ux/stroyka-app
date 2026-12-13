@@ -114,6 +114,9 @@ def register_hidden_works_module(app, deps):
                  "paidAt":"" if role in WORKER_EXECUTION_ROLES else (str(r[31]) if r[31] else ""),"paidBy":"" if role in WORKER_EXECUTION_ROLES else (r[32] or ""),"paidNote":"" if role in WORKER_EXECUTION_ROLES else (r[33] or ""),
                  "workJournalId":r[34],
                  "createdAt":str(r[36])})
+            if role == "прораб":
+                for field in ("pricePerUnit", "total", "paidAmount", "paidStatus", "paidAt", "paidBy", "paidNote"):
+                    result[-1].pop(field, None)
         return result
 
     @router.put("/hidden-works-acts/{act_id}")

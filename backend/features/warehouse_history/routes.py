@@ -1,5 +1,6 @@
 """Routes moved verbatim from backend/main.py."""
 
+from ..warehouse_history.clock import movement_timestamp
 from fastapi import APIRouter, Depends, HTTPException, Header
 from pydantic import BaseModel
 from typing import Optional
@@ -58,7 +59,7 @@ def register_warehouse_history_module(app, deps):
         except Exception:
             cur.close(); conn.close()
             raise
-        select_sql = "SELECT wh.id,wh.material,wh.type,wh.quantity,wh.date,wh.project,wh.issued_to as \"issuedTo\",wh.issued_by as \"issuedBy\",wh.work_package as \"workPackage\",wh.date_time as \"dateTime\",wh.source_type as \"sourceType\",wh.source_id as \"sourceId\",wh.source_invoice_id as \"sourceInvoiceId\",wh.source_invoice_line_index as \"sourceInvoiceLineIndex\" FROM warehouse_history wh WHERE TRUE"
+        select_sql = "SELECT wh.id,wh.material,wh.type,wh.quantity,wh.unit,wh.date,wh.project,wh.issued_to as \"issuedTo\",wh.issued_by as \"issuedBy\",wh.work_package as \"workPackage\",wh.date_time as \"dateTime\",wh.source_type as \"sourceType\",wh.source_id as \"sourceId\",wh.source_invoice_id as \"sourceInvoiceId\",wh.source_invoice_line_index as \"sourceInvoiceLineIndex\" FROM warehouse_history wh WHERE TRUE"
         role = current_user.get("role")
         if role == "прораб":
             projects = user_project_names(current_user)
@@ -108,6 +109,7 @@ def register_warehouse_history_module(app, deps):
             raise HTTPException(status_code=400, detail="Укажите материал и положительное количество")
         work_package = (h.workPackage or "").strip()
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             project_company_id = _project_company_id(cur, h.project)
@@ -132,7 +134,7 @@ def register_warehouse_history_module(app, deps):
                 raise HTTPException(status_code=403, detail="Нет доступа к разделу сметы движения: " + (work_package or "Основная"))
             unit = (h.unit or "шт").strip() or "шт"
             cur.execute("INSERT INTO warehouse_history (material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time,company_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *",
-                (h.material,movement_type,h.quantity,unit,h.date,h.project,h.issuedTo,h.issuedBy,work_package,h.dateTime,company_id))
+                (h.material,movement_type,h.quantity,unit,h.date,h.project,h.issuedTo,actor.get("name"),work_package,movement_timestamp(),company_id))
             row = cur.fetchone()
             conn.commit()
         except Exception:

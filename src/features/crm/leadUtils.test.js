@@ -28,3 +28,7 @@ test('rejects external or incomplete comparison URLs from CRM notes', () => {
     'Ссылка на сравнение: https://stroyka26.pro/?project=H1-02',
   )).toBe('');
 });
+
+test('статус заявки следует этапу', () => {
+  expect(buildLeadPayload({stage:'Квалификация', reviewStatus:'Новая'}).reviewStatus).toBe('Квалификация');
+});

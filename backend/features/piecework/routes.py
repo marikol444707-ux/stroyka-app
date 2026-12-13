@@ -1,5 +1,6 @@
 """Selected-company access for piecework accruals."""
 
+from ..money import amount_column
 from typing import Optional
 
 import psycopg2.extras
@@ -24,9 +25,10 @@ class PieceworkModel(BaseModel):
 
 
 _LEADERSHIP = {"директор", "зам_директора", "главный_инженер", "бухгалтер"}
-_COLUMNS = (
-    'id,staff_id as "staffId",description,unit,quantity,price_per_unit as "pricePerUnit",'
-    'total,project,date,comment,photo_url as "photoUrl",work_journal_id as "workJournalId",'
+def _columns(cur):
+    return (
+    f'id,staff_id as "staffId",description,unit,quantity,{amount_column("piecework", "price_per_unit", cur)} as "pricePerUnit",'
+    f'{amount_column("piecework", "total", cur)} AS total,project,date,comment,photo_url as "photoUrl",work_journal_id as "workJournalId",'
     'company_id as "companyId",project_id as "projectId"'
 )
 _ACTIVE = """NOT EXISTS (
@@ -93,7 +95,7 @@ def register_piecework_module(app, deps):
                     params.extend([allowed, str(actor.get("id"))])
             params.extend(company_params)
             cur.execute(
-                f"SELECT {_COLUMNS} FROM piecework WHERE " + " AND ".join(where) + company_sql + " ORDER BY id DESC",
+                f"SELECT {_columns(cur)} FROM piecework WHERE " + " AND ".join(where) + company_sql + " ORDER BY id DESC",
                 tuple(params),
             )
             return [dict(row) for row in cur.fetchall()]

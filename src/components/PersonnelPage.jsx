@@ -1,3 +1,4 @@
+import {signedPiecework} from '../utils/signedPiecework';
 import React from 'react';
 import { Check, CheckCircle, ChevronDown, ChevronUp, Edit2, Eye, FileText, Plus, Search, Trash2, X } from 'lucide-react';
 import DocumentRecognitionPanel from './DocumentRecognitionPanel';
@@ -316,6 +317,9 @@ export default function PersonnelPage({
     ? searchedStaff
     : searchedStaff.filter(s => getStaffGroupKey(s) === staffGroupFilter);
   const visibleStaffLimit = isMobile ? 40 : filteredStaff.length;
+  const accruals = personnelTab==='piecework' ? signedPiecework(
+    companyContext?.mode==='company' ? companyContext.selectedCompanyId : 0,staff,interimActs,piecework
+  ) : null;
   const visibleStaff = filteredStaff.slice(0, visibleStaffLimit);
   const staffGroupCounts = STAFF_SORT_GROUPS.reduce((acc, group) => {
     acc[group.key] = searchedStaff.filter(s => getStaffGroupKey(s) === group.key).length;
@@ -652,7 +656,7 @@ export default function PersonnelPage({
                 disabled={linkingCurrentUser}
                 style={{...btnO,opacity:linkingCurrentUser ? 0.65 : 1}}
               >
-                <Plus size={14}/>{linkingCurrentUser?'Добавляю…':'Добавить директора в персонал'}
+                <Plus size={14}/>{linkingCurrentUser?'Добавляю…':'Связать с карточкой сотрудника'}
               </button>
             </div>
           )}
@@ -1030,9 +1034,10 @@ export default function PersonnelPage({
               Чтобы начислить оплату мастеру или субподрядчику, исполнитель закрывает работу в ЖПР с помещением, руководитель подтверждает, затем бухгалтерия формирует акт закрытия.
             </p>
           </div>
-          {visibleStaff.map(s=>{
-            const sWorks=piecework.filter(p=>Number(p.staffId)===s.id);
-            const sTotal=sWorks.reduce((ss,p)=>ss+p.total,0);
+          {!!accruals.review.length && <p role="alert">Проверьте привязку и период актов № {accruals.review.join(', ')}.</p>}
+          {filteredStaff.map(s=>{
+            const sWorks=[...accruals.rows,...accruals.journal].filter(p=>Number(p.staffId)===Number(s.id));
+            const sTotal=sWorks.reduce((ss,p)=>ss+Number(p.total||0),0);
             if(sWorks.length===0) return null;
             const isOpen=expandedPieceworkProject===s.id;
             return (

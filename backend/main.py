@@ -555,24 +555,36 @@ def _authenticate_request(request: Request, authorization: Optional[str], *, tou
         from backend.features.participant_support.capabilities import enforce_support_route
     except ImportError:
         from features.participant_support.capabilities import enforce_support_route
-    enforce_support_route(user, request, get_db=get_db)
+    if enforce_support_route(user, request, get_db=get_db):
+        return user  # Scoped workspace. Its handler must validate the grant.
+    # Legacy handlers may omit selection entirely. Reject an unrelated tenant
+    # before evaluating a role, even on routes without a company dependency.
+    selected = request.headers.get("X-Company-Id") if request else None
+    if (selected is not None and str(user.get("companyId")) != selected
+            and user.get("role") not in ("поставщик", "заказчик", "system_owner", "platform_admin")):
+        conn = get_db()
+        try:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                _resolve_work_company_context(
+                    cur, user, None, "read", x_company_id=selected,
+                    x_company_mode=request.headers.get("X-Company-Mode"),
+                )
+        finally:
+            conn.close()
     return user
 
 def get_current_user(request: Request, authorization: Optional[str] = Header(default=None)) -> dict:
-    user = _authenticate_request(request, authorization, touch_session=True)
-    # These legacy routes operate on exactly one tenant. Resolve membership
-    # before require_roles so a higher role in another company never applies.
-    path = getattr(request.scope.get("route"), "path", request.url.path)
-    group = path.strip("/").split("/")[0]
-    scoped = group in {
-        "pricelists", "pricelist-items", "ai-generate-pricelist", "material-price-history",
-        "supplier-catalog", "online",
-    } or path.startswith("/material-norms/overrides") or path.endswith(
-        ("/site-publication", "/ai-distribute-suggest")
-    ) or (group == "crm-leads" and request.method in ("PUT", "DELETE"))
-    if not scoped or (group in ("supplier-catalog", "online") and user.get("role") in
-                      ("поставщик", "заказчик", "system_owner", "platform_admin")):
+    return _authenticate_request(request, authorization, touch_session=True)
+
+
+def participant_or_company_user(request: Request, user: dict = Depends(get_current_user)) -> dict:
+    if user.get("role") in ("поставщик", "заказчик", "system_owner", "platform_admin"):
         return user
+    return company_scoped_user(request, user)
+
+
+def company_scoped_user(request: Request, user: dict = Depends(get_current_user)) -> dict:
+    """Select membership before evaluating any company-specific role."""
     conn = get_db()
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
@@ -593,9 +605,13 @@ def get_current_user_readonly(request: Request, authorization: Optional[str] = H
     return _authenticate_request(request, authorization, touch_session=False)
 
 
-def require_roles(*roles: str):
+def require_company_roles(*roles: str):
+    return require_roles(*roles, dependency=company_scoped_user)
+
+
+def require_roles(*roles: str, dependency=get_current_user):
     allowed = set(roles)
-    def _dep(user: dict = Depends(get_current_user)) -> dict:
+    def _dep(user: dict = Depends(dependency)) -> dict:
         if user.get("role") not in allowed:
             raise HTTPException(status_code=403, detail="Недостаточно прав")
         return user
@@ -647,12 +663,12 @@ WAREHOUSE_ROLES = ("директор", "зам_директора", "кладо�
 PHYSICAL_RECEIPT_ROLES = (*WAREHOUSE_ROLES, "главный_инженер")
 MAIN_WAREHOUSE_WRITE_ROLES = ("директор", "зам_директора", "кладовщик", "снабженец")
 PROJECT_WAREHOUSE_INVOICE_OVERRIDE_ROLES = (*MAIN_WAREHOUSE_WRITE_ROLES, "прораб")
-SUPPLY_ROLES = ("директор", "зам_директора", "снабженец", "кладовщик", "прораб", "мастер", "субподрядчик", "бригадир", "поставщик", "бухгалтер")
+SUPPLY_ROLES = ("главный_инженер", "директор", "зам_директора", "снабженец", "кладовщик", "прораб", "мастер", "субподрядчик", "бригадир", "поставщик", "бухгалтер")
 SUPPLY_INTERNAL_ROLES = ("директор", "зам_директора", "снабженец", "кладовщик", "прораб", "бухгалтер")
 SUPPLY_TECHNICAL_COMPARISON_ROLES = (
     "директор", "зам_директора", "снабженец",
 )
-MATERIAL_PRICE_HISTORY_ROLES = ("директор", "зам_директора", "снабженец", "кладовщик", "бухгалтер")
+MATERIAL_PRICE_HISTORY_ROLES = ("директор", "зам_директора", "снабженец", "бухгалтер")
 PROJECT_WRITE_ROLES = ("директор", "зам_директора", "прораб", "главный_инженер", "сметчик")
 PROJECT_CARD_WRITE_ROLES = ("директор", "зам_директора", "главный_инженер", "сметчик")
 PROJECT_DOCUMENT_ROLES = ("директор", "зам_директора", "бухгалтер", "прораб", "главный_инженер", "сметчик", "мастер", "субподрядчик", "бригадир", "кладовщик", "снабженец", "технадзор", "заказчик", "стройконтроль")
@@ -1100,6 +1116,10 @@ def scoped_project_where(user: dict, column: str):
 def can_see_system_tasks(user: dict) -> bool:
     return user.get("role") in LEADERSHIP_ROLES or user.get("role") == "system_owner"
 
+from contextvars import ContextVar
+_project_names_cache = ContextVar("project_names_cache", default=None)
+
+
 def has_project_access(user: dict, project_name: str) -> bool:
     if project_name == SYSTEM_PROJECT_NAME:
         return can_see_system_tasks(user)
@@ -1107,11 +1127,18 @@ def has_project_access(user: dict, project_name: str) -> bool:
     company_id = _positive_int_or_none(user.get("companyId") or user.get("company_id"))
     if not project_name or not company_id or (allowed is not None and project_name not in allowed):
         return False
+    cache = _project_names_cache.get()
+    if cache is not None and company_id in cache:
+        return project_name in cache[company_id]
     conn = get_db()
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT 1 FROM projects WHERE company_id=%s AND name=%s", (company_id, project_name))
-            return bool(cur.fetchone())
+            if cache is None:
+                cur.execute("SELECT 1 FROM projects WHERE company_id=%s AND name=%s", (company_id, project_name))
+                return bool(cur.fetchone())
+            cur.execute("SELECT name FROM projects WHERE company_id=%s", (company_id,))
+            cache[company_id] = frozenset(row[0] for row in cur.fetchall())
+            return project_name in cache[company_id]
     finally:
         conn.close()
 
@@ -1394,6 +1421,7 @@ async def api_error_logging_middleware(request: Request, call_next):
         and "/public-site-lead-quarantine/" in request.url.path
     ):
         return Response(status_code=404)
+    scope_token = _project_names_cache.set({})
     log_api_error = _api_error_logging_enabled_for_path(request.url.path)
     try:
         response = await call_next(request)
@@ -1404,6 +1432,8 @@ async def api_error_logging_middleware(request: Request, call_next):
         if log_api_error:
             _log_api_error(request, exc, 500)
         raise
+    finally:
+        _project_names_cache.reset(scope_token)
 
 
 try:
@@ -2130,9 +2160,9 @@ except ModuleNotFoundError:
 register_pricelists_module(app, {
     "PRICELIST_MANAGE_ROLES": PRICELIST_MANAGE_ROLES,
     "WORKER_EXECUTION_ROLES": WORKER_EXECUTION_ROLES,
-    "get_current_user": get_current_user,
+    "get_current_user": company_scoped_user,
     "get_db": get_db,
-    "require_roles": require_roles,
+    "require_roles": require_company_roles,
     "user_project_names": user_project_names
 })
 
@@ -2149,7 +2179,7 @@ except ModuleNotFoundError:
 
 register_pricelist_items_module(app, {
     "get_db": get_db,
-    "require_roles": require_roles,
+    "require_roles": require_company_roles,
     "manage_roles": PRICELIST_MANAGE_ROLES,
 })
 
@@ -3675,7 +3705,7 @@ except ModuleNotFoundError:
 
 
 register_smeta_parser_module(app, {
-    "get_current_user": get_current_user,
+    "get_current_user": require_company_roles(*LEADERSHIP_ROLES, "сметчик"),
 })
 try:
     from backend.features.estimates.calculations import (
@@ -4467,6 +4497,7 @@ except ModuleNotFoundError:
 register_crm_leads_module(app, {
     "get_db": get_db,
     "require_roles": require_roles,
+    "require_company_roles": require_company_roles,
     "admin_roles": LEADERSHIP_ROLES,
     "resolve_work_company_context": _resolve_work_company_context,
     "effective_company_actors": effective_company_actors,
@@ -4607,7 +4638,7 @@ except ModuleNotFoundError:
 
 register_supplier_catalog_module(app, {
     "get_db": get_db,
-    "get_current_user": get_current_user,
+    "get_current_user": participant_or_company_user,
     "current_supplier_ids": current_supplier_ids,
     "supply_roles": SUPPLY_ROLES,
     "warehouse_roles": WAREHOUSE_ROLES,
@@ -4623,7 +4654,7 @@ except ModuleNotFoundError:
 
 register_material_price_history_module(app, {
     "get_db": get_db,
-    "require_roles": require_roles,
+    "require_roles": require_company_roles,
     "material_price_history_roles": MATERIAL_PRICE_HISTORY_ROLES,
 })
 
@@ -4839,6 +4870,7 @@ register_material_norms_module(app, {
     "limit_offset_sql": limit_offset_sql,
     "require_project_access": require_project_access,
     "require_roles": require_roles,
+    "require_company_roles": require_company_roles,
     "visible_project_names": visible_project_names
 })
 
@@ -5287,7 +5319,7 @@ except ModuleNotFoundError:
 
 
 register_online_presence_module(app, {
-    "get_current_user": get_current_user,
+    "get_current_user": participant_or_company_user,
 })
 
 try:
@@ -5739,7 +5771,6 @@ except ModuleNotFoundError:
     from features.estimate_generation.routes import register_estimate_generation_module
 
 register_estimate_generation_module(app, {
-    "FINANCE_ROLES": FINANCE_ROLES,
     "LEADERSHIP_ROLES": LEADERSHIP_ROLES,
     "ModelGatewayError": ModelGatewayError,
     "PACKAGE_LIMIT_ROLES": PACKAGE_LIMIT_ROLES,
@@ -5752,7 +5783,7 @@ register_estimate_generation_module(app, {
     "get_db": get_db,
     "has_package_access": has_package_access,
     "require_project_access": require_project_access,
-    "require_roles": require_roles,
+    "require_roles": require_company_roles,
 })
 
 try:
@@ -5767,7 +5798,7 @@ register_pricelist_from_estimate_module(app, {
     "_estimate_scaled_unit": _estimate_scaled_unit,
     "get_db": get_db,
     "require_estimate_access": require_estimate_access,
-    "require_roles": require_roles,
+    "require_roles": require_company_roles,
 })
 
 try:
@@ -5782,7 +5813,7 @@ register_pricelist_generation_module(app, {
     "YANDEX_FOLDER_ID": YANDEX_FOLDER_ID,
     "generate_yandex_text": lambda *args, **kwargs: generate_yandex_text(*args, **kwargs),
     "get_db": get_db,
-    "require_roles": require_roles,
+    "require_roles": require_company_roles,
 })
 
 try:
@@ -6221,6 +6252,7 @@ public_site_lead_email_notifier = LeadEmailNotifier(
 register_public_site_routes(app, {
     "get_db": get_db,
     "require_roles": require_roles,
+    "require_company_roles": require_company_roles,
     "leadership_roles": LEADERSHIP_ROLES,
     "require_project_access": require_project_access,
     "log_audit": log_audit,

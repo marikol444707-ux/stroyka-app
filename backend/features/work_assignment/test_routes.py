@@ -186,6 +186,19 @@ class WorkAssignmentTenantRouteTests(unittest.TestCase):
             lineage_calls,
         )
 
+    def test_foreman_cannot_probe_estimate_by_choosing_coefficient(self):
+        def resolver(*args, **kwargs):
+            return (dict(id=5, role='прораб',companyId=4),
+                    dict(companyId=4,projectId=19,projectName='Лицей',workPackage='Отделка'))
+        connection = FakeConnection()
+        handler, *_ = self._register(connection, resolver=resolver)
+        with self.assertRaises(HTTPException) as failed:
+            handler(9, dict(assignee=dict(contractorId=41,brigadeName="Иван Иванов"),
+                coefficient=1, items=[dict(sectionIndex=0,itemIndex=0,estimateItemKey="work-1")]),
+                x_company_id="4",x_company_mode="company",current_user={"id":5,"role":"директор"})
+        self.assertEqual(failed.exception.status_code,403)
+        self.assertFalse(connection.committed)
+
     def test_assignment_uses_estimate_company_for_contract_and_contractor(self):
         connection = FakeConnection()
         handler, resolver_calls, contractor_calls, grant_calls, lineage_calls = self._register(connection)

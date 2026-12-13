@@ -102,6 +102,10 @@ def register_work_assignment_module(app, deps):
                 x_company_id=x_company_id,
                 x_company_mode=x_company_mode,
             )
+            # A chosen coefficient (including 1) would disclose the estimate
+            # through the resulting brigade price even if we hid the ratio.
+            if actor.get("role") == "прораб":
+                raise HTTPException(403, "Назначение расценок доступно руководству")
             company_id = int(estimate_scope["companyId"])
             project_id = estimate_scope.get("projectId")
             if not project_id:

@@ -33,10 +33,10 @@ export default function ProjectBrigadeCalculationTab({
   newBrigadeItem,
   setNewBrigadeItem,
   UNITS,
-  showLeadership,
+  showLeadership: leadershipAllowed,
   brigadeCoef,
   setBrigadeCoef,
-  showFinance,
+  showFinance: financeAllowed,
   companyRequisites,
   companyName,
   normalizeMeasure,
@@ -61,6 +61,9 @@ export default function ProjectBrigadeCalculationTab({
   tblH,
   tblC,
 }) {
+  const foreman = (companyContext?.selectedCompany?.role || user?.role) === 'прораб';
+  const showFinance = !foreman && financeAllowed;
+  const showLeadership = !foreman && leadershipAllowed;
   return (
     <div>
       <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px'}}>
@@ -107,7 +110,7 @@ export default function ProjectBrigadeCalculationTab({
 
       {selectedBrigadeContract ? (
         <div>
-          <ProjectBrigadeSelectedHeader
+          <ProjectBrigadeSelectedHeader user={user}
             projectName={project.name}
             projectId={project.id}
             selectedBrigadeContract={selectedBrigadeContract}
@@ -161,6 +164,7 @@ export default function ProjectBrigadeCalculationTab({
           />
 
           <ProjectBrigadeCalculationTable
+            readOnlyPrices={foreman}
             brigadeContractItems={brigadeContractItems}
             setBrigadeContractItems={setBrigadeContractItems}
             showFinance={showFinance}

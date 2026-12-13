@@ -54,3 +54,15 @@ test('foreman warehouse shows invoices instead of replacing the page with invent
   expect(screen.getByTestId('warehouse-invoices')).toHaveTextContent('Накладные');
   expect(screen.queryByTestId('inventory-workspace')).not.toBeInTheDocument();
 });
+
+test('режим инвентаризации приходит с сервера до открытия формы', async () => {
+  const previous=global.fetch;
+  try {
+    process.env[flag]='0';
+    global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>({inventoryReconciliation:true,toolCustody:false,distribution:false,transfers:false})});
+    render(<WarehousePage API="/api" C={{}} companyContext={{mode:'company',selectedCompanyId:2}}
+      warehouseTab="inventory" user={{id:17,role:'кладовщик'}} projects={[]} visibleActiveProjects={v=>v}/>);
+    expect(screen.queryByTestId('legacy-operations')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('inventory-workspace')).toBeInTheDocument();
+  } finally {global.fetch=previous;}
+});

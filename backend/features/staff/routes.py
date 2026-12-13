@@ -9,6 +9,7 @@ injected; password hashing and session revocation come from the
 auth module.
 """
 
+from ..money import amount_column
 import json
 from collections.abc import Mapping
 
@@ -210,7 +211,8 @@ def register_staff_module(app, deps):
             )
         return row
 
-    STAFF_COLUMNS = """id, name, role, phone, salary, project, pay_type as "payType",
+    def staff_columns(cur):
+        return f"""id, name, role, phone, {amount_column('staff', 'salary', cur)} AS salary, project, pay_type as "payType",
         last_name as "lastName", first_name as "firstName", middle_name as "middleName",
         birth_date as "birthDate", citizenship, address, photo_url as "photoUrl",
         email_work as "emailWork", email_personal as "emailPersonal", phone_extra as "phoneExtra",
@@ -477,7 +479,7 @@ def register_staff_module(app, deps):
                 where.append("project = ANY(%s)")
                 params.append(projects)
             cur.execute(
-                "SELECT " + STAFF_COLUMNS + " FROM public.staff WHERE "
+                "SELECT " + staff_columns(cur) + " FROM public.staff WHERE "
                 + " AND ".join(where) + " ORDER BY id",
                 tuple(params),
             )
@@ -532,6 +534,7 @@ def register_staff_module(app, deps):
                 d = _sanitize_staff_for_project_roles(d)
             elif role in staff_full_view_roles:
                 d = mask_staff_row(d)
+                d["companyId"] = company_id
             else:
                 d = _sanitize_staff_for_project_roles(d)
             for k in ("birthDate", "passportIssuedDate", "hiredDate", "firedDate"):
@@ -583,7 +586,7 @@ def register_staff_module(app, deps):
             )
             if actor is None:
                 raise HTTPException(status_code=403, detail="Полные персональные данные сотрудника вам недоступны")
-            row = _exact_staff(cur, actor["companyId"], staff_id, columns=STAFF_COLUMNS)
+            row = _exact_staff(cur, actor["companyId"], staff_id, columns=staff_columns(cur))
             data = reveal_staff_row(dict(row))
             for key in ("birthDate", "passportIssuedDate", "hiredDate", "firedDate"):
                 if data.get(key) and data[key] != "••••":
@@ -601,6 +604,7 @@ def register_staff_module(app, deps):
         _current_user: dict = Depends(require_roles(*staff_manage_roles)),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             actor = _selected_actor(
@@ -817,7 +821,7 @@ def register_staff_module(app, deps):
                 raise HTTPException(status_code=403, detail="Недостаточно прав для сотрудников")
             company_id = actor["companyId"]
             project = _exact_project(cur, company_id, s.project)
-            existing = _exact_staff(cur, company_id, id, lock="update", columns=STAFF_COLUMNS)
+            existing = _exact_staff(cur, company_id, id, lock="update", columns=staff_columns(cur))
             values = list(_staff_tuple(s, existing))
             values[4] = project["name"]
             cur.execute("""UPDATE staff SET name=%s, role=%s, phone=%s, salary=%s, project=%s, pay_type=%s,
@@ -861,6 +865,7 @@ def register_staff_module(app, deps):
         _current_user: dict = Depends(require_roles(*staff_manage_roles)),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             actor = _selected_actor(
@@ -1120,6 +1125,7 @@ def register_staff_module(app, deps):
         _current_user: dict = Depends(require_roles(*staff_manage_roles)),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             actor = _selected_actor(
@@ -1164,6 +1170,7 @@ def register_staff_module(app, deps):
         _current_user: dict = Depends(require_roles(*staff_manage_roles)),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             actor = _selected_actor(

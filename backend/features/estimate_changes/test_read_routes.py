@@ -192,7 +192,7 @@ class EstimateChangeReadRouteTests(unittest.TestCase):
         self.assertEqual(response[0]["projectName"], "Лицей")
         self.assertEqual(response[0]["price"], 250.0)
         self.assertEqual(set(response[0]), {
-            "id", "projectName", "description", "unit", "quantity", "price", "total",
+            "id", "companyId", "projectId", "projectName", "description", "unit", "quantity", "price", "total",
             "addedBy", "addedByRole", "agreementNumber", "status", "approvedBy", "approvedAt", "notes",
             "photoUrl", "changeType", "estimateId", "sectionName", "estimateItemName",
             "baseQuantity", "newRequiredQuantity", "deltaQuantity", "includedInEstimateId",

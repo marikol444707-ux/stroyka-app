@@ -1,3 +1,4 @@
+import MaxDeliveryReview from '../features/settings/MaxDeliveryReview';
 import CompanyDocumentArchive from '../features/counterparty-documents/CompanyDocumentArchive';
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Eye, FileText, Plus, Trash2, Upload, X } from 'lucide-react';
@@ -93,12 +94,20 @@ export default function SettingsPage({
       if (scopeRef.current === owner) setDocumentBusy(false);
     }
   };
+  const canManageMaxSupport = ['system_owner','platform_admin'].includes(user?.platformRole);
   const canManageSitePricing = ['system_owner', 'platform_admin'].includes(user?.role);
   const canManageArchive = ['директор', 'зам_директора'].includes(user?.role);
+  const missing = Object.entries({fullName:'Наименование',inn:'ИНН',directorName:'Руководитель',bankName:'Банк',rs:'Расчётный счёт'})
+    .filter(([key])=>!String(companyRequisites?.[key] || '').trim()).map(([,label])=>label);
   return (
     <div>
       {user?.role === 'директор' && (
         <CompanyDataExportCard API={API} companyId={companyId} C={C} card={card} btnO={btnO} btnG={btnG} />
+      )}
+      {user?.role === 'директор' && (!user.supportDataSession || canManageMaxSupport) && (
+        <MaxDeliveryReview key={[companyId,user.id,user.supportDataSession?.id].join('/')}
+          API={API} companyId={companyId} C={C} card={card} btnO={btnO} btnG={btnG}
+          readOnly={Boolean(user.supportDataSession && user.supportDataSession.accessMode !== 'write')} />
       )}
       <SettingsTabsNav settingsTab={settingsTab} setSettingsTab={setSettingsTab} btnO={btnO} btnG={btnG} canManageSitePricing={canManageSitePricing} canManageArchive={canManageArchive}/>
 
@@ -136,10 +145,11 @@ export default function SettingsPage({
           <button onClick={async()=>{const saved=await saveCompanyRequisites();if(saved){setCompanyRequisites(saved);setCompanyReqForm(saved);}}} style={{...btnO,marginTop:'20px',padding:'12px 30px',fontSize:'15px'}}><Check size={16}/>Сохранить реквизиты</button>
         </div>
         <CompanyAiSettings API={API} C={C} btnO={btnO} btnG={btnG} card={card} companyId={companyId} user={user}/>
-        {companyRequisites&&companyRequisites.fullName&&(<div style={{...card,padding:'20px',backgroundColor:C.successLight,border:'1.5px solid '+C.successBorder}}>
+        {missing.length > 0 && <p role="note">Не заполнены следующие реквизиты — {missing.join(', ')}. Проверьте их перед печатью.</p>}
+        {!missing.length && (<div style={{...card,padding:'20px',backgroundColor:C.successLight,border:'1.5px solid '+C.successBorder}}>
           <b style={{color:C.success,fontSize:'14px',display:'block',marginBottom:'10px'}}>✅ Реквизиты компании сохранены</b>
           <p style={{color:C.text,margin:'3px 0',fontSize:'13px'}}>{companyRequisites.fullName}</p>
-          <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{'ИНН: '+companyRequisites.inn+' · КПП: '+companyRequisites.kpp+' · ОГРН: '+companyRequisites.ogrn}</p>
+          <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{'ИНН: '+companyRequisites.inn+(companyRequisites.kpp?' · КПП: '+companyRequisites.kpp:'')+(companyRequisites.ogrn?' · ОГРН: '+companyRequisites.ogrn:'')}</p>
           <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{'Директор: '+companyRequisites.directorName}</p>
           <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{'Банк: '+companyRequisites.bankName+' · Р/с: '+companyRequisites.rs}</p>
         </div>)}

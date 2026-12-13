@@ -90,6 +90,15 @@ class JobCandidateRouteTests(unittest.TestCase):
         })
         return app, conn, resolve_calls
 
+    def test_parser_error_is_not_a_public_message(self):
+        app, _, _ = self.build(FakeCursor())
+        with self.assertRaises(HTTPException) as failure:
+            app.routes[("POST", "/crm/job-candidates")](
+                {"source":"manual","url":"https://[","title":"Проверка"},
+                current_user={"name":"Директор"}, x_company_id="8", x_company_mode="company")
+        self.assertEqual(failure.exception.status_code,422)
+        self.assertEqual(failure.exception.detail, "Проверьте формат данных закупки")
+
     def test_ingest_is_scoped_and_upserts_idempotently(self):
         cursor = FakeCursor({"id": 41, "inserted": False, "status": "Подходит"})
         app, conn, calls = self.build(cursor)

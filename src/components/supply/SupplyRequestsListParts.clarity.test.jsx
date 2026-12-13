@@ -121,8 +121,8 @@ describe('supply request card clarity', () => {
     const second = screen.getByRole('article', { name: 'Заявка #102' });
     expect(within(first).getByText('Заявка #101')).toBeVisible();
     expect(within(second).getByText('Заявка #102')).toBeVisible();
-    fireEvent.click(within(first).getByRole('button', { name: 'Подтвердить' }));
-    fireEvent.click(within(second).getByRole('button', { name: 'Подтвердить' }));
+    fireEvent.click(within(first).getByRole('button', { name: 'Утвердить' }));
+    fireEvent.click(within(second).getByRole('button', { name: 'Утвердить' }));
     expect(confirm.mock.calls).toEqual([[101], [102]]);
   });
 
@@ -192,4 +192,42 @@ describe('permissions on quote dispatch controls', () => {
     render(<SupplyRequestCard {...props} request={request([item('Кабель')], {status:'Утверждена'})} />);
     expect(screen.queryByRole('button', {name:/Запросить КП/})).not.toBeInTheDocument();
   });
+});
+
+test('rejected requests never offer to share delivery details',()=>{
+ render(<SupplyRequestCard {...cardProps({canApprove:true})} request={request([item('Позиция')],{status:'Отклонена'})}/>);
+ expect(screen.queryByText(/Показать поставщику данные доставки/)).toBeNull();
+ expect(screen.queryByText(/Заполните адрес и окно/)).toBeNull();
+});
+
+test('chosen quote supersedes the comparison prompt and shows recipients in Moscow time', () => {
+  const props=cardProps({canChooseOffer:true, parseOfferItems:()=>[], suppliers:[{id:71,name:'Поставщик А'}],
+    supplierOffers:[{id:11,requestId:101,supplierId:71,status:'Утверждено',requestedAt:'2026-12-01T00:26:00Z',totalPrice:40,pricePerUnit:20}]});
+  render(<SupplyRequestCard {...props} request={request([item('Кабель')],{status:'КП запрошены'})}/>);
+  expect(screen.getByText('КП выбрано / к заказу')).toBeInTheDocument();
+  expect(screen.queryByText(/ответы двух поставщиков/)).toBeNull();
+  expect(screen.getByText('Кому ушёл запрос')).toBeInTheDocument();
+  expect(screen.getByText(/01.12.2026 03:26/)).toBeInTheDocument();
+});
+
+test('declined request no longer contributes to estimate control', () => {
+  render(<SupplyRequestCard {...cardProps()} request={request([item('Кабель')],{status:'Отклонена'})}/>);
+  expect(screen.queryByText(/Контроль по смете/)).toBeNull();
+});
+
+test('chief engineer sees the supplier from the quote without catalog access', () => {
+  const props = cardProps({
+    user: { role: 'главный_инженер' }, parseOfferItems: () => [], suppliers: [],
+    supplierOffers: [{ id: 11, requestId: 101, supplierId: 71, status: 'Утверждено',
+      partySnapshot: { supplier: { fullName: 'Тестовый поставщик' } }, totalPrice: 40 }],
+  });
+  render(<SupplyRequestCard {...props} request={request([item('Кабель')], { status: 'КП запрошены' })} />);
+  expect(screen.getAllByText(/Тестовый поставщик/).length).toBeGreaterThan(0);
+  expect(screen.queryByText(/Поставщик #71/)).toBeNull();
+});
+
+test('foreman sees quantities without customer sums even with cached full data', () => {
+  render(<SupplyRequestCard {...cardProps({ user: { role: 'прораб' } })} request={request([item('Кабель')])} />);
+  expect(screen.getByText('12 компл')).toBeVisible();
+  expect(screen.queryByText(/По смете:/)).toBeNull();
 });

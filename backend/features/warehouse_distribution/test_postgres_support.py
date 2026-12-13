@@ -86,7 +86,8 @@ def extracted_movement_helper():
         # Synthetic estimate resolution deliberately changes package on issue.
         for item in items:
             item['workPackage'] = 'Synthetic package'
-    namespace = {'psycopg2': psycopg2, 'HTTPException': HTTPException, 'dt': datetime,
+    from ..warehouse_history.clock import movement_timestamp
+    namespace = {'movement_timestamp': movement_timestamp, 'psycopg2': psycopg2, 'HTTPException': HTTPException, 'dt': datetime,
                  '_supply_work_package': lambda value: value,
                  '_attach_supply_estimate_control': estimate_annotation,
                  'build_movement_estimate_control': lambda items: {'status': 'test', 'items': items}}

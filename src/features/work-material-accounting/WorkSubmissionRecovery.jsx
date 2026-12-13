@@ -33,9 +33,10 @@ export default function WorkSubmissionRecovery({ API, companyContext, user, C, o
       <p>Сохранено: {pending.next} из {pending.commands.length}.</p>
     </section>;
   }
-  return <section aria-label="Сохранённая отправка" style={{padding:'12px',marginBottom:'12px',border:'1px solid '+C.warning,borderRadius:'8px',color:C.text,background:C.bg}}>
-    <b>Нужно проверить результат отправки</b>
-    <p>Данные сохранены. Нажмите «Завершить отправку», чтобы проверить результат и отправить оставшееся. Уже сохранённое повторно не добавится.</p>
+  const complete = pending && !pending.rejected && pending.next === pending.commands.length;
+  return <section aria-label="Сохранённая отправка" style={{padding:'12px',marginBottom:'12px',border:'1px solid '+(complete ? C.border : C.warning),borderRadius:'8px',color:C.text,background:C.bg}}>
+    <b>{complete ? 'Работы сохранены' : 'Нужно проверить результат отправки'}</b>
+    {!complete && <p>Данные сохранены. Нажмите «Завершить отправку», чтобы проверить результат и отправить оставшееся. Уже сохранённое повторно не добавится.</p>}
     {pending && <p>Сохранено: {pending.next} из {pending.commands.length}.</p>}
     {error && <p role="alert" style={{color:C.danger}}>{error}</p>}
     {pending && <button type="button" disabled={busy} onClick={async () => {
@@ -47,7 +48,7 @@ export default function WorkSubmissionRecovery({ API, companyContext, user, C, o
         clearWorkBatch(scope);
       } catch (e) { setError(e.message || 'Не удалось подтвердить отправку.'); }
       finally { setBusy(false); }
-    }} style={{minHeight:44,padding:'10px 14px'}}>{busy ? 'Проверяем отправку…' : 'Завершить отправку'}</button>}
+    }} style={{minHeight:44,padding:'10px 14px'}}>{busy ? 'Проверяем отправку…' : complete ? 'Обновить журнал' : 'Завершить отправку'}</button>}
     {pending?.rejected && <p>Сервер отклонил оставшиеся данные. Можно вернуться к их исправлению. Уже сохранённое останется в журнале.</p>}
     {pending?.rejected && <button type="button" disabled={busy} onClick={async () => {
       setBusy(true); setError('');

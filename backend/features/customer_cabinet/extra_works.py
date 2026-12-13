@@ -2,6 +2,7 @@
 import hashlib
 import json
 from datetime import datetime
+from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, HTTPException, Request
@@ -23,7 +24,14 @@ def revision(row):
 def register_customer_extra_works(app, scope, authenticated):
     def read(cur, actors, row_id=None, lock=False):
         where, params = scope.visible(actors, ROLES)
-        fields = (*FIELDS, 'status', 'approved_by', 'approved_at')
+        fields = (*FIELDS, 'status', 'approved_by', 'approved_at', 'agreement_number')
+        # Keep the original published legacy proposals (without an author role).
+        # Staff submissions must have a director publication in this exact project.
+        where = "(" + where + """) AND (r.status <> 'Ожидает согласования'
+            OR NULLIF(r.added_by_role,'') IS NULL OR EXISTS (
+              SELECT 1 FROM audit_log a WHERE a.entity_id=r.id AND a.entity_type='unexpected_work'
+              AND a.company_id=r.company_id AND a.project_id=r.project_id AND a.owner_scope='company'
+              AND a.action='customer_offer' AND a.user_role='директор'))"""
         if row_id is not None:
             where += ' AND r.id=%s'; params = [*params, row_id]
         cur.execute('SELECT ' + ','.join('r.' + field for field in fields)
@@ -46,7 +54,7 @@ def register_customer_extra_works(app, scope, authenticated):
                     'total': row['total'], 'changeType': row['change_type'], 'reason': row['reason'],
                     'includedInEstimateId': row['included_in_estimate_id'],
                     'status': row['status'], 'approvedBy': row['approved_by'], 'approvedAt': row['approved_at'],
-                    'addedBy': 'Подрядчик', 'revision': revision(row),
+                    'agreementNumber': row['agreement_number'], 'addedBy': 'Подрядчик', 'revision': revision(row),
                 })
             return result
 
@@ -72,6 +80,23 @@ def register_customer_extra_works(app, scope, authenticated):
                 if row['status'] == status and cur.fetchone():
                     return {'ok': True, 'status': status}
                 raise HTTPException(status_code=409, detail='По предложению уже принято решение. Обновите страницу.')
+            if data['decision'] == 'approve':
+                try:
+                    price, total = (Decimal(str(row[key] or 0)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                                    for key in ('price', 'total'))
+                except InvalidOperation:
+                    raise HTTPException(400, 'Проверьте количество и цену') from None
+                if not price.is_finite() or price <= 0:
+                    raise HTTPException(400, 'Укажите цену')
+                if not total.is_finite() or total == 0 or (total < 0 and row['change_type'] != 'Исключение объёма'):
+                    raise HTTPException(400, 'Проверьте количество и цену')
+                if row['agreement_number'] is None:
+                    cur.execute('SELECT pg_advisory_xact_lock(%s,%s)', (row['company_id'], row['project_id']))
+                    cur.execute('''UPDATE unexpected_works SET agreement_number=(
+                        SELECT COALESCE(MAX(agreement_number),0)+1 FROM unexpected_works
+                        WHERE company_id=%s AND project_id=%s)
+                        WHERE id=%s AND company_id=%s AND project_id=%s AND agreement_number IS NULL''',
+                        (row['company_id'],row['project_id'],id,row['company_id'],row['project_id']))
             cur.execute('UPDATE unexpected_works SET status=%s,approved_by=%s,approved_at=%s WHERE id=%s',
                         (status,actor.get('name',''),datetime.now(ZoneInfo('Europe/Moscow')).date().isoformat(),id))
             cur.execute('INSERT INTO audit_log(user_id,user_name,user_role,action,entity_type,entity_id,'

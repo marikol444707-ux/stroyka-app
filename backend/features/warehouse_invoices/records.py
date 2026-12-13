@@ -9,8 +9,8 @@ on main.py: the invoice link columns, the warehouse accounting columns, and the
 supply invoice lookup. This module does not import backend.main.
 """
 
+from ..warehouse_history.clock import movement_timestamp
 from fastapi import HTTPException
-import datetime as dt
 import json
 import re
 import psycopg2
@@ -800,7 +800,7 @@ def _create_warehouse_invoice_record(data: dict, current_user: dict, *, x_compan
                     {'x_company_id': x_company_id, 'x_company_mode': x_company_mode}, _receipt_workflow_deps)
             original_urls = receipt_admission_result['originalUrls']
             data = {**data, 'photos': original_urls, 'photoUrls': original_urls,
-                    'photoUrl': original_urls[0], 'pagesCount': len(original_urls)}
+                    'photoUrl': original_urls[0] if original_urls else '', 'pagesCount': len(original_urls)}
         if ledger_present:
             # Stock-table locks and physical-document serialization precede
             # company serialization; project row locks are acquired afterward.
@@ -958,7 +958,8 @@ def _create_warehouse_invoice_record(data: dict, current_user: dict, *, x_compan
         first_photo_url = (data.get("photoUrl") or (photo_urls[0] if photo_urls else "") or "").strip()
         if first_photo_url and first_photo_url not in photo_urls:
             photo_urls.insert(0, first_photo_url)
-        pages_count = int(data.get("pagesCount") or data.get("pages_count") or len(photo_urls) or 1)
+        pages_count = (len(photo_urls) if receipt_admission else
+                       int(data.get("pagesCount") or data.get("pages_count") or len(photo_urls) or 1))
         warehouse_target = str(data.get("warehouseTarget") or data.get("warehouse_target") or ("object" if target_project else "main")).strip()
         warehouse_target = warehouse_target if warehouse_target in {"main", "object"} else ("object" if target_project else "main")
         selected_action = receipt_policy.get("selectedAction") or "receive_to_warehouse"
@@ -977,6 +978,8 @@ def _create_warehouse_invoice_record(data: dict, current_user: dict, *, x_compan
             if amount_errors:
                 raise HTTPException(422, "; ".join(amount_errors))
         items_list = normalized_invoice.get("items") or items_list
+        from ..warehouse_receipts.discrepancies import apply_discrepancies
+        apply_discrepancies(items_list)
         invoice_vat = normalized_invoice.get("vat") or data.get("vat") or "Без НДС"
         total_base = normalized_invoice.get("totalBase", 0)
         total_vat = normalized_invoice.get("totalVat", 0)
@@ -1057,7 +1060,7 @@ def _create_warehouse_invoice_record(data: dict, current_user: dict, *, x_compan
         sup = data.get("supplierName","")
         rcv_date = data.get("date") or None
         accepted_by = data.get("acceptedBy") or data.get("addedBy") or current_user.get("name","")
-        date_time = dt.datetime.now().strftime("%d.%m.%Y, %H:%M")
+        date_time = movement_timestamp()
         inspections_added = 0
         cables_added = 0
         stock_rows_added = 0
@@ -1130,7 +1133,7 @@ def _create_warehouse_invoice_record(data: dict, current_user: dict, *, x_compan
                               (company_id,material,type,quantity,unit,date,project,issued_by,work_package,date_time,
                                source_type,source_id,source_invoice_id,source_invoice_line_index)
                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-                        (company_id, name, "приход", qty, unit, rcv_date, history_project, accepted_by, work_package, date_time,
+                        (company_id, name, "приход", qty, unit, rcv_date, history_project, current_user.get("name") or accepted_by, work_package, date_time,
                          source_type or "warehouse_invoice", invoice_id, invoice_id, item_index))
             receipt_history_id = cur.fetchone()[0]
             if owned_quality and target_project:
@@ -1167,6 +1170,7 @@ def _create_warehouse_invoice_record(data: dict, current_user: dict, *, x_compan
                 if _ensure_material_inspection_row(
                     cur,
                     project=target_project,
+                    company_id=company_id,
                     material_name=name,
                     qty=qty,
                     unit=unit,
@@ -1182,6 +1186,7 @@ def _create_warehouse_invoice_record(data: dict, current_user: dict, *, x_compan
                 if _ensure_cable_journal_row(
                     cur,
                     project=target_project,
+                    company_id=company_id,
                     cable_brand=name,
                     qty=qty,
                     supplier=sup,

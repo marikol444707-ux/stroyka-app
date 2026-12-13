@@ -7,7 +7,7 @@ const roles = {
   технадзор:'Технадзор',стройконтроль:'Стройконтроль',менеджер_crm:'Менеджер CRM',поставщик:'Поставщик',
 };
 export const membershipStates = {active:'Членство включено',inactive:'Членство отключено',disabled:'Аккаунт или компания отключены',review:'Нужна проверка роли'};
-export const invitationStates = {pending:'Срок не истёк',used:'Использовано',expired:'Срок истёк',review:'Нужна проверка'};
+export const invitationStates = {pending:'Срок не истёк',used:'Использовано',revoked:'Отозвано',expired:'Срок истёк',review:'Нужна проверка'};
 const date = value => value?new Date(value).toLocaleDateString('ru-RU'):'Не указана';
 
 export const directoryTabs = {

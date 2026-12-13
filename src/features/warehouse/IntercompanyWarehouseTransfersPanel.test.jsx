@@ -50,3 +50,15 @@ test('destination can accept a pending incoming transfer', async () => {
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(5));
   expect(fetch.mock.calls[2][0]).toContain('/intercompany-warehouse-transfers/12/accept');
 });
+
+test('refreshes main lots after a distribution without resetting the form',async()=>{
+ let quantity='8';
+ global.fetch=jest.fn(async url=>({ok:true,json:async()=>({items:url.includes('/sources')?[{...lots[0],availableQuantity:quantity}]:[]})}));
+ const panel=revision=><IntercompanyWarehouseTransfersWorkspace companyId={2} companies={companies} editable stockRevision={revision}/>;
+ const {rerender}=render(panel(0));
+ await screen.findByRole('option',{name:/8 м/});
+ fireEvent.change(screen.getByLabelText('Компания-получатель'),{target:{value:'3'}});
+ quantity='7';rerender(panel(1));
+ expect(await screen.findByRole('option',{name:/7 м/})).toBeInTheDocument();
+ expect(screen.getByLabelText('Компания-получатель')).toHaveValue('3');
+});

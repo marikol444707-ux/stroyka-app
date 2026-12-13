@@ -9,7 +9,6 @@ except ModuleNotFoundError:
     from features.estimates.activation import can_activate_estimate
 
 def register_estimate_generation_module(app, deps):
-    FINANCE_ROLES = deps["FINANCE_ROLES"]
     LEADERSHIP_ROLES = deps["LEADERSHIP_ROLES"]
     ModelGatewayError = deps["ModelGatewayError"]
     PACKAGE_LIMIT_ROLES = deps["PACKAGE_LIMIT_ROLES"]
@@ -30,7 +29,7 @@ def register_estimate_generation_module(app, deps):
         data: dict,
         x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
-        _current_user: dict = Depends(require_roles(*FINANCE_ROLES, "прораб", "главный_инженер", "сметчик")),
+        _current_user: dict = Depends(require_roles(*LEADERSHIP_ROLES, "сметчик")),
     ):
         import json as _json
         try:
@@ -64,7 +63,7 @@ def register_estimate_generation_module(app, deps):
             )
             actor = require_project_write_actor(
                 effective_company_actors(_current_user, company_context),
-                (*FINANCE_ROLES, "прораб", "главный_инженер", "сметчик"),
+                (*LEADERSHIP_ROLES, "сметчик"),
             )
         except HTTPException:
             cur.close(); conn.close()
@@ -212,9 +211,9 @@ def register_estimate_generation_module(app, deps):
 
         final_name = (parsed.get("name") or name_hint or "Сгенерированная смета")
         cur.execute("""INSERT INTO estimates
-                       (company_id, project_id, project_name, name, version, sections_json, smeta_type, work_package, status)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-            (company_id, int(project_id) if project_id else None, project_name, final_name, version, _json.dumps(sections, ensure_ascii=False), smeta_type, work_package, status))
+                       (company_id, project_id, project_name, name, version, sections_json, smeta_type, work_package, status, creator_user_id)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+            (company_id, int(project_id) if project_id else None, project_name, final_name, version, _json.dumps(sections, ensure_ascii=False), smeta_type, work_package, status, actor.get("id")))
         new_id = cur.fetchone()[0]
         conn.commit()
         cur.close(); conn.close()

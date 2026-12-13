@@ -20,6 +20,20 @@ import EstimateItemGroupHeader from './EstimateItemGroupHeader';
 import EstimateItemGroupEmpty from './EstimateItemGroupEmpty';
 import { formatRub } from '../utils/formatMoney';
 
+export function EstimateNumber({value, onChange, onBlur, positive=false, ...props}) {
+  const [draft, setDraft] = React.useState(null);
+  const current = draft ?? String(value ?? '');
+  const valid = /^\d+(?:[.,]\d*)?$/.test(current) && (!positive || toNum(current)>0);
+  return <input {...props} inputMode="decimal" value={current} aria-invalid={draft != null && !valid}
+    onChange={event=>{
+      const raw = event.target.value;
+      if (!/^\d*(?:[.,]\d*)?$/.test(raw)) return;
+      setDraft(raw);
+      if (!positive || toNum(raw)>0) onChange(raw.replace(',', '.'));
+    }}
+    onBlur={()=>{setDraft(null); if (valid) onBlur();}}/>;
+}
+
 export default function EstimateSectionsEditor({
   selectedEstimate,
   showEstimateIssuesOnly,
@@ -32,10 +46,12 @@ export default function EstimateSectionsEditor({
   persistEstimate,
   canDeleteEstimateRows = true,
   progressOnly = false,
+  userRole,
   newEstimateItem,
   setNewEstimateItem,
   estimateIssueFocusKey,
 }) {
+  const showMoney = userRole !== 'прораб';
   const latestEstimateRef = React.useRef(selectedEstimate);
   latestEstimateRef.current = selectedEstimate;
   const persistLatestEstimate = () => {
@@ -148,7 +164,7 @@ export default function EstimateSectionsEditor({
           const hiddenRows = list.length - groupRows.length;
           return (
             <div style={{marginBottom: '10px'}}>
-              <EstimateItemGroupHeader title={title} emoji={emoji} count={list.length} total={groupTotal} accent={accent} />
+              <EstimateItemGroupHeader title={title} emoji={emoji} count={list.length} total={showMoney ? groupTotal : null} accent={accent} />
               {list.length > 0 ? (
                 <div style={{overflowX: 'auto', paddingBottom: '2px'}}>
                   <table style={estimateTbl}>
@@ -161,8 +177,8 @@ export default function EstimateSectionsEditor({
                         <th style={{...estimateTblH, width: '68px'}}>План</th>
                         <th style={{...estimateTblH, width: '68px'}}>Сделано</th>
                         <th style={{...estimateTblH, width: '68px'}}>Ост.</th>
-                        <th style={{...estimateTblH, width: '86px'}}>Цена</th>
-                        <th style={{...estimateTblH, width: '96px', ...stickySumStyle, top: 0, zIndex: 3, backgroundColor: C.bg}}>Сумма</th>
+                        {showMoney && <th style={{...estimateTblH, width: '86px'}}>Цена</th>}
+                        {showMoney && <th style={{...estimateTblH, width: '96px', ...stickySumStyle, top: 0, zIndex: 3, backgroundColor: C.bg}}>Сумма</th>}
                         {canDeleteEstimateRows && <th style={{...estimateTblH, width: '30px', ...stickyDeleteStyle, top: 0, zIndex: 4, backgroundColor: C.bg}}></th>}
                       </tr>
                     </thead>
@@ -210,7 +226,7 @@ export default function EstimateSectionsEditor({
                                 {UNITS.map(unit => <option key={unit} value={unit}>{unit}</option>)}
                               </select>
                             )}</td>
-                            <td style={estimateTblC}><input disabled={progressOnly} aria-label={`План: ${item.name || 'позиция'}`} type="number" step="any" inputMode="decimal" value={qtyNorm.qty || ''} onChange={e => updateItem(item._idx, 'quantity', denormalizeMeasure(e.target.value, item.unit, item.quantity))} onBlur={persist} style={inpCell} /></td>
+                            <td style={estimateTblC}><EstimateNumber positive disabled={progressOnly} aria-label={`План: ${item.name || 'позиция'}`} value={qtyNorm.qty || ''} onChange={value => updateItem(item._idx, 'quantity', denormalizeMeasure(value, item.unit, item.quantity))} onBlur={persist} style={inpCell} /></td>
                             <td style={estimateTblC}>
                               {progressOnly && isWork ? <>
                                 <input aria-label={'Сделано: ' + item.name} type="number" min="0" max={qty} step="any"
@@ -228,8 +244,8 @@ export default function EstimateSectionsEditor({
                               </span>}
                             </td>
                             <td style={{...estimateTblC, color: isWork ? (qty > 0 && remain === 0 ? C.success : remain > 0 ? C.warning : C.textMuted) : C.textMuted, fontWeight: '600'}}>{isWork && qty > 0 ? fmtMeasure(remain, item.unit) : '—'}</td>
-                            <td style={estimateTblC}>{item.isImported ? <div title={importMeta || ''} style={{...inpCell, backgroundColor: C.bg, whiteSpace: 'normal', lineHeight: 1.15}}><b style={{color: C.success}}>{formatRub(importedLineTotal)}</b><div style={{color: C.textMuted, fontSize: '9px', marginTop: '1px'}}>≈ {importedUnitPrice ? formatRub(importedUnitPrice) : formatRub(0)}/{qtyNorm.unit || item.unit || 'ед.'}</div></div> : <input disabled={progressOnly} type="number" step="any" inputMode="decimal" title="Цена за единицу" value={item[priceField] || ''} onChange={e => updateItem(item._idx, priceField, e.target.value)} onBlur={persist} style={inpCell} />}</td>
-                            <td style={{...estimateTblC, ...stickySumStyle, backgroundColor: rowStickyBg, fontWeight: '700', color: C.success, whiteSpace: 'nowrap', fontSize: '12px'}}>{formatRub(sumOf(item))}</td>
+                            {showMoney && <td style={estimateTblC}>{item.isImported ? <div title={importMeta || ''} style={{...inpCell, backgroundColor: C.bg, whiteSpace: 'normal', lineHeight: 1.15}}><b style={{color: C.success}}>{formatRub(importedLineTotal)}</b><div style={{color: C.textMuted, fontSize: '9px', marginTop: '1px'}}>≈ {importedUnitPrice ? formatRub(importedUnitPrice) : formatRub(0)}/{qtyNorm.unit || item.unit || 'ед.'}</div></div> : <EstimateNumber disabled={progressOnly} title="Цена за единицу" value={item[priceField] || ''} onChange={value => updateItem(item._idx, priceField, value)} onBlur={persist} style={inpCell} />}</td>}
+                            {showMoney && <td style={{...estimateTblC, ...stickySumStyle, backgroundColor: rowStickyBg, fontWeight: '700', color: C.success, whiteSpace: 'nowrap', fontSize: '12px'}}>{formatRub(sumOf(item))}</td>}
                             {canDeleteEstimateRows && <td style={{...estimateTblC, ...stickyDeleteStyle, backgroundColor: rowStickyBg}}><button aria-label={`Удалить строку: ${item.name || 'позиция'}`} onClick={() => removeAt(item._idx)} style={{...btnR, padding: '3px 6px'}}><Trash2 size={11} /></button></td>}
                           </tr>
                         );
@@ -246,8 +262,8 @@ export default function EstimateSectionsEditor({
         };
 
         return (
-          <div key={section.id} style={{...card, marginBottom: '12px'}}>
-            <EstimateSectionHeader C={C} btnG={btnG} sectionName={section.name} total={total} onMarkSectionBasis={progressOnly ? null : markSectionBasis} />
+          <div key={section.id ?? "section-"+si} style={{...card, marginBottom: '12px'}}>
+            <EstimateSectionHeader C={C} btnG={btnG} sectionName={section.name || 'Раздел '+(si+1)} total={showMoney ? total : null} onMarkSectionBasis={progressOnly ? null : markSectionBasis} />
             <div style={{padding: '12px 16px'}}>
               {renderGroup('Работы', '🔨', works, totalW, C.accent)}
               {renderGroup('Материалы', '📦', mats, totalM, C.info)}
@@ -255,10 +271,10 @@ export default function EstimateSectionsEditor({
               {renderGroup('Оборудование / доставка / прочее', '⚙️', others, totalOther, C.textSec)}
               {!progressOnly && <div style={{display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'minmax(240px,2fr) 92px 108px 108px 42px', gap: '6px', marginTop: '10px', alignItems: 'center'}}>
                 <input placeholder="Добавить строку вручную: название *" value={newEstimateItem.sectionId === section.id ? newEstimateItem.name : ''} onChange={e => setNewEstimateItem({...newEstimateItem, sectionId: section.id, name: e.target.value})} style={{...inp, marginBottom: 0, fontSize: '12px'}} />
-                <input placeholder="Кол-во" type="number" step="any" inputMode="decimal" value={newEstimateItem.sectionId === section.id ? newEstimateItem.quantity : ''} onChange={e => setNewEstimateItem({...newEstimateItem, sectionId: section.id, quantity: e.target.value})} style={{...inp, marginBottom: 0, fontSize: '12px'}} />
-                <input placeholder="Цена работ" type="number" step="any" inputMode="decimal" value={newEstimateItem.sectionId === section.id ? newEstimateItem.priceWork : ''} onChange={e => setNewEstimateItem({...newEstimateItem, sectionId: section.id, priceWork: e.target.value})} style={{...inp, marginBottom: 0, fontSize: '12px'}} />
-                <input placeholder="Цена мат." type="number" step="any" inputMode="decimal" value={newEstimateItem.sectionId === section.id ? newEstimateItem.priceMaterial : ''} onChange={e => setNewEstimateItem({...newEstimateItem, sectionId: section.id, priceMaterial: e.target.value})} style={{...inp, marginBottom: 0, fontSize: '12px'}} />
-                <button onClick={() => {if (!newEstimateItem.name || newEstimateItem.sectionId !== section.id) return; const draft = {id: Date.now(), name: newEstimateItem.name, quantity: newEstimateItem.quantity, priceWork: newEstimateItem.priceWork, priceMaterial: newEstimateItem.priceMaterial}; const item = normalizeEstimateWorkingItem(draft, section.name); const sections = (selectedEstimate.sections || []).map((s, idx) => idx === si ? {...s, items: [...(s.items || []), item]} : s); const updated = {...selectedEstimate, sections}; setSelectedEstimate(updated); setEstimatesList(prev => prev.map(e => e.id === updated.id ? updated : e)); persistEstimate(updated); setNewEstimateItem({sectionId: '', itemType: 'work', name: '', unit: 'м2', quantity: '', priceWork: '', priceMaterial: '', measurementBasis: ''});}} style={{...btnO, padding: '7px 12px'}}><Plus size={13} /></button>
+                <input placeholder="Кол-во" type="text" inputMode="decimal" value={newEstimateItem.sectionId === section.id ? newEstimateItem.quantity : ''} onChange={e => /^\d*(?:[.,]\d*)?$/.test(e.target.value) && setNewEstimateItem({...newEstimateItem, sectionId: section.id, quantity: e.target.value.replace(',', '.')})} style={{...inp, marginBottom: 0, fontSize: '12px'}} />
+                <input placeholder="Цена работ" type="text" inputMode="decimal" value={newEstimateItem.sectionId === section.id ? newEstimateItem.priceWork : ''} onChange={e => /^\d*(?:[.,]\d*)?$/.test(e.target.value) && setNewEstimateItem({...newEstimateItem, sectionId: section.id, priceWork: e.target.value.replace(',', '.')})} style={{...inp, marginBottom: 0, fontSize: '12px'}} />
+                <input placeholder="Цена мат." type="text" inputMode="decimal" value={newEstimateItem.sectionId === section.id ? newEstimateItem.priceMaterial : ''} onChange={e => /^\d*(?:[.,]\d*)?$/.test(e.target.value) && setNewEstimateItem({...newEstimateItem, sectionId: section.id, priceMaterial: e.target.value.replace(',', '.')})} style={{...inp, marginBottom: 0, fontSize: '12px'}} />
+                <button disabled={toNum(newEstimateItem.quantity) <= 0 || newEstimateItem.sectionId !== section.id} onClick={() => {if (!newEstimateItem.name || newEstimateItem.sectionId !== section.id) return; const draft = {id: Date.now(), name: newEstimateItem.name, quantity: newEstimateItem.quantity, priceWork: newEstimateItem.priceWork, priceMaterial: newEstimateItem.priceMaterial}; const item = normalizeEstimateWorkingItem(draft, section.name); const sections = (selectedEstimate.sections || []).map((s, idx) => idx === si ? {...s, items: [...(s.items || []), item]} : s); const updated = {...selectedEstimate, sections}; setSelectedEstimate(updated); setEstimatesList(prev => prev.map(e => e.id === updated.id ? updated : e)); persistEstimate(updated); setNewEstimateItem({sectionId: '', itemType: 'work', name: '', unit: 'м2', quantity: '', priceWork: '', priceMaterial: '', measurementBasis: ''});}} style={{...btnO, padding: '7px 12px'}}><Plus size={13} /></button>
               </div>}
             </div>
           </div>

@@ -235,16 +235,7 @@ export default function OpportunityCandidatesPanel({ API = '', C = {}, compact =
   if (accessLoading) {
     return <section aria-label="Кандидаты заказов" aria-busy="true" style={panelStyle}>Проверяю доступ к поиску заказов…</section>;
   }
-  if (access && !access.enabled) {
-    return (
-      <section aria-label="Кандидаты заказов" style={panelStyle}>
-        <h3 style={{ margin: 0, color: C.text || '#101828', fontSize: compact ? 15 : 17 }}>Поиск коммерческих заказов JEV</h3>
-        <p style={{ margin: '6px 0 0', color: C.textSec || '#667085' }}>
-          Эта функция пока не подключена вашей организации. Запросите подключение у администратора платформы.
-        </p>
-      </section>
-    );
-  }
+  if (access && !access.enabled) return null;
   if (!access) {
     return (
       <section aria-label="Кандидаты заказов" style={panelStyle}>

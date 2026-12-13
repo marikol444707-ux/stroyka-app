@@ -174,10 +174,10 @@ def _supply_response_for_role(row, user: dict):
     role = (user.get("role") or "").strip().lower()
     if role == "поставщик":
         return sanitize_supplier_request_response(data)
-    if role not in WORKER_EXECUTION_ROLES:
+    if role != "прораб" and role not in WORKER_EXECUTION_ROLES:
         return data
     items = _json_list_or_empty(data.get("itemsJson"))
-    if items:
+    if items or (role == "прораб" and data.get("itemsJson")):
         data["itemsJson"] = json.dumps(
             _sanitize_estimate_control_money(items),
             ensure_ascii=False,
@@ -864,6 +864,7 @@ def _refresh_open_supply_controls_after_estimate_change(
     cur = None
     try:
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         result = _refresh_open_supply_controls_for_estimate(
             cur,

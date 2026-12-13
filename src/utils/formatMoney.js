@@ -12,3 +12,9 @@ export function formatMoney(value) {
 export function formatRub(value) {
   return formatMoney(value) + ' ₽';
 }
+
+export const roundKopecks = (value) => {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return 0;
+  return Math.sign(number) * Math.round((Math.abs(number) + Number.EPSILON * Math.abs(number)) * 100) / 100;
+};

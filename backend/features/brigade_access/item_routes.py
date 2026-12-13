@@ -114,6 +114,8 @@ def register_brigade_contract_items_module(app, deps):
                     "estimateItemKey": row[10] or "", "projectName": row[11] or "",
                     "companyId": row[12],
                 })
+                if actor.get("role") == "прораб":
+                    result[-1].pop("priceSmeta", None)
             return result
         finally:
             conn.close()
@@ -192,6 +194,8 @@ def register_brigade_contract_items_module(app, deps):
                     "workPackage": row[9] or "", "estimateItemKey": row[10] or "",
                     "status": _status(quantity, done_quantity), "companyId": row[11],
                 })
+                if actor.get("role") == "прораб":
+                    result[-1].pop("priceSmeta", None)
             return result
         finally:
             conn.close()

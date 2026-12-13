@@ -233,6 +233,7 @@ def register_expense_reports_module(app, deps):
                 except (TypeError, ValueError):
                     items = []
                 output.append({
+                    "companyId": actor["companyId"],
                     "id": _row_value(row, "id", 0),
                     "employeeId": _row_value(row, "employee_id", 1),
                     "employeeName": _row_value(row, "employee_name", 2) or "",
@@ -266,6 +267,7 @@ def register_expense_reports_module(app, deps):
         current_user: dict = Depends(get_current_user),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             actor = selected_actor(
@@ -329,6 +331,7 @@ def register_expense_reports_module(app, deps):
         current_user: dict = Depends(get_current_user),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             actor = selected_actor(
@@ -389,6 +392,7 @@ def register_expense_reports_module(app, deps):
         current_user: dict = Depends(get_current_user),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             actor = selected_actor(

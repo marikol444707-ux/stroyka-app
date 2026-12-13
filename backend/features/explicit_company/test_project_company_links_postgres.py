@@ -290,10 +290,14 @@ class ProjectCompanyLinksPostgresTests(unittest.TestCase):
         self.assertEqual(again["applied"], 0)
         self.assertEqual(again["skipped"], 4)
         self.assertEqual(self.sql("SELECT id, company_id FROM projects ORDER BY id"), expected)
+        # Simulate the ownership tool already installed on the minimal fixture.
+        self.sql("CREATE TABLE api_errors(id serial primary key,owner_scope text,company_id int,project_id int)")
+        self.sql("INSERT INTO api_errors(owner_scope,company_id) VALUES ('company',7)")
         with patch("sqlalchemy.create_engine", return_value=engine):
             command.upgrade(config, "head")
+        self.assertEqual(self.sql("SELECT owner_scope,company_id FROM api_errors"),[('company',7)])
         self.assertEqual(
             self.sql("SELECT version_num FROM alembic_version"),
-            [("0142_retention_status",)],
+            [("0148_api_error_owner",)],
         )
         self.assertEqual(self.sql("SELECT code,link_issue_count FROM invite_codes"), [("SYNTHETIC", 1)])

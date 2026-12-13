@@ -160,7 +160,7 @@ export default function AppBackofficePages({ activePage, ui, constants, state, a
   return (
     <>
       {activePage === 'accounting' && (
-        <AccountingPage
+        <AccountingPage expByCategory={state.expByCategory}
           API={API}
           isMobile={isMobile}
           accountingTab={accountingTab}

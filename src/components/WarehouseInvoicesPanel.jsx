@@ -739,6 +739,7 @@ export default function WarehouseInvoicesPanel({
       {preparedInvoices.map(({ inv, invoiceRows, estimateControl, estimateIssues, projectName, materialSummary }) => {
         return (
           <WarehouseInvoiceCard
+            user={user}
             key={inv.id}
             inv={inv}
             invoiceRows={invoiceRows}

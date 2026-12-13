@@ -57,6 +57,7 @@ export function createDirectorDashboardActions({
     companyName,
     user,
     projects: safeProjects,
+    estimatesList: safeEstimateList,
     workJournal,
     inspectionOrders,
     ownExpenses,

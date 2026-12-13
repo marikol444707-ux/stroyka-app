@@ -7,7 +7,7 @@ test('advance is separate from cash and deducted once in remaining and printed a
   expect(actRemaining({...act,remainingAmount:undefined})).toBe(3000);
   const node=document.createElement('div');node.innerHTML=buildMasterActDocContent(act);
   const row=[...node.querySelectorAll('tr')].find(r=>r.textContent.includes('Остаток к выплате:'));
-  expect(row.textContent.replace(/[\s,]/g,'')).toContain('3000руб.');
+  expect(row.lastElementChild.textContent.replace(/\s/g,'')).toBe('3000,00руб.');
   expect(node.textContent).toContain('Зачтён зарплатный аванс');
 });
 
@@ -24,5 +24,5 @@ test('server allocation for a tool is charged once alongside advance and guarant
   expect(actRemaining(act)).toBe(5800);
   const node=document.createElement('div');node.innerHTML=buildMasterActDocContent(act,{tools:[{masterName:undefined,issueType:'В счёт зарплаты',cost:9999}]});
   const row=[...node.querySelectorAll('tr')].find(r=>r.textContent.includes('Остаток к выплате:'));
-  expect(row.textContent.replace(/[\s,]/g,'')).toContain('5800руб.');
+  expect(row.lastElementChild.textContent.replace(/\s/g,'')).toBe('5800,00руб.');
 });

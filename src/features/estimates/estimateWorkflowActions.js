@@ -313,17 +313,18 @@ export const createEstimateWorkflowActions = ({
     notify('Создана новая версия сметы: ' + (next?.name || ''), 'estimate');
   };
 
-  const setEstimateStatusRemote = async (est, status) => {
+  const setEstimateStatusRemote = async (est, status, name) => {
+    const activate = status === 'Активная' && name === undefined;
     if (!est?.id) return false;
     const token = captureEstimateSelection(estimateSelectionRef, estimateSelectionRef?.current.id);
     const operation = !estimateSelectionRef || estimateSelectionRef.current.id === est.id
       ? beginEstimateSave?.(est, {fullSnapshot: false}) : null;
     const isCurrent = () => operation ? operation.isCurrent() : isEstimateSelectionCurrent(estimateSelectionRef, token);
-    let diffBase = status === 'Активная'
+    let diffBase = activate
       ? activeEstimateFromList((estimatesList || []).filter(e => !isGlobalEstimateTemplate(e) && e.id !== est.id && sameEstimateGroup(e, est) && e.status === 'Активная'))
       : null;
     let fullEstimate = est;
-    if (status === 'Активная') {
+    if (activate) {
       try {
         const loaded = await loadEstimateDetails(diffBase ? [diffBase, est] : [est], isCurrent);
         if (diffBase) diffBase = loaded[0] || diffBase;
@@ -342,7 +343,7 @@ export const createEstimateWorkflowActions = ({
       const res = await fetchFn(API + '/estimates/' + est.id + '/status', {
         method: 'PUT',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(estimateMutationPayload(est, {status})),
+        body: JSON.stringify(estimateMutationPayload(est, {status, name})),
       });
       data = await readEstimateMutationResponse(res);
     } catch (error) {
@@ -352,7 +353,7 @@ export const createEstimateWorkflowActions = ({
       return false;
     }
     if (!isCurrent()) return true;
-    const updated = {...fullEstimate, status, revision: data.revision};
+    const updated = {...fullEstimate, status, revision: data.revision, ...(data.name != null ? {name: data.name} : {})};
     const affected = data.affectedEstimates || [{id: est.id, previousRevision: est.revision, revision: data.revision, status}];
     let nextEstimates;
     setEstimatesList(previous => {
@@ -373,7 +374,7 @@ export const createEstimateWorkflowActions = ({
     } else if (!estimateSelectionRef) {
       setSelectedEstimate(prev => prev && prev.id === est.id ? updated : prev);
     }
-    if (status === 'Активная') {
+    if (activate) {
       if (diffBase) {
         const existingReconciliation = (estimateReconciliations || []).find(rec => (
           Number(rec?.baseEstimateId || 0) === Number(diffBase.id)
@@ -396,14 +397,14 @@ export const createEstimateWorkflowActions = ({
       if (!isCurrent()) return true;
       await queueEstimateNormReviewTask(updated, 'Смета активирована', nextEstimates);
     }
-    if (isCurrent()) notify('Статус сметы изменён: ' + status, 'estimate');
+    if (isCurrent()) notify(name === undefined ? 'Статус сметы изменён: ' + status : 'Название сметы изменено', 'estimate');
     return true;
   };
 
   const deleteEstimateRemote = async (est) => {
     if (!est?.id) return false;
     const title = est.name || 'смету';
-    if (!confirmFn('Удалить смету "' + title + '" безвозвратно? Это действие доступно только директору. Если смета уже связана с ЖПР, АОСР, договорными позициями или материалами, сервер не даст удалить ее, чтобы не потерять историю объекта.')) return false;
+    if (!confirmFn('Удалить смету "' + title + '" безвозвратно? Если смета уже связана с ЖПР, АОСР, договорными позициями или материалами, сервер не даст удалить ее, чтобы не потерять историю объекта.')) return false;
     const token = captureEstimateSelection(estimateSelectionRef, estimateSelectionRef?.current.id);
     let res;
     try {
