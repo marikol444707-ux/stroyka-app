@@ -80,6 +80,31 @@ jobs:
           COMPANY_CONTEXT_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/stroyka_company_context_test
         run: PYTHONPYCACHEPREFIX=/tmp/stroyka-pycache python -m unittest backend.features.company_context.test_membership_security_postgres -v
 
+      - name: Run mandatory PostgreSQL checks for company boundaries
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips backend.features.company_context.test_december_boundaries_postgres
+
+      - name: Run mandatory PostgreSQL checks for second factor
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips backend.features.auth_login.test_second_factor_postgres
+
+      - name: Run mandatory PostgreSQL checks for estimate concurrency
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          python scripts/run_estimate_concurrency_tests.py
+
+      - name: Run mandatory PostgreSQL checks for act retention
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips backend.features.interim_acts.test_retention_postgres
+
+      - name: Run mandatory PostgreSQL checks for exact money
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips backend.features.interim_acts.test_exact_money.ExactPostgresTests
+
       - name: Run project company link migration on PostgreSQL
         run: |
           export PATH="$(pg_config --bindir):$PATH"
