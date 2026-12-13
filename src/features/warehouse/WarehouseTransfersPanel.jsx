@@ -1,3 +1,4 @@
+import { moscowTime } from '../../utils/moscowTime';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { API } from '../../api';
 import { readResponse, transferPath, transferQuantity, readTransferCommand, saveTransferCommand, clearTransferCommand, validateTransferPage, validateTransferResult } from './distributionCommands';
@@ -172,8 +173,8 @@ function Transfers({ companyId, userId, editable, source, sourceUnavailable = fa
       <h5>{item.fromProjectName} → {item.toProjectName} · {item.materialName}</h5>
       <p>Перемещение #{item.id} · накладная {item.invoiceNumber || `#${item.warehouseInvoiceId}`} · партия #{item.lotId}</p>
       <p>Отправлено: {item.quantity} {item.unit} · Принято: {item.receivedQuantity} {item.unit}</p>
-      <strong>В пути: {item.inTransitQuantity} {item.unit}</strong><p>{statusLabels[item.status]} · {item.reason} · {item.createdAt} · {item.createdBy}</p>
-      {item.receipts.length > 0 && <details><summary>Приёмки и расхождения ({item.receipts.length})</summary><ul>{item.receipts.map(receipt => <li key={receipt.id}>Ожидалось {receipt.expectedQuantity} · принято {receipt.quantity} · расхождение {receipt.discrepancyQuantity} {item.unit} · {receipt.reason} · {receipt.createdAt} · {receipt.createdBy}</li>)}</ul></details>}
+      <strong>В пути: {item.inTransitQuantity} {item.unit}</strong><p>{statusLabels[item.status]} · {item.reason} · {moscowTime(item.createdAt)} · {item.createdBy}</p>
+      {item.receipts.length > 0 && <details><summary>Приёмки и расхождения ({item.receipts.length})</summary><ul>{item.receipts.map(receipt => <li key={receipt.id}>Ожидалось {receipt.expectedQuantity} · принято {receipt.quantity} · расхождение {receipt.discrepancyQuantity} {item.unit} · {receipt.reason} · {moscowTime(receipt.createdAt)} · {receipt.createdBy}</li>)}</ul></details>}
       {editable && Number(item.inTransitQuantity) > 0 && <button type="button" disabled={disabled || Boolean(receiving || dispatchSource) || !draft.readyToSubmit} onClick={() => { onClose?.(); setReceiving(item); setDocument({ ...emptyTransferDraft(), kind: 'receipt', transferId: item.id }); setConfirmed(false); }}>Принять на объекте</button>}
       {editable && receiving?.id === item.id && !denied && <ReceiptForm key={item.id} item={item} companyId={companyId} document={document} changeField={changeField} closeDisabled={closeDisabled} confirmed={confirmed} setConfirmed={setConfirmed} canSubmit={draft.readyToSubmit} disabled={disabled} unavailable={receiptUnavailable} onClose={closeForm} onSubmit={payload => submit(`${transferPath}/${item.id}/receipts`, payload)} />}
     </article>)}</div>

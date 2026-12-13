@@ -193,3 +193,9 @@ describe('permissions on quote dispatch controls', () => {
     expect(screen.queryByRole('button', {name:/Запросить КП/})).not.toBeInTheDocument();
   });
 });
+
+test('rejected requests never offer to share delivery details',()=>{
+ render(<SupplyRequestCard {...cardProps({canApprove:true})} request={request([item('Позиция')],{status:'Отклонена'})}/>);
+ expect(screen.queryByText(/Показать поставщику данные доставки/)).toBeNull();
+ expect(screen.queryByText(/Заполните адрес и окно/)).toBeNull();
+});

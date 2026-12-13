@@ -331,7 +331,7 @@ def register_estimate_changes_module(app, deps):
                             uw.approved_at,uw.notes,uw.photo_url,uw.change_type,uw.estimate_id,
                             uw.section_name,uw.estimate_item_name,uw.base_quantity,
                             uw.new_required_quantity,uw.delta_quantity,uw.included_in_estimate_id,
-                            uw.reason,uw.company_id,uw.agreement_number
+                            uw.reason,uw.company_id,uw.agreement_number,uw.project_id
                        FROM unexpected_works uw
                        JOIN projects p ON p.id=uw.project_id AND p.company_id=uw.company_id
                       WHERE {visibility_sql}
@@ -351,6 +351,8 @@ def register_estimate_changes_module(app, deps):
                 result.append({
                     "id": row.get("id"),
                     "projectName": row.get("project_name"),
+                    "companyId": row.get("company_id"),
+                    "projectId": row.get("project_id"),
                     "description": row.get("description"),
                     "unit": row.get("unit"),
                     "quantity": _number(row.get("quantity")),

@@ -578,7 +578,7 @@ export function SupplyRequestCard(props) {
   const selectedSupplierCount = Array.isArray(request.selectedSuppliers)
     ? request.selectedSuppliers.filter(Boolean).length
     : (String(request.selectedSuppliers || '').match(/\d+/g) || []).length;
-  const canDispatchKp = canApprove || user?.role === 'снабженец';
+  const canDispatchKp = !['Отклонена','Отменена'].includes(request.status) && (canApprove || user?.role === 'снабженец');
   const needsSupplierDispatch = ['Утверждена', 'КП запрошены'].includes(request.status) && supplierOffersForRequest.length === 0;
 
   return (

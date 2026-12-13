@@ -205,3 +205,15 @@ test('keeps an existing contracted estimate row visible after list normalization
   renderCabinet(normalized);
   expect(screen.getByPlaceholderText('сегодня, м2')).toBeInTheDocument();
 });
+
+test('all navigation fits in two rows on a phone without horizontal scrolling',()=>{
+ const width=window.innerWidth;
+ try{
+  window.innerWidth=390; renderCabinet();
+  const nav=screen.getByRole('navigation',{name:'Меню'});
+  expect(nav.style.display).toBe('grid');
+  expect(nav.style.overflowX).not.toBe('auto');
+  expect(nav.textContent).toMatch(/Документы.*Чат.*Выйти/);
+  expect(nav.textContent).not.toMatch(/Кабель/);
+ }finally{window.innerWidth=width;}
+});

@@ -69,7 +69,11 @@ def register_work_journal_read_module(app, deps):
                 customer_roles=("заказчик",),
                 package_limit_roles=PACKAGE_LIMIT_ROLES,
             )
-            select_sql = f"""SELECT wj.id,wj.master_id as "masterId",wj.master_name as "masterName",p.name as project,wj.description,wj.unit,wj.quantity,
+            select_sql = f"""SELECT wj.id,wj.master_id as "masterId",wj.master_name as "masterName",
+                                  (SELECT m.role FROM user_company_roles m
+                                    WHERE m.company_id=wj.company_id AND m.user_id=wj.master_id AND m.active
+                                    ORDER BY m.is_default DESC, m.role LIMIT 1) AS "masterRole",
+                                  p.name as project,wj.description,wj.unit,wj.quantity,
                                   {amount_column('wj', 'price_per_unit', cur)} as "pricePerUnit",{amount_column('wj', 'total', cur)} AS total,wj.date,wj.status,wj.comment,
                                   {amount_column('wj', 'customer_price_per_unit', cur)} as "customerPricePerUnit",{amount_column('wj', 'customer_total', cur)} as "customerTotal",
                                   {amount_column('wj', 'execution_price_per_unit', cur)} as "executionPricePerUnit",{amount_column('wj', 'execution_total', cur)} as "executionTotal",

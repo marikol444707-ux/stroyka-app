@@ -216,6 +216,8 @@ export function useAppCoreRuntime({
     activePage,
     hiddenWorkPhotoNotifications,
     pendingMasterReportNotifications,
+    tasks: appMainState.aiTasks,
+    unexpectedWorksList: appMainState.unexpectedWorksList,
     supplyTasks: supplyTaskNotifications(appMainState.supplyRequests, currentUser, companyContext),
     loadAuditLog,
     notifications,
@@ -556,7 +558,7 @@ export function useAppCoreRuntime({
   } = useAppNavigationRuntime({
     ROLES,
     data: { clients: appMainState.clients, materials, projects, tools },
-    state: { globalSearch, isMobile, masterProjectId, user: currentUser },
+    state: { globalSearch, isMobile, masterProjectId, user: currentUser, companyContext },
     actions: {
       loadPricelistItems,
       setActivePage,

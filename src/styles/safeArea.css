@@ -61,3 +61,11 @@
   top: calc(var(--safe-edge-top, 18px) + var(--safe-top)) !important;
   left: calc(var(--safe-edge-left, 18px) + var(--safe-left)) !important;
 }
+
+@media (max-width: 768px), (pointer: coarse) {
+  .worker-cabinet button,
+  .worker-cabinet label:has(input[type="file"]) {
+    min-height: 44px !important;
+    min-width: 44px !important;
+  }
+}

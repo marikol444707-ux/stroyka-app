@@ -101,7 +101,10 @@ class CustomerEstimateRouteTest(unittest.TestCase):
                     if node.name==name:
                         node.args.defaults=[ast.Constant(None) for _ in node.args.defaults]
                     functions.append(node)
+        from decimal import Decimal
+        from ..money import cents
         namespace={
+            "Decimal":Decimal, "cents":cents,
             'get_db':lambda:conn,'psycopg2':SimpleNamespace(extras=SimpleNamespace(RealDictCursor=object)),
             '_resolve_work_company_context':lambda *a,**kw:{},'effective_company_actors':lambda *a:[actor],
             'PACKAGE_LIMIT_ROLES':(), 'WORKER_EXECUTION_ROLES':('мастер',),

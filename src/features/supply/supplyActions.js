@@ -311,21 +311,22 @@ export const createSupplyActions = ({
       ? ('Заявка из ' + valid.length + ' позиций — объект ' + newSupplyReq.project)
       : ('Заявка «' + valid[0].materialName + '» — объект ' + newSupplyReq.project);
     if (['мастер', 'субподрядчик', 'бригадир'].includes(currentUser.role)) {
-      notify('Новая заявка от ' + (currentUser.name || 'пользователя') + ': ' + msg, 'supply');
+      await refreshCreatedRequests();
+      return;
     } else if (currentUser.role !== 'прораб' && ['Утверждена', 'КП запрошены'].includes(data.status)) {
-      notify(msg + ' — утверждена директором. Выберите поставщиков для запроса КП.', 'supply');
+      notify(msg + ' — утверждена. Выберите поставщиков для запроса КП.', 'supply');
       await refreshCreatedRequests();
       await openRequestKpModal(data.id);
       return;
     } else if (currentUser.role !== 'прораб') {
-      notify(msg + ' — создана. После утверждения директора поставщиков нужно выбрать через «Запросить КП».', 'supply');
+      notify(msg + ' — создана. После утверждения поставщиков нужно выбрать через «Запросить КП».', 'supply');
     }
     await refreshCreatedRequests();
   });
 
   const fetchPriceHint = async (name) => {
     const role = companyContext?.selectedCompany?.role || user?.role;
-    if (!['директор', 'зам_директора', 'снабженец', 'кладовщик', 'бухгалтер'].includes(role)) return;
+    if (!['директор', 'зам_директора', 'снабженец', 'бухгалтер'].includes(role)) return;
     const key = (name || '').trim();
     if (!key || key.length < 2 || priceHints[key]) return;
     try {

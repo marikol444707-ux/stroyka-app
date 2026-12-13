@@ -3,7 +3,8 @@ import {API} from '../api';
 
 const parseAuditDate = (value) => {
   if (!value) return null;
-  const direct = new Date(value);
+  const source = String(value).replace(' ', 'T');
+  const direct = new Date(/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(source) && !/(Z|[+-]\d\d:?\d\d)$/.test(source) ? source+'Z' : value);
   if (!Number.isNaN(direct.getTime())) return direct;
   const parts = String(value).match(/(\d{2})\.(\d{2})\.(\d{4})(?:,\s*|\s+)?(\d{2})?:?(\d{2})?/);
   if (!parts) return null;
@@ -15,7 +16,7 @@ const parseAuditDate = (value) => {
 const formatAuditTime = (value) => {
   const date = parseAuditDate(value);
   if (!date) return value ? String(value) : '—';
-  return date.toLocaleTimeString('ru-RU', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+  return date.toLocaleTimeString('ru-RU', {hour: '2-digit', minute: '2-digit', second: '2-digit',timeZone:'Europe/Moscow'});
 };
 
 const formatAuditDate = (value) => {
@@ -24,10 +25,11 @@ const formatAuditDate = (value) => {
   const today = new Date();
   const yesterday = new Date();
   yesterday.setDate(today.getDate() - 1);
-  const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  const day = d => d.toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'});
+  const sameDay = (a,b) => day(a) === day(b);
   if (sameDay(date, today)) return 'Сегодня';
   if (sameDay(date, yesterday)) return 'Вчера';
-  return date.toLocaleDateString('ru-RU', {day: '2-digit', month: 'long', year: 'numeric'});
+  return date.toLocaleDateString('ru-RU', {day: '2-digit', month: 'long', year: 'numeric',timeZone:'Europe/Moscow'});
 };
 
 const auditActionText = (entry) => {
@@ -88,11 +90,11 @@ const matchesDate = (row, from, to) => {
   const date = parseAuditDate(row.createdAt);
   if (!date) return false;
   if (from) {
-    const start = new Date(from + 'T00:00:00');
+    const start = new Date(from + 'T00:00:00+03:00');
     if (date < start) return false;
   }
   if (to) {
-    const end = new Date(to + 'T23:59:59');
+    const end = new Date(to + 'T23:59:59.999+03:00');
     if (date > end) return false;
   }
   return true;

@@ -1,3 +1,4 @@
+import { moscowTime } from '../../utils/moscowTime';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { API } from '../../api';
 import { warehouseRequestId, pendingCommand, saveCommand, clearCommand, readResponse, validateList, validateCommandResult } from './distributionCommands';
@@ -324,8 +325,8 @@ function CompanyDistribution({ transfersEnabled: serverTransfersEnabled, company
       <p>Выдано: {record.quantity} {record.unit} · Возвращено: {record.returnedQuantity} {record.unit}</p>
       {Number(record.transferredQuantity) > 0 && <p>Отправлено на другие объекты: {record.transferredQuantity} {record.unit}</p>}
       <strong>Осталось по распределению: {record.netQuantity} {record.unit}</strong>
-      <p>{record.reason} {record.createdAt && `· ${record.createdAt}`} {record.createdBy && `· ${record.createdBy}`}</p>
-      {record.returns?.length > 0 && <details><summary>Возвраты ({record.returns.length})</summary><ul>{record.returns.map(r => <li key={r.id}>{r.quantity} {record.unit} · {r.reason} · {r.createdAt} · {r.createdBy}</li>)}</ul></details>}
+      <p>{record.reason} {record.createdAt && `· ${moscowTime(record.createdAt)}`} {record.createdBy && `· ${record.createdBy}`}</p>
+      {record.returns?.length > 0 && <details><summary>Возвраты ({record.returns.length})</summary><ul>{record.returns.map(r => <li key={r.id}>{r.quantity} {record.unit} · {r.reason} · {moscowTime(r.createdAt)} · {r.createdBy}</li>)}</ul></details>}
       {editable && Number(record.netQuantity) > 0 && <button type="button" disabled={returnBlocked || Boolean(returning)} onClick={() => { closeReturn(); setReturning(record); }}>Оформить возврат</button>}
       {transfersEnabled && editable && Number(record.netQuantity) > 0 && <button type="button" disabled={busy || loading || Boolean(pending) || Boolean(pendingError) || accessDenied || transferBlocked || Boolean(transferSource || returning) || returnDraft.loading} onClick={() => { closeReturn(); setTransferSource(record); }}>Отправить на другой объект</button>}
     </article>)}</div>

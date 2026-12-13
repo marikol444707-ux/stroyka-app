@@ -11,7 +11,7 @@ export function moscowTime(value) {
   const iso = legacy ? legacy[3]+'-'+legacy[2]+'-'+legacy[1]+'T'+legacy[4] : text.replace(' ', 'T');
   if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(iso)) return text;
   const date = new Date(/(?:Z|[+-]\d\d:?\d\d)$/i.test(iso) ? iso : iso+'Z');
-  return Number.isNaN(date.getTime()) ? '—' : timestamp.format(date);
+  return Number.isNaN(date.getTime()) ? '—' : timestamp.format(date).replace(',', '');
 }
 
 export const warehouseStamp = row => [

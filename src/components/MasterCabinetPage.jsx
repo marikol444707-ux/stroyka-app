@@ -25,7 +25,6 @@ import {
   MessageSquare,
   Package,
   Plus,
-  ScrollText,
   ShoppingCart,
 } from 'lucide-react';
 import CompanyChatPage from './CompanyChatPage';
@@ -1093,7 +1092,7 @@ export default function MasterCabinetPage(props) {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', backgroundColor: C.bg }}>
+    <div className="worker-cabinet" style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', backgroundColor: C.bg }}>
       <WorkSubmissionRecovery API={API} companyContext={props.companyContext} user={user} C={C}
         onRecovered={async batch => {
           await refreshData();
@@ -1201,7 +1200,7 @@ export default function MasterCabinetPage(props) {
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap' }}>
               <button onClick={() => setDailyWorkReview(null)} disabled={dailyWorkSubmitting} style={btnG}>Отмена</button>
-              <button onClick={submitDailyEstimateWorkReview} disabled={dailyWorkSubmitting || workPhotoUploads > 0} style={{ ...btnO, opacity: dailyWorkSubmitting || workPhotoUploads > 0 ? 0.7 : 1 }}>
+              <button onClick={submitDailyEstimateWorkReview} disabled={dailyWorkSubmitting || workPhotoUploads > 0} style={{ ...btnO, minHeight:44, opacity: dailyWorkSubmitting || workPhotoUploads > 0 ? 0.7 : 1 }}>
                 {dailyWorkSubmitting ? 'Отправляем...' : (workPhotoUploads > 0 ? 'Ждём фото…' : 'Отправить на проверку')}
               </button>
             </div>
@@ -1209,7 +1208,7 @@ export default function MasterCabinetPage(props) {
         </div>
       )}
 
-      <div style={{ flex: 1, overflowY: 'auto', minWidth: 0, paddingBottom: isMobile ? 'calc(90px + var(--safe-bottom))' : 'calc(15px + var(--safe-bottom))' }}>
+      <div style={{ flex: 1, overflowY: 'auto', minWidth: 0, paddingBottom: 'calc(144px + var(--safe-bottom))' }}>
         <div className="safe-sticky-header" style={{ '--safe-pad-top': '15px', '--safe-pad-x': '15px', '--safe-sticky-bg': C.bg || '#f9fafb', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', gap: '8px' }}>
           <div>
             <h2 style={{ margin: 0 }}><img src="/site-assets/brand/logo-c2.svg" alt="СтройКа" width="130" height="36" style={{ display: 'block', height: '36px', width: 'auto' }} /></h2>
@@ -2266,24 +2265,23 @@ export default function MasterCabinetPage(props) {
         </div>
       </div>
 
-      <nav aria-label="Меню" className="safe-bottom-bar master-cabinet-nav" style={{ '--safe-pad-top': '10px', '--safe-pad-x': '8px', '--safe-pad-bottom': '14px', position: 'fixed', bottom: 0, left: 0, right: 0, backgroundColor: 'white', borderTop: '1.5px solid ' + C.border, display: 'flex', justifyContent: 'flex-start', gap: '2px', zIndex: 100, boxShadow: '0 -4px 20px rgba(0,0,0,0.06)', overflowX: 'auto' }}>
+      <nav aria-label="Меню" className="safe-bottom-bar master-cabinet-nav" style={{ '--safe-pad-top': '10px', '--safe-pad-x': '8px', '--safe-pad-bottom': '14px', position: 'fixed', bottom: 0, left: 0, right: 0, backgroundColor: 'white', borderTop: '1.5px solid ' + C.border, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(78px, 24%), 1fr))', gap: '2px', zIndex: 100, boxShadow: '0 -4px 20px rgba(0,0,0,0.06)', overflowX: 'visible' }}>
         {[
           { id: 'works', icon: <Briefcase size={22} />, label: 'Работы' },
           { id: 'assignments', icon: <ClipboardList size={22} />, label: 'Поруч.', badge: myOpenAssignmentsCount },
           { id: 'history', icon: <BarChart3 size={22} />, label: 'История' },
           { id: 'materials', icon: <Package size={22} />, label: 'Склад', badge: myPendingMaterialTransfers.length },
-          { id: 'cable', icon: <ScrollText size={22} />, label: 'Кабель' },
           { id: 'supply', icon: <ShoppingCart size={22} />, label: 'Снабжение', badge: (supplyRequests || []).filter(request => (request.createdBy === user.name || request.requestedById === user.id) && request.status === 'Отклонена').length },
           { id: 'documents', icon: <FileText size={22} />, label: 'Документы' },
           { id: 'companychat', icon: <MessageSquare size={22} />, label: 'Чат' },
         ].map(item => (
-          <button type="button" key={item.id} onClick={() => setActivePage(item.id)} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', padding: '5px 7px', borderRadius: '10px', backgroundColor: activePage === item.id ? C.accentLight : 'transparent', position: 'relative', flex: '0 0 58px', border: 'none', font: 'inherit' }}>
+          <button type="button" key={item.id} onClick={() => setActivePage(item.id)} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', padding: '5px 7px', borderRadius: '10px', backgroundColor: activePage === item.id ? C.accentLight : 'transparent', position: 'relative', minWidth: 0, minHeight: '44px', border: 'none', font: 'inherit' }}>
             <span style={{ color: activePage === item.id ? C.accent : C.textMuted }}>{item.icon}</span>
             <span style={{ fontSize: '10px', color: activePage === item.id ? C.accent : C.textMuted, fontWeight: activePage === item.id ? '600' : '400', marginTop: '2px', whiteSpace: 'nowrap' }}>{item.label}</span>
             {item.badge > 0 && <span style={{ position: 'absolute', top: 0, right: 3, backgroundColor: C.danger, color: 'white', borderRadius: '50%', width: '16px', height: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px' }}>{item.badge}</span>}
           </button>
         ))}
-        <button type="button" onClick={() => handleLogout()} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', padding: '5px 7px', flex: '0 0 58px', border: 'none', background: 'transparent', font: 'inherit' }}>
+        <button type="button" onClick={() => handleLogout()} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', padding: '5px 7px', minWidth: 0, minHeight: '44px', border: 'none', background: 'transparent', font: 'inherit' }}>
           <LogOut size={22} color={C.textMuted} />
           <span style={{ fontSize: '10px', color: C.textMuted, marginTop: '2px', whiteSpace: 'nowrap' }}>Выйти</span>
         </button>
