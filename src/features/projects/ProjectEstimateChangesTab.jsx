@@ -105,7 +105,7 @@ export default function ProjectEstimateChangesTab({ ctx, project }) {
             <input placeholder="Цена (₽)" type="number" step="any" inputMode="decimal" value={newUnexpected.price} onChange={e=>setNewUnexpected({...newUnexpected,price:e.target.value})} style={{...inp,marginBottom:0}}/>
           </div>
           <textarea placeholder="Причина изменения (ошибка объёма, решение заказчика, фактические условия)" value={newUnexpected.reason} onChange={e=>setNewUnexpected({...newUnexpected,reason:e.target.value})} style={{...inp,height:'56px',resize:'vertical',marginTop:'8px'}}/>
-          <div style={{display:'flex',gap:'8px',marginTop:'6px',flexWrap:'wrap'}}>
+          {currentUser.role !== 'прораб' && <div style={{display:'flex',gap:'8px',marginTop:'6px',flexWrap:'wrap'}}>
             <button disabled={!newUnexpected.description||!!newUnexpected.__aiLoading} onClick={async()=>{
               setNewUnexpected(prev=>({...prev,__aiLoading:true}));
               try {
@@ -121,7 +121,7 @@ export default function ProjectEstimateChangesTab({ ctx, project }) {
               } catch(e){alert('AI: '+e.message);setNewUnexpected(prev=>({...prev,__aiLoading:false}));}
             }} style={{...btnB,backgroundColor:'#10b981',color:'white',borderColor:'#059669',fontSize:'12px',padding:'7px 12px',opacity:newUnexpected.__aiLoading?0.6:1}}><Bot size={13}/>{newUnexpected.__aiLoading?'…':'🤖 Оценить через ИИ'}</button>
             {newUnexpected.__aiNote&&<span style={{fontSize:'11px',color:C.textSec,flex:1,fontStyle:'italic'}}>{newUnexpected.__aiNote}</span>}
-          </div>
+          </div>}
           <div style={{marginTop:'8px'}}>
             <div style={{display:'flex',gap:'8px',alignItems:'center',marginBottom:'6px'}}>
               <label style={{...btnB,padding:'8px 12px',fontSize:'12px',cursor:'pointer'}}><Upload size={12}/>📷 Прикрепить фото (можно несколько)<input type='file' accept='image/*' multiple style={{display:'none'}} onChange={async e=>{if(e.target.files&&e.target.files.length>0){const csv=await appendPhotos(newUnexpected.photoUrl,e.target.files,{projectName:p.name,context:'estimate-changes'});setNewUnexpected({...newUnexpected,photoUrl:csv});e.target.value='';}}}/></label>

@@ -222,6 +222,9 @@ def register_assignments_module(app, deps):
         for row in rows:
             name = str(row.get("name") or "").strip()
             by_name.setdefault(name, []).append(int(row.get("id") or 0))
+        if actor.get("role") == "главный_инженер":
+            # Stale or ambiguous names must not expand access or hide direct tasks.
+            return [ids[0] for ids in by_name.values() if len(ids) == 1 and ids[0] > 0]
         if any(name not in by_name or len(by_name[name]) != 1 or by_name[name][0] <= 0 for name in assigned):
             raise HTTPException(status_code=409, detail="Назначение по названию объекта неоднозначно")
         return [by_name[name][0] for name in assigned]

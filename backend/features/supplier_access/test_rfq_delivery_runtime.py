@@ -257,7 +257,7 @@ class RuntimeHarness:
             "_row_get", "_normalize_supplier_ids", "_supply_item_quantity",
             "_supply_work_package", "_normalize_supply_request_items", "_resolve_supply_request_package",
             "_upsert_supply_request_recipients", "_recipient_visibility_error",
-            "_create_supplier_offer_requests", "request_kp_from_suppliers", "create_supply_request",
+            "_create_supplier_offer_requests", "_stage_rfq", "request_kp_from_suppliers", "create_supply_request",
         )
         extracted = []
         for name in function_names:

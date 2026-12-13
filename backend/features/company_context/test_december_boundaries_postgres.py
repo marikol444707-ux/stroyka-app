@@ -1,4 +1,5 @@
 """Authenticated cross-company regression matrix, isolated PostgreSQL only."""
+import json
 import os
 import unittest
 from unittest.mock import patch
@@ -141,6 +142,18 @@ class CompanyBoundaries(unittest.TestCase):
         self.api("director", "PUT", path, {"status": "Утверждено"})
         self.assertEqual(snapshot(), approved)
         self.assertEqual(self.sql("SELECT count(*) FROM work_journal WHERE company_id=2 AND unexpected_work_id=%s", (change,)), [(1,)])
+
+    def test_foreman_unexpected_responses_contain_no_prices(self):
+        f = self.fixture
+        created = self.api("foreman","POST","/unexpected-works",dict(
+            projectName=f["project"], projectId=f["projectId"], workPackage=f["workPackage"],
+            description="Проба без расценки",quantity=2,price=71))
+        self.assertEqual(set(created), {"id","ok"})
+        self.api("foreman","POST",f"/unexpected-works/{created['id']}/ai-estimate", expected=403)
+        updated = self.api("foreman","PUT",f"/unexpected-works/{created['id']}",
+            dict(status="Утверждено",price=71))
+        self.assertTrue(updated["ok"])
+        self.assertLessEqual(set(updated), {"ok","journalId","awaitingCustomer"})
 
     def test_supplement_history_and_approval_rollback(self):
         f = self.fixture
@@ -510,6 +523,7 @@ class CompanyBoundaries(unittest.TestCase):
         def create(project, role):
             return self.sql("""INSERT INTO ai_tasks(company_id,owner_scope,project_id,project_name,title,status,assigned_role)
                 SELECT 2,'company',id,name,'Осмотр','Новое',%s FROM projects WHERE id=%s RETURNING id""",(role,project))[0][0]
+        self.sql("UPDATE user_company_roles SET assigned_projects=%s WHERE user_id=%s AND company_id=2", (json.dumps([f['project'], 'Старое имя']),uid))
         visible = create(f['projectId'],'мастер')
         hidden = create(other,'мастер')
         direct = create(other,'главный_инженер')
@@ -523,3 +537,28 @@ class CompanyBoundaries(unittest.TestCase):
         self.api('chief','GET',f'/ai-tasks/{visible}/reports')
         self.api('chief','GET',f'/ai-tasks/{hidden}/reports',expected=403)
         self.api('chief','POST',f'/ai-tasks/{visible}/accept',{},expected=403)
+
+    def test_foreman_cannot_read_hidden_act_prices(self):
+        f = self.fixture
+        self.sql("""CREATE TABLE IF NOT EXISTS hidden_works_acts(
+            id serial primary key, company_id int, project_name text, estimate_id int, act_number text,
+            work_name text, section_name text, brigade text, quantity numeric, unit text,
+            price_per_unit numeric, total numeric, work_date text, status text,
+            signed_customer text, signed_supervisor text, signed_contractor text, signed_subcontractor text,
+            signed_customer_at text, signed_supervisor_at text, signed_contractor_at text, signed_subcontractor_at text,
+            conclusion text, comments text, materials_used text, project_docs text,
+            photos text, certificates text, city text, ai_filled bool, paid_status text, paid_amount numeric,
+            paid_at text, paid_by text, paid_note text, work_journal_id int, work_package text, created_at timestamp)""")
+        key = self.sql("""INSERT INTO hidden_works_acts(company_id,project_name,work_package,work_name,
+            quantity,price_per_unit,total,paid_amount,paid_note)
+            VALUES (2,%s,%s,'Проверка акта',2,70,140,100,'Оплачено 100') RETURNING id""",
+            (f['project'],f['workPackage']))[0][0]
+        def get(role):
+            return next(r for r in self.api(role,'GET','/hidden-works-acts') if r['id']==key)
+        self.assertEqual(get('director')['total'],140)
+        row = get('foreman')
+        self.assertEqual(row['quantity'],2)
+        self.assertTrue(set(row).isdisjoint(('pricePerUnit','total','paidAmount','paidNote')))
+
+    def test_foreman_cannot_read_project_limit(self):
+        self.api('foreman','GET','/unexpected-works/limit-check?project_name='+self.fixture['project'], expected=403)

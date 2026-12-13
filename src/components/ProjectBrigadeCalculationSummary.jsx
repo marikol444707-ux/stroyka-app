@@ -27,14 +27,14 @@ export default function ProjectBrigadeCalculationSummary({
           <p style={{color: C.textSec, fontSize: '12px', margin: '0 0 4px'}}>Бригаде по договору</p>
           <b style={{color: C.accent, fontSize: '16px'}}>{formatRub(brigadeTotal)}</b>
         </div>
-        <div style={{display: showFinance ? 'block' : 'none'}}>
+        {showFinance && <div>
           <p style={{color: C.textSec, fontSize: '12px', margin: '0 0 4px'}}>По смете заказчика</p>
           <b style={{color: C.text, fontSize: '16px'}}>{formatRub(estimateTotal)}</b>
-        </div>
-        <div style={{display: showFinance ? 'block' : 'none'}}>
+        </div>}
+        {showFinance && <div>
           <p style={{color: C.textSec, fontSize: '12px', margin: '0 0 4px'}}>Экономия</p>
           <b style={{color: economy > 0 ? C.success : C.textMuted, fontSize: '16px'}}>{formatRub(economy)}</b>
-        </div>
+        </div>}
       </div>
     </div>
   );

@@ -12,6 +12,7 @@ export default function ProjectBrigadeCalculationTable({
   brigadeContractItems = [],
   setBrigadeContractItems,
   showFinance = false,
+  readOnlyPrices = false,
   showLeadership = false,
   normalizeMeasure = defaultNormalizeMeasure,
   toNum = defaultToNum,
@@ -78,10 +79,10 @@ export default function ProjectBrigadeCalculationTable({
           <th style={tblH} title="Отмечает мастер в смете — здесь только просмотр">Выполнено (из сметы)</th>
           <th style={tblH}>Осталось</th>
           <th style={tblH}>%</th>
-          <th style={{...tblH, display: showFinance ? '' : 'none'}}>Цена смета</th>
-          <th style={{...tblH, display: showLeadership ? '' : 'none'}}>Цена бригаде</th>
-          <th style={{...tblH, display: showLeadership ? '' : 'none'}}>К оплате</th>
-          <th style={{...tblH, display: showFinance ? '' : 'none'}}>Экономия</th>
+          {showFinance && <th style={{...tblH}}>Цена смета</th>}
+          <th style={{...tblH, display: showLeadership || readOnlyPrices ? '' : 'none'}}>Цена бригаде</th>
+          <th style={{...tblH, display: showLeadership || readOnlyPrices ? '' : 'none'}}>К оплате</th>
+          {showFinance && <th style={{...tblH}}>Экономия</th>}
           <th style={{...tblH, display: showLeadership ? '' : 'none'}}></th>
         </tr>
       </thead>
@@ -122,7 +123,8 @@ export default function ProjectBrigadeCalculationTable({
                   {pct + '%'}
                 </span>
               </td>
-              <td style={{...tblC, display: showFinance ? '' : 'none'}}>{formatRub(Number(item.priceSmeta || 0))}</td>
+              {showFinance && <td style={{...tblC}}>{formatRub(Number(item.priceSmeta || 0))}</td>}
+              {readOnlyPrices ? <td style={tblC}>{formatRub(Number(item.priceBrigade || 0))}</td> :
               <td style={{...tblC, display: showLeadership ? '' : 'none'}}>
                 <input
                   type="number"
@@ -133,9 +135,9 @@ export default function ProjectBrigadeCalculationTable({
                   title="Цену можно задать вручную по строке — сохранится поверх коэффициента"
                   style={{...inp, marginBottom: 0, width: '80px', fontSize: '12px', padding: '4px 6px'}}
                 />
-              </td>
-              <td style={{...tblC, fontWeight: '600', color: C.accent, display: showLeadership ? '' : 'none'}}>{formatRub(toPay)}</td>
-              <td style={{...tblC, fontWeight: '600', color: C.success, display: showFinance ? '' : 'none'}}>{formatRub(economy)}</td>
+              </td>}
+              <td style={{...tblC, fontWeight: '600', color: C.accent, display: showLeadership || readOnlyPrices ? '' : 'none'}}>{formatRub(toPay)}</td>
+              {showFinance && <td style={{...tblC, fontWeight: '600', color: C.success}}>{formatRub(economy)}</td>}
               <td style={{...tblC, display: showLeadership ? '' : 'none'}}>
                 <button type="button" onClick={() => deleteItem(item)} disabled={deletingId === item.id} aria-label={'Удалить ' + item.name} style={{...btnR, padding: '3px 7px'}}>
                   <Trash2 size={11}/>

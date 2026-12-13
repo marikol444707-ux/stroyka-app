@@ -215,9 +215,11 @@ export const createSupplyActions = ({
     const approvalComplete = Boolean(data.prorabConfirmedAt && data.directorApprovedAt);
     if (Array.isArray(data.notifications)) {
       notify('Заявка создана. ' + supplyNotificationSummary(data), 'supply');
+    } else if (data.status === 'КП запрошены') {
+      notify('Запросы КП созданы для поставщиков категории.', 'supply');
     } else if (!approvalComplete) {
       notify('Заявка создана и ожидает одного подтверждения. Запрос КП поставщикам пока не создавался.', 'supply');
-    } else if (supplierIds.length > 0 && data.id && ['Утверждена', 'КП запрошены'].includes(data.status)) {
+    } else if (supplierIds.length > 0 && data.id && data.status === 'Утверждена') {
       const kpRes = await fetch(API + '/supply-requests/' + data.id + '/request-kp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -311,13 +313,15 @@ export const createSupplyActions = ({
     if (['мастер', 'субподрядчик', 'бригадир'].includes(currentUser.role)) {
       await refreshCreatedRequests();
       return;
-    } else if (currentUser.role !== 'прораб' && ['Утверждена', 'КП запрошены'].includes(data.status)) {
+    } else if (data.status === 'КП запрошены') {
+      notify(msg + ' — запросы КП созданы для поставщиков категории.', 'supply');
+    } else if (currentUser.role !== 'прораб' && data.status === 'Утверждена') {
       notify(msg + ' — утверждена. Выберите поставщиков для запроса КП.', 'supply');
       await refreshCreatedRequests();
       await openRequestKpModal(data.id);
       return;
     } else if (currentUser.role !== 'прораб') {
-      notify(msg + ' — создана. После утверждения поставщиков нужно выбрать через «Запросить КП».', 'supply');
+      notify(msg + ' — создана. После утверждения система запросит КП у всех активных поставщиков указанной категории. Если совпадений нет, выберите поставщиков вручную.', 'supply');
     }
     await refreshCreatedRequests();
   });
@@ -355,6 +359,7 @@ export const createSupplyActions = ({
         return false;
       }
 
+      if (data.status === 'КП запрошены') notify('Заявка утверждена. Запросы КП созданы для поставщиков категории.', 'supply');
       await refreshData();
       return true;
     } catch (_) {
@@ -377,6 +382,7 @@ export const createSupplyActions = ({
       alert('Не удалось утвердить заявку: ' + (data.detail || data.error || r.status));
       return;
     }
+    if (data.status === 'КП запрошены') notify('Заявка утверждена. Запросы КП созданы для поставщиков категории.', 'supply');
     await refreshData();
   };
 

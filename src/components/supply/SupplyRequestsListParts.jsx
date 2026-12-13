@@ -615,6 +615,11 @@ export function SupplyRequestCard(props) {
           <p style={{ color: C.textMuted, margin: '0', fontSize: '11px' }}><span>Заявка #{request.id}</span>{' · ' + (request.date || '') + ' · ' + (request.createdBy || '') + (request.requestedByRole ? ' (' + request.requestedByRole + ')' : '')}</p>
           {renderSupplyRequestOrigin(request, { omitWorkNames: displayedWorkNames })}
           {request.notes && !supplyRequestOrigin(request) && <p style={{ color: C.textSec, margin: '4px 0 0', fontSize: '11px', fontStyle: 'italic' }}>«{request.notes}»</p>}
+          {request.category?.trim() && ['Новая', 'Подтверждена прорабом'].includes(request.status) && (
+            <p style={{ color: C.textSec, fontSize: '12px' }}>
+              После утверждения запрос КП получат все активные поставщики категории «{request.category}».
+            </p>
+          )}
           {needsSupplierDispatch && canDispatchKp && (
             <p style={{ color: C.warning, backgroundColor: C.warningLight, border: '1px solid ' + C.warningBorder, borderRadius: '6px', padding: '6px 8px', margin: '6px 0 0', fontSize: '11px' }}>
               Поставщикам не отправлено{selectedSupplierCount > 0 ? ': выбрано ' + selectedSupplierCount + ', но КП-запросы не созданы' : ''}. Нажмите «Запросить КП».

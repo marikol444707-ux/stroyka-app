@@ -143,26 +143,29 @@ def _cleanup_expired_public_lead_uploads(get_db, delete_local_file, delete_s3_ob
     cleaned = 0
     try:
         _ensure_public_lead_uploads_schema(cur)
-        cur.execute("""
-            SELECT u.token,u.file_ownership_id,f.file_url,COALESCE(f.storage_key,'')
-            FROM public_lead_uploads u
-            JOIN file_ownership f ON f.id=u.file_ownership_id
-            WHERE u.status IN ('pending','cleanup_failed')
-              AND u.expires_at<=NOW()
-            ORDER BY u.expires_at,u.token
-            LIMIT %s
-            FOR UPDATE OF u SKIP LOCKED
-        """, (max(1, min(int(limit or 20), 100)),))
-        rows = cur.fetchall()
-        for token, ownership_id, file_url, storage_key in rows:
+        seen = []
+        for _ in range(max(1, min(int(limit or 20), 100))):
+            cur.execute("""
+                SELECT u.token,u.file_ownership_id,f.file_url,COALESCE(f.storage_key,'')
+                FROM public_lead_uploads u
+                JOIN file_ownership f ON f.id=u.file_ownership_id
+                WHERE u.status IN ('pending','cleanup_failed')
+                  AND u.expires_at<=NOW()
+                  AND NOT (u.token = ANY(%s::text[]))
+                ORDER BY u.expires_at,u.token
+                LIMIT 1
+                FOR UPDATE OF u SKIP LOCKED
+            """, (seen,))
+            row = cur.fetchone()
+            if not row:
+                break
+            token, ownership_id, file_url, storage_key = row
+            seen.append(token)
             try:
                 if storage_key:
                     delete_s3_object(storage_key)
                 else:
                     delete_local_file(file_url, missing_ok=True)
-                cur.execute("DELETE FROM public_lead_uploads WHERE token=%s", (token,))
-                cur.execute("DELETE FROM file_ownership WHERE id=%s", (ownership_id,))
-                cleaned += 1
             except Exception as error:
                 cur.execute(
                     "UPDATE public_lead_uploads SET status='cleanup_failed' WHERE token=%s",
@@ -174,6 +177,12 @@ def _cleanup_expired_public_lead_uploads(get_db, delete_local_file, delete_s3_ob
                            deletion_requested_at=NOW()
                      WHERE id=%s
                 """, (_public_text(str(error), 1000), ownership_id))
+                conn.commit()
+                continue
+            cur.execute("DELETE FROM public_lead_uploads WHERE token=%s", (token,))
+            cur.execute("DELETE FROM file_ownership WHERE id=%s", (ownership_id,))
+            conn.commit()
+            cleaned += 1
         conn.commit()
         return cleaned
     except Exception:

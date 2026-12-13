@@ -3403,7 +3403,7 @@ def register_messenger_module(app, deps):
         failed = []
         planned = []
         try:
-            lock_clause = dispatch_outbox_lock_clause(dry_run=dry_run)
+            # Only discover candidates here. RFQs are claimed on their own connection.
             cur.execute(
                 f"""
                 SELECT *
@@ -3415,11 +3415,11 @@ def register_messenger_module(app, deps):
                    AND (next_attempt_at IS NULL OR next_attempt_at <= NOW())
                  ORDER BY priority ASC, id ASC
                  LIMIT %s
-                 {lock_clause}
                 """,
                 (limit,),
             )
             rows = cur.fetchall()
+            conn.commit()
             for row in rows:
                 assert_worker_outbox_owner(row)
                 payload = max_message_payload_from_outbox(row)
@@ -3445,64 +3445,64 @@ def register_messenger_module(app, deps):
                             failed.append({"id": row["id"], "status": "unconfirmed",
                                            "error": "Результат передачи MAX не подтверждён; повтор отключён"})
                     continue
-                try:
-                    response, provider_message_id, _payload = send_max_outbox_row(row)
-                    cur.execute(
-                        f"""
-                        UPDATE messenger_outbox
-                           SET status='sent',
-                               provider_message_id=%s,
-                               sent_at=NOW(),
-                               last_error='',
-                               next_attempt_at=NULL,
-                               updated_at=NOW()
-                         WHERE provider='max' AND id=%s
-                           AND {WORKER_OUTBOX_SCOPE_SQL}
-                     RETURNING *
-                        """,
-                        (provider_message_id, row.get("id")),
-                    )
-                    updated = cur.fetchone()
-                    sent.append({
-                        "id": row.get("id"),
-                        "providerMessageId": provider_message_id,
-                        "response": response,
-                        "item": _public_messenger_outbox_item(updated),
-                    })
-                except Exception as exc:
-                    detail = getattr(exc, "detail", str(exc)) or "MAX delivery failed"
-                    cur.execute(
-                        f"""
-                        UPDATE messenger_outbox
-                           SET status='failed',
-                               attempts=COALESCE(attempts,0)+1,
-                               last_error=%s,
-                               failed_at=NOW(),
-                               next_attempt_at=NOW() + INTERVAL '5 minutes',
-                               updated_at=NOW()
-                         WHERE provider='max' AND id=%s
-                           AND {WORKER_OUTBOX_SCOPE_SQL}
-                     RETURNING *
-                        """,
-                        (_text(detail, 1000), row.get("id")),
-                    )
-                    updated = cur.fetchone()
-                    failed.append({
-                        "id": row.get("id"),
-                        "error": _text(detail, 1000),
-                        "item": _public_messenger_outbox_item(updated),
-                    })
-            telegram = dispatch_telegram_lead_outbox(
-                cur,
-                send_message=send_telegram_lead_message,
-                dry_run=dry_run,
-                limit=limit,
-            )
-            planned.extend(telegram["planned"])
-            sent.extend(telegram["sent"])
-            failed.extend(telegram["failed"])
-            if not dry_run:
+                # A durable single-row claim prevents replay after an ambiguous send.
+                cur.execute(f"""
+                    UPDATE messenger_outbox SET status='sending',updated_at=NOW()
+                     WHERE id=(SELECT id FROM messenger_outbox
+                               WHERE id=%s AND company_id=%s AND provider='max'
+                                 AND {WORKER_OUTBOX_SCOPE_SQL}
+                                 AND COALESCE(event_type,'') <> 'supplier_kp_requested'
+                                 AND status='queued' AND (next_attempt_at IS NULL OR next_attempt_at<=NOW())
+                                 {dispatch_outbox_lock_clause(dry_run=False)})
+                    RETURNING *
+                """, (row["id"], row["company_id"]))
+                claimed = cur.fetchone()
                 conn.commit()
+                if not claimed:
+                    continue
+                try:
+                    response, provider_message_id, _payload = send_max_outbox_row(claimed)
+                except Exception as exc:
+                    detail = _text(getattr(exc, "detail", "") or "MAX delivery failed", 1000)
+                    cur.execute("""
+                        UPDATE messenger_outbox SET status='failed', attempts=COALESCE(attempts,0)+1,
+                               last_error=%s, failed_at=NOW(), next_attempt_at=NOW()+INTERVAL '5 minutes',
+                               updated_at=NOW()
+                         WHERE provider='max' AND id=%s AND company_id=%s AND owner_scope='company'
+                           AND status='sending' RETURNING *
+                    """, (detail, claimed['id'], claimed['company_id']))
+                    updated = cur.fetchone()
+                    conn.commit()
+                    failed.append({"id": claimed["id"], "error": detail,
+                                   "item": _public_messenger_outbox_item(updated)})
+                    continue
+                cur.execute("""
+                    UPDATE messenger_outbox SET status='sent', provider_message_id=%s,
+                           sent_at=NOW(),last_error='',next_attempt_at=NULL,updated_at=NOW()
+                     WHERE provider='max' AND id=%s AND company_id=%s AND owner_scope='company'
+                       AND status='sending' RETURNING *
+                """, (provider_message_id, claimed['id'], claimed['company_id']))
+                updated = cur.fetchone()
+                conn.commit()
+                sent.append({"id": claimed["id"], "providerMessageId": provider_message_id,
+                             "response": response, "item": _public_messenger_outbox_item(updated)})
+
+            # The Telegram helper locks its selected batch. Keep that batch to one
+            # message so a later exception cannot roll back earlier acknowledgements.
+            for _ in range(1 if dry_run else limit):
+                telegram = dispatch_telegram_lead_outbox(
+                    cur, send_message=send_telegram_lead_message, dry_run=dry_run,
+                    limit=limit if dry_run else 1,
+                )
+                if not dry_run:
+                    conn.commit()
+                planned.extend(telegram["planned"])
+                sent.extend(telegram["sent"])
+                failed.extend(telegram["failed"])
+                if not telegram["sent"] and not telegram["failed"]:
+                    break
+                if any(item.get("error") == "telegram_target_missing" for item in telegram["failed"]):
+                    break
             return {"ok": True, "dryRun": dry_run, "planned": planned, "sent": sent, "failed": failed}
         except Exception:
             conn.rollback()

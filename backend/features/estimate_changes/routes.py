@@ -419,6 +419,8 @@ def register_estimate_changes_module(app, deps):
             row = cur.fetchone()
             if not row:
                 raise HTTPException(status_code=404, detail="запись не найдена")
+            if any(actor["companyId"] == row["company_id"] and actor["role"] == "прораб" for actor in _actors):
+                raise HTTPException(status_code=403, detail="Оценка по прайс-листу недоступна")
             description = str(row.get("description") or "")
             unit = str(row.get("unit") or "")
             quantity = _number(row.get("quantity"))
@@ -502,6 +504,8 @@ def register_estimate_changes_module(app, deps):
                     detail="Для проверки лимита выберите одну компанию",
                 )
             actor = company_actors[0]
+            if actor["role"] == "прораб":
+                raise HTTPException(status_code=403, detail="Финансовые лимиты недоступны")
             project = resolve_project_parent(
                 cur,
                 actor,

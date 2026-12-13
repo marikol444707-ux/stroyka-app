@@ -90,6 +90,23 @@ class ComparisonChainPostgresTests(unittest.TestCase):
         self.assertEqual(result['bestOfferId'], ids[0])
         self.assertEqual(len(result['excludedOffers']), 1)
 
+    def test_auto_dispatch_skips_disabled_user_and_unrelated_category(self):
+        f = self.fixture
+        uid = f['users']['stranger_supplier']['id']
+        self.sql("UPDATE users SET active=false WHERE id=%s",(uid,))
+        try:
+            self.sql("UPDATE company_supplier_links SET local_category='Авто' WHERE company_id=2 AND supplier_id=%s",(self.second_supplier,))
+            item = dict(materialName=f['materialName'],quantity=1,unit='шт',workPackage=f['workPackage'])
+            request = self.api('director','POST','/supply-requests',dict(companyId=2,project=f['project'],
+                category='Авто',workPackage=f['workPackage'],items=[item]))
+            path = '/supply-requests/'+str(request['id'])
+            confirmed = self.api('foreman','PUT',path,{'action':'confirm_prorab'})
+            self.assertEqual(confirmed['status'], 'Утверждена')
+            self.assertEqual(self.sql("SELECT id FROM supplier_offers WHERE request_id=%s",(request['id'],)), [])
+        finally:
+            self.sql("UPDATE users SET active=true WHERE id=%s",(uid,))
+            self.sql("UPDATE company_supplier_links SET local_category=DEFAULT WHERE company_id=2 AND supplier_id=%s",(self.second_supplier,))
+
     def test_three_category_suppliers_price_delivery_and_deferred_payment(self):
         f = self.fixture
         # The minimal supply fixture predates migration 0022.
@@ -107,11 +124,17 @@ class ComparisonChainPostgresTests(unittest.TestCase):
         request = self.api('director','POST','/supply-requests',dict(companyId=2,project=f['project'],
             category='Категория А',workPackage=f['workPackage'],items=[item]))
         path = '/supply-requests/'+str(request['id'])
-        self.api('foreman','PUT',path,{'action':'confirm_prorab'})
-        suggested = self.api('director','GET',path+'/suggest-suppliers')
-        selected = [s['id'] for s in suggested['suppliers'] if s['category']==suggested['category']]
-        self.assertCountEqual(selected,ids)
-        self.api('director','POST',path+'/request-kp',{'supplierIds':selected})
+        self.assertEqual(self.sql("SELECT id FROM supplier_offers WHERE request_id=%s",(request['id'],)), [])
+        confirmed = self.api('foreman','PUT',path,{'action':'confirm_prorab'})
+        self.assertEqual(confirmed['status'], 'КП запрошены')
+        stock = self.api('foreman','GET',path+'/stock-check')
+        self.assertIn('stockMatches',stock)
+        self.assertTrue(set(stock).isdisjoint(('projectBudget','projectApprovedCost','projectPendingCost','budgetRiskPercent')))
+        self.assertCountEqual([r[0] for r in self.sql(
+            'SELECT supplier_id FROM supply_request_recipients WHERE request_id=%s AND company_id=2 AND visible_to_supplier',
+            (request['id'],))], ids)
+        self.assertCountEqual([r[0] for r in self.sql(
+            'SELECT supplier_id FROM supplier_offers WHERE request_id=%s',(request['id'],))], ids)
         offers = []
         for actor,price,days,terms in [('supplier',9,9,'Предоплата 100%'),
                                         ('stranger_supplier',12,2,'Постоплата'),('third',10,2,'Отсрочка 14 дней')]:

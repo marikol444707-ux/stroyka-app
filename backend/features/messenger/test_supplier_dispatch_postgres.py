@@ -104,3 +104,60 @@ class SupplierDispatchPostgresTests(unittest.TestCase):
         finally:
             held.rollback();cur.close();held.close()
             self.sql('UPDATE users SET active=TRUE WHERE id=%s',(user,))
+
+    def test_dispatch_endpoint_commits_each_quote_before_next_send(self):
+        from contextlib import ExitStack
+        endpoint = next(r.endpoint for r in self.main.app.routes
+                        if getattr(r, 'path', None) == '/max/outbox/dispatch')
+        ensure_messenger_schema(self.main.get_db)
+        f = self.fixture
+        self.sql("""INSERT INTO messenger_accounts(provider,user_id,external_user_id)
+            VALUES('max',%s,'synthetic')""",(f['users']['supplier']['id'],))
+        self.sql("""UPDATE company_supplier_links SET local_category='Тест MAX'
+            WHERE company_id=2 AND supplier_id=%s""",(f['supplierId'],))
+
+        def approve():
+            request = self.api('director','POST','/supply-requests',dict(companyId=2,project=f['project'],
+                category='Тест MAX', workPackage=f['workPackage'], items=[dict(materialName=f['materialName'],
+                quantity=1, unit='шт', workPackage=f['workPackage'])]))
+            result = self.api('foreman','PUT',f"/supply-requests/{request['id']}",{'action':'confirm_prorab'})
+            self.assertEqual(result['status'], 'КП запрошены')
+            rows = self.sql("""SELECT max_outbox_id FROM supply_request_recipients
+                WHERE company_id=2 AND request_id=%s""",(request['id'],))
+            self.assertEqual(len(rows), 1)
+            self.assertIsNotNone(rows[0][0])
+            return rows[0][0]
+
+        first, second = approve(), approve()
+        self.sql("UPDATE messenger_outbox SET priority=1 WHERE id IN (%s,%s)", (first, second))
+        # Bound the regression even when the old dispatcher blocks its own connection.
+        def cell(fn, name):
+            return fn.__closure__[fn.__code__.co_freevars.index(name)]
+        connect = cell(endpoint, 'get_db')
+        original = connect.cell_contents
+        def bounded():
+            conn = original()
+            with conn.cursor() as cur:
+                cur.execute("SET lock_timeout='800ms'")
+            return conn
+        provider = cell(cell(endpoint, 'send_max_outbox_row').cell_contents, 'max_api_request')
+        observations = []
+        def post(method, path, data, query):
+            observations.append((method, path, query, self.sql(
+                'SELECT status FROM messenger_outbox WHERE id IN (%s,%s) ORDER BY id', (first, second))))
+            if len(observations) == 2:
+                raise TimeoutError()
+            return {'message_id': 'delivered'}
+        with ExitStack() as stack:
+            for slot, replacement in ((connect, bounded), (provider, post)):
+                stack.callback(setattr, slot, 'cell_contents', slot.cell_contents)
+                slot.cell_contents = replacement
+            endpoint(limit=2, dry_run=True, _bot={})
+            self.assertFalse(observations)
+            result = endpoint(limit=2, dry_run=False, _bot={})
+            self.assertEqual([x['id'] for x in result['sent']], [first])
+            self.assertEqual([x['id'] for x in result['failed']], [second])
+            endpoint(limit=2, dry_run=False, _bot={})
+        self.assertEqual(observations, [
+            ('POST', '/messages', {'user_id':'synthetic'}, [('sending',), ('queued',)]),
+            ('POST', '/messages', {'user_id':'synthetic'}, [('sent',), ('sending',)])])

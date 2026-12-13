@@ -124,6 +124,18 @@ class BrigadeContractItemsTest(unittest.TestCase):
         self.assertEqual(result[0]["rawDoneQuantity"], 150)
         self.assertTrue(result[0]["hasInvalidDoneQuantity"])
 
+    def test_foreman_only_receives_brigade_price(self):
+        for route, kwargs, row in [
+            ("/brigade-contract-items-all", {"project_name": None},
+             (1,7,"Работа","м2",100,450,300,60,"Раздел","Основная","k1","Объект",3)),
+            ("/brigade-contract-items/{contract_id}", {"contract_id": 7},
+             (1,7,"Раздел","Работа","м2",100,450,300,60,"Основная","k1",3)),
+        ]:
+            app, _ = build(FakeCursor(rows=[row]), actors=[{"companyId": 3, "role": "прораб"}])
+            result = app.routes[("GET", route)](**kwargs, x_company_id="3", x_company_mode="company", _current_user={})
+            self.assertNotIn("priceSmeta", result[0])
+            self.assertEqual(result[0]["priceBrigade"], 300)
+
     def test_item_status_derivation(self):
         row = (1, 7, "Раздел", "Штукатурка", "м2", 100, 450, 300, 60, "Основная", "k1", 3)
         cursor = FakeCursor(rows=[row])

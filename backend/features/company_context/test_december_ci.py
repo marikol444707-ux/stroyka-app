@@ -6,6 +6,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
 SUITES = (
+    'messenger.test_supplier_dispatch_postgres.SupplierDispatchPostgresTests',
     'company_context.test_december_boundaries_postgres',
     'auth_login.test_second_factor_postgres',
     'interim_acts.test_retention_postgres',

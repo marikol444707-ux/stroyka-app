@@ -1,5 +1,6 @@
 """Routes moved verbatim from backend/main.py."""
 
+from ..company_context.service import effective_company_actors
 from ..warehouse_history.clock import movement_timestamp
 import json
 from typing import Optional
@@ -770,6 +771,9 @@ def register_supply_request_stock_module(app, deps):
             if not req:
                 return {"error": "Заявка не найдена"}
             company_id = int(req["company_id"])
+            role = next((actor.get("role") for actor in effective_company_actors(current_user, company_context)
+                         if actor.get("companyId") == company_id), current_user.get("role"))
+            hide_costs = is_worker or role == "прораб" or role in WORKER_EXECUTION_ROLES
             if is_worker:
                 current_user_id = str(current_user.get("id") or "")
                 current_user_name = (current_user.get("name") or "").strip().lower()
@@ -817,7 +821,7 @@ def register_supply_request_stock_module(app, deps):
                     stock_matches.append({
                         "id": row['id'], "name": row['name'],
                         "quantity": float(row['quantity'] or 0),
-                        "unit": row['unit'], "price": 0 if is_worker else float(row['price'] or 0),
+                        "unit": row['unit'], "price": 0 if hide_costs else float(row['price'] or 0),
                         "category": row['category'],
                         "workPackage": "",
                         "requestItem": name,
@@ -837,7 +841,7 @@ def register_supply_request_stock_module(app, deps):
                             stock_matches.append({
                                 "id": row['id'], "name": '[На объекте] ' + (row['name'] or ''),
                                 "quantity": float(row['quantity'] or 0),
-                                "unit": row['unit'], "price": 0 if is_worker else float(row['price'] or 0),
+                                "unit": row['unit'], "price": 0 if hide_costs else float(row['price'] or 0),
                                 "category": row['category'],
                                 "workPackage": _supply_work_package(row.get("work_package")),
                                 "requestItem": name,
@@ -858,7 +862,7 @@ def register_supply_request_stock_module(app, deps):
             project_budget = 0.0
             project_approved_cost = 0.0
             project_pending_cost = 0.0
-            if project:
+            if project and not hide_costs:
                 try:
                     cur.execute("SELECT budget FROM projects WHERE company_id=%s AND name=%s", (company_id, project))
                     pr = cur.fetchone()
@@ -923,10 +927,12 @@ def register_supply_request_stock_module(app, deps):
                 "shortage": shortage,
                 "stockMatches": stock_matches,
                 "project": project,
-                "projectBudget": 0 if is_worker else project_budget,
-                "projectApprovedCost": 0 if is_worker else project_approved_cost,
-                "projectPendingCost": 0 if is_worker else project_pending_cost,
-                "budgetRiskPercent": 0 if is_worker else budget_risk,
+                **({} if hide_costs else {
+                    "projectBudget": project_budget,
+                    "projectApprovedCost": project_approved_cost,
+                    "projectPendingCost": project_pending_cost,
+                    "budgetRiskPercent": budget_risk,
+                }),
             }
         except Exception as e:
             import traceback
@@ -1179,7 +1185,7 @@ def register_supply_request_write_module(app, deps):
         action = data.get('action')
         now = datetime.now()
         cur.execute("""SELECT project, COALESCE(work_package,'') as work_package, items_json,
-                              requested_by_id, created_by, status, company_id
+                              requested_by_id, created_by, status, company_id, category
                        FROM supply_requests WHERE id=%s""", (id,))
         req = cur.fetchone()
         if not req:
@@ -1240,6 +1246,11 @@ def register_supply_request_write_module(app, deps):
             conn.autocommit = False
             try:
                 validate_supply_request_transition(action=action, role=role, current_status=req.get("status"))
+                category = str(req.get('category') or '').strip()
+                if category:
+                    # Match the manual route's company -> request -> supplier lock order.
+                    cur.execute('SELECT pg_advisory_xact_lock(%s,%s)', (1735289201, req['company_id']))
+                    cur.execute('SELECT id FROM companies WHERE id=%s FOR SHARE', (req['company_id'],))
                 refreshed_items = _attach_supply_estimate_control(
                     cur, req.get("project") or "", request_items, exclude_request_id=id,
                     company_id=req.get("company_id"),
@@ -1264,6 +1275,26 @@ def register_supply_request_write_module(app, deps):
                     description="Заявка утверждена", project_name=req.get("project") or "",
                     owner_scope="company", company_id=req.get("company_id"),
                 )
+                if category:
+                    # The status transition above is the single dispatch trigger.
+                    # Do not enqueue anything until we own the approved request.
+                    cur.execute("SELECT * FROM supply_requests WHERE id=%s AND company_id=%s", (id,req['company_id']))
+                    approved = cur.fetchone()
+                    cur.execute("""SELECT link.supplier_id FROM company_supplier_links link
+                        JOIN companies c ON c.id=link.company_id AND c.platform_account_id=link.platform_account_id
+                        JOIN suppliers s ON s.id=link.supplier_id
+                        JOIN users u ON u.id=s.user_id AND u.role='поставщик' AND COALESCE(u.active,TRUE)
+                        WHERE link.company_id=%s AND link.status='Активный'
+                          AND COALESCE(s.status,'Активный') IN ('Активный','')
+                          AND COALESCE(to_jsonb(link)->'profile'->>'portalInviteRequired','false')='false'
+                          AND lower(btrim(link.local_category))=lower(btrim(%s))
+                        ORDER BY link.supplier_id FOR SHARE OF link,s,u""",
+                        (approved['company_id'], approved['category']))
+                    targets = sorted({row['supplier_id'] for row in cur.fetchall()})
+                    if targets:
+                        validate_rfq_dispatch_request(approved)
+                        _stage_rfq(cur, approved, effective_user, targets, {}, _payment_ledger_available(cur))
+                        # The durable email queue is drained by the existing worker after commit.
                 cur.execute(SUPPLY_SELECT + " WHERE id=%s AND company_id=%s", (id,req.get("company_id")))
                 row = cur.fetchone()
                 result = _supply_response_for_role(row, effective_user) if row else {"ok": True}
@@ -1470,6 +1501,66 @@ def register_supply_request_write_module(app, deps):
             cur.close()
             conn.close()
 
+    def _stage_rfq(cur, req, effective_user, supplier_ids, data, ledger_present):
+        """Persist offers, per-supplier scope and delivery queues in the caller's transaction."""
+        id, company_id = req['id'], req['company_id']
+        try:
+            freeze_rfq_requester_snapshot(cur, req, effective_user)
+        except RfqRequesterSnapshotError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail="Не удалось зафиксировать реквизиты заказчика и объекта для запроса КП",
+            ) from exc
+        targets = explicit_supplier_targets(cur, company_id, supplier_ids)
+        from backend.features.supplier_offers.item_scopes import dispatch_scopes, persist_scopes
+        item_scopes = dispatch_scopes(req, supplier_ids, data.get('supplierItems'))
+        selected_scope_ids = supplier_ids
+        if ledger_present:
+            # Validate before upsert can rewrite a corrupt existing owner.
+            for table in ('supplier_offers', 'supply_request_recipients'):
+                cur.execute(f'SELECT company_id FROM {table} WHERE request_id=%s ORDER BY id FOR UPDATE', (id,))
+                if any(row['company_id'] != company_id for row in cur.fetchall()):
+                    raise HTTPException(409, 'Связи заявки относятся к другой компании')
+        recipient_rows = _upsert_supply_request_recipients(
+            cur, id, company_id, selected_scope_ids, ensure_schema=not ledger_present, targets=targets)
+        assert_rows_company_scope(recipient_rows, company_id, "Получатели КП")
+        visibility_error = _recipient_visibility_error(recipient_rows)
+        if visibility_error:
+            raise HTTPException(status_code=400, detail=visibility_error)
+        created = _create_supplier_offer_requests(cur, id, selected_scope_ids, company_id=company_id, targets=targets)
+        persist_scopes(cur, id, company_id, item_scopes, created)
+        if created:
+            try:
+                due_at = response_deadline(data.get("responseDueAt"))
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc))
+            cur.execute("UPDATE supplier_offers SET response_due_at=%s WHERE id=ANY(%s) AND request_id=%s AND company_id=%s", (due_at, created, id, company_id))
+        cur.execute(
+            "SELECT company_id FROM supply_request_recipients WHERE request_id=%s FOR UPDATE",
+            (id,),
+        )
+        assert_rows_company_scope(cur.fetchall(), company_id, "Получатели КП")
+        cur.execute(
+            "SELECT company_id FROM supplier_offers WHERE request_id=%s FOR UPDATE",
+            (id,),
+        )
+        assert_rows_company_scope(cur.fetchall(), company_id, "Коммерческие предложения")
+        # Обновляем статус заявки
+        cur.execute("""UPDATE supply_requests
+                       SET status=CASE WHEN status='Утверждена' THEN %s ELSE status END,
+                           selected_suppliers=(
+                               SELECT ARRAY(
+                                   SELECT DISTINCT unnest(COALESCE(selected_suppliers, '{}'::int[]) || %s::int[])
+                               )
+                           )
+                       WHERE id=%s AND company_id=%s""",
+            ('КП запрошены', selected_scope_ids, id, company_id))
+        if cur.rowcount != 1:
+            raise HTTPException(status_code=409, detail="Компания заявки изменилась во время запроса КП")
+        notification_rows = _notify_supply_request_recipients(
+            cur, id, company_id=company_id, ensure_schema=not ledger_present)
+        return created, recipient_rows, notification_rows
+
     @router.post("/supply-requests/{id}/request-kp")
     def request_kp_from_suppliers(
         id: int,
@@ -1569,61 +1660,9 @@ def register_supply_request_write_module(app, deps):
                 validate_rfq_dispatch_request(req)
             except SupplyRequestWorkflowViolation as exc:
                 raise HTTPException(status_code=exc.status_code, detail=exc.detail)
-            try:
-                freeze_rfq_requester_snapshot(cur, req, effective_user)
-            except RfqRequesterSnapshotError as exc:
-                raise HTTPException(
-                    status_code=409,
-                    detail="Не удалось зафиксировать реквизиты заказчика и объекта для запроса КП",
-                ) from exc
-            targets = explicit_supplier_targets(cur, company_id, supplier_ids)
-            from backend.features.supplier_offers.item_scopes import dispatch_scopes, persist_scopes
-            item_scopes = dispatch_scopes(req, supplier_ids, data.get('supplierItems'))
+            created, recipient_rows, notification_rows = _stage_rfq(
+                cur, req, effective_user, supplier_ids, data, ledger_present)
             selected_scope_ids = supplier_ids
-            if ledger_present:
-                # Validate before upsert can rewrite a corrupt existing owner.
-                for table in ('supplier_offers', 'supply_request_recipients'):
-                    cur.execute(f'SELECT company_id FROM {table} WHERE request_id=%s ORDER BY id FOR UPDATE', (id,))
-                    if any(row['company_id'] != company_id for row in cur.fetchall()):
-                        raise HTTPException(409, 'Связи заявки относятся к другой компании')
-            recipient_rows = _upsert_supply_request_recipients(
-                cur, id, company_id, selected_scope_ids, ensure_schema=not ledger_present, targets=targets)
-            assert_rows_company_scope(recipient_rows, company_id, "Получатели КП")
-            visibility_error = _recipient_visibility_error(recipient_rows)
-            if visibility_error:
-                raise HTTPException(status_code=400, detail=visibility_error)
-            created = _create_supplier_offer_requests(cur, id, selected_scope_ids, company_id=company_id, targets=targets)
-            persist_scopes(cur, id, company_id, item_scopes, created)
-            if created:
-                try:
-                    due_at = response_deadline(data.get("responseDueAt"))
-                except ValueError as exc:
-                    raise HTTPException(status_code=400, detail=str(exc))
-                cur.execute("UPDATE supplier_offers SET response_due_at=%s WHERE id=ANY(%s) AND request_id=%s AND company_id=%s", (due_at, created, id, company_id))
-            cur.execute(
-                "SELECT company_id FROM supply_request_recipients WHERE request_id=%s FOR UPDATE",
-                (id,),
-            )
-            assert_rows_company_scope(cur.fetchall(), company_id, "Получатели КП")
-            cur.execute(
-                "SELECT company_id FROM supplier_offers WHERE request_id=%s FOR UPDATE",
-                (id,),
-            )
-            assert_rows_company_scope(cur.fetchall(), company_id, "Коммерческие предложения")
-            # Обновляем статус заявки
-            cur.execute("""UPDATE supply_requests
-                           SET status=CASE WHEN status='Утверждена' THEN %s ELSE status END,
-                               selected_suppliers=(
-                                   SELECT ARRAY(
-                                       SELECT DISTINCT unnest(COALESCE(selected_suppliers, '{}'::int[]) || %s::int[])
-                                   )
-                               )
-                           WHERE id=%s AND company_id=%s""",
-                ('КП запрошены', selected_scope_ids, id, company_id))
-            if cur.rowcount != 1:
-                raise HTTPException(status_code=409, detail="Компания заявки изменилась во время запроса КП")
-            notification_rows = _notify_supply_request_recipients(
-                cur, id, company_id=company_id, ensure_schema=not ledger_present)
             conn.commit()
             for notification in notification_rows:
                 if notification.get("emailStatus") == EMAIL_QUEUED:

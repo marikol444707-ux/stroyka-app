@@ -13,7 +13,7 @@ export function moscowTime(value, seconds=false) {
   const text = String(value).trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text.split('-').reverse().join('.');
   const legacy = text.match(/^(\d\d)\.(\d\d)\.(\d{4}),? (\d\d:\d\d)$/);
-  const iso = legacy ? legacy[3]+'-'+legacy[2]+'-'+legacy[1]+'T'+legacy[4] : text.replace(' ', 'T');
+  const iso = legacy ? legacy[3]+'-'+legacy[2]+'-'+legacy[1]+'T'+legacy[4]+'+03:00' : text.replace(' ', 'T');
   if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(iso)) return text;
   const date = new Date(/(?:Z|[+-]\d\d:?\d\d)$/i.test(iso) ? iso : iso+'Z');
   return Number.isNaN(date.getTime()) ? '—' : (seconds ? precise : timestamp).format(date).replace(',', '');
