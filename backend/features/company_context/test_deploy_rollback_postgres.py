@@ -43,6 +43,16 @@ class DeployRollbackTests(unittest.TestCase):
             run('git','add','.')
             run('git','-c','user.name=Fixture','-c','user.email=test@local.invalid','commit','-qm','fixture')
             old = run('git','rev-parse','HEAD').stdout.strip()
+            # The newer graph exists only in the commit being rolled back.
+            def release(rev, parent):
+                (repo/f'migrations/versions/{rev}.py').write_text(
+                    f"revision={rev!r}\ndown_revision={parent!r}\n")
+                run('git','add','.')
+                run('git','-c','user.name=Fixture','-c','user.email=test@local.invalid','commit','-qm',rev)
+
+            release('0147_project_agreements', '0142_retention_status')
+            release('future_schema', '0147_project_agreements')
+            newer = run('git','rev-parse','HEAD').stdout.strip()
             with db.cursor() as cur:
                 cur.execute("CREATE TABLE alembic_version(version_num varchar(32) PRIMARY KEY)")
                 cur.execute("INSERT INTO alembic_version VALUES ('0147_project_agreements')")
@@ -50,6 +60,12 @@ class DeployRollbackTests(unittest.TestCase):
                 self.assertEqual((Path(folder)/'result').read_text().strip(), 'ready')
                 cur.execute("SELECT version_num FROM alembic_version")
                 self.assertEqual(cur.fetchall(), [('0147_project_agreements',)])
+                run('git','reset','--hard',newer)
+                cur.execute("UPDATE alembic_version SET version_num='future_schema'")
+                run('bash',str(script),'--apply-only',old)
+                cur.execute('SELECT version_num FROM alembic_version')
+                self.assertEqual(cur.fetchall(), [('future_schema',)])
+                run('git','reset','--hard',newer)
                 cur.execute("UPDATE alembic_version SET version_num='unknown_revision'")
                 failure = run('bash',str(script),'--apply-only',old,check=False)
                 self.assertNotEqual(failure.returncode, 0)

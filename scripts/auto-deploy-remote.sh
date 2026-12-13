@@ -116,6 +116,8 @@ pin_and_deploy() {
     echo "ОШИБКА: коммита $sha нет на сервере." >&2
     return 1
   fi
+  local source_sha
+  source_sha="$(git rev-parse HEAD)" || return 1
   if git symbolic-ref -q HEAD >/dev/null; then
     if ! git reset --hard "$sha"; then
       echo "ОШИБКА: не удалось переключить ветку на $sha." >&2
@@ -181,20 +183,49 @@ from alembic.script import ScriptDirectory
 from backend.db import DB_CONFIG
 import psycopg2
 
-# Closed list. Unknown releases, forks and older databases must still pass
-# the original Alembic check. Never stamp, downgrade or swallow a DB error.
-chain = ('0139_repair_company_ai', '0140_tenant_boundaries', '0141_agreement_numbers',
-         '0142_retention_status', '0143_exact_money', '0144_estimate_author',
-         '0145_assignment_archive', '0146_invite_expiry', '0147_project_agreements')
+import io
+from pathlib import Path
+import subprocess
+import tarfile
+import tempfile
+
+# Read the migration graph of the exact release being reverted, not a moving
+# branch. Only a strict descendant on the same linear history may bypass upgrade.
+def descendants(head):
+    source = os.environ['STROYKA_ROLLBACK_SOURCE']
+    git = os.environ['STROYKA_REAL_GIT']
+    if subprocess.run([git, 'merge-base', '--is-ancestor', 'HEAD', source]).returncode:
+        return set()
+    archive = subprocess.check_output([git, 'archive', '--format=tar', source, 'migrations/versions'])
+    with tempfile.TemporaryDirectory() as tmp, tarfile.open(fileobj=io.BytesIO(archive)) as files:
+        versions = Path(tmp) / 'versions'
+        versions.mkdir()
+        for member in files:
+            path = Path(member.name)
+            if member.isfile() and path.parent == Path('migrations/versions') and path.suffix == '.py':
+                (versions / path.name).write_bytes(files.extractfile(member).read())
+        graph = ScriptDirectory(tmp)
+        revision = graph.get_current_head()
+        newer = set()
+        while revision and revision != head:
+            node = graph.get_revision(revision)
+            if node.dependencies or not isinstance(node.down_revision, str) or revision in newer:
+                return set()
+            newer.add(revision)
+            revision = node.down_revision
+        return newer if revision and graph.get_revision(head) else set()
+
+
 head = ScriptDirectory.from_config(Config('alembic.ini')).get_current_head()
-if head in chain:
+chain = descendants(head)
+if chain:
     with closing(psycopg2.connect(**DB_CONFIG)) as db, db.cursor() as cur:
         db.set_session(readonly=True)
         cur.execute("SELECT to_regclass('public.alembic_version')")
         if cur.fetchone()[0] is not None:
             cur.execute('SELECT version_num FROM public.alembic_version')
             versions = cur.fetchall()
-            if len(versions) == 1 and versions[0][0] in chain[chain.index(head)+1:]:
+            if len(versions) == 1 and versions[0][0] in chain:
                 print('Откат приложения. Сохраняю совместимую версию базы', versions[0][0])
                 sys.exit(0)
 os.execv(sys.executable, [sys.executable, '-m', 'alembic', 'upgrade', 'head'])
@@ -206,7 +237,7 @@ PYTHON_WRAPPER
   fi
 
   set +e
-  STROYKA_REAL_GIT="$real" STROYKA_PINNED_SHA="$sha" PATH="$wrap:$PATH" bash "$deploy_script"
+  STROYKA_ROLLBACK_SOURCE="$source_sha" STROYKA_REAL_GIT="$real" STROYKA_PINNED_SHA="$sha" PATH="$wrap:$PATH" bash "$deploy_script"
   status=$?
   set -e
   rm -rf "$wrap"
