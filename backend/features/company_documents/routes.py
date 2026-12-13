@@ -54,6 +54,7 @@ def register_company_documents_module(app, deps):
         x_company_mode: Optional[str] = Header(None, alias='X-Company-Mode'),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor()
         try:
             claimed = data.get('companyId', data.get('company_id'))
@@ -87,6 +88,7 @@ def register_company_documents_module(app, deps):
         x_company_mode: Optional[str] = Header(None, alias='X-Company-Mode'),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor()
         try:
             actor = scope(cur, current_user, 'delete', None, x_company_id, x_company_mode)

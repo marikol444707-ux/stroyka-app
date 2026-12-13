@@ -91,6 +91,7 @@ def register_supplier_invoice_templates_module(app, deps):
         except (ValueError, TypeError):
             raise HTTPException(400, "Некорректный идентификатор поставщика")
         conn = get_db()
+        conn.autocommit = False
         try:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 company_id = owner(cur, current_user, data, x_company_id, x_company_mode)

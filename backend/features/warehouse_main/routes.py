@@ -81,6 +81,7 @@ def register_warehouse_main_module(app, deps):
     ):
         unit = _norm_base_unit(m.unit or "шт") or "шт"
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             company_context = _resolve_work_company_context(

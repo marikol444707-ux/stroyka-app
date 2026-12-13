@@ -138,6 +138,7 @@ def _cleanup_expired_public_lead_uploads(get_db, delete_local_file, delete_s3_ob
     if not delete_local_file or not delete_s3_object:
         return 0
     conn = get_db()
+    conn.autocommit = False
     cur = conn.cursor()
     cleaned = 0
     try:
@@ -420,6 +421,7 @@ def register_public_site_routes(app, deps):
         namespace = f"company-{public_site_company_id}-common-{context}"
 
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor()
         try:
             _ensure_public_lead_uploads_schema(cur)
@@ -631,6 +633,7 @@ def register_public_site_routes(app, deps):
         review_status = "На проверке" if partner_type else "Новая"
 
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor()
         try:
             pending_uploads = []
@@ -724,6 +727,7 @@ def register_public_site_routes(app, deps):
     def update_project_site_publication(id: int, data: dict, current_user: dict = Depends(require_company_roles(*leadership_roles))):
         company_id = current_user["companyId"]
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             cur.execute("SELECT id,name,status,deadline,progress FROM projects WHERE id=%s AND company_id=%s", (id, company_id))

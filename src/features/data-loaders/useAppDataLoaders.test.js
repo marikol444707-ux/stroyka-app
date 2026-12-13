@@ -330,6 +330,7 @@ test('the chief engineer loads supply requests, offers and deliveries without in
   expect(paths.some(url => url.includes('/supplier-offers'))).toBe(true);
   expect(paths.some(url => url.includes('/supply-deliveries'))).toBe(true);
   expect(paths.some(url => url.includes('/supplier-invoices'))).toBe(false);
+  expect(paths.some(url => url.includes('/supplier-catalog'))).toBe(false);
 });
 
 test('concurrent supply refreshes share one scoped request batch and leave related pages stale', async () => {

@@ -172,6 +172,7 @@ def register_ai_findings_module(app, deps):
         if not str(payload.get("projectName") or "").strip():
             raise HTTPException(status_code=400, detail="projectName required")
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             actor = selected_actor(cur, current_user, "write", x_company_id, x_company_mode)
@@ -202,6 +203,7 @@ def register_ai_findings_module(app, deps):
     ):
         patch = _payload(data)
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             actor = selected_actor(cur, current_user, "update", x_company_id, x_company_mode)

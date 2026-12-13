@@ -604,6 +604,7 @@ def register_staff_module(app, deps):
         _current_user: dict = Depends(require_roles(*staff_manage_roles)),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             actor = _selected_actor(
@@ -864,6 +865,7 @@ def register_staff_module(app, deps):
         _current_user: dict = Depends(require_roles(*staff_manage_roles)),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             actor = _selected_actor(
@@ -1123,6 +1125,7 @@ def register_staff_module(app, deps):
         _current_user: dict = Depends(require_roles(*staff_manage_roles)),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             actor = _selected_actor(
@@ -1167,6 +1170,7 @@ def register_staff_module(app, deps):
         _current_user: dict = Depends(require_roles(*staff_manage_roles)),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             actor = _selected_actor(

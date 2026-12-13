@@ -8,6 +8,7 @@ import useSupplierOfferCheck from '../../features/supply/useSupplierOfferCheck';
 import { Bot, Check, X } from 'lucide-react';
 import {
   splitSupplierOffersByStatus,
+  offerPartyName,
   supplyEstimateControlSnapshotLabel,
   supplierRecipientLinkAction,
   supplierRecipientStatusSummary,
@@ -391,7 +392,6 @@ export function OffersBlock({
   const offerCounterText = ['loading', 'error'].includes(recipientCheck.status) ? '—' : activeOffers.length + ' активн.' + (historyOffers.length ? ' · история ' + historyOffers.length : '');
 
   const renderOffer = (o, compact = false) => {
-    const sup = suppliers.find(s => s.id === o.supplierId);
     const isWin = o.status === 'Утверждено';
     const isRecommended = !compareResult?.error && compareResult?.bestOfferId === o.id && o.status === 'Получено';
     const isWait = o.status === 'Ожидает ответа';
@@ -405,7 +405,7 @@ export function OffersBlock({
       <div id={`request-${request.id}-offer-${o.id}`} tabIndex={-1} key={o.id} style={{ padding: compact ? '8px' : '10px', backgroundColor: stBg, borderRadius: '6px', marginBottom: '6px', border: '1.5px solid ' + stBd, opacity: compact ? 0.92 : 1 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: '200px' }}>
-            <b style={{ fontSize: compact ? '12px' : '13px', color: C.text }}>{sup ? sup.name : 'Поставщик #' + o.supplierId}{isRecommended && <span style={{ marginLeft: '6px', fontSize: '12px', color: C.success }}>Лучшее по сравнению</span>}</b>
+            <b style={{ fontSize: compact ? '12px' : '13px', color: C.text }}>{offerPartyName(o, suppliers)}{isRecommended && <span style={{ marginLeft: '6px', fontSize: '12px', color: C.success }}>Лучшее по сравнению</span>}</b>
             {o.pricePerUnit || o.totalPrice ? (
               <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>
                 {o.pricePerUnit ? formatRub(Number(o.pricePerUnit)) + '/ед' : ''}
@@ -471,7 +471,7 @@ export function OffersBlock({
       {canChooseOffer && offers.length > 0 && <section aria-label="Кому ушёл запрос">
         <b>Кому ушёл запрос</b>
         {offers.map(o => <p key={o.id} style={{fontSize:12,overflowWrap:'anywhere'}}>
-          {suppliers.find(s => s.id === o.supplierId)?.name || 'Поставщик #' + o.supplierId}
+          {offerPartyName(o, suppliers)}
           {' · '}{moscowTime(o.requestedAt)}{' · '}{o.status}
           {o.respondedAt && ' · ответ ' + moscowTime(o.respondedAt)}
         </p>)}

@@ -214,3 +214,14 @@ test('declined request no longer contributes to estimate control', () => {
   render(<SupplyRequestCard {...cardProps()} request={request([item('Кабель')],{status:'Отклонена'})}/>);
   expect(screen.queryByText(/Контроль по смете/)).toBeNull();
 });
+
+test('chief engineer sees the supplier from the quote without catalog access', () => {
+  const props = cardProps({
+    user: { role: 'главный_инженер' }, parseOfferItems: () => [], suppliers: [],
+    supplierOffers: [{ id: 11, requestId: 101, supplierId: 71, status: 'Утверждено',
+      partySnapshot: { supplier: { fullName: 'Тестовый поставщик' } }, totalPrice: 40 }],
+  });
+  render(<SupplyRequestCard {...props} request={request([item('Кабель')], { status: 'КП запрошены' })} />);
+  expect(screen.getAllByText(/Тестовый поставщик/).length).toBeGreaterThan(0);
+  expect(screen.queryByText(/Поставщик #71/)).toBeNull();
+});

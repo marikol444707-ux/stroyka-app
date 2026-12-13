@@ -290,7 +290,10 @@ def register_assignments_module(app, deps):
             owner = {"scope": "company", "companyId": actor["companyId"], "projectId": project["id"]}
         if task.get("systemGenerated") and not is_leadership_user(actor):
             raise HTTPException(status_code=403, detail="ИИ-поручение доступно только в контуре ИИ-контроля")
-        if not can_access_task(actor, task):
+        if not can_access_task(actor, task) and not (
+            not for_update and actor.get("role") == "главный_инженер"
+            and owner["scope"] == "company" and owner["projectId"] in assigned_project_ids(cur, actor)
+        ):
             raise HTTPException(status_code=403, detail="Поручение назначено другой роли или исполнителю")
         if for_update:
             owner_sql, owner_params = task_owner_filter(owner)
@@ -399,6 +402,9 @@ def register_assignments_module(app, deps):
                 where.append("NOT " + ASSIGNMENT_SYSTEM_CONDITION)
             if assigned_only or not is_leadership_user(actor):
                 append_user_task_scope(where, params, actor)
+                if not assigned_only and actor.get("role") == "главный_инженер":
+                    where[-1] = "(" + where[-1] + " OR project_id=ANY(%s))"
+                    params.append(assigned_project_ids(cur, actor))
             sql = ASSIGNMENT_TASK_SELECT
             if where:
                 sql += " WHERE " + " AND ".join(where)

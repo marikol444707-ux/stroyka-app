@@ -74,6 +74,7 @@ def register_company_requisites_module(app, deps):
         _current_user: dict = Depends(get_current_user),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             claimed_company_id = data.get("companyId") if "companyId" in data else data.get("company_id")

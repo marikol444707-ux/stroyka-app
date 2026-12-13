@@ -259,7 +259,18 @@ class TransitPostgresTests(TestCase):
         # Parent root movement evidence, not only the immediate transit history.
         root = self.fixture.query('SELECT movement_id FROM warehouse_distribution_allocations WHERE id=%s',
                                   (t['sourceAllocationId'],))[0]['movement_id']
-        self.fixture.query('UPDATE warehouse_movements SET source_invoice_id=2 WHERE id=%s',(root,))
+        corrupt = 'UPDATE warehouse_movements SET source_invoice_id=2 WHERE id=%s'
+        with self.assertRaises(psycopg2.errors.CheckViolation):
+            self.fixture.query(corrupt,(root,))
+        # Only the isolated test schema simulates data predating the snapshot guard.
+        conn = self.fixture.get_db()
+        try:
+            with conn, conn.cursor() as cur:
+                cur.execute('ALTER TABLE warehouse_movements DISABLE TRIGGER warehouse_movement_document_snapshot_guard')
+                cur.execute(corrupt,(root,))
+                cur.execute('ALTER TABLE warehouse_movements ENABLE TRIGGER warehouse_movement_document_snapshot_guard')
+        finally:
+            conn.close()
         before = self.balances()
         self.post('/'+str(child)+'/returns',self.body(quantity='1'),409)
         self.post('/transfers',self.body(allocationId=child,toProjectId=1,quantity='1'),409)

@@ -864,6 +864,7 @@ def _refresh_open_supply_controls_after_estimate_change(
     cur = None
     try:
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         result = _refresh_open_supply_controls_for_estimate(
             cur,

@@ -507,7 +507,7 @@ export const useAppDataLoaders = (ctx) => {
         canSeeProjectDocs ? getApi(assignmentsPathForRole(role)) : Promise.resolve([]),
         (isSupplyRole || isWarehouseRole || isFinanceRole) ? getApi('/supply-history') : Promise.resolve([]),
         supplyReader ? getApi('/supply-deliveries') : Promise.resolve([]),
-        (isSupplyRole || isWarehouseRole || isFinanceRole || role === 'поставщик') ? getApi('/supplier-catalog') : Promise.resolve([]),
+        role !== 'главный_инженер' && (isSupplyRole || isWarehouseRole || isFinanceRole || role === 'поставщик') ? getApi('/supplier-catalog') : Promise.resolve([]),
       ]);
       setAiFindings(Array.isArray(aif)?aif:[]);
       setAiTasks(Array.isArray(ait)?ait:[]);
@@ -681,7 +681,7 @@ export const useAppDataLoaders = (ctx) => {
         supplyReader ? getApi('/supply-deliveries') : Promise.resolve([]),
         isSupplyRole ? getApi('/supply-claims') : Promise.resolve([]),
         canSeeSupplierInvoices ? getApi('/supplier-invoices') : Promise.resolve([]),
-        (isSupplyRole || isWarehouseRole || isFinanceRole || role === 'поставщик') ? getApi('/supplier-catalog') : Promise.resolve([]),
+        role !== 'главный_инженер' && (isSupplyRole || isWarehouseRole || isFinanceRole || role === 'поставщик') ? getApi('/supplier-catalog') : Promise.resolve([]),
         (isWarehouseRole || isFinanceRole) ? getApi('/warehouse-invoices') : Promise.resolve([]),
       ]);
       setSuppliers(Array.isArray(sup)?sup:[]); setSupplyRequests(Array.isArray(sr)?sr:[]);

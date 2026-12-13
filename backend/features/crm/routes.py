@@ -466,6 +466,7 @@ def register_crm_module(app, deps):
         current_user: dict = Depends(crm_access),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             owner = create_owner(cur, current_user, x_company_id, x_company_mode)
@@ -539,6 +540,7 @@ def register_crm_module(app, deps):
         current_user: dict = Depends(crm_access),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             lead = fetch_lead(cur, lead_id, for_update=True)
@@ -598,6 +600,7 @@ def register_crm_module(app, deps):
         current_user: dict = Depends(crm_access),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             lead = fetch_lead(cur, lead_id, for_update=True)
@@ -756,6 +759,7 @@ def register_crm_module(app, deps):
         current_user: dict = Depends(crm_access),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             lead = fetch_lead(cur, lead_id, for_update=True)
@@ -800,6 +804,7 @@ def register_crm_module(app, deps):
         current_user: dict = Depends(crm_access),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             owner = fetch_stored_child_owner(cur, "crm_lead_documents", doc_id, "Документ CRM не найден")
@@ -837,6 +842,7 @@ def register_crm_module(app, deps):
         current_user: dict = Depends(crm_access),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             owner = fetch_stored_child_owner(cur, "crm_lead_documents", doc_id, "Документ CRM не найден")
@@ -913,6 +919,7 @@ def register_crm_module(app, deps):
     ):
         completed_sql = ",completed_at=NOW()" if data.get("status") == "Закрыта" else ""
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             owner = fetch_stored_child_owner(cur, "crm_lead_tasks", task_id, "Задача CRM не найдена")
@@ -949,6 +956,7 @@ def register_crm_module(app, deps):
         current_user: dict = Depends(crm_access),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             owner = fetch_stored_child_owner(cur, "crm_lead_tasks", task_id, "Задача CRM не найдена")
@@ -982,6 +990,7 @@ def register_crm_module(app, deps):
     ):
         data = data or {}
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             lead = fetch_lead(cur, lead_id, for_update=True)
@@ -1080,6 +1089,7 @@ def register_crm_module(app, deps):
         if role not in ("мастер", "бригадир", "субподрядчик"):
             raise HTTPException(status_code=400, detail="Укажите роль: мастер, бригадир или субподрядчик")
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             lead = fetch_lead(cur, lead_id, for_update=True)
@@ -1225,6 +1235,7 @@ def register_crm_module(app, deps):
     ):
         data = data or {}
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             lead = fetch_lead(cur, lead_id, for_update=True)

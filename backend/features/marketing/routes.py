@@ -283,6 +283,7 @@ def register_marketing_module(app, deps):
     def create_marketing_publication(data: dict, current_user: dict = Depends(marketing_access)):
         payload = _publication_payload(data or {})
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             project_id, project_name = resolve_project(cur, payload["projectId"], payload["projectName"])
@@ -328,6 +329,7 @@ def register_marketing_module(app, deps):
     @app.put("/marketing-publications/{publication_id}")
     def update_marketing_publication(publication_id: int, data: dict, current_user: dict = Depends(marketing_access)):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             existing = fetch_publication(cur, publication_id)
@@ -393,6 +395,7 @@ def register_marketing_module(app, deps):
     ):
         data = data or {}
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             publication = fetch_publication(cur, publication_id)

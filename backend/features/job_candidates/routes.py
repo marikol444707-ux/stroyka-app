@@ -7,7 +7,7 @@ from uuid import uuid4
 import psycopg2.extras
 from fastapi import Depends, Header, HTTPException, Query
 
-from .service import build_candidate_record, jev_report_items, normalize_jev_run_id, summarize_jev_sources
+from .service import CandidateInputError, build_candidate_record, jev_report_items, normalize_jev_run_id, summarize_jev_sources
 
 
 _JEV_PROVIDER_PREFIXES = {
@@ -249,8 +249,10 @@ def register_job_candidates_module(app, deps):
         try:
             candidate = build_candidate_record(data)
         except ValueError as error:
-            raise HTTPException(status_code=422, detail=str(error)) from error
+            message = str(error) if isinstance(error, CandidateInputError) else "Проверьте формат данных закупки"
+            raise HTTPException(status_code=422, detail=message) from None
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             company_id = selected_company(cur, current_user, "write", x_company_id, x_company_mode)
@@ -304,8 +306,10 @@ def register_job_candidates_module(app, deps):
             run_id = normalize_jev_run_id(data.get("runId") or uuid4())
             sources = summarize_jev_sources(data.get("sources"))
         except ValueError as error:
-            raise HTTPException(status_code=422, detail=str(error)) from error
+            message = str(error) if isinstance(error, CandidateInputError) else "Проверьте формат данных закупки"
+            raise HTTPException(status_code=422, detail=message) from None
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         created = 0
         updated = 0
@@ -406,14 +410,16 @@ def register_job_candidates_module(app, deps):
         try:
             body_size = len(json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
             if body_size > 1_000_000:
-                raise ValueError("Отчёт JEV превышает лимит размера")
+                raise CandidateInputError("Отчёт JEV превышает лимит размера")
             items = jev_report_items(data)
             run_id = normalize_jev_run_id(data.get("run_id") or data.get("runId") or uuid4())
             sources = summarize_jev_sources(data.get("sources"))
             candidates = [build_candidate_record(item) for item in items]
         except (TypeError, ValueError) as error:
-            raise HTTPException(status_code=422, detail=str(error)) from error
+            message = str(error) if isinstance(error, CandidateInputError) else "Проверьте формат данных закупки"
+            raise HTTPException(status_code=422, detail=message) from None
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         created = 0
         updated = 0
@@ -503,6 +509,7 @@ def register_job_candidates_module(app, deps):
             raise HTTPException(status_code=422, detail="Выберите решение: подходит, не подходит или дубль")
         note = str(data.get("reviewNote") or "").strip()[:2000]
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor()
         try:
             company_id = selected_company(cur, current_user, "write", x_company_id, x_company_mode)

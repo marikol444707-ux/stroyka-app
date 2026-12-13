@@ -484,3 +484,42 @@ class CompanyBoundaries(unittest.TestCase):
                    ('company',2,'test_midnight','2026-12-01 21:00:00')""")
         rows = self.api('director','GET','/audit-log?action=test_midnight&date_from=2026-12-01&date_to=2026-12-01')
         self.assertEqual([row['createdAt'] for row in rows], ['2026-11-30T21:00:00Z'])
+
+    def test_failed_company_card_update_rolls_back_requisites(self):
+        from fastapi import HTTPException
+        from ..company_requisites import routes
+        def fail_after_write(cur, company, payload):
+            cur.execute("SELECT full_name FROM company_requisites WHERE company_id=%s", (company,))
+            self.assertEqual(cur.fetchone()['full_name'], 'Проверка отката')
+            raise HTTPException(409, 'Ошибка обновления карточки')
+        before = self.sql('SELECT * FROM company_requisites WHERE company_id=2')
+        with patch.object(routes,'mirror_company_identity',fail_after_write):
+            self.api('director','POST','/company-requisites',{'fullName':'Проверка отката'},expected=409)
+        self.assertEqual(self.sql('SELECT * FROM company_requisites WHERE company_id=2'),before)
+
+    def test_chief_reads_assigned_projects_without_taking_others_tasks(self):
+        f = self.fixture
+        uid = self.sql("""INSERT INTO users(name,email,password,role,company_id,active,assigned_projects)
+            SELECT 'Инженер','chief@project.invalid',password,'главный_инженер',2,true,assigned_projects
+            FROM users WHERE id=%s RETURNING id""",(f['users']['foreman']['id'],))[0][0]
+        self.sql("""INSERT INTO user_company_roles(user_id,company_id,role,platform_account_id,active,is_default,assigned_projects)
+            SELECT %s,2,'главный_инженер',1,true,true,assigned_projects FROM user_company_roles
+            WHERE user_id=%s AND company_id=2""",(uid,f['users']['foreman']['id']))
+        f['users']['chief'] = dict(f['users']['foreman'],id=uid,role='главный_инженер',name='Инженер',email='chief@project.invalid')
+        other = self.sql("INSERT INTO projects(name,company_id) VALUES ('Другой участок',2) RETURNING id")[0][0]
+        def create(project, role):
+            return self.sql("""INSERT INTO ai_tasks(company_id,owner_scope,project_id,project_name,title,status,assigned_role)
+                SELECT 2,'company',id,name,'Осмотр','Новое',%s FROM projects WHERE id=%s RETURNING id""",(role,project))[0][0]
+        visible = create(f['projectId'],'мастер')
+        hidden = create(other,'мастер')
+        direct = create(other,'главный_инженер')
+        rows = {r['id'] for r in self.api('chief','GET','/assignments')}
+        self.assertIn(visible,rows)
+        self.assertIn(direct,rows)
+        self.assertNotIn(hidden,rows)
+        mine = {r['id'] for r in self.api('chief','GET','/assignments?assigned_only=true')}
+        self.assertIn(direct,mine)
+        self.assertNotIn(visible,mine)
+        self.api('chief','GET',f'/ai-tasks/{visible}/reports')
+        self.api('chief','GET',f'/ai-tasks/{hidden}/reports',expected=403)
+        self.api('chief','POST',f'/ai-tasks/{visible}/accept',{},expected=403)

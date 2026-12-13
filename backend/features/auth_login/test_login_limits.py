@@ -42,7 +42,7 @@ class LoginLimitTests(unittest.TestCase):
         return self.client.post("/login", json={"email": email, "password": password}, headers=headers)
 
     def test_failures_from_another_address_do_not_block_the_owner(self):
-        for _ in range(5):
+        for _ in range(20):
             failed = self.login("director@example.test", "wrong-password", ATTACKER)
             self.assertIn(failed.status_code, (401, 429), failed.text)
             self.assertNotIn(PASSWORD, failed.text)

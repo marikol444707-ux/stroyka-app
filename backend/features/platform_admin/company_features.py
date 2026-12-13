@@ -140,6 +140,7 @@ def register_company_feature_routes(app, deps):
         requested_terms = _search_terms(data["searchTerms"]) if "searchTerms" in data else None
         requested_providers = _source_providers(data["sourceProviders"]) if "sourceProviders" in data else None
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             cur.execute("""

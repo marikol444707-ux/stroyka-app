@@ -89,6 +89,7 @@ def register_crm_leads_module(app, deps):
         _current_user: dict = Depends(require_roles(*admin_roles, "менеджер_crm")),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             owner = resolve_crm_create_owner(cur, _current_user, x_company_id, x_company_mode)

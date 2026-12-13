@@ -655,6 +655,7 @@ def register_payment_access(app, deps):
         cur = None
         try:
             conn = get_db()
+            conn.autocommit = False
             cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
             if request_user_snapshot:
                 user = request_user_snapshot(request, cur) or {}
@@ -690,6 +691,7 @@ def register_payment_access(app, deps):
                     except Exception:
                         if conn is not None and not getattr(conn, "autocommit", True):
                             conn.rollback()
+                        raise
                 suspended_ids = {row["id"] for row in suspended_rows}
                 for company in companies:
                     if company["id"] in suspended_ids:

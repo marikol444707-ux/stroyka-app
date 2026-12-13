@@ -1000,6 +1000,7 @@ def register_messenger_module(app, deps):
         )
 
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             existing = find_existing_max_file(cur, file_token, source_id)
@@ -2091,6 +2092,7 @@ def register_messenger_module(app, deps):
         source_id = max_update_source_id(update)
         if update_type in ("bot_added", "bot_started", "chat_title_changed") and chat_id:
             conn = get_db()
+            conn.autocommit = False
             cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
             try:
                 channel = upsert_max_channel_from_update(cur, update, chat_id)
@@ -2115,6 +2117,7 @@ def register_messenger_module(app, deps):
         if update_type == "message_created" and chat_id:
             text = max_update_message_text(update)
             conn = get_db()
+            conn.autocommit = False
             cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
             try:
                 channel = find_messenger_channel(cur, "max", chat_id)
@@ -2126,6 +2129,9 @@ def register_messenger_module(app, deps):
                         conn.commit()
                     else:
                         channel = None
+            except Exception:
+                conn.rollback()
+                raise
             finally:
                 cur.close()
                 conn.close()
@@ -2172,6 +2178,7 @@ def register_messenger_module(app, deps):
             intent = max_internal_command_intent(text, chat_id)
             if intent:
                 conn = get_db()
+                conn.autocommit = False
                 cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
                 try:
                     outbox_id, queued, intent = enqueue_max_internal_help_once(cur, channel, user_id, chat_id, text, source_id)
@@ -2576,6 +2583,7 @@ def register_messenger_module(app, deps):
     ):
         payload = normalize_channel_payload(data or {})
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             owner = resolve_channel_write_owner(
@@ -2644,6 +2652,7 @@ def register_messenger_module(app, deps):
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             company_ids = messenger_company_ids(cur, current_user, x_company_id, x_company_mode, "write")
@@ -2722,6 +2731,7 @@ def register_messenger_module(app, deps):
         enabled = _bool_value(data.get("enabled"), True)
 
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             requested_company_id = _int_or_none(data.get("companyId") or data.get("company_id"))
@@ -2927,6 +2937,7 @@ def register_messenger_module(app, deps):
         data = data or {}
         launch = validate_max_launch(data or {})
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             employee = _find_employee_by_messenger(cur, "max", launch.get("maxUserId") or "", launch.get("maxChatId") or "")
@@ -3145,6 +3156,7 @@ def register_messenger_module(app, deps):
         review_status = _text(lead_data.get("reviewStatus") or lead_data.get("review_status") or "Новая", 80)
 
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             channel = find_messenger_channel(cur, "max", chat_id)
@@ -3385,6 +3397,7 @@ def register_messenger_module(app, deps):
         _bot: dict = Depends(require_max_bot_token),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         sent = []
         failed = []
@@ -3508,6 +3521,7 @@ def register_messenger_module(app, deps):
         error = _text(data.get("error") or data.get("lastError") or data.get("last_error"), 1000)
         retry_after = _int_or_none(data.get("retryAfterSeconds") or data.get("retry_after_seconds")) or 300
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             if status == "sent":
@@ -3722,6 +3736,7 @@ def register_messenger_module(app, deps):
         draft = None
         if draft_token:
             conn = get_db()
+            conn.autocommit = False
             cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
             try:
                 cur.execute("SELECT * FROM max_invoice_drafts WHERE draft_token=%s FOR UPDATE", (draft_token,))
@@ -3779,6 +3794,7 @@ def register_messenger_module(app, deps):
             context["sourceId"] = payload["sourceId"]
 
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             if context["sourceId"]:
@@ -4064,6 +4080,7 @@ def register_messenger_module(app, deps):
             raise HTTPException(status_code=400, detail="Нужен draftToken MAX-черновика")
         reason = _text(data.get("reason") or data.get("rejectReason") or data.get("reject_reason"), 1000)
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             cur.execute(

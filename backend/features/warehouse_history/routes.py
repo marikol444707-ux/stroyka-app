@@ -109,6 +109,7 @@ def register_warehouse_history_module(app, deps):
             raise HTTPException(status_code=400, detail="Укажите материал и положительное количество")
         work_package = (h.workPackage or "").strip()
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             project_company_id = _project_company_id(cur, h.project)

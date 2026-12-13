@@ -121,6 +121,7 @@ def register_clients_module(app, deps):
     @app.post("/clients")
     def create_client(c: ClientModel, current_user: dict = Depends(get_current_user), request: Request = None):
         conn = get_db()
+        conn.autocommit = False
         try:
             actor = actor_for(conn, current_user, request, write=True)
             company_id = int(actor["companyId"])
@@ -143,6 +144,7 @@ def register_clients_module(app, deps):
     @app.put("/clients/{id}")
     def update_client(id: int, c: ClientModel, current_user: dict = Depends(get_current_user), request: Request = None):
         conn = get_db()
+        conn.autocommit = False
         try:
             actor = actor_for(conn, current_user, request, write=True)
             company_id = int(actor["companyId"])
@@ -166,6 +168,7 @@ def register_clients_module(app, deps):
     @app.delete("/clients/{id}")
     def delete_client(id: int, current_user: dict = Depends(get_current_user), request: Request = None):
         conn = get_db()
+        conn.autocommit = False
         try:
             actor = actor_for(conn, current_user, request, write=True)
             company_id = int(actor["companyId"])

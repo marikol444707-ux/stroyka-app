@@ -274,6 +274,7 @@ def register_estimate_reconciliations_module(app, deps):
         if base_id == next_id:
             raise HTTPException(status_code=400, detail="Нужно выбрать две разные сметы")
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor()
         try:
             actor = write_actor(cur, current_user, x_company_id, x_company_mode, action_mode="create")
@@ -427,6 +428,7 @@ def register_estimate_reconciliations_module(app, deps):
         if status and status not in ("Черновик", "На проверке", "Утверждена", "Отклонена"):
             raise HTTPException(status_code=400, detail="Недопустимый статус сверки")
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor()
         audit_payload = None
         try:
@@ -491,6 +493,7 @@ def register_estimate_reconciliations_module(app, deps):
         current_user: dict = Depends(get_current_user),
     ):
         conn = get_db()
+        conn.autocommit = False
         cur = conn.cursor()
         try:
             actor = write_actor(cur, current_user, x_company_id, x_company_mode)

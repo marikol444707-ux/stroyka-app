@@ -12,6 +12,7 @@ SUITES = (
     'interim_acts.test_exact_money.ExactPostgresTests',
     'warehouse_receipts.test_inventory_admission_postgres',
     'warehouse_distribution.test_postgres.PostgresTests.test_recipient_is_a_company_member_and_saved_with_movement',
+    'warehouse_distribution.test_transfers_postgres',
     'company_context.test_release_508_postgres',
     'company_context.test_namesakes_postgres',
     'supplier_access.test_comparison_chain_postgres.ComparisonChainPostgresTests',

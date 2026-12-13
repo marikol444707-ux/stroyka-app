@@ -354,7 +354,9 @@ def register_inventory_module(app, deps):
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         current_user: dict = Depends(require_roles(*warehouse_roles, "главный_инженер")),
     ):
-        conn = get_db(); cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        conn = get_db()
+        conn.autocommit = False
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             _context, actor, company_id = selected_actor(cur, current_user, "create", x_company_id, x_company_mode, (*warehouse_roles, "главный_инженер"))
             legacy_write_guard(cur)
@@ -375,7 +377,9 @@ def register_inventory_module(app, deps):
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         current_user: dict = Depends(require_roles(*warehouse_roles, "главный_инженер")),
     ):
-        conn = get_db(); cur = conn.cursor()
+        conn = get_db()
+        conn.autocommit = False
+        cur = conn.cursor()
         try:
             _context, actor, company_id = selected_actor(cur, current_user, "update", x_company_id, x_company_mode, (*warehouse_roles, "главный_инженер"))
             require_inventory_actor_access(cur, inventory_id, actor, company_id)
@@ -394,7 +398,9 @@ def register_inventory_module(app, deps):
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         current_user: dict = Depends(require_roles(*warehouse_roles, "главный_инженер")),
     ):
-        conn = get_db(); cur = conn.cursor()
+        conn = get_db()
+        conn.autocommit = False
+        cur = conn.cursor()
         try:
             _context, actor, company_id = selected_actor(cur, current_user, "delete", x_company_id, x_company_mode, (*warehouse_roles, "главный_инженер"))
             require_inventory_actor_access(cur, inventory_id, actor, company_id)
@@ -439,7 +445,9 @@ def register_inventory_module(app, deps):
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         current_user: dict = Depends(require_roles(*warehouse_roles, "главный_инженер")),
     ):
-        conn = get_db(); cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        conn = get_db()
+        conn.autocommit = False
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             _context, actor, company_id = selected_actor(cur, current_user, "create", x_company_id, x_company_mode, (*warehouse_roles, "главный_инженер"))
             row = insert_inventory_item(cur, item.inventoryId, item.dict(), actor, company_id)
@@ -456,7 +464,9 @@ def register_inventory_module(app, deps):
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         current_user: dict = Depends(require_roles(*warehouse_roles, "главный_инженер")),
     ):
-        conn = get_db(); cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        conn = get_db()
+        conn.autocommit = False
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             _context, actor, company_id = selected_actor(cur, current_user, "create", x_company_id, x_company_mode, (*warehouse_roles, "главный_инженер"))
             payload = {"materialName": data.get("materialName", ""), "unit": data.get("unit", ""), "expected": float(data.get("expected") or 0), "actual": float(data.get("actual") or 0), "difference": float(data.get("difference") or 0), "notes": data.get("notes", "")}
