@@ -306,7 +306,7 @@ export function RecipientDiagnosticsPanel({ C, badge, btnB, rows, onOpenSupplier
                 {groupIds.length > 1 ? ' · группа карточек: ' + groupIds.join(', ') : ''}
               </p>
               {row.approvalComplete === false && (
-                <p style={{ color: C.warning, margin: '3px 0 0', fontSize: '11px' }}>{row.approvalBlockReason || 'Нет подтверждения прораба и утверждения директора. Доступ к запросу закрыт.'}</p>
+                <p style={{ color: C.warning, margin: '3px 0 0', fontSize: '11px' }}>{row.approvalBlockReason || 'Заявка ещё не утверждена. Доступ к запросу закрыт.'}</p>
               )}
               <p style={{ color: C.textSec, margin: '3px 0 0', fontSize: '11px' }}>Доступ к запросу: {accessConfirmed ? 'разрешён' : 'не подтверждён'}</p>
               <p style={{ color: C.textSec, margin: '3px 0 0', fontSize: '11px' }}>Email: {supplierEmailNotificationLabel(row)}</p>

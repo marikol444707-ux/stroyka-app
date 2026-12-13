@@ -248,6 +248,63 @@ def register_supply_request_read_module(app, deps):
     _bind(deps, ('CLIENT_ACCOUNT_ROLES', 'PLATFORM_STAFF_ROLES', 'SUPPLIER_REQUEST_VISIBILITY_SQL', 'SUPPLY_INTERNAL_ROLES', 'SUPPLY_SELECT', 'WORKER_EXECUTION_ROLES', 'YANDEX_API_KEY', 'YANDEX_FOLDER_ID', '_ensure_supply_request_recipients_table', '_normalize_supplier_ids', '_resolve_work_company_context', '_row_get', '_supplier_visibility_for_scope', '_supply_response_for_role', 'assert_rows_company_scope', 'attach_recipient_delivery_diagnostics', 'attach_requester_identity', 'attach_supply_allocation_projection', 'authorize_procurement_document', 'can_see_all_company_data', 'company_id_scope_filter', 'current_supplier_access_ids', 'generate_supply_kp_comparison', 'get_current_user', 'get_db', 'has_package_access', 'limit_offset_sql', 'package_access_filter', 'procurement_read_cursor', 'require_project_or_warehouse_access', 'resolve_resource_company_actor', 'scoped_project_filter', 'supplier_offer_targets_for_groups', 'supplier_offer_visibility_filter', 'supplier_request_visibility_params', 'user_project_names'))
     router = APIRouter()
 
+    @router.get("/supply-requests/material-options")
+    def material_options(
+        companyId: int, projectId: int,
+        x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
+        current_user: dict = Depends(get_current_user),
+    ):
+        from ..estimates.calculations import _estimate_item_type_backend
+        conn = get_db()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        try:
+            _, actor = resolve_resource_company_actor(
+                cur, current_user, companyId, "read", x_company_id=x_company_id, x_company_mode=x_company_mode,
+                allowed_roles=("директор", "зам_директора", "главный_инженер", "прораб",
+                               "мастер", "бригадир", "субподрядчик", "кладовщик", "снабженец"),
+                platform_staff_roles=PLATFORM_STAFF_ROLES, client_account_roles=CLIENT_ACCOUNT_ROLES,
+            )
+            cur.execute("SELECT name FROM projects WHERE company_id=%s AND id=%s", (companyId, projectId))
+            project = cur.fetchone()
+            if not project:
+                raise HTTPException(404, "Объект недоступен в выбранной компании")
+            require_project_or_warehouse_access(actor, project["name"])
+            cur.execute("""SELECT sections_json, COALESCE(NULLIF(work_package,''),'Основная') AS package
+                           FROM estimates WHERE company_id=%s AND project_id=%s AND status='Активная'
+                             AND NOT COALESCE(is_template,false)
+                             AND COALESCE(smeta_type,'Заказчик') IN ('Заказчик','Материалы')""", (companyId, projectId))
+            options = set()
+            for estimate in cur.fetchall():
+                package = estimate["package"]
+                if not has_package_access(actor, package):
+                    continue
+                try:
+                    sections = json.loads(estimate['sections_json'] or '[]')
+                except (TypeError, ValueError):
+                    continue
+                for section in sections if isinstance(sections, list) else []:
+                    if not isinstance(section, dict):
+                        continue
+                    for item in section.get("items") or []:
+                        if not isinstance(item, dict):
+                            continue
+                        name = str(item.get("name") or "").strip()
+                        unit = str(item.get("unit") or "").strip()
+                        if name and unit and _estimate_item_type_backend(item, section.get("name") or "") == "material":
+                            options.add((name, unit, package))
+            if not options:
+                return []
+            cur.execute("""SELECT name,unit,SUM(quantity) AS available FROM warehouse_main
+                            WHERE company_id=%s AND name=ANY(%s) GROUP BY name,unit""",
+                        (companyId, list({name for name, _, _ in options})))
+            stock = {(row["name"],row["unit"]): row["available"] or 0 for row in cur.fetchall()}
+            return [dict(materialName=name, unit=unit, workPackage=package, available=stock.get((name,unit),0))
+                    for name,unit,package in sorted(options)]
+        finally:
+            cur.close()
+            conn.close()
+
     @router.get("/supply-requests")
     def get_supply_requests(
         limit: Optional[int] = None,

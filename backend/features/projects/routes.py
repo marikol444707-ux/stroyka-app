@@ -80,7 +80,6 @@ def register_projects_module(app, deps):
             visibility_params,
         )
         rows = cur.fetchall()
-        cur.close(); conn.close()
         actors_by_company = {
             int(actor.get("companyId") or actor.get("company_id")): actor
             for actor in company_actors
@@ -100,6 +99,12 @@ def register_projects_module(app, deps):
                 d["warrantyEndDate"] = ""
                 d["warrantyContact"] = ""
             out.append(d)
+        try:
+            from .summary import attach_summaries
+            attach_summaries(cur, out, actors_by_company)
+        finally:
+            cur.close()
+            conn.close()
         return out
 
     @app.post("/projects")

@@ -334,3 +334,44 @@ class CompanyBoundaries(unittest.TestCase):
         self.assertEqual(detail['lead']['openTasksCount'],1)
         self.assertEqual([row['id'] for row in detail['tasks']],[task['id']])
         self.assertEqual(self.sql("SELECT company_id FROM audit_log WHERE entity_type='crm_lead_task' AND entity_id=%s",(task['id'],)),[(2,)])
+
+    def test_project_summary_from_confirmed_work_and_active_customer_estimate(self):
+        self.sql("""ALTER TABLE projects ADD COLUMN IF NOT EXISTS client_id INTEGER,
+                  ADD COLUMN IF NOT EXISTS archived BOOLEAN DEFAULT FALSE, ADD COLUMN IF NOT EXISTS archived_at TIMESTAMP,
+                  ADD COLUMN IF NOT EXISTS floors INT, ADD COLUMN IF NOT EXISTS liters TEXT,
+                  ADD COLUMN IF NOT EXISTS warranty_start_date DATE, ADD COLUMN IF NOT EXISTS warranty_end_date DATE,
+                  ADD COLUMN IF NOT EXISTS warranty_contact TEXT, ADD COLUMN IF NOT EXISTS address TEXT""")
+        import json
+        project_id = self.sql("INSERT INTO projects(name,company_id,budget) VALUES('Секция расчётов',2,0) RETURNING id")[0][0]
+        rows = [{'name':'Работа','items':[{'name':'Задание','quantity':2.5,'priceWork':333.33,'workKey':'line'}]}]
+        for kind, status in (('Материалы','Активная'), ('Заказчик','Черновик'), ('Заказчик','Активная')):
+            estimate = self.sql("""INSERT INTO estimates (company_id,project_id,project_name,sections_json,smeta_type,status)
+                                   VALUES(2,%s,'Секция расчётов',%s,%s,%s) RETURNING id""",
+                                (project_id, json.dumps(rows), kind, status))[0][0]
+        for status in ('На проверке', 'Подтверждено'):
+            self.sql("""INSERT INTO work_journal(company_id,project_id,project,estimate_id,estimate_item_key,quantity,status)
+                         VALUES(2,%s,'Секция расчётов',%s,'line',1.25,%s)""",(project_id,estimate,status))
+        def summary(user):
+            projects = self.api(user, 'GET', '/projects')
+            return next(row for row in projects if row['id']==project_id).get('estimateSummary')
+        result = summary('director')
+        self.assertIsNotNone(result)
+        self.assertEqual((result['plan'],result['budget'],result['percent']), (833.33,833.33,50))
+        self.assertEqual(summary('accountant'),result)
+        self.assertNotIn(project_id, [row['id'] for row in self.api('stranger','GET','/projects')])
+        self.sql("UPDATE projects SET budget=%s WHERE id=%s",(333.33,project_id))
+        self.assertEqual(summary('director')['budget'],333.33)
+
+    def test_material_options_only_active_package_with_exact_unit(self):
+        import json
+        f = self.fixture
+        path = f"/supply-requests/material-options?companyId=2&projectId={f['projectId']}"
+        self.sql("INSERT INTO warehouse_main(name,unit,company_id,quantity) VALUES(%s,'шт',2,3),(%s,'м',2,4),(%s,'шт',3,5)",
+                 (f['materialName'],)*3)
+        rows = json.dumps([{'items':[{'type':'material','name':'Скрытая строка','unit':'шт','quantity':1}]}])
+        self.sql("""INSERT INTO estimates (company_id,project_id,project_name,sections_json,smeta_type,status,work_package)
+                    VALUES(2,%s,%s,%s,'Материалы','Черновик',%s)""",
+                 (f['projectId'], f['project'], rows, f['workPackage']))
+        result = self.api('foreman','GET', path)
+        self.assertEqual(result, [dict(materialName=f['materialName'], unit='шт', workPackage=f['workPackage'], available=3)])
+        self.api('stranger','GET',path.replace('companyId=2','companyId=3'),expected=404)

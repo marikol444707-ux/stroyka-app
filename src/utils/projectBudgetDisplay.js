@@ -22,7 +22,7 @@ export function activeCustomerEstimateTotal(project, estimates = []) {
 }
 
 export function displayedProjectBudget(project, estimates = []) {
-  const stored = Number(project?.budget || 0);
+  const stored = Number(project?.estimateSummary?.budget ?? project?.budget ?? 0);
   if (Number.isFinite(stored) && stored > 0) return stored;
   return activeCustomerEstimateTotal(project, estimates);
 }

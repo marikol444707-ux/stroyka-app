@@ -57,12 +57,12 @@ describe('supplier notification evidence', () => {
     expect(deps.notify).toHaveBeenCalledWith(expect.stringContaining('Статусы уведомлений неизвестны'), 'supply');
   });
 
-  it('does not dispatch a newly created request before both approvals', async () => {
+  it('does not dispatch a newly created request before approval', async () => {
     global.fetch.mockResolvedValue(response({ id: 31, status: 'Новая' }));
     const deps = context();
     await createSupplyActions(deps).saveRequest();
     expect(global.fetch).toHaveBeenCalledTimes(1);
-    expect(deps.notify).toHaveBeenCalledWith(expect.stringContaining('ожидает подтверждения прораба и утверждения директора'), 'supply');
+    expect(deps.notify).toHaveBeenCalledWith(expect.stringContaining('ожидает одного подтверждения'), 'supply');
   });
 
   it('does not duplicate dispatch when creation already returns notification evidence', async () => {

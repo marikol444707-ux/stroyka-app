@@ -216,9 +216,7 @@ export const createSupplyActions = ({
     if (Array.isArray(data.notifications)) {
       notify('Заявка создана. ' + supplyNotificationSummary(data), 'supply');
     } else if (!approvalComplete) {
-      notify('Заявка создана — ожидает ' + (data.prorabConfirmedAt
-        ? 'утверждения директора'
-        : 'подтверждения прораба и утверждения директора') + '. Запрос КП поставщикам пока не создавался.', 'supply');
+      notify('Заявка создана и ожидает одного подтверждения. Запрос КП поставщикам пока не создавался.', 'supply');
     } else if (supplierIds.length > 0 && data.id && ['Утверждена', 'КП запрошены'].includes(data.status)) {
       const kpRes = await fetch(API + '/supply-requests/' + data.id + '/request-kp', {
         method: 'POST',

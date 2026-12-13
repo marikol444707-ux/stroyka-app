@@ -193,7 +193,8 @@ export function createProjectEstimateRuntime({
   const projectPlanDone = p => {
     const active = activeEstimatesForProject(p,'Заказчик');
     const summary = confirmedProgress(p,active,workJournal||[]);
-    return {...projectPlanDoneFor(active),done:summary.done ?? 0,percent:summary.percent,source:summary.source};
+    const fallback = projectPlanDoneFor(active);
+    return {...fallback,plan:summary.plan ?? fallback.plan,done:summary.done ?? 0,percent:summary.percent,source:summary.source};
   };
 
   const workJournalEstimateSummary = (project) => workJournalEstimateSummaryFor(project, {

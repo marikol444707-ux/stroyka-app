@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Eye, FileText } from 'lucide-react';
 import { uniqueStoredProjectForName } from '../features/estimates/projectEstimateOwnership';
 import { contractsForProject } from '../features/projects/projectContractScope';
-import { financeRowMatchesProject } from '../utils/projectEconomyUtils';
+import { expenseBasis, financeRowMatchesProject, portfolioTotals } from '../utils/projectEconomyUtils';
 import { isDirectObjectExpense, projectPaymentCostBesideDirectExpenses } from '../utils/projectPaymentUtils';
 import { formatRub } from '../utils/formatMoney';
 
@@ -17,7 +17,7 @@ export default function AccountingDocumentsPanel({
   accountingDocProject,
   setAccountingDocProject,
   projects,
-  projectPayments,
+  projectPayments, expByCategory, projectPaymentInAmount, estimatesList,
   manualExpenses,
   projectPlanDone,
   ownExpenses,
@@ -104,7 +104,10 @@ export default function AccountingDocumentsPanel({
     if (!selectedProject) return null;
 
     const planDone = projectPlanDone(selectedProject);
-    const budget = Number(selectedProject.budget || 0);
+    const incoming = (projectPayments || []).filter(payment => financeRowMatchesProject(payment, selectedProject))
+      .reduce((sum, payment) => sum + (projectPaymentInAmount?.(payment) || 0), 0);
+    const totals = portfolioTotals([selectedProject], estimatesList, expByCategory || (() => ({})), incoming);
+    const budget = totals.budget;
     const onThisObject = row => financeRowMatchesProject(row, selectedProject);
     const ownExp = (ownExpenses || [])
       .filter(expense => onThisObject(expense) && expense.status === 'Возмещено')
@@ -118,8 +121,8 @@ export default function AccountingDocumentsPanel({
     const paymentJournalOut = (projectPayments || [])
       .filter(onThisObject)
       .reduce((sum, payment) => sum + projectPaymentCostBesideDirectExpenses(payment, directRows), 0);
-    const factCost = accExp + paymentJournalOut + directExp;
-    const margin = planDone.done - factCost;
+    const factCost = expByCategory ? totals.expenses : accExp + paymentJournalOut + directExp;
+    const margin = expByCategory ? totals.profit : planDone.done - factCost;
     const materialControl = materialControlSummaryForProject(selectedProject);
     const materialRiskRows = materialControl.outsideRows.length + materialControl.stockMismatchRows.length;
     const moneyText = (value) => formatRub(Number(value || 0));
@@ -183,10 +186,10 @@ export default function AccountingDocumentsPanel({
             <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Бюджет (договор)</p><b style={{ color: C.text, fontSize: '14px' }}>{formatRub(budget)}</b></div>
             <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Выполнено по смете</p><b style={{ color: C.accent, fontSize: '14px' }}>{formatRub(planDone.done)}</b></div>
             <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Факт расходов</p><b style={{ color: C.warning, fontSize: '14px' }}>{formatRub(factCost)}</b></div>
-            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Маржа</p><b style={{ color: margin >= 0 ? C.success : C.danger, fontSize: '14px' }}>{formatRub(margin)}</b></div>
+            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>{expByCategory ? 'Прибыль' : 'Маржа'}</p><b style={{ color: margin >= 0 ? C.success : C.danger, fontSize: '14px' }}>{formatRub(margin)}</b></div>
           </div>
           <p style={{ color: C.textMuted, fontSize: '10px', margin: '8px 0 0', lineHeight: 1.4 }}>
-            Факт = платежный журнал ({formatRub(paymentJournalOut)}) + прямые расходы ({formatRub(directExp)}) + подотчётные ({formatRub(accExp)}). Расшифровка: возмещения ({formatRub(ownExp)}), поставщики ({formatRub(supExp)}), бригады ({formatRub(brigExp)}).
+            {expByCategory ? <>{expenseBasis}. Прибыль равна поступлениям от заказчика за вычетом этих расходов.</> : <>Факт = платежный журнал ({formatRub(paymentJournalOut)}) + прямые расходы ({formatRub(directExp)}) + подотчётные ({formatRub(accExp)}). Расшифровка: возмещения ({formatRub(ownExp)}), поставщики ({formatRub(supExp)}), бригады ({formatRub(brigExp)}).</>}
           </p>
         </div>
 

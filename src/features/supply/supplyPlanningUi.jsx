@@ -112,9 +112,9 @@ export function createSupplyPlanningUi({
     setNewSupplyReq({ ...newSupplyReq, items });
   };
 
-  const renderSupplyPlanningHint = (it, idx) => {
+  const renderSupplyPlanningHint = (it, idx, confirmed = false) => {
     const hint = supplyPlanningHint(it, idx);
-    if (!hint) return null;
+    if (!hint || (confirmed && hint.outsideEstimate)) return null;
     const pill = (label, value, color = C.text) => (
       <span style={{ padding: '4px 7px', borderRadius: '8px', backgroundColor: C.bgWhite, border: '1px solid ' + C.border, color, fontSize: '11px', whiteSpace: 'nowrap' }}>
         {label}: <b>{value}</b>

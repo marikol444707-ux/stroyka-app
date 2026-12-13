@@ -259,7 +259,7 @@ export default function DashboardPage({
   const openInsp = inspectionOrdersList.filter(o=>o.status!=='Закрыто').length;
   if (openInsp > 0) risks.push({icon:'🏛',text:'Открытых замечаний ГСН: '+openInsp,severity:'danger',page:'projects'});
   dashboardProjects.forEach(p=>{
-    const budget = Number(p.budget||0);
+    const budget = displayedProjectBudget(p, estimatesList);
     if (budget <= 0) return;
     const sumUnx = unexpectedWorks
       .filter(u=>u.projectName===p.name&&isApprovedEstimateChange(u.status)&&u.changeType!=='Исключение объёма'&&!u.includedInEstimateId)

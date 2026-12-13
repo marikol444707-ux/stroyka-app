@@ -375,6 +375,9 @@ export default function AccountingPage(props) {
 
       {accountingTab === 'documents' && (
         <AccountingDocumentsPanel
+          expByCategory={props.expByCategory}
+          projectPaymentInAmount={projectPaymentInAmount}
+          estimatesList={estimatesList}
           C={C}
           card={card}
           btnO={btnO}
