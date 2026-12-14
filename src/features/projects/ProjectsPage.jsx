@@ -648,7 +648,12 @@ export default function ProjectsPage({ ctx }) {
                     )}
                     {activeProjectTab==='АОСР'&&(
                       <ProjectHiddenWorksActsPanel
+                        key={summaryKey}
                         projectName={p.name}
+                        projectId={p.id}
+                        companyId={ctx.companyContext?.mode === 'company' ? ctx.companyContext.selectedCompanyId : null}
+                        userRole={summaryRole}
+                        workJournal={workJournal}
                         hiddenActs={hiddenActs}
                         setEditingAct={setEditingAct}
                         setHiddenActs={setHiddenActs}

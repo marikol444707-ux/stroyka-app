@@ -546,8 +546,7 @@ class CompanyBoundaries(unittest.TestCase):
         self.api('chief','GET',f'/ai-tasks/{hidden}/reports',expected=403)
         self.api('chief','POST',f'/ai-tasks/{visible}/accept',{},expected=403)
 
-    def test_foreman_cannot_read_hidden_act_prices(self):
-        f = self.fixture
+    def ensure_act_table(self):
         self.sql("""CREATE TABLE IF NOT EXISTS hidden_works_acts(
             id serial primary key, company_id int, project_name text, estimate_id int, act_number text,
             work_name text, section_name text, brigade text, quantity numeric, unit text,
@@ -557,6 +556,10 @@ class CompanyBoundaries(unittest.TestCase):
             conclusion text, comments text, materials_used text, project_docs text,
             photos text, certificates text, city text, ai_filled bool, paid_status text, paid_amount numeric,
             paid_at text, paid_by text, paid_note text, work_journal_id int, work_package text, created_at timestamp)""")
+
+    def test_foreman_cannot_read_hidden_act_prices(self):
+        f = self.fixture
+        self.ensure_act_table()
         key = self.sql("""INSERT INTO hidden_works_acts(company_id,project_name,work_package,work_name,
             quantity,price_per_unit,total,paid_amount,paid_note)
             VALUES (2,%s,%s,'Проверка акта',2,70,140,100,'Оплачено 100') RETURNING id""",
@@ -570,6 +573,46 @@ class CompanyBoundaries(unittest.TestCase):
         row = get('foreman')
         self.assertEqual(row['quantity'],2)
         self.assertTrue(set(row).isdisjoint(('pricePerUnit','total','paidAmount','paidNote')))
+
+        version = self.sql("""INSERT INTO document_versions(document_type,document_id,version_label,
+                    snapshot_json,changed_by,change_reason)
+                SELECT 'hidden_works_act',id,'v1',row_to_json(h)::text,'Сотрудник','Сумма 140'
+                  FROM hidden_works_acts h WHERE id=%s RETURNING id""", (key,))[0][0]
+        path = f'/document-versions/{version}'
+        self.assertEqual(self.api('director','GET',path)['snapshot']['total'],140)
+        for role in ('foreman','стройконтроль'):
+            detail=self.api(role,'GET',path)
+            self.assertEqual(detail['snapshot']['work_name'],'Проверка акта')
+            self.assertTrue(set(detail['snapshot']).isdisjoint(('price_per_unit','total','paid_amount','paid_note')))
+            self.assertNotIn('140',detail['changeReason'])
+
+    def test_manual_hidden_act_uses_one_confirmed_journal_without_prices_or_duplicates(self):
+        f = self.fixture
+        self.ensure_act_table()
+        if 'стройконтроль' not in f['users']:
+            self.add_role('стройконтроль')
+        def entry(company, state):
+            return self.sql("""INSERT INTO work_journal(company_id,project_id,project,description,unit,quantity,
+                    status,customer_price_per_unit,customer_total,work_package,date)
+                VALUES(%s,%s,%s,'Участок испытаний','м',2,%s,42,84,%s,'2026-12-12') RETURNING id""",
+                (company, f['projectId'], f['project'], state, f['workPackage']))[0][0]
+        path = '/hidden-works-acts'
+        journal = entry(2,'Подтверждено')
+        payload = dict(projectId=f['projectId'],workJournalId=journal)
+        self.api('стройконтроль','POST',path,payload,expected=403)
+        self.api('stranger','POST',path,payload,expected=404)
+        self.api('foreman','POST',path,dict(payload,total=1),expected=422)
+        self.api('foreman','POST',path,dict(payload,workJournalId=entry(2,'На проверке')),expected=409)
+        self.api('foreman','POST',path,dict(payload,workJournalId=entry(3,'Подтверждено')),expected=404)
+        saved=self.api('foreman','POST',path,payload)
+        self.assertEqual(set(saved),{'ok','id','actNumber'})
+        self.api('director','POST',path,payload,expected=409)
+        row=next(r for r in self.api('foreman','GET',path) if r['id']==saved['id'])
+        self.assertEqual((row['status'],row['workJournalId'],row['quantity']),('Черновик',journal,2))
+        self.assertEqual(row['workDate'],'2026-12-12')
+        self.assertNotIn('total',row)
+        self.assertEqual(self.sql("SELECT total FROM hidden_works_acts WHERE work_journal_id=%s",(journal,)),[(84,)])
+        self.assertEqual(self.sql("SELECT status FROM work_journal WHERE id=%s",(journal,)),[('Подтверждено',)])
 
     def test_foreman_cannot_read_project_limit(self):
         self.api('foreman','GET','/unexpected-works/limit-check?project_name='+self.fixture['project'], expected=403)

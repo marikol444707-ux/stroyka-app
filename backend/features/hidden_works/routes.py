@@ -1,5 +1,6 @@
 """Routes moved verbatim from backend/main.py."""
 
+from datetime import datetime
 from ..input_validation import internal_error
 from fastapi import APIRouter, Depends, HTTPException, Request
 import psycopg2
@@ -120,6 +121,64 @@ def register_hidden_works_module(app, deps):
                 for field in ("pricePerUnit", "total", "paidAmount", "paidStatus", "paidAt", "paidBy", "paidNote"):
                     result[-1].pop(field, None)
         return result
+
+    @router.post("/hidden-works-acts")
+    def create_hidden_act(data: dict, request: Request, current_user: dict = Depends(get_current_user)):
+        # Work facts, owner and amounts come exclusively from the confirmed source.
+        roles = ("директор", "зам_директора", "главный_инженер", "сметчик", "прораб")
+        scope = project_record_scope
+        with scope.transaction(current_user, request, roles, write=True) as (cur, actors):
+            actor = actors[0]
+            if (set(data) != {"projectId", "workJournalId"}
+                    or any(type(value) is not int or not 0 < value <= 2147483647 for value in data.values())):
+                raise HTTPException(422, "Выберите объект и запись журнала работ")
+            _lock_legacy_work_settlement(cur)
+            project = scope.parent(cur, actor, data, roles)
+            company, name = project["companyId"], project["storedName"]
+            journal_id = data["workJournalId"]
+            cur.execute("""SELECT 1 FROM projects WHERE company_id=%s AND name=%s AND id<>%s""",
+                        (company, name, project["id"]))
+            if cur.fetchone():
+                raise HTTPException(409, "Для формирования акта нужно уникальное название объекта")
+            cur.execute("""SELECT status, description, quantity, date FROM work_journal
+                           WHERE id=%s AND company_id=%s AND project_id=%s FOR UPDATE""",
+                        (journal_id, company, project["id"]))
+            row = cur.fetchone()
+            if not row:
+                raise HTTPException(404, "Запись журнала не найдена на этом объекте")
+            if row[0] != "Подтверждено" or not (row[1] or "").strip() or (row[2] or 0) <= 0:
+                raise HTTPException(409, "Выберите подтверждённую работу с положительным объёмом")
+            work_date = None
+            if row[3] and str(row[3]).strip():
+                for fmt in ("%Y-%m-%d", "%d.%m.%Y"):
+                    try:
+                        work_date = datetime.strptime(str(row[3]).strip(), fmt).date()
+                        break
+                    except ValueError:
+                        continue
+                if not work_date:
+                    raise HTTPException(422, "Проверьте дату в журнале работ")
+            cur.execute("SELECT 1 FROM hidden_works_acts WHERE company_id=%s AND work_journal_id=%s",
+                        (company, journal_id))
+            if cur.fetchone():
+                raise HTTPException(409, "Для этой записи АОСР уже создан. Обновите список")
+            number = f"АОСР-Ж-{journal_id}"
+            cur.execute("""INSERT INTO hidden_works_acts
+                    (company_id,project_name,estimate_id,act_number,work_name,section_name,brigade,
+                     work_package,quantity,unit,price_per_unit,total,work_date,materials_used,project_docs,
+                     status,work_journal_id)
+                SELECT company_id,%s,estimate_id,%s,description,section_name,master_name,
+                       work_package,quantity,unit,customer_price_per_unit,customer_total,%s,materials_used,
+                       project_docs,'Черновик',id
+                  FROM work_journal WHERE id=%s AND company_id=%s AND project_id=%s RETURNING id""",
+                        (name, number, work_date, journal_id, company, project["id"]))
+            act_id = cur.fetchone()[0]
+            cur.execute("""INSERT INTO audit_log(user_id,user_name,user_role,action,entity_type,entity_id,
+                    description,project_name,owner_scope,company_id,project_id)
+                VALUES (%s,%s,%s,'create','hidden_works_act',%s,%s,%s,'company',%s,%s)""",
+                        (actor["id"], actor.get("name"), actor["role"], act_id,
+                         f"Черновик АОСР по записи ЖПР №{journal_id}", name, company, project["id"]))
+        return {"ok": True, "id": act_id, "actNumber": number}
 
     @router.put("/hidden-works-acts/{act_id}")
     def update_hidden_works_act(act_id: int, data: dict, _current_user: dict = Depends(get_current_user), request: Request = None):

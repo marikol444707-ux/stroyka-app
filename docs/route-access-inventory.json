@@ -2778,6 +2778,19 @@
         }
       ],
       "methods": [
+        "POST"
+      ],
+      "path": "/hidden-works-acts"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "GET"
       ],
       "path": "/hidden-works-acts/customer-visible"
