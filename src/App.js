@@ -20,6 +20,7 @@ import { useAuthEntryState, useDarkModeState, useResponsiveLayout, useShellOverl
 import { useAiAssistantState } from './features/ai-assistant/useAiAssistantState';
 import { useCompanyContext } from './features/company-context';
 import { directorUserForSupportView, readSupportDataView } from './features/platform-admin/supportDataAccess';
+import { estimateRoleForContext } from './features/estimates/estimateAccess';
 import { persistEstimateAction } from './features/estimates/estimatePersistenceActions';
 import { useEstimateExecutionFillPercentSync } from './features/estimates/useEstimateExecutionPricingState';
 import { useEstimateWorkflowState } from './features/estimates/useEstimateWorkflowState';
@@ -135,6 +136,7 @@ function App() {
   });
   const persistEstimate = async (est, options) => persistEstimateAction({
     options,
+    progressOnly: ['прораб', 'главный_инженер'].includes(estimateRoleForContext(user, companyContext)),
     estimateListRef: appMainState.estimateListRef,
     beginEstimateSave: appMainState.beginEstimateSave,
     setEstimatesList: appMainState.setEstimatesList,

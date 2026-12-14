@@ -194,7 +194,9 @@ class NamesakeProjects(unittest.TestCase):
         line=initial['sections'][0]['items'][0]
         self.assertNotIn('priceWork',line)
         line.update(doneQuantity=2,comment='Подтверждено на объекте')
-        result=self.api('foreman','PUT',path,dict(expectedRevision=initial['revision'],sections=initial['sections']))
+        patch={key:line[key] for key in ('estimateItemKey','doneQuantity','comment')}
+        result=self.api('foreman','PUT',path,dict(expectedRevision=initial['revision'],progressOnly=True,
+                                                 sections=[{'items':[patch]}]))
         saved=self.api('foreman','GET',path)
         self.assertEqual(result['revision'],saved['revision'])
         actual=saved['sections'][0]['items'][0]

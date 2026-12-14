@@ -6,6 +6,7 @@ export async function persistEstimateAction({
   beginEstimateSave,
   estimateListRef,
   options = {},
+  progressOnly = false,
   setEstimatesList,
   estimateListWithUpdatedEstimate,
   estimatesList,
@@ -20,10 +21,20 @@ export async function persistEstimateAction({
     && (options.source !== 'list' || estimateListRef?.current.find(item => item.id === est.id) === acknowledged);
   let data;
   try {
-    const payload = estimateMutationPayload(est, est);
-    data = await readEstimateMutationResponse(await fetchFn(API + '/estimates/' + est.id, {
-      method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
+    const payload = estimateMutationPayload(est, progressOnly ? {
+      progressOnly: true,
+      sections: est.sections.map(section => ({
+        items: (section.items || []).map(({estimateItemKey, doneQuantity, comment}) => ({
+          estimateItemKey, doneQuantity: doneQuantity ?? undefined, comment: comment ?? undefined,
+        })),
+      })),
+    } : est);
+    const send = async expectedRevision => readEstimateMutationResponse(await fetchFn(API + '/estimates/' + est.id, {
+      method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...payload, expectedRevision}),
     }));
+    data = progressOnly && operation?.sendProgress
+      ? await operation.sendProgress(send)
+      : await send(payload.expectedRevision);
   } catch (error) {
     if (isCurrent()) operation.finish(estimateSaveFailure(error));
     return {ok: false, error, stale: !isCurrent(), isCurrent};
@@ -34,6 +45,7 @@ export async function persistEstimateAction({
   operation.finish({status: 'saved', revision: data.revision, estimate: saved});
   setEstimatesList?.(prev => prev.map(item => item.id === est.id ? saved : item));
   acknowledged = saved;
+  if (progressOnly) return {ok: true, revision: data.revision, estimate: saved, isCurrent};
   const nextEstimates = estimateListWithUpdatedEstimate ? estimateListWithUpdatedEstimate(saved) : estimatesList;
   try {
     await queueEstimateQualityReviewTask(saved, 'Смета сохранена');

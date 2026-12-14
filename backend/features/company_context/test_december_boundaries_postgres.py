@@ -461,9 +461,15 @@ class CompanyBoundaries(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertEqual((result['plan'],result['budget'],result['percent']), (833.33,833.33,50))
         self.assertEqual(summary('accountant'),result)
+        self.add_role('заказчик')
+        uid = self.fixture['users']['заказчик']['id']
+        self.sql("UPDATE user_company_roles SET assigned_projects=%s WHERE user_id=%s AND company_id=2",
+                 (json.dumps(['Секция расчётов']), uid))
+        self.assertEqual(summary('заказчик'),result)
         self.assertNotIn(project_id, [row['id'] for row in self.api('stranger','GET','/projects')])
         self.sql("UPDATE projects SET budget=%s WHERE id=%s",(333.33,project_id))
         self.assertEqual(summary('director')['budget'],333.33)
+        self.assertEqual(summary('заказчик'),summary('director'))
 
     def test_material_options_only_active_package_with_exact_unit(self):
         import json

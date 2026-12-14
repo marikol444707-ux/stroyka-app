@@ -4,6 +4,7 @@ import { CheckCircle, ChevronDown, ChevronRight, ChevronUp, FileText, GitBranch,
 import { formatRub } from '../utils/formatMoney';
 
 export default function EstimateProjectGroupCard({
+  hideMoney = false,
   C,
   card,
   badge,
@@ -70,9 +71,9 @@ export default function EstimateProjectGroupCard({
           </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: C.textSec }}>
-          <b style={{ color: C.success, fontSize: '15px', whiteSpace: 'nowrap' }}>
+          {!hideMoney && <b style={{ color: C.success, fontSize: '15px', whiteSpace: 'nowrap' }}>
             {formatRub(projectTotal)}
-          </b>
+          </b>}
           {isOpen ? <ChevronUp size={18}/> : <ChevronDown size={18}/>}
         </div>
       </div>
@@ -87,14 +88,14 @@ export default function EstimateProjectGroupCard({
                   {group.kind + ' · ' + group.sorted.length + ' верс. · активных ' + group.activeCount + ' · архив ' + group.archivedCount + (group.draftCount ? ' · черновиков ' + group.draftCount : '')}
                 </p>
               </div>
-              <div style={{ textAlign: 'right' }}>
+              {!hideMoney && <div style={{ textAlign: 'right' }}>
                 <b style={{ color: C.success, fontSize: '14px' }}>{group.active ? formatRub(estimateTotal(group.active)) : '—'}</b>
                 {group.prevForActive && (
                   <p style={{ color: group.diff >= 0 ? C.warning : C.success, margin: '3px 0 0', fontSize: '11px' }}>
                     {(group.diff >= 0 ? '+' : '') + formatRub(group.diff) + ' к прошлой'}
                   </p>
                 )}
-              </div>
+              </div>}
             </div>
 
             <div style={{ padding: '2px 8px' }}>
@@ -102,7 +103,7 @@ export default function EstimateProjectGroupCard({
                 const canManageDraft = canHardDeleteEstimate || est.ownEstimate === true;
                 const st = estimateStatusView(est, group.sorted);
                 const isUsed = group.active?.id === est.id;
-                const diffBase = (group.active && group.active.id !== est.id) ? group.active : group.sorted.find(other => other.id !== est.id);
+                const diffBase = hideMoney ? null : (group.active && group.active.id !== est.id) ? group.active : group.sorted.find(other => other.id !== est.id);
                 return (
                   <div key={est.id} onClick={() => setSelectedEstimate(est)} style={{ padding: '7px 6px', borderBottom: '1px solid ' + C.border, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', cursor: 'pointer', opacity: isArchivedEstimate(est) ? 0.72 : 1 }}>
                     <div style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
@@ -115,7 +116,7 @@ export default function EstimateProjectGroupCard({
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', flexShrink: 0 }}>
-                      <b style={{ color: C.success, fontSize: '13px' }}>{formatRub(estimateTotal(est))}</b>
+                      {!hideMoney && <b style={{ color: C.success, fontSize: '13px' }}>{formatRub(estimateTotal(est))}</b>}
                       {diffBase && <button onClick={e => { e.stopPropagation(); openEstimateDiffPreview(diffBase, est); }} style={{ ...btnB, padding: '4px 8px', fontSize: '11px' }}><FileText size={11} />Ведомость</button>}
                       {diffBase && onCreateReconciliation && <button onClick={e => { e.stopPropagation(); onCreateReconciliation(diffBase, est); }} style={{ ...(btnO || btnB), padding: '4px 8px', fontSize: '11px' }}><GitBranch size={11} />Сверка</button>}
                       {canActivateEstimate && est.status !== 'Активная' && <button onClick={e => { e.stopPropagation(); setEstimateStatusRemote(est, 'Активная'); }} style={{ ...btnGr, padding: '4px 8px', fontSize: '11px' }}><CheckCircle size={11} />Активной</button>}

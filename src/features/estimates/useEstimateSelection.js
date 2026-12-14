@@ -7,6 +7,7 @@ export function useEstimateSelection(companyContextKey = '') {
   const saveRequestRef = useRef(0);
   const listSaveRequestsRef = useRef(new Map());
   const dirtyRef = useRef(false);
+  const progressWriteRef = useRef(null);
   const estimateSelectionRef = useRef({estimate: null, id: null, session: 0, revision: 0});
   const setSelectedEstimate = useCallback((update, {fromServer = false} = {}) => {
     const current = estimateSelectionRef.current;
@@ -18,6 +19,7 @@ export function useEstimateSelection(companyContextKey = '') {
       session: current.session + (id !== current.id ? 1 : 0),
       revision: current.revision + 1,
     };
+    if (fromServer || id !== current.id) progressWriteRef.current = null;
     dirtyRef.current = id === current.id && !fromServer;
     setValue(estimate);
     setEstimateSaveState(previous => id !== current.id || fromServer
@@ -39,6 +41,29 @@ export function useEstimateSelection(companyContextKey = '') {
     if (isCurrent() && !listOnly) setEstimateSaveState({status: 'saving', error: ''});
     return {
       isCurrent,
+      sendProgress(send) {
+        // Successive blurs can belong to one draft while its first PUT is in flight.
+        // Chain only this editor's own confirmations. Never retry a server conflict.
+        const previous = progressWriteRef.current;
+        const revision = estimate.revision;
+        const sameDraft = previous && previous.session === token.session
+          && previous.id === estimate.id && previous.revision === revision;
+        const entry = {session: token.session, id: estimate.id, revision};
+        progressWriteRef.current = entry;
+        entry.promise = (async () => {
+          const confirmed = sameDraft ? await previous.promise : null;
+          if (estimateSelectionRef.current.session !== token.session || estimateSelectionRef.current.id !== estimate.id) {
+            throw new Error('Редактор сметы закрыт');
+          }
+          // A later edit superseded this queued draft. Pass the prior confirmation on to it.
+          if (confirmed && !isCurrent()) return confirmed;
+          return send(confirmed ? confirmed.revision : revision);
+        })();
+        entry.promise.catch(() => {
+          if (progressWriteRef.current === entry) progressWriteRef.current = null;
+        });
+        return entry.promise;
+      },
       finish(result) {
         if (!isCurrent()) return false;
         if (listOnly) return true;

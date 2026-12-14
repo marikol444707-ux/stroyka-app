@@ -44,3 +44,11 @@ describe('EstimateProjectGroupCard', () => {
     expect(screen.queryByText(/Цепочка:/)).not.toBeInTheDocument();
   });
 });
+
+test('foreman never sees customer totals or a price placeholder in an expanded group',()=>{
+ const {container}=render(<EstimateProjectGroupCard hideMoney C={{}} badge={()=>({})} isOpen groups={[['group',[estimate]]]}
+    estimateTypeIcon={()=>''} estimateKind={row=>row.smetaType} estimatePackage={()=>''} estimateUpdatedTs={()=>1}
+    estimateTotal={()=>456} estimateStatusView={()=>({label:'Активная'})} estimateDisplayVersion={()=>''} isArchivedEstimate={()=>false}/>);
+ expect(container.textContent).not.toContain('₽');
+ expect(container.textContent).toContain(estimate.name);
+});
