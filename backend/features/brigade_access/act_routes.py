@@ -53,10 +53,12 @@ def register_brigade_acts_module(app, deps):
                 rows = cur.fetchall()
             finally:
                 cur.close()
+            restricted = {int(a.get("companyId") or a.get("company_id") or 0) for a in _actors
+                          if a.get("role") in ("главный_инженер","прораб")}
             return [{
                 "id": row[0], "contractId": row[1], "projectName": row[2],
                 "brigadeName": row[3], "periodFrom": str(row[4]) if row[4] else "",
-                "periodTo": str(row[5]) if row[5] else "", "totalAmount": float(row[6] or 0),
+                "periodTo": str(row[5]) if row[5] else "", **({} if row[9] in restricted else {"totalAmount": float(row[6] or 0)}),
                 "status": row[7], "createdAt": str(row[8]), "companyId": row[9],
             } for row in rows]
         finally:
@@ -90,6 +92,8 @@ def register_brigade_acts_module(app, deps):
                 raise HTTPException(409, 'Сформируйте акт из подтверждённых работ договора с учётом штрафов')
             if data.get("projectName") and (data.get("projectName") or "").strip() != contract["projectName"]:
                 raise HTTPException(status_code=403, detail="Договор бригады относится к другому объекту")
+            if actor.get("role") == "главный_инженер":
+                raise HTTPException(403, "Нет доступа к расчётам с бригадой")
             if not has_package_access(actor, contract["workPackage"]):
                 raise HTTPException(status_code=403, detail="Нет доступа к пакету работ договора")
             total_amount = float(data.get("totalAmount") or 0)

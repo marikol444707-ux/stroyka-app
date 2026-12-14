@@ -1,3 +1,4 @@
+import {moscowTime,useCompanyZone} from '../utils/moscowTime';
 import React from 'react';
 import { COMPANY_USER_ROLES, PROJECT_OBJECT_ROLES } from '../constants/roles';
 import { Check, ChevronDown, ChevronUp, Copy, Edit2, Plus, RefreshCw, Trash2, X } from 'lucide-react';
@@ -102,6 +103,10 @@ function UsersPage({
       update('Блокировка снята');
     } catch { update('Не удалось снять блокировку'); }
   };
+  const zone=useCompanyZone();
+  const [pendingEnable,setPendingEnable]=React.useState(null);
+  const enableTarget=pendingEnable && users.find(u=>u.id===pendingEnable.id &&
+    u.companyId===pendingEnable.companyId && u.active===false);
   const [pendingDisable, setPendingDisable] = React.useState(null);
   const [disableReason, setDisableReason] = React.useState('');
   const disableTarget = pendingDisable && users.find(u => u.id===pendingDisable.id &&
@@ -372,6 +377,18 @@ function UsersPage({
             onClick={()=>unlock(u)}>Снять блокировку</button>}
         </div>;
       })}
+      {enableTarget && <div role="dialog" aria-modal="true" aria-label="Включить сотрудника?"
+        style={{position:'fixed',inset:0,background:'rgba(0,0,0,.45)',display:'grid',placeItems:'center',zIndex:1850,padding:16}}
+        onKeyDown={e=>{if(e.key==='Escape') setPendingEnable(null);}}>
+        <div style={{...card,backgroundColor:C.bgWhite||'white',padding:20,maxWidth:460}}>
+          <b>Включить сотрудника?</b><p>{enableTarget.name}</p>
+          <button type="button" style={btnGr} onClick={()=>{
+            setPendingEnable(null);
+            toggleUserActive(enableTarget,true);
+          }}>Да</button>
+          <button type="button" autoFocus style={btnG} onClick={()=>setPendingEnable(null)}>Нет</button>
+        </div>
+      </div>}
       {disableTarget && <div role="dialog" aria-modal="true" aria-label="Отключение доступа"
         style={{position:'fixed',inset:0,background:'rgba(0,0,0,.45)',display:'grid',placeItems:'center',zIndex:1850,padding:16}}
         onKeyDown={e=>{if(e.key==='Escape') setPendingDisable(null);}}>
@@ -492,7 +509,7 @@ function UsersPage({
                 <div>
                   <b style={{fontSize:'13px',color:C.text}}>{u.name}</b>
                   {u.active===false && <p style={{fontSize:12,overflowWrap:'anywhere'}}>
-                    {u.disabledBy || 'Автор не указан'} · {u.disabledAt ? new Date(u.disabledAt).toLocaleString('ru-RU') : 'Дата не указана'} · {u.disabledReason || 'Причина не указана'}
+                    {u.disabledBy || 'Автор не указан'} · {u.disabledAt ? moscowTime(u.disabledAt,false,zone) : 'Дата не указана'} · {u.disabledReason || 'Причина не указана'}
                   </p>}
                   <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{u.email+' · '+(ROLE_LABELS[u.role]||u.role)}{u.projectName?' · '+u.projectName:''}</p>
                   <div style={{display:'flex',gap:'5px',flexWrap:'wrap'}}>
@@ -512,7 +529,7 @@ function UsersPage({
                 <button onClick={()=>openMaxBinding(u)} title={messengerLoading?'Связки загружаются':'Привязать MAX'} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>MAX</button>
                 <button onClick={()=>editUser(u)} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}><Edit2 size={11}/></button>
                 {u.twoFactorEnabled&&<button onClick={()=>resetUserTwoFactor?.(u)} title="Сбросить 2FA" style={{...btnG,padding:'5px 8px',fontSize:'11px'}}>2FA</button>}
-                {u.active===false?<button aria-label={"Включить доступ " + u.name} onClick={()=>toggleUserActive(u,true)} style={{...btnGr,padding:'5px 8px',fontSize:'11px'}}><Check size={11}/></button>:u.id!==user.id&&<button aria-label={"Отключить доступ " + u.name} title="Отключить доступ. История останется в системе." onClick={()=>requestDisable(u)} style={{...btnR,padding:'5px 8px',fontSize:'11px'}}><X size={11}/> Отключить доступ</button>}
+                {u.active===false?<button aria-label={"Включить доступ " + u.name} onClick={()=>setPendingEnable(u)} style={{...btnGr,padding:'5px 8px',fontSize:'11px'}}><Check size={11}/></button>:u.id!==user.id&&<button aria-label={"Отключить доступ " + u.name} title="Отключить доступ. История останется в системе." onClick={()=>requestDisable(u)} style={{...btnR,padding:'5px 8px',fontSize:'11px'}}><X size={11}/> Отключить доступ</button>}
               </div>
             </div>))}
           </div>)}

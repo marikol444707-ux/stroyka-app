@@ -129,7 +129,9 @@ export default function ProjectsPage({ ctx }) {
   const currentUser = user || {};
   const currentRole = currentUser.role || '';
   const isLeadershipUser = typeof isLeadership === 'function' ? isLeadership() : Boolean(isLeadership);
-  const isFinanceUser = typeof isFinanceRole === 'function' ? isFinanceRole() : Boolean(isFinanceRole);
+  const summaryRole=ctx.companyContext?.selectedCompany?.role || currentRole;
+  const restrictFinance=['прораб','главный_инженер'].includes(summaryRole);
+  const isFinanceUser = !restrictFinance && (typeof isFinanceRole === 'function' ? isFinanceRole() : Boolean(isFinanceRole));
   const canArchiveProjects = currentRole === 'директор';
 
   const archiveProject = async (project) => {
@@ -188,7 +190,7 @@ export default function ProjectsPage({ ctx }) {
                 </select>
                 {newProject.client&&!newProject.clientId&&<p role="alert" style={{color:C.warning,fontSize:'12px',margin:0}}>Старое название «{newProject.client}» не связано с точной карточкой. Выберите заказчика из списка.</p>}
                 <select value={newProject.status} onChange={e=>setNewProject({...newProject,status:e.target.value})} style={{...inp,marginBottom:0}}>{['Планирование','В работе','Заморожен'].map(s=><option key={s}>{s}</option>)}</select>
-                <input placeholder="Бюджет" type="number" step="any" inputMode="decimal" value={newProject.budget} onChange={e=>setNewProject({...newProject,budget:e.target.value})} style={{...inp,marginBottom:0}}/>
+                {!restrictFinance&&<input placeholder="Бюджет" type="number" step="any" inputMode="decimal" value={newProject.budget} onChange={e=>setNewProject({...newProject,budget:e.target.value})} style={{...inp,marginBottom:0}}/>}
                 <input placeholder="Дедлайн" type="date" value={newProject.deadline} onChange={e=>setNewProject({...newProject,deadline:e.target.value})} style={{...inp,marginBottom:0}}/>
                 <select value={newProject.pricelistId||''} onChange={e=>setNewProject({...newProject,pricelistId:e.target.value?Number(e.target.value):null})} style={{...inp,marginBottom:0}}><option value="">Прайс-лист</option>{pricelists.filter(pl=>!isEstimatePricelist(pl)||Number(pl.id)===Number(newProject.pricelistId)).map(pl=><option key={pl.id} value={pl.id}>{pl.name}</option>)}</select>
                 <input placeholder="Этажей (например: 3)" type="number" step="any" inputMode="decimal" value={newProject.floors||''} onChange={e=>setNewProject({...newProject,floors:e.target.value})} style={{...inp,marginBottom:0}}/>
@@ -198,7 +200,6 @@ export default function ProjectsPage({ ctx }) {
               <div style={{display:'flex',gap:'10px',marginTop:'15px'}}><button onClick={saveProject} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Создать'}</button><button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={btnG}><X size={14}/>Отмена</button></div>
             </div>)}
             {visibleProjects((showArchive?projects.filter(pr=>pr.archived):projects.filter(pr=>!pr.archived))).map(p=>{
-              const summaryRole=ctx.companyContext?.selectedCompany?.role || currentRole;
               const summaryKey=[p.companyId??p.company_id??ctx.companyContext?.selectedCompanyId,p.id,summaryRole].join(':');
               const displayProject={...p,budget:displayedProjectBudget(p,estimatesList)};
               const _bs=projectBudgetSpent(p);const total=_bs.total;
@@ -227,7 +228,7 @@ export default function ProjectsPage({ ctx }) {
                   <div style={{borderBottom:'1.5px solid '+C.border,backgroundColor:C.bg,padding:'18px 16px 10px'}}>
                     <ProjectTabsNav
                       C={C}
-                    role={currentRole}
+                    role={summaryRole}
                       activeProjectTab={activeProjectTab}
                       activeTabGroup={activeTabGroup}
                       setActiveProjectTab={setActiveProjectTab}
@@ -428,7 +429,7 @@ export default function ProjectsPage({ ctx }) {
                         openConfirmModal={openConfirmModal}
                         setRejectingEntry={setRejectingEntry}
                         canConfirm={isProrab()}
-                        showCustomerTotals={['директор','зам_директора','бухгалтер','сметчик','главный_инженер'].includes(user?.role)}
+                        showCustomerTotals={['директор','зам_директора','бухгалтер','сметчик','главный_инженер'].includes(summaryRole)}
                         fileSrc={fileSrc}
                         setShowPhotoModal={setShowPhotoModal}
                         C={C}
@@ -561,7 +562,7 @@ export default function ProjectsPage({ ctx }) {
                       />
                     )}
 
-                    {activeProjectTab==='Финансы'&&(
+                    {activeProjectTab==='Финансы'&&!restrictFinance&&(
                       <ProjectFinanceTab
                         C={C}
                         EXPENSE_CATEGORIES={EXPENSE_CATEGORIES}

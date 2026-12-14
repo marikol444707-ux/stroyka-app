@@ -17,3 +17,10 @@ describe('projectTabGroupsForRole', () => {
     expect(object.tabs).toContain('Материалы');
   });
 });
+
+it('keeps estimates but removes finance and brigade settlements for chief engineer',()=>{
+  const names=projectTabGroupsForRole('главный_инженер').flatMap(group=>group.tabs);
+  expect(names).toContain('Смета');
+  expect(names).not.toContain('Финансы');
+  expect(names).not.toContain('Расчёт с бригадой');
+});

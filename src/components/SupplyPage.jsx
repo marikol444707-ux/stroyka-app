@@ -40,6 +40,7 @@ export default function SupplyPage({
   supplyTab,
   setSupplyTab,
   supplyRequests,
+  loading,
   listSearch,
   setListSearch,
   matchSearch,
@@ -440,7 +441,7 @@ export default function SupplyPage({
       )}
 
       {curTab !== 'catalog' && curTab !== 'invoices' && curTab !== 'suppliers' && curTab !== 'deliveries' && (
-        <SupplyRequestsList
+        <SupplyRequestsList loading={loading}
           API={API}
           C={C}
           card={card}

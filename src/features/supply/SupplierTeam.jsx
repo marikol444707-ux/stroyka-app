@@ -1,6 +1,8 @@
+import {companyStamp,useCompanyZone} from '../../utils/moscowTime';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 
 export default function SupplierTeam({API,context,C={},mode='team',onChanged}) {
+  const zone=useCompanyZone();
  const leaders=(context?.suppliers||[]).filter(s=>s.role==='leader');
  const [selected,setSelected]=useState('');
  const supplierId=leaders.some(s=>String(s.id)===selected)?selected:String(leaders[0]?.id||'');
@@ -91,7 +93,7 @@ export default function SupplierTeam({API,context,C={},mode='team',onChanged}) {
    {(data.history||[]).map(event=>{
     const memberName=id=>id?(data.members.find(m=>m.id===id)?.name||`Менеджер №${id}`):'Не назначен';
     const labels={assign_customer:'Смена ответственного',member_active:event.result.active?'Включение менеджера':'Отключение менеджера',invite_manager:'Приглашение менеджера',revoke_invite:'Отзыв приглашения'};
-    return <p key={event.id}>{new Date(event.createdAt).toLocaleString('ru-RU')} · {event.actorName} · {labels[event.action]||event.action}
+    return <p key={event.id}>{companyStamp(event.createdAt,zone)} · {event.actorName} · {labels[event.action]||event.action}
      {event.action==='assign_customer'&&` · Заказчик №${event.result.companyId}: ${memberName(event.result.previousMemberId)} → ${memberName(event.result.memberId)}`}
      {event.action==='member_active'&&` · ${memberName(event.result.memberId)}`}
      {event.details.reason&&` · ${event.details.reason}`}</p>;

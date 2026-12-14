@@ -99,8 +99,7 @@ export const createUserAccessActions = ({
       alert('Нельзя отключить себя!');
       return;
     }
-    const label = nextActive ? 'Включить доступ пользователю?' : 'Отключить доступ пользователю? История останется в системе.';
-    if ((nextActive || !reason) && !window.confirm(label)) return;
+    if (!nextActive && !reason && !window.confirm('Отключить доступ пользователю? История останется в системе.')) return;
     if (nextActive) {
       await scopedFetch(API + '/users/' + u.id, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
         name: u.name,

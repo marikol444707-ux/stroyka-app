@@ -145,7 +145,7 @@ function SupplyRequestForm({
       <textarea placeholder="Комментарий (для чего, особенности)" value={newSupplyReq.notes} onChange={e=>setNewSupplyReq({...newSupplyReq,notes:e.target.value})} style={{...inp,height:'60px',resize:'vertical'}}/>
 
       <div style={{padding:'10px 12px',backgroundColor:C.infoLight||C.warningLight,border:'1.5px solid '+(C.infoBorder||C.warningBorder),borderRadius:'8px',marginBottom:'12px',fontSize:'12px',color:C.text}}>
-        Достаточно одного подтверждения от прораба, главного инженера, снабженца, замдиректора или директора. После утверждения система запросит КП у всех активных поставщиков указанной категории. Если совпадений нет, выберите поставщиков вручную.
+        Материал вне сметы можно добавить вручную. Такую заявку поставщикам отправят только после решения директора. Для заявки по смете достаточно одного подтверждения от прораба, главного инженера, снабженца, замдиректора или директора. После утверждения система запросит КП у всех активных поставщиков указанной категории. Если совпадений нет, выберите поставщиков вручную.
       </div>
       {options.error && <p role="status">Не удалось загрузить материалы сметы. Проверьте название и единицу вручную.</p>}
       {error && <p role="alert" style={{color:C.danger,fontSize:'12px'}}>{error}</p>}

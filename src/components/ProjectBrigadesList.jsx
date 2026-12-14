@@ -8,6 +8,7 @@ export default function ProjectBrigadesList({
   project,
   projectName,
   brigadeContracts = [],
+  showSettlement = true,
   openBrigadeContract,
   setBrigadeContracts,
   C,
@@ -57,7 +58,7 @@ export default function ProjectBrigadesList({
         {(showHistory || historical.length > 0) && <button type="button" aria-pressed={showHistory} onClick={() => setShowHistory(value => !value)} style={{background:'transparent',border:'1px solid '+C.border,borderRadius:'8px',padding:'8px 12px',color:C.text,cursor:'pointer'}}>{showHistory ? 'Скрыть историю' : `История и черновики · ${historical.length}`}</button>}
       </div>
       {deleteError && <p role="alert" style={{color:C.danger,fontSize:'13px'}}>{deleteError}</p>}
-      <div style={{...card, padding: '14px', marginBottom: '12px', backgroundColor: C.bg, display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '10px'}}>
+      {showSettlement && <div style={{...card, padding: '14px', marginBottom: '12px', backgroundColor: C.bg, display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '10px'}}>
         <div>
           <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 3px'}}>Всего к оплате бригадам</p>
           <b style={{color: C.accent, fontSize: '15px'}}>{balanceMoney(totalDue)}</b>
@@ -70,7 +71,7 @@ export default function ProjectBrigadesList({
           <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 3px'}}>Остаток</p>
           <b style={{color: totalOwe > 0 ? C.danger : C.success, fontSize: '15px'}}>{balanceMoney(totalOwe)}</b>
         </div>
-      </div>
+      </div>}
 
       {contracts.length === 0 && <p style={{color:C.textSec}}>{showHistory ? 'В истории пока нет договоров.' : 'Действующих договоров нет. Черновики и аннулированные записи находятся в истории.'}</p>}
       <div style={{...card,padding:'0 16px',overflow:'hidden'}}>
@@ -82,12 +83,12 @@ export default function ProjectBrigadesList({
             <div style={{flex: 1}}>
               <b style={{color: C.text, fontSize: '13px'}}>{bc.brigadeName}</b>
               <p style={{color: C.textSec, margin: '3px 0', fontSize: '12px'}}>{bc.contractorType + ' · ' + bc.status}{bc.workPackage ? ' · ' + bc.workPackage : ''}</p>
-              <div style={{display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '2px'}}>
+              {showSettlement && <div style={{display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '2px'}}>
                 <span style={{fontSize: '12px', color: C.accent}}>{(Number(bc.settlementVersion) === 2 ? 'По актам: ' : 'К оплате: ') + balanceMoney(due)}</span>
                 <span style={{fontSize: '12px', color: C.success}}>{'Оплачено: ' + balanceMoney(paid)}</span>
                 {owe > 0 && <span style={{fontSize: '12px', color: C.danger, fontWeight: '700'}}>{'Остаток: ' + balanceMoney(owe)}</span>}
                 {known && due > 0 && owe <= 0 && <span style={{fontSize: '12px', color: C.success, fontWeight: '700'}}>✓ Оплачено полностью</span>}
-              </div>
+              </div>}
             </div>
             <div style={{display: 'flex', gap: '8px', alignItems: 'center'}}>
               <ChevronRight size={16} color={C.textMuted}/>

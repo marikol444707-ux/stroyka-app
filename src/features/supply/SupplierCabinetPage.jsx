@@ -397,6 +397,9 @@ export default function SupplierCabinetPage({
               const myOffersForMe = myOffers.filter(o=>String(o.requestId)===detailId);
               if (!detailId) return null;
               if (myOffersForMe.length===0) return null;
+              if ((supplyRequests || []).some(r=>String(r.id)===detailId && r.status==='Отменена')) {
+                return <p role="status">Заявка отменена заказчиком. Отправлять КП не требуется.</p>;
+              }
               const waiting = myOffersForMe.filter(o=>o.status==='Ожидает ответа');
               const responded = myOffersForMe.filter(o=>o.status==='Получено');
               const won = myOffersForMe.filter(o=>o.status==='Утверждено');

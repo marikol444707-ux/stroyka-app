@@ -30,6 +30,7 @@ class SupplyHistoryModel(BaseModel):
 
 
 def register_supply_history_module(app, deps):
+    from ..money import amount_column
     get_db = deps["get_db"]
     get_current_user = deps["get_current_user"]
     require_roles = deps["require_roles"]
@@ -61,7 +62,8 @@ def register_supply_history_module(app, deps):
             role = current_user.get("role")
             page_sql, page_params = limit_offset_sql(limit, offset)
             select_sql = ("SELECT id,company_id as \"companyId\",supplier_id as \"supplierId\",material_name as \"materialName\",quantity,unit,"
-                          "price_per_unit as \"pricePerUnit\",total_price as \"totalPrice\",project,date,status,"
+                          f"{amount_column('h','price_per_unit',cur)} as \"pricePerUnit\","
+                          f"{amount_column('h','total_price',cur)} as \"totalPrice\",project,date,status,"
                           "confirmed_by as \"confirmedBy\",COALESCE(work_package,'') as \"workPackage\" "
                           "FROM supply_history h")
             if role == "поставщик":

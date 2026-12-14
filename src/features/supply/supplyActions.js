@@ -213,7 +213,9 @@ export const createSupplyActions = ({
     setShowForm(false);
     const supplierIds = (newRequest.selectedSuppliers || []).filter(Boolean);
     const approvalComplete = Boolean(data.prorabConfirmedAt && data.directorApprovedAt);
-    if (Array.isArray(data.notifications)) {
+    if (data.outsideEstimate) {
+      notify('Заявка вне сметы ждёт решения директора.', 'supply');
+    } else if (Array.isArray(data.notifications)) {
       notify('Заявка создана. ' + supplyNotificationSummary(data), 'supply');
     } else if (data.status === 'КП запрошены') {
       notify('Запросы КП созданы для поставщиков категории.', 'supply');
@@ -307,6 +309,11 @@ export const createSupplyActions = ({
     markCreated();
     setNewSupplyReq({ items: [{ materialName: '', quantity: '', unit: 'шт', workPackage: '' }], project: '', urgency: 'обычная', notes: '', category: '' });
     setShowSupplyForm(false);
+    if (data.outsideEstimate) {
+      notify('Заявка вне сметы ждёт решения директора.', 'supply');
+      await refreshCreatedRequests();
+      return;
+    }
     const msg = valid.length > 1
       ? ('Заявка из ' + valid.length + ' позиций — объект ' + newSupplyReq.project)
       : ('Заявка «' + valid[0].materialName + '» — объект ' + newSupplyReq.project);
@@ -399,14 +406,25 @@ export const createSupplyActions = ({
     await refreshData();
   };
 
-  const cancelSupply = async (id) => {
-    if (!window.confirm('Отменить заявку?')) return;
-    await fetch(API + '/supply-requests/' + id, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'cancel' }),
-    });
-    await refreshData();
+  const cancelSupply = async (id, reason) => {
+    if (!reason && !window.confirm('Отменить заявку?')) return;
+    try {
+      const response = await fetch(API + '/supply-requests/' + id, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'cancel', reason }),
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(()=>({}));
+        alert(result.detail || 'Не удалось отменить заявку');
+        return false;
+      }
+      await refreshData();
+      return true;
+    } catch (_) {
+      alert('Не удалось проверить статус отмены. Обновите список заявок.');
+      return false;
+    }
   };
 
   const loadSupplyStockCheck = async (id) => {

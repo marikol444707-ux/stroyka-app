@@ -25,6 +25,7 @@ function SupplyRequestsList(props) {
   }, [props.supplyExpandedId]);
 
   if ((list || []).length === 0) {
+    if (props.loading) return <p role="status">Загрузка…</p>;
     return <SupplyRequestsEmpty C={C} card={card} />;
   }
 

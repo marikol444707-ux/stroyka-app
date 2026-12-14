@@ -61,7 +61,9 @@ export default function ProjectBrigadeCalculationTab({
   tblH,
   tblC,
 }) {
-  const foreman = (companyContext?.selectedCompany?.role || user?.role) === 'прораб';
+  const role = companyContext?.selectedCompany?.role || user?.role;
+  if (role === 'главный_инженер') return null;
+  const foreman = role === 'прораб';
   const showFinance = !foreman && financeAllowed;
   const showLeadership = !foreman && leadershipAllowed;
   return (
@@ -75,14 +77,14 @@ export default function ProjectBrigadeCalculationTab({
         )}
       </div>
 
-      <ProjectBrigadeBudgetSummary
+      {!foreman && <ProjectBrigadeBudgetSummary
         project={project}
         projectName={project.name}
         brigadeContracts={brigadeContracts}
         smetaTotal={smetaTotal}
         C={C}
         card={card}
-      />
+      />}
 
       {showLeadership && showBrigadeForm && (
         <ProjectBrigadeCreateForm
@@ -110,7 +112,7 @@ export default function ProjectBrigadeCalculationTab({
 
       {selectedBrigadeContract ? (
         <div>
-          <ProjectBrigadeSelectedHeader user={user} projectCity={project.city}
+          <ProjectBrigadeSelectedHeader executionOnly={foreman} user={user} projectCity={project.city}
             projectName={project.name}
             projectId={project.id}
             selectedBrigadeContract={selectedBrigadeContract}
@@ -180,7 +182,7 @@ export default function ProjectBrigadeCalculationTab({
             btnR={btnR}
           />
 
-          <ProjectBrigadeActPaymentPanel
+          {!foreman && <ProjectBrigadeActPaymentPanel
             {...{companyContext, user, onChanged}}
             project={project}
             selectedBrigadeContract={selectedBrigadeContract}
@@ -202,10 +204,10 @@ export default function ProjectBrigadeCalculationTab({
             btnG={btnG}
             btnB={btnB}
             btnR={btnR}
-          />
+          />}
         </div>
       ) : (
-        <ProjectBrigadesList
+        <ProjectBrigadesList showSettlement={!foreman}
           project={project}
           projectName={project.name}
           brigadeContracts={brigadeContracts}

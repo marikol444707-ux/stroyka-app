@@ -64,6 +64,10 @@ def attach_summaries(cur, projects, actors):
         cur.execute(sql, params)
         return cur.fetchall()
     calculate_visible_projects(fetch, visible)
+    for (company_id, _), project in visible.items():
+        if actors[company_id].get('role') == 'главный_инженер' and 'estimateSummary' in project:
+            summary = project['estimateSummary']
+            project['estimateSummary'] = {k: summary[k] for k in ('source', 'percent') if k in summary}
 
 
 def calculate_visible_projects(fetch, visible):

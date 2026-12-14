@@ -174,6 +174,9 @@ def _supply_response_for_role(row, user: dict):
     role = (user.get("role") or "").strip().lower()
     if role == "поставщик":
         return sanitize_supplier_request_response(data)
+    from .decisions import outside_line
+    if any(outside_line(line) for line in _json_list_or_empty(data.get("itemsJson"))):
+        data['outsideEstimate'] = True
     if role != "прораб" and role not in WORKER_EXECUTION_ROLES:
         return data
     items = _json_list_or_empty(data.get("itemsJson"))

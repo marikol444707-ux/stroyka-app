@@ -145,6 +145,7 @@ jobs:
       - name: Run mandatory PostgreSQL checks for migration locks and rollback
         run: |
           export PATH="$(pg_config --bindir):$PATH"
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips backend.features.company_context.test_list_six_postgres
           python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips backend.features.company_context.test_release_508_postgres
 
       - name: Run mandatory PostgreSQL checks for company selection, journals and invitations
