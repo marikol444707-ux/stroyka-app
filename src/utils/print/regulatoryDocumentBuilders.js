@@ -435,7 +435,13 @@ export const buildTBContentDoc = (entry = {}, context = {}) => {
   (entry.participants || []).forEach((participant, index) => {
     html += `<tr><td>${index + 1}</td><td>${docEsc(participant)}</td><td></td><td style="min-width:120px"></td><td>${docEsc(entry.date)}</td></tr>`;
   });
-  html += `</table><div class="signatures"><div class="sig"><div class="sig-line">Инструктаж провёл: ${docEsc(entry.instructor)}</div></div></div>`;
+  (entry.attendance?.members||[]).forEach((m,i)=>{
+    html += `<tr><td>${(entry.participants||[]).length+i+1}</td><td>${docEsc(m.name)}</td><td></td><td></td><td>${docEsc(m.confirmedAt || 'Нет подтверждения')}</td></tr>`;
+  });
+  html+='</table>';
+  if (entry.attendance?.cancelledAt) html+='<p>Аннулировано · '+docEsc(entry.attendance.reason)+'</p>';
+  if (entry.attendance?.repeatOn) html+='<p>Повторный инструктаж · '+docEsc(entry.attendance.repeatOn)+'</p>';
+  html += `<div class="signatures"><div class="sig"><div class="sig-line">Инструктаж провёл: ${docEsc(entry.instructor)}</div></div></div>`;
   return html;
 };
 

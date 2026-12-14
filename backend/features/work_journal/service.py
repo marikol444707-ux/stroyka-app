@@ -279,7 +279,11 @@ def mask_work_journal_money(row, actor, worker_roles):
             "pricePerUnit", "total", "executionPricePerUnit", "executionTotal",
             "customerPricePerUnit", "customerTotal",
         ):
-            item[key] = 0
+            if role == "стройконтроль":
+                item.pop(key, None)
+                item.pop("executionPriceMode", None)
+            else:
+                item[key] = 0
     elif role in set(worker_roles):
         item["customerPricePerUnit"] = 0
         item["customerTotal"] = 0

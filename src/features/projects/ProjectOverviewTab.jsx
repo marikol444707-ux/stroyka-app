@@ -20,6 +20,7 @@ export function brigadeCompletionLabel(contracts = [], journal = [], project, pr
 }
 
 export default function ProjectOverviewTab({
+  summaryKey,
   budgetSpent,
   cat = {},
   ctx,
@@ -90,7 +91,12 @@ export default function ProjectOverviewTab({
     projects,
   } = ctx;
 
+  if (ctx.estimatesPage?.loading || ctx.initialDataLoaded===false) {
+    return <p role="status" style={{padding:16}}>Загружаем сметы и показатели объекта…</p>;
+  }
   const p = project;
+  const summaryRole=ctx.companyContext?.selectedCompany?.role || user?.role;
+  const financialSummary=['директор','зам_директора','бухгалтер'].includes(summaryRole);
   const {signed:projectContracts,drafts} = contractGroups(contractsForProject(brigadeContracts,p));
   const _bs = budgetSpent || {};
   const isFinanceUser = typeof isFinanceRole === 'function' ? isFinanceRole() : Boolean(isFinanceRole);
@@ -261,7 +267,7 @@ export default function ProjectOverviewTab({
         ))}
       </div>
 
-      {user && ['директор', 'зам_директора', 'бухгалтер', 'прораб'].includes(user.role) && (() => {
+      {user && ['директор', 'зам_директора', 'бухгалтер', 'прораб'].includes(summaryRole) && (() => {
         const smetaItems = activeEstimatesForProject(p, 'Заказчик').flatMap(est => (_sectionsOfEst(est) || []).flatMap(s => (s.items || []).map(i => ({ ...i, section: s.name, workPackage: estimatePackage(est) }))));
         const norm = (s) => (s || '').toLowerCase().replace(/[.,;:()«»"'-]/g, ' ').replace(/\s+/g, ' ').trim();
         const matchScore = (a, b) => {
@@ -289,7 +295,7 @@ export default function ProjectOverviewTab({
         const fmt = (n) => Number(n || 0).toLocaleString('ru-RU');
         const payload = {
           project: p.name,
-          total: smetaItems.reduce((s, i) => s + estimateItemTotal(i), 0),
+          ...(financialSummary ? {total:smetaItems.reduce((s, i) => s + estimateItemTotal(i), 0)} : {}),
           workProgress: workProgress.filter(w => w.plan > 0),
           materials: matPlan,
           stock: projMaterials.map(m => ({ name: m.name, qty: Number(m.quantity || 0), unit: m.unit })),
@@ -299,7 +305,7 @@ export default function ProjectOverviewTab({
         let _h = 0;
         for (let i = 0; i < payloadStr.length; i++) _h = ((_h * 31) + payloadStr.charCodeAt(i)) | 0;
         const currentHash = (_h >>> 0).toString(16);
-        const cached = projectAiSummaries[p.name];
+        const cached = projectAiSummaries[summaryKey];
         const isFresh = cached && cached.payloadHash === currentHash;
         const fmtAgo = (iso) => {
           if (!iso) return '';
@@ -313,7 +319,7 @@ export default function ProjectOverviewTab({
         };
         const runAiSummary = async () => {
           const prompt = 'Объект "' + p.name + '". Проанализируй прогресс и материальный учёт. Данные ниже.\n\n' + JSON.stringify(payload, null, 1) + '\n\nОТВЕТЬ СТРОГО JSON (без markdown):\n{\n  "summary":"одна-две фразы общего впечатления",\n  "progress":[{"what":"что","status":"в норме|отставание|опережение","note":"что заметил"}],\n  "materials":[{"what":"материал","problem":"нехватка|избыток|пропажа|норма","action":"что сделать","amount":число_или_0}],\n  "alerts":[{"type":"критично|внимание|совет","text":"что"}]\n}\nИспользуй только данные из payload. Если данных мало — пиши "недостаточно данных".';
-          setProjectAiSummaries(prev => ({ ...prev, [p.name]: { ...(prev[p.name] || {}), loading: true } }));
+          setProjectAiSummaries(prev => ({ ...prev, [summaryKey]: { ...(prev[summaryKey] || {}), loading: true } }));
           try {
             const res = await fetch(API + '/ai-chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: prompt }], jsonOnly: true }) });
             const data = await res.json();
@@ -341,18 +347,18 @@ export default function ProjectOverviewTab({
               }
               if (Array.isArray(parsed.materials) && parsed.materials.length) {
                 ln.push('📦 МАТЕРИАЛЫ');
-                parsed.materials.forEach((m, n) => ln.push((n + 1) + '. ' + (m.what || '?') + ' — ' + (m.problem || '?') + (m.action ? ' → ' + m.action : '') + (m.amount ? ' (' + fmt(m.amount) + ')' : '')));
+                parsed.materials.forEach((m, n) => ln.push((n + 1) + '. ' + (m.what || '?') + ' — ' + (m.problem || '?') + (m.action ? ' → ' + m.action : '') + (financialSummary && m.amount ? ' (' + fmt(m.amount) + ')' : '')));
               }
               out = ln.join('\n');
             } else {
               out = raw || 'Ошибка ответа ИИ';
             }
             try {
-              await fetch(API + '/project-ai-summary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectName: p.name, payloadHash: currentHash, summary: out }) });
+              if (financialSummary) await fetch(API + '/project-ai-summary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectName: p.name, payloadHash: currentHash, summary: out }) });
             } catch {}
-            setProjectAiSummaries(prev => ({ ...prev, [p.name]: { exists: true, payloadHash: currentHash, summary: out, updatedAt: new Date().toISOString(), loading: false } }));
+            setProjectAiSummaries(prev => ({ ...prev, [summaryKey]: { exists: true, payloadHash: currentHash, summary: out, updatedAt: new Date().toISOString(), loading: false } }));
           } catch {
-            setProjectAiSummaries(prev => ({ ...prev, [p.name]: { ...(prev[p.name] || {}), loading: false, error: 'Ошибка соединения с AI' } }));
+            setProjectAiSummaries(prev => ({ ...prev, [summaryKey]: { ...(prev[summaryKey] || {}), loading: false, error: 'Ошибка соединения с AI' } }));
           }
         };
 

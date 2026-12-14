@@ -272,6 +272,15 @@ class DocumentAccessRouteTests(unittest.TestCase):
 
                 self.assertEqual(raised.exception.status_code, 404)
 
+    def test_npd_file_is_private_even_for_a_foreman_in_the_same_company(self):
+        with TemporaryDirectory() as upload_dir:
+            connection = FakeConnection(dict(id=31,company_id=4,project_id=None,context='npd',
+                file_url='/uploads/company-4-npd/npd/file.pdf',storage_key='',uploaded_by_id=8))
+            app,*_ = self._register(connection, upload_dir)
+            with self.assertRaises(HTTPException) as error:
+                app.routes[("GET", "/tenant-files/{file_id}")](31, current_user={"id":9,"role":"прораб"})
+            self.assertEqual(error.exception.status_code,403)
+
     def test_metadata_read_uses_stored_company_and_project(self):
         with TemporaryDirectory() as upload_dir:
             connection = FakeConnection({

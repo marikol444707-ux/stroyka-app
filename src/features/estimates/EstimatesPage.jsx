@@ -33,6 +33,9 @@ export default function EstimatesPage({ ctx }) {
   } = ctx;
   const effectiveUserRole = estimateRoleForContext(user, companyContext);
   const progressOnly = ['прораб', 'главный_инженер'].includes(effectiveUserRole);
+  const visibleIssues = estimate => effectiveUserRole === 'прораб'
+    ? estimateQualityRows(estimate).filter(issue => issue.status !== 'Нулевая сумма работы')
+    : estimateQualityRows(estimate);
   const isLeadershipUser = canManageEstimateForContext(user, companyContext);
   const canActivateEstimate = canActivateEstimateForContext(user, companyContext);
   const currentTab = canActivateEstimate ? estimatesTab : 'list';
@@ -127,7 +130,7 @@ export default function EstimatesPage({ ctx }) {
                   importValidating={importValidating}
                   importValidationWarnings={importValidationWarnings}
                   setImportValidationWarnings={setImportValidationWarnings}
-                  estimateIssues={estimateQualityRows(selectedEstimate)}
+                  estimateIssues={visibleIssues(selectedEstimate)}
                   onJumpToIssue={jumpToEstimateIssue}
                 />
                 <EstimateSelectedToolbar
@@ -143,7 +146,7 @@ export default function EstimatesPage({ ctx }) {
                   estimateTypeIcon={estimateTypeIcon}
                   estimatesList={estimatesList}
                   hasDiff={Boolean(estimateDiffBaseFor(selectedEstimate))}
-                  issueCount={estimateQualityRows(selectedEstimate).length}
+                  issueCount={visibleIssues(selectedEstimate).length}
                   onAiAnalysis={handleEstimateAiAnalysis}
                   onBack={()=>setSelectedEstimate(null)}
                   onDetectHiddenWorks={handleDetectEstimateHiddenWorks}
@@ -154,7 +157,7 @@ export default function EstimatesPage({ ctx }) {
                   onCreateReconciliation={()=>{const base=estimateDiffBaseFor(selectedEstimate);if(base)createEstimateReconciliation(base,selectedEstimate);}}
                   onPreview={handlePreviewSelectedEstimate}
                   onShowDiff={handleShowSelectedEstimateDiff}
-                  onToggleIssuesOnly={()=>estimateQualityRows(selectedEstimate).length&&setShowEstimateIssuesOnly(v=>!v)}
+                  onToggleIssuesOnly={()=>visibleIssues(selectedEstimate).length&&setShowEstimateIssuesOnly(v=>!v)}
                   onToggleTemplate={handleToggleSelectedEstimateTemplate}
                   sameEstimateGroup={sameEstimateGroup}
                   selectedEstimate={selectedEstimate}
@@ -203,7 +206,7 @@ export default function EstimatesPage({ ctx }) {
                   mobileExpandedRenderLists={mobileExpandedRenderLists}
                   setMobileExpandedRenderLists={setMobileExpandedRenderLists}
                   isMobile={isMobile}
-                  estimateQualityRows={estimateQualityRows}
+                  estimateQualityRows={visibleIssues}
                   setSelectedEstimate={setSelectedEstimate}
                   setEstimatesList={setEstimatesList}
                   persistEstimate={persistEstimate}
@@ -216,6 +219,7 @@ export default function EstimatesPage({ ctx }) {
                 {effectiveUserRole !== 'прораб' && <EstimateTotalCard C={C} card={card} total={(selectedEstimate.sections||[]).flatMap(s=>s.items||[]).reduce((sum,i)=>sum+estimateItemTotal(i),0)} />}
               </div>):(<div>
                 <EstimatesListView
+                  hideMoney={effectiveUserRole === 'прораб'}
                   C={C}
                   card={card}
                   badge={badge}

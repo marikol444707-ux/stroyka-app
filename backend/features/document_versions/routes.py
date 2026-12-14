@@ -61,18 +61,22 @@ def register_document_versions_module(app, deps):
                 query += ' AND ' + column + '=%s'
                 params.append(value)
         cur.execute(query + ' ORDER BY v.created_at DESC,v.id DESC LIMIT 200', params)
-        external = any(actor.get('role') in EXTERNAL_ROLES for actor in actors)
+        limited_companies = {
+            int(actor.get('companyId') or actor.get('company_id') or 0) for actor in actors
+            if actor.get('role') in EXTERNAL_ROLES or actor.get('role') in ('прораб', 'стройконтроль')
+        }
         result = []
         for row in cur:
             snapshot = owned_snapshot(row[4], row[2], row[8], row[9], row[10], row[11])
             if snapshot is None:
                 continue
+            limited = row[8] in limited_companies
             item = dict(id=row[0], documentType=row[1], documentId=row[2], versionLabel=row[3],
-                        changedBy='' if external else row[5] or '',
-                        changeReason='' if external else row[6] or '', createdAt=str(row[7]))
+                        changedBy='' if limited else row[5] or '',
+                        changeReason='' if limited else row[6] or '', createdAt=str(row[7]))
             if detail:
                 item['snapshot'] = ({k: v for k, v in snapshot.items() if k in PUBLIC_FIELDS
-                                     and not isinstance(v, (dict, list))} if external else snapshot)
+                                     and not isinstance(v, (dict, list))} if limited else snapshot)
             result.append(item)
             if len(result) >= 200:
                 break

@@ -753,6 +753,8 @@ def register_estimate_write_module(app, deps):
         old_sections = j.loads(prev[0] or "[]")
         submitted = None
         restricted = _current_user.get("role") in PROGRESS_ROLES
+        if "progressOnly" in data and not restricted:
+            raise HTTPException(403, "Обновите страницу после изменения роли")
         if restricted:
             new_sections = progress_sections(old_sections, data, {
                 "name": prev[1], "version": prev[2], "projectName": prev[3], "smetaType": prev[4],

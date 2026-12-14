@@ -95,6 +95,10 @@ export default function ConstructionControlCabinetPage({
     : [];
   const openFile = typeof fileSrc === 'function' ? fileSrc : (value) => value;
 
+  const photos = [...new Set([...works,...acts,...inspections,...remarks]
+    .flatMap(row => [row.photoUrl,row.photos,row.fixPhotoUrl])
+    .flatMap(field => Array.isArray(field) ? field : String(field || '').split(','))
+    .map(url => String(url || '').trim()).filter(Boolean))];
   const [comments,setComments] = useState({});
   const pending = remarks.filter(r=>r.status==='На проверке').length;
   const review = async (id,status)=>{
@@ -189,6 +193,17 @@ export default function ConstructionControlCabinetPage({
               {selected.status ? <span>{' · ' + selected.status}</span> : null}
             </p>
           )}
+          {section === 'photos' && <section aria-label="Фото объекта" style={{...card,padding:16}}>
+            <h3>Фото объекта</h3>
+            {!photos.length && <p>По этому объекту пока нет фотографий.</p>}
+            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(130px,1fr))',gap:12}}>
+              {photos.map((url,index)=><button type="button" key={url} style={{...btnG,padding:0}}
+                onClick={()=>setShowPhotoModal?.(openFile(url))}>
+                <img src={openFile(url)} alt={'Фото объекта '+(index+1)} loading="lazy"
+                  style={{width:'100%',height:140,objectFit:'cover',borderRadius:8}}/>
+              </button>)}
+            </div>
+          </section>}
           {section === 'works' && (
             <section aria-label="Работы и акты" style={{ ...card, padding: '16px' }}>
               <h3 style={{ marginTop: 0, color: colors.text }}>Работы</h3>

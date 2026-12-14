@@ -102,6 +102,19 @@ class AiSummaryRouteTests(unittest.TestCase):
         })
         return app, connection
 
+    def test_foreman_does_not_receive_or_replace_a_financial_summary(self):
+        cursor = FakeCursor(projects=[{"id":10,"company_id":4,"name":"A"}],
+            summary={"payload_hash":"x","summary":"Цена заказчика","updated_at":datetime(2026,7,12)})
+        app, conn = self.build_app(cursor=cursor, actors=[actor(4,"прораб",["A"])])
+        result = app.routes[("GET","/project-ai-summary/{project_name}")](
+            "A", x_company_id="4", x_company_mode="company", current_user={"role":"директор"})
+        self.assertEqual(result, {"exists":False})
+        with self.assertRaises(HTTPException) as error:
+            app.routes[("POST","/project-ai-summary")]({"projectName":"A","summary":"X"},
+                x_company_id="4", x_company_mode="company", current_user={"role":"директор"})
+        self.assertEqual(error.exception.status_code,403)
+        self.assertFalse(conn.committed)
+
     def test_get_reads_summary_by_stored_company_and_project_ids(self):
         cursor = FakeCursor(
             projects=[{"id": 10, "company_id": 4, "name": "Объект A "}],

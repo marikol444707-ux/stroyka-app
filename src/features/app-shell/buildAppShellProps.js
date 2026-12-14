@@ -247,6 +247,8 @@ export function buildAppShellProps({
         rejectComment,
         rejectingEntry,
         returnTool: warehouseActions.returnTool,
+        uploadPhoto: safeUploadPhoto,
+        paymentCompanyId: companyContext.selectedCompanyId,
         saveActPayment: coreRuntime.saveActPayment,
         saveBrigadePayment: coreRuntime.saveBrigadePayment,
         sendAiMessage: coreRuntime.sendAiMessage,

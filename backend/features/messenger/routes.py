@@ -3640,7 +3640,7 @@ def register_messenger_module(app, deps):
         if context.get("mode") != "company":
             raise HTTPException(409, "Выберите одну компанию")
         return resolve_outbox_read_company_ids(context, effective_company_actors(user, context),
-            leadership_roles=("директор",))[0]
+            leadership_roles=("директор","зам_директора"))[0]
 
     # Re-check all conditions atomically on write. A refreshed sending attempt
     # must never be released by a previous review screen.
@@ -3663,12 +3663,13 @@ def register_messenger_module(app, deps):
                 company = review_company(cur, current_user, x_company_id, x_company_mode, "read")
                 cur.execute(f"""SELECT o.id,o.title,o.event_type,o.entity_id,
                             COALESCE(NULLIF(u.name,''),o.chat_id,o.external_user_id) AS recipient,
-                            {review_time} AS started, {review_ready} AS ready, {retry_allowed} AS eligible
+                            {review_time} AS started, {review_ready} AS ready, {retry_allowed} AS eligible,
+                            {review_time} < NOW() - interval '15 minutes' AS overdue
                         FROM messenger_outbox o LEFT JOIN users u ON u.id=o.user_id
                         WHERE {review_scope} ORDER BY started,o.id""", (company,))
                 return {"items": [dict(id=r["id"], title=r["title"], eventType=r["event_type"],
                     entityId=r["entity_id"], recipient=r["recipient"], version=_iso_value(r["started"]),
-                    ready=bool(r["ready"]), canRetry=bool(r["ready"] and r["eligible"]))
+                    overdue=bool(r["overdue"]), ready=bool(r["ready"]), canRetry=bool(r["ready"] and r["eligible"]))
                     for r in cur.fetchall()]}
         finally:
             conn.close()
@@ -4018,6 +4019,9 @@ def register_messenger_module(app, deps):
             row["employee_name"] = context["employee"].get("name") or ""
             row["employee_role"] = context["employee"].get("role") or ""
             return _public_max_invoice_draft(row, duplicate=True)
+        except Exception:
+            conn.rollback()
+            raise
         finally:
             cur.close()
             conn.close()

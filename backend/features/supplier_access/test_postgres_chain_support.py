@@ -107,7 +107,7 @@ def _initialize_schema(runtime, source):
                     cur.execute(import_module('migrations.versions.0108_receipt_originals').SCHEMA_SQL)
                     # Quote and delivery writers require the migrated party snapshots,
                     # including requests seeded directly rather than through the API.
-                    for migration in ('0148_api_error_owner.py',
+                    for migration in ('0148_api_error_owner.py','0149_company_settings.py',
                                       '0073_rfq_requester_snapshots.py',
                                       '0074_offer_party_snapshots.py'):
                         for statement in statements('upgrade', migration):

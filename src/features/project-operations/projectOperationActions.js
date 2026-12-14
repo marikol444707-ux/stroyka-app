@@ -198,6 +198,8 @@ export function createProjectOperationActions({
       program: data.program || '',
       instructionText: data.instructionText || '',
       participants: data.participants || [],
+      participantIds:data.participantIds || [],
+      repeatOn:data.repeatOn || null,
       photoUrl: data.photoUrl || '',
       date: data.date || new Date().toISOString().split('T')[0],
     };
@@ -303,32 +305,41 @@ export function createProjectOperationActions({
       ? Math.max(0, newQty - baseQty)
       : toNum(newUnexpected.quantity);
     const price = toNum(newUnexpected.price);
-    await fetch(API + '/unexpected-works', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-      ...newUnexpected,
+    const draft = {...newUnexpected};
+    if (draft.roomName) draft.notes=['Помещение — '+draft.roomName,draft.notes].filter(Boolean).join('\n');
+    delete draft.roomName;
+    delete draft.price;
+    delete draft.total;
+    const response = await fetch(API + '/unexpected-works', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+      ...draft,
       projectName,
       quantity: deltaQty,
       deltaQuantity: deltaQty,
       baseQuantity: baseQty,
       newRequiredQuantity: newQty,
-      price,
-      total: deltaQty * price,
+      ...(['директор','зам_директора','сметчик'].includes(user.role) ? {price,total:deltaQty*price} : {}),
       addedBy: user.name,
       addedByRole: user.role
     }) });
+    if (!response.ok) {
+      alert((await response.json().catch(()=>({}))).detail || 'Не удалось сохранить допработу');
+      return;
+    }
     notify('Новое изменение к смете: ' + newUnexpected.description, 'unexpected');
     await refreshData();
     setNewUnexpected(EMPTY_ESTIMATE_CHANGE);
   };
 
   const approveUnexpectedWork = async (work, price) => {
-    if (!Number.isFinite(Number(price)) || Math.round(Number(price) * 100) <= 0) {
+    const confirmOnly = ['прораб','главный_инженер'].includes(user.role);
+    if (!confirmOnly && (!Number.isFinite(Number(price)) || Math.round(Number(price) * 100) <= 0)) {
       alert('Укажите цену');
       return;
     }
     const qty = Number(work.deltaQuantity || work.quantity || 0);
     const total = qty * Number(price);
     const status = work.changeType === 'Исключение объёма' ? 'Утверждено' : 'Утверждено отдельной допработой';
-    const approval = await fetch(API + '/unexpected-works/' + work.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, price: Number(price), total, approvedBy: user.name, approvedAt: new Date().toISOString().split('T')[0] }) });
+    const approval = await fetch(API + '/unexpected-works/' + work.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(confirmOnly ? {status} : { status, price: Number(price), total, approvedBy: user.name, approvedAt: new Date().toISOString().split('T')[0] }) });
     if (!approval.ok) {
       const failure = await approval.json().catch(() => ({}));
       alert(failure.detail || 'Не удалось утвердить допработу. Проверьте журнал работ.');

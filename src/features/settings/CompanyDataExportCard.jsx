@@ -14,6 +14,7 @@ async function readError(response) {
 }
 
 export default function CompanyDataExportCard({API, companyId, C, card, btnO, btnG}) {
+  const [history,setHistory]=useState([]);
   const [job, setJob] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -23,6 +24,7 @@ export default function CompanyDataExportCard({API, companyId, C, card, btnO, bt
   useEffect(() => {
     scope.current = companyId;
     setJob(null);
+    setHistory([]);
     setError('');
     setBusy(false);
     if (!companyId) return undefined;
@@ -37,6 +39,7 @@ export default function CompanyDataExportCard({API, companyId, C, card, btnO, bt
         if (stopped || scope.current !== owner || !data) return;
         const latest = (data.items || [])[0];
         if (latest) setJob(latest);
+        setHistory(data.items || []);
       })
       .catch(() => {});
     return () => { stopped = true; };
@@ -72,6 +75,7 @@ export default function CompanyDataExportCard({API, companyId, C, card, btnO, bt
       const data = await response.json().catch(() => ({}));
       if (scope.current !== owner) return;
       if (!response.ok) throw new Error(data.detail || 'Не удалось выгрузить данные компании');
+      setHistory(old=>job ? [job,...old.filter(r=>r.id!==job.id)] : old);
       setJob(data);
     } catch (startError) {
       if (scope.current === owner) setError(startError.message);
@@ -100,6 +104,21 @@ export default function CompanyDataExportCard({API, companyId, C, card, btnO, bt
     URL.revokeObjectURL(link.href);
   };
 
+  const remove = async item => {
+    if (!companyId || busy || !window.confirm('Удалить задание и архив №'+item.id+'? Данные компании сохранятся.')) return;
+    const owner=companyId;
+    setBusy(true);
+    setError('');
+    try {
+      const response=await fetch(API+'/account/export/'+item.id,{method:'DELETE',headers:companyHeaders(owner)});
+      if (!response.ok) throw new Error(await readError(response));
+      if (scope.current!==owner) return;
+      const rest=history.filter(r=>r.id!==item.id);
+      setHistory(rest);
+      if (item.id===job?.id) setJob(rest[0] || null);
+    } catch (e) { if (scope.current===owner) setError(e.message); }
+    finally { if (scope.current===owner) setBusy(false); }
+  };
   const preparing = job && ['queued', 'running'].includes(job.status);
   return (
     <div style={{...card, padding:'16px', marginBottom:'16px'}}>
@@ -111,6 +130,10 @@ export default function CompanyDataExportCard({API, companyId, C, card, btnO, bt
       <button type="button" onClick={start} disabled={!companyId || busy || preparing} style={btnO}>
         Выгрузить все данные компании
       </button>
+      {[job,...history.filter(r=>r.id!==job?.id)].filter(r=>r && Number(r.companyId)===Number(companyId)
+        && !['queued','running'].includes(r.status) && r.canDelete).map(r=>
+        <div key={r.id}>Выгрузка №{r.id} · {r.createdAt} <button type="button" style={btnG}
+          disabled={busy} onClick={()=>remove(r)}>Удалить архив</button></div>)}
       {preparing && <p role="status" style={{color:C.textSec, fontSize:'13px'}}>Готовим архив. Ссылка на скачивание появится здесь.</p>}
       {job && job.status === 'ready' && job.downloadUrl && (
         <button type="button" onClick={download} style={{...btnG, marginLeft:'8px'}}>Скачать архив</button>

@@ -147,11 +147,12 @@ class CompanyBoundaries(unittest.TestCase):
         f = self.fixture
         created = self.api("foreman","POST","/unexpected-works",dict(
             projectName=f["project"], projectId=f["projectId"], workPackage=f["workPackage"],
-            description="Проба без расценки",quantity=2,price=71))
+            description="Проба без расценки",quantity=2))
         self.assertEqual(set(created), {"id","ok"})
         self.api("foreman","POST",f"/unexpected-works/{created['id']}/ai-estimate", expected=403)
-        updated = self.api("foreman","PUT",f"/unexpected-works/{created['id']}",
-            dict(status="Утверждено",price=71))
+        path = f"/unexpected-works/{created['id']}"
+        self.api("director","PUT",path,{"price":71})
+        updated = self.api("foreman","PUT",path,dict(status="Утверждено"))
         self.assertTrue(updated["ok"])
         self.assertLessEqual(set(updated), {"ok","journalId","awaitingCustomer"})
 
@@ -247,7 +248,8 @@ class CompanyBoundaries(unittest.TestCase):
         for (row,) in ids:
             path = f'/unexpected-works/{row}'
             self.api('director', 'PUT', path, {'status': 'invalid'}, expected=400)
-            self.api('foreman', 'PUT', path, {'status': 'Утверждено', 'price': 5, 'approvedAt': 'invalid'})
+            self.api('director', 'PUT', path, {'price': 5})
+            self.api('foreman', 'PUT', path, {'status': 'Утверждено', 'approvedAt': 'invalid'})
             self.api('director', 'PUT', path, {'status': 'Утверждено', 'price': 'NaN'}, expected=400)
         numbers = self.sql("SELECT agreement_number FROM unexpected_works WHERE id IN (%s,%s) ORDER BY id",
                            (ids[0][0], ids[1][0]))
@@ -459,9 +461,15 @@ class CompanyBoundaries(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertEqual((result['plan'],result['budget'],result['percent']), (833.33,833.33,50))
         self.assertEqual(summary('accountant'),result)
+        self.add_role('заказчик')
+        uid = self.fixture['users']['заказчик']['id']
+        self.sql("UPDATE user_company_roles SET assigned_projects=%s WHERE user_id=%s AND company_id=2",
+                 (json.dumps(['Секция расчётов']), uid))
+        self.assertEqual(summary('заказчик'),result)
         self.assertNotIn(project_id, [row['id'] for row in self.api('stranger','GET','/projects')])
         self.sql("UPDATE projects SET budget=%s WHERE id=%s",(333.33,project_id))
         self.assertEqual(summary('director')['budget'],333.33)
+        self.assertEqual(summary('заказчик'),summary('director'))
 
     def test_material_options_only_active_package_with_exact_unit(self):
         import json
@@ -538,8 +546,7 @@ class CompanyBoundaries(unittest.TestCase):
         self.api('chief','GET',f'/ai-tasks/{hidden}/reports',expected=403)
         self.api('chief','POST',f'/ai-tasks/{visible}/accept',{},expected=403)
 
-    def test_foreman_cannot_read_hidden_act_prices(self):
-        f = self.fixture
+    def ensure_act_table(self):
         self.sql("""CREATE TABLE IF NOT EXISTS hidden_works_acts(
             id serial primary key, company_id int, project_name text, estimate_id int, act_number text,
             work_name text, section_name text, brigade text, quantity numeric, unit text,
@@ -549,6 +556,10 @@ class CompanyBoundaries(unittest.TestCase):
             conclusion text, comments text, materials_used text, project_docs text,
             photos text, certificates text, city text, ai_filled bool, paid_status text, paid_amount numeric,
             paid_at text, paid_by text, paid_note text, work_journal_id int, work_package text, created_at timestamp)""")
+
+    def test_foreman_cannot_read_hidden_act_prices(self):
+        f = self.fixture
+        self.ensure_act_table()
         key = self.sql("""INSERT INTO hidden_works_acts(company_id,project_name,work_package,work_name,
             quantity,price_per_unit,total,paid_amount,paid_note)
             VALUES (2,%s,%s,'Проверка акта',2,70,140,100,'Оплачено 100') RETURNING id""",
@@ -556,9 +567,52 @@ class CompanyBoundaries(unittest.TestCase):
         def get(role):
             return next(r for r in self.api(role,'GET','/hidden-works-acts') if r['id']==key)
         self.assertEqual(get('director')['total'],140)
+        self.add_role('стройконтроль')
+        self.assertFalse(set(get('стройконтроль')) & {'total','pricePerUnit','paidAmount','paidNote'})
+        self.api('стройконтроль','PUT',f'/hidden-works-acts/{key}',{'comments':'x'},expected=403)
         row = get('foreman')
         self.assertEqual(row['quantity'],2)
         self.assertTrue(set(row).isdisjoint(('pricePerUnit','total','paidAmount','paidNote')))
+
+        version = self.sql("""INSERT INTO document_versions(document_type,document_id,version_label,
+                    snapshot_json,changed_by,change_reason)
+                SELECT 'hidden_works_act',id,'v1',row_to_json(h)::text,'Сотрудник','Сумма 140'
+                  FROM hidden_works_acts h WHERE id=%s RETURNING id""", (key,))[0][0]
+        path = f'/document-versions/{version}'
+        self.assertEqual(self.api('director','GET',path)['snapshot']['total'],140)
+        for role in ('foreman','стройконтроль'):
+            detail=self.api(role,'GET',path)
+            self.assertEqual(detail['snapshot']['work_name'],'Проверка акта')
+            self.assertTrue(set(detail['snapshot']).isdisjoint(('price_per_unit','total','paid_amount','paid_note')))
+            self.assertNotIn('140',detail['changeReason'])
+
+    def test_manual_hidden_act_uses_one_confirmed_journal_without_prices_or_duplicates(self):
+        f = self.fixture
+        self.ensure_act_table()
+        if 'стройконтроль' not in f['users']:
+            self.add_role('стройконтроль')
+        def entry(company, state):
+            return self.sql("""INSERT INTO work_journal(company_id,project_id,project,description,unit,quantity,
+                    status,customer_price_per_unit,customer_total,work_package,date)
+                VALUES(%s,%s,%s,'Участок испытаний','м',2,%s,42,84,%s,'2026-12-12') RETURNING id""",
+                (company, f['projectId'], f['project'], state, f['workPackage']))[0][0]
+        path = '/hidden-works-acts'
+        journal = entry(2,'Подтверждено')
+        payload = dict(projectId=f['projectId'],workJournalId=journal)
+        self.api('стройконтроль','POST',path,payload,expected=403)
+        self.api('stranger','POST',path,payload,expected=404)
+        self.api('foreman','POST',path,dict(payload,total=1),expected=422)
+        self.api('foreman','POST',path,dict(payload,workJournalId=entry(2,'На проверке')),expected=409)
+        self.api('foreman','POST',path,dict(payload,workJournalId=entry(3,'Подтверждено')),expected=404)
+        saved=self.api('foreman','POST',path,payload)
+        self.assertEqual(set(saved),{'ok','id','actNumber'})
+        self.api('director','POST',path,payload,expected=409)
+        row=next(r for r in self.api('foreman','GET',path) if r['id']==saved['id'])
+        self.assertEqual((row['status'],row['workJournalId'],row['quantity']),('Черновик',journal,2))
+        self.assertEqual(row['workDate'],'2026-12-12')
+        self.assertNotIn('total',row)
+        self.assertEqual(self.sql("SELECT total FROM hidden_works_acts WHERE work_journal_id=%s",(journal,)),[(84,)])
+        self.assertEqual(self.sql("SELECT status FROM work_journal WHERE id=%s",(journal,)),[('Подтверждено',)])
 
     def test_foreman_cannot_read_project_limit(self):
         self.api('foreman','GET','/unexpected-works/limit-check?project_name='+self.fixture['project'], expected=403)
@@ -602,3 +656,111 @@ class CompanyBoundaries(unittest.TestCase):
                                  [('company',2,f['projectId'])])
         finally:
             db.close()
+
+    def add_role(self,role):
+        f = self.fixture
+        email = f'role{len(f["users"])}@example.invalid'
+        uid = self.sql("""INSERT INTO users(name,email,password,role,company_id,active,assigned_projects)
+            SELECT %s,%s,password,%s,2,true,assigned_projects FROM users WHERE id=%s RETURNING id""",
+            (role,email,role,f['users']['foreman']['id']))[0][0]
+        self.sql("""INSERT INTO user_company_roles(user_id,company_id,role,platform_account_id,active,is_default,assigned_projects)
+            SELECT %s,2,%s,1,true,true,assigned_projects FROM user_company_roles WHERE user_id=%s AND company_id=2""",
+            (uid,role,f['users']['foreman']['id']))
+        f['users'][role] = dict(f['users']['foreman'],id=uid,role=role,name=role,email=email)
+
+    def test_line_half_kopeck_on_create(self):
+        f = self.fixture
+        item=self.api('director','POST','/unexpected-works',dict(projectName=f['project'],projectId=f['projectId'],
+            workPackage=f['workPackage'],description='Тестовая строка',price=2.01,quantity=0.5))
+        self.assertEqual(float(self.sql("SELECT total FROM unexpected_works WHERE id=%s",(item["id"],))[0][0]),1.01)
+
+    def test_extra_work_price_roles(self):
+        f = self.fixture
+        data = dict(projectName=f['project'], projectId=f['projectId'], workPackage=f['workPackage'],
+                    description='Тестовая операция',quantity=2)
+        for role in ('главный_инженер','сметчик','зам_директора'):
+            self.add_role(role)
+        item = self.api('director','POST','/unexpected-works',data)
+        path = f"/unexpected-works/{item['id']}"
+        def state():
+            return self.sql('SELECT price,total,approved_at FROM unexpected_works WHERE id=%s',(item['id'],))
+        before = state()
+        for role in ('foreman','главный_инженер'):
+            with self.subTest(role=role):
+                self.api(role,'POST','/unexpected-works',dict(data,price=5),expected=403)
+                self.api(role,'PUT',path,dict(price=5),expected=403)
+                self.assertEqual(state(),before)
+        for n,role in enumerate(('сметчик','зам_директора','director'),1):
+            with self.subTest(role=role):
+                self.api(role,'PUT',path,dict(price=n))
+                self.assertEqual(state(),[(n,2*n,None)])
+        self.api('сметчик','PUT',path,dict(status='Утверждено'),expected=403)
+        self.api('главный_инженер','PUT',path,dict(status='Утверждено'))
+
+    def test_direct_assignment_survives_stale_projects(self):
+        f=self.fixture
+        uid=f['users']['foreman']['id']
+        self.sql("UPDATE user_company_roles SET assigned_projects='[\"Старое\"]' WHERE user_id=%s",(uid,))
+        self.sql("UPDATE users SET project_name='',assigned_projects='[\"Старое\"]' WHERE id=%s",(uid,))
+        try:
+            def create(name):
+                return self.sql("""INSERT INTO ai_tasks(company_id,owner_scope,project_id,project_name,title,status,assigned_role,assigned_to)
+                    SELECT 2,'company',id,name,'Проверка','Новое','прораб',%s FROM projects WHERE id=%s RETURNING id""",
+                    (name,f['projectId']))[0][0]
+            direct,group=create(str(uid)),create('')
+            ids={r['id'] for r in self.api('foreman','GET','/assignments')}
+            self.assertIn(direct,ids)
+            self.assertNotIn(group,ids)
+        finally:
+            self.sql("UPDATE users SET project_name=%s,assigned_projects=%s WHERE id=%s",(f['project'],json.dumps([f['project']]),uid))
+            self.sql("UPDATE user_company_roles SET assigned_projects=%s WHERE user_id=%s",(json.dumps([f['project']]),uid))
+
+    def test_site_control_only_assigned_journal(self):
+        f=self.fixture
+        if 'стройконтроль' not in f['users']:
+            self.add_role('стройконтроль')
+        role='стройконтроль'
+        other=self.sql("INSERT INTO projects(company_id,name) VALUES (2,'Другой журнал') RETURNING id")[0][0]
+        def work(key):
+            return self.sql("""INSERT INTO work_journal(company_id,project_id,project,description,photo_url,price_per_unit,total,
+                execution_price_per_unit,execution_total,customer_price_per_unit,customer_total)
+                SELECT company_id,id,name,'Тест','/photo.jpg',30,60,10,20,30,60 FROM projects WHERE id=%s RETURNING id""",(key,))[0][0]
+        own=work(f['projectId'])
+        foreign=work(other)
+        rows={r['id']:r for r in self.api(role,'GET','/work-journal')}
+        self.assertNotIn(foreign, rows)
+        self.assertEqual(rows[own]['photoUrl'],'/photo.jpg')
+        self.assertFalse(set(rows[own]) & {'pricePerUnit','total','customerPricePerUnit','customerTotal','executionPricePerUnit','executionTotal'})
+        self.api(role,'GET',f'/work-journal?project_id={other}',expected=403)
+        self.api(role,'GET','/work-journal',expected=403,**{'X-Company-Id':'3'})
+        self.api(role,'PUT',f'/work-journal/{own}',{'description':'x'},expected=403)
+
+    def test_writeoff_and_history_are_atomic(self):
+        for main,table in ((True,'warehouse_main'),(False,'materials')):
+            project='' if main else ',project'
+            values=() if main else (self.fixture['project'],)
+            uid=self.sql(f"""INSERT INTO {table}(company_id,name,unit,quantity{project})
+                        VALUES(2,'Тест списания','шт',3{'' if main else ',%s'}) RETURNING id""",values)[0][0]
+            path='/warehouse-main/writeoff'
+            body=dict(stock='main' if main else 'project',id=uid,quantity=2,expected=3,reason='Повреждение')
+            self.api('director','POST',path,dict(body,reason=''),expected=422)
+            self.api('director','POST',path,dict(body,quantity=4),expected=409)
+            self.api('foreman','POST',path,body,expected=403)
+            self.api('stranger','POST',path,body,expected=404)
+            result=self.api('director','POST',path,body)
+            self.assertEqual(result['remaining'],1)
+            self.api('director','POST',path,body,expected=409)
+            self.assertEqual(self.sql(f'SELECT quantity FROM {table} WHERE id=%s',(uid,)),[(1,)])
+            record=next(r for r in self.api('director','GET','/warehouse-history') if r['id']==result['historyId'])
+            self.assertIn('Повреждение',record['type'])
+            self.assertTrue(record['issuedBy'])
+            self.assertTrue(record['dateTime'].endswith('Z'))
+
+    def test_global_search_reads_beyond_loaded_rows_without_leaking_other_tenants(self):
+        self.sql("ALTER TABLE project_documents ADD COLUMN IF NOT EXISTS company_id int, ADD COLUMN IF NOT EXISTS project_id int")
+        self.sql("INSERT INTO projects(company_id,name) VALUES(2,'Шифр-Поиск'),(3,'Шифр-Чужой')")
+        self.sql("INSERT INTO projects(company_id,name) SELECT 2,'Макет-'||i FROM generate_series(1,350) i")
+        results=self.api('director','GET','/users/search?q=Шифр')
+        self.assertIn('Шифр-Поиск',str(results))
+        self.assertNotIn('Шифр-Чужой',str(results))
+        self.assertNotIn('Шифр-Поиск',str(self.api('foreman','GET','/users/search?q=Шифр')))

@@ -3,6 +3,10 @@ import { API } from '../api';
 
 export default function ProjectHiddenWorksActsPanel({
   projectName,
+  projectId,
+  companyId,
+  userRole,
+  workJournal = [],
   hiddenActs = [],
   setEditingAct,
   setHiddenActs,
@@ -19,6 +23,54 @@ export default function ProjectHiddenWorksActsPanel({
   btnR,
 }) {
   const actsHere = hiddenActs.filter(act => act.projectName === projectName);
+
+  const [journalId, choose] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const mounted = React.useRef(false);
+  React.useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const canCreate = companyId && projectId && ['директор','зам_директора','главный_инженер','сметчик','прораб'].includes(userRole);
+  const linked = new Set(actsHere.map(act => Number(act.workJournalId)));
+  const available = (workJournal || []).filter(row => Number(row.companyId) === Number(companyId)
+    && Number(row.projectId) === Number(projectId) && row.status === 'Подтверждено'
+    && row.description?.trim() && Number(row.quantity) > 0 && !linked.has(Number(row.id)));
+  const selected = available.find(row => String(row.id) === journalId);
+  const createDraft = async () => {
+    if (busy || !selected) return;
+    setBusy(true);
+    setError('');
+    const headers = {'X-Company-Mode':'company','X-Company-Id':String(companyId)};
+    try {
+      const response = await fetch(API + '/hidden-works-acts', {
+        method:'POST',headers:{...headers,'Content-Type':'application/json'},
+        body:JSON.stringify({projectId:Number(projectId),workJournalId:Number(selected.id)}),
+      });
+      const body = await response.json();
+      if (!mounted.current) return;
+      if (!response.ok) {
+        setError(typeof body.detail === 'string' ? body.detail : 'Проверьте запись журнала');
+        return;
+      }
+      const list = await fetch(API + '/hidden-works-acts', {headers});
+      const rows = list.ok ? await list.json() : [];
+      if (!mounted.current) return;
+      const saved = rows.find(row => row.id === body.id && row.projectName === projectName);
+      choose('');
+      if (!saved) {
+        setError('Акт создан. Обновите список, чтобы открыть его.');
+        return;
+      }
+      setHiddenActs(previous => [saved,...previous.filter(row => row.id !== saved.id)]);
+      setEditingAct(saved);
+    } catch {
+      if (mounted.current) setError('Проверьте список актов перед повтором.');
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  };
 
   const deleteAct = async (act) => {
     if (!window.confirm('Удалить акт ' + act.actNumber + '?')) return;
@@ -37,6 +89,22 @@ export default function ProjectHiddenWorksActsPanel({
         <b style={{color: C.text, fontSize: '15px', fontWeight: '700'}}>АОСР к журналу работ</b>
         <span style={{fontSize: '11px', color: C.textMuted}}>Печатные формы по позициям сметы, отмеченным 🔒</span>
       </div>
+
+      {canCreate && <div style={{...card,padding:14,marginBottom:12}}>
+        <label style={{display:'grid',gap:6}}>Подтверждённая работа для АОСР
+          <select value={journalId} onChange={e=>choose(e.target.value)} disabled={busy || !available.length}
+            style={{width:'100%',minWidth:0,padding:8,marginBottom:8}}>
+            <option value="">{available.length?'Выберите запись ЖПР':'Нет загруженных работ без акта'}</option>
+            {available.map(row=><option key={row.id} value={row.id}>
+              {['№'+row.id,row.date,row.description,row.quantity+' '+(row.unit||'')].filter(Boolean).join(' · ')}
+            </option>)}
+          </select>
+        </label>
+        <button type="button" style={btnB} disabled={busy || !selected} onClick={createDraft}>
+          {busy?'Создаём…':'Создать АОСР'}
+        </button>
+        {error && <p role="alert" style={{color:C.danger}}>{error}</p>}
+      </div>}
 
       {actsHere.length === 0 ? (
         <div style={{...card, padding: '22px', textAlign: 'center', color: C.textMuted}}>

@@ -11,6 +11,7 @@ need arrives through deps. The model moved here — sole user.
 from typing import Optional
 from decimal import Decimal
 from ..money import amount_column, cents
+from .npd import require_receipt, save_receipt
 from ..accountable_payments import advances
 from . import retention
 from ..tool_deductions import service as tool_deductions
@@ -372,7 +373,7 @@ def register_interim_acts_module(app, deps):
             if deps.get('lock_settlement'):
                 deps['lock_settlement'](cur)
                 deps['require_legacy_interim'](cur, id)
-            cur.execute(f"""SELECT {amount_column('interim_acts', 'total_amount', cur)}, {amount_column('interim_acts', 'paid_amount', cur)}, project, COALESCE(work_package,''), master_name, COALESCE(source_type,''), retention_amount-retention_released
+            cur.execute(f"""SELECT {amount_column('interim_acts', 'total_amount', cur)}, {amount_column('interim_acts', 'paid_amount', cur)}, project, COALESCE(work_package,''), master_name, COALESCE(source_type,''), retention_amount-retention_released,master_id,contract_id
                            FROM interim_acts WHERE id=%s FOR UPDATE""", (id,))
             act = cur.fetchone()
             if not act:
@@ -403,6 +404,7 @@ def register_interim_acts_module(app, deps):
             if amount <= 0:
                 conn.rollback()
                 raise HTTPException(status_code=400, detail="Сумма оплаты должна быть больше нуля")
+            receipt = require_receipt(conn,company_id,act[7] if len(act)>7 else None,actor,data,project,act[8] if len(act)>8 else None)
             credited = advances.act_advance(cur, id)
             retained = advances.money(act[6] if len(act)>6 else 0)
             tool_amount = tool_deductions.act_amount(cur, id)
@@ -420,6 +422,7 @@ def register_interim_acts_module(app, deps):
                            VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
                         (company_id, project, -amount, note, paid_date, paid_by, work_package))
             payment_id = cur.fetchone()[0]
+            save_receipt(cur,'project_payments',company_id,payment_id,receipt)
             conn.commit()
             log_audit(
                 _current_user.get("name", ""),

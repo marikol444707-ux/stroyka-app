@@ -51,11 +51,14 @@ def progress_sections(old, data, previous, *, projected=False):
     for params in (data.get("_workJournalParams") or {}).values():
         if not isinstance(params, dict) or set(params) - {"comment"}:
             deny()
+    patch = "progressOnly" in data
+    if patch and (data["progressOnly"] is not True or set(data) != {"sections", "progressOnly", "expectedRevision"}):
+        deny()
     incoming = data.get("sections", old)
     if not isinstance(incoming, list) or len(incoming) != len(old):
         deny()
     result = deepcopy(old)
-    if projected and "sections" in data:
+    if projected and "sections" in data and not patch:
         from .calculations import project_sections
         reference = project_sections("прораб", old)
     else:
@@ -67,12 +70,19 @@ def progress_sections(old, data, previous, *, projected=False):
         edits = proposed.get("items", [])
         if not isinstance(edits, list) or len(items) != len(edits):
             deny()
-        if {**visible, "items": [], "_idx": None} != {**proposed, "items": [], "_idx": None}:
+        if patch:
+            if set(proposed) != {"items"}:
+                deny()
+        elif {**visible, "items": [], "_idx": None} != {**proposed, "items": [], "_idx": None}:
             deny()
         for item, shown, edit in zip(items, visible.get("items", []), edits):
             if not isinstance(edit, dict):
                 deny()
-            if {**shown, "_idx": None, "doneQuantity": None, "comment": None} != {**edit, "_idx": None, "doneQuantity": None, "comment": None}:
+            if patch:
+                if (set(edit) - {"estimateItemKey", "doneQuantity", "comment"}
+                        or edit.get("estimateItemKey") != item.get("estimateItemKey")):
+                    deny()
+            elif {**shown, "_idx": None, "doneQuantity": None, "comment": None} != {**edit, "_idx": None, "doneQuantity": None, "comment": None}:
                 deny()
             if "doneQuantity" in edit:
                 try:

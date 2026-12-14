@@ -1,9 +1,9 @@
 import React from 'react';
 
 import { auditActionLabel } from '../utils/auditActionLabels';
-import { moscowTime } from '../utils/moscowTime';
+import { moscowTime, useCompanyZone } from '../utils/moscowTime';
 
-const activityTimeText = value => value ? moscowTime(value) : '';
+const activityTimeText = (value,zone) => value ? moscowTime(value,false,zone) : '';
 
 const activityActionText = (row) => {
   const action = auditActionLabel(String(row?.action || '').trim());
@@ -12,19 +12,20 @@ const activityActionText = (row) => {
   return action || description;
 };
 
-export const activityFeedItems = (auditLog) => (
+export const activityFeedItems = (auditLog,zone) => (
   (Array.isArray(auditLog) ? auditLog : [])
     .map((row, index) => ({
       id: row?.id ?? `audit-${index}`,
       action: activityActionText(row),
       user: String(row?.userName || '').trim(),
-      time: activityTimeText(row?.createdAt),
+      time: activityTimeText(row?.createdAt,zone),
     }))
     .filter((item) => item.action || item.user)
 );
 
 export default function DashboardActivityPanel({ auditLog }) {
-  const items = activityFeedItems(auditLog);
+  const zone=useCompanyZone();
+  const items = activityFeedItems(auditLog,zone);
   return (
     <div style={{background:'rgba(17,24,39,.88)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'22px',padding:'20px',backdropFilter:'blur(24px)'}}>
       <h2 style={{margin:'0 0 12px',fontSize:'17px',color:'#f8fafc'}}>📜 Активность</h2>

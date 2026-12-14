@@ -27,6 +27,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Check new migrations for app rollback compatibility
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git cat-file -e "$BASE_SHA^{commit}" || git -c http.version=HTTP/1.1 fetch --depth=1 origin "$BASE_SHA"
+          python3 scripts/check_migration_compat.py "$BASE_SHA"
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -84,6 +94,8 @@ jobs:
         run: |
           export PATH="$(pg_config --bindir):$PATH"
           python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips backend.features.company_context.test_december_boundaries_postgres
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips backend.features.company_context.test_reviewed_failures_postgres
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips backend.features.tb_journal.test_access_postgres.SafetyJournalAccessTests
 
       - name: Run mandatory PostgreSQL checks for deploy rollback
         run: |

@@ -94,3 +94,16 @@ test('контроль может принять или вернуть устр�
   expect(screen.getByText('Принять')).toBeInTheDocument();
   expect(screen.getByText('Вернуть')).toBeInTheDocument();
 });
+
+test('фотографии стройконтроля ограничены выбранным объектом, актами и журналом', () => {
+  const open = jest.fn();
+  renderCabinet({setShowPhotoModal:open,workJournal:[
+    {id:1,projectId:9,companyId:2,photoUrl:'/a.jpg,/b.jpg'},
+    {id:2,projectId:92,companyId:2,photoUrl:'/other.jpg'},
+  ],hiddenActs:[{id:3,companyId:2,projectId:9,photos:'/c.jpg'}]});
+  fireEvent.click(screen.getByRole('button',{name:'Фото'}));
+  expect(screen.getAllByRole('img')).toHaveLength(3);
+  fireEvent.click(screen.getAllByRole('img')[0]);
+  expect(open).toHaveBeenCalledWith('/a.jpg');
+  expect(screen.queryByText(/Загрузить/)).toBeNull();
+});

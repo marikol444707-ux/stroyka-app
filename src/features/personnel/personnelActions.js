@@ -10,7 +10,7 @@ import {
   findUserForStaff as findUserForStaffRow,
   resolveContractPerformer as resolveContractPerformerRow,
 } from '../../utils/performerUtils';
-import { formatRub } from '../../utils/formatMoney';
+import { formatRub, roundKopecks } from '../../utils/formatMoney';
 import { confirmAction, promptAction } from '../../utils/actionDialogs';
 
 export const canEditTimesheet = (companyContext) => companyContext?.mode !== 'all_companies';
@@ -170,7 +170,7 @@ export const createPersonnelActions = ({
   };
 
   const paySalary = async (row, monthStr) => {
-    const net = Number(Number(row.net || 0).toFixed(2));
+    const net = roundKopecks(row.net);
     if (net < 0 || (net === 0 && !Number(row.toolHold))) {
       alert('Нечего выплачивать (сумма на руки 0)');
       return;
@@ -182,7 +182,7 @@ export const createPersonnelActions = ({
       const headers = {'Content-Type': 'application/json', ...(row.companyId ? {'X-Company-Id': String(row.companyId), 'X-Company-Mode':'company'} : {})};
       const response = await fetch(API + '/salary-payments', {
         method: 'POST', headers,
-        body: JSON.stringify({staffId: row.id, month: monthStr, amount: net,
+        body: JSON.stringify({staffId: row.id, month: monthStr, amount: net, npdReceipt: row.npdReceipt,
           expectedToolState: row.expectedToolState, toolDeductionAmount: row.toolHold || 0}),
       });
       if (!response.ok) {

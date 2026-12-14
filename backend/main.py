@@ -1116,8 +1116,10 @@ def scoped_project_where(user: dict, column: str):
 def can_see_system_tasks(user: dict) -> bool:
     return user.get("role") in LEADERSHIP_ROLES or user.get("role") == "system_owner"
 
-from contextvars import ContextVar
-_project_names_cache = ContextVar("project_names_cache", default=None)
+if __package__:
+    from .features.projects.access_cache import project_names_cache as _project_names_cache
+else:
+    from features.projects.access_cache import project_names_cache as _project_names_cache
 
 
 def has_project_access(user: dict, project_name: str) -> bool:

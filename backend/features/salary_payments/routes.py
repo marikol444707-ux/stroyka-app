@@ -97,7 +97,7 @@ def register_salary_payments_module(app, deps):
         if _positive_int(staff_id) is None:
             raise HTTPException(status_code=400, detail="staffId required")
         cur.execute(
-            """SELECT id,name
+            """SELECT id,name,to_jsonb(staff)->>'employment_type' AS employment_type,role
                  FROM public.staff
                 WHERE id=%s AND company_id=%s
                   AND company_scope_verified IS TRUE"""
@@ -112,7 +112,8 @@ def register_salary_payments_module(app, deps):
                 status_code=404,
                 detail="Сотрудник не найден в выбранной компании",
             )
-        return {"id": resolved_id, "name": resolved_name}
+        return {"id": resolved_id, "name": resolved_name,
+                "type":str(_row_value(row,'employment_type',2) or '')+' '+str(_row_value(row,'role',3) or '')}
 
     def verified_payment(cur, company_id, payment_id, *, lock=False):
         if _positive_int(payment_id) is None:
@@ -151,7 +152,7 @@ def register_salary_payments_module(app, deps):
             )
             cur.execute(
                 """SELECT id,staff_id,staff_name,month,amount,paid_by,
-                          paid_date,note,created_at
+                          paid_date,note,created_at,to_jsonb(salary_payments)->'npd_receipt' AS npd_receipt
                      FROM public.salary_payments
                     WHERE company_id=%s
                       AND company_scope_verified IS TRUE
@@ -168,6 +169,7 @@ def register_salary_payments_module(app, deps):
                 "paidDate": _row_value(row, "paid_date", 6) or "",
                 "note": _row_value(row, "note", 7) or "",
                 "createdAt": str(_row_value(row, "created_at", 8)),
+                **({"npdReceipt":row["npd_receipt"]} if isinstance(row,Mapping) and row.get("npd_receipt") else {}),
             } for row in (cur.fetchall() or [])]
         finally:
             cur.close()
@@ -194,6 +196,10 @@ def register_salary_payments_module(app, deps):
             month = str(data.get("month") or "").strip()
             if not _MONTH_RE.fullmatch(month):
                 raise HTTPException(status_code=400, detail="month invalid")
+            from ..interim_acts.npd import require_receipt,save_receipt
+            receipt=None
+            if data.get('amount') != 0 and (any(t in staff['type'].lower() for t in ('самозан','нпд')) or data.get('npdReceipt') is not None):
+                receipt=require_receipt(conn,actor['companyId'],staff['id'],actor,data)
             tool_snapshot = tool_deductions.prepare_salary(cur, actor['companyId'], staff['id'], month, data)
             amount = _positive_amount(data.get("amount"))
             if type(data.get('amount')) in (int, float) and data['amount'] == 0 and tool_snapshot['amount'] > 0:
@@ -217,6 +223,7 @@ def register_salary_payments_module(app, deps):
             new_id = _positive_int(_row_value(row, "id", 0))
             if new_id is None:
                 raise RuntimeError("salary payment insert failed")
+            save_receipt(cur,'salary_payments',actor['companyId'],new_id,receipt)
             conn.commit()
             return {"ok": True, "id": new_id}
         except BaseException:

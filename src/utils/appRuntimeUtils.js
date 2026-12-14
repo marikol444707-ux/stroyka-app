@@ -83,8 +83,9 @@ export const initialGuestPage = () => {
   if (path === '/app' || path.startsWith('/app/') || path === '/erp' || path.startsWith('/erp/')) return 'login';
   if (path.includes('register')) return 'register';
   if (path.includes('login')) return 'login';
-  if (appHost) return 'login';
-  return 'site';
+  if (appHost || path.startsWith('/max-app')) return 'login';
+  if (path === '/' || path === '/index.html') return 'site';
+  return 'notFound';
 };
 
 export const mobileScopeForPage = (page) => {

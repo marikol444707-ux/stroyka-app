@@ -1,4 +1,5 @@
 import { estimateImportedLineTotalRaw, estimateImportedPlanMeasure, estimateItemLooksResourceAdjustment, estimateItemMaterialSum, estimateMaterialPlanIssue, estimatePackage, estimateSectionsOf, isEstimateMaterialItem, normalizeEstimateWorkingItem } from './estimateUtils';
+import { roundKopecks } from './formatMoney';
 import { materialLookupText, materialNameMatchScore } from './materialMatchUtils';
 import { normalizeMeasure, toNum, _normalizeUnit } from './measureUtils';
 import { packageMatches } from './materialDocumentUtils';
@@ -70,7 +71,7 @@ export const buildEstimateMaterialPlanRows = ({
     if (!r) return;
     if (it.parentWorkName && !r.workRefs.includes(it.parentWorkName)) r.workRefs.push(it.parentWorkName);
     r.planQty += toNum(planMeasure.qty);
-    r.planSum += isAdjustment ? estimateImportedLineTotalRaw(it) : estimateItemMaterialSum(it);
+    r.planSum += roundKopecks(isAdjustment ? estimateImportedLineTotalRaw(it) : estimateItemMaterialSum(it));
   })));
   return Object.values(rows).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
 };
@@ -286,7 +287,7 @@ export const buildMaterialReconciliationRows = ({
       if (!r) return;
       const planMeasure = estimateImportedPlanMeasure(it);
       const converted = materialQty(planMeasure.qty, planMeasure.unit || it.unit || r.unit);
-      const planSum = isAdjustment ? estimateImportedLineTotalRaw(it) : estimateItemMaterialSum(it);
+      const planSum = roundKopecks(isAdjustment ? estimateImportedLineTotalRaw(it) : estimateItemMaterialSum(it));
       const sectionLabel = (estimatePackage(est) !== 'Основная' ? estimatePackage(est) + ' / ' : '') + (s.name || '');
       if (sectionLabel && !r.sections.includes(sectionLabel)) r.sections.push(sectionLabel);
       if (it.parentWorkName && !r.workRefs.includes(it.parentWorkName)) r.workRefs.push(it.parentWorkName);
@@ -365,7 +366,7 @@ export const buildMaterialReconciliationRows = ({
       addQty(r, 'invoiceReceived', qty, it.unit);
       addQty(r, 'received', qty, it.unit);
       const total = Number(it.total || qty * price || 0);
-      r.receivedSum += total;
+      r.receivedSum += roundKopecks(total);
       r.invoiceDetails.push({
         id: inv.id,
         number: inv.number || '',
@@ -437,7 +438,7 @@ export const buildMaterialReconciliationRows = ({
       addQty(r, 'supplyReceived', qty, d.unit);
       addQty(r, 'received', qty, d.unit);
       const total = acceptedDeliveryTotal(d, qty);
-      r.receivedSum += total;
+      r.receivedSum += roundKopecks(total);
       r.supplyDetails.push({
         id: d.id,
         requestId: d.requestId,
@@ -463,7 +464,7 @@ export const buildMaterialReconciliationRows = ({
       addQty(r, 'supplyReceived', qty, h.unit);
       addQty(r, 'received', qty, h.unit);
       const total = qty === 0 ? 0 : (nonNegativeNumber(h.totalPrice) ?? qty * (nonNegativeNumber(h.pricePerUnit) ?? 0));
-      r.receivedSum += total;
+      r.receivedSum += roundKopecks(total);
       r.supplyDetails.push({
         id: h.id,
         status: h.status || '',
@@ -529,7 +530,7 @@ export const buildMaterialReconciliationRows = ({
     if (r) {
       addQty(r, 'stock', m.quantity, m.unit);
       // A recorded zero receipt/amount is evidence, not a missing value.
-      if (!r.receivedSum && !r.invoiceDetails.length && !r.supplyDetails.length && Number(m.price || 0) > 0) r.receivedSum += Number(m.quantity || 0) * Number(m.price || 0);
+      if (!r.receivedSum && !r.invoiceDetails.length && !r.supplyDetails.length && Number(m.price || 0) > 0) r.receivedSum += roundKopecks(Number(m.quantity || 0) * Number(m.price || 0));
     }
   });
 
@@ -734,8 +735,8 @@ export const buildMaterialControlSummary = (rows = []) => {
   const normWithoutEstimateRows = rows.filter(r => r.normWithoutEstimateQty > 0);
   const usedOverControlRows = rows.filter(r => r.usedOverControlQty > 0);
   const usedOverEstimateRows = rows.filter(r => r.usedOverEstimateQty > 0);
-  const planSum = rows.reduce((s, r) => s + Number(r.planSum || 0), 0);
-  const suppliedSum = rows.reduce((s, r) => s + Number(r.receivedSum || 0), 0);
+  const planSum = roundKopecks(rows.reduce((s, r) => s + Number(r.planSum || 0), 0));
+  const suppliedSum = roundKopecks(rows.reduce((s, r) => s + Number(r.receivedSum || 0), 0));
   return {
     rows,
     planRows,

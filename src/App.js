@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import './App.css';
+import {CompanyTimeZone} from './utils/moscowTime';
 import { API, installAuthFetch } from './api';
 import { AUDIT_LOG_PAGE_LIMIT, MATERIAL_NORMS_PAGE_LIMIT, MATERIALS_PAGE_LIMIT, WORK_JOURNAL_PAGE_LIMIT } from './constants/appConfig';
 import { ESTIMATE_PACKAGES, EXPENSE_CATEGORIES } from './constants/catalogs';
@@ -19,6 +20,7 @@ import { useAuthEntryState, useDarkModeState, useResponsiveLayout, useShellOverl
 import { useAiAssistantState } from './features/ai-assistant/useAiAssistantState';
 import { useCompanyContext } from './features/company-context';
 import { directorUserForSupportView, readSupportDataView } from './features/platform-admin/supportDataAccess';
+import { estimateRoleForContext } from './features/estimates/estimateAccess';
 import { persistEstimateAction } from './features/estimates/estimatePersistenceActions';
 import { useEstimateExecutionFillPercentSync } from './features/estimates/useEstimateExecutionPricingState';
 import { useEstimateWorkflowState } from './features/estimates/useEstimateWorkflowState';
@@ -134,6 +136,7 @@ function App() {
   });
   const persistEstimate = async (est, options) => persistEstimateAction({
     options,
+    progressOnly: ['прораб', 'главный_инженер'].includes(estimateRoleForContext(user, companyContext)),
     estimateListRef: appMainState.estimateListRef,
     beginEstimateSave: appMainState.beginEstimateSave,
     setEstimatesList: appMainState.setEstimatesList,
@@ -418,7 +421,11 @@ function App() {
 
   return (
     <AppErrorBoundary resetKey={errorBoundaryKey} onLogout={appCoreRuntime.handleLogout}>
-      <AppAuthenticatedShell {...appShellProps} maxAppReturnProps={maxAppReturnProps} />
+      <CompanyTimeZone.Provider value={companyContext.selectedCompanyId &&
+        Number(appMainState.companyRequisites?.companyId)===Number(companyContext.selectedCompanyId)
+        ? appMainState.companyRequisites.timeZone || 'Europe/Moscow' : 'Europe/Moscow'}>
+        <AppAuthenticatedShell {...appShellProps} companyRequisites={appMainState.companyRequisites || {}} maxAppReturnProps={maxAppReturnProps} />
+      </CompanyTimeZone.Provider>
     </AppErrorBoundary>
   );
 }

@@ -1,3 +1,4 @@
+import {formatRub as money, roundKopecks} from './formatMoney';
 import { performerMissingRequisites } from './performerUtils';
 
 const html = (value) => String(value ?? '')
@@ -6,8 +7,6 @@ const html = (value) => String(value ?? '')
   .replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&#039;');
-
-const money = (value) => Number(value || 0).toLocaleString('ru-RU', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' руб.';
 
 const dateText = (value) => value || '«___» __________ 20__ г.';
 
@@ -88,7 +87,7 @@ const contractItemsTable = (items = []) => {
   const rows = safeItems.map((item, index) => {
     const qty = Number(item.quantity || item.doneQuantity || 0);
     const price = Number(item.priceBrigade || item.price || item.priceWork || 0);
-    const sum = qty * price;
+    const sum = roundKopecks(qty * price);
     return '<tr>' +
       '<td>' + (index + 1) + '</td>' +
       '<td>' + html(item.name || item.description || '') + '</td>' +
@@ -102,7 +101,7 @@ const contractItemsTable = (items = []) => {
   const total = safeItems.reduce((sum, item) => {
     const qty = Number(item.quantity || item.doneQuantity || 0);
     const price = Number(item.priceBrigade || item.price || item.priceWork || 0);
-    return sum + qty * price;
+    return sum + roundKopecks(qty * price);
   }, 0);
 
   return '<div class="contract-work-scroll" role="region" aria-label="Перечень работ договора" tabindex="0"><table class="contract-work-table"><tr><th>N</th><th>Работа</th><th>Ед.</th><th>Объём</th><th>Цена</th><th>Сумма</th></tr>' +
@@ -152,6 +151,7 @@ export const buildPerformerContractHtml = ({
   const type = contract?.contractType || contract?.contractorType || performer?.contractType || 'ГПХ';
   const self = isSelfEmployed(type);
   const c = companyInfo(company);
+  const city = String(contract?.city || contract?.projectCity || company?.city || '').trim().replace(/^г\.\s*/i,'');
   const name = performerName(performer, contract);
   const role = performerTitle(type);
   const companyPerformer = normalizeType(type).includes('ооо');
@@ -166,7 +166,7 @@ export const buildPerformerContractHtml = ({
   const totalFromItems = (items || []).reduce((sum, item) => {
     const qty = Number(item.quantity || item.doneQuantity || 0);
     const price = Number(item.priceBrigade || item.price || item.priceWork || 0);
-    return sum + qty * price;
+    return sum + roundKopecks(qty * price);
   }, 0);
   const total = totalFromItems || Number(contract?.totalAmount || contract?.planAmount || 0);
   const title = self
@@ -185,7 +185,7 @@ export const buildPerformerContractHtml = ({
 
   return missingNotice +
     '<h2 style="text-align:center">' + (titlePrefix ? html(titlePrefix) + '<br/>' : '') + title + '</h2>' +
-    '<p style="text-align:center">г. _____________ ' + dateText(contract?.contractDate) + '</p>' +
+    '<p style="text-align:center">г. ' + html(city || '_____________') + ' ' + html(dateText(contract?.contractDate)) + '</p>' +
     '<p><b>' + html(c.name) + '</b>, именуемое в дальнейшем «Заказчик», в лице <b>' + html(c.director) + '</b>, действующего на основании <b>' + html(c.basis) + '</b>, с одной стороны, и ' + performerLead + ', именуемый в дальнейшем «' + role + '», с другой стороны, заключили настоящий договор.</p>' +
     '<h3>1. ПРЕДМЕТ ДОГОВОРА</h3>' +
     '<p>1.1. ' + role + ' обязуется выполнить строительно-монтажные работы на объекте: <b>' + html(project) + '</b>, а Заказчик обязуется принять и оплатить фактически выполненный и принятый результат.</p>' +

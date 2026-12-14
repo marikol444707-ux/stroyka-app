@@ -192,3 +192,17 @@ describe('ProjectDocumentsRegistryPanel', () => {
     expect(queryByRole('button',{name:/Новая версия/i})).not.toBeInTheDocument();
   });
 });
+
+test('registry binds same-name documents and related records to the exact company and project',()=>{
+  const props=buildProps({showDocForm:false,companyId:3,projectDocuments:[
+    {id:1,companyId:3,projectId:17,projectName:'Старое название',side:'customer',docType:'Договор',number:'DOC-17'},
+    {id:2,companyId:2,projectId:18,projectName:'Лицей',side:'customer',docType:'Договор',number:'OTHER-18'}
+  ], relatedDocuments:[
+    {id:11,companyId:3,projectId:17,kind:'Акт',number:'ACT-11'},
+    {id:12,companyId:2,projectId:17,kind:'Акт',number:'OTHER-12'}
+  ]});
+  const {container}=render(<ProjectDocumentsRegistryPanel {...props}/>);
+  expect(container.textContent).toContain('DOC-17');
+  expect(container.textContent).toContain('ACT-11');
+  expect(container.textContent).not.toContain('OTHER-');
+});

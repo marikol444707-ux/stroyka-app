@@ -224,7 +224,7 @@ def register_company_data_export_routes(app, deps):
     platform_staff_roles = tuple(deps.get("platform_staff_roles") or ())
     client_account_roles = tuple(deps.get("client_account_roles") or ())
 
-    def resolve_director_company(cur, user, request):
+    def resolve_director_company(cur, user, request, action="read"):
         injected = deps.get("resolve_director_company")
         if injected is not None:
             return int(injected(cur, user, request))
@@ -232,7 +232,7 @@ def register_company_data_export_routes(app, deps):
             cur,
             user,
             None,
-            "read",
+            action,
             x_company_id=request.headers.get("x-company-id"),
             x_company_mode=request.headers.get("x-company-mode"),
             platform_staff_roles=platform_staff_roles,
@@ -240,12 +240,12 @@ def register_company_data_export_routes(app, deps):
         )
         return company_id_for_director(context)
 
-    def director_company(request: Request, user: dict):
+    def director_company(request: Request, user: dict, action="read"):
         conn = _connection(get_db)
         cur = _cursor(conn)
         try:
             ensure_company_data_export_schema(cur)
-            return conn, cur, resolve_director_company(cur, user, request)
+            return conn, cur, resolve_director_company(cur, user, request, action)
         except Exception:
             conn.rollback()
             cur.close()
@@ -277,6 +277,30 @@ def register_company_data_export_routes(app, deps):
                 for row in list_export_jobs(cur, company_id)
             ]
             return {"items": items}
+        finally:
+            cur.close()
+            conn.close()
+
+    @app.delete(DIRECTOR_JOB)
+    def remove_director_export(job_id:int, request:Request, user:dict=Depends(require_roles(DIRECTOR_ROLE))):
+        conn, cur, company_id = director_company(request,user,"write")
+        try:
+            cur.execute("SELECT * FROM company_data_exports WHERE id=%s AND company_id=%s FOR UPDATE",
+                        (job_id,company_id))
+            job = cur.fetchone()
+            if not job or job.get("source") != "director":
+                raise HTTPException(404,"Выгрузка не найдена")
+            if job["status"] not in ("ready","failed","expired","error"):
+                raise HTTPException(409,"Дождитесь окончания подготовки")
+            archive = job.get("archive_path")
+            cur.execute("DELETE FROM company_data_exports WHERE id=%s AND company_id=%s",(job_id,company_id))
+            if archive and Path(archive).exists():
+                _safe_archive(_export_dir(deps),archive).unlink(missing_ok=True)
+            conn.commit()
+            return {"ok":True}
+        except Exception:
+            conn.rollback()
+            raise
         finally:
             cur.close()
             conn.close()

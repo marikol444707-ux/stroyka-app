@@ -1,4 +1,4 @@
-import { moscowTime } from '../utils/moscowTime';
+import { moscowTime, useCompanyZone } from '../utils/moscowTime';
 import React from 'react';
 import { API } from '../api';
 
@@ -12,6 +12,7 @@ export default function AccountingAuditPanel({
   tblH,
   tblC,
 }) {
+  const zone=useCompanyZone();
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px', flexWrap: 'wrap', gap: '10px' }}>
@@ -41,7 +42,7 @@ export default function AccountingAuditPanel({
             <tbody>
               {auditLog.slice(0, 100).map(auditRow => (
                 <tr key={auditRow.id}>
-                  <td style={tblC}>{moscowTime(auditRow.createdAt)}</td>
+                  <td style={tblC}>{moscowTime(auditRow.createdAt,false,zone)}</td>
                   <td style={tblC}>{(auditRow.userName || '—') + (auditRow.userRole ? ' (' + auditRow.userRole + ')' : '')}</td>
                   <td style={tblC}>
                     <span style={{ padding: '2px 8px', borderRadius: '10px', fontSize: '11px', fontWeight: '600', backgroundColor: C.bg, color: C.textSec }}>

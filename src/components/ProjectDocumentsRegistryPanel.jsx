@@ -18,6 +18,7 @@ export default function ProjectDocumentsRegistryPanel({
   projectName,
   projectCustomerName = '',
   projectDocuments = [],
+  companyId, relatedDocuments = [],
   newProjectDoc,
   setNewProjectDoc,
   showDocForm,
@@ -37,8 +38,16 @@ export default function ProjectDocumentsRegistryPanel({
   btnR,
 }) {
   const [docError, setDocError] = useState('');
+  const belongs = doc => {
+    const owner=doc.companyId ?? doc.company_id;
+    const parent=doc.projectId ?? doc.project_id;
+    if (companyId && Number(owner)!==Number(companyId)) return false;
+    if (parent) return Number(parent)===Number(projectId);
+    return (doc.projectName || doc.project || doc.project_name)===projectName;
+  };
+  const linked=relatedDocuments.filter(belongs);
   const customerContracts = projectDocuments
-    .filter(doc => doc.projectName === projectName && isCustomerContract(doc) && doc.partySnapshot)
+    .filter(doc => belongs(doc) && isCustomerContract(doc) && doc.partySnapshot)
     .sort((left, right) => Number(right.contractVersion || 1) - Number(left.contractVersion || 1) || Number(right.id) - Number(left.id));
 
   const saveDocument = async () => {
@@ -245,8 +254,16 @@ export default function ProjectDocumentsRegistryPanel({
         </div>
       )}
 
+      {linked.length>0 && <section style={{...card,padding:16,marginBottom:12}}>
+        <b>Связанные документы объекта ({linked.length})</b>
+        {linked.map(item=><div key={item.kind+':'+item.id} style={{padding:'8px 0',borderBottom:'1px solid '+C.border}}>
+          {item.kind} № {item.number || item.contractNumber || item.actNumber || item.id}
+          {[item.contractDate || item.date || item.periodEnd,item.status || item.signStatus].filter(Boolean).map((value,index)=>
+            <span key={index}> · {value}</span>)}
+        </div>)}
+      </section>}
       {GROUPS.map(group => {
-        const docs = projectDocuments.filter(d => d.projectName === projectName && d.side === group.key);
+        const docs = projectDocuments.filter(d => belongs(d) && d.side === group.key);
 
         return (
           <div key={group.key} style={{...card, padding: '16px', marginBottom: '12px'}}>

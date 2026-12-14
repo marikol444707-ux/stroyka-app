@@ -183,3 +183,54 @@ test('an edit during quality review prevents the subsequent norm review', async 
   expect(normReview).not.toHaveBeenCalled();
   expect(state.estimateSaveState.status).toBe('dirty');
 });
+
+test('rapid progress edits use only the revision acknowledged by this open editor', async () => {
+  openEditor();
+  const first = deferred();
+  const put = jest.fn().mockReturnValueOnce(first.promise)
+    .mockResolvedValueOnce({ok:true, json:async()=>({revision:3})});
+  function change(fields) {
+    const est = {...state.selectedEstimate, sections:[{items:[fields]}]};
+    state.setSelectedEstimate(est);
+    return persistEstimateAction({API:'/api', est, progressOnly:true, fetchFn:put,
+      beginEstimateSave:state.beginEstimateSave, setEstimatesList:state.setEstimatesList});
+  }
+  let firstSave, secondSave;
+  await act(async () => {
+    firstSave = change({doneQuantity:'1'});
+    secondSave = change({doneQuantity:'1',comment:'Проверено'});
+  });
+  expect(put).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    first.resolve({ok:true,json:async()=>({revision:2})});
+    await Promise.all([firstSave,secondSave]);
+  });
+  expect(put.mock.calls.map(([,options])=>JSON.parse(options.body).expectedRevision)).toEqual([1,2]);
+  expect(state.selectedEstimate.revision).toBe(3);
+  expect(state.selectedEstimate.sections[0].items[0].comment).toBe('Проверено');
+  expect(state.estimateSaveState.status).toBe('saved');
+});
+
+test.each(['conflict','reopen'])('progress writes stop on %s without a blind retry', async reason => {
+  openEditor();
+  const first = deferred();
+  const put = jest.fn().mockReturnValueOnce(first.promise);
+  function save() {
+    return persistEstimateAction({API:'/api', est:state.selectedEstimate, progressOnly:true, fetchFn:put,
+      beginEstimateSave:state.beginEstimateSave, setEstimatesList:state.setEstimatesList});
+  }
+  await act(async () => {
+    const one=save(), two=save();
+    if (reason==='reopen') {
+      state.setSelectedEstimate(null);
+      state.setSelectedEstimate(a);
+      first.resolve({ok:true,json:async()=>({revision:2})});
+    } else {
+      first.resolve({ok:false,status:409,json:async()=>({detail:{code:'estimate_revision_conflict'}})});
+    }
+    await Promise.all([one,two]);
+  });
+  expect(put).toHaveBeenCalledTimes(1);
+  expect(state.selectedEstimate.revision).toBe(1);
+  expect(state.estimateSaveState.status).toBe(reason==='reopen'?'idle':'conflict');
+});

@@ -6,7 +6,7 @@ import { createTbEntryForm } from '../features/project-operations/projectOperati
 
 export default function ProjectSafetyJournalPanel({
   project,
-  projectName,
+  projectName, user, users=[], refreshData,
   tbJournal = [],
   showForm,
   setShowForm,
@@ -30,6 +30,21 @@ export default function ProjectSafetyJournalPanel({
   btnB,
   btnR,
 }) {
+  const [notice,setNotice]=useState('');
+  const [updating,setUpdating]=useState(false);
+  const change=async(entry,operation)=>{
+    const reason=operation==='cancel'?window.prompt('Причина аннулирования')?.trim():undefined;
+    if (updating || (operation==='cancel' && !reason)) return;
+    setUpdating(true);setNotice('');
+    try {
+      const response=await fetch(API+'/tb-journal/'+entry.id+'/'+operation,{method:'POST',
+        headers:{'Content-Type':'application/json','X-Company-Id':String(project.companyId),'X-Company-Mode':'company'},
+        body:JSON.stringify({reason})});
+      if (!response.ok) throw new Error();
+      await refreshData?.();
+    } catch {setNotice('Обновите журнал и проверьте, сохранилось ли изменение.');}
+    finally {setUpdating(false);}
+  };
   const formOpen = showForm === 'tb';
   const session = useRef(0);
   const form = useRef(newTbEntry);
@@ -114,6 +129,9 @@ export default function ProjectSafetyJournalPanel({
     <div>
       <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px'}}>
         <b style={{color: C.text}}>Журнал ТБ</b>
+        {notice && <span role="alert">{notice}</span>}
+        {!!projectEntries.length && <button style={btnB} type="button" onClick={()=>
+          showPreview(projectEntries.map(entry=>buildTBContent(entry)).join('<div style="break-before:page"></div>'),'Журнал ТБ')}>Печать журнала</button>}
         <button onClick={() => setShowForm(formOpen ? false : 'tb')} style={btnO}>
           <Plus size={14}/>Добавить
         </button>
@@ -189,6 +207,16 @@ export default function ProjectSafetyJournalPanel({
             </button>
           </div>
 
+          <label>Назначить сотрудникам
+            <select multiple style={inp} value={(newTbEntry.participantIds||[]).map(String)}
+              onChange={e=>setNewTbEntry({...newTbEntry,participantIds:Array.from(e.target.selectedOptions,o=>Number(o.value))})}>
+              {(users||[]).filter(u=>u.active!==false && u.companyId===project.companyId &&
+                !['заказчик','технадзор','стройконтроль','поставщик'].includes(u.role)).map(u=>
+                <option key={u.id} value={u.id}>{u.name} · {u.role}</option>)}
+            </select>
+          </label>
+          <label>Повторный инструктаж<input type="date" style={inp} value={newTbEntry.repeatOn||''}
+            onChange={e=>setNewTbEntry({...newTbEntry,repeatOn:e.target.value})}/></label>
           {(newTbEntry.participants || []).map((participant, index) => (
             <div key={index} style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 10px', backgroundColor: C.bg, borderRadius: '6px', marginBottom: '4px', border: '1px solid ' + C.border}}>
               <span style={{fontSize: '12px'}}>{participant}</span>
@@ -228,9 +256,10 @@ export default function ProjectSafetyJournalPanel({
             <div>
               <b style={{color: C.text, fontSize: '13px'}}>{entry.type}</b>
               <p style={{color: C.textSec, margin: '2px 0', fontSize: '12px'}}>
-                {entry.date + ' · ' + (entry.participants || []).length + ' участников'}
+                {entry.date + ' · ' + ((entry.participants || []).length+(entry.attendance?.members?.length||0)) + ' участников'}
               </p>
             </div>
+            <Attendance {...{entry,user,change,updating,btnG}}/>
             <button onClick={() => showPreview(buildTBContent(entry), 'Журнал ТБ')} style={btnB}>
               <Eye size={14}/>ЖТБ
             </button>
@@ -243,4 +272,19 @@ export default function ProjectSafetyJournalPanel({
       )}
     </div>
   );
+}
+
+function Attendance({entry,user,change,updating,btnG}) {
+  const {members=[],repeatOn,cancelledAt,reason}=entry.attendance || {};
+  if(cancelledAt) return <p>Аннулировано · {reason}</p>;
+  const waiting=members.filter(m=>!m.confirmedAt);
+  const due=repeatOn && repeatOn<=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Moscow'});
+  return <div>
+    {!!members.length && <p>Не прошли · {waiting.map(m=>m.name).join(', ') || 'нет'}</p>}
+    {repeatOn && <p>{due?'Пора повторить':'Повторный инструктаж'} · {repeatOn}</p>}
+    {waiting.some(m=>m.userId===user?.id) &&
+      <button style={btnG} disabled={updating} onClick={()=>change(entry,'confirm')}>Ознакомлен</button>}
+    {user?.role==='директор' &&
+      <button style={btnG} disabled={updating} onClick={()=>change(entry,'cancel')}>Аннулировать</button>}
+  </div>;
 }

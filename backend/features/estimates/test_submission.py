@@ -38,3 +38,13 @@ class SubmissionTest(unittest.TestCase):
         visible[1]['items'][0]['priceWork'] = 5
         with self.assertRaises(HTTPException):
             progress.progress_sections(old, {'sections':visible}, {}, projected=True)
+
+    def test_progress_only_requires_exact_order_and_does_not_replace_the_plan(self):
+        old=[{'items':[dict(name='QA',quantity=4,priceWork=2.01,estimateItemKey='q',workKey='old')]}]
+        row=dict(estimateItemKey='q',doneQuantity='2',comment='готово')
+        def apply(line):
+            return progress.progress_sections(old,dict(expectedRevision=3,progressOnly=True,sections=[{'items':[line]}]),{},projected=True)
+        self.assertEqual(apply(row),[{'items':[dict(old[0]['items'][0],doneQuantity=2,comment='готово')]}])
+        for patch in (dict(priceWork=4),dict(quantity=5),dict(estimateItemKey='other'),dict(doneQuantity='NaN')):
+            with self.assertRaises(HTTPException):
+                apply(dict(row,**patch))

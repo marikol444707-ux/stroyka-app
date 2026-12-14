@@ -43,7 +43,12 @@ export default function AppEntryRoutes({ user, sessionChecked = true, page, page
   const changeLoginError = typeof setLoginError === 'function' ? setLoginError : noop;
   const changePage = typeof setPage === 'function' ? setPage : noop;
 
-  if (!user && sessionChecked === false && page !== 'login') {
+  if (!user && page === 'notFound') {
+    return <main style={{padding:32,textAlign:'center'}}>
+      <h1>404 · Страница не найдена</h1><a href="/">На главную</a>
+    </main>;
+  }
+  if (!user && sessionChecked === false && page !== 'login' && page !== 'site') {
     return <div role="status" style={{padding: '24px', textAlign: 'center'}}>Проверяем вход…</div>;
   }
 

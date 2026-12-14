@@ -63,7 +63,16 @@ test('only the assigned customer is prompted for a published offer',()=>{
  expect(inbox({...user,role:'заказчик',projectName:'Участок',projectId:9},data)).toHaveLength(0);
 });
 
-test('старое время склада уже московское', () => {
-  expect(moscowTime('13.12.2026, 23:40')).toBe('13.12.2026 23:40');
+test('старое время сервера UTC переводится в часовой пояс компании', () => {
+  expect(moscowTime('13.12.2026, 23:40')).toBe('14.12.2026 02:40');
   expect(moscowTime('2026-12-13T20:40:00Z')).toBe('13.12.2026 23:40');
+});
+
+test('act to accounting and lead to director, exclude authors and other companies',()=>{
+ const interimActs=[{id:2,companyId:3,project:'Объект',status:'На проверке'}];
+ const leads=[{id:4,companyId:3,stage:'Новый',name:'Запрос',createdBy:'Менеджер'},
+  {id:5,companyId:4,stage:'Новый',name:'Внешний'},{id:6,companyId:3,stage:'Новый',createdBy:user.name}];
+ expect(inbox(user,{interimActs,leads}).map(r=>r.type)).toEqual(['act','crm']);
+ expect(inbox({...user,role:'бухгалтер'},{interimActs,leads}).map(r=>r.type)).toEqual(['act']);
+ expect(inbox(foreman,{interimActs,leads})).toEqual([]);
 });

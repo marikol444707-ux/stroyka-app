@@ -115,3 +115,26 @@ class CompanyUserTests(unittest.TestCase):
             self.assertIsNone(directory_row().get('disabledReason'))
         finally:
             self.sql('UPDATE companies SET max_users=NULL WHERE id=2')
+
+    def test_director_unlocks_only_own_single_company_account(self):
+        from ..auth_login.attempt_limits import LOGIN_ATTEMPT_BUCKETS_SQL,account_key
+        self.sql(LOGIN_ATTEMPT_BUCKETS_SQL)
+        users=self.fixture['users']
+        director=users['director']
+        body=dict(name='Тест доступа',role='бухгалтер',email='unlock@example.invalid',password='test-account-login')
+        uid=self.api(director,'POST','/users',body)['id']
+        key=account_key(body['email'])
+        self.sql("""INSERT INTO login_attempt_buckets(ip_address,account_key,failed_count,window_started_at,blocked_until)
+            VALUES ('_account_',%s,10,now(),now()+interval '30 minutes'),('local',%s,5,now(),now()+interval '30 minutes'),
+            ('local','ip',60,now(),now()+interval '30 minutes')""",(key,key))
+        def blocked():
+            return next(r for r in self.api(director,'GET','/users') if r['id']==uid)['loginBlocked']
+        path=f'/users/{uid}/unlock'
+        self.assertTrue(blocked())
+        self.api(users['accountant'],'POST',path,{},expected=403)
+        self.api(director,'POST',f"/users/{users['stranger']['id']}/unlock",{},expected=404)
+        self.api(director,'POST',path,{})
+        self.assertFalse(blocked())
+        self.assertEqual(self.sql("SELECT account_key FROM login_attempt_buckets WHERE ip_address='local'"),[('ip',)])
+        self.sql("INSERT INTO user_company_roles(user_id,company_id,role,active) VALUES(%s,3,'бухгалтер',true)",(uid,))
+        self.api(director,'POST',path,{},expected=409)

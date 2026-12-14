@@ -1,3 +1,4 @@
+import CombineRequests from './supply/CombineRequests';
 import React from 'react';
 import {
   SupplyRequestCard,
@@ -38,6 +39,10 @@ function SupplyRequestsList(props) {
   const groups = Array.from(byProject.values()).sort((a, b) => Number(hasOpenedRequest(b)) - Number(hasOpenedRequest(a)));
   return (
     <>
+      {['прораб','директор'].includes(props.user?.role) && props.companyContext?.selectedCompanyId && (
+        <CombineRequests key={props.companyContext.selectedCompanyId} requests={list} companyId={props.companyContext.selectedCompanyId}
+          API={props.API} refreshData={props.refreshData} card={card} btnO={props.btnO} />
+      )}
       {groups.map(({ group, requests }) => {
         const collapsed = supplyCollapsedProjects[group.key];
         const opened = requests.find(request => request.id === props.supplyExpandedId);

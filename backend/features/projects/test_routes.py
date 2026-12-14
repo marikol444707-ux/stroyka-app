@@ -143,6 +143,19 @@ class ProjectsRoutesTest(unittest.TestCase):
                 )
             self.assertEqual(ctx.exception.status_code, 403)
 
+    def test_created_project_invalidates_only_own_cached_names(self):
+        from .access_cache import project_names_cache
+        token = project_names_cache.set({3: frozenset(), 8: frozenset({"Другой"})})
+        try:
+            cursor = FakeCursor(fetchone_results=[{"max_projects":None,"max_users":None},dict(ROW)])
+            app, _ = build(cursor)
+            app.routes[("POST", "/projects")](
+                ProjectModel(name="Объект"), x_company_id="3", x_company_mode="company", current_user={}
+            )
+            self.assertEqual(project_names_cache.get(), {8: frozenset({"Другой"})})
+        finally:
+            project_names_cache.reset(token)
+
     def test_create_binds_actor_company_and_audits(self):
         audit = []
         cursor = FakeCursor(fetchone_results=[{"max_projects":None,"max_users":None},dict(ROW)])

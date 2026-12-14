@@ -1,0 +1,48 @@
+import React,{useRef,useState} from 'react';
+
+export default function StockWriteoff({API,companyId,stock,rows,refreshData,btnO,inp}) {
+  const [id,choose]=useState('');
+  const [quantity,setQuantity]=useState('');
+  const [reason,setReason]=useState('');
+  const [notice,setNotice]=useState('');
+  const [busy,setBusy]=useState(false);
+  const pending=useRef(false);
+  const options=(rows||[]).filter(r=>Number(r.companyId)===Number(companyId)&&Number(r.quantity)>0);
+  const row=options.find(r=>String(r.id)===id);
+  const valid=row && Number(quantity)>0 && Number(quantity)<=Number(row.quantity) && reason.trim();
+  const submit=async e=>{
+    e.preventDefault();
+    if (!valid || pending.current) return;
+    pending.current=true;
+    setBusy(true);
+    setNotice('');
+    try {
+      const response=await fetch(API+'/warehouse-main/writeoff',{method:'POST',
+        headers:{'Content-Type':'application/json','X-Company-Id':String(companyId),'X-Company-Mode':'company'},
+        body:JSON.stringify({stock,id:row.id,expected:row.quantity,reason:reason.trim(),quantity:Number(quantity)})});
+      const data=await response.json();
+      if (!response.ok) {
+        setNotice(typeof data.detail==='string'?data.detail:'Списание отклонено');
+        return;
+      }
+      choose(''); setReason(''); setQuantity('');
+      setNotice('Списано. Остаток '+data.remaining+' '+row.unit+' · запись №'+data.historyId);
+      try { await refreshData(); } catch {setNotice('Списано. Обновите остатки перед следующей операцией.');}
+    } catch {setNotice('Нет подтверждения. Проверьте историю склада перед повтором.');}
+    finally { pending.current=false; setBusy(false); }
+  };
+  return <details style={{marginBottom:12}}>
+    <summary style={{cursor:'pointer',padding:12}}>Списание материалов</summary>
+    <form onSubmit={submit} style={{display:'grid',gap:8,maxWidth:540}}>
+      <label>Остаток для списания<select style={inp} value={id} onChange={e=>{choose(e.target.value);setQuantity('');}}>
+        <option value="">{options.length?'Выберите материал':'Нет доступных остатков'}</option>
+        {options.map(r=><option value={r.id} key={r.id}>{[r.project,r.workPackage,r.name,r.quantity+' '+r.unit].filter(Boolean).join(' · ')}</option>)}
+      </select></label>
+      <label>Списать количество<input type="number" inputMode="decimal" min="0.000001" step="0.000001"
+        max={row?.quantity} style={inp} value={quantity} onChange={e=>setQuantity(e.target.value)}/></label>
+      <label>Причина списания<input style={inp} maxLength={40} value={reason} onChange={e=>setReason(e.target.value)}/></label>
+      <button disabled={!valid || busy} type="submit" style={btnO}>Списать</button>
+      {notice && <p role="status">{notice}</p>}
+    </form>
+  </details>;
+}

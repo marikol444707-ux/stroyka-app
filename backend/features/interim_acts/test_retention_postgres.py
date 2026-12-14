@@ -152,3 +152,47 @@ class RetentionPostgresTests(unittest.TestCase):
         self.sql('UPDATE interim_acts SET paid_amount=NULL WHERE id=1')
         result=self.hold();self.assertEqual(result.status_code,200,result.text)
         self.assertEqual((self.act_row()['paidAmount'],self.act_row()['remainingAmount']),(0,9500))
+
+    def test_npd_requires_number_date_and_own_file_before_any_payment(self):
+        self.sql("""ALTER TABLE staff ADD COLUMN IF NOT EXISTS employment_type text;
+            UPDATE staff SET employment_type='Самозанятый' WHERE id=100;
+            CREATE TABLE IF NOT EXISTS file_ownership(id int primary key,company_id int,project_id int,
+                context text,uploaded_by_id int,deletion_status text,retained_at timestamptz);
+            INSERT INTO file_ownership(id,company_id,project_id,context,uploaded_by_id,deletion_status)
+                VALUES(41,5,20,'npd',8,'active'),(42,4,19,'npd',8,'active');""")
+        path='/interim-acts/1/pay'
+        receipt={'number':'QA-1','date':'2026-07-01','fileId':42}
+        for invalid in (None,dict(receipt,fileId=41),dict(receipt,date='x'),dict(receipt,number='')):
+            result=self.client.post(path,json={'amount':12.36,'npdReceipt':invalid})
+            self.assertIn(result.status_code,(400,404,422),result.text)
+        self.assertEqual(self.sql('SELECT count(*) FROM project_payments'),[(0,)])
+        result=self.client.post(path,json={'amount':12.36,'npdReceipt':receipt})
+        self.assertEqual(result.status_code,200,result.text)
+        self.assertEqual(self.sql('SELECT retained_at IS NOT NULL FROM file_ownership WHERE id=42'),[(True,)])
+        self.assertEqual(self.sql("SELECT npd_receipt->>'number',npd_receipt->>'date' FROM project_payments"),[('QA-1','2026-07-01')])
+        self.assertEqual(self.client.post(path,json={'amount':12.36,'npdReceipt':receipt}).status_code,409)
+        self.assertEqual(self.sql('SELECT count(*) FROM project_payments'),[(1,)])
+
+    def test_salary_npd_and_act_cannot_reuse_the_same_receipt(self):
+        from ..salary_payments.routes import register_salary_payments_module
+        register_salary_payments_module(self.app, dict(get_db=self.connect,get_current_user=lambda:self.user,
+            resolve_work_company_context=lambda *a,**k:{'companyId':4,'mode':'company'},
+            effective_company_actors=lambda u,c:[u],finance_roles=('бухгалтер','директор')))
+        self.sql("""TRUNCATE salary_payments;
+            UPDATE staff SET employment_type='Самозанятый' WHERE id=100;
+            CREATE TABLE IF NOT EXISTS file_ownership(id int primary key,company_id int,project_id int,
+                context text,uploaded_by_id int,deletion_status text,retained_at timestamptz);
+            INSERT INTO file_ownership(id,company_id,context,uploaded_by_id,deletion_status)
+                VALUES (78,4,'npd',8,'active'),(79,4,'npd',8,'active');""")
+        rows=self.client.get('/salary-tool-deductions',params={'month':'2026-07'}).json()['rows']
+        row=next(r for r in rows if r['staffId']==100)
+        payload=dict(staffId=100,month='2026-07',amount=15.02,expectedToolState=row['state'],toolDeductionAmount=0)
+        self.assertEqual(self.client.post('/salary-payments',json=payload).status_code,422)
+        receipt={'number':'QA-78','date':'2026-07-01','fileId':78}
+        paid=self.client.post('/salary-payments',json=dict(payload,npdReceipt=receipt))
+        self.assertEqual(paid.status_code,200,paid.text)
+        self.assertEqual(self.client.get('/salary-payments').json()[0]['npdReceipt']['fileId'],78)
+        for file_id in (78,79):
+            response=self.client.post('/interim-acts/1/pay',json=dict(amount=15.02,npdReceipt=dict(receipt,fileId=file_id)))
+            self.assertEqual(response.status_code,409,response.text)
+        self.assertEqual(self.sql('SELECT count(*) FROM project_payments'),[(0,)])

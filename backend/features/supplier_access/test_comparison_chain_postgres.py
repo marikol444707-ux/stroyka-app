@@ -175,3 +175,53 @@ class ComparisonChainPostgresTests(unittest.TestCase):
         finally:
             self.sql("UPDATE suppliers SET email=%s WHERE id=%s",(f['users']['supplier']['email'],supplier))
             self.sql("UPDATE company_supplier_links SET local_category=DEFAULT WHERE company_id=2 AND supplier_id=%s",(supplier,))
+
+    def test_collect_three_requests_and_approve_once(self):
+        f = self.fixture
+        ids = []
+        category = 'Сбор'
+        for i in range(3):
+            uid = self.sql("""INSERT INTO users(name,email,password,role,company_id,active,assigned_projects,assigned_packages)
+                SELECT %s,%s,password,'мастер',2,true,assigned_projects,assigned_packages FROM users WHERE id=%s RETURNING id""",
+                (f'Мастер {i}', f'combine{i}@example.invalid',f['users']['foreman']['id']))[0][0]
+            self.sql("""INSERT INTO user_company_roles(user_id,company_id,role,platform_account_id,active,is_default,assigned_projects,assigned_packages)
+                SELECT %s,2,'мастер',1,true,true,assigned_projects,assigned_packages FROM user_company_roles
+                WHERE user_id=%s AND company_id=2""",(uid,f['users']['foreman']['id']))
+            f['users'][f'master{i}'] = dict(f['users']['foreman'],id=uid,role='мастер',name=f'Мастер {i}',email=f'combine{i}@example.invalid')
+            req = self.api(f'master{i}','POST','/supply-requests',dict(companyId=2,project=f['project'],
+                category=category,workPackage=f['workPackage'],items=[dict(materialName=f['materialName'],
+                    quantity=1,unit='шт',workPackage=f['workPackage'])]))
+            ids.append(req['id'])
+        path = '/supply-requests/combine'
+        data = dict(companyId=2,requestIds=ids)
+        self.api('master0','POST',path,data,expected=403)
+        self.api('foreman','POST',path,dict(data,requestIds=[ids[0],999999]),expected=409)
+        self.sql("UPDATE company_supplier_links SET local_category=%s WHERE company_id=2 AND supplier_id=ANY(%s)",
+                 (category,[f['supplierId'],self.second_supplier]))
+        merged = self.api('foreman','POST',path,data)
+        self.assertEqual(merged['status'],'Новая')
+        self.assertEqual(len(json.loads(merged['itemsJson'])),3)
+        self.assertNotIn('customerPrice',str(merged))
+        self.api('foreman','POST',path,data,expected=409)
+        self.assertEqual(self.sql("SELECT count(*) FROM supply_requests WHERE id=ANY(%s) AND status='Отменена'",(ids,)),[(3,)])
+        approve = '/supply-requests/'+str(merged['id'])
+        self.api('foreman','PUT',approve,{'action':'confirm_prorab'})
+        self.api('foreman','PUT',approve,{'action':'confirm_prorab'},expected=409)
+        self.assertEqual(self.sql('SELECT count(*),count(distinct supplier_id) FROM supplier_offers WHERE request_id=%s',(merged['id'],)),[(2,2)])
+
+    def test_broken_category_dispatch_keeps_approval(self):
+        f=self.fixture
+        self.sql("UPDATE company_supplier_links SET local_category='Сбой' WHERE company_id=2 AND supplier_id=%s",(f['supplierId'],))
+        item=dict(materialName=f['materialName'],quantity=1,unit='шт',workPackage=f['workPackage'])
+        req=self.api('director','POST','/supply-requests',dict(companyId=2,project=f['project'],category='Сбой',
+            workPackage=f['workPackage'],items=[item]))
+        self.sql("ALTER TABLE supplier_offers ADD CONSTRAINT simulate_rfq_failure CHECK (request_id<>%s)",(req['id'],))
+        try:
+            row=self.api('foreman','PUT',f"/supply-requests/{req['id']}",{'action':'confirm_prorab'})
+            self.assertEqual(row['status'],'Утверждена')
+            self.assertTrue(row['dispatchFailed'])
+            self.assertEqual(self.sql("SELECT count(*) FROM supply_request_recipients WHERE request_id=%s",(req['id'],)),[(0,)])
+            shown=next(r for r in self.api('director','GET','/supply-requests') if r['id']==req['id'])
+            self.assertTrue(shown['dispatchFailed'])
+        finally:
+            self.sql("ALTER TABLE supplier_offers DROP CONSTRAINT simulate_rfq_failure")

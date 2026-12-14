@@ -10,6 +10,8 @@ public-fields SELECT fragment are injected.
 
 from typing import List, Optional
 
+from .access_cache import invalidate_names
+
 import psycopg2.extras
 from fastapi import Depends, Header, HTTPException
 from pydantic import BaseModel
@@ -158,6 +160,7 @@ def register_projects_module(app, deps):
                         (company_id,client_id,p.name,client_name,p.status,p.budget,p.deadline,p.progress,p.tasks,p.pricelistId,p.floors,p.liters,p.address))
             row = cur.fetchone()
             conn.commit()
+            invalidate_names(company_id)
             log_audit(user_name=actor.get("name",""), user_role=actor.get("role",""),
                       action="create", entity_type="project", entity_id=row["id"], description="Создан объект", project_name=row["name"])
             return dict(row)
@@ -262,6 +265,7 @@ def register_projects_module(app, deps):
         cur.execute("SELECT id,company_id as \"companyId\",name,COALESCE(archived,false) as archived FROM projects WHERE id=%s AND company_id=%s", (id, project_company_id))
         row = cur.fetchone()
         conn.commit()
+        invalidate_names(project_company_id)
         cur.close(); conn.close()
         if row:
             action = "archive" if "archived" in data and data.get("archived") else ("restore" if "archived" in data else "update")

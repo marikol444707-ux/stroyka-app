@@ -72,6 +72,29 @@ def register_warehouse_main_module(app, deps):
             out.append(d)
         return out
 
+    @router.post("/warehouse-main/writeoff")
+    def record_writeoff(data:dict,
+            x_company_id:Optional[str]=Header(None,alias="X-Company-Id"),
+            x_company_mode:Optional[str]=Header(None,alias="X-Company-Mode"),
+            user:dict=Depends(get_current_user)):
+        from .writeoff import writeoff
+        conn=get_db()
+        conn.autocommit=False
+        try:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                ctx=_resolve_work_company_context(cur,user,None,"write",x_company_id=x_company_id,x_company_mode=x_company_mode)
+                actors=effective_company_actors(user,ctx)
+                if len(actors)!=1 or ctx.get("mode")!="company" or actors[0]["role"] not in ("директор","зам_директора","кладовщик"):
+                    raise HTTPException(403,"Нет прав на списание в выбранной компании")
+                result=writeoff(cur,actors[0],int(ctx["companyId"]),data)
+            conn.commit()
+            return result
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
     @router.post("/warehouse-main")
     def create_warehouse_main(
         m: WarehouseMainModel,

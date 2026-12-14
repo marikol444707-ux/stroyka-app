@@ -62,6 +62,7 @@ function MaxAppReturnBar({visible, onBack, isMobile, insetTop}) {
 
 export default function AppAuthenticatedShell({
   activePage,
+  companyRequisites,
   appActionModalsProps,
   appBackofficePagesProps,
   appDirectoryPagesProps,
@@ -92,6 +93,7 @@ export default function AppAuthenticatedShell({
     <div className="app-authenticated-shell" style={{display:'flex',height:'100dvh',backgroundColor:theme.bg,position:'relative',overflow:'hidden'}}>
       {safePreviewProps.content && (
         <PreviewModal
+          companyRequisites={companyRequisites}
           content={safePreviewProps.content}
           title={safePreviewProps.title}
           onClose={safePreviewProps.onClose}

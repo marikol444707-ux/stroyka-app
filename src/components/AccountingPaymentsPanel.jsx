@@ -1,3 +1,4 @@
+import ReceiptDownload from '../features/payments/ReceiptDownload';
 import RegistryExcel from './RegistryExcel';
 import { actRemaining, actAdvance, actRetention, actToolDeduction } from '../utils/actSettlement';
 import React, { useMemo, useState } from 'react';
@@ -196,6 +197,7 @@ export default function AccountingPaymentsPanel({
       .localeCompare(projectIdentities[right].companyLabel + projectIdentities[right].projectName, 'ru'));
   const visibleProjects = projectNames.filter(key => matchSearch(listSearch,
             projectIdentities[key].companyLabel + ' ' + projectIdentities[key].projectName + ' ' + (projectIdentities[key].projectId || '')));
+  const receiptLabel = payment => payment.npdReceipt ? ' · Чек НПД № '+payment.npdReceipt.number+' от '+payment.npdReceipt.date : '';
   const paymentRows = () => visibleProjects.flatMap(key => {
     const {companyLabel, projectName} = projectIdentities[key];
     const group = allMovesByProject[key];
@@ -203,7 +205,7 @@ export default function AccountingPaymentsPanel({
       [companyLabel, projectName, row.date || row.invoiceDate || row.periodEnd, kind, row.id, note, incoming, outgoing, debt];
     return [
       ...group.incoming.map(p => line(p, 'Поступление', p.note, p._amountIn)),
-      ...group.projectOut.map(p => line(p, 'Выплата', p.note, null, p._amountOut)),
+      ...group.projectOut.map(p => line(p, 'Выплата', (p.note||'')+receiptLabel(p), null, p._amountOut)),
       ...(group.manualExp || []).map(p => line(p, 'Прямой расход', p.note || p.category, null, p.amount)),
       ...group.accountable.map(p => line(p, 'Под отчёт', p.givenTo, null, p.amount)),
       ...group.supplierInv.map(p => line(p, 'Счёт поставщика', p.supplierName, null, null, Math.max(0, Number(p.totalAmount || 0) - Number(p.paidAmount || 0)))),
@@ -220,7 +222,7 @@ export default function AccountingPaymentsPanel({
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px', flexWrap: 'wrap', gap: '10px' }}>
         <b style={{ color: C.text, fontSize: '15px', fontWeight: '700' }}>💸 Платежи по объектам</b>
-        <RegistryExcel style={btnG} title="Платежи" moneyFrom={6} disabled={!visibleProjects.length}
+        <RegistryExcel csv style={btnG} title="Платежи" moneyFrom={6} disabled={!visibleProjects.length}
           columns={['Компания','Объект','Дата','Операция','Номер записи','Назначение','Поступило, ₽','В расходах объекта, ₽','Долг, ₽']} rows={paymentRows}/>
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
           <button
@@ -352,7 +354,7 @@ export default function AccountingPaymentsPanel({
                         </summary>
                         {group.incoming.map((payment, index) => (
                           <div key={index} style={{ padding: '4px 10px', color: C.textSec, display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed ' + C.border }}>
-                            <span>{(payment.date || '—') + workPackageLabel(payment) + (payment.note ? ' · ' + payment.note : '') + (payment.paidBy ? ' · ' + payment.paidBy : '')}</span>
+                            <span>{(payment.date || '—') + workPackageLabel(payment) + receiptLabel(payment) + (payment.note ? ' · ' + payment.note : '') + (payment.paidBy ? ' · ' + payment.paidBy : '')}</span>
                             <b style={{ color: C.success }}>{formatRub(Number(payment._amountIn || 0))}</b>
                           </div>
                         ))}
@@ -366,7 +368,8 @@ export default function AccountingPaymentsPanel({
                         </summary>
                         {group.projectOut.map((payment, index) => (
                           <div key={payment.id || index} style={{ padding: '4px 10px', color: C.textSec, display: 'flex', justifyContent: 'space-between', gap: '8px', borderBottom: '1px dashed ' + C.border }}>
-                            <span>{(isSupplierLedgerPayment(payment) && payment.operationKind === 'reversal' ? 'Сторно · ' : '') + (payment.date || '—') + workPackageLabel(payment) + (payment.note ? ' · ' + payment.note : '') + (payment.addedBy ? ' · ' + payment.addedBy : '') + (payment._settlesDirectExpense ? ' · погашение долга, уже в расходе объекта' : '')}</span>
+                            <span>{(isSupplierLedgerPayment(payment) && payment.operationKind === 'reversal' ? 'Сторно · ' : '') + (payment.date || '—') + workPackageLabel(payment) + receiptLabel(payment) + (payment.note ? ' · ' + payment.note : '') + (payment.addedBy ? ' · ' + payment.addedBy : '') + (payment._settlesDirectExpense ? ' · погашение долга, уже в расходе объекта' : '')}</span>
+                            <ReceiptDownload companyId={payment.companyId} receipt={payment.npdReceipt}/>
                             <b style={{ color: C.danger }}>{formatRub(Number((payment._shownOut ?? payment._amountOut) || 0))}</b>
                           </div>
                         ))}

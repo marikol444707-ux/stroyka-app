@@ -149,6 +149,8 @@ def register_document_access_module(app, deps):
             platform_staff_roles=platform_staff_roles,
             client_account_roles=client_account_roles,
         )
+        if row.get("context") == "npd" and actor.get("role") not in ("директор","зам_директора","бухгалтер"):
+            raise HTTPException(403, "Чеки НПД доступны только бухгалтерии и руководству")
         if row.get("context") == "worker-profile-documents":
             if (actor.get("role") not in deps.get("staff_manage_roles", ())
                     and _positive_int(actor.get("id")) != _positive_int(row.get("uploaded_by_id"))):

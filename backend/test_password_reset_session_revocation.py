@@ -102,6 +102,7 @@ class PasswordResetSessionRevocationTests(unittest.TestCase):
             ("user@example.test",),
         )
         self.assertIn("reset_token=NULL", cursor.calls[1][0])
+        self.assertTrue(any("DELETE FROM login_attempt_buckets" in sql and params == ("user:user@example.test",) for sql,params in cursor.calls))
         self.assertEqual(cursor.calls[1][1], ("hash:new-secret", 17))
         self.assertTrue(cursor.closed)
         self.assertTrue(connection.closed)

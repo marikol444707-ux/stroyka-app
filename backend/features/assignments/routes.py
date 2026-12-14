@@ -388,10 +388,9 @@ def register_assignments_module(app, deps):
                 params.append(actor["companyId"])
                 if str(actor.get("role") or "").strip() not in full_view_roles:
                     project_ids = assigned_project_ids(cur, actor)
-                    if not project_ids:
-                        return []
-                    company_where += " AND project_id=ANY(%s)"
-                    params.append(project_ids)
+                    # Only a personal assignment can bypass the legacy project-name filter.
+                    company_where += " AND (project_id=ANY(%s) OR LOWER(BTRIM(assigned_to))=ANY(%s))"
+                    params.extend([project_ids, identity_values(actor)])
                 company_where += ")"
                 where.append(company_where)
             if status:

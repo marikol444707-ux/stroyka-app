@@ -3,6 +3,7 @@ import { ROLES } from '../../constants/roles';
 
 export const CONSTRUCTION_CONTROL_MENU = [
   { id: 'works', label: 'Работы и акты' },
+  { id: 'photos', label: 'Фото' },
   { id: 'remarks', label: 'Предписания' },
   { id: 'documents', label: 'Документы' },
 ];

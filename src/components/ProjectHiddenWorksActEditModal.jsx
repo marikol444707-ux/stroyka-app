@@ -181,8 +181,8 @@ export default function ProjectHiddenWorksActEditModal({
               <div><p style={labelStyle}>Работа</p><b style={{fontSize: '13px', color: C.text}}>{act.workName}</b></div>
               <div><p style={labelStyle}>Бригада</p><b style={{fontSize: '13px', color: C.text}}>{act.brigade || '—'}</b></div>
               <div><p style={labelStyle}>Объём</p><b style={{fontSize: '13px', color: C.text}}>{Number(act.quantity || 0).toLocaleString('ru-RU') + ' ' + (act.unit || '')}</b></div>
-              <div><p style={labelStyle}>Цена за ед.</p><b style={{fontSize: '13px', color: C.text}}>{formatRub(Number(act.pricePerUnit || 0))}</b></div>
-              <div><p style={labelStyle}>Сумма</p><b style={{fontSize: '14px', color: C.accent}}>{formatRub(Number(act.total || 0))}</b></div>
+              {act.pricePerUnit != null && <div><p style={labelStyle}>Цена за ед.</p><b style={{fontSize: '13px', color: C.text}}>{formatRub(Number(act.pricePerUnit || 0))}</b></div>}
+              {act.total != null && <div><p style={labelStyle}>Сумма</p><b style={{fontSize: '14px', color: C.accent}}>{formatRub(Number(act.total || 0))}</b></div>}
               <div><p style={labelStyle}>Дата работ</p><b style={{fontSize: '13px', color: C.text}}>{act.workDate || '—'}</b></div>
             </div>
 

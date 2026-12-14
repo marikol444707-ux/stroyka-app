@@ -6,6 +6,7 @@ import EstimateProjectGroupCard from './EstimateProjectGroupCard';
 import EstimateTemplatesList from './EstimateTemplatesList';
 
 export default function EstimatesListView({
+  hideMoney = false,
   C,
   card,
   badge,
@@ -109,6 +110,7 @@ export default function EstimatesListView({
       />
       {!showLoadingState && !showErrorState && groupedByProject.map(([projectName, projectEstimateGroups]) => (
         <EstimateProjectGroupCard
+          hideMoney={hideMoney}
           key={projectName}
           C={C}
           card={card}

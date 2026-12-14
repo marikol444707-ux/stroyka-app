@@ -1,3 +1,4 @@
+import {isNpd} from '../features/payments/NpdReceipt';
 import RegistryExcel from './RegistryExcel';
 import ToolDeductionPanel from './ToolDeductionPanel';
 import { actRetention, actToolDeduction } from '../utils/actSettlement';
@@ -132,6 +133,7 @@ export default function AccountingPerformerClosingPanel({
   tblC,
   workJournal,
   staff,
+  setShowPayActModal,
   accountablePayments,
   ownExpenses,
   projects,
@@ -383,6 +385,11 @@ export default function AccountingPerformerClosingPanel({
       setActionError('Сначала зафиксируйте акт по подтверждённым работам. Оплата без акта заблокирована.');
       return;
     }
+    if (setShowPayActModal && isNpd(staffById[group.staffId])) {
+      const staffRow=staffById[group.staffId];
+      setShowPayActModal({...savedAct,employmentType:staffRow.employmentType,role:staffRow.role});
+      return;
+    }
     const defaultAmount = Math.round(group.payable * 100) / 100;
     const answer = await promptAction({
       title: 'Выплата исполнителю',
@@ -405,7 +412,14 @@ export default function AccountingPerformerClosingPanel({
           paidBy: user?.name || '',
         }),
       });
-      if (!response.ok) throw new Error(await response.text());
+      if (!response.ok) {
+        const failed=await response.json().catch(()=>({}));
+        if (response.status===422 && setShowPayActModal && String(failed.detail).includes('Чек НПД')) {
+          setShowPayActModal({...savedAct,contractType:'НПД'});
+          return;
+        }
+        throw new Error(failed.detail || 'Выплата не сохранена');
+      }
       await refreshData?.();
     } catch (error) {
       setActionError('Не удалось провести выплату: ' + (error?.message || error));

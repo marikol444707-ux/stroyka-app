@@ -48,7 +48,7 @@ export const offerPartyName = (offer, suppliers = []) => {
   const frozenName = String(frozen.fullName || frozen.shortName || '').trim();
   if (frozenName) return frozenName;
   const live = (suppliers || []).find(supplier => supplier.id === offer?.supplierId);
-  return live?.name || ('Поставщик #' + (offer?.supplierId || '—'));
+  return String(offer?.supplierName || '').trim() || live?.name?.trim() || 'Поставщик без названия';
 };
 
 export const invoicePaymentRequisitesLabel = (invoice = {}) => {

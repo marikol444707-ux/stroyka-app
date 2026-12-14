@@ -118,6 +118,9 @@ def register_ai_summary_module(app, deps):
         try:
             actor = selected_actor(cur, current_user, "read", x_company_id, x_company_mode)
             project = resolve_project(cur, actor, project_name)
+            # The shared free-text summary may include a director's financial figures.
+            if actor["role"] not in full_view_roles:
+                return {"exists": False}
             cur.execute(
                 """SELECT payload_hash,summary,updated_at
                      FROM project_ai_summary
@@ -152,6 +155,8 @@ def register_ai_summary_module(app, deps):
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             actor = selected_actor(cur, current_user, "write", x_company_id, x_company_mode)
+            if actor["role"] not in full_view_roles:
+                raise HTTPException(403, "Нет права изменять общую сводку объекта")
             project = resolve_project(cur, actor, project_name, for_update=True)
             cur.execute(
                 """INSERT INTO project_ai_summary
