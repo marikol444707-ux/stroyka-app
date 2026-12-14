@@ -10371,6 +10371,32 @@
     {
       "dependencies": [
         {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/tb-journal/{id}/cancel"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/tb-journal/{id}/confirm"
+    },
+    {
+      "dependencies": [
+        {
           "callable": "require_telegram_bot_token",
           "parameter": "_bot",
           "roles": null
@@ -10997,6 +11023,19 @@
         }
       ],
       "methods": [
+        "GET"
+      ],
+      "path": "/users/search"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "DELETE"
       ],
       "path": "/users/{user_id}"
@@ -11472,6 +11511,19 @@
         "POST"
       ],
       "path": "/warehouse-main"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/warehouse-main/writeoff"
     },
     {
       "dependencies": [

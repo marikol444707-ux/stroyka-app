@@ -679,3 +679,33 @@ class CompanyBoundaries(unittest.TestCase):
         self.api(role,'GET',f'/work-journal?project_id={other}',expected=403)
         self.api(role,'GET','/work-journal',expected=403,**{'X-Company-Id':'3'})
         self.api(role,'PUT',f'/work-journal/{own}',{'description':'x'},expected=403)
+
+    def test_writeoff_and_history_are_atomic(self):
+        for main,table in ((True,'warehouse_main'),(False,'materials')):
+            project='' if main else ',project'
+            values=() if main else (self.fixture['project'],)
+            uid=self.sql(f"""INSERT INTO {table}(company_id,name,unit,quantity{project})
+                        VALUES(2,'Тест списания','шт',3{'' if main else ',%s'}) RETURNING id""",values)[0][0]
+            path='/warehouse-main/writeoff'
+            body=dict(stock='main' if main else 'project',id=uid,quantity=2,expected=3,reason='Повреждение')
+            self.api('director','POST',path,dict(body,reason=''),expected=422)
+            self.api('director','POST',path,dict(body,quantity=4),expected=409)
+            self.api('foreman','POST',path,body,expected=403)
+            self.api('stranger','POST',path,body,expected=404)
+            result=self.api('director','POST',path,body)
+            self.assertEqual(result['remaining'],1)
+            self.api('director','POST',path,body,expected=409)
+            self.assertEqual(self.sql(f'SELECT quantity FROM {table} WHERE id=%s',(uid,)),[(1,)])
+            record=next(r for r in self.api('director','GET','/warehouse-history') if r['id']==result['historyId'])
+            self.assertIn('Повреждение',record['type'])
+            self.assertTrue(record['issuedBy'])
+            self.assertTrue(record['dateTime'].endswith('Z'))
+
+    def test_global_search_reads_beyond_loaded_rows_without_leaking_other_tenants(self):
+        self.sql("ALTER TABLE project_documents ADD COLUMN IF NOT EXISTS company_id int, ADD COLUMN IF NOT EXISTS project_id int")
+        self.sql("INSERT INTO projects(company_id,name) VALUES(2,'Шифр-Поиск'),(3,'Шифр-Чужой')")
+        self.sql("INSERT INTO projects(company_id,name) SELECT 2,'Макет-'||i FROM generate_series(1,350) i")
+        results=self.api('director','GET','/users/search?q=Шифр')
+        self.assertIn('Шифр-Поиск',str(results))
+        self.assertNotIn('Шифр-Чужой',str(results))
+        self.assertNotIn('Шифр-Поиск',str(self.api('foreman','GET','/users/search?q=Шифр')))

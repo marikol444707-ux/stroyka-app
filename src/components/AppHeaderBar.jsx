@@ -1,3 +1,4 @@
+import useCompanySearch from '../features/navigation/useCompanySearch';
 import React from 'react';
 import { Menu, MessageSquare, Search, Settings, Zap } from 'lucide-react';
 import { C as DEFAULT_C } from '../constants/uiTheme';
@@ -45,7 +46,8 @@ export default function AppHeaderBar({
   const currentUser = user || {};
   const currentRole = currentUser.role || '';
   const menuList = Array.isArray(allMenuItems) ? allMenuItems : [];
-  const resultList = Array.isArray(searchResults) ? searchResults : [];
+  const {rows:resultList,status:searchStatus}=useCompanySearch(API,user,companyContext,globalSearch,showSearch,
+    Array.isArray(searchResults) ? searchResults : []);
   const openPage = typeof navigateTo === 'function' ? navigateTo : () => {};
   const openSidebar = typeof setSidebarVisible === 'function' ? setSidebarVisible : () => {};
   const changeGlobalSearch = typeof setGlobalSearch === 'function' ? setGlobalSearch : () => {};
@@ -86,7 +88,7 @@ export default function AppHeaderBar({
         <Search size={15} style={{position:'absolute',left:'10px',top:'50%',transform:'translateY(-50%)',color:theme.textMuted}}/>
         <input placeholder="Поиск..." value={globalSearch} onChange={e=>{changeGlobalSearch(e.target.value);toggleSearch(e.target.value.length>=2);}} onBlur={()=>setTimeout(()=>toggleSearch(false),200)} style={{...inp,marginBottom:0,paddingLeft:'32px',fontSize:'13px'}}/>
         {showSearch && String(globalSearch || '').trim().length >= 2 && !resultList.length &&
-          <div role="status" style={{position:'absolute',top:'100%',left:0,right:0,padding:12,background:theme.bgWhite,color:theme.text,zIndex:1000}}>Ничего не найдено</div>}
+          <div role="status" style={{position:'absolute',top:'100%',left:0,right:0,padding:12,background:theme.bgWhite,color:theme.text,zIndex:1000}}>{searchStatus}</div>}
         {showSearch&&resultList.length>0&&(<div style={{position:'absolute',top:'100%',left:0,right:0,backgroundColor:theme.bgWhite,border:'1.5px solid '+theme.border,borderRadius:'10px',boxShadow:'0 8px 25px rgba(0,0,0,0.1)',zIndex:1000,maxHeight:'280px',overflowY:'auto',marginTop:'4px'}}>{resultList.map((r,i)=>(<div key={i} onClick={()=>{openPage(r.page);changeGlobalSearch('');toggleSearch(false);}} style={{padding:'10px 15px',cursor:'pointer',borderBottom:'1px solid '+theme.border,display:'flex',gap:'10px',alignItems:'center'}}><span style={{fontSize:'16px'}}>{r.icon}</span><div><b style={{fontSize:'13px',color:theme.text}}>{r.title}</b><p style={{color:theme.textSec,margin:0,fontSize:'11px'}}>{r.subtitle}</p></div></div>))}</div>)}
       </div>
       <div style={{position:'relative',display:'flex',gap:phoneLike?'6px':'8px',alignItems:'center',justifyContent:phoneLike?'flex-start':'flex-end',flexWrap:'wrap',marginLeft:phoneLike?0:'auto',width:phoneLike?'100%':'auto',maxWidth:'100%',minWidth:0,overflow:phoneLike?'hidden':'visible'}}>

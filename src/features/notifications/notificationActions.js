@@ -12,7 +12,7 @@ export const createNotificationActions = ({
   hiddenWorkPhotoNotifications = [],
   pendingMasterReportNotifications = [],
   supplyTasks = [],
-  tasks = [],
+  tasks = [], interimActs=[], leads=[],
   unexpectedWorksList = [],
   loadAuditLog,
   notifications,
@@ -33,7 +33,7 @@ export const createNotificationActions = ({
       projects,
     }).filter(item => item.type === 'prescription');
     const merged = [
-      ...workflowNotifications(user, tasks, unexpectedWorksList),
+      ...workflowNotifications(user, tasks, unexpectedWorksList,interimActs,leads),
       ...prescriptionNotes,
       ...hiddenWorkPhotoNotifications,
       ...pendingMasterReportNotifications,

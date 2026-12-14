@@ -127,7 +127,7 @@ def register_ai_chat_module(app, deps):
             cur2.close()
             conn.close()
             context = "Ты ИИ помощник строительной компании СтройКа. Отвечай кратко на русском.\n"
-            context += "ПРОЕКТЫ ("+str(len(projects))+"): "+", ".join([p[0]+" ("+p[1]+")" for p in projects])+"\n"
+            context += "ПРОЕКТЫ ("+str(len(projects))+"): "+", ".join([(p[0] or "Без названия")+" ("+(p[1] or "Статус не указан")+")" for p in projects])+"\n"
             context += "СОТРУДНИКИ: "+", ".join([s[0]+" - "+s[1] for s in staff[:15]])+"\n"
             context += "СКЛАД ОСНОВНОЙ: "+", ".join([m[0]+": "+str(m[1])+" "+m[2] for m in materials[:20]])+"\n"
             context += "МАТЕРИАЛЫ НА ОБЪЕКТАХ: "+", ".join([m[0]+": "+str(m[1])+" "+m[2]+" ("+str(m[3])+")" for m in obj_materials[:20]])+"\n"

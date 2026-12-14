@@ -616,7 +616,7 @@ export default function ProjectsPage({ ctx }) {
                     )}
 
                     {activeProjectTab==='Журнал ТБ'&&(
-                      <ProjectSafetyJournalPanel
+                      <ProjectSafetyJournalPanel user={user} users={users} refreshData={refreshData}
                         project={p}
                         projectName={p.name}
                         tbJournal={tbJournal}

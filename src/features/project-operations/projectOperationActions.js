@@ -198,6 +198,8 @@ export function createProjectOperationActions({
       program: data.program || '',
       instructionText: data.instructionText || '',
       participants: data.participants || [],
+      participantIds:data.participantIds || [],
+      repeatOn:data.repeatOn || null,
       photoUrl: data.photoUrl || '',
       date: data.date || new Date().toISOString().split('T')[0],
     };

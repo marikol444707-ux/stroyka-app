@@ -2,7 +2,7 @@ import { moscowTime } from '../../utils/moscowTime';
 
 const text = value => String(value ?? '').trim().toLowerCase();
 
-export function workflowNotifications(user, tasks, changes) {
+export function workflowNotifications(user, tasks, changes, acts=[], leads=[]) {
   if (!user?.id || !user.companyId) return [];
   const result = [];
   const ownCompany = row => Number(row.companyId) === Number(user.companyId);
@@ -21,6 +21,21 @@ export function workflowNotifications(user, tasks, changes) {
       time: time ? moscowTime(time) : '',
       text: [task.title, task.status, report?.text].filter(Boolean).join(' · '),
     });
+  }
+  const mine = row => Number(row.createdById)===Number(user.id) || (text(row.createdBy) && text(row.createdBy)===text(user.name));
+  if (['директор','зам_директора','бухгалтер'].includes(user.role)) {
+    for (const act of acts.filter(ownCompany)) {
+      if (!mine(act) && ['На проверке','На согласовании','На подписи','К оплате','Подписан'].includes(act.status))
+        result.push({id:['act',user.companyId,act.id,act.status].join(':'),type:'act',recipientUserId:user.id,
+          read:false,text:['Акт № '+act.id,act.project,act.status].filter(Boolean).join(' · ')});
+    }
+  }
+  if (['директор','зам_директора','менеджер_crm'].includes(user.role)) {
+    for (const lead of leads.filter(ownCompany)) {
+      if (!mine(lead) && ['новый','новая','новый лид','new'].includes(text(lead.stage)))
+        result.push({id:['crm',user.companyId,lead.id].join(':'),type:'crm',recipientUserId:user.id,
+          read:false,text:'Новый лид · '+(lead.name || '№ '+lead.id)});
+    }
   }
   const reviewers = ['директор','зам_директора','сметчик','главный_инженер','прораб'];
   for (const change of changes.filter(ownCompany)) {

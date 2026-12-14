@@ -219,6 +219,7 @@ export function useAppCoreRuntime({
     hiddenWorkPhotoNotifications,
     pendingMasterReportNotifications,
     tasks: appMainState.aiTasks,
+    interimActs: appMainState.interimActs, leads: appMainState.leads,
     unexpectedWorksList: appMainState.unexpectedWorksList,
     supplyTasks: [...maxAlerts, ...supplyTaskNotifications(appMainState.supplyRequests, currentUser, companyContext)],
     loadAuditLog,

@@ -107,3 +107,11 @@ test.each([false,true])('save refusal notification respects the opening session 
   else expect(alert).toHaveBeenCalledWith(expect.stringContaining('Denied'));
   expect(screen.getByDisplayValue('Manual draft')).toBeInTheDocument();
 });
+
+test('journal lists missing confirmations and prints all entries',()=>{
+ const rows=[{...project,projectId:11,id:20,project:project.name,type:'Первичный',participants:[],
+   attendance:{members:[{userId:8,name:'Сотрудник'}],repeatOn:'2026-01-01'}}];
+ render(<Harness rows={rows}/>);
+ expect(screen.getByText(/Не прошли/)).toHaveTextContent('Сотрудник');
+ expect(screen.getByText('Печать журнала')).toBeEnabled();
+});

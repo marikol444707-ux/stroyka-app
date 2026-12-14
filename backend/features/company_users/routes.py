@@ -28,6 +28,12 @@ def register_company_users(app,deps):
     authenticated=deps['authenticated'];hash_password=deps['hash_password'];requires_2fa=deps['requires_2fa']
     revoke=deps['revoke_sessions']
 
+    @app.get('/users/search')
+    def search(q:str,user:dict=Depends(authenticated),request:Request=None):
+        from .search import find_records
+        with transaction(deps,user,request) as (cur,actor,company):
+            return find_records(cur,actor,company,q)
+
     @app.get('/users')
     def listing(user:dict=Depends(authenticated),request:Request=None):
         with transaction(deps,user,request) as (cur,actor,company):

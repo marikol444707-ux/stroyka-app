@@ -98,3 +98,22 @@ class SafetyJournalAccessTests(unittest.TestCase):
                 self.sql('UPDATE tb_journal SET company_id=NULL WHERE id=%s',(saved['id'],))
             self.api(actor,'DELETE',f'/tb-journal/{saved["id"]}')
         finally:self.sql('DELETE FROM projects WHERE id=%s',(duplicate,))
+
+    def test_attendance_is_personal_and_cancellation_keeps_the_record(self):
+        users=self.fixture['users']
+        worker=users['accountant']
+        director=users['director']
+        row=self.create(participantIds=[worker['id']],repeatOn='2027-05-06')
+        path=f"/tb-journal/{row['id']}"
+        self.assertEqual(row['attendance']['members'][0]['userId'],worker['id'])
+        self.api(director,'POST',path+'/confirm',{},expected=403)
+        answer=self.api(worker,'POST',path+'/confirm',{})
+        self.assertTrue(answer['attendance']['members'][0]['confirmedAt'])
+        self.api(worker,'POST',path+'/cancel',{'reason':'Тест'},expected=403)
+        self.api(director,'POST',path+'/cancel',{'reason':' '},expected=422)
+        cancelled=self.api(director,'POST',path+'/cancel',{'reason':'Повторная запись'})
+        self.assertEqual(cancelled['attendance']['reason'],'Повторная запись')
+        self.api(worker,'POST',path+'/confirm',{},expected=409)
+        self.api(director,'DELETE',path,expected=409)
+        self.api(director,'POST','/tb-journal',{'projectId':self.fixture['projectId'],
+                 'participantIds':[users['stranger']['id']]},expected=422)
