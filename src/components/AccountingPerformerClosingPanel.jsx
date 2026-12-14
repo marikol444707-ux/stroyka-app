@@ -412,7 +412,14 @@ export default function AccountingPerformerClosingPanel({
           paidBy: user?.name || '',
         }),
       });
-      if (!response.ok) throw new Error(await response.text());
+      if (!response.ok) {
+        const failed=await response.json().catch(()=>({}));
+        if (response.status===422 && setShowPayActModal && String(failed.detail).includes('Чек НПД')) {
+          setShowPayActModal({...savedAct,contractType:'НПД'});
+          return;
+        }
+        throw new Error(failed.detail || 'Выплата не сохранена');
+      }
       await refreshData?.();
     } catch (error) {
       setActionError('Не удалось провести выплату: ' + (error?.message || error));

@@ -619,6 +619,12 @@ class CompanyBoundaries(unittest.TestCase):
             (uid,role,f['users']['foreman']['id']))
         f['users'][role] = dict(f['users']['foreman'],id=uid,role=role,name=role,email=email)
 
+    def test_line_half_kopeck_on_create(self):
+        f = self.fixture
+        item=self.api('director','POST','/unexpected-works',dict(projectName=f['project'],projectId=f['projectId'],
+            workPackage=f['workPackage'],description='Тестовая строка',price=2.01,quantity=0.5))
+        self.assertEqual(float(self.sql("SELECT total FROM unexpected_works WHERE id=%s",(item["id"],))[0][0]),1.01)
+
     def test_extra_work_price_roles(self):
         f = self.fixture
         data = dict(projectName=f['project'], projectId=f['projectId'], workPackage=f['workPackage'],

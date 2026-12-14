@@ -720,6 +720,8 @@ export default function MasterCabinetPage(props) {
       alert('Опишите работу или изменение к смете');
       return;
     }
+    const room=projectRooms.find(item=>String(item.id)===estimateChangeDraft.roomId);
+    if (estimateChangeDraft.roomId && !room) return alert('Выберите помещение текущего объекта');
     const quantity = safeToNum(estimateChangeDraft.quantity);
     if (quantity <= 0) {
       alert('Укажите количество больше нуля');
@@ -727,19 +729,18 @@ export default function MasterCabinetPage(props) {
     }
     const payload = {
       projectName: selectedMasterProject.name,
+      projectId: selectedMasterProject.id,
       description,
       unit: estimateChangeDraft.unit || 'шт',
       quantity,
       changeType: estimateChangeDraft.changeType || 'Работа вне сметы',
-      price: 0,
-      total: 0,
       addedBy: user.name || '',
       addedByRole: user.role || '',
       status: 'Ожидает согласования',
       workPackage: estimateChangePackage,
       sectionName: estimateChangePackage,
       reason: estimateChangeDraft.reason || '',
-      notes: estimateChangeDraft.notes || estimateChangeDraft.reason || '',
+      notes: [room && 'Помещение — '+room.name, estimateChangeDraft.notes || estimateChangeDraft.reason].filter(Boolean).join('\n'),
       photoUrl: estimateChangeDraft.photoUrl || '',
     };
     const res = await fetch(API + '/unexpected-works', {
@@ -1452,6 +1453,11 @@ export default function MasterCabinetPage(props) {
                           style={{ ...inp, marginBottom: 0 }}
                         />
                       </div>
+                      <select aria-label="Помещение допработы" value={estimateChangeDraft.roomId || ''}
+                        onChange={e=>setEstimateChangeDraft(prev=>({...prev,roomId:e.target.value}))} style={inp}>
+                        <option value="">Без помещения</option>
+                        {projectRooms.map(room=><option key={room.id} value={room.id}>{room.name}</option>)}
+                      </select>
                       <textarea
                         placeholder="Комментарий"
                         value={estimateChangeDraft.notes}

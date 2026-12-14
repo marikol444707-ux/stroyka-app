@@ -198,6 +198,8 @@ export default function ProjectsPage({ ctx }) {
               <div style={{display:'flex',gap:'10px',marginTop:'15px'}}><button onClick={saveProject} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Создать'}</button><button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={btnG}><X size={14}/>Отмена</button></div>
             </div>)}
             {visibleProjects((showArchive?projects.filter(pr=>pr.archived):projects.filter(pr=>!pr.archived))).map(p=>{
+              const summaryRole=ctx.companyContext?.selectedCompany?.role || currentRole;
+              const summaryKey=[p.companyId??p.company_id??ctx.companyContext?.selectedCompanyId,p.id,summaryRole].join(':');
               const displayProject={...p,budget:displayedProjectBudget(p,estimatesList)};
               const _bs=projectBudgetSpent(p);const total=_bs.total;
               const isOpen=expandedProject===p.id;
@@ -217,7 +219,7 @@ export default function ProjectsPage({ ctx }) {
                   canSeeFinance={isFinanceUser}
                   canManage={isLeadershipUser}
                   canArchive={canArchiveProjects && !p.archived}
-                  onToggle={async()=>{if(isOpen){setExpandedProject(null);}else{setExpandedProject(p.id);setActiveProjectTab('Общее');if(user&&['директор','зам_директора','бухгалтер','прораб'].includes(user.role)&&!projectAiSummaries[p.name]){try{const r=await fetch(API+'/project-ai-summary/'+encodeURIComponent(p.name));const d=await r.json();if(d&&d.exists)setProjectAiSummaries(prev=>({...prev,[p.name]:d}));}catch(e){}}}}}
+                  onToggle={async()=>{if(isOpen){setExpandedProject(null);}else{setExpandedProject(p.id);setActiveProjectTab('Общее');if(user&&['директор','зам_директора','бухгалтер'].includes(summaryRole)&&!projectAiSummaries[summaryKey]){try{const r=await fetch(API+'/project-ai-summary/'+encodeURIComponent(p.name));const d=await r.json();if(d&&d.exists)setProjectAiSummaries(prev=>prev[summaryKey] ? prev : {...prev,[summaryKey]:d});}catch(e){}}}}}
                   onEdit={()=>editProject(p)}
                   onArchive={()=>archiveProject(p)}
                 />
@@ -238,6 +240,7 @@ export default function ProjectsPage({ ctx }) {
                         ctx={ctx}
                         project={displayProject}
                         cat={cat}
+                        summaryKey={summaryKey}
                         economy={economy}
                         total={total}
                         budgetSpent={_bs}
@@ -690,6 +693,10 @@ export default function ProjectsPage({ ctx }) {
                       projectId={p.id}
                       projectName={p.name}
                       projectCustomerName={p.client}
+                      companyId={p.companyId ?? p.company_id ?? ctx.companyContext?.selectedCompanyId}
+                      relatedDocuments={[[ctx.contracts,'Договор исполнителя'],[brigadeContracts,'Договор бригады'],
+                        [ctx.interimActs,'Акт исполнителя'],[ctx.hiddenActs,'АОСР'],[projectLetters,'Письмо']]
+                        .flatMap(([rows,kind])=>(rows||[]).map(row=>({...row,kind})))}
                       projectDocuments={projectDocuments}
                       newProjectDoc={newProjectDoc}
                       setNewProjectDoc={setNewProjectDoc}

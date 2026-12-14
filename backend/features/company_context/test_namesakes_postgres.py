@@ -180,6 +180,28 @@ class NamesakeProjects(unittest.TestCase):
                 for line in section['items']:
                     self.assertTrue({'priceWork','priceMaterial','lineTotal','customerTotal','price'}.isdisjoint(line))
 
+    def test_foreman_can_save_progress_on_an_unnamed_section_and_reopen(self):
+        f = self.fixture
+        self.sql("ALTER TABLE estimates ADD COLUMN IF NOT EXISTS creator_user_id int")
+        sections=json.dumps([{'items':[dict(name='Проверка выполнения',unit='шт',quantity=5,
+            priceWork=10.25,priceMaterial=0,doneQuantity=0,estimateItemKey='test-entry',itemType='work')]}])
+        eid=self.sql("""INSERT INTO estimates(company_id,project_id,project_name,name,version,
+                     sections_json,status,is_template,smeta_type,work_package)
+                     VALUES(2,%s,%s,'Ход работ','1',%s,'Активная',FALSE,'Заказчик',%s) RETURNING id""",
+                     (f['projectId'],f['project'],sections,f['workPackage']))[0][0]
+        path=f'/estimates/{eid}'
+        initial=self.api('foreman','GET',path)
+        line=initial['sections'][0]['items'][0]
+        self.assertNotIn('priceWork',line)
+        line.update(doneQuantity=2,comment='Подтверждено на объекте')
+        result=self.api('foreman','PUT',path,dict(expectedRevision=initial['revision'],sections=initial['sections']))
+        saved=self.api('foreman','GET',path)
+        self.assertEqual(result['revision'],saved['revision'])
+        actual=saved['sections'][0]['items'][0]
+        self.assertEqual((actual['doneQuantity'],actual['comment']),(2,line['comment']))
+        self.assertNotIn('priceWork',actual)
+        self.assertEqual(self.api('director','GET',path)['sections'][0]['items'][0]['priceWork'],10.25)
+
     def test_signed_totals_for_finance_only_and_no_cross_company_or_draft(self):
         self.sql("""ALTER TABLE projects ADD COLUMN IF NOT EXISTS client_id INTEGER,
                   ADD COLUMN IF NOT EXISTS archived BOOLEAN DEFAULT FALSE, ADD COLUMN IF NOT EXISTS archived_at TIMESTAMP,

@@ -306,6 +306,8 @@ export function createProjectOperationActions({
       : toNum(newUnexpected.quantity);
     const price = toNum(newUnexpected.price);
     const draft = {...newUnexpected};
+    if (draft.roomName) draft.notes=['Помещение — '+draft.roomName,draft.notes].filter(Boolean).join('\n');
+    delete draft.roomName;
     delete draft.price;
     delete draft.total;
     const response = await fetch(API + '/unexpected-works', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({

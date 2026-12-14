@@ -8,6 +8,7 @@ export default function ProjectBrigadeSelectedHeader({
   user,
   projectName,
   projectId,
+  projectCity,
   selectedBrigadeContract,
   setSelectedBrigadeContract,
   brigadeContractItems = [],
@@ -162,6 +163,7 @@ export default function ProjectBrigadeSelectedHeader({
       performer,
       contract: {
         ...selectedBrigadeContract,
+        projectCity,
         id: selectedBrigadeContract.id,
         contractNumber: selectedBrigadeContract.contractNumber || 'БР-' + selectedBrigadeContract.id,
         contractType: selectedBrigadeContract.contractorType,

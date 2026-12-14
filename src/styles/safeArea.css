@@ -63,6 +63,9 @@
 }
 
 @media (max-width: 768px), (pointer: coarse) {
+  body button,
+  body [role="button"],
+  body label:has(input[type="file"]),
   .worker-cabinet button,
   .worker-cabinet label:has(input[type="file"]) {
     min-height: 44px !important;

@@ -1,4 +1,5 @@
 import {signedPiecework,contractorRole} from '../utils/signedPiecework';
+import ReceiptDownload from '../features/payments/ReceiptDownload';
 import RegistryExcel from './RegistryExcel';
 import React, {useEffect, useState} from 'react';
 import { Plus, Search, Trash2 } from 'lucide-react';
@@ -191,6 +192,8 @@ export default function AccountingSalaryPanel({
                         return (
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                             <span style={{ color: C.success, fontSize: '11px', fontWeight: '700' }}>✓ {formatRub(payment.amount)}</span>
+                            {payment.npdReceipt && <span>Чек НПД № {payment.npdReceipt.number} от {payment.npdReceipt.date}</span>}
+                            <ReceiptDownload companyId={company} receipt={payment.npdReceipt}/>
                             <button
                               onClick={async () => {
                                 if (!window.confirm('Отменить выплату?')) return;

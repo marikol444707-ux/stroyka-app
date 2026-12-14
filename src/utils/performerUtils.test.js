@@ -85,3 +85,10 @@ test('master contract preview tolerates an own profile without passport and unav
   expect(performer.fullName).toBe('Мастер');
   expect(performer.passport).toBe('');
 });
+
+test('contract prints city and dates and adds kopecks by line',()=>{
+ const doc=buildPerformerContractHtml({company:{fullName:'Тест-заказчик',city:'Тестоград'},
+   performer:{fullName:'Тест-мастер'},contract:{contractDate:'2026-08-02',startDate:'2026-08-03',endDate:'2026-09-01'},
+   items:[1,2].map(id=>({name:'Позиция '+id,quantity:0.5,price:2.01}))});
+ for (const text of ['г. Тестоград','2026-08-02','2026-08-03','2026-09-01','2,02 ₽','Тест-заказчик','Тест-мастер']) expect(doc).toContain(text);
+});

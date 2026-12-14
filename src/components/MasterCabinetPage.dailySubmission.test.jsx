@@ -223,3 +223,24 @@ test('N98 waits for project loading before reporting an empty assignment', () =>
   expect(screen.queryByText(/Нет доступных объектов/)).toBeNull();
   expect(screen.getByText('Загружаем объекты…')).toBeInTheDocument();
 });
+
+test('master selects a room on the current project and submits evidence without pricing',async()=>{
+  const old=global.fetch;
+  global.fetch=jest.fn(async()=>response({id:47}));
+  try {
+    renderCabinet([estimate],[contractItem],{rooms:[{id:41,projectId:11,name:'Зал А'},{id:42,projectId:12,name:'Другой зал'}]});
+    fireEvent.click(screen.getByRole('button',{name:/Допработа/}));
+    const room=screen.getByLabelText('Помещение допработы');
+    expect(room.textContent).not.toContain('Другой зал');
+    fireEvent.change(room,{target:{value:'41'}});
+    fireEvent.change(screen.getByPlaceholderText('Что нужно выполнить'),{target:{value:'Откосы'}});
+    fireEvent.change(screen.getByPlaceholderText('Кол-во'),{target:{value:'5'}});
+    fireEvent.change(screen.getByPlaceholderText('Причина'),{target:{value:'Изменение проекта'}});
+    expect(screen.getByText(/Фото основания/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button',{name:'Отправить на согласование'}));
+    await waitFor(()=>expect(global.fetch.mock.calls.some(([url])=>url.endsWith('/unexpected-works'))).toBe(true));
+    const body=JSON.parse(global.fetch.mock.calls.find(([url])=>url.endsWith('/unexpected-works'))[1].body);
+    expect(body).toMatchObject({reason:'Изменение проекта',notes:expect.stringContaining('Помещение — Зал А'),projectId:11});
+    expect(body).not.toHaveProperty('price');
+  } finally {global.fetch=old;}
+});

@@ -10,6 +10,7 @@ import time
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from ..input_validation import internal_error, number
+from ..money import cents
 from typing import Optional
 
 import psycopg2.extras
@@ -479,7 +480,7 @@ def register_estimate_changes_module(app, deps):
         return {
             "ok": True,
             "pricePerUnit": price,
-            "estimatedTotal": round(price * quantity, 2),
+            "estimatedTotal": float(cents(Decimal(str(price)) * Decimal(str(quantity)))),
             "justification": str(parsed.get("justification") or "").strip(),
             "similar": similar_lines,
         }
@@ -635,7 +636,8 @@ def register_estimate_changes_module(app, deps):
                 raise HTTPException(403, "Нет права устанавливать цену допработы")
             price = number(payload.get("price", 0), "Цена", minimum=0)
             quantity = number(payload.get("quantity", 0), "Количество")
-            total = round(price * quantity, 2)
+            price = cents(price)
+            total = cents(price * Decimal(str(quantity)))
             status = "Ожидает согласования"
             added_by = actor.get("name", "")
             added_by_role = role

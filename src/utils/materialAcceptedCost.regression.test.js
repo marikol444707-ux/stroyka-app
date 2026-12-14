@@ -139,3 +139,16 @@ describe('accepted material cost through the real application selectors', () => 
     expect(app.materialControlSummaryForProject(project).suppliedSum).toBe(0);
   });
 });
+
+test('warehouse control and project card add rounded active estimate lines only once',()=>{
+  const {buildProjectEconomy}=require('./projectEconomyUtils');
+  const activeEstimatesForProject=(_owner,kind)=>kind==='Заказчик'?[{
+    id:88,companyId:7,projectId:11,status:'Активная',smetaType:kind,workPackage:'Основная',
+    sections:[{name:'Материалы',items:[1,2].map(n=>({name:'Тест '+n,itemType:'material',quantity:0.5,unit:'м',priceMaterial:2.01}))}]
+  }]:[];
+  const app=runtime({activeEstimatesForProject,supplyDeliveries:[]});
+  const warehouse=app.materialControlSummaryForProject(project);
+  const economy=buildProjectEconomy({project,activeEstimatesForProject,materialControlSummaryForProject:app.materialControlSummaryForProject});
+  expect(warehouse.planSum).toBe(2.02);
+  expect(economy.materialPlan).toBe(warehouse.planSum);
+});
