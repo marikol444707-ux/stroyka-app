@@ -1,4 +1,4 @@
-import { warehouseStamp } from '../utils/moscowTime';
+import { warehouseStamp, useCompanyZone } from '../utils/moscowTime';
 import React from 'react';
 import { Check, Edit2, Eye, Plus, Trash2, X } from 'lucide-react';
 import { API } from '../api';
@@ -59,6 +59,7 @@ export default function WarehouseOperationsPanel({
   user,
   isMobile = false,
 }) {
+  const zone=useCompanyZone();
   const [inventoryError,setInventoryError]=React.useState('');
   const [inventoryBusy,setInventoryBusy]=React.useState(false);
   const [movementSearch, setMovementSearch] = React.useState('');
@@ -374,7 +375,7 @@ export default function WarehouseOperationsPanel({
                   <span style={{overflowWrap:'anywhere'}}><b style={{color:C.text}}>Откуда:</b> {movement.fromLocation || '—'}</span>
                   <span style={{overflowWrap:'anywhere'}}><b style={{color:C.text}}>Куда:</b> {movement.toLocation || '—'}</span>
                   <span><b style={{color:C.text}}>Кол-во:</b> {movement.quantity} {movement.unit}</span>
-                  <span><b style={{color:C.text}}>Дата:</b> {warehouseStamp(movement)}</span>
+                  <span><b style={{color:C.text}}>Дата:</b> {warehouseStamp(movement,zone)}</span>
                 </div>
                 {movement.documentSnapshot && <button type="button" onClick={() => printSavedMovement(movement)} style={btnG}>Открыть М-11</button>}
               </div>
@@ -401,7 +402,7 @@ export default function WarehouseOperationsPanel({
                 <td style={tblC}>{movement.fromLocation}</td>
                 <td style={tblC}>{movement.toLocation}</td>
                 <td style={tblC}>{movement.quantity + ' ' + movement.unit}</td>
-                <td style={tblC}>{warehouseStamp(movement)}</td>
+                <td style={tblC}>{warehouseStamp(movement,zone)}</td>
                 <td style={{...tblC,fontSize:'10px',color:movement.documentSnapshot?C.textMuted:C.warning}}>
                   {movement.documentSnapshot
                     ? <button type="button" onClick={() => printSavedMovement(movement)} style={btnG}>Открыть М-11</button>

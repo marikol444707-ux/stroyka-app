@@ -121,3 +121,12 @@ test('company seat count and inactive users are actionable when the company is f
   fireEvent.click(screen.getByRole('button',{name:'Подтвердить отключение'}));
   expect(remove).toHaveBeenCalledWith(users[1],'Завершение работ');
 });
+
+test('director sees three occupied places and can unlock an account', async () => {
+ const users=[{id:1,name:'Тест',role:'директор',userCapacity:{limit:3,used:3,available:0}},
+   {id:2,name:'Тест 2',role:'бухгалтер',active:true,loginBlocked:true},{id:3,name:'Тест 3',role:'мастер'}];
+ render(<UsersPage C={{}} users={users} projects={[]} user={users[0]} roleColor={()=>''} badge={()=>({})}
+   ROLE_LABELS={ROLE_LABELS} ROLE_GROUPS={ROLE_GROUPS} searchUser="" />);
+ expect(screen.getByText(/Занято 3 из 3/)).toHaveTextContent('Свободно 0');
+ expect(screen.getByText(/Вход заблокирован/)).toBeInTheDocument();
+});

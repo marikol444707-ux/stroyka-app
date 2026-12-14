@@ -4,7 +4,7 @@ export function useMaxAlerts(API, user, context) {
   const companyId = context?.mode === 'company' && context.selectedCompanyId;
   const role = context?.selectedCompany?.role || user?.role;
   const userId = user?.id;
-  const enabled = role === 'директор' && !user?.supportDataSession;
+  const enabled = ['директор','зам_директора'].includes(role) && !user?.supportDataSession;
   const scope = enabled && companyId && userId ? [companyId,userId,role].join('/') : '';
   const [feed, setFeed] = useState(null);
   useEffect(() => {

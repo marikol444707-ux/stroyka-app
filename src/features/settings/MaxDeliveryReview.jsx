@@ -1,7 +1,8 @@
-import { moscowTime } from '../../utils/moscowTime';
+import { moscowTime, useCompanyZone } from '../../utils/moscowTime';
 import React, { useState } from 'react';
 
 export default function MaxDeliveryReview({ API, companyId, readOnly, C, card, btnO, btnG }) {
+  const zone=useCompanyZone();
   const [items, setItems] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -60,7 +61,7 @@ export default function MaxDeliveryReview({ API, companyId, readOnly, C, card, b
     </p>}
     {items?.map(item => <article key={item.id} style={{padding:'12px 0',borderTop:'1px solid '+C.border,overflowWrap:'anywhere'}}>
       <strong>№{item.id} · {item.title || (item.eventType === 'supplier_kp_requested' ? 'Запрос КП' : 'Сообщение MAX')}</strong>
-      <p>{item.recipient || 'Получатель не указан'}{item.entityId ? ' · Запись №' + item.entityId : ''} · {moscowTime(item.version)} МСК</p>
+      <p>{item.recipient || 'Получатель не указан'}{item.entityId ? ' · Запись №' + item.entityId : ''} · {moscowTime(item.version,false,zone)} {zone==='Europe/Moscow'?'МСК':zone}</p>
       {!item.ready && <span>Отправка началась менее 10 минут назад.</span>}
       {item.ready && !readOnly && <div style={{display:'flex', flexWrap:'wrap', gap:8}}>
         <button type="button" disabled={busy} style={btnG} onClick={() => review(item,'delivered')}>Доставлено</button>

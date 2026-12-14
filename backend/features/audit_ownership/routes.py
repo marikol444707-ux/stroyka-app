@@ -62,6 +62,7 @@ def register_audit_log_module(app, deps):
         project_name: str = "",
         date_from: str = "",
         date_to: str = "",
+        time_zone: str = "Europe/Moscow",
         x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         current_user: dict = Depends(get_current_user),
@@ -114,9 +115,9 @@ def register_audit_log_module(app, deps):
                     continue
                 try:
                     day = date.fromisoformat(value) + timedelta(days=int(end))
-                    start = datetime.combine(day, time.min, ZoneInfo("Europe/Moscow"))
+                    start = datetime.combine(day, time.min, ZoneInfo(time_zone))
                     params.append(start.astimezone(timezone.utc).replace(tzinfo=None))
-                except (ValueError, OverflowError):
+                except (ValueError, OverflowError, KeyError):
                     raise HTTPException(422, "Проверьте дату журнала") from None
                 where.append("created_at < %s" if end else "created_at >= %s")
 

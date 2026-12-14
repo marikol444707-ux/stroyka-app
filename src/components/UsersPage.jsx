@@ -90,6 +90,18 @@ function UsersPage({
   expandedGroup,
   setExpandedGroup,
 }) {
+  const [unlockResult,setUnlockResult] = React.useState({});
+  const unlock = async u => {
+    const key = [u.companyId,u.id].join('/');
+    const update = text => setUnlockResult(prev=>({...prev,[key]:text}));
+    update('Снимаем блокировку…');
+    try {
+      const response = await fetch(API+'/users/'+u.id+'/unlock',{method:'POST',
+        headers:{'X-Company-Id':String(u.companyId),'X-Company-Mode':'company'}});
+      if (!response.ok) throw new Error();
+      update('Блокировка снята');
+    } catch { update('Не удалось снять блокировку'); }
+  };
   const [pendingDisable, setPendingDisable] = React.useState(null);
   const [disableReason, setDisableReason] = React.useState('');
   const disableTarget = pendingDisable && users.find(u => u.id===pendingDisable.id &&
@@ -352,6 +364,14 @@ function UsersPage({
       </div>
 
       <SeatSummary capacity={users.find(u=>u.userCapacity)?.userCapacity} {...{users,user,card,btnR}} onDisable={requestDisable}/>
+      {user.role==='директор' && users.filter(u=>u.active!==false && u.loginBlocked).map(u=>{
+        const state=unlockResult[[u.companyId,u.id].join('/')];
+        return <div key={u.id} role="status" style={{...card,padding:12}}>
+          {u.name} · {state || 'Вход заблокирован'}{' '}
+          {(!state || state.startsWith('Не удалось')) && <button type="button" style={btnO}
+            onClick={()=>unlock(u)}>Снять блокировку</button>}
+        </div>;
+      })}
       {disableTarget && <div role="dialog" aria-modal="true" aria-label="Отключение доступа"
         style={{position:'fixed',inset:0,background:'rgba(0,0,0,.45)',display:'grid',placeItems:'center',zIndex:1850,padding:16}}
         onKeyDown={e=>{if(e.key==='Escape') setPendingDisable(null);}}>

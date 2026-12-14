@@ -116,6 +116,7 @@ def public_export_job(row, download_url):
         "companyId": row.get("company_id"),
         "status": status,
         "async": bool(row.get("is_async")),
+        "canDelete": row.get("source") == "director",
         "downloadUrl": download_url if status == "ready" else None,
         "createdAt": isoformat(row.get("created_at")),
         "finishedAt": isoformat(row.get("finished_at")),

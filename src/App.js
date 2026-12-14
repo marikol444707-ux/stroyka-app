@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import './App.css';
+import {CompanyTimeZone} from './utils/moscowTime';
 import { API, installAuthFetch } from './api';
 import { AUDIT_LOG_PAGE_LIMIT, MATERIAL_NORMS_PAGE_LIMIT, MATERIALS_PAGE_LIMIT, WORK_JOURNAL_PAGE_LIMIT } from './constants/appConfig';
 import { ESTIMATE_PACKAGES, EXPENSE_CATEGORIES } from './constants/catalogs';
@@ -418,7 +419,11 @@ function App() {
 
   return (
     <AppErrorBoundary resetKey={errorBoundaryKey} onLogout={appCoreRuntime.handleLogout}>
-      <AppAuthenticatedShell {...appShellProps} maxAppReturnProps={maxAppReturnProps} />
+      <CompanyTimeZone.Provider value={companyContext.selectedCompanyId &&
+        Number(appMainState.companyRequisites?.companyId)===Number(companyContext.selectedCompanyId)
+        ? appMainState.companyRequisites.timeZone || 'Europe/Moscow' : 'Europe/Moscow'}>
+        <AppAuthenticatedShell {...appShellProps} maxAppReturnProps={maxAppReturnProps} />
+      </CompanyTimeZone.Provider>
     </AppErrorBoundary>
   );
 }

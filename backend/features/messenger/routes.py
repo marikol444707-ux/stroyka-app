@@ -3640,7 +3640,7 @@ def register_messenger_module(app, deps):
         if context.get("mode") != "company":
             raise HTTPException(409, "Выберите одну компанию")
         return resolve_outbox_read_company_ids(context, effective_company_actors(user, context),
-            leadership_roles=("директор",))[0]
+            leadership_roles=("директор","зам_директора"))[0]
 
     # Re-check all conditions atomically on write. A refreshed sending attempt
     # must never be released by a previous review screen.

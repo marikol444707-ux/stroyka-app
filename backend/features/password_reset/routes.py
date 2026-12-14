@@ -200,6 +200,8 @@ def register_password_reset_module(app, deps):
             raise HTTPException(status_code=401, detail="Код истёк — запросите новый")
         cur.execute("UPDATE users SET password=%s, reset_token=NULL, reset_token_expires=NULL, failed_login_count=0, locked_until=NULL WHERE id=%s",
                     (hash_password(new_password), row[0]))
+        from ..auth_login.attempt_limits import clear_login_blocks
+        clear_login_blocks(cur,email)
         _revoke_user_sessions(cur, row[0])
         _close_password_reset_task(cur, row[0])
         conn.commit()

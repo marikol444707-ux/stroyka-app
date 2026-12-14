@@ -1,3 +1,4 @@
+import {roundKopecks} from '../utils/formatMoney';
 import React, {useState} from 'react';
 
 export function registryWorkbook(XLSX, title, columns, rows, moneyFrom) {
@@ -7,7 +8,7 @@ export function registryWorkbook(XLSX, title, columns, rows, moneyFrom) {
     if (value == null || value === '') return null;
     const amount = Number(value);
     if (!Number.isFinite(amount)) throw new Error('Некорректная сумма в реестре');
-    return Number(amount.toFixed(2));
+    return roundKopecks(amount);
   }));
   const sheet = XLSX.utils.aoa_to_sheet([columns, ...records]);
   sheet['!cols'] = columns.map((name, i) => ({wch: Math.min(50, Math.max(16, name.length + 3,
@@ -32,7 +33,7 @@ export default function RegistryExcel({title, columns, rows, moneyFrom, style, d
     setError('');
     try {
       const XLSX = await import('xlsx');
-      const workbook = registryWorkbook(XLSX, title, columns, rows(), moneyFrom);
+      const workbook = registryWorkbook(XLSX, title, columns, await rows(), moneyFrom);
       XLSX.writeFile(workbook, title + '.xlsx', {compression:true});
     } catch {
       setError('Не удалось выгрузить реестр. Проверьте суммы и повторите попытку.');

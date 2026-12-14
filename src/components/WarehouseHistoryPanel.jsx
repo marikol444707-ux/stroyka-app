@@ -1,7 +1,7 @@
 import React from 'react';
 import { Download, Search } from 'lucide-react';
 
-import { warehouseStamp } from '../utils/moscowTime';
+import { warehouseStamp, useCompanyZone } from '../utils/moscowTime';
 
 const incoming = item => /(?:^|:\s*)приход$/i.test(String(item.type || '').trim());
 
@@ -19,6 +19,7 @@ export default function WarehouseHistoryPanel({
   badge,
   isMobile = false,
 }) {
+  const zone=useCompanyZone();
   const [visibleRows, setVisibleRows] = React.useState(isMobile ? 40 : 100);
   const [mobileTypeFilter, setMobileTypeFilter] = React.useState('all');
   const rowsStep = isMobile ? 40 : 100;
@@ -91,7 +92,7 @@ export default function WarehouseHistoryPanel({
           Материал:item.material,
           Тип:item.type,
           Количество:item.quantity,
-          Дата:warehouseStamp(item),
+          Дата:warehouseStamp(item,zone),
           Проект:item.project,
           Кому:item.issuedTo||'',
         })), 'История_склада')} style={{...btnG,...(isMobile ? {width:'100%',justifyContent:'center'} : {})}}><Download size={14}/>Excel</button>
@@ -172,7 +173,7 @@ export default function WarehouseHistoryPanel({
                       </div>
                       <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',fontSize:'12px',color:C.textSec}}>
                         <span><b style={{color:C.text}}>Кол-во:</b> {item.quantity || '—'}</span>
-                        <span><b style={{color:C.text}}>Дата:</b> {warehouseStamp(item)}</span>
+                        <span><b style={{color:C.text}}>Дата:</b> {warehouseStamp(item,zone)}</span>
                         {item.issuedTo && <span style={{gridColumn:'1 / -1',overflowWrap:'anywhere'}}><b style={{color:C.text}}>Кому:</b> {item.issuedTo}</span>}
                       </div>
                     </div>
@@ -199,7 +200,7 @@ export default function WarehouseHistoryPanel({
               <td style={tblC}><span style={badge(incoming(item)?C.success:C.danger,incoming(item)?C.successLight:C.dangerLight,incoming(item)?C.successBorder:C.dangerBorder)}>{item.type}</span></td>
               <td style={tblC}>{item.quantity}</td>
               <td style={tblC}>{item.project}</td>
-              <td style={tblC}>{warehouseStamp(item)}</td>
+              <td style={tblC}>{warehouseStamp(item,zone)}</td>
             </tr>
           ))}
         </tbody>

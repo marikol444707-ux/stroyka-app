@@ -228,3 +228,22 @@ class SupplierDispatchPostgresTests(unittest.TestCase):
         self.assertEqual(exc.exception.status_code,403)
         self.assertEqual(action(mid,data,**options)['status'],'queued')
         self.sql("UPDATE messenger_outbox SET status='sent' WHERE id=%s",(mid,))
+
+    def test_deputy_can_review_and_retry_current_max_once(self):
+        from ..company_context.test_december_boundaries_postgres import CompanyBoundaries
+        CompanyBoundaries.add_role(self,'зам_директора')
+        mid,_ = self.queued()
+        dispatch_supplier_message(self.main.get_db,mid,Mock(side_effect=TimeoutError()))
+        self.sql("UPDATE messenger_outbox SET updated_at=now()-interval '16 minutes' WHERE id=%s",(mid,))
+        path='/messenger-outbox/max-review'
+        for role in ('директор','зам_директора'):
+            rows=self.api('director' if role=='директор' else role,'GET',path)['items']
+            row=next(item for item in rows if item['id']==mid)
+            self.assertTrue(row['overdue'])
+        action=f'{path}/{mid}'
+        check=dict(confirmed=True,decision='retry',version=row['version'])
+        self.assertEqual(self.api('зам_директора','POST',action,check)['status'],'queued')
+        self.api('director','POST',action,check,expected=409)
+        send=Mock(return_value=({},'received',{}))
+        self.assertEqual(dispatch_supplier_message(self.main.get_db,mid,send)['status'],'sent')
+        send.assert_called_once()

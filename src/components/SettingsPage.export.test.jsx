@@ -74,3 +74,11 @@ test('режим просмотра администратора позволя�
   view.rerender(<SettingsPage {...props('прораб')} />);
   expect(screen.queryByText('Проверить отправки')).toBeNull();
 });
+
+test('зам может проверить MAX без разрешения на выгрузку компании',async()=>{
+ maxQueue();
+ render(<SettingsPage {...props('зам_директора')} />);
+ expect(screen.queryByText('Выгрузить все данные компании')).toBeNull();
+ fireEvent.click(screen.getByText('Проверить отправки'));
+ expect(await screen.findByText('Отправить повторно')).toBeEnabled();
+});

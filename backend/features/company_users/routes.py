@@ -3,6 +3,7 @@ import json
 from typing import Optional, Union
 from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel, Field
+from ..auth_login.attempt_limits import account_key, clear_login_blocks
 from ..company_limits.service import require_user_capacity, user_capacity
 from .access import ADMIN_ROLES, COMPANY_ROLES, transaction, target, assignments, require_role, save_membership, string_list, audit
 
@@ -36,6 +37,8 @@ def register_company_users(app,deps):
             admin = actor['role'] in ADMIN_ROLES
             capacity = user_capacity(cur, company) if admin else None
             cur.execute('''SELECT u.id,u.name,u.email,u.company_id,u.project_id,u.project_name,
+                u.company_id=%s AND NOT EXISTS(SELECT FROM user_company_roles related
+                    WHERE related.user_id=u.id AND related.company_id<>u.company_id) AS private_login,
                 CASE WHEN NOT EXISTS(SELECT 1 FROM user_company_roles other
                          WHERE other.user_id=u.id AND other.company_id<>%s) THEN u.last_login_at END AS last_login_at,
                 COALESCE(m.role,u.role) AS role,
@@ -47,8 +50,14 @@ def register_company_users(app,deps):
                 WHERE user_id=u.id AND company_id=%s ORDER BY active DESC,id DESC LIMIT 1) m ON TRUE
                 WHERE (m.id IS NOT NULL OR (u.company_id=%s AND NOT EXISTS
                     (SELECT 1 FROM user_company_roles any_membership WHERE any_membership.user_id=u.id))) AND u.role=ANY(%s)
-                    AND u.deleted_at IS NULL'''+where+' ORDER BY u.id',[company,*params])
+                    AND u.deleted_at IS NULL'''+where+' ORDER BY u.id',[company,company,*params])
             rows = cur.fetchall()
+            blocked = set()
+            if actor['role'] == 'директор':
+                cur.execute("""SELECT DISTINCT account_key FROM login_attempt_buckets
+                    WHERE blocked_until > LOCALTIMESTAMP AND account_key=ANY(%s)""",
+                    ([account_key(row['email']) for row in rows if row['private_login']],))
+                blocked = {r['account_key'] for r in cur.fetchall()}
             disabled = [r['id'] for r in rows if not r['active']]
             decisions = {}
             if admin and disabled:
@@ -70,6 +79,8 @@ def register_company_users(app,deps):
                     'twoFactorConfirmedAt':str(row['two_factor_confirmed_at'] or '')})
                 if admin:
                     data = result[-1]
+                    if actor['role']=='директор' and row['private_login']:
+                        data['loginBlocked'] = account_key(row['email']) in blocked
                     data['userCapacity'] = capacity
                     data['lastLoginAt'] = row['last_login_at']
                     decision = decisions.get(row['id'])
@@ -77,6 +88,20 @@ def register_company_users(app,deps):
                         data.update(disabledBy=decision['user_name'], disabledAt=decision['created_at'],
                                     disabledReason=decision['description'])
             return result
+
+    @app.post('/users/{user_id}/unlock')
+    def unlock(user_id:int,user:dict=Depends(authenticated),request:Request=None):
+        with transaction(deps,user,request,True) as (cur,actor,company):
+            if actor['role'] != 'директор':
+                raise HTTPException(403,'Снять блокировку может директор')
+            row,membership,shared = target(cur,user_id,company)
+            if shared or row['company_id'] != company:
+                raise HTTPException(409,'Для общей учётной записи используйте восстановление по почте')
+            if not row['active'] or not membership['active'] or row.get('deleted_at'):
+                raise HTTPException(409,'Доступ отключён')
+            clear_login_blocks(cur,row['email'])
+            audit(cur,actor,company,user_id,'login_unlocked')
+            return {'ok':True}
 
     @app.post('/users')
     def create(data:UserModel,user:dict=Depends(authenticated),request:Request=None):

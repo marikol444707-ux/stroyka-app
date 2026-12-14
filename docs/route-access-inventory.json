@@ -100,6 +100,26 @@
         }
       ],
       "methods": [
+        "DELETE"
+      ],
+      "path": "/account/export/{job_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "директор"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "GET"
       ],
       "path": "/account/export/{job_id}"
@@ -11019,6 +11039,19 @@
         "PUT"
       ],
       "path": "/users/{user_id}/assigned-projects"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/users/{user_id}/unlock"
     },
     {
       "dependencies": [

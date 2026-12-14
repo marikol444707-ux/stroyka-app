@@ -60,9 +60,9 @@ def register_company_requisites_module(app, deps):
                                   bank_name,bik,rs,ks
                            FROM company_requisites WHERE company_id=%s ORDER BY id LIMIT 1""", (company_id,))
             row = cur.fetchone()
-            if not row:
-                return {"companyId": company_id}
-            return company_requisites_to_api(row, company_id)
+            result = company_requisites_to_api(row, company_id) if row else {"companyId": company_id}
+            cur.execute("SELECT to_jsonb(c)->>'display_timezone' AS zone FROM companies c WHERE id=%s",(company_id,))
+            return {**result,"timeZone":(cur.fetchone() or {}).get("zone") or "Europe/Moscow"}
         finally:
             cur.close(); conn.close()
 
@@ -95,8 +95,17 @@ def register_company_requisites_module(app, deps):
                 raise HTTPException(status_code=403, detail="Роль в выбранной компании не позволяет менять реквизиты")
             row = upsert_company_requisites(cur, company_id, data)
             mirror_company_identity(cur, company_id, data)
+            result = company_requisites_to_api(row, company_id)
+            if 'timeZone' in data:
+                zone = data['timeZone']
+                if zone not in ("Europe/Kaliningrad","Europe/Moscow","Europe/Samara","Asia/Yekaterinburg",
+                                "Asia/Omsk","Asia/Krasnoyarsk","Asia/Irkutsk","Asia/Yakutsk",
+                                "Asia/Vladivostok","Asia/Magadan","Asia/Kamchatka"):
+                    raise HTTPException(422,"Выберите часовой пояс компании")
+                cur.execute("UPDATE companies SET display_timezone=%s WHERE id=%s",(zone,company_id))
+                result["timeZone"] = zone
             conn.commit()
-            return {**company_requisites_to_api(row, company_id), "ok": True}
+            return {**result, "ok": True}
         except Exception:
             conn.rollback()
             raise

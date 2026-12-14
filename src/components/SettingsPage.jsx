@@ -104,7 +104,7 @@ export default function SettingsPage({
       {user?.role === 'директор' && (
         <CompanyDataExportCard API={API} companyId={companyId} C={C} card={card} btnO={btnO} btnG={btnG} />
       )}
-      {user?.role === 'директор' && (!user.supportDataSession || canManageMaxSupport) && (
+      {canManageArchive && (!user.supportDataSession || canManageMaxSupport) && (
         <MaxDeliveryReview key={[companyId,user.id,user.supportDataSession?.id].join('/')}
           API={API} companyId={companyId} C={C} card={card} btnO={btnO} btnG={btnG}
           readOnly={Boolean(user.supportDataSession && user.supportDataSession.accessMode !== 'write')} />
@@ -115,6 +115,14 @@ export default function SettingsPage({
         <div style={{...card,padding:'24px',marginBottom:'20px'}}>
           <h3 style={{color:C.text,marginBottom:'20px',fontWeight:'700',fontSize:'16px'}}>🏢 Реквизиты организации</h3>
           <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'12px'}}>
+            <label>Часовой пояс компании
+              <select style={inp} value={companyReqForm.timeZone || 'Europe/Moscow'}
+                onChange={e=>setCompanyReqForm({...companyReqForm,timeZone:e.target.value})}>
+                {['Europe/Kaliningrad','Europe/Moscow','Europe/Samara','Asia/Yekaterinburg','Asia/Omsk',
+                  'Asia/Krasnoyarsk','Asia/Irkutsk','Asia/Yakutsk','Asia/Vladivostok','Asia/Magadan','Asia/Kamchatka']
+                  .map((zone,i)=><option key={zone} value={zone}>{'UTC+'+(i+2)+' · '+['Калининград','Москва','Самара','Екатеринбург','Омск','Красноярск','Иркутск','Якутск','Владивосток','Магадан','Камчатка'][i]}</option>)}
+              </select>
+            </label>
             <input placeholder="Полное название организации" value={companyReqForm.fullName} onChange={e=>setCompanyReqForm({...companyReqForm,fullName:e.target.value})} style={{...inp,marginBottom:0,gridColumn:'span 2'}}/>
             <input placeholder="Краткое название" value={companyReqForm.shortName} onChange={e=>setCompanyReqForm({...companyReqForm,shortName:e.target.value})} style={{...inp,marginBottom:0}}/>
             <input placeholder="ИНН" value={companyReqForm.inn} onChange={e=>setCompanyReqForm({...companyReqForm,inn:e.target.value})} style={{...inp,marginBottom:0}}/>

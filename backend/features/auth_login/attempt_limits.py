@@ -221,3 +221,10 @@ def clear_account_failures(cur, ip: str, email: str) -> None:
             "DELETE FROM login_attempt_buckets WHERE ip_address=%s AND account_key=%s",
             (address, account_key(email)),
         )
+
+
+def clear_login_blocks(cur, email):
+    """Clear password pauses for one verified identity. Never change IP or 2FA counters."""
+    key = account_key(email)
+    _lock(cur, "login-account:" + key)
+    cur.execute("DELETE FROM login_attempt_buckets WHERE account_key=%s", (key,))

@@ -1,7 +1,7 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import RegistryExcel from './RegistryExcel';
 import { auditActionLabel } from '../utils/auditActionLabels';
-import { moscowTime } from '../utils/moscowTime';
+import { moscowTime, useCompanyZone } from '../utils/moscowTime';
 import {API} from '../api';
 
 const parseAuditDate = (value) => {
@@ -16,23 +16,23 @@ const parseAuditDate = (value) => {
   return Number.isNaN(date.getTime()) ? null : date;
 };
 
-const formatAuditTime = (value) => {
+const formatAuditTime = (value,zone) => {
   const date = parseAuditDate(value);
   if (!date) return value ? String(value) : '—';
-  return moscowTime(date.toISOString(), true).split(' ').pop();
+  return moscowTime(date.toISOString(), true,zone).split(' ').pop();
 };
 
-const formatAuditDate = (value) => {
+const formatAuditDate = (value,zone) => {
   const date = parseAuditDate(value);
   if (!date) return 'Без даты';
   const today = new Date();
   const yesterday = new Date();
   yesterday.setDate(today.getDate() - 1);
-  const day = d => d.toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'});
+  const day = d => d.toLocaleDateString('ru-RU',{timeZone:zone});
   const sameDay = (a,b) => day(a) === day(b);
   if (sameDay(date, today)) return 'Сегодня';
   if (sameDay(date, yesterday)) return 'Вчера';
-  return date.toLocaleDateString('ru-RU', {day: '2-digit', month: 'long', year: 'numeric',timeZone:'Europe/Moscow'});
+  return date.toLocaleDateString('ru-RU', {day: '2-digit', month: 'long', year: 'numeric',timeZone:zone});
 };
 
 const auditActionText = (entry) => {
@@ -88,24 +88,18 @@ const inputStyle = (C, isMobile) => ({
   boxSizing: 'border-box',
 });
 
-const matchesDate = (row, from, to) => {
+const matchesDate = (row,from,to,zone) => {
   if (!from && !to) return true;
-  const date = parseAuditDate(row.createdAt);
-  if (!date) return false;
-  if (from) {
-    const start = new Date(from + 'T00:00:00+03:00');
-    if (date < start) return false;
-  }
-  if (to) {
-    const end = new Date(to + 'T23:59:59.999+03:00');
-    if (date > end) return false;
-  }
-  return true;
+  const value=parseAuditDate(row.createdAt);
+  if (!value) return false;
+  const day=value.toLocaleDateString('sv-SE',{timeZone:zone});
+  return (!from || day>=from) && (!to || day<=to);
 };
 
-const buildAuditQuery = (filters) => {
+const buildAuditQuery = (filters,zone) => {
   const params = new URLSearchParams();
   params.set('limit', '300');
+  if (zone) params.set('time_zone',zone);
   const mapping = {
     search: 'search',
     userName: 'user_name',
@@ -122,7 +116,50 @@ const buildAuditQuery = (filters) => {
   return params.toString();
 };
 
+function filterJournal(allRows,filters,zone) {
+    const search = filters.search.trim().toLowerCase();
+    return allRows.filter(row => {
+      if (filters.userName && row.userName !== filters.userName) return false;
+      if (filters.userRole && row.userRole !== filters.userRole) return false;
+      if (filters.action && row.action !== filters.action) return false;
+      if (filters.projectName && row.projectName !== filters.projectName) return false;
+      if (!matchesDate(row, filters.dateFrom, filters.dateTo,zone)) return false;
+      if (!search) return true;
+      const haystack = [
+        row.action,
+        row.description,
+        row.userName,
+        row.userRole,
+        row.projectName,
+        row.entityType,
+        row.entityId,
+      ].join(' ').toLowerCase();
+      return haystack.includes(search);
+    });
+}
+
+
+
+export async function loadAuditPages(filters,get,zone,signal) {
+  const result=[];
+  const ids=new Set();
+  for (;;) {
+    const url=API+'/audit-log?'+buildAuditQuery(filters,zone)+'&offset='+result.length;
+    const response=await get(url,{signal});
+    if (!response.ok || signal?.aborted) throw new Error('Журнал недоступен');
+    const rows=await response.json();
+    if (!Array.isArray(rows)) throw new Error('Повреждён ответ журнала');
+    for (const row of rows) {
+      if (ids.has(row.id)) throw new Error('Журнал изменился во время выгрузки');
+      ids.add(row.id);
+      result.push(row);
+    }
+    if (rows.length<300) return result;
+  }
+}
+
 export default function ActivityLogPage({C, auditLog, users, roleLabels, isMobile = false, companyKey = ''}) {
+  const zone=useCompanyZone();
   const [filters, setFilters] = useState({search:'', userName:'', userRole:'', action:'', projectName:'', dateFrom:'', dateTo:''});
   const [visibleCount, setVisibleCount] = useState(isMobile ? 40 : 80);
   const [serverRows, setServerRows] = useState([]);
@@ -138,7 +175,7 @@ export default function ActivityLogPage({C, auditLog, users, roleLabels, isMobil
       setServerLoading(true);
       setServerError('');
       try {
-        const response = await fetch(API + '/audit-log?' + buildAuditQuery(filters), {
+        const response = await fetch(API + '/audit-log?' + buildAuditQuery(filters,zone), {
           signal: controller.signal,
         });
         if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -157,7 +194,7 @@ export default function ActivityLogPage({C, auditLog, users, roleLabels, isMobil
       clearTimeout(timer);
       controller.abort();
     };
-  }, [filters, companyKey]);
+  }, [filters, companyKey,zone]);
 
   const companyRows = useMemo(() => journalRows(auditLog), [auditLog]);
   const serverJournalRows = useMemo(() => journalRows(serverRows), [serverRows]);
@@ -174,33 +211,22 @@ export default function ActivityLogPage({C, auditLog, users, roleLabels, isMobil
   const actionOptions = useMemo(() => uniqueOptions(optionRows, 'action'), [optionRows]);
   const projectOptions = useMemo(() => uniqueOptions(optionRows, 'projectName'), [optionRows]);
 
-  const filteredRows = useMemo(() => {
-    const search = filters.search.trim().toLowerCase();
-    return allRows.filter(row => {
-      if (filters.userName && row.userName !== filters.userName) return false;
-      if (filters.userRole && row.userRole !== filters.userRole) return false;
-      if (filters.action && row.action !== filters.action) return false;
-      if (filters.projectName && row.projectName !== filters.projectName) return false;
-      if (!matchesDate(row, filters.dateFrom, filters.dateTo)) return false;
-      if (!search) return true;
-      const haystack = [
-        row.action,
-        row.description,
-        row.userName,
-        row.userRole,
-        row.projectName,
-        row.entityType,
-        row.entityId,
-      ].join(' ').toLowerCase();
-      return haystack.includes(search);
-    });
-  }, [allRows, filters]);
-
+  const filteredRows = useMemo(()=>filterJournal(allRows,filters,zone), [allRows,filters,zone]);
+  const exportRef=React.useRef(null);
+  useEffect(()=>()=>exportRef.current?.abort(),[companyKey,filters,zone]);
+  const exportRows = async () => {
+    const controller=new AbortController();
+    exportRef.current=controller;
+    const all=await loadAuditPages(filters,fetch,zone,controller.signal);
+    if (controller.signal.aborted) throw new Error('Сменились фильтры журнала');
+    return filterJournal(journalRows(all),filters,zone).map(row => [moscowTime(row.createdAt,true,zone),row.userName,
+      roleLabels[row.userRole] || row.userRole,row.projectName,auditActionLabel(row.action),row.description]);
+  };
   const visibleRows = filteredRows.slice(0, visibleCount);
   const groupedRows = useMemo(() => {
     const groups = [];
     visibleRows.forEach(row => {
-      const label = formatAuditDate(row.createdAt);
+      const label = formatAuditDate(row.createdAt,zone);
       let group = groups[groups.length - 1];
       if (!group || group.label !== label) {
         group = {label, rows: []};
@@ -209,7 +235,7 @@ export default function ActivityLogPage({C, auditLog, users, roleLabels, isMobil
       group.rows.push(row);
     });
     return groups;
-  }, [visibleRows]);
+  }, [visibleRows,zone]);
 
   const resetFilters = () => {
     setFilters({search:'', userName:'', userRole:'', action:'', projectName:'', dateFrom:'', dateTo:''});
@@ -272,7 +298,7 @@ export default function ActivityLogPage({C, auditLog, users, roleLabels, isMobil
         <div style={{color:C.text,fontSize:'14px',fontWeight:'800',lineHeight:1.35,overflowWrap:'anywhere'}}>
           {auditActionText(row)}
         </div>
-        <div style={{color:C.accent,fontSize:'12px',fontWeight:800,whiteSpace:'nowrap'}}>{formatAuditTime(row.createdAt)}</div>
+        <div style={{color:C.accent,fontSize:'12px',fontWeight:800,whiteSpace:'nowrap'}}>{formatAuditTime(row.createdAt,zone)}</div>
       </div>
       <div style={{marginTop:'10px',display:'grid',gridTemplateColumns:isMobile ? '1fr' : 'repeat(2, minmax(0, 1fr))',gap:'6px 14px',color:C.textSec,fontSize:'12px',lineHeight:1.3}}>
         <span><b style={{color:C.textMuted}}>Работник:</b> {row.userName || '—'}</span>
@@ -294,13 +320,12 @@ export default function ActivityLogPage({C, auditLog, users, roleLabels, isMobil
             {serverError ? ` · ${serverError}` : ''}
           </div>
         </div>
-        <RegistryExcel title="Журнал действий" columns={['Время МСК','Сотрудник','Роль','Объект','Действие','Описание']}
+        <RegistryExcel title="Журнал действий" columns={['Время '+(zone==='Europe/Moscow'?'МСК':zone),'Сотрудник','Роль','Объект','Действие','Описание']}
           moneyFrom={6} disabled={!filteredRows.length || serverLoading}
-          rows={() => filteredRows.map(row => [moscowTime(row.createdAt, true),row.userName,
-            roleLabels[row.userRole] || row.userRole,row.projectName,auditActionLabel(row.action),row.description])}
+          rows={exportRows}
           style={{minHeight:44,padding:'8px 14px'}}/>
       </div>
-      {allRows.length >= 300 && <small>В файл попадут загруженные записи. Уточните период или фильтры для выборки до 300 строк.</small>}
+      {allRows.length >= 300 && <small>В Excel войдут все записи по текущему фильтру.</small>}
 
       {filterPanel}
 
@@ -333,7 +358,7 @@ export default function ActivityLogPage({C, auditLog, users, roleLabels, isMobil
                     <tbody>
                       {group.rows.map(row => (
                         <tr key={row.id}>
-                          <td style={{padding:'12px',color:C.accent,fontWeight:800,whiteSpace:'nowrap',borderBottom:`1px solid ${C.border}`}}>{formatAuditTime(row.createdAt)}</td>
+                          <td style={{padding:'12px',color:C.accent,fontWeight:800,whiteSpace:'nowrap',borderBottom:`1px solid ${C.border}`}}>{formatAuditTime(row.createdAt,zone)}</td>
                           <td style={{padding:'12px',color:C.text,whiteSpace:'normal',lineHeight:1.35,borderBottom:`1px solid ${C.border}`}}>{auditActionText(row)}</td>
                           <td style={{padding:'12px',color:C.textSec,borderBottom:`1px solid ${C.border}`}}>{row.userName || '—'}</td>
                           <td style={{padding:'12px',color:C.textSec,borderBottom:`1px solid ${C.border}`}}>{roleLabels[row.userRole] || row.userRole || '—'}</td>

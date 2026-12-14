@@ -167,7 +167,10 @@ class ExportCursor:
             return
         if lowered.startswith("update company_data_exports set archive_path=null"):
             return
-        if lowered == "select * from company_data_exports where id=%s and company_id=%s":
+        if lowered == "delete from company_data_exports where id=%s and company_id=%s":
+            self.store["jobs"].remove(_find_job(self.store,*params))
+            return
+        if lowered.removesuffix(" for update") == "select * from company_data_exports where id=%s and company_id=%s":
             self._one = _copy(_find_job(self.store, params[0], params[1]))
             return
         if lowered == "select * from company_data_exports where company_id=%s order by id desc":
@@ -454,6 +457,7 @@ class RouteIsolationTests(unittest.TestCase):
         self.assertTrue(any(row["company_id"] == COMPANY_B for row in self.store["audits"]))
 
     def test_large_export_waits_for_the_background_job(self):
+        self.store['tables']['audit_log'].extend(dict(id=n,company_id=COMPANY_A,description='audit-row-'+str(n)) for n in range(10,6010))
         queued = []
         self.client.close()
         self.client, self.state = make_client(
@@ -473,12 +477,19 @@ class RouteIsolationTests(unittest.TestCase):
         self.assertEqual(len(queued), 1)
         early = self.client.get(f"/account/export/{created.json()['id']}/download", headers={"X-Company-Id": str(COMPANY_A)})
         self.assertEqual(early.status_code, 409)
+        url = f"/account/export/{created.json()['id']}"
+        headers = {"X-Company-Id":str(COMPANY_A)}
+        self.assertEqual(self.client.delete(url, headers=headers).status_code,409)
         queued[0]()
         ready = self.client.get(f"/account/export/{created.json()['id']}", headers={"X-Company-Id": str(COMPANY_A)})
         self.assertEqual(ready.json()["status"], "ready")
         download = self.client.get(ready.json()["downloadUrl"], headers={"X-Company-Id": str(COMPANY_A)})
         self.assertEqual(download.status_code, 200)
         assert_only_company(download.content, COMPANY_A)
+        self.assertGreater(ready.json()['rowCount'],6000)
+        self.assertEqual(self.client.delete(url,headers=headers).status_code,200)
+        self.assertEqual(self.client.get(url,headers=headers).status_code,404)
+        self.assertFalse(list(self.directory.glob("*.zip")))
 
 
 if __name__ == "__main__":
