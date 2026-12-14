@@ -346,6 +346,7 @@ export default function AccountingPage(props) {
 
       {accountingTab === 'performerClosing' && (
         <AccountingPerformerClosingPanel
+          setShowPayActModal={setShowPayActModal}
           companyContext={companyContext}
           onOpenContractActs={() => setAccountingTab('acts')}
           C={C}
@@ -422,6 +423,7 @@ export default function AccountingPage(props) {
 
       {accountingTab === 'salary' && (
         <AccountingSalaryPanel
+          uploadPhoto={uploadPhoto}
           interimActs={interimActs}
           companyContext={companyContext}
           C={C}

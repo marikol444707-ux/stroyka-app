@@ -22,7 +22,7 @@ export const createPaymentActions = ({
   toNum,
   user,
 }) => {
-  const saveActPayment = async (actId) => {
+  const saveActPayment = async (actId, npdReceipt) => {
     if (!newPayment.amount || !newPayment.date) { setNewPayment(prev => ({...prev, saveError: 'Заполните сумму и дату'})); return; }
     const act = interimActs.find(a => a.id === actId);
     if (!act) return;
@@ -36,6 +36,7 @@ export const createPaymentActions = ({
       body: JSON.stringify({
         amount,
         note: paymentNote,
+        npdReceipt,
         paidDate: newPayment.date,
         paidBy: newPayment.paidBy || user?.name || '',
       }),

@@ -422,7 +422,7 @@ function App() {
       <CompanyTimeZone.Provider value={companyContext.selectedCompanyId &&
         Number(appMainState.companyRequisites?.companyId)===Number(companyContext.selectedCompanyId)
         ? appMainState.companyRequisites.timeZone || 'Europe/Moscow' : 'Europe/Moscow'}>
-        <AppAuthenticatedShell {...appShellProps} maxAppReturnProps={maxAppReturnProps} />
+        <AppAuthenticatedShell {...appShellProps} companyRequisites={appMainState.companyRequisites || {}} maxAppReturnProps={maxAppReturnProps} />
       </CompanyTimeZone.Provider>
     </AppErrorBoundary>
   );

@@ -28,6 +28,9 @@ class AdvancePostgresTests(unittest.TestCase):
                 ALTER TABLE accountable_expenses ADD company_id INTEGER, ADD project_id INTEGER,
                 ADD company_scope_verified BOOLEAN DEFAULT TRUE;
                 ALTER TABLE staff ADD company_scope_verified BOOLEAN DEFAULT TRUE;
+                ALTER TABLE staff ADD COLUMN IF NOT EXISTS employment_type text;
+                ALTER TABLE project_payments ADD COLUMN IF NOT EXISTS npd_receipt jsonb;
+                ALTER TABLE salary_payments ADD COLUMN IF NOT EXISTS npd_receipt jsonb;
                 ALTER TABLE brigade_contracts ADD settlement_version INTEGER DEFAULT 1;
                 ALTER TABLE work_journal ADD contract_item_id INTEGER;
                 ALTER TABLE project_payments ADD note TEXT, ADD date TEXT, ADD added_by TEXT, ADD work_package TEXT;

@@ -152,3 +152,23 @@ class RetentionPostgresTests(unittest.TestCase):
         self.sql('UPDATE interim_acts SET paid_amount=NULL WHERE id=1')
         result=self.hold();self.assertEqual(result.status_code,200,result.text)
         self.assertEqual((self.act_row()['paidAmount'],self.act_row()['remainingAmount']),(0,9500))
+
+    def test_npd_requires_number_date_and_own_file_before_any_payment(self):
+        self.sql("""ALTER TABLE staff ADD COLUMN IF NOT EXISTS employment_type text;
+            UPDATE staff SET employment_type='Самозанятый' WHERE id=100;
+            CREATE TABLE IF NOT EXISTS file_ownership(id int primary key,company_id int,project_id int,
+                context text,uploaded_by_id int,deletion_status text,retained_at timestamptz);
+            INSERT INTO file_ownership(id,company_id,project_id,context,uploaded_by_id,deletion_status)
+                VALUES(41,5,20,'npd',8,'active'),(42,4,19,'npd',8,'active');""")
+        path='/interim-acts/1/pay'
+        receipt={'number':'QA-1','date':'2026-07-01','fileId':42}
+        for invalid in (None,dict(receipt,fileId=41),dict(receipt,date='x'),dict(receipt,number='')):
+            result=self.client.post(path,json={'amount':12.36,'npdReceipt':invalid})
+            self.assertIn(result.status_code,(400,404,422),result.text)
+        self.assertEqual(self.sql('SELECT count(*) FROM project_payments'),[(0,)])
+        result=self.client.post(path,json={'amount':12.36,'npdReceipt':receipt})
+        self.assertEqual(result.status_code,200,result.text)
+        self.assertEqual(self.sql('SELECT retained_at IS NOT NULL FROM file_ownership WHERE id=42'),[(True,)])
+        self.assertEqual(self.sql("SELECT npd_receipt->>'number',npd_receipt->>'date' FROM project_payments"),[('QA-1','2026-07-01')])
+        self.assertEqual(self.client.post(path,json={'amount':12.36,'npdReceipt':receipt}).status_code,409)
+        self.assertEqual(self.sql('SELECT count(*) FROM project_payments'),[(1,)])

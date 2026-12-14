@@ -12,6 +12,8 @@ def upgrade():
     op.execute("SET LOCAL statement_timeout = '60s'")
     op.execute("ALTER TABLE IF EXISTS companies ADD COLUMN IF NOT EXISTS display_timezone text")
     op.execute("ALTER TABLE IF EXISTS tb_journal ADD COLUMN IF NOT EXISTS attendance jsonb")
+    op.execute("ALTER TABLE IF EXISTS project_payments ADD COLUMN IF NOT EXISTS npd_receipt jsonb")
+    op.execute("ALTER TABLE IF EXISTS salary_payments ADD COLUMN IF NOT EXISTS npd_receipt jsonb")
 
 
 def downgrade():

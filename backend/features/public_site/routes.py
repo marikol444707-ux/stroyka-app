@@ -802,6 +802,9 @@ def register_public_site_routes(app, deps):
                           action="update", entity_type="project_site_publication", entity_id=id,
                           description="Обновлена публикация объекта на сайт", project_name=project_row.get("name") or "")
             return {"ok": True, "project": dict(row), "siteProject": site_project}
+        except Exception:
+            conn.rollback()
+            raise
         finally:
             cur.close()
             conn.close()

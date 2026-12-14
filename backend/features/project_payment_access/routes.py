@@ -125,7 +125,7 @@ def register_project_payments_module(app, deps):
             cur.execute(f"""SELECT id,company_id,project_name,amount,note,date,added_by,
                                    operation_id,operation_kind,reverses_id,payer_company_id,tool_project_id,
                                    COALESCE(work_package,'') AS work_package,
-                                   own_expense_id,expense_id
+                                   own_expense_id,expense_id,npd_receipt
                             FROM (
                                 SELECT DISTINCT ON (
                                     {ledger_identity}
@@ -134,7 +134,7 @@ def register_project_payments_module(app, deps):
                                 )
                                     pp.id,{resolved_company} AS company_id,pp.project_name,pp.amount,pp.note,pp.date,
                                     pp.added_by,pp.work_package,{ledger_columns},{tool_project} AS tool_project_id,
-                                    {reimbursement_columns}
+                                    {reimbursement_columns},to_jsonb(pp)->'npd_receipt' AS npd_receipt
                                 FROM project_payments pp
                                 {ledger_join}
                                 {tool_join}
@@ -194,6 +194,8 @@ def register_project_payments_module(app, deps):
                 "projectName": row.get("project_name") or "",
                 "amount": float(row.get("amount") or 0),
                 "note": row.get("note") or "",
+                **({"npdReceipt":row["npd_receipt"]} if row.get("npd_receipt") and any(
+                    a.get("role") in finance_roles and a.get("companyId")==row.get("company_id") for a in actors) else {}),
                 "date": str(row.get("date")) if row.get("date") else "",
                 "addedBy": row.get("added_by") or "",
                 "workPackage": row.get("work_package") or "",

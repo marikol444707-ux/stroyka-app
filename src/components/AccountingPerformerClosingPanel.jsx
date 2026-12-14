@@ -1,3 +1,4 @@
+import {isNpd} from '../features/payments/NpdReceipt';
 import RegistryExcel from './RegistryExcel';
 import ToolDeductionPanel from './ToolDeductionPanel';
 import { actRetention, actToolDeduction } from '../utils/actSettlement';
@@ -132,6 +133,7 @@ export default function AccountingPerformerClosingPanel({
   tblC,
   workJournal,
   staff,
+  setShowPayActModal,
   accountablePayments,
   ownExpenses,
   projects,
@@ -381,6 +383,11 @@ export default function AccountingPerformerClosingPanel({
     const savedAct = existingActFor(group.staffId, group.performerName, group.project, group.workPackage);
     if (!savedAct) {
       setActionError('Сначала зафиксируйте акт по подтверждённым работам. Оплата без акта заблокирована.');
+      return;
+    }
+    if (setShowPayActModal && isNpd(staffById[group.staffId])) {
+      const staffRow=staffById[group.staffId];
+      setShowPayActModal({...savedAct,employmentType:staffRow.employmentType,role:staffRow.role});
       return;
     }
     const defaultAmount = Math.round(group.payable * 100) / 100;

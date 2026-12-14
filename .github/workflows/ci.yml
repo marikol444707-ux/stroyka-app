@@ -94,6 +94,7 @@ jobs:
         run: |
           export PATH="$(pg_config --bindir):$PATH"
           python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips backend.features.company_context.test_december_boundaries_postgres
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips backend.features.company_context.test_reviewed_failures_postgres
           python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips backend.features.tb_journal.test_access_postgres.SafetyJournalAccessTests
 
       - name: Run mandatory PostgreSQL checks for deploy rollback

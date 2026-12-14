@@ -8,7 +8,7 @@ import { getQualityJournalRevision, QUALITY_JOURNAL_MUTATED } from '../utils/qua
 import MobileEstimateSummary from './MobileEstimateSummary';
 import './PreviewModal.css';
 
-export default function PreviewModal({content, title, onClose, onPrint}) {
+export default function PreviewModal({content, title, onClose, onPrint, companyRequisites}) {
   const [opened] = useState(() => ({ scope: journalScopeKey(), revision: getQualityJournalRevision() }));
   const [blocked, setBlocked] = useState(false);
   const invalid = useRef(false);
@@ -16,6 +16,10 @@ export default function PreviewModal({content, title, onClose, onPrint}) {
   close.current = onClose;
   const stale = opened.scope !== journalScopeKey() || opened.revision !== getQualityJournalRevision();
   useLayoutEffect(() => {
+    const escape = event => {
+      if (event.key === 'Escape') close.current?.();
+    };
+    window.addEventListener('keydown',escape);
     const invalidate = () => {
       invalid.current = true;
       setBlocked(true);
@@ -31,6 +35,7 @@ export default function PreviewModal({content, title, onClose, onPrint}) {
     return () => {
       window.removeEventListener(QUALITY_JOURNAL_MUTATED, invalidate);
       window.removeEventListener(PREVIEW_INVALIDATED, invalidate);
+      window.removeEventListener('keydown',escape);
       window.removeEventListener('storage', storageChanged);
     };
   }, [opened, stale]);
@@ -96,6 +101,8 @@ export default function PreviewModal({content, title, onClose, onPrint}) {
             </button>
           </div>
         </div>
+        {!statement && companyRequisites && (!companyRequisites.inn || !(companyRequisites.fullName || companyRequisites.shortName)) &&
+          <div role="alert" style={{background:'#fef3c7',color:'#78350f',padding:'10px 20px'}}>Заполните реквизиты компании в настройках перед печатью. Проверьте наименование и ИНН.</div>}
         {downloadError && <p role="alert">{downloadError}</p>}
         <div className="document-preview-body" style={{flex:1,overflowY:'auto',padding:'24px',backgroundColor:'white',borderRadius:'0 0 16px 16px',colorScheme:'light'}}>
           {blocked || stale

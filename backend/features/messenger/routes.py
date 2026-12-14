@@ -4019,6 +4019,9 @@ def register_messenger_module(app, deps):
             row["employee_name"] = context["employee"].get("name") or ""
             row["employee_role"] = context["employee"].get("role") or ""
             return _public_max_invoice_draft(row, duplicate=True)
+        except Exception:
+            conn.rollback()
+            raise
         finally:
             cur.close()
             conn.close()

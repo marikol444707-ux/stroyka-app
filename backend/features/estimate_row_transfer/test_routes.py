@@ -138,8 +138,10 @@ class EstimateRowTransferRouteTests(unittest.TestCase):
         calls=None,
         apply_result=None,
         supply_apply_result=None,
+        http=False,
     ):
-        app = FakeApp()
+        from fastapi import FastAPI
+        app = FastAPI() if http else FakeApp()
         connection = FakeConnection()
         calls = calls if calls is not None else []
         selected_actor = actor or {
@@ -211,7 +213,7 @@ class EstimateRowTransferRouteTests(unittest.TestCase):
 
         register_estimate_row_transfer_module(app, {
             "get_db": lambda: connection,
-            "get_current_user": lambda: None,
+            "get_current_user": lambda: selected_actor,
             "resolve_work_company_context": lambda *_args, **_kwargs: {"companyId": 1},
             "effective_company_actors": lambda _user, _context: [selected_actor],
             "require_project_write_actor": require_actor,
@@ -373,10 +375,13 @@ class EstimateRowTransferRouteTests(unittest.TestCase):
         self.assertEqual(connection.commits, 1)
 
     def test_foreman_plan_only_exposes_transfer_quantities_and_identifiers(self):
-        app, _, _ = self._register(actor=dict(id=12,name="Тест",companyId=1,company_id=1,role="прораб",
+        app, _, _ = self._register(http=True,actor=dict(id=12,name="Тест",companyId=1,company_id=1,role="прораб",
             assignedProjects=["Alpha"], assignedPackages=["Основная"]),stored=stored_plan())
-        plan = app.routes[("GET", "/estimate-row-transfer-plans/{plan_id}")](
-            5, x_company_id="1", x_company_mode="company", current_user={"id":12})
+        from fastapi.testclient import TestClient
+        with TestClient(app) as client:
+            response=client.get("/estimate-row-transfer-plans/5", headers={"X-Company-Id":"1","X-Company-Mode":"company"})
+        self.assertEqual(response.status_code,200,response.text)
+        plan=response.json()
         self.assertTrue(plan["entries"][0]["quantity"])
         import json
         self.assertNotRegex(json.dumps(plan), r'(?i)"(?:price[^"]*|impact|amount|total|coefficient|baseTotal|nextTotal)"')

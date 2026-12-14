@@ -3,6 +3,7 @@ import RegistryExcel from './RegistryExcel';
 import React, {useEffect, useState} from 'react';
 import { Plus, Search, Trash2 } from 'lucide-react';
 import { API } from '../api';
+import NpdReceipt, {isNpd, completeReceipt} from '../features/payments/NpdReceipt';
 import { formatRub } from '../utils/formatMoney';
 
 export default function AccountingSalaryPanel({
@@ -31,10 +32,11 @@ export default function AccountingSalaryPanel({
   toNum,
   salaryPayments,
   setSalaryPayments,
-  paySalary,
+  paySalary, uploadPhoto,
   setPayrollExtra,
 }) {
   const company = companyContext.mode === 'company' ? Number(companyContext.selectedCompanyId) : 0;
+  const [receipts,setReceipts]=useState({});
   const [toolState, setToolState] = useState(null);
   const [toolError, setToolError] = useState('');
   const [reloadTools, setReloadTools] = useState(0);
@@ -188,7 +190,7 @@ export default function AccountingSalaryPanel({
                       if (payment) {
                         return (
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                            <span style={{ color: C.success, fontSize: '11px', fontWeight: '700' }}>✓ {Math.round(Number(payment.amount || 0)).toLocaleString('ru-RU')}</span>
+                            <span style={{ color: C.success, fontSize: '11px', fontWeight: '700' }}>✓ {formatRub(payment.amount)}</span>
                             <button
                               onClick={async () => {
                                 if (!window.confirm('Отменить выплату?')) return;
@@ -204,10 +206,16 @@ export default function AccountingSalaryPanel({
                           </span>
                         );
                       }
+                      const key=[company,monthStr,row.id].join(':');
+                      const required=isNpd(row) && row.net>0;
+                      const receipt=required ? receipts[key] : undefined;
                       return (
-                        <button disabled={!row.expectedToolState || row.net < 0 || (row.net === 0 && !row.toolHold)} onClick={() => paySalary(row, monthStr)} style={{ ...btnO, padding: '3px 8px', fontSize: '10px' }}>
+                        <>
+                        {required && <NpdReceipt key={key} companyId={company} upload={uploadPhoto} value={receipt}
+                          onChange={value=>setReceipts(prev=>({...prev,[key]:value}))}/>}
+                        <button disabled={(required && !completeReceipt(receipt)) || !row.expectedToolState || row.net < 0 || (row.net === 0 && !row.toolHold)} onClick={() => paySalary(required ? {...row,npdReceipt:receipt} : row, monthStr)} style={{ ...btnO, padding: '3px 8px', fontSize: '10px' }}>
                           {row.net===0 && row.toolHold>0 ? 'Зачесть удержание' : 'Выплатить'}
-                        </button>
+                        </button></>
                       );
                     })()}
                   </td>

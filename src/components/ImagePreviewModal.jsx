@@ -1,6 +1,14 @@
 import React from 'react';
 
 export default function ImagePreviewModal({src, onClose}) {
+  React.useEffect(()=>{
+    if(!src) return;
+    const escape = event=>{
+      if(event.key==='Escape' && !document.querySelector('.document-preview-overlay')) onClose?.();
+    };
+    window.addEventListener('keydown',escape);
+    return ()=>window.removeEventListener('keydown',escape);
+  },[src,onClose]);
   if (!src) return null;
 
   return (
