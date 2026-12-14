@@ -29,6 +29,6 @@ export const warehouseStamp = (row,zone) => [
 ].join(' · ');
 
 export function companyStamp(value,zone='Europe/Moscow') {
-  const stamp=moscowTime(value,false,zone);
+  const stamp=moscowTime(value,false,zone).replace(/^(\d{2}\.\d{2}\.\d{4}) /,'$1, ');
   return stamp.includes(' ') ? stamp + (zone==='Europe/Moscow' ? ' МСК' : ' '+zone) : stamp;
 }

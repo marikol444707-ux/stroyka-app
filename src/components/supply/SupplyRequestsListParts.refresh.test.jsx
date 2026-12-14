@@ -112,5 +112,5 @@ it('ties dispatch evidence to the correct supplier and shows failed channel', as
   const section=await screen.findByRole('region',{name:'Кому ушёл запрос'});
   await waitFor(()=>expect(section).toHaveTextContent('MAX — ошибка'));
   expect(section).toHaveTextContent('Почта — отправлено');
-  expect(section).toHaveTextContent('14.12.2026 02:18 МСК');
+  expect(section).toHaveTextContent('14.12.2026, 02:18 МСК');
 });

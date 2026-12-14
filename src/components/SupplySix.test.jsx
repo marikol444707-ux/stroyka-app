@@ -24,6 +24,6 @@ test('request card uses the creation timestamp and director sees cancellation',(
   render(<SupplyRequestsList C={{}} card={{}} badge={()=>({})} supplyCollapsedProjects={{}} statusColors={()=>[]}
     user={{name:'Директор',role:'директор',id:1}} parseSupplyItems={()=>[]} renderSupplyRequestOrigin={()=>null} supplyRequestOrigin={()=>null}
     supplierOffers={[]} list={[{id:5,companyId:2,project:'Тест',date:'2026-12-13',createdAt:'2026-12-13T23:17:24Z',status:'Утверждена'}]}/>);
-  expect(screen.getByText(/14.12.2026 02:17/)).toBeInTheDocument();
+  expect(screen.getByText(/14.12.2026, 02:17/)).toBeInTheDocument();
   expect(screen.getByRole('button',{name:'Отменить заявку'})).toBeInTheDocument();
 });

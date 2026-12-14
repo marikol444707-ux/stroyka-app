@@ -78,5 +78,5 @@ test('receipts cross midnight and customer filter only has addressed companies',
   expect(screen.getByRole('option',{name:'Тест А'})).toBeInTheDocument();
   expect(screen.getByRole('option',{name:'Тест Б'})).toBeInTheDocument();
   expect(screen.queryByText('Тест В')).toBeNull();
-  expect(screen.getAllByText(/14.12.2026 02:17 МСК/)).toHaveLength(2);
+  expect(screen.getAllByText(/14.12.2026, 02:17 МСК/)).toHaveLength(2);
 });

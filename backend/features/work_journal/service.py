@@ -265,6 +265,13 @@ def work_journal_visibility_filter(
 def mask_work_journal_money(row, actor, worker_roles):
     item = dict(row or {})
     role = str((actor or {}).get("role") or "")
+    if role == 'главный_инженер':
+        for key in ('executionPricePerUnit', 'executionTotal', 'executionPriceMode',
+                    'execution_price_per_unit', 'execution_total', 'execution_price_mode'):
+            item.pop(key, None)
+        item['pricePerUnit'] = item.get('customerPricePerUnit') or 0
+        item['total'] = item.get('customerTotal') or 0
+        return item
     if role == 'прораб':
         for key in ('customerPricePerUnit', 'customerTotal', 'customer_price_per_unit', 'customer_total'):
             item.pop(key, None)
