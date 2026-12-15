@@ -29,6 +29,7 @@ export const createProjectCrudActions = ({
       return;
     }
     const data = {...newProject, budget: Number(newProject.budget)};
+    if (editingItem && editingItem.budget === undefined) delete data.budget;
     ['archived', 'archivedAt', 'archived_at', 'id', 'clientEmail', 'clientPassword'].forEach(key => delete data[key]);
     try {
       if (editingItem) {

@@ -24,10 +24,12 @@ export default function EstimateImportValidationBanner({
   importValidating,
   importValidationWarnings,
   setImportValidationWarnings,
+  role,
   estimateIssues = [],
   onJumpToIssue,
 }) {
   const issues = (estimateIssues && estimateIssues.length ? estimateIssues : (importValidationWarnings || []))
+    .filter(issue => role !== 'прораб' || !/нулевая сумма работы/i.test(issueStatus(issue)))
     .map((issue, idx) => ({...issue, _issueIdx: idx}))
     .sort((a,b) => severityRank(a.severity) - severityRank(b.severity));
   const [expanded, setExpanded] = React.useState(false);

@@ -171,6 +171,9 @@ class ComparisonChainPostgresTests(unittest.TestCase):
                 self.api('foreman','PUT',f'/supply-requests/{rid}',{'action':'confirm_prorab'})
                 send.assert_called_once()
             self.assertEqual(states,[('КП запрошены',)])
+            saved = next(r for r in self.api('director','GET','/supply-requests') if r['id']==rid)
+            self.assertEqual(saved['dispatchEvidence'][0]['emailNotificationStatus'], 'Отправлено')
+            self.assertNotIn('dispatchEvidence',next(r for r in self.api('supplier','GET','/supply-requests') if r['id']==rid))
             self.assertEqual(self.sql("SELECT email_notification_status,email_sent_at IS NOT NULL FROM supply_request_recipients WHERE request_id=%s",(rid,)),[('Отправлено',True)])
         finally:
             self.sql("UPDATE suppliers SET email=%s WHERE id=%s",(f['users']['supplier']['email'],supplier))
@@ -225,3 +228,61 @@ class ComparisonChainPostgresTests(unittest.TestCase):
             self.assertTrue(shown['dispatchFailed'])
         finally:
             self.sql("ALTER TABLE supplier_offers DROP CONSTRAINT simulate_rfq_failure")
+
+    def _request_six(self, outside=False, category=''):
+        f = self.fixture
+        line = dict(materialName='Тестовая вставка Р6' if outside else f['materialName'],
+                    quantity=1, unit='шт', workPackage=f['workPackage'])
+        return self.api('foreman','POST','/supply-requests',dict(companyId=2, project=f['project'],
+                        category=category, workPackage=f['workPackage'], items=[line]))
+
+    def test_outside_requires_actual_director(self):
+        supplier = self.fixture['supplierId']
+        self.sql("UPDATE company_supplier_links SET local_category='Синтетика6' WHERE company_id=2 AND supplier_id=%s",(supplier,))
+        try:
+            req = self._request_six(True,'Синтетика6')
+            rid = req['id']
+            path = f'/supply-requests/{rid}'
+            self.assertTrue(req['outsideEstimate'])
+            self.assertEqual(req['status'],'Новая')
+            self.api('foreman','PUT',path,dict(action='approve_director'),expected=403)
+            self.assertFalse(self.sql("SELECT id FROM supplier_offers WHERE request_id=%s",(rid,)))
+            self.api('director','PUT',path,dict(action='approve_director'))
+            self.api('director','PUT',path,dict(action='approve_director'),expected=409)
+            self.assertEqual(self.sql("SELECT supplier_id FROM supplier_offers WHERE request_id=%s",(rid,)),[(supplier,)])
+        finally:
+            self.sql("UPDATE company_supplier_links SET local_category=DEFAULT WHERE company_id=2 AND supplier_id=%s",(supplier,))
+
+    def test_approved_director_cancellation(self):
+        rid = self._request_six()['id']
+        path = f'/supply-requests/{rid}'
+        self.api('foreman','PUT',path,dict(action='confirm_prorab'))
+        self.api('director','POST',path+'/request-kp',dict(supplierIds=[self.fixture['supplierId']]))
+        payload = dict(action='cancel',reason='Повторная заявка')
+        self.api('foreman','PUT',path,payload,expected=403)
+        self.api('stranger','PUT',path,payload,expected=403)
+        self.api('director','PUT',path,dict(action='cancel'),expected=400)
+        self.api('director','DELETE',path,expected=409)
+        result = self.api('director','PUT',path,payload)
+        self.assertEqual((result['status'],result['rejectReason']),('Отменена',payload['reason']))
+        self.assertEqual(self.sql('SELECT status FROM supplier_offers WHERE request_id=%s',(rid,)),[('Отклонено',)])
+        self.assertEqual(next(r['status'] for r in self.api('supplier','GET','/supply-requests') if r['id']==rid),'Отменена')
+        self.assertEqual(self.sql("SELECT count(*) FROM audit_log WHERE entity_type='supply_request' AND entity_id=%s AND action='cancel' AND company_id=2",(rid,)),[(1,)])
+
+    def test_cannot_cancel_with_delivery_or_payment(self):
+        for table,fields in [('supply_deliveries',''),('supplier_invoices',',paid_amount')]:
+            rid = self._request_six()['id']
+            path = f'/supply-requests/{rid}'
+            self.api('foreman','PUT',path,dict(action='confirm_prorab'))
+            self.sql(f"INSERT INTO {table}(company_id,request_id{fields}) VALUES(2,%s{',10' if fields else ''})",(rid,))
+            self.api('director','PUT',path,dict(action='cancel',reason='Повтор'),expected=409)
+            self.assertEqual(self.sql("SELECT status FROM supply_requests WHERE id=%s",(rid,)),[('Утверждена',)])
+
+    def test_supplier_scope_only_addressed_companies(self):
+        rid = self._request_six()['id']
+        path = f'/supply-requests/{rid}'
+        self.api('foreman','PUT',path,dict(action='confirm_prorab'))
+        self.api('director','POST',path+'/request-kp',dict(supplierIds=[self.fixture['supplierId']]))
+        self.assertNotIn(rid,[r['id'] for r in self.api('stranger_supplier','GET','/supply-requests')])
+        row=next(r for r in self.api('supplier','GET','/supply-requests') if r['id']==rid)
+        self.assertTrue({'budget','expenses','selectedSuppliers','notes','directorId','companyEmail'}.isdisjoint(row))

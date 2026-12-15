@@ -1,5 +1,5 @@
 import React from 'react';
-import { moscowTime } from '../../utils/moscowTime';
+import { companyStamp, useCompanyZone } from '../../utils/moscowTime';
 import SupplierDocumentButton from '../../features/uploads/SupplierDocumentButton';
 import CommercialComparison from './CommercialComparison';
 import OfferLineSelection from './OfferLineSelection';
@@ -275,6 +275,7 @@ function SupplyEstimateControlBlock({ C, items, role }) {
 
 
 export function RecipientDiagnosticsPanel({ C, badge, btnB, rows, onOpenSupplierLink, API, onRefresh, canRetry }) {
+  const zone = useCompanyZone();
   if (!rows) return null;
   if (rows.length === 0) {
     return (
@@ -313,15 +314,15 @@ export function RecipientDiagnosticsPanel({ C, badge, btnB, rows, onOpenSupplier
               <p style={{ color: C.textSec, margin: '3px 0 0', fontSize: '11px' }}>Доступ к запросу: {accessConfirmed ? 'разрешён' : 'не подтверждён'}</p>
               <p style={{ color: C.textSec, margin: '3px 0 0', fontSize: '11px' }}>Email: {supplierEmailNotificationLabel(row)}</p>
               <SupplierEmailAttempts key={String(row.companyId) + ':' + row.id} row={row} API={API} onRefresh={onRefresh} canRetry={canRetry} />
-              {row.emailSentAt && <p style={{ color: C.textMuted, margin: '2px 0 0', fontSize: '10px' }}>{row.emailNotificationStatus === 'Отправлено' ? 'Дата передачи SMTP' : 'Сохранённая отметка email'}: <time dateTime={row.emailSentAt}>{new Date(row.emailSentAt).toLocaleString('ru-RU')}</time></p>}
+              {row.emailSentAt && <p style={{ color: C.textMuted, margin: '2px 0 0', fontSize: '10px' }}>{row.emailNotificationStatus === 'Отправлено' ? 'Дата передачи SMTP' : 'Сохранённая отметка email'}: <time dateTime={row.emailSentAt}>{companyStamp(row.emailSentAt,zone)}</time></p>}
               <p style={{ color: C.textSec, margin: '3px 0 0', fontSize: '11px' }}>MAX: {supplierMaxNotificationLabel(row)}</p>
               {row.maxOutboxId && <p style={{ color: C.textMuted, margin: '2px 0 0', fontSize: '10px' }}>{row.maxQueueEvidence === 'unconfirmed' ? 'Сохранённый номер очереди MAX' : 'Запись очереди MAX'} #{row.maxOutboxId}</p>}
               {row.maxQueueEvidence === 'unconfirmed' && <p style={{color:C.warning,fontSize:'11px'}}>Запись очереди MAX не подтверждена. Эта проверка не отправляет сообщения повторно.</p>}
               {row.maxQueueEvidence === 'matched' && <>
                 {Number.isInteger(row.maxFailedAttempts) && <p style={{color:C.textMuted,fontSize:'10px'}}>Неудачных попыток MAX: {row.maxFailedAttempts}</p>}
-                {[[row.maxQueueCreatedAt, 'Поставлено в очередь MAX'], [row.maxFailedAt, 'Последняя ошибка MAX'], [row.maxSentAt, 'Передано MAX'], [row.maxQueueUpdatedAt, 'Статус MAX обновлён']].filter(([value]) => value).map(([value, label]) => <p key={label} style={{color:C.textMuted,fontSize:'10px'}}>{label}: <time dateTime={value}>{new Date(value).toLocaleString('ru-RU')}</time></p>)}
+                {[[row.maxQueueCreatedAt, 'Поставлено в очередь MAX'], [row.maxFailedAt, 'Последняя ошибка MAX'], [row.maxSentAt, 'Передано MAX'], [row.maxQueueUpdatedAt, 'Статус MAX обновлён']].filter(([value]) => value).map(([value, label]) => <p key={label} style={{color:C.textMuted,fontSize:'10px'}}>{label}: <time dateTime={value}>{companyStamp(value,zone)}</time></p>)}
               </>}
-              {row.maxQueuedAt && row.maxQueueEvidence !== 'matched' && <p style={{color:C.textMuted,fontSize:'10px'}}>Историческая отметка очереди: <time dateTime={row.maxQueuedAt}>{new Date(row.maxQueuedAt).toLocaleString('ru-RU')}</time></p>}
+              {row.maxQueuedAt && row.maxQueueEvidence !== 'matched' && <p style={{color:C.textMuted,fontSize:'10px'}}>Историческая отметка очереди: <time dateTime={row.maxQueuedAt}>{companyStamp(row.maxQueuedAt,zone)}</time></p>}
               {statusSummary && (
                 <p style={{ color: C.textMuted, margin: '2px 0 0', fontSize: '10px' }}>КП: {statusSummary}</p>
               )}
@@ -352,6 +353,27 @@ export function RecipientDiagnosticsPanel({ C, badge, btnB, rows, onOpenSupplier
   );
 }
 
+function DispatchEvidence({offer,rows,zone}) {
+  const target = Number(offer.supplierId);
+  const matches = (rows||[]).filter(r=>target>0 && [r.supplierId,r.targetSupplierId,...(r.supplierGroupIds||[])].some(id=>Number(id)===target));
+  if(matches.length!==1) return <span> · Каналы не подтверждены. Обновите КП и уведомления.</span>;
+  const row=matches[0];
+  const email=row.emailNotificationStatus || '';
+  const state=row.actualMaxQueueStatus;
+  const failed = /ошиб|отклон|не настроен/i.test(email) || state==='failed';
+  const smtp = email==='Отправлено' ? 'отправлено' : /ошиб|отклон|не настроен/i.test(email) ? 'ошибка' :
+    /не подтверждён/.test(email) ? 'ждёт проверки' : email;
+  const max = {sent:'отправлено',sending:'ждёт проверки',failed:'ошибка',queued:'в очереди',cancelled:'отменено'}[state];
+  return <span>
+    {email && <span> · Почта — {smtp}{row.emailSentAt && ' '+companyStamp(row.emailSentAt,zone)}</span>}
+    {(state || row.maxOutboxId || row.maxNotificationStatus) && <span> · MAX — {max || 'ждёт проверки'}
+      {(row.maxSentAt || row.maxFailedAt) && ' '+companyStamp(row.maxSentAt || row.maxFailedAt,zone)}</span>}
+    {!email && !state && !row.maxOutboxId && !row.maxNotificationStatus && ' · Нет сведений об отправке'}
+    {failed && ' · Свяжитесь другим способом или повторите вручную после подтверждённого отказа.'}
+    {(state==='sent' || email==='Отправлено') && ' · Доставка адресату не подтверждена.'}
+  </span>;
+}
+
 export function OffersBlock({
   user,
   API,
@@ -377,6 +399,7 @@ export function OffersBlock({
   canChooseOffer = canApprove,
   onOpenSupplierLink,
 }) {
+  const zone = useCompanyZone();
   const scope = JSON.stringify([API, user?.id, user?.role, request.id, request.companyId,
     companyContext?.mode, companyContext?.selectedCompanyId, companyContext?.selectedCompany?.companyId,
     companyContext?.selectedCompany?.role]);
@@ -472,8 +495,9 @@ export function OffersBlock({
         <b>Кому ушёл запрос</b>
         {offers.map(o => <p key={o.id} style={{fontSize:12,overflowWrap:'anywhere'}}>
           {offerPartyName(o, suppliers)}
-          {' · '}{moscowTime(o.requestedAt)}{' · '}{o.status}
-          {o.respondedAt && ' · ответ ' + moscowTime(o.respondedAt)}
+          <DispatchEvidence offer={o} rows={recipientCheck.rows || request.dispatchEvidence} zone={zone}/>
+          {' · '}{companyStamp(o.requestedAt,zone)}{' · '}{o.status}
+          {o.respondedAt && ' · ответ ' + companyStamp(o.respondedAt,zone)}
         </p>)}
       </section>}
       {activeOffers.map(o => renderOffer(o))}
@@ -569,6 +593,11 @@ export function SupplyRequestCard(props) {
     onOpenSupplierLink,
   } = props;
 
+  const zone = useCompanyZone();
+  const director = (companyContext?.selectedCompany?.role || user?.role)==='директор';
+  const mayApprove = !request.outsideEstimate || director;
+  const [reason,setReason]=React.useState(null);
+  const [cancelling,setCancelling]=React.useState(false);
   const [stC, stBg, stBd] = statusColors(request.status);
   const isMine = request.createdBy === user.name || request.requestedById === user.id;
   const expanded = supplyExpandedId === request.id;
@@ -612,9 +641,11 @@ export function SupplyRequestCard(props) {
               </ol>
             </>
           )}
-          <p style={{ color: C.textMuted, margin: '0', fontSize: '11px' }}><span>Заявка #{request.id}</span>{' · ' + (request.date || '') + ' · ' + (request.createdBy || '') + (request.requestedByRole ? ' (' + request.requestedByRole + ')' : '')}</p>
+          <p style={{ color: C.textMuted, margin: '0', fontSize: '11px' }}><span>Заявка #{request.id}</span>{' · ' + companyStamp(request.createdAt || request.date,zone) + ' · ' + (request.createdBy || '') + (request.requestedByRole ? ' (' + request.requestedByRole + ')' : '')}</p>
           {renderSupplyRequestOrigin(request, { omitWorkNames: displayedWorkNames })}
           {request.notes && !supplyRequestOrigin(request) && <p style={{ color: C.textSec, margin: '4px 0 0', fontSize: '11px', fontStyle: 'italic' }}>«{request.notes}»</p>}
+          {request.outsideEstimate && <p><b>Вне сметы</b>
+            {['Новая','Подтверждена прорабом'].includes(request.status) && ' · ждёт решения директора'}</p>}
           {request.dispatchFailed && <p role="alert">Заявка утверждена. Рассылка не создана. Запросите КП вручную.</p>}
           {request.status === 'Отменена' && request.rejectReason && <p>{request.rejectReason}</p>}
           {request.category?.trim() && ['Новая', 'Подтверждена прорабом'].includes(request.status) && (
@@ -638,13 +669,13 @@ export function SupplyRequestCard(props) {
             <span style={badge(stC, stBg, stBd)}>{chosen ? 'КП выбрано / к заказу' : request.status}</span>
           </div>
           <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-            {request.status === 'Новая' && canConfirmProrab && (
+            {request.status === 'Новая' && mayApprove && canConfirmProrab && (
               <button onClick={() => confirmSupplyAsProrab(request.id)} style={{ ...btnGr, padding: '4px 10px', fontSize: '11px' }}>
                 <Check size={11} />
                 Утвердить
               </button>
             )}
-            {request.status === 'Подтверждена прорабом' && canApprove && (
+            {request.status === 'Подтверждена прорабом' && mayApprove && canApprove && (
               <button onClick={() => approveSupplyAsDirector(request.id)} style={{ ...btnGr, padding: '4px 10px', fontSize: '11px' }}><Check size={11} />Утвердить</button>
             )}
             {(request.status === 'Утверждена' || request.status === 'КП запрошены') && canDispatchKp && (
@@ -662,6 +693,20 @@ export function SupplyRequestCard(props) {
             )}
             {(request.status === 'Новая' || request.status === 'Подтверждена прорабом') && (canConfirmProrab || canApprove) && (
               <button onClick={() => setSupplyRejectId(request.id)} style={{ ...btnR, padding: '4px 10px', fontSize: '11px' }}><X size={11} />Отклонить</button>
+            )}
+            {director && ['Утверждена','КП запрошены'].includes(request.status) && (
+              reason === null ? <button type="button" style={btnR} onClick={()=>setReason('')}>Отменить заявку</button> :
+              <form onSubmit={async event=>{
+                event.preventDefault();
+                if (!reason.trim() || cancelling) return;
+                setCancelling(true);
+                try { if (await cancelSupply(request.id,reason.trim())) setReason(null); }
+                finally { setCancelling(false); }
+              }}>
+                <label>Причина отмены<input required maxLength={500} style={inp} value={reason} onChange={e=>setReason(e.target.value)}/></label>
+                <button type="submit" style={btnR} disabled={!reason.trim()||cancelling}>Подтвердить отмену</button>
+                <button type="button" style={btnG} disabled={cancelling} onClick={()=>setReason(null)}>Назад</button>
+              </form>
             )}
             {isMine && user?.role !== 'главный_инженер' && (request.status === 'Новая' || request.status === 'Подтверждена прорабом') && (
               <button onClick={() => cancelSupply(request.id)} style={{ ...btnG, padding: '4px 10px', fontSize: '11px' }}>Отменить</button>

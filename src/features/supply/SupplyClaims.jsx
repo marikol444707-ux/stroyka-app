@@ -1,3 +1,4 @@
+import {companyStamp,useCompanyZone} from '../../utils/moscowTime';
 import SupplyFileLink from './SupplyFileLink';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useLedger } from '../work-material-accounting/ledgerUi';
@@ -14,6 +15,7 @@ const actions = [
 ];
 
 function ClaimCard({ claim, ...scope }) {
+  const zone=useCompanyZone();
   const path = `/supply-claims/${claim.id}/case`;
   const [draft, setDraft] = useState({ action: '', text: '', version: null });
   const { data, error, busy, submit, recovered, reload, setError } = useLedger({
@@ -60,7 +62,7 @@ function ClaimCard({ claim, ...scope }) {
       {data.historyTruncated && <p>Показаны последние 200 записей.</p>}
       <ol>{data.history.map(event => <li key={event.id}>
         <p><b>{event.actorName}</b> · {actions.find(([value]) => value === event.action)?.[2] || event.action}
-          {' · '}{new Date(event.createdAt).toLocaleString('ru-RU')}</p>
+          {' · '}{companyStamp(event.createdAt,zone)}</p>
         <p className="supply-claim-text">{event.text}</p>
         {event.afterState?.quantity && <p>Количество: {event.afterState.quantity} {data.unit}
           {event.afterState.replacementDeliveryId && ` · Поставка №${event.afterState.replacementDeliveryId}`}</p>}

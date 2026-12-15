@@ -1,6 +1,7 @@
+import {companyStamp} from '../../utils/moscowTime';
 import { requestAttention, responseDeadlineLabel } from './supplierDeadlines';
 export const registryStatusLabels = {'Ожидает ответа':'Новая', 'Получено':'Ждём решения заказчика', 'Утверждено':'КП выбрано', 'Отклонено':'Отклонено', 'Отозвано':'Отозвано'};
-export const registryDate = value => value ? new Date(value).toLocaleString('ru-RU') : 'Не указано';
+export const registryDate = (value,zone) => value ? companyStamp(value,zone) : 'Не указано';
 const normalize = value => String(value || '').normalize('NFKC').toLocaleLowerCase('ru-RU').replace(/ё/g,'е').trim();
 
 // Both inputs are the complete, authorized inbox snapshot, not one display page.
@@ -18,7 +19,7 @@ export function registryRows(requests, offers, invoices=[], deliveries=[], now=D
     if (typeof items==='string') { try { items=JSON.parse(items); } catch { items=[]; } }
     if (!Array.isArray(items)) items=[];
     const material=items.map(item=>item?.materialName || item?.name).filter(Boolean).join(', ') || request.materialName || 'Материалы не указаны';
-    const statuses=[...new Set(quotes.map(q=>q.status || 'Статус неизвестен'))];
+    const statuses=request.status==='Отменена' ? ['Заявка отменена'] : [...new Set(quotes.map(q=>q.status || 'Статус неизвестен'))];
     const waiting=quotes.filter(q=>q.status==='Ожидает ответа');
     const dueDates=(waiting.length?waiting:quotes).map(q=>q.responseDueAt).filter(v=>v && Number.isFinite(Date.parse(v))).sort((a,b)=>Date.parse(a)-Date.parse(b));
     return {attention:requestAttention(quotes,invoices,deliveries,now,request), responseDueAt:dueDates[0], id:request.id, company:String(request.companyId || ''), companyName:request.companyName || (request.companyId ? 'Компания №'+request.companyId : 'Заказчик не указан'), material, project:request.project || 'Объект не указан', requestedAt:dates[0], statuses, statusLabel:statuses.map(status=>registryStatusLabels[status] || status).join(' · ')};
@@ -35,12 +36,12 @@ function csvCell(value) {
   const safe=/^[\s\u0000-\u001f]*[=+\-@＝＋－＠]/u.test(text) || /^[\t\r\n]/.test(text) ? "'"+text : text;
   return '"'+safe.replace(/"/g,'""')+'"';
 }
-export function registryCsv(rows) {
-  const values=[['Заявка','Заказчик','Материалы','Объект','Запрос КП получен','Состояние КП','Ответить до (МСК)'], ...rows.map(row=>[row.id,row.companyName,row.material,row.project,registryDate(row.requestedAt),row.statusLabel,responseDeadlineLabel(row.responseDueAt)])];
+export function registryCsv(rows,zone) {
+  const values=[['Заявка','Заказчик','Материалы','Объект','Запрос КП получен','Состояние КП',zone && zone!=='Europe/Moscow' ? 'Ответить до ('+zone+')' : 'Ответить до (МСК)'], ...rows.map(row=>[row.id,row.companyName,row.material,row.project,registryDate(row.requestedAt,zone),row.statusLabel,responseDeadlineLabel(row.responseDueAt,zone)])];
   return '\uFEFF'+values.map(row=>row.map(csvCell).join(';')).join('\r\n')+'\r\n';
 }
-export function downloadRegistryCsv(rows) {
-  const url=URL.createObjectURL(new Blob([registryCsv(rows)],{type:'text/csv;charset=utf-8'}));
+export function downloadRegistryCsv(rows,zone) {
+  const url=URL.createObjectURL(new Blob([registryCsv(rows,zone)],{type:'text/csv;charset=utf-8'}));
   const link=document.createElement('a');
   link.href=url; link.download='supplier-requests.csv'; document.body.appendChild(link);
   link.click(); link.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000);

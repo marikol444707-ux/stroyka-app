@@ -298,6 +298,7 @@ export default function AppOperationsPages({ activePage, ui, constants, state, a
 
       {activePage === 'supply' && (
         <SupplyPage
+          loading={state.initialDataLoaded === false}
           onStandaloneReceipt={draft => { setNewInvoice(draft); setShowScannedInvoiceForm(true); }}
           onReceiptConfirmed={refreshData}
           API={API}

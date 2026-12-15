@@ -13,6 +13,7 @@ export default function ProjectBrigadeSelectedHeader({
   setSelectedBrigadeContract,
   brigadeContractItems = [],
   brigadePayments = [],
+  executionOnly = false,
   showFinance = false,
   setBrigadeContractItems,
   setBrigadeContracts,
@@ -225,7 +226,7 @@ export default function ProjectBrigadeSelectedHeader({
     </div>
     {contractError && <p role="alert" style={{color: '#dc2626', margin: '10px 0 0', fontSize: '12px'}}>{contractError}</p>}
     {selectedBrigadeContract.contractScanUrl && <p style={{color: C.textSec, margin: '10px 0 0', fontSize: '12px'}}>Подписанный оригинал сохранён в документах компании и используется во всех актах.</p>}
-    <ProjectBrigadeOverview contract={selectedBrigadeContract} items={brigadeContractItems} payments={brigadePayments} showFinance={showFinance} C={C} />
+    {!executionOnly && <ProjectBrigadeOverview contract={selectedBrigadeContract} items={brigadeContractItems} payments={brigadePayments} showFinance={showFinance} C={C} />}
     </div>
   );
 }

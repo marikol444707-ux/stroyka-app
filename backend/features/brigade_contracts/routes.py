@@ -126,6 +126,11 @@ def register_brigade_contracts_module(app, deps):
                     "contractScanUrl": _row_get(row, "contract_scan_url", 19, "") or "",
                     "partySnapshot": _row_get(row, "party_snapshot_json", 20),
                 })
+                role = actor_by_company.get(_positive_int_or_none(row[17]), {}).get("role")
+                if role in ("главный_инженер", "прораб"):
+                    for field in ("totalAmount", "planAmount", "doneAmount", "paidAmount",
+                                  "settlementSummary", "partySnapshot", "actScanUrl", "contractScanUrl"):
+                        result[-1].pop(field, None)
             return result
         finally:
             conn.close()

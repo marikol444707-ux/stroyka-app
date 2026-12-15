@@ -70,3 +70,13 @@ it('attention cards count distinct requests and filter rows without including an
   fireEvent.click(screen.getByRole('button',{name:/Ждём заказчика\s*1/}));
   expect(screen.getByRole('button',{name:'Открыть заявку №2'})).toBeInTheDocument();
 });
+
+test('receipts cross midnight and customer filter only has addressed companies',()=>{
+  const requests=['Тест А','Тест Б','Тест В'].map((companyName,i)=>({companyName,companyId:i+1,id:i+1}));
+  const offers=[1,2].map(requestId=>({requestId,status:'Ожидает ответа',requestedAt:'2026-12-13T23:17:24Z'}));
+  render(<SupplierRequestRegistry C={{}} requests={requests} offers={offers}/>);
+  expect(screen.getByRole('option',{name:'Тест А'})).toBeInTheDocument();
+  expect(screen.getByRole('option',{name:'Тест Б'})).toBeInTheDocument();
+  expect(screen.queryByText('Тест В')).toBeNull();
+  expect(screen.getAllByText(/14.12.2026, 02:17 МСК/)).toHaveLength(2);
+});

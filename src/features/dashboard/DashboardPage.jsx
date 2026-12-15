@@ -186,6 +186,7 @@ export default function DashboardPage({
       ? companyContext.companies[0]
       : null);
   const subscriptionRole = subscriptionCompany?.role || currentUserRole;
+  const showMoney = !['прораб','главный_инженер','кладовщик'].includes(subscriptionRole);
   const isLeadershipUser = typeof isLeadership === 'function'
     ? isLeadership
     : () => ['директор', 'зам_директора'].includes(currentUserRole);
@@ -258,7 +259,7 @@ export default function DashboardPage({
   hiddenActsList.filter(a=>a.status!=='Подписан'&&a.createdAt&&String(a.createdAt).split('T')[0]<_weekAgo).slice(0,2).forEach(a=>risks.push({icon:'🔒',text:'АОСР долго без подписи: '+a.actNumber,severity:'warn',page:'projects'}));
   const openInsp = inspectionOrdersList.filter(o=>o.status!=='Закрыто').length;
   if (openInsp > 0) risks.push({icon:'🏛',text:'Открытых замечаний ГСН: '+openInsp,severity:'danger',page:'projects'});
-  dashboardProjects.forEach(p=>{
+  if (showMoney) dashboardProjects.forEach(p=>{
     const budget = displayedProjectBudget(p, estimatesList);
     if (budget <= 0) return;
     const sumUnx = unexpectedWorks
@@ -268,7 +269,7 @@ export default function DashboardPage({
     if (pct > 10) risks.push({icon:'💸',text:p.name+': изменения к смете '+pct.toFixed(1)+'% от бюджета',severity:'danger',page:'projects'});
   });
   const pendingExp = ownExpensesList.filter(e=>e.status==='Ожидает');
-  if (pendingExp.length > 0) {
+  if (showMoney && pendingExp.length > 0) {
     const sum = pendingExp.reduce((s,e)=>s+Number(e.amount||0),0);
     risks.push({icon:'💸',text:'К возмещению сотрудникам: '+formatRub(sum) + ' ('+pendingExp.length+' трат)',severity:'warn',action:'reimburse'});
   }
@@ -331,7 +332,7 @@ export default function DashboardPage({
         role={subscriptionRole}
         onOpenChat={()=>safeSetShowChatPanel(true)}
       />
-      <DashboardStatsGrid showMoney={currentUserRole!=='кладовщик'} dashboardProjects={dashboardProjects} budgetTotal={dashboardBudgetTotal} avgProg={avgProg} totalDone={totalDone} totalExpenses={typeof projectBudgetSpent==='function' ? totalDone : dashboardAccountingExpenses} setActivePage={safeSetActivePage} navigateTo={safeNavigateTo} setAccountingTab={safeSetAccountingTab}/>
+      <DashboardStatsGrid showMoney={showMoney} dashboardProjects={dashboardProjects} budgetTotal={dashboardBudgetTotal} avgProg={avgProg} totalDone={totalDone} totalExpenses={typeof projectBudgetSpent==='function' ? totalDone : dashboardAccountingExpenses} setActivePage={safeSetActivePage} navigateTo={safeNavigateTo} setAccountingTab={safeSetAccountingTab}/>
       {showDashboardExtra&&<DashboardDirectorAiPanel isLeadership={isLeadershipUser} latestDailyBriefState={latestDailyBriefState} directorSkillCards={directorSkillCards} dailyReportDate={dailyReportDate} setDailyReportDate={safeSetDailyReportDate} canUseDirectorAgent={canUseDirectorAgent} directorAgentLoading={directorAgentLoading} askDirectorAgent={safeAskDirectorAgent} directorAgentQuestion={directorAgentQuestion} setDirectorAgentQuestion={safeSetDirectorAgentQuestion} isMobile={isMobile} directorAgentAnswer={directorAgentAnswer} directorAgentError={directorAgentError} directorAgentSteps={directorAgentSteps}/>}
       {showDashboardExtra&&<DashboardSupplyPanel showSupplyDashboard={showSupplyDashboard} user={user} openSupplyDashboard={openSupplyDashboard} supplyPendingRequests={supplyPendingRequests} supplyOffersToReview={supplyOffersToReview} supplyInvoicesToPay={supplyInvoicesToPay} supplyInvoiceDebt={supplyInvoiceDebt}/>}
       <div style={{display:'grid',gridTemplateColumns:isMobile?'1fr':'1.3fr 0.7fr',gap:'16px'}}>
@@ -350,7 +351,7 @@ export default function DashboardPage({
                   <div style={{height:'100%',borderRadius:'999px',background:'linear-gradient(90deg,#f97316,#22c55e)',width:`${realProg}%`}}/>
                 </div>
                 <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:'8px'}}>
-                  {currentUserRole!=='кладовщик' && <><div style={{background:'rgba(30,41,59,.6)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'12px',padding:'10px'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Бюджет</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{formatRub(displayedProjectBudget(p,estimatesList))}</div></div>
+                  {showMoney && <><div style={{background:'rgba(30,41,59,.6)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'12px',padding:'10px'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Бюджет</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{formatRub(displayedProjectBudget(p,estimatesList))}</div></div>
                   <div style={{background:'rgba(30,41,59,.6)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'12px',padding:'10px'}} title={'Работы: '+formatRub(bs.works) + '\nМатериалы: '+formatRub(bs.materials)+(bs.unexpected>0?'\nДоп.соглашения: '+formatRub(bs.unexpected):'')}><div style={{color:'#94a3b8',fontSize:'11px'}}>Расходы</div><div style={{fontWeight:'700',color:'#86efac',fontSize:'13px',marginTop:'3px'}}>{formatRub(bs.total)}</div></div></>}
                   <div style={{background:'rgba(30,41,59,.6)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'12px',padding:'10px'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Срок</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{p.deadline||'—'}</div></div>
                 </div>

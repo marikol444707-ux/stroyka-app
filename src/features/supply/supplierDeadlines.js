@@ -1,3 +1,4 @@
+import {companyStamp} from '../../utils/moscowTime';
 import { supplierOrders } from './supplierOrderProjection';
 const moscowParts = date => new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date).replace(' ','T');
 export function defaultResponseDeadline(now=new Date()) {
@@ -12,9 +13,9 @@ export function deadlineState(offer,now=Date.now()) {
   if(due<=now) return 'overdue';
   return moscowParts(new Date(due)).slice(0,10)===moscowParts(new Date(now)).slice(0,10)?'today':'later';
 }
-export function responseDeadlineLabel(value) {
+export function responseDeadlineLabel(value,zone) {
   if(!value || !Number.isFinite(Date.parse(value))) return 'Без срока';
-  return new Date(value).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',dateStyle:'short',timeStyle:'short'})+' МСК';
+  return companyStamp(value,zone);
 }
 export function canPrepareOffer(offer,invoices=[],deliveries=[],request=null) {
   if(offer.status!=='Утверждено') return false;

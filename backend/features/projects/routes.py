@@ -11,6 +11,7 @@ public-fields SELECT fragment are injected.
 from typing import List, Optional
 
 from .access_cache import invalidate_names
+from ..money import amount_column
 
 import psycopg2.extras
 from fastapi import Depends, Header, HTTPException
@@ -71,7 +72,7 @@ def register_projects_module(app, deps):
             ("директор", "зам_директора", "бухгалтер", "главный_инженер", "сметчик"),
         )
         cur.execute(
-            f"""SELECT p.id,p.company_id as "companyId",p.name,p.client_id as "clientId",p.client,p.status,p.budget,p.deadline,p.progress,p.tasks,
+            f"""SELECT p.id,p.company_id as "companyId",p.name,p.client_id as "clientId",p.client,p.status,{amount_column('p','budget',cur)} AS budget,p.deadline,p.progress,p.tasks,
                        p.pricelist_id as "pricelistId",p.floors,p.liters,COALESCE(p.address,'') as address,
                        p.warranty_start_date as "warrantyStartDate",p.warranty_end_date as "warrantyEndDate",
                        p.warranty_contact as "warrantyContact",COALESCE(p.archived,false) as archived,
@@ -94,6 +95,8 @@ def register_projects_module(app, deps):
             if row_actor.get('role') == 'заказчик':
                 from ..customer_cabinet.projections import customer_project_card
                 d = customer_project_card(d)
+            elif row_actor.get("role") == "главный_инженер":
+                d.pop("budget", None)
             elif row_actor.get("role") == "прораб":
                 d.pop("budget", None)
                 d.pop("pricelistId", None)
@@ -138,6 +141,8 @@ def register_projects_module(app, deps):
                 project_card_write_roles,
             )
             company_id = int(actor.get("companyId") or actor.get("company_id"))
+            if actor.get("role") == "главный_инженер" and p.budget:
+                raise HTTPException(403, "Недостаточно прав для задания бюджета")
             require_project_capacity(cur, company_id)
             client_id = p.clientId
             client_name = p.client
@@ -163,7 +168,10 @@ def register_projects_module(app, deps):
             invalidate_names(company_id)
             log_audit(user_name=actor.get("name",""), user_role=actor.get("role",""),
                       action="create", entity_type="project", entity_id=row["id"], description="Создан объект", project_name=row["name"])
-            return dict(row)
+            result = dict(row)
+            if actor.get("role") == "главный_инженер":
+                result.pop("budget", None)
+            return result
         except Exception:
             conn.rollback()
             raise
@@ -229,6 +237,10 @@ def register_projects_module(app, deps):
         )
         require_project_row_company(actor, project_company_id)
         require_project_access(actor, project_row.get("name") or "")
+        if actor.get("role") == "главный_инженер" and "budget" in data:
+            cur.close()
+            conn.close()
+            raise HTTPException(403, "Недостаточно прав для изменения бюджета")
         if data.get("pricelistId"):
             cur.execute("SELECT id FROM pricelists WHERE id=%s AND company_id=%s", (data["pricelistId"], project_company_id))
             if not cur.fetchone():

@@ -1,3 +1,4 @@
+import {useCompanyZone} from '../../utils/moscowTime';
 import React, { useMemo, useState } from 'react';
 import { registryRows, filterRegistryRows, registryStatusLabels, registryDate, downloadRegistryCsv } from './supplierRegistryQuery';
 import './supplierWorkspace.css';
@@ -5,6 +6,7 @@ import { attentionLabels, responseDeadlineLabel } from './supplierDeadlines';
 
 const PAGE_SIZE=20;
 export default function SupplierRequestRegistry({requests=[], offers=[], onOpen, selectedId, C, busy=false, invoices=[], deliveries=[]}) {
+  const zone=useCompanyZone();
   const [filters,setFilters]=useState({query:'',company:'',status:'',attention:''});
   const [page,setPage]=useState(1);
   const [now,setNow]=useState(Date.now);
@@ -25,14 +27,14 @@ export default function SupplierRequestRegistry({requests=[], offers=[], onOpen,
       <label>Заказчик<select value={filters.company} onChange={event=>change('company',event.target.value)}><option value="">Все заказчики</option>{filters.company && !companies.some(([id])=>id===filters.company) && <option value={filters.company}>Заказчик больше не доступен</option>}{companies.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
       <label>Состояние КП<select value={filters.status} onChange={event=>change('status',event.target.value)}><option value="">Все состояния</option>{filters.status && !statuses.includes(filters.status) && <option value={filters.status}>{registryStatusLabels[filters.status] || filters.status}</option>}{statuses.map(status=><option key={status} value={status}>{registryStatusLabels[status] || status}</option>)}</select></label>
       <button type="button" onClick={()=>{setFilters({query:'',company:'',status:'',attention:''});setPage(1);}}>Сбросить фильтры</button>
-      <button type="button" disabled={!filtered.length || busy} onClick={()=>downloadRegistryCsv(filtered)}>Выгрузить CSV</button>
+      <button type="button" disabled={!filtered.length || busy} onClick={()=>downloadRegistryCsv(filtered,zone)}>Выгрузить CSV</button>
     </div>
     <p className="supplier-registry-count" role="status">Найдено: {filtered.length} из {rows.length}{filters.attention && ' · '+attentionLabels[filters.attention]}</p>
     <table><thead><tr><th>Заявка / заказчик</th><th>Материалы / объект</th><th>Запрос КП получен</th><th>Состояние КП</th><th><span className="supplier-sr-only">Открыть</span></th></tr></thead>
       <tbody>{visible.map(row=><tr key={row.id} aria-selected={String(selectedId)===String(row.id)}>
         <td data-label="Заявка / заказчик"><strong>№{row.id}</strong><div>{row.companyName}</div></td>
         <td data-label="Материалы / объект"><strong>{row.material}</strong><div>{row.project}</div></td>
-        <td data-label="Запрос КП получен">{registryDate(row.requestedAt)}<div>Ответить до: {responseDeadlineLabel(row.responseDueAt)}</div></td>
+        <td data-label="Запрос КП получен">{registryDate(row.requestedAt,zone)}<div>Ответить до: {responseDeadlineLabel(row.responseDueAt,zone)}</div></td>
         <td data-label="Состояние КП">{row.statusLabel}</td>
         <td><button type="button" disabled={busy} onClick={()=>onOpen(row.id)} aria-label={'Открыть заявку №'+row.id}>Открыть →</button></td>
       </tr>)}</tbody>

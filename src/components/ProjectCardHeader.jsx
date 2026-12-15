@@ -28,7 +28,7 @@ function ProjectCardHeader({
             <span style={badge(statusStyle[0],statusStyle[1],statusStyle[2])}>{project.status}</span>
           </div>
           <div style={{display:'flex',gap:'15px',flexWrap:'wrap'}}>
-            <span style={{fontSize:'12px',color:C.textSec}}>{'👤 '+project.client}</span>
+            {project.client?.trim() && <span style={{fontSize:'12px',color:C.textSec}}>{'👤 '+project.client}</span>}
             {project.floors>1&&<span style={{fontSize:'12px',color:C.textSec}}>{'🏢 '+project.floors+' эт.'}</span>}
             {project.liters&&<span style={{fontSize:'12px',color:C.textSec}}>{'🔤 Лит. '+project.liters}</span>}
             {project.deadline&&<span style={{fontSize:'12px',color:C.textSec}}>{'📅 '+project.deadline}</span>}

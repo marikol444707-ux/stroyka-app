@@ -130,3 +130,14 @@ test('director sees three occupied places and can unlock an account', async () =
  expect(screen.getByText(/Занято 3 из 3/)).toHaveTextContent('Свободно 0');
  expect(screen.getByText(/Вход заблокирован/)).toBeInTheDocument();
 });
+
+test('enable through a single explicit dialog',()=>{
+  const enable=jest.fn();
+  const users=[{id:1,role:'директор',name:'Руководитель',active:true},{id:3,role:'мастер',name:'Пробный',active:false}];
+  render(<UsersPage C={{}} users={users} projects={[]} user={users[0]} roleColor={()=>''} badge={()=>({})}
+    ROLES={ROLES} ROLE_LABELS={ROLE_LABELS} ROLE_GROUPS={ROLE_GROUPS} expandedGroup="рабочие" searchUser="" toggleUserActive={enable}/>);
+  fireEvent.click(screen.getByRole('button',{name:/Включить доступ Пробный/}));
+  expect(enable).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Да'}));
+  expect(enable).toHaveBeenCalledWith(users[1],true);
+});

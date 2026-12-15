@@ -207,7 +207,7 @@ test('chosen quote supersedes the comparison prompt and shows recipients in Mosc
   expect(screen.getByText('КП выбрано / к заказу')).toBeInTheDocument();
   expect(screen.queryByText(/ответы двух поставщиков/)).toBeNull();
   expect(screen.getByText('Кому ушёл запрос')).toBeInTheDocument();
-  expect(screen.getByText(/01.12.2026 03:26/)).toBeInTheDocument();
+  expect(screen.getByText(/01.12.2026, 03:26/)).toBeInTheDocument();
 });
 
 test('declined request no longer contributes to estimate control', () => {

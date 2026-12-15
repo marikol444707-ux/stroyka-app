@@ -2,6 +2,7 @@
 
 from ..company_context.service import effective_company_actors
 from ..warehouse_history.clock import movement_timestamp
+from .decisions import APPROVED, cancel_approved, check_lines
 import json
 from typing import Optional
 
@@ -416,6 +417,9 @@ def register_supply_request_read_module(app, deps):
             rows = attach_requester_identity(cur, rows)
         if is_internal_supply_reader:
             rows = attach_supply_allocation_projection(cur, rows)
+            if role in ("директор", "зам_директора", "снабженец"):
+                from ..supplier_access.delivery_diagnostics import attach_dispatch_evidence
+                attach_dispatch_evidence(cur, rows)
             waiting = [row["id"] for row in rows if row.get("status") == "Утверждена" and row.get("category")]
             if role == "директор" and waiting:
                 cur.execute("""SELECT DISTINCT a.entity_id FROM audit_log a JOIN supply_requests r
@@ -970,6 +974,7 @@ def register_supply_request_write_module(app, deps):
         _current_user: dict = Depends(require_roles(*SUPPLY_ROLES)),
     ):
         import json as _json
+        from backend.features.supply_requests.decisions import check_lines
         from datetime import datetime
         role = (_current_user.get("role") or "").strip()
         project_name = (r.project or "").strip()
@@ -1138,6 +1143,9 @@ def register_supply_request_write_module(app, deps):
                             + ". Отмените её или дождитесь поставки, затем обновите контроль материалов."
                         ),
                     )
+            for line in items:
+                line.pop('outsideEstimate', None)
+                line.pop('estimateControl', None)
             items = _attach_supply_estimate_control(
                 cur,
                 project_name,
@@ -1146,7 +1154,7 @@ def register_supply_request_write_module(app, deps):
                 project_id=project_id,
             )
             if project_name != "Основной склад":
-                _enforce_supply_estimate_control(items, source="заявка")
+                check_lines(items, _enforce_supply_estimate_control)
             items_json = _json.dumps(items, ensure_ascii=False)
             cur.execute(
                 "INSERT INTO supply_requests "
@@ -1233,7 +1241,7 @@ def register_supply_request_write_module(app, deps):
                 if cur.rowcount != len(ids):
                     raise HTTPException(409,"Состав заявок изменился")
                 items = _attach_supply_estimate_control(cur,base["project"],items,company_id=company,project_id=base["project_id"])
-                _enforce_supply_estimate_control(items,source="общая заявка")
+                check_lines(items, _enforce_supply_estimate_control, "общая заявка")
                 reason = "Объединены заявки " + ", ".join("№"+str(row["id"]) for row in rows)
                 cur.execute("""INSERT INTO supply_requests(material_name,quantity,unit,project,project_id,company_id,work_package,
                     delivery_address,created_by,date,status,requested_by_role,requested_by_id,urgency,category,items_json,notes)
@@ -1274,6 +1282,7 @@ def register_supply_request_write_module(app, deps):
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         _current_user: dict = Depends(get_current_user),
     ):
+        from backend.features.supply_requests.decisions import check_lines, outside_line
         from datetime import datetime
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
@@ -1321,6 +1330,20 @@ def register_supply_request_write_module(app, deps):
             if not has_package_access(effective_user, package_name or "Основная"):
                 conn.close()
                 raise HTTPException(status_code=403, detail="Нет доступа к разделу сметы заявки: " + (package_name or "Основная"))
+        if action == 'cancel' and req['status'] in APPROVED:
+            conn.autocommit = False
+            try:
+                cancel_approved(cur, id, req['company_id'], effective_user, data.get('reason'))
+                cur.execute(SUPPLY_SELECT + " WHERE id=%s AND company_id=%s", (id, req['company_id']))
+                result = _supply_response_for_role(cur.fetchone(), effective_user)
+                conn.commit()
+                return result
+            except Exception:
+                conn.rollback()
+                raise
+            finally:
+                cur.close()
+                conn.close()
         if role in WORKER_EXECUTION_ROLES:
             owns_request = (
                 str(req.get("requested_by_id") or "") == str(user_id or "")
@@ -1352,7 +1375,9 @@ def register_supply_request_write_module(app, deps):
                     company_id=req.get("company_id"),
                 )
                 if req.get("project") and req.get("project") != "Основной склад":
-                    _enforce_supply_estimate_control(refreshed_items, source="заявка")
+                    check_lines(refreshed_items, _enforce_supply_estimate_control)
+                    if any(map(outside_line, refreshed_items)) and role != 'директор':
+                        raise HTTPException(403, 'Заявку вне сметы утверждает только директор')
                 # Both legacy timestamps gate supplier visibility. A single human
                 # decision satisfies them. Do not invent a second signer.
                 cur.execute(
@@ -1425,27 +1450,18 @@ def register_supply_request_write_module(app, deps):
             if role not in (*LEADERSHIP_ROLES, "прораб", "снабженец", "кладовщик"):
                 conn.close()
                 raise HTTPException(status_code=403, detail="Отклонить заявку может прораб, снабжение или руководство")
-            cur.execute(
-                "UPDATE supply_requests SET status=%s, reject_reason=%s WHERE id=%s",
-                ('Отклонена', data.get('rejectReason') or data.get('reason') or '', id))
         elif action == 'cancel':
-            current_status = req.get("status") or "Новая"
-            if role in WORKER_EXECUTION_ROLES:
-                pass
-            elif role in LEADERSHIP_ROLES:
-                pass
-            elif role == "прораб":
-                if current_status not in ("Новая", "Подтверждена прорабом"):
-                    conn.close()
-                    raise HTTPException(status_code=400, detail="Заявка уже в снабжении: отменить может директор или замдиректора")
-            elif role in ("снабженец", "кладовщик"):
-                if current_status not in ("Новая", "Подтверждена прорабом", "Утверждена"):
-                    conn.close()
-                    raise HTTPException(status_code=400, detail="Поставка уже началась: отменить может директор или замдиректора")
-            else:
+            if role not in (*WORKER_EXECUTION_ROLES, *LEADERSHIP_ROLES, "прораб", "снабженец", "кладовщик"):
                 conn.close()
-                raise HTTPException(status_code=403, detail="Нет прав на отмену заявки")
-            cur.execute("UPDATE supply_requests SET status=%s WHERE id=%s", ('Отменена', id))
+                raise HTTPException(403, "Нет прав на отмену заявки")
+        if action in ('cancel','reject'):
+            cur.execute("""UPDATE supply_requests SET status=%s, reject_reason=%s
+                WHERE id=%s AND company_id=%s AND COALESCE(status,'Новая') IN ('Новая','Подтверждена прорабом')""",
+                ('Отменена' if action=='cancel' else 'Отклонена',
+                 data.get('rejectReason') or data.get('reason') or '', id, req['company_id']))
+            if cur.rowcount != 1:
+                conn.close()
+                raise HTTPException(409, "Проверьте статус заявки, поставки и оплаты")
         elif 'status' in data:
             conn.close()
             raise HTTPException(status_code=400, detail="Статус заявки меняется только через действия confirm_prorab / approve_director / reject / cancel")
@@ -1509,6 +1525,10 @@ def register_supply_request_write_module(app, deps):
                     conn.rollback()
                     raise HTTPException(status_code=403, detail="Нет доступа к разделу сметы заявки: " + (package_name or "Основная"))
             current_status = req.get("status") or ""
+            if current_status in APPROVED:
+                if effective_user.get("role") != "директор":
+                    raise HTTPException(403, "Утверждённую заявку отменяет директор")
+                raise HTTPException(409, "Используйте «Отменить заявку» и укажите причину")
             if current_status == "Отменена с откатом":
                 conn.rollback()
                 return {"ok": True, "cancelled": True, "alreadyRolledBack": True}

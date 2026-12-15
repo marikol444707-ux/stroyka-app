@@ -101,3 +101,16 @@ it('opens and focuses the recommended card without selecting the supplier', () =
     HTMLElement.prototype.scrollIntoView = originalScroll;
   }
 });
+
+it('ties dispatch evidence to the correct supplier and shows failed channel', async ()=>{
+  global.fetch = jest.fn(async url=>({ok:true,json:async()=>url.endsWith('/recipients')?[
+    {id:1,supplierId:3,maxQueueEvidence:'matched',actualMaxQueueStatus:'failed',maxFailedAt:'2026-12-13T23:17:24Z'},
+    {id:2,supplierId:4,emailNotificationStatus:'Отправлено',emailSentAt:'2026-12-13T23:18:24Z'},
+  ]:[offer,{...offer,id:8,supplierId:4}]}));
+  render(<OffersBlock {...props}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Обновить КП и уведомления'}));
+  const section=await screen.findByRole('region',{name:'Кому ушёл запрос'});
+  await waitFor(()=>expect(section).toHaveTextContent('MAX — ошибка'));
+  expect(section).toHaveTextContent('Почта — отправлено');
+  expect(section).toHaveTextContent('14.12.2026, 02:18 МСК');
+});

@@ -96,10 +96,11 @@ export default function ProjectOverviewTab({
   }
   const p = project;
   const summaryRole=ctx.companyContext?.selectedCompany?.role || user?.role;
+  const showContractTotals = !['прораб','главный_инженер'].includes(summaryRole);
   const financialSummary=['директор','зам_директора','бухгалтер'].includes(summaryRole);
   const {signed:projectContracts,drafts} = contractGroups(contractsForProject(brigadeContracts,p));
   const _bs = budgetSpent || {};
-  const isFinanceUser = typeof isFinanceRole === 'function' ? isFinanceRole() : Boolean(isFinanceRole);
+  const isFinanceUser = showContractTotals && (typeof isFinanceRole === 'function' ? isFinanceRole() : Boolean(isFinanceRole));
   const isLeadershipUser = typeof isLeadership === 'function' ? isLeadership() : Boolean(isLeadership);
 
   return (
@@ -197,10 +198,10 @@ export default function ProjectOverviewTab({
 
       <div style={{ ...card, padding: '16px', marginBottom: '12px', backgroundColor: C.accentLight, border: '1.5px solid ' + C.accentBorder }}>
         <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '12px' }}>📊 Бригады и выполнение</b>
-        {!!drafts.length && <p>План по черновикам · {formatRub(drafts.reduce((sum,row)=>sum+Number(row.totalAmount||0),0))}</p>}
+        {showContractTotals && !!drafts.length && <p>План по черновикам · {formatRub(drafts.reduce((sum,row)=>sum+Number(row.totalAmount||0),0))}</p>}
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(3,1fr)', gap: '10px', marginBottom: '12px' }}>
           <div style={{ textAlign: 'center' }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Бригад</p><b style={{ color: C.text, fontSize: '18px' }}>{projectContracts.length}</b></div>
-          <div style={{ textAlign: 'center' }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>По договорам</p><b style={{ color: C.accent, fontSize: '16px' }}>{formatRub(projectContracts.reduce((s, bc) => s + Number(bc.totalAmount || 0), 0))}</b></div>
+          {showContractTotals && <div style={{ textAlign: 'center' }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>По договорам</p><b style={{ color: C.accent, fontSize: '16px' }}>{formatRub(projectContracts.reduce((s, bc) => s + Number(bc.totalAmount || 0), 0))}</b></div>}
           <div style={{ textAlign: 'center' }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Смет</p><b style={{ color: C.text, fontSize: '18px' }}>{visibleEstimatesForCurrentUser(estimatesList).filter(e => e.projectName === p.name || Number(e.projectId) === Number(p.id)).length}</b></div>
         </div>
         <div style={{ marginBottom: '12px' }}>
@@ -212,10 +213,10 @@ export default function ProjectOverviewTab({
             <div style={{ backgroundColor: C.success, width: brigadeCompletionLabel(projectContracts, workJournal, p, projects), height: '100%', borderRadius: '6px' }} />
           </div>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(2,1fr)', gap: '10px' }}>
+        {showContractTotals && <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(2,1fr)', gap: '10px' }}>
           <div style={{ backgroundColor: C.successLight, padding: '10px', borderRadius: '8px', border: '1px solid ' + C.successBorder }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Смета заказчика</p><b style={{ color: C.success, fontSize: '14px' }}>{formatRub(projectPlanDone(p).plan)}</b></div>
           <div style={{ backgroundColor: C.warningLight, padding: '10px', borderRadius: '8px', border: '1px solid ' + C.warningBorder }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Подрядчикам</p><b style={{ color: C.warning, fontSize: '14px' }}>{formatRub(projectContracts.reduce((s, bc) => s + Number(bc.totalAmount || 0), 0))}</b></div>
-        </div>
+        </div>}
       </div>
 
       <div style={{ backgroundColor: C.bg, borderRadius: '10px', padding: '14px', border: '1.5px solid ' + C.border, marginBottom: '12px' }}>

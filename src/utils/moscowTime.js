@@ -27,3 +27,8 @@ export const warehouseStamp = (row,zone) => [
   moscowTime(row.dateTime || row.createdAt || row.documentSnapshotFrozenAt || row.date,false,zone),
   row.issuedBy || row.createdBy || 'Автор не указан',
 ].join(' · ');
+
+export function companyStamp(value,zone='Europe/Moscow') {
+  const stamp=moscowTime(value,false,zone).replace(/^(\d{2}\.\d{2}\.\d{4}) /,'$1, ');
+  return stamp.includes(' ') ? stamp + (zone==='Europe/Moscow' ? ' МСК' : ' '+zone) : stamp;
+}

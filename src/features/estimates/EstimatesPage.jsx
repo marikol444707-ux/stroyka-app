@@ -124,7 +124,7 @@ export default function EstimatesPage({ ctx }) {
               </div>)}
               {selectedEstimate?(<div>
                 <EstimateSaveNotice state={estimateSaveState} />
-                <EstimateImportValidationBanner
+                <EstimateImportValidationBanner role={effectiveUserRole}
                   C={C}
                   card={card}
                   importValidating={importValidating}

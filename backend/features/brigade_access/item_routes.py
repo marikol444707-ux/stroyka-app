@@ -116,6 +116,8 @@ def register_brigade_contract_items_module(app, deps):
                 })
                 if actor.get("role") == "прораб":
                     result[-1].pop("priceSmeta", None)
+                elif actor.get("role") == "главный_инженер":
+                    result[-1].pop("priceBrigade", None)
             return result
         finally:
             conn.close()
@@ -196,6 +198,8 @@ def register_brigade_contract_items_module(app, deps):
                 })
                 if actor.get("role") == "прораб":
                     result[-1].pop("priceSmeta", None)
+                elif actor.get("role") == "главный_инженер":
+                    result[-1].pop("priceBrigade", None)
             return result
         finally:
             conn.close()

@@ -9,17 +9,19 @@ export function supplyTaskNotifications(requests, user, companyContext) {
   if (!leadership && role !== 'снабженец') return [];
   const allowedProjects = new Set([...(company.assignedProjects || []), company.projectName].filter(Boolean));
   const status = leadership ? 'Подтверждена прорабом' : 'Утверждена';
+  const outside = row => role === 'директор' && row.status === 'Новая' && row.outsideEstimate;
   return (requests || []).filter(row => Number(row.companyId) === companyId
-    && Number(row.id) > 0 && row.status === status && (leadership || allowedProjects.has(row.project))
+    && Number(row.id) > 0 && (outside(row) || (row.status === status && (leadership || allowedProjects.has(row.project))
     && row.prorabConfirmedAt && (leadership ? !row.directorApprovedAt : Boolean(row.directorApprovedAt)
-      && (!Array.isArray(row.selectedSuppliers) || !row.selectedSuppliers.length)))
+      && (!Array.isArray(row.selectedSuppliers) || !row.selectedSuppliers.length)))))
     .map(row => ({
       id: 'supply-task:' + companyId + ':' + row.id + ':' + role,
       type: 'supply',
       recipientUserId: user.id,
       supplyRequestId: Number(row.id),
       supplyTaskTab: leadership ? 'inbox' : 'approved',
-      text: 'Заявка №' + row.id + ' · ' + row.materialName + ' · ' + row.project
+      text: outside(row) ? 'Заявка вне сметы ждёт решения · №' + row.id + ' · ' + row.project
+        : 'Заявка №' + row.id + ' · ' + row.materialName + ' · ' + row.project
         + (leadership ? ' — утвердить' : ' — запросить КП'),
       time: '',
       read: false,

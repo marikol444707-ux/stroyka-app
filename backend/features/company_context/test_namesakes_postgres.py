@@ -170,6 +170,18 @@ class NamesakeProjects(unittest.TestCase):
         self.assertTrue({'budget','estimateSummary','signedActSummary','plan','done'}.isdisjoint(project))
         self.assertGreater(record('director', '/projects', f['projectId'])['budget'], 0)
 
+        chief = 'главный_инженер'
+        matrix.CompanyBoundaries.add_role(self, chief)
+        engineer = record(chief, '/projects', f['projectId'])
+        journal = record(chief, '/work-journal', wid)
+        self.assertTrue({'executionPricePerUnit', 'executionTotal', 'executionPriceMode'}.isdisjoint(journal))
+        self.assertEqual(journal['customerTotal'], 107.54)
+        self.assertNotIn('budget', engineer)
+        self.api(chief, 'PUT', f"/projects/{f['projectId']}", {'budget': 123}, expected=403)
+        self.api(chief, 'POST', '/projects', {'name': 'Пробный павильон', 'budget': 123, 'companyId': 2}, expected=403)
+        self.assertNotIn('budget', engineer.get('estimateSummary', {}))
+        self.assertGreater(self.api(chief, 'GET', f"/estimates/{f['estimateId']}")['total'], 0)
+
         eid = f['estimateId']
         detail = self.api('foreman','GET',f'/estimates/{eid}')
         self.assertTrue(detail['sectionsLoaded'])

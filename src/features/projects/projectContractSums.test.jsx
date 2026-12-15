@@ -78,3 +78,15 @@ test('a contract saved only by name still belongs to the single object', () => {
   />);
   expect(screen.getByText(/По 1 бригадам:/)).toHaveTextContent('2 500,00 ₽');
 });
+
+test.each(['прораб','главный_инженер'])('overview excludes financial comparison and drafts for %s',role=>{
+  render(<ProjectOverviewTab project={ownProject} ctx={{
+    C:{}, FileText:Icon, ScrollText:Icon, QrCode:Icon, Plus:Icon, X:Icon,
+    ProjectObjectLinksPanel:Icon,projectObjectLinks:()=>[],buildJPRContent:()=>'',
+    showPreview:jest.fn(),brigadeContracts:[...contracts,{...contracts[0],id:7,status:'Черновик'}],
+    estimatesList:[],visibleEstimatesForCurrentUser:rows=>rows, projectPlanDone:()=>({plan:12345}),
+    workJournal:[],newTask:'',companyContext:{selectedCompany:{role}},user:null,
+  }}/>);
+  expect(screen.getByText('Бригад')).toBeInTheDocument();
+  expect(screen.queryAllByText(/План по черновикам|По договорам|Смета заказчика|Подрядчикам/)).toHaveLength(0);
+});

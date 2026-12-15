@@ -1,0 +1,23 @@
+import * as forms from './regulatoryDocumentBuilders';
+import {buildMasterActDocContent,buildBrigadeActDocContent} from './contractorActDocumentBuilders';
+import {buildMaterialNormCoverageDocContent} from './estimateControlDocumentBuilders';
+
+const project={id:1,name:'Тестовый объект',companyId:1};
+const context={companyName:'Старая подпись',companyRequisites:{fullName:'Тестовая компания',inn:'0000000000'},projects:[project]};
+test.each([
+ ['KS14', [project]],['IGD',[project.name]],['M2',[{},[],project.name,'Пример','']],
+ ['AOSK',[project.name]],['KS11',[project]],['SpecJournal',[project.name,'Общий']],
+ ['SupplementaryAgreement',[{},project]],['ExecPackage',[project]],['VATBook',['','']],
+ ['SupervisorMonthlyReport',[project,'','']],['Inventory',[{},[]]],['Prescription',[{}]],
+ ['Pricelist',[{},[]]],['PositionInstruction',['мастер','Пример']],['Passport',[project]],
+])('draft %s uses the company profile', (key,args)=>{
+  const html=forms['build'+key+'DocContent'](...args,context);
+  expect(html).toContain('Тестовая компания');
+  expect(html).not.toContain('Старая подпись');
+});
+test.each([
+ ['master',buildMasterActDocContent,[{}]],['brigade',buildBrigadeActDocContent,[{}]],
+ ['TB',forms.buildTBContentDoc,[{}]],['norms',buildMaterialNormCoverageDocContent,[project.name,[]]],
+])('company name in %s',(_,build,args)=>{
+  expect(build(...args,context)).toContain('Тестовая компания');
+});

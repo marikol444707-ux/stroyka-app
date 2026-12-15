@@ -165,7 +165,7 @@ class ReleaseChecks(unittest.TestCase):
             self.assertTrue(checked['rollback_verified'])
             self.assertEqual(checked['duplicate_groups'], 0)
             self.assertEqual(checked['missing_numbers'], 0)
-            self.assertEqual(len(checked['seconds']), 6)
+            self.assertEqual(len(checked['seconds']), 8)
             self.assertEqual(checked['api_columns'], ['company_id','owner_scope','project_id'])
             with self.db.cursor() as cur:
                 cur.execute("SELECT id,agreement_number FROM unexpected_works ORDER BY id")
@@ -178,7 +178,7 @@ class ReleaseChecks(unittest.TestCase):
             upgrade()
             with self.db.cursor() as cur:
                 cur.execute('SELECT version_num FROM alembic_version')
-                self.assertEqual(cur.fetchone()[0],'0149_company_settings')
+                self.assertEqual(cur.fetchone()[0],'0150_supply_money')
                 from backend.features.api_error_ownership.runtime import insert_api_error
                 insert_api_error(cur, method='GET', path='/after', status_code=500, error_type='Test',
                                  error_message='synthetic', owner=dict(ownerScope='company',companyId=2,projectId=1))

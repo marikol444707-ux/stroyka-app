@@ -229,12 +229,14 @@ export const buildExecPackageDocContent = (project = {}, context = {}) => {
     tbJournal = [],
     prescriptionsList = [],
   } = context;
+  const organization = companyTitle(context.companyRequisites || {}, context.companyName);
   const acts = hiddenActs.filter((act) => act.projectName === project.name);
   const inspections = selectQualityJournalRows(materialInspections, project);
   const cables = selectQualityJournalRows(cableJournal, project);
   const tb = selectRegulatoryRecords(tbJournal, project);
   const prescriptions = prescriptionsList.filter((item) => item.projectName === project.name);
   let html = '<h2 style="text-align:center;margin:8px 0">ПАКЕТ ИСПОЛНИТЕЛЬНОЙ ДОКУМЕНТАЦИИ</h2>';
+  html += `<p>Организация: ${docEsc(organization)}</p>`;
   html += '<p style="text-align:center;font-size:11px;color:#444">для сдачи объекта в Госстройнадзор</p>';
   html += `<p style="font-size:12px;text-align:center;margin:14px 0"><b>${project.name}</b></p>`;
   html += '<h3 style="margin-top:14px;font-size:13px">Состав пакета:</h3>';
@@ -268,7 +270,7 @@ export const buildVATBookDocContent = (periodFrom, periodTo, context = {}) => {
     interimActs = [],
   } = context;
   const req = companyRequisites || {};
-  const orgName = req.fullName || req.shortName || companyName || '_____';
+  const orgName = companyTitle(req,companyName);
   const inRange = (date) => !date ? false : (!periodFrom || date >= periodFrom) && (!periodTo || date <= periodTo);
   const purchases = supplierInvoices.filter((invoice) => (
     (invoice.status === 'Оплачен' || invoice.status === 'Утверждён') && inRange(invoice.invoiceDate)
@@ -326,7 +328,7 @@ export const buildSupervisorMonthlyReportDocContent = (projectOrName, periodFrom
     user = null,
   } = context;
   const req = companyRequisites || {};
-  const orgName = req.fullName || req.shortName || companyName || '_____';
+  const orgName = companyTitle(req,companyName);
   const project = resolveQualityJournalProject(projectOrName, projects);
   const projectName = project.name;
   const inRange = (date) => !date ? false : (!periodFrom || date >= periodFrom) && (!periodTo || date <= periodTo);

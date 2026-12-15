@@ -70,3 +70,9 @@ describe('DashboardPage notifications wiring', () => {
     expect(mockTopBar.mock.calls[0][0].myNotifications).toBe(myNotifications);
   });
 });
+
+test.each(['прораб','главный_инженер','директор','зам_директора','сметчик','бухгалтер'])('financial cards for %s', role => {
+  mockStatsGrid.mockClear();
+  render(<DashboardPage ui={{C:{}}} data={{initialDataLoaded:true,user:{role}}} actions={{}} />);
+  expect(mockStatsGrid.mock.calls[0][0].showMoney).toBe(!['прораб','главный_инженер'].includes(role));
+});
