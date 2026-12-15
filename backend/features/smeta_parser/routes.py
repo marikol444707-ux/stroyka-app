@@ -426,7 +426,7 @@ def register_smeta_parser_module(app, deps):
                 factor = int(m.group(1) or 1)
                 if factor < 10:
                     return float(raw_qty or 0), _normalize_lsr_unit_text(m.group(2)), 1
-                return float(raw_qty or 0) * factor, _normalize_lsr_unit_text(m.group(2)), factor
+                return float(Decimal(str(raw_qty or 0)) * factor), _normalize_lsr_unit_text(m.group(2)), factor
 
             def _pick_lsr_unit_and_quantity(row, fallback_unit, fallback_qty, preferred_unit_idx=None,
                                             quantity_base_idx=None, quantity_coeff_idx=None, quantity_final_idx=None):
@@ -680,6 +680,8 @@ def register_smeta_parser_module(app, deps):
                 
                     if "Раздел" in first_val or "РАЗДЕЛ" in first_val:
                         current_section = first_val
+                        current_work_ref = None
+                        last_work_result_idx = None
                         continue
                 
                     if file_type == "lsr":
@@ -766,6 +768,10 @@ def register_smeta_parser_module(app, deps):
                         qty_coeff_idx = lsr_columns.get("quantity_coeff")
                         qty_final_idx = lsr_columns.get("quantity_final")
                         unit_raw = str(row[unit_idx_hint]).strip() if unit_idx_hint is not None and len(row) > unit_idx_hint and row[unit_idx_hint] else "шт"
+                        if (item_type == "material" and num_is_main
+                                and re.fullmatch(r"1\s*(?:т\.?|тонна)\s*груз(?:а|ов)", _lsr_text_key(unit_raw))
+                                and _lsr_text_key(name_col).startswith(("погрузка", "разгрузка", "перевозка"))):
+                            item_type = "transport"
                         inferred_unit = _infer_lsr_unit(unit_raw, name_col, item_type)
                         raw_qty = _row_float(row[qty_final_idx]) if qty_final_idx is not None and len(row) > qty_final_idx else None
                         if raw_qty is None and qty_base_idx is not None and len(row) > qty_base_idx:
@@ -803,12 +809,12 @@ def register_smeta_parser_module(app, deps):
                             "section": current_section,
                             "name": name_col,
                             "unit": unit,
-                            "quantity": round(qty, 4),
+                            "quantity": qty,
                             "rawUnit": raw_unit,
                             "rawQuantity": float(raw_qty or 0),
                             "unitFactor": unit_factor,
                             "quantityBase": float(quantity_base) if quantity_base is not None else None,
-                            "quantityCoefficient": round(float(quantity_coeff), 6) if quantity_coeff is not None else None,
+                            "quantityCoefficient": float(quantity_coeff) if quantity_coeff is not None else None,
                             "quantityFinal": float(quantity_final) if quantity_final is not None else None,
                             "baseUnitPrice": money.get("baseUnitPrice"),
                             "costCoefficient": money.get("costCoefficient"),

@@ -60,6 +60,36 @@ class SmetaParserRouteTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("акт", result["error"].lower())
         self.assertIn("ЛСР", result["error"])
 
+    def test_cargo_tonnes_in_a_new_section_are_not_materials_of_previous_work(self):
+        workbook = openpyxl.Workbook()
+        sheet = workbook.active
+        sheet["A1"] = "ЛОКАЛЬНЫЙ СМЕТНЫЙ РАСЧЕТ (СМЕТА)"
+        sheet.append(["№ п/п", "Обоснование", "Наименование работ и затрат", None, None, None,
+                      None, "Единица измерения", "на единицу измерения", "коэффициенты",
+                      "всего с учетом коэффициентов", "на единицу измерения", "индекс",
+                      "в текущем уровне цен", "коэффициенты", "всего в текущем уровне цен"])
+        sheet.append(["Раздел 1. Двери"])
+        sheet.append([1, "ГЭСН09-04", "Установка дверей", None, None, None, None, "шт", 2, 1, 2])
+        sheet.append([None, None, "Всего по позиции"] + [None] * 12 + [120])
+        sheet.append(["Раздел 2. Строительный мусор"])
+        for number, code, name, unit, qty in [
+            (2, "47-1", "Погрузка в автотранспортное средство", "1т груза", 9.2966),
+            (3, "49-1", "Погрузка в автотранспортное средство", "1 т. груза", 83.6694),
+            (4, "02-15-1-01-0060", "Перевозка грузов I класса", "1т\u00a0груза", 92.966),
+        ]:
+            sheet.append([number, code, name, None, None, None, None, unit, qty, 1, qty,
+                          None, None, 100, None, round(qty * 100, 2)])
+            sheet.append([None, None, "Всего по позиции"] + [None] * 12 + [round(qty * 100, 2)])
+        buf = BytesIO()
+        workbook.save(buf)
+        result = self.app.routes[("POST", "/parse-smeta")](file=FakeUpload("freight.xlsx", buf.getvalue()), _current_user={})
+        first, *cargo = result["items"]
+        self.assertEqual(first["positionBaseTotal"], 120)
+        self.assertEqual([row["quantity"] for row in cargo], [9.2966, 83.6694, 92.966])
+        for row in cargo:
+            self.assertEqual((row["type"], row["unit"]), ("transport", "т"))
+            self.assertFalse(row.get("parentWorkKey"))
+
     def test_scaled_measures_retain_source_precision_and_place_unit(self):
         workbook = openpyxl.Workbook()
         sheet = workbook.active
@@ -68,16 +98,17 @@ class SmetaParserRouteTest(unittest.IsolatedAsyncioTestCase):
                       None, "Единица измерения", "на единицу измерения", "коэффициенты",
                       "всего с учетом коэффициентов", "на единицу измерения", "индекс",
                       "в текущем уровне цен", "коэффициенты", "всего в текущем уровне цен"])
-        for number, (unit, qty) in enumerate([("100 мест", 1.35), ("1000 шт", 0.36864)], 1):
+        for number, (unit, qty) in enumerate([("100 мест", 1.35), ("1000 шт", 0.36864), ("т", 1.0484584)], 1):
             sheet.append([number, "ГЭСНр58-01", "Ремонт", None, None, None, None, unit, qty, 1, qty])
             sheet.append([None, None, "Всего по позиции"] + [None] * 12 + [300])
         buf = BytesIO()
         workbook.save(buf)
         result = self.app.routes[("POST", "/parse-smeta")](file=FakeUpload("test.xlsx", buf.getvalue()), _current_user={})
-        first, second = result["items"]
+        first, second, tonnes = result["items"]
         self.assertEqual((first["unit"], first["quantity"]), ("мест", 135))
         self.assertEqual(second["rawQuantity"], 0.36864)
         self.assertEqual(second["quantity"], 368.64)
+        self.assertEqual((tonnes["unit"], tonnes["quantity"]), ("т", 1.0484584))
 
     def test_separate_vat_only_for_balanced_explicit_totals(self):
         for tax, gross, expected in [(66, 366, True), (60, 360, True), (65.99, 366, False),
