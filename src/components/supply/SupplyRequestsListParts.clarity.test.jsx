@@ -231,3 +231,20 @@ test('foreman sees quantities without customer sums even with cached full data',
   expect(screen.getByText('12 компл')).toBeVisible();
   expect(screen.queryByText(/По смете:/)).toBeNull();
 });
+
+test('exact estimate source without legacy notes',()=>{
+  expect(supplyRequestOrigin(request([item('Смесь',{estimateControl:{...control,matchedRows:1,canonicalMatchType:'exact'}})]))?.label).toBe('Из сметы');
+});
+test('outside material cannot show stale control',()=>{
+  render(<SupplyRequestCard {...cardProps()} request={request([item('Смесь',{outsideEstimate:true})],{outsideEstimate:true})}/>);
+  expect(screen.queryByText(/План:/)).toBeNull();
+  expect(screen.queryByText(/По смете:/)).toBeNull();
+});
+test('no category is explained',()=>{
+  render(<SupplyRequestCard {...cardProps({canApprove:true,user:{role:'директор'}})} request={request([item('Смесь')],{status:'Утверждена'})}/>);
+  expect(screen.getByText(/не указана категория/i)).toBeInTheDocument();
+});
+test('supplier money hidden from foreman even for cached offer',()=>{
+  render(<SupplyRequestCard {...cardProps({parseOfferItems:()=>[],user:{role:'прораб'},supplierOffers:[{id:2,supplierId:3,requestId:101,pricePerUnit:80,totalPrice:160,status:'Предложено'}]})} request={request([item('Смесь')],{status:'КП запрошены'})}/>);
+  expect(screen.queryByText(/\/ед/)).toBeNull();
+});

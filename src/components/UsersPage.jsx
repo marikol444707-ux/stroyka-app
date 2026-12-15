@@ -509,7 +509,9 @@ function UsersPage({
                 <div>
                   <b style={{fontSize:'13px',color:C.text}}>{u.name}</b>
                   {u.active===false && <p style={{fontSize:12,overflowWrap:'anywhere'}}>
-                    {u.disabledBy || 'Автор не указан'} · {u.disabledAt ? companyStamp(u.disabledAt,zone) : 'Дата не указана'} · {u.disabledReason || 'Причина не указана'}
+                    {u.disabledBy || u.disabledAt || u.disabledReason
+                      ? [u.disabledBy,u.disabledAt && companyStamp(u.disabledAt,zone),u.disabledReason].filter(Boolean).join(' · ')
+                      : 'История отключения не сохранилась'}
                   </p>}
                   <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{u.email+' · '+(ROLE_LABELS[u.role]||u.role)}{u.projectName?' · '+u.projectName:''}</p>
                   <div style={{display:'flex',gap:'5px',flexWrap:'wrap'}}>

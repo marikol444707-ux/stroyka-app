@@ -32,6 +32,7 @@ const buildRows = (items, canonicalMaterialMeta = (_projectName, name, unit) => 
   materialTransfers: options.materialTransfers || [],
   workJournal: options.workJournal || [],
   history: options.history || [],
+  materials: options.materials || [], warehouseMovements:options.warehouseMovements || [],
   parseSupplyItems: options.parseSupplyItems || (() => []),
 });
 
@@ -451,4 +452,14 @@ describe('buildMaterialReconciliationRows material identity', () => {
     });
     expect(rows.find(row => row.name === 'Новая смесь').requested).toBe(0);
   });
+});
+
+test.each([false,true])('warehouse writeoff and reversal %s',undo=>{
+ const project='Тестовый объект',unit='шт',name='Пробный материал';
+ const h={id:1,material:name,unit,quantity:1,sourceType:'project_writeoff',project};
+ const qty=undo?3:2;
+ const [row]=buildRows([],undefined,{materials:[{project,name,unit,quantity:qty}],
+   warehouseMovements:[{fromLocation:'Основной склад',toLocation:project,materialName:name,quantity:3,unit}],
+   history:undo?[h,{...h,id:2,sourceType:'project_writeoff_reversal',sourceId:1}]:[h]});
+ expect([row.used,row.expectedStock,row.stockDiff]).toEqual([undo?0:1,qty,0]);
 });

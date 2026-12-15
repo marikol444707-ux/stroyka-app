@@ -136,6 +136,7 @@ test('enable through a single explicit dialog',()=>{
   const users=[{id:1,role:'директор',name:'Руководитель',active:true},{id:3,role:'мастер',name:'Пробный',active:false}];
   render(<UsersPage C={{}} users={users} projects={[]} user={users[0]} roleColor={()=>''} badge={()=>({})}
     ROLES={ROLES} ROLE_LABELS={ROLE_LABELS} ROLE_GROUPS={ROLE_GROUPS} expandedGroup="рабочие" searchUser="" toggleUserActive={enable}/>);
+  expect(screen.getByText(/История отключения не сохранилась/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:/Включить доступ Пробный/}));
   expect(enable).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Да'}));

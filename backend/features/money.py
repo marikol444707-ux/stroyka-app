@@ -24,7 +24,7 @@ def amount_column(relation, column, cur=None):
                               WHERE c.relnamespace='public'::regnamespace AND NOT a.attisdropped
                                 AND right(a.attname,6)='_money'""")
             _projections[cur] = set(meta.fetchall())
-    table = {'wj':'work_journal', 'r':'room_works', 'p':'projects', 'h':'supply_history'}.get(relation, relation)
+    table = {'wj':'work_journal', 'r':'room_works', 'p':'projects', 'h':'supply_history', 'wm':'warehouse_main'}.get(relation, relation)
     if (table, column + '_money') in _projections[cur]:
         return f"COALESCE({relation}.{column}_money,{fallback})"
     return fallback

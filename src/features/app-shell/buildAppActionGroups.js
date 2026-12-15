@@ -546,7 +546,7 @@ export function buildAppActionGroups({
     priceHints,
     projects,
     receiveForm,
-    refreshData: () => refreshData('supply'),
+    refreshData: () => refreshData('supply',{afterWrite:true}),
     selectedSupplierIds,
     setCompareLoadingReqId,
     setCompareResultByReq,

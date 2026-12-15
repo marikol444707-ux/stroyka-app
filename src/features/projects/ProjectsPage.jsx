@@ -577,7 +577,7 @@ export default function ProjectsPage({ ctx }) {
                         fileSrc={fileSrc}
                         formatSignedRub={formatSignedRub}
                         isFinanceRole={isFinanceUser}
-                        isLeadership={isLeadershipUser}
+                        isLeadership={['директор','бухгалтер','сметчик'].includes(summaryRole)}
                         inp={inp}
                         loadAll={() => refreshData('project-finance')}
                         manualExpenses={manualExpenses}

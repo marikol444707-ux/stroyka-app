@@ -149,6 +149,12 @@ def register_supplier_offers_module(app, deps):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         role = current_user.get("role")
+        from ..money import amount_column
+        from ..company_context.service import effective_company_actors
+        restricted_companies = set()
+        select_offers = OFFERS_SELECT
+        for field in ('price_per_unit', 'total_price'):
+            select_offers = select_offers.replace(field+' as ', amount_column('supplier_offers', field, cur)+' as ')
         if role in SUPPLY_VIEW_ROLES:
             try:
                 company_context = _resolve_work_company_context(
@@ -159,6 +165,8 @@ def register_supplier_offers_module(app, deps):
                     x_company_id=x_company_id,
                     x_company_mode=x_company_mode,
                 )
+                restricted_companies = {a.get('companyId') for a in effective_company_actors(current_user, company_context)
+                                        if a.get('role') in ('прораб','технадзор','стройконтроль')}
                 company_filter_sql, company_filter_params = company_id_scope_filter(company_context)
             except Exception:
                 cur.close(); conn.close()
@@ -170,7 +178,7 @@ def register_supplier_offers_module(app, deps):
                     return []
                 package_sql, package_params = package_access_filter(current_user)
                 cur.execute(
-                    OFFERS_SELECT
+                    select_offers
                     + " WHERE request_id IN (SELECT id FROM supply_requests WHERE company_id=supplier_offers.company_id AND project = ANY(%s)"
                     + package_sql
                     + ")"
@@ -184,7 +192,7 @@ def register_supplier_offers_module(app, deps):
                     cur.close(); conn.close()
                     return []
                 cur.execute(
-                    OFFERS_SELECT
+                    select_offers
                     + " WHERE request_id IN (SELECT id FROM supply_requests WHERE company_id=supplier_offers.company_id AND project = ANY(%s))"
                     + company_filter_sql
                     + " ORDER BY id DESC",
@@ -192,7 +200,7 @@ def register_supplier_offers_module(app, deps):
                 )
             else:
                 cur.execute(
-                    OFFERS_SELECT + " WHERE TRUE" + company_filter_sql + " ORDER BY id DESC",
+                    select_offers + " WHERE TRUE" + company_filter_sql + " ORDER BY id DESC",
                     company_filter_params,
                 )
         elif role == "поставщик":
@@ -203,7 +211,7 @@ def register_supplier_offers_module(app, deps):
                 current_user.get("id"),
             )
             cur.execute(
-                OFFERS_SELECT + " WHERE TRUE" + visibility_sql + " ORDER BY id DESC",
+                select_offers + " WHERE TRUE" + visibility_sql + " ORDER BY id DESC",
                 visibility_params,
             )
         elif role in WORKER_EXECUTION_ROLES:
@@ -214,6 +222,11 @@ def register_supplier_offers_module(app, deps):
             return []
         rows = cur.fetchall()
         conn.close()
+        if restricted_companies or role in ("прораб", "стройконтроль", "технадзор"):
+            visible = {"id","requestId","supplierId","companyId","status","deliveryStatus","deliveryDays",
+                       "requestedAt","respondedAt","validUntil"}
+            return [{key: value for key, value in r.items() if key in visible}
+                    if role=='прораб' or r.get('companyId') in restricted_companies else dict(r) for r in rows]
         return [dict(r) for r in rows]
 
     @app.get("/supplier-offers/{id}/history")
@@ -286,6 +299,9 @@ def register_supplier_offers_module(app, deps):
         """, (id,))
         rows = [dict(r) for r in cur.fetchall()]
         cur.close(); conn.close()
+        if role != "поставщик" and (role=="прораб" or effective_user.get("role") in ("прораб","стройконтроль","технадзор")):
+            for event in rows:
+                event.pop("payloadJson", None)
         return rows
 
     @app.post("/supplier-offers")

@@ -231,7 +231,13 @@ export function portfolioTotals(projects, estimates, categories) {
   const expenses=roundKopecks(projects.reduce((s,p)=>s+roundKopecks(projectBudgetSpentSummary(p,categories(p)).total),0));
   const amounts=projects.map(closedAmount);
   const closed=amounts.includes(null) ? null : roundKopecks(amounts.reduce((s,n)=>s+n,0));
-  return {budget,expenses,closed,profit:closed===null ? null : roundKopecks(closed-expenses)};
+  const performed=projects.map(p=>{
+    const summary=p.estimateSummary;
+    if (summary?.source && summary.source!=='confirmed') return null;
+    return summary?.source==='confirmed' ? (Number.isFinite(summary.done) ? summary.done : null) : closedAmount(p);
+  });
+  const earned=performed.includes(null) ? null : roundKopecks(performed.reduce((s,n)=>s+n,0));
+  return {budget,expenses,closed,profit:earned===null ? null : roundKopecks(earned-expenses)};
 }
 
 export function confirmedProgress(project, estimates, journal) {

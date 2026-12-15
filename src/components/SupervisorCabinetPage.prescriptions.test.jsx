@@ -51,3 +51,14 @@ test('issuing a prescription stores the object id and reloads the list', async (
   }));
   expect(refreshData).toHaveBeenCalledWith('project-prescriptions');
 });
+
+test('only progress percentage, overdue in Moscow',()=>{
+ jest.useFakeTimers().setSystemTime(new Date('2026-12-14T21:15:00Z'));
+ try {
+  renderCabinet({projects:[{...project,estimateSummary:{source:'confirmed',percent:5}}],
+    prescriptionsList:['Открыто','Закрыто'].map((status,id)=>({id,projectId:41,status,deadline:'2026-12-14'}))});
+  expect(screen.getAllByText(/Просрочено/)).toHaveLength(1);
+  expect(screen.getByText(/Прогресс: 5%/)).toBeInTheDocument();
+  expect(screen.queryByText(/₽/)).toBeNull();
+ } finally {jest.useRealTimers();}
+});

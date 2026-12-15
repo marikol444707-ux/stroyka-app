@@ -230,6 +230,7 @@ export const buildMaterialReconciliationRows = ({
         receivedSum: 0,
         movedIn: 0,
         movedOut: 0,
+        directWriteoff: 0,
         issuedFromMain: 0,
         issued: 0,
         issuedSigned: 0,
@@ -524,6 +525,13 @@ export const buildMaterialReconciliationRows = ({
       addQty(r, 'returnedFromMasters', h.quantity, r?.unit);
       addHolderQty(r, h.issuedBy || h.issued_by || 'Без ответственного', '', 'returned', h.quantity, r?.unit, returnHolderId(h));
     });
+  const reversedWriteoffs = new Set(history.filter(h=>h.project===projectName && h.sourceType==='project_writeoff_reversal').map(h=>h.sourceId));
+  history.filter(h=>h.project===projectName && h.sourceType==='project_writeoff' && !reversedWriteoffs.has(h.id)
+      && sourcePackageMatches(sourcePackageOf({},h))).forEach(h=>{
+    const r=ensure(h.material,h.unit,sourcePackageOf({},h));
+    addQty(r,'directWriteoff',h.quantity,h.unit);
+    addQty(r,'used',h.quantity,h.unit);
+  });
   (materials || []).filter(m => m.project === projectName && sourcePackageMatches(sourcePackageOf({}, m))).forEach(m => {
     const stockPackage = sourcePackageOf({}, m);
     const r = ensure(m.name, m.unit, stockPackage);
@@ -667,8 +675,8 @@ export const buildMaterialReconciliationRows = ({
       .sort((a, b) => (b.balance - a.balance) || (b.pending - a.pending) || a.name.localeCompare(b.name, 'ru'));
     const masterBalance = holders.reduce((sum, h) => sum + (h.balance || 0), 0);
     const pendingAtMasters = holders.reduce((sum, h) => sum + (h.pending || 0), 0);
-    const usedWithoutIssue = Math.max(0, (r.used || 0) - (r.issuedSigned || 0));
-    const expectedStock = supplied - (r.issued || 0) + (r.returnedFromMasters || 0) - usedWithoutIssue;
+    const usedWithoutIssue = Math.max(0, (r.used || 0) - r.directWriteoff - (r.issuedSigned || 0));
+    const expectedStock = supplied - (r.issued || 0) + (r.returnedFromMasters || 0) - usedWithoutIssue - r.directWriteoff;
     const stockDiff = (r.stock || 0) - expectedStock;
     return {
       ...r,

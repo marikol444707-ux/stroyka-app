@@ -10,6 +10,7 @@ import {
 import { formatRub } from '../utils/formatMoney';
 
 export default function AccountingSummaryPanel({
+  canSeeProfit=true,
   C,
   card,
   projects, expByCategory, estimatesList,
@@ -107,7 +108,7 @@ export default function AccountingSummaryPanel({
     ] : []),
     { label: 'Выдано через подотчёт', value: formatRub(totalAccountable), color: C.warning },
     ...(isLeadership ? [{ label: 'Всего расходов', value: formatRub(totalExpenses), color: C.danger }] : []),
-    ...(isLeadership ? [{ label: 'Чистая прибыль', value: netProfit===null ? 'Нужна сверка актов' : formatRub(netProfit), color: netProfit >= 0 ? C.success : C.danger }] : []),
+    ...(isLeadership && canSeeProfit ? [{ label: 'Чистая прибыль', value: netProfit===null ? 'Нужна сверка актов' : formatRub(netProfit), color: netProfit >= 0 ? C.success : C.danger }] : []),
     { label: 'Зарплата-сделка (начислено)', value: formatRub(totalPiecework), color: C.textSec },
   ];
 

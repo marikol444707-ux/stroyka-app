@@ -461,6 +461,19 @@ class CompanyBoundaries(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertEqual((result['plan'],result['budget'],result['percent']), (833.33,833.33,50))
         self.assertEqual(summary('accountant'),result)
+        for role in ('технадзор','стройконтроль','менеджер_crm'):
+            if role not in self.fixture['users']:
+                self.add_role(role)
+            self.sql("UPDATE user_company_roles SET assigned_projects=%s WHERE user_id=%s AND company_id=2",
+                (json.dumps(['Секция расчётов']), self.fixture['users'][role]['id']))
+            with self.subTest(role=role):
+                rows=self.api(role,'GET','/projects')
+                for project in rows:
+                    self.assertTrue({'budget','expenses','signedActSummary'}.isdisjoint(project))
+                if role=='технадзор':
+                    self.assertEqual(summary(role),{'source':'confirmed','percent':50})
+        self.sql("UPDATE user_company_roles SET assigned_projects=%s WHERE user_id=%s AND company_id=2",
+                 (json.dumps([self.fixture['project']]),self.fixture['users']['стройконтроль']['id']))
         self.add_role('заказчик')
         uid = self.fixture['users']['заказчик']['id']
         self.sql("UPDATE user_company_roles SET assigned_projects=%s WHERE user_id=%s AND company_id=2",
@@ -470,6 +483,15 @@ class CompanyBoundaries(unittest.TestCase):
         self.sql("UPDATE projects SET budget=%s WHERE id=%s",(333.33,project_id))
         self.assertEqual(summary('director')['budget'],333.33)
         self.assertEqual(summary('заказчик'),summary('director'))
+        # Confirmed work is independent of the cash receipt and signed act totals.
+        rows=[dict(name='Работы',items=[
+            dict(name='Первый этап',quantity=1,priceWork=122911.93,workKey='line'),
+            dict(name='Второй этап',quantity=1,priceWork=2458793.30,workKey='later')])]
+        self.sql("UPDATE estimates SET sections_json=%s WHERE id=%s",(json.dumps(rows),estimate))
+        self.sql("UPDATE work_journal SET quantity=1 WHERE estimate_id=%s",(estimate,))
+        result=summary('accountant')
+        self.assertEqual((result['done'],result['percent']),(122911.93,5))
+        self.assertEqual(summary('технадзор'),{'source':'confirmed','percent':5})
 
     def test_material_options_only_active_package_with_exact_unit(self):
         import json
@@ -684,6 +706,8 @@ class CompanyBoundaries(unittest.TestCase):
         path = f"/unexpected-works/{item['id']}"
         def state():
             return self.sql('SELECT price,total,approved_at FROM unexpected_works WHERE id=%s',(item['id'],))
+        self.api('director','PUT',path,dict(status='Утверждено'),expected=400)
+        self.api('director','PUT',path,dict(status='Утверждено отдельной допработой', price=0),expected=400)
         before = state()
         for role in ('foreman','главный_инженер'):
             with self.subTest(role=role):
@@ -755,6 +779,31 @@ class CompanyBoundaries(unittest.TestCase):
             self.assertIn('Повреждение',record['type'])
             self.assertTrue(record['issuedBy'])
             self.assertTrue(record['dateTime'].endswith('Z'))
+            undo=dict(reverseId=result['historyId'], reason='Исправление количества')
+            self.api('foreman','POST',path,undo,expected=403)
+            self.api('stranger','POST',path,undo,expected=404)
+            restored=self.api('director','POST',path,undo)
+            self.assertEqual(restored['remaining'],3)
+            self.api('director','POST',path,undo,expected=409)
+            self.assertEqual(self.sql(f'SELECT quantity FROM {table} WHERE id=%s',(uid,)),[(3,)])
+            self.assertEqual(self.sql('SELECT source_id FROM warehouse_history WHERE id=%s',(restored['historyId'],)),[(result['historyId'],)])
+
+    def test_seven_lot(self):
+        self.sql('''CREATE TABLE IF NOT EXISTS warehouse_receipt_lots(id SERIAL PRIMARY KEY,company_id int, material_name text,
+          unit text,warehouse_location text,status text,warehouse_invoice_id int,invoice_line_index int,
+          received_quantity numeric,available_quantity numeric,warehouse_target text)''')
+        stock=self.sql("INSERT INTO warehouse_main(company_id,name,unit,quantity) VALUES(2,'Пробная партия','шт',3) RETURNING id")[0][0]
+        lot=self.sql('''INSERT INTO warehouse_receipt_lots(company_id,material_name,unit,warehouse_location,status,warehouse_invoice_id,
+            invoice_line_index,received_quantity,available_quantity,warehouse_target)
+            VALUES(2,'Пробная партия','шт','Основной склад','active',70001,0,3,3,'main') RETURNING id''')[0][0]
+        path='/warehouse-main/writeoff'
+        body=dict(stock='main',id=stock,quantity=1,expected=3,reason='Проверка')
+        self.api('director','POST',path,body,expected=409)
+        row=self.api('director','POST',path,dict(body,lotId=lot))
+        self.assertEqual(row['remaining'],2)
+        self.assertEqual(self.sql('SELECT available_quantity FROM warehouse_receipt_lots WHERE id=%s',(lot,)),[(2,)])
+        self.api('director','POST',path,dict(reverseId=row['historyId'],reason='Исправление'))
+        self.assertEqual(self.sql('SELECT available_quantity FROM warehouse_receipt_lots WHERE id=%s',(lot,)),[(3,)])
 
     def test_global_search_reads_beyond_loaded_rows_without_leaking_other_tenants(self):
         self.sql("ALTER TABLE project_documents ADD COLUMN IF NOT EXISTS company_id int, ADD COLUMN IF NOT EXISTS project_id int")

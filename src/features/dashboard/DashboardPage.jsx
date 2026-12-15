@@ -186,7 +186,7 @@ export default function DashboardPage({
       ? companyContext.companies[0]
       : null);
   const subscriptionRole = subscriptionCompany?.role || currentUserRole;
-  const showMoney = !['прораб','главный_инженер','кладовщик'].includes(subscriptionRole);
+  const showMoney = ['директор','зам_директора','сметчик','бухгалтер'].includes(subscriptionRole);
   const isLeadershipUser = typeof isLeadership === 'function'
     ? isLeadership
     : () => ['директор', 'зам_директора'].includes(currentUserRole);

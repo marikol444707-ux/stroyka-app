@@ -59,6 +59,7 @@ def register_supply_history_module(app, deps):
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             cur.execute("SET TRANSACTION READ ONLY")
+            restricted=set()
             role = current_user.get("role")
             page_sql, page_params = limit_offset_sql(limit, offset)
             select_sql = ("SELECT id,company_id as \"companyId\",supplier_id as \"supplierId\",material_name as \"materialName\",quantity,unit,"
@@ -77,6 +78,8 @@ def register_supply_history_module(app, deps):
                                           x_company_id=x_company_id, x_company_mode=x_company_mode)
                 clauses, params = [], []
                 for actor in effective_actors(current_user, context):
+                    if actor.get("role") in ("прораб","стройконтроль","технадзор"):
+                        restricted.add(actor.get("companyId"))
                     if not actor.get("companyId") or not (can_see_all_company_data(actor) or
                                                          actor.get("role") in (*write_roles, "прораб")):
                         continue
@@ -95,7 +98,8 @@ def register_supply_history_module(app, deps):
                 cur.execute(select_sql + " WHERE " + (" OR ".join(clauses) or "FALSE") +
                             " ORDER BY id DESC" + page_sql, params + page_params)
             rows = cur.fetchall()
-            return [dict(r) for r in rows]
+            return [{k:v for k,v in row.items() if row['companyId'] not in restricted or k not in ('totalPrice','pricePerUnit')}
+                    for row in rows]
         finally:
             conn.rollback()
             cur.close()

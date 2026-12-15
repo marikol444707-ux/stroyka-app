@@ -195,6 +195,11 @@ export const buildSupplementaryAgreementDocContent = (unexpectedWork = {}, proje
   const { companyRequisites = {}, companyName = '' } = context;
   const orgName = docEsc(companyTitle(companyRequisites, companyName));
   const customer = docEsc(project.client || project.customerName || '____________');
+  if ((unexpectedWork.agreementNumber || String(unexpectedWork.status || '').startsWith('Утверждено')) &&
+      (!(Number(unexpectedWork.price)>0) || !Number.isFinite(Number(unexpectedWork.price)) ||
+       !Number.isFinite(Number(unexpectedWork.total)) || !Number(unexpectedWork.total))) {
+    return '<p>Соглашение не сформировано. Укажите цену и проверьте сумму допработы.</p>';
+  }
   const number = docEsc(unexpectedWork.agreementNumber || '____');
   const isReduction = unexpectedWork.changeType === 'Исключение объёма';
   const total = formatMoney(Math.abs(Number(unexpectedWork.total || 0)));
@@ -358,7 +363,7 @@ export const buildSupervisorMonthlyReportDocContent = (projectOrName, periodFrom
       html += '<div style="border:1px solid #ddd;padding:10px;margin:6px 0;font-size:11px;border-radius:4px"><b>' + act.actNumber + ' · ' + act.actType + '</b> (' + act.date + ')<br/>' + (act.description || '') + (act.findings ? '<br/><b>Обнаружено:</b> ' + act.findings : '') + (act.recommendations ? '<br/><b>Рекомендации:</b> ' + act.recommendations : '') + '</div>';
     });
   }
-  html += '<h3 style="margin-top:18px">3. Предписания технадзора (' + prescriptions.length + ')</h3>';
+  html += '<h3 style="margin-top:18px">3. Предписания технадзора со сроком исполнения за период (' + prescriptions.length + ')</h3>';
   if (prescriptions.length === 0) {
     html += '<p style="font-size:11px;color:#888">Предписаний не выдавалось</p>';
   } else {

@@ -101,7 +101,7 @@ export default function MasterHistoryPage({
                   <div style={{ textAlign: 'right' }}>
                     {workSummary(group.works).map(({status, count, total, unpriced}) => (
                       <div key={status} style={{color: status === 'Подтверждено' ? C.success : status === 'Отклонено' ? C.danger : C.warning, fontSize: '13px'}}>
-                        {status === 'Подтверждено' ? 'Принято' : status} ({count}) · {unpriced === count ? 'цена не назначена' : formatRub(total)}
+                        {status === 'Подтверждено' ? 'Принято' : status==='Отклонено' ? 'Отклонено, не входит в заработок' : status} ({count}) · {unpriced === count ? 'цена не назначена' : formatRub(total)}
                         {unpriced > 0 && unpriced < count && ' · без цены ' + unpriced}
                       </div>
                     ))}

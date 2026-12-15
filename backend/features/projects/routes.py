@@ -97,7 +97,7 @@ def register_projects_module(app, deps):
                 d = customer_project_card(d)
             elif row_actor.get("role") == "главный_инженер":
                 d.pop("budget", None)
-            elif row_actor.get("role") == "прораб":
+            elif row_actor.get("role") in ("прораб","стройконтроль","технадзор","менеджер_crm"):
                 d.pop("budget", None)
                 d.pop("pricelistId", None)
             elif row_actor.get("role") in (*worker_execution_roles, "кладовщик"):

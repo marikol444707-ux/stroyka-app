@@ -78,6 +78,7 @@ class NamesakeProjects(unittest.TestCase):
                     path = '/material-norms/overrides'
                 keys = {a[0] for a in self.sql("""SELECT column_name FROM information_schema.columns
                            WHERE table_schema='public' AND table_name=%s""", (table,))}
+                offer_ids = {}
                 for company, pk, tag in ((2, f['projectId'], 'ThisSide'), (3, other_id, 'OtherSide')):
                     common = dict(company_id=company, owner_scope='project', project_id=pk,
                                   project=f['project'], project_name=f['project'], work_package=f['workPackage'],
@@ -97,6 +98,8 @@ class NamesakeProjects(unittest.TestCase):
                         cols.update(status='Активная', sections_json='[]')
                     row_id = self.sql('INSERT INTO ' + table + '(' + ','.join(cols) + ') VALUES (' +
                                       ','.join(['%s'] * len(cols)) + ') RETURNING id', tuple(cols.values()))[0][0]
+                    if table == 'supplier_offers':
+                        offer_ids[company] = row_id
                     if table == 'brigade_contracts':
                         self.sql('INSERT INTO brigade_contract_items(contract_id,work_package) VALUES(%s,%s)',
                                  (row_id, f['workPackage']))
@@ -113,6 +116,13 @@ class NamesakeProjects(unittest.TestCase):
                         if table == 'project_payments':
                             self.assertIn("VerifiedRow", str(data))
                             self.assertNotIn("ThisSide", str(data))
+                        elif table == 'supplier_offers' and role == 'foreman':
+                            # Free-text notes can contain quotes. Check tenant isolation by immutable ID.
+                            self.assertIn(offer_ids[2], {row['id'] for row in data})
+                            self.assertNotIn(offer_ids[3], {row['id'] for row in data})
+                            for row in data:
+                                self.assertEqual(row['companyId'], 2)
+                                self.assertTrue({'notes', 'pricePerUnit', 'totalPrice'}.isdisjoint(row))
                         else:
                             self.assertIn("ThisSide", str(data))
                         self.assertNotIn("OtherSide", str(data))

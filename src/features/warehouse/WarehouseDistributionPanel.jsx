@@ -44,6 +44,7 @@ function CompanyDistribution({ transfersEnabled: serverTransfersEnabled, company
   const [stockRevision, setStockRevision] = useState(0);
   const [transferBlocked, setTransferBlocked] = useState(false);
   const [sources, setSources] = useState([]);
+  const [touched,setTouched]=useState(false);
   const [recipients, setRecipients] = useState([]);
   const [records, setRecords] = useState([]);
   const [pages, setPages] = useState({ history: {}, sources: {} });
@@ -255,14 +256,14 @@ function CompanyDistribution({ transfersEnabled: serverTransfersEnabled, company
       <button disabled={busy || accessDenied}>Найти партии</button>
       {pages.sources.nextCursor && <button type="button" disabled={busy || pages.sources.loading || accessDenied} onClick={() => loadPage('sources', pages.sources.nextCursor)}>Загрузить ещё партии</button>}
     </form>}
-    {editable && <form onSubmit={e => { e.preventDefault(); if (batchValid && !batchBlocked && draft.readyToSubmit) submit('/warehouse-distributions', { companyId, reason: reason.trim(), rows: rows.map(r => ({ lotId: Number(r.lotId), projectId: Number(r.projectId), quantity: r.quantity, ...(r.recipientId ? {recipientId: Number(r.recipientId)} : {}) })) }, () => { setRows([emptyRow()]); setReason(''); setSelectedSources([]); }); }}>
+    {editable && <form onChange={()=>setTouched(true)} onSubmit={e => { e.preventDefault(); if (batchValid && !batchBlocked && draft.readyToSubmit) submit('/warehouse-distributions', { companyId, reason: reason.trim(), rows: rows.map(r => ({ lotId: Number(r.lotId), projectId: Number(r.projectId), quantity: r.quantity, ...(r.recipientId ? {recipientId: Number(r.recipientId)} : {}) })) }, () => { setRows([emptyRow()]); setReason(''); setSelectedSources([]); }); }}>
       <div aria-live="polite">
         {draft.loading ? <p role="status">Загружаем ваш серверный черновик…</p> : draft.error ? <div role="alert"><p>{draft.error}</p><p>Введённые правки остаются в форме. Не закрывайте страницу, пока они не сохранены.</p></div>
-          : <p role="status">{draft.saving ? 'Сохраняем черновик…' : draft.dirty ? 'Есть несохранённые изменения.' : 'Черновик сохранён на сервере.'}</p>}
+          : <p role="status">{draft.saving ? 'Сохраняем черновик…' : draft.dirty ? 'Есть несохранённые изменения.' : touched ? 'Черновик сохранён на сервере.' : ''}</p>}
         {draft.error && <><button type="button" onClick={draft.download}>Скачать мои правки</button><button type="button" onClick={draft.reloadFromServer}>Загрузить серверный черновик</button></>}
         {!draft.loading && <button type="button" disabled={busy || draft.saving || accessDenied || draft.phase === 'conflict'} onClick={() => draft.flush().catch(() => {})}>Сохранить черновик</button>}
         <button type="button" disabled={busy || draft.loading || Boolean(pending) || accessDenied} onClick={draft.clear}>Очистить черновик</button>
-        {draft.lastOperation && !draft.dirty && !reason && <p>Предыдущая выдача сохранена. Результат доступен в истории.</p>}
+        {draft.lastOperation && !draft.dirty && !reason && <p>Последняя выдача доступна в истории.</p>}
       </div>
       <fieldset className="wd-batch" disabled={batchBlocked}><legend>Новая выдача</legend>
         <p className="wd-batch-intro">Выберите партию, объект и количество. Можно добавить несколько материалов.</p>
@@ -312,7 +313,7 @@ function CompanyDistribution({ transfersEnabled: serverTransfersEnabled, company
         : <p role="status">{returnDraft.saving ? 'Сохраняем черновик возврата…' : returnDraft.dirty ? 'Есть несохранённые правки возврата.' : 'Черновик возврата сохранён на сервере.'}</p>}
       {returnDraft.error && <><button type="button" disabled={busy || returnDraft.saving || accessDenied} onClick={returnDraft.download}>Скачать правки возврата</button><button type="button" disabled={busy || returnDraft.saving || accessDenied} onClick={returnDraft.reloadFromServer}>Загрузить серверный возврат</button></>}
       {(returning || returnDraft.dirty) && <button type="button" disabled={busy || returnDraft.loading || returnDraft.saving || accessDenied || returnDraft.phase === 'conflict'} onClick={() => returnDraft.flush().catch(() => {})}>Сохранить черновик возврата</button>}
-      {returnDraft.lastOperation && !returning && !returnDraft.dirty && <p>Предыдущий возврат сохранён. Результат доступен в истории.</p>}
+      {returnDraft.lastOperation && !returning && !returnDraft.dirty && <p>Последний возврат доступен в истории. Результат доступен в истории.</p>}
     </div>}
     <h4>История выдачи и возвратов</h4>
     <details className="wd-help"><summary>О поиске и датах</summary><p>Поиск проверяет всю историю на сервере. Период включает обе выбранные даты; дни считаются по UTC.</p></details>
@@ -331,7 +332,7 @@ function CompanyDistribution({ transfersEnabled: serverTransfersEnabled, company
       <p>Накладная {record.invoiceNumber || `#${record.warehouseInvoiceId}`} · партия #{record.lotId} · распределение #{record.id}</p>
       <p>Выдано: {record.quantity} {record.unit} · Возвращено: {record.returnedQuantity} {record.unit}</p>
       {Number(record.transferredQuantity) > 0 && <p>Отправлено на другие объекты: {record.transferredQuantity} {record.unit}</p>}
-      <strong>Осталось по распределению: {record.netQuantity} {record.unit}</strong>
+      <strong>Осталось по распределению: {record.netQuantity} {record.unit}</strong> <span>За вычетом возвратов и перемещений, без учёта списаний на объекте.</span>
       {record.recipientName && <p>Получатель · {record.recipientName}</p>}
       <p>{record.reason} {record.createdAt && `· ${moscowTime(record.createdAt)}`} {record.createdBy && `· ${record.createdBy}`}</p>
       {record.returns?.length > 0 && <details><summary>Возвраты ({record.returns.length})</summary><ul>{record.returns.map(r => <li key={r.id}>{r.quantity} {record.unit} · {r.reason} · {moscowTime(r.createdAt)} · {r.createdBy}</li>)}</ul></details>}

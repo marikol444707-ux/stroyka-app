@@ -329,6 +329,7 @@ export default function WarehousePage(props) {
 
       {warehouseTab === 'history' && (
         <WarehouseHistoryPanel
+          {...{API,refreshData,companyContext,user}}
           history={history}
           listSearch={listSearch}
           setListSearch={setListSearch}

@@ -12,7 +12,7 @@ import CustomerHiddenActs from '../features/customer-cabinet/CustomerHiddenActs'
 import PreviewModal from './PreviewModal';
 import ImagePreviewModal from './ImagePreviewModal';
 import { Search, Eye, Check, X, Plus } from 'lucide-react';
-import { formatRub } from '../utils/formatMoney';
+import { formatQuantity, formatRub } from '../utils/formatMoney';
 import { customerBudgetAmount, roundedContractTotal } from '../features/customer-cabinet/contractTotal';
 
 export default function CustomerCabinetPage(props) {
@@ -369,7 +369,7 @@ export default function CustomerCabinetPage(props) {
                             </span>
                             <b style={{ fontSize: '13px', color: '#78350f' }}>{row.description}</b>
                             <p style={{ color: '#78350f', margin: '4px 0', fontSize: '12px' }}>
-                              {(row.quantity || 0) +
+                              {formatQuantity(row.quantity || 0) +
                                 ' ' +
                                 row.unit +
                                 (row.price > 0 ? ' · ' + formatRub(row.price) + '/' + row.unit : '') +
@@ -495,7 +495,7 @@ export default function CustomerCabinetPage(props) {
                                 '</td><td>' +
                                 (item.unit || '') +
                                 '</td><td>' +
-                                (item.quantity || 0) +
+                                formatQuantity(item.quantity || 0) +
                                 '</td><td>' +
                                 Number(item.priceWork || 0).toLocaleString('ru-RU') +
                                 '</td><td>' +

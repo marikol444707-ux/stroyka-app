@@ -86,7 +86,7 @@ test('committed issue survives closed tab with no second stock command on anothe
  const first=render(<DistributionWorkspace {...props}/>);await fillValid();loseIssueReply=true;submit();
  await screen.findByText(/Ответ выдачи потерян/);expect(issues.size).toBe(1);
  first.unmount();sessionStorage.clear();localStorage.clear();render(<DistributionWorkspace {...props}/>);
- await screen.findByText(/Предыдущая выдача сохранена/);
+ await screen.findByText(/Последняя выдача доступна в истории/);
  expect(screen.getByLabelText('Количество 1')).toHaveValue('');expect(issues.size).toBe(1);
  expect(fetcher.mock.calls.filter(([,o])=>o?.method==='POST')).toHaveLength(1);
 });
@@ -184,4 +184,10 @@ test('typing in the same draft pauses the save timer for a second',async()=>{
  expect(writeBodies).toHaveLength(0);
  await waitFor(()=>expect(writeBodies).toHaveLength(1),{timeout:2000});
  expect(server.document.rows[0].quantity).toEqual('2.1');
+});
+test('opening an untouched draft is silent', async()=>{
+ render(<DistributionWorkspace {...props}/>);
+ await screen.findByLabelText('Партия 1');
+ await waitFor(()=>expect(screen.queryByText(/Загружаем ваш серверный/)).toBeNull());
+ expect(screen.queryByText('Черновик сохранён на сервере.')).toBeNull();
 });

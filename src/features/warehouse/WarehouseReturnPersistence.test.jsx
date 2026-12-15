@@ -68,7 +68,7 @@ test('lost return response retries the exact command and revision once',async()=
  render(<DistributionWorkspace {...props}/>);await valid();loseReturn=true;submit();
  await screen.findByText(/Ответ возврата потерян/);
  fireEvent.click(screen.getByRole('button',{name:'Повторить неподтверждённую операцию',exact:true}));
- await screen.findByText(/Предыдущий возврат сохранён/);
+ await screen.findByText(/Последний возврат доступен в истории/);
  expect(commands).toHaveLength(2);expect(commands[1].body).toBe(commands[0].body);
  expect(commands[1].headers['X-Warehouse-Return-Draft-Revision']).toBe(commands[0].headers['X-Warehouse-Return-Draft-Revision']);
  expect(operations.size).toBe(1);expect(screen.queryByLabelText('Количество возврата')).not.toBeInTheDocument();
@@ -76,7 +76,7 @@ test('lost return response retries the exact command and revision once',async()=
 test('completed return is not repeated after opening on another device',async()=>{
  const first=render(<DistributionWorkspace {...props}/>);await valid();loseReturn=true;submit();
  await screen.findByText(/Ответ возврата потерян/);first.unmount();sessionStorage.clear();render(<DistributionWorkspace {...props}/>);
- await screen.findByText(/Предыдущий возврат сохранён/);
+ await screen.findByText(/Последний возврат доступен в истории/);
  expect(commands).toHaveLength(1);expect(screen.queryByLabelText('Количество возврата')).not.toBeInTheDocument();
 });
 test('an issue conflict keeps local return data and disables submission',async()=>{

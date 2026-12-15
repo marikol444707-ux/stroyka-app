@@ -200,8 +200,8 @@ export default function ProjectOverviewTab({
         <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '12px' }}>📊 Бригады и выполнение</b>
         {showContractTotals && !!drafts.length && <p>План по черновикам · {formatRub(drafts.reduce((sum,row)=>sum+Number(row.totalAmount||0),0))}</p>}
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(3,1fr)', gap: '10px', marginBottom: '12px' }}>
-          <div style={{ textAlign: 'center' }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Бригад</p><b style={{ color: C.text, fontSize: '18px' }}>{projectContracts.length}</b></div>
-          {showContractTotals && <div style={{ textAlign: 'center' }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>По договорам</p><b style={{ color: C.accent, fontSize: '16px' }}>{formatRub(projectContracts.reduce((s, bc) => s + Number(bc.totalAmount || 0), 0))}</b></div>}
+          <div style={{ textAlign: 'center' }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Подписанных договоров</p><b style={{ color: C.text, fontSize: '18px' }}>{projectContracts.length}</b></div>
+          {showContractTotals && <div style={{ textAlign: 'center' }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Сумма подписанных договоров</p><b style={{ color: C.accent, fontSize: '16px' }}>{formatRub(projectContracts.reduce((s, bc) => s + Number(bc.totalAmount || 0), 0))}</b></div>}
           <div style={{ textAlign: 'center' }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Смет</p><b style={{ color: C.text, fontSize: '18px' }}>{visibleEstimatesForCurrentUser(estimatesList).filter(e => e.projectName === p.name || Number(e.projectId) === Number(p.id)).length}</b></div>
         </div>
         <div style={{ marginBottom: '12px' }}>

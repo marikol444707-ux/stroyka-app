@@ -102,7 +102,7 @@ export const createSupplyActions = ({
 
   const refreshCreatedRequests = async () => {
     try {
-      await refreshData();
+      await refreshData('supply');
     } catch (_) {
       alert('Заявка создана, но список не обновился. Обновите страницу; повторно создавать заявку не нужно.');
     }
@@ -367,7 +367,7 @@ export const createSupplyActions = ({
       }
 
       if (data.status === 'КП запрошены') notify('Заявка утверждена. Запросы КП созданы для поставщиков категории.', 'supply');
-      await refreshData();
+      await refreshData('supply');
       return true;
     } catch (_) {
       alert(
@@ -390,7 +390,7 @@ export const createSupplyActions = ({
       return;
     }
     if (data.status === 'КП запрошены') notify('Заявка утверждена. Запросы КП созданы для поставщиков категории.', 'supply');
-    await refreshData();
+    await refreshData('supply');
   };
 
   const rejectSupply = async (id) => {
@@ -419,7 +419,7 @@ export const createSupplyActions = ({
         alert(result.detail || 'Не удалось отменить заявку');
         return false;
       }
-      await refreshData();
+      await refreshData('supply');
       return true;
     } catch (_) {
       alert('Не удалось проверить статус отмены. Обновите список заявок.');
@@ -488,12 +488,14 @@ export const createSupplyActions = ({
       body: JSON.stringify({ supplierIds: selectedSupplierIds, aiRecommendedIds: [], companyId, ...(supplierItems ? {supplierItems} : {}), ...(typeof responseDueAt==='string' ? {responseDueAt} : {}) }),
     });
     const data = await r.json().catch(() => ({}));
-    if (!r.ok || data.detail || data.error) { alert('Ошибка: ' + (data.detail || data.error || r.status)); return; }
+    if (!r.ok || data.detail || data.error) {
+      return {error:typeof data.detail==='string' ? data.detail : data.error || 'Запрос КП отклонён. Проверьте позиции заявки.'};
+    }
     notify(supplyNotificationSummary(data), 'supply');
     setShowRequestKpModal(null);
     setSelectedSupplierIds([]);
     setSuggestedSuppliers(null);
-    await refreshData();
+    await refreshData('supply');
   };
 
   const selectSupplierOffer = async (offerId, itemPositions) => {

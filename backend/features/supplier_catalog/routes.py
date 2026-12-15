@@ -37,15 +37,17 @@ def register_supplier_catalog_module(app, deps):
             if supplier_id and supplier_id not in own_supplier_ids:
                 cur.close(); conn.close()
                 raise HTTPException(status_code=403, detail="Нет доступа к каталогу этого поставщика")
-            cur.execute("SELECT id,supplier_id,supplier_name,material_name,unit,price,min_quantity,delivery_days,in_stock,notes FROM supplier_catalog WHERE supplier_id = ANY(%s) ORDER BY material_name", (own_supplier_ids,))
-        elif role in worker_execution_roles:
+            from ..money import amount_column
+            cur.execute(f"SELECT id,supplier_id,supplier_name,material_name,unit,{amount_column('supplier_catalog','price',cur)},min_quantity,delivery_days,in_stock,notes FROM supplier_catalog WHERE supplier_id = ANY(%s) ORDER BY material_name", (own_supplier_ids,))
+        elif role in worker_execution_roles or role in ("прораб","технадзор","стройконтроль"):
             cur.close(); conn.close()
             return []
         elif role in supply_roles or role in warehouse_roles or role in finance_roles:
             ids = linked_ids(cur, current_user)
             if supplier_id:
                 ids = [sid for sid in ids if sid == supplier_id]
-            cur.execute("SELECT id,supplier_id,supplier_name,material_name,unit,price,min_quantity,delivery_days,in_stock,notes FROM supplier_catalog WHERE supplier_id = ANY(%s) ORDER BY material_name", (ids,))
+            from ..money import amount_column
+            cur.execute(f"SELECT id,supplier_id,supplier_name,material_name,unit,{amount_column('supplier_catalog','price',cur)},min_quantity,delivery_days,in_stock,notes FROM supplier_catalog WHERE supplier_id = ANY(%s) ORDER BY material_name", (ids,))
         else:
             cur.close(); conn.close()
             return []

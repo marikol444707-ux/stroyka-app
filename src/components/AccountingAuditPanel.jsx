@@ -1,4 +1,5 @@
 import { moscowTime, useCompanyZone } from '../utils/moscowTime';
+import {auditActionLabel} from '../utils/auditActionLabels';
 import React from 'react';
 import { API } from '../api';
 
@@ -46,7 +47,7 @@ export default function AccountingAuditPanel({
                   <td style={tblC}>{(auditRow.userName || '—') + (auditRow.userRole ? ' (' + auditRow.userRole + ')' : '')}</td>
                   <td style={tblC}>
                     <span style={{ padding: '2px 8px', borderRadius: '10px', fontSize: '11px', fontWeight: '600', backgroundColor: C.bg, color: C.textSec }}>
-                      {auditRow.action || '—'}
+                      {auditActionLabel(auditRow.action)}
                     </span>
                   </td>
                   <td style={tblC}>{(auditRow.entityType || '') + (auditRow.entityId ? ' №' + auditRow.entityId : '')}</td>

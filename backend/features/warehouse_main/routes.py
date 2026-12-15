@@ -50,8 +50,9 @@ def register_warehouse_main_module(app, deps):
                 x_company_mode=x_company_mode,
             )
             company_filter_sql, company_filter_params = company_id_scope_filter(company_context, "wm.company_id")
+            from ..money import amount_column
             cur.execute(
-                "SELECT wm.id,wm.name,wm.unit,wm.quantity,wm.price,wm.min_quantity as \"minQuantity\",wm.category,wm.company_id AS \"companyId\" "
+                f"SELECT wm.id,wm.name,wm.unit,wm.quantity,{amount_column('wm','price',cur)} AS price,wm.min_quantity as \"minQuantity\",wm.category,wm.company_id AS \"companyId\" "
                 "FROM warehouse_main wm WHERE TRUE" + company_filter_sql,
                 company_filter_params,
             )
@@ -59,7 +60,20 @@ def register_warehouse_main_module(app, deps):
             cur.close(); conn.close()
             raise
         rows = cur.fetchall()
-        conn.close()
+        from ..material_traceability.guards import _has_lots
+        try:
+            if rows and _has_lots(cur):
+                cur.execute('''SELECT w.id AS stock,l.id,l.available_quantity,l.warehouse_invoice_id
+                    FROM warehouse_main w JOIN warehouse_receipt_lots l ON l.company_id=w.company_id
+                     AND l.material_name=w.name AND l.unit=w.unit
+                    WHERE w.id=ANY(%s) AND l.status='active' AND l.warehouse_location='Основной склад'
+                    ORDER BY l.id''',([r['id'] for r in rows],))
+                by_id={row['id']: row for row in rows}
+                for lot in cur.fetchall():
+                    by_id[lot['stock']].setdefault('lots',[]).append(dict(id=lot['id'],
+                        available=lot['available_quantity'],invoice=lot['warehouse_invoice_id']))
+        finally:
+            conn.close()
         roles = {a["companyId"]: a["role"] for a in effective_company_actors(current_user, company_context)}
         out = []
         for r in rows:

@@ -108,13 +108,21 @@ def save_history(cur, scope, actor, estimate_id, version, comment, old, sections
     cur.execute("""INSERT INTO estimate_versions (estimate_id,version_label,sections_json,total,comment,created_by)
                    VALUES (%s,%s,%s,%s,%s,%s)""",
                 (estimate_id, version, json.dumps(sections, ensure_ascii=False), after, comment, author))
+    def money(value):
+        try:
+            return f"{float(value or 0):,.2f}".replace(",", " ").replace(".", ",")
+        except (ValueError, TypeError, OverflowError):
+            return "нет данных"
     changes = []
+    labels = {"priceWork":"работа", "priceMaterial":"материал", "lineTotal":"сумма"}
     for si, (prev, new) in enumerate(zip(old, sections)):
         for idx, (a, b) in enumerate(zip(prev.get("items", []), new.get("items", []))):
             for key in ("priceWork", "priceMaterial", "lineTotal"):
                 if a.get(key) != b.get(key):
-                    changes.append(f"{si+1}.{idx+1} {key} {a.get(key)} → {b.get(key)}")
-    description = f"Итог {before} → {after}. Изменение {round(after-before, 2)}. " + ", ".join(changes)
+                    changes.append(f"{si+1}.{idx+1} {labels[key]} {money(a.get(key))} → {money(b.get(key))}")
+    if money(before) == money(after):
+        return
+    description = f"Итог {money(before)} → {money(after)}. Изменение {money(after-before)}. " + ", ".join(changes)
     cur.execute("""INSERT INTO audit_log(user_id,user_name,user_role,action,entity_type,entity_id,
                      description,project_name,owner_scope,company_id,project_id)
                    VALUES (%s,%s,%s,'update','estimate',%s,%s,%s,'company',%s,%s)""",

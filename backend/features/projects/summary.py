@@ -6,7 +6,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from ..estimates.calculations import _estimate_item_total_for_summary, _estimate_item_type_backend
 from ..work_journal.service import work_journal_project_join_sql
 
-SUMMARY_ROLES = {'директор', 'зам_директора', 'бухгалтер', 'главный_инженер', 'сметчик', 'заказчик'}
+SUMMARY_ROLES = {'директор', 'зам_директора', 'бухгалтер', 'главный_инженер', 'сметчик', 'заказчик', 'технадзор', 'стройконтроль'}
 CENT = Decimal('0.01')
 
 
@@ -65,7 +65,7 @@ def attach_summaries(cur, projects, actors):
         return cur.fetchall()
     calculate_visible_projects(fetch, visible)
     for (company_id, _), project in visible.items():
-        if actors[company_id].get('role') == 'главный_инженер' and 'estimateSummary' in project:
+        if actors[company_id].get('role') in ('главный_инженер','технадзор','стройконтроль') and 'estimateSummary' in project:
             summary = project['estimateSummary']
             project['estimateSummary'] = {k: summary[k] for k in ('source', 'percent') if k in summary}
 

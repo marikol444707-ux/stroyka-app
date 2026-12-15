@@ -10,7 +10,7 @@ import { Search, Eye, Check, Plus, Upload, ChevronRight } from 'lucide-react';
 import { createSupervisorActForm } from '../features/documents/projectDocumentInitialForms';
 import { confirmedQualityJournalRows, qualityJournalOwnerId } from '../utils/projectObjectLinksUtils';
 import { qualityJournalScopeKey } from '../utils/qualityJournalScope';
-import { formatRub } from '../utils/formatMoney';
+
 
 export default function SupervisorCabinetPage(props) {
   const {
@@ -29,7 +29,7 @@ export default function SupervisorCabinetPage(props) {
     setListSearch,
     matchSearch,
     projectRealProgress,
-    projectPlanDone,
+
     showPreview,
     buildSupervisorMonthlyReport,
     computeNotifications,
@@ -114,8 +114,8 @@ export default function SupervisorCabinetPage(props) {
                   <b style={{ color: C.text, fontSize: '16px' }}>{myProject.name}</b>
                   <p style={{ color: C.textSec, margin: '4px 0 0', fontSize: '13px' }}>
                     {'Статус: ' + myProject.status}
-                    {' · Прогресс: ' + projectRealProgress(myProject) + '%'}
-                    {' · Выполнено: ' + formatRub(projectPlanDone(myProject).done)}
+                    {' · Прогресс: ' + (myProject.estimateSummary?.percent ?? projectRealProgress(myProject)) + '%'}
+
                   </p>
                 </div>
                 <button
@@ -290,7 +290,9 @@ export default function SupervisorCabinetPage(props) {
                           </b>
                           <p style={{ color: C.textSec, margin: '2px 0', fontSize: '11px' }}>
                             {(prescription.priority ? `${prescription.priority} · ` : '') +
-                              (prescription.status || 'Открыто') +
+                              ((prescription.status || 'Открыто') === 'Открыто' && prescription.deadline &&
+                               String(prescription.deadline).slice(0,10)<new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Moscow'})
+                                ? 'Просрочено' : prescription.status || 'Открыто') +
                               (prescription.deadline ? ` · до ${prescription.deadline}` : '')}
                           </p>
                         </div>

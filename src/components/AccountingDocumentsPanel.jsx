@@ -16,6 +16,7 @@ export default function AccountingDocumentsPanel({
   btnO,
   btnG,
   btnB,
+  canSeeProfit=true,
   accountingDocProject,
   setAccountingDocProject,
   projects,
@@ -206,10 +207,10 @@ export default function AccountingDocumentsPanel({
             <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Бюджет (договор)</p><b style={{ color: C.text, fontSize: '14px' }}>{formatRub(budget)}</b></div>
             <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Выполнено по смете</p><b style={{ color: C.accent, fontSize: '14px' }}>{formatRub(planDone.done)}</b></div>
             <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Факт расходов</p><b style={{ color: C.warning, fontSize: '14px' }}>{formatRub(factCost)}</b></div>
-            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>{expByCategory ? 'Прибыль' : 'Маржа'}</p><b style={{ color: margin >= 0 ? C.success : C.danger, fontSize: '14px' }}>{margin===null ? 'Нужна сверка актов' : formatRub(margin)}</b></div>
+            {canSeeProfit && <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>{expByCategory ? 'Прибыль' : 'Маржа'}</p><b style={{ color: margin >= 0 ? C.success : C.danger, fontSize: '14px' }}>{margin===null ? 'Нужна сверка актов' : formatRub(margin)}</b></div>}
           </div>
           <p style={{ color: C.textMuted, fontSize: '10px', margin: '8px 0 0', lineHeight: 1.4 }}>
-            {expByCategory ? <>{expenseBasis}. Прибыль равна сумме подписанных актов за вычетом расходов.</> : <>Факт = платежный журнал ({formatRub(paymentJournalOut)}) + прямые расходы ({formatRub(directExp)}) + подотчётные ({formatRub(accExp)}). Расшифровка: возмещения ({formatRub(ownExp)}), поставщики ({formatRub(supExp)}), бригады ({formatRub(brigExp)}).</>}
+            {expByCategory ? <>{expenseBasis}. {canSeeProfit && 'Прибыль — подтверждённое выполнение по смете за вычетом затрат, включая начисления мастерам. Если сметы нет, берём подписанные акты. Поступления отдельно.'}</> : <>Факт = платежный журнал ({formatRub(paymentJournalOut)}) + прямые расходы ({formatRub(directExp)}) + подотчётные ({formatRub(accExp)}). Расшифровка: возмещения ({formatRub(ownExp)}), поставщики ({formatRub(supExp)}), бригады ({formatRub(brigExp)}).</>}
           </p>
         </div>
 

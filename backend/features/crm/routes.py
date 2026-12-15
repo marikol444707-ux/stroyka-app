@@ -491,7 +491,7 @@ def register_crm_module(app, deps):
                 _text(data.get("stage") or "Новый", 80), current_user.get("name") or "",
                 data.get("createdAt") or dt.datetime.utcnow().strftime("%Y-%m-%d"), data.get("photoUrl") or "",
                 _lead_type(data.get("leadType")), _text(data.get("counterpartyType"), 80),
-                _text(data.get("responsibleName")), _text(data.get("nextContactAt"), 50),
+                _text(data.get("responsibleName")) or _text(current_user.get("name")), _text(data.get("nextContactAt"), 50),
                 data.get("address") or "", _text(data.get("workType")), _num(data.get("area")),
                 _text(data.get("priority") or "Обычный", 50), data.get("lossReason") or "",
                 _text(data.get("legalForm"), 80), data.get("passportData") or "",
