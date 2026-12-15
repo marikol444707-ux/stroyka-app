@@ -537,6 +537,8 @@ def register_staff_module(app, deps):
                 d["companyId"] = company_id
             else:
                 d = _sanitize_staff_for_project_roles(d)
+            if role == "зам_директора":
+                d.pop("salary", None)
             for k in ("birthDate", "passportIssuedDate", "hiredDate", "firedDate"):
                 d[k] = str(d[k]) if d.get(k) else ""
             for k in list(d.keys()):
@@ -588,6 +590,8 @@ def register_staff_module(app, deps):
                 raise HTTPException(status_code=403, detail="Полные персональные данные сотрудника вам недоступны")
             row = _exact_staff(cur, actor["companyId"], staff_id, columns=staff_columns(cur))
             data = reveal_staff_row(dict(row))
+            if actor.get("role") == "зам_директора":
+                data.pop("salary", None)
             for key in ("birthDate", "passportIssuedDate", "hiredDate", "firedDate"):
                 if data.get(key) and data[key] != "••••":
                     data[key] = str(data[key])
@@ -770,6 +774,8 @@ def register_staff_module(app, deps):
                 raise HTTPException(status_code=403, detail="Недостаточно прав для сотрудников")
             company_id = actor["companyId"]
             project = _exact_project(cur, company_id, s.project)
+            if actor.get("role") == "зам_директора" and s.salary:
+                raise HTTPException(403, "Нет доступа к зарплате")
             values = list(_staff_tuple(s))
             values[4] = project["name"]
             cur.execute(
@@ -823,6 +829,10 @@ def register_staff_module(app, deps):
             project = _exact_project(cur, company_id, s.project)
             existing = _exact_staff(cur, company_id, id, lock="update", columns=staff_columns(cur))
             values = list(_staff_tuple(s, existing))
+            if actor.get("role") == "зам_директора":
+                if s.salary:
+                    raise HTTPException(403, "Нет доступа к зарплате")
+                values[3] = existing.get("salary")
             values[4] = project["name"]
             cur.execute("""UPDATE staff SET name=%s, role=%s, phone=%s, salary=%s, project=%s, pay_type=%s,
                 last_name=%s, first_name=%s, middle_name=%s, birth_date=%s, citizenship=%s, address=%s, photo_url=%s,

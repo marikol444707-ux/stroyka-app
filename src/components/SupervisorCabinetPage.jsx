@@ -114,7 +114,7 @@ export default function SupervisorCabinetPage(props) {
                   <b style={{ color: C.text, fontSize: '16px' }}>{myProject.name}</b>
                   <p style={{ color: C.textSec, margin: '4px 0 0', fontSize: '13px' }}>
                     {'Статус: ' + myProject.status}
-                    {' · Прогресс: ' + (myProject.estimateSummary?.percent ?? projectRealProgress(myProject)) + '%'}
+                    {' · Выполнено ' + (myProject.estimateSummary?.percent ?? projectRealProgress(myProject)) + '%'}
 
                   </p>
                 </div>

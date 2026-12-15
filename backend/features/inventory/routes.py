@@ -19,6 +19,7 @@ def _row_value(row, key, index=0, default=None):
 
 
 def register_inventory_module(app, deps):
+    from ..money import amount_column
     get_db = deps["get_db"]
     require_roles = deps["require_roles"]
     resolve_context = deps["resolve_work_company_context"]
@@ -141,7 +142,7 @@ def register_inventory_module(app, deps):
             if not actor and not all_leadership: return []
             actor = actor or current_user
             role = actor.get("role") or ""
-            base = "SELECT id,name,inventory_number as \"inventoryNumber\",cost,status,location,project,master_id as \"masterId\",master_name as \"masterName\",issue_type as \"issueType\",photo_url as \"photoUrl\",notes,company_id as \"companyId\",project_id as \"projectId\" FROM tools WHERE TRUE" + company_sql
+            base = f"SELECT id,name,inventory_number as \"inventoryNumber\",{amount_column('tools','cost',cur)} AS cost,status,location,project,master_id as \"masterId\",master_name as \"masterName\",issue_type as \"issueType\",photo_url as \"photoUrl\",notes,company_id as \"companyId\",project_id as \"projectId\" FROM tools WHERE TRUE" + company_sql
             if role == "прораб":
                 allowed = user_projects(actor)
                 base += " AND (owner_scope='company' OR project = ANY(%s) OR location = ANY(%s))"

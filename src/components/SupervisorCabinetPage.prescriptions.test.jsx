@@ -58,7 +58,14 @@ test('only progress percentage, overdue in Moscow',()=>{
   renderCabinet({projects:[{...project,estimateSummary:{source:'confirmed',percent:5}}],
     prescriptionsList:['Открыто','Закрыто'].map((status,id)=>({id,projectId:41,status,deadline:'2026-12-14'}))});
   expect(screen.getAllByText(/Просрочено/)).toHaveLength(1);
-  expect(screen.getByText(/Прогресс: 5%/)).toBeInTheDocument();
+  expect(screen.getByText(/Выполнено 5%/)).toBeInTheDocument();
   expect(screen.queryByText(/₽/)).toBeNull();
  } finally {jest.useRealTimers();}
+});
+
+test('site control issues prescriptions without money',()=>{
+  renderCabinet({user:{id:21,role:'стройконтроль',companyId:3,projectId:41},
+    companyContext:{mode:'company',selectedCompanyId:3,companies:[{companyId:3,role:'стройконтроль'}]}});
+  expect(screen.getByRole('button',{name:/Выдать предписание/})).toBeInTheDocument();
+  expect(screen.queryByText(/₽/)).toBeNull();
 });

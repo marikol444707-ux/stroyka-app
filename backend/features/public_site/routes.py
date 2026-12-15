@@ -365,6 +365,10 @@ def _public_site_project(row: dict):
 
 
 def _site_price_rule(row: dict) -> dict:
+    from ..money import cents
+    value = row.get('value') or 0
+    if (row.get('value_type') or row.get('valueType')) == 'rate' and (row.get('unit') or '').startswith('₽'):
+        value = row['value_money'] if row.get('value_money') is not None else cents(value)
     group_key = row.get("group_key") or row.get("groupKey") or ""
     return {
         "id": row.get("id"),
@@ -372,7 +376,7 @@ def _site_price_rule(row: dict) -> dict:
         "groupLabel": SITE_PRICE_GROUP_LABELS.get(group_key, group_key),
         "itemKey": row.get("item_key") or row.get("itemKey") or "",
         "label": row.get("label") or "",
-        "value": float(row.get("value") or 0),
+        "value": float(value),
         "valueType": row.get("value_type") or row.get("valueType") or "rate",
         "unit": row.get("unit") or "",
         "enabled": bool(row.get("enabled")),
@@ -386,7 +390,8 @@ def _site_price_rules(get_db) -> list[dict]:
     cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     try:
         cur.execute("""
-            SELECT id, group_key, item_key, label, value, value_type, unit, enabled, sort_order, updated_at
+            SELECT id, group_key, item_key, label, value, value_type, unit, enabled, sort_order, updated_at,
+                   to_jsonb(site_price_rules)->>'value_money' AS value_money
             FROM site_price_rules
             ORDER BY group_key, sort_order, id
         """)

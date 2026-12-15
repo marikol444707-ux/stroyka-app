@@ -163,7 +163,13 @@ def register_project_payments_module(app, deps):
             # entities. Cache only within this transaction while auth locks live.
             allowed_scopes = {}
             visible = []
+            deputies = {a.get('companyId') or a.get('company_id') for a in actors if a.get('role') == 'зам_директора'}
             for row in rows:
+                # An act can have a free-form note. Never infer a safe expense from its text.
+                if row.get('company_id') in deputies and row.get('operation_id') is None:
+                    if row.get('npd_receipt') or (float(row.get('amount') or 0) < 0 and not
+                            (row.get('expense_id') or row.get('own_expense_id'))):
+                        continue
                 if row.get('operation_id') is not None:
                     scope = (row['company_id'], row['project_name'], row.get('work_package') or '',
                              row['payer_company_id'])

@@ -813,3 +813,78 @@ class CompanyBoundaries(unittest.TestCase):
         self.assertIn('Шифр-Поиск',str(results))
         self.assertNotIn('Шифр-Чужой',str(results))
         self.assertNotIn('Шифр-Поиск',str(self.api('foreman','GET','/users/search?q=Шифр')))
+
+    @patch.dict(os.environ, SUPPLIER_PAYMENTS_ENABLED="1")
+    def test_eight_roles(self):
+        self.sql("""ALTER TABLE projects ADD COLUMN IF NOT EXISTS client_id INTEGER,
+                  ADD COLUMN IF NOT EXISTS archived BOOLEAN DEFAULT FALSE, ADD COLUMN IF NOT EXISTS archived_at TIMESTAMP,
+                  ADD COLUMN IF NOT EXISTS floors INT, ADD COLUMN IF NOT EXISTS liters TEXT,
+                  ADD COLUMN IF NOT EXISTS warranty_start_date DATE, ADD COLUMN IF NOT EXISTS warranty_end_date DATE,
+                  ADD COLUMN IF NOT EXISTS warranty_contact TEXT, ADD COLUMN IF NOT EXISTS address TEXT""")
+        self.sql("ALTER TABLE staff ADD COLUMN IF NOT EXISTS company_scope_verified BOOLEAN DEFAULT FALSE")
+        self.sql("ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS project_id int, ADD COLUMN IF NOT EXISTS company_id int, ADD COLUMN IF NOT EXISTS created_by_user_id int")
+        self.sql("INSERT INTO staff(company_id,company_scope_verified,name,salary) VALUES (2,true,'Тестовый сотрудник',15)")
+        f = self.fixture
+        for role in ('стройконтроль', 'зам_директора', 'сметчик', 'главный_инженер'):
+            if role not in f['users']:
+                self.add_role(role)
+        deputy = 'зам_директора'
+        for path in ('/salary-payments', '/salary-tool-deductions?month=2026-12', '/piecework', '/brigade-payments', '/interim-acts',
+                     '/warehouse-main', '/project-payments', '/supplier-invoices',
+                     '/projects', '/staff', '/brigade-contracts'):
+            with self.subTest(path=path):
+                rows = self.api(deputy, 'GET', path, expected=403 if path in (
+                    '/salary-payments','/salary-tool-deductions?month=2026-12','/piecework','/brigade-payments','/interim-acts') else 200, **{'X-Company-Id':'2','X-Company-Mode':'company'})
+                if path in ('/staff','/projects','/brigade-contracts'):
+                    for row in rows:
+                        self.assertTrue({'salary','profit','margin','priceBrigade','paidAmount','executionTotal'}.isdisjoint(row))
+        with self.subTest(issue=True):
+            data = dict(projectId=f['projectId'], projectName=f['project'], violation='Проверка стыка')
+            self.api('supplier','POST','/prescriptions',data,expected=403)
+            result = self.api('стройконтроль','POST','/prescriptions',data)
+            self.assertEqual(self.sql("SELECT project_id,company_id,created_by_user_id FROM prescriptions WHERE id=%s",
+                                      (result['id'],)),[(f['projectId'],2,f['users']['стройконтроль']['id'])])
+        with self.subTest(settlement=True):
+            cid=self.sql("""INSERT INTO brigade_contracts(company_id,project_id,project_name,brigade_name,status,total_amount)
+                       VALUES(2,%s,%s,'Группа восемь','Подписан',123) RETURNING id""",(f['projectId'],f['project']))[0][0]
+            rows=self.api('сметчик','GET','/brigade-contracts')
+            self.assertEqual(next(r for r in rows if r['id']==cid)['totalAmount'],123)
+
+    def test_eight_costs(self):
+        from ..public_site.routes import _site_price_rule
+        with self.subTest(rate=True):
+            self.assertEqual(_site_price_rule(dict(value_type='multiplier',value=1.125))['value'],1.125)
+            self.assertEqual(_site_price_rule(dict(value_type='rate',unit='₽/м2',value=12.345))['value'],12.35)
+        with self.subTest(tool=True):
+            id_ = self.sql("INSERT INTO tools(company_id,name,cost,owner_scope) VALUES(2,'Тест 8',12.345,'company') RETURNING id")[0][0]
+            self.assertEqual(next(r for r in self.api('director','GET','/tools') if r['id']==id_)['cost'],12.35)
+        with self.subTest(brigade=True):
+            f=self.fixture
+            cid=self.sql("""INSERT INTO brigade_contracts(company_id,project_id,project_name,brigade_name,status)
+                       VALUES(2,%s,%s,'Тест суммы','Подписан') RETURNING id""",(f['projectId'],f['project']))[0][0]
+            self.sql("""INSERT INTO brigade_contract_items(contract_id,quantity,done_quantity,price_brigade,work_package)
+                        VALUES(%s,1.5,1.5,1.01,%s)""",(cid,f['workPackage']))
+            row=next(r for r in self.api('director','GET','/brigade-contracts') if r['id']==cid)
+            self.assertEqual((row['planAmount'],row['doneAmount']),(1.52,1.52))
+
+    def test_eight_expense_sources(self):
+        f=self.fixture
+        name=f['project']
+        pid=f['projectId']
+        item=dict(name='Материал восемь',unit='шт',quantity=2,price=100,total=200,workPackage=f['workPackage'])
+        self.sql("""INSERT INTO warehouse_invoices(company_id,number,project,location,items)
+                    VALUES(2,'Тест 8',%s,%s,%s)""",(name,name,json.dumps([item])))
+        wid=self.sql("""INSERT INTO work_journal(company_id,project_id,project,status,description,execution_total)
+                      VALUES(2,%s,%s,'Подтверждено','Работа восемь',400.63) RETURNING id""",(pid,name))[0][0]
+        change=self.api('director','POST','/unexpected-works',dict(projectName=name,projectId=pid,
+                   workPackage=f['workPackage'],description='Дополнение восемь',quantity=1,price=4000))
+        self.api('director','PUT',f"/unexpected-works/{change['id']}",dict(status='Утверждено'))
+        self.assertEqual(self.sql("SELECT total FROM unexpected_works WHERE id=%s",(change['id'],)),[(4000,)])
+        for role in ('accountant','director'):
+            invoices=self.api(role,'GET','/warehouse-invoices')
+            row=next(inv for inv in invoices if inv['number']=='Тест 8')
+            lines=row['items']
+            materials=sum(i['total'] for i in (json.loads(lines) if isinstance(lines,str) else lines))
+            journal=self.api(role,'GET','/work-journal')
+            labor=next(r['executionTotal'] for r in journal if r['id']==wid)
+            self.assertEqual(materials+labor,600.63)

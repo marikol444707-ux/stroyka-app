@@ -15,6 +15,7 @@ const ACCOUNTING_TAB_LABELS = {
 };
 
 export default function AccountingTabsNav({
+  role,
   accountingTab,
   setAccountingTab,
   setShowForm,
@@ -24,6 +25,7 @@ export default function AccountingTabsNav({
   btnG,
 }) {
   const tabs = ['summary', 'incoming', 'supplierDocs', 'contracts', 'acts', 'performerClosing', 'payments', 'documents', 'salary', 'expenses', 'audit']
+    .filter(tab => role !== 'зам_директора' || !['salary','performerClosing','acts'].includes(tab))
     .filter(tab => tab !== 'audit' || isLeadership);
 
   return (

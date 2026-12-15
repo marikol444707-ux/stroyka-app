@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Header
 from typing import Optional
 from ..input_validation import number
+from ..money import amount_column
 import psycopg2
 
 def register_brigade_contracts_module(app, deps):
@@ -52,16 +53,19 @@ def register_brigade_contracts_module(app, deps):
             if project_name:
                 where.append("bc.project_name=%s")
                 params.append(project_name)
+            cur = conn.cursor()
+            rate = amount_column('bci','price_brigade',cur)
+            plan = f"SUM(round(COALESCE(bci.quantity,0)::numeric * COALESCE({rate},0),2))"
+            done = f"SUM(round(GREATEST(0,LEAST(COALESCE(bci.done_quantity,0),COALESCE(bci.quantity,0)))::numeric * COALESCE({rate},0),2))"
             base = (
                 "SELECT bc.id,bc.project_id,bc.project_name,bc.brigade_name,bc.contractor_type,bc.contractor_id,"
                 "bc.total_amount,bc.status,bc.signed_at,bc.notes,bc.created_at,bc.pricelist_id,COALESCE(bc.work_package,''),"
-                "COALESCE((SELECT SUM(COALESCE(bci.quantity,0)*COALESCE(bci.price_brigade,0)) FROM brigade_contract_items bci WHERE bci.contract_id=bc.id),0) AS plan_amount,"
-                "COALESCE((SELECT SUM(CASE WHEN COALESCE(bci.quantity,0)>0 THEN GREATEST(0, LEAST(COALESCE(bci.done_quantity,0), COALESCE(bci.quantity,0))) * COALESCE(bci.price_brigade,0) ELSE 0 END) FROM brigade_contract_items bci WHERE bci.contract_id=bc.id),0) AS done_amount,"
+                f"COALESCE((SELECT {plan} FROM brigade_contract_items bci WHERE bci.contract_id=bc.id),0) AS plan_amount,"
+                f"COALESCE((SELECT {done} FROM brigade_contract_items bci WHERE bci.contract_id=bc.id),0) AS done_amount,"
                 "COALESCE((SELECT SUM(bp.amount) FROM brigade_payments bp WHERE bp.contract_id=bc.id AND bp.company_id=bc.company_id AND bp.amount IS NOT NULL AND bp.amount NOT IN ('NaN'::numeric,'Infinity'::numeric,'-Infinity'::numeric)),0) AS paid_amount,"
                 "bc.act_scan_url,bc.company_id,bc.settlement_version,COALESCE(bc.contract_scan_url,''),"
                 "bc.party_snapshot_json FROM brigade_contracts bc WHERE "
             )
-            cur = conn.cursor()
             try:
                 cur.execute(base + " AND ".join(where) + " ORDER BY bc.id DESC", tuple(params))
                 rows = cur.fetchall()
@@ -88,10 +92,10 @@ def register_brigade_contracts_module(app, deps):
                 ])
                 scoped_item_amounts = {}
                 for packages, contract_ids in scoped_groups.items():
-                    cur.execute("""SELECT contract_id,
-                                          COALESCE(SUM(COALESCE(quantity,0)*COALESCE(price_brigade,0)),0),
-                                          COALESCE(SUM(CASE WHEN COALESCE(quantity,0)>0 THEN GREATEST(0, LEAST(COALESCE(done_quantity,0), COALESCE(quantity,0))) * COALESCE(price_brigade,0) ELSE 0 END),0)
-                                   FROM brigade_contract_items
+                    cur.execute(f"""SELECT contract_id,
+                                          COALESCE({plan},0),
+                                          COALESCE({done},0)
+                                   FROM brigade_contract_items bci
                                    WHERE contract_id = ANY(%s)
                                      AND COALESCE(NULLIF(work_package,''),'Основная') = ANY(%s)
                                    GROUP BY contract_id""", (contract_ids, list(packages)))
@@ -127,7 +131,7 @@ def register_brigade_contracts_module(app, deps):
                     "partySnapshot": _row_get(row, "party_snapshot_json", 20),
                 })
                 role = actor_by_company.get(_positive_int_or_none(row[17]), {}).get("role")
-                if role in ("главный_инженер", "прораб"):
+                if role in ("главный_инженер", "прораб", "зам_директора"):
                     for field in ("totalAmount", "planAmount", "doneAmount", "paidAmount",
                                   "settlementSummary", "partySnapshot", "actScanUrl", "contractScanUrl"):
                         result[-1].pop(field, None)

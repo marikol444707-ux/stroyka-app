@@ -61,7 +61,7 @@ def register_interim_acts_module(app, deps):
         company_id = (context or {}).get('companyId') or (context or {}).get('company_id')
         if (context or {}).get('mode') != 'company' or type(company_id) is not int or company_id <= 0:
             raise HTTPException(409, 'Для расчётов по актам выберите одну конкретную компанию')
-        actors = [a for a in deps['effective_company_actors'](user, context) if a.get('role') in roles
+        actors = [a for a in deps['effective_company_actors'](user, context) if a.get('role') in roles and a.get('role') != 'зам_директора'
                   and (a.get('companyId') or a.get('company_id')) == company_id]
         if len(actors) != 1:
             raise HTTPException(403, 'Нет доступа к актам выбранной компании')

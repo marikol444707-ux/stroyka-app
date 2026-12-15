@@ -96,7 +96,7 @@ export default function AccountingSummaryPanel({
     ...(expByCategory && isLeadership ? [{label:'Закрыто по актам', value: totals.closed===null ? 'Нужна сверка' : formatRub(totals.closed),color:C.success}] : []),
     { label: 'Поступило от заказчиков', value: formatRub(totalPayIn), color: C.success },
     { label: 'Оплачено поставщикам', value: formatRub(visibleSupplierPaid), color: C.warning },
-    { label: 'Оплачено бригадам', value: formatRub(visibleBrigadePaid), color: C.warning },
+    ...(canSeeProfit ? [{ label: 'Оплачено бригадам', value: formatRub(visibleBrigadePaid), color: C.warning }] : []),
     { label: 'Платежи по журналу', value: formatRub(totalProjectPaymentsOut), color: C.danger },
     { label: 'Прямые расходы объектов', value: formatRub(directObjectExpenses), color: C.danger },
     { label: 'К возмещению сотрудникам', value: formatRub(pendingOwnExpenses), color: C.warning },
@@ -109,7 +109,7 @@ export default function AccountingSummaryPanel({
     { label: 'Выдано через подотчёт', value: formatRub(totalAccountable), color: C.warning },
     ...(isLeadership ? [{ label: 'Всего расходов', value: formatRub(totalExpenses), color: C.danger }] : []),
     ...(isLeadership && canSeeProfit ? [{ label: 'Чистая прибыль', value: netProfit===null ? 'Нужна сверка актов' : formatRub(netProfit), color: netProfit >= 0 ? C.success : C.danger }] : []),
-    { label: 'Зарплата-сделка (начислено)', value: formatRub(totalPiecework), color: C.textSec },
+    ...(canSeeProfit ? [{ label: 'Зарплата-сделка (начислено)', value: formatRub(totalPiecework), color: C.textSec }] : []),
   ];
 
   return (

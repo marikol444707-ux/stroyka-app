@@ -89,7 +89,7 @@ def build(effects=(), context=None, actors=None):
         "resolve_work_company_context": resolve_context,
         "effective_company_actors": lambda _user, _context: selected_actors,
         "require_roles": lambda *_roles: (lambda: None),
-        "finance_roles": ("директор", "бухгалтер"),
+        "finance_roles": ("директор", "бухгалтер", "зам_директора"),
     })
     return app, connection, cursor
 
@@ -105,6 +105,14 @@ def call(handler, *args, **kwargs):
 
 
 class AccountablePaymentsRoutesTest(unittest.TestCase):
+    def test_deputy_expenses_not_salary_advances(self):
+        actor = {"companyId":4,"role":"зам_директора"}
+        app, _, _ = build([{"rows":[dict(id=1,payment_kind="expense"),dict(id=2,payment_kind="salary_advance")]}],actors=[actor])
+        self.assertEqual([r["id"] for r in call(app.routes[("GET","/accountable-payments")])],[1])
+        with self.assertRaises(HTTPException) as error:
+            call(app.routes[("POST","/accountable-payments")],dict(paymentKind="salary_advance"))
+        self.assertEqual(error.exception.status_code,403)
+
     def test_list_returns_stored_recipient_identity_without_name_lookup(self):
         app, _connection, _cursor = build([{"rows": [
             {"id": 1, "project_name": "Объект", "project_id": 19,

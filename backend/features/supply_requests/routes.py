@@ -1242,6 +1242,13 @@ def register_supply_request_write_module(app, deps):
                                AND status='Новая'""",(ids,company))
                 if cur.rowcount != len(ids):
                     raise HTTPException(409,"Состав заявок изменился")
+                category = (base["category"] or "").strip()
+                choice = data.get("category", "")
+                if not isinstance(choice, str) or len(choice.strip()) > 100:
+                    raise HTTPException(400, "Проверьте категорию поставщиков")
+                if category and choice.strip() and choice.strip() != category:
+                    raise HTTPException(409, "Категория не совпадает с исходными заявками")
+                category = category or choice.strip()
                 from .decisions import combined_header, merge_lines
                 items = _attach_supply_estimate_control(cur,base["project"],merge_lines(items),company_id=company,project_id=base["project_id"])
                 check_lines(items, _enforce_supply_estimate_control, "общая заявка")
@@ -1252,7 +1259,7 @@ def register_supply_request_write_module(app, deps):
                     (*combined_header(items),base["project"],
                      base["project_id"],company,package,base["delivery_address"],actor["name"],actor["role"],actor["id"],
                      next((r["urgency"] for r in rows if r["urgency"] and r["urgency"]!="обычная"),base["urgency"]),
-                     base["category"],json.dumps(items,ensure_ascii=False),reason))
+                     category,json.dumps(items,ensure_ascii=False),reason))
                 new_id = cur.fetchone()["id"]
                 cur.execute("UPDATE supply_requests SET reject_reason=%s WHERE id=ANY(%s) AND company_id=%s",
                             (f"В общей заявке №{new_id}",ids,company))

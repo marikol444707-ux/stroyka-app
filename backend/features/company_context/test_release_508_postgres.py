@@ -178,7 +178,7 @@ class ReleaseChecks(unittest.TestCase):
             upgrade()
             with self.db.cursor() as cur:
                 cur.execute('SELECT version_num FROM alembic_version')
-                self.assertEqual(cur.fetchone()[0],'0150_supply_money')
+                self.assertEqual(cur.fetchone()[0],'0151_site_rate_money')
                 from backend.features.api_error_ownership.runtime import insert_api_error
                 insert_api_error(cur, method='GET', path='/after', status_code=500, error_type='Test',
                                  error_message='synthetic', owner=dict(ownerScope='company',companyId=2,projectId=1))
