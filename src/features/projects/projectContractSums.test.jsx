@@ -87,6 +87,6 @@ test.each(['прораб','главный_инженер'])('overview excludes f
     estimatesList:[],visibleEstimatesForCurrentUser:rows=>rows, projectPlanDone:()=>({plan:12345}),
     workJournal:[],newTask:'',companyContext:{selectedCompany:{role}},user:null,
   }}/>);
-  expect(screen.getByText('Бригад')).toBeInTheDocument();
+  expect(screen.getByText('Подписанных договоров')).toBeInTheDocument();
   expect(screen.queryAllByText(/План по черновикам|По договорам|Смета заказчика|Подрядчикам/)).toHaveLength(0);
 });

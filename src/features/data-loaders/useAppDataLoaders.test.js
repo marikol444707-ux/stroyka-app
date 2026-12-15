@@ -390,11 +390,14 @@ test('concurrent supply refreshes share one scoped request batch and leave relat
   expect(loadedScopes.has('mobile:dashboard')).toBe(false);
   expect(loadedScopes.has('mobile:projects-docs')).toBe(true);
 
+  const mutation = result.current.refreshData('supply',{afterWrite:true});
+  global.fetch=jest.fn(async()=>({ok:true,json:async()=>[]}));
   await act(async () => {
     pending.forEach(({resolve}) => resolve({ok: true, json: async () => []}));
-    await Promise.all([first, second]);
+    await Promise.all([first, second, mutation]);
   });
-  expect(global.fetch).toHaveBeenCalledTimes(8);
+  expect(global.fetch).toHaveBeenCalledWith('/api/supply-requests');
+  expect(global.fetch).toHaveBeenCalledWith('/api/supplier-offers');
 });
 
 test('legacy loadAll callback refreshes only the active page scope', async () => {

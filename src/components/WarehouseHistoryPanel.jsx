@@ -3,10 +3,10 @@ import { Download, Search } from 'lucide-react';
 
 import { warehouseStamp, useCompanyZone } from '../utils/moscowTime';
 
-const incoming = item => /(?:^|:\s*)приход$/i.test(String(item.type || '').trim());
+const incoming = item => item.sourceType?.endsWith('_writeoff_reversal') || /(?:^|:\s*)приход$/i.test(String(item.type || '').trim());
 
 export default function WarehouseHistoryPanel({
-  history,
+  history, API,refreshData,companyContext,user,
   listSearch,
   setListSearch,
   matchSearch,
@@ -20,6 +20,29 @@ export default function WarehouseHistoryPanel({
   isMobile = false,
 }) {
   const zone=useCompanyZone();
+  const [pending,setPending]=React.useState(false);
+  const [message,setMessage]=React.useState('');
+  const companyId=companyContext?.selectedCompanyId;
+  const reversed=new Set((history||[]).filter(h=>h.sourceType?.endsWith('_writeoff_reversal')).map(h=>h.sourceId));
+  const undo = item => companyContext?.mode==='company' && companyId &&
+    ['директор','кладовщик'].includes(companyContext?.selectedCompany?.role || user?.role) &&
+    ['project_writeoff','main_writeoff'].includes(item.sourceType) &&
+    (reversed.has(item.id) ? <span> · Отменено</span> :
+      <button type="button" disabled={pending} style={btnG} onClick={async()=>{
+        const reason=window.prompt('Причина отмены списания №'+item.id+' (до 40 символов)')?.trim();
+        if(!reason) return;
+        setPending(true);
+        try {
+          const res=await fetch(API+'/warehouse-main/writeoff',{method:'POST',headers:{'Content-Type':'application/json','X-Company-Id':String(companyId),'X-Company-Mode':'company'},
+            body:JSON.stringify({reverseId:item.id,reason})});
+          const result=await res.json();
+          if(!res.ok){setMessage(typeof result.detail==='string'?result.detail:'Не удалось отменить списание');return;}
+          setMessage('Списание отменено. Запись №'+result.historyId);
+          await refreshData();
+        } catch {setMessage('Обновите историю и проверьте результат операции.');}
+        finally {setPending(false);}
+      }}>Отменить списание</button>);
+
   const [visibleRows, setVisibleRows] = React.useState(isMobile ? 40 : 100);
   const [mobileTypeFilter, setMobileTypeFilter] = React.useState('all');
   const rowsStep = isMobile ? 40 : 100;
@@ -85,7 +108,7 @@ export default function WarehouseHistoryPanel({
   );
 
   return (
-    <div>
+    <>{message && <p role="status">{message}</p>}<div>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:'10px',flexWrap:'wrap',marginBottom:'15px'}}>
         <b style={{color:C.text,fontSize:'15px',fontWeight:'700'}}>История движения</b>
         <button onClick={() => exportToExcel((history || []).map(item => ({
@@ -169,7 +192,7 @@ export default function WarehouseHistoryPanel({
                         >
                           {item.material || 'Материал'}
                         </b>
-                        <span style={badge(isIncome?C.success:C.danger,isIncome?C.successLight:C.dangerLight,isIncome?C.successBorder:C.dangerBorder)}>{item.type || 'движение'}</span>
+                        <span style={badge(isIncome?C.success:C.danger,isIncome?C.successLight:C.dangerLight,isIncome?C.successBorder:C.dangerBorder)}>{item.type || 'движение'}</span>{undo(item)}
                       </div>
                       <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',fontSize:'12px',color:C.textSec}}>
                         <span><b style={{color:C.text}}>Кол-во:</b> {item.quantity || '—'}</span>
@@ -197,7 +220,7 @@ export default function WarehouseHistoryPanel({
           {displayedRows.map((item, index) => (
             <tr key={index}>
               <td style={tblC}>{item.material}</td>
-              <td style={tblC}><span style={badge(incoming(item)?C.success:C.danger,incoming(item)?C.successLight:C.dangerLight,incoming(item)?C.successBorder:C.dangerBorder)}>{item.type}</span></td>
+              <td style={tblC}><span style={badge(incoming(item)?C.success:C.danger,incoming(item)?C.successLight:C.dangerLight,incoming(item)?C.successBorder:C.dangerBorder)}>{item.type}</span>{undo(item)}</td>
               <td style={tblC}>{item.quantity}</td>
               <td style={tblC}>{item.project}</td>
               <td style={tblC}>{warehouseStamp(item,zone)}</td>
@@ -216,5 +239,6 @@ export default function WarehouseHistoryPanel({
         </button>
       )}
     </div>
+    </>
   );
 }

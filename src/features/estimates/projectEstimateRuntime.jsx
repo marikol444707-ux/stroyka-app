@@ -179,6 +179,7 @@ export function createProjectEstimateRuntime({
   const renderEstimateMeasurementComparisonPanel = (project) => {
     return (
       <EstimateMeasurementComparisonPanel
+        showPrices={!['прораб','стройконтроль','технадзор'].includes(companyContext?.selectedCompany?.role || user?.role)}
         project={project}
         summary={estimateMeasurementComparisonSummary(project)}
         totals={projectMeasurementBasisTotals(project?.name || '')}

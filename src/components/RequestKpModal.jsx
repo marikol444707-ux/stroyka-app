@@ -132,7 +132,7 @@ export default function RequestKpModal({
           })}
           <div style={{display:'flex',gap:'8px',marginTop:'14px',justifyContent:'flex-end'}}>
             <button onClick={()=>setShowRequestKpModal(null)} style={btnG}><X size={14}/>Отмена</button>
-            <button onClick={async()=>{setSending(true);setSendError('');try {await sendKpRequest(responseDueAt+':00+03:00',Object.fromEntries(selectedSupplierIds.map(id=>[id,selectedPositions(id)])));} catch (error) {setSendError('Не удалось отправить запрос. Проверьте соединение и повторите.');} finally {setSending(false);}}} disabled={sending || selectedSupplierIds.length===0 || !validDeadline || !validPositions} style={{...btnO,opacity:selectedSupplierIds.length===0?0.5:1}}>
+            <button onClick={async()=>{setSending(true);setSendError('');try {const result=await sendKpRequest(responseDueAt+':00+03:00',Object.fromEntries(selectedSupplierIds.map(id=>[id,selectedPositions(id)])));if(result?.error)setSendError(result.error);} catch (error) {setSendError('Не удалось отправить запрос. Проверьте соединение и повторите.');} finally {setSending(false);}}} disabled={sending || selectedSupplierIds.length===0 || !validDeadline || !validPositions} style={{...btnO,opacity:selectedSupplierIds.length===0?0.5:1}}>
               <Check size={14}/>Отправить ({selectedSupplierIds.length})
             </button>
           </div>

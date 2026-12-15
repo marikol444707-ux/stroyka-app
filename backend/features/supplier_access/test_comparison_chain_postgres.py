@@ -62,6 +62,7 @@ class ComparisonChainPostgresTests(unittest.TestCase):
         self.assertEqual(self.sql('SELECT status,total_price FROM supplier_offers WHERE id IN (%s,%s) ORDER BY id', tuple(ids)), before)
         self.assertEqual(self.sql('SELECT COUNT(*) FROM supplier_invoices WHERE offer_id IN (%s,%s)', tuple(ids)), [(0,)])
         self.api('stranger', 'GET', path+'/compare-kp', expected=403)
+        self.api('foreman', 'GET', path+'/compare-kp', expected=403)
         self.api('supplier', 'GET', path+'/compare-kp', expected=403)
         self.api('director', 'PUT', '/supplier-offers/'+str(ids[1]), {'action': 'select'})
         self.assertEqual(self.sql('SELECT status FROM supplier_offers WHERE id=%s', (ids[1],)), [('Утверждено',)])
@@ -203,13 +204,15 @@ class ComparisonChainPostgresTests(unittest.TestCase):
                  (category,[f['supplierId'],self.second_supplier]))
         merged = self.api('foreman','POST',path,data)
         self.assertEqual(merged['status'],'Новая')
-        self.assertEqual(len(json.loads(merged['itemsJson'])),3)
+        self.assertEqual([i['quantity'] for i in json.loads(merged['itemsJson'])],[3])
+        self.assertEqual((merged['quantity'],merged['unit']),(3,'шт'))
         self.assertNotIn('customerPrice',str(merged))
         self.api('foreman','POST',path,data,expected=409)
         self.assertEqual(self.sql("SELECT count(*) FROM supply_requests WHERE id=ANY(%s) AND status='Отменена'",(ids,)),[(3,)])
         approve = '/supply-requests/'+str(merged['id'])
         self.api('foreman','PUT',approve,{'action':'confirm_prorab'})
         self.api('foreman','PUT',approve,{'action':'confirm_prorab'},expected=409)
+        self.api('director','POST',approve+'/request-kp', {'supplierIds':[f['supplierId'], self.second_supplier]})
         self.assertEqual(self.sql('SELECT count(*),count(distinct supplier_id) FROM supplier_offers WHERE request_id=%s',(merged['id'],)),[(2,2)])
 
     def test_broken_category_dispatch_keeps_approval(self):
@@ -286,3 +289,58 @@ class ComparisonChainPostgresTests(unittest.TestCase):
         self.assertNotIn(rid,[r['id'] for r in self.api('stranger_supplier','GET','/supply-requests')])
         row=next(r for r in self.api('supplier','GET','/supply-requests') if r['id']==rid)
         self.assertTrue({'budget','expenses','selectedSuppliers','notes','directorId','companyEmail'}.isdisjoint(row))
+
+    def test_seven_offer_visibility(self):
+        req = self._request_six()
+        path = '/supply-requests/'+str(req['id'])
+        self.api('director','PUT',path,{'action':'approve_director'})
+        self.api('director','POST',path+'/request-kp',{'supplierIds':[self.fixture['supplierId']]})
+        self.sql("UPDATE supplier_offers SET total_price=123.456,price_per_unit=123.456 WHERE request_id=%s",(req['id'],))
+        self.sql("INSERT INTO supply_history(company_id,supplier_id,material_name,quantity,unit,price_per_unit,total_price,project,work_package) VALUES(2,%s,'Проверка цены',1,'шт',123,123,%s,%s)",
+                 (self.fixture['supplierId'],self.fixture['project'],self.fixture['workPackage']))
+        for actor in ('director','foreman'):
+            history=next(r for r in self.api(actor,'GET','/supply-history') if r['materialName']=='Проверка цены')
+            self.assertEqual('totalPrice' in history, actor=='director')
+            offer = next(o for o in self.api(actor,'GET','/supplier-offers') if o['requestId']==req['id'])
+            if actor=='director':
+                self.assertEqual(offer['totalPrice'],123.46)
+            else:
+                self.assertTrue({'pricePerUnit','totalPrice','itemsJson','pdfUrl','supplierMessage'}.isdisjoint(offer))
+
+    def test_seven_no_category(self):
+        req = self._request_six()
+        row = self.api('director','PUT','/supply-requests/'+str(req['id']),{'action':'approve_director'})
+        self.assertIn('категори',row.get('dispatchReason',''))
+
+    def test_seven_exact_material(self):
+        f = self.fixture
+        for name, unit in [(f['materialName']+' новая модель','шт'),(f['materialName'],'мешок')]:
+            with self.subTest(unit=unit):
+                req = self.api('foreman','POST','/supply-requests',dict(companyId=2,project=f['project'],
+                    workPackage=f['workPackage'],items=[dict(materialName=name,quantity=1,unit=unit,workPackage=f['workPackage'])]))
+                ctrl = json.loads(req['itemsJson'])[0]['estimateControl']
+                self.assertEqual(ctrl['plannedQty'],0)
+                if unit=='мешок':
+                    self.assertGreater(ctrl['matchedWithDifferentUnit'],0)
+                self.assertTrue(req.get('outsideEstimate'))
+
+    def test_seven_merge_key(self):
+        from backend.features.supply_requests.decisions import merge_lines
+        a=dict(materialName='Смесь',quantity=1,unit='шт',workPackage='Основная')
+        lines=merge_lines([a,dict(a,quantity=2),dict(a,unit='мешок'),dict(a,estimateItemKey='b'),dict(a,estimateItemKey='c')])
+        self.assertEqual([r['quantity'] for r in lines],[3,1,1,1])
+
+    def test_seven_legacy_combined_order(self):
+        self.sql('ALTER TABLE supplier_offers ADD COLUMN IF NOT EXISTS requested_items_json TEXT')
+        req = self._request_six()
+        path = '/supply-requests/'+str(req['id'])
+        self.api('director','PUT',path,{'action':'approve_director'})
+        line=json.loads(req['itemsJson'])[0]
+        self.sql("""UPDATE supply_requests SET quantity=2,unit='поз.',notes='Объединены заявки №1, №2',
+                 items_json=%s WHERE id=%s""",(json.dumps([line,dict(line,quantity=2)]),req['id']))
+        key=str(self.fixture['supplierId'])
+        data={'supplierIds':[int(key)],'supplierItems':{key:[0,1]}}
+        self.api('director','POST',path+'/request-kp',data)
+        stored=self.sql('SELECT quantity,unit,items_json FROM supply_requests WHERE id=%s',(req['id'],))[0]
+        self.assertEqual(stored[:2],(3,'шт'))
+        self.assertEqual(len(json.loads(stored[2])),1)

@@ -1277,7 +1277,7 @@ export default function MasterCabinetPage(props) {
               </div>
               {myRejected.length > 0 && (
                 <div style={{ ...card, padding: '12px', backgroundColor: C.dangerLight, border: '1.5px solid ' + C.dangerBorder }}>
-                  <p style={{ color: C.danger, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>❌ Отклонено</p>
+                  <p style={{ color: C.danger, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>❌ Отклонено · не входит в заработок</p>
                   <b style={{ color: C.danger, fontSize: '17px', display: 'block' }}>{formatRub(sumRejected)}</b>
                   <span style={{ color: C.textSec, fontSize: '10px' }}>{myRejected.length + ' работ'}</span>
                 </div>

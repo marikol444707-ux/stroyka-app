@@ -27,3 +27,8 @@ test('history opens each protected journal photo as an authenticated blob, not a
     global.fetch = originalFetch;URL.createObjectURL=create;URL.revokeObjectURL=revoke;
   }
 });
+test('rejected work excluded from earnings',()=>{
+ render(<MasterHistoryPage C={{}} user={{id:11}} piecework={[]} listSearch="" matchSearch={()=>true}
+   myJournal={[{id:1,date:'2026-11-08',project:'Объект',description:'Работа',quantity:3,status:'Отклонено',total:123}]}/>);
+ expect(screen.getByText(/не входит в заработок/)).toBeInTheDocument();
+});

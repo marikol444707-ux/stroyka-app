@@ -54,7 +54,7 @@ def _sanitize_estimate_control_money(value):
         return {
             key: _sanitize_estimate_control_money(val)
             for key, val in value.items()
-            if key not in ("plannedSum", "plannedWorkSum")
+            if key not in ("plannedSum", "plannedWorkSum", "supplierPrice", "pricePerUnit", "totalPrice", "price", "amount", "total")
         }
     if isinstance(value, list):
         return [_sanitize_estimate_control_money(item) for item in value]
@@ -174,10 +174,11 @@ def _supply_response_for_role(row, user: dict):
     role = (user.get("role") or "").strip().lower()
     if role == "поставщик":
         return sanitize_supplier_request_response(data)
-    from .decisions import outside_line
+    from .decisions import outside_line, dispatch_reason
+    dispatch_reason(data)
     if any(outside_line(line) for line in _json_list_or_empty(data.get("itemsJson"))):
         data['outsideEstimate'] = True
-    if role != "прораб" and role not in WORKER_EXECUTION_ROLES:
+    if role not in ("прораб","стройконтроль","технадзор") and role not in WORKER_EXECUTION_ROLES:
         return data
     items = _json_list_or_empty(data.get("itemsJson"))
     if items or (role == "прораб" and data.get("itemsJson")):
@@ -488,19 +489,17 @@ def _supply_material_estimate_control(cur, project_owner: dict, material_name: s
                 item_unit = item.get("unit") or ""
                 item_key = _material_control_key_resolved(cur, project, item_name, item_unit, company_id=company_id, project_id=project_owner["id"])
                 exact_match = item_key == target_key
-                fuzzy_score = 0.0 if exact_match else _material_name_match_score(material_name, item_name)
-                units_compatible = _material_units_compatible(unit, item_unit)
-                fuzzy_match = (not exact_match) and fuzzy_score >= 0.55 and (units_compatible or fuzzy_score >= 0.78)
-                if not exact_match and not fuzzy_match:
+                if not _material_units_compatible(unit, item_unit):
+                    if item_key[0] == target_key[0]:
+                        unit_mismatch_matched_rows += 1
                     continue
-                match_score = 1.0 if exact_match else fuzzy_score
+                if not exact_match:
+                    continue
+                match_score = 1.0
+                units_compatible = True
                 planned_qty += qty
                 planned_sum += plan_sum
                 matched_rows += 1
-                if fuzzy_match:
-                    fuzzy_matched_rows += 1
-                    if not units_compatible:
-                        unit_mismatch_matched_rows += 1
                 matched_package = est.get("work_package") or package
                 candidate = {
                     "name": item_name,
@@ -530,9 +529,7 @@ def _supply_material_estimate_control(cur, project_owner: dict, material_name: s
                      AND COALESCE(NULLIF(work_package,''),'Основная') = ANY(%s)""",
                 (company_id, project, stock_packages))
     for row in _cursor_rows_as_dicts(cur, cur.fetchall()):
-        if _material_control_key_resolved(cur, project, row.get("name"), row.get("unit"), company_id=company_id, project_id=project_owner["id"]) == target_key or (
-            _material_units_compatible(unit, row.get("unit")) and _material_name_match_score(material_name, row.get("name")) >= 0.55
-        ):
+        if _material_control_key_resolved(cur, project, row.get("name"), row.get("unit"), company_id=company_id, project_id=project_owner["id"]) == target_key and _material_units_compatible(unit, row.get("unit")):
             stock_qty += _float_or_zero(row.get("quantity"))
 
     transferred_qty = 0.0
@@ -546,9 +543,7 @@ def _supply_material_estimate_control(cur, project_owner: dict, material_name: s
                      AND COALESCE(status,'Активна') <> 'Аннулирована'""",
                 (company_id, project_id, matched_package))
     for row in _cursor_rows_as_dicts(cur, cur.fetchall()):
-        if _material_control_key_resolved(cur, project, row.get("material_name"), row.get("unit"), company_id=company_id, project_id=project_owner["id"]) == target_key or (
-            _material_units_compatible(unit, row.get("unit")) and _material_name_match_score(material_name, row.get("material_name")) >= 0.55
-        ):
+        if _material_control_key_resolved(cur, project, row.get("material_name"), row.get("unit"), company_id=company_id, project_id=project_owner["id"]) == target_key and _material_units_compatible(unit, row.get("unit")):
             qty = _float_or_zero(row.get("quantity"))
             transferred_qty += qty
             if row.get("signed"):
@@ -563,9 +558,7 @@ def _supply_material_estimate_control(cur, project_owner: dict, material_name: s
                      AND COALESCE(NULLIF(work_package,''),'Основная')=%s
                      AND LOWER(COALESCE(type,'')) LIKE %s""", (company_id, project, matched_package, "возврат от мастера%"))
     for row in _cursor_rows_as_dicts(cur, cur.fetchall()):
-        if _material_control_key_resolved(cur, project, row.get("material"), row.get("unit"), company_id=company_id, project_id=project_owner["id"]) == target_key or (
-            _material_units_compatible(unit, row.get("unit")) and _material_name_match_score(material_name, row.get("material")) >= 0.55
-        ):
+        if _material_control_key_resolved(cur, project, row.get("material"), row.get("unit"), company_id=company_id, project_id=project_owner["id"]) == target_key and _material_units_compatible(unit, row.get("unit")):
             returned_qty += _float_or_zero(row.get("quantity"))
 
     written_off_qty = 0.0
@@ -581,9 +574,7 @@ def _supply_material_estimate_control(cur, project_owner: dict, material_name: s
                 continue
             item_name = item.get("name") or item.get("materialName") or ""
             item_unit = item.get("unit") or unit
-            if _material_control_key_resolved(cur, project, item_name, item_unit, company_id=company_id, project_id=project_owner["id"]) == target_key or (
-                _material_units_compatible(unit, item_unit) and _material_name_match_score(material_name, item_name) >= 0.55
-            ):
+            if _material_control_key_resolved(cur, project, item_name, item_unit, company_id=company_id, project_id=project_owner["id"]) == target_key and _material_units_compatible(unit, item_unit):
                 written_off_qty += _float_or_zero(item.get("quantity"))
 
     requested_qty = 0.0
@@ -615,9 +606,7 @@ def _supply_material_estimate_control(cur, project_owner: dict, material_name: s
             item_package = _supply_work_package(item.get("workPackage") or item.get("work_package") or row.get("work_package"))
             if item_package != matched_package:
                 continue
-            if _material_control_key_resolved(cur, project, item_name, item_unit, company_id=company_id, project_id=project_owner["id"]) == target_key or (
-                _material_units_compatible(unit, item_unit) and _material_name_match_score(material_name, item_name) >= 0.55
-            ):
+            if _material_control_key_resolved(cur, project, item_name, item_unit, company_id=company_id, project_id=project_owner["id"]) == target_key and _material_units_compatible(unit, item_unit):
                 item_qty = _float_or_zero(item.get("quantity"))
                 delivered_qty = 0.0
                 cur.execute("""SELECT material_name, unit, received_quantity, COALESCE(work_package,'Основная') AS work_package
@@ -628,9 +617,7 @@ def _supply_material_estimate_control(cur, project_owner: dict, material_name: s
                     delivery_package = _supply_work_package(delivery_row.get("work_package"))
                     if delivery_package != item_package:
                         continue
-                    if _material_control_key_resolved(cur, project, delivery_row.get("material_name"), delivery_row.get("unit"), company_id=company_id, project_id=project_owner["id"]) == target_key or (
-                        _material_units_compatible(unit, delivery_row.get("unit")) and _material_name_match_score(material_name, delivery_row.get("material_name")) >= 0.55
-                    ):
+                    if _material_control_key_resolved(cur, project, delivery_row.get("material_name"), delivery_row.get("unit"), company_id=company_id, project_id=project_owner["id"]) == target_key and _material_units_compatible(unit, delivery_row.get("unit")):
                         delivered_qty += _float_or_zero(delivery_row.get("received_quantity"))
                 requested_qty += max(0.0, item_qty - delivered_qty)
 

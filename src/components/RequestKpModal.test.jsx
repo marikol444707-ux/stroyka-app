@@ -2,8 +2,8 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import RequestKpModal from './RequestKpModal';
 
-it('keeps distinct supplier IDs and changes selection only on an explicit checkbox action', () => {
-  const send = jest.fn();
+it('keeps distinct supplier IDs and changes selection only on an explicit checkbox action', async () => {
+  const send = jest.fn().mockResolvedValue({error:'Проверьте повторяющиеся материалы'});
   function Fixture() {
     const [ids, setIds] = React.useState([]);
     return <RequestKpModal showRequestKpModal={7} setShowRequestKpModal={jest.fn()}
@@ -27,6 +27,7 @@ it('keeps distinct supplier IDs and changes selection only on an explicit checkb
   fireEvent.click(screen.getByRole('button', { name: 'Отправить (1)' }));
   expect(send).toHaveBeenCalledTimes(1);
   expect(send).toHaveBeenCalledWith('2099-09-21T14:00:00+03:00', {'2':[0]});
+  expect(await screen.findByText('Проверьте повторяющиеся материалы')).toBeInTheDocument();
 });
 
 it('sends different overlapping item sets to suppliers and blocks empty sets', () => {

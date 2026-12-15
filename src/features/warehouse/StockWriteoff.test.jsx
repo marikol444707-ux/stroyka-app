@@ -18,3 +18,8 @@ test('списание проверяет причину, количество �
   expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toMatchObject({quantity:2,reason:'Брак',expected:3});
  } finally {global.fetch=old;}
 });
+test('tracked stock requires a receipt lot',()=>{
+ render(<StockWriteoff companyId={2} stock="main" rows={[{id:5,companyId:2,name:'Смесь',quantity:3,unit:'шт',lots:[{id:8,available:3}]}]}/>);
+ fireEvent.change(screen.getByLabelText('Остаток для списания'),{target:{value:'5'}});
+ expect(screen.getByLabelText('Приходная партия')).toBeInTheDocument();
+});

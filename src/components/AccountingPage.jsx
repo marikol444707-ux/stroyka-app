@@ -157,7 +157,7 @@ export default function AccountingPage(props) {
             supplierInvoices={supplierInvoices}
             user={user}
           />
-          <AccountingSummaryPanel selectedCompanyId={companyContext.selectedCompanyId} expenseReports={expenseReports}
+          <AccountingSummaryPanel canSeeProfit={['директор','бухгалтер','сметчик'].includes(companyContext?.selectedCompany?.role || user?.role)} selectedCompanyId={companyContext.selectedCompanyId} expenseReports={expenseReports}
             staff={staff} interimActs={interimActs} expByCategory={props.expByCategory} estimatesList={estimatesList}
             C={C}
             card={card}
@@ -376,7 +376,7 @@ export default function AccountingPage(props) {
       )}
 
       {accountingTab === 'documents' && (
-        <AccountingDocumentsPanel
+        <AccountingDocumentsPanel canSeeProfit={['директор','бухгалтер','сметчик'].includes(companyContext?.selectedCompany?.role || user?.role)}
           expByCategory={props.expByCategory}
           projectPaymentInAmount={projectPaymentInAmount}
           estimatesList={estimatesList}

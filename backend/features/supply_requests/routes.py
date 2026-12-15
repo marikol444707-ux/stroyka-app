@@ -686,6 +686,8 @@ def register_supply_request_read_module(app, deps):
                 client_account_roles=CLIENT_ACCOUNT_ROLES,
                 x_company_id=x_company_id, x_company_mode=x_company_mode,
             )
+            if actor.get('role') in ('прораб','технадзор','стройконтроль'):
+                raise HTTPException(403,'Нет доступа к сравнению цен поставщиков')
             cur.execute(
                 """SELECT o.id, o.supplier_id, o.price_per_unit, o.total_price, o.delivery_days,
                           o.payment_terms, o.vat_included, o.valid_until, o.items_kp_json, o.status,
@@ -1240,13 +1242,14 @@ def register_supply_request_write_module(app, deps):
                                AND status='Новая'""",(ids,company))
                 if cur.rowcount != len(ids):
                     raise HTTPException(409,"Состав заявок изменился")
-                items = _attach_supply_estimate_control(cur,base["project"],items,company_id=company,project_id=base["project_id"])
+                from .decisions import combined_header, merge_lines
+                items = _attach_supply_estimate_control(cur,base["project"],merge_lines(items),company_id=company,project_id=base["project_id"])
                 check_lines(items, _enforce_supply_estimate_control, "общая заявка")
                 reason = "Объединены заявки " + ", ".join("№"+str(row["id"]) for row in rows)
                 cur.execute("""INSERT INTO supply_requests(material_name,quantity,unit,project,project_id,company_id,work_package,
                     delivery_address,created_by,date,status,requested_by_role,requested_by_id,urgency,category,items_json,notes)
-                    VALUES(%s,%s,'поз.',%s,%s,%s,%s,%s,%s,CURRENT_DATE,'Новая',%s,%s,%s,%s,%s,%s) RETURNING id""",
-                    (items[0]["materialName"][:160]+" и ещё "+str(len(items)-1)+" поз.",len(items),base["project"],
+                    VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,CURRENT_DATE,'Новая',%s,%s,%s,%s,%s,%s) RETURNING id""",
+                    (*combined_header(items),base["project"],
                      base["project_id"],company,package,base["delivery_address"],actor["name"],actor["role"],actor["id"],
                      next((r["urgency"] for r in rows if r["urgency"] and r["urgency"]!="обычная"),base["urgency"]),
                      base["category"],json.dumps(items,ensure_ascii=False),reason))
@@ -1392,7 +1395,7 @@ def register_supply_request_write_module(app, deps):
                     raise HTTPException(status_code=409, detail="Статус заявки изменился до подтверждения")
                 insert_audit_event(
                     cur, user_id=user_id, user_name=user_name, user_role=role,
-                    action="confirm_prorab", entity_type="supply_request", entity_id=id,
+                    action="approve_director" if role == "директор" else "confirm_prorab", entity_type="supply_request", entity_id=id,
                     description="Заявка утверждена", project_name=req.get("project") or "",
                     owner_scope="company", company_id=req.get("company_id"),
                 )
@@ -1746,7 +1749,7 @@ def register_supply_request_write_module(app, deps):
                 _ensure_supply_runtime_columns(cur)
             # Получаем количество из заявки для preview total
             cur.execute("SELECT id, quantity, material_name, unit, work_package, items_json, project, "
-                        "delivery_address, requester_snapshot_json, "
+                        "delivery_address, requester_snapshot_json, notes, "
                         "status, company_id, prorab_confirmed_at, director_approved_at "
                         "FROM supply_requests WHERE id=%s FOR UPDATE", (id,))
             req = cur.fetchone()
@@ -1792,6 +1795,8 @@ def register_supply_request_write_module(app, deps):
                 validate_rfq_dispatch_request(req)
             except SupplyRequestWorkflowViolation as exc:
                 raise HTTPException(status_code=exc.status_code, detail=exc.detail)
+            from .decisions import repair_combined_before_dispatch
+            data = repair_combined_before_dispatch(cur, req, data)
             created, recipient_rows, notification_rows = _stage_rfq(
                 cur, req, effective_user, supplier_ids, data, ledger_present)
             selected_scope_ids = supplier_ids

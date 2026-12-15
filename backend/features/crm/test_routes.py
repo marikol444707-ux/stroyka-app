@@ -235,6 +235,7 @@ class CrmRouteOwnershipTests(unittest.TestCase):
         self.assertEqual(sql.count("%s"), len(params))
         self.assertEqual(params[0], 4)
         self.assertEqual(params[8], "Директор")
+        self.assertEqual(params[13], "Директор")
         self.assertEqual(resolver_calls, [(None, "create", {"x_company_id": "4", "x_company_mode": "company"})])
         self.assertEqual(response, {"ok": True, "id": 77})
         self.assertIs(connection.cursor_kwargs[0].get("cursor_factory"), psycopg2.extras.RealDictCursor)

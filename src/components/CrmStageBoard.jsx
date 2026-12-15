@@ -109,7 +109,7 @@ export default function CrmStageBoard({
                     {crmStages.map(s => <option key={s} value={s}>{s}</option>)}
                   </select>
                   <div style={{display:'grid',gridTemplateColumns:createProjectFromLead?'1fr 44px 44px':'44px 44px',gap:'8px',marginTop:'10px',alignItems:'stretch'}}>
-                    {createProjectFromLead && (
+                    {lead.stage!=='Отказ' && createProjectFromLead && (
                       <button
                         onClick={() => createProjectFromLead(lead)}
                         disabled={!!lead.projectId}
@@ -150,7 +150,7 @@ export default function CrmStageBoard({
                 {crmStages.filter(s=>s!==stage).map(s=>(
                   <button key={s} onClick={()=>saveLead({...lead,stage:s})} style={{padding:'2px 8px',backgroundColor:C.bg,border:'1px solid '+C.border,borderRadius:'4px',cursor:'pointer',fontSize:'10px',color:C.textSec,flex:'0 0 auto',whiteSpace:'normal'}}>→{s}</button>
                 ))}
-                {createProjectFromLead&&(
+                {lead.stage!=='Отказ' && createProjectFromLead&&(
                   <button
                     onClick={()=>createProjectFromLead(lead)}
                     disabled={!!lead.projectId}

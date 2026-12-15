@@ -244,6 +244,10 @@ function SupplyEstimateControlBlock({ C, items, role }) {
       </div>
       <div style={{ display: 'grid', gap: '6px' }}>
         {rows.map(({ item, itemIndex, control }) => {
+          if (item.outsideEstimate || ['no_estimate_material','consumable_outside_estimate'].includes(control.status) ||
+              control.canonicalMatchType==='fuzzy' || (control.matchedWithDifferentUnit>0 && !control.matchedRows)) {
+            return <p key={itemIndex}>{item.materialName} · вне сметы{control.matchedWithDifferentUnit>0 && ' · Единица измерения отличается от сметы'}</p>;
+          }
           const [color, bg, border] = statusStyle(control.status);
           const unit = item.unit || control.unit || '';
           const showWork = control.status === 'composite_work_material' && control.workName
@@ -404,13 +408,15 @@ export function OffersBlock({
     companyContext?.mode, companyContext?.selectedCompanyId, companyContext?.selectedCompany?.companyId,
     companyContext?.selectedCompany?.role]);
   const recipientCheck = useSupplierOfferCheck({ API, scope, requestId: request.id, supplierOffers });
-  const offers = recipientCheck.offers;
+  const restricted = ['прораб','технадзор','стройконтроль'].includes(companyContext?.selectedCompany?.role || user?.role);
+  const offers = restricted ? recipientCheck.offers.map(({id,requestId,supplierId,status,requestedAt,respondedAt})=>
+    ({id,requestId,supplierId,status,requestedAt,respondedAt})) : recipientCheck.offers;
   const { active: activeOffers, history: historyOffers } = splitSupplierOffersByStatus(offers);
   if (offers.length === 0 && recipientCheck.status === 'idle') return null;
 
   const winner = activeOffers.find(o => o.status === 'Утверждено');
   const receivedOffers = activeOffers.filter(o => o.status === 'Получено' || o.status === 'Утверждено');
-  const compareResult = compareResultByReq[request.id];
+  const compareResult = restricted ? null : compareResultByReq[request.id];
   const compareLoading = compareLoadingReqId === request.id;
   const offerCounterText = ['loading', 'error'].includes(recipientCheck.status) ? '—' : activeOffers.length + ' активн.' + (historyOffers.length ? ' · история ' + historyOffers.length : '');
 
@@ -466,7 +472,7 @@ export function OffersBlock({
           <b style={{ color: C.text, fontSize: '12px' }}>📊 КП от поставщиков ({offerCounterText}){winner ? ' · ✅ выбрано' : ''}</b>
           {winner && <QuoteChoiceJournal API={API} offerId={winner.id} color={C.textSec} />}
         </div>
-        {canChooseOffer && !winner && (
+        {!restricted && canChooseOffer && !winner && (
           <button onClick={() => runCompareKp(request.id)} disabled={compareLoading || receivedOffers.length < 2} style={{ ...btnGr, padding: '4px 10px', fontSize: '11px', opacity: compareLoading ? 0.6 : 1 }}>
             <Bot size={11} />{compareLoading ? 'Сравниваем предложения…' : 'Сравнить предложения'}
           </button>
@@ -477,7 +483,7 @@ export function OffersBlock({
           </button>
         )}
       </div>
-      {canChooseOffer && !winner && receivedOffers.length < 2 && <p style={{ color: C.textSec, fontSize: 12 }}>Для сравнения нужны ответы двух поставщиков. Получено: {receivedOffers.length} из 2.</p>}
+      {!restricted && canChooseOffer && !winner && receivedOffers.length < 2 && <p style={{ color: C.textSec, fontSize: 12 }}>Для сравнения нужны ответы двух поставщиков. Получено: {receivedOffers.length} из 2.</p>}
       <CommercialComparison C={C} compareResult={compareResult} hasSelectedOffer={Boolean(winner)} onShowOffer={id => { const card = document.getElementById(`request-${request.id}-offer-${id}`); card?.scrollIntoView({ block: 'center' }); card?.focus({ preventScroll: true }); }} />
       {recipientCheck.status === 'loading' && <p role='status'>Обновляем КП и сведения об уведомлениях…</p>}
       {recipientCheck.error && (
@@ -655,7 +661,7 @@ export function SupplyRequestCard(props) {
           )}
           {needsSupplierDispatch && canDispatchKp && (
             <p style={{ color: C.warning, backgroundColor: C.warningLight, border: '1px solid ' + C.warningBorder, borderRadius: '6px', padding: '6px 8px', margin: '6px 0 0', fontSize: '11px' }}>
-              Поставщикам не отправлено{selectedSupplierCount > 0 ? ': выбрано ' + selectedSupplierCount + ', но КП-запросы не созданы' : ''}. Нажмите «Запросить КП».
+              {!request.dispatchFailed && (request.dispatchReason || (request.category?.trim() ? 'Для категории нет доступных поставщиков' : 'Не указана категория поставщиков'))} · Поставщикам не отправлено{selectedSupplierCount > 0 ? ': выбрано ' + selectedSupplierCount + ', но КП-запросы не созданы' : ''}. Нажмите «Запросить КП».
             </p>
           )}
           {request.status === 'Отклонена' && request.rejectReason && <p style={{ color: C.danger, margin: '4px 0 0', fontSize: '11px' }}>❌ Причина: {request.rejectReason}</p>}

@@ -77,8 +77,11 @@ export const supplyNoteValue = (lines, label) => {
 };
 
 export const supplyRequestOrigin = (req) => {
+  const linked = parseSupplyItems(req).some(item => !item.outsideEstimate &&
+    item.estimateControl?.canonicalMatchType==='exact' && item.estimateControl?.matchedRows>0);
+  const fromEstimate = linked ? {type:'estimate',label:'Из сметы',projectName:req.project,materialName:req.materialName,facts:[]} : null;
   const lines = supplyNoteLines(req);
-  if (!lines.length) return null;
+  if (!lines.length) return fromEstimate;
   const notes = lines.join('\n');
   const materialControl = lines.some(l => l.startsWith('MATERIAL_CONTROL_REQUEST:')) || notes.includes('Создано из контроля материалов');
   const normCoverage = notes.includes('Создано из ведомости') ||
@@ -86,7 +89,7 @@ export const supplyRequestOrigin = (req) => {
     notes.includes('NORM_ESTIMATE_REQUEST:') ||
     notes.includes('Пакетная заявка из черновика сметы') ||
     (notes.includes('Норма:') && notes.includes('Расчётная потребность'));
-  if (!materialControl && !normCoverage) return null;
+  if (!materialControl && !normCoverage) return fromEstimate;
   const projectName = supplyNoteValue(lines, 'Объект') || req.project || '';
   const materialName = supplyNoteValue(lines, 'Материал') || req.materialName || '';
   const facts = materialControl ? [

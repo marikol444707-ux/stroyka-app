@@ -53,6 +53,7 @@ describe('supplier notification evidence', () => {
     global.fetch.mockResolvedValue(response({ ok: true, created: 0, notifications: [] }));
     const deps = context();
     await createSupplyActions(deps).sendKpRequest();
+    expect(deps.refreshData).toHaveBeenCalledWith('supply');
     expect(deps.notify).toHaveBeenCalledWith(expect.stringContaining('Создано запросов КП: 0'), 'supply');
     expect(deps.notify).toHaveBeenCalledWith(expect.stringContaining('Статусы уведомлений неизвестны'), 'supply');
   });

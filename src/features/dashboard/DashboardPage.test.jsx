@@ -71,8 +71,8 @@ describe('DashboardPage notifications wiring', () => {
   });
 });
 
-test.each(['прораб','главный_инженер','директор','зам_директора','сметчик','бухгалтер'])('financial cards for %s', role => {
+test.each(['менеджер_crm','технадзор','стройконтроль','прораб','главный_инженер','директор','зам_директора','сметчик','бухгалтер'])('financial cards for %s', role => {
   mockStatsGrid.mockClear();
   render(<DashboardPage ui={{C:{}}} data={{initialDataLoaded:true,user:{role}}} actions={{}} />);
-  expect(mockStatsGrid.mock.calls[0][0].showMoney).toBe(!['прораб','главный_инженер'].includes(role));
+  expect(mockStatsGrid.mock.calls[0][0].showMoney).toBe(!['менеджер_crm','технадзор','стройконтроль','прораб','главный_инженер'].includes(role));
 });

@@ -487,7 +487,7 @@ export default function CrmPage({
               <ExternalLink size={12} />Открыть сравнение
             </a>
           )}
-          {lead.leadType === 'Клиент' && createProjectFromLead && (
+          {lead.stage !== 'Отказ' && lead.leadType === 'Клиент' && createProjectFromLead && (
             <button onClick={() => { setObjectError(''); setObjectDraft({ lead, name: lead.name || '' }); }} disabled={!!lead.projectId} style={{ ...btnG, padding: '6px 9px', fontSize: '11px', opacity: lead.projectId ? 0.7 : 1 }}>
               <Building2 size={12} />{lead.projectId ? 'Объект создан' : 'В объект'}
             </button>

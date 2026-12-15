@@ -43,6 +43,7 @@ describe('request creation in-flight protection', () => {
     await Promise.all([first, second]);
     expect(deps.supplyRequestCreationRef.current).toBe(false);
     expect(deps.refreshData).toHaveBeenCalledTimes(1);
+    expect(deps.refreshData).toHaveBeenCalledWith("supply");
   });
 
   it('sends the explicit delivery address with a new supplier request', async () => {
@@ -137,6 +138,7 @@ describe('request creation in-flight protection', () => {
     await createSupplyActions(deps)[method]();
     expect(global.fetch).toHaveBeenCalledTimes(2);
     expect(deps.refreshData).toHaveBeenCalledTimes(1);
+    expect(deps.refreshData).toHaveBeenCalledWith("supply");
   });
 
   it.each(['saveRequest', 'createSupplyReq'])('handles ambiguous network failure without retrying %s automatically', async method => {

@@ -1,3 +1,9 @@
+const quantityFormat = new Intl.NumberFormat('ru-RU',{maximumFractionDigits:6});
+export function formatQuantity(value) {
+  const n=Number(value);
+  return Number.isFinite(n) ? quantityFormat.format(n).replace(/[\u00a0\u202f]/g,' ') : '—';
+}
+
 const moneyFormat = new Intl.NumberFormat('ru-RU', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,

@@ -809,7 +809,13 @@ export const useAppDataLoaders = (ctx) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, activePage, initialDataLoaded, journalScope]);
 
-  const refreshData = async (page = activePage) => {
+  const refreshData = async (page = activePage, {afterWrite=false}={}) => {
+    // Do not reuse a read started before the server committed the change.
+    if (page==='supply' && afterWrite) {
+      const key = `${journalScope}:${mobileScopeForPage(page) || page}`;
+      const reads=[refreshRequests.current.get(key),...['/supply-requests','/supplier-offers'].map(path=>mobileApiRequestsRef.current.get(path))].filter(Boolean);
+      if (reads.length) await Promise.allSettled(reads);
+    }
     const refreshKey = `${journalScope}:${mobileScopeForPage(page) || page}`;
     const pending = refreshRequests.current.get(refreshKey);
     if (pending) return pending;

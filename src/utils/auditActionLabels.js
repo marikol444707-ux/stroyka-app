@@ -1,4 +1,8 @@
 const labels = {
+  access_enabled:'Доступ включён', confirm_prorab:'Подтверждение заявки прорабом',
+  combine:'Объединение заявок', login_unlocked:'Вход разблокирован',
+  rfq_dispatch_failed:'Ошибка рассылки запросов КП', request_kp:'Запрос коммерческого предложения',
+  reject:'Отклонение', approve:'Утверждение', login:'Вход', logout:'Выход',
   access_update:'Изменение прав доступа', approve_director:'Утверждение директором',
   assign_estimate_work:'Назначение работы по смете', company_data_export:'Выгрузка данных компании',
   create:'Создание записи', update:'Изменение записи', delete:'Удаление записи',
@@ -8,4 +12,4 @@ const labels = {
   customer_offer:'Передача допработы заказчику', customer_decision:'Решение заказчика',
   price_change:'Изменение цены', status_change:'Изменение статуса', cancel:'Отмена записи',
 };
-export const auditActionLabel = code => Object.prototype.hasOwnProperty.call(labels,code) ? labels[code] : code;
+export const auditActionLabel = code => Object.prototype.hasOwnProperty.call(labels,code) ? labels[code] : /[а-яё]/i.test(code || '') ? code : 'Действие в системе';
