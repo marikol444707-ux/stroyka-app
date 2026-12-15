@@ -89,6 +89,9 @@ class ExportCursor:
         self.store["queries"].append((text, params))
         self._one = None
         self._many = []
+        if lowered.startswith("select 1 where to_regclass("):
+            self._one = (1,)
+            return
         if lowered.startswith("select pg_advisory_xact_lock"):
             return
         if lowered.startswith("select * from company_data_exports where company_id=%s and source=%s"):

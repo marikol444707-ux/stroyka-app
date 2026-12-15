@@ -391,6 +391,22 @@ class CompanyBoundaries(unittest.TestCase):
             finally:
                 cache.reset(token)
 
+    def test_concurrent_export_checks_leave_table_writable(self):
+        from ..company_data_export.schema import ensure_company_data_export_schema
+        with self.main.get_db() as first, self.main.get_db() as second:
+            first.autocommit = second.autocommit = False
+            with first.cursor() as a, second.cursor() as b:
+                ensure_company_data_export_schema(a)
+                first.commit()
+                a.execute("SET LOCAL lock_timeout='2s'")
+                b.execute("SET LOCAL lock_timeout='2s'")
+                ensure_company_data_export_schema(a)
+                ensure_company_data_export_schema(b)
+                a.execute("INSERT INTO company_data_exports(company_id) VALUES (2)")
+                b.execute("INSERT INTO company_data_exports(company_id) VALUES (2)")
+                first.rollback()
+                second.rollback()
+
     def test_duplicate_projects_stop_migration(self):
         from importlib import import_module
         migration = import_module("migrations.versions.0147_project_agreements")
