@@ -104,8 +104,6 @@ def progress_sections(old, data, previous, *, projected=False):
 def save_history(cur, scope, actor, estimate_id, version, comment, old, sections):
     before = _estimate_sections_total_for_summary(old)
     after = _estimate_sections_total_for_summary(sections)
-    if old == sections:
-        return
     author = actor.get("name") or str(actor["id"])
     cur.execute("""INSERT INTO estimate_versions (estimate_id,version_label,sections_json,total,comment,created_by)
                    VALUES (%s,%s,%s,%s,%s,%s)""",
