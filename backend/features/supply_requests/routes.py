@@ -1795,7 +1795,7 @@ def register_supply_request_write_module(app, deps):
                 validate_rfq_dispatch_request(req)
             except SupplyRequestWorkflowViolation as exc:
                 raise HTTPException(status_code=exc.status_code, detail=exc.detail)
-            from .decisions import repair_combined_before_dispatch
+            from backend.features.supply_requests.decisions import repair_combined_before_dispatch
             data = repair_combined_before_dispatch(cur, req, data)
             created, recipient_rows, notification_rows = _stage_rfq(
                 cur, req, effective_user, supplier_ids, data, ledger_present)

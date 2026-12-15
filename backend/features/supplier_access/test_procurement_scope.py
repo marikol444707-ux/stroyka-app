@@ -73,13 +73,13 @@ class Connection:
         self.rollbacks += 1
 
 
-def load_routes(connection, *, package_allowed=True):
+def load_routes(connection, *, package_allowed=True, selected_role="прораб"):
     def resolve_actor(cur, user, company_id, mode, **kwargs):
         if not company_id:
             raise HTTPException(409, "Компания заявки не определена")
         if company_id != user["company_id"]:
             raise HTTPException(403, "Компания недоступна")
-        return {"companyId": company_id}, {**user, "role": "прораб"}
+        return {"companyId": company_id}, {**user, "role": selected_role}
 
     namespace = {
         "Optional": Optional, "Depends": Depends, "Header": Header,
@@ -115,11 +115,18 @@ class ProcurementScopeTest(unittest.TestCase):
         self.assertTrue(all(row.get("capabilityStatus") == "not_checked" for row in result["suppliers"]))
         self.assertTrue(all(row["aiRecommend"] is False for row in result["suppliers"]))
 
+    def test_foreman_membership_cannot_compare_even_with_director_default(self):
+        connection = Connection(Cursor(company_id=1,populated=True))
+        with self.assertRaises(HTTPException) as error:
+            load_routes(connection)[NAMES[1]](7,current_user={"id":1,"role":"директор","company_id":1})
+        self.assertEqual(error.exception.status_code,403)
+        self.assertTrue(connection.closed)
+
     def test_authorized_reads_use_only_company_links_history_and_offers(self):
         for name in NAMES:
             with self.subTest(route=name):
                 connection = Connection(Cursor(company_id=1, populated=True))
-                result = load_routes(connection)[name](
+                result = load_routes(connection,selected_role="директор")[name](
                     7, current_user={"id": 1, "role": "директор", "company_id": 1},
                 )
                 if name == NAMES[0]:
