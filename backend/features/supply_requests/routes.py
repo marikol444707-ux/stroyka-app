@@ -509,8 +509,8 @@ def register_supply_request_read_module(app, deps):
                    r.max_outbox_id AS "maxOutboxId",
                    r.max_queued_at AS "maxQueuedAt",
                    r.status,
-                   r.requested_at AS "requestedAt",
-                   r.responded_at AS "respondedAt"
+                   r.requested_at::timestamptz AS "requestedAt",
+                   r.responded_at::timestamptz AS "respondedAt"
               FROM supply_request_recipients r
               LEFT JOIN suppliers s0 ON s0.id=r.supplier_id
               LEFT JOIN suppliers s ON s.id=r.target_supplier_id
@@ -521,7 +521,7 @@ def register_supply_request_read_module(app, deps):
         if not rows:
             cur.execute("""
                 SELECT o.id AS offer_id, o.request_id, o.company_id, o.supplier_id,
-                       o.status, o.requested_at, o.responded_at, s.name AS supplier_name, s.email AS supplier_email
+                       o.status, o.requested_at::timestamptz AS requested_at, o.responded_at::timestamptz AS responded_at, s.name AS supplier_name, s.email AS supplier_email
                   FROM supplier_offers o
                   LEFT JOIN suppliers s ON s.id=o.supplier_id
                  WHERE o.request_id=%s
@@ -793,6 +793,7 @@ def register_supply_request_stock_module(app, deps):
             role = next((actor.get("role") for actor in effective_company_actors(current_user, company_context)
                          if actor.get("companyId") == company_id), current_user.get("role"))
             hide_costs = is_worker or role in ("прораб","кладовщик") or role in WORKER_EXECUTION_ROLES
+            show_budget = not hide_costs and role in ("директор", "зам_директора", "бухгалтер")
             if is_worker:
                 current_user_id = str(current_user.get("id") or "")
                 current_user_name = (current_user.get("name") or "").strip().lower()
@@ -881,7 +882,7 @@ def register_supply_request_stock_module(app, deps):
             project_budget = 0.0
             project_approved_cost = 0.0
             project_pending_cost = 0.0
-            if project and not hide_costs:
+            if project and show_budget:
                 try:
                     cur.execute("SELECT budget FROM projects WHERE company_id=%s AND name=%s", (company_id, project))
                     pr = cur.fetchone()
@@ -946,7 +947,7 @@ def register_supply_request_stock_module(app, deps):
                 "shortage": shortage,
                 "stockMatches": stock_matches,
                 "project": project,
-                **({} if hide_costs else {
+                **({} if not show_budget else {
                     "projectBudget": project_budget,
                     "projectApprovedCost": project_approved_cost,
                     "projectPendingCost": project_pending_cost,

@@ -5,6 +5,7 @@ import {
   isEstimateMaterialItem,
   isEstimateWorkItem,
   normalizeEstimateWorkingItem,
+  estimateItemTotal,
 } from './estimateUtils';
 
 describe('estimate difference rows', () => {
@@ -134,4 +135,12 @@ describe('estimate material summary', () => {
 test('a new plaster line uses square meters, and a chosen bag unit is kept', () => {
   expect(inferEstimateUnit({ name: 'Штукатурка стен', itemType: 'work', unit: '' }, 'Отделка')).toBe('м2');
   expect(inferEstimateUnit({ name: 'Штукатурная смесь', itemType: 'material', unit: 'мешок' }, 'Отделка')).toBe('мешок');
+});
+
+test('opening a manual estimate keeps the server rate even with a stale cached total', () => {
+  const item={name:'Плитка',unit:'шт',type:'material',quantity:20,priceMaterial:100,lineTotal:200};
+  expect(estimateItemTotal(normalizeEstimateWorkingItem(item))).toBe(2000);
+  for(const imported of [{...item,isImported:true},{...item,rawUnit:'шт'},{...item,priceMaterial:undefined}]){
+    expect(estimateItemTotal(normalizeEstimateWorkingItem(imported))).toBe(200);
+  }
 });

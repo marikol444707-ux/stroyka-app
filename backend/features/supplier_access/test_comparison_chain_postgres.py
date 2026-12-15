@@ -73,6 +73,10 @@ class ComparisonChainPostgresTests(unittest.TestCase):
         for role in ('кладовщик', 'снабженец'):
             if role not in self.fixture['users']:
                 CompanyBoundaries.add_role(self, role)
+            check = self.api(role, 'GET', path + '/stock-check')
+            self.assertIn('stockMatches', check)
+            self.assertTrue({'projectBudget', 'projectApprovedCost', 'projectPendingCost',
+                             'budgetRiskPercent'}.isdisjoint(check))
             rows = [r for r in self.api(role, 'GET', '/supplier-offers') if r['id'] in ids]
             self.assertEqual(len(rows), 2)
             for row in rows:
@@ -170,7 +174,11 @@ class ComparisonChainPostgresTests(unittest.TestCase):
         chosen = [o for o in self.api('director','GET','/supplier-offers') if o['requestId']==request['id']
                   and o['status']=='Утверждено']
         self.assertEqual([o['id'] for o in chosen],[offers[2]])
-        self.assertTrue(chosen[0]['requestedAt'])
+        self.assertIsNotNone(dt.datetime.fromisoformat(chosen[0]['requestedAt']).utcoffset())
+        received = self.api('director', 'GET', path + '/recipients')
+        self.assertTrue(received)
+        for recipient in received:
+            self.assertIsNotNone(dt.datetime.fromisoformat(recipient['requestedAt']).utcoffset())
 
     def test_category_approval_sends_email_after_commit(self):
         f = self.fixture

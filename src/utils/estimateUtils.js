@@ -204,11 +204,17 @@ export const suggestEstimateMeasurementBasis = (it={}, sectionName='') => {
 export const estimateMeasurementBasisOf = (it={}, sectionName='') => (it.measurementBasis && ESTIMATE_MEASUREMENT_BASE_BY_ID[it.measurementBasis]) ? it.measurementBasis : suggestEstimateMeasurementBasis(it, sectionName);
 export const estimateItemLooksImported = (item={}) => {
   if (item?.isImported) return true;
-  return [
+  const hasImportMetadata = [
     'rawUnit','rawQuantity','unitFactor','quantityBase','quantityCoefficient','quantityFinal',
     'baseUnitPrice','costCoefficient','baseTotal','costIndex','currentTotal','lineTotalSource',
-    'lineTotal','totalWork','totalMaterial','parentWorkKey','parentWorkName','resourceRole'
+    'totalWork','totalMaterial','parentWorkKey','parentWorkName','resourceRole'
   ].some(key => item?.[key] !== undefined && item?.[key] !== null && item?.[key] !== '');
+  if (hasImportMetadata) return true;
+  if (item?.lineTotal == null || item.lineTotal === '') return false;
+  // A cached lineTotal alone must not turn a priced manual row into an import.
+  // For these rows the estimate summary uses quantity times the explicit rates.
+  const priced = toNum(item.priceWork)>0 || toNum(item.priceMaterial)>0;
+  return !(priced && toNum(item.quantity)>0 && toNum(item.lineTotal)>=0 && !item.importKind);
 };
 export const authoritativeImportedUnit = (item={}) => {
   const current = String(item.unit || '').trim();
