@@ -238,6 +238,17 @@ class ProjectPaymentRoutesTest(unittest.TestCase):
         self.assertEqual(ctx.exception.status_code, 404)
         self.assertTrue(connection.rolled_back)
 
+    def test_deputy_cannot_reverse_hidden_executor_payment(self):
+        row = dict(company_id=3, project_name='Объект', work_package='', amount=-500)
+        cursor = FakeCursor(fetchone_results=[row,None,{'id':88}], ledger_exists=True)
+        app,connection,_ = build(cursor)
+        with patch('backend.features.project_payment_access.routes.resolve_resource_company_actor',
+                   lambda *a,**kw:({}, {'role':'зам_директора'})):
+            with self.assertRaises(HTTPException) as error:
+                app.routes[('DELETE','/project-payments/{id}')](id=5,x_company_id='3',x_company_mode='company',_current_user={})
+        self.assertEqual(error.exception.status_code,403)
+        self.assertFalse(connection.committed)
+
     def test_delete_creates_negative_reversal(self):
         row = {"company_id": 3, "project_name": "Объект", "work_package": "",
                "amount": 500, "note": "оплата", "date": "2026-07-28", "added_by": "Тест"}

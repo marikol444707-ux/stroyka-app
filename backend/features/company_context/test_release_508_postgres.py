@@ -165,7 +165,8 @@ class ReleaseChecks(unittest.TestCase):
             self.assertTrue(checked['rollback_verified'])
             self.assertEqual(checked['duplicate_groups'], 0)
             self.assertEqual(checked['missing_numbers'], 0)
-            self.assertEqual(len(checked['seconds']), 8)
+            self.assertEqual(len(checked['seconds']), 9)
+            self.assertIn('0151_site_rate_money', checked['seconds'])
             self.assertEqual(checked['api_columns'], ['company_id','owner_scope','project_id'])
             with self.db.cursor() as cur:
                 cur.execute("SELECT id,agreement_number FROM unexpected_works ORDER BY id")

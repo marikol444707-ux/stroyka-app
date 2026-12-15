@@ -290,7 +290,9 @@ def register_project_payments_module(app, deps):
             if deps.get('lock_settlement'):
                 deps['lock_settlement'](cur)
             cur.execute("""SELECT company_id,project_name,COALESCE(work_package,'') AS work_package,
-                                  amount,note,date,added_by
+                                  amount,note,date,added_by,
+                                  to_jsonb(project_payments)->>'expense_id' AS expense_id,
+                                  to_jsonb(project_payments)->>'own_expense_id' AS own_expense_id
                            FROM project_payments WHERE id=%s FOR UPDATE""", (id,))
             row = cur.fetchone()
             if not row:
@@ -323,6 +325,9 @@ def register_project_payments_module(app, deps):
                 platform_staff_roles=platform_staff_roles,
                 client_account_roles=client_account_roles,
             )
+            if (actor.get('role') == 'зам_директора' and float(row.get('amount') or 0) < 0
+                    and not (row.get('expense_id') or row.get('own_expense_id'))):
+                raise HTTPException(403, "Нет доступа к сторно этой выплаты")
             work_package = row.get("work_package") or ""
             require_project_access(actor, project_name)
             if not has_package_access(actor, work_package or "Основная"):

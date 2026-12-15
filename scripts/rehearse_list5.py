@@ -83,7 +83,7 @@ def rehearse(archive):
                 run('git','remote','add','origin',str(repo))
                 old = commit('0142')
                 elapsed = {}
-                for n in range(143,151):
+                for n in range(143,152):
                     path, = source.glob(f'{n:04d}_*.py')
                     shutil.copy(path,versions)
                     step = path.stem
