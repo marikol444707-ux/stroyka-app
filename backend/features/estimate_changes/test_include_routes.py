@@ -255,6 +255,21 @@ class EstimateChangeIncludeRouteTests(unittest.TestCase):
         self.assertEqual(response["estimate"]["revision"], 1)
         self.assertTrue(connection.committed)
 
+    def test_historical_unpriced_change_cannot_create_new_estimate(self):
+        for field, value in (("price", 0), ("total", None), ("price", "0.001"), ("price", "NaN")):
+            with self.subTest(field=field, value=value):
+                cursor = FakeCursor()
+                cursor.changes[0][field] = value
+                connection = FakeConnection(cursor)
+                app = self._register(connection)
+                with self.assertRaises(HTTPException) as raised:
+                    self._call(app, "/estimates/{id}/include-changes", {"changeIds": [21], "expectedRevision": 1})
+                self.assertEqual(raised.exception.status_code, 409)
+                self.assertIn("21", raised.exception.detail)
+                self.assertFalse(connection.committed)
+                self.assertFalse(any(sql.startswith(("INSERT INTO estimates", "UPDATE estimates", "UPDATE unexpected_works"))
+                                     for sql, _ in cursor.calls))
+
     def test_missing_revision_blocks_include_before_archival_or_new_estimate(self):
         cursor = FakeCursor()
         connection = FakeConnection(cursor)

@@ -443,9 +443,12 @@ def register_supply_request_read_module(app, deps):
         rows = annotate_delivery_visibility(cur, rows, current_user, viewer_supplier_ids)
         conn.close()
 
+        readers = {int(a["companyId"]): a for a in effective_company_actors(current_user, company_context)
+                   if a.get("companyId")} if is_internal_supply_reader else {}
+
         def _visible(row):
             disclosure = row.pop("_supplierDelivery", None)
-            body = _supply_response_for_role(row, current_user)
+            body = _supply_response_for_role(row, readers.get(int(row.get("companyId") or 0), current_user))
             if role == "поставщик":
                 return present_supplier_request(body, disclosure)
             return body
@@ -686,7 +689,7 @@ def register_supply_request_read_module(app, deps):
                 client_account_roles=CLIENT_ACCOUNT_ROLES,
                 x_company_id=x_company_id, x_company_mode=x_company_mode,
             )
-            if actor.get('role') in ('прораб','технадзор','стройконтроль'):
+            if actor.get('role') in ('прораб','кладовщик','технадзор','стройконтроль'):
                 raise HTTPException(403,'Нет доступа к сравнению цен поставщиков')
             cur.execute(
                 """SELECT o.id, o.supplier_id, o.price_per_unit, o.total_price, o.delivery_days,
@@ -789,7 +792,7 @@ def register_supply_request_stock_module(app, deps):
             company_id = int(req["company_id"])
             role = next((actor.get("role") for actor in effective_company_actors(current_user, company_context)
                          if actor.get("companyId") == company_id), current_user.get("role"))
-            hide_costs = is_worker or role == "прораб" or role in WORKER_EXECUTION_ROLES
+            hide_costs = is_worker or role in ("прораб","кладовщик") or role in WORKER_EXECUTION_ROLES
             if is_worker:
                 current_user_id = str(current_user.get("id") or "")
                 current_user_name = (current_user.get("name") or "").strip().lower()
@@ -1208,8 +1211,8 @@ def register_supply_request_write_module(app, deps):
                 _, actor = resolve_resource_company_actor(cur,current_user,company,"create",
                     claimed_company_id=company,x_company_id=x_company_id,x_company_mode=x_company_mode,
                     platform_staff_roles=PLATFORM_STAFF_ROLES,client_account_roles=CLIENT_ACCOUNT_ROLES)
-                if actor["role"] not in ("прораб","директор"):
-                    raise HTTPException(403,"Объединение доступно прорабу и директору")
+                if actor["role"] not in ("прораб","директор","зам_директора"):
+                    raise HTTPException(403,"Объединение доступно прорабу, директору и заместителю директора")
                 cur.execute("SELECT pg_advisory_xact_lock(%s,%s)",(1735289201,company))
                 cur.execute("""SELECT id,project_id,project,category,work_package,delivery_address,items_json,
                             material_name,quantity,unit,urgency,notes FROM supply_requests

@@ -28,7 +28,13 @@ def _accepted_quantity(value):
 def project_delivery_prices(rows, visibility_roles, default_role):
     for row in rows:
         company = int(row.get("companyId") or row.get("company_id") or 0)
-        if visibility_roles.get(company, default_role) == "прораб":
+        role = visibility_roles.get(company, default_role)
+        if role == "кладовщик":
+            # Keep the receiving workflow, not the commercial documents or AI transcription.
+            for key in ("documentUrl", "photoUrl", "receiptOriginalUrls", "documentParties",
+                        "paymentDeadline", "aiCheckResult"):
+                row.pop(key, None)
+        if role in ("прораб", "кладовщик"):
             row.pop("pricePerUnit", None)
             row.pop("totalPrice", None)
     return rows

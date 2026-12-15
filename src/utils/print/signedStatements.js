@@ -1,3 +1,5 @@
+import {customerStatement} from './customerStatement';
+import {isSettlementAct} from '../actSettlement';
 import {signedAct} from '../signedPiecework';
 import {journalRowMatchesProject} from '../../features/work-journal/journalProjectMatch';
 import {docEsc, normalizeDocDate} from '../documentFormatUtils';
@@ -21,7 +23,7 @@ function workIds(act) {
     try { ids = JSON.parse(ids); } catch { return []; }
   }
   if (!Array.isArray(ids) || ids.some(id=>!Number.isSafeInteger(Number(id)) || Number(id)<=0)) return [];
-  return [...new Set(ids.map(Number))];
+  return ids.map(Number);
 }
 
 // Only the signed amount is authoritative. Explain it with the linked work
@@ -39,7 +41,7 @@ function actBreakdown(act, journal, total) {
     lines.push({id:act.id,name:work.description || 'Работы по акту',unit:actUnit(work.unit),qty,price,sum,
       outside:Boolean(work.unexpectedWorkId || work.unexpected_work_id)});
   }
-  if (!lines.length || lines.reduce((n,line)=>n+line.sum,0)!==total) return null;
+  if (new Set(ids).size!==ids.length || !lines.length || lines.reduce((n,line)=>n+line.sum,0)!==total) return null;
   return lines;
 }
 
@@ -52,11 +54,21 @@ export function signedStatement(kind, project, context, settings={}) {
     return error('Проверьте границы отчётного периода.');
   }
   const belongs = row=>company(row)===owner && journalRowMatchesProject(row,project,projects);
-  const acts=(interimActs || []).filter(a=>signedAct(a) && belongs(a)).filter(a=>{
+  const allActs=(interimActs || []).filter(a=>isSettlementAct(a) && signedAct(a) && belongs(a));
+  const acts=allActs.filter(a=>{
     const start=day(a.periodStart ?? a.period_start), end=day(a.periodEnd ?? a.period_end);
     return (!from || (start && start>=from)) && (!to || (end && end<=to));
   }).sort((a,b)=>a.id-b.id);
   if (!acts.length) return error('Нет подписанных актов, полностью входящих в выбранный период.');
+  const start=from || acts.map(a=>day(a.periodStart ?? a.period_start)).filter(Boolean).sort()[0];
+  const end=to || acts.map(a=>day(a.periodEnd ?? a.period_end)).filter(Boolean).sort().pop();
+  if (context.basis==='customer') {
+    if (new Set(allActs.map(a=>Number(a.id))).size!==allActs.length || allActs.some(a=>{
+      const first=day(a.periodStart ?? a.period_start), last=day(a.periodEnd ?? a.period_end);
+      return !Number.isSafeInteger(Number(a.id)) || Number(a.id)<=0 || !first || !last || first>last;
+    })) return error('Проверьте номера и периоды подписанных актов.');
+    return customerStatement(kind,project,context,settings,{acts,allActs,start,end,workIds,today:statementToday()});
+  }
   const journal=new Map((workJournal || []).filter(belongs).map(w=>[Number(w.id),w]));
   const sections=[[],[],[]];
   const seen=new Set();
@@ -72,26 +84,23 @@ export function signedStatement(kind, project, context, settings={}) {
     if (lines) lines.forEach(line=>sections[line.outside?1:0].push(line));
     else sections[2].push({id,name:'По подписанному акту № '+id,sum});
   }
-  const start=from || acts.map(a=>day(a.periodStart ?? a.period_start)).filter(Boolean).sort()[0];
-  const end=to || acts.map(a=>day(a.periodEnd ?? a.period_end)).filter(Boolean).sort().pop();
   const number=String(settings.number || '').trim();
   const contract=settings.contract || project.contractNumber || project.contract_number;
-  const customer=settings.customer || project.client || project.customerName;
   const contractor=companyOrganizationLine(req,companyName);
-  const sender=settings.sender || req?.directorName;
-  const receiver=settings.receiver || project.customerRepresentative;
+  const sender=settings.sender;
+  const receiver=settings.receiver;
   const date=actDate(settings.date || statementToday());
-  const missing = [number,contract,customer,contractor,sender,receiver,start,end,date].some(v=>!String(v||'').trim());
-  const title=kind==='КС-2'?'Акт о приёмке выполненных работ':'Справка о стоимости выполненных работ';
+  const missing = [number,contract,contractor,sender,receiver,start,end,date].some(v=>!String(v||'').trim());
+  const title=kind==='КС-2'?'Детализация по актам исполнителей':'Итоги по актам исполнителей';
   const text=v=>docEsc(v || 'не указано');
-  let html='<section class="signed-statement"><h2>'+kind+' № '+text(number)+' от '+text(date)+'</h2><h3>'+title+'</h3>';
+  let html='<section class="signed-statement"><h2>Внутренний расчёт № '+text(number)+' от '+text(date)+'</h2><h3>'+title+'</h3>';
   if (missing || sections[2].length) {
     html+='<p><b>Черновик. '+(missing?'Заполните реквизиты в разделе «Бухгалтерия → Документы». ':'')
       +(sections[2].length?'Сверьте детализацию актов.':'')+'</b></p>';
   }
   html+='<p>Объект — '+text(project.name)+' · Договор — '+text(contract)+'</p>'
     +'<p>Период с '+text(actDate(start))+' по '+text(actDate(end))+'</p>'
-    +'<p>Подрядчик — '+text(contractor)+'</p><p>Заказчик — '+text(customer)+'</p>'
+    +'<p>Компания — '+text(contractor)+'</p><p>Расценки исполнителей. Для внутренней сверки.</p>'
     +'<p>Основание — подписанные акты № '+[...seen].join(', ')+'.</p>';
   const names=['Раздел 1. Работы по смете','Раздел 2. Работы вне сметы','Акты без сверенной детализации'];
   sections.forEach((rows,i)=>{

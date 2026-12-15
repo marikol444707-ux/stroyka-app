@@ -80,8 +80,11 @@ def register_supplier_invoices_module(app, deps):
                     x_company_id=x_company_id,
                     x_company_mode=x_company_mode,
                 )
+                actors = effective_company_actors(current_user, company_context)
+                # Warehouse staff use the quantity-only receipts and delivery endpoints.
+                # Filter before pagination, including actors in a mixed company context.
                 internal_scope_sql, internal_scope_params = _supplier_invoice_internal_visibility_filter(
-                    effective_company_actors(current_user, company_context),
+                    [a for a in actors if a.get("role") != "кладовщик"],
                 )
             except Exception:
                 cur.close(); conn.close()

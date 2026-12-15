@@ -1092,6 +1092,16 @@ def register_estimate_changes_module(app, deps):
                 quantity = _number(change.get("delta_quantity")) or _number(change.get("quantity"))
                 price = _number(change.get("price"))
                 change_type = str(change.get("change_type") or "Работа вне сметы")
+                # Historical approvals could predate the price check. Never transfer
+                # an unpriced addition or substitute the base estimate unit rate.
+                if change_type != "Исключение объёма":
+                    try:
+                        checked = [Decimal(str(change.get(key) or 0)).quantize(
+                            Decimal("0.01"), rounding=ROUND_HALF_UP) for key in ("price", "total")]
+                    except InvalidOperation:
+                        checked = []
+                    if not checked or any(not value.is_finite() or value <= 0 for value in checked):
+                        raise HTTPException(409, f"Допработа № {change_id} без подтверждённой цены или суммы. Сверьте соглашение до включения в смету.")
                 section_name = change.get("section_name")
                 item_name = change.get("estimate_item_name")
                 target = find_item(section_name, item_name or description) if item_name or description else None

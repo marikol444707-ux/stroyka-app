@@ -99,6 +99,14 @@ ROW = {"id": 1, "companyId": 3, "name": "Объект", "clientId": 7, "client":
 
 
 class ProjectsRoutesTest(unittest.TestCase):
+    def test_buyer_project_omits_budget_without_hiding_directors_budget(self):
+        app, _ = build(FakeCursor(rows=[dict(ROW), dict(ROW, id=2, companyId=4)]), actors=[
+            {'companyId': 3, 'role': 'снабженец'}, {'companyId': 4, 'role': 'директор'}])
+        buyer, director = app.routes[('GET', '/projects')](current_user={})
+        self.assertNotIn('budget', buyer)
+        self.assertNotIn('estimateSummary', buyer)
+        self.assertEqual(director['budget'], 1000000)
+
     def test_customer_card_contains_only_customer_fields(self):
         row = {**ROW, 'futurePrivateField': 'secret'}
         app, _conn = build(FakeCursor(rows=[row]), actors=[{'companyId': 3, 'role': 'заказчик'}])

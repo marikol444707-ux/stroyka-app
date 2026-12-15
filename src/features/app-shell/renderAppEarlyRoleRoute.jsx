@@ -382,8 +382,7 @@ export function renderAppEarlyRoleRoute({
           buildSupervisorMonthlyReport: builders.buildSupervisorMonthlyReport,
           buildPrescriptionContent: builders.buildPrescriptionContent,
           buildSupplementaryAgreementContent: builders.buildSupplementaryAgreementContent,
-          showKS2: builders.showKS2,
-          buildKS3Content: builders.buildKS3Content,
+          showStatement: builders.showStatement,
           doPrint: selectors.doPrint,
         }}
       />

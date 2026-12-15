@@ -67,6 +67,24 @@ class ComparisonChainPostgresTests(unittest.TestCase):
         self.api('director', 'PUT', '/supplier-offers/'+str(ids[1]), {'action': 'select'})
         self.assertEqual(self.sql('SELECT status FROM supplier_offers WHERE id=%s', (ids[1],)), [('Утверждено',)])
 
+    def test_warehouse_sees_status_but_buyer_keeps_offer_prices(self):
+        from ..company_context.test_december_boundaries_postgres import CompanyBoundaries
+        path, ids = self.chain()
+        for role in ('кладовщик', 'снабженец'):
+            if role not in self.fixture['users']:
+                CompanyBoundaries.add_role(self, role)
+            rows = [r for r in self.api(role, 'GET', '/supplier-offers') if r['id'] in ids]
+            self.assertEqual(len(rows), 2)
+            for row in rows:
+                self.assertIn('status', row)
+                if role == 'кладовщик':
+                    self.assertTrue({'pricePerUnit','totalPrice','itemsKpJson','pdfUrl','awardedItemsJson'}.isdisjoint(row))
+                else:
+                    self.assertGreater(row['totalPrice'], 0)
+        self.api('кладовщик', 'GET', path+'/compare-kp', expected=403)
+        self.assertTrue(all('payloadJson' not in entry for entry in self.api(
+            'кладовщик', 'GET', '/supplier-offers/'+str(ids[0])+'/history')))
+
     def test_expired_quote_and_model_disagreement_are_excluded(self):
         path, ids = self.chain()
         self.sql('UPDATE supplier_offers SET valid_until=%s WHERE id=%s', (dt.date.today()-dt.timedelta(days=1), ids[1]))
@@ -179,6 +197,34 @@ class ComparisonChainPostgresTests(unittest.TestCase):
         finally:
             self.sql("UPDATE suppliers SET email=%s WHERE id=%s",(f['users']['supplier']['email'],supplier))
             self.sql("UPDATE company_supplier_links SET local_category=DEFAULT WHERE company_id=2 AND supplier_id=%s",(supplier,))
+
+    def test_deputy_combines_without_gaining_approval_outside_estimate(self):
+        from ..company_context.test_december_boundaries_postgres import CompanyBoundaries
+        f = self.fixture
+        for role in ('зам_директора', 'мастер', 'кладовщик'):
+            if role not in f['users']:
+                CompanyBoundaries.add_role(self, role)
+            uid = f['users'][role]['id']
+            self.sql("UPDATE users SET assigned_packages=%s WHERE id=%s", (json.dumps([f['workPackage']]), uid))
+            self.sql("UPDATE user_company_roles SET assigned_packages=%s WHERE user_id=%s AND company_id=2",
+                     (json.dumps([f['workPackage']]), uid))
+        ids = []
+        for qty in [1, 2]:
+            item = dict(materialName='Новая позиция вне сметы 9', unit='шт', quantity=qty,
+                        workPackage=f['workPackage'])
+            req = self.api('мастер', 'POST', '/supply-requests', dict(
+                companyId=2, project=f['project'], workPackage=f['workPackage'], items=[item]))
+            ids.append(req['id'])
+        endpoint = '/supply-requests/combine'
+        data = dict(companyId=2, requestIds=ids)
+        self.api('кладовщик', 'POST', endpoint, data, expected=403)
+        row = self.api('зам_директора', 'POST', endpoint, data)
+        self.assertEqual(row['quantity'], 3)
+        self.assertTrue(row['outsideEstimate'])
+        self.api('зам_директора', 'POST', endpoint, data, expected=409)
+        path = f"/supply-requests/{row['id']}"
+        self.api('зам_директора', 'PUT', path, dict(action='approve_director'), expected=403)
+        self.api('director', 'PUT', path, dict(action='approve_director'))
 
     def test_collect_three_requests_and_approve_once(self):
         f = self.fixture

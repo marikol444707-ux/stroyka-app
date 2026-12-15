@@ -23,14 +23,14 @@ test.each(['прораб','главный_инженер'])('список изм
 test('аннулирование соглашения с причиной доступно директору, затем обновляется версия', async () => {
   const status = 'Утверждено отдельной допработой';
   const project = {name: 'Участок', id: 14, companyId: 2};
-  const work = {projectName: project.name, projectId: 14, companyId: 2, status, total: 15.11};
+  const work = {projectName: project.name, projectId: 14, companyId: 2, status, price: 15.11, total: 15.11};
   const ctx = {
     API: '', user:{role:'директор'}, isLeadership:true, activeProjectTab:'Изменения к смете',
     C:{}, Plus: () => null, Eye: () => null, FileText: () => null, fmtMeasure:String,
     isApprovedEstimateChangeStatus: s=>s===status, includableEstimateChanges: () => [],
     estimateReconciliationsForProject: () => [], ESTIMATE_CHANGE_VISIBLE_STATUSES:[status],
     refreshData:jest.fn(), unexpectedWorksList: [
-      {...work, id: 13, agreementNumber: 2}, {...work, id: 16, agreementNumber: 3},
+      {...work, id: 13, agreementNumber: 2, price:0, total:0}, {...work, id: 16, agreementNumber: 3},
       {...work, id: 18, agreementNumber: 4, companyId: 3, projectId: 60},
     ],
   };
@@ -39,6 +39,8 @@ test('аннулирование соглашения с причиной дос
   global.fetch = jest.fn().mockResolvedValue({ok:true});
   try {
     const {rerender} = render(<ProjectEstimateChangesTab ctx={ctx} project={project}/>);
+    expect(screen.getByRole('alert')).toHaveTextContent('Допработа № 13');
+    expect(screen.getAllByTitle('Печать доп.соглашения')).toHaveLength(1);
     expect(screen.getByText(/версия v3/)).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', {name:/Аннулировать/})[0]);
     await waitFor(()=>expect(ctx.refreshData).toHaveBeenCalledTimes(1));
