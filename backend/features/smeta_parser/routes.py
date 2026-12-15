@@ -383,6 +383,8 @@ def register_smeta_parser_module(app, deps):
                 if single_unit:
                     return _normalize_lsr_unit_text(single_unit.group(1))
                 if not re.match(r"^\d", compact):
+                    if compact in ("мест", "место", "места"):
+                        return "мест"
                     if compact.startswith("маш"):
                         return "маш-ч"
                     if compact.startswith("чел"):
@@ -803,11 +805,11 @@ def register_smeta_parser_module(app, deps):
                             "unit": unit,
                             "quantity": round(qty, 4),
                             "rawUnit": raw_unit,
-                            "rawQuantity": round(float(raw_qty or 0), 4),
+                            "rawQuantity": float(raw_qty or 0),
                             "unitFactor": unit_factor,
-                            "quantityBase": round(float(quantity_base), 4) if quantity_base is not None else None,
+                            "quantityBase": float(quantity_base) if quantity_base is not None else None,
                             "quantityCoefficient": round(float(quantity_coeff), 6) if quantity_coeff is not None else None,
-                            "quantityFinal": round(float(quantity_final), 4) if quantity_final is not None else None,
+                            "quantityFinal": float(quantity_final) if quantity_final is not None else None,
                             "baseUnitPrice": money.get("baseUnitPrice"),
                             "costCoefficient": money.get("costCoefficient"),
                             "baseTotal": money.get("baseTotal"),
@@ -884,11 +886,11 @@ def register_smeta_parser_module(app, deps):
                             "unit": unit,
                             "quantity": round(float(unit_qty or 0), 4),
                             "rawUnit": raw_unit,
-                            "rawQuantity": round(float(raw_qty or 0), 4),
+                            "rawQuantity": float(raw_qty or 0),
                             "unitFactor": unit_factor,
-                            "quantityBase": round(float(raw_qty or 0), 4),
+                            "quantityBase": float(raw_qty or 0),
                             "quantityCoefficient": 1,
-                            "quantityFinal": round(float(raw_qty or 0), 4),
+                            "quantityFinal": float(raw_qty or 0),
                             "baseUnitPrice": round(float(unit_price), 6) if unit_price is not None else None,
                             "costCoefficient": None,
                             "baseTotal": total,

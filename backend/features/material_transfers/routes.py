@@ -316,7 +316,7 @@ def register_material_transfers_module(app, deps):
                  "material_transfer", new_id, invoice_id, invoice_line_index))
 
             conn.commit()
-            _run_project_ai_control_safely(project_name, "material_transfer:create")
+            _run_project_ai_control_safely(project_name, "material_transfer:create", company_id, project_id)
             return {"id": new_id, "ok": True}
         except HTTPException:
             conn.rollback()
@@ -380,7 +380,7 @@ def register_material_transfers_module(app, deps):
                 conn.commit()
             else:
                 conn.rollback()
-            _run_project_ai_control_safely(transfer["projectName"], "material_transfer:sign")
+            _run_project_ai_control_safely(transfer["projectName"], "material_transfer:sign", transfer["companyId"], transfer.get("projectId"))
             return {"ok": True}
         except HTTPException:
             conn.rollback()
@@ -493,7 +493,7 @@ def register_material_transfers_module(app, deps):
                  "material_return_user", person_id))
             history_id = cur.fetchone().get("id")
             conn.commit()
-            _run_project_ai_control_safely(project_name, "material_transfer:return")
+            _run_project_ai_control_safely(project_name, "material_transfer:return", company_id, project["id"])
             return {"ok": True, "id": history_id}
         except HTTPException:
             conn.rollback()
@@ -586,7 +586,7 @@ def register_material_transfers_module(app, deps):
                  from_location or project_name or "", to_person or "", actor.get("name",""), work_package,
                  movement_timestamp()))
             conn.commit()
-            _run_project_ai_control_safely(project_name or "", "material_transfer:delete")
+            _run_project_ai_control_safely(project_name or "", "material_transfer:delete", transfer["companyId"], transfer.get("projectId"))
             return {"ok": True}
         except HTTPException:
             conn.rollback()

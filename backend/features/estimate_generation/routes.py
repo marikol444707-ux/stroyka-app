@@ -217,7 +217,7 @@ def register_estimate_generation_module(app, deps):
         new_id = cur.fetchone()[0]
         conn.commit()
         cur.close(); conn.close()
-        _run_project_ai_control_safely(project_name, "estimate:ai-generate")
+        _run_project_ai_control_safely(project_name, "estimate:ai-generate", company_id, project_id)
 
         return {"ok": True, "id": new_id, "revision": 1, "name": final_name, "projectId": project_id, "projectName": project_name, "version": version, "sections": sections, "smetaType": smeta_type, "workPackage": work_package, "status": status}
 

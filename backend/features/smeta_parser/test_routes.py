@@ -60,6 +60,25 @@ class SmetaParserRouteTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("акт", result["error"].lower())
         self.assertIn("ЛСР", result["error"])
 
+    def test_scaled_measures_retain_source_precision_and_place_unit(self):
+        workbook = openpyxl.Workbook()
+        sheet = workbook.active
+        sheet["A1"] = "ЛОКАЛЬНЫЙ СМЕТНЫЙ РАСЧЕТ (СМЕТА)"
+        sheet.append(["№ п/п", "Обоснование", "Наименование работ и затрат", None, None, None,
+                      None, "Единица измерения", "на единицу измерения", "коэффициенты",
+                      "всего с учетом коэффициентов", "на единицу измерения", "индекс",
+                      "в текущем уровне цен", "коэффициенты", "всего в текущем уровне цен"])
+        for number, (unit, qty) in enumerate([("100 мест", 1.35), ("1000 шт", 0.36864)], 1):
+            sheet.append([number, "ГЭСНр58-01", "Ремонт", None, None, None, None, unit, qty, 1, qty])
+            sheet.append([None, None, "Всего по позиции"] + [None] * 12 + [300])
+        buf = BytesIO()
+        workbook.save(buf)
+        result = self.app.routes[("POST", "/parse-smeta")](file=FakeUpload("test.xlsx", buf.getvalue()), _current_user={})
+        first, second = result["items"]
+        self.assertEqual((first["unit"], first["quantity"]), ("мест", 135))
+        self.assertEqual(second["rawQuantity"], 0.36864)
+        self.assertEqual(second["quantity"], 368.64)
+
     def test_separate_vat_only_for_balanced_explicit_totals(self):
         for tax, gross, expected in [(66, 366, True), (60, 360, True), (65.99, 366, False),
                                      (None, 366, False), (66, 300, False), (-66, 366, False)]:

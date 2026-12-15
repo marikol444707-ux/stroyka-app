@@ -141,7 +141,7 @@ def register_room_works_module(app, deps):
             project_name = parent["name"]
         finally:
             conn.close()
-        _run_project_ai_control_safely(project_name, "room_work:create")
+        _run_project_ai_control_safely(project_name, "room_work:create", parent["companyId"])
         return row
 
     @router.put("/room-works/{id}")
@@ -158,7 +158,7 @@ def register_room_works_module(app, deps):
                             (data['status'], data.get('confirmedBy', ''), id, owner["companyId"]))
         finally:
             conn.close()
-        _run_project_ai_control_safely(project_name, "room_work:update")
+        _run_project_ai_control_safely(project_name, "room_work:update", owner["companyId"])
         return {"ok": True}
 
     app.include_router(router)

@@ -1211,7 +1211,7 @@ def _create_warehouse_invoice_record(data: dict, current_user: dict, *, x_compan
         raise
     finally:
         cur.close(); conn.close()
-    _run_project_ai_control_safely(target_project, "warehouse_invoice:create")
+    _run_project_ai_control_safely(target_project, "warehouse_invoice:create", company_id)
     result = {
         "id": invoice_id,
         "ok": True,

@@ -656,7 +656,7 @@ def register_estimate_write_module(app, deps):
                 project_id,
             )
         if project_name:
-            background_tasks.add_task(_run_project_ai_control_safely, project_name, "estimate:create")
+            background_tasks.add_task(_run_project_ai_control_safely, project_name, "estimate:create", company_id, project_id)
         response = {"id":new_estimate_id,"revision":1,"ok":True,"affectedEstimates":affected_estimates,"supplyControlRefresh":supply_refresh}
         if agent_dispatch_report is not None:
             response[
@@ -1293,7 +1293,7 @@ def register_estimate_write_module(app, deps):
             version=new_version,
             sections=new_sections,
         )
-        _run_project_ai_control_safely(project_name, "estimate:update")
+        _run_project_ai_control_safely(project_name, "estimate:update", estimate_scope["companyId"], estimate_scope.get("projectId"))
         response = {"ok": True, "revision": saved_revision, "journalEntries": journal_added, "hiddenWorkActs": acts_added, "brigadeItemsSynced": brigade_synced, "supplyControlRefresh": supply_refresh}
         if _current_user.get("role") not in WORKER_EXECUTION_ROLES:
             try:
@@ -1449,7 +1449,7 @@ def register_estimate_write_module(app, deps):
             sections=estimate_sections,
         )
         if project_name:
-            background_tasks.add_task(_run_project_ai_control_safely, project_name, "estimate:status")
+            background_tasks.add_task(_run_project_ai_control_safely, project_name, "estimate:status", estimate["companyId"], project_id)
         response = {"ok": True, "revision": saved_revision, "status": status, "affectedEstimates": affected_estimates, "supplyControlRefresh": supply_refresh}
         if agent_dispatch_report is not None:
             response[

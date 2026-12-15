@@ -448,7 +448,7 @@ def register_work_journal_write_module(app, deps):
                 ("ЖПР: " + str(row.get("description") or journal_description or "") + "; объем " + str(row.get("quantity") or w.quantity or "") + " " + str(row.get("unit") or journal_unit or ""))[:250],
                 w.project,
             )
-            _run_project_ai_control_safely(w.project, "work_journal:create")
+            _run_project_ai_control_safely(w.project, "work_journal:create", journal_company_id, journal_project["id"])
             return dict(row)
         except HTTPException:
             conn.rollback()
@@ -769,7 +769,7 @@ def register_work_journal_write_module(app, deps):
                 ("ЖПР обновлен: " + str(updated_row.get("description") or "") + "; статус " + str(updated_row.get("status") or ""))[:250],
                 project_name,
             )
-            _run_project_ai_control_safely(project_name, "work_journal:update")
+            _run_project_ai_control_safely(project_name, "work_journal:update", owner_row["company_id"], journal_project["id"])
             return {"ok": True, "dailyActId": daily_act_id}
         except HTTPException:
             conn.rollback()

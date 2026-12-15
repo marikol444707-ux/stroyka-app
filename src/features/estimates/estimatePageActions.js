@@ -243,13 +243,16 @@ export function createEstimatePageActions({
       if (!Array.isArray(data.items) || !data.items.length) {
         throw new Error('В файле не найдены рабочие строки сметы. Если это ССР/сводный расчёт, загрузите его как документ, а рабочую смету импортируйте из ЛСР или СК.');
       }
-      const sections = {};
+      const sections = Object.create(null);
+      // IDs are scoped to this estimate. Fractional random offsets on a millisecond
+      // timestamp lose precision and can merge distinct lines in the journal.
+      let nextRowId = Date.now();
       (data.items || []).forEach(item => {
         if (!sections[item.section]) {
-          sections[item.section] = {id: Date.now() + Math.random(), name: item.section, items: []};
+          sections[item.section] = {id: nextRowId++, name: item.section, items: []};
         }
         const importedItem = normalizeImportedEstimateItem({
-          id: Date.now() + Math.random(),
+          id: nextRowId++,
           name: item.name,
           unit: item.unit,
           quantity: item.quantity,
