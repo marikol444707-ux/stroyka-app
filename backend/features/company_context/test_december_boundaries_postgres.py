@@ -281,6 +281,7 @@ class CompanyBoundaries(unittest.TestCase):
 
     def test_staff_card_is_bound_in_selected_company_only(self):
         from ..account_registration.routes import invitation_staff
+        self.sql("ALTER TABLE staff ADD COLUMN IF NOT EXISTS company_scope_verified BOOLEAN NOT NULL DEFAULT FALSE")
         email = "worker@local.invalid"
         self.sql("INSERT INTO staff(company_id,name,email_work) VALUES (3,'Different',%s)", (email,))
         conn = self.main.get_db()
@@ -289,8 +290,13 @@ class CompanyBoundaries(unittest.TestCase):
         with conn.cursor(cursor_factory=self.main.psycopg2.extras.RealDictCursor) as cur:
             sid = invitation_staff(cur, 2, email, 'Worker', 'мастер')
             self.assertEqual(sid, invitation_staff(cur, 2, email, 'Worker', 'мастер'))
-            cur.execute("SELECT company_id FROM staff WHERE id=%s", (sid,))
-            self.assertEqual(cur.fetchone()['company_id'], 2)
+            cur.execute("SELECT company_id,company_scope_verified FROM staff WHERE id=%s", (sid,))
+            self.assertEqual(dict(cur.fetchone()), dict(company_id=2, company_scope_verified=True))
+            cur.execute("UPDATE staff SET company_scope_verified=FALSE WHERE id=%s", (sid,))
+            from fastapi import HTTPException
+            with self.assertRaises(HTTPException) as denied:
+                invitation_staff(cur, 2, email, 'Worker', 'мастер')
+            self.assertEqual(denied.exception.status_code, 409)
         conn.rollback()
 
     def test_staff_profile_does_not_include_namesake_from_another_company(self):

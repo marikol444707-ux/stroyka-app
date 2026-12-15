@@ -157,3 +157,15 @@ test('explicit workbook VAT adds to the estimate without creating procurement or
   expect(tax.priceWork).toBe('');
   expect(tax.priceMaterial).toBe('');
 });
+
+test('aggregate materials keep their cost even when the parent name mentions installation', () => {
+  const row = normalizeEstimateWorkingItem({
+    name:'Материалы по позиции: Монтаж стен и облицовка каркаса', itemType:'material',
+    isImported:true, importKind:'aggregate_material', resourceRole:'material', parentWorkKey:'w-1',
+    sourceCode:'4', quantity:1, unit:'компл', totalMaterial:123.45, totalWork:0, lineTotal:123.45,
+  });
+  expect(row).toMatchObject({itemType:'material', priceMaterial:123.45, priceWork:'', parentWorkKey:'w-1'});
+  expect(isEstimateWorkItem(row)).toBe(false);
+  expect(isEstimateMaterialItem(row)).toBe(true);
+  expect(estimateItemTotal(row)).toBe(123.45);
+});

@@ -68,6 +68,8 @@ export const normalizeEstimateItemType = (it={}, sectionName='') => {
   if (estimateItemLooksResourceAdjustment(it, sectionName)) return 'adjustment';
   if ((toNum(it.quantity) < 0 || lineTotalLike < 0) && ['material','equipment','transport'].includes(explicitKnown)) return 'adjustment';
   if ((toNum(it.quantity) < 0 || lineTotalLike < 0) && (codeLooksResource || nameLooksMaterial || nameLooksEquipment || nameLooksTransport) && !nameLooksStrongWork) return 'adjustment';
+  // A resource summary contains its parent work's entire title, including action verbs.
+  if (it.isImported && it.importKind === 'aggregate_material' && totalMaterialLike > 0 && totalWorkLike <= 0) return 'material';
   if (importedWorkMoneyOnly && !codeLooksResource) return 'work';
   if (explicitKnown && !weakExplicitWork && !weakExplicitMaterial) return explicitKnown;
   if (weakExplicitMaterial) return 'work';

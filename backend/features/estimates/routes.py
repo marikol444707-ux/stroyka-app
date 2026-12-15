@@ -266,7 +266,10 @@ def register_estimate_read_module(app, deps):
                     conn.close()
                     raise
         import json as j
-        from .statement_lineage import estimate_sections_for_read
+        try:
+            from backend.features.estimates.statement_lineage import estimate_sections_for_read
+        except ModuleNotFoundError:
+            from features.estimates.statement_lineage import estimate_sections_for_read
         prepared = {}
         try:
             for r in rows:
@@ -419,7 +422,10 @@ def register_estimate_read_module(app, deps):
         except:
             sections = []
         if r[5] and ("sourceUnexpectedWorkId" in r[5] or "statementParents" in r[5]):
-            from .statement_lineage import estimate_sections_for_read
+            try:
+                from backend.features.estimates.statement_lineage import estimate_sections_for_read
+            except ModuleNotFoundError:
+                from features.estimates.statement_lineage import estimate_sections_for_read
             try:
                 estimate_sections_for_read(cur, r, role, sections)
             except Exception:

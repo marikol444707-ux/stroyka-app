@@ -12,17 +12,17 @@ except ModuleNotFoundError:
 def invitation_staff(cur, company_id, email, name, role):
     if role == "заказчик":
         return None
-    cur.execute("""SELECT s.id, EXISTS (SELECT 1 FROM user_company_roles u
+    cur.execute("""SELECT s.id, s.company_scope_verified, EXISTS (SELECT 1 FROM user_company_roles u
                      WHERE u.company_id=s.company_id AND u.staff_id=s.id) AS linked
                    FROM staff s WHERE s.company_id=%s AND
                      (lower(trim(s.email_work))=%s OR lower(trim(s.email_personal))=%s)
                    ORDER BY s.id LIMIT 2 FOR UPDATE""", (company_id, email, email))
     rows = cur.fetchall()
-    if len(rows) > 1 or (rows and rows[0]["linked"]):
+    if len(rows) > 1 or (rows and (rows[0]["linked"] or not rows[0]["company_scope_verified"])):
         raise HTTPException(409, "Проверьте привязку электронной почты в карточках персонала")
     if rows:
         return rows[0]["id"]
-    cur.execute("INSERT INTO staff(company_id,name,role,email_work) VALUES (%s,%s,%s,%s) RETURNING id",
+    cur.execute("INSERT INTO staff(company_id,name,role,email_work,company_scope_verified) VALUES (%s,%s,%s,%s,TRUE) RETURNING id",
                 (company_id, name, role, email))
     return cur.fetchone()["id"]
 

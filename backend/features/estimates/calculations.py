@@ -620,7 +620,9 @@ def _estimate_item_type_backend(item: dict, section_name: str = "") -> str:
     total_material = _float_or_zero(item.get("totalMaterial") or item.get("materialTotal") or item.get("materialSum"))
     line_total = _estimate_import_line_total_backend(item)
     imported_work_money_only = bool(item.get("isImported")) and raw in ("work", "работа", "works", "работы") and total_work > 0 and total_material <= 0 and line_total >= 0
-    if raw in ("adjustment", "корректировка", "note", "примечание"):
+    if item.get("isImported") and item.get("importKind") == "aggregate_material" and total_material > 0 and total_work <= 0:
+        return "material"
+    if raw in ("adjustment", "корректировка", "note", "примечание", "overhead", "накладные"):
         return "other"
     if imported_work_money_only and not source_looks_resource:
         return "work"
