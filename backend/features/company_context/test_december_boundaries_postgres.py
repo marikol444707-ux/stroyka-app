@@ -681,7 +681,8 @@ class CompanyBoundaries(unittest.TestCase):
 
     def add_role(self,role):
         f = self.fixture
-        email = f'role{len(f["users"])}@example.invalid'
+        from uuid import uuid4
+        email = f"role-{uuid4().hex}@example.invalid"
         uid = self.sql("""INSERT INTO users(name,email,password,role,company_id,active,assigned_projects)
             SELECT %s,%s,password,%s,2,true,assigned_projects FROM users WHERE id=%s RETURNING id""",
             (role,email,role,f['users']['foreman']['id']))[0][0]
