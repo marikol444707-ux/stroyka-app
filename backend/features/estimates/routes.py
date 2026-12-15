@@ -182,6 +182,7 @@ def register_estimate_read_module(app, deps):
         x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         current_user: dict = Depends(get_current_user),
+        statement_project_id: Optional[int] = None,
     ):
         try:
             from backend.features.estimate_access.service import estimate_visibility_filter
@@ -252,6 +253,18 @@ def register_estimate_read_module(app, deps):
                 worker_allowed_items_by_scope.update(
                     {(company_id, project, package): items for (project, package), items in allowed.items()}
                 )
+        statement_keys = {}
+        if (statement_project_id and statement_project_id > 0 and requested_ids and not summary
+                and x_company_mode == 'company' and str(x_company_id).isdigit()):
+            from .statement_lines import signed_line_keys
+            company_id = int(x_company_id)
+            if actors_by_company.get(company_id, {}).get('role') == 'бухгалтер':
+                try:
+                    statement_keys[company_id] = signed_line_keys(cur, company_id, statement_project_id)
+                except Exception:
+                    cur.close()
+                    conn.close()
+                    raise
         cur.close(); conn.close()
         import json as j
         result = []
@@ -288,10 +301,16 @@ def register_estimate_read_module(app, deps):
                 from features.estimates.calculations import project_sections
             sections = project_sections(role, sections)
             summary_total = _estimate_sections_total_for_summary(sections)
+            sections_loaded = not summary
             if role == "бухгалтер":
-                sections = []
+                sections_loaded = (row_company_id in statement_keys and r[1] == statement_project_id
+                                   and r[6] == "Заказчик" and not r[8] and r[9] == "Активная")
+                if sections_loaded:
+                    from .statement_lines import statement_sections
+                    sections = statement_sections(sections, r[0], statement_keys[row_company_id])
+                else:
+                    sections = []
                 summary_total = 0
-            sections_loaded = not summary and role != "бухгалтер"
             result.append(_estimate_response_payload_from_row(
                 r,
                 sections,

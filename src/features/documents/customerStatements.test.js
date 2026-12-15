@@ -109,3 +109,15 @@ test('fractional cumulative price across three periods never loses a cent',async
   }
   expect(await open()).toContain('100,00 ₽');
 });
+
+test('accountant gets only the scoped statement projection and never substitutes a full estimate',async ()=>{
+  const accountant={...ctx,selectedCompany:{id:2,role:'бухгалтер'}};
+  const scoped='/estimates?ids=8&statement_project_id=10';
+  const {open}=setup({[scoped]:estimates,'/estimates?ids=8':null},accountant);
+  expect(await open()).toContain('824,10 ₽');
+  expect(global.fetch.mock.calls.some(([url])=>url.endsWith(scoped))).toBe(true);
+  expect(global.fetch.mock.calls.some(([url])=>url.endsWith('/estimates?ids=8'))).toBe(false);
+  const missing=setup({[scoped]:[{...estimates[0],sections:[]}]},accountant);
+  expect(await missing.open()).toContain('role="alert"');
+  expect(await missing.open('КС-2',{},'performer')).toContain('240,00 ₽');
+});

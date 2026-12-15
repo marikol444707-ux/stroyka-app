@@ -10,7 +10,7 @@ let pending;
 
 // Never build a client statement from the paged screen journal or a summary.
 // Keep the request scope fixed until the preview has been opened.
-async function statementSources(project, basis, signal) {
+async function statementSources(project, basis, signal, role) {
   const companyId=Number(project.companyId ?? project.company_id);
   const headers={'X-Company-Id':String(companyId),'X-Company-Mode':'company'};
   const read=async path=>{
@@ -28,7 +28,8 @@ async function statementSources(project, basis, signal) {
     for(let i=0;i<summaries.length;i+=50){
       const batch=summaries.slice(i,i+50);
       if(batch.some(row=>!Number.isSafeInteger(Number(row.id)) || Number(row.id)<=0)) throw new Error('id');
-      const rows=await read('/estimates?ids='+batch.map(row=>Number(row.id)).join(','));
+      const scope=role==='бухгалтер'?'&statement_project_id='+Number(project.id):'';
+      const rows=await read('/estimates?ids='+batch.map(row=>Number(row.id)).join(',')+scope);
       const matches=new Map(rows.map(row=>[Number(row.id),row]));
       if(matches.size!==batch.length || rows.length!==batch.length || batch.some(summary=>{
         const row=matches.get(Number(summary.id));
@@ -69,7 +70,7 @@ export function createStatementPreview({user,companyContext,companyRequisites,co
     window.addEventListener(PREVIEW_INVALIDATED,cancel);
     const current=()=>!invalid && pending===controller && journalScopeKey()===scope;
     try {
-      const data=await statementSources(project,basis,controller.signal);
+      const data=await statementSources(project,basis,controller.signal,selected?.role || user?.role);
       if(current() && !controller.signal.aborted) showPreview(signedStatement(kind,project,{
         ...data,companyName,companyRequisites,projects
       },settings),title);
