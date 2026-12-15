@@ -6,9 +6,27 @@ POST /parse-smeta — the single largest route in the monolith
 normalization and quantity parsing for imported Excel estimates.
 """
 
+import re
+from decimal import Decimal
+
 from fastapi import Depends, File, UploadFile
 
 from .units import unglue_estimate_unit
+
+
+def _separate_vat(rows, parsed, declared):
+    """Accept only an explicit, balanced net / VAT / gross block. Never infer a rate."""
+    if len(rows) != 3:
+        return None
+    (label, net), (tax_label, vat), (gross_label, gross) = rows
+    if not (re.search(r"без\s+ндс\b", label)
+            and re.search(r"\bндс(?=\d|\b)", tax_label)
+            and re.search(r"\bс\s+(?:учетом\s+)?ндс(?=\d|\b)", gross_label)):
+        return None
+    net, vat, gross = (Decimal(str(amount)).quantize(Decimal("0.01")) for amount in (net, vat, gross))
+    if min(net, vat) <= 0 or net != Decimal(str(parsed)) or net + vat != gross or gross != Decimal(str(declared)):
+        return None
+    return {"netTotal": float(net), "vatAmount": float(vat), "grossTotal": float(gross)}
 
 
 def register_smeta_parser_module(app, deps):
@@ -307,6 +325,8 @@ def register_smeta_parser_module(app, deps):
                 except Exception:
                     return None
 
+            vat_rows = []
+
             def _extract_declared_estimate_total():
                 grand_total_candidates = []
                 estimate_cost_candidates = []
@@ -322,6 +342,9 @@ def register_smeta_parser_module(app, deps):
                     amount = numeric_cells[-1][1]
                     if "всего по смете" in row_text or "итого по смете" in row_text or "стоимость всего" in row_text:
                         grand_total_candidates.append((row_index, amount))
+                        vat_rows.append((row_text, _row_float(row[numeric_cells[-1][0]])))
+                    elif "ндс" in row_text and vat_rows:
+                        vat_rows.append((row_text, _row_float(row[numeric_cells[-1][0]])))
                     elif "сметная стоимость" in row_text:
                         if "тыс" in row_text and "руб" in row_text:
                             amount *= 1000
@@ -918,11 +941,27 @@ def register_smeta_parser_module(app, deps):
                 except:
                     continue
         
+            vat_summary = None
             declared_total, declared_source = _extract_declared_estimate_total() if file_type in ("lsr", "contract") else (0, "")
             if file_type in ("lsr", "contract") and declared_total:
                 parsed_before_reconciliation = _lsr_items_total(results)
+                if file_type == "lsr":
+                    vat_summary = _separate_vat(vat_rows, parsed_before_reconciliation, declared_total)
+                if vat_summary:
+                    tax = vat_summary["vatAmount"]
+                    results.append({
+                        "section": "Налоги и обязательные платежи",
+                        "name": "НДС по смете",
+                        "unit": "компл", "quantity": 1, "rawUnit": "компл", "rawQuantity": 1,
+                        "unitFactor": 1, "type": "overhead", "importKind": "vat",
+                        "sourceCode": "НДС", "lineTotalSource": "workbook_vat",
+                        "total": tax, "lineTotal": tax, "currentTotal": tax,
+                        "totalWork": 0, "totalMaterial": 0,
+                    })
+                    parsed_before_reconciliation = _lsr_items_total(results)
                 reconciliation_delta = round(float(declared_total) - float(parsed_before_reconciliation), 2)
-                if abs(reconciliation_delta) > 1 and abs(reconciliation_delta) <= max(1000, float(declared_total) * 0.01):
+                explicit_vat = any("ндс" in label and "без ндс" not in label for label, _ in vat_rows)
+                if not explicit_vat and 1 < abs(reconciliation_delta) <= max(1000, float(declared_total) * 0.01):
                     results.append({
                         "section": "Итоговая сверка ЛСР",
                         "name": "Корректировка округлений и итоговых строк до ВСЕГО по смете",
@@ -954,6 +993,10 @@ def register_smeta_parser_module(app, deps):
                     "lsrColumns": lsr_columns,
                     "lsrIndexes": lsr_indexes,
                 })
+            if vat_summary:
+                meta["vat"] = vat_summary
+            elif file_type in ("lsr", "contract") and declared_total and explicit_vat and abs(reconciliation_delta) >= 0.01:
+                meta["totalMismatch"] = True
             if file_type not in ("lsr", "contract") and any(
                     item.get("priceWork") is None and not item.get("total") for item in results):
                 meta["warning"] = "Формат не Гранд Смета, цены не распознаны"

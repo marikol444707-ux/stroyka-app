@@ -615,6 +615,7 @@ export const estimateLineTotalSourceLabel = (source) => ({
   base_total: 'базовая сумма',
   contract_total: 'сумма договора',
   fallback_scan: 'найдено рядом',
+  workbook_vat: 'НДС из итогов сметы',
   reconciliation_to_declared_total: 'сверка до итога',
 })[String(source || '').trim()] || String(source || '').trim();
 export const estimateImportLineMeta = (item={}, qtyNorm={}) => {

@@ -250,7 +250,7 @@ class EstimateChangeIncludeRouteTests(unittest.TestCase):
             if call[0].startswith("UPDATE unexpected_works") and "included_in_estimate_id" in call[0]
         )
         self.assertIn("company_id=%s AND project_id=%s", update_sql)
-        self.assertEqual(update_params[:4], (101, "Директор выбранной компании", 4, 14))
+        self.assertEqual(update_params[:5], (101, 100, "Директор выбранной компании", 4, 14))
         self.assertEqual(response["includedChangeIds"], [21])
         self.assertEqual(response["estimate"]["revision"], 1)
         self.assertTrue(connection.committed)

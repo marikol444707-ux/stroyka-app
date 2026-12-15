@@ -218,6 +218,9 @@ def register_estimate_changes_module(app, deps):
             eligible_ids = []
             for row in rows:
                 change_id = _positive_int(_row_value(row, "id", 0))
+                source_id = _positive_int(_row_value(row, "estimate_id", 9)) if include_payload else None
+                if source_id and source_id != estimate_id:
+                    raise HTTPException(409, "Изменение относится к другой версии сметы")
                 status_index = 16 if include_payload else 3
                 included_index = 17 if include_payload else 4
                 if (
@@ -1194,7 +1197,7 @@ def register_estimate_changes_module(app, deps):
                 raise HTTPException(status_code=409, detail="Новая версия сметы не создана")
             cur.execute(
                 """UPDATE unexpected_works
-                      SET status='Включено в новую смету',included_in_estimate_id=%s,
+                      SET status='Включено в новую смету',included_in_estimate_id=%s,estimate_id=COALESCE(estimate_id,%s),
                           approved_by=COALESCE(NULLIF(approved_by,''),%s),
                           approved_at=COALESCE(approved_at,TO_CHAR(CURRENT_DATE,'YYYY-MM-DD'))
                     WHERE company_id=%s AND project_id=%s AND id = ANY(%s)
@@ -1202,6 +1205,7 @@ def register_estimate_changes_module(app, deps):
                     RETURNING id""",
                 (
                     new_id,
+                    id,
                     str(actor.get("name") or ""),
                     company_id,
                     project_id,

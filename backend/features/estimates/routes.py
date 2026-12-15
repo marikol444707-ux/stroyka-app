@@ -265,15 +265,27 @@ def register_estimate_read_module(app, deps):
                     cur.close()
                     conn.close()
                     raise
-        cur.close(); conn.close()
         import json as j
+        from .statement_lineage import estimate_sections_for_read
+        prepared = {}
+        try:
+            for r in rows:
+                if not summary and r[5] and ("sourceUnexpectedWorkId" in r[5] or "statementParents" in r[5]):
+                    try:
+                        raw = j.loads(r[5])
+                    except (TypeError, ValueError):
+                        continue
+                    scope_role = actors_by_company.get(int(r[13] or 0), {}).get("role")
+                    prepared[r[0]] = estimate_sections_for_read(cur, r, scope_role, raw)
+        finally:
+            cur.close(); conn.close()
         result = []
         for r in rows:
             row_company_id = int(r[13] or 0)
             row_actor = actors_by_company.get(row_company_id, {})
             role = row_actor.get("role") or ""
             try:
-                sections = j.loads(r[5]) if r[5] else []
+                sections = prepared[r[0]] if r[0] in prepared else (j.loads(r[5]) if r[5] else [])
             except:
                 sections = []
             sections, _ = _normalize_estimate_adjustment_rows(sections)
@@ -406,6 +418,13 @@ def register_estimate_read_module(app, deps):
             sections = j.loads(r[5]) if r[5] else []
         except:
             sections = []
+        if r[5] and ("sourceUnexpectedWorkId" in r[5] or "statementParents" in r[5]):
+            from .statement_lineage import estimate_sections_for_read
+            try:
+                estimate_sections_for_read(cur, r, role, sections)
+            except Exception:
+                cur.close(); conn.close()
+                raise
         sections, _ = _normalize_estimate_adjustment_rows(sections)
         if role in WORKER_EXECUTION_ROLES:
             allowed_by_scope = _worker_allowed_estimate_items_for_scopes(

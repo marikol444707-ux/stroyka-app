@@ -41,8 +41,11 @@ def statement_sections(sections, estimate_id, keys):
         items = []
         for ii, item in enumerate(section.get('items') or []):
             position = f'{estimate_id}:{si}:{ii}'
-            aliases = (position, item.get('id'), item.get('workKey'))
-            if (None, position) in keys or any((estimate_id, str(v)) in keys for v in aliases if v is not None):
+            parents = [int(v) for v in item.get('statementParents', '').split(',') if v]
+            if (None, position) in keys or any(
+                (owner, str(v)) in keys for owner in [estimate_id, *parents]
+                for v in (f'{owner}:{si}:{ii}', item.get('id'), item.get('workKey')) if v is not None
+            ):
                 items.append({k: v for k, v in item.items() if k in ITEM_FIELDS | {'workKey'}
                               and isinstance(v, (str, int, float, bool))})
             else:

@@ -144,3 +144,16 @@ test('opening a manual estimate keeps the server rate even with a stale cached t
     expect(estimateItemTotal(normalizeEstimateWorkingItem(imported))).toBe(200);
   }
 });
+
+test('explicit workbook VAT adds to the estimate without creating procurement or work', () => {
+  const tax = normalizeEstimateWorkingItem({
+    name: 'НДС по смете', sourceCode: 'НДС', itemType: 'overhead', importKind: 'vat', isImported:true,
+    unit: 'компл', quantity: 1, lineTotal: 66, currentTotal: 66, totalWork: 0, totalMaterial: 0,
+    lineTotalSource: 'workbook_vat',
+  }, 'Налоги и обязательные платежи');
+  expect(estimateItemTotal(tax)).toBe(66);
+  expect(isEstimateWorkItem(tax)).toBe(false);
+  expect(isEstimateMaterialItem(tax)).toBe(false);
+  expect(tax.priceWork).toBe('');
+  expect(tax.priceMaterial).toBe('');
+});

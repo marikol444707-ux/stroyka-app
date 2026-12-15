@@ -284,6 +284,7 @@ export function createEstimatePageActions({
           resourceRole: item.resourceRole || '',
           isImported: true,
           itemType: item.type || '',
+          importKind: item.importKind || '',
         }, item.section);
         sections[item.section].items.push(importedItem);
       });
@@ -357,7 +358,11 @@ export function createEstimatePageActions({
       const mismatchText = meta.totalMismatch
         ? '\n\nВнимание: итог файла ' + formatRub(Number(meta.declaredTotal || 0)) + ', сумма разобранных строк ' + formatRub(Number(meta.parsedTotal || 0)) + '. Строки НЕ умножались общим коэффициентом, чтобы не ломать оплату мастерам. Нужно разобрать итоговый блок/индексы работ и материалов отдельно.'
         : '';
-      alertFn('Импортировано ' + data.count + ' позиций. Результаты проверки появятся над сметой.' + mismatchText);
+      const vatText = meta.vat
+        ? '\nБез НДС ' + formatRub(meta.vat.netTotal) + '. НДС отдельной строкой ' + formatRub(meta.vat.vatAmount)
+          + '. С НДС ' + formatRub(meta.vat.grossTotal) + '.'
+        : '';
+      alertFn('Импортировано ' + data.count + ' позиций. Результаты проверки появятся над сметой.' + vatText + mismatchText);
       void (async () => {
         try {
           if (diffBase) {
