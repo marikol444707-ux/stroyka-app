@@ -132,10 +132,11 @@ class InterimActsRoutesTest(unittest.TestCase):
         result = app.routes[("GET", "/interim-acts")]()
         sql, params = cursor.calls[-1]
         self.assertNotIn("FALSE", sql)
-        self.assertIn("master_id = ANY(%s)", sql)
-        self.assertIn("lower(btrim(master_name))", sql)
-        self.assertIn([25, 8], list(params))
-        self.assertIn("Бригадир", params)
+        self.assertIn("source_type=%s AND master_id=%s", sql)
+        self.assertEqual(tuple(params[-4:]), ("daily_work", 8, "daily_work", 25))
+        self.assertNotIn("lower(btrim(master_name))", sql)
+        self.assertEqual(params.count(8), 1)
+        self.assertNotIn("Бригадир", params)
         self.assertNotIn(4, params)
         self.assertEqual(result[0]["id"], 3)
 
@@ -150,6 +151,10 @@ class InterimActsRoutesTest(unittest.TestCase):
         cursor = FakeCursor()
         _confirmed_execution_total_for_act(cursor, 1, "Worker", "Shared", "", "2026-01-01", "2026-01-02", 7)
         self.assertEqual(len(cursor.calls), 2)
+        self.assertIn("link.company_id=work_journal.company_id", cursor.calls[0][0])
+        self.assertIn("link.user_id=work_journal.master_id", cursor.calls[0][0])
+        self.assertIn("COUNT(DISTINCT link.staff_id)=1", cursor.calls[0][0])
+        self.assertNotIn("user_company_roles", cursor.calls[1][0])
         for sql, args in cursor.calls:
             self.assertIn("company_id=%s", sql)
             self.assertIn(7, args)
@@ -194,6 +199,17 @@ class InterimActsRoutesTest(unittest.TestCase):
         insert = [c for c in cursor.calls if c[0].startswith("INSERT INTO project_payments")][0]
         self.assertEqual(insert[1][2], -100)
         self.assertEqual(audit[0][2], "pay")
+
+    def test_payment_for_owned_act_cannot_switch_company(self):
+        cursor = FakeCursor(fetchone_results=[(500, 400, "Объект", "Основная", "Мастер", ""), (77,)])
+        app, conn = build(cursor)
+        with self.assertRaises(HTTPException) as error:
+            app.routes[("POST", "/interim-acts/{id}/pay")](
+                id=7, data={"amount": 100, "companyId": 4}, x_company_id="3", _current_user={})
+        self.assertEqual(error.exception.status_code, 409)
+        self.assertTrue(any("company_id=%s FOR UPDATE" in sql and args == (7, 3)
+                            for sql, args in cursor.calls))
+        self.assertFalse(conn.committed)
 
     def test_pay_rejects_overpayment(self):
         act = (500, 450, "Объект", "Основная", "Мастер", "")

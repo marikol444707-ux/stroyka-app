@@ -453,7 +453,7 @@ export const createPersonnelActions = ({
     );
     const workAmount = (work) => Number(work.executionTotal ?? work.execution_total ?? work.total ?? 0);
     const mw = workJournal.filter(j => (
-      Number(j.masterId ?? j.master_id) === Number(newAct.masterId)
+      Number('masterStaffId' in j ? j.masterStaffId : (j.masterId ?? j.master_id)) === Number(newAct.masterId)
       && j.project === newAct.project
       && j.status === 'Подтверждено'
       && (allPeriod || inActPeriod(j.confirmedAt || j.date))

@@ -47,6 +47,21 @@ class RetentionPostgresTests(unittest.TestCase):
         self.assertEqual(response.status_code,200,response.text)
         return next(a for a in response.json() if a['id']==1)
 
+    def test_journal_card_is_scoped_and_never_confused_with_another_user(self):
+        from ..work_journal.performer import journal_staff_id_sql
+        self.sql("""INSERT INTO user_company_roles(id,company_id,user_id,staff_id,active)
+                    VALUES(8301,4,102,100,TRUE),(8302,5,102,101,TRUE),
+                          (8303,4,100,102,TRUE),(8304,4,103,NULL,TRUE),
+                          (8305,4,104,100,TRUE),(8306,4,104,102,TRUE)""")
+        self.addCleanup(self.sql, "DELETE FROM user_company_roles WHERE id BETWEEN 8301 AND 8306")
+        self.assertEqual(self.sql(f"""SELECT {journal_staff_id_sql("wj")}
+                            FROM (VALUES (4,102),(5,102),(4,100),(4,103),(4,104))
+                            AS wj(company_id,master_id)"""), [(100,), (101,), (102,), (None,), (None,)])
+        self.user.update(role='мастер', id=102, staffId=100, name='Same name')
+        response=self.client.get('/interim-acts')
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertEqual({row['masterId'] for row in response.json()},{100})
+
     def test_default_zero_then_confirm_hold_pay_release_and_final_payment(self):
         self.assertEqual((self.act_row()['retentionOutstanding'],self.act_row()['remainingAmount']),(0,10000))
         response=self.hold();self.assertEqual(response.status_code,200,response.text)
