@@ -2575,7 +2575,7 @@ OFFERS_SELECT = ("SELECT id, request_id as \"requestId\", supplier_id as \"suppl
                  "payment_terms as \"paymentTerms\", vat_included as \"vatIncluded\","
                  "pdf_url as \"pdfUrl\", valid_until as \"validUntil\","
                  "supplier_message as \"supplierMessage\","
-                 "requested_at::timestamptz as \"requestedAt\", responded_at::timestamptz as \"respondedAt\","
+                 "requested_at::timestamptz as \"requestedAt\", responded_at as \"respondedAt\","
                  "response_due_at as \"responseDueAt\", "
                  "ai_recommended as \"aiRecommended\","
                  "items_kp_json as \"itemsKpJson\", "

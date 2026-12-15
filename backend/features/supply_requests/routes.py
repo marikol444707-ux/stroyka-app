@@ -510,7 +510,7 @@ def register_supply_request_read_module(app, deps):
                    r.max_queued_at AS "maxQueuedAt",
                    r.status,
                    r.requested_at::timestamptz AS "requestedAt",
-                   r.responded_at::timestamptz AS "respondedAt"
+                   r.responded_at AS "respondedAt"
               FROM supply_request_recipients r
               LEFT JOIN suppliers s0 ON s0.id=r.supplier_id
               LEFT JOIN suppliers s ON s.id=r.target_supplier_id
@@ -521,7 +521,7 @@ def register_supply_request_read_module(app, deps):
         if not rows:
             cur.execute("""
                 SELECT o.id AS offer_id, o.request_id, o.company_id, o.supplier_id,
-                       o.status, o.requested_at::timestamptz AS requested_at, o.responded_at::timestamptz AS responded_at, s.name AS supplier_name, s.email AS supplier_email
+                       o.status, o.requested_at::timestamptz AS requested_at, o.responded_at, s.name AS supplier_name, s.email AS supplier_email
                   FROM supplier_offers o
                   LEFT JOIN suppliers s ON s.id=o.supplier_id
                  WHERE o.request_id=%s
