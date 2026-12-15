@@ -8,6 +8,8 @@ export const projectPaymentSignedAmountValue = (payment) => {
   const outgoing = (
     amount < 0
     || note.startsWith('оплата счёта')
+    || note.startsWith('оплата счета')
+    || note.startsWith('оплата исполнителю')
     || note.startsWith('оплата бригаде')
     || note.startsWith('возмещение')
     || note.startsWith('выплата исполнителю')

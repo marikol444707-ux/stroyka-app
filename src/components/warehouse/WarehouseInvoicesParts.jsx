@@ -529,7 +529,7 @@ export function WarehouseInvoiceCard({
           <p style={{color:C.textSec,margin:'3px 0',fontSize:'12px'}}>
             {[inv.date, inv.supplierName, inv.location==='Основной склад'?'Основной склад':inv.project||''].filter(Boolean).join(' · ')}
           </p>
-          <p style={{color:C.textSec,margin:'0',fontSize:'12px'}}>{'Принял: '+inv.acceptedBy+' · '+inv.vat+' · позиций: '+items.length}</p>
+          <p style={{color:C.textSec,margin:'0',fontSize:'12px'}}>{'Принял: '+(inv.acceptedBy || 'не указан')+(inv.vat ? ' · '+inv.vat : '')+' · позиций: '+items.length}</p>
           {inv.accountingRequired === false && <p style={{color:C.success,margin:'3px 0 0',fontSize:'11px',fontWeight:'700'}}>Без поставщика · не является документом к оплате</p>}
           {inv.status && <p style={{color:inv.status==='Аннулирована'?C.danger:C.textSec,margin:'2px 0 0',fontSize:'11px',fontWeight:'700'}}>{inv.receiptAccepted === false ? 'Не принято на склад: '+inv.receiptQualityStatus : 'Статус: '+inv.status}</p>}
           {packagingReviewItems.length > 0 && <p style={{color:C.warning,margin:'3px 0 0',fontSize:'11px',fontWeight:'700'}}>Упаковок на проверке: {packagingReviewItems.length} · пока учтена единица документа</p>}

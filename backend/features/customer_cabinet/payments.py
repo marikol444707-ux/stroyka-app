@@ -18,7 +18,7 @@ def register_customer_payments(app, scope, authenticated):
             projects = cur.fetchall()
             result = []
             for project_id, company_id, name in projects:
-                cur.execute("""SELECT p.id,p.amount,p.date FROM project_payments p
+                cur.execute("""SELECT p.id,p.amount,p.date,p.note FROM project_payments p
                     WHERE p.company_id=%s AND p.project_name=%s
                       AND p.company_scope_verified=TRUE AND p.amount>0
                       AND NOT EXISTS (
@@ -30,7 +30,13 @@ def register_customer_payments(app, scope, authenticated):
                           AND COALESCE(r.note,'')='Сторно платежа #' || p.id::text ||
                             CASE WHEN COALESCE(p.note,'')='' THEN '' ELSE ': ' || p.note END
                       ) ORDER BY p.date DESC NULLS LAST,p.id DESC""", (company_id,name))
-                for row_id, amount, date in cur.fetchall():
+                for row_id, amount, date, note in cur.fetchall():
+                    # Legacy positive payouts use the same prefixes as projectPaymentUtils.
+                    # Fold in Python because a C-locale PostgreSQL cannot fold Cyrillic.
+                    if str(note or "").strip().casefold().replace("ё", "е").startswith((
+                            "оплата счета", "оплата бригаде", "возмещение", "выплата исполнителю",
+                            "оплата исполнителю", "сторно платежа #")):
+                        continue
                     result.append({'id': row_id, 'companyId': company_id, 'projectId': project_id,
                                    'amount': amount, 'date': str(date) if date else ''})
             return result

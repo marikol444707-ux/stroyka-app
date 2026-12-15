@@ -213,6 +213,7 @@ export const useAppDataLoaders = (ctx) => {
     mobileApiRequestsRef.current.set(path, request);
     return request;
   };
+  const interimActsAllowed = (companyContext?.selectedCompany?.role || user?.role) !== 'главный_инженер';
   const payrollAllowed = (companyContext?.selectedCompany?.role || user?.role) !== 'зам_директора';
   // Every financial view needs the same receipts even when opened first on mobile.
   const loadCostSources = async (enabled, page) => {
@@ -404,7 +405,7 @@ export const useAppDataLoaders = (ctx) => {
           shouldLoadPeopleAtBoot ? getApi('/staff') : Promise.resolve([]),
           (shouldLoadPeopleAtBoot || isWorkerRole) && payrollAllowed ? getApi('/piecework') : Promise.resolve([]),
           shouldLoadAccountingAtBoot ? getApi('/contracts') : Promise.resolve([]),
-          (shouldLoadAccountingAtBoot || (isWorkerRole && executorMayReadActs(user))) && payrollAllowed ? getApi('/interim-acts') : Promise.resolve([]),
+          (shouldLoadAccountingAtBoot || (isWorkerRole && executorMayReadActs(user))) && payrollAllowed && interimActsAllowed ? getApi('/interim-acts') : Promise.resolve([]),
           shouldLoadPeopleAtBoot ? getApi('/master-profiles') : Promise.resolve([]),
           shouldLoadBrigadeAtBoot ? getApi('/brigade-contracts') : Promise.resolve([]),
           shouldLoadBrigadeAtBoot ? getApi('/brigade-contract-items-all') : Promise.resolve([]),
@@ -583,7 +584,7 @@ export const useAppDataLoaders = (ctx) => {
         canLoadPeopleData ? getApi('/staff') : Promise.resolve([]),
         canLoadUserDirectory ? getApi('/users') : Promise.resolve([]),
         canLoadAccountingData ? getApi('/contracts') : Promise.resolve([]),
-        (canLoadAccountingData || (isWorkerRole && executorMayReadActs(user))) && payrollAllowed ? getApi('/interim-acts') : Promise.resolve([]),
+        (canLoadAccountingData || (isWorkerRole && executorMayReadActs(user))) && payrollAllowed && interimActsAllowed ? getApi('/interim-acts') : Promise.resolve([]),
         (canLoadPeopleData || isWorkerRole) && payrollAllowed ? getApi('/piecework') : Promise.resolve([]),
         canLoadPeopleData ? getApi('/master-profiles') : Promise.resolve([]),
         loadProjectStock ? getApi(pagedPath('/materials', {limit: MATERIALS_PAGE_LIMIT})) : Promise.resolve([]),
@@ -739,7 +740,7 @@ export const useAppDataLoaders = (ctx) => {
         ownExpensesRequest(role),
         isFinanceRole ? getApi('/expenses') : Promise.resolve([]),
         canLoadAccountingData ? getApi('/contracts') : Promise.resolve([]),
-        (canLoadAccountingData || (isWorkerRole && executorMayReadActs(user))) && payrollAllowed ? getApi('/interim-acts') : Promise.resolve([]),
+        (canLoadAccountingData || (isWorkerRole && executorMayReadActs(user))) && payrollAllowed && interimActsAllowed ? getApi('/interim-acts') : Promise.resolve([]),
         isFinanceRole ? getApi('/expense-reports') : Promise.resolve([]),
         canSeeSupplierInvoices ? getApi('/supplier-invoices') : Promise.resolve([]),
         (isWarehouseRole || isFinanceRole) ? getApi('/warehouse-invoices') : Promise.resolve([]),

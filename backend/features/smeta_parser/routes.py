@@ -65,6 +65,18 @@ def register_smeta_parser_module(app, deps):
             for i, row in enumerate(header_rows[:60]):
                 vals = [str(v).strip() for v in row if v is not None]
                 row_text = " ".join(vals).lower()
+                # A single-row price sheet may have a code and the word "обоснование".
+                # Distinguish it from a multi-row ЛСР before inferring factors by position.
+                labels = [str(cell or "").strip().lower() for cell in row]
+                def column(*prefixes):
+                    hits = [j for j, label in enumerate(labels) if label.startswith(prefixes)]
+                    return hits[0] if len(hits) == 1 else None
+                compact = dict(name=column("наименование"), unit=column("единица", "ед."),
+                               qty=column("количество", "кол-во"), price=column("цена"),
+                               total=column("общая стоимость", "сумма"))
+                if len(vals) <= 8 and None not in compact.values() and "номер сметы" not in row_text:
+                    file_type, simple, data_start_row = "defect", compact, i + 2
+                    break
                 is_lsr_table_header = (
                     "обоснование" in row_text
                     and "наименование" in row_text

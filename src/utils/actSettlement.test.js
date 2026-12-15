@@ -26,3 +26,11 @@ test('server allocation for a tool is charged once alongside advance and guarant
   const row=[...node.querySelectorAll('tr')].find(r=>r.textContent.includes('Остаток к выплате:'));
   expect(row.lastElementChild.textContent.replace(/\s/g,'')).toBe('5800,00руб.');
 });
+
+test('control reports and void acts never leave a payable balance', () => {
+  const act = {totalAmount:80,remainingAmount:80,paidAmount:0};
+  expect(actRemaining({...act, sourceType:'daily_work'})).toBe(0);
+  expect(actRemaining({...act, source_type:'daily_work'})).toBe(0);
+  expect(actRemaining({...act, status:'Аннулирован'})).toBe(0);
+  expect(actRemaining(act)).toBe(80);
+});

@@ -26,5 +26,19 @@ class SimpleWorkbook(unittest.TestCase):
         self.assertEqual(result["items"][0]["priceWork"], 0)
         self.assertFalse(result["meta"].get("warning"))
 
+    def test_simple_table_with_code_does_not_multiply_quantity_by_price(self):
+        app = FastAPI()
+        register_smeta_parser_module(app, {"get_current_user": lambda: {}})
+        book = Workbook()
+        book.active.append(["№ п/п","Обоснование","Наименование работ и затрат","Единица измерения",
+                            "Количество","Цена за единицу, руб.","Общая стоимость, руб."])
+        book.active.append([1,"ГЭСН15-04-001-01","Монтаж","м2",2,137.35,274.70])
+        stream = BytesIO()
+        book.save(stream)
+        stream.seek(0)
+        parse = next(r.endpoint for r in app.routes if r.path == "/parse-smeta")
+        row = parse(UploadFile(stream, filename="simple.xlsx"), {})["items"][0]
+        self.assertEqual((row["quantity"], row["priceWork"], row["lineTotal"]), (2,137.35,274.70))
+
     def test_missing_prices_warn(self):
         self.assertIn("цены не распознаны", self.parse(False)["meta"]["warning"])

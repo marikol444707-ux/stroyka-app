@@ -104,3 +104,14 @@ test('closing preserves cents from a confirmed manual allocation',()=>{
   expect(screen.getByText('Зачтённые зарплатные авансы').parentElement.querySelector('b')).toHaveTextContent('0,15 ₽');
   expect(screen.getByText('К выплате').parentElement.querySelector('b')).toHaveTextContent('199,85 ₽');
 });
+
+test('paid short-period act settles its own journal rows once, daily reports do not create debt', () => {
+  const work = closingWork({id:7, workPackage:'Основная'});
+  const act = {masterId:1, project:work.project, workPackage:work.workPackage, workJournalIds:'[7]',
+    totalAmount:200, periodStart:work.date, periodEnd:work.date};
+  render(<AccountingPerformerClosingPanel C={{}} card={{}} inp={{}} projects={[]} staff={[]} listSearch=""
+    workJournal={[work]} interimActs={[{...act,id:1,sourceType:'daily_work',paidAmount:0},
+      {...act,id:2,status:'Оплачен',paidAmount:200},{...act,id:3,paidAmount:200,workJournalIds:'[8]'}]} />);
+  expect(screen.getByText('Выплачено / остаток').parentElement.querySelector('b')).toHaveTextContent('200,00 ₽ / 0,00 ₽');
+  expect(screen.getByText('Выплатить').closest('button')).toBeDisabled();
+});

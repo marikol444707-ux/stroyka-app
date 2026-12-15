@@ -1,7 +1,7 @@
 import {isNpd} from '../features/payments/NpdReceipt';
 import RegistryExcel from './RegistryExcel';
 import ToolDeductionPanel from './ToolDeductionPanel';
-import { actRetention, actToolDeduction } from '../utils/actSettlement';
+import { isSettlementAct, actRetention, actToolDeduction } from '../utils/actSettlement';
 import PerformerRetentionPanel from './PerformerRetentionPanel';
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, CreditCard, FileText, Printer, Save, Search } from 'lucide-react';
@@ -68,6 +68,17 @@ const parseIdList = value => {
   }
 };
 const actWorkIds = act => parseIdList(act?.workJournalIds ?? act?.work_journal_ids);
+// An act can settle a day or a shorter period within the selected month.
+// Count it only once and only if all of its source rows belong to this group.
+export const coversClosingRows = (act, group, start, end) => {
+  if (!isSettlementAct(act)) return false;
+  const ids = actWorkIds(act);
+  if (ids.length) {
+    const rows = new Set(group.rows.map(row => Number(row.id)));
+    return ids.every(id => rows.has(id));
+  }
+  return dateOnly(act.periodStart) === start && dateOnly(act.periodEnd) === end;
+};
 const missingActWorkIds = (act, actGroup) => {
   const existing = new Set(actWorkIds(act));
   return (actGroup?.workJournalIds || []).map(Number).filter(Boolean).filter(id => !existing.has(id));
@@ -228,11 +239,10 @@ export default function AccountingPerformerClosingPanel({
     });
     Object.values(byKey).forEach(group => {
       const performer = { performerName: group.performerName, staffId: group.staffId };
-      const matchingActs = (interimActs || []).filter(act => act.status !== 'Аннулирован'
+      const matchingActs = (interimActs || []).filter(act => coversClosingRows(act, group, periodStart, periodEnd)
         && Number(act.masterId) === Number(group.staffId) && group.staffId > 0
         && safeText(act.project) === group.project
-        && safeText(act.workPackage || 'Основная') === group.workPackage
-        && dateOnly(act.periodStart) === periodStart && dateOnly(act.periodEnd) === periodEnd);
+        && safeText(act.workPackage || 'Основная') === group.workPackage);
       const advances = matchingActs.reduce((sum, act) => sum + toNumber(act.advanceAmount), 0);
       const reimbursements = (ownExpenses || [])
         .filter(expense => monthOf(expense.date || expense.createdAt) === month)
@@ -294,7 +304,7 @@ export default function AccountingPerformerClosingPanel({
     const normalizedName = personKey(performerName);
     const normalizedPackage = safeText(workPackage || 'Основная');
     return (interimActs || []).find(act => {
-      if (safeText(act.status) === 'Аннулирован') return false;
+      if (!isSettlementAct(act)) return false;
       if (safeText(act.project) !== safeText(project)) return false;
       if (safeText(act.workPackage || act.work_package || 'Основная') !== normalizedPackage) return false;
       if (dateOnly(act.periodStart) !== periodStart || dateOnly(act.periodEnd) !== periodEnd) return false;

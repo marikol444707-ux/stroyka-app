@@ -16,8 +16,8 @@ test.each(['прораб','главный_инженер'])('список изм
   expect(screen.queryByText(/Посторонняя работа/)).toBeNull();
   expect(screen.queryByPlaceholderText('Цена ₽')).toBeNull();
   if (role === "прораб") expect(screen.queryByText(/20.*₽/)).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:/Утвердить/}));
-  expect(ctx.approveUnexpectedWork).toHaveBeenCalledWith(ctx.unexpectedWorksList[0]);
+  fireEvent.click(screen.getByRole('button',{name:/Подтвердить на объекте/}));
+  expect(ctx.approveUnexpectedWork).toHaveBeenCalledWith(ctx.unexpectedWorksList[0], undefined, role);
 });
 
 test('аннулирование соглашения с причиной доступно директору, затем обновляется версия', async () => {

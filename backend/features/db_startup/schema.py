@@ -919,6 +919,91 @@ def init_db():
         ALTER TABLE users ADD COLUMN IF NOT EXISTS company_id INT;
         ALTER TABLE supply_requests ADD COLUMN IF NOT EXISTS company_id INT;
         ALTER TABLE supplier_invoices ADD COLUMN IF NOT EXISTS company_id INT;
+        -- Create these tables before their first ALTER on a fresh installation.
+        CREATE TABLE IF NOT EXISTS estimates (
+            id SERIAL PRIMARY KEY,
+            project_id INT,
+            project_name VARCHAR(255),
+            name VARCHAR(255),
+            version VARCHAR(50),
+            sections_json TEXT,
+            status VARCHAR(50) DEFAULT 'Черновик',
+            is_template BOOLEAN DEFAULT FALSE,
+            created_at TIMESTAMP DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS warehouse_main (
+            id SERIAL PRIMARY KEY,
+            name VARCHAR(255),
+            unit VARCHAR(50),
+            quantity FLOAT DEFAULT 0,
+            price FLOAT DEFAULT 0,
+            min_quantity FLOAT DEFAULT 0,
+            category VARCHAR(255)
+        );
+        CREATE TABLE IF NOT EXISTS work_journal (
+            id SERIAL PRIMARY KEY,
+            master_id INT,
+            master_name VARCHAR(255),
+            project VARCHAR(255),
+            description VARCHAR(255),
+            unit VARCHAR(50),
+            quantity FLOAT,
+            price_per_unit FLOAT,
+            total FLOAT,
+            date VARCHAR(50),
+            status VARCHAR(100) DEFAULT 'На проверке',
+            comment TEXT,
+            photo_url VARCHAR(255),
+            confirmed_by VARCHAR(255),
+            confirmed_at VARCHAR(50)
+        );
+        CREATE TABLE IF NOT EXISTS interim_acts (
+            id SERIAL PRIMARY KEY,
+            master_id INT,
+            master_name VARCHAR(255),
+            project VARCHAR(255),
+            work_package VARCHAR(100) DEFAULT '',
+            period_start VARCHAR(50),
+            period_end VARCHAR(50),
+            total_amount FLOAT DEFAULT 0,
+            paid_amount FLOAT DEFAULT 0,
+            contract_id INT,
+            status VARCHAR(100) DEFAULT 'Новый',
+            source_type VARCHAR(100) DEFAULT '',
+            photo_urls TEXT DEFAULT '[]'
+        );
+        CREATE TABLE IF NOT EXISTS hidden_works_acts (
+            id SERIAL PRIMARY KEY,
+            project_name VARCHAR(255),
+            estimate_id INT,
+            act_number VARCHAR(100),
+            work_name TEXT,
+            section_name VARCHAR(255),
+            work_package VARCHAR(100) DEFAULT '',
+            brigade VARCHAR(255),
+            quantity NUMERIC(14,4),
+            unit VARCHAR(50),
+            price_per_unit NUMERIC(14,2),
+            total NUMERIC(14,2),
+            work_date DATE,
+            materials_used TEXT,
+            project_docs TEXT,
+            conclusion TEXT,
+            signed_customer VARCHAR(255),
+            signed_supervisor VARCHAR(255),
+            signed_contractor VARCHAR(255),
+            signed_subcontractor VARCHAR(255),
+            signed_customer_at DATE,
+            signed_supervisor_at DATE,
+            signed_contractor_at DATE,
+            signed_subcontractor_at DATE,
+            photos TEXT,
+            certificates TEXT,
+            city VARCHAR(100),
+            status VARCHAR(50) DEFAULT 'Черновик',
+            comments TEXT,
+            created_at TIMESTAMP DEFAULT NOW()
+        );
         ALTER TABLE estimates ADD COLUMN IF NOT EXISTS company_id INT;
         ALTER TABLE estimates ADD COLUMN IF NOT EXISTS creator_user_id INTEGER;
         ALTER TABLE materials ADD COLUMN IF NOT EXISTS company_id INT;
@@ -1480,17 +1565,6 @@ def init_db():
             created_at TIMESTAMP DEFAULT NOW()
         );
         ALTER TABLE project_letters ADD COLUMN IF NOT EXISTS status VARCHAR(50) DEFAULT 'Активно';
-        CREATE TABLE IF NOT EXISTS estimates (
-            id SERIAL PRIMARY KEY,
-            project_id INT,
-            project_name VARCHAR(255),
-            name VARCHAR(255),
-            version VARCHAR(50),
-            sections_json TEXT,
-            status VARCHAR(50) DEFAULT 'Черновик',
-            is_template BOOLEAN DEFAULT FALSE,
-            created_at TIMESTAMP DEFAULT NOW()
-        );
         CREATE TABLE IF NOT EXISTS project_payments (
             id SERIAL PRIMARY KEY,
             company_id INT,
@@ -1900,23 +1974,6 @@ def init_db():
 	            created_by VARCHAR(255),
 	            created_at VARCHAR(50)
         );
-        CREATE TABLE IF NOT EXISTS work_journal (
-            id SERIAL PRIMARY KEY,
-            master_id INT,
-            master_name VARCHAR(255),
-            project VARCHAR(255),
-            description VARCHAR(255),
-            unit VARCHAR(50),
-            quantity FLOAT,
-            price_per_unit FLOAT,
-            total FLOAT,
-            date VARCHAR(50),
-            status VARCHAR(100) DEFAULT 'На проверке',
-            comment TEXT,
-            photo_url VARCHAR(255),
-            confirmed_by VARCHAR(255),
-            confirmed_at VARCHAR(50)
-        );
         CREATE TABLE IF NOT EXISTS master_profiles (
             id SERIAL PRIMARY KEY,
             user_id INT UNIQUE,
@@ -1949,21 +2006,6 @@ def init_db():
             start_date VARCHAR(50),
             end_date VARCHAR(50),
             status VARCHAR(100) DEFAULT 'Активен'
-        );
-        CREATE TABLE IF NOT EXISTS interim_acts (
-            id SERIAL PRIMARY KEY,
-            master_id INT,
-            master_name VARCHAR(255),
-            project VARCHAR(255),
-            work_package VARCHAR(100) DEFAULT '',
-            period_start VARCHAR(50),
-            period_end VARCHAR(50),
-            total_amount FLOAT DEFAULT 0,
-            paid_amount FLOAT DEFAULT 0,
-            contract_id INT,
-            status VARCHAR(100) DEFAULT 'Новый',
-            source_type VARCHAR(100) DEFAULT '',
-            photo_urls TEXT DEFAULT '[]'
         );
         CREATE TABLE IF NOT EXISTS timesheet (
             id SERIAL PRIMARY KEY,
@@ -2058,15 +2100,6 @@ def init_db():
             condition VARCHAR(100),
             date VARCHAR(50),
             created_by VARCHAR(255)
-        );
-        CREATE TABLE IF NOT EXISTS warehouse_main (
-            id SERIAL PRIMARY KEY,
-            name VARCHAR(255),
-            unit VARCHAR(50),
-            quantity FLOAT DEFAULT 0,
-            price FLOAT DEFAULT 0,
-            min_quantity FLOAT DEFAULT 0,
-            category VARCHAR(255)
         );
         ALTER TABLE warehouse_main ALTER COLUMN name TYPE TEXT;
         CREATE TABLE IF NOT EXISTS warehouse_movements (
@@ -2679,38 +2712,6 @@ def init_db():
         ALTER TABLE pricelist_items ALTER COLUMN category TYPE TEXT;
         ALTER TABLE pricelist_items ALTER COLUMN specialization TYPE TEXT;
         ALTER TABLE pricelist_items ALTER COLUMN item_type TYPE TEXT;
-        CREATE TABLE IF NOT EXISTS hidden_works_acts (
-            id SERIAL PRIMARY KEY,
-            project_name VARCHAR(255),
-            estimate_id INT,
-            act_number VARCHAR(100),
-            work_name TEXT,
-            section_name VARCHAR(255),
-            work_package VARCHAR(100) DEFAULT '',
-            brigade VARCHAR(255),
-            quantity NUMERIC(14,4),
-            unit VARCHAR(50),
-            price_per_unit NUMERIC(14,2),
-            total NUMERIC(14,2),
-            work_date DATE,
-            materials_used TEXT,
-            project_docs TEXT,
-            conclusion TEXT,
-            signed_customer VARCHAR(255),
-            signed_supervisor VARCHAR(255),
-            signed_contractor VARCHAR(255),
-            signed_subcontractor VARCHAR(255),
-            signed_customer_at DATE,
-            signed_supervisor_at DATE,
-            signed_contractor_at DATE,
-            signed_subcontractor_at DATE,
-            photos TEXT,
-            certificates TEXT,
-            city VARCHAR(100),
-            status VARCHAR(50) DEFAULT 'Черновик',
-            comments TEXT,
-            created_at TIMESTAMP DEFAULT NOW()
-        );
         ALTER TABLE hidden_works_acts ADD COLUMN IF NOT EXISTS signed_customer_at DATE;
         ALTER TABLE hidden_works_acts ADD COLUMN IF NOT EXISTS signed_supervisor_at DATE;
         ALTER TABLE hidden_works_acts ADD COLUMN IF NOT EXISTS signed_contractor_at DATE;

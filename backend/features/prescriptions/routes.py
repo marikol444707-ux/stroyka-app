@@ -26,6 +26,15 @@ def queue_prescription_assignment(cur, *, company_id, project_id, project_name, 
     )
 
 
+def finish_prescription_tasks(cur, owner, record_id):
+    # Complete only system-created tasks of this prescription in this project.
+    cur.execute("""UPDATE ai_tasks SET status='Закрыто',updated_at=NOW()
+                   WHERE owner_scope='company' AND company_id=%s AND project_id=%s
+                     AND (dedupe_key=%s OR starts_with(dedupe_key,%s))
+                     AND status IN ('Новое','В работе','На проверке')""",
+                (owner[1], owner[0], f'PRESCRIPTION:{record_id}', f'PRESCRIPTION_REVIEW:{record_id}:'))
+
+
 def send_review_task(cur, actor, owner, record_id, project, role, title, comment):
     import json
     cur.execute("""INSERT INTO ai_tasks(owner_scope,company_id,project_id,project_name,title,description,
@@ -107,6 +116,8 @@ def register_prescriptions_module(app, deps):
                 if status not in ('Открыто','Закрыто') or any(key in data for key in ('fixPhotoUrl','fixNotes')):
                     raise HTTPException(status_code=403, detail='Заказчик может только закрыть или повторно открыть своё замечание')
                 cur.execute('UPDATE prescriptions SET status=%s WHERE id=%s', (status,id))
+                if status == 'Закрыто':
+                    finish_prescription_tasks(cur, owner, id)
             else:
                 role = actor.get('role')
                 review = role in ('стройконтроль','технадзор')
@@ -115,9 +126,9 @@ def register_prescriptions_module(app, deps):
                 if not review and (role not in (*worker_roles,'прораб','главный_инженер','директор','зам_директора')
                                    or status != 'На проверке'):
                     raise HTTPException(403, 'Устранение принимает стройконтроль')
-                cur.execute('SELECT status,project_name,fix_notes FROM prescriptions WHERE id=%s AND company_id=%s',
+                cur.execute('SELECT status,project_name,fix_notes,issued_by_role FROM prescriptions WHERE id=%s AND company_id=%s FOR UPDATE',
                             (id,owner[1]))
-                previous, project, notes = cur.fetchone()
+                previous, project, notes, issuer = cur.fetchone()
                 if review:
                     if previous != 'На проверке':
                         raise HTTPException(409, 'Предписание ещё не отправлено на проверку')
@@ -127,7 +138,9 @@ def register_prescriptions_module(app, deps):
                     text = (notes or '') + ('\nСтройконтроль — '+comment.strip() if comment.strip() else '')
                     cur.execute('UPDATE prescriptions SET status=%s,fix_notes=%s WHERE id=%s AND company_id=%s',
                                 (status,text,id,owner[1]))
-                    send_review_task(cur,actor,owner,id,project,'прораб','Предписание — '+status,comment.strip())
+                    finish_prescription_tasks(cur, owner, id)
+                    if status == 'В работе':
+                        send_review_task(cur,actor,owner,id,project,'прораб','Предписание — '+status,comment.strip())
                 else:
                     if previous not in ('Открыто','В работе'):
                         raise HTTPException(409,'Предписание уже отправлено на проверку')
@@ -144,7 +157,9 @@ def register_prescriptions_module(app, deps):
                             raise HTTPException(403,'Недоступное фото устранения')
                     cur.execute('UPDATE prescriptions SET status=%s,fix_notes=%s,fix_photo_url=%s WHERE id=%s AND company_id=%s',
                                 (status,comment.strip(),photo,id,owner[1]))
-                    send_review_task(cur,actor,owner,id,project,'стройконтроль','Проверить устранение',comment.strip())
+                    finish_prescription_tasks(cur, owner, id)
+                    reviewer = 'технадзор' if issuer == 'технадзор' else 'стройконтроль'
+                    send_review_task(cur,actor,owner,id,project,reviewer,'Проверить устранение',comment.strip())
         return {'ok':True}
 
     @app.delete('/prescriptions/{id}')
@@ -152,6 +167,7 @@ def register_prescriptions_module(app, deps):
         with scope.transaction(current_user, request, write_roles, write=True) as (cur, actors):
             if actors[0].get('role') not in ('стройконтроль','технадзор','директор'):
                 raise HTTPException(403, 'Нет права аннулировать предписание')
-            scope.record(cur, actors[0], 'prescriptions', id, write_roles)
+            owner = scope.record(cur, actors[0], 'prescriptions', id, write_roles)
             cur.execute("UPDATE prescriptions SET status='Аннулировано' WHERE id=%s", (id,))
+            finish_prescription_tasks(cur, owner, id)
         return {'ok':True}

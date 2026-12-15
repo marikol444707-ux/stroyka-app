@@ -82,6 +82,8 @@ def register_interim_acts_module(app, deps):
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             company_id, _current_user = company_actor(cur, _current_user, 'read', x_company_id, x_company_mode, contract_roles)
+            if _current_user.get('role') == 'главный_инженер':
+                raise HTTPException(403, 'Нет доступа к расчётам с исполнителями')
         except BaseException:
             cur.close(); conn.close(); raise
         allowed_projects = visible_project_names(_current_user)
@@ -145,6 +147,8 @@ def register_interim_acts_module(app, deps):
             row['advanceAmount'] = float(row.get('advanceAmount') or 0)
             row['retentionOutstanding'] = float(advances.money(row.get('retentionAmount') or 0)-advances.money(row.get('retentionReleased') or 0))
             row['remainingAmount'] = float(max(0, advances.money(row['totalAmount'] or 0)-advances.money(row['paidAmount'] or 0)-advances.money(row['advanceAmount'])-advances.money(row['retentionOutstanding'])-advances.money(row.get('toolDeductionAmount') or 0)))
+            if row.get('sourceType') == daily_work_act_source_type or row.get('status') == 'Аннулирован':
+                row['remainingAmount'] = 0
         return result
 
     @app.post("/interim-acts")

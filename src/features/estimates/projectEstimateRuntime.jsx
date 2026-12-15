@@ -204,15 +204,17 @@ export function createProjectEstimateRuntime({
     planDone: projectPlanDone(project || {}),
   });
 
+  const showEstimateAmounts = !['прораб','стройконтроль','технадзор'].includes(companyContext?.selectedCompany?.role || user?.role);
   const buildWorkJournalEstimateReconciliationContent = (project) => buildWorkJournalEstimateReconciliationDocContent(
     project,
     workJournalEstimateSummary(project),
-    { generatedBy: user?.name || '', statusMeta: workJournalEstimateStatusMeta },
+    { generatedBy: user?.name || '', statusMeta: workJournalEstimateStatusMeta, showEstimateAmounts },
   );
 
   const renderWorkJournalEstimateReconciliationPanel = (project) => {
     return (
       <WorkJournalEstimateReconciliationPanel
+        showEstimateAmounts={showEstimateAmounts}
         project={project}
         summary={workJournalEstimateSummary(project)}
         onPrint={() => showPreview(buildWorkJournalEstimateReconciliationContent(project), 'Сверка ЖПР ↔ смета — ' + project.name)}

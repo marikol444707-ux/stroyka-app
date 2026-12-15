@@ -1,4 +1,17 @@
+export const auditDescription = row => {
+  if (row?.action !== 'customer_decision') return row?.description || '';
+  try {
+    const data = JSON.parse(row.description);
+    if (data?.decision === 'approve') return 'Заказчик согласовал допработу';
+    if (data?.decision === 'reject') return 'Заказчик отклонил допработу';
+  } catch {
+    // Historical text without a machine-readable decision.
+  }
+  return 'Решение заказчика сохранено';
+};
+
 const labels = {
+  site_confirm:'Подтверждение объёма на объекте',
   access_enabled:'Доступ включён', confirm_prorab:'Подтверждение заявки прорабом',
   combine:'Объединение заявок', login_unlocked:'Вход разблокирован',
   rfq_dispatch_failed:'Ошибка рассылки запросов КП', request_kp:'Запрос коммерческого предложения',

@@ -1,13 +1,13 @@
 import React from 'react';
 
-import { auditActionLabel } from '../utils/auditActionLabels';
+import { auditActionLabel, auditDescription } from '../utils/auditActionLabels';
 import { moscowTime, useCompanyZone } from '../utils/moscowTime';
 
 const activityTimeText = (value,zone) => value ? moscowTime(value,false,zone) : '';
 
 const activityActionText = (row) => {
   const action = auditActionLabel(String(row?.action || '').trim());
-  const description = String(row?.description || '').trim();
+  const description = String(auditDescription(row)).trim();
   if (action && description && description !== action) return `${action} — ${description}`;
   return action || description;
 };

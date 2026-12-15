@@ -143,6 +143,28 @@ class CompanyBoundaries(unittest.TestCase):
         self.assertEqual(snapshot(), approved)
         self.assertEqual(self.sql("SELECT count(*) FROM work_journal WHERE company_id=2 AND unexpected_work_id=%s", (change,)), [(1,)])
 
+    def test_site_confirmation_does_not_publish_or_freeze_price(self):
+        f = self.fixture
+        for role in ("сметчик", "главный_инженер"):
+            if role not in f["users"]:
+                self.add_role(role)
+        self.api("главный_инженер","GET","/interim-acts",expected=403)
+        for person in ("foreman", "главный_инженер"):
+            work = self.api("foreman","POST","/unexpected-works",dict(
+                projectName=f["project"], projectId=f["projectId"], workPackage=f["workPackage"],
+                description="Подтверждение объёма " + person,quantity=2))
+            path = f"/unexpected-works/{work['id']}"
+            self.api(person,"PUT",path,{"status":"Ожидает согласования"},expected=409)
+            for _ in range(2):
+                self.assertTrue(self.api(person,"PUT",path,{"action":"confirm_site"})["siteConfirmed"])
+            rows = self.api("сметчик","GET","/unexpected-works")
+            row = next(x for x in rows if x["id"] == work["id"])
+            self.assertTrue(row["siteConfirmed"])
+            self.assertFalse(row.get("approvedAt"))
+            self.assertEqual([(1,)],self.sql("SELECT count(*) FROM audit_log WHERE company_id=2 AND project_id=%s AND entity_id=%s AND action='site_confirm'",(f["projectId"],work["id"])))
+            self.api("сметчик","PUT",path,{"price":71})
+            self.assertEqual([(142, None)],self.sql("SELECT total,approved_at FROM unexpected_works WHERE id=%s",(work["id"],)))
+
     def test_foreman_unexpected_responses_contain_no_prices(self):
         f = self.fixture
         created = self.api("foreman","POST","/unexpected-works",dict(
@@ -840,11 +862,23 @@ class CompanyBoundaries(unittest.TestCase):
                     for row in rows:
                         self.assertTrue({'salary','profit','margin','priceBrigade','paidAmount','executionTotal'}.isdisjoint(row))
         with self.subTest(issue=True):
+            self.sql("ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS fix_notes TEXT, ADD COLUMN IF NOT EXISTS fix_photo_url TEXT")
             data = dict(projectId=f['projectId'], projectName=f['project'], violation='Проверка стыка')
             self.api('supplier','POST','/prescriptions',data,expected=403)
             result = self.api('стройконтроль','POST','/prescriptions',data)
             self.assertEqual(self.sql("SELECT project_id,company_id,created_by_user_id FROM prescriptions WHERE id=%s",
                                       (result['id'],)),[(f['projectId'],2,f['users']['стройконтроль']['id'])])
+            pid = result["id"]
+            def open_actions():
+                return self.sql("""SELECT assigned_role FROM ai_tasks WHERE company_id=2 AND project_id=%s
+                    AND (dedupe_key=%s OR starts_with(dedupe_key,%s)) AND status='Новое'""",
+                    (f["projectId"], f"PRESCRIPTION:{pid}", f"PRESCRIPTION_REVIEW:{pid}:"))
+            self.assertEqual(open_actions(), [("прораб",)])
+            for outcome in ("В работе","Закрыто"):
+                self.api("foreman","PUT",f"/prescriptions/{pid}",{"status":"На проверке","fixNotes":"Готово"})
+                self.assertEqual(open_actions(), [("стройконтроль",)])
+                self.api("стройконтроль","PUT",f"/prescriptions/{pid}",{"status":outcome,"comment":"Проверено"})
+                self.assertEqual(open_actions(), [] if outcome == "Закрыто" else [("прораб",)])
         with self.subTest(settlement=True):
             cid=self.sql("""INSERT INTO brigade_contracts(company_id,project_id,project_name,brigade_name,status,total_amount)
                        VALUES(2,%s,%s,'Группа восемь','Подписан',123) RETURNING id""",(f['projectId'],f['project']))[0][0]
