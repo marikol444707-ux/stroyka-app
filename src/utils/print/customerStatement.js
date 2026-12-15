@@ -57,7 +57,7 @@ export function customerStatement(kind,project,context,settings,selection) {
   const receiver=settings.receiver||project.customerRepresentative;
   const missing=[settings.number,contract,customer,contractor,settings.sender,receiver,start,end,date].some(v=>!String(v||'').trim());
   let html='<section class="signed-statement"><h2>'+kind+' № '+text(settings.number)+' от '+text(date)+'</h2><h3>'+title+'</h3>'
-    +'<p><b>Черновик для заказчика. '+(missing?'Заполните реквизиты в разделе «Бухгалтерия → Документы». ':'')+'Проверьте перед подписанием.</b></p>'
+    +'<p><b>Черновик для заказчика. '+(missing?'В разделе «Бухгалтерия» откройте «Документы» и заполните реквизиты. ':'')+'Проверьте перед подписанием.</b></p>'
     +'<p>Объект — '+text(project.name)+' · Договор — '+text(contract)+'</p>'
     +'<p>Период с '+text(actDate(start))+' по '+text(actDate(end))+'</p>'
     +'<p>Подрядчик — '+text(contractor)+'</p><p>Заказчик — '+text(customer)+'</p>'

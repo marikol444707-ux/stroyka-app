@@ -95,7 +95,7 @@ export function signedStatement(kind, project, context, settings={}) {
   const text=v=>docEsc(v || 'не указано');
   let html='<section class="signed-statement"><h2>Внутренний расчёт № '+text(number)+' от '+text(date)+'</h2><h3>'+title+'</h3>';
   if (missing || sections[2].length) {
-    html+='<p><b>Черновик. '+(missing?'Заполните реквизиты в разделе «Бухгалтерия → Документы». ':'')
+    html+='<p><b>Черновик. '+(missing?'В разделе «Бухгалтерия» откройте «Документы» и заполните реквизиты. ':'')
       +(sections[2].length?'Сверьте детализацию актов.':'')+'</b></p>';
   }
   html+='<p>Объект — '+text(project.name)+' · Договор — '+text(contract)+'</p>'
