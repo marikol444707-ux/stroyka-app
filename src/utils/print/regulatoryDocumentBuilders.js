@@ -247,7 +247,7 @@ export const buildExecPackageDocContent = (project = {}, context = {}) => {
   html += '<h3 style="margin-top:14px;font-size:13px">Состав пакета:</h3>';
   html += '<table style="border-collapse:collapse;width:100%;font-size:11px"><tr style="background:#f3f4f6"><th style="border:1px solid #333;padding:5px 6px">№</th><th style="border:1px solid #333;padding:5px 6px">Документ</th><th style="border:1px solid #333;padding:5px 6px">Кол-во</th><th style="border:1px solid #333;padding:5px 6px">Норматив</th></tr>';
   const items = [
-    ['Общий журнал работ (РД-11-05-2007, форма ЖПР)', '1', 'РД-11-05-2007'],
+    ['Общий журнал работ', '1', 'Приказ Минстроя России № 1026/пр'],
     ['Акты освидетельствования скрытых работ (АОСР)', `${acts.length} (${acts.filter((act) => act.status === 'Подписан').length} подп.)`, 'СНиП 12-01-2004'],
     ['Акты освидетельствования ответственных конструкций (АОСК)', 'см. АОСР', 'СНиП 12-01-2004'],
     ['Журнал входного контроля материалов', inspections.length, 'СП 48.13330.2019'],

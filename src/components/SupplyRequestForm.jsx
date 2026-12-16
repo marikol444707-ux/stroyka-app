@@ -89,6 +89,10 @@ function SupplyRequestForm({
         const matches = term ? options.rows.filter(row => row.materialName.toLocaleLowerCase('ru-RU').includes(term)
           && (!it.workPackage || it.workPackage === row.workPackage)) : [];
         const exact = matches.find(row => row.materialName === it.materialName && row.unit === it.unit && row.workPackage === it.workPackage);
+        const draftQuantity = exact && items
+          .filter(x => x.materialName?.trim() === exact.materialName && x.unit === exact.unit && x.workPackage === exact.workPackage)
+          .reduce((total,x) => total + (Number(x.quantity) || 0), 0);
+        const excess = exact?.planQuantity != null ? Number((draftQuantity - exact.planQuantity).toFixed(8)) : 0;
         const badName = attempted && !term;
         const badAmount = attempted && invalidQuantity(it);
         const hint = priceHints[(it.materialName||'').trim()];
@@ -116,6 +120,8 @@ function SupplyRequestForm({
                   updateItem(idx, {materialName:row.materialName, unit:row.unit, workPackage:row.workPackage})}>
                   {row.materialName} · {row.unit} · {row.workPackage}
                 </button>}
+                {row.planQuantity != null && <span> По смете {row.planQuantity} {row.unit} </span>}
+                {excess > 0 && <span role="alert" style={{color:C.danger}}>В заявке сверх сметы {excess} {row.unit}. </span>}
                 {row.available > 0 && <span>На складе {row.available} {row.unit} · можно запросить выдачу</span>}
               </div>
             ))}

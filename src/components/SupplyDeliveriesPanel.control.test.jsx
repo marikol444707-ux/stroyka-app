@@ -85,3 +85,11 @@ test('records a receipt only after confirming the quantity, without a scan', asy
   expect(String(global.fetch.mock.calls[0][0])).toContain('/supply-deliveries/1/receive');
   expect(receiveSupplyDelivery).not.toHaveBeenCalled();
 });
+
+test('chief engineer may receive a pending site delivery only', () => {
+  render(<SupplyDeliveriesPanel {...props({role:'главный_инженер', supplyDeliveries:[
+    delivery(1,{project:'Объект'}), delivery(2,{project:'Основной склад'}),
+    delivery(3), delivery(4,{project:'Объект',status:'Принято'}),
+  ]})} />);
+  expect(screen.getAllByRole('button',{name:'Принять'})).toHaveLength(1);
+});

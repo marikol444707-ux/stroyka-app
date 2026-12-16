@@ -277,7 +277,7 @@ def _personal_material_balance(
     return result
 
 
-def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict, date_value: str, fallback_master_name: str = ""):
+def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict, date_value: str, fallback_master_name: str = "", *, project_id=None):
     name = material.get("name") or ""
     qty = float(material.get("quantity") or 0)
     unit = _norm_base_unit(material.get("unit") or "шт") or "шт"
@@ -301,9 +301,9 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
     if balance["available"] < qty:
         raise HTTPException(status_code=400, detail="У мастера «"+actor_name+"»"+package_part+" доступно "+str(round(balance["available"], 3))+" "+unit+" «"+name+"», запрошено "+str(qty)+". Лишний материал нужно выдать или вернуть/уточнить списание")
     cur.execute("""INSERT INTO warehouse_history
-                   (company_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-        (company_id, name, "расход (работа мастера)", qty, unit, date_value or None, project,
+                   (company_id,project_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (company_id, project_id, name, "расход (работа мастера)", qty, unit, date_value or None, project,
          actor_name, actor_name, work_package, movement_timestamp()))
 
 
@@ -771,8 +771,8 @@ def _restore_material_work_writeoff(cur, project: str, material: dict, work_row:
         cur, project, master_id, master_name, name, work_package, unit, company_id=company_id
     )
     if personal_balance["issued"] > 0:
-        cur.execute("INSERT INTO warehouse_history (company_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                    (company_id, name, "корректировка списания мастера", qty, unit, date_value or None, project, master_name, actor_name or master_name, work_package, movement_timestamp()))
+        cur.execute("INSERT INTO warehouse_history (company_id,project_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (company_id, work_row.get("project_id"), name, "корректировка списания мастера", qty, unit, date_value or None, project, master_name, actor_name or master_name, work_package, movement_timestamp()))
         return
     mat = _stock_row_by_material_key(
         cur,
@@ -788,8 +788,8 @@ def _restore_material_work_writeoff(cur, project: str, material: dict, work_row:
     else:
         cur.execute("INSERT INTO materials (company_id,name,unit,quantity,price,min_quantity,project,category,work_package) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                     (company_id, name, unit, qty, 0, 0, project, "Возврат", work_package))
-    cur.execute("INSERT INTO warehouse_history (company_id,material,type,quantity,unit,date,project,issued_by,work_package,date_time) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                (company_id, name, "возврат (корректировка работы)", qty, unit, date_value or None, project, actor_name or master_name, work_package, movement_timestamp()))
+    cur.execute("INSERT INTO warehouse_history (company_id,project_id,material,type,quantity,unit,date,project,issued_by,work_package,date_time) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (company_id, work_row.get("project_id"), name, "возврат (корректировка работы)", qty, unit, date_value or None, project, actor_name or master_name, work_package, movement_timestamp()))
 
 
 def _apply_work_material_delta(cur, work_row: dict, old_items, new_items, current_user: dict, date_value: str):
@@ -824,7 +824,7 @@ def _apply_work_material_delta(cur, work_row: dict, old_items, new_items, curren
                 raise HTTPException(status_code=403, detail="Нельзя списывать материалы за другого исполнителя")
             if master_name and master_name != (current_user.get("name") or ""):
                 raise HTTPException(status_code=403, detail="Нельзя списывать материалы за другого исполнителя")
-            _apply_material_work_writeoff(cur, project, material, current_user, date_value, master_name)
+            _apply_material_work_writeoff(cur, project, material, current_user, date_value, master_name, project_id=work_row.get("project_id"))
         else:
             _restore_material_work_writeoff(cur, project, material, work_row, date_value, current_user.get("name") or "")
 
@@ -1080,15 +1080,17 @@ def _sync_hidden_work_act_from_journal(cur, work_row: dict, *, exact_journal_onl
         cur.execute("""SELECT id, COALESCE(status,'Черновик') FROM hidden_works_acts
                         WHERE company_id=%s AND work_journal_id=%s LIMIT 1""", (company_id, work_journal_id))
         existing = cur.fetchone()
-    if not existing and not exact_journal_only and work_row.get("estimate_id"):
+    # One estimate item can be performed in several rooms. A linked act belongs
+    # to its own journal entry even when work, date and brigade all coincide.
+    if not existing and not work_journal_id and not exact_journal_only and work_row.get("estimate_id"):
         cur.execute("""SELECT id, COALESCE(status,'Черновик') FROM hidden_works_acts
-                       WHERE company_id=%s AND estimate_id=%s AND work_name=%s LIMIT 1""",
+                       WHERE company_id=%s AND estimate_id=%s AND work_name=%s AND work_journal_id IS NULL LIMIT 1""",
                     (company_id, work_row.get("estimate_id"), work_name))
         existing = cur.fetchone()
-    if not existing and not exact_journal_only:
+    if not existing and not work_journal_id and not exact_journal_only:
         cur.execute("""SELECT id, COALESCE(status,'Черновик') FROM hidden_works_acts
                        WHERE company_id=%s AND project_name=%s AND work_name=%s AND COALESCE(brigade,'')=%s
-                         AND work_date IS NOT DISTINCT FROM %s LIMIT 1""",
+                         AND work_date IS NOT DISTINCT FROM %s AND work_journal_id IS NULL LIMIT 1""",
                     (company_id, project_name, work_name, work_row.get("master_name") or "", work_row.get("date") or None))
         existing = cur.fetchone()
     quantity = work_row.get("quantity") or 0

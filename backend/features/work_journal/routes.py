@@ -368,7 +368,7 @@ def register_work_journal_write_module(app, deps):
             )
             if not use_material_v2:
                 for m in _work_material_map(used, cur, w.project, company_id=journal_company_id).values():
-                    _apply_material_work_writeoff(cur, w.project, m, _current_user, w.date, w.masterName)
+                    _apply_material_work_writeoff(cur, w.project, m, _current_user, w.date, w.masterName, project_id=journal_project["id"])
 
             import json as _json
             materials_json = _json.dumps(work_material_service.public_items(used) if use_material_v2 else used, ensure_ascii=False) if used else None
@@ -500,7 +500,7 @@ def register_work_journal_write_module(app, deps):
             cur.close()
             conn.close()
             raise
-        cur.execute("""SELECT company_id,project, master_id, master_name, room_id, room_name, description,
+        cur.execute("""SELECT company_id,project, project_id, master_id, master_name, room_id, room_name, description,
                               estimate_item_key, work_package, status, quantity, unit, date, materials_used, material_accounting_version,
                               contract_item_id, estimate_id, section_name, estimate_item_name,
                               hidden_work, photo_url
@@ -739,7 +739,7 @@ def register_work_journal_write_module(app, deps):
                         "companyId": project_row.get("company_id"), "role": "мастер",
                     }
                     for material in new_map.values():
-                        _apply_material_work_writeoff(cur, project_name, material, material_owner, project_row.get("date") or "")
+                        _apply_material_work_writeoff(cur, project_name, material, material_owner, project_row.get("date") or "", project_id=journal_project["id"])
                 elif target_status not in excluded_material_statuses:
                     _apply_work_material_delta(cur, project_row, old_materials, new_materials, _current_user, project_row.get("date") or "")
                 sets.append("materials_used=%s")
@@ -845,8 +845,8 @@ def register_work_journal_write_module(app, deps):
                     cur, project_name, master_id, master_name, name, work_package, unit, company_id=company_id
                 )
                 if personal_balance["issued"] > 0:
-                    cur.execute("INSERT INTO warehouse_history (company_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                                (company_id, name, "отмена списания мастера", qty, unit, str(work.get("date") or ""), project_name, master_name, _current_user.get("name") or "", work_package, movement_timestamp()))
+                    cur.execute("INSERT INTO warehouse_history (company_id,project_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                                (company_id, journal_project["id"], name, "отмена списания мастера", qty, unit, str(work.get("date") or ""), project_name, master_name, _current_user.get("name") or "", work_package, movement_timestamp()))
                     continue
                 cur.execute(f"""SELECT id FROM materials
                                WHERE company_id=%s AND name=%s AND project=%s AND COALESCE(work_package,'')=%s
@@ -858,8 +858,8 @@ def register_work_journal_write_module(app, deps):
                 else:
                     cur.execute("INSERT INTO materials (company_id,name,unit,quantity,price,min_quantity,project,category,work_package) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                                 (company_id, name, unit, qty, 0, 0, project_name, "Возврат", work_package))
-                cur.execute("INSERT INTO warehouse_history (company_id,material,type,quantity,unit,date,project,issued_by,work_package,date_time) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                            (company_id, name, "возврат (удаление работы)", qty, unit, str(work.get("date") or ""), project_name, master_name, work_package, movement_timestamp()))
+                cur.execute("INSERT INTO warehouse_history (company_id,project_id,material,type,quantity,unit,date,project,issued_by,work_package,date_time) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                            (company_id, journal_project["id"], name, "возврат (удаление работы)", qty, unit, str(work.get("date") or ""), project_name, master_name, work_package, movement_timestamp()))
             cur.execute(
                 "SELECT COUNT(*) AS cnt FROM piecework WHERE work_journal_id=%s AND company_id=%s",
                 (id, work.get("company_id")),

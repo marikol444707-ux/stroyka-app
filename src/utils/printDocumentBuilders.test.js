@@ -78,6 +78,8 @@ describe('quality journal export ownership', () => {
       {id: 3, companyId: 2, project: 'Школа', description: 'PARTIAL'},
       {id: 4, project: 'Школа', description: 'LEGACY'},
     ], project, '', '', {projects: [project, other]});
+    expect(html).toContain('Рабочая выгрузка для КС-6а (ОКУД 0322006)');
+    expect(html).not.toContain('РД-11-05-2007');
     expect(html).toContain('OWN');
     expect(html).toContain('LEGACY');
     expect(html).not.toContain('FOREIGN');

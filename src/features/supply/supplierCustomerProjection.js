@@ -18,3 +18,28 @@ export function supplierCustomers(requests,offers,deliveries,invoices) {
   return {...customer,orders:supplierOrders(requests.filter(r=>ids.has(String(r.id))),quotes,deliveries,invoices),deliveries:ownDeliveries,invoices:ownInvoices};
  });
 }
+
+function kopecks(value) {
+ if (!['number','string'].includes(typeof value) || !/^\d+(?:\.\d{1,2})?$/.test(String(value))) return null;
+ const n = Math.round(Number(value) * 100);
+ return Number.isSafeInteger(n) ? n : null;
+}
+
+// Only use the scoped invoices returned for this customer. Missing prices are not zero.
+export function supplierBalance(invoices) {
+ const seen = new Set();
+ let total = 0, paid = 0;
+ for (const invoice of invoices) {
+  if (['Отменён','Отменен','Отклонён','Отклонен','Аннулирован'].includes(invoice.status)) continue;
+  if (!invoice.id) return null;
+  if (seen.has(String(invoice.id))) continue;
+  seen.add(String(invoice.id));
+  const amount = kopecks(invoice.amount);
+  const payment = kopecks(invoice.paidAmount);
+  if (amount == null || payment == null || payment > amount) return null;
+  total += amount;
+  paid += payment;
+ }
+ if (!seen.size || !Number.isSafeInteger(total)) return null;
+ return {amount:total / 100, paid:paid / 100, due:(total - paid) / 100};
+}

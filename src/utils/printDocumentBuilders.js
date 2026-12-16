@@ -286,7 +286,7 @@ export const buildJPRDocContent = (projectOrName, context = {}) => {
     + '</style>';
   html += identity.html;
   html += '<div class="jpr-title">ОБЩИЙ ЖУРНАЛ РАБОТ</div>';
-  html += '<div class="jpr-sub">по форме РД-11-05-2007 «Порядок ведения общего и (или) специального журнала учёта выполнения работ при строительстве»</div>';
+  html += '<div class="jpr-sub">Рабочая выгрузка. Проверьте комплектность по форме общего журнала (приказ Минстроя России № 1026/пр).</div>';
   html += '<div class="jpr-row"><span><b>Объект капитального строительства:</b></span><span>' + docEsc(projectName || '____________') + '</span></div>';
   html += '<div class="jpr-row"><span><b>Местоположение:</b></span><span>' + docEsc(project.address || project.city || '____________') + '</span></div>';
   html += '<div class="jpr-row"><span><b>Застройщик (тех. заказчик):</b></span><span>' + docEsc(project.client || '____________') + '</span></div>';
@@ -353,7 +353,7 @@ export const buildJPRDocContent = (projectOrName, context = {}) => {
   html += '<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">Ответственный за ведение журнала (производитель работ):</div><div class="jpr-sig-line"></div><div class="jpr-sig-sub">(должность, ФИО, подпись)</div></div>';
   html += '<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">Представитель застройщика (технадзора):</div><div class="jpr-sig-line"></div><div class="jpr-sig-sub">(должность, ФИО, подпись)</div></div>';
   html += '</div>';
-  html += '<p style="margin-top:18px;font-size:10px;color:#666;text-align:center">Журнал ведётся в соответствии с РД-11-05-2007 и СП 48.13330.2019 «Организация строительства». Является обязательным документом исполнительной документации.</p>';
+  html += '<p style="margin-top:18px;font-size:10px;color:#666;text-align:center">Для сдачи проверьте разделы журнала, полномочия и подписи участников.</p>';
   html += journalArchiveNote;
   return html;
 };
@@ -462,7 +462,7 @@ export const buildWorkJournalDocContent = (records = [], projectOrName, dateFrom
     + '</style>';
   html += identity.html;
   html += '<div class="wj-title">ЖУРНАЛ УЧЁТА ВЫПОЛНЕННЫХ РАБОТ</div>';
-  html += '<div class="wj-sub">(унифицированная форма № КС-6а, ОКУД 0322005)</div>';
+  html += '<div class="wj-sub">Рабочая выгрузка для КС-6а (ОКУД 0322006)</div>';
   html += '<div class="wj-info">';
   html += '<span>Заказчик:</span><b>' + docEsc(project.client || '____________') + '</b>';
   html += '<span>Подрядчик:</span><b>' + docEsc(orgName) + '</b>';
@@ -492,7 +492,7 @@ export const buildWorkJournalDocContent = (records = [], projectOrName, dateFrom
   if (scopedRecords.some(row => Number(row.total || 0) === 0)) {
     html += '<p class="wj-foot">Нулевая сумма означает, что стоимость в выгруженной строке равна нулю или не указана. Проверьте объём и расценку в журнале работ.</p>';
   }
-  html += '<div class="wj-foot">Журнал ведётся в соответствии с РД-11-05-2007 «Порядок ведения общего и (или) специального журналов учёта выполнения работ при строительстве» и СП 48.13330.2019 «Организация строительства».</div>';
+  html += '<div class="wj-foot">Для оформления КС-6а сверьте договор, сметные позиции и накопительные итоги за каждый месяц.</div>';
   html += '<div class="wj-sigs">';
   html += '<div><div class="wj-sig-label">Должностное лицо, ответственное за совершение операций и правильность их оформления:</div><div class="wj-sig-line"></div><div class="wj-sig-sub">(должность, подпись, ФИО)</div></div>';
   html += '<div><div class="wj-sig-label">Представитель технического надзора заказчика:</div><div class="wj-sig-line"></div><div class="wj-sig-sub">(должность, подпись, ФИО)</div></div>';

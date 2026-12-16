@@ -84,7 +84,7 @@ def register_warehouse_invoices_list_module(app, deps):
             "total_base,total_vat,total_with_vat,status,added_by,photo_url,source_type,source_id,"
             "supply_delivery_id,supply_request_id,photo_urls,pages_count,warehouse_target,selected_action,"
             "material_match_json,accounting_status,accounting_comment,accounting_updated_by,accounting_updated_at,"
-            "paid_amount,paid_at,paid_by,supplier_invoice_id,company_id"
+            "paid_amount,paid_at,paid_by,supplier_invoice_id,company_id,project_id"
         )
         package_names = user_package_names(current_user) if current_user.get("role") in PACKAGE_LIMIT_ROLES else []
         if current_user.get("role") == "прораб":
@@ -153,6 +153,7 @@ def register_warehouse_invoices_list_module(app, deps):
                 photo_urls = [r[15]]
             material_match = _json_list_or_empty(r[24]) if len(r) > 24 else []
             invoice_result = {"id":r[0],"number":r[1],"date":str(r[2]) if r[2] else "","supplierId":r[3],"supplierName":r[4] or "","acceptedBy":r[5] or "","location":r[6] or "","project":r[7] or "","vat":r[8] or "Без НДС","items":items,"totalBase":total_base,"totalVat":total_vat,"totalWithVat":total_with_vat,"status":r[13] or "Принята","addedBy":r[14] or "","photoUrl":r[15] or "","photos":photo_urls,"pagesCount":r[21] or len(photo_urls) or 1,"sourceType":r[16] or "","sourceId":r[17],"supplyDeliveryId":r[18],"supplyRequestId":r[19],"warehouseTarget":(r[22] if len(r) > 22 else "") or ("object" if r[7] else "main"),"selectedAction":(r[23] if len(r) > 23 else "") or "","materialMatch":material_match,"accountingStatus":(r[25] if len(r) > 25 else "") or "","accountingComment":(r[26] if len(r) > 26 else "") or "","accountingUpdatedBy":(r[27] if len(r) > 27 else "") or "","accountingUpdatedAt":str(r[28]) if len(r) > 28 and r[28] else "","paidAmount":float(r[29] or 0) if len(r) > 29 else 0,"paidAt":(r[30] if len(r) > 30 else "") or "","paidBy":(r[31] if len(r) > 31 else "") or "","supplierInvoiceId":r[32] if len(r) > 32 else None,"companyId":r[33] if len(r) > 33 else None}
+            invoice_result["projectId"] = r[34] if len(r) > 34 else None
             if r[18]:
                 invoice_result["documentParties"] = document_parties_by_delivery.get(r[18])
             invoice_result["accountingRequired"] = warehouse_invoice_accounting_required(invoice_result)

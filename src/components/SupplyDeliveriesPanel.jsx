@@ -65,6 +65,8 @@ function SupplyDeliveriesPanel({
   const openClaimsCount = (supplyClaims || []).filter(unresolved).length;
 
   const canReceiveRole = ['прораб','кладовщик','снабженец','директор','зам_директора'].includes(role);
+  const mayReceive = delivery => canReceiveRole || (role === 'главный_инженер' &&
+    Boolean(delivery?.project?.trim()) && delivery.project.trim() !== 'Основной склад');
   const startReceiving = delivery => {
     setCheckDelivery(delivery);
     setScanDelivery(null);
@@ -82,7 +84,7 @@ function SupplyDeliveriesPanel({
 
   return (
     <div style={{...card,padding:'16px',marginBottom:'16px'}}>
-      {checkDelivery && canReceiveRole && !scanDelivery && <UnifiedReceiptReview API={API} scan={{
+      {checkDelivery && mayReceive(checkDelivery) && !scanDelivery && <UnifiedReceiptReview API={API} scan={{
         delivery: checkDelivery,
         parsed: {
           documentType: 'waybill',
@@ -94,7 +96,7 @@ function SupplyDeliveriesPanel({
         location: checkDelivery.project || checkDelivery.projectName || 'Основной склад',
         companyId,
       }} onOptionalScan={openOptionalScan} onConfirmed={() => { setCheckDelivery(null); onReceiptConfirmed?.(); }} onCancel={() => setCheckDelivery(null)} />}
-      <ScanInvoiceModal key={`${companyId ?? user?.companyId ?? user?.company_id ?? ''}:${scanContext}`} showScanInvoice={Boolean(scanDelivery) && canReceiveRole} setShowScanInvoice={show => {if (!show) setScanDelivery(null);}}
+      <ScanInvoiceModal key={`${companyId ?? user?.companyId ?? user?.company_id ?? ''}:${scanContext}`} showScanInvoice={Boolean(scanDelivery) && mayReceive(scanDelivery)} setShowScanInvoice={show => {if (!show) setScanDelivery(null);}}
         C={C} card={card} btnG={btnG} scanningInvoice={scanning} setScanningInvoice={setScanning}
         API={API} user={user} companyId={companyId} newInvoice={scanDraft} setNewInvoice={setScanDraft}
         projects={projects.length ? projects : Array.from(new Set(deliveries.map(d => d.project || d.projectName).filter(Boolean))).map(name => ({name}))}
@@ -126,7 +128,7 @@ function SupplyDeliveriesPanel({
         const stC = problem?C.danger:done?C.success:C.info;
         const stBg = problem?C.dangerLight:done?C.successLight:C.infoLight;
         const stBd = problem?C.dangerBorder:done?C.successBorder:C.infoBorder;
-        const canReceive = canReceiveRole && !done;
+        const canReceive = mayReceive(delivery) && !done;
         const claim = claimFor(delivery);
         const linkedInvoice = (invoices||[]).find(inv=>String(inv.supplyDeliveryId||'')===String(delivery.id));
 

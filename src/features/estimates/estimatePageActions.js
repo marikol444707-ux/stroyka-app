@@ -295,7 +295,7 @@ export function createEstimatePageActions({
       const projName = newEstimate.projectName || ((projects || []).find(p => p.id === Number(newEstimate.projectId))?.name || '');
       const fileName = file.name.replace(/\.(xlsx|xlsm)$/i, '');
       const resolvedWorkPackage = resolveEstimatePackage(newEstimate.workPackage, fileName, newEstimate.name);
-      const estimateStatus = canActivateEstimateNow ? (newEstimate.status || 'Активная') : 'Черновик';
+      const estimateStatus = canActivateEstimateNow && !data.meta?.totalMismatch ? (newEstimate.status || 'Активная') : 'Черновик';
       const estDraft = {
         projectId: newEstimate.projectId,
         projectName: projName,

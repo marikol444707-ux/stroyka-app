@@ -86,10 +86,13 @@ export function createSupplyPlanningUi({
     if (!project) return null;
     const rows = materialReconciliationRows(project);
     const canonicalName = canonicalMaterialMeta(projectName, materialName).name;
-    const row = rows.find(r => isSameSupplyMaterial(r.name, canonicalName) || isSameSupplyMaterial(r.name, materialName));
+    const sameScope = r => !it.workPackage || !r.workPackage || it.workPackage === r.workPackage;
+    const matches = rows.filter(r => sameScope(r) && (isSameSupplyMaterial(r.name, canonicalName) || isSameSupplyMaterial(r.name, materialName)));
+    const row = matches.find(r => supplyUnitKey(r.unit) === supplyUnitKey(it.unit)) || matches[0];
     const sameUnit = !row?.unit || !it?.unit || supplyUnitKey(row.unit) === supplyUnitKey(it.unit);
     const draftOther = (newSupplyReq.items || [])
-      .filter((x, i) => i !== idx && isSameSupplyMaterial(x.materialName, materialName))
+      .filter((x, i) => i !== idx && sameScope(x) && supplyUnitKey(x.unit) === supplyUnitKey(it.unit)
+        && isSameSupplyMaterial(x.materialName, materialName))
       .reduce((sum, x) => sum + toNum(x.quantity), 0);
     const planQty = toNum(row?.planQty);
     const supplied = toNum(row?.supplied);

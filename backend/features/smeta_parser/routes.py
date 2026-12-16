@@ -369,8 +369,8 @@ def register_smeta_parser_module(app, deps):
             def _declared_total_diagnostics(items, declared_total, declared_source):
                 parsed_total = _lsr_items_total(items)
                 factor = (declared_total / parsed_total) if declared_total and parsed_total > 0 else 1
-                difference = (declared_total - parsed_total) if declared_total and parsed_total > 0 else 0
-                mismatch = bool(declared_total and parsed_total > 0 and abs(difference) > max(1000, declared_total * 0.01))
+                difference = round(declared_total - parsed_total, 2) if declared_total else 0
+                mismatch = bool(difference)
                 meta = {
                     "declaredTotal": declared_total,
                     "declaredTotalSource": declared_source,
@@ -960,9 +960,9 @@ def register_smeta_parser_module(app, deps):
             vat_summary = None
             declared_total, declared_source = _extract_declared_estimate_total() if file_type in ("lsr", "contract") else (0, "")
             if file_type in ("lsr", "contract") and declared_total:
-                parsed_before_reconciliation = _lsr_items_total(results)
+                subtotal_before_vat = _lsr_items_total(results)
                 if file_type == "lsr":
-                    vat_summary = _separate_vat(vat_rows, parsed_before_reconciliation, declared_total)
+                    vat_summary = _separate_vat(vat_rows, subtotal_before_vat, declared_total)
                 if vat_summary:
                     tax = vat_summary["vatAmount"]
                     results.append({
@@ -973,32 +973,6 @@ def register_smeta_parser_module(app, deps):
                         "sourceCode": "НДС", "lineTotalSource": "workbook_vat",
                         "total": tax, "lineTotal": tax, "currentTotal": tax,
                         "totalWork": 0, "totalMaterial": 0,
-                    })
-                    parsed_before_reconciliation = _lsr_items_total(results)
-                reconciliation_delta = round(float(declared_total) - float(parsed_before_reconciliation), 2)
-                explicit_vat = any("ндс" in label and "без ндс" not in label for label, _ in vat_rows)
-                if not explicit_vat and 1 < abs(reconciliation_delta) <= max(1000, float(declared_total) * 0.01):
-                    results.append({
-                        "section": "Итоговая сверка ЛСР",
-                        "name": "Корректировка округлений и итоговых строк до ВСЕГО по смете",
-                        "unit": "компл",
-                        "quantity": 1,
-                        "rawUnit": "компл",
-                        "rawQuantity": 1,
-                        "unitFactor": 1,
-                        "baseUnitPrice": None,
-                        "costCoefficient": None,
-                        "baseTotal": None,
-                        "costIndex": None,
-                        "currentTotal": reconciliation_delta,
-                        "lineTotalSource": "reconciliation_to_declared_total",
-                        "lineTotal": reconciliation_delta,
-                        "total": reconciliation_delta,
-                        "totalWork": 0,
-                        "totalMaterial": 0,
-                        "type": "overhead",
-                        "sourceCode": "ВСЕГО по смете",
-                        "importKind": "reconciliation",
                     })
             meta = _declared_total_diagnostics(results, declared_total, declared_source) if file_type in ("lsr", "contract") else {}
             if file_type in ("lsr", "contract"):
@@ -1011,8 +985,6 @@ def register_smeta_parser_module(app, deps):
                 })
             if vat_summary:
                 meta["vat"] = vat_summary
-            elif file_type in ("lsr", "contract") and declared_total and explicit_vat and abs(reconciliation_delta) >= 0.01:
-                meta["totalMismatch"] = True
             if file_type not in ("lsr", "contract") and any(
                     item.get("priceWork") is None and not item.get("total") for item in results):
                 meta["warning"] = "Формат не Гранд Смета, цены не распознаны"

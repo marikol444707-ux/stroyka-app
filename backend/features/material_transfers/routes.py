@@ -310,10 +310,10 @@ def register_material_transfers_module(app, deps):
             freeze_material_transfer_issue(cur, new_id, actor)
 
             cur.execute("""INSERT INTO warehouse_history
-                       (company_id,material,type,quantity,unit,date,project,issued_by,work_package,date_time,
+                       (company_id,project_id,material,type,quantity,unit,date,project,issued_by,work_package,date_time,
                         source_type,source_id,source_invoice_id,source_invoice_line_index)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-                (company_id, material_name, "расход", qty, unit, data.get("transferDate") or None,
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                (company_id, project_id, material_name, "расход", qty, unit, data.get("transferDate") or None,
                  from_location, created_by, work_package, movement_timestamp(),
                  "material_transfer", new_id, invoice_id, invoice_line_index))
 
@@ -489,9 +489,9 @@ def register_material_transfers_module(app, deps):
 
             return_date = data.get("date") or None
             cur.execute("""INSERT INTO warehouse_history
-                       (company_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time,source_type,source_id)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-                (company_id, material_name, "возврат от мастера", qty, unit, return_date, project_name,
+                       (company_id,project_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time,source_type,source_id)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                (company_id, project["id"], material_name, "возврат от мастера", qty, unit, return_date, project_name,
                  "Склад объекта", person_name, work_package, movement_timestamp(),
                  "material_return_user", person_id))
             history_id = cur.fetchone().get("id")
@@ -584,9 +584,9 @@ def register_material_transfers_module(app, deps):
                 ("Аннулирована", actor.get("name",""), "Отмена неподписанной передачи", id, transfer["companyId"]),
             )
             cur.execute("""INSERT INTO warehouse_history
-                       (company_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-                (transfer["companyId"], material_name, "отмена передачи", qty, unit or "шт", None,
+                       (company_id,project_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                (transfer["companyId"], transfer.get("projectId"), material_name, "отмена передачи", qty, unit or "шт", None,
                  from_location or project_name or "", to_person or "", actor.get("name",""), work_package,
                  movement_timestamp()))
             conn.commit()

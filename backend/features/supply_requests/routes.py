@@ -253,7 +253,7 @@ def register_supply_request_read_module(app, deps):
 
     @router.get("/supply-requests/material-options")
     def material_options(
-        companyId: int, projectId: int,
+        companyId: int, projectId: int, withPlan: bool = False,
         x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         current_user: dict = Depends(get_current_user),
@@ -277,7 +277,8 @@ def register_supply_request_read_module(app, deps):
                            FROM estimates WHERE company_id=%s AND project_id=%s AND status='Активная'
                              AND NOT COALESCE(is_template,false)
                              AND COALESCE(smeta_type,'Заказчик') IN ('Заказчик','Материалы')""", (companyId, projectId))
-            options = set()
+            from decimal import Decimal, InvalidOperation
+            options = {}
             for estimate in cur.fetchall():
                 package = estimate["package"]
                 if not has_package_access(actor, package):
@@ -294,16 +295,37 @@ def register_supply_request_read_module(app, deps):
                             continue
                         name = str(item.get("name") or "").strip()
                         unit = str(item.get("unit") or "").strip()
+                        # An aggregate cost is not a physical kit. Demolition waste
+                        # belongs in the estimate, not in the order suggestions.
+                        if withPlan and (item.get("importKind") == "aggregate_material" or (
+                                item.get("sourceCode") in ("999-9900", "999-9899")
+                                and name.casefold().startswith("строительный мусор"))):
+                            continue
                         if name and unit and _estimate_item_type_backend(item, section.get("name") or "") == "material":
-                            options.add((name, unit, package))
+                            key = name, unit, package
+                            options.setdefault(key, Decimal(0))
+                            if withPlan and options[key] is not None:
+                                try:
+                                    qty = Decimal(str(item.get("quantity")).replace(",", "."))
+                                    if not qty.is_finite() or abs(qty) > 10**15:
+                                        raise InvalidOperation
+                                    options[key] += qty
+                                except InvalidOperation:
+                                    # A partial sum must not be presented as the full plan.
+                                    options[key] = None
             if not options:
                 return []
             cur.execute("""SELECT name,unit,SUM(quantity) AS available FROM warehouse_main
                             WHERE company_id=%s AND name=ANY(%s) GROUP BY name,unit""",
                         (companyId, list({name for name, _, _ in options})))
             stock = {(row["name"],row["unit"]): row["available"] or 0 for row in cur.fetchall()}
-            return [dict(materialName=name, unit=unit, workPackage=package, available=stock.get((name,unit),0))
-                    for name,unit,package in sorted(options)]
+            rows = []
+            for name, unit, package in sorted(options):
+                row = dict(materialName=name, unit=unit, workPackage=package, available=stock.get((name, unit), 0))
+                if withPlan:
+                    row["planQuantity"] = options[name, unit, package]
+                rows.append(row)
+            return rows
         finally:
             cur.close()
             conn.close()
