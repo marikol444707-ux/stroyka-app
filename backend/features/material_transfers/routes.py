@@ -1,5 +1,6 @@
 """Routes moved verbatim from backend/main.py."""
 
+from ..request_capacity import stock_write_slot
 from ..warehouse_history.clock import movement_timestamp
 import math
 from typing import Optional
@@ -87,6 +88,7 @@ def register_material_transfers_module(app, deps):
         x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         current_user: dict = Depends(get_current_user),
+        _slot=Depends(stock_write_slot),
     ):
         from_location = (data.get("fromLocation") or "").strip() or "Основной склад"
         material_name = data.get("materialName", "")
@@ -394,6 +396,7 @@ def register_material_transfers_module(app, deps):
         x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         current_user: dict = Depends(get_current_user),
+        _slot=Depends(stock_write_slot),
     ):
         project_name = data.get("projectName", "")
         material_name = data.get("materialName", "")
@@ -510,6 +513,7 @@ def register_material_transfers_module(app, deps):
         x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         current_user: dict = Depends(get_current_user),
+        _slot=Depends(stock_write_slot),
     ):
         try:
             from backend.features.material_transfer_access.service import resolve_material_transfer_parent

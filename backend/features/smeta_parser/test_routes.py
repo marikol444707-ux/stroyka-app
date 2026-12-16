@@ -1,10 +1,14 @@
+import asyncio
 import unittest
+from contextlib import asynccontextmanager
 from io import BytesIO
 from inspect import iscoroutinefunction
+from unittest.mock import patch
+from zipfile import ZipFile
 
 import openpyxl
 
-from backend.features.smeta_parser.routes import register_smeta_parser_module
+from backend.features.smeta_parser.routes import _wait_for_parse_slot, register_smeta_parser_module
 
 
 class FakeApp:
@@ -32,6 +36,59 @@ class SmetaParserRouteTest(unittest.IsolatedAsyncioTestCase):
     def test_registers_same_url(self):
         self.assertIn(("POST", "/parse-smeta"), self.app.routes)
         self.assertFalse(iscoroutinefunction(self.app.routes[("POST", "/parse-smeta")]))
+
+    async def test_queued_imports_wait_before_worker_and_release_after_cancel(self):
+        slot = asynccontextmanager(_wait_for_parse_slot)
+        entered = asyncio.Event()
+        release = asyncio.Event()
+
+        async def parse():
+            async with slot():
+                entered.set()
+                await release.wait()
+
+        async with slot():
+            active = asyncio.create_task(parse())
+            await asyncio.wait_for(entered.wait(), timeout=2)
+            entered.clear()
+            queued = asyncio.create_task(parse())
+            await asyncio.sleep(0)
+            self.assertFalse(entered.is_set())
+            active.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await active
+            await asyncio.wait_for(entered.wait(), timeout=2)
+            queued.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await queued
+            release.set()
+            await asyncio.wait_for(asyncio.create_task(parse()), timeout=2)
+
+    def test_read_only_import_keeps_sparse_rows_past_incorrect_dimension(self):
+        book = openpyxl.Workbook()
+        book.active.append(["Наименование", "Единица", "Количество", "Цена", "Сумма"])
+        book.active.append(["Грунтовка", "кг", 3, 10, 30])
+        book.active["A12"] = "Плитка"
+        book.active["B12"] = "м2"
+        book.active["C12"] = 2
+        book.active["D12"] = 25
+        book.active["E12"] = 50
+        book.create_sheet("Другой лист").append(["Клей", "кг", 1, 50, 50])
+        original, exported = BytesIO(), BytesIO()
+        book.save(original)
+        with ZipFile(original) as src, ZipFile(exported, "w") as dest:
+            for name in src.namelist():
+                contents = src.read(name)
+                if name == "xl/worksheets/sheet1.xml":
+                    self.assertIn(b'A1:E12', contents)
+                    contents = contents.replace(b'A1:E12', b'A1:E2')
+                dest.writestr(name, contents)
+        with patch.object(openpyxl, "load_workbook", wraps=openpyxl.load_workbook) as reader:
+            result = self.app.routes[("POST", "/parse-smeta")](
+                file=FakeUpload("sparse.xlsx", exported.getvalue()), _current_user={})
+        self.assertTrue(reader.call_args.kwargs["read_only"])
+        self.assertEqual([(row["name"], row["lineTotal"]) for row in result["items"]],
+                         [("Грунтовка", 30), ("Плитка", 50)])
 
     def test_rejects_non_excel_extension(self):
         handler = self.app.routes[("POST", "/parse-smeta")]

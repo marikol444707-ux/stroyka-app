@@ -8,10 +8,15 @@ normalization and quantity parsing for imported Excel estimates.
 
 import re
 from decimal import Decimal
+from io import BytesIO
 
 from fastapi import Depends, File, UploadFile
 
+from ..request_capacity import request_slot
 from .units import unglue_estimate_unit
+
+
+_wait_for_parse_slot = request_slot("smeta_parse_slots", 2)
 
 
 def _separate_vat(rows, parsed, declared):
@@ -33,8 +38,9 @@ def register_smeta_parser_module(app, deps):
     get_current_user = deps["get_current_user"]
 
     @app.post("/parse-smeta")
-    def parse_smeta(file: UploadFile = File(...), _current_user: dict = Depends(get_current_user)):
-        import tempfile, os, re, math
+    def parse_smeta(file: UploadFile = File(...), _current_user: dict = Depends(get_current_user),
+                    _slot=Depends(_wait_for_parse_slot)):
+        import os, re, math
         try:
             import openpyxl
         except ImportError:
@@ -49,22 +55,25 @@ def register_smeta_parser_module(app, deps):
 
         # A sync FastAPI handler runs in its worker thread. openpyxl is synchronous,
         # so this keeps a large estimate from blocking health checks and other users.
-        contents = file.file.read()
+        contents = file.file.read(SMETA_PARSE_MAX_BYTES + 1)
         if len(contents) > SMETA_PARSE_MAX_BYTES:
             return {"error": "Файл сметы превышает лимит 15 МБ. Разделите смету или загрузите документом без импорта."}
 
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".xlsx") as tmp:
-            tmp.write(contents)
-            tmp_path = tmp.name
-    
         try:
-            wb = openpyxl.load_workbook(tmp_path, data_only=True)
-            ws = wb.active
+            # Read only values from the active sheet once. Some exports declare
+            # an incomplete worksheet dimension, so trust the actual XML rows.
+            wb = openpyxl.load_workbook(BytesIO(contents), read_only=True, data_only=True, keep_links=False)
+            try:
+                ws = wb.active
+                ws.reset_dimensions()
+                sheet_rows = [row or (None,) for row in ws.iter_rows(values_only=True)]
+            finally:
+                wb.close()
             results = []
             current_section = "Без раздела"
             data_start_row = 1
             file_type = "unknown"
-            header_rows = list(ws.iter_rows(max_row=80, values_only=True))
+            header_rows = sheet_rows[:80]
             document_header_text = " ".join(
                 str(value)
                 for row in header_rows[:15]
@@ -72,7 +81,6 @@ def register_smeta_parser_module(app, deps):
                 if value is not None
             ).lower().replace("ё", "е")
             if "акт о приемке выполненных работ" in document_header_text:
-                os.unlink(tmp_path)
                 return {
                     "error": "Выбран акт о приемке выполненных работ, а не смета. "
                              "Не загружайте выполненные объемы как новый план. "
@@ -330,7 +338,7 @@ def register_smeta_parser_module(app, deps):
             def _extract_declared_estimate_total():
                 grand_total_candidates = []
                 estimate_cost_candidates = []
-                for row_index, row in enumerate(ws.iter_rows(values_only=True), start=1):
+                for row_index, row in enumerate(sheet_rows, start=1):
                     row_text = " ".join(str(v) for v in row if v is not None).lower().replace("ё", "е")
                     numeric_cells = []
                     for cell_index, value in enumerate(row):
@@ -575,7 +583,7 @@ def register_smeta_parser_module(app, deps):
                 idx_col = columns.get("cost_index", 12)
                 name_idx = columns.get("name", 2)
                 indexes = {}
-                for row in ws.iter_rows(min_row=max(1, ws.max_row - 260), values_only=True):
+                for row in sheet_rows[-261:]:
                     name = _lsr_text_key(row[name_idx] if len(row) > name_idx else "")
                     idx_value = _row_float(row[idx_col]) if idx_col is not None and len(row) > idx_col else None
                     if idx_value is None or idx_value <= 1:
@@ -669,7 +677,7 @@ def register_smeta_parser_module(app, deps):
         
             last_work_result_idx = None
             current_work_ref = None
-            for i, row in enumerate(ws.iter_rows(min_row=data_start_row, values_only=True)):
+            for i, row in enumerate(sheet_rows[data_start_row - 1:]):
                 try:
                     num_idx = lsr_columns.get("num", 0) if file_type == "lsr" else 0
                     obosn_idx = lsr_columns.get("obosn", 1) if file_type == "lsr" else 1
@@ -1008,11 +1016,6 @@ def register_smeta_parser_module(app, deps):
             if file_type not in ("lsr", "contract") and any(
                     item.get("priceWork") is None and not item.get("total") for item in results):
                 meta["warning"] = "Формат не Гранд Смета, цены не распознаны"
-            os.unlink(tmp_path)
             return {"items": results, "count": len(results), "meta": meta}
         except Exception as e:
-            try:
-                os.unlink(tmp_path)
-            except:
-                pass
             return {"error": str(e)}
