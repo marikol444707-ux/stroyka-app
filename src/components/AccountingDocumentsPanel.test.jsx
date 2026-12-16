@@ -75,3 +75,21 @@ test('документы используют те же категории и з
   expect(screen.getByText('Прибыль').parentElement.querySelector('b')).toHaveTextContent(/^0,00 ₽$/);
   expect(screen.getByText('Бюджет (договор)').parentElement.querySelector('b')).toHaveTextContent('833,33 ₽');
 });
+
+test('daily proof is distinct from the paid act for the same work', () => {
+  const row = {companyId:2, project:'Секция', masterName:'Бригадир', totalAmount:800};
+  const preview = jest.fn();
+  render(<AccountingDocumentsPanel C={{}} card={{}} btnO={{}} btnG={{}} btnB={{}}
+    accountingDocProject="Секция" projects={[{id:7, name:'Секция', companyId:2}]}
+    projectPlanDone={()=>({done:0})} badge={()=>null} buildActContent={a=>a.id} showPreview={preview}
+    interimActs={[{...row,id:1,sourceType:'daily_work'}, {...row,id:2,status:'Оплачен'},
+      {...row,companyId:3,id:3,sourceType:'daily_work'}]}
+    materialControlSummaryForProject={()=>({outsideRows:[],stockMismatchRows:[],toBuyRows:[]})} />);
+  expect(screen.getByText(/Оплата по отдельному акту/)).toBeVisible();
+  expect(screen.getByText('Оплачен')).toBeVisible();
+  expect(screen.queryByText(/№3/)).toBeNull();
+  screen.getByRole('button',{name:'Дневной отчёт №1'}).click();
+  expect(preview).toHaveBeenCalledWith(1,'Дневной отчёт');
+  screen.getByRole('button',{name:'Акт №2'}).click();
+  expect(preview).toHaveBeenCalledWith(2,'Акт');
+});

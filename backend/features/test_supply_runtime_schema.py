@@ -6,6 +6,7 @@ from unittest.mock import patch
 from backend.features.supplier_access.supplier_delivery_disclosure import ensure_delivery_visibility_columns
 from backend.features.supplier_matching.matching import _ensure_supply_request_recipients_table
 from backend.features.supply_requests import estimate_control
+from backend.features.warehouse_invoices import records
 
 
 class CatalogCursor:
@@ -25,6 +26,20 @@ class CatalogCursor:
 
 
 class SupplyRuntimeSchemaTests(unittest.TestCase):
+    def test_invoice_reads_do_not_request_schema_locks_during_exports(self):
+        for ensure in (records._ensure_invoice_document_link_columns,
+                       records._ensure_warehouse_invoice_accounting_columns):
+            with self.subTest(helper=ensure.__name__):
+                ready = CatalogCursor({"ready": True})
+                ensure(ready)
+                self.assertEqual(ready.ddl, [])
+                old = CatalogCursor((False,))
+                ensure(old)
+                self.assertEqual(ready.checks, old.checks)
+                tables, columns, _ = old.checks[0]
+                added = re.findall(r"ALTER TABLE (\w+) ADD COLUMN IF NOT EXISTS (\w+)", "\n".join(old.ddl))
+                self.assertEqual(set(added), set(zip(tables, columns)))
+
     def check_columns(self, cur):
         with patch.object(estimate_control, "_ensure_supply_request_recipients_table",
                           _ensure_supply_request_recipients_table):

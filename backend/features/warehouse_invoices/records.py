@@ -10,6 +10,7 @@ supply invoice lookup. This module does not import backend.main.
 """
 
 from ..warehouse_history.clock import movement_timestamp
+from ..supply_runtime_schema import schema_ready
 from fastapi import HTTPException
 import json
 import re
@@ -586,6 +587,11 @@ WAREHOUSE_INVOICE_ACCOUNTING_STATUSES = {
 }
 
 def _ensure_warehouse_invoice_accounting_columns(cur):
+    if schema_ready(cur, {"warehouse_invoices": (
+        "accounting_status", "accounting_comment", "accounting_updated_by",
+        "accounting_updated_at", "paid_amount", "paid_at", "paid_by",
+    )}):
+        return
     cur.execute("ALTER TABLE warehouse_invoices ADD COLUMN IF NOT EXISTS accounting_status VARCHAR(100)")
     cur.execute("ALTER TABLE warehouse_invoices ADD COLUMN IF NOT EXISTS accounting_comment TEXT")
     cur.execute("ALTER TABLE warehouse_invoices ADD COLUMN IF NOT EXISTS accounting_updated_by VARCHAR(255)")
@@ -595,6 +601,11 @@ def _ensure_warehouse_invoice_accounting_columns(cur):
     cur.execute("ALTER TABLE warehouse_invoices ADD COLUMN IF NOT EXISTS paid_by VARCHAR(255)")
 
 def _ensure_invoice_document_link_columns(cur):
+    if schema_ready(cur, {
+        "supplier_invoices": ("company_id", "warehouse_invoice_id"),
+        "warehouse_invoices": ("company_id", "supplier_invoice_id"),
+    }):
+        return
     cur.execute("ALTER TABLE supplier_invoices ADD COLUMN IF NOT EXISTS company_id INT")
     cur.execute("ALTER TABLE warehouse_invoices ADD COLUMN IF NOT EXISTS company_id INT")
     cur.execute("ALTER TABLE supplier_invoices ADD COLUMN IF NOT EXISTS warehouse_invoice_id INT")

@@ -7,6 +7,7 @@ import { contractsForProject } from '../features/projects/projectContractScope';
 import { expenseBasis, financeRowMatchesProject, portfolioTotals } from '../utils/projectEconomyUtils';
 import { isDirectObjectExpense, projectPaymentCostBesideDirectExpenses } from '../utils/projectPaymentUtils';
 import { formatRub } from '../utils/formatMoney';
+import { actLabel, isDailyReport } from '../utils/actSettlement';
 
 const DOC_BUTTONS = ['Паспорт', 'КС-2', 'КС-3', 'ЖПР', 'М-29', 'АОСК', 'КС-11', 'КС-14', 'ИГД', '📦 Пакет', '📋 НДС', 'М-2', 'М-8', '📦 Потребность', '🔥 Свар', '🧱 Бет', '⚙️ Монт', '🛡 АКЗ', '❄️ Изол', '⛓ Свай'];
 
@@ -303,15 +304,16 @@ export default function AccountingDocumentsPanel({
         </div>
 
         <div>
-          <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '10px' }}>Акты по проекту:</b>
+          <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '10px' }}>Акты и дневные отчёты по проекту</b>
           {(interimActs || []).filter(act => Number(act.companyId)===Number(selectedProject.companyId)
             && journalRowMatchesProject(act,selectedProject,projects)).map(act => (
             <div key={act.id} style={{ ...card, padding: '12px', marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
-                <b style={{ fontSize: '13px', color: C.text }}>{'Акт №' + act.id + ' · ' + act.masterName}</b>
+                <b style={{ fontSize: '13px', color: C.text }}>{actLabel(act) + ' №' + act.id + ' · ' + act.masterName}</b>
+                <p>{isDailyReport(act) && act.status !== 'Аннулирован' ? 'Для проверки объёма. Оплата по отдельному акту.' : act.status}</p>
                 <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>{formatRub((act.totalAmount || 0)) + ' · ' + act.periodStart + ' — ' + act.periodEnd}</p>
               </div>
-              <button onClick={() => showPreview(buildActContent(act), 'Акт')} style={btnB}>
+              <button aria-label={actLabel(act) + ' №' + act.id} onClick={() => showPreview(buildActContent(act), actLabel(act))} style={btnB}>
                 <Eye size={13} />
               </button>
             </div>

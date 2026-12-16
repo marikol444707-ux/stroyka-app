@@ -1,4 +1,4 @@
-import { isDailyReport, actRemaining, actAdvance, actRetention, actToolDeduction } from '../utils/actSettlement';
+import { isDailyReport, actRemaining, actAdvance, actRetention, actToolDeduction, actLabel } from '../utils/actSettlement';
 import React, { useState } from 'react';
 import { consentVariantOf } from '../constants/pdConsentText';
 import { useCompanyPdContext } from '../features/pd-consent/useCompanyPdContext';
@@ -219,7 +219,7 @@ export default function MasterDocumentsPage({
                   {rest > 0 && <p style={{ color: C.danger, margin: '1px 0', fontSize: '12px', fontWeight: '600' }}>{'Остаток: ' + formatRub(rest)}</p>}
                   </>}
                 </div>
-                <button onClick={() => showPreview(buildActContent(act), 'Акт')} style={btnB}>
+                <button onClick={() => showPreview(buildActContent(act), actLabel(act))} style={btnB}>
                   <Eye size={14} />
                 </button>
               </div>
