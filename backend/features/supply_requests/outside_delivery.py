@@ -158,12 +158,34 @@ def return_source(cur, *, company_id, project_id, project, person_id, name, unit
     """, (company_id, row["invoice_id"], project, str(project_id)))
     invoice = cur.fetchone()
     lines = _lines(invoice["items"]) if invoice else []
-    if len(lines) != 1 or lines[0].get("outsideEstimate") is not True:
-        return None
-    facts = lines[0].get("estimateControl") or {}
-    if (facts.get("outsideProjectId") != project_id or not invoice["supply_request_id"]
-            or facts.get("receiptLockedByRequest") != invoice["supply_request_id"]
+    if (len(lines) != 1 or not invoice["supply_request_id"] or not invoice["supply_delivery_id"]
             or lines[0].get("deliveryId") != invoice["supply_delivery_id"]
             or line_key(lines[0]) != line_key(dict(name=name, unit=unit, workPackage=package))):
         return None
+    if lines[0].get("outsideEstimate") is True:
+        facts = lines[0].get("estimateControl") or {}
+        if (facts.get("outsideProjectId") != project_id
+                or facts.get("receiptLockedByRequest") != invoice["supply_request_id"]):
+            return None
+    else:
+        # A signed issue from a normal order can restore its exact source only if
+        # the payment ledger independently proves this receipt and invoice line.
+        cur.execute("SELECT to_regclass('supplier_receipt_line_proofs') IS NOT NULL AS ready")
+        if not cur.fetchone()["ready"]:
+            return None
+        cur.execute("""SELECT 1 FROM supplier_payment_receipt_relations r
+            JOIN supply_deliveries d ON d.id=r.source_delivery_id AND d.company_id=r.company_id
+            JOIN supplier_receipt_line_proofs pr ON pr.company_id=r.company_id AND pr.receipt_relation_id=r.id
+            JOIN supplier_invoice_lines l ON l.id=pr.invoice_line_id AND l.company_id=r.company_id
+            JOIN supplier_invoice_line_specs s ON s.id=l.spec_id AND s.company_id=l.company_id
+                AND s.invoice_id=d.source_supplier_invoice_id
+            WHERE r.company_id=%s AND r.warehouse_invoice_id=%s AND r.source_delivery_id=%s
+              AND d.request_id=%s AND d.project_id=%s AND d.project=%s
+              AND d.status='Принято' AND d.quality_status='Принято'
+              AND l.material_name=%s AND l.unit=%s AND l.work_package=%s
+              AND pr.quantity=d.received_quantity::numeric AND pr.amount=r.amount""",
+            (company_id, row["invoice_id"], invoice["supply_delivery_id"], invoice["supply_request_id"],
+             project_id, project, name, unit, package))
+        if not cur.fetchone():
+            return None
     return row["invoice_id"]

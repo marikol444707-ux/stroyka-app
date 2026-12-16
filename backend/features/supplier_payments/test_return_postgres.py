@@ -42,7 +42,7 @@ class TestGoodsReturns(unittest.TestCase):
             return base.SettlementTests.api(self,actor,method,path,data,**kw)
         if method=='POST' and path=='/supply-requests':
             data={**data,'items':[{**data['items'][0],'quantity':10}]}
-        if method=='PUT' and data.get('action')=='respond':
+        if method=='PUT' and data and data.get('action')=='respond':
             data=dict(data,paymentTerms='Постоплата 100%',totalPrice=1000,itemsKp=[{**data['itemsKp'][0],'quantity':10,'totalPrice':1000}])
         if method=='POST' and path.endswith('/contracts') and data:
             data=dict(data,paymentTerms='Постоплата 100%',paymentSchedule={'schemaVersion':1,'stages':[dict(title='После приёмки',percentBasisPoints=10000,event='after_acceptance',daysAfter=0)]})
@@ -229,3 +229,52 @@ class TestGoodsReturns(unittest.TestCase):
         self.api('accountant','POST',f"/companies/2/supplier-returns/{other['id']}/credit",self.form('К-3'),expected=409)
         self.assertEqual(self.snapshot()['overpaidAmount'],'125.00')
         self.assertEqual(self.stock(),4)
+
+    def test_signed_issue_and_worker_return_restore_only_the_original_source(self):
+        from psycopg2.extras import Json, RealDictCursor
+        from ..material_traceability.test_transfer_workflow_postgres import TransferWorkflowPostgresTests
+        self.receive_ten()
+        self.fixture = dict(self.fixture, users=dict(self.fixture['users']))
+        self.f = f = self.fixture
+        uid = self.sql("""INSERT INTO users(name,email,password,role,active,company_id,
+            assigned_projects,assigned_packages) VALUES(%s,%s,%s,'мастер',TRUE,2,%s,%s) RETURNING id""",
+            ('QA мастер',uuid4().hex+'@supply-chain.invalid',
+             f['users']['foreman']['password'], Json([f['project']]), Json(['Основная'])))[0][0]
+        self.sql("""INSERT INTO user_company_roles(user_id,company_id,platform_account_id,
+            role,assigned_projects,assigned_packages,active,is_default)
+            VALUES(%s,2,1,'мастер',%s,%s,TRUE,TRUE)""",
+            (uid, Json([f['project']]), Json(['Основная'])))
+        conn = self.main.get_db()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute('SELECT * FROM users WHERE id=%s', (uid,))
+                f['users']['worker'] = dict(cur.fetchone())
+        finally:
+            conn.close()
+        def check(label,stock,expected):
+            card=self.api('foreman','GET',self.url)
+            other=self.api('foreman','GET','/companies/2/supplier-returns/delivery/'+str(self.other))
+            self.assertEqual(self.snapshot()['remainingAmount'], '300.00' if label == 'after credit' else '500.00')
+            self.assertEqual(self.stock(),stock)
+            self.assertEqual(float(card['available']), expected)
+            self.assertEqual(float(other['available']),4)
+            return card
+        card=check('received',10,6)
+        def issue(qty,expected=200):
+            return self.api('foreman','POST','/material-transfers',TransferWorkflowPostgresTests.payload(self,qty, invoiceId=card['warehouseInvoiceId'],invoiceLineIndex=0), expected=expected)
+        ident=issue(3)['id']
+        self.api('worker','PUT',f'/material-transfers/{ident}/sign',{})
+        check('issued',7,3)
+        data=dict(self.form('В-42'),quantity=4,expectedReturned=0,warehouseInvoiceId=card['warehouseInvoiceId'])
+        self.api('foreman','POST',self.url,data,expected=409)
+        ground=self.api('foreman','POST',self.url,dict(data,quantity=2))
+        check('returned to supplier',5,1)
+        issue(2,409)
+        self.api('worker','POST','/material-transfers/return',TransferWorkflowPostgresTests.payload(self,1))
+        check('restored by worker',6,2)
+        self.api('accountant','POST',f"/companies/2/supplier-returns/{ground['id']}/credit",self.form('К-42'))
+        check('after credit',6,2)
+        issue(3,409)
+        self.api('foreman','POST',self.url,dict(data,requestId=str(uuid4()),documentNumber='В-43',
+                                               quantity=2,expectedReturned=2))
+        check('after credit',4,0)
