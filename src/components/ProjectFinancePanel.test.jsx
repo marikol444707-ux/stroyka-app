@@ -71,8 +71,8 @@ test('balance keeps this company payment and save sends the object id with the c
 });
 
 test('act payment sends the approved original, not another project or unconfirmed scan',async()=>{
-  const prior=global.fetch, previousCrypto=Object.getOwnPropertyDescriptor(globalThis,'crypto');
-  if (!globalThis.crypto?.getRandomValues) Object.defineProperty(globalThis,'crypto',{
+  const prior=global.fetch, previousCrypto=Object.getOwnPropertyDescriptor(window,'crypto');
+  if (!window.crypto?.getRandomValues) Object.defineProperty(window,'crypto',{
     value:{getRandomValues:arr=>arr.fill(27)},configurable:true});
   global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>({ok:true,id:93})});
   try {
@@ -98,7 +98,7 @@ test('act payment sends the approved original, not another project or unconfirme
       customerActPaymentKey:expect.stringMatching(/^[0-9a-f]{32}$/)});
   } finally {
     global.fetch=prior;
-    if (previousCrypto) Object.defineProperty(globalThis,'crypto',previousCrypto);
-    else delete globalThis.crypto;
+    if (previousCrypto) Object.defineProperty(window,'crypto',previousCrypto);
+    else delete window.crypto;
   }
 });

@@ -123,7 +123,7 @@ export default function ProjectFinancePanel({
       let allocation = {};
       if (paymentBasis) {
         if (!receiptKey.current) {
-          const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+          const bytes = window.crypto.getRandomValues(new Uint8Array(16));
           receiptKey.current = Array.from(bytes, b=>b.toString(16).padStart(2,'0')).join('');
         }
         allocation = {companyId:paymentBasis.companyId, customerActDocumentId:paymentBasis.id,
