@@ -11,6 +11,7 @@ from ..warehouse_history.clock import movement_timestamp
 from fastapi import HTTPException
 import json
 import math
+import re
 from decimal import Decimal
 from .performer import journal_staff_id_sql
 from ..money import amount_column, cents
@@ -1065,6 +1066,21 @@ def _work_journal_sync_row(cur, work_journal_id: int):
     return dict(zip(cols, row))
 
 
+def _confirmed_hidden_work_photo(cur, work_row):
+    """Only carry a protected journal photo from the same company and site."""
+    photo = str(work_row.get("photo_url") or "").strip()
+    match = re.fullmatch(r"/tenant-files/([1-9][0-9]{0,17})/content", photo)
+    if not match or work_row.get("status") != "Подтверждено" or not work_row.get("id"):
+        return ""
+    cur.execute("""SELECT 1 FROM work_journal w JOIN file_ownership f
+                      ON f.company_id=w.company_id AND f.project_id=w.project_id
+                    WHERE w.id=%s AND w.company_id=%s AND w.photo_url=%s
+                      AND f.id=%s AND f.context='work-journal' AND f.deletion_status='active'
+                      AND f.content_type LIKE 'image/%%'""",
+                (work_row["id"], work_row["company_id"], photo, int(match[1])))
+    return photo if cur.fetchone() else ""
+
+
 def _sync_hidden_work_act_from_journal(cur, work_row: dict, *, exact_journal_only=False):
     if not work_row or not work_row.get("hidden_work"):
         return 0
@@ -1104,6 +1120,7 @@ def _sync_hidden_work_act_from_journal(cur, work_row: dict, *, exact_journal_onl
     materials_used = work_row.get("materials_used") or ""
     project_docs = work_row.get("project_docs") or ""
     estimate_id = work_row.get("estimate_id")
+    photo = _confirmed_hidden_work_photo(cur, work_row)
 
     if existing:
         act_id = existing.get("id") if isinstance(existing, dict) else existing[0]
@@ -1112,10 +1129,14 @@ def _sync_hidden_work_act_from_journal(cur, work_row: dict, *, exact_journal_onl
             cur.execute("""UPDATE hidden_works_acts
                            SET project_name=%s, estimate_id=%s, work_name=%s, section_name=%s, work_package=%s,
                                brigade=%s, quantity=%s, unit=%s, price_per_unit=%s, total=%s,
-                               work_date=%s, materials_used=%s, project_docs=%s, work_journal_id=%s
+                               work_date=%s, materials_used=%s, project_docs=%s, work_journal_id=%s,
+                               photos=CASE WHEN COALESCE(photos,'')='' AND COALESCE(status,'Черновик')='Черновик'
+                                    AND COALESCE(signed_customer,'')='' AND COALESCE(signed_supervisor,'')=''
+                                    AND COALESCE(signed_contractor,'')='' AND COALESCE(signed_subcontractor,'')=''
+                                    THEN COALESCE(NULLIF(%s,''),photos) ELSE photos END
                            WHERE id=%s AND company_id=%s""",
                         (project_name, estimate_id, work_name, section_name, work_package, brigade, quantity, unit,
-                         price_per_unit, total, work_date, materials_used, project_docs, work_journal_id, act_id, company_id))
+                         price_per_unit, total, work_date, materials_used, project_docs, work_journal_id, photo, act_id, company_id))
         return 0
 
     cur.execute("SELECT COUNT(*) AS count FROM hidden_works_acts WHERE company_id=%s AND project_name=%s", (company_id, project_name))
@@ -1126,11 +1147,11 @@ def _sync_hidden_work_act_from_journal(cur, work_row: dict, *, exact_journal_onl
     cur.execute("""INSERT INTO hidden_works_acts
                    (company_id, project_name, estimate_id, act_number, work_name, section_name, brigade,
                     work_package, quantity, unit, price_per_unit, total, work_date, materials_used, project_docs,
-                    status, work_journal_id)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                    photos, status, work_journal_id)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                 (company_id, project_name, estimate_id, act_number, work_name, section_name, brigade,
                  work_package, quantity, unit, price_per_unit, total, work_date, materials_used, project_docs,
-                 "Черновик", work_journal_id))
+                 photo, "Черновик", work_journal_id))
     return 1
 
 

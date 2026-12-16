@@ -32,6 +32,19 @@ class ReceiptScopeTest(unittest.TestCase):
         self.assertEqual(helpers._sync_hidden_work_act_from_journal(cur, row), 0)
         self.assertEqual(cur.execute.call_count, 1)
 
+    def test_act_photo_requires_a_confirmed_local_journal_attachment(self):
+        cur = Mock()
+        row = dict(id=5, company_id=3, status='На проверке', photo_url='/tenant-files/14/content')
+        self.assertEqual(helpers._confirmed_hidden_work_photo(cur, row), '')
+        row['status'] = 'Подтверждено'
+        cur.fetchone.return_value = None
+        self.assertEqual(helpers._confirmed_hidden_work_photo(cur, row), '')
+        self.assertEqual(cur.execute.call_args.args[1], (5, 3, row['photo_url'], 14))
+        cur.fetchone.return_value = (1,)
+        self.assertEqual(helpers._confirmed_hidden_work_photo(cur, row), row['photo_url'])
+        row['photo_url'] = 'https://example.invalid/test.jpg'
+        self.assertEqual(helpers._confirmed_hidden_work_photo(cur, row), '')
+
     def test_master_consumption_keeps_project(self):
         cur = Mock()
         with patch.multiple(helpers, _positive_int_or_none=int, _norm_base_unit=str,
