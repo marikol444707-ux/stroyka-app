@@ -121,7 +121,7 @@ export default function ProjectOverviewTab({
         </div>
       )}
 
-      {isFinanceUser && (
+      {isFinanceUser && summaryRole !== 'зам_директора' && (
         <ProjectEconomyPanel
           C={C}
           card={card}
@@ -237,8 +237,10 @@ export default function ProjectOverviewTab({
 
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
         <button onClick={() => showPreview(buildPassportContent(p), 'Паспорт объекта — ' + p.name)} style={btnB}><FileText size={14} />Паспорт</button>
+        {['директор','бухгалтер','сметчик'].includes(summaryRole) && <>
         <button onClick={() => showKS2(p)} style={btnG}><FileText size={14} />КС-2</button>
         <button onClick={() => showPreview(buildKS3Content(p), 'КС-3 — ' + p.name)} style={btnG}><FileText size={14} />КС-3</button>
+        </>}
         <button onClick={() => {
           setJournalError(null);
           try {
@@ -278,8 +280,10 @@ export default function ProjectOverviewTab({
           const common = aw.filter(w => bw.has(w)).length;
           return common / Math.max(aw.length, 1);
         };
-        const projMaterials = materials.filter(m => m.project === p.name);
-        const projTransfers = materialTransfers.filter(t => t.projectName === p.name);
+        const inProject = (row, name) => (!p.companyId || !row.companyId || Number(row.companyId) === Number(p.companyId))
+          && (p.id && row.projectId ? Number(row.projectId) === Number(p.id) : name === p.name);
+        const projMaterials = materials.filter(m => inProject(m, m.project));
+        const projTransfers = materialTransfers.filter(t => inProject(t, t.projectName));
         const workProgress = smetaItems.filter(it => isEstimateWorkItem(it, it.section)).map(it => {
           const plan = Number(it.quantity || 0);
           const done = Number(it.doneQuantity || 0);
@@ -290,7 +294,7 @@ export default function ProjectOverviewTab({
         const matPlan = smetaItems.filter(i => isEstimateMaterialItem(i, i.section) && !estimateMaterialPlanIssue(i, i.section) && toNum(estimateImportedPlanMeasure(i).qty) > 0).map(it => {
           const planMeasure = estimateImportedPlanMeasure(it);
           const plan = toNum(planMeasure.qty);
-          const bought = projMaterials.filter(m => matchScore(m.name, it.name) >= 0.4).reduce((s, m) => s + Number(m.quantity || 0), 0);
+          const bought = projMaterials.filter(m => norm(m.unit) === norm(planMeasure.unit || it.unit) && matchScore(m.name, it.name) >= 0.4).reduce((s, m) => s + Number(m.quantity || 0), 0);
           return { name: it.name, unit: planMeasure.unit || it.unit, plan, bought, need: Math.max(0, plan - bought) };
         });
         const fmt = (n) => Number(n || 0).toLocaleString('ru-RU');
@@ -405,9 +409,9 @@ export default function ProjectOverviewTab({
                   {!workProgress.filter(w => w.plan > 0).length && <p style={{ color: C.textMuted, fontSize: '11px', padding: '8px' }}>В смете нет позиций работ</p>}
                 </div>
                 <div style={{ marginBottom: '14px' }}>
-                  <b style={{ color: C.text, fontSize: '12px', display: 'block', marginBottom: '6px' }}>📥 Материалы — план vs закуплено</b>
+                  <b style={{ color: C.text, fontSize: '12px', display: 'block', marginBottom: '6px' }}>📥 Материалы по смете и остатки на объекте</b>
                   <table style={{ ...tbl, fontSize: '11px' }}>
-                    <thead><tr><th style={tblH}>Материал</th><th style={tblH}>По смете</th><th style={tblH}>Закуплено</th><th style={tblH}>Не хватает</th></tr></thead>
+                    <thead><tr><th style={tblH}>Материал</th><th style={tblH}>По смете</th><th style={tblH}>На складе</th><th style={tblH}>План минус остаток</th></tr></thead>
                     <tbody>
                       {matPlan.slice(0, 15).map((m, i) => (
                         <tr key={i}><td style={{ ...tblC, fontSize: '11px' }}>{m.name}</td><td style={{ ...tblC, fontSize: '11px' }}>{m.plan} {m.unit}</td><td style={{ ...tblC, fontSize: '11px', color: m.bought >= m.plan ? C.success : C.info }}>{m.bought} {m.unit}</td><td style={{ ...tblC, fontSize: '11px', color: m.need > 0 ? C.danger : C.success }}>{m.need > 0 ? m.need + ' ' + m.unit : '✅'}</td></tr>

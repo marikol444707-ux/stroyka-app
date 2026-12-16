@@ -120,6 +120,13 @@ class QuantityAcceptanceTests(unittest.TestCase):
         self.assertEqual(text.status_code, 400, text.text)
         self.assertIn('неотрицательн', text.json()['detail'].lower())
 
+    def test_delivery_value_follows_selected_company_role(self):
+        from .routes import project_delivery_prices
+        records = [dict(companyId=i, pricePerUnit=100, totalPrice=300, shippedQuantity=3) for i in (2,3)]
+        foreman, director = project_delivery_prices(records, {2:"прораб", 3:"директор"}, "директор")
+        self.assertEqual(foreman, {"companyId":2, "shippedQuantity":3})
+        self.assertEqual(director["totalPrice"], 300)
+
     def test_legacy_receive_still_requires_the_original(self):
         def receive(*args, **kwargs):
             raise AssertionError('writer must not run')

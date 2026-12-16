@@ -346,7 +346,11 @@ def register_estimate_changes_module(app, deps):
                             uw.approved_at,uw.notes,uw.photo_url,uw.change_type,uw.estimate_id,
                             uw.section_name,uw.estimate_item_name,uw.base_quantity,
                             uw.new_required_quantity,uw.delta_quantity,uw.included_in_estimate_id,
-                            uw.reason,uw.company_id,uw.agreement_number,uw.project_id
+                            uw.reason,uw.company_id,uw.agreement_number,uw.project_id,
+                            EXISTS(SELECT 1 FROM audit_log a WHERE a.owner_scope='company'
+                                AND a.company_id=uw.company_id AND a.project_id=uw.project_id
+                                AND a.entity_type='unexpected_work' AND a.entity_id=uw.id
+                                AND a.action='site_confirm') AS site_confirmed
                        FROM unexpected_works uw
                        JOIN projects p ON p.id=uw.project_id AND p.company_id=uw.company_id
                       WHERE {visibility_sql}
@@ -378,6 +382,7 @@ def register_estimate_changes_module(app, deps):
                     "addedByRole": row.get("added_by_role"),
                     "status": row.get("status"),
                     "approvedBy": row.get("approved_by"),
+                    "siteConfirmed": bool(row.get("site_confirmed")),
                     "approvedAt": row.get("approved_at"),
                     "notes": row.get("notes"),
                     "photoUrl": row.get("photo_url"),
@@ -749,6 +754,23 @@ def register_estimate_changes_module(app, deps):
                         conn.commit()
                         return {"ok": True, "journalId": None, "awaitingCustomer": True}
                     raise HTTPException(409, "Условия отправлены заказчику. Дождитесь решения.")
+            # Record field acceptance separately. The parent row is locked by mutation_scope.
+            if payload.get("action") == "confirm_site":
+                if actor["role"] not in ("прораб", "главный_инженер"):
+                    raise HTTPException(403, "Подтверждение на объекте доступно прорабу и главному инженеру")
+                if set(payload) - {"action", "projectId", "companyId"}:
+                    raise HTTPException(400, "Передайте только подтверждение объёма")
+                if old_status != "Ожидает согласования" or row.get("approved_at") or row.get("included_in_estimate_id"):
+                    raise HTTPException(409, "Работа уже передана на согласование или закрыта")
+                cur.execute("""SELECT 1 FROM audit_log WHERE owner_scope='company'
+                    AND company_id=%s AND project_id=%s AND entity_type='unexpected_work'
+                    AND entity_id=%s AND action='site_confirm' LIMIT 1""", (company_id, project_id, id))
+                if not cur.fetchone():
+                    _audit_work(cur, actor, project, id, "site_confirm", f"Объём допработы № {id} подтверждён на объекте")
+                conn.commit()
+                return {"ok": True, "siteConfirmed": True}
+            if not pricing and new_status == "Ожидает согласования" and old_status == new_status:
+                raise HTTPException(409, "Для подтверждения объёма используйте действие на объекте")
             if new_status == "Аннулировано":
                 if actor["role"] != "директор":
                     raise HTTPException(403, "Аннулировать утверждённую допработу может только директор")

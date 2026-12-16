@@ -35,7 +35,7 @@ export default function ProjectBrigadesList({
     }
   };
 
-  const activeContracts = projectContracts.filter(bc => bc.status !== 'Аннулирован');
+  const activeContracts = projectContracts.filter(bc => !historical.includes(bc));
   const balances = activeContracts.map(brigadeBalance);
   const totalsKnown = balances.every(balance => balance.known);
   const totalDue = totalsKnown ? balances.reduce((sum, balance) => sum + balance.due, 0) : null;

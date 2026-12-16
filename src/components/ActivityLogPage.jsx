@@ -1,6 +1,6 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import RegistryExcel from './RegistryExcel';
-import { auditActionLabel } from '../utils/auditActionLabels';
+import { auditActionLabel, auditDescription } from '../utils/auditActionLabels';
 import { moscowTime, useCompanyZone } from '../utils/moscowTime';
 import {API} from '../api';
 
@@ -48,7 +48,7 @@ const normalizeEntry = (entry, index) => ({
   action: entry.action || '',
   entityType: entry.entityType || '',
   entityId: entry.entityId,
-  description: entry.description || '',
+  description: auditDescription(entry),
   projectName: entry.projectName || '',
   createdAt: entry.createdAt || entry.time || '',
 });

@@ -672,6 +672,9 @@ def register_crm_module(app, deps):
                     return {"ok": True, "alreadyExists": True, "project": _project_dict(project)}
                 raise HTTPException(status_code=409, detail="Объект CRM-заявки не принадлежит её компании")
 
+            if str(lead.get("stage") or "").strip().casefold() == "отказ":
+                raise HTTPException(status_code=409, detail="Сначала верните заявку из отказа в работу")
+
             owner_params = (lead_id, owner["companyId"], owner["projectId"])
             for table in ("crm_lead_documents", "crm_lead_tasks"):
                 cur.execute(f"""

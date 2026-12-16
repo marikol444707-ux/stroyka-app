@@ -129,7 +129,7 @@ class PrescriptionsAndSupervisorActsTest(unittest.TestCase):
         self.assertEqual(params[-3:], (1,1,1))
 
     def test_worker_can_only_send_to_review(self):
-        cursor = FakeCursor(fetchone_results=[('Открыто','Test','')])
+        cursor = FakeCursor(fetchone_results=[('Открыто','Test','','стройконтроль')])
         app = FakeApp()
         _conn, deps = deps_for(cursor)
         register_prescriptions_module(app, deps)
@@ -186,7 +186,7 @@ class ReviewTests(unittest.TestCase):
         for role,status,old in [('прораб','Закрыто','На проверке'),('стройконтроль','Закрыто','На проверке'),
                                 ('стройконтроль','В работе','На проверке'),('прораб','На проверке','Открыто')]:
             with self.subTest(role=role,status=status):
-                cur=FakeCursor(fetchone_results=[(old,'Test',''),(3,)])
+                cur=FakeCursor(fetchone_results=[(old,'Test','','стройконтроль'),(3,)])
                 app=FakeApp()
                 register_prescriptions_module(app,deps_for(cur)[1])
                 put=app.routes['PUT','/prescriptions/{id}']

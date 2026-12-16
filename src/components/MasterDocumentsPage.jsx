@@ -1,4 +1,4 @@
-import { actRemaining, actAdvance, actRetention, actToolDeduction } from '../utils/actSettlement';
+import { isDailyReport, actRemaining, actAdvance, actRetention, actToolDeduction } from '../utils/actSettlement';
 import React, { useState } from 'react';
 import { consentVariantOf } from '../constants/pdConsentText';
 import { useCompanyPdContext } from '../features/pd-consent/useCompanyPdContext';
@@ -208,14 +208,16 @@ export default function MasterDocumentsPage({
             <div key={act.id} style={{ padding: '12px', backgroundColor: C.bg, borderRadius: '8px', marginBottom: '8px', border: '1.5px solid ' + C.border }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <div>
-                  <b style={{ fontSize: '13px', color: C.text }}>{'Акт №' + act.id}</b>
+                  <b style={{ fontSize: '13px', color: C.text }}>{(isDailyReport(act) ? 'Дневной отчёт №' : 'Акт №') + act.id}</b>
                   <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>{act.project + ' · ' + act.periodStart + ' — ' + act.periodEnd}</p>
+                  {isDailyReport(act) ? <p>Для проверки объёма. Оплата по итоговому акту.</p> : <>
                   <p style={{ color: C.text, margin: '1px 0', fontSize: '12px' }}>{'Начислено: ' + formatRub(totalAmt)}</p>
                   {toolDed > 0 && <p style={{ color: C.danger, margin: '1px 0', fontSize: '12px' }}>{'Удержания: -' + formatRub(toolDed)}</p>}
                   <p style={{ color: C.success, margin: '1px 0', fontSize: '12px' }}>{'Оплачено: ' + formatRub(paidAmt)}</p>
                   {actAdvance(act)>0 && <p>Зачтён аванс: {formatRub(actAdvance(act))}</p>}
                   {actRetention(act)>0 && <p> · Гарантийное удержание: {formatRub(actRetention(act))}</p>}
                   {rest > 0 && <p style={{ color: C.danger, margin: '1px 0', fontSize: '12px', fontWeight: '600' }}>{'Остаток: ' + formatRub(rest)}</p>}
+                  </>}
                 </div>
                 <button onClick={() => showPreview(buildActContent(act), 'Акт')} style={btnB}>
                   <Eye size={14} />

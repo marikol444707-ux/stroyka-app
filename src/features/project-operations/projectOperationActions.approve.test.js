@@ -34,5 +34,5 @@ test('при положительной цене обновляем данные
 test('прораб подтверждает только объём без цены',async()=>{
   const actions = createProjectOperationActions({API:'',user:{role:'прораб'},refreshData});
   await actions.approveUnexpectedWork(work);
-  expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({status:'Утверждено отдельной допработой'});
+  expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({action:'confirm_site'});
 });

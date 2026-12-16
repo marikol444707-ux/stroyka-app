@@ -1,6 +1,6 @@
 import ReceiptDownload from '../features/payments/ReceiptDownload';
 import RegistryExcel from './RegistryExcel';
-import { actRemaining, actAdvance, actRetention, actToolDeduction } from '../utils/actSettlement';
+import { isSettlementAct, actRemaining, actAdvance, actRetention, actToolDeduction } from '../utils/actSettlement';
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, DollarSign, Plus, Search } from 'lucide-react';
 import AccountingIncomingPaymentForm from './AccountingIncomingPaymentForm';
@@ -172,7 +172,7 @@ export default function AccountingPaymentsPanel({
     const total = Number(invoice.totalAmount || 0);
     if (invoice.status !== 'Аннулирован') allMovesByProject[projectName].supplyDebt += Math.max(0, total - paid);
   });
-  (interimActs || []).forEach(act => {
+  (interimActs || []).filter(isSettlementAct).forEach(act => {
     const projectName = projectKey(act, act.project);
     if (!allMovesByProject[projectName]) {
       allMovesByProject[projectName] = {

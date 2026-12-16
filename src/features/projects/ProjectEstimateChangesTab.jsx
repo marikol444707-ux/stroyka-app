@@ -19,6 +19,7 @@ export default function ProjectEstimateChangesTab({ ctx, project }) {
     user,
   } = ctx;
   const currentUser = {...user,role:ctx.companyContext?.selectedCompany?.role || user?.role};
+  const onSite = ['прораб','главный_инженер'].includes(currentUser.role);
   const canPrice = ['директор','зам_директора','сметчик'].includes(currentUser.role);
   const showMoney = currentUser.role !== 'прораб';
   const savePrice = async (row, value) => {
@@ -156,12 +157,20 @@ export default function ProjectEstimateChangesTab({ ctx, project }) {
         {currentUser.role==='директор' && isApprovedEstimateChangeStatus(u.status) && !u.includedInEstimateId &&
           <button type="button" style={btnR} onClick={()=>cancelApproved(u)}>Аннулировать ДС</button>}
         {u.status==='Ожидает согласования' && u.approvedAt && <small>Передано заказчику. Ожидаем решения.</small>}
+        {u.siteConfirmed && <small>Объём подтверждён на объекте</small>}
         {!u.approvedAt&&u.status==='Ожидает согласования'&&<>
           {canPrice && <><input placeholder="Цена ₽" type="number" step="any" inputMode="decimal" defaultValue={u.price||''} style={{width:'90px',padding:'4px 8px',border:'1.5px solid '+C.border,borderRadius:'6px',fontSize:'12px'}}/>
             <button type="button" style={btnG} onClick={e=>savePrice(u,e.currentTarget.previousElementSibling.value)}>Сохранить цену</button>
           </>}
           {isLeadershipUser && currentUser.role !== 'сметчик' && <>
-            <button type="button" onClick={e=>canPrice ? approveUnexpectedWork(u,e.currentTarget.parentElement.querySelector('input').value) : approveUnexpectedWork(u)} style={btnGr}><Check size={11}/>Утвердить</button>
+            {onSite && !u.siteConfirmed &&
+              <button type="button" onClick={() => approveUnexpectedWork(u, undefined, currentUser.role)} style={btnGr}>
+                <Check size={11}/>Подтвердить на объекте
+              </button>}
+            {currentUser.role === 'директор' &&
+              <button type="button" onClick={e => approveUnexpectedWork(u, e.currentTarget.parentElement.querySelector('input').value, currentUser.role)} style={btnGr}>
+                <Check size={11}/>Утвердить
+              </button>}
             <button onClick={async()=>{await fetch(API+'/unexpected-works/'+u.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'Отклонено',approvedBy:currentUser.name||'',approvedAt:new Date().toISOString().split('T')[0]})});await refreshData();}} style={{...btnR,padding:'4px 8px',fontSize:'11px'}}><X size={11}/>Откл.</button>
           </>}
         </>}</div></div></div>);})}</div>);})}

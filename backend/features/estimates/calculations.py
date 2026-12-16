@@ -46,7 +46,7 @@ def _worker_estimate_item_kind_for_sanitize(item):
     return "work"
 
 
-LIMITED_ROLES = {"прораб", "снабженец", "кладовщик", "технадзор", "стройконтроль"}
+LIMITED_ROLES = {"менеджер_crm", "прораб", "снабженец", "кладовщик", "технадзор", "стройконтроль"}
 
 
 def project_sections(role, sections):
@@ -72,7 +72,7 @@ def project_sections(role, sections):
 
 def _sanitize_worker_estimate_sections(sections, allowed_items=None, estimate_id=None):
     money_keys = (
-        "priceWork", "priceMaterial", "totalWork", "totalMaterial", "lineTotal",
+        "priceSmeta", "price_smeta", "priceWork", "priceMaterial", "totalWork", "totalMaterial", "lineTotal",
         "currentTotal", "total", "sum", "amount", "totalSum", "workTotal",
         "materialTotal", "workSum", "materialSum", "currentWork", "currentMaterial",
         "customerPricePerUnit", "customerTotal", "baseUnitPrice", "baseTotal",

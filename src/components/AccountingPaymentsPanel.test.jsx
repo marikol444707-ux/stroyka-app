@@ -3,6 +3,16 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import AccountingPaymentsPanel from './AccountingPaymentsPanel';
 import { projectPaymentIncomingAmount } from '../utils/projectPaymentUtils';
 
+test('daily and cancelled acts are not a second invoice after payment', () => {
+  const act = {companyId:2,projectId:10,project:'Жилой комплекс',totalAmount:80,remainingAmount:80};
+  render(<CompanyGroups extra={{interimActs:[
+    {...act,id:1,sourceType:'daily_work'}, {...act,id:2,status:'Аннулирован'},
+    {...act,id:3,paidAmount:80,remainingAmount:0},
+  ]}}/>);
+  expect(screen.queryByText(/долг мастерам/i)).toBeNull();
+  expect(screen.queryByText(/Долг по актам/i)).toBeNull();
+});
+
 test('ledger payment and reversal net expenses without customer income', () => {
   render(<CompanyGroups extra={{ projectPaymentInAmount: projectPaymentIncomingAmount,
     projectPayments: ['payment', 'reversal'].map((operationKind, i) => ({ id: i + 1,
