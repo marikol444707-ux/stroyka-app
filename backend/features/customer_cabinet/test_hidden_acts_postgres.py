@@ -3,6 +3,48 @@ import unittest
 from . import test_extra_works_postgres as support
 
 
+
+def install_review(case):
+    from importlib import import_module
+    from unittest.mock import patch
+    from ..company_context.test_december_boundaries_postgres import CompanyBoundaries
+    CompanyBoundaries.ensure_act_table(case)
+    if not case.sql("SELECT to_regclass('public.hidden_act_reviews')")[0][0]:
+        migration = import_module("migrations.versions.0152_hidden_act_review")
+        with patch.object(migration.op, 'execute', case.sql):
+            migration.upgrade()
+    for role in ('технадзор', 'главный_инженер', 'прораб'):
+        if role not in case.fixture['users']:
+            CompanyBoundaries.add_role(case, role)
+            uid = case.fixture['users'][role]['id']
+            case.sql("UPDATE users SET assigned_packages='[\"Основная\"]' WHERE id=%s", (uid,))
+            case.sql("""UPDATE user_company_roles SET assigned_packages='["Основная"]'
+                        WHERE user_id=%s AND company_id=2""", (uid,))
+
+
+def review_step(case, act, role, decision='approve'):
+    actor = case.fixture['users'][role]
+    rows = case.api(actor, 'GET', '/hidden-works-acts')
+    current = next(r['internalReview'] for r in rows if r['id'] == act)
+    case.assertEqual(current['nextRole'], actor['role'])
+    payload = {'decision': decision, 'version': current['version']}
+    if decision == 'return':
+        payload['reason'] = 'Сверить замер'
+    return case.api(actor, 'POST', f'/hidden-works-acts/{act}/internal-review', payload)['internalReview']
+
+
+def seed_act(case, company=2, status='Подтверждено'):
+    f = case.fixture
+    journal = case.sql("""INSERT INTO work_journal(company_id,project_id,project,status,description,
+            quantity,unit,work_package,date) VALUES(%s,%s,%s,%s,'Hidden work',1,'м',%s,'2026-12-16')
+            RETURNING id""", (company,f['projectId'] if company == 2 else None,
+                              f['project'],status,f['workPackage']))[0][0]
+    return case.sql("""INSERT INTO hidden_works_acts(company_id,project_name,work_journal_id,work_package,
+            work_name,quantity,status,comments,total,signed_contractor)
+            VALUES(%s,%s,%s,%s,'Hidden work',1,'Черновик','PRIVATE',99,'Contractor') RETURNING id""",
+            (company,f['project'],journal,f['workPackage']))[0][0]
+
+
 @unittest.skipUnless(os.getenv('SUPPLY_CHAIN_RUN_POSTGRES') == '1', 'isolated PostgreSQL required')
 class CustomerHiddenActTests(unittest.TestCase):
     api = support.CustomerExtraWorksTests.api
@@ -11,13 +53,13 @@ class CustomerHiddenActTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         support.CustomerExtraWorksTests.setUpClass.__func__(cls)
+        install_review(cls())
 
     def seed(self, company=2, status='Подтверждено'):
-        name=self.fixture['project']
-        journal=self.sql("INSERT INTO work_journal(company_id,project,status,description,quantity) VALUES(%s,%s,%s,'Hidden work',1) RETURNING id",(company,name,status))[0][0]
-        return self.sql("""INSERT INTO hidden_works_acts(company_id,project_name,work_journal_id,
-            work_name,quantity,status,comments,total,signed_contractor)
-            VALUES(%s,%s,%s,'Hidden work',1,'Черновик','PRIVATE',99,'Contractor') RETURNING id""",(company,name,journal))[0][0]
+        act = seed_act(self, company, status)
+        if company == 2 and status == 'Подтверждено':
+            review_step(self, act, 'технадзор')
+        return act
 
     def rows(self):
         return self.api(self.customer,'GET','/hidden-works-acts/customer-visible')
@@ -40,6 +82,8 @@ class CustomerHiddenActTests(unittest.TestCase):
         for row_id in (foreign,pending):
             self.api(self.customer,'POST',f'/hidden-works-acts/{row_id}/customer-confirm',body,expected=404)
         self.sql("UPDATE hidden_works_acts SET quantity=2 WHERE id=%s",(own,))
+        self.api(self.customer,'POST',f'/hidden-works-acts/{own}/customer-confirm',body,expected=404)
+        review_step(self, own, 'технадзор')
         self.api(self.customer,'POST',f'/hidden-works-acts/{own}/customer-confirm',body,expected=409)
         self.api(self.fixture['users']['director'],'POST',f'/hidden-works-acts/{own}/customer-confirm',body,expected=403)
         self.api(self.customer,'GET','/hidden-works-acts',expected=403)

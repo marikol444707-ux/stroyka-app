@@ -414,3 +414,49 @@ class ComparisonChainPostgresTests(unittest.TestCase):
         stored=self.sql('SELECT quantity,unit,items_json FROM supply_requests WHERE id=%s',(req['id'],))[0]
         self.assertEqual(stored[:2],(3,'шт'))
         self.assertEqual(len(json.loads(stored[2])),1)
+
+    def test_chief_approves_estimated_bags_for_matching_supplier_only(self):
+        from ..company_context.test_december_boundaries_postgres import CompanyBoundaries
+        f = self.fixture
+        role = 'главный_инженер'
+        if role not in f['users']:
+            CompanyBoundaries.add_role(self, role)
+        uid = f['users'][role]['id']
+        args = (json.dumps([f['workPackage']]), uid)
+        self.sql("UPDATE users SET assigned_packages=%s WHERE id=%s", args)
+        self.sql("UPDATE user_company_roles SET assigned_packages=%s WHERE user_id=%s AND company_id=2", args)
+        original = self.sql("SELECT sections_json FROM estimates WHERE id=%s", (f['estimateId'],))[0][0]
+        sections = json.loads(original)
+        name = 'Сухая смесь для проверки единиц'
+        lines = sections[0]['items']
+        lines.append(dict(lines[0], id='bag-1', name=name, unit='мешок', quantity=9))
+        category = 'Смеси QA'
+        supplier = f['supplierId']
+        try:
+            self.sql("UPDATE estimates SET sections_json=%s WHERE id=%s", (json.dumps(sections), f['estimateId']))
+            self.sql("UPDATE company_supplier_links SET local_category=%s WHERE company_id=2 AND supplier_id=%s",
+                     (category, supplier))
+            options = self.api('foreman', 'GET', '/supply-requests/material-options?companyId=2&withPlan=true&projectId='+str(f['projectId']))
+            option = next(x for x in options if x['materialName'] == name)
+            self.assertEqual((option['unit'], option['planQuantity']), ('мешок', 9))
+            item = {key:option[key] for key in ('materialName','unit','workPackage')}
+            req = self.api('foreman', 'POST', '/supply-requests', dict(companyId=2, project=f['project'],
+                           category=category, workPackage=f['workPackage'], items=[dict(item, quantity=3)]))
+            self.assertFalse(req['outsideEstimate'])
+            rid = req['id']
+            path = f'/supply-requests/{rid}'
+            cmd = {'action':'confirm_prorab'}
+            with patch.object(self.main, '_smtp_configured', return_value=False):
+                self.api(role, 'PUT', path, cmd)
+                self.api(role, 'PUT', path, cmd, expected=409)
+            self.assertEqual(self.sql("SELECT supplier_id FROM supplier_offers WHERE request_id=%s", (rid,)), [(supplier,)])
+            visible = next(x for x in self.api('supplier', 'GET', '/supply-requests') if x['id']==rid)
+            line = json.loads(visible['itemsJson'])[0]
+            self.assertEqual((line['materialName'],line['quantity'],line['unit']), (name,3,'мешок'))
+            self.assertNotIn(rid, [x['id'] for x in self.api('stranger_supplier', 'GET', '/supply-requests')])
+            other = self._request_six(True, category)['id']
+            self.api(role, 'PUT', f'/supply-requests/{other}', cmd, expected=403)
+            self.assertFalse(self.sql("SELECT id FROM supplier_offers WHERE request_id=%s", (other,)))
+        finally:
+            self.sql("UPDATE estimates SET sections_json=%s WHERE id=%s", (original, f['estimateId']))
+            self.sql("UPDATE company_supplier_links SET local_category=DEFAULT WHERE company_id=2 AND supplier_id=%s", (supplier,))

@@ -880,6 +880,45 @@ class CompanyBoundaries(unittest.TestCase):
         self.api(role,'GET','/work-journal',expected=403,**{'X-Company-Id':'3'})
         self.api(role,'PUT',f'/work-journal/{own}',{'description':'x'},expected=403)
 
+    def test_writeoff_and_undo_preserve_exact_site_on_owned_schema(self):
+        from types import SimpleNamespace
+        from fastapi import HTTPException
+        from psycopg2.extras import RealDictCursor
+        from ..quality_journals.test_owner_migration import load_migration
+        from ..warehouse_main.writeoff import writeoff
+
+        f = self.fixture
+        actor = f['users']['director']
+        conn = self.main.get_db()
+        self.addCleanup(conn.close)
+        conn.autocommit = False
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            try:
+                migration = load_migration()
+                with patch.object(migration, 'op', SimpleNamespace(execute=cur.execute)):
+                    migration.upgrade()
+                cur.execute("""INSERT INTO materials(company_id,project,work_package,name,unit,quantity)
+                    VALUES(2,%s,%s,'Провод на списание','м',10) RETURNING id""", (f['project'], f['workPackage']))
+                stock = cur.fetchone()['id']
+                posted = writeoff(cur, actor, 2, dict(stock='project', id=stock, quantity=2.75,
+                                                    expected=10, reason='Повреждение'))
+                self.assertEqual(posted['remaining'], 7.25)
+                undo = dict(reverseId=posted['historyId'], reason='Сверка')
+                with self.assertRaises(HTTPException) as error:
+                    writeoff(cur, actor, 3, undo)
+                self.assertEqual(error.exception.status_code, 404)
+                restored = writeoff(cur, actor, 2, undo)
+                self.assertEqual(restored['remaining'], 10)
+                cur.execute("""SELECT company_id,project_id,work_package,source_type,source_id
+                    FROM warehouse_history WHERE id IN (%s,%s) ORDER BY id""",
+                            (posted['historyId'], restored['historyId']))
+                self.assertEqual([tuple(row.values()) for row in cur.fetchall()], [
+                    (2, f['projectId'], f['workPackage'], 'project_writeoff', stock),
+                    (2, f['projectId'], f['workPackage'], 'project_writeoff_reversal', posted['historyId']),
+                ])
+            finally:
+                conn.rollback()
+
     def test_writeoff_and_history_are_atomic(self):
         for main,table in ((True,'warehouse_main'),(False,'materials')):
             project='' if main else ',project'
@@ -897,6 +936,7 @@ class CompanyBoundaries(unittest.TestCase):
             self.api('director','POST',path,body,expected=409)
             self.assertEqual(self.sql(f'SELECT quantity FROM {table} WHERE id=%s',(uid,)),[(1,)])
             record=next(r for r in self.api('director','GET','/warehouse-history') if r['id']==result['historyId'])
+            self.assertEqual(record['companyId'], 2)
             self.assertIn('Повреждение',record['type'])
             self.assertTrue(record['issuedBy'])
             self.assertTrue(record['dateTime'].endswith('Z'))

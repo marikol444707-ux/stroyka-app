@@ -21,3 +21,14 @@ test('failed confirmation keeps act pending and displays server error',async()=>
  await screen.findByText('Акт изменился');
  expect(screen.getByRole('button',{name:'Подтвердить акт'})).toBeEnabled();
 });
+
+test('a new supervisor approval cannot inherit the prior local confirmation',async()=>{
+  global.fetch=jest.fn(async()=>({ok:true,json:async()=>({ok:true})}));
+  const {rerender}=render(<CustomerHiddenActs {...props} rows={[row]}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Подтвердить акт'}));
+  await waitFor(()=>expect(screen.queryByRole('button',{name:'Подтвердить акт'})).not.toBeInTheDocument());
+  rerender(<CustomerHiddenActs {...props} rows={[]}/>);
+  expect(screen.getByText('Пока нет актов, согласованных технадзором.')).toBeInTheDocument();
+  rerender(<CustomerHiddenActs {...props} rows={[{...row,revision:'r2'}]}/>);
+  expect(screen.getByRole('button',{name:'Подтвердить акт'})).toBeEnabled();
+});

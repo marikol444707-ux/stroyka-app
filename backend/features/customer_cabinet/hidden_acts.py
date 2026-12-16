@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import Depends, HTTPException, Request
 from ..work_acceptance.records import guard_hidden_act
+from ..hidden_works.review import customer_releases
 
 ROLES = ('заказчик',)
 FIELDS = ('id','company_id','project_name','work_journal_id','act_number','work_name',
@@ -14,6 +15,8 @@ FIELDS = ('id','company_id','project_name','work_journal_id','act_number','work_
 
 def revision(row):
     terms = {key:row[key] for key in FIELDS}
+    if row.get('release'):
+        terms['release'] = row['release']
     return hashlib.sha256(json.dumps(terms, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
 
 
@@ -30,7 +33,34 @@ def register_customer_hidden_acts(app, scope, authenticated, lock_settlement, ef
             'AND NOT EXISTS (SELECT 1 FROM projects other WHERE other.company_id=p.company_id '
             'AND other.name=p.name AND other.id<>p.id) AND ' + where + ' ORDER BY h.id DESC'
             + (' FOR UPDATE OF h,w,p' if lock else ''),params)
-        return [dict(zip((*fields,'project_id'),row)) for row in cur.fetchall()]
+        rows = [dict(zip((*fields,'project_id'),row)) for row in cur.fetchall()]
+        allowed = {}
+        for company in {r['company_id'] for r in rows}:
+            ids = [r['id'] for r in rows if r['company_id'] == company]
+            allowed[company] = customer_releases(cur, company, ids)
+        # Preserve a previously recorded customer confirmation only if the
+        # original audit receipt still matches the exact public terms. Manual
+        # signed_customer text or a signed status cannot release a pending act.
+        historical = [r['id'] for r in rows if r['signed_customer']
+                      and r['id'] not in allowed[r['company_id']]]
+        proofs = set()
+        if historical:
+            cur.execute("""SELECT company_id,project_id,entity_id,description FROM audit_log
+                           WHERE entity_type='hidden_works_act' AND action='customer_confirm'
+                             AND entity_id=ANY(%s) AND company_id=ANY(%s)""",
+                        (historical, list(allowed)))
+            proofs = set(cur.fetchall())
+        visible = []
+        for r in rows:
+            release = allowed[r['company_id']].get(r['id'])
+            if release and release[:2] == (r['project_id'], r['work_journal_id']):
+                r['release'] = release[2:]
+            elif not (r['signed_customer'] and
+                      (r['company_id'], r['project_id'], r['id'],
+                       json.dumps({'revision': revision(r)}, sort_keys=True)) in proofs):
+                continue
+            visible.append(r)
+        return visible
 
     @app.get('/hidden-works-acts/customer-visible')
     def listing(current_user:dict=Depends(authenticated), request:Request=None):
@@ -50,7 +80,7 @@ def register_customer_hidden_acts(app, scope, authenticated, lock_settlement, ef
             lock_settlement(cur)
             rows=read(cur,actors,act_id,lock=True)
             if not rows:
-                raise HTTPException(404,'Акт не найден среди подтверждённых работ вашего объекта')
+                raise HTTPException(404,'Акт недоступен. Обновите список согласованных актов объекта.')
             row,actor=rows[0],actors[0]
             guard_hidden_act(cur,act_id)
             if revision(row)!=data['revision']:

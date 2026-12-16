@@ -115,3 +115,73 @@ class CustomerExtraWorksTests(unittest.TestCase):
         self.assertEqual(self.sql('SELECT id FROM work_journal WHERE unexpected_work_id=%s',(row_id,)), [])
         self.api(self.customer,'POST',path+'/customer-decision',{'decision':'approve','revision':row['revision']})
         self.assertGreater(self.offer(row_id)['agreementNumber'],0)
+
+    def test_customer_act_is_released_by_supervisor_and_recalled_on_return(self):
+        from .test_hidden_acts_postgres import install_review, seed_act, review_step
+        install_review(self)
+        act = seed_act(self)
+        path = f'/hidden-works-acts/{act}/customer-confirm'
+
+        def published():
+            rows = self.api(self.customer, 'GET', '/hidden-works-acts/customer-visible')
+            return next((r for r in rows if r['id'] == act), None)
+
+        self.assertIsNone(published())
+        self.api(self.customer, 'POST', path, {'revision':'not-released'}, expected=404)
+        self.sql("UPDATE hidden_works_acts SET signed_supervisor='Введено вручную' WHERE id=%s", (act,))
+        self.assertIsNone(published())
+        self.assertEqual(review_step(self, act, 'технадзор')['nextRole'], 'главный_инженер')
+        initial = published()
+        self.assertEqual(initial['projectId'], self.fixture['projectId'])
+        self.assertFalse({'total','internalReview','comments','release','pricePerUnit'} & set(initial))
+        old = {'revision':initial['revision']}
+        review_step(self, act, 'главный_инженер', 'return')
+        self.assertIsNone(published())
+        self.api(self.customer, 'POST', path, old, expected=404)
+        review_step(self, act, 'прораб', 'resubmit')
+        self.assertIsNone(published())
+        review_step(self, act, 'технадзор')
+        self.assertNotEqual(published()['revision'], old['revision'])
+        self.api(self.customer, 'POST', path, old, expected=409)
+        # A material change to the journal invalidates an unchanged customer projection.
+        self.sql("""UPDATE work_journal SET description='Сверили объём'
+                    WHERE id=(SELECT work_journal_id FROM hidden_works_acts WHERE id=%s)""", (act,))
+        self.assertIsNone(published())
+        self.api(self.customer, 'POST', path, old, expected=404)
+        review_step(self, act, 'технадзор')
+        body = {'revision':published()['revision']}
+        self.api(self.customer, 'POST', path, body)
+        self.assertEqual(published()['signedCustomer'], self.customer['name'])
+        self.assertEqual(review_step(self, act, 'главный_инженер')['nextRole'], 'директор')
+        self.assertTrue(review_step(self, act, 'director')['complete'])
+        self.assertEqual(published()['revision'], body['revision'])
+        self.api(self.customer, 'POST', path, body)
+        self.assertEqual(self.sql("""SELECT COUNT(*) FROM audit_log WHERE entity_type='hidden_works_act'
+            AND action='customer_confirm' AND entity_id=%s AND company_id=2""", (act,)), [(1,)])
+        self.api(self.customer, 'GET', '/hidden-works-acts/customer-visible', company=3, expected=403)
+
+    def test_customer_receipts_in_parts_replay_and_reversal_after_extra_work(self):
+        f = self.fixture
+        work = self.seed()
+        def receipts():
+            rows = self.api(self.customer, 'GET', '/project-payments/customer-visible')
+            self.assertTrue(all(set(r) == {'id','companyId','projectId','amount','date'} for r in rows))
+            return {r['id']:r['amount'] for r in rows if r['projectId'] == f['projectId']}
+        before = receipts()
+        self.api(self.customer, 'POST', f'/unexpected-works/{work}/customer-decision',
+                 {'decision':'approve', 'revision':self.offer(work)['revision']})
+        self.assertEqual(receipts(), before)
+        base = dict(projectName=f['project'], projectId=f['projectId'], companyId=2,
+                    workPackage=f['workPackage'], note='Поступление от заказчика QA', date='2026-12-16')
+        def receive(amount):
+            return self.api(f['users']['accountant'], 'POST', '/project-payments', dict(base, amount=amount))
+        first = receive(100)['id']
+        self.assertEqual(receive(100)['id'], first)
+        self.assertEqual(receipts(), {**before, first:100})
+        second = receive(200)['id']
+        self.assertEqual(receipts(), {**before, first:100, second:200})
+        for _ in range(2):
+            self.api(f['users']['director'], 'DELETE', f'/project-payments/{first}')
+        self.assertEqual(receipts(), {**before, second:200})
+        self.assertEqual(self.sql('SELECT total FROM unexpected_works WHERE id=%s', (work,)), [(300,)])
+        self.assertFalse(self.sql('SELECT id FROM work_journal WHERE unexpected_work_id=%s', (work,)))

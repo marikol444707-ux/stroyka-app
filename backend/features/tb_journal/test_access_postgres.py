@@ -117,3 +117,24 @@ class SafetyJournalAccessTests(unittest.TestCase):
         self.api(director,'DELETE',path,expected=409)
         self.api(director,'POST','/tb-journal',{'projectId':self.fixture['projectId'],
                  'participantIds':[users['stranger']['id']]},expected=422)
+
+    def test_repeat_instruction_has_its_own_attendance(self):
+        people = self.fixture['users']
+        worker = people['accountant']
+        first = self.create(date='2026-10-01', participantIds=[worker['id']], repeatOn='2026-10-15')
+        confirm = lambda row: '/tb-journal/'+str(row['id'])+'/confirm'
+        member = lambda row: row['attendance']['members'][0]
+        signed = self.api(worker, 'POST', confirm(first), {})
+        second = self.create(instructionType='Повторный инструктаж', date='2026-10-15',
+                             participantIds=[worker['id']], repeatOn='2026-11-15')
+        self.assertNotEqual(first['id'], second['id'])
+        self.assertFalse(member(second).get('confirmedAt'))
+        self.api(people['director'], 'POST', confirm(second), {}, expected=403)
+        again = self.api(worker, 'POST', confirm(second), {})
+        replay = self.api(worker, 'POST', confirm(second), {})
+        self.assertTrue(member(again)['confirmedAt'])
+        self.assertEqual(member(again), member(replay))
+        rows = {r['id']:r for r in self.api(people['director'], 'GET', '/tb-journal')}
+        self.assertEqual(member(rows[first['id']]), member(signed))
+        self.assertEqual(rows[second['id']]['instructionType'], 'Повторный инструктаж')
+        self.assertEqual(rows[second['id']]['attendance']['repeatOn'], '2026-11-15')

@@ -2,7 +2,16 @@
 from decimal import Decimal, InvalidOperation
 from fastapi import HTTPException
 from ..warehouse_history.clock import movement_timestamp
+from ..warehouse_history.movements import insert_movement
 from ..material_traceability.guards import guard_main_stock_edit, lock_distribution_compatible_stock
+
+
+def _site_id(cur, company, name, expected=None):
+    cur.execute("SELECT id FROM projects WHERE company_id=%s AND name=%s FOR SHARE", (company, name))
+    rows = cur.fetchall()
+    if len(rows) != 1 or (expected is not None and rows[0]["id"] != expected):
+        raise HTTPException(409, "Не удалось однозначно определить исходный объект списания")
+    return rows[0]["id"]
 
 
 def writeoff(cur,actor,company,data):
@@ -33,6 +42,7 @@ def writeoff(cur,actor,company,data):
     if float(remaining)>=float(current):
         raise HTTPException(422,'Уточните количество')
     lot = None
+    project_id = None
     if table=='warehouse_main' and data.get('lotId') is not None:
         if type(data['lotId']) is not int:
             raise HTTPException(422,'Выберите приходную партию')
@@ -47,16 +57,14 @@ def writeoff(cur,actor,company,data):
     elif table=='warehouse_main':
         guard_main_stock_edit(cur,row,name=row['name'],unit=row['unit'],quantity=remaining)
     else:
-        cur.execute('SELECT id FROM projects WHERE company_id=%s AND name=%s FOR SHARE',(company,row['project']))
-        if len(cur.fetchall())!=1:
-            raise HTTPException(409,'Не удалось однозначно определить объект')
+        project_id = _site_id(cur, company, row["project"])
     cur.execute(f'UPDATE {table} SET quantity=%s WHERE id=%s AND company_id=%s',(remaining,row['id'],company))
     stamp=movement_timestamp()
-    cur.execute("""INSERT INTO warehouse_history
-        (company_id,material,type,quantity,unit,date,project,issued_by,work_package,date_time,source_type,source_id)
-        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-        (company,row['name'],'Списание: '+reason.strip(),qty,row['unit'],stamp[:10],row['project'],actor['name'],
-         row['work_package'],stamp,data['stock']+'_writeoff',row['id']))
+    insert_movement(cur, company_id=company, project_id=project_id, material=row["name"],
+                    movement_type="Списание: " + reason.strip(), quantity=qty, unit=row["unit"],
+                    date=stamp[:10], project=row["project"], issued_by=actor["name"],
+                    work_package=row["work_package"], date_time=stamp,
+                    source_type=data["stock"] + "_writeoff", source_id=row["id"], returning_id=True)
     history_id=cur.fetchone()['id']
     if lot:
         cur.execute('UPDATE warehouse_history SET source_invoice_id=%s,source_invoice_line_index=%s WHERE company_id=%s AND id=%s',
@@ -88,6 +96,11 @@ def reverse_writeoff(cur,actor,company,data):
     stock=cur.fetchone()
     if not stock or (not main and (stock['project']!=h['project'] or (stock.get('work_package') or '')!=(h['work_package'] or ''))):
         raise HTTPException(409,'Исходный остаток изменён. Проверьте карточку материала')
+    project_id = None
+    if not main:
+        # The original company, stock ID, project and package have to agree.
+        # Leave historical rows untouched, even when adding a new reversal.
+        project_id = _site_id(cur, company, stock["project"], h.get("project_id"))
     qty=Decimal(str(h['quantity']))
     remaining=Decimal(str(stock['quantity']))+qty
     if main and h.get('source_invoice_id'):
@@ -102,9 +115,9 @@ def reverse_writeoff(cur,actor,company,data):
         guard_main_stock_edit(cur,stock,name=h['material'],unit=h['unit'],quantity=remaining)
     cur.execute(f'UPDATE {table} SET quantity=%s WHERE company_id=%s AND id=%s',(remaining,company,stock['id']))
     stamp=movement_timestamp()
-    cur.execute('''INSERT INTO warehouse_history
-        (company_id,material,type,quantity,unit,date,project,issued_by,work_package,date_time,source_type,source_id)
-        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id''',
-        (company,h['material'],f"Сторно №{h['id']} — "+reason.strip(),qty,h['unit'],stamp[:10],h['project'],
-         actor['name'],h['work_package'],stamp,reversal,h['id']))
+    insert_movement(cur, company_id=company, project_id=project_id, material=h["material"],
+                    movement_type=f"Сторно №{h['id']} — " + reason.strip(), quantity=qty, unit=h["unit"],
+                    date=stamp[:10], project=h["project"], issued_by=actor["name"],
+                    work_package=h["work_package"], date_time=stamp,
+                    source_type=reversal, source_id=h["id"], returning_id=True)
     return dict(historyId=cur.fetchone()['id'],remaining=remaining)

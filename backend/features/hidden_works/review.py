@@ -61,11 +61,37 @@ def states(cur, company_id, act_ids):
               AND r.journal_id=j.id AND r.project_id=p.id ORDER BY r.id DESC LIMIT 1
         ) last_event ON TRUE
         WHERE h.company_id=%s AND h.id=ANY(%s)
-          AND j.status='Подтверждено' AND h.status NOT IN ('Аннулирован','Подписан')
+          AND j.status='Подтверждено' AND COALESCE(h.status,'') NOT IN ('Аннулирован','Аннулировано')
+          AND (COALESCE(h.status,'') <> 'Подписан' OR last_event.id IS NOT NULL)
           AND NOT EXISTS (SELECT 1 FROM projects other WHERE other.company_id=p.company_id
                           AND other.name=p.name AND other.id<>p.id)
     """, (company_id, act_ids))
     return {r[0]: (state(company_id, r), r[2]) for r in cur.fetchall()}
+
+
+def customer_releases(cur, company_id, act_ids):
+    """Match the current facts to a specific tech approval, never to a typed signature."""
+    current = states(cur, company_id, act_ids)
+    candidates = [i for i, (s, _) in current.items()
+                  if s["nextRole"] in (*ORDER[1:], "") and not s["changed"]]
+    if not candidates:
+        return {}
+    # Use the supervisor event rather than the most recent review ID. An engineer
+    # or director proceeding normally must not invalidate an open customer form.
+    cur.execute("""
+        SELECT DISTINCT ON (act_id) act_id, project_id, journal_id, id, content_hash
+          FROM hidden_act_reviews
+         WHERE company_id=%s AND act_id=ANY(%s) AND actor_role='технадзор'
+           AND decision='approve' AND next_role='главный_инженер'
+         ORDER BY act_id, id DESC
+    """, (company_id, candidates))
+    released = {}
+    for act_id, project_id, journal_id, event_id, digest in cur.fetchall():
+        stage, source = current[act_id]
+        if (source == journal_id and project_id == stage["projectId"]
+                and digest == stage["version"].rsplit(".", 1)[1]):
+            released[act_id] = (project_id, journal_id, event_id, digest)
+    return released
 
 
 def record(cur, actor, act_id, data):
