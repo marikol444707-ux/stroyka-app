@@ -2856,6 +2856,19 @@
       "dependencies": [
         {
           "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/hidden-works-acts/{act_id}/internal-review"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
           "parameter": "_current_user",
           "roles": null
         }
