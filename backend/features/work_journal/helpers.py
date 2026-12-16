@@ -8,6 +8,7 @@ not import backend.main.
 """
 
 from ..warehouse_history.clock import movement_timestamp
+from ..warehouse_history.movements import insert_movement
 from fastapi import HTTPException
 import json
 import math
@@ -301,11 +302,10 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
         raise HTTPException(status_code=400, detail="Материал «"+name+"» не выдан мастеру «"+actor_name+"»"+package_part+" или получение не подтверждено")
     if balance["available"] < qty:
         raise HTTPException(status_code=400, detail="У мастера «"+actor_name+"»"+package_part+" доступно "+str(round(balance["available"], 3))+" "+unit+" «"+name+"», запрошено "+str(qty)+". Лишний материал нужно выдать или вернуть/уточнить списание")
-    cur.execute("""INSERT INTO warehouse_history
-                   (company_id,project_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-        (company_id, project_id, name, "расход (работа мастера)", qty, unit, date_value or None, project,
-         actor_name, actor_name, work_package, movement_timestamp()))
+    insert_movement(cur,
+        company_id=company_id, project_id=project_id, material=name, movement_type="расход (работа мастера)",
+        quantity=qty, unit=unit, date=date_value or None, project=project, issued_to=actor_name,
+        issued_by=actor_name, work_package=work_package, date_time=movement_timestamp())
 
 
 def _validate_requested_work_material_quantities(raw):
@@ -772,8 +772,11 @@ def _restore_material_work_writeoff(cur, project: str, material: dict, work_row:
         cur, project, master_id, master_name, name, work_package, unit, company_id=company_id
     )
     if personal_balance["issued"] > 0:
-        cur.execute("INSERT INTO warehouse_history (company_id,project_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                    (company_id, work_row.get("project_id"), name, "корректировка списания мастера", qty, unit, date_value or None, project, master_name, actor_name or master_name, work_package, movement_timestamp()))
+        insert_movement(cur,
+            company_id=company_id, project_id=work_row.get("project_id"), material=name,
+            movement_type="корректировка списания мастера", quantity=qty, unit=unit, date=date_value or None,
+            project=project, issued_to=master_name, issued_by=actor_name or master_name,
+            work_package=work_package, date_time=movement_timestamp())
         return
     mat = _stock_row_by_material_key(
         cur,
@@ -789,8 +792,11 @@ def _restore_material_work_writeoff(cur, project: str, material: dict, work_row:
     else:
         cur.execute("INSERT INTO materials (company_id,name,unit,quantity,price,min_quantity,project,category,work_package) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                     (company_id, name, unit, qty, 0, 0, project, "Возврат", work_package))
-    cur.execute("INSERT INTO warehouse_history (company_id,project_id,material,type,quantity,unit,date,project,issued_by,work_package,date_time) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                (company_id, work_row.get("project_id"), name, "возврат (корректировка работы)", qty, unit, date_value or None, project, actor_name or master_name, work_package, movement_timestamp()))
+    insert_movement(cur,
+        company_id=company_id, project_id=work_row.get("project_id"), material=name,
+        movement_type="возврат (корректировка работы)", quantity=qty, unit=unit, date=date_value or None,
+        project=project, issued_by=actor_name or master_name, work_package=work_package,
+        date_time=movement_timestamp())
 
 
 def _apply_work_material_delta(cur, work_row: dict, old_items, new_items, current_user: dict, date_value: str):

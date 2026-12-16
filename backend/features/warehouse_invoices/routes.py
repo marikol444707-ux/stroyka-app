@@ -1,6 +1,7 @@
 """Routes moved verbatim from backend/main.py."""
 
 from ..warehouse_history.clock import movement_timestamp
+from ..warehouse_history.movements import has_project_column
 import datetime as dt
 import json
 from typing import Optional
@@ -79,12 +80,15 @@ def register_warehouse_invoices_list_module(app, deps):
         by_company = {a["companyId"]: a for a in actors}
         if len(actors) == 1:
             current_user = actors[0]
+        # Older installations still serve receipts before the project ownership
+        # migration. Never infer a persisted ID from a display name.
+        project_column = "project_id" if has_project_column(cur, "warehouse_invoices") else "NULL::integer AS project_id"
         invoice_cols = (
             "id,number,date,supplier_id,supplier_name,accepted_by,location,project,vat,items,"
             "total_base,total_vat,total_with_vat,status,added_by,photo_url,source_type,source_id,"
             "supply_delivery_id,supply_request_id,photo_urls,pages_count,warehouse_target,selected_action,"
             "material_match_json,accounting_status,accounting_comment,accounting_updated_by,accounting_updated_at,"
-            "paid_amount,paid_at,paid_by,supplier_invoice_id,company_id,project_id"
+            "paid_amount,paid_at,paid_by,supplier_invoice_id,company_id," + project_column
         )
         package_names = user_package_names(current_user) if current_user.get("role") in PACKAGE_LIMIT_ROLES else []
         if current_user.get("role") == "прораб":

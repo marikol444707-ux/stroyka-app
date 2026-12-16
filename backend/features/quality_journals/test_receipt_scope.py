@@ -53,3 +53,15 @@ class ReceiptScopeTest(unittest.TestCase):
             helpers._apply_material_work_writeoff(cur, 'А', dict(name='Грунт', quantity=1),
                 dict(id=3, role='мастер', companyId=4), '2026-12-16', project_id=6)
         self.assertEqual(cur.execute.call_args.args[1][:2], (4, 6))
+
+    @patch("backend.features.warehouse_history.movements.has_project_column", return_value=False)
+    def test_legacy_schema_preserves_the_project_name(self, _):
+        from backend.features.warehouse_history.movements import insert_movement
+        cur = Mock()
+        insert_movement(cur, company_id=5, project_id=3, material="Грунт", movement_type="расход",
+                        quantity=2, unit="кг", date=None, project="Дом", issued_by="Мастер",
+                        work_package="Отделка", date_time="2026-12-16T12:00:00Z")
+        sql, values = cur.execute.call_args.args
+        self.assertNotIn("project_id", sql)
+        self.assertIn("Дом", values)
+        self.assertEqual(sql.count("%s"), len(values))

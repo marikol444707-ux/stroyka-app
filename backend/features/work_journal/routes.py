@@ -1,6 +1,7 @@
 """Routes moved verbatim from backend/main.py."""
 
 from ..warehouse_history.clock import movement_timestamp
+from ..warehouse_history.movements import insert_movement
 from .performer import journal_staff_id_sql
 from ..money import amount_column
 from typing import Optional
@@ -845,8 +846,12 @@ def register_work_journal_write_module(app, deps):
                     cur, project_name, master_id, master_name, name, work_package, unit, company_id=company_id
                 )
                 if personal_balance["issued"] > 0:
-                    cur.execute("INSERT INTO warehouse_history (company_id,project_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                                (company_id, journal_project["id"], name, "отмена списания мастера", qty, unit, str(work.get("date") or ""), project_name, master_name, _current_user.get("name") or "", work_package, movement_timestamp()))
+                    insert_movement(cur,
+                        company_id=company_id, project_id=journal_project["id"], material=name,
+                        movement_type="отмена списания мастера", quantity=qty, unit=unit,
+                        date=str(work.get("date") or ""), project=project_name, issued_to=master_name,
+                        issued_by=_current_user.get("name") or "", work_package=work_package,
+                        date_time=movement_timestamp())
                     continue
                 cur.execute(f"""SELECT id FROM materials
                                WHERE company_id=%s AND name=%s AND project=%s AND COALESCE(work_package,'')=%s
@@ -858,8 +863,11 @@ def register_work_journal_write_module(app, deps):
                 else:
                     cur.execute("INSERT INTO materials (company_id,name,unit,quantity,price,min_quantity,project,category,work_package) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                                 (company_id, name, unit, qty, 0, 0, project_name, "Возврат", work_package))
-                cur.execute("INSERT INTO warehouse_history (company_id,project_id,material,type,quantity,unit,date,project,issued_by,work_package,date_time) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                            (company_id, journal_project["id"], name, "возврат (удаление работы)", qty, unit, str(work.get("date") or ""), project_name, master_name, work_package, movement_timestamp()))
+                insert_movement(cur,
+                    company_id=company_id, project_id=journal_project["id"], material=name,
+                    movement_type="возврат (удаление работы)", quantity=qty, unit=unit,
+                    date=str(work.get("date") or ""), project=project_name, issued_by=master_name,
+                    work_package=work_package, date_time=movement_timestamp())
             cur.execute(
                 "SELECT COUNT(*) AS cnt FROM piecework WHERE work_journal_id=%s AND company_id=%s",
                 (id, work.get("company_id")),

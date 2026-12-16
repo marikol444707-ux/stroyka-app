@@ -2,6 +2,7 @@
 
 from ..request_capacity import stock_write_slot
 from ..warehouse_history.clock import movement_timestamp
+from ..warehouse_history.movements import insert_movement
 import math
 from typing import Optional
 
@@ -309,13 +310,12 @@ def register_material_transfers_module(app, deps):
                 from features.material_transfer_documents.storage import freeze_material_transfer_issue
             freeze_material_transfer_issue(cur, new_id, actor)
 
-            cur.execute("""INSERT INTO warehouse_history
-                       (company_id,project_id,material,type,quantity,unit,date,project,issued_by,work_package,date_time,
-                        source_type,source_id,source_invoice_id,source_invoice_line_index)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-                (company_id, project_id, material_name, "расход", qty, unit, data.get("transferDate") or None,
-                 from_location, created_by, work_package, movement_timestamp(),
-                 "material_transfer", new_id, invoice_id, invoice_line_index))
+            insert_movement(cur,
+                company_id=company_id, project_id=project_id, material=material_name, movement_type="расход",
+                quantity=qty, unit=unit, date=data.get("transferDate") or None, project=from_location,
+                issued_by=created_by, work_package=work_package, date_time=movement_timestamp(),
+                source_type="material_transfer", source_id=new_id, source_invoice_id=invoice_id,
+                source_invoice_line_index=invoice_line_index)
 
             conn.commit()
             _run_project_ai_control_safely(project_name, "material_transfer:create", company_id, project_id)
@@ -488,12 +488,12 @@ def register_material_transfers_module(app, deps):
                     (company_id, material_name, unit or "шт", qty, 0, 0, project_name, "Возврат от мастера", work_package))
 
             return_date = data.get("date") or None
-            cur.execute("""INSERT INTO warehouse_history
-                       (company_id,project_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time,source_type,source_id)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-                (company_id, project["id"], material_name, "возврат от мастера", qty, unit, return_date, project_name,
-                 "Склад объекта", person_name, work_package, movement_timestamp(),
-                 "material_return_user", person_id))
+            insert_movement(cur,
+                company_id=company_id, project_id=project["id"], material=material_name,
+                movement_type="возврат от мастера", quantity=qty, unit=unit, date=return_date,
+                project=project_name, issued_to="Склад объекта", issued_by=person_name,
+                work_package=work_package, date_time=movement_timestamp(),
+                source_type="material_return_user", source_id=person_id, returning_id=True)
             history_id = cur.fetchone().get("id")
             conn.commit()
             _run_project_ai_control_safely(project_name, "material_transfer:return", company_id, project["id"])
@@ -583,12 +583,11 @@ def register_material_transfers_module(app, deps):
                 WHERE id=%s AND company_id=%s""",
                 ("Аннулирована", actor.get("name",""), "Отмена неподписанной передачи", id, transfer["companyId"]),
             )
-            cur.execute("""INSERT INTO warehouse_history
-                       (company_id,project_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-                (transfer["companyId"], transfer.get("projectId"), material_name, "отмена передачи", qty, unit or "шт", None,
-                 from_location or project_name or "", to_person or "", actor.get("name",""), work_package,
-                 movement_timestamp()))
+            insert_movement(cur,
+                company_id=transfer["companyId"], project_id=transfer.get("projectId"),
+                material=material_name, movement_type="отмена передачи", quantity=qty, unit=unit or "шт",
+                date=None, project=from_location or project_name or "", issued_to=to_person or "",
+                issued_by=actor.get("name",""), work_package=work_package, date_time=movement_timestamp())
             conn.commit()
             _run_project_ai_control_safely(project_name or "", "material_transfer:delete", transfer["companyId"], transfer.get("projectId"))
             return {"ok": True}
