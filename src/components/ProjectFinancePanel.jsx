@@ -102,6 +102,12 @@ export default function ProjectFinancePanel({
     doc.partySnapshotHash === customerPaymentForm.snapshot);
   const remaining = doc => (Math.round(Number(doc.amount || 0) * 100) - projectPays.reduce((n, pay) =>
     Number(pay.customerActDocumentId) === Number(doc.id) ? n + Math.round(Number(pay.amount) * 100) : n, 0)) / 100;
+  const certifiedKopecks = verifiedActs.reduce((sum, doc) =>
+    sum + Math.round(Number(doc.amount || 0) * 100), 0);
+  // An unlinked receipt is already included in cash received. Never use its
+  // amount or description to choose a certificate or reduce its balance.
+  const unlinkedKopecks = projectPays.reduce((sum, pay) =>
+    pay.customerActDocumentId ? sum : sum + Math.round(projectPaymentInAmount(pay) * 100), 0);
   const openKopecks = verifiedActs.reduce((sum, doc) =>
     sum + Math.max(0, Math.round(remaining(doc) * 100)), 0);
   const receiptKey = React.useRef(null);
@@ -289,7 +295,6 @@ export default function ProjectFinancePanel({
           <div style={{padding: '10px', backgroundColor: C.bgWhite, borderRadius: '8px'}}>
             <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>Получено от заказчика</p>
             <b style={{color: C.success, fontSize: '15px'}}>{formatRub(received)}</b>
-            <small style={{display:'block'}}>Закрыто по актам — {project.signedActSummary ? formatRub(project.signedActSummary.total) : 'нужна сверка'}</small>
           </div>
           <div style={{padding: '10px', backgroundColor: C.bgWhite, borderRadius: '8px'}}>
             <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>Все расходы</p>
@@ -298,6 +303,10 @@ export default function ProjectFinancePanel({
           <div style={{padding: '10px', backgroundColor: C.bgWhite, borderRadius: '8px'}}>
             <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>Выдано сотрудникам за вычетом отчётов</p>
             <b style={{color: C.warning, fontSize: '15px'}}>{formatRub(inAccountable)}</b>
+          </div>
+          <div style={{padding: '10px', backgroundColor: C.bgWhite, borderRadius: '8px'}}>
+            <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>По актам исполнителей</p>
+            <b style={{color: C.text, fontSize: '15px'}}>{project.signedActSummary ? formatRub(project.signedActSummary.total) : 'Нужна сверка'}</b>
           </div>
           {showProfit && (
             <div style={{padding: '10px', backgroundColor: profit >= 0 ? C.successLight : C.dangerLight, borderRadius: '8px', border: '1.5px solid ' + (profit >= 0 ? C.successBorder : C.dangerBorder)}}>
@@ -310,10 +319,12 @@ export default function ProjectFinancePanel({
 
       {verifiedActs.length > 0 && (
         <section aria-label="Расчёты по КС-3" style={{...card,padding:14,marginBottom:12}}>
+          <p style={{margin:'0 0 6px'}}>Сумма подтверждённых КС-3 — {formatRub(certifiedKopecks / 100)}</p>
           <b>Остаток по подтверждённым КС-3 — {formatRub(openKopecks / 100)}</b>
-          <p style={{fontSize:12,color:C.textSec,margin:'6px 0'}}>
-            Поступления без привязки к справке нужно сверить отдельно.
-          </p>
+          {unlinkedKopecks > 0 && <p style={{fontSize:13,margin:'8px 0'}}>
+            Поступления без привязки к КС-3 — {formatRub(unlinkedKopecks / 100)}.
+            {' '}Эти деньги уже входят в поступления от заказчика. Сверьте их с договором перед запросом оплаты.
+          </p>}
           {verifiedActs.map(doc => {
             const balance = remaining(doc);
             return <div key={doc.id} style={{fontSize:13,padding:'8px 0',borderTop:'1px solid '+C.border}}>

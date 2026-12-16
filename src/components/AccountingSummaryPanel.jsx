@@ -93,7 +93,7 @@ export default function AccountingSummaryPanel({
   const cards = [
     { label: 'Активных проектов', value: activeProjectsCount + ' из ' + (projects || []).length, color: C.accent },
     { label: 'Общий бюджет', value: formatRub(totalBudget), color: C.text },
-    ...(expByCategory && isLeadership ? [{label:'Закрыто по актам', value: totals.closed===null ? 'Нужна сверка' : formatRub(totals.closed),color:C.success}] : []),
+    ...(expByCategory && isLeadership ? [{label:'По актам исполнителей', value: totals.closed===null ? 'Нужна сверка' : formatRub(totals.closed),color:C.success}] : []),
     { label: 'Поступило от заказчиков', value: formatRub(totalPayIn), color: C.success },
     { label: 'Оплачено поставщикам', value: formatRub(visibleSupplierPaid), color: C.warning },
     ...(canSeeProfit ? [{ label: 'Оплачено бригадам', value: formatRub(visibleBrigadePaid), color: C.warning }] : []),

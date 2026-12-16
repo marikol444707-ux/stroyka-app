@@ -1,3 +1,4 @@
+import { projectPaymentIncomingAmount } from '../utils/projectPaymentUtils';
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
@@ -20,7 +21,7 @@ function renderPanel(documents=[],payments=[],projectFields={}) {
       manualExpenses={[]}
       expenseCategories={[]}
       expByCategory={() => ({})}
-      projectPaymentInAmount={pay => Number(pay.amount || 0)}
+      projectPaymentInAmount={projectPaymentIncomingAmount}
       projectPaymentSignedAmount={pay => Number(pay.amount || 0)}
       formatSignedRub={value => String(value)}
       user={{ name: 'Директор' }}
@@ -117,4 +118,31 @@ test('archived project shows outstanding KS-3 only, separately from unlinked rec
   const report=screen.getByRole('region',{name:'Расчёты по КС-3'});
   expect(report).toHaveTextContent('Остаток по подтверждённым КС-3 — 100,05 ₽');
   expect(report).toHaveTextContent('сумма 300,10 ₽ · учтено 200,05 ₽ · остаток 100,05 ₽');
+});
+
+test('two KS-3 certificates stay separate from a general receipt and performer acts', () => {
+  const cert=(id,amount)=>({
+    id,side:'customer',companyId:7,projectId:17,docType:'Акт КС-3',number:'QA-'+id,
+    signStatus:'Подписан',scanUrl:'/tenant-files/'+id+'/content',amount,partySnapshotHash:'b'.repeat(64),
+    partySnapshot:{includedKs2:[{documentId:id+100}],bothSignaturesVerified:true,
+      frozenBy:{role:'директор'},source:{fileUrl:'/tenant-files/'+id+'/content'}}});
+  const linked={companyId:7,projectId:17,amount:100.05,customerActDocumentId:9};
+  const unlinked={companyId:7,projectId:17,amount:68.05,note:'Аванс'};
+  renderPanel([cert(9,100.05),cert(10,200.05),{...cert(11,800),companyId:3},
+    {...cert(12,100.05),docType:'Акт КС-2'}],[
+    linked,{...linked,customerActDocumentId:10,amount:120},unlinked,
+    {...unlinked,projectId:23},{...unlinked,companyId:3},
+    {...unlinked,sourceKind:'supplier_payment_ledger'},
+    {...unlinked,amount:-150},{...unlinked,amount:175,note:'Оплата бригаде'},
+  ],{signedActSummary:{count:1,total:45}});
+  const report=screen.getByRole('region',{name:'Расчёты по КС-3'});
+  expect(report).toHaveTextContent('Сумма подтверждённых КС-3 — 300,10 ₽');
+  expect(report).toHaveTextContent('Остаток по подтверждённым КС-3 — 80,05 ₽');
+  // The shared setup includes a second unlinked receipt of 12 and a foreign receipt of 99.
+  expect(report).toHaveTextContent('Поступления без привязки к КС-3 — 80,05 ₽');
+  expect(report).toHaveTextContent('КС-3 № QA-9');
+  expect(report).toHaveTextContent('учтено 120,00 ₽ · остаток 80,05 ₽');
+  expect(screen.getByText('Получено от заказчика').parentElement).toHaveTextContent('300,10 ₽');
+  expect(screen.getByText('Получено от заказчика').parentElement).not.toHaveTextContent('актам');
+  expect(screen.getByText('По актам исполнителей').parentElement).toHaveTextContent('45,00 ₽');
 });
