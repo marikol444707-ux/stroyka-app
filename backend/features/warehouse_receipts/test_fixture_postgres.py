@@ -113,7 +113,10 @@ DDL = '''
 CREATE TABLE companies(id integer PRIMARY KEY, name text, short_name text,
     active boolean DEFAULT TRUE, platform_account_id integer,
     plan text DEFAULT 'pro', trial_until date, plan_expires_at date,
-    payment_status text DEFAULT 'active', suspended_at timestamp);
+    payment_status text DEFAULT 'active', suspended_at timestamp,
+    payment_access_status text NOT NULL DEFAULT 'active', payment_read_only_since date,
+    payment_grace_days integer NOT NULL DEFAULT 14, payment_suspend_on date,
+    is_demo boolean NOT NULL DEFAULT FALSE);
 CREATE TABLE user_company_roles(id serial PRIMARY KEY, user_id integer,
     company_id integer REFERENCES companies(id), staff_id integer,
     platform_account_id integer, role text, assigned_projects jsonb,

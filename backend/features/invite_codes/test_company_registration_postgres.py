@@ -160,3 +160,44 @@ class CompanyInvitationTests(unittest.TestCase):
         body = {'code':invite['code'], 'name':'Employee', 'email':'revoked@example.test',
                 'password':'test-password', 'consentAccepted':True, 'consentVersion':'soglasie-v1-2026-11-30'}
         self.assertEqual(self.client.post('/register', json=body).status_code,400)
+
+    def test_crm_project_invite_opens_exact_customer_object_once(self):
+        from urllib.parse import parse_qs,urlsplit
+        for table in ("crm_leads","crm_lead_tasks","crm_lead_documents"):
+            self.sql(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS company_id INT, ADD COLUMN IF NOT EXISTS project_id INT")
+        director = self.fixture["users"]["director"]
+        lead = self.api(director,"POST","/crm/leads",{"name":"Учебный заказчик","leadType":"Клиент"})
+        path = f"/crm/leads/{lead['id']}"
+        name = "Учебный объект из CRM"
+        self.api(director,"POST",path+"/create-invite",dict(role="заказчик"),expected=400)
+        project = self.api(director,"POST",path+"/create-project",dict(projectName=name))["project"]
+        again = self.api(director,"POST",path+"/create-project",dict(projectName=name))
+        self.assertTrue(again["alreadyExists"])
+        self.assertEqual(again["project"]["id"],project["id"])
+        self.sql("INSERT INTO projects(company_id,name) VALUES(3,%s)",(name,))
+        def invite():
+            result = self.api(director,"POST",path+"/create-invite",dict(role="заказчик"))
+            code = parse_qs(urlsplit(result["link"]).query)["invite"][0]
+            self.assertEqual(result["invite"]["code"],code)
+            self.assertTrue(self.client.get(f"/invite-codes/{code}/info").json()["valid"])
+            return result["invite"]
+        active = invite()
+        self.assertEqual(active["project_name"],name)
+        self.assertEqual(active["assigned_projects"],[name])
+        data = dict(code=active["code"],name="Учебный заказчик",email="crm-client@example.invalid",
+                    password="training-invitation-only",consentAccepted=True,consentVersion="soglasie-v1-2026-11-30")
+        response = self.client.post("/register",json=data)
+        self.assertEqual(response.status_code,200,response.text)
+        uid,company,pid = self.sql("SELECT id,company_id,project_id FROM users WHERE email=%s",(data["email"],))[0]
+        self.assertEqual((company,pid),(2,project["id"]))
+        customer = dict(id=uid,name=data["name"],email=data["email"],role="заказчик")
+        self.assertEqual([(p["companyId"],p["id"]) for p in self.api(customer,"GET","/projects")],[(2,pid)])
+        self.assertEqual(self.client.post("/register",json=dict(data,email="retry-crm@example.invalid")).status_code,400)
+        revoked = invite()
+        self.api(director,"DELETE",f"/invite-codes/{revoked['id']}")
+        self.assertFalse(self.client.get("/invite-codes/"+revoked["code"]+"/info").json()["valid"])
+        self.assertEqual(self.client.post("/register",json=dict(data,code=revoked["code"],
+                                                               email="cancel-crm@example.invalid")).status_code,400)
+        for wrong in (dict(projectName=self.fixture["project"]), dict(projectId=self.fixture["projectId"]),
+                      dict(assignedProjects=[name,self.fixture["project"]])):
+            self.api(director,"POST",path+"/create-invite",dict(role="заказчик",**wrong),expected=409)

@@ -1171,7 +1171,28 @@ def register_crm_module(app, deps):
             project_name = _text(data.get("projectName") or data.get("project_name") or "", 255)
             assigned_projects = data.get("assignedProjects") or ([project_name] if project_name else [])
             assigned_packages = data.get("assignedPackages") or []
-            if prepare_user_access_scope:
+            if role == "заказчик":
+                # Use the same single-project rule as registration. A linked CRM
+                # lead supplies the exact project even if the input was left blank.
+                from ..company_users.access import assignments, project_ids, string_list
+                linked = owner["projectId"]
+                requested = project_ids(data)
+                if linked and requested and requested != [linked]:
+                    raise HTTPException(409, "Выберите объект, связанный с этой заявкой")
+                candidate = dict(data, role=role)
+                if linked:
+                    candidate["projectId"] = linked
+                    cur.execute("SELECT name FROM projects WHERE company_id=%s AND id=%s FOR SHARE",
+                                (owner["companyId"], linked))
+                    chosen = cur.fetchone()
+                    if not chosen:
+                        raise HTTPException(409, "Объект заявки недоступен в выбранной компании")
+                    if any(name != chosen["name"] for name in string_list(
+                            data.get("assignedProjects", data.get("assigned_projects")))):
+                        raise HTTPException(409, "Заказчику доступен только объект его заявки")
+                _, project_name, assigned_projects, assigned_packages = assignments(
+                    cur, owner["companyId"], candidate)
+            elif prepare_user_access_scope:
                 assigned_projects, assigned_packages = prepare_user_access_scope(
                     cur, role, project_name, assigned_projects, assigned_packages, company_id=owner["companyId"],
                 )

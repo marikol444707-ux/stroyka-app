@@ -224,3 +224,20 @@ test.each([false, true])('CRM opens leads without the procurement feed or JEV re
     global.fetch = original;
   }
 });
+
+test('customer invitation uses the linked lead project on mobile and shows its confirmed name', async () => {
+  const original = global.fetch;
+  const client={id:11, name:'Учебный заказчик',stage:'Договор',leadType:'Клиент',projectId:47};
+  global.fetch=jest.fn(async url=>({ok:true,json:async()=>url.endsWith('/create-invite')
+    ? {invite:{project_name:'Корпус Б'},link:'/?invite=example'} : [client]}));
+  try {
+    render(<CrmPage API="" C={crmColors} CRM_STAGES={['Новый','Договор']} leads={[client]}
+      btnG={{}} btnB={{}} btnO={{}} btnR={{}} card={{}} inp={{}} newLead={client}
+      editingItem={client} isMobile showForm setLeads={jest.fn()} setShowForm={jest.fn()}
+      setEditingItem={jest.fn()} setNewLead={jest.fn()}/>);
+    fireEvent.click(screen.getByRole('button',{name:'Создать приглашение'}));
+    expect(await screen.findByText('Объект — Корпус Б')).toBeInTheDocument();
+    const [,req]=global.fetch.mock.calls.find(([url])=>url==='/crm/leads/11/create-invite');
+    expect(JSON.parse(req.body)).toMatchObject({role:'заказчик',projectId:47});
+  } finally {global.fetch=original;}
+});
