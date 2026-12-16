@@ -139,3 +139,28 @@ class InvoiceScanIsolationTests(unittest.TestCase):
             self.assertIn('PRIVATE-B material',str(data))
         finally:
             self.sql('DELETE FROM user_company_roles WHERE user_id=%s AND company_id=3',(uid,))
+
+    def test_text_upd_is_a_review_draft_without_external_recognition_or_receipt(self):
+        from base64 import b64encode
+        from backend.features.invoice_scan.test_upd_text import TEXT
+        from backend.features.supplier_deal_parties.test_contract_pdf import synthetic_pdf
+
+        def snapshot():
+            return [self.sql('SELECT count(*) FROM ' + table) for table in (
+                'warehouse_invoices', 'warehouse_history', 'materials', 'supplier_invoices',
+                'project_payments', 'material_inspection_journal')]
+
+        before = snapshot()
+        page = dict(name='synthetic.pdf', mimeType='application/pdf',
+                    data=b64encode(synthetic_pdf([TEXT])).decode('ascii'))
+        with patch.object(self.main, 'generate_yandex_parts', side_effect=AssertionError('unexpected OCR')) as model:
+            result = self.api('foreman', 'POST', '/scan-invoice', dict(companyId=2, images=[page]))
+            model.assert_not_called()
+        self.assertTrue(result['ok'], result)
+        draft = result['data']
+        self.assertEqual(draft['recognition']['method'], 'pdf_text')
+        self.assertEqual((draft['number'], draft['date'], draft['pagesCount']), ('А-17', '2026-03-14', 1))
+        self.assertEqual((draft['totalBase'], draft['totalVat'], draft['totalWithVat']), (120, 6, 126))
+        self.assertEqual([(r['name'], r['quantity'], r['price']) for r in draft['items']],
+                         [('Грунт для стен', 2, 52.5), ('Кисть', 1, 21)])
+        self.assertEqual(snapshot(), before)

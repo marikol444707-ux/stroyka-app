@@ -7,6 +7,7 @@ from uuid import uuid4
 from . import test_owner_stock_postgres as support
 from ..material_traceability import test_stock_chain_postgres as stock_support
 from ..warehouse_distribution.test_postgres_support import migration
+from ..warehouse_receipts.test_http_support import inventory_receipt_payload
 
 
 
@@ -35,6 +36,12 @@ class DistributionQualityPostgresTests(support.OwnerStockPostgresTests):
             flag = patch.dict(os.environ, {'OWNED_DISTRIBUTION_QUALITY_ENABLED': '1'})
             flag.start()
             self.addCleanup(flag.stop)
+
+    def receipt_payload(self, quantity=2, *, cable=False):
+        payload = super().receipt_payload(quantity)
+        if cable:
+            payload['items'][0].update(name='ВВГнг 3х2,5', materialName='ВВГнг 3х2,5', unit='м')
+        return inventory_receipt_payload(self, 'director', payload)
 
     def quality_issue(self, quantity='2'):
         lot = self.prepare_lot()
@@ -109,8 +116,7 @@ class DistributionQualityPostgresTests(support.OwnerStockPostgresTests):
         self.assertEqual(self.chain_snapshot(), before)
 
     def test_distribution_quality_cable_has_two_exact_records_and_no_rounding(self):
-        payload = self.receipt_payload()
-        payload['items'][0].update(name='ВВГнг 3х2,5', materialName='ВВГнг 3х2,5', unit='м')
+        payload = self.receipt_payload(cable=True)
         receipt = self.api('director', 'POST', '/warehouse-invoices', payload)
         lot = self.sql('SELECT id FROM warehouse_receipt_lots WHERE warehouse_invoice_id=%s AND company_id=2',
                        (receipt['id'],))[0][0]
