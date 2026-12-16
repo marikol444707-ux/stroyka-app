@@ -86,6 +86,28 @@ class CustomerHiddenActTests(unittest.TestCase):
         self.assertEqual(next(r for r in self.rows() if r['id'] == first)['roomName'], 'Зал 103')
         self.api(self.customer, 'POST', f'/hidden-works-acts/{first}/customer-confirm', before, expected=409)
 
+    def test_month_end_review_does_not_release_or_sign_the_next_room(self):
+        first, second = seed_act(self), seed_act(self)
+        for act, date, room in ((first, '2026-11-30', 'Зал 101'), (second, '2026-12-01', 'Зал 102')):
+            self.sql("""UPDATE work_journal j SET date=%s, room_name=%s
+                        FROM hidden_works_acts h WHERE h.id=%s AND j.id=h.work_journal_id
+                        AND h.company_id=j.company_id""", (date, room, act))
+        review_step(self, first, 'технадзор')
+        published = {row['id']: row for row in self.rows()}
+        self.assertNotIn(second, published)
+        check = {'revision': published[first]['revision']}
+        self.api(self.customer, 'POST', f'/hidden-works-acts/{first}/customer-confirm', check)
+        review_step(self, second, 'технадзор')
+        for _ in range(2):
+            rooms = {row['id']: row['roomName'] for row in self.rows() if row['id'] in (first, second)}
+            self.assertEqual(rooms, {first: 'Зал 101', second: 'Зал 102'})
+        self.assertEqual(self.sql(
+            """SELECT h.id, j.date::date::text, COALESCE(h.signed_customer,'')
+               FROM hidden_works_acts h JOIN work_journal j
+               ON j.id=h.work_journal_id AND j.company_id=h.company_id
+               WHERE h.id IN (%s,%s) ORDER BY h.id""", (first, second)),
+            [(first, '2026-11-30', self.customer['name']), (second, '2026-12-01', '')])
+
     def test_published_act_confirmation_is_narrow_and_replay_safe(self):
         row_id=self.seed(); row=next(r for r in self.rows() if r['id']==row_id)
         self.assertEqual(row['projectId'],self.fixture['projectId'])

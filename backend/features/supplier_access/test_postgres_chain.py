@@ -336,8 +336,10 @@ class PostgresSupplyChainTests(unittest.TestCase):
         self.sql("""INSERT INTO company_supplier_links(company_id,supplier_id,platform_account_id)
                     VALUES (2,%s,1) ON CONFLICT DO NOTHING""", (second,))
         invoices = []
+        requests = []
         for supplier, other in (("supplier","stranger_supplier"),("stranger_supplier","supplier")):
             rid, url, today, item = self.approved_extra_item(name, supplier)
+            requests.append(rid)
             batch = dict(shippedQuantity=2, waybillNumber=f"TWO-{rid}", waybillDate=today)
             shipment = self.api(supplier,"POST",url+"/ship",batch)["id"]
             self.assertNotIn(shipment,[r["id"] for r in self.api(other,"GET","/supply-deliveries")])
@@ -348,6 +350,15 @@ class PostgresSupplyChainTests(unittest.TestCase):
             self.assertEqual(accepted["invoiceId"],repeat["invoiceId"])
             invoices.append(accepted["invoiceId"])
         self.assertNotEqual(*invoices)
+
+        def balances():
+            return self.sql("""SELECT request_id, supplier_id, amount, COALESCE(paid_amount,0), status
+                               FROM supplier_invoices WHERE company_id=2 AND request_id=ANY(%s)
+                               ORDER BY request_id""", (requests,))
+
+        before = balances()
+        self.assertEqual([row[:4] for row in before],
+                         [(requests[0], f["supplierId"], 200, 0), (requests[1], second, 200, 0)])
 
         def stock():
             return self.sql("SELECT sum(quantity) FROM materials WHERE company_id=2 AND name=%s",(name,))[0][0]
@@ -378,8 +389,9 @@ class PostgresSupplyChainTests(unittest.TestCase):
         self.assertEqual(self.sql("SELECT source_invoice_id FROM warehouse_history WHERE id=%s",
                                   (pooled["id"],)),[(None,)])
         for invoice in invoices:
-            issue(invoice,0.5,409)
-        self.assertEqual(stock(),0.5)
+            issue(invoice, 0.5, 409)
+            self.assertEqual(stock(), 0.5)
+            self.assertEqual(balances(), before)
 
 
 if __name__ == "__main__":

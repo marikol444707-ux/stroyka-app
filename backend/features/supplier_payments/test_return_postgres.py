@@ -230,6 +230,44 @@ class TestGoodsReturns(unittest.TestCase):
         self.assertEqual(self.snapshot()['overpaidAmount'],'125.00')
         self.assertEqual(self.stock(),4)
 
+    def test_return_requires_exact_receipt_and_cash_refund_does_not_move_stock(self):
+        self.receive_ten()
+        self.pay('500.00')
+        card = self.api('foreman', 'GET', self.url)
+        other = self.api('foreman', 'GET', self.url.rsplit('/', 1)[0] + '/' + str(self.other))
+        wrong = dict(self.form('В-87'), quantity='1.25', expectedReturned=card['returned'],
+                     warehouseInvoiceId=other['warehouseInvoiceId'])
+        self.api('foreman', 'POST', self.url, wrong, expected=409)
+        self.assertEqual(self.stock(), 10)
+        handover = dict(wrong, warehouseInvoiceId=card['warehouseInvoiceId'])
+        receipt = self.api('foreman', 'POST', self.url, handover)
+        self.assertEqual(self.stock(), 8.75)
+        self.assertEqual(self.snapshot()['overpaidAmount'], '0.00')
+        self.api('accountant', 'POST', f"/companies/2/supplier-returns/{receipt['id']}/credit",
+                 self.form('К-87'))
+
+        def reconcile(paid, overpaid):
+            state = self.snapshot()
+            self.assertEqual((state['effectiveAmount'], state['paidAmount'],
+                              state['remainingAmount'], state['overpaidAmount']),
+                             ('875.00', paid, '0.00', overpaid))
+            self.assertEqual(self.stock(), 8.75)
+
+        def refund(amount):
+            body = dict(requestId=str(uuid4()), documentKind='invoice', documentId=self.invoice,
+                        kind='refund', paidAt=self.day, reason='Учебная выписка', amount=amount)
+            saved = self.operation('refund', body=body)[0]
+            self.assertEqual(self.operation('refund', body=body)[0], saved)
+            return saved['operationId']
+
+        reconcile('1000.00', '125.00')
+        partial = refund('60.00')
+        reconcile('940.00', '65.00')
+        self.operation('reversal', original=partial)
+        reconcile('1000.00', '125.00')
+        refund('125.00')
+        reconcile('875.00', '0.00')
+
     def test_signed_issue_and_worker_return_restore_only_the_original_source(self):
         from psycopg2.extras import Json, RealDictCursor
         from ..material_traceability.test_transfer_workflow_postgres import TransferWorkflowPostgresTests

@@ -192,12 +192,37 @@ class CompanyInvitationTests(unittest.TestCase):
         self.assertEqual((company,pid),(2,project["id"]))
         customer = dict(id=uid,name=data["name"],email=data["email"],role="заказчик")
         self.assertEqual([(p["companyId"],p["id"]) for p in self.api(customer,"GET","/projects")],[(2,pid)])
-        self.assertEqual(self.client.post("/register",json=dict(data,email="retry-crm@example.invalid")).status_code,400)
+        from fastapi.testclient import TestClient
         revoked = invite()
-        self.api(director,"DELETE",f"/invite-codes/{revoked['id']}")
-        self.assertFalse(self.client.get("/invite-codes/"+revoked["code"]+"/info").json()["valid"])
-        self.assertEqual(self.client.post("/register",json=dict(data,code=revoked["code"],
-                                                               email="cancel-crm@example.invalid")).status_code,400)
+        self.api(director, "DELETE", f"/invite-codes/{revoked['id']}")
+
+        # A new client has no session from registration or the inviter.
+        retry = "retry-crm@example.invalid"
+        cancelled = "cancel-crm@example.invalid"
+        second = TestClient(self.main.app, base_url="https://testserver")
+        self.addCleanup(second.close)
+        for entry, email in ((active, retry), (revoked, cancelled)):
+            info = second.get(f"/invite-codes/{entry['code']}/info")
+            self.assertEqual(info.status_code, 200)
+            self.assertFalse(info.json()["valid"])
+            rejected = second.post("/register", json=dict(data, code=entry["code"], email=email))
+            self.assertEqual(rejected.status_code, 400)
+        self.assertEqual(self.sql("SELECT id FROM users WHERE email IN (%s,%s,%s)",
+                                  (data["email"], retry, cancelled)), [(uid,)])
+
+        # Check the real sign-in cookie across clients, without minting an API token.
+        login = second.post("/login", json={key: data[key] for key in ("email", "password")})
+        self.assertEqual(login.status_code, 200)
+        restored = TestClient(self.main.app, base_url="https://testserver")
+        self.addCleanup(restored.close)
+        self.assertEqual(restored.get("/auth/session").status_code, 401)
+        restored.cookies.update(second.cookies)
+        session = restored.get("/auth/session")
+        self.assertEqual(session.status_code, 200)
+        self.assertEqual((session.json()["id"], session.json()["role"]), (uid, "заказчик"))
+        projects = restored.get("/projects", headers={"X-Company-Id": "2", "X-Company-Mode": "company"})
+        self.assertEqual(projects.status_code, 200)
+        self.assertEqual([(p["companyId"], p["id"]) for p in projects.json()], [(2, pid)])
         for wrong in (dict(projectName=self.fixture["project"]), dict(projectId=self.fixture["projectId"]),
                       dict(assignedProjects=[name,self.fixture["project"]])):
             self.api(director,"POST",path+"/create-invite",dict(role="заказчик",**wrong),expected=409)
