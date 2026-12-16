@@ -1,6 +1,7 @@
 import React from 'react';
 import { Check } from 'lucide-react';
 import { API } from '../api';
+import SupplierGoodsReturn from '../features/supplier-payments/SupplierGoodsReturn';
 import ScanInvoiceModal from './ScanInvoiceModal';
 import UnifiedReceiptReview from './UnifiedReceiptReview';
 
@@ -58,6 +59,7 @@ function SupplyDeliveriesPanel({
     ['accepted', 'Приняты без замечаний', delivery => hasReceipt(delivery) && !hasProblem(delivery)],
     ['problem', 'С проблемой', hasProblem],
     ['claims', 'С незакрытой претензией', delivery => unresolved(claimFor(delivery))],
+    ['returns', 'Возвраты без корректировки', delivery => Number(delivery.pendingReturns)>0],
   ];
   const filteredDeliveries = deliveries.filter(filters.find(([value]) => value === filter)[2]);
   const visibleDeliveries = filteredDeliveries.slice(0, visibleCount);
@@ -164,6 +166,15 @@ function SupplyDeliveriesPanel({
                 {linkedInvoice && <button onClick={()=>showPreview(buildInvoiceContent(linkedInvoice),'Накладная № '+linkedInvoice.number)} style={{...btnB,padding:'5px 10px',fontSize:'11px'}}>Печать накл.</button>}
               </div>
             </div>
+
+            {Number(delivery.pendingReturns)>0 &&
+              <p style={{fontSize:13,color:C.warning}}>Ждут корректировки · {delivery.pendingReturns}</p>}
+            {done && delivery.goodsReturnAvailable && !hasProblem(delivery) && delivery.qualityStatus === 'Принято' &&
+              Number(companyId)>0 && Number(delivery.companyId)===Number(companyId) &&
+              !user?.supportDataSession && (mayReceive(delivery) || role === 'бухгалтер') &&
+              <SupplierGoodsReturn key={companyId + ':' + delivery.id + ':' + role}
+                API={API} companyId={companyId} deliveryId={delivery.id}
+                inp={inp} btn={btnG} submit={btnGr} refresh={onReceiptConfirmed}/>}
 
             {deliveryAiLoadingId===delivery.id && <p style={{color:C.textMuted,fontSize:'11px',margin:'8px 0 0'}}>AI сверяет накладную...</p>}
             {deliveryAiResultById?.[delivery.id] && <div style={{padding:'8px 10px',backgroundColor:C.bg,border:'1px solid '+C.border,borderRadius:'6px',fontSize:'11px',color:C.text,marginTop:'8px'}}>{deliveryAiResultById?.[delivery.id]}</div>}

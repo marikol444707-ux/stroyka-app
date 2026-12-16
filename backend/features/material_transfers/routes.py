@@ -178,7 +178,7 @@ def register_material_transfers_module(app, deps):
                 cur.execute("""SELECT id, number, project, location, items
                            FROM warehouse_invoices
                            WHERE id=%s AND company_id=%s
-                             AND COALESCE(status,'Принята') <> 'Аннулирована'""", (invoice_id, company_id))
+                             AND COALESCE(status,'Принята') <> 'Аннулирована' FOR UPDATE""", (invoice_id, company_id))
                 invoice_row = cur.fetchone()
                 try:
                     from backend.features.material_traceability.service import resolve_invoice_line_source
@@ -202,6 +202,8 @@ def register_material_transfers_module(app, deps):
                 )
                 if invoice_project and invoice_project != project_name:
                     raise HTTPException(status_code=400, detail="Накладная относится к другому объекту: " + invoice_project)
+                from ..material_traceability.guards import require_remaining_after_return
+                require_remaining_after_return(cur, company_id, invoice_id, qty)
                 invoice_id = invoice_source["invoiceId"]
                 invoice_line_index = invoice_source["invoiceLineIndex"]
                 invoice_line_key = invoice_source["invoiceLineKey"]

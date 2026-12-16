@@ -185,6 +185,9 @@ def confirm_receipt(data, user, headers, deps):
 
 
 def register_receipt_confirmation(app, deps):
+    from .goods_returns import register_goods_returns
+    register_goods_returns(app, deps)
+
     @app.post('/warehouse-receipts/confirm')
     def confirm(data: dict,
                 x_company_id: Optional[str] = Header(default=None, alias='X-Company-Id'),

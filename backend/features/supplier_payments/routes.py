@@ -47,6 +47,25 @@ def register_supplier_payment_routes(app, deps):
     router = APIRouter(dependencies=[Depends(require_enabled)])
     authenticate = deps['get_current_user']
 
+    def authorize(cur, actor_id, owner_id, normalized):
+        resolver = deps.get('resolve_documents')
+        if not callable(resolver):
+            raise HTTPException(503, 'Сервис оплат не подготовлен')
+        reads.require_schema(cur, deps)
+        bound = resolve_if_bound(cur, deps.get('authorize_write'), actor_id, owner_id, normalized)
+        return bound if bound is not None else resolver(cur, actor_id, owner_id, normalized)
+
+    @router.post('/companies/{company_id}/supplier-returns/{return_id}/credit')
+    def confirm_return_credit(request: Request, response: Response, body: dict,
+                              company_id: int = Path(..., ge=1, le=2147483647),
+                              return_id: int = Path(..., ge=1, le=9223372036854775807),
+                              user: dict = Depends(authenticate)):
+        from .goods_return_credit import confirm
+        _headers(request, company_id)
+        _query(request, ())
+        response.headers['Cache-Control'] = 'no-store'
+        return confirm(deps, authorize, user, company_id, return_id, body)
+
     @router.post('/companies/{company_id}/supplier-payments')
     def payment(request: Request, response: Response, body: Any = Body(...),
                 company_id: int = Path(..., ge=1, le=2147483647), user: dict = Depends(authenticate)):
@@ -54,15 +73,6 @@ def register_supplier_payment_routes(app, deps):
         _query(request, ())
         command = normalize_command(body)
         response.headers['Cache-Control'] = 'no-store'
-        resolver = deps.get('resolve_documents')
-        if not callable(resolver):
-            raise HTTPException(503, 'Сервис оплат не подготовлен')
-
-        def authorize(cur, actor_id, owner_id, normalized):
-            reads.require_schema(cur, deps)
-            bound = resolve_if_bound(cur, deps.get('authorize_write'), actor_id, owner_id, normalized)
-            return bound if bound is not None else resolver(cur, actor_id, owner_id, normalized)
-
         try:
             result = execute(deps['get_db'], authorize, user['id'], company_id, body,
                              validate_new=validate_dispatch)

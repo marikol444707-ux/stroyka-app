@@ -37,7 +37,13 @@ class ReleaseChecks(unittest.TestCase):
                 CREATE TABLE api_errors(id serial primary key,method text,path text,status_code int,error_type text,
                     error_message text,user_id int,user_name text,user_role text,created_at timestamp default now());
                 INSERT INTO api_errors(path) VALUES ('/before');
-                CREATE TABLE projects(id int, name text, company_id int, pricelist_id int);
+                CREATE TABLE projects(id int PRIMARY KEY, name text, company_id int, pricelist_id int);
+                CREATE TABLE companies(id int PRIMARY KEY);
+                CREATE TABLE users(id int PRIMARY KEY);
+                CREATE TABLE supply_deliveries(id int PRIMARY KEY);
+                CREATE TABLE warehouse_invoices(id int PRIMARY KEY);
+                CREATE TABLE supplier_invoices(id int PRIMARY KEY);
+                CREATE TABLE supplier_payment_operations(id bigint PRIMARY KEY);
                 CREATE TABLE project_documents(id serial PRIMARY KEY,company_id int,project_id int);
                 CREATE TABLE file_ownership(id serial PRIMARY KEY,company_id int,project_id int);
                 CREATE TABLE project_payments(id serial PRIMARY KEY,company_id int,project_name text,
@@ -171,11 +177,12 @@ class ReleaseChecks(unittest.TestCase):
             self.assertTrue(checked['rollback_verified'])
             self.assertEqual(checked['duplicate_groups'], 0)
             self.assertEqual(checked['missing_numbers'], 0)
-            self.assertEqual(len(checked['seconds']), 12)
+            self.assertEqual(len(checked['seconds']), 13)
             self.assertIn('0151_site_rate_money', checked['seconds'])
             self.assertIn('0152_hidden_act_review', checked['seconds'])
             self.assertIn('0153_customer_act_payments', checked['seconds'])
             self.assertIn('0154_customer_advances', checked['seconds'])
+            self.assertIn('0155_supplier_goods_returns', checked['seconds'])
             self.assertEqual(checked['api_columns'], ['company_id','owner_scope','project_id'])
             with self.db.cursor() as cur:
                 cur.execute("SELECT id,agreement_number FROM unexpected_works ORDER BY id")
@@ -188,7 +195,7 @@ class ReleaseChecks(unittest.TestCase):
             upgrade()
             with self.db.cursor() as cur:
                 cur.execute('SELECT version_num FROM alembic_version')
-                self.assertEqual(cur.fetchone()[0],'0154_customer_advances')
+                self.assertEqual(cur.fetchone()[0],'0155_supplier_goods_returns')
                 cur.execute("""SELECT p.company_id,p.amount::text,k.document_id FROM project_payments p
                                 LEFT JOIN customer_act_payments k ON k.payment_id=p.id""")
                 self.assertEqual(cur.fetchall(), [(2, '71.15', None)])

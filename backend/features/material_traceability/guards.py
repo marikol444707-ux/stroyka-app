@@ -55,3 +55,36 @@ def guard_main_stock_edit(cur, row, *, name, unit, quantity):
                 (row['company_id'], row['name']))
     if (cur.fetchone() or {}).get('present'):
         raise HTTPException(409, 'У материала есть приходные партии. Остаток, название и единицу меняйте через складские операции, не прямой правкой.')
+
+
+def outbound_from_receipt(cur, company, receipt):
+    """The proven delivery receipt has one line. Account for signed issues and movements."""
+    cur.execute("""SELECT COALESCE(sum(quantity::numeric),0) AS taken FROM material_transfers
+        WHERE company_id=%s AND invoice_id=%s AND COALESCE(status,'Активна')<>'Аннулирована'""",
+        (company, receipt))
+    issued = cur.fetchone()['taken']
+    cur.execute("""SELECT COALESCE(sum(quantity::numeric),0) AS restored FROM warehouse_history
+        WHERE company_id=%s AND source_invoice_id=%s AND source_type='material_return_user'
+          AND type='возврат от мастера' AND source_invoice_line_index=0""",
+        (company,receipt))
+    issued -= cur.fetchone()['restored']
+    cur.execute("""SELECT COALESCE(sum(quantity::numeric),0) AS moved FROM warehouse_movements
+        WHERE company_id=%s AND source_invoice_id=%s""", (company,receipt))
+    moved = cur.fetchone()['moved']
+    if issued < 0 or moved < 0:
+        raise HTTPException(409, 'Требуется сверка выдач по накладной')
+    return issued + moved
+
+
+def require_remaining_after_return(cur, company, receipt, requested):
+    """Called while holding the source invoice lock, even with the new feature off."""
+    cur.execute("""SELECT d.received_quantity::numeric AS received,
+                   sum(h.quantity::numeric) AS returned
+        FROM warehouse_history h JOIN warehouse_invoices w
+          ON w.id=h.source_invoice_id AND w.company_id=h.company_id
+        JOIN supply_deliveries d ON d.id=w.supply_delivery_id AND d.company_id=w.company_id
+        WHERE h.company_id=%s AND h.source_invoice_id=%s AND h.source_type='supplier_return'
+        GROUP BY d.id,d.received_quantity""", (company,receipt))
+    row = cur.fetchone()
+    if row and outbound_from_receipt(cur,company,receipt) + Decimal(str(requested)) > row['received'] - row['returned']:
+        raise HTTPException(409, 'По этой накладной недостаточно материала после возврата поставщику')
