@@ -9,26 +9,44 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: stroyka_company_context_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d stroyka_company_context_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 2
+
+      - name: Prepare PostgreSQL and nginx test images
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Service containers pull before any step can handle a registry outage.
+          # On failure, accept only the same official image digest tested in #539.
+          pull_test_image() {
+            local image="$1" digest="$2" mirror reference
+            if docker pull "$image"; then
+              return 0
+            fi
+            for mirror in mirror.gcr.io/library public.ecr.aws/docker/library; do
+              reference="$mirror/${image%:*}@$digest"
+              if docker pull "$reference"; then
+                docker tag "$reference" "$image"
+                return 0
+              fi
+            done
+            return 1
+          }
+          pull_test_image postgres:16 sha256:a58e0deb74f7f4e9241cabc21dc18b9ba9d1e6d311fe099edbfd52fc8692c811
+          pull_test_image nginx:1.24-alpine sha256:77e5d4a6ad906c5d3793764085706577fa705b1dc6f244ea0241c4b5e2155385
+          docker run --detach --rm --name stroyka-ci-db --publish 127.0.0.1:5432:5432 \
+            --env POSTGRES_USER=postgres --env POSTGRES_PASSWORD=postgres \
+            --env POSTGRES_DB=stroyka_company_context_test postgres:16
+          for attempt in {1..20}; do
+            if docker exec stroyka-ci-db pg_isready -h 127.0.0.1 -U postgres -d stroyka_company_context_test; then
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
 
       - name: Check new migrations for app rollback compatibility
         if: github.event_name == 'pull_request'
@@ -90,7 +108,7 @@ jobs:
           COMPANY_CONTEXT_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/stroyka_company_context_test
         run: PYTHONPYCACHEPREFIX=/tmp/stroyka-pycache python -m unittest backend.features.company_context.test_membership_security_postgres -v
 
-      - name: Run PostgreSQL checks for customer acts, advances, stock and supplier returns
+      - name: Run mandatory PostgreSQL checks for customer acts, advances, stock and supplier returns
         run: |
           export PATH="$(pg_config --bindir):$PATH"
           python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips \
@@ -287,6 +305,13 @@ jobs:
             backend.features.contractor_identity.test_manual_postgres.ManualBrigadePostgresTests \
             backend.features.contractor_identity.test_recovery_postgres.ManualRecoveryPostgresTests \
             backend.features.contractor_identity.test_release_postgres.UnifiedReleasePostgresTests
+
+      - name: Stop isolated PostgreSQL container
+        if: always()
+        run: |
+          if docker container inspect stroyka-ci-db >/dev/null 2>&1; then
+            docker stop stroyka-ci-db
+          fi
 
       - name: Set up Node
         uses: actions/setup-node@v4

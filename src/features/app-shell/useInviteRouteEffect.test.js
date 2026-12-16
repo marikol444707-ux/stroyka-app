@@ -13,3 +13,18 @@ test('a signed-in supplier keeps an invite link for the cabinet instead of regis
   localStorage.clear();
   sessionStorage.clear();
 });
+
+test('a guest opens a CRM invitation once and a refresh leaves no code in the address', () => {
+  const setRegCode = jest.fn();
+  const setPage = jest.fn();
+  window.history.pushState({}, '', '/app?invite=crm42abc');
+  const renderRoute = () => renderHook(() => useInviteRouteEffect({setRegCode, setPage}));
+  renderRoute().unmount();
+  expect(window.location.pathname).toBe('/app');
+  expect(window.location.search).toBe('');
+  expect(setRegCode).toHaveBeenCalledWith('CRM42ABC');
+  expect(setPage).toHaveBeenCalledWith('register');
+  renderRoute();
+  expect(setRegCode).toHaveBeenCalledTimes(1);
+  expect(setPage).toHaveBeenCalledTimes(1);
+});
