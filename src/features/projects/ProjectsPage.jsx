@@ -1,3 +1,4 @@
+import {formatRub} from '../../utils/formatMoney';
 import {displayedProjectBudget} from '../../utils/projectBudgetDisplay';
 import React from 'react';
 import {estimateProjectScope, projectIsClosed} from '../estimates/estimateProjectScope';
@@ -147,7 +148,10 @@ export default function ProjectsPage({ ctx }) {
 
       const warnings = check.warnings || [];
       const warningText = warnings.length
-        ? warnings.map(item => '- ' + item.label + ': ' + item.count).join('\n')
+        ? warnings.map(item => item.code === 'customerKs'
+          ? '- ' + item.label + ' (' + item.count + ') — ' + formatRub(item.amount)
+            + '. Сверьте поступления без привязки к КС-3.'
+          : '- ' + item.label + ' — ' + item.count).join('\n')
         : 'Открытых хвостов не найдено.';
       const confirmed = window.confirm(
         'Завершить и отправить объект «' + project.name + '» в архив?\n\n'

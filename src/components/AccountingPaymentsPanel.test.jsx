@@ -179,3 +179,15 @@ test('project invoice group can be toggled using keyboard', () => {
   fireEvent.keyDown(screen.getByRole('button', { name: /Объект А/ }), { key: 'Enter' });
   expect(toggle).toHaveBeenCalledWith(null);
 });
+
+test('a cancelled KS-3 receipt reduces income, without a new company expense', () => {
+  const base = {companyId:2,projectId:10,projectName:'Жилой комплекс',customerActDocumentId:45};
+  render(<CompanyGroups extra={{supplierInvoices:[],projectPaymentInAmount:projectPaymentIncomingAmount,
+    projectPayments:[{...base,id:5,amount:100.05}, {...base,id:6,amount:199.95},
+      {...base,id:7,amount:-100.05,note:'Сторно платежа #5'}]}}/>);
+  const group = screen.getByRole('button',{name:/Строй А/});
+  expect(group).toHaveTextContent('Поступило: 199,95 ₽ · Оплачено: 0,00 ₽');
+  fireEvent.click(group);
+  expect(screen.getByText(/Сторно платежа #5/)).toBeTruthy();
+  expect(screen.getByText('-100,05 ₽')).toBeTruthy();
+});

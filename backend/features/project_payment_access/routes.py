@@ -117,8 +117,9 @@ def register_project_payments_module(app, deps):
             ks_ready = schema.get("ks_ready", False)
             ks_join = ("LEFT JOIN customer_act_payments kap ON kap.payment_id=pp.id "
                        "AND kap.company_id=pp.company_id") if ks_ready else ""
-            ks_columns = ("kap.document_id AS ks_id,kap.project_id AS ks_project_id" if ks_ready else
-                          "NULL::bigint AS ks_id,NULL::bigint AS ks_project_id")
+            ks_columns = ("kap.document_id AS ks_id,kap.project_id AS ks_project_id,"
+                          "kap.reverses_id AS ks_cancelled_id" if ks_ready else
+                          "NULL::bigint AS ks_id,NULL::bigint AS ks_project_id,NULL::bigint AS ks_cancelled_id")
             if ks_ready:
                 ledger_identity += "kap.payment_id,"
             resolved_company = resolved_payment_company_sql("pp")
@@ -133,7 +134,7 @@ def register_project_payments_module(app, deps):
             cur.execute(f"""SELECT id,company_id,project_name,amount,note,date,added_by,
                                    operation_id,operation_kind,reverses_id,payer_company_id,tool_project_id,
                                    COALESCE(work_package,'') AS work_package,
-                                   own_expense_id,expense_id,npd_receipt,ks_id,ks_project_id
+                                   own_expense_id,expense_id,npd_receipt,ks_id,ks_project_id,ks_cancelled_id
                             FROM (
                                 SELECT DISTINCT ON (
                                     {ledger_identity}
@@ -173,7 +174,14 @@ def register_project_payments_module(app, deps):
             allowed_scopes = {}
             visible = []
             deputies = {a.get('companyId') or a.get('company_id') for a in actors if a.get('role') == 'зам_директора'}
+            # The deputy's view excludes unclassified negative entries. Omit
+            # both sides of linked reversals here to keep the same net receipts
+            # without granting access to previously hidden negative rows.
+            cancelled = {row["ks_cancelled_id"] for row in rows
+                         if row.get("ks_cancelled_id") and row.get("company_id") in deputies}
             for row in rows:
+                if row.get("id") in cancelled:
+                    continue
                 # An act can have a free-form note. Never infer a safe expense from its text.
                 if row.get('company_id') in deputies and row.get('operation_id') is None:
                     if row.get('npd_receipt') or (float(row.get('amount') or 0) < 0 and not

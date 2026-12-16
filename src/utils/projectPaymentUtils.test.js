@@ -61,3 +61,12 @@ test('another company expense id does not cancel this payment', () => {
     [{ ...wagonDirect, companyId: 9 }],
   )).toBe(15000);
 });
+
+test('KS-3 adjustments follow the stored document link, never a free-form label', () => {
+  const receipt = {customerActDocumentId:45, amount:100.05};
+  const reversal = {...receipt,amount:-100.05,note:'Сторно платежа #5'};
+  expect(incoming(receipt)+incoming(reversal)).toBe(0);
+  expect(outgoing(reversal)).toBe(0);
+  expect(incoming({...reversal,customerActDocumentId:null})).toBe(0);
+  expect(outgoing({...reversal,customerActDocumentId:null})).toBe(100.05);
+});

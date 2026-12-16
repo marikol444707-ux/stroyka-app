@@ -5,13 +5,13 @@ import ProjectFinancePanel from './ProjectFinancePanel';
 
 const C = new Proxy({}, { get: () => '#111' });
 
-function renderPanel(documents=[]) {
+function renderPanel(documents=[],payments=[],projectFields={}) {
   return render(
     <ProjectFinancePanel
-      project={{ id: 17, name: ' Школа ', companyId: 7 }}
+      project={{ id: 17, name: ' Школа ', companyId: 7, ...projectFields }}
       projectName=" Школа "
       projectDocuments={documents}
-      projectPayments={[
+      projectPayments={[...payments,
         { id: 1, projectName: 'Школа', companyId: 7, amount: 12, note: 'старая' },
         { id: 2, projectName: 'Школа', companyId: 3, amount: 99, note: 'чужая' },
       ]}
@@ -101,4 +101,20 @@ test('act payment sends the approved original, not another project or unconfirme
     if (previousCrypto) Object.defineProperty(window,'crypto',previousCrypto);
     else delete window.crypto;
   }
+});
+
+test('archived project shows outstanding KS-3 only, separately from unlinked receipts', () => {
+  const file='/tenant-files/20/content';
+  const doc={id:9,side:'customer',companyId:7,projectId:17,docType:'Акт КС-3',number:'QA-3',
+    signStatus:'Подписан',scanUrl:file,amount:300.10,partySnapshotHash:'a'.repeat(64),
+    partySnapshot:{includedKs2:[{documentId:11}],bothSignaturesVerified:true,
+      frozenBy:{role:'директор'},source:{fileUrl:file}}};
+  const payments=[100.05,200.05,-100.05].map((amount,i)=>({
+    id:i+3,companyId:7,projectId:17,amount,customerActDocumentId:9}));
+  renderPanel([doc,{...doc,docType:'Акт КС-2',id:11}],[
+    ...payments,{...payments[0],id:81,companyId:3},{...payments[1],id:82,projectId:83},
+  ],{archived:true});
+  const report=screen.getByRole('region',{name:'Расчёты по КС-3'});
+  expect(report).toHaveTextContent('Остаток по подтверждённым КС-3 — 100,05 ₽');
+  expect(report).toHaveTextContent('сумма 300,10 ₽ · учтено 200,05 ₽ · остаток 100,05 ₽');
 });

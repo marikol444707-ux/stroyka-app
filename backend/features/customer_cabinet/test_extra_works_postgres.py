@@ -186,18 +186,15 @@ class CustomerExtraWorksTests(unittest.TestCase):
         self.assertEqual(self.sql('SELECT total FROM unexpected_works WHERE id=%s', (work,)), [(300,)])
         self.assertFalse(self.sql('SELECT id FROM work_journal WHERE unexpected_work_id=%s', (work,)))
 
-    def test_director_verified_ks_and_linked_partial_receipts(self):
+    def prepare_customer_contracts(self):
         from importlib import import_module
         from unittest.mock import patch
-        from uuid import uuid4
-        from ..customer_contract_parties.test_customer_act_postgres import CustomerActPartiesPostgresTest
         from ..company_context.test_december_boundaries_postgres import CompanyBoundaries
         migration = import_module("migrations.versions.0153_customer_act_payments")
         if not self.sql("SELECT to_regclass('public.customer_act_payments')")[0][0]:
             with patch.object(migration.op, 'execute', self.sql):
                 migration.upgrade()
         f = self.fixture
-        director, accountant = f["users"]["director"], f["users"]["accountant"]
         if "зам_директора" not in f["users"]:
             CompanyBoundaries.add_role(self, "зам_директора")
         self.sql("""INSERT INTO company_requisites(company_id,full_name,inn,kpp,ogrn,legal_address,
@@ -211,6 +208,14 @@ class CustomerExtraWorksTests(unittest.TestCase):
             ogrn='1092632000001',legal_address='Пятигорск',director_name='Иванов И.И.',
             director_position='Директор',basis='Устава',bank_name='Банк',bik='044525411',
             rs=%s,ks=%s WHERE id=%s AND company_id=2""", ("5"*20,"6"*20,self.customer_client_id))
+
+    def test_director_verified_ks_and_linked_partial_receipts(self):
+        from uuid import uuid4
+        from ..customer_contract_parties.test_customer_act_postgres import CustomerActPartiesPostgresTest
+        self.prepare_customer_contracts()
+        f = self.fixture
+        director, accountant = f["users"]["director"], f["users"]["accountant"]
+
         def scan(tag):
             fid = CustomerActPartiesPostgresTest.file(self, tag)
             return f"/tenant-files/{fid}/content"
@@ -307,6 +312,9 @@ class CustomerExtraWorksTests(unittest.TestCase):
         again=self.api(director,"DELETE",f"/project-payments/{first['id']}")
         self.assertEqual(again["reversalId"],reversal["reversalId"])
         self.api(director,"DELETE",f"/project-payments/{reversal['reversalId']}",expected=409)
+        deputy_rows = self.api(f["users"]["зам_директора"], "GET", "/project-payments")
+        self.assertEqual([(r["id"], r["amount"]) for r in deputy_rows
+                          if r.get("customerActDocumentId") == act], [(second["id"], 200)])
         self.assertEqual(receive(100)["remainingOnAct"],0)
         rows=[r for r in self.api(accountant,"GET","/project-payments")
               if r.get("customerActDocumentId")==act]
@@ -320,3 +328,8 @@ class CustomerExtraWorksTests(unittest.TestCase):
         review(again_id,dict(again_proof,ks2Documents=[one,two]),409)
         self.assertEqual(self.sql("SELECT count(*) FROM customer_act_payments WHERE document_id IN (%s,%s)",
                                   (first_id,other_id)),[(0,)])
+
+    def test_project_closure_preserves_signed_originals_and_ks_balance(self):
+        from .test_archive_flow import verify_archive
+        self.prepare_customer_contracts()
+        verify_archive(self)

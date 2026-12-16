@@ -75,7 +75,7 @@ export default function AccountingPaymentsPanel({
     const amountIn = isSupplierLedgerPayment(payment) ? 0 : projectPaymentInAmount(payment);
     const shownOut = projectPaymentOutgoingAmount(payment);
     const outgoingAmount = projectPaymentObjectCost(payment, manualExpenses);
-    if (amountIn <= 0 && shownOut === 0) return;
+    if (amountIn === 0 && shownOut === 0) return;
     const projectName = projectKey(payment, payment.projectName);
     if (!allMovesByProject[projectName]) {
       allMovesByProject[projectName] = {
@@ -91,7 +91,7 @@ export default function AccountingPaymentsPanel({
         actsDebt: 0,
       };
     }
-    if (amountIn > 0) {
+    if (amountIn > 0 || (amountIn < 0 && shownOut === 0)) {
       allMovesByProject[projectName].incoming.push({ ...payment, _amountIn: amountIn });
       allMovesByProject[projectName].totalIn += amountIn;
     }
@@ -204,7 +204,7 @@ export default function AccountingPaymentsPanel({
     const line = (row, kind, note, incoming, outgoing, debt) =>
       [companyLabel, projectName, row.date || row.invoiceDate || row.periodEnd, kind, row.id, note, incoming, outgoing, debt];
     return [
-      ...group.incoming.map(p => line(p, 'Поступление', p.note, p._amountIn)),
+      ...group.incoming.map(p => line(p, p._amountIn < 0 ? 'Сторно поступления' : 'Поступление', p.note, p._amountIn)),
       ...group.projectOut.map(p => line(p, 'Выплата', (p.note||'')+receiptLabel(p), null, p._amountOut)),
       ...(group.manualExp || []).map(p => line(p, 'Прямой расход', p.note || p.category, null, p.amount)),
       ...group.accountable.map(p => line(p, 'Под отчёт', p.givenTo, null, p.amount)),

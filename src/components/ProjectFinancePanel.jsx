@@ -102,6 +102,8 @@ export default function ProjectFinancePanel({
     doc.partySnapshotHash === customerPaymentForm.snapshot);
   const remaining = doc => (Math.round(Number(doc.amount || 0) * 100) - projectPays.reduce((n, pay) =>
     Number(pay.customerActDocumentId) === Number(doc.id) ? n + Math.round(Number(pay.amount) * 100) : n, 0)) / 100;
+  const openKopecks = verifiedActs.reduce((sum, doc) =>
+    sum + Math.max(0, Math.round(remaining(doc) * 100)), 0);
   const receiptKey = React.useRef(null);
   const addCustomerPayment = async () => {
     const amount = parseAmount(customerPaymentForm.amount);
@@ -305,6 +307,23 @@ export default function ProjectFinancePanel({
           )}
         </div>
       </div>
+
+      {verifiedActs.length > 0 && (
+        <section aria-label="Расчёты по КС-3" style={{...card,padding:14,marginBottom:12}}>
+          <b>Остаток по подтверждённым КС-3 — {formatRub(openKopecks / 100)}</b>
+          <p style={{fontSize:12,color:C.textSec,margin:'6px 0'}}>
+            Поступления без привязки к справке нужно сверить отдельно.
+          </p>
+          {verifiedActs.map(doc => {
+            const balance = remaining(doc);
+            return <div key={doc.id} style={{fontSize:13,padding:'8px 0',borderTop:'1px solid '+C.border}}>
+              КС-3 № {doc.number || doc.id} · {doc.docDate} · сумма {formatRub(doc.amount)}
+              {' · учтено '+formatRub(Number(doc.amount) - balance)}
+              {' · '+(balance < 0 ? 'нужна сверка' : 'остаток '+formatRub(balance))}
+            </div>;
+          })}
+        </section>
+      )}
 
       {showBalanceDetails && (
         <div style={{...card, padding: '16px', marginBottom: '12px'}}>
