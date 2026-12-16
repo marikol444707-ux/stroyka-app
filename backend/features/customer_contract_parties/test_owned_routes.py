@@ -115,6 +115,7 @@ class CustomerContractOwnedRoutesTest(unittest.TestCase):
             'projectId':17,'side':'customer','docType':'Акт КС-2','number':'2',
             'docDate':'2026-10-01','counterparty':'ООО Заказчик','amount':1200,
             'signStatus':'Подписан','scanUrl':'/tenant-files/78/content',
+            'bothSignaturesVerified':True,'verifiedScanUrl':'/tenant-files/78/content',
             'basisContractDocumentId':40,
         },_current_user={},request=SimpleNamespace(headers={}))
         self.assertEqual(result,{'ok':True,'id':44})

@@ -102,7 +102,7 @@ def _contract(cur, document):
     return contract, saved
 
 
-def freeze_customer_act_if_ready(cur, document_id, actor):
+def freeze_customer_act_if_ready(cur, document_id, actor, *, confirmation=None):
     cur.execute(DOCUMENT_SELECT, (document_id,))
     document = _mapping(cur.fetchone(), DOCUMENT_KEYS)
     if not document:
@@ -119,8 +119,17 @@ def freeze_customer_act_if_ready(cur, document_id, actor):
 
     source = _source_file(cur, document)
     contract, contract_snapshot = _contract(cur, document)
+    if actor.get("role") != "директор" or not _positive(actor.get("id")):
+        raise HTTPException(403, "Подтвердить подписи обеих сторон на КС может только директор")
+    confirmation = confirmation or {}
+    if (confirmation.get("bothSignaturesVerified") is not True
+            or confirmation.get("verifiedScanUrl") != _text(document.get("scan_url"))):
+        raise HTTPException(409, "Откройте актуальный файл КС и подтвердите наличие подписей обеих сторон")
+    if contract_snapshot.get("source", {}).get("fileId") == source["id"]:
+        raise HTTPException(409, "Для акта нужен отдельный подписанный экземпляр КС")
     snapshot = {
-        "schemaVersion": 1,
+        "schemaVersion": 2,
+        "bothSignaturesVerified": True,
         "documentKind": "customerWorkAct",
         "executor": contract_snapshot["executor"],
         "customer": contract_snapshot["customer"],
@@ -141,6 +150,7 @@ def freeze_customer_act_if_ready(cur, document_id, actor):
         },
         "source": {"fileId": source["id"], "fileUrl": _text(document.get("scan_url"))},
         "frozenBy": {
+            "role": "директор",
             "userId": _positive((actor or {}).get("id")),
             "name": _text((actor or {}).get("name") or (actor or {}).get("email")),
         },

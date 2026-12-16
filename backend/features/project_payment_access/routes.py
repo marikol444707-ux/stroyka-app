@@ -85,6 +85,7 @@ def register_project_payments_module(app, deps):
             cur.execute("SELECT to_regclass('public.supplier_payment_operations') IS NOT NULL AS ledger_exists, "
                         "to_regclass('public.supplier_mixed_opening_bindings') IS NOT NULL AS mixed_exists, "
                         "to_regclass('public.tool_deduction_events') IS NOT NULL AS tool_exists, "
+                        "to_regclass('public.customer_act_payments') IS NOT NULL AS ks_ready, "
                         "EXISTS (SELECT 1 FROM information_schema.columns "
                         " WHERE table_schema='public' AND table_name='project_payments' "
                         " AND column_name='own_expense_id') AS own_expense_link, "
@@ -113,6 +114,13 @@ def register_project_payments_module(app, deps):
             ledger_identity = "ledger.id," if ledger_exists else ""
             # Separate confirmed tool refunds remain separate even with equal date/amount/note.
             ledger_identity += "tool_event.id," if tool_exists else ""
+            ks_ready = schema.get("ks_ready", False)
+            ks_join = ("LEFT JOIN customer_act_payments kap ON kap.payment_id=pp.id "
+                       "AND kap.company_id=pp.company_id") if ks_ready else ""
+            ks_columns = ("kap.document_id AS ks_id,kap.project_id AS ks_project_id" if ks_ready else
+                          "NULL::bigint AS ks_id,NULL::bigint AS ks_project_id")
+            if ks_ready:
+                ledger_identity += "kap.payment_id,"
             resolved_company = resolved_payment_company_sql("pp")
             ledger_columns = ("ledger.id AS operation_id,ledger.kind AS operation_kind,"
                               "ledger.reverses_id,ledger.payer_company_id") if ledger_exists else (
@@ -125,7 +133,7 @@ def register_project_payments_module(app, deps):
             cur.execute(f"""SELECT id,company_id,project_name,amount,note,date,added_by,
                                    operation_id,operation_kind,reverses_id,payer_company_id,tool_project_id,
                                    COALESCE(work_package,'') AS work_package,
-                                   own_expense_id,expense_id,npd_receipt
+                                   own_expense_id,expense_id,npd_receipt,ks_id,ks_project_id
                             FROM (
                                 SELECT DISTINCT ON (
                                     {ledger_identity}
@@ -134,10 +142,11 @@ def register_project_payments_module(app, deps):
                                 )
                                     pp.id,{resolved_company} AS company_id,pp.project_name,pp.amount,pp.note,pp.date,
                                     pp.added_by,pp.work_package,{ledger_columns},{tool_project} AS tool_project_id,
-                                    {reimbursement_columns},to_jsonb(pp)->'npd_receipt' AS npd_receipt
+                                    {reimbursement_columns},{ks_columns},to_jsonb(pp)->'npd_receipt' AS npd_receipt
                                 FROM project_payments pp
                                 {ledger_join}
                                 {tool_join}
+                                {ks_join}
                                 WHERE {' AND '.join(where)}
                                 ORDER BY {ledger_identity} {resolved_company}, pp.project_name, COALESCE(pp.work_package,''),
                                          pp.amount, COALESCE(pp.note,''), pp.date,
@@ -196,7 +205,10 @@ def register_project_payments_module(app, deps):
             return [{
                 "id": row.get("id"),
                 "companyId": row.get("company_id"),
-                "projectId": row.get("tool_project_id"),
+                "projectId": row.get("ks_project_id") or row.get("tool_project_id"),
+                **({"customerActDocumentId":row["ks_id"]} if row.get("ks_id") and any(
+                    a.get("role") in finance_roles and a.get("companyId")==row.get("company_id")
+                    for a in actors) else {}),
                 "projectName": row.get("project_name") or "",
                 "amount": float(row.get("amount") or 0),
                 "note": row.get("note") or "",
@@ -247,6 +259,12 @@ def register_project_payments_module(app, deps):
             )
             added_by = actor.get("name") or _current_user.get("name") or ""
             project_name = str(actor.get("resolvedProjectName") or project_name)
+            if any(k in data for k in ("customerActDocumentId","customerActSnapshotHash","customerActPaymentKey")):
+                from ..customer_contract_parties.act_payments import record_receipt
+                result = record_receipt(cur, data, actor, company_id, project_id, project_name, work_package,
+                                        amount, pay_date, note, added_by)
+                conn.commit()
+                return result
             if note:
                 # Serialize the existing duplicate check and INSERT within the
                 # authorized company; release automatically on commit/rollback.
@@ -348,6 +366,8 @@ def register_project_payments_module(app, deps):
                                WHERE project_payment_id=%s AND company_id=%s''', (id, company_id))
                 if cur.fetchone():
                     raise HTTPException(409, 'Платёж связан с журналом оплат поставщика. Используйте сторно исходной операции.')
+            from ..customer_contract_parties.act_payments import original_link, attach_reversal
+            ks_link = original_link(cur, company_id, id)
             amount = row.get("amount") or 0
             note = row.get("note") or ""
             reversal_note = "Сторно платежа #" + str(id)
@@ -375,6 +395,8 @@ def register_project_payments_module(app, deps):
                         (company_id, project_name, work_package, -amount, reversal_note,
                          date.today().isoformat(), actor_name))
             reversal = cur.fetchone()
+            if ks_link:
+                attach_reversal(cur, company_id, actor, ks_link, id, reversal["id"])
             conn.commit()
             return {
                 "ok": True,

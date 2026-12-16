@@ -60,8 +60,8 @@ export default function ProjectDocumentsRegistryPanel({
         setDocError('Для акта КС с заказчиком выберите подписанный договор-основание');
         return;
       }
-      if (newProjectDoc.signStatus === 'Подписан' && !newProjectDoc.scanUrl) {
-        setDocError('Загрузите подписанный КС');
+      if (newProjectDoc.signStatus === 'Подписан') {
+        setDocError('Сначала сохраните файл КС. Затем директор проверит подписи обеих сторон.');
         return;
       }
     }
@@ -110,19 +110,29 @@ export default function ProjectDocumentsRegistryPanel({
       preferProtectedUrl: true,
     });
     if (url) {
-      await fetch(API + '/project-documents/' + doc.id, {
+      const response = await fetch(API + '/project-documents/' + doc.id, {
         method: 'PUT',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({scanUrl: url}),
       });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        alert(error.detail || 'Не удалось сохранить скан документа');
+        return;
+      }
       await loadAll();
     }
   };
 
   const confirmSigned = async doc => {
+    const ks = isCustomerKsAct(doc);
+    if (ks && (user?.role !== 'директор' || !doc.scanUrl ||
+      !window.confirm('Вы проверили загруженный экземпляр «' + doc.docType + ' № ' + (doc.number || doc.id) +
+        '» и подтверждаете, что на нём есть подписи обеих сторон?'))) return;
     const response = await fetch(API + '/project-documents/' + doc.id, {
       method:'PUT',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({signStatus:'Подписан'}),
+      body:JSON.stringify({signStatus:'Подписан',
+        ...(ks ? {bothSignaturesVerified:true,verifiedScanUrl:doc.scanUrl} : {})}),
     });
     let result={};
     try { result=await response.json(); } catch (_) {}
@@ -186,6 +196,7 @@ export default function ProjectDocumentsRegistryPanel({
           {newProjectDoc.revisesDocumentId&&<div style={{padding:'10px 12px',borderRadius:'10px',backgroundColor:C.accentLight,border:'1.5px solid '+C.accentBorder,color:C.text,fontSize:'12px',marginBottom:'12px'}}>Создаётся новая версия договора. Предыдущая подписанная версия останется в истории без изменений.</div>}
           <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px'}}>
             <select value={newProjectDoc.side} onChange={e => setNewProjectDoc({...newProjectDoc, side: e.target.value,
+              signStatus:isCustomerKsAct({...newProjectDoc,side:e.target.value})?'На подписи':newProjectDoc.signStatus,
               basisContractDocumentId:e.target.value==='customer'?newProjectDoc.basisContractDocumentId:null})} style={{...inp, marginBottom: 0}}>
               <option value="customer">📁 С заказчиком</option>
               <option value="contractor">📁 С мастерами/бригадой</option>
@@ -193,7 +204,7 @@ export default function ProjectDocumentsRegistryPanel({
             <select value={newProjectDoc.docType} onChange={e => {
               const docType=e.target.value;
               const ks=['Акт КС-2','Акт КС-3'].includes(docType) && newProjectDoc.side==='customer';
-              setNewProjectDoc({...newProjectDoc,docType,
+              setNewProjectDoc({...newProjectDoc,docType,signStatus:ks?'На подписи':newProjectDoc.signStatus,
                 basisContractDocumentId:ks?(newProjectDoc.basisContractDocumentId || (customerContracts.length===1?customerContracts[0].id:null)):null});
             }} style={{...inp, marginBottom: 0}}>
               {DOC_TYPES.map(t => <option key={t}>{t}</option>)}
@@ -202,10 +213,11 @@ export default function ProjectDocumentsRegistryPanel({
             <input type="date" value={newProjectDoc.docDate} onChange={e => setNewProjectDoc({...newProjectDoc, docDate: e.target.value})} style={{...inp, marginBottom: 0}}/>
             <input placeholder="Контрагент (ФИО / организация)" value={newProjectDoc.counterparty} onChange={e => setNewProjectDoc({...newProjectDoc, counterparty: e.target.value})} style={{...inp, marginBottom: 0}}/>
             <select value={newProjectDoc.signStatus} onChange={e => setNewProjectDoc({...newProjectDoc, signStatus: e.target.value})} style={{...inp, marginBottom: 0}}>
-              {SIGN_STATUSES.map(t => <option key={t}>{t}</option>)}
+              {SIGN_STATUSES.filter(t => t !== 'Подписан' || !isCustomerKsAct(newProjectDoc)).map(t => <option key={t}>{t}</option>)}
             </select>
             {isCustomerKsAct(newProjectDoc) && (
               <label style={{gridColumn:'span 2',color:C.text,fontSize:'12px'}}>
+                Сохраните экземпляр КС с подписями обеих сторон. После проверки директором его можно выбрать при оплате.<br/>
                 Договор-основание
                 <select aria-label="Договор-основание" value={newProjectDoc.basisContractDocumentId || ''}
                   onChange={e => setNewProjectDoc({...newProjectDoc,basisContractDocumentId:e.target.value ? Number(e.target.value) : null})}
@@ -305,7 +317,14 @@ export default function ProjectDocumentsRegistryPanel({
                     </label>
                   )}
                   {doc.partySnapshot&&isCustomerContract(doc)&&<button type="button" onClick={()=>createNextVersion(doc)} style={{...btnG,padding:'4px 8px',fontSize:'11px'}}>Новая версия</button>}
-                  {doc.scanUrl&&!doc.partySnapshot&&doc.signStatus!=='Подписан'&&<button type="button" onClick={()=>confirmSigned(doc)} style={{...btnO,padding:'4px 8px',fontSize:'11px'}}>Подтвердить подпись</button>}
+                  {doc.scanUrl&&!doc.partySnapshot&&doc.signStatus!=='Подписан'&&(
+                    isCustomerKsAct(doc)&&user?.role!=='директор'
+                      ? <span style={{fontSize:'12px'}}>Ожидает проверки директора</span>
+                      : <button type="button" onClick={()=>confirmSigned(doc)} style={{...btnO,padding:'5px 9px',fontSize:'12px'}}>
+                          {isCustomerKsAct(doc)?'Подтвердить обе подписи':'Подтвердить подпись'}
+                        </button>)}
+                  {isCustomerKsAct(doc)&&doc.partySnapshot?.bothSignaturesVerified&&
+                    <span style={{fontSize:'12px'}}>Обе подписи проверил директор · {doc.partySnapshot.frozenBy?.name}</span>}
                   {!doc.partySnapshot&&<button onClick={() => deleteDocument(doc.id)} style={{...btnR, padding: '4px 8px'}}><Trash2 size={11}/></button>}
                 </div>
               );

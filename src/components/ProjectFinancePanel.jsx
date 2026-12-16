@@ -11,6 +11,7 @@ export default function ProjectFinancePanel({
   project,
   projectName,
   projectPayments = [],
+  projectDocuments = [],
   accountablePayments = [],
   ownExpenses = [],
   manualExpenses = [],
@@ -90,6 +91,17 @@ export default function ProjectFinancePanel({
     if (typeof window !== 'undefined') window.open(src, '_blank', 'noopener,noreferrer');
   };
 
+  const verifiedActs = (projectDocuments || []).filter(doc =>
+    doc.side === 'customer' && ['Акт КС-2','Акт КС-3'].includes(doc.docType) &&
+    Number(doc.companyId) === Number(project?.companyId ?? project?.company_id) &&
+    Number(doc.projectId) === Number(project?.id) && doc.signStatus === 'Подписан' &&
+    doc.scanUrl && doc.partySnapshotHash && doc.partySnapshot?.bothSignaturesVerified === true &&
+    doc.partySnapshot?.frozenBy?.role === 'директор' && doc.partySnapshot?.source?.fileUrl === doc.scanUrl);
+  const paymentBasis = verifiedActs.find(doc => String(doc.id) === customerPaymentForm.actId &&
+    doc.partySnapshotHash === customerPaymentForm.snapshot);
+  const remaining = doc => (Math.round(Number(doc.amount || 0) * 100) - projectPays.reduce((n, pay) =>
+    Number(pay.customerActDocumentId) === Number(doc.id) ? n + Math.round(Number(pay.amount) * 100) : n, 0)) / 100;
+  const receiptKey = React.useRef(null);
   const addCustomerPayment = async () => {
     const amount = parseAmount(customerPaymentForm.amount);
     setCustomerPaymentError('');
@@ -97,19 +109,36 @@ export default function ProjectFinancePanel({
       setCustomerPaymentError('Укажите сумму оплаты больше нуля.');
       return;
     }
+    if (customerPaymentForm.actId && !paymentBasis) {
+      setCustomerPaymentError('Данные КС изменились. Выберите актуальный экземпляр.');
+      return;
+    }
+    if (paymentBasis && amount > remaining(paymentBasis)) {
+      setCustomerPaymentError('Сумма превышает неоплаченный остаток по выбранной КС.');
+      return;
+    }
     setCustomerPaymentBusy(true);
     try {
+      let allocation = {};
+      if (paymentBasis) {
+        if (!receiptKey.current) {
+          const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+          receiptKey.current = Array.from(bytes, b=>b.toString(16).padStart(2,'0')).join('');
+        }
+        allocation = {companyId:paymentBasis.companyId, customerActDocumentId:paymentBasis.id,
+          customerActSnapshotHash:paymentBasis.partySnapshotHash,customerActPaymentKey:receiptKey.current};
+      }
       const response = await fetch(API + '/project-payments', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(customerPaymentBody({
+        body: JSON.stringify({...customerPaymentBody({
           project,
           projectName,
           amount,
           note: customerPaymentForm.note || '',
           date: customerPaymentForm.date || today(),
           addedBy: user.name,
-        })),
+        }), ...allocation}),
       });
       let result = {};
       try {
@@ -121,6 +150,7 @@ export default function ProjectFinancePanel({
         setCustomerPaymentError(result.detail || 'Не удалось добавить оплату от заказчика.');
         return;
       }
+      receiptKey.current = null;
       setCustomerPaymentForm({ amount: '', date: today(), note: '' });
       setShowCustomerPaymentForm(false);
       await loadAll();
@@ -186,6 +216,24 @@ export default function ProjectFinancePanel({
         <div style={{...card, padding: '14px', marginBottom: '12px', border: '1.5px solid ' + C.accentBorder, backgroundColor: C.bgWhite}}>
           <b style={{color: C.text, fontSize: '14px', display: 'block', marginBottom: '10px'}}>Оплата от заказчика</b>
           <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: '8px'}}>
+            <label style={{display:'grid',gap:4,gridColumn:'1 / -1',fontSize:12}}>
+              Основание поступления
+              <select aria-label="Основание поступления" style={{...inp,margin:0}} disabled={customerPaymentBusy}
+                value={customerPaymentForm.actId || ''} onChange={e=>{
+                  const actId=e.target.value;
+                  const selected=verifiedActs.find(d=>String(d.id)===actId);
+                  receiptKey.current=null;
+                  setCustomerPaymentForm({...customerPaymentForm,actId,snapshot:selected?.partySnapshotHash});
+                  setCustomerPaymentError('');
+                }}>
+                <option value="">Поступление по объекту без привязки к КС</option>
+                {verifiedActs.map(doc=><option key={doc.id} value={doc.id} disabled={remaining(doc)<=0}>
+                  {doc.docType} № {doc.number || doc.id} · {doc.docDate} · остаток {remaining(doc).toLocaleString('ru-RU')} ₽
+                </option>)}
+              </select>
+              {!verifiedActs.length && <span>КС появится после проверки обеих подписей директором.</span>}
+              {paymentBasis && <span>Сумма КС {Number(paymentBasis.amount).toLocaleString('ru-RU')} ₽ · осталось {remaining(paymentBasis).toLocaleString('ru-RU')} ₽</span>}
+            </label>
             <input
               type="number"
               min="0"

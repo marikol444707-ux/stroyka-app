@@ -190,7 +190,7 @@ def register_owned_record_routes(app, deps):
                     if is_customer_contract(side, document_type):
                         freeze_customer_contract_if_ready(cur, record_id, actor)
                     elif is_customer_work_act(side, document_type):
-                        freeze_customer_act_if_ready(cur, record_id, actor)
+                        freeze_customer_act_if_ready(cur, record_id, actor, confirmation=data)
             return {'ok':True,'id':record_id}
 
         if table == 'project_documents':
@@ -234,7 +234,7 @@ def register_owned_record_routes(app, deps):
                     if is_customer_contract(side, document_type):
                         freeze_customer_contract_if_ready(cur, id, actors[0])
                     elif is_customer_work_act(side, document_type):
-                        freeze_customer_act_if_ready(cur, id, actors[0])
+                        freeze_customer_act_if_ready(cur, id, actors[0], confirmation=data)
                 return {'ok':True}
 
         @app.delete(path+'/{id}')

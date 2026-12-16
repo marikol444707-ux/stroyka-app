@@ -185,3 +185,86 @@ class CustomerExtraWorksTests(unittest.TestCase):
         self.assertEqual(receipts(), {**before, second:200})
         self.assertEqual(self.sql('SELECT total FROM unexpected_works WHERE id=%s', (work,)), [(300,)])
         self.assertFalse(self.sql('SELECT id FROM work_journal WHERE unexpected_work_id=%s', (work,)))
+
+    def test_director_verified_ks_and_linked_partial_receipts(self):
+        from importlib import import_module
+        from unittest.mock import patch
+        from uuid import uuid4
+        from ..customer_contract_parties.test_customer_act_postgres import CustomerActPartiesPostgresTest
+        from ..company_context.test_december_boundaries_postgres import CompanyBoundaries
+        migration = import_module("migrations.versions.0153_customer_act_payments")
+        if not self.sql("SELECT to_regclass('public.customer_act_payments')")[0][0]:
+            with patch.object(migration.op, 'execute', self.sql):
+                migration.upgrade()
+        f = self.fixture
+        director, accountant = f["users"]["director"], f["users"]["accountant"]
+        if "зам_директора" not in f["users"]:
+            CompanyBoundaries.add_role(self, "зам_директора")
+        self.sql("""INSERT INTO company_requisites(company_id,full_name,inn,kpp,ogrn,legal_address,
+            director_name,director_position,basis,bank_name,bik,rs,ks)
+            VALUES(2,'ООО Исполнитель','2611008712','261101001','1234567890123','Ставрополь',
+            'Петров П.П.','Директор','Устава','Банк','044525104',%s,%s)
+            ON CONFLICT(company_id) DO UPDATE SET full_name=EXCLUDED.full_name,inn=EXCLUDED.inn,
+            legal_address=EXCLUDED.legal_address,director_name=EXCLUDED.director_name,
+            director_position=EXCLUDED.director_position,basis=EXCLUDED.basis""", ("4"*20,"3"*20))
+        self.sql("""UPDATE clients SET name='ООО Заказчик',inn='2632090186',kpp='263201001',
+            ogrn='1092632000001',legal_address='Пятигорск',director_name='Иванов И.И.',
+            director_position='Директор',basis='Устава',bank_name='Банк',bik='044525411',
+            rs=%s,ks=%s WHERE id=%s AND company_id=2""", ("5"*20,"6"*20,self.customer_client_id))
+        def scan(tag):
+            fid = CustomerActPartiesPostgresTest.file(self, tag)
+            return f"/tenant-files/{fid}/content"
+
+        common = dict(projectId=f["projectId"], side="customer", docDate="2026-12-16", counterparty="ООО Заказчик")
+        contract = self.api(director,"POST","/project-documents",dict(common, docType="Договор",
+            number="15", signStatus="Подписан", scanUrl=scan("ks-check-contract")))["id"]
+        for typ in ("Акт КС-2","Акт КС-3"):
+            with self.subTest(kind=typ):
+                url = scan("ks-original-"+typ[-1])
+                doc = dict(common, docType=typ, basisContractDocumentId=contract, signStatus="На подписи",
+                           scanUrl=url, amount=300, number="16-"+typ[-1])
+                act = self.api(director,"POST","/project-documents",doc)["id"]
+                path = f"/project-documents/{act}"
+                proof = dict(signStatus="Подписан",bothSignaturesVerified=True,verifiedScanUrl=url)
+                self.api(accountant,"PUT",path,proof,expected=403)
+                self.api(f["users"]["зам_директора"],"PUT",path,proof,expected=403)
+                self.api(director,"PUT",path,dict(signStatus="Подписан"),expected=409)
+                self.api(director,"PUT",path,dict(proof,verifiedScanUrl="/tenant-files/999999/content"),expected=409)
+                self.assertEqual(self.sql("SELECT sign_status,party_snapshot_hash FROM project_documents WHERE id=%s",
+                                          (act,)), [("На подписи",None)])
+                payload = dict(companyId=2,projectId=f["projectId"],projectName=f["project"],amount=100,
+                               date="2026-12-16",customerActDocumentId=act,customerActPaymentKey=uuid4().hex,
+                               customerActSnapshotHash="0"*64)
+                self.api(accountant,"POST","/project-payments",payload,expected=409)
+                self.api(director,"PUT",path,proof)
+                self.api(accountant,"POST","/project-payments",payload,expected=409)
+                saved = next(r for r in self.api(director,"GET","/project-documents") if r["id"]==act)
+                self.assertEqual(saved["partySnapshot"]["frozenBy"]["userId"],director["id"])
+                self.assertTrue(saved["partySnapshot"]["bothSignaturesVerified"])
+                self.api(director,"PUT",path,dict(scanUrl="/tenant-files/999999/content"),expected=409)
+                payload["customerActSnapshotHash"]=saved["partySnapshotHash"]
+                first=self.api(accountant,"POST","/project-payments",payload)
+                self.assertEqual(first["remainingOnAct"],200)
+                self.assertEqual(self.api(accountant,"POST","/project-payments",payload)["id"],first["id"])
+                self.api(accountant,"POST","/project-payments",dict(payload,amount=1),expected=409)
+                def receive(value, expected=200):
+                    return self.api(accountant,"POST","/project-payments",
+                                    dict(payload,amount=value,customerActPaymentKey=uuid4().hex), expected=expected)
+                receive(200.01,409)
+                second=receive(200)
+                self.assertEqual(second["remainingOnAct"],0)
+                receive(1,409)
+                reversal=self.api(director,"DELETE",f"/project-payments/{first['id']}")
+                again=self.api(director,"DELETE",f"/project-payments/{first['id']}")
+                self.assertEqual(again["reversalId"],reversal["reversalId"])
+                self.api(director,"DELETE",f"/project-payments/{reversal['reversalId']}",expected=409)
+                self.assertEqual(receive(100)["remainingOnAct"],0)
+                rows=[r for r in self.api(accountant,"GET","/project-payments")
+                      if r.get("customerActDocumentId")==act]
+                self.assertEqual((len(rows),sum(r["amount"] for r in rows)),(4,300))
+                active={r["id"] for r in self.api(self.customer,"GET","/project-payments/customer-visible")}
+                self.assertIn(second["id"],active)
+                self.assertNotIn(first["id"],active)
+                self.assertEqual(self.sql("""SELECT COUNT(*) FROM customer_act_payments
+                    WHERE company_id=2 AND document_id=%s AND snapshot_hash=%s AND project_id=%s""",
+                    (act,saved["partySnapshotHash"],f["projectId"])),[(4,)])

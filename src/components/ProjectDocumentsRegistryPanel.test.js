@@ -206,3 +206,28 @@ test('registry binds same-name documents and related records to the exact compan
   expect(container.textContent).toContain('ACT-11');
   expect(container.textContent).not.toContain('OTHER-');
 });
+
+test('only director can verify both signatures on the displayed KS file',async()=>{
+  const prior=global.fetch;
+  global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>({ok:true})});
+  const prompt=jest.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+  try {
+    const doc={id:44,projectId:17,projectName:'Лицей',side:'customer',docType:'Акт КС-3',
+      number:'3',scanUrl:'/tenant-files/41/content',signStatus:'На подписи'};
+    const props=buildProps({projectDocuments:[doc],showDocForm:false});
+    const ui=role=><ProjectDocumentsRegistryPanel {...props} user={{role,name:role}}/>;
+    const {rerender,queryByRole,getByRole}=render(ui('бухгалтер'));
+    const button={name:'Подтвердить обе подписи'};
+    expect(queryByRole('button',button)).toBeNull();
+    rerender(ui('зам_директора'));
+    expect(queryByRole('button',button)).toBeNull();
+    rerender(ui('директор'));
+    fireEvent.click(getByRole('button',button));
+    expect(global.fetch).not.toHaveBeenCalled();
+    fireEvent.click(getByRole('button',button));
+    await waitFor(()=>expect(props.loadAll).toHaveBeenCalled());
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({
+      signStatus:'Подписан',bothSignaturesVerified:true,verifiedScanUrl:doc.scanUrl});
+  } finally {prompt.mockRestore(); global.fetch=prior;}
+});

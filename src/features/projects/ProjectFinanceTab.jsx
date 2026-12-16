@@ -24,6 +24,7 @@ export default function ProjectFinanceTab({
   projectPaymentInAmount,
   projectPaymentSignedAmount,
   projectPayments,
+  projectDocuments,
   setAddExpenseProject,
   setNewAccountable,
   setNewManualExpense,
@@ -64,6 +65,7 @@ export default function ProjectFinanceTab({
         projectPaymentInAmount={projectPaymentInAmount}
         projectPaymentSignedAmount={projectPaymentSignedAmount}
         projectPayments={projectPayments}
+        projectDocuments={projectDocuments}
         setAddExpenseProject={setAddExpenseProject}
         setNewAccountable={setNewAccountable}
         setNewManualExpense={setNewManualExpense}

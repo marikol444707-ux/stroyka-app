@@ -5,11 +5,12 @@ import ProjectFinancePanel from './ProjectFinancePanel';
 
 const C = new Proxy({}, { get: () => '#111' });
 
-function renderPanel() {
+function renderPanel(documents=[]) {
   return render(
     <ProjectFinancePanel
       project={{ id: 17, name: ' Школа ', companyId: 7 }}
       projectName=" Школа "
+      projectDocuments={documents}
       projectPayments={[
         { id: 1, projectName: 'Школа', companyId: 7, amount: 12, note: 'старая' },
         { id: 2, projectName: 'Школа', companyId: 3, amount: 99, note: 'чужая' },
@@ -67,4 +68,36 @@ test('balance keeps this company payment and save sends the object id with the c
     date: '2026-12-07',
     addedBy: 'Директор',
   }));
+});
+
+test('act payment sends the approved original, not another project or unconfirmed scan',async()=>{
+  const prior=global.fetch, previousCrypto=Object.getOwnPropertyDescriptor(globalThis,'crypto');
+  if (!globalThis.crypto?.getRandomValues) Object.defineProperty(globalThis,'crypto',{
+    value:{getRandomValues:arr=>arr.fill(27)},configurable:true});
+  global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>({ok:true,id:93})});
+  try {
+    const file='/tenant-files/23/content';
+    const act={id:5,side:'customer',companyId:7,projectId:17,docType:'Акт КС-2',number:'Д-5',
+      signStatus:'Подписан',scanUrl:file,amount:300,partySnapshotHash:'a'.repeat(64),
+      partySnapshot:{bothSignaturesVerified:true,frozenBy:{role:'директор'},source:{fileUrl:file}}};
+    renderPanel([act,{...act,id:6,companyId:3},{...act,id:7,projectId:28},
+      {...act,id:8,partySnapshot:null},{...act,id:9,scanUrl:'/tenant-files/24/content'}]);
+    fireEvent.click(screen.getByRole('button',{name:/Оплата от заказчика/}));
+    const choice=screen.getByLabelText('Основание поступления');
+    expect(Array.from(choice.options,opt=>opt.value)).toEqual(['','5']);
+    fireEvent.change(choice,{target:{value:'5'}});
+    fireEvent.change(screen.getByPlaceholderText('Сумма, ₽'),{target:{value:'301'}});
+    fireEvent.click(screen.getByRole('button',{name:'Сохранить оплату'}));
+    expect(global.fetch).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByPlaceholderText('Сумма, ₽'),{target:{value:'100'}});
+    fireEvent.click(screen.getByRole('button',{name:'Сохранить оплату'}));
+    await waitFor(()=>expect(global.fetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toMatchObject({
+      projectId:17,companyId:7,amount:100,customerActDocumentId:5,customerActSnapshotHash:act.partySnapshotHash,
+      customerActPaymentKey:expect.stringMatching(/^[0-9a-f]{32}$/)});
+  } finally {
+    global.fetch=prior;
+    if (previousCrypto) Object.defineProperty(globalThis,'crypto',previousCrypto);
+    else delete globalThis.crypto;
+  }
 });

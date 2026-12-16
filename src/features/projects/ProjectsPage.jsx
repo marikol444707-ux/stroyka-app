@@ -564,6 +564,7 @@ export default function ProjectsPage({ ctx }) {
 
                     {activeProjectTab==='Финансы'&&!restrictFinance&&(
                       <ProjectFinanceTab
+                        projectDocuments={projectDocuments}
                         C={C}
                         EXPENSE_CATEGORIES={EXPENSE_CATEGORIES}
                         ProjectFinancePanel={ProjectFinancePanel}
