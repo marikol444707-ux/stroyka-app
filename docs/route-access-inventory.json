@@ -6095,6 +6095,19 @@
       "dependencies": [
         {
           "callable": "get_current_user",
+          "parameter": "current",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/project-payments/advance-credit"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
           "parameter": "current_user",
           "roles": null
         }

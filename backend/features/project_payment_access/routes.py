@@ -10,6 +10,7 @@ feature's service; company actor resolution from company_context.
 from typing import Optional
 
 from ..input_validation import number
+from ..customer_contract_parties import advances
 import psycopg2.extras
 from fastapi import Depends, Header, HTTPException
 
@@ -210,7 +211,12 @@ def register_project_payments_module(app, deps):
                             raise
                         continue
                 visible.append(row)
+            credits=advances.visible_entries(cur,visible) if ks_ready and advances.installed(cur) else {}
             return [{
+                **({"advanceCredits":credits[(row.get("company_id"),row.get("id"))]}
+                   if (row.get("company_id"),row.get("id")) in credits and any(
+                       a.get('role') in finance_roles and a.get('companyId')==row.get('company_id')
+                       for a in actors) else {}),
                 "id": row.get("id"),
                 "companyId": row.get("company_id"),
                 "projectId": row.get("ks_project_id") or row.get("tool_project_id"),
@@ -235,6 +241,18 @@ def register_project_payments_module(app, deps):
         finally:
             conn.rollback()
             cur.close(); conn.close()
+
+    @app.post("/project-payments/advance-credit")
+    def credit_advance(data: dict, x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+                       x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
+                       current: dict = Depends(get_current_user)):
+        conn=get_db()
+        try:
+            conn.autocommit=False
+            with conn,conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                return advances.credit(cur,data,current,x_company_id,x_company_mode,resolve_project_payment_actor)
+        finally:
+            conn.close()
 
     @app.post("/project-payments")
     def create_project_payment(
@@ -376,6 +394,7 @@ def register_project_payments_module(app, deps):
                     raise HTTPException(409, 'Платёж связан с журналом оплат поставщика. Используйте сторно исходной операции.')
             from ..customer_contract_parties.act_payments import original_link, attach_reversal
             ks_link = original_link(cur, company_id, id)
+            advances.guard_reversal(cur,company_id,id)
             amount = row.get("amount") or 0
             note = row.get("note") or ""
             reversal_note = "Сторно платежа #" + str(id)

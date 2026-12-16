@@ -7,9 +7,13 @@ def customer_statement_warnings(cur, company, project):
         return []
     # Only certified KS-3 statements have a reserved KS-2 set. Never infer a
     # settlement from the work total, a note, a matching amount or a legacy receipt.
-    cur.execute("""
+    from .advances import installed as advances_installed
+    allocated = """COALESCE((SELECT SUM(e.amount) FROM customer_advance_entries e
+        WHERE e.company_id=d.company_id AND e.project_id=d.project_id AND e.document_id=d.id
+          AND e.snapshot_hash=d.party_snapshot_hash),0)""" if advances_installed(cur) else "0"
+    cur.execute(f"""
         WITH statements AS (
-            SELECT d.id, ROUND(d.amount::numeric, 2) AS total, d.party_snapshot_hash AS digest,
+            SELECT d.id, ROUND(d.amount::numeric, 2) - {allocated} AS total, d.party_snapshot_hash AS digest,
                    EXISTS (SELECT 1 FROM customer_ks3_items i
                            WHERE i.company_id=d.company_id AND i.project_id=d.project_id
                              AND i.ks3_id=d.id) AS reviewed
