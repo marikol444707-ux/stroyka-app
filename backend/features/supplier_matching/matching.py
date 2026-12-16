@@ -729,6 +729,9 @@ def supplier_offer_targets_for_groups(cur, supplier_ids, ai_ids=None) -> list:
     return targets
 
 def _ensure_supply_request_recipients_table(cur):
+    from ..supply_runtime_schema import RECIPIENT_COLUMNS, RECIPIENT_INDEXES, schema_ready
+    if schema_ready(cur, RECIPIENT_COLUMNS, RECIPIENT_INDEXES):
+        return
     cur.execute("""
         CREATE TABLE IF NOT EXISTS supply_request_recipients (
             id SERIAL PRIMARY KEY,

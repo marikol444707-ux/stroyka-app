@@ -5,6 +5,9 @@ ensure_agent_jobs_schema(get_db). The SQL text is unchanged.
 """
 
 import json
+import time
+
+from psycopg2.errors import DeadlockDetected, LockNotAvailable
 
 try:
     from backend.auth import hash_password
@@ -160,10 +163,27 @@ SITE_PRICE_RULE_DEFAULTS = [
 
 OWN_EXPENSE_NO_PROJECT_CATEGORY = "personal_no_project"
 
+def _apply_baseline(conn, cur, sql):
+    """Let active business transactions finish before retrying startup DDL."""
+    # The baseline takes locks on users and supplier_offers in a different
+    # order from an offer decision. Roll back the whole baseline before waiting.
+    # Only this DDL batch is replayed, never seeding or application writes.
+    for attempt in range(30):
+        try:
+            with conn:
+                cur.execute("SET LOCAL lock_timeout = '200ms'")
+                cur.execute(sql)
+            return
+        except (LockNotAvailable, DeadlockDetected):
+            if attempt == 29:
+                raise
+            time.sleep(0.2)
+
+
 def init_db():
     conn = get_db()
     cur = conn.cursor()
-    cur.execute("""
+    _apply_baseline(conn, cur, """
         CREATE TABLE IF NOT EXISTS projects (
             id SERIAL PRIMARY KEY,
             name VARCHAR(255),
