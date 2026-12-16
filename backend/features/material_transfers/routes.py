@@ -288,7 +288,11 @@ def register_material_transfers_module(app, deps):
                     company_id=company_id,
                     project_id=project_id,
                 )
-                _enforce_supply_estimate_control(transfer_control_items, source="выдача исполнителю")
+                from ..supply_requests.outside_delivery import allow_invoice_issue
+                if not allow_invoice_issue(cur, company_id=company_id, project_id=project_id,
+                                           invoice_id=invoice_id, line_index=invoice_line_index,
+                                           line=transfer_control_items[0]):
+                    _enforce_supply_estimate_control(transfer_control_items, source="выдача исполнителю")
                 work_package = _supply_work_package(transfer_control_items[0].get("workPackage") or work_package)
                 cur.execute("UPDATE materials SET quantity=quantity-%s WHERE id=%s", (qty, stock_id))
                 material_name = stock_name or material_name

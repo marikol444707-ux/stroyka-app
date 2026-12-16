@@ -199,6 +199,31 @@ class PostgresSupplyChainTests(unittest.TestCase):
                                   "WHERE source_type='supply_delivery' AND source_id=%s", (did,)),
                          [(2, f["projectId"], 2)])
         self.assertEqual(self.sql("SELECT status FROM supply_requests WHERE id=%s", (rid,)), [("Поставлено",)])
+        self.assertEqual(self.sql("SELECT company_id,project_id FROM material_inspection_journal "
+                                  "WHERE delivery_id=%s", (did,)), [(2, f["projectId"])])
+
+        from ..company_context.test_december_boundaries_postgres import CompanyBoundaries
+        CompanyBoundaries.add_role(self, "мастер")
+        master = f["users"]["мастер"]
+        for table in ("users", "user_company_roles"):
+            column = "id" if table == "users" else "user_id"
+            self.sql(f"UPDATE {table} SET assigned_packages=(SELECT assigned_packages FROM {table} "
+                     f"WHERE {column}=%s AND company_id=2) WHERE {column}=%s AND company_id=2",
+                     (f["users"]["foreman"]["id"], master["id"]))
+        issue = dict(**item, fromLocation=f["project"], projectName=f["project"],
+                     projectId=f["projectId"], companyId=2, toPerson=master["name"],
+                     toUserId=master["id"], toPersonRole="мастер")
+        self.api("foreman", "POST", "/material-transfers", issue, expected=400)
+        issue.update(invoiceId=accepted["invoiceId"], invoiceLineIndex=0)
+        transfer = self.api("foreman", "POST", "/material-transfers", issue)
+        self.api("мастер", "PUT", f"/material-transfers/{transfer['id']}/sign")
+        self.assertEqual(self.sql("SELECT company_id,project_id,signed,invoice_id FROM material_transfers "
+                                  "WHERE id=%s", (transfer["id"],)), [(2, f["projectId"], True, accepted["invoiceId"])])
+        self.assertEqual(self.sql("SELECT quantity FROM materials WHERE company_id=2 AND name=%s", (name,)), [(0,)])
+        back = dict(issue, quantity=0.5)
+        self.api("мастер", "POST", "/material-transfers/return", back)
+        self.api("foreman", "POST", "/material-transfers", back, expected=409)
+        self.assertEqual(self.sql("SELECT quantity FROM materials WHERE company_id=2 AND name=%s", (name,)), [(0.5,)])
 
 
 if __name__ == "__main__":
