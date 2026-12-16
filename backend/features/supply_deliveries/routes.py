@@ -112,6 +112,9 @@ def register_supply_deliveries_module(app, deps):
                 except ModuleNotFoundError:
                     from features.supplier_deal_parties.payment_deferral import enrich_delivery_deadlines
                 enrich_delivery_deadlines(cur, rows)
+            if role != 'поставщик' and visibility_roles:
+                from ..warehouse_receipts.goods_returns import mark_returns
+                mark_returns(cur, rows, visibility_roles)
             return project_delivery_prices(rows, visibility_roles, role)
         finally:
             cur.close(); conn.close()

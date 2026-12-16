@@ -200,3 +200,44 @@ test('открывает задачи заявки на одном домене 
     expect(global.fetch).toHaveBeenCalledWith('/crm/leads/1/details');
   } finally { global.fetch = original; }
 });
+
+test.each([false, true])('CRM opens leads without the procurement feed or JEV requests (mobile %s)', isMobile => {
+  const original = global.fetch;
+  const originalWidth = window.innerWidth;
+  window.innerWidth = isMobile ? 390 : 1440;
+  global.fetch = jest.fn(async () => ({ok: true, json: async () => ({enabled: true})}));
+  try {
+    render(<CrmPage API="/api" C={crmColors} CRM_STAGES={['Новый']} isMobile={isMobile}
+      btnG={{}} btnB={{}} btnO={{}} btnR={{}} card={{}} inp={{}} newLead={{}}
+      leads={[{id: 1, name: 'Новая школа', stage: 'Новый', leadType: 'Клиент'}]}
+      setEditingItem={jest.fn()} setLeads={jest.fn()} setNewLead={jest.fn()} setShowForm={jest.fn()}
+      showClientsTab clients={[]} projects={[]} />);
+    expect(screen.getByRole('button', {name: /Новая заявка/})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', {name: 'Заказчики'}));
+    fireEvent.click(screen.getByRole('tab', {name: 'Заявки'}));
+    expect(screen.getByText('Новая школа')).toBeInTheDocument();
+    expect(screen.queryByRole('region', {name: 'Кандидаты заказов'})).not.toBeInTheDocument();
+    expect(screen.queryByText(/поиск коммерческих заказов|импорт отчёта JEV/i)).not.toBeInTheDocument();
+    expect(global.fetch.mock.calls.filter(([url]) => String(url).includes('/crm/job-candidates'))).toHaveLength(0);
+  } finally {
+    window.innerWidth = originalWidth;
+    global.fetch = original;
+  }
+});
+
+test('customer invitation uses the linked lead project on mobile and shows its confirmed name', async () => {
+  const original = global.fetch;
+  const client={id:11, name:'Учебный заказчик',stage:'Договор',leadType:'Клиент',projectId:47};
+  global.fetch=jest.fn(async url=>({ok:true,json:async()=>url.endsWith('/create-invite')
+    ? {invite:{project_name:'Корпус Б'},link:'/?invite=example'} : [client]}));
+  try {
+    render(<CrmPage API="" C={crmColors} CRM_STAGES={['Новый','Договор']} leads={[client]}
+      btnG={{}} btnB={{}} btnO={{}} btnR={{}} card={{}} inp={{}} newLead={client}
+      editingItem={client} isMobile showForm setLeads={jest.fn()} setShowForm={jest.fn()}
+      setEditingItem={jest.fn()} setNewLead={jest.fn()}/>);
+    fireEvent.click(screen.getByRole('button',{name:'Создать приглашение'}));
+    expect(await screen.findByText('Объект — Корпус Б')).toBeInTheDocument();
+    const [,req]=global.fetch.mock.calls.find(([url])=>url==='/crm/leads/11/create-invite');
+    expect(JSON.parse(req.body)).toMatchObject({role:'заказчик',projectId:47});
+  } finally {global.fetch=original;}
+});

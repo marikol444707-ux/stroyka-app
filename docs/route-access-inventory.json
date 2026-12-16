@@ -1275,6 +1275,55 @@
       "dependencies": [
         {
           "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/companies/{company_id}/supplier-returns/delivery/{delivery_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        },
+        {
+          "callable": "wait_for_slot",
+          "parameter": "_slot",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/companies/{company_id}/supplier-returns/delivery/{delivery_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "require_enabled",
+          "parameter": null,
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/companies/{company_id}/supplier-returns/{return_id}/credit"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
           "parameter": "current_user",
           "roles": null
         }
@@ -2851,6 +2900,19 @@
         "POST"
       ],
       "path": "/hidden-works-acts/{act_id}/customer-confirm"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/hidden-works-acts/{act_id}/internal-review"
     },
     {
       "dependencies": [
@@ -6077,6 +6139,19 @@
         "POST"
       ],
       "path": "/project-payments"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/project-payments/advance-credit"
     },
     {
       "dependencies": [

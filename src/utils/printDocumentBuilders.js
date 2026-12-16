@@ -15,6 +15,9 @@ import { formatMoney, formatRub } from './formatMoney';
 
 export { directorDocStyles, fmtDocMoney } from './printDocumentShared';
 
+const roomLabel = name => String(name || '').trim()
+  ? '<br><span>Помещение · ' + docEsc(name) + '</span>' : '';
+
 const journalExportIdentity = (prefix, project, companyRequisites, companyName, generatedAt) => {
   const req = companyRequisites || {};
   const orgName = req.fullName || req.shortName || companyName || 'Реквизиты организации не заполнены';
@@ -286,7 +289,7 @@ export const buildJPRDocContent = (projectOrName, context = {}) => {
     + '</style>';
   html += identity.html;
   html += '<div class="jpr-title">ОБЩИЙ ЖУРНАЛ РАБОТ</div>';
-  html += '<div class="jpr-sub">по форме РД-11-05-2007 «Порядок ведения общего и (или) специального журнала учёта выполнения работ при строительстве»</div>';
+  html += '<div class="jpr-sub">Рабочая выгрузка. Проверьте комплектность по форме общего журнала (приказ Минстроя России № 1026/пр).</div>';
   html += '<div class="jpr-row"><span><b>Объект капитального строительства:</b></span><span>' + docEsc(projectName || '____________') + '</span></div>';
   html += '<div class="jpr-row"><span><b>Местоположение:</b></span><span>' + docEsc(project.address || project.city || '____________') + '</span></div>';
   html += '<div class="jpr-row"><span><b>Застройщик (тех. заказчик):</b></span><span>' + docEsc(project.client || '____________') + '</span></div>';
@@ -311,7 +314,7 @@ export const buildJPRDocContent = (projectOrName, context = {}) => {
         html += '<p style="font-size:11px;margin:3px 0;color:#444">Исполнитель: <b>' + docEsc(masterName) + '</b></p>';
         html += '<table class="jpr-table"><tr><th>№</th><th>Вид работ</th><th>Раздел сметы</th><th>Ед.</th><th>Кол-во</th><th>Нормативы</th><th>ИТР</th><th>Принял</th></tr>';
         byDate[date][masterName].forEach((work, index) => {
-          html += '<tr><td>' + (index + 1) + '</td><td>' + docEsc(work.description || '') + (work.unexpectedWorkId ? ' <b>🆕</b>' : '') + (work.hiddenWork ? ' <b>🔒</b>' : '') + '</td><td>' + docEsc(work.sectionName || '—') + '</td><td>' + docEsc(work.unit || '') + '</td><td>' + docEsc(work.quantity || 0) + '</td><td>' + docEsc(work.normatives || '—') + '</td><td>' + docEsc(work.responsibleItr || '—') + '</td><td>' + docEsc(work.confirmedBy || '') + '</td></tr>';
+          html += '<tr><td>' + (index + 1) + '</td><td>' + docEsc(work.description || '') + (work.unexpectedWorkId ? ' <b>🆕</b>' : '') + (work.hiddenWork ? ' <b>🔒</b>' : '') + roomLabel(work.roomName) + '</td><td>' + docEsc(work.sectionName || '—') + '</td><td>' + docEsc(work.unit || '') + '</td><td>' + docEsc(work.quantity || 0) + '</td><td>' + docEsc(work.normatives || '—') + '</td><td>' + docEsc(work.responsibleItr || '—') + '</td><td>' + docEsc(work.confirmedBy || '') + '</td></tr>';
         });
         html += '</table>';
       });
@@ -353,7 +356,7 @@ export const buildJPRDocContent = (projectOrName, context = {}) => {
   html += '<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">Ответственный за ведение журнала (производитель работ):</div><div class="jpr-sig-line"></div><div class="jpr-sig-sub">(должность, ФИО, подпись)</div></div>';
   html += '<div><div style="font-size:11px;font-weight:600;margin-bottom:30px">Представитель застройщика (технадзора):</div><div class="jpr-sig-line"></div><div class="jpr-sig-sub">(должность, ФИО, подпись)</div></div>';
   html += '</div>';
-  html += '<p style="margin-top:18px;font-size:10px;color:#666;text-align:center">Журнал ведётся в соответствии с РД-11-05-2007 и СП 48.13330.2019 «Организация строительства». Является обязательным документом исполнительной документации.</p>';
+  html += '<p style="margin-top:18px;font-size:10px;color:#666;text-align:center">Для сдачи проверьте разделы журнала, полномочия и подписи участников.</p>';
   html += journalArchiveNote;
   return html;
 };
@@ -419,7 +422,7 @@ export const buildHiddenActDocContent = (act = {}, context = {}) => {
   html += '— лица, выполнившего работы, подлежащие освидетельствованию: <span class="hwa-val">' + (act.signedSubcontractor || act.brigade || '') + '</span>';
   html += '</div>';
   html += '<div class="hwa-item">произвели осмотр работ, выполненных <span class="hwa-val">' + (act.brigade || '') + '</span>, и составили настоящий акт о нижеследующем:</div>';
-  html += '<div class="hwa-item"><b>1.</b> К освидетельствованию предъявлены следующие работы: <span class="hwa-val">' + (act.workName || '') + '</span> в объёме <b>' + act.quantity + ' ' + (act.unit || '') + '</b>' + (act.sectionName ? ' (раздел сметы «' + act.sectionName + '»)' : '') + '.</div>';
+  html += '<div class="hwa-item"><b>1.</b> К освидетельствованию предъявлены следующие работы: <span class="hwa-val">' + (act.workName || '') + '</span> в объёме <b>' + act.quantity + ' ' + (act.unit || '') + '</b>' + (act.sectionName ? ' (раздел сметы «' + act.sectionName + '»)' : '') + '.' + roomLabel(act.internalReview?.roomName) + '</div>';
   html += '<div class="hwa-item"><b>2.</b> Работы выполнены по проектной документации: <span class="hwa-val">' + (act.projectDocs || '_______________________________________') + '</span></div>';
   html += '<div class="hwa-item"><b>3.</b> При выполнении работ применены: <br/><div class="hwa-block">' + (act.materialsUsed || '_______________________________________').replace(/\n/g, '<br/>') + '</div></div>';
   html += '<div class="hwa-item"><b>4.</b> Предъявлены документы, подтверждающие соответствие работ предъявляемым к ним требованиям: фотофиксация скрытых работ — <b>' + photoCnt + '</b> шт.; сертификаты, паспорта, протоколы испытаний — <b>' + certCnt + '</b> шт. (прилагаются к настоящему акту).</div>';
@@ -462,7 +465,7 @@ export const buildWorkJournalDocContent = (records = [], projectOrName, dateFrom
     + '</style>';
   html += identity.html;
   html += '<div class="wj-title">ЖУРНАЛ УЧЁТА ВЫПОЛНЕННЫХ РАБОТ</div>';
-  html += '<div class="wj-sub">(унифицированная форма № КС-6а, ОКУД 0322005)</div>';
+  html += '<div class="wj-sub">Рабочая выгрузка для КС-6а (ОКУД 0322006)</div>';
   html += '<div class="wj-info">';
   html += '<span>Заказчик:</span><b>' + docEsc(project.client || '____________') + '</b>';
   html += '<span>Подрядчик:</span><b>' + docEsc(orgName) + '</b>';
@@ -477,7 +480,7 @@ export const buildWorkJournalDocContent = (records = [], projectOrName, dateFrom
     html += '<td class="num">' + (index + 1) + '</td>';
     html += '<td>' + formatJournalDate(record.date) + '</td>';
     html += '<td>' + docEsc(record.sectionName || '—') + '</td>';
-    html += '<td>' + docEsc(record.description || '') + (record.hiddenWork ? ' <b>🔒</b>' : '') + '</td>';
+    html += '<td>' + docEsc(record.description || '') + (record.hiddenWork ? ' <b>🔒</b>' : '') + roomLabel(record.roomName) + '</td>';
     html += '<td>' + docEsc(record.unit || '') + '</td>';
     html += '<td class="num">' + docEsc(record.quantity || 0) + '</td>';
     html += '<td>' + docEsc(record.masterName || '—') + '</td>';
@@ -492,7 +495,7 @@ export const buildWorkJournalDocContent = (records = [], projectOrName, dateFrom
   if (scopedRecords.some(row => Number(row.total || 0) === 0)) {
     html += '<p class="wj-foot">Нулевая сумма означает, что стоимость в выгруженной строке равна нулю или не указана. Проверьте объём и расценку в журнале работ.</p>';
   }
-  html += '<div class="wj-foot">Журнал ведётся в соответствии с РД-11-05-2007 «Порядок ведения общего и (или) специального журналов учёта выполнения работ при строительстве» и СП 48.13330.2019 «Организация строительства».</div>';
+  html += '<div class="wj-foot">Для оформления КС-6а сверьте договор, сметные позиции и накопительные итоги за каждый месяц.</div>';
   html += '<div class="wj-sigs">';
   html += '<div><div class="wj-sig-label">Должностное лицо, ответственное за совершение операций и правильность их оформления:</div><div class="wj-sig-line"></div><div class="wj-sig-sub">(должность, подпись, ФИО)</div></div>';
   html += '<div><div class="wj-sig-label">Представитель технического надзора заказчика:</div><div class="wj-sig-line"></div><div class="wj-sig-sub">(должность, подпись, ФИО)</div></div>';

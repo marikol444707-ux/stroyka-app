@@ -151,6 +151,9 @@ export default function ProjectMaterialsTab({ ctx, project, projectJournalDiagno
 
       <ProjectMaterialsTransferPanel
         projectName={p.name}
+        projectId={p.id}
+        companyId={p.companyId ?? p.company_id ?? ctx.companyContext?.selectedCompanyId}
+        invoices={ctx.invoices || []}
         showTransferForm={showTransferForm}
         setShowTransferForm={setShowTransferForm}
         newTransfer={newTransfer}

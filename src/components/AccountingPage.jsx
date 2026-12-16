@@ -182,6 +182,7 @@ export default function AccountingPage(props) {
       {accountingTab === 'incoming' && (
         <>
         <AccountingIncomingDocumentsPanel
+          projects={projects}
           companyContext={companyContext}
           user={user}
           C={C}

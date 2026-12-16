@@ -55,7 +55,7 @@ export default function ProjectWorkJournalTableModal({
         <div style={{padding: '16px 20px', borderBottom: '1.5px solid ' + C.border, backgroundColor: C.bg, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px'}}>
           <div>
             <b style={{color: C.text, fontSize: '16px', display: 'block'}}>📋 Журнал работ — Таблица КС-6а</b>
-            <span style={{fontSize: '12px', color: C.textSec}}>{selectedProjectName + ' · РД-11-05-2007 · СП 48.13330.2019'}</span>
+            <span style={{fontSize: '12px', color: C.textSec}}>{selectedProjectName + ' · Рабочая выгрузка для КС-6а'}</span>
           </div>
           <button onClick={() => setShowJournalTableModal(null)} style={{...btnG, padding: '5px 10px'}}>
             <X size={14}/>
@@ -85,7 +85,7 @@ export default function ProjectWorkJournalTableModal({
                   <option>Отклонено</option>
                 </select>
                 <button onClick={() => showPreview(buildWorkJournalContent(filtered, selectedProject, journalFilter.from, journalFilter.to), 'КС-6а — ' + selectedProjectName)} style={{...btnB, fontSize: '11px', padding: '7px 10px'}}>
-                  <Eye size={12}/>🖨 Печать КС-6а
+                  <Eye size={12}/>🖨 Печать данных для КС-6а
                 </button>
               </div>
 

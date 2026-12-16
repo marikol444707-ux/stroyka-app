@@ -1,6 +1,7 @@
 import {portfolioTotals,expenseBasis} from '../utils/projectEconomyUtils';
 import React, { useState } from 'react';
 import { FileText, Image, Paperclip, Plus } from 'lucide-react';
+import CustomerAdvanceCredit, {appliedCents,creditsOf} from '../features/payments/CustomerAdvanceCredit';
 import { API } from '../api';
 import { customerPaymentBody } from '../features/payments/customerPaymentRequest';
 import { createAccountablePaymentForm, createManualExpenseForm } from '../features/payments/paymentInitialForms';
@@ -11,6 +12,7 @@ export default function ProjectFinancePanel({
   project,
   projectName,
   projectPayments = [],
+  projectDocuments = [],
   accountablePayments = [],
   ownExpenses = [],
   manualExpenses = [],
@@ -90,6 +92,28 @@ export default function ProjectFinancePanel({
     if (typeof window !== 'undefined') window.open(src, '_blank', 'noopener,noreferrer');
   };
 
+  const verifiedActs = (projectDocuments || []).filter(doc =>
+    doc.side === 'customer' && doc.docType === 'Акт КС-3' &&
+    Array.isArray(doc.partySnapshot?.includedKs2) && doc.partySnapshot.includedKs2.length>0 &&
+    Number(doc.companyId) === Number(project?.companyId ?? project?.company_id) &&
+    Number(doc.projectId) === Number(project?.id) && doc.signStatus === 'Подписан' &&
+    doc.scanUrl && doc.partySnapshotHash && doc.partySnapshot?.bothSignaturesVerified === true &&
+    doc.partySnapshot?.frozenBy?.role === 'директор' && doc.partySnapshot?.source?.fileUrl === doc.scanUrl);
+  const paymentBasis = verifiedActs.find(doc => String(doc.id) === customerPaymentForm.actId &&
+    doc.partySnapshotHash === customerPaymentForm.snapshot);
+  const advanceEntries = projectPays.flatMap(pay=>creditsOf(pay,project));
+  const remaining = doc => (Math.round(Number(doc.amount || 0) * 100)
+    - appliedCents(advanceEntries.filter(row=>row.documentId===doc.id)) - projectPays.reduce((n, pay) =>
+    Number(pay.customerActDocumentId) === Number(doc.id) ? n + Math.round(Number(pay.amount) * 100) : n, 0)) / 100;
+  const certifiedKopecks = verifiedActs.reduce((sum, doc) =>
+    sum + Math.round(Number(doc.amount || 0) * 100), 0);
+  // An unlinked receipt is already included in cash received. Never use its
+  // amount or description to choose a certificate or reduce its balance.
+  const unlinkedKopecks = projectPays.reduce((sum, pay) =>
+    pay.customerActDocumentId ? sum : sum + Math.round(projectPaymentInAmount(pay) * 100), 0) - appliedCents(advanceEntries);
+  const openKopecks = verifiedActs.reduce((sum, doc) =>
+    sum + Math.max(0, Math.round(remaining(doc) * 100)), 0);
+  const receiptKey = React.useRef(null);
   const addCustomerPayment = async () => {
     const amount = parseAmount(customerPaymentForm.amount);
     setCustomerPaymentError('');
@@ -97,19 +121,36 @@ export default function ProjectFinancePanel({
       setCustomerPaymentError('Укажите сумму оплаты больше нуля.');
       return;
     }
+    if (customerPaymentForm.actId && !paymentBasis) {
+      setCustomerPaymentError('Данные КС-3 изменились. Выберите актуальный экземпляр.');
+      return;
+    }
+    if (paymentBasis && amount > remaining(paymentBasis)) {
+      setCustomerPaymentError('Сумма превышает неоплаченный остаток по выбранной КС-3.');
+      return;
+    }
     setCustomerPaymentBusy(true);
     try {
+      let allocation = {};
+      if (paymentBasis) {
+        if (!receiptKey.current) {
+          const bytes = window.crypto.getRandomValues(new Uint8Array(16));
+          receiptKey.current = Array.from(bytes, b=>b.toString(16).padStart(2,'0')).join('');
+        }
+        allocation = {companyId:paymentBasis.companyId, customerActDocumentId:paymentBasis.id,
+          customerActSnapshotHash:paymentBasis.partySnapshotHash,customerActPaymentKey:receiptKey.current};
+      }
       const response = await fetch(API + '/project-payments', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(customerPaymentBody({
+        body: JSON.stringify({...customerPaymentBody({
           project,
           projectName,
           amount,
           note: customerPaymentForm.note || '',
           date: customerPaymentForm.date || today(),
           addedBy: user.name,
-        })),
+        }), ...allocation}),
       });
       let result = {};
       try {
@@ -121,6 +162,7 @@ export default function ProjectFinancePanel({
         setCustomerPaymentError(result.detail || 'Не удалось добавить оплату от заказчика.');
         return;
       }
+      receiptKey.current = null;
       setCustomerPaymentForm({ amount: '', date: today(), note: '' });
       setShowCustomerPaymentForm(false);
       await loadAll();
@@ -186,6 +228,24 @@ export default function ProjectFinancePanel({
         <div style={{...card, padding: '14px', marginBottom: '12px', border: '1.5px solid ' + C.accentBorder, backgroundColor: C.bgWhite}}>
           <b style={{color: C.text, fontSize: '14px', display: 'block', marginBottom: '10px'}}>Оплата от заказчика</b>
           <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: '8px'}}>
+            <label style={{display:'grid',gap:4,gridColumn:'1 / -1',fontSize:12}}>
+              Основание поступления
+              <select aria-label="Основание поступления" style={{...inp,margin:0}} disabled={customerPaymentBusy}
+                value={customerPaymentForm.actId || ''} onChange={e=>{
+                  const actId=e.target.value;
+                  const selected=verifiedActs.find(d=>String(d.id)===actId);
+                  receiptKey.current=null;
+                  setCustomerPaymentForm({...customerPaymentForm,actId,snapshot:selected?.partySnapshotHash});
+                  setCustomerPaymentError('');
+                }}>
+                <option value="">Поступление по объекту без привязки к КС-3</option>
+                {verifiedActs.map(doc=><option key={doc.id} value={doc.id} disabled={remaining(doc)<=0}>
+                  {doc.docType} № {doc.number || doc.id} · {doc.docDate} · остаток {remaining(doc).toLocaleString('ru-RU')} ₽
+                </option>)}
+              </select>
+              {!verifiedActs.length && <span>КС-3 появится после того, как директор подтвердит подписи и состав КС-2.</span>}
+              {paymentBasis && <span>Включены КС-2 {paymentBasis.partySnapshot.includedKs2.map(d=>'№ '+(d.number||d.documentId)).join(', ')} · КС-3 за период {Number(paymentBasis.amount).toLocaleString('ru-RU')} ₽ · осталось {remaining(paymentBasis).toLocaleString('ru-RU')} ₽</span>}
+            </label>
             <input
               type="number"
               min="0"
@@ -238,7 +298,6 @@ export default function ProjectFinancePanel({
           <div style={{padding: '10px', backgroundColor: C.bgWhite, borderRadius: '8px'}}>
             <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>Получено от заказчика</p>
             <b style={{color: C.success, fontSize: '15px'}}>{formatRub(received)}</b>
-            <small style={{display:'block'}}>Закрыто по актам — {project.signedActSummary ? formatRub(project.signedActSummary.total) : 'нужна сверка'}</small>
           </div>
           <div style={{padding: '10px', backgroundColor: C.bgWhite, borderRadius: '8px'}}>
             <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>Все расходы</p>
@@ -248,6 +307,10 @@ export default function ProjectFinancePanel({
             <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>Выдано сотрудникам за вычетом отчётов</p>
             <b style={{color: C.warning, fontSize: '15px'}}>{formatRub(inAccountable)}</b>
           </div>
+          <div style={{padding: '10px', backgroundColor: C.bgWhite, borderRadius: '8px'}}>
+            <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>По актам исполнителей</p>
+            <b style={{color: C.text, fontSize: '15px'}}>{project.signedActSummary ? formatRub(project.signedActSummary.total) : 'Нужна сверка'}</b>
+          </div>
           {showProfit && (
             <div style={{padding: '10px', backgroundColor: profit >= 0 ? C.successLight : C.dangerLight, borderRadius: '8px', border: '1.5px solid ' + (profit >= 0 ? C.successBorder : C.dangerBorder)}}>
               <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>Прибыль</p>
@@ -256,6 +319,33 @@ export default function ProjectFinancePanel({
           )}
         </div>
       </div>
+
+      {verifiedActs.length > 0 && (
+        <section aria-label="Расчёты по КС-3" style={{...card,padding:14,marginBottom:12}}>
+          <p style={{margin:'0 0 6px'}}>Сумма подтверждённых КС-3 — {formatRub(certifiedKopecks / 100)}</p>
+          <b>Остаток по подтверждённым КС-3 — {formatRub(openKopecks / 100)}</b>
+          {unlinkedKopecks > 0 && <p style={{fontSize:13,margin:'8px 0'}}>
+            Поступления без привязки к КС-3 — {formatRub(unlinkedKopecks / 100)}.
+            {' '}Эти деньги уже входят в поступления от заказчика. Сверьте их с договором перед запросом оплаты.
+          </p>}
+          {verifiedActs.map(doc => {
+            const balance = remaining(doc);
+            return <div key={doc.id} style={{fontSize:13,padding:'8px 0',borderTop:'1px solid '+C.border}}>
+              КС-3 № {doc.number || doc.id} · {doc.docDate} · сумма {formatRub(doc.amount)}
+              {' · учтено '+formatRub(Number(doc.amount) - balance)}
+              {' · '+(balance < 0 ? 'нужна сверка' : 'остаток '+formatRub(balance))}
+            </div>;
+          })}
+          <CustomerAdvanceCredit key={[project.companyId,project.id,user?.id].join('/')}
+            project={project} payments={projectPays} acts={verifiedActs} user={user} reload={loadAll} inp={inp} btn={btnG}
+            openFile={basis=>{
+              const file=projectDocuments.find(d=>d.id===basis.documentId && d.projectId===project.id &&
+                d.companyId===(project.companyId ?? project.company_id) && d.partySnapshotHash===basis.partySnapshotHash);
+              if (file?.scanUrl) openAttachment(file.scanUrl);
+              else window.alert('Договор не найден в документах объекта. Обновите карточку.');
+            }}/>
+        </section>
+      )}
 
       {showBalanceDetails && (
         <div style={{...card, padding: '16px', marginBottom: '12px'}}>

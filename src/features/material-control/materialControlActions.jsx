@@ -269,7 +269,7 @@ export function createMaterialControlActions({
     const projectName = owner.projectName;
     if (!canCreateSupplyRequestFromControl()) { alert('У вашей роли нет права создать заявку снабжения'); return; }
     if (materialControlSupplyRequestExists(owner, row) && !window.confirm('По этой позиции уже есть активная заявка. Создать ещё одну?')) return;
-    const qtyRaw = window.prompt('Количество к заявке:', String(Math.round(toNum(row.toBuy) * 1000) / 1000));
+    const qtyRaw = window.prompt('Количество к заявке:', String(Number(toNum(row.toBuy).toFixed(4))));
     if (qtyRaw === null) return;
     const qty = toNum(qtyRaw);
     if (qty <= 0) { alert('Количество должно быть больше 0'); return; }
@@ -350,7 +350,7 @@ export function createMaterialControlActions({
       const items = groupRows.map(row => buildMaterialControlSupplyItem(
         owner,
         {...row, workPackage: requestPackage},
-        Math.round(toNum(row.toBuy) * 1000) / 1000,
+        Number(toNum(row.toBuy).toFixed(4)),
       ));
       const notes = [
         'Создано из контроля материалов: массовая заявка по текущему фильтру.',

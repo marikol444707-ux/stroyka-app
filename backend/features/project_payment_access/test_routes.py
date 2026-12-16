@@ -104,6 +104,23 @@ def build(cursor, visibility=("pp.company_id=%s", [3]), resolve_actor=None, role
 
 
 class ProjectPaymentRoutesTest(unittest.TestCase):
+    def test_unlinked_reversal_requires_exact_origin_and_excludes_other_ledgers(self):
+        from .receipt_reversals import receipt_reversals
+        receipt=dict(id=12,company_id=2,project_name='Лицей',work_package='Вода',
+                     amount=55,note='Первый',verified_owner=True)
+        undo=dict(receipt,id=14,amount=-55,note='Сторно платежа #12: Первый')
+        self.assertEqual(receipt_reversals([undo,receipt]),{12:14})
+        self.assertEqual(receipt_reversals([undo,receipt,dict(undo,id=15)]),{})
+        for delta in (dict(company_id=3),dict(project_name='Другой'),dict(work_package=''),
+                      dict(verified_owner=False),dict(note='Сторно платежа #12'),dict(amount=-50),
+                      dict(operation_id=7),dict(ks_id=8),dict(expense_id=9),dict(tool_event_id=10),
+                      dict(own_expense_id=11),dict(npd_receipt={})):
+            with self.subTest(delta=delta):
+                self.assertEqual(receipt_reversals([receipt,dict(undo,**delta)]),{})
+                self.assertEqual(receipt_reversals([dict(receipt,**delta),undo]),{})
+        payout=dict(receipt,note='Оплата бригаде')
+        self.assertEqual(receipt_reversals([payout,dict(undo,note='Сторно платежа #12: Оплата бригаде')]),{})
+
     def test_deputy_does_not_get_unclassified_performer_payments(self):
         rows = [dict(id=1,company_id=3,amount=-20,note='Оплата бригаде'),
                 dict(id=2,company_id=3,amount=-21,note='Произвольная заметка',npd_receipt={}),

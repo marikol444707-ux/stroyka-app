@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import ProjectMaterialsTransferPanel from './ProjectMaterialsTransferPanel';
 import { TransferRecipientSelect } from './materials/ProjectMaterialsTransferParts';
 
@@ -61,4 +61,46 @@ test('unlinked staff remain name-only recipients without inventing a user ID', (
   expect(screen.getByRole('option', {name: 'Пётр Сидоров (мастер)'})).toHaveValue('Пётр Сидоров');
   fireEvent.change(screen.getByRole('combobox'), {target: {value: 'Пётр Сидоров'}});
   expect(setNewTransfer.mock.calls[0][0]({})).toMatchObject({toUserId: '', toPerson: 'Пётр Сидоров'});
+});
+
+const bag = {materialName:'Смесь', quantity:1, unit:'мешок', workPackage:'Основная'};
+const source = {id:25, companyId:2, projectId:11, project:'Объект', number:'П-25', date:'2026-12-16',
+  status:'Принята', sourceType:'supply_delivery', supplyDeliveryId:32,
+  items:[{...bag, invoiceLineIndex:0, outsideEstimate:true}]};
+function setupIssue(invoices) {
+  const updates = jest.fn();
+  const materials = [{...bag,name:bag.materialName,companyId:2,projectId:11,project:'Объект'},
+    {...bag,name:bag.materialName,companyId:3,projectId:11,project:'Объект'},
+    {...bag,name:bag.materialName,companyId:2,projectId:12,project:'Объект'},
+    {...bag,name:bag.materialName,unit:'кг',companyId:2,projectId:11,project:'Объект'}];
+  renderPanel({showTransferForm:true, companyId:2, projectId:11, invoices, materials,
+    newTransfer:{...bag,toPerson:'Иван Петров',toUserId:41,toPersonRole:'мастер',notes:'',transferDate:'2026-12-16'},
+    setMaterials:updates,setMaterialTransfers:jest.fn(),setShowTransferForm:jest.fn()});
+  return {updates,materials};
+}
+
+test('outside issue sends the source of this exact project and changes just one stock row', async () => {
+  const prior = global.fetch;
+  global.fetch = jest.fn(async()=>({ok:true,json:async()=>({ok:true,id:77})}));
+  try {
+    const {updates, materials} = setupIssue([source,{...source,id:26,companyId:3},{...source,id:27,projectId:99},
+      {...source,id:28,status:'Аннулирована'},{...source,id:29,items:[{...source.items[0],unit:'кг'}]}]);
+    expect(screen.getByLabelText('Накладная на материал «Смесь»')).toHaveValue('25');
+    const save = screen.getByRole('button',{name:'Передать'});
+    fireEvent.click(save);
+    fireEvent.click(save);
+    await waitFor(()=>expect(updates).toHaveBeenCalledTimes(1));
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toMatchObject({
+      invoiceId:25,invoiceLineIndex:0,projectId:11,companyId:2,quantity:1,unit:'мешок'});
+    expect(updates.mock.calls[0][0](materials).map(m=>m.quantity)).toEqual([0,1,1,1]);
+  } finally {global.fetch=prior;}
+});
+
+test('two receipts require a choice before posting a transfer',()=>{
+  setupIssue([source,{...source,id:26,number:'П-26',supplyDeliveryId:33}]);
+  const button = screen.getByRole('button',{name:'Передать'});
+  expect(button).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Накладная на материал «Смесь»'),{target:{value:'26'}});
+  expect(button).toBeEnabled();
 });

@@ -1,3 +1,4 @@
+import { projectPaymentIncomingAmount } from '../utils/projectPaymentUtils';
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
@@ -5,12 +6,13 @@ import ProjectFinancePanel from './ProjectFinancePanel';
 
 const C = new Proxy({}, { get: () => '#111' });
 
-function renderPanel() {
+function renderPanel(documents=[],payments=[],projectFields={}) {
   return render(
     <ProjectFinancePanel
-      project={{ id: 17, name: ' Школа ', companyId: 7 }}
+      project={{ id: 17, name: ' Школа ', companyId: 7, ...projectFields }}
       projectName=" Школа "
-      projectPayments={[
+      projectDocuments={documents}
+      projectPayments={[...payments,
         { id: 1, projectName: 'Школа', companyId: 7, amount: 12, note: 'старая' },
         { id: 2, projectName: 'Школа', companyId: 3, amount: 99, note: 'чужая' },
       ]}
@@ -19,7 +21,7 @@ function renderPanel() {
       manualExpenses={[]}
       expenseCategories={[]}
       expByCategory={() => ({})}
-      projectPaymentInAmount={pay => Number(pay.amount || 0)}
+      projectPaymentInAmount={projectPaymentIncomingAmount}
       projectPaymentSignedAmount={pay => Number(pay.amount || 0)}
       formatSignedRub={value => String(value)}
       user={{ name: 'Директор' }}
@@ -67,4 +69,80 @@ test('balance keeps this company payment and save sends the object id with the c
     date: '2026-12-07',
     addedBy: 'Директор',
   }));
+});
+
+test('act payment sends the approved original, not another project or unconfirmed scan',async()=>{
+  const prior=global.fetch, previousCrypto=Object.getOwnPropertyDescriptor(window,'crypto');
+  if (!window.crypto?.getRandomValues) Object.defineProperty(window,'crypto',{
+    value:{getRandomValues:arr=>arr.fill(27)},configurable:true});
+  global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>({ok:true,id:93})});
+  try {
+    const file='/tenant-files/23/content';
+    const act={id:5,side:'customer',companyId:7,projectId:17,docType:'Акт КС-3',number:'Д-5',
+      signStatus:'Подписан',scanUrl:file,amount:300,partySnapshotHash:'a'.repeat(64),
+      partySnapshot:{includedKs2:[{documentId:84}],bothSignaturesVerified:true,frozenBy:{role:'директор'},source:{fileUrl:file}}};
+    renderPanel([act,{...act,id:10,docType:'Акт КС-2'},{...act,id:11,partySnapshot:{...act.partySnapshot,includedKs2:[]}},
+      {...act,id:6,companyId:3},{...act,id:7,projectId:28},
+      {...act,id:8,partySnapshot:null},{...act,id:9,scanUrl:'/tenant-files/24/content'}]);
+    fireEvent.click(screen.getByRole('button',{name:/Оплата от заказчика/}));
+    const choice=screen.getByLabelText('Основание поступления');
+    expect(Array.from(choice.options,opt=>opt.value)).toEqual(['','5']);
+    fireEvent.change(choice,{target:{value:'5'}});
+    fireEvent.change(screen.getByPlaceholderText('Сумма, ₽'),{target:{value:'301'}});
+    fireEvent.click(screen.getByRole('button',{name:'Сохранить оплату'}));
+    expect(global.fetch).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByPlaceholderText('Сумма, ₽'),{target:{value:'100'}});
+    fireEvent.click(screen.getByRole('button',{name:'Сохранить оплату'}));
+    await waitFor(()=>expect(global.fetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toMatchObject({
+      projectId:17,companyId:7,amount:100,customerActDocumentId:5,customerActSnapshotHash:act.partySnapshotHash,
+      customerActPaymentKey:expect.stringMatching(/^[0-9a-f]{32}$/)});
+  } finally {
+    global.fetch=prior;
+    if (previousCrypto) Object.defineProperty(window,'crypto',previousCrypto);
+    else delete window.crypto;
+  }
+});
+
+test('archived project shows outstanding KS-3 only, separately from unlinked receipts', () => {
+  const file='/tenant-files/20/content';
+  const doc={id:9,side:'customer',companyId:7,projectId:17,docType:'Акт КС-3',number:'QA-3',
+    signStatus:'Подписан',scanUrl:file,amount:300.10,partySnapshotHash:'a'.repeat(64),
+    partySnapshot:{includedKs2:[{documentId:11}],bothSignaturesVerified:true,
+      frozenBy:{role:'директор'},source:{fileUrl:file}}};
+  const payments=[100.05,200.05,-100.05].map((amount,i)=>({
+    id:i+3,companyId:7,projectId:17,amount,customerActDocumentId:9}));
+  renderPanel([doc,{...doc,docType:'Акт КС-2',id:11}],[
+    ...payments,{...payments[0],id:81,companyId:3},{...payments[1],id:82,projectId:83},
+  ],{archived:true});
+  const report=screen.getByRole('region',{name:'Расчёты по КС-3'});
+  expect(report).toHaveTextContent('Остаток по подтверждённым КС-3 — 100,05 ₽');
+  expect(report).toHaveTextContent('сумма 300,10 ₽ · учтено 200,05 ₽ · остаток 100,05 ₽');
+});
+
+test('two KS-3 certificates stay separate from a general receipt and performer acts', () => {
+  const cert=(id,amount)=>({
+    id,side:'customer',companyId:7,projectId:17,docType:'Акт КС-3',number:'QA-'+id,
+    signStatus:'Подписан',scanUrl:'/tenant-files/'+id+'/content',amount,partySnapshotHash:'b'.repeat(64),
+    partySnapshot:{includedKs2:[{documentId:id+100}],bothSignaturesVerified:true,
+      frozenBy:{role:'директор'},source:{fileUrl:'/tenant-files/'+id+'/content'}}});
+  const linked={companyId:7,projectId:17,amount:100.05,customerActDocumentId:9};
+  const unlinked={companyId:7,projectId:17,amount:68.05,note:'Аванс'};
+  renderPanel([cert(9,100.05),cert(10,200.05),{...cert(11,800),companyId:3},
+    {...cert(12,100.05),docType:'Акт КС-2'}],[
+    linked,{...linked,customerActDocumentId:10,amount:120},unlinked,
+    {...unlinked,projectId:23},{...unlinked,companyId:3},
+    {...unlinked,sourceKind:'supplier_payment_ledger'},
+    {...unlinked,amount:-150},{...unlinked,amount:175,note:'Оплата бригаде'},
+  ],{signedActSummary:{count:1,total:45}});
+  const report=screen.getByRole('region',{name:'Расчёты по КС-3'});
+  expect(report).toHaveTextContent('Сумма подтверждённых КС-3 — 300,10 ₽');
+  expect(report).toHaveTextContent('Остаток по подтверждённым КС-3 — 80,05 ₽');
+  // The shared setup includes a second unlinked receipt of 12 and a foreign receipt of 99.
+  expect(report).toHaveTextContent('Поступления без привязки к КС-3 — 80,05 ₽');
+  expect(report).toHaveTextContent('КС-3 № QA-9');
+  expect(report).toHaveTextContent('учтено 120,00 ₽ · остаток 80,05 ₽');
+  expect(screen.getByText('Получено от заказчика').parentElement).toHaveTextContent('300,10 ₽');
+  expect(screen.getByText('Получено от заказчика').parentElement).not.toHaveTextContent('актам');
+  expect(screen.getByText('По актам исполнителей').parentElement).toHaveTextContent('45,00 ₽');
 });

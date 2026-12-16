@@ -4,6 +4,7 @@ from datetime import datetime
 from ..input_validation import internal_error
 from fastapi import APIRouter, Depends, HTTPException, Request
 import psycopg2
+from . import review
 
 def register_hidden_works_module(app, deps):
     FINANCE_ROLES = deps['FINANCE_ROLES']
@@ -81,8 +82,11 @@ def register_hidden_works_module(app, deps):
             cur.execute(f"SELECT {cols} FROM hidden_works_acts WHERE {owner_sql} AND project_name = ANY(%s){package_sql} ORDER BY id DESC", owner_params + [allowed_projects] + package_params)
         else:
             cur.execute(f"SELECT {cols} FROM hidden_works_acts WHERE {owner_sql} ORDER BY id DESC", owner_params)
-        rows = cur.fetchall()
-        cur.close(); conn.close()
+        try:
+            rows = cur.fetchall()
+            reviews = review.states(cur, owner_params[0], [r[0] for r in rows]) if role in review.ROLES else {}
+        finally:
+            cur.close(); conn.close()
         result = []
         actor_name_key = (current_user.get("name") or "").strip().lower()
         for r in rows:
@@ -117,10 +121,33 @@ def register_hidden_works_module(app, deps):
                  "paidAt":"" if role in WORKER_EXECUTION_ROLES else (str(r[31]) if r[31] else ""),"paidBy":"" if role in WORKER_EXECUTION_ROLES else (r[32] or ""),"paidNote":"" if role in WORKER_EXECUTION_ROLES else (r[33] or ""),
                  "workJournalId":r[34],
                  "createdAt":str(r[36])})
+            if r[0] in reviews:
+                result[-1]["internalReview"] = reviews[r[0]][0]
             if role in ("прораб", "стройконтроль"):
                 for field in ("pricePerUnit", "total", "paidAmount", "paidStatus", "paidAt", "paidBy", "paidNote"):
                     result[-1].pop(field, None)
         return result
+
+    @router.post("/hidden-works-acts/{act_id}/internal-review")
+    def review_hidden_act(act_id: int, data: dict, request: Request, current_user: dict = Depends(get_current_user)):
+        conn = get_db()
+        try:
+            conn.autocommit = False
+            with conn.cursor() as cur:
+                _lock_legacy_work_settlement(cur)
+                actor = hidden_act_internal_actor(cur, project_record_scope, current_user, request, act_id, review.ROLES)
+                require_row_project_access(cur, "hidden_works_acts", act_id, actor, "project_name")
+                if actor.get("role") in PACKAGE_LIMIT_ROLES:
+                    require_hidden_work_actor_access(cur, act_id, actor)
+                work_acceptance_records.guard_hidden_act(cur, act_id)
+                result = review.record(cur, actor, act_id, data)
+            conn.commit()
+            return {"internalReview": result}
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
     @router.post("/hidden-works-acts")
     def create_hidden_act(data: dict, request: Request, current_user: dict = Depends(get_current_user)):
@@ -272,11 +299,16 @@ def register_hidden_works_module(app, deps):
                  data.get("projectDocs",""), data.get("materialsUsed",""),
                  data.get("photos",""), data.get("certificates",""), data.get("city",""),
                  act_id))
+            response = {"ok": True, "status": auto_status}
+            if _current_user.get("role") in review.ROLES:
+                company = _current_user.get("companyId") or _current_user.get("company_id")
+                state = review.states(cur, company, [act_id]).get(act_id)
+                response["internalReview"] = state[0] if state else None
             conn.commit(); cur.close(); conn.close()
             log_audit(user_name=data.get("_actor","система"), user_role="—",
                       action="update", entity_type="hidden_works_act", entity_id=act_id,
                       description="Изменён АОСР, статус: "+auto_status, project_name=data.get("_project",""))
-            return {"ok": True, "status": auto_status}
+            return response
         finally:
             if not conn.closed:
                 conn.rollback()

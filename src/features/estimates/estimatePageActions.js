@@ -268,6 +268,8 @@ export function createEstimatePageActions({
           costIndex: item.costIndex,
           currentTotal: item.currentTotal,
           lineTotalSource: item.lineTotalSource,
+          sourceRow: item.sourceRow,
+          sourceNumbered: item.sourceNumbered,
           total: item.total,
           sum: item.sum,
           amount: item.amount,
@@ -295,7 +297,7 @@ export function createEstimatePageActions({
       const projName = newEstimate.projectName || ((projects || []).find(p => p.id === Number(newEstimate.projectId))?.name || '');
       const fileName = file.name.replace(/\.(xlsx|xlsm)$/i, '');
       const resolvedWorkPackage = resolveEstimatePackage(newEstimate.workPackage, fileName, newEstimate.name);
-      const estimateStatus = canActivateEstimateNow ? (newEstimate.status || 'Активная') : 'Черновик';
+      const estimateStatus = canActivateEstimateNow && !data.meta?.totalMismatch && !data.meta?.requiresReview ? (newEstimate.status || 'Активная') : 'Черновик';
       const estDraft = {
         projectId: newEstimate.projectId,
         projectName: projName,
@@ -365,7 +367,7 @@ export function createEstimatePageActions({
         ? '\nБез НДС ' + formatRub(meta.vat.netTotal) + '. НДС отдельной строкой ' + formatRub(meta.vat.vatAmount)
           + '. С НДС ' + formatRub(meta.vat.grossTotal) + '.'
         : '';
-      alertFn('Импортировано ' + data.count + ' позиций. Результаты проверки появятся над сметой.' + vatText + mismatchText);
+      alertFn('Импортировано ' + data.count + ' позиций. Результаты проверки появятся над сметой.' + vatText + mismatchText + (meta.requiresReview ? '\n' + meta.warning : ''));
       void (async () => {
         try {
           if (diffBase) {

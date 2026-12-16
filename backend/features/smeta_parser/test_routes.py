@@ -167,6 +167,25 @@ class SmetaParserRouteTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(second["quantity"], 368.64)
         self.assertEqual((tonnes["unit"], tonnes["quantity"]), ("т", 1.0484584))
 
+    def test_small_discrepancy_never_creates_a_balancing_item(self):
+        for total in (300.08, 297):
+            with self.subTest(total=total):
+                workbook = openpyxl.Workbook()
+                sheet = workbook.active
+                sheet["A1"] = "ЛОКАЛЬНЫЙ СМЕТНЫЙ РАСЧЕТ (СМЕТА)"
+                sheet.append(["№ п/п", "Обоснование", "Наименование работ и затрат", None, None, None,
+                              None, "Единица измерения", "на единицу измерения", "коэффициенты",
+                              "всего с учетом коэффициентов", "на единицу измерения", "индекс",
+                              "в текущем уровне цен", "коэффициенты", "всего в текущем уровне цен"])
+                sheet.append([1, "ФСБЦ-01", "Кабель", None, None, None, None, "м", 2, 1, 2, 100, 1.5, 150, 1, 300])
+                sheet.append([None, None, "ВСЕГО по смете"] + [None] * 12 + [total])
+                buf = BytesIO()
+                workbook.save(buf)
+                result = self.app.routes[("POST", "/parse-smeta")](file=FakeUpload("test.xlsx", buf.getvalue()), _current_user={})
+                self.assertTrue(result["meta"]["totalMismatch"])
+                self.assertEqual(result["meta"]["parsedTotal"], 300)
+                self.assertEqual(result["count"], 1)
+
     def test_separate_vat_only_for_balanced_explicit_totals(self):
         for tax, gross, expected in [(66, 366, True), (60, 360, True), (65.99, 366, False),
                                      (None, 366, False), (66, 300, False), (-66, 366, False)]:

@@ -58,3 +58,22 @@ test('partial receipt chain shows net supplier cash once after an allocated refu
   expect(value('Всего расходов')).toHaveTextContent(/^95,00 ₽$/);
   expect(value('Чистая прибыль')).toHaveTextContent(/^-95,00 ₽$/);
 });
+
+test('a verified KS-3 reversal is negative income, even after re-posting', () => {
+  const ks = {customerActDocumentId:45,companyId:2,projectId:10};
+  render(<AccountingSummaryPanel C={{}} card={{}} projects={[]} invoices={[]} isLeadership
+    projectPaymentInAmount={projectPaymentIncomingAmount}
+    projectPayments={[100,200,-100,100].map((amount,id)=>({...ks,amount,id:id+1}))}/>);
+  const value = label => screen.getByText(label).parentElement.querySelector('b');
+  expect(value('Поступило от заказчиков')).toHaveTextContent(/^300,00 ₽$/);
+  expect(value('Платежи по журналу')).toHaveTextContent(/^0,00 ₽$/);
+  expect(value('Всего расходов')).toHaveTextContent(/^0,00 ₽$/);
+});
+
+test('the accounting summary names the performer basis separately from customer receipts', () => {
+  render(<AccountingSummaryPanel C={{}} card={{}} projects={[{id:1,companyId:2,name:'Секция',
+    signedActSummary:{count:1,total:45}}]} expByCategory={()=>({})} isLeadership invoices={[]}
+    projectPaymentInAmount={projectPaymentIncomingAmount} projectPayments={[{amount:300.10}]} />);
+  expect(screen.getByText('По актам исполнителей').parentElement.querySelector('b')).toHaveTextContent('45,00 ₽');
+  expect(screen.getByText('Поступило от заказчиков').parentElement.querySelector('b')).toHaveTextContent('300,10 ₽');
+});

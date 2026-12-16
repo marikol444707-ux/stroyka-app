@@ -17,7 +17,7 @@ export default function ProjectJournalsHubTab({
 }) {
   const diagnostics = projectJournalDiagnostics(project);
   const cards = [
-    { tab: 'Производство работ', icon: '📖', label: 'Производство работ', hint: 'Журнал по форме КС-6а', count: workJournal.filter(row => journalRowMatchesProject(row, project, projects)).length },
+    { tab: 'Производство работ', icon: '📖', label: 'Производство работ', hint: 'Записи для КС-6а', count: workJournal.filter(row => journalRowMatchesProject(row, project, projects)).length },
     { tab: 'АОСР', icon: '🔒', label: 'АОСР', hint: 'Печатные формы из сметы и журнала работ', count: hiddenActs.filter(act => act.projectName === project.name).length },
     {
       tab: 'Входной контроль',

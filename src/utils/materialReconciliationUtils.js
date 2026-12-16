@@ -2,6 +2,7 @@ import { estimateImportedLineTotalRaw, estimateImportedPlanMeasure, estimateItem
 import { roundKopecks } from './formatMoney';
 import { materialLookupText, materialNameMatchScore } from './materialMatchUtils';
 import { normalizeMeasure, toNum, _normalizeUnit } from './measureUtils';
+import { isActiveSupplyRequestStatus } from './supplyUtils';
 import { packageMatches } from './materialDocumentUtils';
 
 const nonNegativeNumber = value => {
@@ -117,6 +118,9 @@ export const buildMaterialPlanningReviewIssues = (row = {}) => {
   if ((row.aliases || []).length > 0 && !(row.aliasIds || []).length) {
     issues.push({ code: 'unconfirmed_alias', label: 'Наименование не подтверждено алиасом' });
   }
+  if (row.deliveryReview) {
+    issues.push({code: 'delivery_needs_review', label: 'Сверьте объём заявки, отгрузки и приёмки'});
+  }
   (row.supplyAllocationIssues || []).forEach(issue => {
     issues.push({
       code: issue.code || 'supply_allocation_needs_review',
@@ -149,6 +153,19 @@ export const buildMaterialReconciliationRows = ({
 }) => {
   const projectName = project?.projectName || project?.name || '';
   const keyOf = materialNameLookupKey;
+  // Legacy responses may omit IDs. A supplied identity takes precedence over
+  // a same-name match, including while cached rows change with the active site.
+  const ownerCompany = project?.companyId ?? project?.company_id;
+  const ownerProject = project?.projectId ?? project?.project_id ?? project?.id;
+  const compatible = (value, owner) => value == null || owner == null || String(value) === String(owner);
+  const sameCompany = row => compatible(row.companyId, ownerCompany) && compatible(row.company_id, ownerCompany);
+  const sameOwner = row => sameCompany(row) && compatible(row.projectId, ownerProject)
+    && compatible(row.project_id, ownerProject);
+  const sameProject = row => row.project === projectName && sameOwner(row);
+  const siteHistory = (history || []).filter(sameProject);
+  const siteTransfers = (materialTransfers || []).filter(t => t.projectName === projectName && sameOwner(t));
+  const siteJournal = (workJournal || []).filter(sameProject);
+  const siteInvoices = (invoices || []).filter(inv => sameOwner(inv) && (inv.project || inv.location) === projectName);
   const rows = {};
   const rowsByMaterialKey = {};
   const holderUserId = value => Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
@@ -164,11 +181,11 @@ export const buildMaterialReconciliationRows = ({
     ? (row.sourceId ?? row.source_id ?? 0) : null;
   // Index names before adding quantities, so a name-only historical record can
   // join an account only when all known project records identify it uniquely.
-  (materialTransfers || []).filter(t => t.projectName === projectName)
+  siteTransfers
     .forEach(t => rememberHolder(t.toUserId ?? t.to_user_id, t.toPerson || t.to_person));
-  (workJournal || []).filter(w => w.project === projectName)
+  siteJournal
     .forEach(w => rememberHolder(w.masterId ?? w.master_id, w.masterName || w.master_name));
-  (history || []).filter(h => h.project === projectName && h.type === 'возврат от мастера')
+  siteHistory.filter(h => h.type === 'возврат от мастера')
     .forEach(h => rememberHolder(returnHolderId(h), h.issuedBy || h.issued_by));
   const requiredPackage = String(workPackage || '').trim();
   const sourcePackageMatches = (value) => !requiredPackage || String(value || '').trim() === requiredPackage;
@@ -352,10 +369,10 @@ export const buildMaterialReconciliationRows = ({
       });
     })));
 
-  (invoices || []).filter(inv => {
+  siteInvoices.filter(inv => {
     const invoiceStatus = String(inv.status || '').trim().toLowerCase();
     if (invoiceStatus === 'аннулирована' || invoiceStatus === 'аннулирован') return false;
-    return !isSupplyDeliveryInvoice(inv) && ((inv.project || inv.location) === projectName || inv.location === projectName);
+    return !isSupplyDeliveryInvoice(inv);
   }).forEach(inv => {
     warehouseInvoiceItems(inv).items.filter(it => sourcePackageMatches(sourcePackageOf(it, inv))).forEach(it => {
       const itemPackage = sourcePackageOf(it, inv);
@@ -383,6 +400,20 @@ export const buildMaterialReconciliationRows = ({
     });
   });
 
+  // A partial dispatch changes the status of the whole order, including
+  // untouched lines. Match batches only within their own request and material.
+  const deliveries = (supplyDeliveries || []).filter(d => sameProject(d) && sourcePackageMatches(sourcePackageOf({}, d)));
+  const batches = new Map();
+  const batchKey = (requestId, row) => JSON.stringify([String(requestId), row.key]);
+  const trackBatch = (d, row, qty, field) => {
+    const requestId = d.requestId ?? d.request_id;
+    if (!row || !requestId) return;
+    const key = batchKey(requestId, row);
+    const totals = batches.get(key) || {accepted: 0, transit: 0};
+    totals[field] += qty;
+    batches.set(key, totals);
+  };
+
   const acceptedDeliveryKeys = new Set();
   const deliveryKey = (row, pkg = '') => (row?.key || '') + '|' + String(pkg || '').trim();
   const receiptDeliveryId = invoice => {
@@ -390,9 +421,8 @@ export const buildMaterialReconciliationRows = ({
     if (invoice.supplyDeliveryId && sourceId && String(invoice.supplyDeliveryId) !== String(sourceId)) return null;
     return invoice.supplyDeliveryId || sourceId;
   };
-  const linkedReceipts = (invoices || []).filter(invoice => (
+  const linkedReceipts = siteInvoices.filter(invoice => (
     receiptDeliveryId(invoice)
-    && ((invoice.project || invoice.location) === projectName || invoice.location === projectName)
     && !['аннулирована', 'аннулирован'].includes(String(invoice.status || '').trim().toLowerCase())
   ));
   const acceptedDeliveryTotal = (delivery, qty) => {
@@ -428,14 +458,15 @@ export const buildMaterialReconciliationRows = ({
     const amount = qty * (price ?? 0);
     return roundReceiptAmount(amount);
   };
-  (supplyDeliveries || [])
-    .filter(d => d.project === projectName && sourcePackageMatches(sourcePackageOf({}, d)) && ['Принято', 'Проблема'].includes(d.status || '') && nonNegativeNumber(d.receivedQuantity) !== null)
+  deliveries
+    .filter(d => ['Принято', 'Проблема'].includes(d.status || '') && nonNegativeNumber(d.receivedQuantity) !== null)
     .forEach(d => {
       const deliveryPackage = sourcePackageOf({}, d);
       const r = ensure(d.materialName, d.unit, deliveryPackage);
       if (!r) return;
       const qty = nonNegativeNumber(d.receivedQuantity);
       const converted = materialQty(qty, d.unit || r.unit);
+      trackBatch(d, r, converted.qty, 'accepted');
       addQty(r, 'supplyReceived', qty, d.unit);
       addQty(r, 'received', qty, d.unit);
       const total = acceptedDeliveryTotal(d, qty);
@@ -454,7 +485,7 @@ export const buildMaterialReconciliationRows = ({
       acceptedDeliveryKeys.add(deliveryKey(r, deliveryPackage));
     });
   (supplyHistory || [])
-    .filter(h => h.project === projectName && sourcePackageMatches(sourcePackageOf({}, h)) && ['Доставлено', 'Поставлено', 'Принято'].includes(h.status || ''))
+    .filter(h => sameProject(h) && sourcePackageMatches(sourcePackageOf({}, h)) && ['Доставлено', 'Поставлено', 'Принято'].includes(h.status || ''))
     .forEach(h => {
       const qty = nonNegativeNumber(h.quantity);
       if (qty === null) return;
@@ -478,24 +509,24 @@ export const buildMaterialReconciliationRows = ({
       });
     });
 
-  (warehouseMovements || []).forEach(m => {
+  (warehouseMovements || []).filter(sameCompany).forEach(m => {
     const movementPackage = sourcePackageOf({}, m);
     if (!sourcePackageMatches(movementPackage)) return;
     const qty = Number(m.quantity || 0);
-    if ((m.toLocation || '') === projectName) {
+    if ((m.toLocation || '') === projectName && compatible(m.toProjectId ?? m.to_project_id, ownerProject)) {
       const r = ensure(m.materialName, m.unit, movementPackage);
       addQty(r, 'movedIn', qty, m.unit);
       const converted = materialQty(qty, m.unit || r?.unit);
       if (r) r.movementDetails.push({ id: m.id, type: 'in', from: m.fromLocation || '', to: m.toLocation || '', qty: converted.qty, unit: converted.unit || m.unit || r.unit, date: m.date || m.createdAt || '', workPackage: movementPackage });
     }
-    if ((m.fromLocation || '') === projectName) {
+    if ((m.fromLocation || '') === projectName && compatible(m.fromProjectId ?? m.from_project_id, ownerProject)) {
       const r = ensure(m.materialName, m.unit, movementPackage);
       addQty(r, 'movedOut', qty, m.unit);
       const converted = materialQty(qty, m.unit || r?.unit);
       if (r) r.movementDetails.push({ id: m.id, type: 'out', from: m.fromLocation || '', to: m.toLocation || '', qty: converted.qty, unit: converted.unit || m.unit || r.unit, date: m.date || m.createdAt || '', workPackage: movementPackage });
     }
   });
-  (materialTransfers || []).filter(t => t.projectName === projectName && (t.status || 'Активна') !== 'Аннулирована' && sourcePackageMatches(t.workPackage || t.work_package)).forEach(t => {
+  siteTransfers.filter(t => (t.status || 'Активна') !== 'Аннулирована' && sourcePackageMatches(t.workPackage || t.work_package)).forEach(t => {
     const transferPackage = t.workPackage || t.work_package || '';
     const r = ensure(t.materialName, t.unit, transferPackage);
     if ((t.fromLocation || '') === 'Основной склад') addQty(r, 'issuedFromMain', t.quantity, t.unit);
@@ -504,7 +535,7 @@ export const buildMaterialReconciliationRows = ({
     else addQty(r, 'issuedPending', t.quantity, t.unit);
     addHolderQty(r, t.toPerson || t.to_person, t.toPersonRole, t.signed ? 'issued' : 'pending', t.quantity, t.unit, t.toUserId ?? t.to_user_id, t);
   });
-  (workJournal || []).filter(w => w.project === projectName && !['Отклонено', 'Аннулировано', 'Удалено', 'Отменено'].includes(w.status || '') && sourcePackageMatches(w.workPackage || w.work_package)).forEach(w => {
+  siteJournal.filter(w => !['Отклонено', 'Аннулировано', 'Удалено', 'Отменено'].includes(w.status || '') && sourcePackageMatches(w.workPackage || w.work_package)).forEach(w => {
     let mats = w.materialsUsed !== undefined ? w.materialsUsed : w.materials_used;
     if (typeof mats === 'string') {
       try { mats = JSON.parse(mats); } catch (_) { mats = []; }
@@ -517,22 +548,30 @@ export const buildMaterialReconciliationRows = ({
       addHolderQty(r, w.masterName || w.master_name || 'Без ответственного', '', 'used', m.quantity, m.unit, w.masterId ?? w.master_id);
     });
   });
-  (history || [])
-    .filter(h => h.project === projectName && h.type === 'возврат от мастера' && sourcePackageMatches(h.workPackage || h.work_package))
+  siteHistory
+    .filter(h => h.type === 'возврат от мастера' && sourcePackageMatches(h.workPackage || h.work_package))
     .forEach(h => {
       const returnPackage = h.workPackage || h.work_package || '';
-      const r = ensure(h.material, '', returnPackage);
-      addQty(r, 'returnedFromMasters', h.quantity, r?.unit);
-      addHolderQty(r, h.issuedBy || h.issued_by || 'Без ответственного', '', 'returned', h.quantity, r?.unit, returnHolderId(h));
+      const r = ensure(h.material, h.unit || '', returnPackage);
+      if (!r) return;
+      const unit = h.unit || r.unit;
+      if (r.unit && materialUnit(unit) !== r.unit) {
+        r.unitMismatch = true;
+        return;
+      }
+      addQty(r, 'returnedFromMasters', h.quantity, unit);
+      addHolderQty(r, h.issuedBy || h.issued_by || 'Без ответственного', '', 'returned', h.quantity, unit, returnHolderId(h));
     });
-  const reversedWriteoffs = new Set(history.filter(h=>h.project===projectName && h.sourceType==='project_writeoff_reversal').map(h=>h.sourceId));
-  history.filter(h=>h.project===projectName && h.sourceType==='project_writeoff' && !reversedWriteoffs.has(h.id)
+  const reversedWriteoffs = new Set(siteHistory
+    .filter(h => (h.sourceType || h.source_type) === 'project_writeoff_reversal' && (h.sourceId ?? h.source_id) != null)
+    .map(h => String(h.sourceId ?? h.source_id)));
+  siteHistory.filter(h => (h.sourceType || h.source_type) === 'project_writeoff' && !reversedWriteoffs.has(String(h.id))
       && sourcePackageMatches(sourcePackageOf({},h))).forEach(h=>{
     const r=ensure(h.material,h.unit,sourcePackageOf({},h));
     addQty(r,'directWriteoff',h.quantity,h.unit);
     addQty(r,'used',h.quantity,h.unit);
   });
-  (materials || []).filter(m => m.project === projectName && sourcePackageMatches(sourcePackageOf({}, m))).forEach(m => {
+  (materials || []).filter(m => sameProject(m) && sourcePackageMatches(sourcePackageOf({}, m))).forEach(m => {
     const stockPackage = sourcePackageOf({}, m);
     const r = ensure(m.name, m.unit, stockPackage);
     if (r) {
@@ -542,17 +581,36 @@ export const buildMaterialReconciliationRows = ({
     }
   });
 
-  const requestPipelineStatuses = new Set(['Новая', 'Подтверждена прорабом', 'Утверждена', 'КП запрошены']);
-  (supplyRequests || [])
-    .filter(req => req.project === projectName && requestPipelineStatuses.has(req.status || 'Новая'))
-    .forEach(req => parseSupplyItems(req).filter(it => sourcePackageMatches(sourcePackageOf(it, req))).forEach((it, itemIndex) => {
+  deliveries.filter(d => d.status === 'В пути').forEach(d => {
+    const r = ensure(d.materialName, d.unit, sourcePackageOf({}, d));
+    const qty = nonNegativeNumber(d.shippedQuantity ?? d.plannedQuantity);
+    if (!r) return;
+    if (qty === null) {
+      r.deliveryReview = true;
+      return;
+    }
+    addQty(r, 'inTransit', qty, d.unit);
+    trackBatch(d, r, materialQty(qty, d.unit || r.unit).qty, 'transit');
+  });
+
+  (supplyRequests || []).filter(req => sameProject(req) && isActiveSupplyRequestStatus(req.status)).forEach(req => {
+    const pending = new Map();
+    const reserve = (row, qty, unit, priorReceipt = 0) => {
+      if (!row) return;
+      const line = pending.get(row) || {open: 0, priorReceipt: 0};
+      line.open += materialQty(qty, unit || row.unit).qty;
+      line.priorReceipt += materialQty(priorReceipt, unit || row.unit).qty;
+      pending.set(row, line);
+    };
+    parseSupplyItems(req).forEach((it, itemIndex) => {
       const requestPackage = sourcePackageOf(it, req);
-      const original = ensure(it.materialName, it.unit, requestPackage);
+      if (!sourcePackageMatches(requestPackage)) return;
+      const original = ensure(it.materialName || it.name, it.unit, requestPackage);
       const quantity = toNum(it.quantity);
       const allocations = (req.supplyTransferAllocations || [])
         .filter(allocation => Number(allocation?.requestItemIndex) === itemIndex);
       if (!allocations.length) {
-        addQty(original, 'requested', quantity, it.unit);
+        reserve(original, quantity, it.unit);
         return;
       }
       const resolved = [];
@@ -602,16 +660,18 @@ export const buildMaterialReconciliationRows = ({
         });
         return;
       }
-      addQty(original, 'requested', remainingOpen, it.unit);
+      // The transfer ledger already excludes receipts at the time of transfer.
+      reserve(original, remainingOpen, it.unit, Math.max(0, quantity - allocated - remainingOpen));
       resolved.forEach(target => addQty(target.row, 'requested', target.quantity, target.unit));
-    }));
-  (supplyDeliveries || [])
-    .filter(d => d.project === projectName && sourcePackageMatches(sourcePackageOf({}, d)) && d.status === 'В пути')
-    .forEach(d => {
-      const transitPackage = sourcePackageOf({}, d);
-      const r = ensure(d.materialName, d.unit, transitPackage);
-      addQty(r, 'inTransit', d.shippedQuantity || d.plannedQuantity, d.unit);
     });
+    pending.forEach(({open, priorReceipt}, row) => {
+      const batch = batches.get(batchKey(req.id, row));
+      const acceptedSince = Math.max(0, (batch?.accepted || 0) - priorReceipt);
+      const outstanding = open - acceptedSince - (batch?.transit || 0);
+      if (req.status === 'Проблема поставки' || outstanding < -0.000001) row.deliveryReview = true;
+      row.requested += Math.max(0, outstanding);
+    });
+  });
 
   (estimateWorkNormRequirementRows(project, workPackage) || []).forEach(n => {
     const normPackage = (n.packageNames || []).find(Boolean) || n.packageName || '';

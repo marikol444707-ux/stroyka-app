@@ -179,3 +179,31 @@ test('project invoice group can be toggled using keyboard', () => {
   fireEvent.keyDown(screen.getByRole('button', { name: /Объект А/ }), { key: 'Enter' });
   expect(toggle).toHaveBeenCalledWith(null);
 });
+
+test('a cancelled KS-3 receipt reduces income, without a new company expense', () => {
+  const base = {companyId:2,projectId:10,projectName:'Жилой комплекс',customerActDocumentId:45};
+  render(<CompanyGroups extra={{supplierInvoices:[],projectPaymentInAmount:projectPaymentIncomingAmount,
+    projectPayments:[{...base,id:5,amount:100.05}, {...base,id:6,amount:199.95},
+      {...base,id:7,amount:-100.05,note:'Сторно платежа #5'}]}}/>);
+  const group = screen.getByRole('button',{name:/Строй А/});
+  expect(group).toHaveTextContent('Поступило: 199,95 ₽ · Оплачено: 0,00 ₽');
+  fireEvent.click(group);
+  expect(screen.getByText(/Сторно платежа #5/)).toBeTruthy();
+  expect(screen.getByText('-100,05 ₽')).toBeTruthy();
+});
+
+test('return adjustment changes the debt and keeps the original invoice and actual payments',()=>{
+  const invoice={id:8,companyId:2,projectId:10,projectName:'Жилой комплекс',totalAmount:1000,paidAmount:500,
+    invoiceNumber:'П-8',creditAmount:200,effectiveAmount:800,remainingAmount:300};
+  const {rerender}=render(<CompanyGroups extra={{supplierInvoices:[invoice]}}/>);
+  const group=screen.getByRole('button',{name:/Строй А/});
+  expect(group).toHaveTextContent('долг постав. 300,00 ₽');
+  fireEvent.click(group);
+  expect(screen.getByText('1 000,00 ₽')).toBeInTheDocument();
+  expect(screen.getByText(/с учётом корректировки 800,00/)).toBeInTheDocument();
+  expect(screen.getByText(/опл. 500,00/)).toBeInTheDocument();
+  expect(screen.getByText('⚠️ долг 300,00 ₽')).toBeInTheDocument();
+  rerender(<CompanyGroups extra={{supplierInvoices:[{...invoice,paidAmount:1000,remainingAmount:0,overpaidAmount:200}]}}/>);
+  expect(screen.queryByText(/Долг поставщикам/)).toBeNull();
+  expect(screen.getByText(/переплата 200,00/)).toBeInTheDocument();
+});

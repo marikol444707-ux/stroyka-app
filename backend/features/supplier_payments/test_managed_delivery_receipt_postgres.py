@@ -33,8 +33,17 @@ class ManagedDeliveryReceiptTests(unittest.TestCase):
             '{0,items,0,quantity}', '4'::jsonb)::text WHERE id=%s""", (cls.fixture['estimateId'],))
         request, offer = seed.create_offer('director', 2, cls.fixture['project'])
         path = '/supplier-offers/' + str(offer)
-        seed.api('director', 'PUT', path + '/parties', dict(buyerCompanyId=2, payerCompanyId=4,
-                 expectedVersion=0, reason='Distinct payer receipt regression'))
+        # A new deal cannot appoint another payer. This receipt covers a deal
+        # whose distinct payer was already recorded before that rule took effect.
+        rejected = seed.api('director', 'PUT', path + '/parties', dict(buyerCompanyId=2, payerCompanyId=4,
+                            expectedVersion=0, reason='Distinct payer receipt regression'), expected=409)
+        seed.assertIn('покупатель одновременно является плательщиком', rejected['detail'])
+        seed.assertEqual(seed.sql('SELECT id FROM supplier_deal_parties WHERE offer_id=%s', (offer,)), [])
+        seed.sql('''INSERT INTO supplier_deal_parties
+            (offer_id,company_id,request_id,supplier_id,buyer_company_id,payer_company_id,
+             version,reason,created_by_id,created_by)
+            SELECT id,company_id,request_id,supplier_id,company_id,4,1,'Historical payer',%s,'Fixture'
+            FROM supplier_offers WHERE id=%s AND company_id=2''', (cls.fixture['users']['director']['id'], offer))
         seed.check_contract('director', 'stranger', 2, offer,
                             seed.api('director', 'GET', path + '/contract-review-context'))
         contract = seed.api('supplier', 'GET', path + '/contracts')['items'][0]['id']

@@ -157,7 +157,7 @@ class FieldRecordBackfillTest(unittest.TestCase):
         config = Config(str(ROOT / "alembic.ini"))
         config.set_main_option("script_location", str(ROOT / "migrations"))
         graph = ScriptDirectory.from_config(config)
-        self.assertEqual(graph.get_heads(), ["0151_site_rate_money"])
+        self.assertEqual(graph.get_heads(), ["0155_supplier_goods_returns"])
 
     def test_apply_labels_an_existing_journal_and_assigns_only_blank_rows(self):
         class Cursor:

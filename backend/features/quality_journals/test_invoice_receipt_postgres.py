@@ -5,6 +5,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 from . import test_owner_stock_postgres as support
 from .invoice_receipt import create_invoice_quality
+from ..warehouse_receipts.test_http_support import upload_receipt_document
 
 
 class InvoiceQualityPostgresTests(support.OwnerStockPostgresTests):
@@ -15,11 +16,20 @@ class InvoiceQualityPostgresTests(support.OwnerStockPostgresTests):
         flag.start()
         cls.addClassCleanup(flag.stop)
 
-    def object_payload(self):
+    def object_payload(self, *, second_name=None):
         payload = self.receipt_payload()
         payload.update(location=self.f['project'], project=self.f['project'], warehouseTarget='object',
                        inventoryOnly=False, supplierId=self.f['supplierId'], supplierName='Test supplier')
-        return payload
+        if second_name:
+            payload['items'].append(dict(payload['items'][0], name=second_name, materialName=second_name))
+        supplier_inn = self.sql('SELECT inn FROM suppliers WHERE id=%s', (self.f['supplierId'],))[0][0]
+        document = dict(documentType='waybill', waybillNumber=payload['number'],
+                        waybillDate=payload['date'], supplierInn=supplier_inn,
+                        lines=[dict(materialName=item['name'], unit=item['unit'], quantity=item['quantity'])
+                               for item in payload['items']])
+        original = upload_receipt_document(self, 'director', self.f['companyId'], self.f['project'], document)
+        return dict(payload, receiptDocument=document, originalUrls=[original],
+                    physicalReceiptConfirmed=True, newDocumentConfirmed=True)
 
     def test_receipt_propagates_one_exact_owner_to_header_history_and_journal(self):
         receipt = self.api('director', 'POST', '/warehouse-invoices', self.object_payload())
@@ -78,14 +88,36 @@ class InvoiceQualityPostgresTests(support.OwnerStockPostgresTests):
         self.assertEqual([self.sql('SELECT * FROM '+table+' ORDER BY id') for table in tables], before)
 
     def test_same_company_duplicate_names_still_fail_without_writes(self):
+        payload = self.object_payload()
         self.sql("INSERT INTO projects(name,company_id) VALUES(%s,2)", (self.f['project'],))
         before = self.sql('SELECT * FROM warehouse_invoices ORDER BY id')
-        self.api('director', 'POST', '/warehouse-invoices', self.object_payload(), expected=409)
+        self.api('director', 'POST', '/warehouse-invoices', payload, expected=409)
         self.assertEqual(self.sql('SELECT * FROM warehouse_invoices ORDER BY id'), before)
 
+    def test_duplicate_waybill_requires_review_without_stock_or_quality_writes(self):
+        payload = self.object_payload(second_name=self.f['materialName'])
+        preview = self.api('director', 'POST', '/warehouse-receipts/resolve',
+                           dict(payload, document=payload['receiptDocument']))
+        self.assertEqual(preview['status'], 'review')
+        self.assertIn('duplicate_line_identity', preview['reasons'])
+        tables = ('warehouse_invoices', 'warehouse_history', 'material_inspection_journal', 'materials')
+        before = [self.sql('SELECT * FROM '+table+' ORDER BY id') for table in tables]
+        self.api('director', 'POST', '/warehouse-invoices', payload, expected=409)
+        self.assertEqual([self.sql('SELECT * FROM '+table+' ORDER BY id') for table in tables], before)
+
     def test_identical_document_lines_keep_distinct_ordinals(self):
-        payload = self.object_payload()
-        payload['items'].append(dict(payload['items'][0]))
+        # Existing invoices can contain repeated lines. Internal replays must
+        # preserve their ordinals even though new ambiguous documents are blocked.
+        invoice = self.sql('INSERT INTO warehouse_invoices(company_id,project_id) VALUES(2,%s) RETURNING id',
+                           (self.f['projectId'],))[0][0]
+        for index in (0, 1):
+            self.assertEqual(self.call_quality(invoice, line_index=index)['inspections'], 1)
+            self.assertEqual(self.call_quality(invoice, line_index=index)['inspections'], 0)
+        self.assertEqual(self.sql('SELECT source_item_key FROM material_inspection_journal WHERE invoice_id=%s ORDER BY id',
+                                 (invoice,)), [('invoice-line:0',), ('invoice-line:1',)])
+
+    def test_two_reviewed_lines_keep_distinct_ordinals(self):
+        payload = self.object_payload(second_name=self.f['materialName'] + ' second')
         receipt = self.api('director', 'POST', '/warehouse-invoices', payload)
         self.assertEqual(self.sql('SELECT source_item_key FROM material_inspection_journal WHERE invoice_id=%s ORDER BY id',
                                  (receipt['id'],)), [('invoice-line:0',), ('invoice-line:1',)])

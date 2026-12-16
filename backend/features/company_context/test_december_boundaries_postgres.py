@@ -537,6 +537,82 @@ class CompanyBoundaries(unittest.TestCase):
         self.assertEqual((result['done'],result['percent']),(122911.93,5))
         self.assertEqual(summary('технадзор'),{'source':'confirmed','percent':5})
 
+    def test_partial_delivery_against_repeated_request_lines(self):
+        from fastapi import HTTPException
+        from ..supply_requests import estimate_control as control
+
+        f = self.fixture
+        db = self.main.get_db()
+        self.addCleanup(db.close)
+        db.autocommit = False
+        owner = dict(companyId=2, id=f['projectId'], name=f['project'])
+        name, unit, package = 'Тестовый лист 732', 'шт', f['workPackage']
+
+        def line(qty, **changes):
+            return {**dict(materialName=name, unit=unit, workPackage=package, quantity=qty), **changes}
+
+        with db.cursor() as cur:
+            try:
+                sections = [{'name': 'Монтаж', 'items': [
+                    dict(name=name, unit=unit, itemType='material', quantity=12, priceMaterial=20),
+                ]}]
+                cur.execute("UPDATE estimates SET sections_json=%s WHERE company_id=2 AND id=%s",
+                            (json.dumps(sections), f['estimateId']))
+                cur.execute("""INSERT INTO materials(company_id,project,work_package,name,unit,quantity)
+                            VALUES(2,%s,%s,%s,%s,4)""", (owner['name'], package, name, unit))
+
+                # Same material, different package. Only the chosen package funds the order.
+                sections[0]['items'][0]['quantity'] = 27
+                cur.execute("""INSERT INTO estimates(company_id,project_id,project_name,name,version,sections_json,
+                            status,is_template,smeta_type,work_package)
+                            VALUES(2,%s,%s,'Ceiling','1',%s,'Активная',FALSE,'Заказчик','Потолок')""",
+                            (owner['id'], owner['name'], json.dumps(sections)))
+
+                def order(lines, status):
+                    # This shared fixture predates migration 0081. Resolve the
+                    # exact project using its ID and company in both checks below.
+                    cur.execute("""INSERT INTO supply_requests(company_id,project,work_package,
+                                material_name,unit,quantity,status,items_json)
+                                VALUES(2,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                                (owner['name'], package, name, unit, sum(x['quantity'] for x in lines),
+                                 status, json.dumps(lines)))
+                    return cur.fetchone()[0]
+
+                def balance(exclude=None):
+                    result = control._supply_material_estimate_control(
+                        cur, owner, name, unit, package, exclude_request_id=exclude)
+                    return tuple(result[k] for k in ('plannedQty', 'stockQty', 'requestedQty', 'remainingQty'))
+
+                first = order([line(6), line(4), line(1, unit='м')], 'Частично поставлено')
+                for company, status, qty in [(2, 'Принято', 1.5), (2, 'Принято', 2.5),
+                                             (2, 'Отменена', 5), (3, 'Принято', 4)]:
+                    cur.execute("""INSERT INTO supply_deliveries(company_id, request_id, project, work_package,
+                                material_name, unit, received_quantity, status)
+                                VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""",
+                                (company, first, owner['name'], package, name, unit, qty, status))
+                self.assertEqual(balance(), (12, 4, 6, 2))
+                self.assertEqual(balance(first), (12, 4, 0, 8))
+                other = control._supply_material_estimate_control(cur, owner, name, unit, 'Потолок')
+                self.assertEqual((other['plannedQty'], other['requestedQty']), (27, 0))
+
+                def check(*quantities):
+                    rows = control._attach_supply_estimate_control(
+                        cur, owner['name'], [line(q) for q in quantities], company_id=2, project_id=owner['id'])
+                    control._enforce_supply_estimate_control(rows)
+                    return [r['estimateControl']['remainingAfterRequest'] for r in rows]
+
+                self.assertEqual(check(1.25, 0.75), [0, 0])
+                with self.assertRaises(HTTPException) as denied:
+                    check(1.5, 1.5)
+                self.assertEqual(denied.exception.status_code, 400)
+                self.assertIn('запрошено 3 шт', denied.exception.detail)
+                second = order([line(2)], 'Новая')
+                self.assertEqual(balance(), (12, 4, 8, 0))
+                cur.execute("UPDATE supply_requests SET status='Отменена' WHERE id=%s", (second,))
+                self.assertEqual(balance(), (12, 4, 6, 2))
+            finally:
+                db.rollback()
+
     def test_material_options_only_active_package_with_exact_unit(self):
         import json
         f = self.fixture
@@ -804,6 +880,45 @@ class CompanyBoundaries(unittest.TestCase):
         self.api(role,'GET','/work-journal',expected=403,**{'X-Company-Id':'3'})
         self.api(role,'PUT',f'/work-journal/{own}',{'description':'x'},expected=403)
 
+    def test_writeoff_and_undo_preserve_exact_site_on_owned_schema(self):
+        from types import SimpleNamespace
+        from fastapi import HTTPException
+        from psycopg2.extras import RealDictCursor
+        from ..quality_journals.test_owner_migration import load_migration
+        from ..warehouse_main.writeoff import writeoff
+
+        f = self.fixture
+        actor = f['users']['director']
+        conn = self.main.get_db()
+        self.addCleanup(conn.close)
+        conn.autocommit = False
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            try:
+                migration = load_migration()
+                with patch.object(migration, 'op', SimpleNamespace(execute=cur.execute)):
+                    migration.upgrade()
+                cur.execute("""INSERT INTO materials(company_id,project,work_package,name,unit,quantity)
+                    VALUES(2,%s,%s,'Провод на списание','м',10) RETURNING id""", (f['project'], f['workPackage']))
+                stock = cur.fetchone()['id']
+                posted = writeoff(cur, actor, 2, dict(stock='project', id=stock, quantity=2.75,
+                                                    expected=10, reason='Повреждение'))
+                self.assertEqual(posted['remaining'], 7.25)
+                undo = dict(reverseId=posted['historyId'], reason='Сверка')
+                with self.assertRaises(HTTPException) as error:
+                    writeoff(cur, actor, 3, undo)
+                self.assertEqual(error.exception.status_code, 404)
+                restored = writeoff(cur, actor, 2, undo)
+                self.assertEqual(restored['remaining'], 10)
+                cur.execute("""SELECT company_id,project_id,work_package,source_type,source_id
+                    FROM warehouse_history WHERE id IN (%s,%s) ORDER BY id""",
+                            (posted['historyId'], restored['historyId']))
+                self.assertEqual([tuple(row.values()) for row in cur.fetchall()], [
+                    (2, f['projectId'], f['workPackage'], 'project_writeoff', stock),
+                    (2, f['projectId'], f['workPackage'], 'project_writeoff_reversal', posted['historyId']),
+                ])
+            finally:
+                conn.rollback()
+
     def test_writeoff_and_history_are_atomic(self):
         for main,table in ((True,'warehouse_main'),(False,'materials')):
             project='' if main else ',project'
@@ -821,6 +936,7 @@ class CompanyBoundaries(unittest.TestCase):
             self.api('director','POST',path,body,expected=409)
             self.assertEqual(self.sql(f'SELECT quantity FROM {table} WHERE id=%s',(uid,)),[(1,)])
             record=next(r for r in self.api('director','GET','/warehouse-history') if r['id']==result['historyId'])
+            self.assertEqual(record['companyId'], 2)
             self.assertIn('Повреждение',record['type'])
             self.assertTrue(record['issuedBy'])
             self.assertTrue(record['dateTime'].endswith('Z'))

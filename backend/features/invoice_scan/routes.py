@@ -283,8 +283,22 @@ def register_invoice_scan_module(app, deps):
         images = [img for img in images if img]
         if not images:
             return {"ok": False, "error": "Нет изображения документа"}
-        template_hint = _invoice_scan_template_hint(company_id)
+        def review(parsed):
+            from backend.features.supplier_invoice_templates.amounts import scan_amount_errors
+            parsed = _normalize_invoice_totals_payload(parsed)
+            parsed["pagesCount"] = int(parsed.get("pagesCount") or len(images))
+            parsed["validationWarnings"] = scan_amount_errors(parsed)
+            return _apply_supplier_invoice_template_metadata(parsed, company_id)
+
         try:
+            from .upd_text import read_upd_pdf
+            draft = read_upd_pdf(images)
+            if draft:
+                parsed = review(draft)
+                parsed["recognition"].update(method="pdf_text", label="Из текста УПД. Сверьте с оригиналом")
+                parsed["scanRecognition"] = parsed["recognition"]
+                return {"ok": True, "data": parsed}
+            template_hint = _invoice_scan_template_hint(company_id)
             content = []
             for idx, image in enumerate(images, start=1):
                 content.extend(_invoice_scan_ai_content(image, idx, len(images)))
@@ -358,13 +372,7 @@ def register_invoice_scan_module(app, deps):
             if page_items and not parsed.get("items"):
                 parsed["items"] = page_items
             parsed["pagesCount"] = int(parsed.get("pagesCount") or len(images))
-            parsed = _normalize_invoice_totals_payload(parsed)
-            parsed["pagesCount"] = int(parsed.get("pagesCount") or len(images))
-            from backend.features.supplier_invoice_templates.amounts import scan_amount_errors
-            parsed["validationWarnings"] = scan_amount_errors(parsed)
-            parsed = _apply_supplier_invoice_template_metadata(parsed, company_id)
-            print("SCAN OK: recognition completed")
-            return {"ok": True, "data": parsed}
+            return {"ok": True, "data": review(parsed)}
         except HTTPException as e:
             return {"ok": False, "error": str(e.detail or "Ошибка распознавания PDF/фото")}
         except ModelGatewayError as error:

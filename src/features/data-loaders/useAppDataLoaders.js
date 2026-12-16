@@ -38,7 +38,7 @@ const RELATED_REFRESH_PAGES = {
   personnel: ['users', 'accounting', 'projects'],
   users: ['personnel', 'assignments'],
   pricelists: ['estimates', 'projects'],
-  'project-list': ['projects', 'assignments', 'dashboard'],
+  'project-list': ['projects', 'estimates', 'assignments', 'dashboard'],
   'project-finance': ['accounting', 'projects', 'dashboard'],
   'project-prescriptions': ['projects', 'dashboard'],
   'project-documents': ['projects', 'documents', 'dashboard'],
@@ -471,8 +471,8 @@ export const useAppDataLoaders = (ctx) => {
     const canLoadEstimates = canLoadEstimatesForUser();
     const estimatesLoadPath = (isWorkerRole || ['projects', 'site'].includes(page)) ? '/estimates' : ESTIMATES_SUMMARY_PATH;
     if (page === 'project-list') {
-      const rows = role === 'поставщик' ? [] : await getApi('/projects');
-      setProjects(Array.isArray(rows) ? rows : []);
+      const rows = role === 'поставщик' ? [] : await getApi('/projects',null);
+      if (Array.isArray(rows)) setProjects(rows);
       return;
     }
     if (page === 'project-finance') {
@@ -644,7 +644,8 @@ export const useAppDataLoaders = (ctx) => {
     });
     if (page === 'estimates') return loadMobileScopeOnce('mobile:estimates', async () => {
       if (canLoadEstimates) markEstimatesLoading(true);
-      const [est,er,pl,mn,ma,mno,mns,bc,abi,abp] = await Promise.all([
+      const [projectRows,est,er,pl,mn,ma,mno,mns,bc,abi,abp] = await Promise.all([
+        canLoadEstimates && role!=='поставщик' ? getApi('/projects',null) : Promise.resolve(null),
         canLoadEstimates ? getApi(estimatesLoadPath, null) : Promise.resolve(null),
         canLoadEstimates ? getApi('/estimate-reconciliations') : Promise.resolve([]),
         ((isInternalRole && !['мастер','субподрядчик','бригадир'].includes(role)) || role === 'технадзор') ? getApi('/pricelists') : Promise.resolve([]),
@@ -656,8 +657,9 @@ export const useAppDataLoaders = (ctx) => {
         canLoadBrigadeData ? getApi('/brigade-contract-items-all') : Promise.resolve([]),
         canLoadBrigadePayments && payrollAllowed ? getApi('/brigade-payments') : Promise.resolve([]),
       ]);
+      if (Array.isArray(projectRows)) setProjects(projectRows);
       applyLoadedEstimates(est, canLoadEstimates);
-      if (canLoadEstimates && est === null) mobileLoadedScopesRef.current.delete('mobile:estimates');
+      if (canLoadEstimates && (est === null || projectRows === null)) mobileLoadedScopesRef.current.delete('mobile:estimates');
       setEstimateReconciliations(Array.isArray(er)?er:[]); setPricelists(Array.isArray(pl)?pl:[]);
       setMaterialNorms(Array.isArray(mn)?mn:[]); resetMaterialNormsPage(mn);
       if (!ownedAliasesEnabled()) setMaterialAliases(Array.isArray(ma)?ma:[]);
@@ -839,6 +841,11 @@ export const useAppDataLoaders = (ctx) => {
 
   const refreshData = async (page = activePage, {afterWrite=false}={}) => {
     // Do not reuse a read started before the server committed the change.
+    if (page==='project-list' && afterWrite) {
+      const key = `${journalScope}:${mobileScopeForPage(page) || page}`;
+      const pendingReads = [refreshRequests.current.get(key),mobileApiRequestsRef.current.get('/projects')].filter(Boolean);
+      if (pendingReads.length) await Promise.allSettled(pendingReads);
+    }
     if (page==='supply' && afterWrite) {
       const key = `${journalScope}:${mobileScopeForPage(page) || page}`;
       const reads=[refreshRequests.current.get(key),...['/supply-requests','/supplier-offers'].map(path=>mobileApiRequestsRef.current.get(path))].filter(Boolean);

@@ -463,7 +463,9 @@ def _ensure_supply_delivery_invoice_prepared(cur, delivery, received_qty=None, r
             exclude_request_id=delivery.get('request_id'),
             company_id=company_id,
         )
-        _enforce_supply_estimate_control(items, source="накладная поставки")
+        from ..supply_requests.outside_delivery import apply_receipt_decision
+        if not apply_receipt_decision(cur, delivery, items[0]):
+            _enforce_supply_estimate_control(items, source="накладная поставки")
     number = delivery.get('waybill_number') or ("Поставка-" + str(delivery_id))
     linked_supplier_invoice_id = source_invoice_id if source_checked else _find_supplier_invoice_for_supply(
         cur,
@@ -1034,9 +1036,12 @@ def _receive_supply_delivery_record(
             cur.close(); conn.close()
             raise
         if str((_current_user or {}).get("role") or "") == "главный_инженер":
-            conn.rollback()
-            cur.close(); conn.close()
-            raise HTTPException(status_code=403, detail="Главный инженер может смотреть поставки, но не принимать их")
+            # Only the unified receipt transaction validates originals and the
+            # matched lines. This does not grant generic warehouse access.
+            if connection is None or not delivery.get("project") or delivery["project"] == "Основной склад":
+                raise HTTPException(403, "Главный инженер принимает поставки только на объект по накладной")
+            from .delivery_sources import require_receipt_project
+            require_receipt_project(cur, _current_user, delivery)
         if delivery.get('project'):
             try:
                 require_project_or_warehouse_access(_current_user, delivery.get('project') or "")

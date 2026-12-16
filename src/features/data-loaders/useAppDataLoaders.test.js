@@ -781,3 +781,18 @@ test.each(['dashboard','accounting','projects'])('finance inputs on %s exclude d
   }
   expect(urls.some(url=>/\/(piecework|salary-payments|interim-acts|brigade-payments)$/.test(url))).toBe(false);
 });
+
+test('refreshing estimates checks the project archive while preserving the original estimate records',async()=>{
+  const setProjects=jest.fn(),setEstimatesList=jest.fn();
+  const project={id:11,companyId:2,archived:true,status:'Завершён',name:'Лицей'};
+  const estimate={id:24,projectId:11,companyId:2,projectName:'Лицей',status:'Активная',sections:[]};
+  global.fetch=jest.fn(async url=>({ok:true,headers:snapshotHeaders,json:async()=>
+    url==='/api/projects'?[project]:url.startsWith('/api/estimates?')?[estimate]:[]}));
+  const {result}=renderHook(()=>useJournalHarness(company(2),{
+    user:{id:5,role:'директор'},activePage:'estimates',setEstimatesList,setProjects,
+    roleFlagsForUser:()=>({role:'директор',isLeadershipRole:true,isInternalRole:true,canSeeProjectDocs:true}),
+  }));
+  await act(async()=>{await result.current.refreshData('estimates');});
+  expect(setProjects).toHaveBeenCalledWith([project]);
+  expect(setEstimatesList).toHaveBeenCalledWith([expect.objectContaining({id:24,status:'Активная'})]);
+});

@@ -8,10 +8,13 @@ not import backend.main.
 """
 
 from ..warehouse_history.clock import movement_timestamp
+from ..warehouse_history.movements import insert_movement
 from fastapi import HTTPException
 import json
 import math
+import re
 from decimal import Decimal
+from .estimate_norms import load_position_norms, position_norm
 from .performer import journal_staff_id_sql
 from ..money import amount_column, cents
 
@@ -277,7 +280,7 @@ def _personal_material_balance(
     return result
 
 
-def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict, date_value: str, fallback_master_name: str = ""):
+def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict, date_value: str, fallback_master_name: str = "", *, project_id=None):
     name = material.get("name") or ""
     qty = float(material.get("quantity") or 0)
     unit = _norm_base_unit(material.get("unit") or "шт") or "шт"
@@ -300,11 +303,10 @@ def _apply_material_work_writeoff(cur, project: str, material: dict, actor: dict
         raise HTTPException(status_code=400, detail="Материал «"+name+"» не выдан мастеру «"+actor_name+"»"+package_part+" или получение не подтверждено")
     if balance["available"] < qty:
         raise HTTPException(status_code=400, detail="У мастера «"+actor_name+"»"+package_part+" доступно "+str(round(balance["available"], 3))+" "+unit+" «"+name+"», запрошено "+str(qty)+". Лишний материал нужно выдать или вернуть/уточнить списание")
-    cur.execute("""INSERT INTO warehouse_history
-                   (company_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-        (company_id, name, "расход (работа мастера)", qty, unit, date_value or None, project,
-         actor_name, actor_name, work_package, movement_timestamp()))
+    insert_movement(cur,
+        company_id=company_id, project_id=project_id, material=name, movement_type="расход (работа мастера)",
+        quantity=qty, unit=unit, date=date_value or None, project=project, issued_to=actor_name,
+        issued_by=actor_name, work_package=work_package, date_time=movement_timestamp())
 
 
 def _validate_requested_work_material_quantities(raw):
@@ -419,7 +421,10 @@ def _server_work_material_norm(cur, material: dict, *, company_id=None, project:
 
 def _validate_work_material_norm_reasons(items, cur=None, *, company_id=None, project: str = "", estimate_id=None,
                                          work_name: str = "", section_name: str = "",
-                                         work_qty=0, work_unit: str = "", actor_role: str = ""):
+                                         work_qty=0, work_unit: str = "", actor_role: str = "",
+                                         project_id=None, estimate_item_key=""):
+    position_norms = None
+    groups = {}
     for material in items or []:
         name = (material.get("name") or "").strip()
         qty = _float_or_zero(material.get("quantity"))
@@ -436,6 +441,15 @@ def _validate_work_material_norm_reasons(items, cur=None, *, company_id=None, pr
                 work_qty=work_qty,
                 work_unit=work_unit,
             )
+        if cur is not None and not server_norm and project_id and estimate_item_key:
+            if position_norms is None:
+                position_norms = load_position_norms(
+                    cur, company_id=company_id, project_id=project_id, estimate_id=estimate_id,
+                    estimate_item_key=estimate_item_key, work_name=work_name, section_name=section_name,
+                    work_qty=work_qty, work_unit=work_unit, item_keys=_estimate_item_key_candidates,
+                    unit_key=_norm_base_unit,
+                )
+            server_norm = position_norm(position_norms, material, _norm_base_unit)
         if server_norm:
             material.update(server_norm)
         elif _float_or_zero(material.get("normQuantity") or material.get("norm_quantity")) > 0:
@@ -449,6 +463,22 @@ def _validate_work_material_norm_reasons(items, cur=None, *, company_id=None, pr
         norm_qty = _float_or_zero(material.get("normQuantity") or material.get("norm_quantity"))
         if not name or qty <= 0 or norm_qty <= 0:
             continue
+        # The allowance belongs to the entire journal entry, even when stock
+        # is drawn from multiple batches. Never merge the physical movements.
+        unit = _norm_base_unit(material.get("unit") or "шт")
+        key = (_norm_key_text(name), unit)
+        if cur is not None and project and len(items) > 1:
+            key = (_material_control_key_resolved(cur, project, name, unit, company_id=company_id), unit)
+        group = groups.setdefault(key, {"material": material, "norm": norm_qty, "qty": Decimal(0), "reason": ""})
+        if group["norm"] != norm_qty:
+            raise HTTPException(status_code=400, detail="Для строк одного материала указаны разные нормы расхода")
+        group["qty"] += Decimal(str(qty))
+        group["reason"] = group["reason"] or (material.get("overNormReason") or material.get("over_norm_reason") or "").strip()
+
+    for group in groups.values():
+        material = group["material"]
+        name = material["name"]
+        qty, norm_qty = float(group["qty"]), group["norm"]
         tolerance = max(0.001, norm_qty * 0.10)
         if qty <= norm_qty + tolerance:
             continue
@@ -463,8 +493,7 @@ def _validate_work_material_norm_reasons(items, cur=None, *, company_id=None, pr
                     + ". Исполнитель не может списывать перерасход напрямую: оформите запрос на перерасход для прораба/директора"
                 ),
             )
-        reason = (material.get("overNormReason") or material.get("over_norm_reason") or "").strip()
-        if not reason:
+        if not group["reason"]:
             raise HTTPException(
                 status_code=400,
                 detail=(
@@ -771,8 +800,11 @@ def _restore_material_work_writeoff(cur, project: str, material: dict, work_row:
         cur, project, master_id, master_name, name, work_package, unit, company_id=company_id
     )
     if personal_balance["issued"] > 0:
-        cur.execute("INSERT INTO warehouse_history (company_id,material,type,quantity,unit,date,project,issued_to,issued_by,work_package,date_time) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                    (company_id, name, "корректировка списания мастера", qty, unit, date_value or None, project, master_name, actor_name or master_name, work_package, movement_timestamp()))
+        insert_movement(cur,
+            company_id=company_id, project_id=work_row.get("project_id"), material=name,
+            movement_type="корректировка списания мастера", quantity=qty, unit=unit, date=date_value or None,
+            project=project, issued_to=master_name, issued_by=actor_name or master_name,
+            work_package=work_package, date_time=movement_timestamp())
         return
     mat = _stock_row_by_material_key(
         cur,
@@ -788,8 +820,11 @@ def _restore_material_work_writeoff(cur, project: str, material: dict, work_row:
     else:
         cur.execute("INSERT INTO materials (company_id,name,unit,quantity,price,min_quantity,project,category,work_package) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                     (company_id, name, unit, qty, 0, 0, project, "Возврат", work_package))
-    cur.execute("INSERT INTO warehouse_history (company_id,material,type,quantity,unit,date,project,issued_by,work_package,date_time) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                (company_id, name, "возврат (корректировка работы)", qty, unit, date_value or None, project, actor_name or master_name, work_package, movement_timestamp()))
+    insert_movement(cur,
+        company_id=company_id, project_id=work_row.get("project_id"), material=name,
+        movement_type="возврат (корректировка работы)", quantity=qty, unit=unit, date=date_value or None,
+        project=project, issued_by=actor_name or master_name, work_package=work_package,
+        date_time=movement_timestamp())
 
 
 def _apply_work_material_delta(cur, work_row: dict, old_items, new_items, current_user: dict, date_value: str):
@@ -824,7 +859,7 @@ def _apply_work_material_delta(cur, work_row: dict, old_items, new_items, curren
                 raise HTTPException(status_code=403, detail="Нельзя списывать материалы за другого исполнителя")
             if master_name and master_name != (current_user.get("name") or ""):
                 raise HTTPException(status_code=403, detail="Нельзя списывать материалы за другого исполнителя")
-            _apply_material_work_writeoff(cur, project, material, current_user, date_value, master_name)
+            _apply_material_work_writeoff(cur, project, material, current_user, date_value, master_name, project_id=work_row.get("project_id"))
         else:
             _restore_material_work_writeoff(cur, project, material, work_row, date_value, current_user.get("name") or "")
 
@@ -1065,6 +1100,21 @@ def _work_journal_sync_row(cur, work_journal_id: int):
     return dict(zip(cols, row))
 
 
+def _confirmed_hidden_work_photo(cur, work_row):
+    """Only carry a protected journal photo from the same company and site."""
+    photo = str(work_row.get("photo_url") or "").strip()
+    match = re.fullmatch(r"/tenant-files/([1-9][0-9]{0,17})/content", photo)
+    if not match or work_row.get("status") != "Подтверждено" or not work_row.get("id"):
+        return ""
+    cur.execute("""SELECT 1 FROM work_journal w JOIN file_ownership f
+                      ON f.company_id=w.company_id AND f.project_id=w.project_id
+                    WHERE w.id=%s AND w.company_id=%s AND w.photo_url=%s
+                      AND f.id=%s AND f.context='work-journal' AND f.deletion_status='active'
+                      AND f.content_type LIKE 'image/%%'""",
+                (work_row["id"], work_row["company_id"], photo, int(match[1])))
+    return photo if cur.fetchone() else ""
+
+
 def _sync_hidden_work_act_from_journal(cur, work_row: dict, *, exact_journal_only=False):
     if not work_row or not work_row.get("hidden_work"):
         return 0
@@ -1080,15 +1130,17 @@ def _sync_hidden_work_act_from_journal(cur, work_row: dict, *, exact_journal_onl
         cur.execute("""SELECT id, COALESCE(status,'Черновик') FROM hidden_works_acts
                         WHERE company_id=%s AND work_journal_id=%s LIMIT 1""", (company_id, work_journal_id))
         existing = cur.fetchone()
-    if not existing and not exact_journal_only and work_row.get("estimate_id"):
+    # One estimate item can be performed in several rooms. A linked act belongs
+    # to its own journal entry even when work, date and brigade all coincide.
+    if not existing and not work_journal_id and not exact_journal_only and work_row.get("estimate_id"):
         cur.execute("""SELECT id, COALESCE(status,'Черновик') FROM hidden_works_acts
-                       WHERE company_id=%s AND estimate_id=%s AND work_name=%s LIMIT 1""",
+                       WHERE company_id=%s AND estimate_id=%s AND work_name=%s AND work_journal_id IS NULL LIMIT 1""",
                     (company_id, work_row.get("estimate_id"), work_name))
         existing = cur.fetchone()
-    if not existing and not exact_journal_only:
+    if not existing and not work_journal_id and not exact_journal_only:
         cur.execute("""SELECT id, COALESCE(status,'Черновик') FROM hidden_works_acts
                        WHERE company_id=%s AND project_name=%s AND work_name=%s AND COALESCE(brigade,'')=%s
-                         AND work_date IS NOT DISTINCT FROM %s LIMIT 1""",
+                         AND work_date IS NOT DISTINCT FROM %s AND work_journal_id IS NULL LIMIT 1""",
                     (company_id, project_name, work_name, work_row.get("master_name") or "", work_row.get("date") or None))
         existing = cur.fetchone()
     quantity = work_row.get("quantity") or 0
@@ -1102,6 +1154,7 @@ def _sync_hidden_work_act_from_journal(cur, work_row: dict, *, exact_journal_onl
     materials_used = work_row.get("materials_used") or ""
     project_docs = work_row.get("project_docs") or ""
     estimate_id = work_row.get("estimate_id")
+    photo = _confirmed_hidden_work_photo(cur, work_row)
 
     if existing:
         act_id = existing.get("id") if isinstance(existing, dict) else existing[0]
@@ -1110,10 +1163,14 @@ def _sync_hidden_work_act_from_journal(cur, work_row: dict, *, exact_journal_onl
             cur.execute("""UPDATE hidden_works_acts
                            SET project_name=%s, estimate_id=%s, work_name=%s, section_name=%s, work_package=%s,
                                brigade=%s, quantity=%s, unit=%s, price_per_unit=%s, total=%s,
-                               work_date=%s, materials_used=%s, project_docs=%s, work_journal_id=%s
+                               work_date=%s, materials_used=%s, project_docs=%s, work_journal_id=%s,
+                               photos=CASE WHEN COALESCE(photos,'')='' AND COALESCE(status,'Черновик')='Черновик'
+                                    AND COALESCE(signed_customer,'')='' AND COALESCE(signed_supervisor,'')=''
+                                    AND COALESCE(signed_contractor,'')='' AND COALESCE(signed_subcontractor,'')=''
+                                    THEN COALESCE(NULLIF(%s,''),photos) ELSE photos END
                            WHERE id=%s AND company_id=%s""",
                         (project_name, estimate_id, work_name, section_name, work_package, brigade, quantity, unit,
-                         price_per_unit, total, work_date, materials_used, project_docs, work_journal_id, act_id, company_id))
+                         price_per_unit, total, work_date, materials_used, project_docs, work_journal_id, photo, act_id, company_id))
         return 0
 
     cur.execute("SELECT COUNT(*) AS count FROM hidden_works_acts WHERE company_id=%s AND project_name=%s", (company_id, project_name))
@@ -1124,11 +1181,11 @@ def _sync_hidden_work_act_from_journal(cur, work_row: dict, *, exact_journal_onl
     cur.execute("""INSERT INTO hidden_works_acts
                    (company_id, project_name, estimate_id, act_number, work_name, section_name, brigade,
                     work_package, quantity, unit, price_per_unit, total, work_date, materials_used, project_docs,
-                    status, work_journal_id)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                    photos, status, work_journal_id)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                 (company_id, project_name, estimate_id, act_number, work_name, section_name, brigade,
                  work_package, quantity, unit, price_per_unit, total, work_date, materials_used, project_docs,
-                 "Черновик", work_journal_id))
+                 photo, "Черновик", work_journal_id))
     return 1
 
 

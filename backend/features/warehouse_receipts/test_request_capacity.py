@@ -33,6 +33,7 @@ class ReceiptCapacityTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(guarded, {
             ("POST", "/supplier-offers/{id}/ship"),
             ("POST", "/warehouse-receipts/confirm"),
+            ("POST", "/companies/{company_id}/supplier-returns/delivery/{delivery_id}"),
             ("POST", "/material-transfers"),
             ("POST", "/material-transfers/return"),
             ("DELETE", "/material-transfers/{id}"),

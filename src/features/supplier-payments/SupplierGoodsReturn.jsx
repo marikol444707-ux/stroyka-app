@@ -1,0 +1,134 @@
+import React, { useRef, useState } from 'react';
+import { commandUuid } from '../../utils/commandUuid';
+import { formatRub } from '../../utils/formatMoney';
+
+const quantity = value => Number(value).toLocaleString('ru-RU', {maximumFractionDigits: 6});
+const money = value => formatRub(Number(value));
+const day = value => value.split('-').reverse().join('.');
+
+export default function SupplierGoodsReturn({ API, companyId, deliveryId, refresh, inp, btn, submit }) {
+  const [card, setCard] = useState(null);
+  const [form, setForm] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState('');
+  const inFlight = useRef(false);
+  const root = API + '/companies/' + companyId + '/supplier-returns/';
+  const delivery = root + 'delivery/' + deliveryId;
+  const note = form?.item;
+  const qty = Number(form?.quantity?.replace(',', '.'));
+  const validQuantity = note || (/^\d+(?:[.,]\d{1,4})?$/.test(form?.quantity || '') &&
+    qty > 0 && qty <= Number(card?.available));
+
+  async function request(url, body) {
+    const response = await fetch(url, {
+      method: body ? 'POST' : 'GET',
+      headers: {'X-Company-Id': String(companyId), 'X-Company-Mode': 'company', 'Content-Type':'application/json'},
+      ...(body ? {body:JSON.stringify(body)} : {}),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Не удалось сверить возврат');
+    return data;
+  }
+
+  async function load(save = false) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError('');
+    setResult('');
+    let saved = false;
+    try {
+      if (save) {
+        if (!form?.confirmed || !validQuantity || !form.number.trim() || !form.date) return;
+        const payload = {requestId:form.id, documentNumber:form.number.trim(), documentDate:form.date, confirmed:true};
+        if (note) {
+          await request(root + note.id + '/credit', payload);
+        } else {
+          await request(delivery, {...payload, quantity:form.quantity, expectedReturned:card.returned,
+            warehouseInvoiceId:card.warehouseInvoiceId});
+        }
+        saved = true;
+        setResult(note ? 'Корректировка учтена. Оплаты не изменились.' :
+          'Материал списан со склада. Долг пока не изменился.');
+        setForm(null);
+        setCard(null);
+      }
+      setCard(await request(delivery));
+      setForm(null);
+    } catch (e) {
+      setError(saved ? 'Операция проведена. Обновите список возвратов.' :
+        e instanceof TypeError ? 'Нет ответа сервера. Обновите список или повторите с теми же данными.' : e.message);
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+      if (saved) refresh?.();
+    }
+  }
+
+  function begin(item) {
+    setError('');
+    setResult('');
+    try {
+      setForm({id:commandUuid(), number:'', date:'', quantity:'', item, confirmed:false});
+    } catch (e) { setError(e.message); }
+  }
+  function change(values) {
+    setError('');
+    setForm({...form, confirmed:false, ...values});
+  }
+  const field = {...inp, display:'block', width:'100%', boxSizing:'border-box', marginTop:4, minWidth:0};
+  const line = {display:'flex', flexWrap:'wrap', gap:8, alignItems:'center'};
+  return <div style={{marginTop:9, fontSize:13, overflowWrap:'anywhere'}}>
+    <div style={line}>
+      <button type="button" disabled={busy} style={btn} onClick={()=>{
+        if (card) { setCard(null); setForm(null); setError(''); setResult(''); }
+        else load();
+      }}>{card ? 'Скрыть возвраты' : 'Возврат поставщику'}</button>
+      {card && <button type="button" disabled={busy} style={btn} onClick={()=>load()}>Обновить возвраты</button>}
+    </div>
+    {result && <p role="status">{result}</p>}
+    {error && <p role="alert">{error}</p>}
+    {card && <>
+      <p>Накладная № {card.number} · Возвращено {quantity(card.returned)} {card.unit} ·
+        Доступно к возврату {quantity(card.available)} {card.unit}</p>
+      {card.items.map(item=><div key={item.id} style={{marginBottom:10}}>
+        <b>Акт № {item.documentNumber} от {day(item.documentDate)} · {quantity(item.quantity)} {card.unit}</b>
+        {item.amount != null && <span> · {money(item.amount)}</span>}
+        <p style={{margin:'4px 0'}}>{item.adjusted ?
+          'Корректировка учтена' + (item.adjustment ? ' № ' + item.adjustment : '') :
+          'Ожидает корректировки. Долг по возврату не уменьшен.'}</p>
+        {!form && !item.adjusted && card.canAdjust &&
+          <button type="button" style={btn} disabled={busy} onClick={()=>begin(item)}>Внести корректировку</button>}
+        {!item.adjusted && !card.canAdjust && item.amount != null && <span>Корректировки отключены.</span>}
+      </div>)}
+      {!form && card.canReturn && Number(card.available)>0 &&
+        <button type="button" style={btn} disabled={busy} onClick={()=>begin(null)}>Оформить передачу поставщику</button>}
+    </>}
+    {form && card && <fieldset disabled={busy} style={{border:0, padding:0, margin:'8px 0', minWidth:0}}>
+      <legend><b>{note ? 'Корректировка по акту № ' + note.documentNumber + ' на ' + money(note.amount) :
+        'Передача годного материала поставщику'}</b></legend>
+      <div style={{...line, margin:'10px 0'}}>
+        {!note && <label style={{flex:'1 1 125px'}}>Количество, {card.unit}
+          <input style={field} inputMode="decimal" value={form.quantity} onChange={e=>change({quantity:e.target.value})}/>
+        </label>}
+        <label style={{flex:'1 1 158px'}}>{note ? 'Номер корректировки' : 'Номер акта возврата'}
+          <input style={field} maxLength={80} value={form.number} onChange={e=>change({number:e.target.value})}/>
+        </label>
+        <label style={{flex:'1 1 148px'}}>{note ? 'Дата корректировки' : 'Дата передачи'}
+          <input style={field} type="date" min={note?.documentDate} value={form.date} onChange={e=>change({date:e.target.value})}/>
+        </label>
+      </div>
+      {form.quantity && !validQuantity && <p role="alert">Введите количество до {quantity(card.available)} {card.unit}, не более четырёх знаков после запятой.</p>}
+      <label><input type="checkbox" checked={form.confirmed} onChange={e=>change({confirmed:e.target.checked})}/>{' '}
+        {note ? 'Документ поставщика сверил. Подтверждаю уменьшение суммы счёта на ' + money(note.amount) + '.' :
+          'Материал фактически передан поставщику. Списать со склада без изменения долга.'}</label>
+      <div style={{...line,marginTop:10}}>
+        <button type="button" style={submit} disabled={busy || !form.confirmed || !validQuantity || !form.number.trim() ||
+          !form.date || (note && form.date<note.documentDate)} onClick={()=>load(true)}>
+          {note ? 'Подтвердить корректировку' : 'Подтвердить передачу'}</button>
+        <button type="button" style={btn} onClick={()=>{setForm(null);setError('');}}>Отмена</button>
+      </div>
+    </fieldset>}
+  </div>;
+}

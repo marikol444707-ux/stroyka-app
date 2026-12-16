@@ -8,6 +8,7 @@ import SupplierPaymentDeadline from '../features/supply/SupplierPaymentDeadline'
 import { createAccountingProjectResolver } from '../utils/accountingProjectIdentity';
 import { isSupplierLedgerPayment, projectPaymentObjectCost, projectPaymentOutgoingAmount } from '../utils/projectPaymentUtils';
 import { formatRub } from '../utils/formatMoney';
+import { supplierInvoiceSettlement } from '../utils/supplierInvoiceSettlement';
 
 export default function AccountingPaymentsPanel({
   C,
@@ -75,7 +76,7 @@ export default function AccountingPaymentsPanel({
     const amountIn = isSupplierLedgerPayment(payment) ? 0 : projectPaymentInAmount(payment);
     const shownOut = projectPaymentOutgoingAmount(payment);
     const outgoingAmount = projectPaymentObjectCost(payment, manualExpenses);
-    if (amountIn <= 0 && shownOut === 0) return;
+    if (amountIn === 0 && shownOut === 0) return;
     const projectName = projectKey(payment, payment.projectName);
     if (!allMovesByProject[projectName]) {
       allMovesByProject[projectName] = {
@@ -91,7 +92,7 @@ export default function AccountingPaymentsPanel({
         actsDebt: 0,
       };
     }
-    if (amountIn > 0) {
+    if (amountIn > 0 || (amountIn < 0 && shownOut === 0)) {
       allMovesByProject[projectName].incoming.push({ ...payment, _amountIn: amountIn });
       allMovesByProject[projectName].totalIn += amountIn;
     }
@@ -168,9 +169,7 @@ export default function AccountingPaymentsPanel({
       };
     }
     allMovesByProject[projectName].supplierInv.push(invoice);
-    const paid = Number(invoice.paidAmount || 0);
-    const total = Number(invoice.totalAmount || 0);
-    if (invoice.status !== 'Аннулирован') allMovesByProject[projectName].supplyDebt += Math.max(0, total - paid);
+    allMovesByProject[projectName].supplyDebt += supplierInvoiceSettlement(invoice).debt;
   });
   (interimActs || []).filter(isSettlementAct).forEach(act => {
     const projectName = projectKey(act, act.project);
@@ -204,11 +203,11 @@ export default function AccountingPaymentsPanel({
     const line = (row, kind, note, incoming, outgoing, debt) =>
       [companyLabel, projectName, row.date || row.invoiceDate || row.periodEnd, kind, row.id, note, incoming, outgoing, debt];
     return [
-      ...group.incoming.map(p => line(p, 'Поступление', p.note, p._amountIn)),
+      ...group.incoming.map(p => line(p, p._amountIn < 0 ? 'Сторно поступления' : 'Поступление', p.note, p._amountIn)),
       ...group.projectOut.map(p => line(p, 'Выплата', (p.note||'')+receiptLabel(p), null, p._amountOut)),
       ...(group.manualExp || []).map(p => line(p, 'Прямой расход', p.note || p.category, null, p.amount)),
       ...group.accountable.map(p => line(p, 'Под отчёт', p.givenTo, null, p.amount)),
-      ...group.supplierInv.map(p => line(p, 'Счёт поставщика', p.supplierName, null, null, Math.max(0, Number(p.totalAmount || 0) - Number(p.paidAmount || 0)))),
+      ...group.supplierInv.map(p => line(p, 'Счёт поставщика', p.supplierName, null, null, supplierInvoiceSettlement(p).debt)),
       ...group.actsPaid.map(p => line(p, 'Акт', p.masterName, null, null, actRemaining(p))),
     ];
   });
@@ -382,9 +381,7 @@ export default function AccountingPaymentsPanel({
                           📥 Счета поставщиков ({group.supplierInv.length})
                         </summary>
                         {group.supplierInv.map(invoice => {
-                          const paid = Number(invoice.paidAmount || 0);
-                          const total = Number(invoice.totalAmount || 0);
-                          const owe = invoice.status === 'Аннулирован' ? 0 : Math.max(0, total - paid);
+                          const {original, paid, effective, debt:owe, overpaid} = supplierInvoiceSettlement(invoice);
                           return (
                             <div key={invoice.id} style={{ padding: '4px 10px', overflowWrap: 'anywhere', borderBottom: '1px dashed ' + C.border }}>
                               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '8px' }}>
@@ -392,9 +389,11 @@ export default function AccountingPaymentsPanel({
                                   {(invoice.supplierName || '—') + ' · ' + (invoice.invoiceNumber || 'без №') + ' · ' + (invoice.invoiceDate || invoice.date || '')}
                                 </span>
                                 <span>
-                                  <b style={{ color: C.text }}>{formatRub(total)}</b>
+                                  <b style={{ color: C.text }}>{formatRub(original)}</b>
+                                  {original !== effective && <span> · с учётом корректировки {formatRub(effective)}</span>}
                                   {paid > 0 && <span style={{ color: C.success, marginLeft: '4px' }}>(опл. {formatRub(paid)})</span>}
                                   {owe > 0 && <b style={{ color: C.danger, marginLeft: '4px' }}>⚠️ долг {formatRub(owe)}</b>}
+                                  {overpaid > 0 && <b style={{ color: C.info }}> · переплата {formatRub(overpaid)}</b>}
                                 </span>
                               </div>
                               {invoice.paymentDeadline != null && (

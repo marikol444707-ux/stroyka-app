@@ -11,6 +11,7 @@ public-fields SELECT fragment are injected.
 from typing import List, Optional
 
 from .access_cache import invalidate_names
+from ..customer_contract_parties.closure import customer_statement_warnings
 from ..money import amount_column
 
 import psycopg2.extras
@@ -314,6 +315,7 @@ def register_projects_module(app, deps):
             count = int((cur.fetchone() or {}).get("count") or 0)
             if count:
                 warnings.append({"code": code, "label": label, "count": count})
+        warnings.extend(customer_statement_warnings(cur, company_id, project["id"]))
         return warnings
 
     @app.get("/projects/{id}/closure-check")

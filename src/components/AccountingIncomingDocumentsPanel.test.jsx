@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import AccountingIncomingDocumentsPanel from './AccountingIncomingDocumentsPanel';
+import AccountingIncomingDocumentsPanel, { invoiceGroups } from './AccountingIncomingDocumentsPanel';
 
 const colors = {
   text: '#fff', textSec: '#bbb', textMuted: '#888', bg: '#111', bgAlt: '#181818', card: '#222',
@@ -88,7 +88,7 @@ test('an unreadable document opens only compact recovery actions', async () => {
 
   expect(await screen.findByText('Не удалось прочитать документ')).toBeInTheDocument();
   expect(screen.getByText('Не удалось открыть файл накладной или связанного счёта')).toBeInTheDocument();
-  expect(screen.getByRole('combobox')).toBeInTheDocument();
+  expect(screen.getByRole('combobox', {name:'Выберите поставщика'})).toBeInTheDocument();
   expect(screen.getByText('Заменить фото')).toBeInTheDocument();
   expect(screen.queryByText('Распознавание документа')).not.toBeInTheDocument();
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
@@ -100,7 +100,7 @@ test('manual supplier recovery completes the original payment-ready action', asy
   renderPanel({suppliers: [{id: 77, name: 'ООО «Старт-Строй»', inn: '2632001234'}]});
 
   fireEvent.click(await screen.findByRole('button', {name: 'К оплате'}));
-  fireEvent.change(await screen.findByRole('combobox'), {target: {value: '77'}});
+  fireEvent.change(await screen.findByRole('combobox', {name:'Выберите поставщика'}), {target: {value: '77'}});
   global.fetch.mockResolvedValueOnce({ok: true, json: async () => ({ok: true})});
   fireEvent.click(screen.getByRole('button', {name: 'Связать поставщика'}));
 
@@ -265,4 +265,14 @@ test('legacy accounting fallback requires confirmation of an already completed b
     if (previous === undefined) delete process.env.REACT_APP_SUPPLIER_PAYMENTS_ENABLED;
     else process.env.REACT_APP_SUPPLIER_PAYMENTS_ENABLED = previous;
   }
+});
+
+test('archived invoices stay available, never inferred from an ambiguous site name', () => {
+ const projects = [{id:1,companyId:5,name:'А',archived:true},{id:2,companyId:5,name:'А'}];
+ const bills = [{id:3,companyId:5,projectId:1},{id:4,companyId:5,projectId:2},
+   {id:5,companyId:5,project:'А'},{id:6,companyId:6,projectId:1}];
+ const groups = invoiceGroups(bills,projects);
+ expect(groups.get('active').invoices).toEqual(bills.slice(1));
+ expect(groups.get('unassigned').invoices).toEqual(bills.slice(2));
+ expect(groups.get('project-1').invoices).toEqual(bills.slice(0,1));
 });

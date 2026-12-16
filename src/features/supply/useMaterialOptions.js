@@ -11,7 +11,7 @@ export default function useMaterialOptions(api, context, projects, projectName, 
     if (!scope) return;
     let active = true;
     setLoaded(null);
-    const path = '/supply-requests/material-options?companyId=' + company + '&projectId=' + project;
+    const path = '/supply-requests/material-options?companyId=' + company + '&projectId=' + project + '&withPlan=1';
     async function load() {
       try {
         const response = await fetch((api || '') + path);

@@ -10,6 +10,10 @@ feature's service; company actor resolution from company_context.
 from typing import Optional
 
 from ..input_validation import number
+from ..customer_contract_parties import advances
+from .receipt_reversals import (
+    receipt_reversals, reject_cancelled_duplicate, reject_nested_reversal, reversal_note,
+)
 import psycopg2.extras
 from fastapi import Depends, Header, HTTPException
 
@@ -85,6 +89,7 @@ def register_project_payments_module(app, deps):
             cur.execute("SELECT to_regclass('public.supplier_payment_operations') IS NOT NULL AS ledger_exists, "
                         "to_regclass('public.supplier_mixed_opening_bindings') IS NOT NULL AS mixed_exists, "
                         "to_regclass('public.tool_deduction_events') IS NOT NULL AS tool_exists, "
+                        "to_regclass('public.customer_act_payments') IS NOT NULL AS ks_ready, "
                         "EXISTS (SELECT 1 FROM information_schema.columns "
                         " WHERE table_schema='public' AND table_name='project_payments' "
                         " AND column_name='own_expense_id') AS own_expense_link, "
@@ -108,11 +113,20 @@ def register_project_payments_module(app, deps):
                          "LEFT JOIN tool_deduction_sources tool_source ON tool_source.id=tool_event.source_id "
                          "AND tool_source.company_id=pp.company_id") if tool_exists else ""
             tool_project = "tool_source.project_id" if tool_exists else "NULL::integer"
+            tool_event = "tool_event.id" if tool_exists else "NULL::bigint"
             # Equal ledger instalments are distinct events, unlike the old
             # display-only deduplication of unlinked project expenses.
             ledger_identity = "ledger.id," if ledger_exists else ""
             # Separate confirmed tool refunds remain separate even with equal date/amount/note.
             ledger_identity += "tool_event.id," if tool_exists else ""
+            ks_ready = schema.get("ks_ready", False)
+            ks_join = ("LEFT JOIN customer_act_payments kap ON kap.payment_id=pp.id "
+                       "AND kap.company_id=pp.company_id") if ks_ready else ""
+            ks_columns = ("kap.document_id AS ks_id,kap.project_id AS ks_project_id,"
+                          "kap.reverses_id AS ks_cancelled_id" if ks_ready else
+                          "NULL::bigint AS ks_id,NULL::bigint AS ks_project_id,NULL::bigint AS ks_cancelled_id")
+            if ks_ready:
+                ledger_identity += "kap.payment_id,"
             resolved_company = resolved_payment_company_sql("pp")
             ledger_columns = ("ledger.id AS operation_id,ledger.kind AS operation_kind,"
                               "ledger.reverses_id,ledger.payer_company_id") if ledger_exists else (
@@ -124,8 +138,9 @@ def register_project_payments_module(app, deps):
                 reimbursement_columns = "NULL::integer AS own_expense_id,NULL::integer AS expense_id"
             cur.execute(f"""SELECT id,company_id,project_name,amount,note,date,added_by,
                                    operation_id,operation_kind,reverses_id,payer_company_id,tool_project_id,
+                                   verified_owner,tool_event_id,
                                    COALESCE(work_package,'') AS work_package,
-                                   own_expense_id,expense_id,npd_receipt
+                                   own_expense_id,expense_id,npd_receipt,ks_id,ks_project_id,ks_cancelled_id
                             FROM (
                                 SELECT DISTINCT ON (
                                     {ledger_identity}
@@ -134,10 +149,13 @@ def register_project_payments_module(app, deps):
                                 )
                                     pp.id,{resolved_company} AS company_id,pp.project_name,pp.amount,pp.note,pp.date,
                                     pp.added_by,pp.work_package,{ledger_columns},{tool_project} AS tool_project_id,
-                                    {reimbursement_columns},to_jsonb(pp)->'npd_receipt' AS npd_receipt
+                                    (pp.company_id IS NOT NULL AND pp.company_scope_verified) AS verified_owner,
+                                    {tool_event} AS tool_event_id,
+                                    {reimbursement_columns},{ks_columns},to_jsonb(pp)->'npd_receipt' AS npd_receipt
                                 FROM project_payments pp
                                 {ledger_join}
                                 {tool_join}
+                                {ks_join}
                                 WHERE {' AND '.join(where)}
                                 ORDER BY {ledger_identity} {resolved_company}, pp.project_name, COALESCE(pp.work_package,''),
                                          pp.amount, COALESCE(pp.note,''), pp.date,
@@ -164,10 +182,19 @@ def register_project_payments_module(app, deps):
             allowed_scopes = {}
             visible = []
             deputies = {a.get('companyId') or a.get('company_id') for a in actors if a.get('role') == 'зам_директора'}
+            # The deputy's view excludes unclassified negative entries. Omit
+            # both sides of linked reversals here to keep the same net receipts
+            # without granting access to previously hidden negative rows.
+            cancelled = {row["ks_cancelled_id"] for row in rows
+                         if row.get("ks_cancelled_id") and row.get("company_id") in deputies}
+            reversals = receipt_reversals(rows)
+            originals = {rev: original for original, rev in reversals.items()}
             for row in rows:
+                if row.get("id") in cancelled:
+                    continue
                 # An act can have a free-form note. Never infer a safe expense from its text.
                 if row.get('company_id') in deputies and row.get('operation_id') is None:
-                    if row.get('npd_receipt') or (float(row.get('amount') or 0) < 0 and not
+                    if row.get('id') in reversals or row.get('npd_receipt') or (float(row.get('amount') or 0) < 0 and not
                             (row.get('expense_id') or row.get('own_expense_id'))):
                         continue
                 if row.get('operation_id') is not None:
@@ -193,10 +220,20 @@ def register_project_payments_module(app, deps):
                             raise
                         continue
                 visible.append(row)
+            credits=advances.visible_entries(cur,visible) if ks_ready and advances.installed(cur) else {}
             return [{
+                **({"customerReceiptReversalId":reversals[row["id"]]} if row.get("id") in reversals else {}),
+                **({"reversedCustomerReceiptId":originals[row["id"]]} if row.get("id") in originals else {}),
+                **({"advanceCredits":credits[(row.get("company_id"),row.get("id"))]}
+                   if (row.get("company_id"),row.get("id")) in credits and any(
+                       a.get('role') in finance_roles and a.get('companyId')==row.get('company_id')
+                       for a in actors) else {}),
                 "id": row.get("id"),
                 "companyId": row.get("company_id"),
-                "projectId": row.get("tool_project_id"),
+                "projectId": row.get("ks_project_id") or row.get("tool_project_id"),
+                **({"customerActDocumentId":row["ks_id"]} if row.get("ks_id") and any(
+                    a.get("role") in finance_roles and a.get("companyId")==row.get("company_id")
+                    for a in actors) else {}),
                 "projectName": row.get("project_name") or "",
                 "amount": float(row.get("amount") or 0),
                 "note": row.get("note") or "",
@@ -215,6 +252,18 @@ def register_project_payments_module(app, deps):
         finally:
             conn.rollback()
             cur.close(); conn.close()
+
+    @app.post("/project-payments/advance-credit")
+    def credit_advance(data: dict, x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+                       x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
+                       current: dict = Depends(get_current_user)):
+        conn=get_db()
+        try:
+            conn.autocommit=False
+            with conn,conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                return advances.credit(cur,data,current,x_company_id,x_company_mode,resolve_project_payment_actor)
+        finally:
+            conn.close()
 
     @app.post("/project-payments")
     def create_project_payment(
@@ -247,6 +296,12 @@ def register_project_payments_module(app, deps):
             )
             added_by = actor.get("name") or _current_user.get("name") or ""
             project_name = str(actor.get("resolvedProjectName") or project_name)
+            if any(k in data for k in ("customerActDocumentId","customerActSnapshotHash","customerActPaymentKey")):
+                from ..customer_contract_parties.act_payments import record_receipt
+                result = record_receipt(cur, data, actor, company_id, project_id, project_name, work_package,
+                                        amount, pay_date, note, added_by)
+                conn.commit()
+                return result
             if note:
                 # Serialize the existing duplicate check and INSERT within the
                 # authorized company; release automatically on commit/rollback.
@@ -261,6 +316,7 @@ def register_project_payments_module(app, deps):
                             (company_id, project_name, work_package, amount, note, pay_date, added_by))
                 existing = cur.fetchone()
                 if existing:
+                    reject_cancelled_duplicate(cur, company_id, project_name, work_package, existing["id"], amount, note)
                     return {"id": existing.get("id"), "companyId": company_id, "ok": True, "duplicate": True}
             cur.execute("""INSERT INTO project_payments
                                (company_id,project_name,work_package,amount,note,date,added_by)
@@ -348,17 +404,19 @@ def register_project_payments_module(app, deps):
                                WHERE project_payment_id=%s AND company_id=%s''', (id, company_id))
                 if cur.fetchone():
                     raise HTTPException(409, 'Платёж связан с журналом оплат поставщика. Используйте сторно исходной операции.')
+            from ..customer_contract_parties.act_payments import original_link, attach_reversal
+            ks_link = original_link(cur, company_id, id)
+            advances.guard_reversal(cur,company_id,id)
             amount = row.get("amount") or 0
             note = row.get("note") or ""
-            reversal_note = "Сторно платежа #" + str(id)
-            if note:
-                reversal_note += ": " + str(note)
+            reject_nested_reversal(cur, company_id, project_name, work_package, id, amount, note)
+            memo = reversal_note(id, note)
             cur.execute("""SELECT id FROM project_payments
                            WHERE company_id=%s AND project_name=%s
                              AND COALESCE(work_package,'')=%s AND amount=%s
                              AND COALESCE(note,'')=%s
                            ORDER BY id DESC LIMIT 1""",
-                        (company_id, project_name, work_package, -amount, reversal_note))
+                        (company_id, project_name, work_package, -amount, memo))
             existing = cur.fetchone()
             if existing:
                 conn.rollback()
@@ -372,9 +430,11 @@ def register_project_payments_module(app, deps):
             cur.execute("""INSERT INTO project_payments
                                (company_id,project_name,work_package,amount,note,date,added_by)
                            VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-                        (company_id, project_name, work_package, -amount, reversal_note,
+                        (company_id, project_name, work_package, -amount, memo,
                          date.today().isoformat(), actor_name))
             reversal = cur.fetchone()
+            if ks_link:
+                attach_reversal(cur, company_id, actor, ks_link, id, reversal["id"])
             conn.commit()
             return {
                 "ok": True,

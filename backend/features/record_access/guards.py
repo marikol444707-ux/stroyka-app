@@ -474,6 +474,8 @@ def _apply_warehouse_movement(cur, m, company_id, _current_user):
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
         if not selected_receipt_lot:
+            from ..material_traceability.guards import require_remaining_after_return
+            require_remaining_after_return(cur, company_id, source_invoice_id, qty)
             cur.execute("""SELECT COALESCE(SUM(quantity),0) AS allocated_quantity
                            FROM warehouse_movements
                            WHERE company_id=%s AND source_invoice_id=%s AND source_invoice_line_index=%s""",

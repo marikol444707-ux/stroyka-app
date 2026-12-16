@@ -169,3 +169,20 @@ test('aggregate materials keep their cost even when the parent name mentions ins
   expect(isEstimateMaterialItem(row)).toBe(true);
   expect(estimateItemTotal(row)).toBe(123.45);
 });
+
+test('an imported resource keeps its material code even if the name sounds like work', () => {
+  const item = {isImported: true, itemType: 'material', resourceRole: 'material',
+    sourceCode: '101-1667', importKind: 'resource', quantity: 2, unit: 'т',
+    name: 'Шпатлевка масляно-клеевая', totalMaterial: 210, lineTotal: 210};
+  expect(normalizeEstimateWorkingItem(item).itemType).toBe('material');
+  expect(normalizeEstimateWorkingItem({...item, quantity: -2}).itemType).toBe('adjustment');
+});
+
+test('a negative group index is a cost component, never a stock deduction', () => {
+  const item = normalizeEstimateWorkingItem({isImported: true, itemType: 'overhead',
+    name: 'Сводный индекс — материалы', lineTotalSource: 'workbook_summary_index',
+    importKind: 'summary_index', unit: 'компл', quantity: 1, lineTotal: -0.19});
+  expect(item.itemType).toBe('overhead');
+  expect(item.importKind).toBe('summary_index');
+  expect(estimateItemTotal(item)).toBe(-0.19);
+});

@@ -47,12 +47,28 @@ CONTRACT = {
 class CustomerActStorageTest(unittest.TestCase):
     def test_freezes_act_from_exact_contract_and_protected_original(self):
         cursor = Cursor([DOCUMENT, FILE, CONTRACT])
-        result = freeze_customer_act_if_ready(cursor, 44, {"id": 5, "name": "Директор"})
+        result = freeze_customer_act_if_ready(cursor, 44, {"id": 5, "name": "Директор", "role": "директор"},
+            confirmation={"bothSignaturesVerified": True, "verifiedScanUrl": "/tenant-files/77/content"})
+        self.assertTrue(result["bothSignaturesVerified"])
+        self.assertEqual(result["frozenBy"]["role"], "директор")
         self.assertEqual(result["executor"], PARTIES["executor"])
         self.assertEqual(result["customer"], PARTIES["customer"])
         self.assertEqual(result["contractBasis"]["documentId"], 40)
         self.assertEqual(result["source"]["fileId"], 77)
         self.assertTrue(any("party_snapshot_json=%s::jsonb" in sql for sql, _ in cursor.calls))
+
+    def test_director_attests_both_signatures_for_the_same_file_only(self):
+        proof = dict(bothSignaturesVerified=True, verifiedScanUrl="/tenant-files/77/content")
+        for role, cmd, error in [
+            ("бухгалтер", proof, 403), ("зам_директора", proof, 403),
+            ("директор", {}, 409), ("директор", dict(proof, verifiedScanUrl="/tenant-files/78/content"), 409),
+            ("директор", dict(proof, bothSignaturesVerified="true"), 409),
+        ]:
+            cursor = Cursor([DOCUMENT, FILE, CONTRACT])
+            with self.subTest(role=role, cmd=cmd), self.assertRaises(HTTPException) as raised:
+                freeze_customer_act_if_ready(cursor, 44, {"id": 5, "role": role}, confirmation=cmd)
+            self.assertEqual(raised.exception.status_code, error)
+            self.assertFalse(any(q.startswith("UPDATE") for q, _ in cursor.calls))
 
     def test_unsigned_act_does_not_load_contract(self):
         cursor = Cursor([dict(DOCUMENT, sign_status="На подписи")])

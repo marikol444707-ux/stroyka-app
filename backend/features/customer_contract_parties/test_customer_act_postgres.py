@@ -104,6 +104,7 @@ class CustomerActPartiesPostgresTest(unittest.TestCase):
             "docDate": "2026-10-01", "counterparty": "ООО Заказчик", "amount": 1200,
             "signStatus": "Подписан", "scanUrl": f"/tenant-files/{act_file}/content",
             "basisContractDocumentId": contract_id,
+            "bothSignaturesVerified": True, "verifiedScanUrl": f"/tenant-files/{act_file}/content",
         })["id"]
         before = self.sql("""SELECT party_snapshot_json,party_snapshot_hash,basis_contract_document_id
             FROM project_documents WHERE id=%s""", (act_id,))[0]

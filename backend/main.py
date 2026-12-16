@@ -6493,6 +6493,7 @@ _receipt_workflow_deps = {
     'fulfilment_visibility': lambda cur, user, company, project, package, company_id, mode: _fulfilment_visibility(
         cur, user, company, project, package, company_id, mode, receipt_only=True),
     'warehouse_roles': PHYSICAL_RECEIPT_ROLES,
+    'finance_read': build_payment_access(_supplier_payment_access_deps, operation='read'),
     'require_project_or_warehouse_access': require_project_or_warehouse_access,
     'lock_stock': _receipt_lock_stock,
     'prepare_receipt_transaction': lambda cur: None if _payment_ledger_available(cur) else _lock_legacy_supply_writer(cur),

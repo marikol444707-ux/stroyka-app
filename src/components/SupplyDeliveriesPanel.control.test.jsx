@@ -85,3 +85,23 @@ test('records a receipt only after confirming the quantity, without a scan', asy
   expect(String(global.fetch.mock.calls[0][0])).toContain('/supply-deliveries/1/receive');
   expect(receiveSupplyDelivery).not.toHaveBeenCalled();
 });
+
+test('chief engineer may receive a pending site delivery only', () => {
+  render(<SupplyDeliveriesPanel {...props({role:'главный_инженер', supplyDeliveries:[
+    delivery(1,{project:'Объект'}), delivery(2,{project:'Основной склад'}),
+    delivery(3), delivery(4,{project:'Объект',status:'Принято'}),
+  ]})} />);
+  expect(screen.getAllByRole('button',{name:'Принять'})).toHaveLength(1);
+});
+
+test('finds pending returns on older receipts without granting actions for another company', () => {
+  const accepted = {status:'Принято', qualityStatus:'Принято', goodsReturnAvailable:true, companyId:2};
+  const rows = Array.from({length:9}, (_,i)=>delivery(i+1,accepted));
+  rows.push(delivery(10,{...accepted,pendingReturns:1}));
+  rows.push(delivery(11,{...accepted,pendingReturns:1,companyId:3}));
+  render(<SupplyDeliveriesPanel {...props({companyId:2,role:'бухгалтер',supplyDeliveries:rows})}/>);
+  fireEvent.change(screen.getByLabelText('Показать поставки'),{target:{value:'returns'}});
+  expect(screen.queryByText('Материал 1')).toBeNull();
+  expect(screen.getByText('Материал 10')).toBeInTheDocument();
+  expect(screen.getAllByText('Возврат поставщику')).toHaveLength(1);
+});

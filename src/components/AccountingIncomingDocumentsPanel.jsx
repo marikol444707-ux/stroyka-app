@@ -22,6 +22,37 @@ const statusTone = (status, C) => {
 
 const money = value => formatRub(Number(value || 0));
 
+// A legacy name can only identify a unique project in the invoice's company.
+// Keep unassigned documents visible, including when the project list is loading.
+export function invoiceGroups(invoices, projects) {
+  const groups = new Map([['active', {label:'Текущие документы', invoices:[]}]]);
+  const append = (key, label, invoice) => {
+    if (!groups.has(key)) groups.set(key, {label, invoices:[]});
+    groups.get(key).invoices.push(invoice);
+  };
+  for (const invoice of invoices || []) {
+    const id = invoice.projectId ?? invoice.project_id;
+    const companyId = invoice.companyId ?? invoice.company_id;
+    const matches = (projects || []).filter(p => {
+      const owner = p.companyId ?? p.company_id;
+      if (companyId && owner && String(owner) !== String(companyId)) return false;
+      return id ? String(p.id) === String(id) : invoice.project && p.name === invoice.project;
+    });
+    const project = matches.length === 1 ? matches[0] : null;
+    const archived = project && (project.archived || project.status === 'Завершён');
+    if (!archived) append('active', '', invoice);
+    if (project) {
+      const prefix = archived ? 'Архив · ' : '';
+      append('project-' + project.id, prefix + project.name + ' · №' + project.id, invoice);
+    } else if (!id && !invoice.project && invoice.warehouseTarget === 'main') {
+      append('main', 'Основной склад', invoice);
+    } else {
+      append('unassigned', 'Проверить привязку к объекту', invoice);
+    }
+  }
+  return groups;
+}
+
 export default function AccountingIncomingDocumentsPanel({
   C,
   card,
@@ -32,6 +63,7 @@ export default function AccountingIncomingDocumentsPanel({
   btnGr,
   inp,
   invoices,
+  projects,
   supplierInvoices = [],
   suppliers = [],
   warehouseInvoiceEstimateControl,
@@ -56,9 +88,12 @@ export default function AccountingIncomingDocumentsPanel({
   const [supplierResolutionErrors, setSupplierResolutionErrors] = React.useState({});
   const rowsStep = 30;
 
+  const [projectFilter, setProjectFilter] = React.useState('active');
+  const groups = React.useMemo(() => invoiceGroups(invoices, projects), [invoices, projects]);
+  const filter = groups.has(projectFilter) ? projectFilter : 'active';
   const rows = React.useMemo(
-    () => buildAccountingInvoiceRows(invoices, warehouseInvoiceEstimateControl, { includeControls: false }),
-    [invoices, warehouseInvoiceEstimateControl]
+    () => buildAccountingInvoiceRows(groups.get(filter).invoices, warehouseInvoiceEstimateControl, { includeControls: false }),
+    [groups, filter, warehouseInvoiceEstimateControl]
   );
 
   const enrichRow = React.useCallback((row) => {
@@ -625,6 +660,7 @@ export default function AccountingIncomingDocumentsPanel({
             <p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 8px' }}>{supplierResolutionError || 'Загрузите читаемое фото или выберите поставщика.'}</p>
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px,1fr) auto', gap: '8px', alignItems: 'center' }}>
               <select
+                aria-label="Выберите поставщика"
                 value={selectedSupplierByInvoice[inv.id] || ''}
                 onChange={event => setSelectedSupplierByInvoice(current => ({ ...current, [inv.id]: event.target.value }))}
                 style={{ ...inp, marginBottom: 0 }}
@@ -684,6 +720,17 @@ export default function AccountingIncomingDocumentsPanel({
 
   return (
     <div>
+      <label>Объект накладных
+        <select style={inp} value={filter} onChange={event => {
+          setProjectFilter(event.target.value);
+          setOpenedId(null);
+          setVisibleRows(rowsStep);
+          setActiveStatus('Все');
+        }}>
+          {[...groups].map(([key, group]) =>
+            <option value={key} key={key}>{group.label} ({group.invoices.length})</option>)}
+        </select>
+      </label>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(145px,1fr))', gap: '10px', marginBottom: '14px' }}>
         {[...ACCOUNTING_INVOICE_STATUSES, 'Все'].map(status => {
           const isAll = status === 'Все';

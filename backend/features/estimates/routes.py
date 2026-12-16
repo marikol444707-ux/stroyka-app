@@ -1151,6 +1151,8 @@ def register_estimate_write_module(app, deps):
                         company_id=estimate_scope["companyId"],
                         project=project_name,
                         estimate_id=id,
+                        project_id=estimate_scope["projectId"],
+                        estimate_item_key=estimate_item_key,
                         work_name=it.get("name", ""),
                         section_name=s.get("name", ""),
                         work_qty=delta,

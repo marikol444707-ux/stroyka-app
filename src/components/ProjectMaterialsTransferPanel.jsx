@@ -28,6 +28,9 @@ const emptyProjectTransfer = (projectName) => ({
 
 export default function ProjectMaterialsTransferPanel({
   projectName,
+  projectId,
+  companyId,
+  invoices = [],
   showTransferForm,
   setShowTransferForm,
   newTransfer,
@@ -102,11 +105,13 @@ export default function ProjectMaterialsTransferPanel({
     unit: newTransfer.unit || 'шт',
     workPackage: newTransfer.workPackage || '',
   };
-  const stockForTransferItem = (item) => materials.find(m =>
-    m.name === item.materialName &&
-    m.project === sourceProject &&
-    (m.workPackage || m.work_package || '') === (item.workPackage || '')
-  );
+  const sameOwner = row => (!companyId || !(row.companyId ?? row.company_id) ||
+    String(row.companyId ?? row.company_id) === String(companyId)) &&
+    (!projectId || !(row.projectId ?? row.project_id) || String(row.projectId ?? row.project_id) === String(projectId));
+  const stockMatches = (m, item) => sameOwner(m) && m.name === item.materialName &&
+    (m.unit || 'шт') === (item.unit || 'шт') && m.project === sourceProject &&
+    (m.workPackage || m.work_package || '') === (item.workPackage || '');
+  const stockForTransferItem = item => materials.find(m => stockMatches(m, item));
   const transferItemQty = (item) => toNum(item.quantity);
   const transferItemStockQty = (item) => toNum(stockForTransferItem(item)?.quantity);
   const transferItemOverStock = (item) => !!item.materialName && transferItemQty(item) > transferItemStockQty(item);
@@ -142,8 +147,8 @@ export default function ProjectMaterialsTransferPanel({
     }
   };
 
-  const availableMaterials = materials.filter(m => m.project === sourceProject);
-  const transfers = materialTransfers.filter(t => t.projectName === projectName);
+  const availableMaterials = materials.filter(m => sameOwner(m) && m.project === sourceProject);
+  const transfers = materialTransfers.filter(t => sameOwner(t) && t.projectName === projectName);
   const selectedStockQty = transferItemStockQty(primaryTransferItem);
   const hasStockOverrun = selectedTransferItems.some(item => transferItemOverStock(item));
   const receiverRole = (newTransfer.toPersonRole || '').trim().toLowerCase();
@@ -191,7 +196,44 @@ export default function ProjectMaterialsTransferPanel({
   };
 
   const selectedPersonBalance = personMaterialBalance(newTransfer.toPerson, primaryTransferItem.materialName, primaryTransferItem.workPackage, newTransfer.toUserId ?? newTransfer.to_user_id);
-  const canSaveTransfer = selectedTransferItems.length > 0 &&
+  const [picked, setPicked] = React.useState({});
+  const [busy, setBusy] = React.useState(false);
+  const saving = React.useRef(false);
+  const [remote, setRemote] = React.useState(null);
+  const scope = JSON.stringify([companyId, projectId, sourceProject, user?.id]);
+  // The mobile project view can open before the warehouse data is loaded.
+  React.useEffect(() => {
+    if (!showTransferForm || !companyId || !projectId || invoices.length) return;
+    let active = true;
+    setRemote(null);
+    fetch(API + '/warehouse-invoices', {headers: {'X-Company-Id': String(companyId)}})
+      .then(async response => {
+        if (!response.ok) throw new Error();
+        const rows = await response.json();
+        if (!Array.isArray(rows)) throw new Error();
+        if (active) setRemote({scope, rows});
+      }).catch(() => { if (active) setRemote({scope, rows: [], failed: true}); });
+    return () => { active = false; };
+  }, [showTransferForm, companyId, projectId, invoices.length, scope]);
+  const loadingInvoices = !!(showTransferForm && companyId && projectId && !invoices.length && remote?.scope !== scope);
+  const sources = invoices.length ? invoices : remote?.scope === scope ? remote.rows : [];
+  const options = selectedTransferItems.map(item => {
+    const key = JSON.stringify([scope, item.materialName, item.unit, item.workPackage]);
+    const choices = sources.filter(r => {
+      if (!companyId || !projectId || String(r.companyId) !== String(companyId) ||
+          String(r.projectId) !== String(projectId) || r.project !== sourceProject ||
+          r.status !== 'Принята' || r.sourceType !== 'supply_delivery' || !r.supplyDeliveryId ||
+          !Array.isArray(r.items) || r.items.length !== 1) return false;
+      const line = r.items[0];
+      return line?.outsideEstimate === true && line.invoiceLineIndex === 0 &&
+        (line.materialName || line.name) === item.materialName && (line.unit || 'шт') === item.unit &&
+        (line.workPackage || 'Основная') === (item.workPackage || 'Основная');
+    });
+    const receipt = choices.length === 1 ? choices[0] : choices.find(r => String(r.id) === picked[key]);
+    return {key, choices, receipt, item};
+  });
+  const canSaveTransfer = !busy && !loadingInvoices && options.every(o => !o.choices.length || o.receipt) &&
+    selectedTransferItems.length > 0 &&
     selectedTransferItems.every(item => transferItemQty(item) > 0) &&
     !!newTransfer.toPerson &&
     !hasStockOverrun &&
@@ -251,51 +293,54 @@ export default function ProjectMaterialsTransferPanel({
       return;
     }
 
+    if (saving.current) return;
+    saving.current = true;
+    setBusy(true);
     const savedTransfers = [];
-    for (const item of selectedTransferItems) {
-      const data = {
-        ...newTransfer,
-        items: undefined,
-        materialName: item.materialName,
-        quantity: item.quantity,
-        unit: item.unit,
-        workPackage: item.workPackage,
-        projectName,
-        fromLocation: sourceProject,
-        createdBy: user.name,
-      };
-      const res = await fetch(API + '/material-transfers', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(data),
-      });
-      const saved = await res.json();
-
-      if (!res.ok || !saved.ok) {
-        if (savedTransfers.length > 0) {
-          setMaterialTransfers(prev => [...savedTransfers.map(row => ({...row.data, id: row.id, signed: false})).reverse(), ...prev]);
-          setMaterials(prev => savedTransfers.reduce((acc, row) => acc.map(m => (
-            m.name === row.data.materialName &&
-            m.project === sourceProject &&
-            (m.workPackage || m.work_package || '') === (row.data.workPackage || '')
-          ) ? {...m, quantity: Number(m.quantity || 0) - Number(row.data.quantity || 0)} : m), prev));
+    try {
+      for (const {item, receipt} of options) {
+        const data = {
+          ...newTransfer,
+          items: undefined,
+          companyId, projectId,
+          invoiceId: receipt?.id,
+          invoiceLineIndex: receipt ? 0 : undefined,
+          invoice_id: undefined, invoice_line_index: undefined,
+          materialName: item.materialName,
+          quantity: item.quantity,
+          unit: item.unit,
+          workPackage: item.workPackage,
+          projectName,
+          fromLocation: sourceProject,
+          createdBy: user.name,
+        };
+        const res = await fetch(API + '/material-transfers', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(data),
+        });
+        const saved = await res.json();
+        if (!res.ok || !saved.ok || !saved.id) {
+          alert('Не удалось передать «' + item.materialName + '». ' + (saved.detail || saved.error || 'Проверьте остаток и документ.'));
+          return;
         }
-        alert('Ошибка по позиции «' + item.materialName + '»: ' + (saved.detail || saved.error || 'не удалось списать со склада'));
-        return;
+        savedTransfers.push({id: saved.id, data});
       }
-      savedTransfers.push({id: saved.id, data});
+      setNewTransfer(emptyProjectTransfer(projectName));
+      setShowTransferForm(false);
+      setPicked({});
+    } catch {
+      alert('Ответ сервера не получен. Перед повтором обновите журнал выдачи.');
+    } finally {
+      if (savedTransfers.length) {
+        setMaterialTransfers(prev => [...savedTransfers.map(row => ({...row.data, id: row.id, signed: false})).reverse(), ...prev]);
+        setMaterials(prev => savedTransfers.reduce((acc, row) => acc.map(m => stockMatches(m, row.data)
+          ? {...m, quantity: toNum(m.quantity) - toNum(row.data.quantity)} : m), prev));
+        if (savedTransfers.length < options.length) updateTransferItems(selectedTransferItems.slice(savedTransfers.length));
+      }
+      saving.current = false;
+      setBusy(false);
     }
-
-    setMaterialTransfers(prev => [...savedTransfers.map(row => ({...row.data, id: row.id, signed: false})).reverse(), ...prev]);
-
-    setMaterials(prev => savedTransfers.reduce((acc, row) => acc.map(m => (
-      m.name === row.data.materialName &&
-      m.project === sourceProject &&
-      (m.workPackage || m.work_package || '') === (row.data.workPackage || '')
-    ) ? {...m, quantity: Number(m.quantity || 0) - Number(row.data.quantity || 0)} : m), prev));
-
-    setNewTransfer(emptyProjectTransfer(projectName));
-    setShowTransferForm(false);
   };
 
   const signTransfer = async (transferId) => {
@@ -327,6 +372,22 @@ export default function ProjectMaterialsTransferPanel({
 
   return (
     <div>
+      {showTransferForm && loadingInvoices && <p role="status">Загружаем накладные объекта…</p>}
+      {showTransferForm && !invoices.length && remote?.scope === scope && remote?.failed &&
+        <p role="alert">Накладные не загрузились. Для выдачи вне сметы повторно откройте форму.</p>}
+      {showTransferForm && options.filter(o => o.choices.length).map(({key, choices, receipt, item}) => (
+        <label key={key} style={{display: 'block', marginBottom: 10}}>
+          Вне сметы · {item.materialName} · {item.workPackage || 'Основная'}
+          <select aria-label={'Накладная на материал «' + item.materialName + '»'} style={{...inp, width: '100%'}}
+            value={receipt?.id || ''} disabled={busy}
+            onChange={e => setPicked({...picked, [key]: e.target.value})}>
+            {!receipt && <option value="">Выберите накладную</option>}
+            {choices.map(r => <option key={r.id} value={r.id}>
+              № {r.number || r.id} · {r.date} · {r.supplierName || 'поставка'} · приход {fmtQty(r.items[0].quantity, item.unit)} · ID {r.id}
+            </option>)}
+          </select>
+        </label>
+      ))}
       {showTransferForm && (
         <MaterialTransferForm
           projectName={projectName}

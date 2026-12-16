@@ -206,3 +206,80 @@ test('registry binds same-name documents and related records to the exact compan
   expect(container.textContent).toContain('ACT-11');
   expect(container.textContent).not.toContain('OTHER-');
 });
+
+test('only director can verify both signatures on the displayed KS file',async()=>{
+  const prior=global.fetch;
+  global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>({ok:true})});
+  const prompt=jest.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+  try {
+    const doc={id:44,projectId:17,projectName:'Лицей',side:'customer',docType:'Акт КС-2',
+      number:'3',amount:120,scanUrl:'/tenant-files/41/content',signStatus:'На подписи'};
+    const props=buildProps({projectDocuments:[doc],showDocForm:false});
+    const ui=role=><ProjectDocumentsRegistryPanel {...props} user={{role,name:role}}/>;
+    const {rerender,queryByRole,getByRole}=render(ui('бухгалтер'));
+    const button={name:'Подтвердить обе подписи'};
+    expect(queryByRole('button',button)).toBeNull();
+    rerender(ui('зам_директора'));
+    expect(queryByRole('button',button)).toBeNull();
+    rerender(ui('директор'));
+    fireEvent.click(getByRole('button',button));
+    expect(global.fetch).not.toHaveBeenCalled();
+    fireEvent.click(getByRole('button',button));
+    await waitFor(()=>expect(props.loadAll).toHaveBeenCalled());
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({
+      signStatus:'Подписан',bothSignaturesVerified:true,verifiedScanUrl:doc.scanUrl});
+  } finally {prompt.mockRestore(); global.fetch=prior;}
+});
+
+test('director submits only eligible KS-2 snapshots matching the period on this KS-3', async()=>{
+  const prior=global.fetch;
+  global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>({ok:true})});
+  const prompt=jest.spyOn(window,'confirm').mockReturnValueOnce(true);
+  try {
+    const form={id:54,companyId:3,projectId:17,projectName:'Лицей',side:'customer',docType:'Акт КС-3',
+      number:'4',amount:300,scanUrl:'/tenant-files/54/content',signStatus:'На подписи',basisContractDocumentId:27};
+    const act=(id,amount,changes={})=>{
+      const scanUrl='/tenant-files/'+id+'/content';
+      return {...form,id,number:id,docType:'Акт КС-2',amount,scanUrl,signStatus:'Подписан',partySnapshotHash:'hash-'+id,
+        partySnapshot:{bothSignaturesVerified:true,frozenBy:{role:'директор'},source:{fileId:id,fileUrl:scanUrl}},...changes};
+    };
+    const props=buildProps({companyId:3,showDocForm:false,user:{role:'директор'},projectDocuments:[
+      form,act(61,100.05),act(62,199.95),act(63,300,{basisContractDocumentId:28}),act(64,300,{companyId:9}),
+      act(65,300,{partySnapshot:null}),act(66,300),act(67,300,{projectId:18}),
+      {...form,id:55,signStatus:'Подписан',partySnapshot:{includedKs2:[{documentId:66,fileId:66,amount:'300.00'}]}}
+    ]});
+    const {getAllByRole,getByRole}=render(<ProjectDocumentsRegistryPanel {...props}/>);
+    const inputs=getAllByRole('checkbox');
+    expect(inputs).toHaveLength(2);
+    const submit=getByRole('button',{name:'Подтвердить обе подписи и состав КС-3'});
+    expect(submit).toBeDisabled();
+    fireEvent.click(inputs[0]);
+    expect(submit).toBeDisabled();
+    fireEvent.click(inputs[1]);
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+    await waitFor(()=>expect(props.loadAll).toHaveBeenCalled());
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({
+      signStatus:'Подписан',bothSignaturesVerified:true,verifiedScanUrl:form.scanUrl,
+      ks2Documents:[{documentId:61,partySnapshotHash:'hash-61'},{documentId:62,partySnapshotHash:'hash-62'}]});
+  } finally {prompt.mockRestore();global.fetch=prior;}
+});
+
+test('record the current period in kopecks, including a decimal comma',async()=>{
+  const prior=global.fetch;
+  global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>({ok:true})});
+  try {
+    const doc={...buildProps().newProjectDoc,docType:'Акт КС-3',basisContractDocumentId:27,amount:'300,001'};
+    const props=buildProps({newProjectDoc:doc});
+    const {getByRole,getByLabelText,rerender}=render(<ProjectDocumentsRegistryPanel {...props}/>);
+    fireEvent.click(getByRole('button',{name:/Сохранить/i}));
+    expect(global.fetch).not.toHaveBeenCalled();
+    fireEvent.change(getByLabelText('Сумма за отчётный период, ₽'),{target:{value:'300,05'}});
+    expect(props.setNewProjectDoc).toHaveBeenCalledWith({...doc,amount:'300,05'});
+    rerender(<ProjectDocumentsRegistryPanel {...props} newProjectDoc={{...doc,amount:'300,05'}}/>);
+    fireEvent.click(getByRole('button',{name:/Сохранить/i}));
+    await waitFor(()=>expect(props.loadAll).toHaveBeenCalled());
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body).amount).toBe('300.05');
+  } finally {global.fetch=prior;}
+});

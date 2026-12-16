@@ -1,7 +1,15 @@
 import React from 'react';
 import useSupplierInbox from './useSupplierInbox';
-import { supplierCustomers } from './supplierCustomerProjection';
+import { supplierCustomers, supplierBalance } from './supplierCustomerProjection';
 import { SupplierOrderCards, supplierDocumentUrl } from './SupplierOrders';
+
+const rubles = new Intl.NumberFormat('ru-RU', {style:'currency', currency:'RUB'});
+
+function Balance({invoices}) {
+ const balance = supplierBalance(invoices);
+ if (!balance) return null;
+ return <span>Выставлено {rubles.format(balance.amount)} · Оплачено {rubles.format(balance.paid)} · К оплате {rubles.format(balance.due)}</span>;
+}
 
 export default function SupplierCustomers({API,user,C,onOpen,fileSrc,teamContext}) {
  const inbox=useSupplierInbox(API,user,true);
@@ -25,11 +33,13 @@ export default function SupplierCustomers({API,user,C,onOpen,fileSrc,teamContext
    {!customers.length && <p>Заказчиков пока нет. Они появятся после адресного запроса КП.</p>}
    {!selected && <div className="supplier-customer-list">{customers.map(c=><article className="supplier-order" key={c.id}>
     <h3>{c.name} · №{c.id}</h3><p>Заявки: {c.requests.length} · Заказы: {c.orders.length} · Счета: {c.invoices.length} · Поставки: {c.deliveries.length}</p>
+    <Balance invoices={c.invoices}/>
     <button type="button" onClick={()=>setSelected(c.id)}>Открыть заказчика №{c.id}</button>
    </article>)}</div>}
    {selected&&!customer&&<p role="status">Заказчик больше не входит в доступный вам список.</p>}
    {customer && <div className="supplier-customer-history">
     <h3>{customer.name} · №{customer.id}</h3>
+    <Balance invoices={customer.invoices}/>
     <h4>Заявки ({customer.requests.length})</h4>
     {customer.requests.map(r=><article className="supplier-order" key={r.id}><strong>Заявка №{r.id} · {r.material}</strong><p>{r.project} · {r.statusLabel}</p><button type="button" onClick={()=>onOpen(r.id)}>Открыть заявку №{r.id}</button></article>)}
     <h4>Подтверждённые заказы ({customer.orders.length})</h4>
@@ -37,8 +47,13 @@ export default function SupplierCustomers({API,user,C,onOpen,fileSrc,teamContext
     {!customer.orders.length&&<p>Подтверждённых заказов пока нет.</p>}
     <h4>Счета и документы поставок</h4>
     {!customer.invoices.length&&!customer.deliveries.length&&<p>Документов и поставок пока нет.</p>}
-    {customer.invoices.map(i=><p key={'i'+i.id}>Счёт №{i.invoiceNumber || i.id} · КП №{i.offerId} · {i.status}{supplierDocumentUrl(i.fileUrl || i.photoUrl,fileSrc)&&<> · <a href={supplierDocumentUrl(i.fileUrl || i.photoUrl,fileSrc)} target="_blank" rel="noopener noreferrer">Документ счёта №{i.invoiceNumber || i.id}</a></>}</p>)}
-    {customer.deliveries.map(d=><p key={'d'+d.id}>Поставка №{d.id} · КП №{d.offerId} · {d.materialName} · {d.status}{supplierDocumentUrl(d.documentUrl,fileSrc)&&<> · <a href={supplierDocumentUrl(d.documentUrl,fileSrc)} target="_blank" rel="noopener noreferrer">Накладная №{d.waybillNumber || d.id}</a></>}</p>)}
+    {customer.invoices.map(i=><p key={'i'+i.id}>Счёт №{i.invoiceNumber || i.id} · КП №{i.offerId} · {i.status} <Balance invoices={[i]}/>{supplierDocumentUrl(i.fileUrl || i.photoUrl,fileSrc)&&<> · <a href={supplierDocumentUrl(i.fileUrl || i.photoUrl,fileSrc)} target="_blank" rel="noopener noreferrer">Документ счёта №{i.invoiceNumber || i.id}</a></>}</p>)}
+    {customer.deliveries.map(d=><p key={'d'+d.id}>Поставка №{d.id} · КП №{d.offerId} · {d.materialName} · {d.status}
+     {d.project && <> · {d.project}</>}
+     {d.waybillNumber && <> · №{d.waybillNumber} {d.waybillDate}</>}
+     {d.shippedQuantity != null && <> · Отгружено {d.shippedQuantity} {d.unit}</>}
+     {d.receivedQuantity != null && <> · Принято {d.receivedQuantity} {d.unit}</>}
+     {supplierDocumentUrl(d.documentUrl,fileSrc)&&<> · <a href={supplierDocumentUrl(d.documentUrl,fileSrc)} target="_blank" rel="noopener noreferrer">Накладная №{d.waybillNumber || d.id}</a></>}</p>)}
    </div>}
   </>}
  </section>;

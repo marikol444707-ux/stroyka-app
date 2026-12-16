@@ -1,4 +1,5 @@
 import React from 'react';
+import {estimateProjectScope} from '../features/estimates/estimateProjectScope';
 import { X } from 'lucide-react';
 import { resolveEstimatePackage } from '../utils/estimatePackage';
 
@@ -33,9 +34,11 @@ export default function GenerateEstimateModal({
   queueEstimateNormReviewTask,
 }) {
   if (!showGenerateEstimate) return null;
+  const scope=estimateProjectScope(projects);
+  const closed=scope.isClosed(generateForm);
 
   const generate = async () => {
-    if(!generateForm.description.trim()) return;
+    if(closed || !generateForm.description.trim()) return;
     setGenerating(true);
     try{
       const genVersion=generateForm.version||nextEstimateVersionFor(generateForm);
@@ -68,9 +71,9 @@ export default function GenerateEstimateModal({
         </div>
         <p style={{color:C.textSec,fontSize:'12px',margin:'0 0 14px'}}>ИИ соберёт черновик из позиций прайс-листа на основе вашего описания. Объёмы и цены потом можно поправить вручную.</p>
         <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'10px'}}>
-          <select value={generateForm.projectId} onChange={e=>{const p=projects.find(pr=>pr.id===Number(e.target.value));const next={...generateForm,projectId:e.target.value,projectName:p?p.name:'',pricelistId:p&&p.pricelistId?String(p.pricelistId):generateForm.pricelistId,name:p?'Смета — '+p.name:generateForm.name};setGenerateForm({...next,version:nextEstimateVersionFor(next)});}} style={{...inp,marginBottom:0}}>
+          <select value={closed?'':generateForm.projectId} onChange={e=>{const p=scope.currentProjects.find(pr=>pr.id===Number(e.target.value));const next={...generateForm,projectId:e.target.value,projectName:p?p.name:'',pricelistId:p&&p.pricelistId?String(p.pricelistId):generateForm.pricelistId,name:p?'Смета — '+p.name:generateForm.name};setGenerateForm({...next,version:nextEstimateVersionFor(next)});}} style={{...inp,marginBottom:0}}>
             <option value=''>Без привязки к проекту</option>
-            {projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+            {scope.currentProjects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
           <select value={generateForm.pricelistId} onChange={e=>setGenerateForm({...generateForm,pricelistId:e.target.value})} style={{...inp,marginBottom:0}}>
             <option value=''>Без прайс-листа</option>
@@ -103,7 +106,8 @@ export default function GenerateEstimateModal({
         <textarea placeholder='Опишите объект как можно подробнее: тип помещения, что нужно сделать, материалы, особенности. Например: "Квартира 3-комн 75 м² в новостройке без отделки. Стяжка, штукатурка/шпатлёвка/окраска стен, плитка в санузле и кухне, ламинат в комнатах, натяжные потолки. Установка межкомнатных дверей (4 шт), сантехника под ключ."' rows={6} value={generateForm.description} onChange={e=>setGenerateForm({...generateForm,description:e.target.value})} style={{...inp,marginBottom:'10px',resize:'vertical',fontFamily:'inherit',fontSize:'13px',lineHeight:'1.5'}}/>
         <div style={{display:'flex',gap:'8px',justifyContent:'flex-end',marginTop:'8px'}}>
           <button onClick={()=>setShowGenerateEstimate(false)} disabled={generating} style={btnG}><X size={14}/>Отмена</button>
-          <button disabled={generating||!generateForm.description.trim()} onClick={generate} style={{...btnO,backgroundColor:'#10b981'}}>{generating?'⏳ ИИ думает... (15-40 сек)':'✨ Сгенерировать'}</button>
+          {closed && <span role="alert">Объект закрыт. Выберите действующий объект.</span>}
+          <button disabled={closed||generating||!generateForm.description.trim()} onClick={generate} style={{...btnO,backgroundColor:'#10b981'}}>{generating?'⏳ ИИ думает... (15-40 сек)':'✨ Сгенерировать'}</button>
         </div>
         {generating&&<p style={{color:C.textMuted,fontSize:'11px',marginTop:'10px',textAlign:'center'}}>Не закрывайте окно. ИИ собирает разделы и позиции.</p>}
       </div>

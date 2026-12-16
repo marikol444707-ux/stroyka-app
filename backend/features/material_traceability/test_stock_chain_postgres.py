@@ -28,6 +28,9 @@ class StockChainPostgresTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         support.TransferWorkflowPostgresTests.setUpClass.__func__(cls)
+        # Supplier acceptance writes the company-owned quality journal (migration 0023).
+        from backend.features.supplier_access.test_postgres_chain import install_receipt_ownership
+        install_receipt_ownership(cls.main)
         flag = patch.dict(os.environ, {'WAREHOUSE_DISTRIBUTION_ENABLED': '1'})
         flag.start()
         cls.addClassCleanup(flag.stop)

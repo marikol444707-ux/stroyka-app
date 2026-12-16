@@ -10,6 +10,18 @@ def delivery_sources_enabled():
     return os.getenv('OWNED_DELIVERY_SOURCES_ENABLED') == '1'
 
 
+def require_receipt_project(cur, actor, delivery):
+    """A project receipt must belong to the same site as the locked request."""
+    project = resolve_project_parent(cur, actor, project_name=delivery['project'], for_update=True)
+    if delivery.get('project_id') not in (None, project['id']):
+        raise HTTPException(409, 'Поставка связана с другим объектом')
+    cur.execute("""SELECT 1 FROM supply_requests
+                   WHERE id=%s AND company_id=%s AND project_id=%s""",
+                (delivery['request_id'], delivery['company_id'], project['id']))
+    if not cur.fetchone():
+        raise HTTPException(409, 'Подтвердите привязку заявки к объекту перед приёмкой')
+
+
 def prepare_delivery_sources(cur, actor, delivery):
     """Caller holds stock/delivery locks and has checked membership and chain access."""
     # Stock is still name-based, so even a stored ID must not bypass ambiguity.

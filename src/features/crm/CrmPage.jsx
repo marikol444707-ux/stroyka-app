@@ -5,7 +5,6 @@ import PhotoAttachmentField from '../../components/PhotoAttachmentField';
 import { takeRememberedCrmLead } from './crmLeadLink';
 import { phoneMask } from '../public-site/phoneMask';
 import { leadReviewStatus, publicComparisonUrlFromLeadNotes } from './leadUtils';
-import OpportunityCandidatesPanel from './OpportunityCandidatesPanel';
 import { formatRub } from '../../utils/formatMoney';
 import { promptAction } from '../../utils/actionDialogs';
 import FormErrorNotice from '../../components/common/FormErrorNotice';
@@ -284,14 +283,15 @@ export default function CrmPage({
     if (!role) return fail('Для этого типа заявки роль приглашения не определена');
     let projectName = '';
     let assignedPackages = [];
-    const needsProject = ['мастер', 'бригадир', 'субподрядчик', 'заказчик'].includes(role);
+    const customerProject = role === 'заказчик' && (lead.projectId || editingItem?.projectId);
+    const needsProject = !customerProject && ['мастер', 'бригадир', 'субподрядчик', 'заказчик'].includes(role);
     const needsPackage = ['мастер', 'бригадир', 'субподрядчик'].includes(role);
     if (needsProject || needsPackage) {
       const answer = await promptAction({
         title: 'Приглашение',
         submitLabel: 'Создать приглашение',
         fields: [
-          ...(needsProject ? [{ name: 'projectName', label: 'Объект для доступа', required: role !== 'заказчик' }] : []),
+          ...(needsProject ? [{ name: 'projectName', label: 'Объект для доступа', required: true }] : []),
           ...(needsPackage ? [{ name: 'pkg', label: 'Пакет работ / раздел сметы', defaultValue: lead.workType || lead.counterpartyType || 'Основная', required: true }] : []),
         ],
       });
@@ -305,6 +305,7 @@ export default function CrmPage({
       body: JSON.stringify({
         role,
         projectName,
+        ...(customerProject ? {projectId: customerProject} : {}),
         assignedProjects: projectName ? [projectName] : [],
         assignedPackages,
         expiresInDays: 14,
@@ -313,7 +314,7 @@ export default function CrmPage({
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return fail(data.detail || 'Не удалось создать приглашение');
     const link = data.link && data.link.startsWith('/') ? window.location.origin + data.link : data.link;
-    setInviteResult({ ...data, link });
+    setInviteResult({ ...data, link, leadId:lead.id });
     await reloadLeads();
   };
 
@@ -560,7 +561,6 @@ export default function CrmPage({
           </div>
         </div>
       )}
-      <OpportunityCandidatesPanel API={API} C={C} compact={compact} />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '18px' }}>
         <div>
           <h3 style={{ color: C.text, margin: 0, fontSize: compact ? '15px' : '16px', fontWeight: 800 }}>CRM — входящие заявки</h3>
@@ -595,9 +595,10 @@ export default function CrmPage({
             <button onClick={() => { setShowForm(false); setEditingItem(null); }} style={{ ...btnG, padding: '7px 10px' }}><X size={13} />Закрыть</button>
           </div>
 
-          {inviteResult?.link && (
+          {inviteResult?.link && inviteResult.leadId === editingItem?.id && (
             <div style={{ padding: '10px 12px', border: '1.5px solid ' + C.successBorder, backgroundColor: C.successLight, borderRadius: '8px', marginBottom: '12px' }}>
               <b style={{ color: C.success, fontSize: '12px' }}>Приглашение создано</b>
+              {inviteResult.invite?.project_name && <p style={{margin:'4px 0'}}>Объект — {inviteResult.invite.project_name}</p>}
               <p style={{ color: C.text, margin: '4px 0 0', fontSize: '12px', overflowWrap: 'anywhere' }}>{inviteResult.link}</p>
             </div>
           )}
