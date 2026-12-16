@@ -526,3 +526,64 @@ describe('outstanding order quantities after split shipments', () => {
     expect(board(result)).toMatchObject({supplied: 4, requested: 6, reviewRequired: true, procurementEligible: false});
   });
 });
+
+describe('site movements, returns and procurement balance', () => {
+  const project = 'Тестовый объект';
+  const workPackage = 'Общестрой';
+  const site = {companyId: 1, projectId: 1, project, workPackage};
+  const item = materialItem('Кабель', 12, 'м');
+  const issue = {...site, projectName: project, toUserId: 41, toPerson: 'Иван', signed: true,
+    materialName: item.name, quantity: 3, unit: 'м'};
+  const back = {...site, type: 'возврат от мастера', material: item.name, unit: 'м', quantity: 1,
+    sourceType: 'material_return_user', sourceId: 41, issuedBy: 'Иван'};
+  const receipt = {...site, id: 8, items: [{...item, quantity: 4, workPackage}]};
+  const stock = {...site, name: item.name, quantity: 2, unit: 'м'};
+  const writeoff = {...site, material: item.name, id: 61, sourceType: 'project_writeoff', unit: 'м', quantity: 1};
+
+  test.each([{companyId: 2}, {projectId: 2}, {companyId: undefined, company_id: 2},
+    {projectId: undefined, project_id: 2}])('other owner %j does not change totals at a namesake site', other => {
+    const [row] = buildRows([item], undefined, {
+      invoices: [receipt, {...receipt, ...other, id: 9}],
+      materials: [stock, {...stock, ...other}],
+      materialTransfers: [issue, {...issue, ...other, toUserId: 42}],
+      workJournal: [{...site, ...other, materialsUsed: [item]}],
+      history: [back, {...back, ...other}, {...writeoff, ...other}],
+    });
+    expect(row).toMatchObject({received: 4, issued: 3, stock: 2, returnedFromMasters: 1, used: 0,
+      masterBalance: 2, expectedStock: 2, stockDiff: 0, toBuy: 8});
+    expect(row.holders).toHaveLength(1);
+  });
+
+  test('wrong unit is flagged and never deducted from the holder or added to expected stock', () => {
+    const [row] = buildRows([item], undefined, {
+      invoices: [receipt], materialTransfers: [issue], history: [{...back, unit: 'шт'}],
+    });
+    expect(row).toMatchObject({returnedFromMasters: 0, masterBalance: 3, expectedStock: 1,
+      unitMismatch: true, reviewRequired: true, procurementEligible: false});
+  });
+
+  test('a legacy return with a scaled unit is converted exactly once for stock and holder', () => {
+    const [row] = buildRows([item], undefined, {
+      invoices: [receipt], materialTransfers: [issue], history: [{...back, unit: '100 м', quantity: 0.01}],
+    });
+    expect(row).toMatchObject({returnedFromMasters: 1, masterBalance: 2, expectedStock: 2});
+  });
+
+  test('only a reversal of the same owner cancels a posted site write-off', () => {
+    const undo = {...site, sourceType: 'project_writeoff_reversal', sourceId: '61'};
+    const build = reversal => buildRows([item], undefined, {
+      invoices: [receipt], history: [writeoff, reversal],
+    })[0];
+    expect(build({...undo, companyId: 3, sourceId: 61})).toMatchObject({used: 1, expectedStock: 3});
+    expect(build(undo)).toMatchObject({used: 0, directWriteoff: 0, expectedStock: 4});
+  });
+  test('a transfer to a different project with the same name does not replenish this stock', () => {
+    const move = {companyId: 1, toLocation: project, toProjectId: 1, fromLocation: 'Склад', workPackage,
+      materialName: item.name, unit: 'м', quantity: 3};
+    const [row] = buildRows([item], undefined, {warehouseMovements: [
+      move, {...move, toProjectId: 2}, {...move, companyId: 2},
+      {...move, toLocation: 'Склад', fromLocation: project, fromProjectId: 2},
+    ]});
+    expect(row).toMatchObject({movedIn: 3, movedOut: 0, toBuy: 9});
+  });
+});
