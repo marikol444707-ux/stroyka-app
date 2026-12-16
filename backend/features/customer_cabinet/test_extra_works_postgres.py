@@ -218,53 +218,105 @@ class CustomerExtraWorksTests(unittest.TestCase):
         common = dict(projectId=f["projectId"], side="customer", docDate="2026-12-16", counterparty="ООО Заказчик")
         contract = self.api(director,"POST","/project-documents",dict(common, docType="Договор",
             number="15", signStatus="Подписан", scanUrl=scan("ks-check-contract")))["id"]
-        for typ in ("Акт КС-2","Акт КС-3"):
-            with self.subTest(kind=typ):
-                url = scan("ks-original-"+typ[-1])
-                doc = dict(common, docType=typ, basisContractDocumentId=contract, signStatus="На подписи",
-                           scanUrl=url, amount=300, number="16-"+typ[-1])
-                act = self.api(director,"POST","/project-documents",doc)["id"]
-                path = f"/project-documents/{act}"
-                proof = dict(signStatus="Подписан",bothSignaturesVerified=True,verifiedScanUrl=url)
-                self.api(accountant,"PUT",path,proof,expected=403)
-                self.api(f["users"]["зам_директора"],"PUT",path,proof,expected=403)
-                self.api(director,"PUT",path,dict(signStatus="Подписан"),expected=409)
-                self.api(director,"PUT",path,dict(proof,verifiedScanUrl="/tenant-files/999999/content"),expected=409)
+
+        def draft(kind, suffix, amount, basis=contract, file_url=None):
+            typ = "Акт КС-" + kind
+            url = file_url or scan("ks-original-" + suffix)
+            doc = dict(common, docType=typ, basisContractDocumentId=basis, signStatus="На подписи",
+                       scanUrl=url, amount=amount, number=suffix)
+            act = self.api(director,"POST","/project-documents",doc)["id"]
+            proof = dict(signStatus="Подписан",bothSignaturesVerified=True,verifiedScanUrl=url)
+            return act, proof
+
+        def get_doc(doc_id):
+            return next(r for r in self.api(director,"GET","/project-documents") if r["id"] == doc_id)
+
+        def review(doc_id, proof, expected=200):
+            self.api(director,"PUT",f"/project-documents/{doc_id}",proof,expected=expected)
+            if expected != 200:
                 self.assertEqual(self.sql("SELECT sign_status,party_snapshot_hash FROM project_documents WHERE id=%s",
-                                          (act,)), [("На подписи",None)])
-                payload = dict(companyId=2,projectId=f["projectId"],projectName=f["project"],amount=100,
-                               date="2026-12-16",customerActDocumentId=act,customerActPaymentKey=uuid4().hex,
-                               customerActSnapshotHash="0"*64)
-                self.api(accountant,"POST","/project-payments",payload,expected=409)
-                self.api(director,"PUT",path,proof)
-                self.api(accountant,"POST","/project-payments",payload,expected=409)
-                saved = next(r for r in self.api(director,"GET","/project-documents") if r["id"]==act)
-                self.assertEqual(saved["partySnapshot"]["frozenBy"]["userId"],director["id"])
-                self.assertTrue(saved["partySnapshot"]["bothSignaturesVerified"])
-                self.api(director,"PUT",path,dict(scanUrl="/tenant-files/999999/content"),expected=409)
-                payload["customerActSnapshotHash"]=saved["partySnapshotHash"]
-                first=self.api(accountant,"POST","/project-payments",payload)
-                self.assertEqual(first["remainingOnAct"],200)
-                self.assertEqual(self.api(accountant,"POST","/project-payments",payload)["id"],first["id"])
-                self.api(accountant,"POST","/project-payments",dict(payload,amount=1),expected=409)
-                def receive(value, expected=200):
-                    return self.api(accountant,"POST","/project-payments",
-                                    dict(payload,amount=value,customerActPaymentKey=uuid4().hex), expected=expected)
-                receive(200.01,409)
-                second=receive(200)
-                self.assertEqual(second["remainingOnAct"],0)
-                receive(1,409)
-                reversal=self.api(director,"DELETE",f"/project-payments/{first['id']}")
-                again=self.api(director,"DELETE",f"/project-payments/{first['id']}")
-                self.assertEqual(again["reversalId"],reversal["reversalId"])
-                self.api(director,"DELETE",f"/project-payments/{reversal['reversalId']}",expected=409)
-                self.assertEqual(receive(100)["remainingOnAct"],0)
-                rows=[r for r in self.api(accountant,"GET","/project-payments")
-                      if r.get("customerActDocumentId")==act]
-                self.assertEqual((len(rows),sum(r["amount"] for r in rows)),(4,300))
-                active={r["id"] for r in self.api(self.customer,"GET","/project-payments/customer-visible")}
-                self.assertIn(second["id"],active)
-                self.assertNotIn(first["id"],active)
-                self.assertEqual(self.sql("""SELECT COUNT(*) FROM customer_act_payments
-                    WHERE company_id=2 AND document_id=%s AND snapshot_hash=%s AND project_id=%s""",
-                    (act,saved["partySnapshotHash"],f["projectId"])),[(4,)])
+                                          (doc_id,)), [("На подписи",None)])
+                return None
+            saved = get_doc(doc_id)
+            self.assertEqual(saved["partySnapshot"]["frozenBy"]["userId"],director["id"])
+            self.assertTrue(saved["partySnapshot"]["bothSignaturesVerified"])
+            return dict(documentId=doc_id, partySnapshotHash=saved["partySnapshotHash"])
+
+        def payment(doc_id, digest):
+            return dict(companyId=2,projectId=f["projectId"],projectName=f["project"],amount=100,
+                        date="2026-12-16",customerActDocumentId=doc_id,customerActPaymentKey=uuid4().hex,
+                        customerActSnapshotHash=digest)
+
+        first_id, proof_1 = draft("2", "2-A", 100.05)
+        other_id, proof_2 = draft("2", "2-B", 199.95)
+        act, ks3 = draft("3", "3-A", 300)
+        for doc, proof in ((first_id, proof_1), (act, ks3)):
+            path = f"/project-documents/{doc}"
+            self.api(accountant,"PUT",path,proof,expected=403)
+            self.api(f["users"]["зам_директора"],"PUT",path,proof,expected=403)
+            review(doc,dict(signStatus="Подписан"),409)
+            review(doc,dict(proof,verifiedScanUrl="/tenant-files/999999/content"),409)
+
+        payload = payment(act, "0"*64)
+        self.api(accountant,"POST","/project-payments",payload,expected=409)
+        one = review(first_id,proof_1)
+        self.api(accountant,"POST","/project-payments",payment(first_id,one["partySnapshotHash"]),expected=409)
+        review(act,ks3,409)
+        review(act,dict(ks3,ks2Documents=[one,one]),409)
+        review(act,dict(ks3,ks2Documents=[one,dict(documentId=other_id,partySnapshotHash="0"*64)]),409)
+        two = review(other_id,proof_2)
+        review(act,dict(ks3,ks2Documents=[one,dict(two,partySnapshotHash="0"*64)]),409)
+        duplicate, wrong = draft("3","3-B",300.01)
+        review(duplicate,dict(wrong,ks2Documents=[one,two]),409)
+        another = self.api(director,"POST","/project-documents",dict(common,docType="Договор",
+            number="17",signStatus="Подписан",scanUrl=scan("ks-another-contract")))["id"]
+        foreign, other = draft("3","3-C",300,basis=another)
+        review(foreign,dict(other,ks2Documents=[one,two]),409)
+        self.assertEqual(self.sql("SELECT count(*) FROM customer_ks3_items"),[(0,)])
+        confirmed = review(act,dict(ks3,ks2Documents=[two,one]))
+        saved = get_doc(act)
+        self.assertEqual([x["documentId"] for x in saved["partySnapshot"]["includedKs2"]],[first_id,other_id])
+        self.api(director,"PUT",f"/project-documents/{act}",dict(scanUrl="/tenant-files/999999/content"),expected=409)
+        self.api(director,"PUT",f"/project-documents/{act}",dict(ks2Documents=[one]),expected=409)
+        # Reusing a reviewed KS-2 or its exact file must fail even with a different KS-3 number.
+        again_id, again_proof = draft("3","3-D",300)
+        review(again_id, dict(again_proof,ks2Documents=[one,two]),409)
+        copy_id, copy_proof = draft("2","2-C",100.05,file_url=proof_1["verifiedScanUrl"])
+        copied = review(copy_id,copy_proof)
+        singleton_id, singleton_proof = draft("3","3-E",100.05)
+        review(singleton_id,dict(singleton_proof,ks2Documents=[copied]),409)
+        separate_id, separate = draft("2","2-D",100.05)
+        single = review(separate_id,separate)
+        review(singleton_id,dict(singleton_proof,ks2Documents=[single]))
+        self.assertEqual(self.sql("SELECT ks3_id,ks2_id FROM customer_ks3_items ORDER BY ks2_id"),
+                         [(act,first_id),(act,other_id),(singleton_id,separate_id)])
+        self.api(accountant,"POST","/project-payments",payload,expected=409)
+        payload["customerActSnapshotHash"] = confirmed["partySnapshotHash"]
+        first=self.api(accountant,"POST","/project-payments",payload)
+        self.assertEqual(first["remainingOnAct"],200)
+        self.assertEqual(self.api(accountant,"POST","/project-payments",payload)["id"],first["id"])
+        self.api(accountant,"POST","/project-payments",dict(payload,amount=1),expected=409)
+        def receive(value, expected=200):
+            return self.api(accountant,"POST","/project-payments",
+                            dict(payload,amount=value,customerActPaymentKey=uuid4().hex), expected=expected)
+        receive(200.01,409)
+        second=receive(200)
+        self.assertEqual(second["remainingOnAct"],0)
+        receive(1,409)
+        reversal=self.api(director,"DELETE",f"/project-payments/{first['id']}")
+        again=self.api(director,"DELETE",f"/project-payments/{first['id']}")
+        self.assertEqual(again["reversalId"],reversal["reversalId"])
+        self.api(director,"DELETE",f"/project-payments/{reversal['reversalId']}",expected=409)
+        self.assertEqual(receive(100)["remainingOnAct"],0)
+        rows=[r for r in self.api(accountant,"GET","/project-payments")
+              if r.get("customerActDocumentId")==act]
+        self.assertEqual((len(rows),sum(r["amount"] for r in rows)),(4,300))
+        active={r["id"] for r in self.api(self.customer,"GET","/project-payments/customer-visible")}
+        self.assertIn(second["id"],active)
+        self.assertNotIn(first["id"],active)
+        self.assertEqual(self.sql("""SELECT COUNT(*) FROM customer_act_payments
+            WHERE company_id=2 AND document_id=%s AND snapshot_hash=%s AND project_id=%s""",
+            (act,saved["partySnapshotHash"],f["projectId"])),[(4,)])
+        review(again_id,dict(again_proof,ks2Documents=[one,two]),409)
+        self.assertEqual(self.sql("SELECT count(*) FROM customer_act_payments WHERE document_id IN (%s,%s)",
+                                  (first_id,other_id)),[(0,)])

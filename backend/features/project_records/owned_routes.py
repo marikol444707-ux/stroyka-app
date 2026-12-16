@@ -3,6 +3,7 @@ import json
 
 from fastapi import Depends, HTTPException, Request
 
+from ..customer_contract_parties.ks_collection import checked_amount
 from ..customer_contract_parties.storage import freeze_customer_contract_if_ready
 from ..customer_contract_parties.customer_act_storage import (
     freeze_customer_act_if_ready,
@@ -167,6 +168,8 @@ def register_owned_record_routes(app, deps):
                     basis = normalized_basis(data, side, document_type)
                     if is_customer_work_act(side, document_type) and not basis:
                         raise HTTPException(409, 'Для акта КС с заказчиком нужен подписанный договор-основание')
+                    if is_customer_work_act(side, document_type) and data.get('amount') not in (None, '', 0):
+                        data = {**data, 'amount': checked_amount(data['amount'])}
                     data = {**data, 'basisContractDocumentId': basis}
                 values = [data.get(key, defaults.get(key,'')) for key in fields]
                 for index,key in enumerate(fields):
@@ -210,7 +213,7 @@ def register_owned_record_routes(app, deps):
                         saved_side = frozen[1] if frozen and len(frozen) > 1 else None
                         saved_type = frozen[2] if frozen and len(frozen) > 2 else None
                         saved_basis = frozen[3] if frozen and len(frozen) > 3 else None
-                    protected = set(fields) - {'notes'}
+                    protected = (set(fields) - {'notes'}) | {'ks2Documents','bothSignaturesVerified','verifiedScanUrl'}
                     if frozen_snapshot is not None and any(key in data for key in protected):
                         legacy_contract_snapshot = (not saved_side and isinstance(frozen_snapshot, dict)
                                                     and frozen_snapshot.get('documentKind') != 'customerWorkAct')
@@ -220,6 +223,8 @@ def register_owned_record_routes(app, deps):
                         raise HTTPException(409, detail)
                     target_side = data.get('side', saved_side)
                     target_type = data.get('docType', saved_type)
+                    if is_customer_work_act(target_side, target_type) and 'amount' in data:
+                        data = {**data, 'amount': checked_amount(data['amount'])}
                     if 'basisContractDocumentId' in data:
                         data = {**data, 'basisContractDocumentId': normalized_basis(data, target_side, target_type)}
                     elif saved_basis is not None and not is_customer_work_act(target_side, target_type):

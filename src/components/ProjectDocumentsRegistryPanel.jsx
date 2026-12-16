@@ -13,6 +13,48 @@ const GROUPS = [
 const isCustomerContract = doc => doc?.side === 'customer' && /(договор|контракт|соглаш)/i.test(doc?.docType || '');
 const isCustomerKsAct = doc => doc?.side === 'customer' && ['Акт КС-2', 'Акт КС-3'].includes(doc?.docType);
 
+const isKs3 = doc => isCustomerKsAct(doc) && doc.docType === 'Акт КС-3';
+const rubles = amount => Number(amount || 0).toLocaleString('ru-RU', {minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';
+const cents = doc => Math.round(Number(doc.amount || 0)*100);
+
+function Ks3Review({doc, documents, confirmSigned, btnO, C, fileSrc}) {
+  const [picked, setPicked] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const used = documents.filter(isKs3).flatMap(d => d.partySnapshot?.includedKs2 || []);
+  const eligible = documents.filter(d =>
+    d.docType === 'Акт КС-2' && d.side === 'customer' && d.signStatus === 'Подписан' &&
+    d.projectId === doc.projectId && d.companyId === doc.companyId && doc.basisContractDocumentId &&
+    d.basisContractDocumentId === doc.basisContractDocumentId && d.partySnapshotHash &&
+    d.partySnapshot?.bothSignaturesVerified === true && d.partySnapshot?.frozenBy?.role === 'директор' &&
+    d.scanUrl && d.scanUrl !== doc.scanUrl && d.scanUrl === d.partySnapshot?.source?.fileUrl &&
+    cents(d)>0 && !used.some(item => item.documentId===d.id || item.fileId===d.partySnapshot.source.fileId));
+  const selected = eligible.filter(d=>picked.includes(d.partySnapshotHash));
+  const total = selected.reduce((sum,d)=>sum+cents(d),0);
+  const canConfirm = selected.length>0 && total===cents(doc) && selected.length===picked.length;
+  return (
+    <fieldset style={{flexBasis:'100%',minWidth:0,border:'1px solid '+C.border,borderRadius:8,padding:12,fontSize:13}}>
+      <legend>Акты КС-2 за этот период</legend>
+      {!eligible.length && <div>Сначала подтвердите КС-2 по тому же договору. Уже включённые акты здесь не показываются.</div>}
+      {eligible.map(d=><div key={d.id} style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',padding:'6px 0'}}>
+        <label style={{display:'inline-flex',gap:6,alignItems:'center'}}>
+          <input type="checkbox" checked={picked.includes(d.partySnapshotHash)} disabled={busy}
+            onChange={e=>{const on=e.target.checked;setPicked(current=>on
+              ? [...current,d.partySnapshotHash] : current.filter(hash=>hash!==d.partySnapshotHash));}}/>
+          КС-2 № {d.number || d.id} · {d.docDate} · {rubles(d.amount)}
+        </label>
+        <a href={fileSrc(d.scanUrl)} target="_blank" rel="noreferrer">Открыть КС-2</a>
+      </div>)}
+      <p style={{margin:'8px 0'}}>Выбрано {selected.length} на {rubles(total/100)} · КС-3 за период {rubles(doc.amount)}</p>
+      {selected.length>0 && !canConfirm && <p role="alert">Сумма выбранных КС-2 должна совпадать с суммой КС-3 за период.</p>}
+      <button type="button" disabled={!canConfirm || busy} style={{...btnO,opacity:canConfirm&&!busy?1:0.55}}
+        onClick={async()=>{if (!canConfirm || busy) return;setBusy(true);
+          try {await confirmSigned(doc,selected);} finally {setBusy(false);}}}>
+        Подтвердить обе подписи и состав КС-3
+      </button>
+    </fieldset>
+  );
+}
+
 export default function ProjectDocumentsRegistryPanel({
   projectId,
   projectName,
@@ -60,6 +102,11 @@ export default function ProjectDocumentsRegistryPanel({
         setDocError('Для акта КС с заказчиком выберите подписанный договор-основание');
         return;
       }
+      const amount=String(newProjectDoc.amount ?? '').replace(/\s/g,'').replace(',','.');
+      if (!/^\d{1,12}(\.\d{1,2})?$/.test(amount) || Number(amount)<=0) {
+        setDocError('Укажите сумму за период в рублях и копейках');
+        return;
+      }
       if (newProjectDoc.signStatus === 'Подписан') {
         setDocError('Сначала сохраните файл КС. Затем директор проверит подписи обеих сторон.');
         return;
@@ -70,7 +117,8 @@ export default function ProjectDocumentsRegistryPanel({
     const response = await fetch(API + '/project-documents', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({...newProjectDoc, projectId, projectName, uploadedBy: user.name}),
+      body: JSON.stringify({...newProjectDoc, projectId, projectName, uploadedBy: user.name,
+        ...(isCustomerKsAct(newProjectDoc)?{amount:String(newProjectDoc.amount).replace(/\s/g,'').replace(',','.')}:{} )}),
     });
     let result = {};
     try { result = await response.json(); } catch (_) {}
@@ -124,15 +172,17 @@ export default function ProjectDocumentsRegistryPanel({
     }
   };
 
-  const confirmSigned = async doc => {
+  const confirmSigned = async (doc, selected=[]) => {
     const ks = isCustomerKsAct(doc);
     if (ks && (user?.role !== 'директор' || !doc.scanUrl ||
       !window.confirm('Вы проверили загруженный экземпляр «' + doc.docType + ' № ' + (doc.number || doc.id) +
-        '» и подтверждаете, что на нём есть подписи обеих сторон?'))) return;
+        '» на '+rubles(doc.amount)+(isKs3(doc)?' и выбранные КС-2 ('+selected.length+')':'')+
+        ' и подтверждаете наличие обеих подписей?'))) return;
     const response = await fetch(API + '/project-documents/' + doc.id, {
       method:'PUT',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({signStatus:'Подписан',
-        ...(ks ? {bothSignaturesVerified:true,verifiedScanUrl:doc.scanUrl} : {})}),
+        ...(ks ? {bothSignaturesVerified:true,verifiedScanUrl:doc.scanUrl} : {}),
+        ...(isKs3(doc)?{ks2Documents:selected.map(d=>({documentId:d.id,partySnapshotHash:d.partySnapshotHash}))}:{})}),
     });
     let result={};
     try { result=await response.json(); } catch (_) {}
@@ -217,7 +267,7 @@ export default function ProjectDocumentsRegistryPanel({
             </select>
             {isCustomerKsAct(newProjectDoc) && (
               <label style={{gridColumn:'span 2',color:C.text,fontSize:'12px'}}>
-                Сохраните экземпляр КС с подписями обеих сторон. После проверки директором его можно выбрать при оплате.<br/>
+                Загрузите экземпляр с обеими подписями. Директор подтвердит КС-2 и включит их в КС-3. Поступление учитывается только по КС-3.<br/>
                 Договор-основание
                 <select aria-label="Договор-основание" value={newProjectDoc.basisContractDocumentId || ''}
                   onChange={e => setNewProjectDoc({...newProjectDoc,basisContractDocumentId:e.target.value ? Number(e.target.value) : null})}
@@ -232,6 +282,12 @@ export default function ProjectDocumentsRegistryPanel({
                 </span>
               </label>
             )}
+            {isCustomerKsAct(newProjectDoc) && <label style={{gridColumn:'span 2',fontSize:13}}>
+              Сумма за отчётный период, ₽
+              <input aria-label="Сумма за отчётный период, ₽" inputMode="decimal" placeholder="0,00"
+                value={newProjectDoc.amount ?? ''} style={{...inp,margin:'4px 0 0'}}
+                onChange={e=>setNewProjectDoc({...newProjectDoc,amount:e.target.value})}/>
+            </label>}
           </div>
           <input placeholder="Примечание" value={newProjectDoc.notes} onChange={e => setNewProjectDoc({...newProjectDoc, notes: e.target.value})} style={{...inp, marginTop: '10px'}}/>
           <div style={{display: 'flex', alignItems: 'center', gap: '10px', marginTop: '10px', flexWrap: 'wrap'}}>
@@ -292,6 +348,9 @@ export default function ProjectDocumentsRegistryPanel({
                   <div style={{flex: 1, minWidth: 0}}>
                     <b style={{fontSize: '12px', color: C.text}}>{doc.docType}{doc.number ? ' № ' + doc.number : ''}{doc.contractVersion ? ' · версия ' + doc.contractVersion : ''}</b>
                     <p style={{color: C.textSec, margin: '2px 0', fontSize: '11px'}}>{[doc.docDate, doc.counterparty, doc.notes].filter(Boolean).join(' · ') || '—'}</p>
+                    {isCustomerKsAct(doc)&&<p style={{fontSize:12,margin:'4px 0'}}>За период {rubles(doc.amount)}</p>}
+                    {isKs3(doc)&&doc.partySnapshot?.includedKs2?.length>0&&
+                      <p style={{fontSize:12,margin:'4px 0'}}>Включены КС-2 {doc.partySnapshot.includedKs2.map(d=>'№ '+(d.number||d.documentId)+' на '+rubles(d.amount)).join(', ')}</p>}
                     {doc.partySnapshot&&<p style={{color:C.success,margin:'3px 0 0',fontSize:'10px',fontWeight:700}}>{doc.partySnapshot.documentKind==='customerWorkAct'?'Стороны и договор-основание зафиксированы':'Реквизиты сторон зафиксированы'}</p>}
                     {doc.partySnapshot?.contractBasis&&<p style={{color:C.textMuted,margin:'2px 0 0',fontSize:'10px'}}>По договору {doc.partySnapshot.contractBasis.number?'№ '+doc.partySnapshot.contractBasis.number:'#'+doc.partySnapshot.contractBasis.documentId}{doc.partySnapshot.contractBasis.version?' · версия '+doc.partySnapshot.contractBasis.version:''}</p>}
                   </div>
@@ -320,6 +379,8 @@ export default function ProjectDocumentsRegistryPanel({
                   {doc.scanUrl&&!doc.partySnapshot&&doc.signStatus!=='Подписан'&&(
                     isCustomerKsAct(doc)&&user?.role!=='директор'
                       ? <span style={{fontSize:'12px'}}>Ожидает проверки директора</span>
+                      : isKs3(doc) ? <Ks3Review key={doc.id+':'+doc.scanUrl} doc={doc} documents={docs}
+                          confirmSigned={confirmSigned} fileSrc={fileSrc} btnO={btnO} C={C}/>
                       : <button type="button" onClick={()=>confirmSigned(doc)} style={{...btnO,padding:'5px 9px',fontSize:'12px'}}>
                           {isCustomerKsAct(doc)?'Подтвердить обе подписи':'Подтвердить подпись'}
                         </button>)}

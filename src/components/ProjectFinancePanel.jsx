@@ -92,7 +92,8 @@ export default function ProjectFinancePanel({
   };
 
   const verifiedActs = (projectDocuments || []).filter(doc =>
-    doc.side === 'customer' && ['Акт КС-2','Акт КС-3'].includes(doc.docType) &&
+    doc.side === 'customer' && doc.docType === 'Акт КС-3' &&
+    Array.isArray(doc.partySnapshot?.includedKs2) && doc.partySnapshot.includedKs2.length>0 &&
     Number(doc.companyId) === Number(project?.companyId ?? project?.company_id) &&
     Number(doc.projectId) === Number(project?.id) && doc.signStatus === 'Подписан' &&
     doc.scanUrl && doc.partySnapshotHash && doc.partySnapshot?.bothSignaturesVerified === true &&
@@ -110,11 +111,11 @@ export default function ProjectFinancePanel({
       return;
     }
     if (customerPaymentForm.actId && !paymentBasis) {
-      setCustomerPaymentError('Данные КС изменились. Выберите актуальный экземпляр.');
+      setCustomerPaymentError('Данные КС-3 изменились. Выберите актуальный экземпляр.');
       return;
     }
     if (paymentBasis && amount > remaining(paymentBasis)) {
-      setCustomerPaymentError('Сумма превышает неоплаченный остаток по выбранной КС.');
+      setCustomerPaymentError('Сумма превышает неоплаченный остаток по выбранной КС-3.');
       return;
     }
     setCustomerPaymentBusy(true);
@@ -226,13 +227,13 @@ export default function ProjectFinancePanel({
                   setCustomerPaymentForm({...customerPaymentForm,actId,snapshot:selected?.partySnapshotHash});
                   setCustomerPaymentError('');
                 }}>
-                <option value="">Поступление по объекту без привязки к КС</option>
+                <option value="">Поступление по объекту без привязки к КС-3</option>
                 {verifiedActs.map(doc=><option key={doc.id} value={doc.id} disabled={remaining(doc)<=0}>
                   {doc.docType} № {doc.number || doc.id} · {doc.docDate} · остаток {remaining(doc).toLocaleString('ru-RU')} ₽
                 </option>)}
               </select>
-              {!verifiedActs.length && <span>КС появится после проверки обеих подписей директором.</span>}
-              {paymentBasis && <span>Сумма КС {Number(paymentBasis.amount).toLocaleString('ru-RU')} ₽ · осталось {remaining(paymentBasis).toLocaleString('ru-RU')} ₽</span>}
+              {!verifiedActs.length && <span>КС-3 появится после того, как директор подтвердит подписи и состав КС-2.</span>}
+              {paymentBasis && <span>Включены КС-2 {paymentBasis.partySnapshot.includedKs2.map(d=>'№ '+(d.number||d.documentId)).join(', ')} · КС-3 за период {Number(paymentBasis.amount).toLocaleString('ru-RU')} ₽ · осталось {remaining(paymentBasis).toLocaleString('ru-RU')} ₽</span>}
             </label>
             <input
               type="number"

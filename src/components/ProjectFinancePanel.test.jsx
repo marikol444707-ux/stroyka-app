@@ -77,10 +77,11 @@ test('act payment sends the approved original, not another project or unconfirme
   global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>({ok:true,id:93})});
   try {
     const file='/tenant-files/23/content';
-    const act={id:5,side:'customer',companyId:7,projectId:17,docType:'Акт КС-2',number:'Д-5',
+    const act={id:5,side:'customer',companyId:7,projectId:17,docType:'Акт КС-3',number:'Д-5',
       signStatus:'Подписан',scanUrl:file,amount:300,partySnapshotHash:'a'.repeat(64),
-      partySnapshot:{bothSignaturesVerified:true,frozenBy:{role:'директор'},source:{fileUrl:file}}};
-    renderPanel([act,{...act,id:6,companyId:3},{...act,id:7,projectId:28},
+      partySnapshot:{includedKs2:[{documentId:84}],bothSignaturesVerified:true,frozenBy:{role:'директор'},source:{fileUrl:file}}};
+    renderPanel([act,{...act,id:10,docType:'Акт КС-2'},{...act,id:11,partySnapshot:{...act.partySnapshot,includedKs2:[]}},
+      {...act,id:6,companyId:3},{...act,id:7,projectId:28},
       {...act,id:8,partySnapshot:null},{...act,id:9,scanUrl:'/tenant-files/24/content'}]);
     fireEvent.click(screen.getByRole('button',{name:/Оплата от заказчика/}));
     const choice=screen.getByLabelText('Основание поступления');

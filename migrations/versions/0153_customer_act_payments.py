@@ -1,4 +1,4 @@
-"""An optional customer receipt is linked once to one confirmed KS original."""
+"""Receipts against KS-3 with a unique, confirmed set of KS-2 originals."""
 from alembic import op
 
 revision = "0153_customer_act_payments"
@@ -10,6 +10,18 @@ depends_on = None
 def upgrade():
     op.execute("SET LOCAL lock_timeout = '5s'")
     op.execute("SET LOCAL statement_timeout = '60s'")
+    op.execute("""
+        CREATE TABLE customer_ks3_items (
+            company_id BIGINT NOT NULL,
+            project_id BIGINT NOT NULL,
+            ks3_id BIGINT NOT NULL REFERENCES project_documents(id),
+            ks2_id BIGINT PRIMARY KEY REFERENCES project_documents(id),
+            ks2_hash VARCHAR(64) NOT NULL,
+            ks2_file_id BIGINT NOT NULL UNIQUE REFERENCES file_ownership(id),
+            CHECK (ks3_id <> ks2_id)
+        )
+    """)
+    op.execute("CREATE INDEX customer_ks3_by_document ON customer_ks3_items(company_id,project_id,ks3_id)")
     op.execute("""
         CREATE TABLE customer_act_payments (
             payment_id BIGINT PRIMARY KEY REFERENCES project_payments(id),

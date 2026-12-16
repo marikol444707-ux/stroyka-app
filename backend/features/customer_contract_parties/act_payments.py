@@ -4,6 +4,7 @@ from uuid import UUID
 
 from fastapi import HTTPException
 
+from .ks_collection import checked_amount, ks3_items
 from .snapshot import contract_snapshot_digest
 from .customer_act_storage import is_customer_work_act
 
@@ -41,6 +42,8 @@ def record_receipt(cur, data, actor, company, project, name, package, amount, da
     doc = cur.fetchone()
     if not doc:
         raise HTTPException(404, "Документ КС не найден на выбранном объекте")
+    if doc["doc_type"] != "Акт КС-3" or doc["side"] != "customer":
+        raise HTTPException(409, "Поступление можно привязать только к КС-3 с подтверждёнными КС-2")
     snap = doc["party_snapshot_json"] or {}
     signer = snap.get("frozenBy") or {}
     source = snap.get("source") or {}
@@ -50,6 +53,8 @@ def record_receipt(cur, data, actor, company, project, name, package, amount, da
             or signer.get("role") != "директор" or not signer.get("userId")
             or not doc["client_id"] or doc["client_id"] != doc["customer_client_id"]
             or (snap.get("document") or {}).get("id") != doc_id
+            or (snap.get("document") or {}).get("documentType") != "Акт КС-3"
+            or checked_amount(snap["document"].get("amount")) != checked_amount(doc["amount"])
             or (snap.get("project") or {}).get("id") != project
             or (snap.get("executor") or {}).get("companyId") != company
             or (snap.get("customer") or {}).get("clientId") != doc["client_id"]
@@ -62,6 +67,7 @@ def record_receipt(cur, data, actor, company, project, name, package, amount, da
                 (source["fileId"], company, project))
     if not cur.fetchone():
         raise HTTPException(409, "Оригинал КС недоступен. Проверьте вложение")
+    ks3_items(cur, snap, snap.get("includedKs2"), reserve=False)
     label = f"Поступление по акту {doc['doc_type'].split()[-1]} №{doc['number'] or doc_id}"
     memo = label + (" · " + str(note).strip() if str(note or "").strip() else "")
     cur.execute("""SELECT k.payment_id,k.document_id,k.project_id,k.recorded_by,p.amount,p.note,p.date,p.work_package
@@ -82,7 +88,7 @@ def record_receipt(cur, data, actor, company, project, name, package, amount, da
     paid = Decimal(str(cur.fetchone()["paid"]))
     limit = Decimal(str(doc["amount"] or 0))
     if paid < 0 or paid + value > limit:
-        raise HTTPException(409, "Сумма превышает неоплаченный остаток по выбранной КС")
+        raise HTTPException(409, "Сумма превышает неоплаченный остаток по выбранной КС-3")
     cur.execute("""INSERT INTO project_payments(company_id,project_name,work_package,amount,note,date,added_by)
                    VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
                 (company,name,package,value,memo,day,author))

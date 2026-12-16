@@ -5,6 +5,7 @@ import re
 
 from fastapi import HTTPException
 
+from .ks_collection import checked_amount, ks3_items
 from .snapshot import contract_snapshot_digest, is_customer_contract
 
 
@@ -127,6 +128,7 @@ def freeze_customer_act_if_ready(cur, document_id, actor, *, confirmation=None):
         raise HTTPException(409, "Откройте актуальный файл КС и подтвердите наличие подписей обеих сторон")
     if contract_snapshot.get("source", {}).get("fileId") == source["id"]:
         raise HTTPException(409, "Для акта нужен отдельный подписанный экземпляр КС")
+    checked_amount(document.get("amount"))
     snapshot = {
         "schemaVersion": 2,
         "bothSignaturesVerified": True,
@@ -156,6 +158,10 @@ def freeze_customer_act_if_ready(cur, document_id, actor, *, confirmation=None):
         },
         "missingOptionalRequisites": list(contract_snapshot.get("missingOptionalRequisites") or []),
     }
+    if _text(document.get("doc_type")).casefold() == "акт кс-3":
+        snapshot["includedKs2"] = ks3_items(cur, snapshot, confirmation.get("ks2Documents"), reserve=True)
+    elif "ks2Documents" in confirmation:
+        raise HTTPException(409, "Включать акты КС-2 можно только в КС-3")
     digest = contract_snapshot_digest(snapshot)
     encoded = json.dumps(snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     cur.execute("UPDATE file_ownership SET retained_at=COALESCE(retained_at,NOW()) WHERE id=%s", (source["id"],))
