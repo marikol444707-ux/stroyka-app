@@ -635,7 +635,7 @@ def _estimate_item_type_backend(item: dict, section_name: str = "") -> str:
         return "work"
     if raw in ("material", "материал", "materials", "материалы") or "материал" in raw:
         return "material"
-    if raw in ("equipment", "оборудование", "delivery", "доставка", "other", "прочее"):
+    if raw in ("equipment", "оборудование", "delivery", "доставка", "transport", "other", "прочее"):
         return "other"
     if any(m in text for m in material_markers) and not any(w in text for w in strong_work_markers):
         return "material"

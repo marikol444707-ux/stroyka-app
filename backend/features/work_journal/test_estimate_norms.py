@@ -1,0 +1,89 @@
+import unittest
+from unittest.mock import Mock, patch
+
+from fastapi import HTTPException
+from . import helpers as journal
+from .estimate_norms import load_position_norms, position_norm
+
+
+def norm(value):
+    return str(value or "").casefold().strip()
+
+
+class PositionNormTests(unittest.TestCase):
+    def setUp(self):
+        self.work = dict(itemType="work", id=87, name="Окраска", workKey="W", quantity=20, unit="м2",
+                         sourceNumbered=True, isImported=True, sourceRow=15)
+        self.child = dict(itemType="material", name="Грунт", quantity=5, unit="кг", sourceRow=16,
+                          parentWorkKey="W", isImported=True, sourceNumbered=False, importKind="resource",
+                          resourceRole="material")
+        self.sections = [{"name": "Стены", "items": [self.work, self.child]}]
+        self.cur = Mock()
+        self.cur.fetchone.return_value = {"sections_json": self.sections}
+        self.options = dict(company_id=33, project_id=12, estimate_id=9, work_name="Окраска",
+                            work_qty=4, work_unit="м2", section_name="Стены", estimate_item_key="87",
+                            item_keys=lambda t, *a: [str(t["id"])], unit_key=norm)
+        self.deps = patch.multiple(journal, _norm_key_text=norm, _norm_base_unit=norm,
+                                   _estimate_item_key_candidates=self.options["item_keys"],
+                                   _float_or_zero=lambda x: float(x or 0), WORKER_EXECUTION_ROLES={"мастер"},
+                                   _material_control_key_resolved=lambda *a, **kw: ("грунт", "кг"))
+        self.deps.start()
+        self.addCleanup(self.deps.stop)
+
+    def load(self, **kwargs):
+        with patch("backend.features.estimates.calculations._work_no_material_norm_reason", return_value=""):
+            return load_position_norms(self.cur, **{**self.options, **kwargs})
+
+    def test_scopes_to_one_active_estimate_one_parent_and_exact_unit(self):
+        values = self.load()
+        sql, params = self.cur.execute.call_args.args
+        self.assertEqual(params, (9, 33, 12))
+        for part in ("company_id=%s", "project_id=%s", "status='Активная'"):
+            self.assertIn(part, sql)
+        self.assertEqual(position_norm(values, self.child, norm)["normQuantity"], 1)
+        self.assertIsNone(position_norm(values, {**self.child, "unit": "л"}, norm))
+        for other in ({"work_unit": "м3"}, {"section_name": "Потолки"}, {"estimate_item_key": "88"},
+                      {"work_name": "Штукатурка"}, {"project_id": None}, {"work_qty": 0}):
+            self.assertEqual(self.load(**other), {})
+        self.cur.fetchone.return_value = None
+        self.assertEqual(self.load(), {})
+
+    def test_ambiguity_deduction_or_standalone_material_does_not_create_limit(self):
+        for variant in ({**self.work, "id": 88}, {**self.child, "quantity": -1, "itemType": "adjustment"},
+                        {**self.child, "sourceNumbered": True}):
+            self.sections[0]["items"] = [self.work, self.child, variant]
+            self.assertEqual(self.load(), {})
+        self.sections[0]["items"] = [self.work, self.child, {**self.child, "sourceRow": 17}]
+        self.assertEqual(self.load(), {("грунт", "кг"): 2})
+
+    def test_separate_batches_share_allowance_and_keep_stock_identifiers(self):
+        opt = {k: v for k, v in self.options.items() if k not in ("item_keys", "unit_key")}
+        parts = [{"name": n, "quantity": 3, "unit": "кг", "batch": i} for i, n in enumerate(("Грунт", "Грунт А"))]
+        with patch.object(journal, "_server_work_material_norm", return_value={"normQuantity": 4.49}), \
+                patch.object(journal, "load_position_norms") as load:
+            check = journal._validate_work_material_norm_reasons
+            with self.assertRaises(HTTPException) as error:
+                check(parts, self.cur, actor_role="мастер", project="Дом", **opt)
+            self.assertIn("1.51", error.exception.detail)
+            with self.assertRaises(HTTPException):
+                check(parts, self.cur, actor_role="директор", project="Дом", **opt)
+            parts[1]["overNormReason"] = "Подтверждено замером"
+            check(parts, self.cur, actor_role="директор", project="Дом", **opt)
+            with self.assertRaises(HTTPException):
+                check(parts, self.cur, actor_role="мастер", project="Дом", **opt)
+            for t in parts:
+                t["quantity"] = 2
+            check(parts, self.cur, actor_role="мастер", project="Дом", **opt)
+            self.assertEqual([t["batch"] for t in parts], [0, 1])
+            load.assert_not_called()
+
+    def test_fallback_uses_server_quantity_and_rejects_fake_norm(self):
+        opt = {k: v for k, v in self.options.items() if k not in ("item_keys", "unit_key")}
+        material = {"name": "Грунт", "quantity": 1, "unit": "кг", "normQuantity": 1000}
+        with patch.object(journal, "_server_work_material_norm", return_value=None), \
+                patch("backend.features.estimates.calculations._work_no_material_norm_reason", return_value=""):
+            journal._validate_work_material_norm_reasons([material], self.cur, actor_role="мастер", **opt)
+            self.assertEqual(material["normQuantity"], 1)
+            self.cur.fetchone.return_value = None
+            with self.assertRaises(HTTPException):
+                journal._validate_work_material_norm_reasons([material], self.cur, actor_role="мастер", **opt)

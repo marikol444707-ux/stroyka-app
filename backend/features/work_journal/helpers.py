@@ -14,6 +14,7 @@ import json
 import math
 import re
 from decimal import Decimal
+from .estimate_norms import load_position_norms, position_norm
 from .performer import journal_staff_id_sql
 from ..money import amount_column, cents
 
@@ -420,7 +421,10 @@ def _server_work_material_norm(cur, material: dict, *, company_id=None, project:
 
 def _validate_work_material_norm_reasons(items, cur=None, *, company_id=None, project: str = "", estimate_id=None,
                                          work_name: str = "", section_name: str = "",
-                                         work_qty=0, work_unit: str = "", actor_role: str = ""):
+                                         work_qty=0, work_unit: str = "", actor_role: str = "",
+                                         project_id=None, estimate_item_key=""):
+    position_norms = None
+    groups = {}
     for material in items or []:
         name = (material.get("name") or "").strip()
         qty = _float_or_zero(material.get("quantity"))
@@ -437,6 +441,15 @@ def _validate_work_material_norm_reasons(items, cur=None, *, company_id=None, pr
                 work_qty=work_qty,
                 work_unit=work_unit,
             )
+        if cur is not None and not server_norm and project_id and estimate_item_key:
+            if position_norms is None:
+                position_norms = load_position_norms(
+                    cur, company_id=company_id, project_id=project_id, estimate_id=estimate_id,
+                    estimate_item_key=estimate_item_key, work_name=work_name, section_name=section_name,
+                    work_qty=work_qty, work_unit=work_unit, item_keys=_estimate_item_key_candidates,
+                    unit_key=_norm_base_unit,
+                )
+            server_norm = position_norm(position_norms, material, _norm_base_unit)
         if server_norm:
             material.update(server_norm)
         elif _float_or_zero(material.get("normQuantity") or material.get("norm_quantity")) > 0:
@@ -450,6 +463,22 @@ def _validate_work_material_norm_reasons(items, cur=None, *, company_id=None, pr
         norm_qty = _float_or_zero(material.get("normQuantity") or material.get("norm_quantity"))
         if not name or qty <= 0 or norm_qty <= 0:
             continue
+        # The allowance belongs to the entire journal entry, even when stock
+        # is drawn from multiple batches. Never merge the physical movements.
+        unit = _norm_base_unit(material.get("unit") or "шт")
+        key = (_norm_key_text(name), unit)
+        if cur is not None and project and len(items) > 1:
+            key = (_material_control_key_resolved(cur, project, name, unit, company_id=company_id), unit)
+        group = groups.setdefault(key, {"material": material, "norm": norm_qty, "qty": Decimal(0), "reason": ""})
+        if group["norm"] != norm_qty:
+            raise HTTPException(status_code=400, detail="Для строк одного материала указаны разные нормы расхода")
+        group["qty"] += Decimal(str(qty))
+        group["reason"] = group["reason"] or (material.get("overNormReason") or material.get("over_norm_reason") or "").strip()
+
+    for group in groups.values():
+        material = group["material"]
+        name = material["name"]
+        qty, norm_qty = float(group["qty"]), group["norm"]
         tolerance = max(0.001, norm_qty * 0.10)
         if qty <= norm_qty + tolerance:
             continue
@@ -464,8 +493,7 @@ def _validate_work_material_norm_reasons(items, cur=None, *, company_id=None, pr
                     + ". Исполнитель не может списывать перерасход напрямую: оформите запрос на перерасход для прораба/директора"
                 ),
             )
-        reason = (material.get("overNormReason") or material.get("over_norm_reason") or "").strip()
-        if not reason:
+        if not group["reason"]:
             raise HTTPException(
                 status_code=400,
                 detail=(

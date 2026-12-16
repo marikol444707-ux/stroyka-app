@@ -65,9 +65,14 @@ export const normalizeEstimateItemType = (it={}, sectionName='') => {
   const importedWorkMoneyOnly = Boolean(it.isImported) && explicitKnown === 'work' && totalWorkLike > 0 && totalMaterialLike <= 0 && lineTotalLike >= 0;
   const weakExplicitMaterial = explicitKnown === 'material' && (codeLooksWork || nameLooksStrongWork);
   const weakExplicitWork = explicitKnown === 'work' && !nameLooksStrongWork && (codeLooksResource || nameMaterialShouldWin || nameEquipmentShouldWin || nameTransportShouldWin || toNum(it.quantity) < 0 || lineTotalLike < 0);
+  // Negative summary charges change cost, never the amount of stock to order.
+  if (it.isImported && explicitKnown === 'overhead' && it.lineTotalSource?.startsWith('workbook_')) return 'overhead';
   if (estimateItemLooksResourceAdjustment(it, sectionName)) return 'adjustment';
   if ((toNum(it.quantity) < 0 || lineTotalLike < 0) && ['material','equipment','transport'].includes(explicitKnown)) return 'adjustment';
   if ((toNum(it.quantity) < 0 || lineTotalLike < 0) && (codeLooksResource || nameLooksMaterial || nameLooksEquipment || nameLooksTransport) && !nameLooksStrongWork) return 'adjustment';
+  // A resource code and role beat a verb in a name such as «Шпатлевка масляно-клеевая».
+  if (it.isImported && it.importKind === 'resource' && it.resourceRole === explicitKnown
+      && ['material', 'equipment', 'transport'].includes(explicitKnown) && !codeLooksWork) return explicitKnown;
   // A resource summary contains its parent work's entire title, including action verbs.
   if (it.isImported && it.importKind === 'aggregate_material' && totalMaterialLike > 0 && totalWorkLike <= 0) return 'material';
   if (importedWorkMoneyOnly && !codeLooksResource) return 'work';

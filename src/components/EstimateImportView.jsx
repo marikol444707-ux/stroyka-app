@@ -59,13 +59,16 @@ export default function EstimateImportView({
               {importPreview.est.name + ' · ' + importPreview.est.workPackage + ' · ' + importPreview.est.status
                 + ' · разделов ' + importPreview.sectionCount + ' · строк ' + importPreview.lineCount}
             </p>
+            {totals?.requiresReview && <p role="alert" style={{color:C.danger}}>
+              Сохранение только в черновик. {totals.warning}
+            </p>}
             {totals?.totalMismatch && <p role="alert" style={{color:C.danger}}>
               Итоги не совпадают. В файле {money(totals.declaredTotal)}, по строкам {money(totals.parsedTotal)}.
               Расхождение {money(totals.difference)}. Перед активацией сверьте черновик с оригиналом.
             </p>}
             <div style={{display: 'flex', gap: '8px'}}>
               <button type="button" onClick={onConfirmImport} style={{padding: '8px 12px'}}>
-                {totals?.totalMismatch ? 'Сохранить черновик' : 'Сохранить импорт'}
+                {totals?.totalMismatch || totals?.requiresReview ? 'Сохранить черновик' : 'Сохранить импорт'}
               </button>
               <button type="button" onClick={onCancelImport} style={{padding: '8px 12px'}}>Отмена</button>
             </div>

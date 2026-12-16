@@ -13,6 +13,8 @@ from io import BytesIO
 from fastapi import Depends, File, UploadFile
 
 from ..request_capacity import request_slot
+from .grand_totals import contract_charges, lsr_charges
+from .section_index import grey_positions, review_section_index, section_index_header
 from .units import unglue_estimate_unit
 
 
@@ -149,7 +151,7 @@ def register_smeta_parser_module(app, deps):
             material_words = ("материал", "труба", "кабель", "провод", "смесь", "раствор", "ротбанд", "кнауф", "штукатурка", "штукатурк", "шпатлевка", "шпатлевк", "шпаклевка", "шпаклевк", "клей", "краска", "акрил", "грунтовка", "цемент", "бетон", "кирпич", "блок", "лист", "профиль", "саморез", "шуруп", "анкер", "болт", "гайк", "шайб", "плитка", "плитк", "керамическ", "керамогранит", "гранит", "livorno", "ливорно", "axima", "аксима", "линолеум", "арматур", "битум", "бризол", "лак", "мастик", "утеплитель", "рубероид", "пвх", "уголок", "уголк", "угол", "подвес", "маяк", "рейк", "лента", "серпян", "панель", "плинтус", "наличник", "дюбел", "втулк", "скреп", "крепеж", "металлочереп", "черепиц", "монтеррей", "кровл", "кроншт", "направл", "фитинг", "муфт", "клапан", "американ", "воздухоотвод", "радиатор", "светиль", "ламп", "розет", "выключ", "доска", "брус", "фанер", "осп", "osb", "гвозд", "шпил", "перфолента")
             lsr_service_tokens = (
                 "итого", "всего", "в том числе", "объем=", "объём=",
-                "фот", "средства на оплату труда", "нормативные затраты труда",
+                "средства на оплату труда", "нормативные затраты труда",
                 "накладные расходы", "сметная прибыль", "индекс", "индексы",
                 "коэффициент к итогам", "коэффициенты к итогам",
                 "заготовительно-складские", "заготовительно складские",
@@ -247,7 +249,7 @@ def register_smeta_parser_module(app, deps):
                     return True
                 if "пр/" in code_key or "648/" in code_key:
                     return True
-                if any(token in name_key for token in lsr_service_tokens):
+                if re.match(r"^фот\b", name_key) or any(token in name_key for token in lsr_service_tokens):
                     return True
                 return False
 
@@ -274,7 +276,9 @@ def register_smeta_parser_module(app, deps):
                     "монтаж", "демонтаж", "устройство", "установка", "разбор",
                     "разборка", "снятие", "очистка", "отбивка", "облицовка",
                     "окраска", "грунтование", "штукатурка поверхностей", "стяжка",
-                    "смена", "прокладка", "подключение", "ремонт"
+                    "смена", "прокладка", "подключение", "ремонт",
+                    "армирование ", "штукатурка по ", "штукатурка сухими ",
+                    "гладкая облицовка ", "кладка ", "сборка ",
                 )
                 if any(name_key.startswith(prefix) for prefix in work_starts):
                     return False
@@ -568,12 +572,19 @@ def register_smeta_parser_module(app, deps):
                     result["lineTotalSource"] = "base_total"
                     return result
 
+                # An explicit zero can suppress a resource in this position.
+                # A quantity, percentage or unit price is not a line amount.
+                if base_total == 0 or current_total == 0:
+                    result["lineTotalSource"] = "explicit_zero"
+                    return result
                 if base_unit_price is not None and quantity_final is not None:
-                    coeff = float(cost_coeff) if cost_coeff not in (None, 0) else 1
+                    coeff = float(cost_coeff) if cost_coeff is not None else 1
                     result["lineTotal"] = round(float(base_unit_price) * coeff * float(quantity_final), 2)
                     result["lineTotalSource"] = "unit_price_x_quantity"
                     return result
 
+                if columns.get("cost_total") is not None or columns.get("cost_current_total") is not None:
+                    return result
                 fallback = _pick_lsr_sum(row, (), unit_idx)
                 result["lineTotal"] = fallback
                 result["lineTotalSource"] = "fallback_scan" if fallback else ""
@@ -599,7 +610,8 @@ def register_smeta_parser_module(app, deps):
                         indexes["transport"] = float(idx_value)
                 return indexes
 
-            lsr_indexes = _lsr_summary_indexes(lsr_columns) if file_type == "lsr" else {}
+            index_header = section_index_header(sheet_rows, lsr_columns) if file_type == "lsr" else None
+            lsr_indexes = _lsr_summary_indexes(lsr_columns) if file_type == "lsr" and index_header is None else {}
 
             def _lsr_cost_kind(name_value):
                 key = _lsr_text_key(name_value)
@@ -612,7 +624,7 @@ def register_smeta_parser_module(app, deps):
                     return "machine"
                 if compact == "м":
                     return "material_total"
-                if "вспомогательные ненормируемые материальные ресурсы" in key:
+                if re.match(r"^вспомогательные ненормируемые (?:материальные )?ресурсы\b", key):
                     return "auxiliary_material"
                 if key.startswith("нр "):
                     return "overhead"
@@ -630,7 +642,7 @@ def register_smeta_parser_module(app, deps):
                     return lsr_indexes.get("equipment") or lsr_indexes.get("material") or 1
                 if kind in ("transport",):
                     return lsr_indexes.get("transport") or lsr_indexes.get("machine") or 1
-                if kind in ("material", "material_total"):
+                if kind in ("material", "material_total", "auxiliary_material"):
                     return lsr_indexes.get("material") or 1
                 if "эксплуатация машин" in text or "машин" in text or "механизм" in text:
                     return lsr_indexes.get("machine") or 1
@@ -721,6 +733,8 @@ def register_smeta_parser_module(app, deps):
                             if cost_kind == "material_total":
                                 if int(current_work_ref.get("resourceCount") or 0) == 0 and abs(line_money) > 0.0001:
                                     agg_item = {
+                                        "sourceRow": data_start_row + i,
+                                        "sourceNumbered": False,
                                         "section": current_section,
                                         "name": "Материалы по позиции: " + current_work_ref.get("workName", ""),
                                         "unit": "компл",
@@ -776,9 +790,13 @@ def register_smeta_parser_module(app, deps):
                         qty_coeff_idx = lsr_columns.get("quantity_coeff")
                         qty_final_idx = lsr_columns.get("quantity_final")
                         unit_raw = str(row[unit_idx_hint]).strip() if unit_idx_hint is not None and len(row) > unit_idx_hint and row[unit_idx_hint] else "шт"
+                        # ГРАНД-Смета marks equipment by an О after the position
+                        # number, even if the code belongs to a materials catalogue.
+                        if num_is_main and re.fullmatch(r"\d+[ \t\n\r\xa0]+[Оо]", str(num).strip()):
+                            item_type = "equipment"
                         if (item_type == "material" and num_is_main
                                 and re.fullmatch(r"1\s*(?:т\.?|тонна)\s*груз(?:а|ов)", _lsr_text_key(unit_raw))
-                                and _lsr_text_key(name_col).startswith(("погрузка", "разгрузка", "перевозка"))):
+                                and _lsr_text_key(name_col).startswith(("погрузка", "разгрузка", "перевозка", "погрузочные работы", "разгрузочные работы"))):
                             item_type = "transport"
                         inferred_unit = _infer_lsr_unit(unit_raw, name_col, item_type)
                         raw_qty = _row_float(row[qty_final_idx]) if qty_final_idx is not None and len(row) > qty_final_idx else None
@@ -815,6 +833,8 @@ def register_smeta_parser_module(app, deps):
 
                         item = {
                             "section": current_section,
+                            "sourceRow": i + data_start_row,
+                            "sourceNumbered": num_is_main,
                             "name": name_col,
                             "unit": unit,
                             "quantity": qty,
@@ -889,13 +909,12 @@ def register_smeta_parser_module(app, deps):
                             total = float(unit_price) * float(raw_qty or 0)
                         total = round(float(total or 0), 2)
                         item_type = "material" if _lsr_name_looks_resource(name) else "work"
-                        is_resource_adjustment = item_type == "material" and (
-                            float(unit_qty or 0) < -0.0001 or total < 0
-                        )
+                        is_resource_adjustment = float(unit_qty or 0) < -0.0001 or total < 0
                         if is_resource_adjustment:
                             item_type = "adjustment"
                         results.append({
                             "section": current_section,
+                            "sourceRow": data_start_row + i,
                             "name": name,
                             "unit": unit,
                             "quantity": round(float(unit_qty or 0), 4),
@@ -958,8 +977,24 @@ def register_smeta_parser_module(app, deps):
                     continue
         
             vat_summary = None
+            review = {}
             declared_total, declared_source = _extract_declared_estimate_total() if file_type in ("lsr", "contract") else (0, "")
             if file_type in ("lsr", "contract") and declared_total:
+                if results:
+                    if file_type == "contract":
+                        results.extend(contract_charges(sheet_rows))
+                    elif index_header is not None:
+                        review = {"requiresReview": True, "warning": "Проверьте индексы разделов и состав позиций."}
+                        checked = review_section_index(sheet_rows, results, index_header, grey_positions(contents), declared_total)
+                        if checked:
+                            results, excluded_rows = checked
+                            review.update({
+                                "excludedRows": excluded_rows,
+                                "warning": "Индексы вынесены отдельно. Итоги разделов сходятся без серых строк "
+                                           + ", ".join(map(str, excluded_rows)) + ". Сверьте их с оригиналом перед активацией.",
+                            })
+                    else:
+                        results.extend(lsr_charges(sheet_rows, results, lsr_columns))
                 subtotal_before_vat = _lsr_items_total(results)
                 if file_type == "lsr":
                     vat_summary = _separate_vat(vat_rows, subtotal_before_vat, declared_total)
@@ -983,6 +1018,7 @@ def register_smeta_parser_module(app, deps):
                     "lsrColumns": lsr_columns,
                     "lsrIndexes": lsr_indexes,
                 })
+            meta.update(review)
             if vat_summary:
                 meta["vat"] = vat_summary
             if file_type not in ("lsr", "contract") and any(
