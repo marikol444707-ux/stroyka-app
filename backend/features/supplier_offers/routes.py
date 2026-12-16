@@ -42,11 +42,9 @@ try:
     )
     from backend.features.company_context.service import (
         assert_rows_company_scope,
-        company_id_scope_filter,
         resolve_resource_company_actor,
     )
     from backend.features.project_access.service import (
-        assigned_object_reader,
         require_assigned_supply_object,
     )
     from backend.features.supplier_offers.approval import OFFER_CHOICE_DENIED, can_choose_supplier_offer
@@ -61,11 +59,9 @@ except ModuleNotFoundError:
     )
     from features.company_context.service import (
         assert_rows_company_scope,
-        company_id_scope_filter,
         resolve_resource_company_actor,
     )
     from features.project_access.service import (
-        assigned_object_reader,
         require_assigned_supply_object,
     )
     from features.supplier_offers.approval import OFFER_CHOICE_DENIED, can_choose_supplier_offer
@@ -152,7 +148,7 @@ def register_supplier_offers_module(app, deps):
         role = current_user.get("role")
         from ..money import amount_column
         from ..company_context.service import effective_company_actors
-        restricted_companies = set()
+        offer_roles = {}
         select_offers = OFFERS_SELECT
         for field in ('price_per_unit', 'total_price'):
             select_offers = select_offers.replace(field+' as ', amount_column('supplier_offers', field, cur)+' as ')
@@ -166,44 +162,34 @@ def register_supplier_offers_module(app, deps):
                     x_company_id=x_company_id,
                     x_company_mode=x_company_mode,
                 )
-                restricted_companies = {a.get('companyId') for a in effective_company_actors(current_user, company_context)
-                                        if a.get('role') in ('прораб','кладовщик','технадзор','стройконтроль')}
-                company_filter_sql, company_filter_params = company_id_scope_filter(company_context)
+                # Project scope and commercial fields must use the same membership,
+                # including when a single response spans multiple companies.
+                scopes, params = [], []
+                for actor in effective_company_actors(current_user, company_context):
+                    company_id, company_role = actor["companyId"], actor["role"]
+                    if company_role not in SUPPLY_VIEW_ROLES:
+                        continue
+                    scope = "supplier_offers.company_id=%s"
+                    if company_role in ("прораб", "снабженец", "кладовщик"):
+                        projects = user_project_names(actor)
+                        if not projects:
+                            continue
+                        package_sql, package_params = package_access_filter(actor) if company_role == "прораб" else ("", [])
+                        scope += (" AND request_id IN (SELECT id FROM supply_requests"
+                                  " WHERE company_id=supplier_offers.company_id AND project = ANY(%s)"
+                                  + package_sql + ")")
+                        params.extend([company_id, projects, *package_params])
+                    else:
+                        params.append(company_id)
+                    scopes.append("(" + scope + ")")
+                    offer_roles[company_id] = company_role
+                if not scopes:
+                    cur.close(); conn.close()
+                    return []
+                cur.execute(select_offers + " WHERE " + " OR ".join(scopes) + " ORDER BY id DESC", params)
             except Exception:
                 cur.close(); conn.close()
                 raise
-            if role == "прораб":
-                projects = user_project_names(current_user)
-                if not projects:
-                    cur.close(); conn.close()
-                    return []
-                package_sql, package_params = package_access_filter(current_user)
-                cur.execute(
-                    select_offers
-                    + " WHERE request_id IN (SELECT id FROM supply_requests WHERE company_id=supplier_offers.company_id AND project = ANY(%s)"
-                    + package_sql
-                    + ")"
-                    + company_filter_sql
-                    + " ORDER BY id DESC",
-                    [projects] + package_params + company_filter_params,
-                )
-            elif role in ("снабженец", "кладовщик"):
-                projects = user_project_names(assigned_object_reader(current_user, company_context))
-                if not projects:
-                    cur.close(); conn.close()
-                    return []
-                cur.execute(
-                    select_offers
-                    + " WHERE request_id IN (SELECT id FROM supply_requests WHERE company_id=supplier_offers.company_id AND project = ANY(%s))"
-                    + company_filter_sql
-                    + " ORDER BY id DESC",
-                    [projects] + company_filter_params,
-                )
-            else:
-                cur.execute(
-                    select_offers + " WHERE TRUE" + company_filter_sql + " ORDER BY id DESC",
-                    company_filter_params,
-                )
         elif role == "поставщик":
             _ensure_supply_request_recipients_table(cur)
             supplier_ids = current_supplier_ids(cur, current_user)
@@ -223,11 +209,12 @@ def register_supplier_offers_module(app, deps):
             return []
         rows = cur.fetchall()
         conn.close()
-        if restricted_companies or role in ("прораб", "кладовщик", "стройконтроль", "технадзор"):
-            visible = {"id","requestId","supplierId","companyId","status","deliveryStatus","deliveryDays",
-                       "requestedAt","respondedAt","validUntil"}
+        if offer_roles:
+            visible = {"id", "requestId", "supplierId", "companyId", "status", "deliveryStatus",
+                       "deliveryDays", "requestedAt", "respondedAt", "validUntil"}
             return [{key: value for key, value in r.items() if key in visible}
-                    if role in ('прораб','кладовщик') or r.get('companyId') in restricted_companies else dict(r) for r in rows]
+                    if offer_roles[r["companyId"]] in ("прораб", "кладовщик") else dict(r)
+                    for r in rows if r.get("companyId") in offer_roles]
         return [dict(r) for r in rows]
 
     @app.get("/supplier-offers/{id}/history")

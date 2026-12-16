@@ -1,7 +1,6 @@
 """Guards also apply when the rollout flag is off: persisted obligations remain."""
-import json
-
 from fastapi import HTTPException
+from ..interim_acts.work_claims import journal_ids
 
 
 def require_unacted_work(cur, journal_id):
@@ -15,11 +14,7 @@ def require_unacted_work(cur, journal_id):
 
 
 def require_legacy_work(cur, work_ids, contract_id=None):
-    if isinstance(work_ids, str):
-        try:
-            work_ids = json.loads(work_ids or '[]')
-        except (ValueError, TypeError):
-            raise HTTPException(409, 'Связь акта с работами требует сверки')
+    work_ids = journal_ids(work_ids)
     cur.execute("SELECT to_regclass('public.work_contract_act_items') AS ledger")
     row = cur.fetchone()
     if row and (row.get('ledger') if isinstance(row, dict) else row[0]):

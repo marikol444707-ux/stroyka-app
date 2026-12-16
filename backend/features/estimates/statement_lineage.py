@@ -58,7 +58,10 @@ def resolve_parents(fetch, company, project, estimate, sections):
     for row in history:
         child, parent, amendment, raw = ((row[k] for k in ("child", "parent", "amendment", "previous_sections"))
                                           if hasattr(row, "keys") else row)
-        if str(amendment) in changes:
+        # A later amendment to the same item replaces its tag. Only the first
+        # edge can be verified against today's items. Earlier edges are scoped
+        # by the persisted chain, with uniqueness and terms checked at each hop.
+        if child != estimate or str(amendment) in changes:
             edges[child][parent] = raw
     current = estimate
     initial = _unique(sections)

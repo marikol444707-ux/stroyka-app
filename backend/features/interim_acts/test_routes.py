@@ -186,7 +186,7 @@ class InterimActsRoutesTest(unittest.TestCase):
         self.assertTrue(connection.rolled_back)
 
     def test_pay_mirrors_negative_project_payment_and_sets_status(self):
-        act = (500, 400, "Объект", "Основная", "Мастер", "")
+        act = (500, 400, "Объект", "Основная", "Мастер", "", 0, None, None, "[]", "Частично оплачен")
         cursor = FakeCursor(fetchone_results=[act, (77,)])
         audit = []
         app, connection = build(cursor, audit_calls=audit)
@@ -212,7 +212,7 @@ class InterimActsRoutesTest(unittest.TestCase):
         self.assertFalse(conn.committed)
 
     def test_pay_rejects_overpayment(self):
-        act = (500, 450, "Объект", "Основная", "Мастер", "")
+        act = (500, 450, "Объект", "Основная", "Мастер", "", 0, None, None, "[]", "Частично оплачен")
         cursor = FakeCursor(fetchone_results=[act])
         app, connection = build(cursor)
         with self.assertRaises(HTTPException) as ctx:

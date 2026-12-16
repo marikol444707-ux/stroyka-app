@@ -2,6 +2,7 @@
 from decimal import Decimal, InvalidOperation
 import json
 from fastapi import HTTPException
+from ..interim_acts.work_claims import require_available_work
 
 KINDS = {'expense', 'salary_advance'}
 
@@ -111,6 +112,8 @@ def allocate(cur, company_id, payment_id, data, actor, require_legacy, has_packa
     cur.execute('SELECT amount FROM performer_advance_allocations WHERE payment_id=%s AND act_id=%s', (payment_id, act_id))
     old = cur.fetchone()
     old_amount = old['amount'] if old else Decimal(0)
+    if amount > old_amount:
+        require_available_work(cur, company_id, act['work_journal_ids'], act_id)
     cur.execute('SELECT COALESCE(sum(amount),0) AS amount FROM performer_advance_allocations WHERE payment_id=%s', (payment_id,))
     used = cur.fetchone()['amount']
     if used - old_amount + amount > money(payment['amount']):

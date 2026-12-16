@@ -166,7 +166,8 @@ def _company_access_for_user(cur, user, header):
     membership = cur.fetchone()
     if membership is None and company_id == home:
         return company_id, user.get("role")  # Legacy home account without separate membership
-    if not membership or not membership.get("active"):
+    # Match the membership loader's COALESCE(active, TRUE) for legacy rows.
+    if not membership or membership.get("active") is False:
         raise HTTPException(status_code=403, detail="Нет доступа к этой компании")
     return company_id, membership.get("role")
 

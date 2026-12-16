@@ -143,6 +143,16 @@ class CompanyAiFlagTests(unittest.TestCase):
             self.assertEqual(denied.exception.status_code, 403)
         self.assertFalse(any(sql.startswith("INSERT") for sql, _ in cursor.calls))
 
+    def test_legacy_null_activity_allows_selected_director_to_read_and_switch(self):
+        from fastapi import Response
+        app, cursor, _ = self.build(None)
+        cursor.membership = {"role": "директор", "active": None}
+        user = {"id": 5, "role": "сметчик", "company_id": 1, "name": "Анна"}
+        app.routes["GET", "/company/ai-feature"](response=Response(), current_user=user, x_company_id="2")
+        saved = app.routes["PUT", "/company/ai-feature"](
+            {"enabled": True, "acknowledged": True}, current_user=user, x_company_id="2")
+        self.assertTrue(saved["enabled"])
+
     def test_only_a_director_can_switch_ai_on_and_must_confirm_the_notice(self):
         app, cursor, conn = self.build(None, role="бухгалтер")
         with self.assertRaises(HTTPException) as denied:

@@ -9,6 +9,7 @@ from fastapi.encoders import jsonable_encoder
 from psycopg2.extras import Json
 
 from ..accountable_payments.advances import money, act_advance
+from ..interim_acts.work_claims import require_available_work
 
 
 def digest(value):
@@ -204,6 +205,8 @@ def allocate(cur, company, source_id, data, actor, legacy_guard, package_access)
                     (source_id, source['staff_id'], month))
     old = cur.fetchone()
     old_amount = money(old['amount']) if old else Decimal(0)
+    if act is not None and amount > old_amount:
+        require_available_work(cur, company, act['work_journal_ids'], act_id)
     if old and money(old['refunded']) > 0:
         raise HTTPException(409, 'Распределение с возвратом сохраняется в истории')
     cur.execute('SELECT COALESCE(sum(amount),0) AS amount FROM tool_deduction_allocations WHERE source_id=%s', (source_id,))

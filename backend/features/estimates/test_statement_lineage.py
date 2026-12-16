@@ -55,3 +55,14 @@ class StatementLineageTests(unittest.TestCase):
         self.current[0]["items"].append(self.item.copy())
         resolve_parents(self.fetch, 2, 6, 3, self.current)
         self.assertNotIn("statementParents", self.current[0]["items"][0])
+
+    def test_successive_changes_to_one_line_preserve_other_lines_history(self):
+        v2 = deepcopy(self.current)
+        self.current[1]["items"][0].update(sourceUnexpectedWorkId=43, quantity=3)
+        self.links = [(3, 2, 43, json.dumps(v2)), (2, 1, 42, json.dumps(self.first))]
+        resolve_parents(self.fetch, 2, 6, 3, self.current)
+        self.assertEqual(self.current[0]["items"][0]["statementParents"], "2,1")
+        self.assertNotIn("statementParents", self.current[1]["items"][0])
+        self.current[1]["items"][0]["sourceUnexpectedWorkId"] = 999
+        resolve_parents(self.fetch, 2, 6, 3, self.current)
+        self.assertNotIn("statementParents", self.current[0]["items"][0])

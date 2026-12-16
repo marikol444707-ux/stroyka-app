@@ -42,6 +42,14 @@ class ToolDeductionTests(unittest.TestCase):
         return self.client.post('/salary-payments',json={'staffId':100,'month':month,'amount':amount,
             'expectedToolState':row['state'],'toolDeductionAmount':row['amount']})
 
+    def test_duplicate_act_cannot_be_settled_with_a_tool_deduction(self):
+        self.sql("UPDATE interim_acts SET work_journal_ids='[42]' WHERE id IN (1,2)")
+        self.assertEqual(self.review().status_code, 200)
+        response = self.assign(500, actId=1)
+        self.assertEqual(response.status_code, 400, response.text)
+        self.assertIn('уже включены', response.json()['detail'])
+        self.assertEqual(self.sql('SELECT count(*) FROM tool_deduction_allocations'), [(0,)])
+
     def test_one_source_shared_between_act_and_month_cannot_be_repeated(self):
         result=self.review();self.assertEqual(result.status_code,200,result.text)
         self.assertEqual(self.assign(600,actId=1).status_code,200)
