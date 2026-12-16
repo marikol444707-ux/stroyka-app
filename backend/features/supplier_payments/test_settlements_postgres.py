@@ -243,3 +243,10 @@ class SettlementTests(unittest.TestCase):
                 migration(cur,'0055_supplier_settlements.py',method='downgrade')
         finally:
             conn.close()
+
+    def test_deputy_can_pay_supplier_and_read_history(self):
+        from ..company_context.test_december_boundaries_postgres import CompanyBoundaries
+        CompanyBoundaries.add_role(self, 'зам_директора')
+        result, _ = self.operation('payment', '1.00', actor='зам_директора')
+        self.assertTrue(result['projectPaymentId'])
+        self.api('зам_директора','GET',f'/companies/2/supplier-payments?documentKind=invoice&documentId={self.invoice}')

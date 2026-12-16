@@ -222,6 +222,7 @@ def register_accountable_payments_module(app, deps):
                     "allocations": _row_value(row, "allocations", 15) or [],
                 }
                 for row in (cur.fetchall() or [])
+                if actor.get("role") != "зам_директора" or _row_value(row, "payment_kind", 13) == "expense"
             ]
         finally:
             cur.close()
@@ -240,6 +241,8 @@ def register_accountable_payments_module(app, deps):
         try:
             actor = selected_actor(cur, current_user, "write", x_company_id, x_company_mode)
             kind = (data or {}).get('paymentKind')
+            if actor.get('role') == 'зам_директора' and kind != 'expense':
+                raise HTTPException(403, 'Доступен только подотчёт на расходы')
             if not isinstance(kind, str) or kind not in advances.KINDS:
                 raise HTTPException(409, 'Укажите тип выдачи: подотчёт или зарплатный аванс. Обновите форму; выдача не создана')
             project = exact_project(
@@ -323,6 +326,7 @@ def register_accountable_payments_module(app, deps):
                     "addedBy": _row_value(row, "added_by", 8) or "",
                 }
                 for row in (cur.fetchall() or [])
+                if actor.get("role") != "зам_директора" or _row_value(row, "payment_kind", 13) == "expense"
             ]
         finally:
             cur.close()
@@ -396,6 +400,8 @@ def register_accountable_payments_module(app, deps):
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             actor = selected_actor(cur, current_user, 'write', company, mode)
+            if actor.get('role') == 'зам_директора':
+                raise HTTPException(403, 'Нет доступа к зарплатным авансам')
             if operation == 'kind':
                 result = advances.classify(cur, actor['companyId'], payment_id, data, actor)
             else:

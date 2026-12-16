@@ -3,6 +3,7 @@ import { Check, X } from 'lucide-react';
 import { createAccountablePaymentForm } from '../features/payments/paymentInitialForms';
 
 export default function AccountablePaymentModal({
+  payrollAllowed=true,
   showAccountableForm,
   setShowAccountableForm,
   C,
@@ -79,7 +80,7 @@ export default function AccountablePaymentModal({
         {error && <p role="alert" style={{color:C.danger}}>{error}</p>}
         <fieldset disabled={busy} style={{border:0,padding:0,margin:0}}>
         <select aria-label="Тип выдачи" value={newAccountable.paymentKind || ''} onChange={e=>setNewAccountable({...newAccountable,paymentKind:e.target.value})} style={inp}>
-          <option value="">Выберите тип выдачи</option><option value="expense">Подотчёт на расходы</option><option value="salary_advance">Зарплатный аванс</option>
+          <option value="">Выберите тип выдачи</option><option value="expense">Подотчёт на расходы</option>{payrollAllowed && <option value="salary_advance">Зарплатный аванс</option>}
         </select>
         {newAccountable.projectName&&selectedProject?<p style={{color:C.textSec,fontSize:'12px',margin:'0 0 12px'}}>{'Объект: '+selectedProject.name}</p>:<select value={newAccountable.projectId||''} onChange={e=>{const project=projectOptions.find(item=>String(item.id)===e.target.value);setNewAccountable({...newAccountable,projectId:project?Number(project.id):'',projectName:project?.name||''});}} style={inp}><option value=''>Выберите проект *</option>{projectOptions.map(pr=><option key={pr.id} value={pr.id}>{pr.name}</option>)}</select>}
         <select value={newAccountable.givenToId||''} onChange={e=>{const person=staffOptions.find(item=>String(item.id)===e.target.value);setNewAccountable({...newAccountable,givenToId:person?Number(person.id):'',givenTo:person?.name||''});}} style={inp}><option value=''>Кому выдать *</option>{staffOptions.map(person=><option key={person.id} value={person.id}>{person.name}</option>)}</select>

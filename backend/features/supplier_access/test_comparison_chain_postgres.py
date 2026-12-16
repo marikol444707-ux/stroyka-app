@@ -202,7 +202,17 @@ class ComparisonChainPostgresTests(unittest.TestCase):
         self.api('foreman','POST',path,dict(data,requestIds=[ids[0],999999]),expected=409)
         self.sql("UPDATE company_supplier_links SET local_category=%s WHERE company_id=2 AND supplier_id=ANY(%s)",
                  (category,[f['supplierId'],self.second_supplier]))
+        self.api('foreman','POST',path,dict(data,category='Другая'),expected=409)
+        # For a second batch there is no category on the sources.
+        raw = [self.api(f'master{i}','POST','/supply-requests',dict(companyId=2,project=f['project'],
+            workPackage=f['workPackage'],items=[dict(materialName=f['materialName'],quantity=1,unit='шт',
+            workPackage=f['workPackage'])]))['id'] for i in range(2)]
+        carried = self.api('foreman','POST',path,dict(companyId=2,requestIds=raw,category=category))
+        self.assertEqual(carried['category'],category)
+        self.api('foreman','PUT',f"/supply-requests/{carried['id']}",{'action':'confirm_prorab'})
+        self.assertEqual(self.sql('SELECT count(*) FROM supplier_offers WHERE request_id=%s',(carried['id'],)),[(2,)])
         merged = self.api('foreman','POST',path,data)
+        self.assertEqual(merged['category'],category)
         self.assertEqual(merged['status'],'Новая')
         self.assertEqual([i['quantity'] for i in json.loads(merged['itemsJson'])],[3])
         self.assertEqual((merged['quantity'],merged['unit']),(3,'шт'))
@@ -211,6 +221,7 @@ class ComparisonChainPostgresTests(unittest.TestCase):
         self.assertEqual(self.sql("SELECT count(*) FROM supply_requests WHERE id=ANY(%s) AND status='Отменена'",(ids,)),[(3,)])
         approve = '/supply-requests/'+str(merged['id'])
         self.api('foreman','PUT',approve,{'action':'confirm_prorab'})
+        self.assertEqual(self.sql('SELECT count(*) FROM supplier_offers WHERE request_id=%s',(merged['id'],)),[(2,)])
         self.api('foreman','PUT',approve,{'action':'confirm_prorab'},expected=409)
         self.api('director','POST',approve+'/request-kp', {'supplierIds':[f['supplierId'], self.second_supplier]})
         self.assertEqual(self.sql('SELECT count(*),count(distinct supplier_id) FROM supplier_offers WHERE request_id=%s',(merged['id'],)),[(2,2)])
@@ -243,15 +254,20 @@ class ComparisonChainPostgresTests(unittest.TestCase):
         supplier = self.fixture['supplierId']
         self.sql("UPDATE company_supplier_links SET local_category='Синтетика6' WHERE company_id=2 AND supplier_id=%s",(supplier,))
         try:
+            from ..company_context.test_december_boundaries_postgres import CompanyBoundaries
+            if 'зам_директора' not in self.fixture['users']:
+                CompanyBoundaries.add_role(self,'зам_директора')
             req = self._request_six(True,'Синтетика6')
             rid = req['id']
             path = f'/supply-requests/{rid}'
+            self.api('зам_директора','PUT',path,dict(action='approve_director'),expected=403)
             self.assertTrue(req['outsideEstimate'])
             self.assertEqual(req['status'],'Новая')
             self.api('foreman','PUT',path,dict(action='approve_director'),expected=403)
             self.assertFalse(self.sql("SELECT id FROM supplier_offers WHERE request_id=%s",(rid,)))
             self.api('director','PUT',path,dict(action='approve_director'))
             self.api('director','PUT',path,dict(action='approve_director'),expected=409)
+            self.api('зам_директора','PUT',path,dict(action='cancel',reason='Тест'),expected=403)
             self.assertEqual(self.sql("SELECT supplier_id FROM supplier_offers WHERE request_id=%s",(rid,)),[(supplier,)])
         finally:
             self.sql("UPDATE company_supplier_links SET local_category=DEFAULT WHERE company_id=2 AND supplier_id=%s",(supplier,))

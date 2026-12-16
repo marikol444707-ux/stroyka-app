@@ -349,6 +349,7 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
 
       {showAccountableForm && (
         <AccountablePaymentModal
+          payrollAllowed={(companyContext?.selectedCompany?.role || user?.role) !== 'зам_директора'}
           showAccountableForm={showAccountableForm}
           setShowAccountableForm={setShowAccountableForm}
           C={C}

@@ -62,7 +62,7 @@ export default function ProjectBrigadeCalculationTab({
   tblC,
 }) {
   const role = companyContext?.selectedCompany?.role || user?.role;
-  if (role === 'главный_инженер') return null;
+  if (['главный_инженер','зам_директора'].includes(role)) return null;
   const foreman = role === 'прораб';
   const showFinance = !foreman && financeAllowed;
   const showLeadership = !foreman && leadershipAllowed;

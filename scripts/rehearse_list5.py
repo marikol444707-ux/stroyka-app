@@ -1,4 +1,4 @@
-"""Rehearse the 0142 -> 0150 release in a new socket-only cluster from a trusted sanitized archive."""
+"""Rehearse the 0142 -> 0151 release in a new socket-only cluster from a trusted sanitized archive."""
 import argparse
 import json
 import os
@@ -83,7 +83,7 @@ def rehearse(archive):
                 run('git','remote','add','origin',str(repo))
                 old = commit('0142')
                 elapsed = {}
-                for n in range(143,151):
+                for n in range(143,152):
                     path, = source.glob(f'{n:04d}_*.py')
                     shutil.copy(path,versions)
                     step = path.stem
@@ -106,10 +106,10 @@ def rehearse(archive):
                 if len(columns) != 3:
                     raise RuntimeError('Incomplete api_errors schema')
                 step = 'application rollback'
-                commit('0150')
+                commit('0151')
                 run('bash',ROOT/'scripts/auto-deploy-remote.sh','--apply-only',old)
                 if (not (home/'ok').exists() or run('git','rev-parse','HEAD')!=old
-                        or version()!=[('0150_supply_money',)] or dict(query(numbers))!=after):
+                        or version()!=[('0151_site_rate_money',)] or dict(query(numbers))!=after):
                     raise RuntimeError('Rollback verification failed')
                 return dict(seconds=elapsed,duplicate_groups=duplicates,api_columns=columns,
                             numbered=len(after),missing_numbers=missing,rollback_verified=True)

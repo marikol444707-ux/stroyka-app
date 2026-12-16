@@ -78,6 +78,7 @@ function SupplyRequestForm({
       <SupplyTemplates API={API} companyContext={companyContext} user={user} C={C}
         draft={newSupplyReq} setDraft={setNewSupplyReq} disabled={pending}
         getProjectWorkPackageOptions={getProjectWorkPackageOptions} />
+      <p>Для автоматического запроса КП после утверждения выберите категорию поставщиков.</p>
       <select aria-label="Категория поставщиков" style={inp} value={newSupplyReq.category || ''}
         onChange={e => setNewSupplyReq({...newSupplyReq, category:e.target.value})}>
         <option value="">Без категории — ручной выбор поставщиков</option>

@@ -298,6 +298,6 @@ class ProjectCompanyLinksPostgresTests(unittest.TestCase):
         self.assertEqual(self.sql("SELECT owner_scope,company_id FROM api_errors"),[('company',7)])
         self.assertEqual(
             self.sql("SELECT version_num FROM alembic_version"),
-            [("0150_supply_money",)],
+            [("0151_site_rate_money",)],
         )
         self.assertEqual(self.sql("SELECT code,link_issue_count FROM invite_codes"), [("SYNTHETIC", 1)])

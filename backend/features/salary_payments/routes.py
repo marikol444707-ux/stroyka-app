@@ -42,7 +42,7 @@ def register_salary_payments_module(app, deps):
     resolve_work_company_context = deps["resolve_work_company_context"]
     effective_company_actors = deps["effective_company_actors"]
     finance_roles = {
-        str(role or "").strip() for role in (deps.get("finance_roles") or ())
+        str(role or "").strip() for role in (deps.get("finance_roles") or ()) if str(role).strip() != "зам_директора"
     }
 
     def selected_actor(cur, current_user, action_mode, x_company_id, x_company_mode):

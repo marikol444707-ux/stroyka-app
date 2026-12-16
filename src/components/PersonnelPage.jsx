@@ -143,6 +143,7 @@ export default function PersonnelPage({
   workJournal,
   workedDays,
 }) {
+  const payrollAllowed = (companyContext?.selectedCompany?.role || currentUser?.role) !== 'зам_директора';
   const pdContext = useCompanyPdContext(API);
   const [staffGroupFilter, setStaffGroupFilter] = React.useState('all');
   const [staffOpenGroups, setStaffOpenGroups] = React.useState({});
@@ -511,7 +512,7 @@ export default function PersonnelPage({
                 <input placeholder='Телефон' value={newStaff.phone} onChange={e=>setNewStaff({...newStaff,phone:e.target.value})} style={{...inp,marginBottom:0}}/>
                 <select value={newStaff.project} onChange={e=>setNewStaff({...newStaff,project:e.target.value})} style={{...inp,marginBottom:0}}><option value=''>Объект</option>{projects.map(p=><option key={p.id} value={p.name}>{p.name}</option>)}</select>
                 <select value={newStaff.payType} onChange={e=>setNewStaff({...newStaff,payType:e.target.value})} style={{...inp,marginBottom:0}}><option value='оклад'>Оклад</option><option value='сдельно'>Сдельно</option><option value='почасово'>Почасово</option></select>
-                {newStaff.payType!=='сдельно'&&<input placeholder={newStaff.payType==='почасово'?'Ставка ₽/ч':'Оклад (₽)'} type='number' step='any' inputMode='decimal' value={newStaff.salary} onChange={e=>setNewStaff({...newStaff,salary:e.target.value})} style={{...inp,marginBottom:0}}/>}
+                {payrollAllowed && newStaff.payType!=='сдельно'&&<input placeholder={newStaff.payType==='почасово'?'Ставка ₽/ч':'Оклад (₽)'} type='number' step='any' inputMode='decimal' value={newStaff.salary} onChange={e=>setNewStaff({...newStaff,salary:e.target.value})} style={{...inp,marginBottom:0}}/>}
                 <select value={newStaff.status} onChange={e=>setNewStaff({...newStaff,status:e.target.value})} style={{...inp,marginBottom:0}}><option>Активен</option><option>Отпуск</option><option>Больничный</option><option>Уволен</option></select>
                 <select value={newStaff.employmentType} onChange={e=>setNewStaff({...newStaff,employmentType:e.target.value})} style={{...inp,marginBottom:0}}><option value=''>Тип занятости</option><option>Трудовой договор</option><option>ГПХ</option><option>Самозанятый</option><option>ИП</option><option>ООО</option></select>
               </div>
@@ -742,7 +743,7 @@ export default function PersonnelPage({
                                     {staffWorkScope(s)&&<span style={{padding:'3px 7px',borderRadius:'999px',backgroundColor:C.bgWhite,border:'1px solid '+C.border,color:C.textSec,fontSize:'10px'}}>{staffWorkScope(s)}</span>}
                                   </div>
                                   <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:'8px',marginTop:'9px'}}>
-                                    <b style={{color:C.success,fontSize:'12px'}}>{formatRub(calcSalary(s))}</b>
+                                    {payrollAllowed && <b style={{color:C.success,fontSize:'12px'}}>{formatRub(calcSalary(s))}</b>}
                                     {hasAccess
                                       ? <span style={{padding:'3px 7px',borderRadius:'999px',backgroundColor:C.successLight,color:C.success,fontSize:'10px',fontWeight:700,maxWidth:'140px',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>✅ {hasAccess.email||'доступ'}</span>
                                       : suggestedAccess
@@ -793,8 +794,8 @@ export default function PersonnelPage({
                 <th style={tblH}>ФИО</th>
                 <th style={tblH}>Должность</th>
                 <th style={tblH}>Объект</th>
-                <th style={tblH}>Тип оплаты</th>
-                <th style={tblH}>Зарплата</th>
+                {payrollAllowed && <th style={tblH}>Тип оплаты</th>}
+                {payrollAllowed && <th style={tblH}>Зарплата</th>}
                 <th style={tblH}>Доступ</th>
                 <th style={tblH}></th>
               </tr>
@@ -840,8 +841,8 @@ export default function PersonnelPage({
                           <td style={tblC}><b style={{fontSize:'13px'}}>{s.name}</b><p style={{color:C.textSec,margin:'1px 0',fontSize:'11px'}}>{s.phone}</p></td>
                           <td style={tblC}>{s.role}{s.specialization?' · '+s.specialization:''}</td>
                           <td style={tblC}>{s.project||'—'}</td>
-                          <td style={tblC}>{s.payType==='сдельно'?'Сдельно':'Оклад: '+formatRub((s.salary||0))}</td>
-                          <td style={{...tblC,fontWeight:'600',color:C.success}}>{formatRub(calcSalary(s))}</td>
+                          {payrollAllowed && <td style={tblC}>{s.payType==='сдельно'?'Сдельно':'Оклад: '+formatRub((s.salary||0))}</td>}
+                          {payrollAllowed && <td style={{...tblC,fontWeight:'600',color:C.success}}>{formatRub(calcSalary(s))}</td>}
                           <td style={tblC} onClick={e=>e.stopPropagation()}>
                             {hasAccess
                               ? <div style={{display:'flex',alignItems:'center',gap:'6px',flexWrap:'wrap'}}><span style={{padding:'2px 8px',borderRadius:'10px',backgroundColor:C.successLight,color:C.success,fontSize:'11px',fontWeight:'600'}}>✅ {hasAccess.email||'есть'}</span><button onClick={()=>resetStaffAccessPassword(hasAccess,s)} style={{...btnG,padding:'3px 8px',fontSize:'11px'}}>🔑 Пароль</button></div>
@@ -993,7 +994,7 @@ export default function PersonnelPage({
                   <th style={{...tblH,minWidth:'150px'}}>Сотрудник</th>
                   {daysInMonth.map(d=><th key={d} style={{...tblH,textAlign:'center',padding:'6px 4px',minWidth:'28px'}}>{d}</th>)}
                   <th style={tblH}>Дни</th>
-                  <th style={tblH}>Итого</th>
+                  {payrollAllowed && <th style={tblH}>Итого</th>}
                 </tr>
               </thead>
               <tbody>
@@ -1008,7 +1009,7 @@ export default function PersonnelPage({
                       </td>
                     ))}
                     <td style={{...tblC,fontWeight:'600'}}>{workedDays(s.id)}</td>
-                    <td style={{...tblC,fontWeight:'700',color:C.success}}>{formatRub(calcSalary(s))}</td>
+                    {payrollAllowed && <td style={{...tblC,fontWeight:'700',color:C.success}}>{formatRub(calcSalary(s))}</td>}
                   </tr>
                 ))}
               </tbody>

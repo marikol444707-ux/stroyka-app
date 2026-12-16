@@ -74,7 +74,7 @@ class FakeConnection:
         self.closed = True
 
 
-def build(cursor, visibility=("pp.company_id=%s", [3]), resolve_actor=None):
+def build(cursor, visibility=("pp.company_id=%s", [3]), resolve_actor=None, role="директор"):
     app = FakeApp()
     connection = FakeConnection(cursor)
 
@@ -89,7 +89,7 @@ def build(cursor, visibility=("pp.company_id=%s", [3]), resolve_actor=None):
         "platform_staff_roles": ("system_owner",),
         "client_account_roles": ("account_owner",),
         "resolve_work_company_context": lambda cur, user, project, mode, **kw: {"mode": "company", "companyId": 3},
-        "effective_company_actors": lambda user, ctx: [{"companyId": 3, "role": "директор", "name": "Тест"}],
+        "effective_company_actors": lambda user, ctx: [{"companyId": 3, "role": role, "name": "Тест"}],
         "resolve_project_payment_actor": resolve_actor or (
             lambda cur, user, project, pkg, **kw: (3, {"name": "Тест"})
         ),
@@ -104,6 +104,15 @@ def build(cursor, visibility=("pp.company_id=%s", [3]), resolve_actor=None):
 
 
 class ProjectPaymentRoutesTest(unittest.TestCase):
+    def test_deputy_does_not_get_unclassified_performer_payments(self):
+        rows = [dict(id=1,company_id=3,amount=-20,note='Оплата бригаде'),
+                dict(id=2,company_id=3,amount=-21,note='Произвольная заметка',npd_receipt={}),
+                dict(id=3,company_id=3,amount=-22,expense_id=7)]
+        app, _, fake = build(FakeCursor(rows=rows),role='зам_директора')
+        with patch("backend.features.project_payment_access.routes.project_payment_visibility_filter",fake):
+            result=app.routes[("GET","/project-payments")](project_name="",x_company_id="3",x_company_mode="company",current_user={})
+        self.assertEqual([row['id'] for row in result],[3])
+
     def test_ledger_payment_cannot_be_reversed_through_legacy_endpoint(self):
         row = {'company_id': 3, 'project_name': 'Объект', 'work_package': '', 'amount': 500}
         cursor = FakeCursor(fetchone_results=[row, None, {'id': 88}], ledger_operation={'id': 12})
@@ -228,6 +237,17 @@ class ProjectPaymentRoutesTest(unittest.TestCase):
             )
         self.assertEqual(ctx.exception.status_code, 404)
         self.assertTrue(connection.rolled_back)
+
+    def test_deputy_cannot_reverse_hidden_executor_payment(self):
+        row = dict(company_id=3, project_name='Объект', work_package='', amount=-500)
+        cursor = FakeCursor(fetchone_results=[row,None,{'id':88}], ledger_exists=True)
+        app,connection,_ = build(cursor)
+        with patch('backend.features.project_payment_access.routes.resolve_resource_company_actor',
+                   lambda *a,**kw:({}, {'role':'зам_директора'})):
+            with self.assertRaises(HTTPException) as error:
+                app.routes[('DELETE','/project-payments/{id}')](id=5,x_company_id='3',x_company_mode='company',_current_user={})
+        self.assertEqual(error.exception.status_code,403)
+        self.assertFalse(connection.committed)
 
     def test_delete_creates_negative_reversal(self):
         row = {"company_id": 3, "project_name": "Объект", "work_package": "",

@@ -39,6 +39,12 @@ export const closedAmount = project => {
   return Number.isFinite(amount) ? amount : null;
 };
 
+const performedAmount = project => {
+  const summary=project.estimateSummary;
+  if (summary?.source && summary.source!=='confirmed') return null;
+  return summary?.source==='confirmed' ? (Number.isFinite(summary.done) ? summary.done : null) : closedAmount(project);
+};
+
 export const projectMaterialCost = (project, materialControlSummaryForProject) => (
   Number(materialControlSummaryForProject?.(project)?.suppliedSum || 0)
 );
@@ -68,10 +74,8 @@ export const projectExpenseCategories = ({
   piecework = [],
   calcSalary = () => 0,
   manualExpenses = [],
-  unexpectedWorksList = [],
   accountablePayments = [],
   projectPayments = [],
-  isApprovedEstimateChangeStatus = () => false,
 }) => {
   const result = {};
   (expenseCategories || []).forEach(category => {
@@ -98,17 +102,7 @@ export const projectExpenseCategories = ({
     result[category] = (result[category] || 0) + Number(item.amount || 0);
   });
 
-  (unexpectedWorksList || [])
-    .filter(item => (
-      financeRowMatchesProject(item, project || { name: projectName })
-      && isApprovedEstimateChangeStatus(item.status)
-      && item.changeType !== 'Исключение объёма'
-      && !item.includedInEstimateId
-    ))
-    .forEach(item => {
-      result.unexpected = (result.unexpected || 0) + Number(item.total || 0);
-    });
-
+  // Approved estimate changes affect contract revenue, never posted costs.
   (accountablePayments || []).filter(item => financeRowMatchesProject(item, project || { name: projectName })).forEach(item => {
     result.accountable = (result.accountable || 0) + Number(item.spentAmount || 0);
   });
@@ -182,7 +176,8 @@ export const buildProjectEconomy = ({
   const otherCost = Number(spent.other || 0) + Number(spent.unexpected || 0);
   const currentCost = executionConfirmed + legacyWorkCost + Number(spent.materials || 0) + otherCost;
   const forecastCost = executionConfirmed + executionPending + legacyWorkCost + Number(spent.materials || 0) + otherCost;
-  const marginClosed = customerClosed===null ? null : roundKopecks(customerClosed - roundKopecks(currentCost));
+  const performed = performedAmount(project);
+  const marginClosed = performed===null ? null : roundKopecks(performed - roundKopecks(spent.total ?? currentCost));
 
   return {
     customerPlan: Number(planDone.plan || 0),
@@ -200,7 +195,7 @@ export const buildProjectEconomy = ({
     materialCost: Number(spent.materials || 0),
     otherCost,
     marginClosed,
-    marginClosedPct: customerClosed===null ? null : customerClosed > 0 ? (marginClosed / customerClosed) * 100 : 0,
+    marginClosedPct: performed===null ? null : performed > 0 ? (marginClosed / performed) * 100 : 0,
     marginForecast: Number(planDone.plan || 0) - forecastCost,
   };
 };
@@ -224,18 +219,14 @@ export const projectRealProgressValue = ({
   return Number.isFinite(stored) ? Math.max(0, Math.min(100, stored)) : 0;
 };
 
-export const expenseBasis = 'Работы, материалы, допработы, прямые расходы и израсходованный подотчёт';
+export const expenseBasis = 'Работы, принятые материалы, прямые расходы и израсходованный подотчёт. Изменения сметы не входят в расходы';
 
 export function portfolioTotals(projects, estimates, categories) {
   const budget=roundKopecks(projects.reduce((s,p)=>s+displayedProjectBudget(p,estimates),0));
   const expenses=roundKopecks(projects.reduce((s,p)=>s+roundKopecks(projectBudgetSpentSummary(p,categories(p)).total),0));
   const amounts=projects.map(closedAmount);
   const closed=amounts.includes(null) ? null : roundKopecks(amounts.reduce((s,n)=>s+n,0));
-  const performed=projects.map(p=>{
-    const summary=p.estimateSummary;
-    if (summary?.source && summary.source!=='confirmed') return null;
-    return summary?.source==='confirmed' ? (Number.isFinite(summary.done) ? summary.done : null) : closedAmount(p);
-  });
+  const performed=projects.map(performedAmount);
   const earned=performed.includes(null) ? null : roundKopecks(performed.reduce((s,n)=>s+n,0));
   return {budget,expenses,closed,profit:earned===null ? null : roundKopecks(earned-expenses)};
 }

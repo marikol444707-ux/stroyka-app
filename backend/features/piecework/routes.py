@@ -24,7 +24,7 @@ class PieceworkModel(BaseModel):
     workJournalId: Optional[int] = None
 
 
-_LEADERSHIP = {"директор", "зам_директора", "главный_инженер", "бухгалтер"}
+_LEADERSHIP = {"директор", "главный_инженер", "бухгалтер"}
 def _columns(cur):
     return (
     f'id,staff_id as "staffId",description,unit,quantity,{amount_column("piecework", "price_per_unit", cur)} as "pricePerUnit",'
@@ -77,6 +77,8 @@ def register_piecework_module(app, deps):
             where = [_ACTIVE]
             params = []
             role = actor.get("role")
+            if role == "зам_директора":
+                raise HTTPException(403, "Нет доступа к начислениям")
             if role in worker_roles and not all_leadership:
                 where.append("""(staff_id=%s OR EXISTS (
                               SELECT 1 FROM work_journal wj
@@ -117,6 +119,8 @@ def register_piecework_module(app, deps):
             _context, actor, company_id = selected_actor(
                 resolve, actors_for, cur, _current_user, "create", x_company_id, x_company_mode, journal_roles
             )
+            if actor.get("role") == "зам_директора":
+                raise HTTPException(403, "Нет доступа к начислениям")
             if actor.get("role") in worker_roles:
                 raise HTTPException(status_code=403, detail="Сдельное начисление создаётся только после проверки ЖПР прорабом/руководителем")
             project_access(actor, p.project)

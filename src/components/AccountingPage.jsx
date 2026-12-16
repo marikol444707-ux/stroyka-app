@@ -130,9 +130,11 @@ export default function AccountingPage(props) {
     isMobile,
   } = props;
 
+  const accountingRole = companyContext?.selectedCompany?.role || user?.role;
+  const payrollAllowed = accountingRole !== 'зам_директора';
   return (
     <div>
-      <AccountingTabsNav
+      <AccountingTabsNav role={accountingRole}
         accountingTab={accountingTab}
         setAccountingTab={setAccountingTab}
         setShowForm={setShowForm}
@@ -299,7 +301,7 @@ export default function AccountingPage(props) {
         />
       )}
 
-      {accountingTab === 'acts' && (
+      {payrollAllowed && accountingTab === 'acts' && (
         <AccountingActsPanel
           companyContext={companyContext} user={user}
           C={C}
@@ -344,7 +346,7 @@ export default function AccountingPage(props) {
         />
       )}
 
-      {accountingTab === 'performerClosing' && (
+      {payrollAllowed && accountingTab === 'performerClosing' && (
         <AccountingPerformerClosingPanel
           setShowPayActModal={setShowPayActModal}
           companyContext={companyContext}
@@ -421,7 +423,7 @@ export default function AccountingPage(props) {
         />
       )}
 
-      {accountingTab === 'salary' && (
+      {payrollAllowed && accountingTab === 'salary' && (
         <AccountingSalaryPanel
           uploadPhoto={uploadPhoto}
           interimActs={interimActs}

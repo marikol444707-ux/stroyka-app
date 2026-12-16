@@ -31,7 +31,7 @@ except ModuleNotFoundError:
 def register_brigade_payments_module(app, deps):
     get_db = deps["get_db"]
     get_current_user = deps["get_current_user"]
-    finance_roles = tuple(deps.get("finance_roles") or ())
+    finance_roles = tuple(r for r in deps.get("finance_roles") or () if r != "зам_директора")
     worker_execution_roles = tuple(deps.get("worker_execution_roles") or ())
     brigade_contract_read_scope = deps["brigade_contract_read_scope"]
     resolve_brigade_contract_actor = deps["resolve_brigade_contract_actor"]
@@ -49,10 +49,12 @@ def register_brigade_payments_module(app, deps):
             visibility_sql, params, _actors = brigade_contract_read_scope(
                 conn,
                 _current_user,
-                (*finance_roles, *worker_execution_roles),
+                (*finance_roles, *worker_execution_roles, "зам_директора"),
                 x_company_id=x_company_id,
                 x_company_mode=x_company_mode,
             )
+            if any(actor.get("role") == "зам_директора" for actor in _actors):
+                raise HTTPException(403, "Нет доступа к выплатам исполнителям")
             if visibility_sql == "FALSE":
                 return []
             where = [

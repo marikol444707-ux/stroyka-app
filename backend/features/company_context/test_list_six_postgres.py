@@ -38,3 +38,13 @@ class PriceProjections(unittest.TestCase):
             self.assertEqual(len(cur.description),1)
             cur.execute('INSERT INTO supplier_offers(price_per_unit,total_price) VALUES (1.005,2.345) RETURNING price_per_unit_money,total_price_money')
             self.assertEqual(tuple(map(str,cur.fetchone())), ('1.01','2.35'))
+            cur.execute('CREATE TABLE site_price_rules(value double precision,value_type text,unit text)')
+            cur.execute("INSERT INTO site_price_rules VALUES(12.345,'rate','₽/м2'),(1.125,'multiplier',''),(6.666,'rate','%')")
+            migration = import_module('migrations.versions.0151_site_rate_money')
+            with patch.object(migration.op,'execute',cur.execute):
+                migration.upgrade()
+                migration.upgrade()
+            cur.execute('SELECT value,value_money FROM site_price_rules ORDER BY value')
+            self.assertEqual([(v,str(m)) for v,m in cur],[(1.125,'None'),(6.666,'None'),(12.345,'12.35')])
+            cur.execute("UPDATE site_price_rules SET value=2.125 WHERE unit='₽/м2' RETURNING value_money")
+            self.assertEqual(str(cur.fetchone()[0]),'2.13')

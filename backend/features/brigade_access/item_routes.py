@@ -7,6 +7,7 @@ clamping, price hiding for workers and contract total recalculation.
 """
 
 from typing import Optional
+from ..money import amount_column
 
 from fastapi import Depends, Header, HTTPException
 
@@ -81,8 +82,8 @@ def register_brigade_contract_items_module(app, deps):
                 params.append(project_name)
             cur = conn.cursor()
             try:
-                cur.execute("""SELECT bci.id,bci.contract_id,bci.description,bci.unit,bci.quantity,
-                                      bci.price_smeta,bci.price_brigade,bci.done_quantity,bci.estimate_section,
+                cur.execute(f"""SELECT bci.id,bci.contract_id,bci.description,bci.unit,bci.quantity,
+                                      {amount_column('bci','price_smeta',cur)},{amount_column('bci','price_brigade',cur)},bci.done_quantity,bci.estimate_section,
                                       COALESCE(bci.work_package,''),COALESCE(bci.estimate_item_key,''),
                                       bc.project_name,bc.company_id
                                FROM brigade_contract_items bci
@@ -116,7 +117,7 @@ def register_brigade_contract_items_module(app, deps):
                 })
                 if actor.get("role") == "прораб":
                     result[-1].pop("priceSmeta", None)
-                elif actor.get("role") == "главный_инженер":
+                elif actor.get("role") in ("главный_инженер","зам_директора"):
                     result[-1].pop("priceBrigade", None)
             return result
         finally:
@@ -143,8 +144,8 @@ def register_brigade_contract_items_module(app, deps):
                 return []
             cur = conn.cursor()
             try:
-                cur.execute("""SELECT bci.id,bci.contract_id,bci.estimate_section,bci.description,bci.unit,
-                                      bci.quantity,bci.price_smeta,bci.price_brigade,bci.done_quantity,
+                cur.execute(f"""SELECT bci.id,bci.contract_id,bci.estimate_section,bci.description,bci.unit,
+                                      bci.quantity,{amount_column('bci','price_smeta',cur)},{amount_column('bci','price_brigade',cur)},bci.done_quantity,
                                       COALESCE(bci.work_package,''),COALESCE(bci.estimate_item_key,''),
                                       bc.company_id
                                FROM brigade_contract_items bci
@@ -198,7 +199,7 @@ def register_brigade_contract_items_module(app, deps):
                 })
                 if actor.get("role") == "прораб":
                     result[-1].pop("priceSmeta", None)
-                elif actor.get("role") == "главный_инженер":
+                elif actor.get("role") in ("главный_инженер","зам_директора"):
                     result[-1].pop("priceBrigade", None)
             return result
         finally:

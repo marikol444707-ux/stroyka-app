@@ -39,7 +39,7 @@ export default function ProjectEconomyPanel({
       ['Фактические затраты', fmtMoney(costTotal), 'исполнители + материалы + прочие'],
       ['Материалы факт', fmtMoney(economy.materialCost), 'по складу/приходам объекта'],
       ['Прочие затраты', fmtMoney(economy.otherCost + economy.legacyWorkCost), economy.legacyWorkCost > 0 ? 'включая старые трудовые расходы' : 'без ЖПР исполнителей'],
-      ['Маржа по закрытому', fmtMoney(economy.marginClosed), fmtPct(economy.marginClosedPct)],
+      ['Маржа по выполнению', fmtMoney(economy.marginClosed), fmtPct(economy.marginClosedPct)],
       ['Прогноз маржи по плану', fmtMoney(economy.marginForecast), 'смета - исполнители - материалы - прочие затраты'],
     ];
     const table = rows.map(row => '<tr><td>' + row[0] + '</td><td><b>' + row[1] + '</b></td><td>' + row[2] + '</td></tr>').join('');
@@ -96,7 +96,7 @@ export default function ProjectEconomyPanel({
         {metricCard('Фактические затраты', fmtMoney(costTotal), C.text, 'исполнители + материалы + прочие')}
         {metricCard('Материалы факт', fmtMoney(economy.materialCost), C.info, 'по складу/приходам объекта')}
         {metricCard('Прочие затраты', fmtMoney(economy.otherCost + economy.legacyWorkCost), C.textSec, economy.legacyWorkCost > 0 ? 'включая старые трудовые расходы' : 'без ЖПР исполнителей')}
-        {metricCard('Маржа по закрытому', fmtMoney(economy.marginClosed), marginColor, fmtPct(economy.marginClosedPct), {bg: economy.marginClosed >= 0 ? C.successLight : C.dangerLight, border: economy.marginClosed >= 0 ? C.successBorder : C.dangerBorder, large: true})}
+        {metricCard('Маржа по выполнению', fmtMoney(economy.marginClosed), marginColor, fmtPct(economy.marginClosedPct), {bg: economy.marginClosed >= 0 ? C.successLight : C.dangerLight, border: economy.marginClosed >= 0 ? C.successBorder : C.dangerBorder, large: true})}
       </div>
 
       <div style={{display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '10px'}}>

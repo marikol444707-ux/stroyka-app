@@ -767,3 +767,17 @@ test('crm load does not copy a shared browser lead list into the company', async
   expect(localStorage.getItem('leads')).toContain('Чужой лид');
   localStorage.removeItem('leads');
 });
+
+test.each(['dashboard','accounting','projects'])('finance inputs on %s exclude deputy payroll',async page=>{
+  global.fetch=jest.fn(async()=>({ok:true,headers:snapshotHeaders,json:async()=>[]}));
+  const role='зам_директора';
+  const {result}=renderHook(()=>useJournalHarness({...company(2),selectedCompany:{companyId:2,role}},{
+    user:{id:3,role},roleFlagsForUser:()=>({role,isInternalRole:true,isLeadershipRole:true,isFinanceRole:true,isSupplyRole:true,isWarehouseRole:true,canSeeProjectDocs:true}),
+  }));
+  await act(async()=>{await result.current.refreshData(page);});
+  const urls=global.fetch.mock.calls.map(([url])=>String(url).split('?')[0]);
+  for(const path of ['/warehouse-invoices','/supply-deliveries','/supply-history','/expenses','/accountable-payments']){
+    expect(urls.some(url=>url.endsWith(path))).toBe(true);
+  }
+  expect(urls.some(url=>/\/(piecework|salary-payments|interim-acts|brigade-payments)$/.test(url))).toBe(false);
+});
