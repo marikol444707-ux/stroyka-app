@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from .act_payments import verified_statement
 from .customer_act_storage import _contract
 from .ks_collection import checked_amount
+from ..project_payment_access.receipt_reversals import payout_label, reversal_note
 
 
 def installed(cur):
@@ -67,10 +68,8 @@ def _payment(cur, company, name, key, package):
     row=cur.fetchone()
     if not row:
         raise HTTPException(409,'Выберите поступление этой компании, объекта и пакета работ')
-    label=str(row['note'] or '').strip().casefold().replace('ё','е')
     if (row['own_expense'] or row['expense'] or row['performer'] not in (None,'','false')
-            or label.startswith(('оплата счета','оплата бригаде','возмещение','выплата исполнителю',
-                                 'оплата исполнителю','сторно платежа #'))):
+            or payout_label(row['note'])):
         raise HTTPException(409,'Для зачёта нужно поступление от заказчика')
     cur.execute("""SELECT EXISTS(SELECT 1 FROM customer_act_payments WHERE payment_id=%s)
                        OR EXISTS(SELECT 1 FROM project_payments p WHERE p.company_id=%s AND p.project_name=%s
@@ -78,7 +77,7 @@ def _payment(cur, company, name, key, package):
                    to_regclass('public.supplier_payment_operations') IS NOT NULL AS supplier,
                    to_regclass('public.tool_deduction_events') IS NOT NULL AS tools""",
                 (key,company,name,package,-row['amount'],
-                 f"Сторно платежа #{key}"+(': '+row['note'] if row['note'] else '')))
+                 reversal_note(key,row['note'])))
     flags=cur.fetchone()
     if flags['unavailable']:
         raise HTTPException(409,'Это поступление уже связано с КС или отменено')

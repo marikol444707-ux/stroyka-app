@@ -25,7 +25,8 @@ export default function CustomerAdvanceCredit({ project, payments, acts, user, r
   const candidates = acts.filter(d=>d.partySnapshot?.contractBasis?.documentId && d.partySnapshot.contractBasis.partySnapshotHash);
   const left = p => Math.round(projectPaymentIncomingAmount(p)*100)-appliedCents(creditsOf(p,project));
   const available = payments.filter(p=>Number(p.companyId)===company && p.id && !p.customerActDocumentId &&
-    !p.expenseId && !p.ownExpenseId && !p.reversesId && left(p)>0 && (director || creditsOf(p,project).length));
+    !p.expenseId && !p.ownExpenseId && !p.reversesId && !p.customerReceiptReversalId &&
+    left(p)>0 && (director || creditsOf(p,project).length));
   const act = candidates.find(d=>Number(d.id)===Number(form?.documentId));
   const basis = act?.partySnapshot.contractBasis;
   const receipt = payments.find(p=>Number(p.id)===Number(form?.paymentId));

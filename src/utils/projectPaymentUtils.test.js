@@ -70,3 +70,13 @@ test('KS-3 adjustments follow the stored document link, never a free-form label'
   expect(incoming({...reversal,customerActDocumentId:null})).toBe(0);
   expect(outgoing({...reversal,customerActDocumentId:null})).toBe(100.05);
 });
+
+test('cancelling an unallocated customer receipt reduces income without creating a cost', () => {
+  const original={id:5,customerReceiptReversalId:7,amount:80.05};
+  const reversal={id:7,reversedCustomerReceiptId:5,amount:-80.05,note:'Сторно платежа #5'};
+  expect(incoming(original)+incoming(reversal)).toBe(0);
+  expect(outgoing(reversal)).toBe(0);
+  expect(projectPaymentObjectCost(reversal,[])).toBe(0);
+  expect(signed(reversal)).toBe(-80.05);
+  expect(outgoing({...reversal,reversedCustomerReceiptId:undefined})).toBe(80.05);
+});

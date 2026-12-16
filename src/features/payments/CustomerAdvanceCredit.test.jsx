@@ -61,3 +61,14 @@ test('deputy, archive and accountant without reviewed receipts do not get a new 
   rerender(<CustomerAdvanceCredit {...opts} user={{role:'бухгалтер'}}/>);
   expect(screen.queryByRole('button')).toBeNull();
 });
+
+test('a cancelled advance is not offered, an equal new receipt is available',()=>{
+  const old={...opts.payments[0],customerReceiptReversalId:7};
+  const rows=[old,{id:7,companyId:9,amount:-50,reversedCustomerReceiptId:4}];
+  const {rerender}=render(<CustomerAdvanceCredit {...opts} payments={rows}/>);
+  expect(screen.queryByRole('button')).toBeNull();
+  rerender(<CustomerAdvanceCredit {...opts} payments={[...rows,{...opts.payments[0],id:8}]}/>);
+  fireEvent.click(screen.getByText('Зачесть аванс'));
+  const options=screen.getByLabelText(/Поступление от заказчика/).options;
+  expect(Array.from(options,row=>row.value)).toEqual(['','8']);
+});

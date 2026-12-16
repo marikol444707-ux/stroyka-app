@@ -166,3 +166,31 @@ class AdvanceTests(unittest.TestCase):
         self.assertEqual(self.sql("SELECT sum(amount) FROM customer_advance_entries WHERE payment_id=%s",(pay,)),
                          [(Decimal('2.05'),)])
         self.post(dict(body,rateBps=3000),expected=409)
+
+    def test_undo_credit_then_reverse_receipt_keeps_two_distinct_history_rows(self):
+        cert=self.statement(200.05)
+        cash=self.receive(80.05)
+        request=self.intent(cash,cert,5000)
+        applied=self.confirm(request)
+        self.confirm(dict(request,reverseId=applied['id']))
+        self.assertEqual(self.post(request)['available'],'80.05')
+        path=f'/project-payments/{cash}'
+        reversal=self.api(self.director,'DELETE',path)['reversalId']
+        self.assertEqual(self.api(self.director,'DELETE',path)['reversalId'],reversal)
+        self.post(request,expected=409)
+        self.api(self.director,'DELETE',f'/project-payments/{reversal}',expected=409)
+        note=self.sql('SELECT note FROM project_payments WHERE id=%s',(cash,))[0][0]
+        retry=dict(self.common,date='2026-12-16',amount=80.05,note=note)
+        self.api(self.accountant,'POST','/project-payments',retry,expected=409)
+        new=self.receive(80.05)
+        for user in (self.director,self.accountant):
+            rows={p['id']:p for p in self.api(user,'GET','/project-payments')}
+            self.assertEqual(rows[cash].get('customerReceiptReversalId'),reversal)
+            self.assertEqual(rows[reversal].get('reversedCustomerReceiptId'),cash)
+            self.assertEqual(rows[reversal]['amount'],-80.05)
+            self.assertNotIn('customerReceiptReversalId',rows[new])
+        for user,url in [(self.customer,'/project-payments/customer-visible'),
+                         (self.users['зам_директора'],'/project-payments')]:
+            ids={p['id'] for p in self.api(user,'GET',url)}
+            self.assertEqual(ids.intersection({cash,reversal,new}),{new})
+        self.assertEqual(self.confirm(self.intent(new,cert,5000))['amount'],'80.05')

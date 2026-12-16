@@ -1,5 +1,6 @@
 """Read-only receipts; legacy project names must resolve uniquely within a company."""
 from fastapi import Depends, HTTPException, Request
+from ..project_payment_access.receipt_reversals import payout_label
 
 
 def register_customer_payments(app, scope, authenticated):
@@ -47,9 +48,7 @@ def register_customer_payments(app, scope, authenticated):
                 for row_id, amount, date, note in cur.fetchall():
                     # Legacy positive payouts use the same prefixes as projectPaymentUtils.
                     # Fold in Python because a C-locale PostgreSQL cannot fold Cyrillic.
-                    if str(note or "").strip().casefold().replace("ё", "е").startswith((
-                            "оплата счета", "оплата бригаде", "возмещение", "выплата исполнителю",
-                            "оплата исполнителю", "сторно платежа #")):
+                    if payout_label(note):
                         continue
                     result.append({'id': row_id, 'companyId': company_id, 'projectId': project_id,
                                    'amount': amount, 'date': str(date) if date else ''})

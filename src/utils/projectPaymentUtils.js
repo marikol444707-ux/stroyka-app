@@ -19,19 +19,19 @@ export const projectPaymentSignedAmountValue = (payment) => {
 
 // A linked customer reversal reduces receipts. The amount sign alone cannot
 // distinguish this transaction from a payment to a performer.
-const isActReceipt = payment => Number.isSafeInteger(payment?.customerActDocumentId)
-  && payment.customerActDocumentId > 0;
+const isLinkedReceipt = payment => [payment?.customerActDocumentId, payment?.reversedCustomerReceiptId]
+  .some(id => Number.isSafeInteger(id) && id > 0);
 
 export const projectPaymentIncomingAmount = payment => {
   if (isSupplierLedgerPayment(payment)) return 0;
-  if (isActReceipt(payment)) return Number(payment.amount || 0);
+  if (isLinkedReceipt(payment)) return Number(payment.amount || 0);
   return Math.max(0, projectPaymentSignedAmountValue(payment));
 };
 
 // Ledger reversals reduce supplier expense; they are not customer receipts.
 export const projectPaymentOutgoingAmount = payment => {
   if (isSupplierLedgerPayment(payment)) return Number(payment.amount || 0);
-  if (isActReceipt(payment)) return 0;
+  if (isLinkedReceipt(payment)) return 0;
   return Math.max(0, -projectPaymentSignedAmountValue(payment));
 };
 
