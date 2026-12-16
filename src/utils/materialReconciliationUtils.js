@@ -2,6 +2,7 @@ import { estimateImportedLineTotalRaw, estimateImportedPlanMeasure, estimateItem
 import { roundKopecks } from './formatMoney';
 import { materialLookupText, materialNameMatchScore } from './materialMatchUtils';
 import { normalizeMeasure, toNum, _normalizeUnit } from './measureUtils';
+import { isActiveSupplyRequestStatus } from './supplyUtils';
 import { packageMatches } from './materialDocumentUtils';
 
 const nonNegativeNumber = value => {
@@ -116,6 +117,9 @@ export const buildMaterialPlanningReviewIssues = (row = {}) => {
   }
   if ((row.aliases || []).length > 0 && !(row.aliasIds || []).length) {
     issues.push({ code: 'unconfirmed_alias', label: 'Наименование не подтверждено алиасом' });
+  }
+  if (row.deliveryReview) {
+    issues.push({code: 'delivery_needs_review', label: 'Сверьте объём заявки, отгрузки и приёмки'});
   }
   (row.supplyAllocationIssues || []).forEach(issue => {
     issues.push({
@@ -383,6 +387,28 @@ export const buildMaterialReconciliationRows = ({
     });
   });
 
+  // A partial dispatch changes the status of the whole order, including
+  // untouched lines. Match batches only within their own request and material.
+  const sameProject = entry => {
+    const companyId = entry.companyId ?? entry.company_id;
+    const projectId = entry.projectId ?? entry.project_id;
+    const ownerId = project?.projectId ?? project?.id;
+    return entry.project === projectName
+      && (companyId == null || project?.companyId == null || String(companyId) === String(project.companyId))
+      && (projectId == null || ownerId == null || String(projectId) === String(ownerId));
+  };
+  const deliveries = (supplyDeliveries || []).filter(d => sameProject(d) && sourcePackageMatches(sourcePackageOf({}, d)));
+  const batches = new Map();
+  const batchKey = (requestId, row) => JSON.stringify([String(requestId), row.key]);
+  const trackBatch = (d, row, qty, field) => {
+    const requestId = d.requestId ?? d.request_id;
+    if (!row || !requestId) return;
+    const key = batchKey(requestId, row);
+    const totals = batches.get(key) || {accepted: 0, transit: 0};
+    totals[field] += qty;
+    batches.set(key, totals);
+  };
+
   const acceptedDeliveryKeys = new Set();
   const deliveryKey = (row, pkg = '') => (row?.key || '') + '|' + String(pkg || '').trim();
   const receiptDeliveryId = invoice => {
@@ -428,14 +454,15 @@ export const buildMaterialReconciliationRows = ({
     const amount = qty * (price ?? 0);
     return roundReceiptAmount(amount);
   };
-  (supplyDeliveries || [])
-    .filter(d => d.project === projectName && sourcePackageMatches(sourcePackageOf({}, d)) && ['Принято', 'Проблема'].includes(d.status || '') && nonNegativeNumber(d.receivedQuantity) !== null)
+  deliveries
+    .filter(d => ['Принято', 'Проблема'].includes(d.status || '') && nonNegativeNumber(d.receivedQuantity) !== null)
     .forEach(d => {
       const deliveryPackage = sourcePackageOf({}, d);
       const r = ensure(d.materialName, d.unit, deliveryPackage);
       if (!r) return;
       const qty = nonNegativeNumber(d.receivedQuantity);
       const converted = materialQty(qty, d.unit || r.unit);
+      trackBatch(d, r, converted.qty, 'accepted');
       addQty(r, 'supplyReceived', qty, d.unit);
       addQty(r, 'received', qty, d.unit);
       const total = acceptedDeliveryTotal(d, qty);
@@ -454,7 +481,7 @@ export const buildMaterialReconciliationRows = ({
       acceptedDeliveryKeys.add(deliveryKey(r, deliveryPackage));
     });
   (supplyHistory || [])
-    .filter(h => h.project === projectName && sourcePackageMatches(sourcePackageOf({}, h)) && ['Доставлено', 'Поставлено', 'Принято'].includes(h.status || ''))
+    .filter(h => sameProject(h) && sourcePackageMatches(sourcePackageOf({}, h)) && ['Доставлено', 'Поставлено', 'Принято'].includes(h.status || ''))
     .forEach(h => {
       const qty = nonNegativeNumber(h.quantity);
       if (qty === null) return;
@@ -542,17 +569,36 @@ export const buildMaterialReconciliationRows = ({
     }
   });
 
-  const requestPipelineStatuses = new Set(['Новая', 'Подтверждена прорабом', 'Утверждена', 'КП запрошены']);
-  (supplyRequests || [])
-    .filter(req => req.project === projectName && requestPipelineStatuses.has(req.status || 'Новая'))
-    .forEach(req => parseSupplyItems(req).filter(it => sourcePackageMatches(sourcePackageOf(it, req))).forEach((it, itemIndex) => {
+  deliveries.filter(d => d.status === 'В пути').forEach(d => {
+    const r = ensure(d.materialName, d.unit, sourcePackageOf({}, d));
+    const qty = nonNegativeNumber(d.shippedQuantity ?? d.plannedQuantity);
+    if (!r) return;
+    if (qty === null) {
+      r.deliveryReview = true;
+      return;
+    }
+    addQty(r, 'inTransit', qty, d.unit);
+    trackBatch(d, r, materialQty(qty, d.unit || r.unit).qty, 'transit');
+  });
+
+  (supplyRequests || []).filter(req => sameProject(req) && isActiveSupplyRequestStatus(req.status)).forEach(req => {
+    const pending = new Map();
+    const reserve = (row, qty, unit, priorReceipt = 0) => {
+      if (!row) return;
+      const line = pending.get(row) || {open: 0, priorReceipt: 0};
+      line.open += materialQty(qty, unit || row.unit).qty;
+      line.priorReceipt += materialQty(priorReceipt, unit || row.unit).qty;
+      pending.set(row, line);
+    };
+    parseSupplyItems(req).forEach((it, itemIndex) => {
       const requestPackage = sourcePackageOf(it, req);
-      const original = ensure(it.materialName, it.unit, requestPackage);
+      if (!sourcePackageMatches(requestPackage)) return;
+      const original = ensure(it.materialName || it.name, it.unit, requestPackage);
       const quantity = toNum(it.quantity);
       const allocations = (req.supplyTransferAllocations || [])
         .filter(allocation => Number(allocation?.requestItemIndex) === itemIndex);
       if (!allocations.length) {
-        addQty(original, 'requested', quantity, it.unit);
+        reserve(original, quantity, it.unit);
         return;
       }
       const resolved = [];
@@ -602,16 +648,18 @@ export const buildMaterialReconciliationRows = ({
         });
         return;
       }
-      addQty(original, 'requested', remainingOpen, it.unit);
+      // The transfer ledger already excludes receipts at the time of transfer.
+      reserve(original, remainingOpen, it.unit, Math.max(0, quantity - allocated - remainingOpen));
       resolved.forEach(target => addQty(target.row, 'requested', target.quantity, target.unit));
-    }));
-  (supplyDeliveries || [])
-    .filter(d => d.project === projectName && sourcePackageMatches(sourcePackageOf({}, d)) && d.status === 'В пути')
-    .forEach(d => {
-      const transitPackage = sourcePackageOf({}, d);
-      const r = ensure(d.materialName, d.unit, transitPackage);
-      addQty(r, 'inTransit', d.shippedQuantity || d.plannedQuantity, d.unit);
     });
+    pending.forEach(({open, priorReceipt}, row) => {
+      const batch = batches.get(batchKey(req.id, row));
+      const acceptedSince = Math.max(0, (batch?.accepted || 0) - priorReceipt);
+      const outstanding = open - acceptedSince - (batch?.transit || 0);
+      if (req.status === 'Проблема поставки' || outstanding < -0.000001) row.deliveryReview = true;
+      row.requested += Math.max(0, outstanding);
+    });
+  });
 
   (estimateWorkNormRequirementRows(project, workPackage) || []).forEach(n => {
     const normPackage = (n.packageNames || []).find(Boolean) || n.packageName || '';

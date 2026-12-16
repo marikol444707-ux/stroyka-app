@@ -537,6 +537,70 @@ class CompanyBoundaries(unittest.TestCase):
         self.assertEqual((result['done'],result['percent']),(122911.93,5))
         self.assertEqual(summary('технадзор'),{'source':'confirmed','percent':5})
 
+
+    def test_partial_delivery_against_repeated_request_lines(self):
+        from fastapi import HTTPException
+        from ..supply_requests import estimate_control as control
+
+        f = self.fixture
+        db = self.main.get_db()
+        self.addCleanup(db.close)
+        db.autocommit = False
+        owner = dict(companyId=2, id=f['projectId'], name=f['project'])
+        name, unit, package = 'Тестовый лист 732', 'шт', f['workPackage']
+
+        def line(qty, **changes):
+            return {**dict(materialName=name, unit=unit, workPackage=package, quantity=qty), **changes}
+
+        with db.cursor() as cur:
+            try:
+                sections = [{'name': 'Монтаж', 'items': [
+                    dict(name=name, unit=unit, itemType='material', quantity=12, priceMaterial=20),
+                ]}]
+                cur.execute("UPDATE estimates SET sections_json=%s WHERE company_id=2 AND id=%s",
+                            (json.dumps(sections), f['estimateId']))
+                cur.execute("""INSERT INTO materials(company_id,project,work_package,name,unit,quantity)
+                            VALUES(2,%s,%s,%s,%s,4)""", (owner['name'], package, name, unit))
+                def order(lines, status):
+                    cur.execute("""INSERT INTO supply_requests(company_id,project_id,project,work_package,
+                                material_name,unit,quantity,status,items_json)
+                                VALUES(2,%s,%s,%s,%s,%s,10,%s,%s) RETURNING id""",
+                                (owner['id'], owner['name'], package, name, unit, status, json.dumps(lines)))
+                    return cur.fetchone()[0]
+
+                def balance(exclude=None):
+                    result = control._supply_material_estimate_control(
+                        cur, owner, name, unit, package, exclude_request_id=exclude)
+                    return tuple(result[k] for k in ('plannedQty', 'stockQty', 'requestedQty', 'remainingQty'))
+
+                first = order([line(6), line(4), line(1, unit='м')], 'Частично поставлено')
+                for company, status, qty in [(2, 'Принято', 1.5), (2, 'Принято', 2.5),
+                                             (2, 'Отменена', 5), (3, 'Принято', 4)]:
+                    cur.execute("""INSERT INTO supply_deliveries(company_id, request_id, project, work_package,
+                                material_name, unit, received_quantity, status)
+                                VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""",
+                                (company, first, owner['name'], package, name, unit, qty, status))
+                self.assertEqual(balance(), (12, 4, 6, 2))
+                self.assertEqual(balance(first), (12, 4, 0, 8))
+
+                def check(*quantities):
+                    rows = control._attach_supply_estimate_control(
+                        cur, owner['name'], [line(q) for q in quantities], company_id=2, project_id=owner['id'])
+                    control._enforce_supply_estimate_control(rows)
+                    return [r['estimateControl']['remainingAfterRequest'] for r in rows]
+
+                self.assertEqual(check(1.25, 0.75), [0, 0])
+                with self.assertRaises(HTTPException) as denied:
+                    check(1.5, 1.5)
+                self.assertEqual(denied.exception.status_code, 400)
+                self.assertIn('запрошено 3 шт', denied.exception.detail)
+                second = order([line(2)], 'Новая')
+                self.assertEqual(balance(), (12, 4, 8, 0))
+                cur.execute("UPDATE supply_requests SET status='Отменена' WHERE id=%s", (second,))
+                self.assertEqual(balance(), (12, 4, 6, 2))
+            finally:
+                db.rollback()
+
     def test_material_options_only_active_package_with_exact_unit(self):
         import json
         f = self.fixture
