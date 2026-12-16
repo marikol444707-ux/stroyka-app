@@ -7,6 +7,7 @@ from backend.features.supplier_access.supplier_delivery_disclosure import ensure
 from backend.features.supplier_matching.matching import _ensure_supply_request_recipients_table
 from backend.features.supply_requests import estimate_control
 from backend.features.warehouse_invoices import records
+from backend.features.supplier_invoices.routes import _ensure_delivery_link_fields
 
 
 class CatalogCursor:
@@ -27,7 +28,8 @@ class CatalogCursor:
 
 class SupplyRuntimeSchemaTests(unittest.TestCase):
     def test_invoice_reads_do_not_request_schema_locks_during_exports(self):
-        for ensure in (records._ensure_invoice_document_link_columns,
+        for ensure in (_ensure_delivery_link_fields,
+                       records._ensure_invoice_document_link_columns,
                        records._ensure_warehouse_invoice_accounting_columns):
             with self.subTest(helper=ensure.__name__):
                 ready = CatalogCursor({"ready": True})

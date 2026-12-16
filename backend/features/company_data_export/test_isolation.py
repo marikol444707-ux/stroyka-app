@@ -4,11 +4,13 @@ import json
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from backend.features.company_data_export.builder import build_company_archive
+from backend.features.company_data_export import routes
 from backend.features.company_data_export.routes import (
     company_id_for_director,
     register_company_data_export_routes,
@@ -393,6 +395,18 @@ def make_client(store, user, export_dir, *, row_limit=100000, file_limit=100, ba
 
 
 class RouteIsolationTests(unittest.TestCase):
+    def test_archive_starts_share_capacity_and_downloads_do_not_wait(self):
+        waiting = {(method, route.path) for route in self.client.app.routes
+                   if hasattr(route, "dependant") for method in route.methods
+                   if any(d.call is routes.export_slot for d in route.dependant.dependencies)}
+        self.assertEqual(waiting, {("POST", routes.DIRECTOR_COLLECTION),
+                                   ("POST", routes.PLATFORM_COLLECTION)})
+
+    def test_background_archive_uses_bounded_pool_after_request_finishes(self):
+        with patch.object(routes._archive_workers, "submit") as submit:
+            routes._spawn(sample_store)
+        submit.assert_called_once_with(sample_store)
+
     def setUp(self):
         self.directory = Path("var/test-company-export")
         self.directory.mkdir(parents=True, exist_ok=True)
