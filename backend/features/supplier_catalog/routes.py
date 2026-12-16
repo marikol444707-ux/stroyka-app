@@ -39,7 +39,7 @@ def register_supplier_catalog_module(app, deps):
                 raise HTTPException(status_code=403, detail="Нет доступа к каталогу этого поставщика")
             from ..money import amount_column
             cur.execute(f"SELECT id,supplier_id,supplier_name,material_name,unit,{amount_column('supplier_catalog','price',cur)},min_quantity,delivery_days,in_stock,notes FROM supplier_catalog WHERE supplier_id = ANY(%s) ORDER BY material_name", (own_supplier_ids,))
-        elif role in worker_execution_roles or role in ("прораб","технадзор","стройконтроль"):
+        elif role in worker_execution_roles or role in ("прораб","кладовщик","технадзор","стройконтроль"):
             cur.close(); conn.close()
             return []
         elif role in supply_roles or role in warehouse_roles or role in finance_roles:

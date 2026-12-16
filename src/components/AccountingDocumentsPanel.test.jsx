@@ -75,3 +75,48 @@ test('документы используют те же категории и з
   expect(screen.getByText('Прибыль').parentElement.querySelector('b')).toHaveTextContent(/^0,00 ₽$/);
   expect(screen.getByText('Бюджет (договор)').parentElement.querySelector('b')).toHaveTextContent('833,33 ₽');
 });
+
+test('daily proof is distinct from the paid act for the same work', () => {
+  const row = {companyId:2, project:'Секция', masterName:'Бригадир', totalAmount:800};
+  const preview = jest.fn();
+  render(<AccountingDocumentsPanel C={{}} card={{}} btnO={{}} btnG={{}} btnB={{}}
+    accountingDocProject="Секция" projects={[{id:7, name:'Секция', companyId:2}]}
+    projectPlanDone={()=>({done:0})} badge={()=>null} buildActContent={a=>a.id} showPreview={preview}
+    interimActs={[{...row,id:1,sourceType:'daily_work'}, {...row,id:2,status:'Оплачен'},
+      {...row,companyId:3,id:3,sourceType:'daily_work'}]}
+    materialControlSummaryForProject={()=>({outsideRows:[],stockMismatchRows:[],toBuyRows:[]})} />);
+  expect(screen.getByText(/Оплата по отдельному акту/)).toBeVisible();
+  expect(screen.getByText('Оплачен')).toBeVisible();
+  expect(screen.queryByText(/№3/)).toBeNull();
+  screen.getByRole('button',{name:'Дневной отчёт №1'}).click();
+  expect(preview).toHaveBeenCalledWith(1,'Дневной отчёт');
+  screen.getByRole('button',{name:'Акт №2'}).click();
+  expect(preview).toHaveBeenCalledWith(2,'Акт');
+});
+
+test.each([
+  ['summary only', [{sectionsLoaded:false, sections:[]}], false],
+  ['missing', [], false],
+  ['two active versions', [{},{}], false],
+  ['wrong company', [{companyId:3}], false],
+  ['unambiguous plan', [{}], true],
+])('plan, exceptions and invoice confirmation require complete source data (%s)', (_, entries, visible) => {
+  const project = {companyId:2,id:7,name:'Секция'};
+  const plan = {companyId:2,projectId:7,projectName:project.name,status:'Активная',
+    sectionsLoaded:true,sections:[{items:[]}]};
+  const invoice = {id:1,companyId:2,project:project.name,number:'СВОЯ',amount:120};
+  render(<AccountingDocumentsPanel C={{}} card={{}} btnO={{}} btnG={{}} btnB={{}}
+    accountingDocProject={project.name} projects={[project]} estimatesList={entries.map(e=>({...plan,...e}))}
+    invoices={[invoice,{...invoice,id:2,companyId:3,number:'ЧУЖАЯ'},{...invoice,id:3,projectId:9,number:'ДРУГАЯ'}]}
+    projectPlanDone={()=>({done:0})} badge={()=>({})}
+    warehouseInvoiceEstimateControl={()=>[{name:'Лист',severity:'success',status:'Подтверждено'}]}
+    materialControlSummaryForProject={()=>({outsideRows:[{}],stockMismatchRows:[],toBuyRows:[],planSum:560,suppliedSum:120})} />);
+  const value = label => screen.getByText(label).parentElement.querySelector('b');
+  expect(value('План материалов')).toHaveTextContent(visible ? '560,00 ₽' : '—');
+  expect(value('Вне сметы/расх.')).toHaveTextContent(visible ? '1' : '—');
+  expect(value('Получено/накладные')).toHaveTextContent('120,00 ₽');
+  expect(screen.getByText(/№ СВОЯ/)).toBeVisible();
+  expect(screen.queryByText(/ЧУЖАЯ|ДРУГАЯ/)).toBeNull();
+  expect(Boolean(screen.queryByText('подтверждено сметой'))).toBe(visible);
+  expect(Boolean(screen.queryByText('Сверка недоступна'))).toBe(!visible);
+});

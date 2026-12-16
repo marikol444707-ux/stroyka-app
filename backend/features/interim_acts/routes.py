@@ -10,8 +10,10 @@ need arrives through deps. The model moved here — sole user.
 
 from typing import Optional
 from decimal import Decimal
+from ..work_journal.performer import journal_staff_id_sql
 from ..money import amount_column, cents
 from .npd import require_receipt, save_receipt
+from .work_claims import journal_ids, require_available_work
 from ..accountable_payments import advances
 from . import retention
 from ..tool_deductions import service as tool_deductions
@@ -82,6 +84,8 @@ def register_interim_acts_module(app, deps):
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             company_id, _current_user = company_actor(cur, _current_user, 'read', x_company_id, x_company_mode, contract_roles)
+            if _current_user.get('role') == 'главный_инженер':
+                raise HTTPException(403, 'Нет доступа к расчётам с исполнителями')
         except BaseException:
             cur.close(); conn.close(); raise
         allowed_projects = visible_project_names(_current_user)
@@ -93,41 +97,18 @@ def register_interim_acts_module(app, deps):
             where.append("project = ANY(%s)")
             params.append(allowed_projects)
         if _current_user.get("role") in worker_execution_roles:
-            own_ids = []
-            for key in ('staffId', 'staff_id', 'id'):
-                value = _current_user.get(key)
-                if type(value) is int and value > 0 and value not in own_ids:
-                    own_ids.append(value)
+            # Day sheets use journal user ids. Payable acts use the verified
+            # company staff card, even if another user's id has the same value.
             user_id = _current_user.get('id')
-            if type(user_id) is int and user_id > 0:
-                cur.execute('''SELECT staff_id FROM user_company_roles
-                    WHERE user_id=%s AND company_id=%s AND staff_id IS NOT NULL''', (user_id, company_id))
-                for link in cur.fetchall():
-                    staff_id = link.get('staff_id') if isinstance(link, dict) else link[0]
-                    if type(staff_id) is int and staff_id > 0 and staff_id not in own_ids:
-                        own_ids.append(staff_id)
-            own_name = str(_current_user.get('name') or '').strip()
-            identity = []
-            if own_ids:
-                identity.append('master_id = ANY(%s)')
-                params.append(own_ids)
-            if own_name:
-                identity.append("lower(btrim(master_name)) = lower(%s)")
-                params.append(own_name)
-            if own_ids or own_name:
-                identity.append("""EXISTS (
-                    SELECT 1 FROM work_journal w
-                    WHERE w.company_id=interim_acts.company_id
-                      AND w.id::text IN (
-                        SELECT jsonb_array_elements_text(COALESCE(NULLIF(interim_acts.work_journal_ids,''),'[]')::jsonb)
-                      )
-                      AND (w.master_id = ANY(%s) OR (%s <> '' AND lower(btrim(COALESCE(w.master_name,''))) = lower(%s)))
-                )""")
-                params.extend([own_ids or [0], own_name, own_name])
-            if not identity:
+            staff_id = _current_user.get('staffId') or _current_user.get('staff_id')
+            if type(user_id) is not int or user_id <= 0 or type(staff_id) is not int or staff_id <= 0:
                 cur.close(); conn.close()
                 raise HTTPException(403, 'Для просмотра актов нужна подтверждённая связь с сотрудником компании')
-            where.append('(' + ' OR '.join(identity) + ')')
+            where.append("""(
+                (source_type=%s AND master_id=%s)
+                OR (COALESCE(source_type,'')<>%s AND master_id=%s)
+            )""")
+            params.extend([daily_work_act_source_type, user_id, daily_work_act_source_type, staff_id])
         else:
             package_sql, package_params = package_access_filter(_current_user)
             if package_sql:
@@ -145,6 +126,8 @@ def register_interim_acts_module(app, deps):
             row['advanceAmount'] = float(row.get('advanceAmount') or 0)
             row['retentionOutstanding'] = float(advances.money(row.get('retentionAmount') or 0)-advances.money(row.get('retentionReleased') or 0))
             row['remainingAmount'] = float(max(0, advances.money(row['totalAmount'] or 0)-advances.money(row['paidAmount'] or 0)-advances.money(row['advanceAmount'])-advances.money(row['retentionOutstanding'])-advances.money(row.get('toolDeductionAmount') or 0)))
+            if row.get('sourceType') == daily_work_act_source_type or row.get('status') == 'Аннулирован':
+                row['remainingAmount'] = 0
         return result
 
     @app.post("/interim-acts")
@@ -181,11 +164,10 @@ def register_interim_acts_module(app, deps):
             if total_amount > cents(available_total):
                 cur.close(); conn.close()
                 raise HTTPException(status_code=400, detail=f"Сумма акта превышает подтверждённые работы за период. Доступно к акту: {available_total:.2f} ₽")
-            if paid_amount < 0 or paid_amount > total_amount:
-                cur.close(); conn.close()
-                raise HTTPException(status_code=400, detail="Оплата по акту не может быть меньше 0 или больше суммы акта")
+            if paid_amount != 0:
+                raise HTTPException(409, "Сначала создайте акт, затем проведите оплату отдельным платежом")
             import json as _json
-            work_journal_ids = [int(x) for x in (a.workJournalIds or []) if str(x).isdigit()]
+            work_journal_ids = journal_ids(a.workJournalIds)
             if not work_journal_ids:
                 cur.close(); conn.close()
                 raise HTTPException(status_code=400, detail="Акт должен быть привязан к конкретным подтверждённым работам ЖПР")
@@ -199,7 +181,7 @@ def register_interim_acts_module(app, deps):
                              AND status='Подтверждено'
                              AND (room_id IS NOT NULL OR COALESCE(NULLIF(room_name,''),'') <> '')
                              AND date BETWEEN %s AND %s
-                             AND ((%s::int IS NOT NULL AND master_id=%s) OR (%s::int IS NULL AND LOWER(TRIM(COALESCE(master_name,'')))=%s))""",
+                             AND ((%s::int IS NOT NULL AND {journal_staff_id_sql()}=%s) OR (%s::int IS NULL AND LOWER(TRIM(COALESCE(master_name,'')))=%s))""",
                         (work_journal_ids, company_id, a.project, package, a.periodStart, a.periodEnd, a.masterId, a.masterId, a.masterId, master_name))
             selected_rows = cur.fetchall() or []
             selected_ids = {int(r["id"]) for r in selected_rows}
@@ -207,15 +189,7 @@ def register_interim_acts_module(app, deps):
             if missing_ids:
                 cur.close(); conn.close()
                 raise HTTPException(status_code=400, detail="В акт попали работы не этого исполнителя, пакета или периода: " + ", ".join(map(str, missing_ids[:10])))
-            cur.execute("""SELECT id FROM interim_acts
-                           WHERE company_id=%s AND COALESCE(status,'') <> 'Аннулирован'
-                             AND COALESCE(source_type,'') <> %s
-                             AND COALESCE(NULLIF(work_journal_ids,''),'[]')::jsonb ?| %s
-                           LIMIT 1""", (company_id, daily_work_act_source_type, [str(x) for x in work_journal_ids]))
-            duplicate_act = cur.fetchone()
-            if duplicate_act:
-                cur.close(); conn.close()
-                raise HTTPException(status_code=400, detail="Одна или несколько работ ЖПР уже включены в другой акт")
+            require_available_work(cur, company_id, work_journal_ids, daily_source=daily_work_act_source_type)
             selected_total = sum((cents(r["execution_total"] or 0) for r in selected_rows), Decimal(0))
             if total_amount != selected_total:
                 cur.close(); conn.close()
@@ -284,11 +258,16 @@ def register_interim_acts_module(app, deps):
             ):
                 cur.close(); conn.close()
                 raise HTTPException(status_code=403, detail="Финансовые поля и оплату акта меняет только директор, замдиректора или бухгалтер")
+            next_status = data.get("status", current_status)
+            # Only /pay updates both the act and the project ledger. A direct
+            # reset would leave the expense in place and allow a second payout.
+            if new_paid != current_paid:
+                raise HTTPException(409, "Сумму оплаты нельзя менять в акте. Проведите отдельный платёж или корректировку")
             if "workJournalIds" in data or "totalAmount" in data:
-                if current_status in ("Подписан", "Оплачен", "Частично оплачен", "Оплачен частично"):
+                if current_paid > 0 or current_status in ("Подписан", "Оплачен", "Частично оплачен", "Оплачен частично"):
                     cur.close(); conn.close()
                     raise HTTPException(status_code=400, detail="Подписанный или оплаченный акт нельзя менять. Создайте новый акт корректировки.")
-                work_journal_ids = [int(x) for x in (data.get("workJournalIds") or []) if str(x).isdigit()]
+                work_journal_ids = journal_ids(data.get("workJournalIds"))
                 if not work_journal_ids:
                     cur.close(); conn.close()
                     raise HTTPException(status_code=400, detail="Акт должен быть привязан к конкретным подтверждённым работам ЖПР")
@@ -301,7 +280,7 @@ def register_interim_acts_module(app, deps):
                                  AND status='Подтверждено'
                                  AND (room_id IS NOT NULL OR COALESCE(NULLIF(room_name,''),'') <> '')
                                  AND date BETWEEN %s AND %s
-                                 AND ((%s::int IS NOT NULL AND master_id=%s) OR (%s::int IS NULL AND LOWER(TRIM(COALESCE(master_name,'')))=%s))""",
+                                 AND ((%s::int IS NOT NULL AND {journal_staff_id_sql()}=%s) OR (%s::int IS NULL AND LOWER(TRIM(COALESCE(master_name,'')))=%s))""",
                             (work_journal_ids, company_id, project, work_package, period_start, period_end, master_id, master_id, master_id, master_name_key))
                 selected_rows = cur.fetchall() or []
                 selected_ids = {int(r[0]) for r in selected_rows}
@@ -309,16 +288,7 @@ def register_interim_acts_module(app, deps):
                 if missing_ids:
                     cur.close(); conn.close()
                     raise HTTPException(status_code=400, detail="В акт попали работы не этого исполнителя, пакета или периода: " + ", ".join(map(str, missing_ids[:10])))
-                cur.execute("""SELECT id FROM interim_acts
-                               WHERE company_id=%s AND id<>%s
-                                 AND COALESCE(status,'') <> 'Аннулирован'
-                                 AND COALESCE(source_type,'') <> %s
-                                 AND COALESCE(NULLIF(work_journal_ids,''),'[]')::jsonb ?| %s
-                               LIMIT 1""", (company_id, id, daily_work_act_source_type, [str(x) for x in work_journal_ids]))
-                duplicate_act = cur.fetchone()
-                if duplicate_act:
-                    cur.close(); conn.close()
-                    raise HTTPException(status_code=400, detail="Одна или несколько работ ЖПР уже включены в другой акт")
+                require_available_work(cur, company_id, work_journal_ids, id, daily_work_act_source_type)
                 selected_total = sum((cents(r[1] or 0) for r in selected_rows), Decimal(0))
                 if new_total != selected_total:
                     cur.close(); conn.close()
@@ -326,6 +296,9 @@ def register_interim_acts_module(app, deps):
                 cur.execute("UPDATE interim_acts SET total_amount=%s, work_journal_ids=%s WHERE id=%s",
                             (new_total, _json.dumps(work_journal_ids, ensure_ascii=False), id))
                 total_amount = new_total
+            elif (source_type != daily_work_act_source_type and next_status != "Аннулирован"
+                  and next_status != current_status):
+                require_available_work(cur, company_id, current_work_ids, id, daily_work_act_source_type)
             if new_paid < 0 or new_paid > total_amount:
                 cur.close(); conn.close()
                 raise HTTPException(status_code=400, detail="Оплата по акту не может быть меньше 0 или больше суммы акта")
@@ -334,8 +307,6 @@ def register_interim_acts_module(app, deps):
                 raise HTTPException(status_code=400, detail="Нельзя отметить акт оплаченным без суммы оплаты")
             if 'status' in data:
                 cur.execute("UPDATE interim_acts SET status=%s WHERE id=%s", (data['status'],id))
-            if 'paidAmount' in data:
-                cur.execute("UPDATE interim_acts SET paid_amount=%s WHERE id=%s", (new_paid,id))
             if 'scanUrl' in data:
                 cur.execute("UPDATE interim_acts SET scan_url=%s WHERE id=%s", (data['scanUrl'],id))
             conn.commit()
@@ -373,8 +344,9 @@ def register_interim_acts_module(app, deps):
             if deps.get('lock_settlement'):
                 deps['lock_settlement'](cur)
                 deps['require_legacy_interim'](cur, id)
-            cur.execute(f"""SELECT {amount_column('interim_acts', 'total_amount', cur)}, {amount_column('interim_acts', 'paid_amount', cur)}, project, COALESCE(work_package,''), master_name, COALESCE(source_type,''), retention_amount-retention_released,master_id,contract_id
-                           FROM interim_acts WHERE id=%s FOR UPDATE""", (id,))
+            cur.execute(f"""SELECT {amount_column('interim_acts', 'total_amount', cur)}, {amount_column('interim_acts', 'paid_amount', cur)}, project, COALESCE(work_package,''), master_name, COALESCE(source_type,''), retention_amount-retention_released,master_id,contract_id,
+                                  work_journal_ids, status
+                           FROM interim_acts WHERE id=%s AND company_id=%s FOR UPDATE""", (id, company_id))
             act = cur.fetchone()
             if not act:
                 conn.rollback()
@@ -386,16 +358,21 @@ def register_interim_acts_module(app, deps):
                 conn.rollback()
                 raise HTTPException(status_code=400, detail="Дневной акт является контрольным пакетом. Для оплаты сформируйте акт подрядчику за месяц, период или всё время работ.")
             claimed_company_id = data.get("companyId") if "companyId" in data else data.get("company_id")
-            company_id, actor = resolve_project_payment_actor(
+            if claimed_company_id not in (None, "") and str(claimed_company_id).strip() != str(company_id):
+                raise HTTPException(409, "Компания платежа не совпадает с компанией акта")
+            payment_company_id, actor = resolve_project_payment_actor(
                 cur,
                 _current_user,
                 project,
                 work_package,
-                claimed_company_id=claimed_company_id,
+                claimed_company_id=company_id,
                 x_company_id=x_company_id,
                 x_company_mode=x_company_mode,
-                require_unambiguous_project=True,
             )
+            # Unlike a legacy payment identified only by project name, this
+            # locked act and its project share a verified company.
+            if payment_company_id != company_id:
+                raise HTTPException(409, "Компания платежа не совпадает с компанией акта")
             project = actor.get("resolvedProjectName") or project
             _current_user = actor
             total_amount = advances.money(act[0] or 0)
@@ -404,7 +381,10 @@ def register_interim_acts_module(app, deps):
             if amount <= 0:
                 conn.rollback()
                 raise HTTPException(status_code=400, detail="Сумма оплаты должна быть больше нуля")
-            receipt = require_receipt(conn,company_id,act[7] if len(act)>7 else None,actor,data,project,act[8] if len(act)>8 else None)
+            if act[10] == "Аннулирован":
+                raise HTTPException(400, "Нельзя оплатить аннулированный акт")
+            require_available_work(cur, company_id, act[9], id, daily_work_act_source_type)
+            receipt = require_receipt(conn,company_id,act[7],actor,data,project,act[8])
             credited = advances.act_advance(cur, id)
             retained = advances.money(act[6] if len(act)>6 else 0)
             tool_amount = tool_deductions.act_amount(cur, id)

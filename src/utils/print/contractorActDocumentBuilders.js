@@ -1,4 +1,4 @@
-import { actAdvance, actRetention, actToolDeduction, actRemaining } from '../actSettlement';
+import { actAdvance, actRetention, actToolDeduction, actRemaining, isDailyReport, isSettlementAct } from '../actSettlement';
 import { docEsc } from '../documentFormatUtils';
 import { formatMoney } from '../formatMoney';
 import { actDate, actQuantity, actUnit, brigadeAmounts, lineCents } from './actAmounts';
@@ -66,15 +66,22 @@ export const buildMasterActDocContent = (act = {}, context = {}) => {
     && inPeriod(item.date)
   ));
   const advanceSum = advancesGiven.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-  let html = '<h2 style="text-align:center">АКТ ВЫПОЛНЕННЫХ РАБОТ № ' + docEsc(act.id) + '</h2>';
+  const heading = isDailyReport(act) ? 'ДНЕВНОЙ ОТЧЁТ' : 'АКТ ВЫПОЛНЕННЫХ РАБОТ';
+  let html = '<h2 style="text-align:center">' + heading + ' № ' + docEsc(act.id) + '</h2>';
+  if (act.status === 'Аннулирован') html += '<p><b>Аннулирован. Оплата исключена.</b></p>';
+  else if (isDailyReport(act)) html += '<p>Для проверки объёма. Оплата по отдельному акту.</p>';
   html += '<p>Заказчик: <b>' + docEsc(companyNameDoc) + '</b> | Исполнитель: <b>' + docEsc(act.masterName) + '</b></p>';
   html += '<p>Объект: <b>' + docEsc(act.project) + '</b> | Раздел: <b>' + docEsc((act.workPackage || 'Все разделы')) + '</b> | Период: ' + actDate(act.periodStart) + ' — ' + actDate(act.periodEnd) + '</p>';
-  if (profile) html += '<p>ИНН: ' + docEsc(profile.inn) + ' | ' + docEsc(profile.bankName) + ' | Р/с: ' + docEsc(profile.bankAccount) + '</p>';
+  if (profile && isSettlementAct(act)) html += '<p>ИНН: ' + docEsc(profile.inn) + ' | ' + docEsc(profile.bankName) + ' | Р/с: ' + docEsc(profile.bankAccount) + '</p>';
   html += '<table><tr><th>N</th><th>Работа</th><th>Помещение</th><th>Ед.</th><th>Кол-во</th><th>Цена</th><th>Сумма</th></tr>';
   works.forEach((work, index) => {
     html += '<tr><td>' + (index + 1) + '</td><td>' + docEsc(work.description) + '</td><td>' + docEsc((work.roomName || work.room_name || '—')) + '</td><td>' + docEsc(actUnit(work.unit)) + '</td><td>' + actQuantity(work.quantity) + '</td><td>' + formatMoney(workPayUnitPrice(work)) + '</td><td>' + formatMoney(workPayTotal(work)) + '</td></tr>';
   });
   const totalAmt = Number(act.totalAmount ?? act.total_amount ?? 0);
+  if (!isSettlementAct(act)) {
+    return html + '<tr><td colspan="6"><b>Стоимость работ справочно</b></td><td><b>' +
+      formatMoney(totalAmt) + ' руб.</b></td></tr></table>';
+  }
   const paidAmt = Number(act.paidAmount ?? act.paid_amount ?? 0);
   html += '<tr><td colspan="6"><b>ИТОГО начислено:</b></td><td><b>' + formatMoney(totalAmt) + ' руб.</b></td></tr>';
   if (toolDeductions > 0) html += '<tr><td colspan="6">Удержания (инструмент):</td><td style="color:red">-' + formatMoney(toolDeductions) + ' руб.</td></tr>';

@@ -58,6 +58,8 @@ class FakeCursor:
                 },
                 "changed_by": "Анна",
             }
+        if "FROM public.user_company_roles" in statement:
+            return getattr(self, "membership", None)
         if "FROM public.companies" in statement:
             return {"id": 2}
         return self.row
@@ -99,6 +101,9 @@ class CompanyAiFlagTests(unittest.TestCase):
         self.assertEqual(migrated["hint"], "")
 
     def test_model_routes_are_recognized_and_ordinary_pages_are_not(self):
+        self.assertFalse(is_company_ai_path("/company/ai-feature"))
+        self.assertFalse(is_company_ai_path("/company/ai-feature/?v=1"))
+        self.assertTrue(is_company_ai_path("/company/ai-feature/ai-chat"))
         self.assertTrue(is_company_ai_path("/ai-chat"))
         self.assertTrue(is_company_ai_path("/document-recognition/analyze"))
         self.assertTrue(is_company_ai_path("/hidden-works-acts/4/ai-prefill"))
@@ -124,6 +129,29 @@ class CompanyAiFlagTests(unittest.TestCase):
         app.routes[("GET", "/company/ai-feature")](response=response,
             current_user={"id": 5, "role": "директор", "company_id": 2}, x_company_id=None)
         self.assertEqual(response.headers["cache-control"], "no-store")
+
+    def test_switch_uses_active_director_role_for_selected_company(self):
+        app, cursor, conn = self.build(None)
+        for membership in [None, {"role": "директор", "active": False}, {"role": "сметчик", "active": True}]:
+            cursor.membership = membership
+            with self.assertRaises(HTTPException) as denied:
+                app.routes[("PUT", "/company/ai-feature")](
+                    {"enabled": True, "acknowledged": True},
+                    current_user={"id": 5, "role": "директор", "company_id": 2},
+                    x_company_id="3",
+                )
+            self.assertEqual(denied.exception.status_code, 403)
+        self.assertFalse(any(sql.startswith("INSERT") for sql, _ in cursor.calls))
+
+    def test_legacy_null_activity_allows_selected_director_to_read_and_switch(self):
+        from fastapi import Response
+        app, cursor, _ = self.build(None)
+        cursor.membership = {"role": "директор", "active": None}
+        user = {"id": 5, "role": "сметчик", "company_id": 1, "name": "Анна"}
+        app.routes["GET", "/company/ai-feature"](response=Response(), current_user=user, x_company_id="2")
+        saved = app.routes["PUT", "/company/ai-feature"](
+            {"enabled": True, "acknowledged": True}, current_user=user, x_company_id="2")
+        self.assertTrue(saved["enabled"])
 
     def test_only_a_director_can_switch_ai_on_and_must_confirm_the_notice(self):
         app, cursor, conn = self.build(None, role="бухгалтер")

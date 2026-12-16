@@ -23,6 +23,17 @@ class CustomerPaymentTests(unittest.TestCase):
         self.api(self.customer,'GET','/project-payments',expected=403)
         self.api(self.customer,'GET','/project-payments/customer-visible',company=3,expected=403)
 
+    def test_legacy_positive_payouts_do_not_increase_customer_receipts(self):
+        name = self.fixture["project"]
+        ids = []
+        for note in ("Оплата счёта QA №1", "  Оплата счета №2", "Выплата исполнителю",
+                     "Возмещение", "Оплата бригаде", "Аванс от заказчика"):
+            ids.append(self.sql("""INSERT INTO project_payments
+                (company_id,project_name,amount,note,date,company_scope_verified)
+                VALUES(2,%s,100,%s,'2026-09-20',TRUE) RETURNING id""", (name,note))[0][0])
+        rows = self.api(self.customer, "GET", "/project-payments/customer-visible")
+        self.assertEqual({r["id"] for r in rows} & set(ids), {ids[-1]})
+
     def test_unverified_and_reversed_receipts_are_not_published(self):
         name = self.fixture['project']
         def receipt(amount, verified=True, note='Receipt', company=2, package='Основная'):

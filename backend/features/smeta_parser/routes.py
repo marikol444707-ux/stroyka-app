@@ -6,17 +6,41 @@ POST /parse-smeta — the single largest route in the monolith
 normalization and quantity parsing for imported Excel estimates.
 """
 
+import re
+from decimal import Decimal
+from io import BytesIO
+
 from fastapi import Depends, File, UploadFile
 
+from ..request_capacity import request_slot
 from .units import unglue_estimate_unit
+
+
+_wait_for_parse_slot = request_slot("smeta_parse_slots", 2)
+
+
+def _separate_vat(rows, parsed, declared):
+    """Accept only an explicit, balanced net / VAT / gross block. Never infer a rate."""
+    if len(rows) != 3:
+        return None
+    (label, net), (tax_label, vat), (gross_label, gross) = rows
+    if not (re.search(r"без\s+ндс\b", label)
+            and re.search(r"\bндс(?=\d|\b)", tax_label)
+            and re.search(r"\bс\s+(?:учетом\s+)?ндс(?=\d|\b)", gross_label)):
+        return None
+    net, vat, gross = (Decimal(str(amount)).quantize(Decimal("0.01")) for amount in (net, vat, gross))
+    if min(net, vat) <= 0 or net != Decimal(str(parsed)) or net + vat != gross or gross != Decimal(str(declared)):
+        return None
+    return {"netTotal": float(net), "vatAmount": float(vat), "grossTotal": float(gross)}
 
 
 def register_smeta_parser_module(app, deps):
     get_current_user = deps["get_current_user"]
 
     @app.post("/parse-smeta")
-    def parse_smeta(file: UploadFile = File(...), _current_user: dict = Depends(get_current_user)):
-        import tempfile, os, re, math
+    def parse_smeta(file: UploadFile = File(...), _current_user: dict = Depends(get_current_user),
+                    _slot=Depends(_wait_for_parse_slot)):
+        import os, re, math
         try:
             import openpyxl
         except ImportError:
@@ -31,22 +55,25 @@ def register_smeta_parser_module(app, deps):
 
         # A sync FastAPI handler runs in its worker thread. openpyxl is synchronous,
         # so this keeps a large estimate from blocking health checks and other users.
-        contents = file.file.read()
+        contents = file.file.read(SMETA_PARSE_MAX_BYTES + 1)
         if len(contents) > SMETA_PARSE_MAX_BYTES:
             return {"error": "Файл сметы превышает лимит 15 МБ. Разделите смету или загрузите документом без импорта."}
 
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".xlsx") as tmp:
-            tmp.write(contents)
-            tmp_path = tmp.name
-    
         try:
-            wb = openpyxl.load_workbook(tmp_path, data_only=True)
-            ws = wb.active
+            # Read only values from the active sheet once. Some exports declare
+            # an incomplete worksheet dimension, so trust the actual XML rows.
+            wb = openpyxl.load_workbook(BytesIO(contents), read_only=True, data_only=True, keep_links=False)
+            try:
+                ws = wb.active
+                ws.reset_dimensions()
+                sheet_rows = [row or (None,) for row in ws.iter_rows(values_only=True)]
+            finally:
+                wb.close()
             results = []
             current_section = "Без раздела"
             data_start_row = 1
             file_type = "unknown"
-            header_rows = list(ws.iter_rows(max_row=80, values_only=True))
+            header_rows = sheet_rows[:80]
             document_header_text = " ".join(
                 str(value)
                 for row in header_rows[:15]
@@ -54,7 +81,6 @@ def register_smeta_parser_module(app, deps):
                 if value is not None
             ).lower().replace("ё", "е")
             if "акт о приемке выполненных работ" in document_header_text:
-                os.unlink(tmp_path)
                 return {
                     "error": "Выбран акт о приемке выполненных работ, а не смета. "
                              "Не загружайте выполненные объемы как новый план. "
@@ -65,6 +91,18 @@ def register_smeta_parser_module(app, deps):
             for i, row in enumerate(header_rows[:60]):
                 vals = [str(v).strip() for v in row if v is not None]
                 row_text = " ".join(vals).lower()
+                # A single-row price sheet may have a code and the word "обоснование".
+                # Distinguish it from a multi-row ЛСР before inferring factors by position.
+                labels = [str(cell or "").strip().lower() for cell in row]
+                def column(*prefixes):
+                    hits = [j for j, label in enumerate(labels) if label.startswith(prefixes)]
+                    return hits[0] if len(hits) == 1 else None
+                compact = dict(name=column("наименование"), unit=column("единица", "ед."),
+                               qty=column("количество", "кол-во"), price=column("цена"),
+                               total=column("общая стоимость", "сумма"))
+                if len(vals) <= 8 and None not in compact.values() and "номер сметы" not in row_text:
+                    file_type, simple, data_start_row = "defect", compact, i + 2
+                    break
                 is_lsr_table_header = (
                     "обоснование" in row_text
                     and "наименование" in row_text
@@ -295,10 +333,12 @@ def register_smeta_parser_module(app, deps):
                 except Exception:
                     return None
 
+            vat_rows = []
+
             def _extract_declared_estimate_total():
                 grand_total_candidates = []
                 estimate_cost_candidates = []
-                for row_index, row in enumerate(ws.iter_rows(values_only=True), start=1):
+                for row_index, row in enumerate(sheet_rows, start=1):
                     row_text = " ".join(str(v) for v in row if v is not None).lower().replace("ё", "е")
                     numeric_cells = []
                     for cell_index, value in enumerate(row):
@@ -310,6 +350,9 @@ def register_smeta_parser_module(app, deps):
                     amount = numeric_cells[-1][1]
                     if "всего по смете" in row_text or "итого по смете" in row_text or "стоимость всего" in row_text:
                         grand_total_candidates.append((row_index, amount))
+                        vat_rows.append((row_text, _row_float(row[numeric_cells[-1][0]])))
+                    elif "ндс" in row_text and vat_rows:
+                        vat_rows.append((row_text, _row_float(row[numeric_cells[-1][0]])))
                     elif "сметная стоимость" in row_text:
                         if "тыс" in row_text and "руб" in row_text:
                             amount *= 1000
@@ -348,6 +391,8 @@ def register_smeta_parser_module(app, deps):
                 if single_unit:
                     return _normalize_lsr_unit_text(single_unit.group(1))
                 if not re.match(r"^\d", compact):
+                    if compact in ("мест", "место", "места"):
+                        return "мест"
                     if compact.startswith("маш"):
                         return "маш-ч"
                     if compact.startswith("чел"):
@@ -389,7 +434,7 @@ def register_smeta_parser_module(app, deps):
                 factor = int(m.group(1) or 1)
                 if factor < 10:
                     return float(raw_qty or 0), _normalize_lsr_unit_text(m.group(2)), 1
-                return float(raw_qty or 0) * factor, _normalize_lsr_unit_text(m.group(2)), factor
+                return float(Decimal(str(raw_qty or 0)) * factor), _normalize_lsr_unit_text(m.group(2)), factor
 
             def _pick_lsr_unit_and_quantity(row, fallback_unit, fallback_qty, preferred_unit_idx=None,
                                             quantity_base_idx=None, quantity_coeff_idx=None, quantity_final_idx=None):
@@ -538,7 +583,7 @@ def register_smeta_parser_module(app, deps):
                 idx_col = columns.get("cost_index", 12)
                 name_idx = columns.get("name", 2)
                 indexes = {}
-                for row in ws.iter_rows(min_row=max(1, ws.max_row - 260), values_only=True):
+                for row in sheet_rows[-261:]:
                     name = _lsr_text_key(row[name_idx] if len(row) > name_idx else "")
                     idx_value = _row_float(row[idx_col]) if idx_col is not None and len(row) > idx_col else None
                     if idx_value is None or idx_value <= 1:
@@ -632,7 +677,7 @@ def register_smeta_parser_module(app, deps):
         
             last_work_result_idx = None
             current_work_ref = None
-            for i, row in enumerate(ws.iter_rows(min_row=data_start_row, values_only=True)):
+            for i, row in enumerate(sheet_rows[data_start_row - 1:]):
                 try:
                     num_idx = lsr_columns.get("num", 0) if file_type == "lsr" else 0
                     obosn_idx = lsr_columns.get("obosn", 1) if file_type == "lsr" else 1
@@ -643,6 +688,8 @@ def register_smeta_parser_module(app, deps):
                 
                     if "Раздел" in first_val or "РАЗДЕЛ" in first_val:
                         current_section = first_val
+                        current_work_ref = None
+                        last_work_result_idx = None
                         continue
                 
                     if file_type == "lsr":
@@ -729,6 +776,10 @@ def register_smeta_parser_module(app, deps):
                         qty_coeff_idx = lsr_columns.get("quantity_coeff")
                         qty_final_idx = lsr_columns.get("quantity_final")
                         unit_raw = str(row[unit_idx_hint]).strip() if unit_idx_hint is not None and len(row) > unit_idx_hint and row[unit_idx_hint] else "шт"
+                        if (item_type == "material" and num_is_main
+                                and re.fullmatch(r"1\s*(?:т\.?|тонна)\s*груз(?:а|ов)", _lsr_text_key(unit_raw))
+                                and _lsr_text_key(name_col).startswith(("погрузка", "разгрузка", "перевозка"))):
+                            item_type = "transport"
                         inferred_unit = _infer_lsr_unit(unit_raw, name_col, item_type)
                         raw_qty = _row_float(row[qty_final_idx]) if qty_final_idx is not None and len(row) > qty_final_idx else None
                         if raw_qty is None and qty_base_idx is not None and len(row) > qty_base_idx:
@@ -766,13 +817,13 @@ def register_smeta_parser_module(app, deps):
                             "section": current_section,
                             "name": name_col,
                             "unit": unit,
-                            "quantity": round(qty, 4),
+                            "quantity": qty,
                             "rawUnit": raw_unit,
-                            "rawQuantity": round(float(raw_qty or 0), 4),
+                            "rawQuantity": float(raw_qty or 0),
                             "unitFactor": unit_factor,
-                            "quantityBase": round(float(quantity_base), 4) if quantity_base is not None else None,
-                            "quantityCoefficient": round(float(quantity_coeff), 6) if quantity_coeff is not None else None,
-                            "quantityFinal": round(float(quantity_final), 4) if quantity_final is not None else None,
+                            "quantityBase": float(quantity_base) if quantity_base is not None else None,
+                            "quantityCoefficient": float(quantity_coeff) if quantity_coeff is not None else None,
+                            "quantityFinal": float(quantity_final) if quantity_final is not None else None,
                             "baseUnitPrice": money.get("baseUnitPrice"),
                             "costCoefficient": money.get("costCoefficient"),
                             "baseTotal": money.get("baseTotal"),
@@ -849,11 +900,11 @@ def register_smeta_parser_module(app, deps):
                             "unit": unit,
                             "quantity": round(float(unit_qty or 0), 4),
                             "rawUnit": raw_unit,
-                            "rawQuantity": round(float(raw_qty or 0), 4),
+                            "rawQuantity": float(raw_qty or 0),
                             "unitFactor": unit_factor,
-                            "quantityBase": round(float(raw_qty or 0), 4),
+                            "quantityBase": float(raw_qty or 0),
                             "quantityCoefficient": 1,
-                            "quantityFinal": round(float(raw_qty or 0), 4),
+                            "quantityFinal": float(raw_qty or 0),
                             "baseUnitPrice": round(float(unit_price), 6) if unit_price is not None else None,
                             "costCoefficient": None,
                             "baseTotal": total,
@@ -906,11 +957,27 @@ def register_smeta_parser_module(app, deps):
                 except:
                     continue
         
+            vat_summary = None
             declared_total, declared_source = _extract_declared_estimate_total() if file_type in ("lsr", "contract") else (0, "")
             if file_type in ("lsr", "contract") and declared_total:
                 parsed_before_reconciliation = _lsr_items_total(results)
+                if file_type == "lsr":
+                    vat_summary = _separate_vat(vat_rows, parsed_before_reconciliation, declared_total)
+                if vat_summary:
+                    tax = vat_summary["vatAmount"]
+                    results.append({
+                        "section": "Налоги и обязательные платежи",
+                        "name": "НДС по смете",
+                        "unit": "компл", "quantity": 1, "rawUnit": "компл", "rawQuantity": 1,
+                        "unitFactor": 1, "type": "overhead", "importKind": "vat",
+                        "sourceCode": "НДС", "lineTotalSource": "workbook_vat",
+                        "total": tax, "lineTotal": tax, "currentTotal": tax,
+                        "totalWork": 0, "totalMaterial": 0,
+                    })
+                    parsed_before_reconciliation = _lsr_items_total(results)
                 reconciliation_delta = round(float(declared_total) - float(parsed_before_reconciliation), 2)
-                if abs(reconciliation_delta) > 1 and abs(reconciliation_delta) <= max(1000, float(declared_total) * 0.01):
+                explicit_vat = any("ндс" in label and "без ндс" not in label for label, _ in vat_rows)
+                if not explicit_vat and 1 < abs(reconciliation_delta) <= max(1000, float(declared_total) * 0.01):
                     results.append({
                         "section": "Итоговая сверка ЛСР",
                         "name": "Корректировка округлений и итоговых строк до ВСЕГО по смете",
@@ -942,14 +1009,13 @@ def register_smeta_parser_module(app, deps):
                     "lsrColumns": lsr_columns,
                     "lsrIndexes": lsr_indexes,
                 })
+            if vat_summary:
+                meta["vat"] = vat_summary
+            elif file_type in ("lsr", "contract") and declared_total and explicit_vat and abs(reconciliation_delta) >= 0.01:
+                meta["totalMismatch"] = True
             if file_type not in ("lsr", "contract") and any(
                     item.get("priceWork") is None and not item.get("total") for item in results):
                 meta["warning"] = "Формат не Гранд Смета, цены не распознаны"
-            os.unlink(tmp_path)
             return {"items": results, "count": len(results), "meta": meta}
         except Exception as e:
-            try:
-                os.unlink(tmp_path)
-            except:
-                pass
             return {"error": str(e)}

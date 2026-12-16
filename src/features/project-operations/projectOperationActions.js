@@ -330,8 +330,8 @@ export function createProjectOperationActions({
     setNewUnexpected(EMPTY_ESTIMATE_CHANGE);
   };
 
-  const approveUnexpectedWork = async (work, price) => {
-    const confirmOnly = ['прораб','главный_инженер'].includes(user.role);
+  const approveUnexpectedWork = async (work, price, role = user.role) => {
+    const confirmOnly = ['прораб','главный_инженер'].includes(role);
     if (!confirmOnly && (!Number.isFinite(Number(price)) || Math.round(Number(price) * 100) <= 0)) {
       alert('Укажите цену');
       return;
@@ -339,7 +339,7 @@ export function createProjectOperationActions({
     const qty = Number(work.deltaQuantity || work.quantity || 0);
     const total = qty * Number(price);
     const status = work.changeType === 'Исключение объёма' ? 'Утверждено' : 'Утверждено отдельной допработой';
-    const approval = await fetch(API + '/unexpected-works/' + work.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(confirmOnly ? {status} : { status, price: Number(price), total, approvedBy: user.name, approvedAt: new Date().toISOString().split('T')[0] }) });
+    const approval = await fetch(API + '/unexpected-works/' + work.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(confirmOnly ? {action: 'confirm_site'} : { status, price: Number(price), total, approvedBy: user.name, approvedAt: new Date().toISOString().split('T')[0] }) });
     if (!approval.ok) {
       const failure = await approval.json().catch(() => ({}));
       alert(failure.detail || 'Не удалось утвердить допработу. Проверьте журнал работ.');

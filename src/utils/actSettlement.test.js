@@ -1,4 +1,4 @@
-import { actCashPaid, actAdvance, actRemaining } from './actSettlement';
+import { actRegistryRow, actCashPaid, actAdvance, actRemaining } from './actSettlement';
 import { buildMasterActDocContent } from './print/contractorActDocumentBuilders';
 
 test('advance is separate from cash and deducted once in remaining and printed act',()=>{
@@ -26,3 +26,26 @@ test('server allocation for a tool is charged once alongside advance and guarant
   const row=[...node.querySelectorAll('tr')].find(r=>r.textContent.includes('Остаток к выплате:'));
   expect(row.lastElementChild.textContent.replace(/\s/g,'')).toBe('5800,00руб.');
 });
+
+test('control reports and void acts never leave a payable balance', () => {
+  const act = {totalAmount:80,remainingAmount:80,paidAmount:0};
+  expect(actRemaining({...act, sourceType:'daily_work'})).toBe(0);
+  expect(actRemaining({...act, source_type:'daily_work'})).toBe(0);
+  expect(actRemaining({...act, status:'Аннулирован'})).toBe(0);
+  expect(actRemaining(act)).toBe(80);
+});
+
+test.each([{sourceType:'daily_work'}, {source_type:'daily_work'}, {status:'Аннулирован'}])(
+  'reference records do not inflate pay or print payment details %j', marker => {
+    const paid = {id:2, masterId:7, totalAmount:800, paidAmount:800, status:'Оплачен'};
+    const record = {...paid, id:1, paidAmount:0, status:'Новый', ...marker};
+    const rows = [record, paid].map(actRegistryRow);
+    expect(rows[0][0]).toBe(record.status === 'Аннулирован' ? 'Акт №1' : 'Дневной отчёт №1');
+    expect(rows[0].slice(7)).toEqual([null,null,null,null,null,null,800]);
+    expect(rows[1].slice(7)).toEqual([800,800,0,0,0,0,null]);
+    const html = buildMasterActDocContent(record, {masterProfiles:[{userId:7,bankAccount:'TEST-BANK'}]});
+    expect(html).toContain(record.status === 'Аннулирован' ? 'Аннулирован' : 'ДНЕВНОЙ ОТЧЁТ № 1');
+    expect(html).toContain('Стоимость работ справочно');
+    expect(html).not.toMatch(/К выплате|Остаток|Оплачено по акту|начислено|TEST-BANK/);
+    expect(buildMasterActDocContent(paid)).toContain('АКТ ВЫПОЛНЕННЫХ РАБОТ № 2');
+  });

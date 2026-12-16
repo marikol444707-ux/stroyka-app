@@ -218,6 +218,9 @@ def register_estimate_changes_module(app, deps):
             eligible_ids = []
             for row in rows:
                 change_id = _positive_int(_row_value(row, "id", 0))
+                source_id = _positive_int(_row_value(row, "estimate_id", 9)) if include_payload else None
+                if source_id and source_id != estimate_id:
+                    raise HTTPException(409, "Изменение относится к другой версии сметы")
                 status_index = 16 if include_payload else 3
                 included_index = 17 if include_payload else 4
                 if (
@@ -346,7 +349,11 @@ def register_estimate_changes_module(app, deps):
                             uw.approved_at,uw.notes,uw.photo_url,uw.change_type,uw.estimate_id,
                             uw.section_name,uw.estimate_item_name,uw.base_quantity,
                             uw.new_required_quantity,uw.delta_quantity,uw.included_in_estimate_id,
-                            uw.reason,uw.company_id,uw.agreement_number,uw.project_id
+                            uw.reason,uw.company_id,uw.agreement_number,uw.project_id,
+                            EXISTS(SELECT 1 FROM audit_log a WHERE a.owner_scope='company'
+                                AND a.company_id=uw.company_id AND a.project_id=uw.project_id
+                                AND a.entity_type='unexpected_work' AND a.entity_id=uw.id
+                                AND a.action='site_confirm') AS site_confirmed
                        FROM unexpected_works uw
                        JOIN projects p ON p.id=uw.project_id AND p.company_id=uw.company_id
                       WHERE {visibility_sql}
@@ -378,6 +385,7 @@ def register_estimate_changes_module(app, deps):
                     "addedByRole": row.get("added_by_role"),
                     "status": row.get("status"),
                     "approvedBy": row.get("approved_by"),
+                    "siteConfirmed": bool(row.get("site_confirmed")),
                     "approvedAt": row.get("approved_at"),
                     "notes": row.get("notes"),
                     "photoUrl": row.get("photo_url"),
@@ -749,6 +757,23 @@ def register_estimate_changes_module(app, deps):
                         conn.commit()
                         return {"ok": True, "journalId": None, "awaitingCustomer": True}
                     raise HTTPException(409, "Условия отправлены заказчику. Дождитесь решения.")
+            # Record field acceptance separately. The parent row is locked by mutation_scope.
+            if payload.get("action") == "confirm_site":
+                if actor["role"] not in ("прораб", "главный_инженер"):
+                    raise HTTPException(403, "Подтверждение на объекте доступно прорабу и главному инженеру")
+                if set(payload) - {"action", "projectId", "companyId"}:
+                    raise HTTPException(400, "Передайте только подтверждение объёма")
+                if old_status != "Ожидает согласования" or row.get("approved_at") or row.get("included_in_estimate_id"):
+                    raise HTTPException(409, "Работа уже передана на согласование или закрыта")
+                cur.execute("""SELECT 1 FROM audit_log WHERE owner_scope='company'
+                    AND company_id=%s AND project_id=%s AND entity_type='unexpected_work'
+                    AND entity_id=%s AND action='site_confirm' LIMIT 1""", (company_id, project_id, id))
+                if not cur.fetchone():
+                    _audit_work(cur, actor, project, id, "site_confirm", f"Объём допработы № {id} подтверждён на объекте")
+                conn.commit()
+                return {"ok": True, "siteConfirmed": True}
+            if not pricing and new_status == "Ожидает согласования" and old_status == new_status:
+                raise HTTPException(409, "Для подтверждения объёма используйте действие на объекте")
             if new_status == "Аннулировано":
                 if actor["role"] != "директор":
                     raise HTTPException(403, "Аннулировать утверждённую допработу может только директор")
@@ -1070,6 +1095,16 @@ def register_estimate_changes_module(app, deps):
                 quantity = _number(change.get("delta_quantity")) or _number(change.get("quantity"))
                 price = _number(change.get("price"))
                 change_type = str(change.get("change_type") or "Работа вне сметы")
+                # Historical approvals could predate the price check. Never transfer
+                # an unpriced addition or substitute the base estimate unit rate.
+                if change_type != "Исключение объёма":
+                    try:
+                        checked = [Decimal(str(change.get(key) or 0)).quantize(
+                            Decimal("0.01"), rounding=ROUND_HALF_UP) for key in ("price", "total")]
+                    except InvalidOperation:
+                        checked = []
+                    if not checked or any(not value.is_finite() or value <= 0 for value in checked):
+                        raise HTTPException(409, f"Допработа № {change_id} без подтверждённой цены или суммы. Сверьте соглашение до включения в смету.")
                 section_name = change.get("section_name")
                 item_name = change.get("estimate_item_name")
                 target = find_item(section_name, item_name or description) if item_name or description else None
@@ -1162,7 +1197,7 @@ def register_estimate_changes_module(app, deps):
                 raise HTTPException(status_code=409, detail="Новая версия сметы не создана")
             cur.execute(
                 """UPDATE unexpected_works
-                      SET status='Включено в новую смету',included_in_estimate_id=%s,
+                      SET status='Включено в новую смету',included_in_estimate_id=%s,estimate_id=COALESCE(estimate_id,%s),
                           approved_by=COALESCE(NULLIF(approved_by,''),%s),
                           approved_at=COALESCE(approved_at,TO_CHAR(CURRENT_DATE,'YYYY-MM-DD'))
                     WHERE company_id=%s AND project_id=%s AND id = ANY(%s)
@@ -1170,6 +1205,7 @@ def register_estimate_changes_module(app, deps):
                     RETURNING id""",
                 (
                     new_id,
+                    id,
                     str(actor.get("name") or ""),
                     company_id,
                     project_id,

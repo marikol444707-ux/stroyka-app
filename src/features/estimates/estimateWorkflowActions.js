@@ -185,6 +185,8 @@ export const createEstimateWorkflowActions = ({
       return null;
     }
     try {
+      const label = row => (row.name || 'Смета № '+row.id) + (row.version ? ' (версия '+row.version+')' : '');
+      if (!options.silent && !confirmFn('Создать черновик сверки «'+label(baseEst)+'» и «'+label(nextEst)+'»?')) return null;
       const res = await fetchFn(API+'/estimate-reconciliations',{method:'POST',headers:apiAuthHeaders({'Content-Type':'application/json'}),body:JSON.stringify({baseEstimateId:baseEst.id,nextEstimateId:nextEst.id,notes:options.notes||''})});
       const data = await res.json().catch(()=>({}));
       if (!res.ok) throw new Error(data.detail || 'Не удалось создать сверку');

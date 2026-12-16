@@ -98,7 +98,7 @@ def register_rooms_module(app, deps):
             project_name = parent["name"]
         finally:
             conn.close()
-        run_project_ai_control_safely(project_name, "room:create")
+        run_project_ai_control_safely(project_name, "room:create", parent["companyId"])
         return row
 
     @app.put("/rooms/{id}")
@@ -125,7 +125,7 @@ def register_rooms_module(app, deps):
             raise
         finally:
             conn.close()
-        run_project_ai_control_safely(project_name, "room:update")
+        run_project_ai_control_safely(project_name, "room:update", parent["companyId"])
         return {"ok": True}
 
     @app.delete("/rooms/{id}")
@@ -193,7 +193,7 @@ def register_rooms_module(app, deps):
             project_name = owner["name"]
         finally:
             conn.close()
-        run_project_ai_control_safely(project_name, "room_window:create")
+        run_project_ai_control_safely(project_name, "room_window:create", owner["companyId"])
         return row
 
     @app.put("/room-windows/{id}")
@@ -216,7 +216,7 @@ def register_rooms_module(app, deps):
             project_name = owner["name"]
         finally:
             conn.close()
-        run_project_ai_control_safely(project_name, "room_window:update")
+        run_project_ai_control_safely(project_name, "room_window:update", owner["companyId"])
         return {"ok": True}
 
     @app.delete("/room-windows/{id}")
@@ -255,7 +255,7 @@ def register_rooms_module(app, deps):
             project_name = owner["name"]
         finally:
             conn.close()
-        run_project_ai_control_safely(project_name, "room_door:create")
+        run_project_ai_control_safely(project_name, "room_door:create", owner["companyId"])
         return row
 
     @app.put("/room-doors/{id}")
@@ -278,7 +278,7 @@ def register_rooms_module(app, deps):
             project_name = owner["name"]
         finally:
             conn.close()
-        run_project_ai_control_safely(project_name, "room_door:update")
+        run_project_ai_control_safely(project_name, "room_door:update", owner["companyId"])
         return {"ok": True}
 
     @app.delete("/room-doors/{id}")

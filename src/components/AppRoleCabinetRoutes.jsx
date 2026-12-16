@@ -80,8 +80,7 @@ export default function AppRoleCabinetRoutes({
     buildSupervisorMonthlyReport,
     buildPrescriptionContent,
     buildSupplementaryAgreementContent,
-    showKS2,
-    buildKS3Content,
+    showStatement,
     doPrint,
   } = builders;
 
@@ -212,8 +211,7 @@ export default function AppRoleCabinetRoutes({
           sectionsOfEstimate={sectionsOfEstimate}
           estimateItemMaterialSum={estimateItemMaterialSum}
           estimateItemTotal={estimateItemTotal}
-          showKS2={showKS2}
-          buildKS3Content={buildKS3Content}
+          showStatement={showStatement}
           projectPayments={projectPayments}
           contracts={contracts}
           prescriptionsList={prescriptionsList}

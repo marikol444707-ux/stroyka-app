@@ -28,7 +28,7 @@ test.each(['Иван', 'Старое имя'])('advance to one exact employee is
     masterName: 'Иван', roomName: 'Комната', workPackage: 'Основная', executionTotal: 200, quantity: 1 };
   render(<AccountingPerformerClosingPanel C={{}} card={{}} inp={{}} projects={[]} listSearch=""
     matchSearch={() => true} staff={[{ id: 1, name: 'Иван' }, { id: 2, name: 'Иван' }]}
-    workJournal={[{ ...work, id: 1, masterId: 1 }, { ...work, id: 2, masterId: 2 }]}
+    workJournal={[{ ...work, id: 1, masterId: 2, masterStaffId: 1 }, { ...work, id: 2, masterId: 1, masterStaffId: 2 }]}
     accountablePayments={[{ id: 9, companyId: 4, projectName: 'Объект', givenToId: 1, givenTo,
       date: month + '-01', amount: 100, paymentKind: 'salary_advance', revision: 1, allocations: [{actId: 10, amount: 100}] }]} projectPayments={[]}
     interimActs={[{id:10,companyId:4,masterId:1,project:'Объект',workPackage:'Основная',periodStart:month+'-01',periodEnd:new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).toISOString().slice(0,10),advanceAmount:100,paidAmount:0}]} />);
@@ -103,4 +103,15 @@ test('closing preserves cents from a confirmed manual allocation',()=>{
     workJournal={[closingWork({masterId:1})]} interimActs={[{id:10,companyId:4,masterId:1,project:'Объект',workPackage:'Основная',periodStart:month+'-01',periodEnd:end,totalAmount:200,paidAmount:0,advanceAmount:0.15}]}/>);
   expect(screen.getByText('Зачтённые зарплатные авансы').parentElement.querySelector('b')).toHaveTextContent('0,15 ₽');
   expect(screen.getByText('К выплате').parentElement.querySelector('b')).toHaveTextContent('199,85 ₽');
+});
+
+test('paid short-period act settles its own journal rows once, daily reports do not create debt', () => {
+  const work = closingWork({id:7, workPackage:'Основная'});
+  const act = {masterId:1, project:work.project, workPackage:work.workPackage, workJournalIds:'[7]',
+    totalAmount:200, periodStart:work.date, periodEnd:work.date};
+  render(<AccountingPerformerClosingPanel C={{}} card={{}} inp={{}} projects={[]} staff={[]} listSearch=""
+    workJournal={[work]} interimActs={[{...act,id:1,sourceType:'daily_work',paidAmount:0},
+      {...act,id:2,status:'Оплачен',paidAmount:200},{...act,id:3,paidAmount:200,workJournalIds:'[8]'}]} />);
+  expect(screen.getByText('Выплачено / остаток').parentElement.querySelector('b')).toHaveTextContent('200,00 ₽ / 0,00 ₽');
+  expect(screen.getByText('Выплатить').closest('button')).toBeDisabled();
 });

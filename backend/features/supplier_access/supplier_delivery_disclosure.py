@@ -77,6 +77,9 @@ def present_supplier_request(row, disclosure=None):
 
 
 def ensure_delivery_visibility_columns(cur):
+    from ..supply_runtime_schema import DELIVERY_FIELDS, schema_ready
+    if schema_ready(cur, {"supply_requests": DELIVERY_FIELDS}):
+        return
     cur.execute(
         "ALTER TABLE supply_requests ADD COLUMN IF NOT EXISTS show_supplier_delivery BOOLEAN NOT NULL DEFAULT FALSE"
     )

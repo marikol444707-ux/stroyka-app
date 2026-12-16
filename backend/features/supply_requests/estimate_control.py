@@ -178,10 +178,10 @@ def _supply_response_for_role(row, user: dict):
     dispatch_reason(data)
     if any(outside_line(line) for line in _json_list_or_empty(data.get("itemsJson"))):
         data['outsideEstimate'] = True
-    if role not in ("прораб","стройконтроль","технадзор") and role not in WORKER_EXECUTION_ROLES:
+    if role not in ("прораб","кладовщик","стройконтроль","технадзор") and role not in WORKER_EXECUTION_ROLES:
         return data
     items = _json_list_or_empty(data.get("itemsJson"))
-    if items or (role == "прораб" and data.get("itemsJson")):
+    if items or data.get("itemsJson"):
         data["itemsJson"] = json.dumps(
             _sanitize_estimate_control_money(items),
             ensure_ascii=False,
@@ -190,6 +190,10 @@ def _supply_response_for_role(row, user: dict):
 
 def _ensure_supply_runtime_columns(cur):
     """Поднимает колонки снабжения для старых баз, где миграция могла не пройти."""
+    from ..supply_runtime_schema import SUPPLY_COLUMNS, schema_ready
+    if schema_ready(cur, SUPPLY_COLUMNS):
+        _ensure_supply_request_recipients_table(cur)
+        return
     cur.execute("ALTER TABLE supply_requests ADD COLUMN IF NOT EXISTS company_id INT")
     cur.execute("ALTER TABLE supply_requests ADD COLUMN IF NOT EXISTS project_id INT")
     cur.execute("ALTER TABLE supplier_offers ADD COLUMN IF NOT EXISTS company_id INT")

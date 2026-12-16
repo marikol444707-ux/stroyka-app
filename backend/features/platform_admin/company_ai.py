@@ -57,6 +57,10 @@ def _normalized_path(path):
 
 def is_company_ai_path(path):
     normalized = _normalized_path(path)
+    # The settings route must report "disabled" and allow a director to manage it.
+    # It still authenticates the caller and checks the exact company and consent.
+    if normalized == "/company/ai-feature":
+        return False
     if any(normalized == prefix or normalized.startswith(prefix + "/") for prefix in _AI_PREFIXES):
         return True
     parts = [part for part in normalized.split("/") if part]
@@ -140,7 +144,7 @@ def _require_director(user):
         raise HTTPException(status_code=403, detail="Включить или выключить ИИ может только директор компании.")
 
 
-def _company_id_for_user(cur, user, header):
+def _company_access_for_user(cur, user, header):
     try:
         home = int(user.get("company_id") or user.get("companyId") or 0)
     except (TypeError, ValueError):
@@ -154,16 +158,18 @@ def _company_id_for_user(cur, user, header):
         company_id = home
     if company_id < 1:
         raise HTTPException(status_code=409, detail="Компания не выбрана")
-    if company_id == home:
-        return company_id
     cur.execute(
-        """SELECT 1 FROM public.user_company_roles
-            WHERE user_id=%s AND company_id=%s AND COALESCE(active, TRUE)""",
+        """SELECT role, active FROM public.user_company_roles
+            WHERE user_id=%s AND company_id=%s""",
         (user.get("id"), company_id),
     )
-    if cur.fetchone() is None:
+    membership = cur.fetchone()
+    if membership is None and company_id == home:
+        return company_id, user.get("role")  # Legacy home account without separate membership
+    # Match the membership loader's COALESCE(active, TRUE) for legacy rows.
+    if not membership or membership.get("active") is False:
         raise HTTPException(status_code=403, detail="Нет доступа к этой компании")
-    return company_id
+    return company_id, membership.get("role")
 
 
 def _load_ai_row(cur, company_id):
@@ -207,7 +213,7 @@ def register_company_ai(app, deps):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
-            company_id = _company_id_for_user(cur, current_user, x_company_id)
+            company_id, company_role = _company_access_for_user(cur, current_user, x_company_id)
             try:
                 row = _load_ai_row(cur, company_id)
             except Exception as error:
@@ -219,7 +225,7 @@ def register_company_ai(app, deps):
                 }
             return company_ai_public(
                 row,
-                can_manage=str(current_user.get("role") or "") == DIRECTOR_ROLE,
+                can_manage=company_role == DIRECTOR_ROLE,
             )
         finally:
             cur.close()
@@ -231,7 +237,6 @@ def register_company_ai(app, deps):
         current_user: dict = Depends(get_current_user),
         x_company_id: str = Header(default=None, alias="X-Company-Id"),
     ):
-        _require_director(current_user)
         enabled = (data or {}).get("enabled")
         if type(enabled) is not bool:
             raise HTTPException(status_code=422, detail="Поле enabled должно быть true или false")
@@ -240,7 +245,8 @@ def register_company_ai(app, deps):
         conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
-            company_id = _company_id_for_user(cur, current_user, x_company_id)
+            company_id, company_role = _company_access_for_user(cur, current_user, x_company_id)
+            _require_director({"role": company_role})
             cur.execute("SELECT id FROM public.companies WHERE id=%s", (company_id,))
             if cur.fetchone() is None:
                 raise HTTPException(status_code=404, detail="Компания не найдена")

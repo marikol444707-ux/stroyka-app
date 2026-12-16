@@ -7,7 +7,7 @@ base/cost prices, margin and supplier prices stay off the response.
 
 SECTION_FIELDS = frozenset(('id', 'name'))
 ITEM_FIELDS = frozenset((
-    'id', 'key', 'itemKey', 'estimateItemKey', 'name', 'unit', 'quantity',
+    'id', 'key', 'itemKey', 'estimateItemKey', 'statementParents', 'name', 'unit', 'quantity',
     'type', 'itemType', 'kind', 'code', 'itemCode', 'originalType', 'importKind',
     'isImported', 'priceWork', 'priceMaterial', 'price', 'pricePerUnit',
     'customerPricePerUnit', 'customerTotal',

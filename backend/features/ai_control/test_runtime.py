@@ -50,10 +50,13 @@ class AiControlRuntimeTests(unittest.TestCase):
             lambda project: {"role": "директор", "companyId": project["companyId"]},
             "Объект A",
             "event:test",
+            company_id=4, project_id=10,
         )
 
         self.assertTrue(result["ok"])
         self.assertTrue(calls[0][1]["for_update"])
+        self.assertEqual(calls[0][1]["company_id"], 4)
+        self.assertEqual(calls[0][1]["project_id"], 10)
         self.assertFalse(connection.autocommit)
         self.assertTrue(connection.committed)
         self.assertFalse(connection.rolled_back)

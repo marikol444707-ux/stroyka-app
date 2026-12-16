@@ -9,6 +9,8 @@ def run_project_ai_control_safely(
     project_name,
     reason="event",
     *,
+    company_id=None,
+    project_id=None,
     log_error=print,
 ):
     if not str(project_name or "").strip():
@@ -19,7 +21,16 @@ def run_project_ai_control_safely(
         conn = get_db()
         conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        project = resolve_project_owner(cur, project_name, for_update=True)
+        owner = {}
+        if company_id is not None or project_id is not None:
+            if not str(company_id).isdigit() or int(company_id) <= 0:
+                raise ValueError("Компания объекта не определена")
+            owner["company_id"] = int(company_id)
+            if project_id is not None:
+                if not str(project_id).isdigit() or int(project_id) <= 0:
+                    raise ValueError("Объект не определён")
+                owner["project_id"] = int(project_id)
+        project = resolve_project_owner(cur, project_name, for_update=True, **owner)
         result = run_project_ai_control(
             cur,
             project["name"],

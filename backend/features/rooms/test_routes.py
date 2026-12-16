@@ -124,7 +124,7 @@ def build(cursor, ai_calls=None, company_id=4):
         "effective_company_actors": lambda user, context: [effective_company_user(user, context)],
         "full_view_roles": FULL_COMPANY_VIEW_ROLES,
         "platform_staff_roles": ("system_owner", "platform_admin", "platform_support", "billing_admin"),
-        "run_project_ai_control_safely": lambda project, reason: ai_log.append((project, reason)),
+        "run_project_ai_control_safely": lambda project, reason, company_id: ai_log.append((project, reason)),
     })
     return app, connection, calls
 

@@ -77,6 +77,11 @@
           "callable": "get_current_user",
           "parameter": "user",
           "roles": null
+        },
+        {
+          "callable": "wait_for_slot",
+          "parameter": "_slot",
+          "roles": null
         }
       ],
       "methods": [
@@ -4304,6 +4309,11 @@
           "callable": "get_current_user",
           "parameter": "current_user",
           "roles": null
+        },
+        {
+          "callable": "wait_for_slot",
+          "parameter": "_slot",
+          "roles": null
         }
       ],
       "methods": [
@@ -4317,6 +4327,11 @@
           "callable": "get_current_user",
           "parameter": "current_user",
           "roles": null
+        },
+        {
+          "callable": "wait_for_slot",
+          "parameter": "_slot",
+          "roles": null
         }
       ],
       "methods": [
@@ -4329,6 +4344,11 @@
         {
           "callable": "get_current_user",
           "parameter": "current_user",
+          "roles": null
+        },
+        {
+          "callable": "wait_for_slot",
+          "parameter": "_slot",
           "roles": null
         }
       ],
@@ -5023,6 +5043,11 @@
         {
           "callable": "get_current_user",
           "parameter": "user",
+          "roles": null
+        },
+        {
+          "callable": "wait_for_slot",
+          "parameter": "_slot",
           "roles": null
         }
       ],
@@ -7436,6 +7461,11 @@
           "callable": "get_current_user",
           "parameter": "_current_user",
           "roles": null
+        },
+        {
+          "callable": "wait_for_slot",
+          "parameter": "_slot",
+          "roles": null
         }
       ],
       "methods": [
@@ -8759,6 +8789,11 @@
         {
           "callable": "get_current_user",
           "parameter": "user",
+          "roles": null
+        },
+        {
+          "callable": "wait_for_slot",
+          "parameter": "_slot",
           "roles": null
         }
       ],
@@ -11613,6 +11648,11 @@
         {
           "callable": "get_current_user",
           "parameter": "user",
+          "roles": null
+        },
+        {
+          "callable": "wait_for_slot",
+          "parameter": "_slot",
           "roles": null
         }
       ],

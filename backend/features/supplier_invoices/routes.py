@@ -6,7 +6,16 @@ from typing import Optional
 import psycopg2
 import psycopg2.extras
 from ..input_validation import number
+from ..supply_runtime_schema import schema_ready
 from fastapi import APIRouter, Depends, Header, HTTPException
+
+
+def _ensure_delivery_link_fields(cur):
+    if schema_ready(cur, {"warehouse_invoices": ("supply_delivery_id", "supply_request_id", "photo_urls")}):
+        return
+    cur.execute("ALTER TABLE warehouse_invoices ADD COLUMN IF NOT EXISTS supply_delivery_id INT")
+    cur.execute("ALTER TABLE warehouse_invoices ADD COLUMN IF NOT EXISTS supply_request_id INT")
+    cur.execute("ALTER TABLE warehouse_invoices ADD COLUMN IF NOT EXISTS photo_urls TEXT")
 
 
 def register_supplier_invoices_module(app, deps):
@@ -80,8 +89,11 @@ def register_supplier_invoices_module(app, deps):
                     x_company_id=x_company_id,
                     x_company_mode=x_company_mode,
                 )
+                actors = effective_company_actors(current_user, company_context)
+                # Warehouse staff use the quantity-only receipts and delivery endpoints.
+                # Filter before pagination, including actors in a mixed company context.
                 internal_scope_sql, internal_scope_params = _supplier_invoice_internal_visibility_filter(
-                    effective_company_actors(current_user, company_context),
+                    [a for a in actors if a.get("role") != "кладовщик"],
                 )
             except Exception:
                 cur.close(); conn.close()
@@ -91,9 +103,7 @@ def register_supplier_invoices_module(app, deps):
                 return []
         _ensure_invoice_document_link_columns(cur)
         _ensure_warehouse_invoice_accounting_columns(cur)
-        cur.execute("ALTER TABLE warehouse_invoices ADD COLUMN IF NOT EXISTS supply_delivery_id INT")
-        cur.execute("ALTER TABLE warehouse_invoices ADD COLUMN IF NOT EXISTS supply_request_id INT")
-        cur.execute("ALTER TABLE warehouse_invoices ADD COLUMN IF NOT EXISTS photo_urls TEXT")
+        _ensure_delivery_link_fields(cur)
         conn.commit()
         contract_cols = (
             ", si.contract_version_id, cv.snapshot_json AS contract_snapshot_json, "

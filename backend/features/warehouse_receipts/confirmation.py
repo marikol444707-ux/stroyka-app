@@ -11,6 +11,7 @@ import psycopg2.extras
 from fastapi import Depends, Header, HTTPException
 from typing import Optional
 
+from ..request_capacity import stock_write_slot
 from .resolver import resolve_receipt
 from .document_lock import lock_physical_document
 from .originals import retain_originals
@@ -188,5 +189,6 @@ def register_receipt_confirmation(app, deps):
     def confirm(data: dict,
                 x_company_id: Optional[str] = Header(default=None, alias='X-Company-Id'),
                 x_company_mode: Optional[str] = Header(default=None, alias='X-Company-Mode'),
-                user: dict = Depends(deps['get_current_user'])):
+                user: dict = Depends(deps['get_current_user']),
+                _slot=Depends(stock_write_slot)):
         return confirm_receipt(data, user, {'x_company_id': x_company_id, 'x_company_mode': x_company_mode}, deps)

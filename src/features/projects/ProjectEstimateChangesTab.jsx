@@ -1,6 +1,6 @@
 import React from 'react';
 import {financeRowMatchesProject} from '../../utils/projectEconomyUtils';
-import {signedEstimateChangeTotal as changeTotal} from '../../utils/estimateChangeUtils';
+import {hasChangePrice, signedEstimateChangeTotal as changeTotal} from '../../utils/estimateChangeUtils';
 import { formatRub } from '../../utils/formatMoney';
 
 export default function ProjectEstimateChangesTab({ ctx, project }) {
@@ -19,6 +19,7 @@ export default function ProjectEstimateChangesTab({ ctx, project }) {
     user,
   } = ctx;
   const currentUser = {...user,role:ctx.companyContext?.selectedCompany?.role || user?.role};
+  const onSite = ['прораб','главный_инженер'].includes(currentUser.role);
   const canPrice = ['директор','зам_директора','сметчик'].includes(currentUser.role);
   const showMoney = currentUser.role !== 'прораб';
   const savePrice = async (row, value) => {
@@ -149,19 +150,29 @@ export default function ProjectEstimateChangesTab({ ctx, project }) {
         {(()=>{const approvedAll=projectChanges.filter(u=>isApprovedEstimateChangeStatus(u.status));const ver=approvedAll.length+1;const sumDS=changeTotal(approvedAll);if(approvedAll.length===0) return null;return(<div style={{...card,padding:'12px 14px',marginBottom:'14px',backgroundColor:C.infoLight,border:'1.5px solid '+C.infoBorder,display:'flex',justifyContent:'space-between',alignItems:'center',gap:'10px',flexWrap:'wrap'}}>
           <div>
             <b style={{color:C.info,fontSize:'13px'}}>📜 Договор подряда — версия v{ver}</b>
-            <p style={{color:C.textSec,margin:'2px 0 0',fontSize:'11px'}}>Утверждённых изменений: {approvedAll.length}{showMoney ? ' на сумму '+formatRub(sumDS) : ''}. Если их не включили в новую смету, они идут в КС отдельными разделами.</p>
+            <p style={{color:C.textSec,margin:'2px 0 0',fontSize:'11px'}}>Утверждённых изменений: {approvedAll.length}{showMoney ? ' на сумму '+formatRub(sumDS) : ''}. Отдельно в КС попадают только выполненные и принятые объёмы, ещё не включённые в новую смету.</p>
           </div>
         </div>);})()}
-        {ESTIMATE_CHANGE_VISIBLE_STATUSES.map(status=>{ const items=projectChanges.filter(u=>u.status===status); if(items.length===0) return null; return(<div key={status} style={{marginBottom:'16px'}}><b style={{color:isApprovedEstimateChangeStatus(status)?C.success:status==='Отклонено'?C.danger:status==='Включено в новую смету'?C.info:C.warning,fontSize:'12px',display:'block',marginBottom:'8px'}}>{status==='Ожидает согласования'?'⏳':isApprovedEstimateChangeStatus(status)?'✅':status==='Включено в новую смету'?'📐':'❌'} {status} ({items.length})</b>{items.map((u,idx)=>{const dsNum=u.agreementNumber;return(<div key={u.id} style={{padding:'12px',backgroundColor:C.bg,borderRadius:'8px',marginBottom:'6px',border:'1.5px solid '+C.border}}><div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'8px',flexWrap:'wrap'}}><div style={{flex:1,minWidth:'200px'}}>{dsNum&&<b style={{fontSize:'11px',color:C.info,display:'block'}}>ДС № {dsNum} к договору подряда</b>}<span style={{display:'inline-block',padding:'2px 7px',borderRadius:'9px',backgroundColor:C.bgWhite,border:'1px solid '+C.border,color:C.textSec,fontSize:'10px',marginBottom:'4px'}}>{u.changeType||'Работа вне сметы'}</span><b style={{fontSize:'13px',color:C.text,display:'block'}}>{u.description}</b>{u.estimateItemName&&<p style={{color:C.info,margin:'2px 0',fontSize:'11px'}}>{'Строка сметы: '+(u.sectionName?u.sectionName+' / ':'')+u.estimateItemName}</p>}<p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{fmtMeasure(u.deltaQuantity||u.quantity,u.unit)+(showMoney&&u.price>0?' · '+formatRub(u.price) + '/'+u.unit:'')+(showMoney&&u.total>0?' · Итого: '+formatRub(u.total):'')}</p><p style={{color:C.textMuted,margin:'0',fontSize:'11px'}}>{'Добавил: '+u.addedBy+(u.approvedAt?' · Утв.: '+u.approvedAt:'')+(u.reason?' · Причина: '+u.reason:'')+(u.notes && u.notes!==u.reason?' · '+u.notes:'')}</p></div><div style={{display:'flex',gap:'6px',alignItems:'center',flexWrap:'wrap'}}>{showMoney&&isApprovedEstimateChangeStatus(u.status)&&<button onClick={()=>showPreview(buildSupplementaryAgreementContent(u,p),'Доп.соглашение № '+(dsNum||'____')+' к договору подряда — '+p.name)} style={{...btnB,padding:'4px 8px',fontSize:'11px'}} title='Печать доп.соглашения'><Eye size={11}/>🖨️ ДС</button>}
+        {ESTIMATE_CHANGE_VISIBLE_STATUSES.map(status=>{ const items=projectChanges.filter(u=>u.status===status); if(items.length===0) return null; return(<div key={status} style={{marginBottom:'16px'}}><b style={{color:isApprovedEstimateChangeStatus(status)?C.success:status==='Отклонено'?C.danger:status==='Включено в новую смету'?C.info:C.warning,fontSize:'12px',display:'block',marginBottom:'8px'}}>{status==='Ожидает согласования'?'⏳':isApprovedEstimateChangeStatus(status)?'✅':status==='Включено в новую смету'?'📐':'❌'} {status} ({items.length})</b>{items.map((u,idx)=>{const dsNum=u.agreementNumber;return(<div key={u.id} style={{padding:'12px',backgroundColor:C.bg,borderRadius:'8px',marginBottom:'6px',border:'1.5px solid '+C.border}}><div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'8px',flexWrap:'wrap'}}><div style={{flex:1,minWidth:'200px'}}>{dsNum&&<b style={{fontSize:'11px',color:C.info,display:'block'}}>ДС № {dsNum} к договору подряда</b>}<span style={{display:'inline-block',padding:'2px 7px',borderRadius:'9px',backgroundColor:C.bgWhite,border:'1px solid '+C.border,color:C.textSec,fontSize:'10px',marginBottom:'4px'}}>{u.changeType||'Работа вне сметы'}</span><b style={{fontSize:'13px',color:C.text,display:'block'}}>{u.description}</b>{u.estimateItemName&&<p style={{color:C.info,margin:'2px 0',fontSize:'11px'}}>{'Строка сметы: '+(u.sectionName?u.sectionName+' / ':'')+u.estimateItemName}</p>}<p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{fmtMeasure(u.deltaQuantity||u.quantity,u.unit)+(showMoney&&u.price>0?' · '+formatRub(u.price) + '/'+u.unit:'')+(showMoney&&u.total>0?' · Итого: '+formatRub(u.total):'')}</p><p style={{color:C.textMuted,margin:'0',fontSize:'11px'}}>{'Добавил: '+u.addedBy+(u.approvedAt?' · Утв.: '+u.approvedAt:'')+(u.reason?' · Причина: '+u.reason:'')+(u.notes && u.notes!==u.reason?' · '+u.notes:'')}</p></div><div style={{display:'flex',gap:'6px',alignItems:'center',flexWrap:'wrap'}}>{showMoney&&isApprovedEstimateChangeStatus(u.status)&&hasChangePrice(u)&&<button onClick={()=>showPreview(buildSupplementaryAgreementContent(u,p),'Доп.соглашение № '+(dsNum||'____')+' к договору подряда — '+p.name)} style={{...btnB,padding:'4px 8px',fontSize:'11px'}} title='Печать доп.соглашения'><Eye size={11}/>🖨️ ДС</button>}
+        {showMoney && isApprovedEstimateChangeStatus(u.status) && !hasChangePrice(u) &&
+          <p role="alert" style={{color:C.danger}}>Допработа № {u.id}. Проверьте цену и сумму по соглашению до печати и включения в смету.</p>}
         {currentUser.role==='директор' && isApprovedEstimateChangeStatus(u.status) && !u.includedInEstimateId &&
           <button type="button" style={btnR} onClick={()=>cancelApproved(u)}>Аннулировать ДС</button>}
         {u.status==='Ожидает согласования' && u.approvedAt && <small>Передано заказчику. Ожидаем решения.</small>}
+        {u.siteConfirmed && <small>Объём подтверждён на объекте</small>}
         {!u.approvedAt&&u.status==='Ожидает согласования'&&<>
           {canPrice && <><input placeholder="Цена ₽" type="number" step="any" inputMode="decimal" defaultValue={u.price||''} style={{width:'90px',padding:'4px 8px',border:'1.5px solid '+C.border,borderRadius:'6px',fontSize:'12px'}}/>
             <button type="button" style={btnG} onClick={e=>savePrice(u,e.currentTarget.previousElementSibling.value)}>Сохранить цену</button>
           </>}
           {isLeadershipUser && currentUser.role !== 'сметчик' && <>
-            <button type="button" onClick={e=>canPrice ? approveUnexpectedWork(u,e.currentTarget.parentElement.querySelector('input').value) : approveUnexpectedWork(u)} style={btnGr}><Check size={11}/>Утвердить</button>
+            {onSite && !u.siteConfirmed &&
+              <button type="button" onClick={() => approveUnexpectedWork(u, undefined, currentUser.role)} style={btnGr}>
+                <Check size={11}/>Подтвердить на объекте
+              </button>}
+            {currentUser.role === 'директор' &&
+              <button type="button" onClick={e => approveUnexpectedWork(u, e.currentTarget.parentElement.querySelector('input').value, currentUser.role)} style={btnGr}>
+                <Check size={11}/>Утвердить
+              </button>}
             <button onClick={async()=>{await fetch(API+'/unexpected-works/'+u.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'Отклонено',approvedBy:currentUser.name||'',approvedAt:new Date().toISOString().split('T')[0]})});await refreshData();}} style={{...btnR,padding:'4px 8px',fontSize:'11px'}}><X size={11}/>Откл.</button>
           </>}
         </>}</div></div></div>);})}</div>);})}

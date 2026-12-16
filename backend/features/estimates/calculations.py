@@ -46,7 +46,7 @@ def _worker_estimate_item_kind_for_sanitize(item):
     return "work"
 
 
-LIMITED_ROLES = {"прораб", "снабженец", "кладовщик", "технадзор", "стройконтроль"}
+LIMITED_ROLES = {"менеджер_crm", "прораб", "снабженец", "кладовщик", "технадзор", "стройконтроль"}
 
 
 def project_sections(role, sections):
@@ -72,7 +72,7 @@ def project_sections(role, sections):
 
 def _sanitize_worker_estimate_sections(sections, allowed_items=None, estimate_id=None):
     money_keys = (
-        "priceWork", "priceMaterial", "totalWork", "totalMaterial", "lineTotal",
+        "priceSmeta", "price_smeta", "priceWork", "priceMaterial", "totalWork", "totalMaterial", "lineTotal",
         "currentTotal", "total", "sum", "amount", "totalSum", "workTotal",
         "materialTotal", "workSum", "materialSum", "currentWork", "currentMaterial",
         "customerPricePerUnit", "customerTotal", "baseUnitPrice", "baseTotal",
@@ -620,7 +620,9 @@ def _estimate_item_type_backend(item: dict, section_name: str = "") -> str:
     total_material = _float_or_zero(item.get("totalMaterial") or item.get("materialTotal") or item.get("materialSum"))
     line_total = _estimate_import_line_total_backend(item)
     imported_work_money_only = bool(item.get("isImported")) and raw in ("work", "работа", "works", "работы") and total_work > 0 and total_material <= 0 and line_total >= 0
-    if raw in ("adjustment", "корректировка", "note", "примечание"):
+    if item.get("isImported") and item.get("importKind") == "aggregate_material" and total_material > 0 and total_work <= 0:
+        return "material"
+    if raw in ("adjustment", "корректировка", "note", "примечание", "overhead", "накладные"):
         return "other"
     if imported_work_money_only and not source_looks_resource:
         return "work"

@@ -7,6 +7,7 @@ owner resolver, revision guard, SQL, version history and transaction owner.
 import ast
 import copy
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import importlib.util
 import json
 import os
@@ -190,6 +191,7 @@ class EstimateConcurrencyPostgresTests(unittest.TestCase):
             resolve_project_parent, require_project_parent_access, require_project_write_actor,
         )
         namespace.update({
+            'Decimal': Decimal, 'InvalidOperation': InvalidOperation, 'ROUND_HALF_UP': ROUND_HALF_UP,
             'copy': copy, 're': re, 'time': time, 'leadership_roles': ('директор',),
             'full_view_roles': ('директор',), 'approved_statuses': {'Утверждено'},
             'resolve_work_company_context': namespace['_resolve_work_company_context'],
@@ -236,9 +238,9 @@ class EstimateConcurrencyPostgresTests(unittest.TestCase):
     def prepare_include(self):
         self.sql("UPDATE estimates SET project_id=11,project_name='School',status='Активная' WHERE id=7")
         self.sql("""INSERT INTO unexpected_works
-            (id,company_id,project_id,estimate_id,description,unit,quantity,price,status)
-            VALUES (21,1,11,7,'New work','шт',2,100,'Утверждено'),
-                   (22,2,22,8,'Foreign work','шт',3,200,'Утверждено')""")
+            (id,company_id,project_id,estimate_id,description,unit,quantity,price,total,status)
+            VALUES (21,1,11,7,'New work','шт',2,100,200,'Утверждено'),
+                   (22,2,22,8,'Foreign work','шт',3,200,600,'Утверждено')""")
 
     def include(self, expected=2, company=1, change_ids=None):
         return self.routes['include_estimate_changes'](
@@ -267,6 +269,16 @@ class EstimateConcurrencyPostgresTests(unittest.TestCase):
             self.put('stale', expected=2)
         self.assertEqual(caught.exception.status_code, 409)
         self.assertEqual(self.include_snapshot(), before)
+
+    def test_unpriced_legacy_change_cannot_create_or_archive_a_revision(self):
+        self.prepare_include()
+        for price, total in ((100, None), (0, 200), (100, 0)):
+            self.sql("UPDATE unexpected_works SET price=%s,total=%s WHERE id=21", (price, total))
+            before = self.include_snapshot()
+            with self.subTest(price=price, total=total), self.assertRaises(HTTPException) as caught:
+                self.include()
+            self.assertEqual(caught.exception.status_code, 409)
+            self.assertEqual(self.include_snapshot(), before)
 
     def test_include_changes_stale_and_foreign_requests_have_no_side_effects(self):
         self.prepare_include()

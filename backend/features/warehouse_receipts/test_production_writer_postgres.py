@@ -63,6 +63,10 @@ class ProductionWriterPostgresTests(unittest.TestCase):
             with conn.cursor() as cur:
                 # Exact receipt-original migration DDL, only inside guarded test DB.
                 cur.execute(SCHEMA_SQL)
+                # The stock writer also resolves the current journal ownership columns.
+                from ..supplier_payments.test_cancellations_postgres import migration
+                cls.main._ensure_journal_source_columns(cur)
+                migration(cur, '0023_quality_journal_owners.py')
         finally:
             conn.close()
 

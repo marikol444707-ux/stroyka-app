@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import MagicMock
 
 from backend.features.supplier_offers.routes import SupplierOfferModel, register_supplier_offers_module
 
@@ -23,7 +24,7 @@ class FakeApp:
         return decorator
 
 
-def build():
+def build(**overrides):
     app = FakeApp()
     deps = {name: (lambda *a, **k: None) for name in [
         "get_db", "get_current_user", "require_roles",
@@ -43,11 +44,32 @@ def build():
         deps[name] = ("директор",)
     deps["OFFERS_SELECT"] = "SELECT 1"
     deps["DELIVERY_SELECT"] = "SELECT 1"
+    deps.update(overrides)
     register_supplier_offers_module(app, deps)
     return app
 
 
 class SupplierOffersRegistrationTest(unittest.TestCase):
+    def test_offer_prices_and_projects_follow_each_membership(self):
+        db = MagicMock()
+        cur = db.cursor.return_value
+        def offer(company):
+            return dict(id=company, companyId=company, totalPrice=1200, itemsKpJson="[]", pdfUrl="/kp")
+        store = dict(companyId=4, role="кладовщик", assignedProjects=["One"])
+        buyer = dict(companyId=5, role="снабженец", assignedProjects=["Two"])
+        context = dict(mode="all_companies", companies=[store, buyer])
+        app = build(get_db=lambda: db, SUPPLY_INTERNAL_ROLES=("кладовщик", "снабженец"),
+                    _resolve_work_company_context=lambda *a, **kw: context,
+                    user_project_names=lambda user: user["assignedProjects"])
+        get = app.routes["GET", "/supplier-offers"]
+        cur.fetchall.return_value = [offer(4), offer(5)]
+        self.assertEqual(get(current_user=store), [dict(id=4, companyId=4), offer(5)])
+        self.assertEqual(cur.execute.call_args.args[1], [4, ["One"], 5, ["Two"]])
+        for home, selected, expected in [(store, buyer, offer(5)), (buyer, store, dict(id=4, companyId=4))]:
+            context = dict(selected, mode="company")
+            cur.fetchall.return_value = [offer(selected["companyId"])]
+            self.assertEqual(get(current_user=home), [expected])
+
     def test_all_six_urls_registered(self):
         app = build()
         for key in [("GET", "/supplier-offers"), ("GET", "/supplier-offers/{id}/history"),

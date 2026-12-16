@@ -1,5 +1,5 @@
 import RegistryExcel from './RegistryExcel';
-import { actRemaining, actAdvance, actRetention, actToolDeduction } from '../utils/actSettlement';
+import { actRemaining, actAdvance, actRetention, actToolDeduction, isDailyReport, actLabel, actRegistryRow } from '../utils/actSettlement';
 import {brigadeBalance, balanceMoney} from './brigadeBalance';
 import React from 'react';
 import {
@@ -236,9 +236,8 @@ export default function AccountingActsPanel({
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
         <b style={{ color: C.text, fontSize: '15px', fontWeight: '700' }}>📄 Акты и дневные отчёты</b>
         {isFinanceUser && <RegistryExcel style={btnO} title="Акты" moneyFrom={7} disabled={!filteredInterimActs.length}
-          columns={['Акт №','Объект','Исполнитель','Раздел','Начало','Окончание','Статус','Начислено, ₽','Оплачено, ₽','Аванс, ₽','Удержание, ₽','Инструмент, ₽','Остаток, ₽']}
-          rows={() => filteredInterimActs.map(a => [a.id,a.project,a.masterName,a.workPackage,a.periodStart,a.periodEnd,a.status,
-            a.totalAmount,a.paidAmount,actAdvance(a),actRetention(a),actToolDeduction(a),actRemaining(a)])}/>}
+          columns={['Документ','Объект','Исполнитель','Раздел','Начало','Окончание','Статус','Начислено, ₽','Оплачено, ₽','Аванс, ₽','Удержание, ₽','Инструмент, ₽','Остаток, ₽','Справочно, ₽']}
+          rows={() => filteredInterimActs.map(actRegistryRow)}/>}
         {isFinanceUser && (
           <button onClick={() => setShowForm(!showForm)} style={btnO}>
             <Plus size={14} />
@@ -319,12 +318,12 @@ export default function AccountingActsPanel({
         const totalAmount = Number(act.totalAmount || 0);
         const remaining = actRemaining(act);
         const actWorkCount = parseActWorkIds(act).length;
-        const isDailyAct = String(act.sourceType || act.source_type || '') === 'daily_work';
+        const isDailyAct = isDailyReport(act);
         return (
           <div key={act.id} style={{ ...card, padding: '14px', marginBottom: '8px', borderLeft: '3px solid ' + (act.status === 'Оплачен' ? C.success : remaining > 0 && paidAmount > 0 ? C.warning : C.textSec) }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>
               <div>
-                <b style={{ color: C.text, fontSize: '13px' }}>{'Акт №' + act.id + ' · ' + act.masterName}</b>
+                <b style={{ color: C.text, fontSize: '13px' }}>{actLabel(act) + ' №' + act.id + ' · ' + act.masterName}</b>
                 <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>{act.project + ' · ' + (act.workPackage || 'Все разделы') + ' · ' + act.periodStart + ' — ' + act.periodEnd}</p>
                 <div style={{ display: 'flex', gap: '12px', marginTop: '4px', flexWrap: 'wrap' }}>
                   <span style={{ fontSize: '12px', color: C.text }}>{(isDailyAct ? 'Стоимость работ: ' : 'Начислено: ') + formatRub(totalAmount)}</span>
@@ -341,7 +340,7 @@ export default function AccountingActsPanel({
                 <span style={badge(act.status === 'Оплачен' ? C.success : act.status === 'Частично оплачен' ? C.warning : C.textSec, act.status === 'Оплачен' ? C.successLight : act.status === 'Частично оплачен' ? C.warningLight : C.bgGray, act.status === 'Оплачен' ? C.successBorder : act.status === 'Частично оплачен' ? C.warningBorder : C.border)}>
                   {act.status || 'Не оплачен'}
                 </span>
-                <button onClick={() => showPreview(buildActContent(act), 'Акт')} style={btnB}>
+                <button onClick={() => showPreview(buildActContent(act), actLabel(act))} style={btnB}>
                   <Eye size={13} />
                 </button>
                 {isFinanceUser && !isDailyAct && (

@@ -120,6 +120,13 @@ class QuantityAcceptanceTests(unittest.TestCase):
         self.assertEqual(text.status_code, 400, text.text)
         self.assertIn('неотрицательн', text.json()['detail'].lower())
 
+    def test_delivery_value_follows_selected_company_role(self):
+        from .routes import project_delivery_prices
+        records = [dict(companyId=i, pricePerUnit=100, totalPrice=300, shippedQuantity=3) for i in (2,3)]
+        foreman, director = project_delivery_prices(records, {2:"прораб", 3:"директор"}, "директор")
+        self.assertEqual(foreman, {"companyId":2, "shippedQuantity":3})
+        self.assertEqual(director["totalPrice"], 300)
+
     def test_legacy_receive_still_requires_the_original(self):
         def receive(*args, **kwargs):
             raise AssertionError('writer must not run')
@@ -135,6 +142,16 @@ class QuantityAcceptanceTests(unittest.TestCase):
         detail = response.json()['detail'].lower()
         self.assertIn('оригинал', detail)
         self.assertIn('накладн', detail)
+
+
+    def test_receiving_keeps_quantities_and_hides_commercial_details_per_company(self):
+        from .routes import project_delivery_prices
+        data = dict(plannedQuantity=3, receivedQuantity=2, documentUrl='invoice', totalPrice=300,
+                    pricePerUnit=100, paymentDeadline='tomorrow', aiCheckResult='price in original')
+        keeper, buyer = project_delivery_prices([dict(data, companyId=i) for i in (2,3)],
+                                               {2:'кладовщик',3:'снабженец'}, 'директор')
+        self.assertEqual(keeper, dict(companyId=2, plannedQuantity=3, receivedQuantity=2))
+        self.assertEqual(buyer, dict(data, companyId=3))
 
 
 if __name__ == '__main__':

@@ -25,6 +25,21 @@ def _accepted_quantity(value):
     return value
 
 
+def project_delivery_prices(rows, visibility_roles, default_role):
+    for row in rows:
+        company = int(row.get("companyId") or row.get("company_id") or 0)
+        role = visibility_roles.get(company, default_role)
+        if role == "кладовщик":
+            # Keep the receiving workflow, not the commercial documents or AI transcription.
+            for key in ("documentUrl", "photoUrl", "receiptOriginalUrls", "documentParties",
+                        "paymentDeadline", "aiCheckResult"):
+                row.pop(key, None)
+        if role in ("прораб", "кладовщик"):
+            row.pop("pricePerUnit", None)
+            row.pop("totalPrice", None)
+    return rows
+
+
 def register_supply_deliveries_module(app, deps):
     CLIENT_ACCOUNT_ROLES = deps["CLIENT_ACCOUNT_ROLES"]
     DELIVERY_SELECT = deps["DELIVERY_SELECT"]
@@ -58,6 +73,7 @@ def register_supply_deliveries_module(app, deps):
         _ensure_supply_runtime_columns(cur)
         conn.commit()
         role = current_user.get("role")
+        visibility_roles = {}
         page_sql, page_params = limit_offset_sql(limit, offset)
         if role == "поставщик":
             supplier_ids = current_supplier_access_ids(cur, current_user)
@@ -73,7 +89,7 @@ def register_supply_deliveries_module(app, deps):
         else:
             try:
                 scope, params = _fulfilment_visibility(cur, current_user, 'd.company_id',
-                    'd.project', 'd.work_package', x_company_id, x_company_mode)
+                    'd.project', 'd.work_package', x_company_id, x_company_mode, visibility_roles=visibility_roles)
                 cur.execute(DELIVERY_SELECT + ' WHERE ' + scope + ' ORDER BY d.id DESC' + page_sql, params + page_params)
             except Exception:
                 cur.close(); conn.close()
@@ -96,7 +112,7 @@ def register_supply_deliveries_module(app, deps):
                 except ModuleNotFoundError:
                     from features.supplier_deal_parties.payment_deferral import enrich_delivery_deadlines
                 enrich_delivery_deadlines(cur, rows)
-            return rows
+            return project_delivery_prices(rows, visibility_roles, role)
         finally:
             cur.close(); conn.close()
 

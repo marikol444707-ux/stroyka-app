@@ -47,6 +47,83 @@ class RetentionPostgresTests(unittest.TestCase):
         self.assertEqual(response.status_code,200,response.text)
         return next(a for a in response.json() if a['id']==1)
 
+    def test_overlapping_periods_do_not_settle_the_same_work_twice(self):
+        self.sql("""UPDATE interim_acts SET work_journal_ids='[42]', status='Оплачен',
+                       paid_amount=10000, period_start='2026-07-30' WHERE id=2;
+                    UPDATE interim_acts SET work_journal_ids='["42", 43]' WHERE id=1""")
+        for response in (self.client.post('/interim-acts/1/pay', json={'amount': 500}),
+                         self.allocate(amount=500)):
+            self.assertEqual(response.status_code, 400, response.text)
+            self.assertIn('уже включены', response.json()['detail'])
+        self.assertEqual(self.sql('SELECT count(*) FROM project_payments'), [(0,)])
+        self.assertEqual(self.sql('SELECT count(*) FROM performer_advance_allocations'), [(0,)])
+        self.assertEqual(self.sql('SELECT paid_amount FROM interim_acts WHERE id=1'), [(0,)])
+        self.assertEqual(self.client.delete('/interim-acts/1').status_code, 200)
+        self.assertEqual(self.client.put('/interim-acts/1', json={'status': 'Новый'}).status_code, 400)
+        self.assertEqual(self.client.post('/interim-acts/1/pay', json={'amount': 1}).status_code, 400)
+
+    def test_cash_cannot_be_reset_or_invented_by_editing_an_act(self):
+        self.sql("UPDATE interim_acts SET work_journal_ids='[42]' WHERE id=1")
+        self.assertEqual(self.client.put('/interim-acts/1', json={'paidAmount': 500}).status_code, 409)
+        self.assertEqual(self.client.post('/interim-acts/1/pay', json={'amount': 10000}).status_code, 200)
+        self.assertEqual(self.client.put('/interim-acts/1', json={'paidAmount': 0, 'status': 'Новый'}).status_code, 409)
+        self.assertEqual(self.client.post('/interim-acts/1/pay', json={'amount': 10000}).status_code, 400)
+        self.assertEqual(self.sql('SELECT paid_amount,status FROM interim_acts WHERE id=1'), [(10000, 'Оплачен')])
+        self.assertEqual(self.sql('SELECT count(*),sum(amount) FROM project_payments'), [(1, -10000)])
+
+    def test_two_periods_compete_for_one_journal_entry_and_edit_cannot_reuse_it(self):
+        self.sql("""ALTER TABLE work_journal ADD COLUMN IF NOT EXISTS room_id integer,
+                                            ADD COLUMN IF NOT EXISTS room_name text,
+                                            ADD COLUMN IF NOT EXISTS execution_total numeric(14,2);
+                    SELECT setval('interim_acts_id_seq', 5);
+                    INSERT INTO work_journal(id,company_id,master_id,project,work_package,status,date,room_id,execution_total)
+                       VALUES (42,4,100,'Object','Finish','Подтверждено','2026-07-30',1,800),
+                              (43,4,100,'Object','Finish','Подтверждено','2026-07-30',1,800)""")
+        payload = dict(masterId=100, masterName='Same name', project='Object', workPackage='Finish',
+                       periodEnd='2026-07-31', totalAmount=800, workJournalIds=[42])
+        def create(start):
+            return self.client.post('/interim-acts', json=dict(payload, periodStart=start))
+        prepaid = dict(payload, periodStart='2026-07-01', paidAmount=800)
+        self.assertEqual(self.client.post('/interim-acts', json=prepaid).status_code, 409)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(create, ['2026-07-01', '2026-07-30']))
+        self.assertEqual(sorted(r.status_code for r in results), [200, 400], [r.text for r in results])
+        self.assertIn('уже включены', next(r for r in results if r.status_code == 400).json()['detail'])
+        change = dict(totalAmount=800, workJournalIds=[42])
+        self.assertEqual(self.client.put('/interim-acts/1', json=change).status_code, 400)
+        change['workJournalIds'] = [43, 43]
+        self.assertEqual(self.client.put('/interim-acts/1', json=change).status_code, 400)
+        change['workJournalIds'] = [43]
+        for _ in range(2):
+            saved = self.client.put('/interim-acts/1', json=change)
+            self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertEqual(self.sql("SELECT work_journal_ids FROM interim_acts WHERE id=1"), [('[43]',)])
+
+    def test_work_claim_excludes_self_daily_unpaid_cancelled_and_other_company(self):
+        self.sql("""UPDATE interim_acts SET work_journal_ids='[42]' WHERE id IN (1,3);
+                    UPDATE interim_acts SET work_journal_ids='["42"]', status='Аннулирован' WHERE id=2;
+                    UPDATE interim_acts SET work_journal_ids='[42]', source_type='daily_work' WHERE id=4""")
+        response = self.client.post('/interim-acts/1/pay', json={'amount': 100})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.sql("UPDATE interim_acts SET status='Новый' WHERE id=2")
+        self.assertEqual(self.client.post('/interim-acts/1/pay', json={'amount': 100}).status_code, 400)
+        self.assertEqual(self.sql('SELECT sum(amount) FROM project_payments'), [(-100,)])
+
+    def test_journal_card_is_scoped_and_never_confused_with_another_user(self):
+        from ..work_journal.performer import journal_staff_id_sql
+        self.sql("""INSERT INTO user_company_roles(id,company_id,user_id,staff_id,active)
+                    VALUES(8301,4,102,100,TRUE),(8302,5,102,101,TRUE),
+                          (8303,4,100,102,TRUE),(8304,4,103,NULL,TRUE),
+                          (8305,4,104,100,TRUE),(8306,4,104,102,TRUE)""")
+        self.addCleanup(self.sql, "DELETE FROM user_company_roles WHERE id BETWEEN 8301 AND 8306")
+        self.assertEqual(self.sql(f"""SELECT {journal_staff_id_sql("wj")}
+                            FROM (VALUES (4,102),(5,102),(4,100),(4,103),(4,104))
+                            AS wj(company_id,master_id)"""), [(100,), (101,), (102,), (None,), (None,)])
+        self.user.update(role='мастер', id=102, staffId=100, name='Same name')
+        response=self.client.get('/interim-acts')
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertEqual({row['masterId'] for row in response.json()},{100})
+
     def test_default_zero_then_confirm_hold_pay_release_and_final_payment(self):
         self.assertEqual((self.act_row()['retentionOutstanding'],self.act_row()['remainingAmount']),(0,10000))
         response=self.hold();self.assertEqual(response.status_code,200,response.text)

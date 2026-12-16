@@ -95,3 +95,12 @@ test('согласованный сервером результат досту�
   const estimateSummary = {source:'confirmed', plan:833.33, done:333.33, percent:40};
   expect(customerProgress({estimateSummary}, [{sectionsLoaded:false}], [])).toEqual(estimateSummary);
 });
+
+test('links only server-verified copied rows and adds the volumes once', () => {
+  const active = stableEstimates('id', 'work-1');
+  active[0].sections[0].items[0].statementParents = '4,1';
+  const old = { ...entry, estimateId:1, estimateItemKey:'work-1' };
+  const current = { ...entry, estimateId:7, estimateItemKey:'work-1' };
+  expect(customerProgress(project, active, [old, current])).toMatchObject({done:600, percent:60});
+  expect(customerProgress(project, active, [{...old, estimateId:3}])).toMatchObject({source:'unlinked'});
+});

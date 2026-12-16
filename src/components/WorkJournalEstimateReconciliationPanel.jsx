@@ -9,6 +9,7 @@ export default function WorkJournalEstimateReconciliationPanel({
   project,
   summary,
   onPrint,
+  showEstimateAmounts = true,
 }) {
   const s = summary || {rows: [], linkedRows: [], reviewRows: [], outsideRows: [], overRows: []};
   const rows = (s.rows || []).slice(0, 80);
@@ -37,8 +38,8 @@ export default function WorkJournalEstimateReconciliationPanel({
         {cardMini('Превышение', (s.overRows || []).length, C.danger, C.dangerLight, C.dangerBorder)}
       </div>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(170px,1fr))',gap:'8px',marginBottom:'14px'}}>
-        {cardMini('Активная смета', formatRub(s.estimatePlan || 0), C.text, C.bgWhite, C.border)}
-        {cardMini('Закрыто в смете', formatRub(s.estimateDone || 0) + ' · '+pct+'%', C.success, C.successLight, C.successBorder)}
+        {showEstimateAmounts && cardMini('Активная смета', formatRub(s.estimatePlan || 0), C.text, C.bgWhite, C.border)}
+        {showEstimateAmounts && cardMini('Закрыто в смете', formatRub(s.estimateDone || 0) + ' · '+pct+'%', C.success, C.successLight, C.successBorder)}
         {cardMini('Сумма ЖПР', formatRub(s.journalTotal || 0), C.accent, C.accentLight, C.accentBorder)}
         {cardMini('ЖПР вне сметы', formatRub(s.outsideTotal || 0), C.danger, C.dangerLight, C.dangerBorder)}
       </div>

@@ -225,11 +225,10 @@ export function buildAppRenderContext({
     buildCableJournalContent,
     buildContractContent,
     buildHiddenActContent,
-    buildKS3Content,
     buildPrescriptionContent,
     buildSupervisorMonthlyReport,
     buildSupplementaryAgreementContent,
-    showKS2
+    showStatement
   } = documentActions;
   const { addMasterWorks, submitEstimateWorkDone } = workJournalActions;
   const {
@@ -491,8 +490,8 @@ export function buildAppRenderContext({
       authEntryState,
       builders: {
         buildActContent, buildCableJournalContent, buildContractContent, buildHiddenActContent,
-        buildKS3Content, buildPrescriptionContent, buildSupervisorMonthlyReport,
-        buildSupplementaryAgreementContent, showKS2
+        buildPrescriptionContent, buildSupervisorMonthlyReport,
+        buildSupplementaryAgreementContent, showStatement
       },
       materialRuntime: {
         capMaterialWriteoffQty, isPersonalMaterialRole, materialAvailabilityMapForWork, materialHintForProject,

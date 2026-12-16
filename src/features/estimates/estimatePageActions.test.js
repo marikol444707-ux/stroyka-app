@@ -69,7 +69,7 @@ describe('estimate import file validation', () => {
 describe('estimate import versioning', () => {
   test('uses the next group version instead of stale form version', async () => {
     const fetchFn = jest.fn(async url => {
-      if (url.endsWith('/parse-smeta')) return {data:{items:[{section:'Раздел',name:'Работа',unit:'шт',quantity:1,type:'work'}],count:1,meta:{}}};
+      if (url.endsWith('/parse-smeta')) return {data:{items:Array.from({length:5000}, (_,i)=>({section:i%2?'Раздел':'Объект',name:'Работа '+i,unit:'шт',quantity:1,type:'work'})),count:5000,meta:{}}};
       if (url.endsWith('/estimates')) return {data:{id:22}};
       return {json:async()=>({response:'{"warnings":[]}'})};
     });
@@ -96,7 +96,11 @@ describe('estimate import versioning', () => {
     await actions.handleEstimateImportFile({target});
 
     const saveCall = fetchFn.mock.calls.find(([url]) => url.endsWith('/estimates'));
-    expect(JSON.parse(saveCall[1].body).version).toBe('3.0');
+    const saved = JSON.parse(saveCall[1].body);
+    expect(saved.version).toBe('3.0');
+    const ids = saved.sections.flatMap(section => [section.id, ...section.items.map(item => item.id)]);
+    expect(ids.every(Number.isSafeInteger)).toBe(true);
+    expect(new Set(ids).size).toBe(5002);
   });
 
   test('file selection previews the import and does not save until confirmed', async () => {

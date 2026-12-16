@@ -657,6 +657,19 @@ class CrmRouteOwnershipTests(unittest.TestCase):
             app.routes[("POST", "/crm-leads/{lead_id}/create-project")],
         )
 
+    def test_refused_lead_cannot_be_converted_even_from_a_stale_board(self):
+        lead = dict(lead_row(project_id=None), stage="Отказ")
+        cursor = FakeCursor(fetchone_values=[lead])
+        app, connection, _, _ = self.build_app(cursor)
+        with self.assertRaises(HTTPException) as error:
+            app.routes[("POST", "/crm/leads/{lead_id}/create-project")](
+                10, {"projectName": "Тест"}, x_company_id="4", x_company_mode="company",
+                current_user={"id": 9, "role": "директор"})
+        self.assertEqual(error.exception.status_code, 409)
+        self.assertIn("отказа", error.exception.detail)
+        self.assertFalse(any("INSERT INTO projects" in sql for sql, _ in cursor.calls))
+        self.assertEqual(connection.rollbacks, 1)
+
     def test_project_creation_rejects_foreign_lead_before_insert(self):
         cursor = FakeCursor(fetchone_values=[lead_row(company_id=8, project_id=None)])
         app, connection, _, resource_calls = self.build_app(cursor)

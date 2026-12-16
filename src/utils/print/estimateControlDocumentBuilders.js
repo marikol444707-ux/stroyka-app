@@ -238,8 +238,8 @@ export const buildWorkJournalEstimateReconciliationDocContent = (project = {}, s
     + `<div class="wjr-card"><span>Превышение объёма</span><b style="color:#dc2626">${overRows.length}</b></div>`
     + '</div>';
   html += '<div class="wjr-grid">'
-    + `<div class="wjr-card"><span>Активная смета</span><b>${money(summary.estimatePlan)}</b></div>`
-    + `<div class="wjr-card"><span>Закрыто в смете</span><b>${money(summary.estimateDone)} · ${pct}%</b></div>`
+    + (context.showEstimateAmounts === false ? '' : `<div class="wjr-card"><span>Активная смета</span><b>${money(summary.estimatePlan)}</b></div>`)
+    + (context.showEstimateAmounts === false ? '' : `<div class="wjr-card"><span>Закрыто в смете</span><b>${money(summary.estimateDone)} · ${pct}%</b></div>`)
     + `<div class="wjr-card"><span>Сумма ЖПР</span><b>${money(summary.journalTotal)}</b></div>`
     + `<div class="wjr-card"><span>ЖПР вне сметы</span><b style="color:#dc2626">${money(summary.outsideTotal)}</b></div>`
     + '</div>';

@@ -143,6 +143,28 @@ class CompanyBoundaries(unittest.TestCase):
         self.assertEqual(snapshot(), approved)
         self.assertEqual(self.sql("SELECT count(*) FROM work_journal WHERE company_id=2 AND unexpected_work_id=%s", (change,)), [(1,)])
 
+    def test_site_confirmation_does_not_publish_or_freeze_price(self):
+        f = self.fixture
+        for role in ("сметчик", "главный_инженер"):
+            if role not in f["users"]:
+                self.add_role(role)
+        self.api("главный_инженер","GET","/interim-acts",expected=403)
+        for person in ("foreman", "главный_инженер"):
+            work = self.api("foreman","POST","/unexpected-works",dict(
+                projectName=f["project"], projectId=f["projectId"], workPackage=f["workPackage"],
+                description="Подтверждение объёма " + person,quantity=2))
+            path = f"/unexpected-works/{work['id']}"
+            self.api(person,"PUT",path,{"status":"Ожидает согласования"},expected=409)
+            for _ in range(2):
+                self.assertTrue(self.api(person,"PUT",path,{"action":"confirm_site"})["siteConfirmed"])
+            rows = self.api("сметчик","GET","/unexpected-works")
+            row = next(x for x in rows if x["id"] == work["id"])
+            self.assertTrue(row["siteConfirmed"])
+            self.assertFalse(row.get("approvedAt"))
+            self.assertEqual([(1,)],self.sql("SELECT count(*) FROM audit_log WHERE company_id=2 AND project_id=%s AND entity_id=%s AND action='site_confirm'",(f["projectId"],work["id"])))
+            self.api("сметчик","PUT",path,{"price":71})
+            self.assertEqual([(142, None)],self.sql("SELECT total,approved_at FROM unexpected_works WHERE id=%s",(work["id"],)))
+
     def test_foreman_unexpected_responses_contain_no_prices(self):
         f = self.fixture
         created = self.api("foreman","POST","/unexpected-works",dict(
@@ -259,6 +281,7 @@ class CompanyBoundaries(unittest.TestCase):
 
     def test_staff_card_is_bound_in_selected_company_only(self):
         from ..account_registration.routes import invitation_staff
+        self.sql("ALTER TABLE staff ADD COLUMN IF NOT EXISTS company_scope_verified BOOLEAN NOT NULL DEFAULT FALSE")
         email = "worker@local.invalid"
         self.sql("INSERT INTO staff(company_id,name,email_work) VALUES (3,'Different',%s)", (email,))
         conn = self.main.get_db()
@@ -267,8 +290,13 @@ class CompanyBoundaries(unittest.TestCase):
         with conn.cursor(cursor_factory=self.main.psycopg2.extras.RealDictCursor) as cur:
             sid = invitation_staff(cur, 2, email, 'Worker', 'мастер')
             self.assertEqual(sid, invitation_staff(cur, 2, email, 'Worker', 'мастер'))
-            cur.execute("SELECT company_id FROM staff WHERE id=%s", (sid,))
-            self.assertEqual(cur.fetchone()['company_id'], 2)
+            cur.execute("SELECT company_id,company_scope_verified FROM staff WHERE id=%s", (sid,))
+            self.assertEqual(dict(cur.fetchone()), dict(company_id=2, company_scope_verified=True))
+            cur.execute("UPDATE staff SET company_scope_verified=FALSE WHERE id=%s", (sid,))
+            from fastapi import HTTPException
+            with self.assertRaises(HTTPException) as denied:
+                invitation_staff(cur, 2, email, 'Worker', 'мастер')
+            self.assertEqual(denied.exception.status_code, 409)
         conn.rollback()
 
     def test_staff_profile_does_not_include_namesake_from_another_company(self):
@@ -368,6 +396,22 @@ class CompanyBoundaries(unittest.TestCase):
                     self.assertEqual(connect.call_count, 2)
             finally:
                 cache.reset(token)
+
+    def test_concurrent_export_checks_leave_table_writable(self):
+        from ..company_data_export.schema import ensure_company_data_export_schema
+        with self.main.get_db() as first, self.main.get_db() as second:
+            first.autocommit = second.autocommit = False
+            with first.cursor() as a, second.cursor() as b:
+                ensure_company_data_export_schema(a)
+                first.commit()
+                a.execute("SET LOCAL lock_timeout='2s'")
+                b.execute("SET LOCAL lock_timeout='2s'")
+                ensure_company_data_export_schema(a)
+                ensure_company_data_export_schema(b)
+                a.execute("INSERT INTO company_data_exports(company_id) VALUES (2)")
+                b.execute("INSERT INTO company_data_exports(company_id) VALUES (2)")
+                first.rollback()
+                second.rollback()
 
     def test_duplicate_projects_stop_migration(self):
         from importlib import import_module
@@ -840,11 +884,23 @@ class CompanyBoundaries(unittest.TestCase):
                     for row in rows:
                         self.assertTrue({'salary','profit','margin','priceBrigade','paidAmount','executionTotal'}.isdisjoint(row))
         with self.subTest(issue=True):
+            self.sql("ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS fix_notes TEXT, ADD COLUMN IF NOT EXISTS fix_photo_url TEXT")
             data = dict(projectId=f['projectId'], projectName=f['project'], violation='Проверка стыка')
             self.api('supplier','POST','/prescriptions',data,expected=403)
             result = self.api('стройконтроль','POST','/prescriptions',data)
             self.assertEqual(self.sql("SELECT project_id,company_id,created_by_user_id FROM prescriptions WHERE id=%s",
                                       (result['id'],)),[(f['projectId'],2,f['users']['стройконтроль']['id'])])
+            pid = result["id"]
+            def open_actions():
+                return self.sql("""SELECT assigned_role FROM ai_tasks WHERE company_id=2 AND project_id=%s
+                    AND (dedupe_key=%s OR starts_with(dedupe_key,%s)) AND status='Новое'""",
+                    (f["projectId"], f"PRESCRIPTION:{pid}", f"PRESCRIPTION_REVIEW:{pid}:"))
+            self.assertEqual(open_actions(), [("прораб",)])
+            for outcome in ("В работе","Закрыто"):
+                self.api("foreman","PUT",f"/prescriptions/{pid}",{"status":"На проверке","fixNotes":"Готово"})
+                self.assertEqual(open_actions(), [("стройконтроль",)])
+                self.api("стройконтроль","PUT",f"/prescriptions/{pid}",{"status":outcome,"comment":"Проверено"})
+                self.assertEqual(open_actions(), [] if outcome == "Закрыто" else [("прораб",)])
         with self.subTest(settlement=True):
             cid=self.sql("""INSERT INTO brigade_contracts(company_id,project_id,project_name,brigade_name,status,total_amount)
                        VALUES(2,%s,%s,'Группа восемь','Подписан',123) RETURNING id""",(f['projectId'],f['project']))[0][0]

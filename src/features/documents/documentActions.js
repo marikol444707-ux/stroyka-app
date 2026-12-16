@@ -1,4 +1,4 @@
-import {signedStatement} from '../../utils/print/signedStatements';
+import {createStatementPreview} from './statementPreview';
 import { buildPerformerContractHtml } from '../../utils/contractTemplates';
 import { buildInvoicePrintPayload } from '../../utils/accountingInvoices';
 import { qualityJournalLoadIssue, resolveQualityJournalProject } from '../../utils/qualityJournalScope';
@@ -150,18 +150,7 @@ export const createDocumentActions = ({
     accountablePayments,
   });
 
-  const statement = (kind,project,period) => {
-    const selected = companyContext?.selectedCompany;
-    const same = Number(project.companyId) === Number(companyContext?.selectedCompanyId ?? selected?.id);
-    const scoped = !companyContext || (companyContext.mode==='company' && same);
-    return signedStatement(kind, project, {
-      projects,interimActs,workJournal,
-      companyRequisites:scoped ? companyRequisites : null,
-      companyName:scoped ? companyName || selected?.companyName || selected?.shortName || selected?.name : '',
-    },period);
-  };
-  const showKS2 = (project,period) => showPreview(statement('КС-2',project,period), 'КС-2 — ' + project.name);
-  const buildKS3Content = (project,period) => statement('КС-3',project,period);
+  const showStatement = createStatementPreview({user,companyContext,companyRequisites,companyName,projects,showPreview});
 
   const buildBrigadeActContent = (bc) => buildBrigadeActDocContent(bc, {
     companyRequisites,
@@ -268,7 +257,6 @@ export const createDocumentActions = ({
     buildInventoryDoc,
     buildInvoiceContent,
     buildJPRContent,
-    buildKS3Content,
     buildMaterialInspectionContent,
     buildMovementDoc,
     buildPassportContent,
@@ -278,6 +266,6 @@ export const createDocumentActions = ({
     buildTBContent,
     buildWorkJournalContent,
     printDocContext,
-    showKS2,
+    showStatement,
   };
 };

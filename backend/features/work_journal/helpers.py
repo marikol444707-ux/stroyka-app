@@ -12,6 +12,7 @@ from fastapi import HTTPException
 import json
 import math
 from decimal import Decimal
+from .performer import journal_staff_id_sql
 from ..money import amount_column, cents
 
 
@@ -1246,7 +1247,7 @@ def _confirmed_execution_total_for_act(cur, master_id, master_name, project, wor
              AND status='Подтверждено'
              AND (room_id IS NOT NULL OR COALESCE(NULLIF(room_name,''),'') <> '')
              AND date BETWEEN %s AND %s
-             AND ((%s::int IS NOT NULL AND master_id=%s) OR (%s::int IS NULL AND LOWER(TRIM(COALESCE(master_name,'')))=%s))""",
+             AND ((%s::int IS NOT NULL AND {journal_staff_id_sql()}=%s) OR (%s::int IS NULL AND LOWER(TRIM(COALESCE(master_name,'')))=%s))""",
         (company_id, project, package, period_start, period_end, master_id, master_id, master_id, name),
     )
     confirmed_total = cents(scalar(cur.fetchone()) or 0)

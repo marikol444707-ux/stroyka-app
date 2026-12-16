@@ -9,12 +9,13 @@ response, and the same download link starts working when the file is ready.
 """
 import datetime as dt
 import os
-import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 
+from ..request_capacity import request_slot
 from .builder import build_company_archive, fetch_company, measure_company_export
 from .jobs import (
     insert_export_job,
@@ -42,6 +43,11 @@ DIRECTOR_ROLE = "директор"
 DEFAULT_ASYNC_ROW_LIMIT = 5000
 DEFAULT_ASYNC_FILE_LIMIT = 20
 EXPORT_TTL = dt.timedelta(days=7)
+
+# Even measuring an archive touches hundreds of tables and holds relation
+# locks until commit. Wait before acquiring a connection or a worker thread.
+export_slot = request_slot("company_export_slots", 2)
+_archive_workers = ThreadPoolExecutor(max_workers=2, thread_name_prefix="company-data-export")
 
 
 def company_id_for_director(context):
@@ -74,7 +80,8 @@ def _export_dir(deps):
 
 
 def _spawn(target):
-    threading.Thread(target=target, name="company-data-export", daemon=True).start()
+    # A large job outlives its HTTP request. Bound this work independently.
+    _archive_workers.submit(target)
 
 
 def _download_url(kind, company_id, job_id):
@@ -256,6 +263,7 @@ def register_company_data_export_routes(app, deps):
     def start_director_company_export(
         request: Request,
         user: dict = Depends(require_roles(DIRECTOR_ROLE)),
+        _slot=Depends(export_slot),
     ):
         conn, cur, company_id = director_company(request, user)
         try:
@@ -338,6 +346,7 @@ def register_company_data_export_routes(app, deps):
     def start_platform_company_export(
         company_id: int,
         user: dict = Depends(require_roles(*manage_roles)),
+        _slot=Depends(export_slot),
     ):
         conn = _connection(get_db)
         cur = _cursor(conn)

@@ -1,10 +1,14 @@
+import asyncio
 import unittest
+from contextlib import asynccontextmanager
 from io import BytesIO
 from inspect import iscoroutinefunction
+from unittest.mock import patch
+from zipfile import ZipFile
 
 import openpyxl
 
-from backend.features.smeta_parser.routes import register_smeta_parser_module
+from backend.features.smeta_parser.routes import _wait_for_parse_slot, register_smeta_parser_module
 
 
 class FakeApp:
@@ -33,6 +37,59 @@ class SmetaParserRouteTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn(("POST", "/parse-smeta"), self.app.routes)
         self.assertFalse(iscoroutinefunction(self.app.routes[("POST", "/parse-smeta")]))
 
+    async def test_queued_imports_wait_before_worker_and_release_after_cancel(self):
+        slot = asynccontextmanager(_wait_for_parse_slot)
+        entered = asyncio.Event()
+        release = asyncio.Event()
+
+        async def parse():
+            async with slot():
+                entered.set()
+                await release.wait()
+
+        async with slot():
+            active = asyncio.create_task(parse())
+            await asyncio.wait_for(entered.wait(), timeout=2)
+            entered.clear()
+            queued = asyncio.create_task(parse())
+            await asyncio.sleep(0)
+            self.assertFalse(entered.is_set())
+            active.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await active
+            await asyncio.wait_for(entered.wait(), timeout=2)
+            queued.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await queued
+            release.set()
+            await asyncio.wait_for(asyncio.create_task(parse()), timeout=2)
+
+    def test_read_only_import_keeps_sparse_rows_past_incorrect_dimension(self):
+        book = openpyxl.Workbook()
+        book.active.append(["Наименование", "Единица", "Количество", "Цена", "Сумма"])
+        book.active.append(["Грунтовка", "кг", 3, 10, 30])
+        book.active["A12"] = "Плитка"
+        book.active["B12"] = "м2"
+        book.active["C12"] = 2
+        book.active["D12"] = 25
+        book.active["E12"] = 50
+        book.create_sheet("Другой лист").append(["Клей", "кг", 1, 50, 50])
+        original, exported = BytesIO(), BytesIO()
+        book.save(original)
+        with ZipFile(original) as src, ZipFile(exported, "w") as dest:
+            for name in src.namelist():
+                contents = src.read(name)
+                if name == "xl/worksheets/sheet1.xml":
+                    self.assertIn(b'A1:E12', contents)
+                    contents = contents.replace(b'A1:E12', b'A1:E2')
+                dest.writestr(name, contents)
+        with patch.object(openpyxl, "load_workbook", wraps=openpyxl.load_workbook) as reader:
+            result = self.app.routes[("POST", "/parse-smeta")](
+                file=FakeUpload("sparse.xlsx", exported.getvalue()), _current_user={})
+        self.assertTrue(reader.call_args.kwargs["read_only"])
+        self.assertEqual([(row["name"], row["lineTotal"]) for row in result["items"]],
+                         [("Грунтовка", 30), ("Плитка", 50)])
+
     def test_rejects_non_excel_extension(self):
         handler = self.app.routes[("POST", "/parse-smeta")]
         result = handler(file=FakeUpload("smeta.xls"), _current_user={})
@@ -59,6 +116,86 @@ class SmetaParserRouteTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("error", result)
         self.assertIn("акт", result["error"].lower())
         self.assertIn("ЛСР", result["error"])
+
+    def test_cargo_tonnes_in_a_new_section_are_not_materials_of_previous_work(self):
+        workbook = openpyxl.Workbook()
+        sheet = workbook.active
+        sheet["A1"] = "ЛОКАЛЬНЫЙ СМЕТНЫЙ РАСЧЕТ (СМЕТА)"
+        sheet.append(["№ п/п", "Обоснование", "Наименование работ и затрат", None, None, None,
+                      None, "Единица измерения", "на единицу измерения", "коэффициенты",
+                      "всего с учетом коэффициентов", "на единицу измерения", "индекс",
+                      "в текущем уровне цен", "коэффициенты", "всего в текущем уровне цен"])
+        sheet.append(["Раздел 1. Двери"])
+        sheet.append([1, "ГЭСН09-04", "Установка дверей", None, None, None, None, "шт", 2, 1, 2])
+        sheet.append([None, None, "Всего по позиции"] + [None] * 12 + [120])
+        sheet.append(["Раздел 2. Строительный мусор"])
+        for number, code, name, unit, qty in [
+            (2, "47-1", "Погрузка в автотранспортное средство", "1т груза", 9.2966),
+            (3, "49-1", "Погрузка в автотранспортное средство", "1 т. груза", 83.6694),
+            (4, "02-15-1-01-0060", "Перевозка грузов I класса", "1т\u00a0груза", 92.966),
+        ]:
+            sheet.append([number, code, name, None, None, None, None, unit, qty, 1, qty,
+                          None, None, 100, None, round(qty * 100, 2)])
+            sheet.append([None, None, "Всего по позиции"] + [None] * 12 + [round(qty * 100, 2)])
+        buf = BytesIO()
+        workbook.save(buf)
+        result = self.app.routes[("POST", "/parse-smeta")](file=FakeUpload("freight.xlsx", buf.getvalue()), _current_user={})
+        first, *cargo = result["items"]
+        self.assertEqual(first["positionBaseTotal"], 120)
+        self.assertEqual([row["quantity"] for row in cargo], [9.2966, 83.6694, 92.966])
+        for row in cargo:
+            self.assertEqual((row["type"], row["unit"]), ("transport", "т"))
+            self.assertFalse(row.get("parentWorkKey"))
+
+    def test_scaled_measures_retain_source_precision_and_place_unit(self):
+        workbook = openpyxl.Workbook()
+        sheet = workbook.active
+        sheet["A1"] = "ЛОКАЛЬНЫЙ СМЕТНЫЙ РАСЧЕТ (СМЕТА)"
+        sheet.append(["№ п/п", "Обоснование", "Наименование работ и затрат", None, None, None,
+                      None, "Единица измерения", "на единицу измерения", "коэффициенты",
+                      "всего с учетом коэффициентов", "на единицу измерения", "индекс",
+                      "в текущем уровне цен", "коэффициенты", "всего в текущем уровне цен"])
+        for number, (unit, qty) in enumerate([("100 мест", 1.35), ("1000 шт", 0.36864), ("т", 1.0484584)], 1):
+            sheet.append([number, "ГЭСНр58-01", "Ремонт", None, None, None, None, unit, qty, 1, qty])
+            sheet.append([None, None, "Всего по позиции"] + [None] * 12 + [300])
+        buf = BytesIO()
+        workbook.save(buf)
+        result = self.app.routes[("POST", "/parse-smeta")](file=FakeUpload("test.xlsx", buf.getvalue()), _current_user={})
+        first, second, tonnes = result["items"]
+        self.assertEqual((first["unit"], first["quantity"]), ("мест", 135))
+        self.assertEqual(second["rawQuantity"], 0.36864)
+        self.assertEqual(second["quantity"], 368.64)
+        self.assertEqual((tonnes["unit"], tonnes["quantity"]), ("т", 1.0484584))
+
+    def test_separate_vat_only_for_balanced_explicit_totals(self):
+        for tax, gross, expected in [(66, 366, True), (60, 360, True), (65.99, 366, False),
+                                     (None, 366, False), (66, 300, False), (-66, 366, False)]:
+            with self.subTest(tax=tax, gross=gross):
+                workbook = openpyxl.Workbook()
+                sheet = workbook.active
+                sheet["A1"] = "ЛОКАЛЬНЫЙ СМЕТНЫЙ РАСЧЕТ (СМЕТА)"
+                sheet.append(["№ п/п", "Обоснование", "Наименование работ и затрат", None, None, None,
+                              None, "Единица измерения", "на единицу измерения", "коэффициенты",
+                              "всего с учетом коэффициентов", "на единицу измерения", "индекс",
+                              "в текущем уровне цен", "коэффициенты", "всего в текущем уровне цен"])
+                sheet.append([1, "ФСБЦ-01", "Кабель", None, None, None, None, "м", 2, 1, 2, 100, 1.5, 150, 1, 300])
+                for label, value in [("Всего по позиции", 300), ("ВСЕГО по смете без НДС", 300),
+                                     ("Налоги и обязательные платежи НДС", tax),
+                                     ("ВСЕГО по смете с учётом НДС", gross)]:
+                    sheet.append([None, None, label] + [None] * 12 + [value])
+                buf = BytesIO()
+                workbook.save(buf)
+                result = self.app.routes[("POST", "/parse-smeta")](file=FakeUpload("test.xlsx", buf.getvalue()), _current_user={})
+                self.assertNotIn("error", result)
+                self.assertEqual(result["meta"]["parsedTotal"], gross if expected else 300)
+                self.assertEqual(result["meta"]["totalMismatch"], not expected and gross != 300)
+                self.assertEqual(result["items"][0]["total"], 300)
+                self.assertEqual(result["count"], 2 if expected else 1)
+                if expected:
+                    self.assertEqual(result["meta"]["vat"]["vatAmount"], tax)
+                    self.assertEqual(result["items"][1]["type"], "overhead")
+                    self.assertEqual(result["items"][1]["totalWork"], 0)
+                    self.assertEqual(result["items"][1]["totalMaterial"], 0)
 
     def test_uses_explicit_grand_total_and_keeps_all_position_costs(self):
         workbook = openpyxl.Workbook()

@@ -950,14 +950,20 @@ def _backfill_cable_journal(cur, project_names=None, *, company_id):
     return repaired
 
 def _fulfilment_visibility(cur, user, company_column, project_column, package_column,
-                           x_company_id=None, x_company_mode=None, worker_condition=None, receipt_only=False):
+                           x_company_id=None, x_company_mode=None, worker_condition=None, receipt_only=False, visibility_roles=None):
     try:
         from backend.features.supplier_access.fulfilment import internal_fulfilment_filter
     except ModuleNotFoundError:
         from features.supplier_access.fulfilment import internal_fulfilment_filter
     context = _resolve_work_company_context(cur, user, None, 'read',
         x_company_id=x_company_id, x_company_mode=x_company_mode)
-    return internal_fulfilment_filter(effective_company_actors(user, context),
+    actors = list(effective_company_actors(user, context))
+    if visibility_roles is not None:
+        for actor in actors:
+            key = actor.get('company_id') or actor.get('companyId')
+            if key:
+                visibility_roles[int(key)] = actor.get('role')
+    return internal_fulfilment_filter(actors,
         company_column=company_column, project_column=project_column,
         full_view_roles=('директор', 'зам_директора', 'бухгалтер') if worker_condition else None,
         package_column=package_column, worker_condition=worker_condition,
@@ -1197,9 +1203,9 @@ def _receive_supply_delivery_record(
         conn.commit()
         cur.close(); conn.close()
         if after_commit is not None:
-            after_commit.append(lambda: _run_project_ai_control_safely(delivery['project'], "supply_delivery:receive"))
+            after_commit.append(lambda: _run_project_ai_control_safely(delivery['project'], "supply_delivery:receive", delivery["company_id"], source_project_id or delivery.get("project_id")))
         else:
-            _run_project_ai_control_safely(delivery['project'], "supply_delivery:receive")
+            _run_project_ai_control_safely(delivery['project'], "supply_delivery:receive", delivery["company_id"], source_project_id or delivery.get("project_id"))
         return {"ok": True, "delivery": dict(row), "claimId": claim_id, "invoiceId": invoice_id}
     except Exception:
         if not conn.closed:

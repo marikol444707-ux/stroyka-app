@@ -5,6 +5,7 @@ import {
   isEstimateMaterialItem,
   isEstimateWorkItem,
   normalizeEstimateWorkingItem,
+  estimateItemTotal,
 } from './estimateUtils';
 
 describe('estimate difference rows', () => {
@@ -134,4 +135,37 @@ describe('estimate material summary', () => {
 test('a new plaster line uses square meters, and a chosen bag unit is kept', () => {
   expect(inferEstimateUnit({ name: 'Штукатурка стен', itemType: 'work', unit: '' }, 'Отделка')).toBe('м2');
   expect(inferEstimateUnit({ name: 'Штукатурная смесь', itemType: 'material', unit: 'мешок' }, 'Отделка')).toBe('мешок');
+});
+
+test('opening a manual estimate keeps the server rate even with a stale cached total', () => {
+  const item={name:'Плитка',unit:'шт',type:'material',quantity:20,priceMaterial:100,lineTotal:200};
+  expect(estimateItemTotal(normalizeEstimateWorkingItem(item))).toBe(2000);
+  for(const imported of [{...item,isImported:true},{...item,rawUnit:'шт'},{...item,priceMaterial:undefined}]){
+    expect(estimateItemTotal(normalizeEstimateWorkingItem(imported))).toBe(200);
+  }
+});
+
+test('explicit workbook VAT adds to the estimate without creating procurement or work', () => {
+  const tax = normalizeEstimateWorkingItem({
+    name: 'НДС по смете', sourceCode: 'НДС', itemType: 'overhead', importKind: 'vat', isImported:true,
+    unit: 'компл', quantity: 1, lineTotal: 66, currentTotal: 66, totalWork: 0, totalMaterial: 0,
+    lineTotalSource: 'workbook_vat',
+  }, 'Налоги и обязательные платежи');
+  expect(estimateItemTotal(tax)).toBe(66);
+  expect(isEstimateWorkItem(tax)).toBe(false);
+  expect(isEstimateMaterialItem(tax)).toBe(false);
+  expect(tax.priceWork).toBe('');
+  expect(tax.priceMaterial).toBe('');
+});
+
+test('aggregate materials keep their cost even when the parent name mentions installation', () => {
+  const row = normalizeEstimateWorkingItem({
+    name:'Материалы по позиции: Монтаж стен и облицовка каркаса', itemType:'material',
+    isImported:true, importKind:'aggregate_material', resourceRole:'material', parentWorkKey:'w-1',
+    sourceCode:'4', quantity:1, unit:'компл', totalMaterial:123.45, totalWork:0, lineTotal:123.45,
+  });
+  expect(row).toMatchObject({itemType:'material', priceMaterial:123.45, priceWork:'', parentWorkKey:'w-1'});
+  expect(isEstimateWorkItem(row)).toBe(false);
+  expect(isEstimateMaterialItem(row)).toBe(true);
+  expect(estimateItemTotal(row)).toBe(123.45);
 });

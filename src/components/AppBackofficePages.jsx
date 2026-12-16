@@ -81,7 +81,6 @@ export default function AppBackofficePages({ activePage, ui, constants, state, a
     buildJPRContent,
     buildKS11Content,
     buildKS14Content,
-    buildKS3Content,
     buildM29Content,
     buildM2Content,
     buildM8Content,
@@ -147,7 +146,7 @@ export default function AppBackofficePages({ activePage, ui, constants, state, a
     setShowStaffDocForm,
     setStaffExpandedSections,
     setStaffProfile,
-    showKS2,
+    showStatement,
     showPreview,
     toggleDay,
     toNum,
@@ -241,8 +240,7 @@ export default function AppBackofficePages({ activePage, ui, constants, state, a
           invoices={invoices}
           warehouseInvoiceEstimateControl={warehouseInvoiceEstimateControl}
           buildPassportContent={buildPassportContent}
-          showKS2={showKS2}
-          buildKS3Content={buildKS3Content}
+          showStatement={showStatement}
           buildJPRContent={buildJPRContent}
           buildM29Content={buildM29Content}
           buildAOSKContent={buildAOSKContent}

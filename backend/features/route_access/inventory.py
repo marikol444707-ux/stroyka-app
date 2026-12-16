@@ -78,6 +78,16 @@ class _Cursor:
 
 
 class _Connection:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, *_args):
+        if exc_type is None:
+            self.commit()
+        else:
+            self.rollback()
+        return False
+
     def __init__(self):
         self.autocommit = True
 

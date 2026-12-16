@@ -93,8 +93,7 @@ export default function AccountingPage(props) {
     invoices,
     warehouseInvoiceEstimateControl,
     buildPassportContent,
-    showKS2,
-    buildKS3Content,
+    showStatement,
     buildJPRContent,
     buildM29Content,
     buildAOSKContent,
@@ -403,8 +402,7 @@ export default function AccountingPage(props) {
           badge={badge}
           showPreview={showPreview}
           buildPassportContent={buildPassportContent}
-          showKS2={showKS2}
-          buildKS3Content={buildKS3Content}
+          showStatement={showStatement}
           buildJPRContent={buildJPRContent}
           buildM29Content={buildM29Content}
           buildAOSKContent={buildAOSKContent}

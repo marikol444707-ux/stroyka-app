@@ -2,11 +2,13 @@ import React, { useState } from 'react';
 import {statementToday} from '../utils/print/signedStatements';
 import {journalRowMatchesProject} from '../features/work-journal/journalProjectMatch';
 import { Eye, FileText } from 'lucide-react';
-import { uniqueStoredProjectForName } from '../features/estimates/projectEstimateOwnership';
+import { estimateHasLoadedSections, estimateKind, estimatePackage } from '../utils/estimateUtils';
+import { sameStoredProjectOwner, uniqueStoredProjectForName } from '../features/estimates/projectEstimateOwnership';
 import { contractsForProject } from '../features/projects/projectContractScope';
 import { expenseBasis, financeRowMatchesProject, portfolioTotals } from '../utils/projectEconomyUtils';
 import { isDirectObjectExpense, projectPaymentCostBesideDirectExpenses } from '../utils/projectPaymentUtils';
 import { formatRub } from '../utils/formatMoney';
+import { actLabel, isDailyReport } from '../utils/actSettlement';
 
 const DOC_BUTTONS = ['Паспорт', 'КС-2', 'КС-3', 'ЖПР', 'М-29', 'АОСК', 'КС-11', 'КС-14', 'ИГД', '📦 Пакет', '📋 НДС', 'М-2', 'М-8', '📦 Потребность', '🔥 Свар', '🧱 Бет', '⚙️ Монт', '🛡 АКЗ', '❄️ Изол', '⛓ Свай'];
 
@@ -33,8 +35,7 @@ export default function AccountingDocumentsPanel({
   badge,
   showPreview,
   buildPassportContent,
-  showKS2,
-  buildKS3Content,
+  showStatement,
   buildJPRContent,
   buildM29Content,
   buildAOSKContent,
@@ -59,8 +60,8 @@ export default function AccountingDocumentsPanel({
   const fields = statement.scope===scope ? statement : {scope, date:statementToday()};
   const handleDocAction = (doc, project) => {
     if (doc === 'Паспорт') showPreview(buildPassportContent(project), 'Паспорт объекта');
-    if (doc === 'КС-2') showKS2(project,fields);
-    if (doc === 'КС-3') showPreview(buildKS3Content(project,fields), 'КС-3');
+    if (doc === 'КС-2') showStatement('КС-2',project,fields);
+    if (doc === 'КС-3') showStatement('КС-3',project,fields);
     if (doc === 'ЖПР') {
       setJournalError(null);
       try {
@@ -128,11 +129,18 @@ export default function AccountingDocumentsPanel({
     const factCost = expByCategory ? totals.expenses : accExp + paymentJournalOut + directExp;
     const margin = expByCategory ? totals.profit : planDone.done - factCost;
     const materialControl = materialControlSummaryForProject(selectedProject);
+    // A summary-only estimate is not evidence of a zero plan or an overrun.
+    const activePlans = (estimatesList || []).filter(e => sameStoredProjectOwner(selectedProject, e)
+      && e.status === 'Активная' && !e.isTemplate && estimateKind(e) === 'Заказчик');
+    const planReady = !materialControl.unavailable && activePlans.length > 0
+      && new Set(activePlans.map(estimatePackage)).size === activePlans.length
+      && activePlans.every(e => e.sectionsLoaded !== false && estimateHasLoadedSections(e));
     const materialRiskRows = materialControl.outsideRows.length + materialControl.stockMismatchRows.length;
     const moneyText = (value) => formatRub(Number(value || 0));
     const projectInvoices = (invoices || []).filter(invoice => {
       const place = invoice?.location === 'Основной склад' ? '' : (invoice?.project || invoice?.location || '');
-      return place === accountingDocProject;
+      return Boolean(place) && Number(invoice.companyId ?? invoice.company_id) === Number(selectedProject.companyId)
+        && journalRowMatchesProject({...invoice, project:place}, selectedProject, projects);
     });
     const invoiceBasisRows = projectInvoices.map(invoice => {
       const controls = typeof warehouseInvoiceEstimateControl === 'function' ? warehouseInvoiceEstimateControl(invoice).filter(control => control.name) : [];
@@ -160,18 +168,15 @@ export default function AccountingDocumentsPanel({
         priceOverCount,
       };
     }).sort((a, b) => String(b.invoice.date || '').localeCompare(String(a.invoice.date || '')) || Number(b.invoice.id || 0) - Number(a.invoice.id || 0));
-    const invoiceIssueRows = (invoices || [])
-      .filter(invoice => (invoice.project || invoice.location) === accountingDocProject)
-      .flatMap(invoice => warehouseInvoiceEstimateControl(invoice)
-        .filter(control => ['danger', 'warning'].includes(control.severity))
-        .map(control => ({ invoice, control })))
+    const invoiceIssueRows = !planReady ? [] : invoiceBasisRows
+      .flatMap(({invoice, riskControls}) => riskControls.map(control => ({ invoice, control })))
       .slice(0, 12);
 
     return (
       <div>
-        <details style={{...card,padding:14,marginBottom:12}}>
+        {canSeeProfit && <details style={{...card,padding:14,marginBottom:12}}>
           <summary style={{cursor:'pointer',fontWeight:600}}>КС-2 и КС-3 · период и реквизиты</summary>
-          <p>Включаются подписанные и оплаченные акты за весь выбранный период. Без дат учитываются все такие акты объекта. Акт на границе периода не делится.</p>
+          <p>КС для заказчика формируются по его смете и выполненным допработам. Объёмы берутся из подписанных актов, полностью входящих в период. Оставьте даты периода пустыми, чтобы включить все акты объекта.</p>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(195px,100%),1fr))',gap:12}}>
             {[
               ['from','Начало периода','date'],['to','Конец периода','date'],
@@ -185,9 +190,14 @@ export default function AccountingDocumentsPanel({
                 onChange={e=>setStatement({...fields,[key]:e.target.value})}/>
             </label>)}
           </div>
-        </details>
+          <p>Для внутренней сверки по ставкам исполнителей за тот же период</p>
+          <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+            <button style={btnO} onClick={()=>showStatement('КС-2',selectedProject,fields,'performer')}>Детализация по исполнителям</button>
+            <button style={btnO} onClick={()=>showStatement('КС-3',selectedProject,fields,'performer')}>Итоги по актам исполнителей</button>
+          </div>
+        </details>}
         <div style={{ display: 'flex', gap: '8px', marginBottom: '15px', flexWrap: 'wrap' }}>
-          {DOC_BUTTONS.map(doc => (
+          {DOC_BUTTONS.filter(doc=>canSeeProfit || !['КС-2','КС-3'].includes(doc)).map(doc => (
             <button
               key={doc}
               onClick={() => handleDocAction(doc, selectedProject)}
@@ -214,13 +224,14 @@ export default function AccountingDocumentsPanel({
           </p>
         </div>
 
-        <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: C.bg, border: '1.5px solid ' + (materialControl.toBuyRows.length ? C.warningBorder : C.successBorder) }}>
+        <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: C.bg, border: '1.5px solid ' + (!planReady ? C.border : materialControl.toBuyRows.length ? C.warningBorder : C.successBorder) }}>
           <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '10px' }}>📦 Материалы по смете: контроль для бухгалтерии</b>
+          {!planReady && <p role="status">{materialControl.error || 'Для сверки нужны строки активной сметы. Сейчас план и расхождения недоступны.'}</p>}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '10px' }}>
-            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>План материалов</p><b style={{ color: C.text, fontSize: '14px' }}>{formatRub(materialControl.planSum || 0)}</b></div>
-            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Получено/накладные</p><b style={{ color: C.success, fontSize: '14px' }}>{formatRub(materialControl.suppliedSum || 0)}</b></div>
-            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Позиций к закупке</p><b style={{ color: materialControl.toBuyRows.length ? C.warning : C.success, fontSize: '14px' }}>{materialControl.toBuyRows.length}</b></div>
-            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Вне сметы/расх.</p><b style={{ color: materialRiskRows ? C.danger : C.success, fontSize: '14px' }}>{materialRiskRows}</b></div>
+            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>План материалов</p><b style={{ color: C.text, fontSize: '14px' }}>{planReady ? formatRub(materialControl.planSum || 0) : '—'}</b></div>
+            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Получено/накладные</p><b style={{ color: C.success, fontSize: '14px' }}>{materialControl.unavailable ? '—' : formatRub(materialControl.suppliedSum || 0)}</b></div>
+            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Позиций к закупке</p><b style={{ color: materialControl.toBuyRows.length ? C.warning : C.success, fontSize: '14px' }}>{planReady ? materialControl.toBuyRows.length : '—'}</b></div>
+            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Вне сметы/расх.</p><b style={{ color: materialRiskRows ? C.danger : C.success, fontSize: '14px' }}>{planReady ? materialRiskRows : '—'}</b></div>
           </div>
           <p style={{ color: C.textMuted, fontSize: '10px', margin: '8px 0 0', lineHeight: 1.4 }}>
             Счета поставщиков нужно сверять с ведомостью потребности: материал должен быть в смете или в утверждённом изменении, а в печатной ведомости видно, к какой работе относится ресурс.
@@ -235,6 +246,7 @@ export default function AccountingDocumentsPanel({
                   const riskColor = row.dangerCount ? C.danger : row.warningCount ? C.warning : C.success;
                   const riskBg = row.dangerCount ? C.dangerLight : row.warningCount ? C.warningLight : C.successLight;
                   const riskBorder = row.dangerCount ? C.dangerBorder : row.warningCount ? C.warningBorder : C.successBorder;
+                  const verified = planReady && row.controls.length > 0 && row.confirmedControls.length === row.controls.length;
                   const riskText = row.riskControls.length
                     ? [
                       row.outsideCount ? 'вне сметы ' + row.outsideCount : '',
@@ -242,7 +254,7 @@ export default function AccountingDocumentsPanel({
                       row.unitMismatchCount ? 'ед. изм. ' + row.unitMismatchCount : '',
                       row.priceOverCount ? 'цена ' + row.priceOverCount : '',
                     ].filter(Boolean).join(' · ')
-                    : 'подтверждено сметой';
+                    : verified ? 'подтверждено сметой' : '';
 
                   return (
                     <div key={row.invoice.id || row.invoice.number || row.invoice.date} style={{ ...card, padding: '10px', backgroundColor: C.bgAlt, border: '1px solid ' + C.border }}>
@@ -255,7 +267,7 @@ export default function AccountingDocumentsPanel({
                         <div>
                           <p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Строки накладной</p>
                           <b style={{ color: C.text, fontSize: '12px' }}>{row.controls.length}</b>
-                          <span style={{ color: C.textMuted, fontSize: '11px' }}> · по смете {row.confirmedControls.length}</span>
+                          {planReady && <span style={{ color: C.textMuted, fontSize: '11px' }}> · по смете {row.confirmedControls.length}</span>}
                           <p style={{ color: C.textMuted, fontSize: '10px', margin: '4px 0 0' }}>
                             {row.controls.slice(0, 3).map(control => control.canonicalName || control.name).join(' · ') || 'Строки не распознаны'}
                             {row.controls.length > 3 ? ' · +' + (row.controls.length - 3) : ''}
@@ -264,13 +276,15 @@ export default function AccountingDocumentsPanel({
                         <div>
                           <p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Основание</p>
                           <p style={{ color: C.textMuted, fontSize: '10px', margin: 0, lineHeight: 1.35 }}>
-                            {row.controls.slice(0, 3).map(control => {
+                            {!planReady ? '—' : row.controls.slice(0, 3).map(control => {
                               const sections = control.sectionsList?.slice(0, 2).join(' · ') || control.sections || '';
                               return sections || (control.planSourceCount ? 'сметных строк: ' + control.planSourceCount : control.status);
                             }).join(' / ') || 'Нет сметного основания'}
                           </p>
                         </div>
-                        <span style={badge(riskColor, riskBg, riskBorder)}>{riskText}</span>
+                        {planReady && riskText
+                          ? <span style={badge(riskColor, riskBg, riskBorder)}>{riskText}</span>
+                          : <span style={{ color: C.textSec }}>Сверка недоступна</span>}
                       </div>
                     </div>
                   );
@@ -299,15 +313,16 @@ export default function AccountingDocumentsPanel({
         </div>
 
         <div>
-          <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '10px' }}>Акты по проекту:</b>
+          <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '10px' }}>Акты и дневные отчёты по проекту</b>
           {(interimActs || []).filter(act => Number(act.companyId)===Number(selectedProject.companyId)
             && journalRowMatchesProject(act,selectedProject,projects)).map(act => (
             <div key={act.id} style={{ ...card, padding: '12px', marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
-                <b style={{ fontSize: '13px', color: C.text }}>{'Акт №' + act.id + ' · ' + act.masterName}</b>
+                <b style={{ fontSize: '13px', color: C.text }}>{actLabel(act) + ' №' + act.id + ' · ' + act.masterName}</b>
+                <p>{isDailyReport(act) && act.status !== 'Аннулирован' ? 'Для проверки объёма. Оплата по отдельному акту.' : act.status}</p>
                 <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>{formatRub((act.totalAmount || 0)) + ' · ' + act.periodStart + ' — ' + act.periodEnd}</p>
               </div>
-              <button onClick={() => showPreview(buildActContent(act), 'Акт')} style={btnB}>
+              <button aria-label={actLabel(act) + ' №' + act.id} onClick={() => showPreview(buildActContent(act), actLabel(act))} style={btnB}>
                 <Eye size={13} />
               </button>
             </div>
