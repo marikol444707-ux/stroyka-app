@@ -5,7 +5,7 @@ from psycopg2.extensions import cursor as PgCursor
 def has_project_column(cur, table):
     if not isinstance(cur, PgCursor):
         return True
-    with cur.connection.cursor() as meta:
+    with cur.connection.cursor(cursor_factory=PgCursor) as meta:
         meta.execute("""SELECT EXISTS (SELECT 1 FROM pg_attribute
                           WHERE attrelid=%s::regclass AND attname='project_id'
                             AND NOT attisdropped)""", (table,))
@@ -17,7 +17,7 @@ def insert_movement(cur, *, company_id, project_id, material, movement_type, qua
                     source_type=None, source_id=None, source_invoice_id=None,
                     source_invoice_line_index=None, returning_id=False):
     # Column names are fixed by this function, never taken from the request.
-    fields = {"company_id": company_id}
+    fields = {}
     if has_project_column(cur, "warehouse_history"):
         fields["project_id"] = project_id
     fields.update(material=material, type=movement_type, quantity=quantity, unit=unit,
@@ -32,4 +32,7 @@ def insert_movement(cur, *, company_id, project_id, material, movement_type, qua
     columns = ",".join(fields)
     placeholders = ",".join(["%s"] * len(fields))
     suffix = " RETURNING id" if returning_id else ""
-    cur.execute(f"INSERT INTO warehouse_history ({columns}) VALUES ({placeholders}){suffix}", tuple(fields.values()))
+    cur.execute(
+        f"INSERT INTO warehouse_history (company_id,{columns}) VALUES (%s,{placeholders}){suffix}",
+        (company_id, *fields.values()),
+    )
