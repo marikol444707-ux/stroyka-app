@@ -90,7 +90,8 @@ export default function ProjectHiddenWorksActEditModal({
       return;
     }
     const newStatus = data.status || act.status;
-    const updated = {...act, status: newStatus, aiFilled: false};
+    const updated = {...act, status: newStatus, aiFilled: false,
+      internalReview: 'internalReview' in data ? data.internalReview : act.internalReview};
     setHiddenActs(prev => prev.map(item => item.id === act.id ? updated : item));
     setEditingAct(null);
   };

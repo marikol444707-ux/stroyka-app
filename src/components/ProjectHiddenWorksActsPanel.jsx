@@ -1,4 +1,5 @@
 import React from 'react';
+import HiddenActInternalReview from './HiddenActInternalReview';
 import { API } from '../api';
 
 export default function ProjectHiddenWorksActsPanel({
@@ -155,6 +156,8 @@ export default function ProjectHiddenWorksActsPanel({
                       }}>
                         {act.status || 'Черновик'}
                       </span>
+                      <HiddenActInternalReview key={act.internalReview?.version} act={act}
+                        userRole={userRole} setHiddenActs={setHiddenActs} C={C} />
                     </td>
                     <td style={tblC} onClick={event => event.stopPropagation()}>
                       <div style={{display: 'flex', gap: '4px'}}>
