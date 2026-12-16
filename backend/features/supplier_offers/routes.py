@@ -9,6 +9,7 @@ The model moved here — sole user.
 """
 
 from ..document_access.supplier_files import validate_attachment
+from ..request_capacity import stock_write_slot
 
 import datetime as dt
 import hashlib
@@ -1353,7 +1354,8 @@ def register_supplier_offers_module(app, deps):
     def ship_supplier_offer(id: int, data: dict,
                             x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
                             x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
-                            _current_user: dict = Depends(get_current_user)):
+                            _current_user: dict = Depends(get_current_user),
+                            _slot=Depends(stock_write_slot)):
         from datetime import datetime
         from backend.features.supplier_offers.shipments import order_lines, shipment_lines, line_key, submission_identity, quote_lines
         from backend.features.material_traceability.guards import lock_distribution_compatible_stock

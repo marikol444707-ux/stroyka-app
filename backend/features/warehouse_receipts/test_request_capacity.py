@@ -11,6 +11,7 @@ from fastapi import FastAPI
 
 from backend.features.material_transfers.routes import register_material_transfers_module
 from backend.features.request_capacity import stock_write_slot
+from backend.features.supplier_offers.routes import register_supplier_offers_module
 from backend.features.warehouse_receipts.confirmation import register_receipt_confirmation
 
 
@@ -18,15 +19,19 @@ class ReceiptCapacityTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.app = FastAPI()
         deps = defaultdict(lambda: None, get_current_user=lambda: {"id": 1})
+        deps.update(SUPPLY_ROLES=(), SUPPLY_INTERNAL_ROLES=(),
+                    require_roles=lambda *roles: deps["get_current_user"])
+        register_supplier_offers_module(self.app, deps)
         register_receipt_confirmation(self.app, deps)
         register_material_transfers_module(self.app, deps)
 
-    def test_receipts_issue_return_and_delete_share_one_queue(self):
+    def test_shipment_receipt_issue_return_and_delete_share_one_queue(self):
         guarded = {(method, route.path)
                    for route in self.app.routes if hasattr(route, "dependant")
                    for method in route.methods
                    if any(d.call is stock_write_slot for d in route.dependant.dependencies)}
         self.assertEqual(guarded, {
+            ("POST", "/supplier-offers/{id}/ship"),
             ("POST", "/warehouse-receipts/confirm"),
             ("POST", "/material-transfers"),
             ("POST", "/material-transfers/return"),

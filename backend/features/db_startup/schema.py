@@ -2800,7 +2800,13 @@ def init_db():
             rule.get("defaultThicknessMm"),
             rule.get("label", ""),
         ))
-    _startup_repair_saved_estimate_adjustments(cur)
+    # On a fresh installation the baseline runs before the revision column
+    # is added by 0107. Never attempt an unversioned repair in that interval.
+    cur.execute("""SELECT 1 FROM pg_attribute
+                   WHERE attrelid = to_regclass('estimates')
+                     AND attname = 'revision' AND NOT attisdropped""")
+    if cur.fetchone():
+        _startup_repair_saved_estimate_adjustments(cur)
     try:
         cur.execute(
             """
