@@ -200,3 +200,27 @@ test('открывает задачи заявки на одном домене 
     expect(global.fetch).toHaveBeenCalledWith('/crm/leads/1/details');
   } finally { global.fetch = original; }
 });
+
+test.each([false, true])('CRM opens leads without the procurement feed or JEV requests (mobile %s)', isMobile => {
+  const original = global.fetch;
+  const originalWidth = window.innerWidth;
+  window.innerWidth = isMobile ? 390 : 1440;
+  global.fetch = jest.fn(async () => ({ok: true, json: async () => ({enabled: true})}));
+  try {
+    render(<CrmPage API="/api" C={crmColors} CRM_STAGES={['Новый']} isMobile={isMobile}
+      btnG={{}} btnB={{}} btnO={{}} btnR={{}} card={{}} inp={{}} newLead={{}}
+      leads={[{id: 1, name: 'Новая школа', stage: 'Новый', leadType: 'Клиент'}]}
+      setEditingItem={jest.fn()} setLeads={jest.fn()} setNewLead={jest.fn()} setShowForm={jest.fn()}
+      showClientsTab clients={[]} projects={[]} />);
+    expect(screen.getByRole('button', {name: /Новая заявка/})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', {name: 'Заказчики'}));
+    fireEvent.click(screen.getByRole('tab', {name: 'Заявки'}));
+    expect(screen.getByText('Новая школа')).toBeInTheDocument();
+    expect(screen.queryByRole('region', {name: 'Кандидаты заказов'})).not.toBeInTheDocument();
+    expect(screen.queryByText(/поиск коммерческих заказов|импорт отчёта JEV/i)).not.toBeInTheDocument();
+    expect(global.fetch.mock.calls.filter(([url]) => String(url).includes('/crm/job-candidates'))).toHaveLength(0);
+  } finally {
+    window.innerWidth = originalWidth;
+    global.fetch = original;
+  }
+});

@@ -5,7 +5,6 @@ import PhotoAttachmentField from '../../components/PhotoAttachmentField';
 import { takeRememberedCrmLead } from './crmLeadLink';
 import { phoneMask } from '../public-site/phoneMask';
 import { leadReviewStatus, publicComparisonUrlFromLeadNotes } from './leadUtils';
-import OpportunityCandidatesPanel from './OpportunityCandidatesPanel';
 import { formatRub } from '../../utils/formatMoney';
 import { promptAction } from '../../utils/actionDialogs';
 import FormErrorNotice from '../../components/common/FormErrorNotice';
@@ -560,7 +559,6 @@ export default function CrmPage({
           </div>
         </div>
       )}
-      <OpportunityCandidatesPanel API={API} C={C} compact={compact} />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '18px' }}>
         <div>
           <h3 style={{ color: C.text, margin: 0, fontSize: compact ? '15px' : '16px', fontWeight: 800 }}>CRM — входящие заявки</h3>
