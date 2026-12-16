@@ -1,6 +1,7 @@
 import {portfolioTotals,expenseBasis} from '../utils/projectEconomyUtils';
 import React, { useState } from 'react';
 import { FileText, Image, Paperclip, Plus } from 'lucide-react';
+import CustomerAdvanceCredit, {appliedCents,creditsOf} from '../features/payments/CustomerAdvanceCredit';
 import { API } from '../api';
 import { customerPaymentBody } from '../features/payments/customerPaymentRequest';
 import { createAccountablePaymentForm, createManualExpenseForm } from '../features/payments/paymentInitialForms';
@@ -100,14 +101,16 @@ export default function ProjectFinancePanel({
     doc.partySnapshot?.frozenBy?.role === 'директор' && doc.partySnapshot?.source?.fileUrl === doc.scanUrl);
   const paymentBasis = verifiedActs.find(doc => String(doc.id) === customerPaymentForm.actId &&
     doc.partySnapshotHash === customerPaymentForm.snapshot);
-  const remaining = doc => (Math.round(Number(doc.amount || 0) * 100) - projectPays.reduce((n, pay) =>
+  const advanceEntries = projectPays.flatMap(pay=>creditsOf(pay,project));
+  const remaining = doc => (Math.round(Number(doc.amount || 0) * 100)
+    - appliedCents(advanceEntries.filter(row=>row.documentId===doc.id)) - projectPays.reduce((n, pay) =>
     Number(pay.customerActDocumentId) === Number(doc.id) ? n + Math.round(Number(pay.amount) * 100) : n, 0)) / 100;
   const certifiedKopecks = verifiedActs.reduce((sum, doc) =>
     sum + Math.round(Number(doc.amount || 0) * 100), 0);
   // An unlinked receipt is already included in cash received. Never use its
   // amount or description to choose a certificate or reduce its balance.
   const unlinkedKopecks = projectPays.reduce((sum, pay) =>
-    pay.customerActDocumentId ? sum : sum + Math.round(projectPaymentInAmount(pay) * 100), 0);
+    pay.customerActDocumentId ? sum : sum + Math.round(projectPaymentInAmount(pay) * 100), 0) - appliedCents(advanceEntries);
   const openKopecks = verifiedActs.reduce((sum, doc) =>
     sum + Math.max(0, Math.round(remaining(doc) * 100)), 0);
   const receiptKey = React.useRef(null);
@@ -333,6 +336,14 @@ export default function ProjectFinancePanel({
               {' · '+(balance < 0 ? 'нужна сверка' : 'остаток '+formatRub(balance))}
             </div>;
           })}
+          <CustomerAdvanceCredit key={[project.companyId,project.id,user?.id].join('/')}
+            project={project} payments={projectPays} acts={verifiedActs} user={user} reload={loadAll} inp={inp} btn={btnG}
+            openFile={basis=>{
+              const file=projectDocuments.find(d=>d.id===basis.documentId && d.projectId===project.id &&
+                d.companyId===(project.companyId ?? project.company_id) && d.partySnapshotHash===basis.partySnapshotHash);
+              if (file?.scanUrl) openAttachment(file.scanUrl);
+              else window.alert('Договор не найден в документах объекта. Обновите карточку.');
+            }}/>
         </section>
       )}
 

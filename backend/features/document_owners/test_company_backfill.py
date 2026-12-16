@@ -107,7 +107,7 @@ class DocumentOwnerPlanTests(unittest.TestCase):
         config = Config(str(ROOT / "alembic.ini"))
         config.set_main_option("script_location", str(ROOT / "migrations"))
         graph = ScriptDirectory.from_config(config)
-        self.assertEqual(graph.get_heads(), ["0153_customer_act_payments"])
+        self.assertEqual(graph.get_heads(), ["0154_customer_advances"])
 
 
 if __name__ == "__main__":

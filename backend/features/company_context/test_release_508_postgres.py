@@ -175,6 +175,7 @@ class ReleaseChecks(unittest.TestCase):
             self.assertIn('0151_site_rate_money', checked['seconds'])
             self.assertIn('0152_hidden_act_review', checked['seconds'])
             self.assertIn('0153_customer_act_payments', checked['seconds'])
+            self.assertIn('0154_customer_advances', checked['seconds'])
             self.assertEqual(checked['api_columns'], ['company_id','owner_scope','project_id'])
             with self.db.cursor() as cur:
                 cur.execute("SELECT id,agreement_number FROM unexpected_works ORDER BY id")
@@ -187,7 +188,7 @@ class ReleaseChecks(unittest.TestCase):
             upgrade()
             with self.db.cursor() as cur:
                 cur.execute('SELECT version_num FROM alembic_version')
-                self.assertEqual(cur.fetchone()[0],'0153_customer_act_payments')
+                self.assertEqual(cur.fetchone()[0],'0154_customer_advances')
                 cur.execute("""SELECT p.company_id,p.amount::text,k.document_id FROM project_payments p
                                 LEFT JOIN customer_act_payments k ON k.payment_id=p.id""")
                 self.assertEqual(cur.fetchall(), [(2, '71.15', None)])

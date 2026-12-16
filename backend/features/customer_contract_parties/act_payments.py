@@ -14,26 +14,9 @@ def installed(cur):
     return bool((cur.fetchone() or {}).get("ks_ready"))
 
 
-def record_receipt(cur, data, actor, company, project, name, package, amount, day, note, author):
-    doc_id = data.get("customerActDocumentId")
-    if type(doc_id) is not int or doc_id <= 0 or type(project) is not int or project <= 0:
-        raise HTTPException(422, "Выберите объект и документ КС")
-    try:
-        command = str(UUID(str(data.get("customerActPaymentKey"))))
-    except ValueError:
-        raise HTTPException(422, "Обновите форму платежа и повторите ввод") from None
-    if not installed(cur):
-        raise HTTPException(409, "Связь платежей с КС пока недоступна на этой версии базы")
-    value = Decimal(str(amount))
-    if (not value.is_finite() or not 0 < value < Decimal("1000000000000")
-            or value != value.quantize(Decimal("0.01"))):
-        raise HTTPException(422, "Проверьте сумму в рублях и копейках")
-    # Serialize postings before computing the remaining amount. Lock the exact
-    # project and act and keep a matching idempotency key even for empty notes.
-    cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",
-                (f"customer-ks:{company}:{command}",))
+def verified_statement(cur, company, project, name, doc_id, expected_hash):
     cur.execute("""SELECT d.doc_type,d.side,d.sign_status,d.amount,d.number,d.scan_url,
-                      d.party_snapshot_json,d.party_snapshot_hash,d.customer_client_id,p.client_id
+                      d.party_snapshot_json,d.party_snapshot_hash,d.customer_client_id,p.client_id,p.archived
                    FROM project_documents d JOIN projects p ON p.company_id=d.company_id AND p.id=d.project_id
                    WHERE d.id=%s AND d.company_id=%s AND d.project_id=%s AND p.name=%s
                      AND NOT EXISTS (SELECT 1 FROM projects p2 WHERE p2.company_id=p.company_id
@@ -59,7 +42,7 @@ def record_receipt(cur, data, actor, company, project, name, package, amount, da
             or (snap.get("executor") or {}).get("companyId") != company
             or (snap.get("customer") or {}).get("clientId") != doc["client_id"]
             or contract_snapshot_digest(snap) != doc["party_snapshot_hash"]
-            or data.get("customerActSnapshotHash") != doc["party_snapshot_hash"]
+            or expected_hash != doc["party_snapshot_hash"]
             or not source.get("fileId") or source.get("fileUrl") != doc["scan_url"]):
         raise HTTPException(409, "Для оплаты директор должен подтвердить обе подписи на актуальном экземпляре КС")
     cur.execute("""SELECT 1 FROM file_ownership WHERE id=%s AND company_id=%s AND project_id=%s
@@ -68,6 +51,28 @@ def record_receipt(cur, data, actor, company, project, name, package, amount, da
     if not cur.fetchone():
         raise HTTPException(409, "Оригинал КС недоступен. Проверьте вложение")
     ks3_items(cur, snap, snap.get("includedKs2"), reserve=False)
+    return doc
+
+
+def record_receipt(cur, data, actor, company, project, name, package, amount, day, note, author):
+    doc_id = data.get("customerActDocumentId")
+    if type(doc_id) is not int or doc_id <= 0 or type(project) is not int or project <= 0:
+        raise HTTPException(422, "Выберите объект и документ КС")
+    try:
+        command = str(UUID(str(data.get("customerActPaymentKey"))))
+    except ValueError:
+        raise HTTPException(422, "Обновите форму платежа и повторите ввод") from None
+    if not installed(cur):
+        raise HTTPException(409, "Связь платежей с КС пока недоступна на этой версии базы")
+    value = Decimal(str(amount))
+    if (not value.is_finite() or not 0 < value < Decimal("1000000000000")
+            or value != value.quantize(Decimal("0.01"))):
+        raise HTTPException(422, "Проверьте сумму в рублях и копейках")
+    # Serialize postings before computing the remaining amount. Lock the exact
+    # project and act and keep a matching idempotency key even for empty notes.
+    cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",
+                (f"customer-ks:{company}:{command}",))
+    doc = verified_statement(cur, company, project, name, doc_id, data.get("customerActSnapshotHash"))
     label = f"Поступление по акту {doc['doc_type'].split()[-1]} №{doc['number'] or doc_id}"
     memo = label + (" · " + str(note).strip() if str(note or "").strip() else "")
     cur.execute("""SELECT k.payment_id,k.document_id,k.project_id,k.recorded_by,p.amount,p.note,p.date,p.work_package
@@ -85,7 +90,8 @@ def record_receipt(cur, data, actor, company, project, name, package, amount, da
                    JOIN project_payments pp ON pp.company_id=k.company_id AND pp.id=k.payment_id
                    WHERE k.company_id=%s AND k.project_id=%s AND k.document_id=%s""",
                 (company, project, doc_id))
-    paid = Decimal(str(cur.fetchone()["paid"]))
+    from .advances import credited_amount
+    paid = Decimal(str(cur.fetchone()["paid"])) + credited_amount(cur, company, project, doc_id)
     limit = Decimal(str(doc["amount"] or 0))
     if paid < 0 or paid + value > limit:
         raise HTTPException(409, "Сумма превышает неоплаченный остаток по выбранной КС-3")
