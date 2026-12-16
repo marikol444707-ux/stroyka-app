@@ -278,3 +278,43 @@ class TestGoodsReturns(unittest.TestCase):
         self.api('foreman','POST',self.url,dict(data,requestId=str(uuid4()),documentNumber='В-43',
                                                quantity=2,expectedReturned=2))
         check('after credit',4,0)
+
+    def test_customer_sees_own_advance_but_not_supplier_payment_or_adjustment(self):
+        from ..customer_cabinet.test_authenticated_records_postgres import AuthenticatedCustomerRecordTest
+        from psycopg2.extras import Json, RealDictCursor
+
+        # The fixture pays the supplier 500 with a free-form note, then the same
+        # project receives 50 from the customer. Only the second is an inflow.
+        self.receive_ten()
+        f=self.fixture
+        uid = self.sql("""INSERT INTO users(name,email,password,role,active,company_id,project_id,project_name,
+            assigned_projects,assigned_packages) VALUES(%s,%s,%s,'заказчик',TRUE,2,%s,%s,%s,%s) RETURNING id""",
+            ('QA Заказчик',uuid4().hex+'@supply-chain.invalid',f['users']['foreman']['password'],f['projectId'],f['project'],Json([f['project']]),Json(['Основная'])))[0][0]
+        self.sql("""INSERT INTO user_company_roles(user_id,company_id,platform_account_id,role,assigned_projects,assigned_packages,active,is_default)
+            VALUES(%s,2,1,'заказчик',%s,%s,TRUE,TRUE)""",(uid, Json([f['project']]), Json(['Основная'])))
+        conn = self.main.get_db()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute('SELECT * FROM users WHERE id=%s', (uid,))
+                customer = dict(cur.fetchone())
+        finally:
+            conn.close()
+        def public():
+            rows = AuthenticatedCustomerRecordTest.api(self,customer,'GET','/project-payments/customer-visible')
+            return [(v['id'],v['amount']) for v in rows if v['projectId']==f['projectId']]
+
+        before = public()
+        self.assertFalse(before)
+        advance = self.api('accountant','POST','/project-payments',dict(
+            companyId=2,projectId=f['projectId'],projectName=f['project'],date='2026-12-16',
+            amount=50,note='Аванс QA'))['id']
+        self.assertEqual(public(),[(advance,50)])
+        card = self.api('director','GET',self.url)
+        handover = dict(self.form('В-44'),quantity=2,expectedReturned=0,warehouseInvoiceId=card['warehouseInvoiceId'])
+        receipt = self.api('foreman','POST',self.url,handover)
+        credit = f"/companies/2/supplier-returns/{receipt['id']}/credit"
+        self.api('accountant','POST',credit,self.form('К-44'))
+        self.assertEqual(self.snapshot()['remainingAmount'],'300.00')
+        self.assertEqual(public(),[(advance,50)])
+        self.api('director','DELETE',f'/project-payments/{advance}')
+        self.assertEqual(public(),[])

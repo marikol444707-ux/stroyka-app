@@ -23,6 +23,12 @@ from backend.features.supplier_access.test_postgres_chain_support import connect
 
 
 SCHEMA = """
+-- Minimal foreign key targets from the existing supply chain, used by revision 0155.
+CREATE TABLE users(id integer PRIMARY KEY);
+CREATE TABLE supply_deliveries(id integer PRIMARY KEY);
+CREATE TABLE warehouse_invoices(id integer PRIMARY KEY);
+CREATE TABLE supplier_invoices(id integer PRIMARY KEY);
+CREATE TABLE supplier_payment_operations(id bigint PRIMARY KEY);
 CREATE TABLE project_documents(id serial PRIMARY KEY,company_id int,project_id int);
 CREATE TABLE file_ownership(id serial PRIMARY KEY,company_id int,project_id int);
 CREATE TABLE project_payments(id serial PRIMARY KEY,company_id int,project_name text,amount numeric(14,2));
@@ -299,6 +305,8 @@ class ProjectCompanyLinksPostgresTests(unittest.TestCase):
         self.sql("INSERT INTO api_errors(owner_scope,company_id) VALUES ('company',7)")
         with patch("sqlalchemy.create_engine", return_value=engine):
             command.upgrade(config, "head")
+        self.assertEqual(self.sql("SELECT count(*) FROM supplier_goods_returns"), [(0,)])
+        self.assertEqual(self.sql("SELECT count(*) FROM supplier_goods_return_credits"), [(0,)])
         self.assertEqual(self.sql("SELECT owner_scope,company_id FROM api_errors"),[('company',7)])
         self.assertEqual(
             self.sql("SELECT version_num FROM alembic_version"),
