@@ -466,7 +466,12 @@ def _supply_material_estimate_control(cur, project_owner: dict, material_name: s
                      AND COALESCE(smeta_type,'Заказчик') IN ('Заказчик','Материалы')""" + package_clause, tuple(params))
     estimates = _cursor_rows_as_dicts(cur, cur.fetchall())
     estimate_count = len(estimates)
-    for est in estimates:
+    # The default package may search other packages for legacy receipts.
+    # Prefer a match in the requested package irrespective of database order.
+    for est in sorted(estimates, key=lambda row: _supply_work_package(row.get("work_package")) != package):
+        candidate_package = _supply_work_package(est.get("work_package"))
+        if matched_rows and matched_package == package and candidate_package != package:
+            break
         for section in _estimate_sections(est.get("sections_json")):
             section_name = section.get("name") or ""
             for item in section.get("items") or []:
@@ -501,10 +506,12 @@ def _supply_material_estimate_control(cur, project_owner: dict, material_name: s
                     continue
                 match_score = 1.0
                 units_compatible = True
+                if matched_rows and candidate_package != matched_package:
+                    raise HTTPException(409, "Материал есть в нескольких разделах. Укажите раздел сметы.")
                 planned_qty += qty
                 planned_sum += plan_sum
                 matched_rows += 1
-                matched_package = est.get("work_package") or package
+                matched_package = candidate_package
                 candidate = {
                     "name": item_name,
                     "unit": _norm_base_unit(item_unit or "") or item_unit or "",
@@ -602,6 +609,9 @@ def _supply_material_estimate_control(cur, project_owner: dict, material_name: s
                 "unit": row.get("unit") or "",
                 "workPackage": row.get("work_package") or matched_package,
             }]
+        # Shipments group repeated lines in one request. Deduct the accepted
+        # batches once from that request, never once per source line.
+        order_qty = 0.0
         for item in raw_items:
             if not isinstance(item, dict):
                 continue
@@ -611,19 +621,26 @@ def _supply_material_estimate_control(cur, project_owner: dict, material_name: s
             if item_package != matched_package:
                 continue
             if _material_control_key_resolved(cur, project, item_name, item_unit, company_id=company_id, project_id=project_owner["id"]) == target_key and _material_units_compatible(unit, item_unit):
-                item_qty = _float_or_zero(item.get("quantity"))
-                delivered_qty = 0.0
-                cur.execute("""SELECT material_name, unit, received_quantity, COALESCE(work_package,'Основная') AS work_package
-                               FROM supply_deliveries
-                               WHERE company_id=%s AND request_id=%s
-                                 AND COALESCE(status,'') NOT IN ('Отменена','Отклонена')""", (company_id, row.get("id")))
-                for delivery_row in _cursor_rows_as_dicts(cur, cur.fetchall()):
-                    delivery_package = _supply_work_package(delivery_row.get("work_package"))
-                    if delivery_package != item_package:
-                        continue
-                    if _material_control_key_resolved(cur, project, delivery_row.get("material_name"), delivery_row.get("unit"), company_id=company_id, project_id=project_owner["id"]) == target_key and _material_units_compatible(unit, delivery_row.get("unit")):
-                        delivered_qty += _float_or_zero(delivery_row.get("received_quantity"))
-                requested_qty += max(0.0, item_qty - delivered_qty)
+                order_qty += _float_or_zero(item.get("quantity"))
+        if order_qty <= 0:
+            continue
+        delivered_qty = 0.0
+        cur.execute("""SELECT material_name, unit, received_quantity, COALESCE(work_package,'Основная') AS work_package
+                       FROM supply_deliveries
+                       WHERE company_id=%s AND request_id=%s
+                         AND COALESCE(status,'') NOT IN ('Отменена','Отклонена')""", (company_id, row.get("id")))
+        for delivery_row in _cursor_rows_as_dicts(cur, cur.fetchall()):
+            if _supply_work_package(delivery_row.get("work_package")) != matched_package:
+                continue
+            delivery_unit = delivery_row.get("unit")
+            if not _material_units_compatible(unit, delivery_unit):
+                continue
+            if _material_control_key_resolved(
+                cur, project, delivery_row.get("material_name"), delivery_unit,
+                company_id=company_id, project_id=project_id,
+            ) == target_key:
+                delivered_qty += _float_or_zero(delivery_row.get("received_quantity"))
+        requested_qty += max(0.0, order_qty - delivered_qty)
 
     stock_qty = max(0.0, stock_qty - max(0.0, _float_or_zero(exclude_stock_qty)))
     issued_or_consumed_qty = max(written_off_qty, max(0.0, transferred_qty - returned_qty))
@@ -788,6 +805,7 @@ def _attach_supply_estimate_control(
     project = project_owner["name"]
     exclude_stock_by_key = exclude_stock_by_key or {}
     calculated_at = datetime.now(timezone.utc).isoformat()
+    matching_lines = {}
     for item in items or []:
         if not isinstance(item, dict):
             continue
@@ -825,10 +843,26 @@ def _attach_supply_estimate_control(
         remaining_after = control["remainingQty"] - qty
         control["requestQty"] = round(qty, 6)
         control["remainingAfterRequest"] = round(remaining_after, 6)
-        if control["matchedRows"] > 0 and remaining_after < -max(0.01, control["plannedQty"] * 0.05):
-            control["status"] = "over_estimate_need"
         control["calculatedAt"] = calculated_at
         item["estimateControl"] = control
+        if control["matchedRows"] > 0:
+            identity = _material_control_key(
+                control.get("canonicalName") or item.get("materialName") or item.get("name") or "",
+                control.get("canonicalUnit") or item.get("unit") or "",
+            )
+            matching_lines.setdefault((control_package, identity), []).append((control, qty))
+
+    # Keep line quantities intact for the supplier. Compare their combined
+    # demand with the same available balance and the existing tolerance.
+    for group in matching_lines.values():
+        group_qty = sum(qty for _, qty in group)
+        for control, _ in group:
+            remaining_after = control["remainingQty"] - group_qty
+            if len(group) > 1:
+                control["requestGroupQty"] = round(group_qty, 6)
+                control["remainingAfterRequest"] = round(remaining_after, 6)
+            if remaining_after < -max(0.01, control["plannedQty"] * 0.05):
+                control["status"] = "over_estimate_need"
     return items
 
 def _refresh_open_supply_controls_for_estimate(
@@ -907,7 +941,10 @@ def _enforce_supply_estimate_control(
             blockers.append(f"{name} ({package}) — материала нет в активной смете")
         else:
             remaining = _float_or_zero(control.get("remainingQty"))
-            blockers.append(f"{name} ({package}) — запрошено {qty:g} {unit}, по смете осталось {remaining:g} {unit}")
+            combined = _float_or_zero(control.get("requestGroupQty")) or qty
+            message = f"{name} ({package}) — запрошено {combined:g} {unit}, по смете осталось {remaining:g} {unit}"
+            if message not in blockers:
+                blockers.append(message)
     if blockers:
         if allow_manual_project_override:
             for item in items or []:

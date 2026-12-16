@@ -58,6 +58,10 @@ export const buildComputedNotifications = ({
 } = {}) => {
   if (!user) return [];
   const out = [];
+  (hiddenActs || []).filter(act => act.internalReview?.nextRole === user.role && user.role).forEach(act => {
+    out.push({type: 'aosr', title: user.role === 'прораб' ? 'Вернули АОСР на доработку' : 'АОСР ждёт согласования',
+      text: [act.projectName, act.actNumber, act.workName].filter(Boolean).join(' · '), icon: '📋', color: '#f97316'});
+  });
 
   if (user.role === 'бухгалтер' || user.role === 'директор' || user.role === 'зам_директора') {
     (expenseReports || []).filter(report => report.status === 'На утверждении' || report.status === 'Подано' || !report.status).slice(0, 5).forEach(report => {
@@ -130,7 +134,7 @@ export const buildComputedNotifications = ({
   }
 
   if (user.role === 'технадзор') {
-    (hiddenActs || []).filter(act => act.projectName === (user.project_name || user.projectName) && !act.signedSupervisor).forEach(act => {
+    (hiddenActs || []).filter(act => act.projectName === (user.project_name || user.projectName) && !act.signedSupervisor && (!act.internalReview || act.internalReview.complete)).forEach(act => {
       out.push({ type: 'aosr', title: 'АОСР ждёт моей подписи', text: act.actNumber + ' · ' + act.workName, icon: '🔒', color: '#f97316' });
     });
   }

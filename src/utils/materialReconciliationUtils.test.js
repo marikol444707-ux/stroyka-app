@@ -463,3 +463,66 @@ test.each([false,true])('warehouse writeoff and reversal %s',undo=>{
    history:undo?[h,{...h,id:2,sourceType:'project_writeoff_reversal',sourceId:1}]:[h]});
  expect([row.used,row.expectedStock,row.stockDiff]).toEqual([undo?0:1,qty,0]);
 });
+
+describe('outstanding order quantities after split shipments', () => {
+  const project = 'Тестовый объект', workPackage = 'Общестрой';
+  const line = {materialName: 'ГКЛ', unit: 'м²', workPackage};
+  const request = {id: 71, project, status: 'Частично поставлено', items: [
+    {...line, quantity: 6}, {...line, quantity: 4},
+    {...line, materialName: 'ГКЛВ', quantity: 3},
+  ]};
+  const batch = {...line, project, requestId: 71, plannedQuantity: 10, status: 'Принято', receivedQuantity: 4};
+  const transit = {...batch, status: 'В пути', shippedQuantity: 2, receivedQuantity: null};
+  const rows = (requests, deliveries, extra = {}) => buildRows([
+    materialItem('ГКЛ', 12, 'м²'), materialItem('ГКЛВ', 4, 'м²'),
+  ], undefined, {
+    supplyRequests: requests, supplyDeliveries: deliveries,
+    parseSupplyItems: req => req.items, ...extra,
+  });
+  const board = result => result.find(r => r.name === 'ГКЛ' && r.workPackage === workPackage);
+
+  test.each([
+    ['Новая', [], 0, 0, 10],
+    ['Утверждено', [], 0, 0, 10],
+    ['В пути', [transit], 0, 2, 8],
+    ['Частично поставлено', [batch], 4, 0, 6],
+    ['Частично поставлено', [batch, transit], 4, 2, 4],
+    ['Частично поставлено', [batch, {...batch, receivedQuantity: 2}], 6, 0, 4],
+    ['Поставлено', [batch, {...batch, receivedQuantity: 6}], 10, 0, 0],
+  ])('%s with %j counts every ordered unit once', (status, deliveries, supplied, inTransit, requested) => {
+    const result = rows([{...request, status}], deliveries);
+    expect(board(result)).toMatchObject({supplied, inTransit, requested, toBuy: 2, coveredWithPipeline: 10});
+    if (status !== 'Поставлено') {
+      expect(result.find(r => r.name === 'ГКЛВ')).toMatchObject({requested: 3, toBuy: 1});
+    }
+  });
+
+  test('two open requests, a return to site stock, a cancelled request and unrelated batches', () => {
+    const other = {...request, id: 72, status: 'Утверждена', items: [{...line, quantity: 2}]};
+    const result = rows([
+      request, other, {...other, id: 73, status: 'Отменена'}, {...other, id: 74, companyId: 2},
+    ], [
+      batch, transit, {...batch, companyId: 2}, {...transit, projectId: 42}, {...batch, workPackage: 'Потолок'},
+    ], {
+      materialTransfers: [{...line, projectName: project, signed: true, toPerson: 'Мастер', quantity: 2}],
+      history: [{project, workPackage, type: 'возврат от мастера', material: line.materialName, issuedBy: 'Мастер', quantity: 1}],
+      materials: [{project, name: line.materialName, unit: line.unit, workPackage, quantity: 3}],
+    });
+    expect(board(result)).toMatchObject({
+      supplied: 4, inTransit: 2, requested: 6, toBuy: 0, masterBalance: 1, expectedStock: 3, stockDiff: 0,
+    });
+    expect(result.find(r => r.workPackage === 'Потолок')).toMatchObject({supplied: 4});
+  });
+
+  test('a receipt on one request does not offset a second request for the same item', () => {
+    const other = {...request, id: 72, items: [{...line, quantity: 2}]};
+    expect(board(rows([request, other], [{...batch, requestId: 72, receivedQuantity: 3}]))).toMatchObject({
+      requested: 10, supplied: 3, reviewRequired: true, procurementEligible: false,
+    });
+  });
+
+  test('open delivery dispute is not an instruction to buy again', () => {
+    const result = rows([{...request, status: 'Проблема поставки'}], [{...batch, status: 'Проблема'}]);
+    expect(board(result)).toMatchObject({supplied: 4, requested: 6, reviewRequired: true, procurementEligible: false});
+  });
+});

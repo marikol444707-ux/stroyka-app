@@ -1,4 +1,5 @@
 import React from 'react';
+import HiddenActInternalReview from './HiddenActInternalReview';
 import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
 import { selectRegulatoryRecords, saveRegulatoryRecord } from '../utils/regulatoryRecordScope';
 import WorkJournalPhotos from './WorkJournalPhotos';
@@ -477,7 +478,7 @@ export default function SupervisorCabinetPage(props) {
                 }
                 return (
                   <div>
-                    {acts.slice(0, 10).map((act) => (
+                    {acts.map((act) => (
                       <div
                         key={act.id}
                         onClick={() => setEditingAct(act)}
@@ -499,6 +500,8 @@ export default function SupervisorCabinetPage(props) {
                           <p style={{ color: C.textSec, margin: '2px 0', fontSize: '11px' }}>
                             {(act.quantity || 0) + ' ' + (act.unit || '') + ' · ' + (act.workDate || '')}
                           </p>
+                          <HiddenActInternalReview key={act.internalReview?.version} act={act} C={C}
+                            userRole={user.role} setHiddenActs={setHiddenActs} />
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
                           {act.signedSupervisor ? (
@@ -514,7 +517,7 @@ export default function SupervisorCabinetPage(props) {
                             >
                               ✅ Я подписал
                             </span>
-                          ) : (
+                          ) : act.internalReview && !act.internalReview.complete ? null : (
                             <span
                               style={{
                                 padding: '2px 8px',

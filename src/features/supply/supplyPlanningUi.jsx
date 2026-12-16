@@ -1,4 +1,6 @@
 import React from 'react';
+import { supplyMaterialKey } from '../../utils/supplyUtils';
+import { formatQuantity } from '../../utils/formatMoney';
 import { uniqueStoredProjectForName } from '../estimates/projectEstimateOwnership';
 
 export function createSupplyPlanningUi({
@@ -17,7 +19,6 @@ export function createSupplyPlanningUi({
   setNewSupplyReq,
   materialReconciliationRows,
   canonicalMaterialMeta,
-  isSameSupplyMaterial,
   supplyUnitKey,
   toNum,
   fmtMeasure,
@@ -85,15 +86,23 @@ export function createSupplyPlanningUi({
     const project = uniqueStoredProjectForName(projects, projectName);
     if (!project) return null;
     const rows = materialReconciliationRows(project);
-    const canonicalName = canonicalMaterialMeta(projectName, materialName).name;
-    const sameScope = r => !it.workPackage || !r.workPackage || it.workPackage === r.workPackage;
-    const matches = rows.filter(r => sameScope(r) && (isSameSupplyMaterial(r.name, canonicalName) || isSameSupplyMaterial(r.name, materialName)));
-    const row = matches.find(r => supplyUnitKey(r.unit) === supplyUnitKey(it.unit)) || matches[0];
-    const sameUnit = !row?.unit || !it?.unit || supplyUnitKey(row.unit) === supplyUnitKey(it.unit);
+    const identity = line => supplyMaterialKey(canonicalMaterialMeta(project, line.materialName || '', line.unit).name);
+    const key = identity(it);
+    if (!key) return null;
+    const pkg = it.workPackage || '';
+    const matches = rows.filter(r => (!pkg || r.workPackage === pkg) && supplyMaterialKey(r.name) === key);
+    const sameUnits = matches.filter(r => supplyUnitKey(r.unit) === supplyUnitKey(it.unit));
+    const choices = sameUnits.length ? sameUnits : matches;
+    if (choices.length > 1 || (!pkg && choices.length && choices[0].workPackage !== 'Основная')) {
+      return {review: 'Выберите раздел сметы для расчёта остатка к заказу'};
+    }
+    const row = choices[0];
+    if (row?.reviewRequired) return {review: row.procurementBlockedReason || 'Сверьте остаток перед новой заявкой'};
+    const sameUnit = !row || (it.unit && row.unit && supplyUnitKey(row.unit) === supplyUnitKey(it.unit));
     const draftOther = (newSupplyReq.items || [])
-      .filter((x, i) => i !== idx && sameScope(x) && supplyUnitKey(x.unit) === supplyUnitKey(it.unit)
-        && isSameSupplyMaterial(x.materialName, materialName))
-      .reduce((sum, x) => sum + toNum(x.quantity), 0);
+      .filter((x, i) => i !== idx && (x.workPackage || 'Основная') === (pkg || 'Основная')
+        && supplyUnitKey(x.unit) === supplyUnitKey(it.unit) && identity(x) === key)
+      .reduce((sum, x) => sum + Math.max(0, toNum(x.quantity)), 0);
     const planQty = toNum(row?.planQty);
     const supplied = toNum(row?.supplied);
     const stock = toNum(row?.stock);
@@ -101,7 +110,8 @@ export function createSupplyPlanningUi({
     const inTransit = toNum(row?.inTransit);
     const requested = toNum(it?.quantity);
     const unit = row?.unit || it?.unit || 'шт';
-    const recommended = row && planQty > 0 && sameUnit ? Math.max(0, toNum(row.toBuy) - draftOther) : null;
+    const recommended = row && planQty > 0 && sameUnit && row.procurementEligible !== false
+      ? Number(Math.max(0, toNum(row.toBuy) - draftOther).toFixed(4)) : null;
     const outsideEstimate = !row || planQty <= 0;
     const tooMuch = recommended !== null && requested > 0 && requested > recommended + 0.0001;
     return { row, unit, sameUnit, planQty, supplied, stock, ordered, inTransit, draftOther, requested, recommended, outsideEstimate, tooMuch };
@@ -109,7 +119,7 @@ export function createSupplyPlanningUi({
 
   const applySupplyRecommendedQty = (idx, hint) => {
     if (!hint || hint.recommended === null) return;
-    const qty = Number(hint.recommended.toFixed(3));
+    const qty = hint.recommended;
     const items = [...(newSupplyReq.items || [])];
     items[idx] = { ...items[idx], quantity: String(qty), unit: hint.unit || items[idx].unit || 'шт' };
     setNewSupplyReq({ ...newSupplyReq, items });
@@ -118,6 +128,8 @@ export function createSupplyPlanningUi({
   const renderSupplyPlanningHint = (it, idx, confirmed = false) => {
     const hint = supplyPlanningHint(it, idx);
     if (!hint || (confirmed && hint.outsideEstimate)) return null;
+    if (hint.review) return <div role="status" style={{color: C.warning, marginBottom: 8}}>{hint.review}</div>;
+    const remainingLabel = formatQuantity(hint.recommended) + ' ' + hint.unit;
     const pill = (label, value, color = C.text) => (
       <span style={{ padding: '4px 7px', borderRadius: '8px', backgroundColor: C.bgWhite, border: '1px solid ' + C.border, color, fontSize: '11px', whiteSpace: 'nowrap' }}>
         {label}: <b>{value}</b>
@@ -130,15 +142,15 @@ export function createSupplyPlanningUi({
           : pill('По смете', fmtMeasure(hint.planQty, hint.unit), C.text)}
         {pill('Поставлено', fmtMeasure(hint.supplied, hint.unit), hint.supplied > 0 ? C.success : C.textSec)}
         {pill('На объекте', fmtMeasure(hint.stock, hint.unit), hint.stock > 0 ? C.success : C.textSec)}
-        {hint.ordered > 0 && pill('Уже в заявках', fmtMeasure(hint.ordered, hint.unit), C.info)}
+        {hint.ordered > 0 && pill('В заявках без отгрузки', fmtMeasure(hint.ordered, hint.unit), C.info)}
         {hint.inTransit > 0 && pill('В пути', fmtMeasure(hint.inTransit, hint.unit), C.warning)}
         {hint.draftOther > 0 && pill('В этой заявке ещё', fmtMeasure(hint.draftOther, hint.unit), C.info)}
-        {hint.recommended !== null && pill('Докупить', fmtMeasure(hint.recommended, hint.unit), hint.recommended > 0 ? C.warning : C.success)}
+        {hint.recommended !== null && pill('Докупить', remainingLabel, hint.recommended > 0 ? C.warning : C.success)}
         {!hint.sameUnit && <span style={{ fontSize: '11px', color: C.danger, fontWeight: '700' }}>Ед. изм. отличается от сметы</span>}
         {hint.tooMuch && <span style={{ fontSize: '11px', color: C.danger, fontWeight: '700' }}>Заявка больше расчётной потребности</span>}
         {hint.recommended !== null && hint.recommended > 0 && (
           <button onClick={() => applySupplyRecommendedQty(idx, hint)} style={{ ...btnB, padding: '3px 7px', fontSize: '11px' }}>
-            Подставить {fmtMeasure(hint.recommended, hint.unit)}
+            Подставить {remainingLabel}
           </button>
         )}
       </div>
