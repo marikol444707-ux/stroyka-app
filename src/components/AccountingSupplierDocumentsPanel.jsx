@@ -11,6 +11,7 @@ import {
   supplierSourceInfo,
 } from '../utils/supplierUtils';
 import { formatRub } from '../utils/formatMoney';
+import { supplierInvoiceSettlement } from '../utils/supplierInvoiceSettlement';
 
 const money = value => formatRub(Number(value || 0));
 
@@ -98,6 +99,8 @@ export default function AccountingSupplierDocumentsPanel({
           docs: [],
           amount: 0,
           paid: 0,
+          debt: 0,
+          overpaid: 0,
           unlinked: 0,
           noPhotos: 0,
           mismatches: 0,
@@ -106,14 +109,30 @@ export default function AccountingSupplierDocumentsPanel({
       return map.get(key);
     };
 
+    const counted = new Set();
+    const includeInvoice = (group, invoice) => {
+      if (counted.has(invoice)) return;
+      counted.add(invoice);
+      if (invoice.status === 'Аннулирован' || invoice.accountingRequired === false) return;
+      const {effective, paid, debt, overpaid} = supplierInvoiceSettlement(invoice);
+      group.amount += effective;
+      group.paid += paid;
+      group.debt += debt;
+      group.overpaid += overpaid;
+    };
     rows.forEach(row => {
       const invoice = row.invoice || {};
-      const directSupplierInvoice = invoice.supplierInvoiceId
-        ? supplierInvoiceById.get(String(invoice.supplierInvoiceId))
-        : null;
-      const linkedSupplierInvoice = directSupplierInvoice || (supplierInvoices || []).find(supplierInvoice => (
-        String(supplierInvoice.warehouseInvoiceId || supplierInvoice.warehouse_invoice_id || '') === String(invoice.id)
-      ));
+      const settlement = invoice.settlementInvoiceId;
+      const target = settlement || invoice.supplierInvoiceId;
+      const linked = target ? supplierInvoiceById.get(String(target)) : (supplierInvoices || []).find(item =>
+        String(item.warehouseInvoiceId || item.warehouse_invoice_id || '') === String(invoice.id));
+      const owner = invoice.companyId ?? invoice.company_id;
+      const linkedOwner = linked?.companyId ?? linked?.company_id;
+      const sameOwner = owner && linkedOwner && String(owner) === String(linkedOwner);
+      const sourceId = invoice.supplierId ?? invoice.supplier_id;
+      const billedId = linked?.supplierId ?? linked?.supplier_id;
+      const sameSupplier = !sourceId || !billedId || String(sourceId) === String(billedId);
+      const linkedSupplierInvoice = (sameOwner || (!settlement && !owner && !linkedOwner)) && sameSupplier ? linked : null;
       const supplierId = invoice.supplierId || invoice.supplier_id || linkedSupplierInvoice?.supplierId || linkedSupplierInvoice?.supplier_id;
       const supplierName = invoice.supplierName || invoice.supplier_name || linkedSupplierInvoice?.supplierName;
       const group = ensureGroup({ supplierId, supplierName, record: {
@@ -122,7 +141,7 @@ export default function AccountingSupplierDocumentsPanel({
         supplier: supplierName,
       } });
       const supplierAmount = Number(linkedSupplierInvoice?.amount || linkedSupplierInvoice?.totalAmount || 0);
-      const amountMismatch = supplierAmount > 0 && row.amount > 0 && Math.abs(supplierAmount - row.amount) > Math.max(1, row.amount * 0.05);
+      const amountMismatch = !settlement && supplierAmount > 0 && row.amount > 0 && Math.abs(supplierAmount - row.amount) > Math.max(1, row.amount * 0.05);
       const doc = {
         type: 'warehouse',
         id: `warehouse:${invoice.id}`,
@@ -137,20 +156,24 @@ export default function AccountingSupplierDocumentsPanel({
         photos: row.photos,
         items: invoice.items || [],
         issueRows: row.issueRows,
-        linked: Boolean(linkedSupplierInvoice),
+        linked: Boolean(linkedSupplierInvoice || settlement),
         amountMismatch,
       };
       group.docs.push(doc);
-      group.amount += row.amount;
-      group.paid += row.paidAmount;
+      if (linkedSupplierInvoice) {
+        includeInvoice(group, linkedSupplierInvoice);
+      } else if (!settlement) {
+        group.amount += row.amount;
+        group.paid += row.paidAmount;
+        group.debt += row.debt;
+      }
       if (!doc.linked) group.unlinked += 1;
       if (!doc.photos.length) group.noPhotos += 1;
       if (amountMismatch) group.mismatches += 1;
     });
 
     (supplierInvoices || []).forEach(invoice => {
-      const alreadyLinked = invoice.warehouseInvoiceId || invoice.warehouse_invoice_id;
-      if (alreadyLinked) return;
+      if (counted.has(invoice) || invoice.accountingRequired === false) return;
       const group = ensureGroup({ supplierId: invoice.supplierId || invoice.supplier_id, supplierName: invoice.supplierName, record: invoice });
       const amount = Number(invoice.amount || invoice.totalAmount || 0);
       group.docs.push({
@@ -169,8 +192,7 @@ export default function AccountingSupplierDocumentsPanel({
         linked: false,
         amountMismatch: false,
       });
-      group.amount += amount;
-      group.paid += Number(invoice.paidAmount || 0);
+      includeInvoice(group, invoice);
       group.unlinked += 1;
       if (!invoice.fileUrl && !invoice.photoUrl) group.noPhotos += 1;
     });
@@ -378,7 +400,7 @@ export default function AccountingSupplierDocumentsPanel({
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:'10px',marginBottom:'14px'}}>
         <div style={{...card,padding:'12px'}}><p style={{color:C.textSec,fontSize:'11px',margin:'0 0 4px'}}>Поставщики</p><b style={{color:C.text,fontSize:'18px'}}>{totals.suppliers}</b></div>
         <div style={{...card,padding:'12px'}}><p style={{color:C.textSec,fontSize:'11px',margin:'0 0 4px'}}>Документы</p><b style={{color:C.text,fontSize:'18px'}}>{totals.docs}</b></div>
-        <div style={{...card,padding:'12px',backgroundColor:C.accentLight}}><p style={{color:C.accent,fontSize:'11px',margin:'0 0 4px'}}>Сумма</p><b style={{color:C.accent,fontSize:'18px'}}>{money(totals.amount)}</b></div>
+        <div style={{...card,padding:'12px',backgroundColor:C.accentLight}}><p style={{color:C.accent,fontSize:'11px',margin:'0 0 4px'}}>К расчёту</p><b style={{color:C.accent,fontSize:'18px'}}>{money(totals.amount)}</b></div>
         <div style={{...card,padding:'12px',backgroundColor:totals.unlinked?C.warningLight:C.successLight}}><p style={{color:totals.unlinked?C.warning:C.success,fontSize:'11px',margin:'0 0 4px'}}>Не связано</p><b style={{color:totals.unlinked?C.warning:C.success,fontSize:'18px'}}>{totals.unlinked}</b></div>
       </div>
 
@@ -391,7 +413,7 @@ export default function AccountingSupplierDocumentsPanel({
         <div style={{...card,padding:'28px',textAlign:'center',color:C.textMuted}}>Документы поставщиков не найдены</div>
       ) : groups.map(group => {
         const isOpen = openedSupplier === group.key;
-        const debt = Math.max(0, group.amount - group.paid);
+        const debt = group.debt;
         const primarySourceMeta = sourceMeta(group.sourceInfo?.primary);
         return (
           <div key={group.key} style={{...card,marginBottom:'10px',overflow:'hidden'}}>
@@ -409,7 +431,8 @@ export default function AccountingSupplierDocumentsPanel({
                   )}
                 </div>
                 <p style={{color:C.textSec,fontSize:'12px',margin:'3px 0 0'}}>
-                  {group.docs.length} док. · {money(group.amount)}{group.paid ? ' · оплачено ' + money(group.paid) : ''}{debt ? ' · долг ' + money(debt) : ''}
+                  {group.docs.length} док. · к расчёту {money(group.amount)}{group.paid ? ' · оплачено ' + money(group.paid) : ''}{debt ? ' · долг ' + money(debt) : ''}
+                  {group.overpaid > 0 && ' · переплата ' + money(group.overpaid)}
                 </p>
                 {isOpen && group.supplierIds?.length > 1 && (
                   <p style={{color:C.textMuted,fontSize:'11px',margin:'3px 0 0'}}>Связанные ID: {group.supplierIds.join(', ')}</p>
@@ -427,7 +450,7 @@ export default function AccountingSupplierDocumentsPanel({
                 {group.docs.sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).map(doc => {
                   const docOpen = openedDoc === doc.id;
                   const linkedInvoice = doc.supplierInvoice;
-                  const supplierAmount = Number(linkedInvoice?.amount || linkedInvoice?.totalAmount || 0);
+                  const settlement = linkedInvoice && supplierInvoiceSettlement(linkedInvoice);
                   const docBackfillPreview = backfillPreview?.docId === doc.id ? backfillPreview : null;
                   const previewItem = docBackfillPreview?.item || {};
                   return (
@@ -440,7 +463,9 @@ export default function AccountingSupplierDocumentsPanel({
                           <p style={{color:C.textSec,fontSize:'12px',margin:'3px 0'}}>
                             {(doc.date || 'без даты') + ' · ' + (doc.projectName || 'без объекта') + ' · ' + money(doc.amount)}
                           </p>
-                          {linkedInvoice && <p style={{color:C.success,fontSize:'11px',margin:'2px 0'}}><Link2 size={11}/> Связано со счетом № {linkedInvoice.invoiceNumber || linkedInvoice.id}{supplierAmount ? ' · ' + money(supplierAmount) : ''}</p>}
+                          {linkedInvoice && <p style={{color:C.success,fontSize:'11px',margin:'2px 0'}}><Link2 size={11}/> Связано со счетом № {linkedInvoice.invoiceNumber || linkedInvoice.id} · {money(settlement.original)}
+                            {settlement.original !== settlement.effective && ' · с учётом корректировки ' + money(settlement.effective)}</p>}
+                          {doc.linked && !linkedInvoice && <p style={{color:C.warning,fontSize:'11px',margin:'2px 0'}}>Счёт недоступен для сверки. Накладная не создаёт отдельного долга.</p>}
                           {!doc.linked && <p style={{color:C.warning,fontSize:'11px',margin:'2px 0'}}><AlertTriangle size={11}/> Нет связанной первички поставщика</p>}
                           {doc.amountMismatch && <p style={{color:C.danger,fontSize:'11px',margin:'2px 0'}}>Сумма накладной расходится со счетом поставщика</p>}
                         </div>
