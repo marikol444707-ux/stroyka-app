@@ -56,9 +56,14 @@ class PostgresSupplyChainTests(unittest.TestCase):
         finally:
             conn.close()
 
-    def test_addressed_supplier_to_paid_invoice_and_exact_company_stock(self):
-        install_receipt_ownership(self.main)
+    def setUp(self):
+        # The class shares one empty database. Other suites reuse setUpClass
+        # and must still start on the pre-0023 schema.
+        if not self.sql("SELECT 1 WHERE to_regclass('quality_owner_bootstraps') IS NOT NULL"):
+            install_receipt_ownership(self.main)
         self.sql("INSERT INTO company_requisites(company_id,full_name,inn) SELECT 2,'Synthetic buyer','7702222222' WHERE NOT EXISTS (SELECT 1 FROM company_requisites WHERE company_id=2)")
+
+    def test_addressed_supplier_to_paid_invoice_and_exact_company_stock(self):
         f = self.fixture
         item = {key: f[key] for key in ("materialName", "quantity", "unit", "workPackage")}
         request = self.api("director", "POST", "/supply-requests", {
@@ -150,6 +155,50 @@ class PostgresSupplyChainTests(unittest.TestCase):
                          [(f["companyId"], "Без НДС")])
         self.assertEqual(self.sql("SELECT company_id,quantity FROM warehouse_history WHERE source_type='supply_delivery' AND source_id=%s",
                                   (str(delivery_id),)), [(f["companyId"], 2)])
+
+    def test_director_outside_estimate_through_actual_receipt(self):
+        from unittest.mock import patch
+        f = self.fixture
+        name = "Тестовая вставка Р6"
+        item = dict(materialName=name, quantity=2, unit="шт", workPackage=f["workPackage"])
+        request = self.api("foreman", "POST", "/supply-requests", dict(
+            project=f["project"], projectId=f["projectId"], companyId=2,
+            workPackage=f["workPackage"], items=[item]))
+        rid = request["id"]
+        path = f"/supply-requests/{rid}"
+        self.assertTrue(request["outsideEstimate"])
+        self.api("foreman", "PUT", path, dict(action="confirm_prorab"), expected=403)
+        self.api("director", "PUT", path, dict(action="approve_director"))
+        self.api("director", "POST", path + "/request-kp", dict(supplierIds=[f["supplierId"]]))
+        offer = next(row for row in self.api("supplier", "GET", "/supplier-offers")
+                     if row["requestId"] == rid)
+        url = "/supplier-offers/" + str(offer["id"])
+        self.api("supplier", "PUT", url, dict(
+            action="respond", pricePerUnit=100, totalPrice=200, deliveryDays=1,
+            paymentTerms="Постоплата", vatIncluded=False,
+            itemsKp=[dict(item, pricePerUnit=100, totalPrice=200, deliveryDays=1)]))
+        self.api("director", "PUT", url, dict(action="select"))
+        today = dt.date.today().isoformat()
+        invoice = self.api("supplier", "POST", url + "/create-invoice", dict(
+            invoiceNumber=f"OUT-{rid}", invoiceDate=today, amount=200, vatAmount=0))
+        self.api("accountant", "PUT", f"/supplier-invoices/{invoice['id']}", dict(
+            status="Утверждён", approvedBy="Local finance"))
+        delivery = self.api("supplier", "POST", url + "/ship", dict(
+            shippedQuantity=2, waybillNumber=f"OUT-{rid}", waybillDate=today))
+        did = delivery["id"]
+        receipt = dict(receivedQuantity=2, qualityStatus="Принято")
+        with patch.dict(os.environ, OWNED_DELIVERY_SOURCES_ENABLED="1", OWNED_DELIVERY_QUALITY_ENABLED="1"):
+            accepted = confirm_test_receipt(self, "foreman", did, receipt)
+            retry = confirm_test_receipt(self, "foreman", did, receipt)
+        self.assertTrue(retry["alreadyReceived"])
+        self.assertEqual(retry["invoiceId"], accepted["invoiceId"])
+        self.assertEqual(self.sql("SELECT company_id,project_id,supply_request_id FROM warehouse_invoices "
+                                  "WHERE supply_delivery_id=%s", (did,)), [(2, f["projectId"], rid)])
+        self.assertEqual(self.sql("SELECT company_id,quantity FROM materials WHERE name=%s", (name,)), [(2, 2)])
+        self.assertEqual(self.sql("SELECT company_id,project_id,quantity FROM warehouse_history "
+                                  "WHERE source_type='supply_delivery' AND source_id=%s", (did,)),
+                         [(2, f["projectId"], 2)])
+        self.assertEqual(self.sql("SELECT status FROM supply_requests WHERE id=%s", (rid,)), [("Поставлено",)])
 
 
 if __name__ == "__main__":
