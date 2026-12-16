@@ -85,7 +85,7 @@ def rehearse(archive):
                 receipts = "SELECT count(*),coalesce(sum(amount),0) FROM project_payments"
                 before_receipts = query(receipts)
                 elapsed = {}
-                for n in range(143,154):
+                for n in range(143,155):
                     path, = source.glob(f'{n:04d}_*.py')
                     shutil.copy(path,versions)
                     step = path.stem
@@ -98,6 +98,7 @@ def rehearse(archive):
                 run(sys.executable,'-m','alembic','upgrade','head')
                 if (query(receipts) != before_receipts
                         or query("SELECT 1 FROM customer_act_payments LIMIT 1")
+                        or query("SELECT 1 FROM customer_advance_entries LIMIT 1")
                         or query("SELECT 1 FROM customer_ks3_items LIMIT 1")):
                     raise RuntimeError('Upgrade changed prior receipts or linked old documents')
                 after = dict(query(numbers))
