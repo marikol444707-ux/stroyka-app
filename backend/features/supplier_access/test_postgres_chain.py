@@ -156,14 +156,12 @@ class PostgresSupplyChainTests(unittest.TestCase):
         self.assertEqual(self.sql("SELECT company_id,quantity FROM warehouse_history WHERE source_type='supply_delivery' AND source_id=%s",
                                   (str(delivery_id),)), [(f["companyId"], 2)])
 
-    def test_director_outside_estimate_through_actual_receipt(self):
-        from unittest.mock import patch
+    def approved_extra_item(self, name):
         f = self.fixture
         if not self.sql("""SELECT 1 FROM information_schema.columns WHERE table_schema='public'
                            AND table_name='warehouse_history' AND column_name='project_id'"""):
             install_receipt_ownership(self.main)
         self.sql("INSERT INTO company_requisites(company_id,full_name,inn) SELECT 2,'Synthetic buyer','7702222222' WHERE NOT EXISTS (SELECT 1 FROM company_requisites WHERE company_id=2)")
-        name = "Тестовая вставка Р6"
         item = dict(materialName=name, quantity=2, unit="шт", workPackage=f["workPackage"])
         request = self.api("foreman", "POST", "/supply-requests", dict(
             project=f["project"], projectId=f["projectId"], companyId=2,
@@ -187,6 +185,27 @@ class PostgresSupplyChainTests(unittest.TestCase):
             invoiceNumber=f"OUT-{rid}", invoiceDate=today, amount=200, vatAmount=0))
         self.api("accountant", "PUT", f"/supplier-invoices/{invoice['id']}", dict(
             status="Утверждён", approvedBy="Local finance"))
+        return rid, url, today, item
+
+    def appointed_master(self):
+        from ..company_context.test_december_boundaries_postgres import CompanyBoundaries
+        f = self.fixture
+        if "мастер" in f["users"]:
+            return f["users"]["мастер"]
+        CompanyBoundaries.add_role(self, "мастер")
+        master = f["users"]["мастер"]
+        for table in ("users", "user_company_roles"):
+            column = "id" if table == "users" else "user_id"
+            self.sql(f"UPDATE {table} SET assigned_packages=(SELECT assigned_packages FROM {table} "
+                     f"WHERE {column}=%s AND company_id=2) WHERE {column}=%s AND company_id=2",
+                     (f["users"]["foreman"]["id"], master["id"]))
+        return master
+
+    def test_director_outside_estimate_through_actual_receipt(self):
+        from unittest.mock import patch
+        f = self.fixture
+        name = "Тестовая вставка Р6"
+        rid, url, today, item = self.approved_extra_item(name)
         delivery = self.api("supplier", "POST", url + "/ship", dict(
             shippedQuantity=2, waybillNumber=f"OUT-{rid}", waybillDate=today))
         did = delivery["id"]
@@ -206,7 +225,6 @@ class PostgresSupplyChainTests(unittest.TestCase):
         self.assertEqual(self.sql("SELECT company_id,project_id FROM material_inspection_journal "
                                   "WHERE delivery_id=%s", (did,)), [(2, f["projectId"])])
 
-        from ..company_context.test_december_boundaries_postgres import CompanyBoundaries
         from ..warehouse_invoices.routes import receipt_quantities
         public = next(r for r in self.api("foreman", "GET", "/warehouse-invoices")
                       if r["id"] == accepted["invoiceId"])
@@ -215,13 +233,7 @@ class PostgresSupplyChainTests(unittest.TestCase):
         self.assertTrue(view["items"][0]["outsideEstimate"])
         self.assertEqual(view["items"][0]["invoiceLineIndex"], 0)
         self.assertFalse({"total","price","estimateControl"} & set(view["items"][0]))
-        CompanyBoundaries.add_role(self, "мастер")
-        master = f["users"]["мастер"]
-        for table in ("users", "user_company_roles"):
-            column = "id" if table == "users" else "user_id"
-            self.sql(f"UPDATE {table} SET assigned_packages=(SELECT assigned_packages FROM {table} "
-                     f"WHERE {column}=%s AND company_id=2) WHERE {column}=%s AND company_id=2",
-                     (f["users"]["foreman"]["id"], master["id"]))
+        master = self.appointed_master()
         issue = dict(**item, fromLocation=f["project"], projectName=f["project"],
                      projectId=f["projectId"], companyId=2, toPerson=master["name"],
                      toUserId=master["id"], toPersonRole="мастер")
@@ -261,6 +273,57 @@ class PostgresSupplyChainTests(unittest.TestCase):
                                   "AND type='расход (работа мастера)' AND material=%s",
                                   (f["projectId"],name)), [(2,)])
         self.assertEqual(self.sql("SELECT quantity FROM materials WHERE company_id=2 AND name=%s", (name,)), [(0,)])
+
+
+    def test_two_outside_lots_do_not_share_limits_or_guess_an_ambiguous_return(self):
+        from unittest.mock import patch
+        f = self.fixture
+        name = "Тестовая вставка Р7"
+        rid, url, today, item = self.approved_extra_item(name)
+        invoices = []
+        for batch, state in ((1, "Частично поставлено"), (2, "Поставлено")):
+            shipment = dict(shippedQuantity=1, waybillNumber=f"BATCH-{rid}-{batch}", waybillDate=today)
+            did = self.api("supplier", "POST", url + "/ship", shipment)["id"]
+            self.assertEqual(self.api("supplier", "POST", url + "/ship", shipment)["id"], did)
+            with patch.dict(os.environ, OWNED_DELIVERY_SOURCES_ENABLED="1", OWNED_DELIVERY_QUALITY_ENABLED="1"):
+                accepted = confirm_test_receipt(self, "foreman", did)
+                replay = confirm_test_receipt(self, "foreman", did)
+            self.assertTrue(replay["alreadyReceived"])
+            self.assertEqual(accepted["invoiceId"], replay["invoiceId"])
+            invoices.append(accepted["invoiceId"])
+            self.assertEqual(self.sql("SELECT status FROM supply_requests WHERE company_id=2 AND id=%s", (rid,)),
+                             [(state,)])
+            self.assertEqual(self.sql("SELECT quantity FROM materials WHERE company_id=2 AND name=%s", (name,)),
+                             [(batch,)])
+        self.assertNotEqual(*invoices)
+        self.api("supplier", "POST", url + "/ship",
+                 dict(shippedQuantity=1, waybillNumber=f"BATCH-{rid}-3", waybillDate=today), expected=409)
+        self.assertEqual(self.sql("SELECT count(*) FROM warehouse_invoices WHERE company_id=2 "
+                                  "AND supply_request_id=%s", (rid,)), [(2,)])
+        master = self.appointed_master()
+        transfer = dict(item, fromLocation=f["project"], projectName=f["project"],
+                        projectId=f["projectId"], companyId=2, toPerson=master["name"],
+                        toUserId=master["id"], toPersonRole="мастер", invoiceLineIndex=0)
+        # There are two units on hand but only one on the first receipt.
+        self.api("foreman", "POST", "/material-transfers",
+                 dict(transfer, invoiceId=invoices[0], quantity=1.5), expected=409)
+        for invoice in invoices:
+            issued = self.api("foreman", "POST", "/material-transfers",
+                              dict(transfer, invoiceId=invoice, quantity=1))
+            self.api("мастер", "PUT", f"/material-transfers/{issued['id']}/sign")
+        # A caller cannot reopen a chosen lot by sending its id on a pooled personal return.
+        back = self.api("мастер", "POST", "/material-transfers/return",
+                        dict(transfer, invoiceId=invoices[0], quantity=0.5))
+        self.assertEqual(self.sql("SELECT source_invoice_id,source_invoice_line_index FROM warehouse_history "
+                                  "WHERE company_id=2 AND id=%s", (back["id"],)), [(None,None)])
+        for invoice in invoices:
+            self.api("foreman", "POST", "/material-transfers",
+                     dict(transfer, invoiceId=invoice, quantity=0.5), expected=409)
+        self.assertEqual(self.sql("SELECT quantity FROM materials WHERE company_id=2 AND name=%s", (name,)),
+                         [(0.5,)])
+        self.assertEqual(self.sql("SELECT invoice_id,sum(quantity) FROM material_transfers "
+                                  "WHERE company_id=2 AND material_name=%s GROUP BY invoice_id ORDER BY invoice_id",
+                                  (name,)), [(invoices[0],1),(invoices[1],1)])
 
 
 if __name__ == "__main__":
