@@ -146,24 +146,28 @@ export const createAuthActions = ({
     }
   };
 
-  const checkInviteCode = async (code) => {
+  const checkInviteCode = async (code, signal) => {
     if (!code || code.length < 4) {
       setRegInviteInfo(null);
       return;
     }
     try {
-      const r = await fetch(API + '/invite-codes/' + encodeURIComponent(code) + '/info');
+      const r = await fetch(API + '/invite-codes/' + encodeURIComponent(code) + '/info', {signal});
       const data = await r.json();
-      if (data.valid) {
+      if (signal?.aborted) return;
+      if (r.ok && data?.valid === true) {
         setRegInviteInfo(data);
         if (data.role === 'поставщик') {
           setRegSupplierData(prev => ({...prev, companyName: data.presetName || '', category: data.presetCategory || ''}));
         }
+      } else if (r.ok && data?.valid === false) {
+        // Display the public reason only. Never retain identity from an invalid link.
+        setRegInviteInfo({valid: false, error: typeof data.error === 'string' ? data.error : ''});
       } else {
         setRegInviteInfo(null);
       }
-    } catch (_) {
-      setRegInviteInfo(null);
+    } catch {
+      if (!signal?.aborted) setRegInviteInfo(null);
     }
   };
 

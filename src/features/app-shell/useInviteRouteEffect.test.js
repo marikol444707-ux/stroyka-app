@@ -1,5 +1,5 @@
-import {renderHook} from '@testing-library/react';
-import {useInviteRouteEffect} from './useAppShellState';
+import {act, renderHook} from '@testing-library/react';
+import {useInviteCodeCheckEffect, useInviteRouteEffect} from './useAppShellState';
 
 test('a signed-in supplier keeps an invite link for the cabinet instead of registration', () => {
   localStorage.setItem('user', JSON.stringify({id: 3, role: 'поставщик', name: 'Эверест'}));
@@ -27,4 +27,28 @@ test('a guest opens a CRM invitation once and a refresh leaves no code in the ad
   renderRoute();
   expect(setRegCode).toHaveBeenCalledTimes(1);
   expect(setPage).toHaveBeenCalledTimes(1);
+});
+
+test('switching the invitation clears its old role and cancels the pending lookup', () => {
+  jest.useFakeTimers();
+  try {
+    const checkInviteCode = jest.fn();
+    const setRegInviteInfo = jest.fn();
+    const view = renderHook(({regCode}) => useInviteCodeCheckEffect({
+      checkInviteCode, regCode, setRegInviteInfo,
+    }), {initialProps: {regCode: 'FIRST'}});
+    act(() => { jest.advanceTimersByTime(401); });
+    const signal = checkInviteCode.mock.calls[0][1];
+    expect(signal.aborted).toBe(false);
+    view.rerender({regCode: 'SECOND'});
+    expect(signal.aborted).toBe(true);
+    expect(setRegInviteInfo).toHaveBeenLastCalledWith({checking: true});
+    view.rerender({regCode: ''});
+    act(() => { jest.advanceTimersByTime(401); });
+    expect(checkInviteCode).toHaveBeenCalledTimes(1);
+    expect(setRegInviteInfo).toHaveBeenLastCalledWith(null);
+    view.unmount();
+  } finally {
+    jest.useRealTimers();
+  }
 });

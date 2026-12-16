@@ -50,3 +50,16 @@ test('supplier registration still shows the supplier name from the invitation', 
   });
   expect(screen.getByText('ООО Поставщик')).toBeInTheDocument();
 });
+
+test.each(['Приглашение отозвано', 'Срок действия ссылки истёк', 'Код уже использован'])(
+  'shows the public rejection reason before submission — %s', error => {
+    renderPage({valid: false, error});
+    expect(screen.getByRole('alert')).toHaveTextContent(error);
+    expect(screen.getByRole('button', {name: 'Зарегистрироваться'})).toBeDisabled();
+    expect(screen.queryByText(/Приглашение действительно/)).not.toBeInTheDocument();
+  });
+
+test('prevents submission while checking a different invitation', () => {
+  renderPage({checking: true});
+  expect(screen.getByRole('button', {name: /Проверяем приглашение/})).toBeDisabled();
+});
