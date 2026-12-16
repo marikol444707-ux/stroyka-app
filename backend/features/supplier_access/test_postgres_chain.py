@@ -159,6 +159,10 @@ class PostgresSupplyChainTests(unittest.TestCase):
     def test_director_outside_estimate_through_actual_receipt(self):
         from unittest.mock import patch
         f = self.fixture
+        if not self.sql("""SELECT 1 FROM information_schema.columns WHERE table_schema='public'
+                           AND table_name='warehouse_history' AND column_name='project_id'"""):
+            install_receipt_ownership(self.main)
+        self.sql("INSERT INTO company_requisites(company_id,full_name,inn) SELECT 2,'Synthetic buyer','7702222222' WHERE NOT EXISTS (SELECT 1 FROM company_requisites WHERE company_id=2)")
         name = "Тестовая вставка Р6"
         item = dict(materialName=name, quantity=2, unit="шт", workPackage=f["workPackage"])
         request = self.api("foreman", "POST", "/supply-requests", dict(
@@ -203,6 +207,14 @@ class PostgresSupplyChainTests(unittest.TestCase):
                                   "WHERE delivery_id=%s", (did,)), [(2, f["projectId"])])
 
         from ..company_context.test_december_boundaries_postgres import CompanyBoundaries
+        from ..warehouse_invoices.routes import receipt_quantities
+        public = next(r for r in self.api("foreman", "GET", "/warehouse-invoices")
+                      if r["id"] == accepted["invoiceId"])
+        view = receipt_quantities(public)
+        self.assertEqual((view["companyId"],view["projectId"],view["supplyDeliveryId"]), (2,f["projectId"],did))
+        self.assertTrue(view["items"][0]["outsideEstimate"])
+        self.assertEqual(view["items"][0]["invoiceLineIndex"], 0)
+        self.assertFalse({"total","price","estimateControl"} & set(view["items"][0]))
         CompanyBoundaries.add_role(self, "мастер")
         master = f["users"]["мастер"]
         for table in ("users", "user_company_roles"):
@@ -221,9 +233,34 @@ class PostgresSupplyChainTests(unittest.TestCase):
                                   "WHERE id=%s", (transfer["id"],)), [(2, f["projectId"], True, accepted["invoiceId"])])
         self.assertEqual(self.sql("SELECT quantity FROM materials WHERE company_id=2 AND name=%s", (name,)), [(0,)])
         back = dict(issue, quantity=0.5)
-        self.api("мастер", "POST", "/material-transfers/return", back)
-        self.api("foreman", "POST", "/material-transfers", back, expected=409)
+        returned = self.api("мастер", "POST", "/material-transfers/return", dict(back, invoiceId=999999))
+        self.assertEqual(self.sql("SELECT source_invoice_id,source_invoice_line_index FROM warehouse_history "
+                                  "WHERE company_id=2 AND id=%s", (returned["id"],)), [(accepted["invoiceId"], 0)])
         self.assertEqual(self.sql("SELECT quantity FROM materials WHERE company_id=2 AND name=%s", (name,)), [(0.5,)])
+        again = self.api("foreman", "POST", "/material-transfers", back)
+        self.api("мастер", "PUT", f"/material-transfers/{again['id']}/sign")
+        self.assertEqual(self.sql("SELECT quantity FROM materials WHERE company_id=2 AND name=%s", (name,)), [(0,)])
+
+        contract = self.sql("""INSERT INTO brigade_contracts(company_id,project_id,project_name,
+                brigade_name,contractor_id,status) VALUES(2,%s,%s,%s,%s,'Подписан') RETURNING id""",
+                (f['projectId'], f['project'], master['name'], master['id']))[0][0]
+        task = self.sql("""INSERT INTO brigade_contract_items(contract_id,description,unit,quantity,
+                price_brigade,work_package) VALUES(%s,'Установка вставки','шт',2,10,%s) RETURNING id""",
+                (contract, f["workPackage"]))[0][0]
+        report = dict(masterId=master["id"], masterName=master["name"], project=f["project"],
+                      description="Установка вставки", unit="шт", quantity=2, date=today,
+                      workPackage=f["workPackage"], contractItemId=task,
+                      materialsUsed=[dict(name=name, unit="шт", quantity=2)])
+        journal = self.api("мастер", "POST", "/work-journal", report)
+        self.api("foreman", "PUT", "/work-journal/"+str(journal["id"]),
+                 dict(status="Подтверждено", confirmedBy=f["users"]["foreman"]["name"]))
+        self.api("мастер", "POST", "/material-transfers/return", back, expected=400)
+        self.assertEqual(self.sql("SELECT status,quantity FROM work_journal WHERE company_id=2 AND id=%s",
+                                  (journal["id"],)), [("Подтверждено",2)])
+        self.assertEqual(self.sql("SELECT quantity FROM warehouse_history WHERE company_id=2 AND project_id=%s "
+                                  "AND type='расход (работа мастера)' AND material=%s",
+                                  (f["projectId"],name)), [(2,)])
+        self.assertEqual(self.sql("SELECT quantity FROM materials WHERE company_id=2 AND name=%s", (name,)), [(0,)])
 
 
 if __name__ == "__main__":

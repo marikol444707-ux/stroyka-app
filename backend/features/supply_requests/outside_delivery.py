@@ -111,11 +111,59 @@ def allow_invoice_issue(cur, *, company_id, project_id, invoice_id, line_index, 
             or control.get("outsideProjectId") != project_id
             or quantity(source.get("quantity")) != quantity(receipt["received_quantity"])):
         return False
-    # A name-only return cannot replenish the limit of one specific receipt.
-    cur.execute("""SELECT COALESCE(SUM(quantity::numeric),0) AS issued
-                   FROM material_transfers
-                   WHERE company_id=%s AND invoice_id=%s
-                     AND COALESCE(status,'Активна')<>'Аннулирована'""", (company_id, invoice_id))
-    if cur.fetchone()["issued"] + quantity(line["quantity"]) > quantity(source["quantity"]):
+    # Only the server-linked returns of this receipt can restore its limit.
+    cur.execute("""SELECT COALESCE(SUM(t.quantity::numeric),0) -
+                   (SELECT COALESCE(SUM(h.quantity::numeric),0) FROM warehouse_history h
+                     WHERE h.company_id=%s AND to_jsonb(h)->>'project_id'=%s
+                       AND h.source_type='material_return_user' AND h.type='возврат от мастера'
+                       AND h.source_invoice_id=%s AND h.source_invoice_line_index=0
+                       AND h.material=%s AND h.unit=%s AND h.work_package=%s) AS issued
+                   FROM material_transfers t
+                   WHERE t.company_id=%s AND t.invoice_id=%s
+                     AND COALESCE(t.status,'Активна')<>'Аннулирована'""",
+                (company_id, str(project_id), invoice_id, line["materialName"],
+                 line["unit"], line["workPackage"], company_id, invoice_id))
+    issued = cur.fetchone()["issued"]
+    if issued < 0 or issued + quantity(line["quantity"]) > quantity(source["quantity"]):
         raise HTTPException(409, "По строке накладной недостаточно материала для выдачи")
     return True
+
+
+def return_source(cur, *, company_id, project_id, project, person_id, name, unit, package, issued):
+    """Infer a source only if ONE exact invoice accounts for ALL signed personal issues."""
+    if not issued or not person_id or not project_id:
+        return None
+    cur.execute("""
+        SELECT t.invoice_id, t.invoice_line_index, SUM(t.quantity::numeric) AS total
+          FROM material_transfers t
+         WHERE t.company_id=%s AND t.project_id=%s AND t.project_name=%s AND t.to_user_id=%s
+           AND t.material_name=%s AND t.unit=%s AND t.work_package=%s AND t.signed=TRUE
+           AND COALESCE(t.status,'Активна')<>'Аннулирована'
+         GROUP BY t.invoice_id,t.invoice_line_index
+    """, (company_id, project_id, project, person_id, name, unit, package))
+    rows = cur.fetchall()
+    if len(rows) != 1:
+        return None
+    row = rows[0]
+    # The personal balance also includes aliases, old name-only issues and
+    # unlinked movements. Never attribute those to the only matching receipt.
+    if (not row["invoice_id"] or row["invoice_line_index"] != 0
+            or Decimal(str(issued)) != row["total"]):
+        return None
+    cur.execute("""
+        SELECT w.items, w.supply_request_id, w.supply_delivery_id
+          FROM warehouse_invoices w WHERE w.company_id=%s AND w.id=%s
+           AND w.project=%s AND to_jsonb(w)->>'project_id'=%s AND w.status='Принята'
+           AND w.source_type='supply_delivery' AND w.source_id::text=w.supply_delivery_id::text
+    """, (company_id, row["invoice_id"], project, str(project_id)))
+    invoice = cur.fetchone()
+    lines = _lines(invoice["items"]) if invoice else []
+    if len(lines) != 1 or lines[0].get("outsideEstimate") is not True:
+        return None
+    facts = lines[0].get("estimateControl") or {}
+    if (facts.get("outsideProjectId") != project_id or not invoice["supply_request_id"]
+            or facts.get("receiptLockedByRequest") != invoice["supply_request_id"]
+            or lines[0].get("deliveryId") != invoice["supply_delivery_id"]
+            or line_key(lines[0]) != line_key(dict(name=name, unit=unit, workPackage=package))):
+        return None
+    return row["invoice_id"]

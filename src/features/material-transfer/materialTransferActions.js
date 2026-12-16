@@ -9,8 +9,19 @@ export const createMaterialTransferActions = ({
   promptFn = window.prompt,
 }) => {
   const confirmMaterialReceipt = async (transferId) => {
-    await fetch(API + '/material-transfers/' + transferId + '/sign', {method: 'PUT'});
+    try {
+      const result = await fetch(API + '/material-transfers/' + transferId + '/sign', {method: 'PUT'});
+      const data = await result.json().catch(() => ({}));
+      if (!result.ok || data.ok !== true) {
+        alertFn(data.detail || data.error || 'Сервер не подтвердил получение материала.');
+        return false;
+      }
+    } catch {
+      alertFn('Ответ сервера не получен. Обновите журнал перед повторной подписью.');
+      return false;
+    }
     setMaterialTransfers(prev => prev.map(t => t.id === transferId ? {...t, signed: true} : t));
+    return true;
   };
 
   const returnMaterialToProject = async (materialRow) => {

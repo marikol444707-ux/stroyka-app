@@ -27,6 +27,12 @@ def receipt_quantities(receipt):
                               "shortage", "defective", "receivedQuantity") if k in line}
         for line in receipt["items"] if isinstance(line, dict)
     ]
+    if (receipt.get("sourceType") == "supply_delivery" and receipt.get("projectId")
+            and len(visible["items"]) == 1 and len(receipt["items"]) == 1):
+        line = receipt["items"][0]
+        if line.get("outsideEstimate") is True and line.get("invoiceLineIndex") == 0:
+            visible["projectId"] = receipt["projectId"]
+            visible["items"][0].update(outsideEstimate=True, invoiceLineIndex=0)
     return visible
 
 

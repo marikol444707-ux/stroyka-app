@@ -491,13 +491,18 @@ def register_material_transfers_module(app, deps):
                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                     (company_id, material_name, unit or "шт", qty, 0, 0, project_name, "Возврат от мастера", work_package))
 
+            from ..supply_requests.outside_delivery import return_source
+            invoice = return_source(cur, company_id=company_id, project_id=project["id"],
+                                    project=project_name, person_id=person_id, name=material_name,
+                                    unit=unit, package=work_package, issued=balance.get("issued"))
             return_date = data.get("date") or None
             insert_movement(cur,
                 company_id=company_id, project_id=project["id"], material=material_name,
                 movement_type="возврат от мастера", quantity=qty, unit=unit, date=return_date,
                 project=project_name, issued_to="Склад объекта", issued_by=person_name,
                 work_package=work_package, date_time=movement_timestamp(),
-                source_type="material_return_user", source_id=person_id, returning_id=True)
+                source_type="material_return_user", source_id=person_id, returning_id=True,
+                source_invoice_id=invoice, source_invoice_line_index=0 if invoice else None)
             history_id = cur.fetchone().get("id")
             conn.commit()
             _run_project_ai_control_safely(project_name, "material_transfer:return", company_id, project["id"])

@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 from fastapi import HTTPException
 
-from .outside_delivery import apply_receipt_decision, allow_invoice_issue
+from .outside_delivery import apply_receipt_decision, allow_invoice_issue, return_source
 
 
 class OutsideDeliveryTests(unittest.TestCase):
@@ -65,3 +65,19 @@ class OutsideDeliveryTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as error:
             issue(self.item, issued=0.0001)
         self.assertEqual(error.exception.status_code, 409)
+
+    def test_return_never_guesses_between_sources_or_overrides_a_missing_issue(self):
+        def source(rows):
+            self.cur.fetchall.return_value = rows
+            return return_source(self.cur, company_id=2, project_id=20, project="Объект",
+                                 person_id=12, name="Вставка", unit="шт", package="Стены", issued=2)
+        row = dict(invoice_id=5, invoice_line_index=0, total=Decimal(2))
+        self.assertTrue(self.apply())
+        self.cur.fetchone.return_value = dict(items=[self.item], supply_request_id=55, supply_delivery_id=14)
+        self.assertEqual(source([row]), 5)
+        for rows in ([], [dict(row, total=1)], [dict(row, invoice_id=None)],
+                     [dict(row, invoice_line_index=1)],
+                     [dict(row, total=1), dict(row, invoice_id=7, total=1)]):
+            self.assertIsNone(source(rows))
+        self.item["estimateControl"]["outsideProjectId"] = 99
+        self.assertIsNone(source([row]))

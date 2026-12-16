@@ -442,7 +442,8 @@ class ComparisonChainPostgresTests(unittest.TestCase):
             item = {key:option[key] for key in ('materialName','unit','workPackage')}
             req = self.api('foreman', 'POST', '/supply-requests', dict(companyId=2, project=f['project'],
                            category=category, workPackage=f['workPackage'], items=[dict(item, quantity=3)]))
-            self.assertFalse(req['outsideEstimate'])
+            self.assertFalse(req.get('outsideEstimate'))
+            self.assertEqual(json.loads(req['itemsJson'])[0]['estimateControl']['plannedQty'], 9)
             rid = req['id']
             path = f'/supply-requests/{rid}'
             cmd = {'action':'confirm_prorab'}
