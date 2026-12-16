@@ -57,3 +57,19 @@ describe('notification actions', () => {
     expect(loadAuditLog).toHaveBeenCalled();
   });
 });
+
+it('remembers only the exact read decision and drops it when the request is no longer visible', () => {
+  const user = {id: 17, companyId: 4, role: 'прораб'};
+  const task = {id: 'supply-decision:4:17:89:Утверждена', recipientUserId: 17, type: 'supply',
+    supplyRequestId: 89, supplyDecision: true, text: 'Учебный объект', read: false};
+  const setNotifications = jest.fn();
+  const actions = createNotificationActions({user, notifications: [], setNotifications, supplyTasks: [task]});
+  expect(actions.myNotifications([])).toEqual([task]);
+  actions.markMyNotificationsRead();
+  const receipts = setNotifications.mock.calls[0][0];
+  expect(receipts).toEqual([{id: task.id, supplyDecisionRead: true, read: true}]);
+  expect(actions.myNotifications(receipts)).toEqual([{...task, read: true}]);
+  expect(createNotificationActions({user, supplyTasks: []}).myNotifications(receipts)).toEqual([]);
+  const next = {...task, id: 'supply-decision:4:17:89:КП запрошены', text: 'КП запрошены'};
+  expect(createNotificationActions({user, supplyTasks: [next]}).myNotifications(receipts)).toEqual([next]);
+});

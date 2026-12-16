@@ -97,3 +97,22 @@ test('legacy position and stable aliases share one quantity and over-completion 
   expect(result.sourceItems[0]).toMatchObject({ quantity: 0.25, pricePerUnit: 200, total: 50 });
   expect(() => customerActRows(project, scoped, [...journal, { ...entry, id: 4, quantity: 0.3 }], [])).toThrow();
 });
+
+test('month-end carry forward isolates namesakes, legacy keys and other companies', () => {
+  const lines = [{name: 'Штукатурка', id: 'hall-a', quantity: 5, unit: 'м²', priceWork: 600},
+    {name: 'Штукатурка', id: 'hall-b', quantity: 3, unit: 'м²', priceWork: 750}];
+  const source = [{...estimates[0], sections: [{name: 'Залы', items: lines}]}];
+  const nov = {...entry, date: '2026-11-30', estimateId: 7, estimateItemKey: 'hall-a',
+    description: 'Штукатурка', unit: 'м2', quantity: 2};
+  const dec = {...nov, id: 2, date: '2026-12-01', quantity: 3};
+  const second = {...dec, id: 3, estimateItemKey: 'hall-b', quantity: 1.5};
+  const totals = (rows, prior = []) =>
+    customerActRows(project, source, rows, [], prior).sourceItems.map(row => row.total);
+  expect(totals([nov])).toEqual([1200]);
+  expect(totals([dec, second, {...second, companyId: 9}], [nov])).toEqual([1800, 1125]);
+  expect(totals([nov, dec, second])).toEqual([3000, 1125]);
+  expect(totals([{...nov, estimateId: null, estimateItemKey: '7:0:0'}])).toEqual([1200]);
+  for (const patch of [{estimateItemKey: ''}, {estimateId: null}, {estimateId: 8}, {quantity: 3.01}]) {
+    expect(() => totals([{...dec, ...patch}], [nov])).toThrow();
+  }
+});

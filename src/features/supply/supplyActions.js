@@ -395,15 +395,28 @@ export const createSupplyActions = ({
 
   const rejectSupply = async (id) => {
     if (!supplyRejectReason.trim()) { alert('Укажите причину отказа'); return; }
-    await fetch(API + '/supply-requests/' + id, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'reject', rejectReason: supplyRejectReason }),
-    });
+    try {
+      const response = await fetch(API + '/supply-requests/' + id, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'reject', rejectReason: supplyRejectReason }),
+      });
+      const data = await response.json();
+      if (!response.ok || data?.detail || data?.error || String(data?.id) !== String(id)
+          || data?.status !== 'Отклонена') {
+        const reason = data?.detail || data?.error;
+        alert(typeof reason === 'string' ? reason : 'Отклонение заявки не подтверждено. Сверьте статус заявки.');
+        return false;
+      }
+    } catch {
+      alert('Нет подтверждения от сервера. Проверьте статус заявки перед повтором.');
+      return false;
+    }
     setSupplyRejectId(null);
     setSupplyRejectReason('');
     notify('Заявка отклонена', 'supply');
     await refreshData();
+    return true;
   };
 
   const cancelSupply = async (id, reason) => {

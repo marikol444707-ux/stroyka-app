@@ -1,4 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
+import { markNotificationsRead } from '../utils/notificationUtils';
 import { writePrivateJson } from '../features/app-shell/privateBrowserStorage';
 import { createPortal } from 'react-dom';
 import { Bell, X } from 'lucide-react';
@@ -156,7 +157,7 @@ export default function NotificationsDropdown({
     }
     if (typeof setShowNotifications === 'function') setShowNotifications(false);
     const sourceNotifications = Array.isArray(notifications) ? notifications : [];
-    const updated = sourceNotifications.map(x => x.id === n.id ? {...x, read: true} : x);
+    const updated = markNotificationsRead(sourceNotifications, [n]);
     if (typeof setNotifications === 'function') setNotifications(updated);
     writePrivateJson('notifications', updated);
   };

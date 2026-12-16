@@ -205,3 +205,15 @@ it('opens the exact procurement action instead of the generic supply screen', ()
   fireEvent.click(screen.getByText(task.text));
   expect(navigateTo).toHaveBeenCalledWith('supply', task);
 });
+
+it('opens an author decision and stores its read ID without copying the message', () => {
+  const navigateTo = jest.fn();
+  const setNotifications = jest.fn();
+  const decision = {id: 'supply-decision:4:5:889:Отклонена', type: 'supply', supplyDecision: true,
+    supplyRequestId: 889, supplyTaskTab: 'mine', text: 'Ваша заявка №889 · Отклонена'};
+  renderDropdown({navigateTo, getNotifPage: () => 'supply', notifications: [],
+    myNotifications: () => [decision], setNotifications});
+  fireEvent.click(screen.getByText(decision.text));
+  expect(navigateTo).toHaveBeenCalledWith('supply', decision);
+  expect(setNotifications).toHaveBeenCalledWith([{id: decision.id, supplyDecisionRead: true, read: true}]);
+});
