@@ -1,5 +1,7 @@
 import {displayedProjectBudget} from '../../utils/projectBudgetDisplay';
 import React from 'react';
+import {estimateProjectScope, projectIsClosed} from '../estimates/estimateProjectScope';
+import ArchivedEstimateDetails from './ArchivedEstimateDetails';
 import { qualityJournalLoadIssue, selectQualityJournalRows } from '../../utils/qualityJournalScope';
 import {
   createInspectionOrderForm,
@@ -133,6 +135,9 @@ export default function ProjectsPage({ ctx }) {
   const restrictFinance=['прораб','главный_инженер'].includes(summaryRole);
   const isFinanceUser = !restrictFinance && (typeof isFinanceRole === 'function' ? isFinanceRole() : Boolean(isFinanceRole));
   const canArchiveProjects = currentRole === 'директор';
+  const estimateScope = estimateProjectScope(projects);
+  const estimatesOf = p => visibleEstimatesForCurrentUser(estimatesList)
+    .filter(e=>estimateScope.belongsTo(e,p));
 
   const archiveProject = async (project) => {
     try {
@@ -154,8 +159,11 @@ export default function ProjectsPage({ ctx }) {
       const archiveResponse = await fetch(API + '/projects/' + project.id + '/archive', {method: 'POST'});
       const archiveResult = await archiveResponse.json();
       if (!archiveResponse.ok) throw new Error(archiveResult.detail || 'Не удалось отправить объект в архив');
+      ctx.setProjects?.(current => current.map(row =>
+        row.id===project.id && (row.companyId??row.company_id)===(project.companyId??project.company_id)
+          ? {...row,archived:true,status:'Завершён'} : row));
       setExpandedProject(null);
-      await refreshData('project-list');
+      await refreshData('project-list', {afterWrite:true});
     } catch (error) {
       window.alert(error.message || 'Не удалось отправить объект в архив');
     }
@@ -166,7 +174,7 @@ export default function ProjectsPage({ ctx }) {
             <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'20px',flexWrap:'wrap',gap:'10px'}}>
               <div style={{display:'flex',gap:'8px',flexWrap:'wrap'}}>
                 {isLeadershipUser&&<button onClick={()=>{setShowForm(showForm===true?false:true);setEditingItem(null);setNewProject(createProjectForm());}} style={btnO}><Plus size={14}/>Новый проект</button>}
-                {projects.some(pr=>pr.archived)&&<button onClick={()=>setShowArchive(!showArchive)} style={btnG}><Archive size={14}/>{showArchive?'Активные':'Архив'}</button>}
+                {projects.some(projectIsClosed)&&<button onClick={()=>setShowArchive(!showArchive)} style={btnG}><Archive size={14}/>{showArchive?'Активные':'Архив'}</button>}
               </div>
             </div>
             {showArchive&&<div style={{...card,padding:'12px 14px',marginBottom:'14px',backgroundColor:C.warningLight,border:'1.5px solid '+C.warningBorder}}><p style={{margin:0,color:C.text,fontSize:'12px'}}>📦 <b>Архив закрытых объектов.</b> Здесь хранятся завершённые объекты со всеми документами, перепиской и актами только для просмотра.</p></div>}
@@ -199,7 +207,7 @@ export default function ProjectsPage({ ctx }) {
               </div>
               <div style={{display:'flex',gap:'10px',marginTop:'15px'}}><button onClick={saveProject} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Создать'}</button><button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={btnG}><X size={14}/>Отмена</button></div>
             </div>)}
-            {visibleProjects((showArchive?projects.filter(pr=>pr.archived):projects.filter(pr=>!pr.archived))).map(p=>{
+            {visibleProjects((showArchive?projects.filter(projectIsClosed):estimateScope.currentProjects)).map(p=>{
               const summaryKey=[p.companyId??p.company_id??ctx.companyContext?.selectedCompanyId,p.id,summaryRole].join(':');
               const displayProject={...p,budget:displayedProjectBudget(p,estimatesList)};
               const _bs=projectBudgetSpent(p);const total=_bs.total;
@@ -219,7 +227,7 @@ export default function ProjectsPage({ ctx }) {
                   total={total}
                   canSeeFinance={isFinanceUser}
                   canManage={isLeadershipUser}
-                  canArchive={canArchiveProjects && !p.archived}
+                  canArchive={canArchiveProjects && !projectIsClosed(p)}
                   onToggle={async()=>{if(isOpen){setExpandedProject(null);}else{setExpandedProject(p.id);setActiveProjectTab('Общее');if(user&&['директор','зам_директора','бухгалтер'].includes(summaryRole)&&!projectAiSummaries[summaryKey]){try{const r=await fetch(API+'/project-ai-summary/'+encodeURIComponent(p.name));const d=await r.json();if(d&&d.exists)setProjectAiSummaries(prev=>prev[summaryKey] ? prev : {...prev,[summaryKey]:d});}catch(e){}}}}}
                   onEdit={()=>editProject(p)}
                   onArchive={()=>archiveProject(p)}
@@ -362,7 +370,7 @@ export default function ProjectsPage({ ctx }) {
                         btnR={btnR}
                         project={p}
                         projectDocuments={(projectDocuments||[]).filter(doc=>Number(doc.companyId??doc.company_id)===Number(p.companyId??p.company_id)&&Number(doc.projectId??doc.project_id)===Number(p.id))}
-                        estimates={visibleEstimatesForCurrentUser(estimatesList).filter(e=>e.projectName===p.name||Number(e.projectId)===Number(p.id))}
+                        estimates={estimatesOf(p)}
                         isMobile={isMobile}
                         onOpenDocuments={()=>setActiveProjectTab('📁 Реестр')}
                         onOpenEstimate={()=>setActiveProjectTab('Смета')}
@@ -377,7 +385,7 @@ export default function ProjectsPage({ ctx }) {
                       </div>
                       {estimateSearch&&estimateSearch.trim().length>=2&&(()=>{
                         const q=estimateSearch.toLowerCase().trim();
-                        const projEstimates=visibleEstimatesForCurrentUser(estimatesList).filter(e=>e.projectName===p.name);
+                        const projEstimates=estimatesOf(p);
                         const results=[];
                         projEstimates.forEach(est=>{const sects=(est.sections||(typeof est.sectionsJson==='string'?(()=>{try{return JSON.parse(est.sectionsJson||'[]')}catch(_){return []}})():est.sectionsJson)||[]);sects.forEach(sec=>{(sec.items||[]).forEach(it=>{if(String(it.name||'').toLowerCase().includes(q)) results.push({estimate:est,section:sec,item:it});});});});
                         return(<div style={{...card,padding:'12px',marginBottom:'14px',backgroundColor:C.bg}}>
@@ -392,15 +400,20 @@ export default function ProjectsPage({ ctx }) {
                         </div>);
                       })()}
                       {(()=>{
-                        const projEstimates=visibleEstimatesForCurrentUser(estimatesList).filter(e=>e.projectName===p.name);
-                        if(projEstimates.length===0) return(<div style={{textAlign:'center',padding:'30px',color:C.textMuted}}><p>Смета не привязана</p><button onClick={()=>navigateTo('estimates')} style={btnO}>Перейти в Сметы</button></div>);
+                        const projEstimates=estimatesOf(p);
+                        if(projEstimates.length===0) return(<div style={{textAlign:'center',padding:'30px',color:C.textMuted}}><p>Смета не привязана</p>{!projectIsClosed(p)&&<button onClick={()=>navigateTo('estimates')} style={btnO}>Перейти в Сметы</button>}</div>);
                         return projEstimates.map(est=>(<div key={est.id} style={{...card,padding:'14px',marginBottom:'10px'}}>
                           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
                             <div><b style={{color:C.text,fontSize:'13px'}}>{est.name}</b><p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{estimateKind(est)+' · 📁 '+estimatePackage(est)+' · v'+est.version}</p></div>
                             <div style={{display:'flex',gap:'6px'}}>
-                              <button onClick={()=>{openEstimateDetail(est);navigateTo('estimates');}} style={btnB}><Eye size={13}/>Открыть</button>
+                              {!projectIsClosed(p) && <button onClick={()=>{openEstimateDetail(est);navigateTo('estimates');}} style={btnB}><Eye size={13}/>Открыть</button>}
                             </div>
                           </div>
+                          {projectIsClosed(p) && <ArchivedEstimateDetails
+                            key={[p.companyId,p.id,est.id,summaryRole].join(':')}
+                            estimate={est} API={API} fmtMeasure={fmtMeasure} C={C}
+                            showPrices={['директор','зам_директора','сметчик'].includes(summaryRole)}
+                          />}
                         </div>));
 	                      })()}
 	                  </div>)}

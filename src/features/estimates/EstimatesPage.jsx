@@ -1,6 +1,7 @@
 import { applyConfirmedEstimateStatuses } from './estimateSaveClient';
 import EstimateSaveNotice from '../../components/EstimateSaveNotice';
 import React from 'react';
+import {estimateProjectScope} from './estimateProjectScope';
 import { canActivateEstimateForContext, canManageEstimateForContext, estimateRoleForContext } from './estimateAccess';
 
 export default function EstimatesPage({ ctx }) {
@@ -39,6 +40,26 @@ export default function EstimatesPage({ ctx }) {
   const isLeadershipUser = canManageEstimateForContext(user, companyContext);
   const canActivateEstimate = canActivateEstimateForContext(user, companyContext);
   const currentTab = canActivateEstimate ? estimatesTab : 'list';
+  const scope = React.useMemo(() => estimateProjectScope(projects), [projects]);
+  const draftClosed = scope.isClosed(newEstimate);
+  const draft = draftClosed ? {...newEstimate,projectId:'',projectName:''} : newEstimate;
+  const previewClosed = scope.isClosed(importPreview?.est);
+  const archivedSelection = scope.isClosed(selectedEstimate);
+  const visibleEstimateList = currentTab === 'list'
+    ? (visibleEstimatesForCurrentUser(estimatesList) || []).filter(e => !scope.isClosed(e))
+    : [];
+  const nameOf = e => e.projectName || e.project || 'Без объекта';
+  const estimateProjectOptions = Array.from(new Set(visibleEstimateList
+    .filter(e=>!isGlobalEstimateTemplate(e)).map(nameOf))).sort((a,b)=>a.localeCompare(b,'ru'));
+  const currentFilter = estimateProjectOptions.includes(estimateProjectFilter) ? estimateProjectFilter : '';
+  const filteredEstimateList = currentFilter ? visibleEstimateList.filter(e=>nameOf(e)===currentFilter) : visibleEstimateList;
+  const searchRows = showArchivedEstimates || !isArchivedEstimate ? filteredEstimateList
+    : filteredEstimateList.filter(e=>!isArchivedEstimate(e));
+  const clearFilter = currentTab==='list' && Boolean(estimateProjectFilter) && !currentFilter
+    && !estimatesPage?.loading && (estimatesList || []).some(e => nameOf(e)===estimateProjectFilter && scope.isClosed(e));
+  React.useEffect(() => {
+    if (clearFilter) setEstimateProjectFilter?.('');
+  }, [clearFilter,setEstimateProjectFilter]);
 
   return (
 <div>
@@ -52,7 +73,7 @@ export default function EstimatesPage({ ctx }) {
             />
 
             {currentTab==='list'&&(<div>
-              {(()=>{const visibleEstimateList=visibleEstimatesForCurrentUser(estimatesList);const estimateProjectOptions=Array.from(new Set((visibleEstimateList||[]).filter(e=>!isGlobalEstimateTemplate(e)).map(e=>e.projectName||e.project||'Без объекта').filter(Boolean))).sort((a,b)=>a.localeCompare(b,'ru'));const filteredEstimateList=estimateProjectFilter?visibleEstimateList.filter(e=>(e.projectName||e.project||'Без объекта')===estimateProjectFilter):visibleEstimateList;return(<>
+
               <EstimatesListToolbar
                 canCreate={canActivateEstimate}
                 C={C}
@@ -66,7 +87,7 @@ export default function EstimatesPage({ ctx }) {
                 estimateSearch={estimateSearch}
                 setEstimateSearch={setEstimateSearch}
                 projectOptions={estimateProjectOptions}
-                projectFilter={estimateProjectFilter}
+                projectFilter={currentFilter}
                 setProjectFilter={setEstimateProjectFilter}
                 showLeadership={isLeadershipUser}
                 canActivate={canActivateEstimate}
@@ -76,7 +97,7 @@ export default function EstimatesPage({ ctx }) {
                 card={card}
                 btnG={btnG}
                 estimateSearch={estimateSearch}
-                estimatesList={filteredEstimateList}
+                estimatesList={searchRows}
                 setEstimateSearch={setEstimateSearch}
                 setSelectedEstimate={openEstimateDetail}
                 fmtMeasure={fmtMeasure}
@@ -85,8 +106,8 @@ export default function EstimatesPage({ ctx }) {
               {canActivateEstimate&&showForm&&(<div style={{...card,padding:'20px',marginBottom:'16px'}}>
                 <EstimateCreateFormFields
                   inp={inp}
-                  projects={projects}
-                  newEstimate={newEstimate}
+                  projects={scope.currentProjects}
+                  newEstimate={draft}
                   setNewEstimate={setNewEstimate}
                   nextEstimateVersionFor={nextEstimateVersionFor}
                   estimatePackages={ESTIMATE_PACKAGES}
@@ -94,6 +115,7 @@ export default function EstimatesPage({ ctx }) {
                   canActivate={canActivateEstimate}
                 />
                 <EstimateCreateActions btnO={btnO} btnG={btnG} onCreate={async()=>{
+                  if (draftClosed) {window.alert('Объект закрыт. Выберите действующий объект.'); return;}
                   if(!newEstimate.name) return;
                   let sections=[];
                   if(newEstimate.templateId){
@@ -122,7 +144,7 @@ export default function EstimatesPage({ ctx }) {
                   await queueEstimateNormReviewTask(newEst, 'Смета создана', nextEstimates);
                 }} onCancel={()=>setShowForm(false)} />
               </div>)}
-              {selectedEstimate?(<div>
+              {selectedEstimate && !archivedSelection ? (<div>
                 <EstimateSaveNotice state={estimateSaveState} />
                 <EstimateImportValidationBanner role={effectiveUserRole}
                   C={C}
@@ -144,7 +166,7 @@ export default function EstimatesPage({ ctx }) {
                   estimatePackage={estimatePackage}
                   estimateStatusView={estimateStatusView}
                   estimateTypeIcon={estimateTypeIcon}
-                  estimatesList={estimatesList}
+                  estimatesList={visibleEstimateList}
                   hasDiff={Boolean(estimateDiffBaseFor(selectedEstimate))}
                   issueCount={visibleIssues(selectedEstimate).length}
                   onAiAnalysis={handleEstimateAiAnalysis}
@@ -231,7 +253,7 @@ export default function EstimatesPage({ ctx }) {
                   estimatesList={filteredEstimateList}
                   estimatesPage={estimatesPage}
                   onRetryEstimates={() => refreshData('estimates')}
-                  projectFilter={estimateProjectFilter}
+                  projectFilter={currentFilter}
                   showArchivedEstimates={showArchivedEstimates}
                   setShowArchivedEstimates={setShowArchivedEstimates}
                   setSelectedEstimate={openEstimateDetail}
@@ -256,7 +278,6 @@ export default function EstimatesPage({ ctx }) {
                   canHardDeleteEstimate={effectiveUserRole === 'директор'}
                 />
               </div>)}
-              </>);})()}
             </div>)}
 
             {currentTab==='import'&&(
@@ -266,19 +287,20 @@ export default function EstimatesPage({ ctx }) {
                 C={C}
                 card={card}
                 inp={inp}
-                projects={projects}
-                newEstimate={newEstimate}
+                projects={scope.currentProjects}
+                newEstimate={draft}
                 setNewEstimate={setNewEstimate}
                 nextEstimateVersionFor={nextEstimateVersionFor}
                 estimatePackages={ESTIMATE_PACKAGES}
                 canActivate={canActivateEstimate}
                 onFileChange={async (event) => {
+                  if (draftClosed) return;
                   const draft = await handleEstimateImportFile({...event, previewOnly: true, target: event.target});
                   if (draft?.est) setImportPreview(draft);
                 }}
-                importPreview={importPreview}
+                importPreview={previewClosed ? null : importPreview}
                 onConfirmImport={async () => {
-                  if (!importPreview) return;
+                  if (!importPreview || previewClosed || draftClosed) return;
                   await saveImportedEstimate(importPreview);
                   setImportPreview(null);
                 }}
@@ -322,7 +344,7 @@ export default function EstimatesPage({ ctx }) {
 	                card={card}
 	                inp={inp}
 	                isMobile={isMobile}
-                  projects={projects}
+                  projects={scope.currentProjects}
                   materialNormCoverageProject={materialNormCoverageProject}
 	                setMaterialNormCoverageProject={setMaterialNormCoverageProject}
                   visibleActiveProjects={visibleActiveProjects}
