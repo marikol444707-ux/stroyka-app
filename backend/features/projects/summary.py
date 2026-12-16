@@ -10,7 +10,7 @@ SUMMARY_ROLES = {'директор', 'зам_директора', 'бухгал�
 CENT = Decimal('0.01')
 
 
-def summarize(project, estimates, entries):
+def summarize(project, estimates, entries, fetch=None):
     stored = Decimal(str(project.get('budget') or 0))
     groups = {row['package'] for row in estimates}
     if len(groups) != len(estimates):
@@ -21,6 +21,9 @@ def summarize(project, estimates, entries):
     for estimate in estimates:
         eid = estimate['estimate_id']
         sections = json.loads(estimate['sections'] or '[]')
+        if fetch:
+            from ..estimates.statement_lineage import resolve_parents
+            resolve_parents(fetch, estimate.get('company_id'), estimate.get('project_id'), eid, sections)
         for si, section in enumerate(sections):
             for index, item in enumerate(section.get('items') or []):
                 total = Decimal(str(_estimate_item_total_for_summary(item))).quantize(CENT, rounding=ROUND_HALF_UP)
@@ -32,11 +35,13 @@ def summarize(project, estimates, entries):
                     continue
                 position = f'{eid}:{si}:{index}'
                 lines[position] = (qty, total)
-                for key in (position, item.get('workKey'), item.get('id')):
-                    if key is None or key == '':
-                        continue
-                    alias = (eid, str(key))
-                    aliases[alias] = position if aliases.get(alias, position) == position else None
+                parents = [int(v) for v in item.get('statementParents', '').split(',') if v] if fetch else []
+                for owner in [eid, *parents]:
+                    for key in (f'{owner}:{si}:{index}', item.get('workKey'), item.get('id')):
+                        if key is None or key == '':
+                            continue
+                        alias = (owner, str(key))
+                        aliases[alias] = position if aliases.get(alias, position) == position else None
     if plan <= 0:
         return None
     result = {'source': 'confirmed', 'plan': float(plan), 'budget': float(stored if stored > 0 else plan),
@@ -97,7 +102,7 @@ def calculate_visible_projects(fetch, visible):
             (estimates if row.get('package') else entries)[key].append(row)
     for key, active in estimates.items():
         try:
-            result = summarize(visible[key], active, entries[key])
+            result = summarize(visible[key], active, entries[key], fetch)
         except (ValueError, TypeError, AttributeError, InvalidOperation):
             # One damaged historical import must not hide the other projects.
             result = {'source': 'invalid', 'plan': None, 'done': None, 'percent': None, 'budget': None}

@@ -78,7 +78,7 @@ def register_supply_history_module(app, deps):
                                           x_company_id=x_company_id, x_company_mode=x_company_mode)
                 clauses, params = [], []
                 for actor in effective_actors(current_user, context):
-                    if actor.get("role") in ("прораб","стройконтроль","технадзор"):
+                    if actor.get("role") in ("прораб","кладовщик","стройконтроль","технадзор"):
                         restricted.add(actor.get("companyId"))
                     if not actor.get("companyId") or not (can_see_all_company_data(actor) or
                                                          actor.get("role") in (*write_roles, "прораб")):

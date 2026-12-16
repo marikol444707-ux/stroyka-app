@@ -1,4 +1,18 @@
+def _ready(cur):
+    cur.execute("""SELECT 1 WHERE to_regclass('company_data_exports') IS NOT NULL
+                   AND to_regclass('idx_company_data_exports_company') IS NOT NULL""")
+    return cur.fetchone() is not None
+
+
 def ensure_company_data_export_schema(cur):
+    # Even CREATE INDEX IF NOT EXISTS takes a ShareLock until commit.
+    # Two requests then block one another at the job insert and company lock.
+    if _ready(cur):
+        return
+    # Only first-time setup needs coordination. Zero is reserved for bootstrap.
+    cur.execute("SELECT pg_advisory_xact_lock(513104, 0)")
+    if _ready(cur):
+        return
     cur.execute(
         """CREATE TABLE IF NOT EXISTS company_data_exports (
             id SERIAL PRIMARY KEY,

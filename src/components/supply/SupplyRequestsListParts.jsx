@@ -264,7 +264,7 @@ function SupplyEstimateControlBlock({ C, items, role }) {
                 <span>В заявках: <b style={{ color: C.text }}>{fmtQty(control.requestedQty)} {unit}</b></span>
                 <span>Остаток: <b style={{ color }}>{fmtQty(control.remainingQty)} {unit}</b></span>
                 <span>После заявки: <b style={{ color }}>{fmtQty(control.remainingAfterRequest)} {unit}</b></span>
-                {role !== 'прораб' && control.plannedSum > 0 && <span>По смете: <b style={{ color: C.text }}>{formatRub(Number(control.plannedSum))}</b></span>}
+                {!['прораб','кладовщик'].includes(role) && control.plannedSum > 0 && <span>По смете: <b style={{ color: C.text }}>{formatRub(Number(control.plannedSum))}</b></span>}
                 {showWork && <span>Работа: <b style={{ color: C.text }}>{control.workName}</b></span>}
                 {control.status === 'composite_work_material' && control.sectionName && <span>Раздел: <b style={{ color: C.text }}>{control.sectionName}</b></span>}
               </div>
@@ -408,7 +408,7 @@ export function OffersBlock({
     companyContext?.mode, companyContext?.selectedCompanyId, companyContext?.selectedCompany?.companyId,
     companyContext?.selectedCompany?.role]);
   const recipientCheck = useSupplierOfferCheck({ API, scope, requestId: request.id, supplierOffers });
-  const restricted = ['прораб','технадзор','стройконтроль'].includes(companyContext?.selectedCompany?.role || user?.role);
+  const restricted = ['прораб','кладовщик','технадзор','стройконтроль'].includes(companyContext?.selectedCompany?.role || user?.role);
   const offers = restricted ? recipientCheck.offers.map(({id,requestId,supplierId,status,requestedAt,respondedAt})=>
     ({id,requestId,supplierId,status,requestedAt,respondedAt})) : recipientCheck.offers;
   const { active: activeOffers, history: historyOffers } = splitSupplierOffersByStatus(offers);

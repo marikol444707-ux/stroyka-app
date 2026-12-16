@@ -144,5 +144,15 @@ class QuantityAcceptanceTests(unittest.TestCase):
         self.assertIn('накладн', detail)
 
 
+    def test_receiving_keeps_quantities_and_hides_commercial_details_per_company(self):
+        from .routes import project_delivery_prices
+        data = dict(plannedQuantity=3, receivedQuantity=2, documentUrl='invoice', totalPrice=300,
+                    pricePerUnit=100, paymentDeadline='tomorrow', aiCheckResult='price in original')
+        keeper, buyer = project_delivery_prices([dict(data, companyId=i) for i in (2,3)],
+                                               {2:'кладовщик',3:'снабженец'}, 'директор')
+        self.assertEqual(keeper, dict(companyId=2, plannedQuantity=3, receivedQuantity=2))
+        self.assertEqual(buyer, dict(data, companyId=3))
+
+
 if __name__ == '__main__':
     unittest.main()

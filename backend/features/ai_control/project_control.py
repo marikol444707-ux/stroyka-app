@@ -1115,7 +1115,7 @@ def _run_project_ai_control(
         "totalTasks": len(tasks),
     }
 
-def _run_project_ai_control_safely(project_name: str, reason: str = "event"):
+def _run_project_ai_control_safely(project_name: str, reason: str = "event", company_id=None, project_id=None):
     try:
         from backend.features.ai_control.runtime import run_project_ai_control_safely
         from backend.features.ai_findings.service import resolve_project_owner
@@ -1129,4 +1129,6 @@ def _run_project_ai_control_safely(project_name: str, reason: str = "event"):
         _ai_system_user,
         project_name,
         reason,
+        company_id=company_id,
+        project_id=project_id,
     )

@@ -33,8 +33,7 @@ export default function AccountingDocumentsPanel({
   badge,
   showPreview,
   buildPassportContent,
-  showKS2,
-  buildKS3Content,
+  showStatement,
   buildJPRContent,
   buildM29Content,
   buildAOSKContent,
@@ -59,8 +58,8 @@ export default function AccountingDocumentsPanel({
   const fields = statement.scope===scope ? statement : {scope, date:statementToday()};
   const handleDocAction = (doc, project) => {
     if (doc === 'Паспорт') showPreview(buildPassportContent(project), 'Паспорт объекта');
-    if (doc === 'КС-2') showKS2(project,fields);
-    if (doc === 'КС-3') showPreview(buildKS3Content(project,fields), 'КС-3');
+    if (doc === 'КС-2') showStatement('КС-2',project,fields);
+    if (doc === 'КС-3') showStatement('КС-3',project,fields);
     if (doc === 'ЖПР') {
       setJournalError(null);
       try {
@@ -169,9 +168,9 @@ export default function AccountingDocumentsPanel({
 
     return (
       <div>
-        <details style={{...card,padding:14,marginBottom:12}}>
+        {canSeeProfit && <details style={{...card,padding:14,marginBottom:12}}>
           <summary style={{cursor:'pointer',fontWeight:600}}>КС-2 и КС-3 · период и реквизиты</summary>
-          <p>Включаются подписанные и оплаченные акты за весь выбранный период. Без дат учитываются все такие акты объекта. Акт на границе периода не делится.</p>
+          <p>КС для заказчика формируются по его смете и выполненным допработам. Объёмы берутся из подписанных актов, полностью входящих в период. Оставьте даты периода пустыми, чтобы включить все акты объекта.</p>
           <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(195px,100%),1fr))',gap:12}}>
             {[
               ['from','Начало периода','date'],['to','Конец периода','date'],
@@ -185,9 +184,14 @@ export default function AccountingDocumentsPanel({
                 onChange={e=>setStatement({...fields,[key]:e.target.value})}/>
             </label>)}
           </div>
-        </details>
+          <p>Для внутренней сверки по ставкам исполнителей за тот же период</p>
+          <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+            <button style={btnO} onClick={()=>showStatement('КС-2',selectedProject,fields,'performer')}>Детализация по исполнителям</button>
+            <button style={btnO} onClick={()=>showStatement('КС-3',selectedProject,fields,'performer')}>Итоги по актам исполнителей</button>
+          </div>
+        </details>}
         <div style={{ display: 'flex', gap: '8px', marginBottom: '15px', flexWrap: 'wrap' }}>
-          {DOC_BUTTONS.map(doc => (
+          {DOC_BUTTONS.filter(doc=>canSeeProfit || !['КС-2','КС-3'].includes(doc)).map(doc => (
             <button
               key={doc}
               onClick={() => handleDocAction(doc, selectedProject)}

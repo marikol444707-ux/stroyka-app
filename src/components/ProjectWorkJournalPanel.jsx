@@ -1,3 +1,4 @@
+import {canPrepareStatement} from '../features/documents/statementPreview';
 import React from 'react';
 import { Check, FileText, ImageOff, LoaderCircle, ScrollText, Search, X } from 'lucide-react';
 
@@ -73,7 +74,7 @@ export default function ProjectWorkJournalPanel({
   setShowJournalTableModal,
   showPreview,
   buildJPRContent,
-  showKS2,
+  showStatement,
   setEditingJournal,
   getActStatusForJournal,
   setEditingAct,
@@ -143,9 +144,9 @@ export default function ProjectWorkJournalPanel({
           <button onClick={() => showPreview(buildJPRContent(project), 'ЖПР — ' + projectName)} style={btnG}>
             <ScrollText size={14}/>ЖПР
           </button>
-          <button onClick={() => showKS2(project)} style={btnG}>
+          {canPrepareStatement(companyContext?.selectedCompany?.role || user?.role) && <button onClick={() => showStatement('КС-2',project)} style={btnG}>
             <FileText size={14}/>КС-2
-          </button>
+          </button>}
         </div>
       </div>
 

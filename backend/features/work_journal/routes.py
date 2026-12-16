@@ -1,6 +1,7 @@
 """Routes moved verbatim from backend/main.py."""
 
 from ..warehouse_history.clock import movement_timestamp
+from .performer import journal_staff_id_sql
 from ..money import amount_column
 from typing import Optional
 
@@ -84,6 +85,7 @@ def register_work_journal_read_module(app, deps):
             if any(actor.get('role') != 'прораб' for actor in company_actors):
                 customer_fields = f'''{amount_column('wj', 'customer_price_per_unit', cur)} as "customerPricePerUnit",{amount_column('wj', 'customer_total', cur)} as "customerTotal",'''
             select_sql = f"""SELECT wj.id,wj.master_id as "masterId",wj.master_name as "masterName",
+                                  {journal_staff_id_sql("wj")} AS "masterStaffId",
                                   (SELECT m.role FROM user_company_roles m
                                     WHERE m.company_id=wj.company_id AND m.user_id=wj.master_id AND m.active
                                     ORDER BY m.is_default DESC, m.role LIMIT 1) AS "masterRole",
@@ -144,6 +146,8 @@ def register_work_journal_read_module(app, deps):
                 actor = actors_by_company.get(company_id)
                 if actor:
                     row['companyId'] = company_id
+                    if actor.get('role') not in ('директор', 'зам_директора', 'бухгалтер'):
+                        row.pop("masterStaffId", None)
                     result.append(mask_work_journal_money(row, actor, WORKER_EXECUTION_ROLES))
             return result
         finally:
@@ -448,7 +452,7 @@ def register_work_journal_write_module(app, deps):
                 ("ЖПР: " + str(row.get("description") or journal_description or "") + "; объем " + str(row.get("quantity") or w.quantity or "") + " " + str(row.get("unit") or journal_unit or ""))[:250],
                 w.project,
             )
-            _run_project_ai_control_safely(w.project, "work_journal:create")
+            _run_project_ai_control_safely(w.project, "work_journal:create", journal_company_id, journal_project["id"])
             return dict(row)
         except HTTPException:
             conn.rollback()
@@ -769,7 +773,7 @@ def register_work_journal_write_module(app, deps):
                 ("ЖПР обновлен: " + str(updated_row.get("description") or "") + "; статус " + str(updated_row.get("status") or ""))[:250],
                 project_name,
             )
-            _run_project_ai_control_safely(project_name, "work_journal:update")
+            _run_project_ai_control_safely(project_name, "work_journal:update", owner_row["company_id"], journal_project["id"])
             return {"ok": True, "dailyActId": daily_act_id}
         except HTTPException:
             conn.rollback()

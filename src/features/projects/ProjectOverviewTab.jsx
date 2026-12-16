@@ -50,7 +50,6 @@ export default function ProjectOverviewTab({
     btnO,
     btnR,
     buildJPRContent,
-    buildKS3Content,
     buildPassportContent,
     card,
     estimateImportedPlanMeasure,
@@ -78,7 +77,7 @@ export default function ProjectOverviewTab({
     setNewTask,
     setProjectAiSummaries,
     setShowQRModal,
-    showKS2,
+    showStatement,
     showPreview,
     tbl,
     tblC,
@@ -238,8 +237,8 @@ export default function ProjectOverviewTab({
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
         <button onClick={() => showPreview(buildPassportContent(p), 'Паспорт объекта — ' + p.name)} style={btnB}><FileText size={14} />Паспорт</button>
         {['директор','бухгалтер','сметчик'].includes(summaryRole) && <>
-        <button onClick={() => showKS2(p)} style={btnG}><FileText size={14} />КС-2</button>
-        <button onClick={() => showPreview(buildKS3Content(p), 'КС-3 — ' + p.name)} style={btnG}><FileText size={14} />КС-3</button>
+        <button onClick={() => showStatement('КС-2',p)} style={btnG}><FileText size={14} />КС-2</button>
+        <button onClick={() => showStatement('КС-3',p)} style={btnG}><FileText size={14} />КС-3</button>
         </>}
         <button onClick={() => {
           setJournalError(null);

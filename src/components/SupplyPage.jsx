@@ -176,6 +176,9 @@ export default function SupplyPage({
     ];
   }
 
+  if ((companyContext?.selectedCompany?.role || role) === 'кладовщик') {
+    tabs = tabs.filter(tab => !['invoices','catalog'].includes(tab.id));
+  }
   if (!canViewSuppliers) tabs = tabs.filter(tab => tab.id !== 'suppliers');
   if (!canViewDeliveries) tabs = tabs.filter(tab => tab.id !== 'deliveries');
 

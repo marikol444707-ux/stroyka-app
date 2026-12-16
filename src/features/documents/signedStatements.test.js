@@ -1,7 +1,6 @@
 import * as XLSX from 'xlsx';
 import {statementWorkbook,statementPdf} from '../../utils/print/statementExport';
 import {signedStatement} from '../../utils/print/signedStatements';
-import {createDocumentActions} from './documentActions';
 import {buildMasterActDocContent,buildBrigadeActDocContent} from '../../utils/print/contractorActDocumentBuilders';
 
 const project = {id:8, companyId:2, name:'Корпус А',client:'Заказчик',contractNumber:'Д-22'};
@@ -20,15 +19,14 @@ const workJournal=[
   {...signed,id:16,status:'Подтверждено',description:'Доп. работа',quantity:0.5,unit:'1задвижка',executionPricePerUnit:287.9,executionTotal:143.95,unexpectedWorkId:1},
 ];
 function generate(interimActs, settings=options) {
-  const showPreview=jest.fn();
-  const actions=createDocumentActions({interimActs,showPreview,workJournal,projects:[project],
+  const context={basis:'performer',interimActs,workJournal,projects:[project],
     ks2ItemsFromEstimate:()=>[{total:122911.93}],estimateChangeRowsForDocs:()=>[{total:4000}],
-    companyRequisites:{fullName:'Тестовый подрядчик',directorName:'Подписант'}});
-  actions.showKS2(project,settings);
-  return [showPreview.mock.calls[0][0],actions.buildKS3Content(project,settings)];
+    companyRequisites:{fullName:'Тестовый подрядчик',directorName:'Подписант'}};
+  return ['КС-2','КС-3'].map(kind=>signedStatement(kind,project,context,settings));
+
 }
 
-test('KS forms use only signed period acts, never unpaid extras, estimates or a namesake',()=>{
+test('Internal forms use only signed period acts, never unpaid extras, estimates or a namesake',()=>{
   const [a,b]=generate(acts);
   for (const html of [a,b]) {
     expect(html).toContain('400,63');

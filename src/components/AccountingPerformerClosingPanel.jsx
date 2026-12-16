@@ -181,7 +181,8 @@ export default function AccountingPerformerClosingPanel({
       .filter(work => safeText(work.status) === 'Подтверждено')
       .filter(work => monthOf(work.confirmedAt || work.date) === month)
       .map(work => {
-        const staffRow = staffById[Number(work.masterId || 0)] || {};
+        const staffId = Number(('masterStaffId' in work ? work.masterStaffId : work.masterId) || 0);
+        const staffRow = staffById[staffId] || {};
         const executionTotal = workExecutionTotal(work);
         const qty = toNumber(work.quantity);
         return {
@@ -189,7 +190,7 @@ export default function AccountingPerformerClosingPanel({
           date: dateOnly(work.confirmedAt || work.date),
           project: safeText(work.project) || 'Без объекта',
           performerName: safeText(work.masterName || work.master_name || staffRow.name) || 'Без исполнителя',
-          staffId: Number(work.masterId || staffRow.id || 0),
+          staffId,
           workPackage: safeText(work.workPackage || work.work_package) || 'Основная',
           roomName: safeText(work.roomName || work.room_name) || 'Без помещения',
           description: safeText(work.description),

@@ -17,6 +17,10 @@ export const EMPTY_ESTIMATE_CHANGE = {
   photoUrl: '',
 };
 
+export const hasChangePrice = row => Number.isFinite(Number(row.price)) && Number(row.price) >= 0.005
+  && Number.isFinite(Number(row.total)) && (Number(row.total) >= 0.005
+    || (row.changeType === 'Исключение объёма' && Number(row.total) <= -0.005));
+
 export const isApprovedEstimateChangeStatus = (status) => ESTIMATE_CHANGE_APPROVED_STATUSES.includes(status);
 
 export const approvedEstimateChangesForProject = (projectName, unexpectedWorksList = []) => (unexpectedWorksList || []).filter(change =>

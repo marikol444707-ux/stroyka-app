@@ -166,7 +166,7 @@ def register_supplier_offers_module(app, deps):
                     x_company_mode=x_company_mode,
                 )
                 restricted_companies = {a.get('companyId') for a in effective_company_actors(current_user, company_context)
-                                        if a.get('role') in ('прораб','технадзор','стройконтроль')}
+                                        if a.get('role') in ('прораб','кладовщик','технадзор','стройконтроль')}
                 company_filter_sql, company_filter_params = company_id_scope_filter(company_context)
             except Exception:
                 cur.close(); conn.close()
@@ -222,11 +222,11 @@ def register_supplier_offers_module(app, deps):
             return []
         rows = cur.fetchall()
         conn.close()
-        if restricted_companies or role in ("прораб", "стройконтроль", "технадзор"):
+        if restricted_companies or role in ("прораб", "кладовщик", "стройконтроль", "технадзор"):
             visible = {"id","requestId","supplierId","companyId","status","deliveryStatus","deliveryDays",
                        "requestedAt","respondedAt","validUntil"}
             return [{key: value for key, value in r.items() if key in visible}
-                    if role=='прораб' or r.get('companyId') in restricted_companies else dict(r) for r in rows]
+                    if role in ('прораб','кладовщик') or r.get('companyId') in restricted_companies else dict(r) for r in rows]
         return [dict(r) for r in rows]
 
     @app.get("/supplier-offers/{id}/history")
@@ -299,7 +299,7 @@ def register_supplier_offers_module(app, deps):
         """, (id,))
         rows = [dict(r) for r in cur.fetchall()]
         cur.close(); conn.close()
-        if role != "поставщик" and (role=="прораб" or effective_user.get("role") in ("прораб","стройконтроль","технадзор")):
+        if role != "поставщик" and (role=="прораб" or effective_user.get("role") in ("прораб","кладовщик","стройконтроль","технадзор")):
             for event in rows:
                 event.pop("payloadJson", None)
         return rows

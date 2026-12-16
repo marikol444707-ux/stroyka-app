@@ -4,6 +4,7 @@ import { customerProject, customerProjectRecord, customerRemark } from '../featu
 import useCustomerCommands from '../features/customer-cabinet/useCustomerCommands';
 import { customerProgress } from '../features/customer-cabinet/progress';
 import useProgressData from '../features/customer-cabinet/useProgressData';
+import { hasChangePrice } from '../utils/estimateChangeUtils';
 import { customerActRows } from '../features/customer-cabinet/actAmounts';
 import { buildCustomerActPreview } from '../features/customer-cabinet/actPreview';
 import CustomerDocuments, { recordLoadIssue } from '../features/customer-cabinet/CustomerDocuments';
@@ -327,8 +328,7 @@ export default function CustomerCabinetPage(props) {
                 if (issue) return <p role="status">{issue}</p>;
                 const pending = (unexpectedWorksList || []).filter(
                   (row) => customerProjectRecord(row, myProject) && row.status === 'Ожидает согласования'
-                    && Number(row.price) > 0 && (Number(row.total) > 0 ||
-                      (row.changeType === 'Исключение объёма' && Number(row.total) < 0))
+                    && hasChangePrice(row)
                 );
                 const approved = (unexpectedWorksList || []).filter(
                   (row) => customerProjectRecord(row, myProject)
@@ -433,7 +433,9 @@ export default function CustomerCabinetPage(props) {
                             <span style={{ color: C.textSec }}>
                               {row.description + ' · ' + row.status + ' · ' +formatRub((row.total || 0)) + ' · ' + row.approvedAt}
                             </span>
-                            {isApprovedEstimateChangeStatus(row.status) && <button
+                            {isApprovedEstimateChangeStatus(row.status) && !hasChangePrice(row) &&
+                              <small role="alert">Подрядчику нужно сверить стоимость соглашения до печати.</small>}
+                            {isApprovedEstimateChangeStatus(row.status) && hasChangePrice(row) && <button
                               onClick={() => showPreview(buildSupplementaryAgreementContent(row, myProject), 'Доп.соглашение № ' + (row.agreementNumber || '____'))}
                               style={{ ...btnB, padding: '3px 8px', fontSize: '10px' }}
                               title="Распечатать доп.соглашение"

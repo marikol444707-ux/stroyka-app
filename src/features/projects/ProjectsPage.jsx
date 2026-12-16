@@ -38,7 +38,7 @@ export default function ProjectsPage({ ctx }) {
     X, _normalizeUnit, acceptMaterialAliasTask, accountablePayments,
     activeProjectTab, activeTabGroup, aiFindingsForProject, aiSeverityMeta, aiTasksForProject,
     badge, brigadeCoef, brigadeContractItems, brigadeContracts, brigadePayments, btnB, btnG, btnGr,
-    btnO, btnR, buildCableJournalContent, buildHiddenActContent, buildJPRContent, buildKS3Content, buildMaterialInspectionContent,
+    btnO, btnR, buildCableJournalContent, buildHiddenActContent, buildJPRContent, buildMaterialInspectionContent,
     buildPassportContent, buildTBContent, cableJournal, cableTypeOf,
     card, checklistItems, checklists, clients, companyName, companyRequisites,
     deleteBrigadePayment, deleteStage, doPrint,
@@ -68,7 +68,7 @@ export default function ProjectsPage({ ctx }) {
     setRejectingEntry, setSelectedBrigadeContract, setSelectedChecklist, setShowAccountableForm, setShowArchive, setShowBalanceDetails,
     setShowBrigadeForm, setShowBrigadePayModal, setShowDocForm, setShowForm, setShowJournalTableModal, setShowLetterForm, setShowPhotoModal,
     setUploadingDoc, setUploadingLetter, setWarrantyEditForm,
-    showArchive, showBalanceDetails, showBrigadeForm, showDocForm, showForm, showKS2, showLetterForm,
+    showArchive, showBalanceDetails, showBrigadeForm, showDocForm, showForm, showStatement, showLetterForm,
     showPreview, staff, submitAiTaskReport, supervisorActs, supplierInvoices,
     tbJournal, tbl, tblC, tblH, toNum, toggleChecklistItem, updateAiFinding,
     updateAiTask, updateStage, uploadPhoto, uploadingDoc, uploadingLetter,
@@ -422,7 +422,7 @@ export default function ProjectsPage({ ctx }) {
                         setShowJournalTableModal={setShowJournalTableModal}
                         showPreview={showPreview}
                         buildJPRContent={buildJPRContent}
-                        showKS2={showKS2}
+                        showStatement={showStatement}
                         setEditingJournal={setEditingJournal}
                         getActStatusForJournal={getActStatusForJournal}
                         setEditingAct={setEditingAct}
@@ -754,10 +754,10 @@ export default function ProjectsPage({ ctx }) {
                       Eye={Eye}
                       btnO={btnO}
                       card={card}
-                      description="Унифицированная форма по ОКУД 0322005. Формируется из выполненных позиций активной сметы. Утверждённые изменения к смете выводятся отдельными разделами без задвоения."
+                      description="Черновик по смете заказчика. Учитываются подтверждённые работы из подписанных актов и принятые объёмы допработ."
                       icon="📄"
                       openLabel="КС-2"
-                      onOpen={()=>showKS2(p)}
+                      onOpen={()=>showStatement('КС-2',p)}
                       title="Акт о приёмке выполненных работ (КС-2)"
                     />
                   )}
@@ -767,10 +767,10 @@ export default function ProjectsPage({ ctx }) {
                       Eye={Eye}
                       btnO={btnO}
                       card={card}
-                      description="Унифицированная форма по ОКУД 0322001. Подаётся вместе с КС-2 за отчётный период."
+                      description="Стоимость по тем же объёмам и расценкам заказчика, что и в КС-2. Период и реквизиты можно указать в бухгалтерии."
                       icon="📋"
                       openLabel="КС-3"
-                      onOpen={()=>showPreview(buildKS3Content(p),'КС-3 — '+p.name)}
+                      onOpen={()=>showStatement('КС-3',p)}
                       title="Справка о стоимости выполненных работ (КС-3)"
                     />
                   )}

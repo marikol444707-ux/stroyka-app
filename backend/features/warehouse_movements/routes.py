@@ -169,7 +169,7 @@ def register_warehouse_movements_module(app, deps):
         if review_task.get("taskId"):
             movement_result["estimateReviewTaskId"] = review_task["taskId"]
             movement_result["estimateReviewTaskCreated"] = bool(review_task.get("created"))
-        _run_project_ai_control_safely(to_location if to_location != "Основной склад" else from_location, "warehouse_movement:create")
+        _run_project_ai_control_safely(to_location if to_location != "Основной склад" else from_location, "warehouse_movement:create", company_id)
         return movement_result
 
     app.include_router(router)

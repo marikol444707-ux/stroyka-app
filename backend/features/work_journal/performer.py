@@ -1,0 +1,18 @@
+"""Journal authors use user ids. Settlement ledgers use company staff ids."""
+
+
+def journal_staff_id_sql(table="work_journal"):
+    if table not in {"work_journal", "wj"}:
+        raise ValueError("Unknown journal alias")
+    # Multiple roles can point at a single staff card. Never match an ambiguous
+    # assignment by display name or fall back to an unrelated numeric user id.
+    # Older, staff-only entries predate company memberships.
+    return f"""(SELECT CASE
+        WHEN COUNT(*)=0 AND NOT EXISTS (
+            SELECT 1 FROM user_company_roles assigned
+             WHERE assigned.company_id={table}.company_id
+               AND assigned.staff_id={table}.master_id
+        ) THEN {table}.master_id
+        WHEN COUNT(DISTINCT link.staff_id)=1 THEN MIN(link.staff_id)
+        END FROM user_company_roles link
+        WHERE link.company_id={table}.company_id AND link.user_id={table}.master_id)"""

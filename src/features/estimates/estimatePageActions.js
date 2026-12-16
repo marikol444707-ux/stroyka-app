@@ -243,13 +243,16 @@ export function createEstimatePageActions({
       if (!Array.isArray(data.items) || !data.items.length) {
         throw new Error('В файле не найдены рабочие строки сметы. Если это ССР/сводный расчёт, загрузите его как документ, а рабочую смету импортируйте из ЛСР или СК.');
       }
-      const sections = {};
+      const sections = Object.create(null);
+      // IDs are scoped to this estimate. Fractional random offsets on a millisecond
+      // timestamp lose precision and can merge distinct lines in the journal.
+      let nextRowId = Date.now();
       (data.items || []).forEach(item => {
         if (!sections[item.section]) {
-          sections[item.section] = {id: Date.now() + Math.random(), name: item.section, items: []};
+          sections[item.section] = {id: nextRowId++, name: item.section, items: []};
         }
         const importedItem = normalizeImportedEstimateItem({
-          id: Date.now() + Math.random(),
+          id: nextRowId++,
           name: item.name,
           unit: item.unit,
           quantity: item.quantity,
@@ -284,6 +287,7 @@ export function createEstimatePageActions({
           resourceRole: item.resourceRole || '',
           isImported: true,
           itemType: item.type || '',
+          importKind: item.importKind || '',
         }, item.section);
         sections[item.section].items.push(importedItem);
       });
@@ -357,7 +361,11 @@ export function createEstimatePageActions({
       const mismatchText = meta.totalMismatch
         ? '\n\nВнимание: итог файла ' + formatRub(Number(meta.declaredTotal || 0)) + ', сумма разобранных строк ' + formatRub(Number(meta.parsedTotal || 0)) + '. Строки НЕ умножались общим коэффициентом, чтобы не ломать оплату мастерам. Нужно разобрать итоговый блок/индексы работ и материалов отдельно.'
         : '';
-      alertFn('Импортировано ' + data.count + ' позиций. Результаты проверки появятся над сметой.' + mismatchText);
+      const vatText = meta.vat
+        ? '\nБез НДС ' + formatRub(meta.vat.netTotal) + '. НДС отдельной строкой ' + formatRub(meta.vat.vatAmount)
+          + '. С НДС ' + formatRub(meta.vat.grossTotal) + '.'
+        : '';
+      alertFn('Импортировано ' + data.count + ' позиций. Результаты проверки появятся над сметой.' + vatText + mismatchText);
       void (async () => {
         try {
           if (diffBase) {

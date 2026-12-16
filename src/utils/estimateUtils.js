@@ -68,6 +68,8 @@ export const normalizeEstimateItemType = (it={}, sectionName='') => {
   if (estimateItemLooksResourceAdjustment(it, sectionName)) return 'adjustment';
   if ((toNum(it.quantity) < 0 || lineTotalLike < 0) && ['material','equipment','transport'].includes(explicitKnown)) return 'adjustment';
   if ((toNum(it.quantity) < 0 || lineTotalLike < 0) && (codeLooksResource || nameLooksMaterial || nameLooksEquipment || nameLooksTransport) && !nameLooksStrongWork) return 'adjustment';
+  // A resource summary contains its parent work's entire title, including action verbs.
+  if (it.isImported && it.importKind === 'aggregate_material' && totalMaterialLike > 0 && totalWorkLike <= 0) return 'material';
   if (importedWorkMoneyOnly && !codeLooksResource) return 'work';
   if (explicitKnown && !weakExplicitWork && !weakExplicitMaterial) return explicitKnown;
   if (weakExplicitMaterial) return 'work';
@@ -204,11 +206,17 @@ export const suggestEstimateMeasurementBasis = (it={}, sectionName='') => {
 export const estimateMeasurementBasisOf = (it={}, sectionName='') => (it.measurementBasis && ESTIMATE_MEASUREMENT_BASE_BY_ID[it.measurementBasis]) ? it.measurementBasis : suggestEstimateMeasurementBasis(it, sectionName);
 export const estimateItemLooksImported = (item={}) => {
   if (item?.isImported) return true;
-  return [
+  const hasImportMetadata = [
     'rawUnit','rawQuantity','unitFactor','quantityBase','quantityCoefficient','quantityFinal',
     'baseUnitPrice','costCoefficient','baseTotal','costIndex','currentTotal','lineTotalSource',
-    'lineTotal','totalWork','totalMaterial','parentWorkKey','parentWorkName','resourceRole'
+    'totalWork','totalMaterial','parentWorkKey','parentWorkName','resourceRole'
   ].some(key => item?.[key] !== undefined && item?.[key] !== null && item?.[key] !== '');
+  if (hasImportMetadata) return true;
+  if (item?.lineTotal == null || item.lineTotal === '') return false;
+  // A cached lineTotal alone must not turn a priced manual row into an import.
+  // For these rows the estimate summary uses quantity times the explicit rates.
+  const priced = toNum(item.priceWork)>0 || toNum(item.priceMaterial)>0;
+  return !(priced && toNum(item.quantity)>0 && toNum(item.lineTotal)>=0 && !item.importKind);
 };
 export const authoritativeImportedUnit = (item={}) => {
   const current = String(item.unit || '').trim();
@@ -609,6 +617,7 @@ export const estimateLineTotalSourceLabel = (source) => ({
   base_total: 'базовая сумма',
   contract_total: 'сумма договора',
   fallback_scan: 'найдено рядом',
+  workbook_vat: 'НДС из итогов сметы',
   reconciliation_to_declared_total: 'сверка до итога',
 })[String(source || '').trim()] || String(source || '').trim();
 export const estimateImportLineMeta = (item={}, qtyNorm={}) => {

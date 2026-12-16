@@ -36,3 +36,12 @@ test('request card uses the creation timestamp and director sees cancellation',(
   expect(screen.getByText(/14.12.2026, 02:17/)).toBeInTheDocument();
   expect(screen.getByRole('button',{name:'Отменить заявку'})).toBeInTheDocument();
 });
+
+test.each([['зам_директора',true],['кладовщик',false],['снабженец',false]])('combining follows selected role %s',(role,allowed)=>{
+  const list=[1,2].map(id=>({id,companyId:2,projectId:1,project:'Тест',requestedByRole:'мастер',status:'Новая'}));
+  render(<SupplyRequestsList C={{}} card={{}} badge={()=>({})} supplyCollapsedProjects={{}} statusColors={()=>[]}
+    companyContext={{mode:'company',selectedCompanyId:2,selectedCompany:{role}}}
+    user={{name:'Иван',role:'прораб',id:4}} parseSupplyItems={()=>[]} renderSupplyRequestOrigin={()=>null} supplyRequestOrigin={()=>null}
+    supplierOffers={[]} list={list}/>);
+  expect(Boolean(screen.queryByText('Общая заявка мастеров'))).toBe(allowed);
+});

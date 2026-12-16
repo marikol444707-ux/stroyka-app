@@ -760,7 +760,7 @@ def register_warehouse_invoices_delete_module(app, deps):
                                SET warehouse_invoice_id=NULL
                                WHERE id=%s AND warehouse_invoice_id=%s AND company_id=%s""", (row.get("supplier_invoice_id"), id, row.get("company_id")))
             conn.commit()
-            _run_project_ai_control_safely(target_project, "warehouse_invoice:annul")
+            _run_project_ai_control_safely(target_project, "warehouse_invoice:annul", row["company_id"])
             return {"ok": True, "annulled": True, "stockRowsRestored": restored}
         except HTTPException:
             conn.rollback()

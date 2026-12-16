@@ -2101,7 +2101,7 @@ register_warehouse_movements_module(app, {
     "_positive_int_or_none": _positive_int_or_none,
     "_project_company_id": _project_company_id,
     "_resolve_work_company_context": _resolve_work_company_context,
-    "_run_project_ai_control_safely": lambda project_name, reason="event": _run_project_ai_control_safely(project_name, reason),
+    "_run_project_ai_control_safely": lambda *args, **kwargs: _run_project_ai_control_safely(*args, **kwargs),
     "company_id_scope_filter": company_id_scope_filter,
     "get_current_user": get_current_user,
     "get_db": get_db,
@@ -2575,7 +2575,7 @@ OFFERS_SELECT = ("SELECT id, request_id as \"requestId\", supplier_id as \"suppl
                  "payment_terms as \"paymentTerms\", vat_included as \"vatIncluded\","
                  "pdf_url as \"pdfUrl\", valid_until as \"validUntil\","
                  "supplier_message as \"supplierMessage\","
-                 "requested_at as \"requestedAt\", responded_at as \"respondedAt\","
+                 "requested_at::timestamptz as \"requestedAt\", responded_at as \"respondedAt\","
                  "response_due_at as \"responseDueAt\", "
                  "ai_recommended as \"aiRecommended\","
                  "items_kp_json as \"itemsKpJson\", "
@@ -3149,7 +3149,7 @@ register_work_journal_write_module(app, {
     "_require_work_journal_stock_actor": _require_work_journal_stock_actor,
     "_resolve_work_company_context": _resolve_work_company_context,
     "_resolve_work_journal_mutation": _resolve_work_journal_mutation,
-    "_run_project_ai_control_safely": lambda project_name, reason="event": _run_project_ai_control_safely(project_name, reason),
+    "_run_project_ai_control_safely": lambda *args, **kwargs: _run_project_ai_control_safely(*args, **kwargs),
     "_scale_work_materials": _scale_work_materials,
     "_sql_norm_unit": lambda column="unit": _sql_norm_unit(column),
     "_sync_daily_interim_act_from_work_journal": lambda cur, work_row: _sync_daily_interim_act_from_work_journal(cur, work_row),
@@ -3244,7 +3244,7 @@ register_room_works_module(app, {
     "_resolve_work_company_context": _resolve_work_company_context,
     "_room_work_duplicate": _room_work_duplicate,
     "_row_get": _row_get,
-    "_run_project_ai_control_safely": lambda project_name, reason="event": _run_project_ai_control_safely(project_name, reason),
+    "_run_project_ai_control_safely": lambda *args, **kwargs: _run_project_ai_control_safely(*args, **kwargs),
     "effective_company_actors": effective_company_actors,
     "get_db": get_db,
     "has_package_access": has_package_access,
@@ -4358,7 +4358,7 @@ register_estimate_write_module(app, {
     '_refresh_open_supply_controls_for_estimate': _refresh_open_supply_controls_for_estimate,
     '_resolve_estimate_mutation_actor': _resolve_estimate_mutation_actor,
     '_resolve_work_company_context': _resolve_work_company_context,
-    '_run_project_ai_control_safely': lambda project_name, reason="event": _run_project_ai_control_safely(project_name, reason),
+    '_run_project_ai_control_safely': lambda *args, **kwargs: _run_project_ai_control_safely(*args, **kwargs),
     '_sync_daily_interim_act_from_work_journal': _sync_daily_interim_act_from_work_journal,
     '_sync_hidden_work_act_from_journal': _sync_hidden_work_act_from_journal,
     '_sync_room_work_from_journal': _sync_room_work_from_journal,
@@ -4620,7 +4620,7 @@ register_material_transfers_module(app, {
     "_personal_material_balance": _personal_material_balance,
     "_resolve_work_company_context": _resolve_work_company_context,
     "_row_value": _row_value,
-    "_run_project_ai_control_safely": lambda project_name, reason="event": _run_project_ai_control_safely(project_name, reason),
+    "_run_project_ai_control_safely": lambda *args, **kwargs: _run_project_ai_control_safely(*args, **kwargs),
     "_safe_project_list": _safe_project_list,
     "_sql_norm_unit": lambda column="unit": _sql_norm_unit(column),
     "_stock_row_by_material_key": _stock_row_by_material_key,
@@ -4810,7 +4810,7 @@ register_warehouse_invoices_delete_module(app, {
     "_payment_ledger_available": _payment_ledger_available,
     "_positive_int_or_none": _positive_int_or_none,
     "_require_unmanaged_payment_document": _require_unmanaged_payment_document,
-    "_run_project_ai_control_safely": lambda project_name, reason="event": _run_project_ai_control_safely(project_name, reason),
+    "_run_project_ai_control_safely": lambda *args, **kwargs: _run_project_ai_control_safely(*args, **kwargs),
     "_sql_norm_unit": lambda column="unit": _sql_norm_unit(column),
     "get_current_user": get_current_user,
     "get_db": get_db,

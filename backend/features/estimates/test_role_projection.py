@@ -24,3 +24,31 @@ class ProjectionTests(unittest.TestCase):
         from ..input_validation import internal_error
         with self.assertLogs(level='ERROR'):
             self.assertNotIn("test_internal_detail", internal_error(RuntimeError("test_internal_detail")))
+
+    def test_accountant_statement_projects_only_signed_rows_and_preserves_positions(self):
+        from .statement_lines import statement_sections
+        sections = [{'name': 'Hidden', 'items': [{'id': 'hidden', 'priceWork': 500}]},
+                    {'name': 'Work', 'items': [{'id': 'other', 'priceWork': 999},
+                                               {'id': 'shown', 'workKey': 'k', 'priceWork': 137.35,
+                                                'priceMaster': 40, 'supplier': 'private'}]}]
+        for keys in ({(8, 'k')}, {(8, 'shown')}, {(None, '8:1:1')}, {(8, '8:1:1')}):
+            result = statement_sections(sections, 8, keys)
+            self.assertEqual(result, [{'items': []}, {'name': 'Work', 'items': [
+                {'type': 'note'}, {'id': 'shown', 'workKey': 'k', 'priceWork': 137.35}]}])
+        for keys in (set(), {(7, 'shown')}, {(None, 'shown')}, {(None, '7:1:1')}):
+            self.assertEqual(statement_sections(sections, 8, keys), [{'items': []}, {'items': []}])
+
+    def test_statement_lookup_binds_both_company_and_project_and_only_signed_ids(self):
+        from unittest.mock import Mock
+        from .statement_lines import signed_line_keys
+        cur = Mock()
+        cur.fetchall.side_effect = [[('[1, "3"]',), (None,), ('bad',), ('{"id":7}',)],
+                                     [(8, 'work-1'), (8, 'work-2'), (8, None)]]
+        self.assertEqual(signed_line_keys(cur, 2, 10), {(8, 'work-1'), (8, 'work-2')})
+        first, second = cur.execute.call_args_list
+        self.assertEqual(first.args[1], (2, 10))
+        self.assertEqual(second.args[1], (2, 10, [1, 3]))
+        cur.reset_mock()
+        cur.fetchall.side_effect = [[('[]',)]]
+        self.assertEqual(signed_line_keys(cur, 2, 10), set())
+        cur.execute.assert_called_once()

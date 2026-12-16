@@ -445,7 +445,9 @@ export const createSupplyActions = ({
     try {
       const prompt = 'Заявка на материал: "' + req.materialName + '" — нужно ' + req.quantity + ' ' + req.unit +
         '. На складе найдено похожих позиций: ' + (stock.stockMatches || []).map(m => m.name + ' (' + m.quantity + ' ' + m.unit + ')').join(', ') +
-        '. Дефицит: ' + stock.shortage + ' ' + req.unit + '. Бюджет проекта «' + req.project + '» использован на ' + Math.round(stock.budgetRiskPercent || 0) + '%. Дай короткий совет директору: стоит ли закупать и сколько, или взять со склада. 2-3 предложения, по-русски.';
+        '. Дефицит: ' + stock.shortage + ' ' + req.unit +
+        (stock.projectBudget > 0 ? '. Бюджет проекта «' + req.project + '» использован на ' + Math.round(stock.budgetRiskPercent || 0) + '%' : '') +
+        '. Дай короткий совет директору: стоит ли закупать и сколько, или взять со склада. 2-3 предложения, по-русски.';
       const r = await fetch(API + '/ai-chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

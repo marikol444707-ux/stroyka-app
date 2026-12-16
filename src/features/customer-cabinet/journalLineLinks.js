@@ -7,10 +7,13 @@ export function createJournalLineLinks() {
     add(estimateId, sectionIndex, itemIndex, item) {
       const position = `${estimateId}:${sectionIndex}:${itemIndex}`;
       positions.set(position, String(estimateId));
-      for (const value of [position, item.id, item.workKey]) {
-        if (value === null || value === undefined || String(value) === '') continue;
-        const key = aliasKey(estimateId, value);
-        aliases.set(key, aliases.has(key) && aliases.get(key) !== position ? null : position);
+      const parents = String(item.statementParents || '').split(',').filter(id => /^[1-9][0-9]*$/.test(id));
+      for (const owner of [estimateId, ...parents]) {
+        for (const value of [`${owner}:${sectionIndex}:${itemIndex}`, item.id, item.workKey]) {
+          if (value === null || value === undefined || String(value) === '') continue;
+          const key = aliasKey(owner, value);
+          aliases.set(key, aliases.has(key) && aliases.get(key) !== position ? null : position);
+        }
       }
       return position;
     },

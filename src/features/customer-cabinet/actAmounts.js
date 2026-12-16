@@ -1,3 +1,4 @@
+import { roundKopecks } from '../../utils/formatMoney';
 import { createJournalLineLinks } from './journalLineLinks';
 import { estimateSectionsOf, estimateItemTotal, isEstimateWorkItem, estimatePackage } from '../../utils/estimateUtils';
 import { customerProjectRecord } from './projectSelection';
@@ -5,7 +6,7 @@ import { customerProjectRecord } from './projectSelection';
 const invalid = () => { throw new Error('Не все подтверждённые работы связаны с актуальными условиями. Подрядчику нужно проверить строки и объёмы перед формированием расчёта.'); };
 const positive = value => Number.isFinite(Number(value)) && Number(value) > 0;
 
-export function customerActRows(project, estimates = [], journal = [], offers = []) {
+export function customerActRows(project, estimates = [], journal = [], offers = [], previous = []) {
   if (estimates.some(row => row.sectionsLoaded !== true || !customerProjectRecord(row, project))
       || new Set(estimates.map(estimatePackage)).size !== estimates.length) invalid();
   const lines = new Map();
@@ -24,13 +25,14 @@ export function customerActRows(project, estimates = [], journal = [], offers = 
   const extra = new Map(offers.filter(row => customerProjectRecord(row, project)
     && ['Утверждено', 'Утверждено отдельной допработой'].includes(row.status)).map(row => [Number(row.id), row]));
   const grouped = new Map();
-  for (const entry of journal) {
+  const prior=new Set(previous);
+  for (const entry of [...previous, ...journal]) {
     if (!customerProjectRecord(entry, project) || entry.status !== 'Подтверждено') continue;
     if (!positive(entry.quantity)) invalid();
     let line, key;
     if (entry.unexpectedWorkId) {
       const offer = extra.get(Number(entry.unexpectedWorkId));
-      if (!offer || offer.changeType === 'Исключение объёма' || offer.includedInEstimateId) invalid();
+      if (!offer || !positive(offer.price) || !positive(offer.total) || offer.changeType === 'Исключение объёма' || offer.includedInEstimateId) invalid();
       key = `extra:${offer.id}`;
       line = { description: offer.description, unit: offer.unit, planned: Number(offer.quantity), amount: Number(offer.total),
         kind: offer.changeType === 'Дополнительный объём к строке сметы' ? 'additionalVolumeItems' : 'outsideEstimateItems' };
@@ -38,17 +40,24 @@ export function customerActRows(project, estimates = [], journal = [], offers = 
       key = links.resolve(entry);
       line = lines.get(key);
     }
-    if (!line || !positive(line.planned) || !Number.isFinite(line.amount) || line.amount < 0) invalid();
-    const row = grouped.get(key) || { ...line, quantity: 0 };
+    if (!line || !positive(line.planned) || !Number.isFinite(line.amount) || line.amount <= 0) invalid();
+    const unit = value => String(value || '').trim().toLowerCase().replace(/²/g,'2').replace(/³/g,'3');
+    if (line.unit && entry.unit && unit(line.unit)!==unit(entry.unit)) invalid();
+    const row = grouped.get(key) || { ...line, quantity: 0, previous: 0 };
     row.quantity += Number(entry.quantity);
+    if (prior.has(entry)) row.previous += Number(entry.quantity);
     if (row.quantity > row.planned + 1e-8) invalid();
     grouped.set(key, row);
   }
   const result = { sourceItems: [], additionalVolumeItems: [], outsideEstimateItems: [] };
   for (const row of grouped.values()) {
+    if (row.quantity === row.previous) continue;
+    // A period receives the change in the cumulative rounded line amount.
+    // Three equal periods of a 100 ₽ line settle to 33.33 + 33.34 + 33.33.
+    const through = qty => roundKopecks(qty / row.planned * row.amount);
     result[row.kind].push({ description: row.description, section: row.section, unit: row.unit,
-      quantity: row.quantity, pricePerUnit: row.amount / row.planned,
-      total: Math.round(row.quantity / row.planned * row.amount * 100) / 100 });
+      quantity: row.quantity - row.previous, pricePerUnit: row.amount / row.planned,
+      total: roundKopecks(through(row.quantity) - through(row.previous)) });
   }
   return result;
 }

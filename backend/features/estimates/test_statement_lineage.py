@@ -1,0 +1,57 @@
+from unittest.mock import patch
+from ..projects import summary
+import json
+import unittest
+from copy import deepcopy
+
+from .statement_lineage import resolve_parents
+from .statement_lines import statement_sections
+from ..projects.summary import summarize
+
+
+class StatementLineageTests(unittest.TestCase):
+    def setUp(self):
+        self.item = dict(id="w1", name="A", unit="м²", itemType="work", quantity=10, priceWork=80)
+        self.first = [{"name": "A", "items": [self.item]}]
+        self.current = deepcopy(self.first)
+        self.current.append({"name": "Доп.", "items": [dict(id="w2", sourceUnexpectedWorkId=42,
+                                                           itemType="work", quantity=1, priceWork=400)]})
+        self.links = [(3, 1, 42, json.dumps(self.first))]
+
+    def fetch(self, sql, params):
+        self.assertIn("old.company_id=current_row.company_id", sql)
+        self.assertEqual(params, (2, 6, 3, 2, 6, 3, 2, 6))
+        return self.links
+
+    @patch.object(summary, "_estimate_item_type_backend", lambda item, section: item.get("itemType"))
+    def test_copy_maps_stable_and_position_keys_to_one_line(self):
+        est = dict(company_id=2, project_id=6, estimate_id=3, package="A", sections=json.dumps(self.current))
+        entries = [dict(estimate_id=1, line_key="w1", quantity=2),
+                   dict(estimate_id=1, line_key="1:0:0", quantity=1),
+                   dict(estimate_id=3, line_key="w1", quantity=1)]
+        result = summarize({}, [est], entries, self.fetch)
+        self.assertEqual((result["plan"], result["done"]), (1200, 320))
+        resolve_parents(self.fetch, 2, 6, 3, self.current)
+        visible = statement_sections(self.current, 3, {(1, "w1")})
+        self.assertEqual(visible[0]["items"][0]["statementParents"], "1")
+        self.assertFalse(visible[1]["items"])
+
+    def test_no_discovery_by_name_or_by_input_tags(self):
+        for change in (dict(priceWork=99), dict(id="w3"), dict(unit="т"), dict(quantity=15), dict(name="B")):
+            mutated = deepcopy(self.current)
+            mutated[0]["items"][0].update(change, statementParents="1")
+            resolve_parents(self.fetch, 2, 6, 3, mutated)
+            self.assertNotIn("statementParents", mutated[0]["items"][0])
+        self.current[0]["items"][0]["statementParents"] = "999"
+        self.links = []
+        resolve_parents(self.fetch, 2, 6, 3, self.current)
+        self.assertNotIn("statementParents", self.current[0]["items"][0])
+
+    def test_ambiguous_and_duplicate_links_rejected(self):
+        self.links.append((3, 2, 42, json.dumps(self.first)))
+        resolve_parents(self.fetch, 2, 6, 3, self.current)
+        self.assertNotIn("statementParents", self.current[0]["items"][0])
+        self.links.pop()
+        self.current[0]["items"].append(self.item.copy())
+        resolve_parents(self.fetch, 2, 6, 3, self.current)
+        self.assertNotIn("statementParents", self.current[0]["items"][0])

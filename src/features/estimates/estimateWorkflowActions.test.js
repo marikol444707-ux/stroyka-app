@@ -330,3 +330,18 @@ describe('estimate workflow detail loading', () => {
     expect(alertFn).toHaveBeenCalledWith(expect.stringContaining('network timeout'));
   });
 });
+
+it('asks before manual reconciliation, keeps cancellation local and permits automatic snapshots', async () => {
+  const confirmFn=jest.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+  const fetchFn=jest.fn().mockResolvedValue({ok:true,json:async()=>({id:41})});
+  const actions=createEstimateWorkflowActions({
+    API:'',fetchFn,confirmFn,apiAuthHeaders:x=>x,setEstimateReconciliations:jest.fn(),refreshData:jest.fn(),
+  });
+  const base={id:7,name:'Было'},next={id:8,name:'Стало'};
+  expect(await actions.createEstimateReconciliation(base,next)).toBeNull();
+  expect(fetchFn).not.toHaveBeenCalled();
+  await actions.createEstimateReconciliation(base,next,{preview:false});
+  await actions.createEstimateReconciliation(base,next,{silent:true});
+  expect(confirmFn).toHaveBeenCalledTimes(2);
+  expect(fetchFn.mock.calls.filter(([,opt])=>opt?.method==='POST')).toHaveLength(2);
+});

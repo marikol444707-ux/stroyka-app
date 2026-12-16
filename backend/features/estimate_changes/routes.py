@@ -218,6 +218,9 @@ def register_estimate_changes_module(app, deps):
             eligible_ids = []
             for row in rows:
                 change_id = _positive_int(_row_value(row, "id", 0))
+                source_id = _positive_int(_row_value(row, "estimate_id", 9)) if include_payload else None
+                if source_id and source_id != estimate_id:
+                    raise HTTPException(409, "Изменение относится к другой версии сметы")
                 status_index = 16 if include_payload else 3
                 included_index = 17 if include_payload else 4
                 if (
@@ -1092,6 +1095,16 @@ def register_estimate_changes_module(app, deps):
                 quantity = _number(change.get("delta_quantity")) or _number(change.get("quantity"))
                 price = _number(change.get("price"))
                 change_type = str(change.get("change_type") or "Работа вне сметы")
+                # Historical approvals could predate the price check. Never transfer
+                # an unpriced addition or substitute the base estimate unit rate.
+                if change_type != "Исключение объёма":
+                    try:
+                        checked = [Decimal(str(change.get(key) or 0)).quantize(
+                            Decimal("0.01"), rounding=ROUND_HALF_UP) for key in ("price", "total")]
+                    except InvalidOperation:
+                        checked = []
+                    if not checked or any(not value.is_finite() or value <= 0 for value in checked):
+                        raise HTTPException(409, f"Допработа № {change_id} без подтверждённой цены или суммы. Сверьте соглашение до включения в смету.")
                 section_name = change.get("section_name")
                 item_name = change.get("estimate_item_name")
                 target = find_item(section_name, item_name or description) if item_name or description else None
@@ -1184,7 +1197,7 @@ def register_estimate_changes_module(app, deps):
                 raise HTTPException(status_code=409, detail="Новая версия сметы не создана")
             cur.execute(
                 """UPDATE unexpected_works
-                      SET status='Включено в новую смету',included_in_estimate_id=%s,
+                      SET status='Включено в новую смету',included_in_estimate_id=%s,estimate_id=COALESCE(estimate_id,%s),
                           approved_by=COALESCE(NULLIF(approved_by,''),%s),
                           approved_at=COALESCE(approved_at,TO_CHAR(CURRENT_DATE,'YYYY-MM-DD'))
                     WHERE company_id=%s AND project_id=%s AND id = ANY(%s)
@@ -1192,6 +1205,7 @@ def register_estimate_changes_module(app, deps):
                     RETURNING id""",
                 (
                     new_id,
+                    id,
                     str(actor.get("name") or ""),
                     company_id,
                     project_id,

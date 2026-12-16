@@ -1203,9 +1203,9 @@ def _receive_supply_delivery_record(
         conn.commit()
         cur.close(); conn.close()
         if after_commit is not None:
-            after_commit.append(lambda: _run_project_ai_control_safely(delivery['project'], "supply_delivery:receive"))
+            after_commit.append(lambda: _run_project_ai_control_safely(delivery['project'], "supply_delivery:receive", delivery["company_id"], source_project_id or delivery.get("project_id")))
         else:
-            _run_project_ai_control_safely(delivery['project'], "supply_delivery:receive")
+            _run_project_ai_control_safely(delivery['project'], "supply_delivery:receive", delivery["company_id"], source_project_id or delivery.get("project_id"))
         return {"ok": True, "delivery": dict(row), "claimId": claim_id, "invoiceId": invoice_id}
     except Exception:
         if not conn.closed:

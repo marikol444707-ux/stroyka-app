@@ -182,6 +182,7 @@ def register_estimate_read_module(app, deps):
         x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         current_user: dict = Depends(get_current_user),
+        statement_project_id: Optional[int] = None,
     ):
         try:
             from backend.features.estimate_access.service import estimate_visibility_filter
@@ -252,15 +253,42 @@ def register_estimate_read_module(app, deps):
                 worker_allowed_items_by_scope.update(
                     {(company_id, project, package): items for (project, package), items in allowed.items()}
                 )
-        cur.close(); conn.close()
+        statement_keys = {}
+        if (statement_project_id and statement_project_id > 0 and requested_ids and not summary
+                and x_company_mode == 'company' and str(x_company_id).isdigit()):
+            from .statement_lines import signed_line_keys
+            company_id = int(x_company_id)
+            if actors_by_company.get(company_id, {}).get('role') == 'бухгалтер':
+                try:
+                    statement_keys[company_id] = signed_line_keys(cur, company_id, statement_project_id)
+                except Exception:
+                    cur.close()
+                    conn.close()
+                    raise
         import json as j
+        try:
+            from backend.features.estimates.statement_lineage import estimate_sections_for_read
+        except ModuleNotFoundError:
+            from features.estimates.statement_lineage import estimate_sections_for_read
+        prepared = {}
+        try:
+            for r in rows:
+                if not summary and r[5] and ("sourceUnexpectedWorkId" in r[5] or "statementParents" in r[5]):
+                    try:
+                        raw = j.loads(r[5])
+                    except (TypeError, ValueError):
+                        continue
+                    scope_role = actors_by_company.get(int(r[13] or 0), {}).get("role")
+                    prepared[r[0]] = estimate_sections_for_read(cur, r, scope_role, raw)
+        finally:
+            cur.close(); conn.close()
         result = []
         for r in rows:
             row_company_id = int(r[13] or 0)
             row_actor = actors_by_company.get(row_company_id, {})
             role = row_actor.get("role") or ""
             try:
-                sections = j.loads(r[5]) if r[5] else []
+                sections = prepared[r[0]] if r[0] in prepared else (j.loads(r[5]) if r[5] else [])
             except:
                 sections = []
             sections, _ = _normalize_estimate_adjustment_rows(sections)
@@ -288,10 +316,16 @@ def register_estimate_read_module(app, deps):
                 from features.estimates.calculations import project_sections
             sections = project_sections(role, sections)
             summary_total = _estimate_sections_total_for_summary(sections)
+            sections_loaded = not summary
             if role == "бухгалтер":
-                sections = []
+                sections_loaded = (row_company_id in statement_keys and r[1] == statement_project_id
+                                   and r[6] == "Заказчик" and not r[8] and r[9] == "Активная")
+                if sections_loaded:
+                    from .statement_lines import statement_sections
+                    sections = statement_sections(sections, r[0], statement_keys[row_company_id])
+                else:
+                    sections = []
                 summary_total = 0
-            sections_loaded = not summary and role != "бухгалтер"
             result.append(_estimate_response_payload_from_row(
                 r,
                 sections,
@@ -387,6 +421,16 @@ def register_estimate_read_module(app, deps):
             sections = j.loads(r[5]) if r[5] else []
         except:
             sections = []
+        if r[5] and ("sourceUnexpectedWorkId" in r[5] or "statementParents" in r[5]):
+            try:
+                from backend.features.estimates.statement_lineage import estimate_sections_for_read
+            except ModuleNotFoundError:
+                from features.estimates.statement_lineage import estimate_sections_for_read
+            try:
+                estimate_sections_for_read(cur, r, role, sections)
+            except Exception:
+                cur.close(); conn.close()
+                raise
         sections, _ = _normalize_estimate_adjustment_rows(sections)
         if role in WORKER_EXECUTION_ROLES:
             allowed_by_scope = _worker_allowed_estimate_items_for_scopes(
@@ -612,7 +656,7 @@ def register_estimate_write_module(app, deps):
                 project_id,
             )
         if project_name:
-            background_tasks.add_task(_run_project_ai_control_safely, project_name, "estimate:create")
+            background_tasks.add_task(_run_project_ai_control_safely, project_name, "estimate:create", company_id, project_id)
         response = {"id":new_estimate_id,"revision":1,"ok":True,"affectedEstimates":affected_estimates,"supplyControlRefresh":supply_refresh}
         if agent_dispatch_report is not None:
             response[
@@ -1249,7 +1293,7 @@ def register_estimate_write_module(app, deps):
             version=new_version,
             sections=new_sections,
         )
-        _run_project_ai_control_safely(project_name, "estimate:update")
+        _run_project_ai_control_safely(project_name, "estimate:update", estimate_scope["companyId"], estimate_scope.get("projectId"))
         response = {"ok": True, "revision": saved_revision, "journalEntries": journal_added, "hiddenWorkActs": acts_added, "brigadeItemsSynced": brigade_synced, "supplyControlRefresh": supply_refresh}
         if _current_user.get("role") not in WORKER_EXECUTION_ROLES:
             try:
@@ -1405,7 +1449,7 @@ def register_estimate_write_module(app, deps):
             sections=estimate_sections,
         )
         if project_name:
-            background_tasks.add_task(_run_project_ai_control_safely, project_name, "estimate:status")
+            background_tasks.add_task(_run_project_ai_control_safely, project_name, "estimate:status", estimate["companyId"], project_id)
         response = {"ok": True, "revision": saved_revision, "status": status, "affectedEstimates": affected_estimates, "supplyControlRefresh": supply_refresh}
         if agent_dispatch_report is not None:
             response[
