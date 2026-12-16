@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import {statementToday} from '../utils/print/signedStatements';
 import {journalRowMatchesProject} from '../features/work-journal/journalProjectMatch';
 import { Eye, FileText } from 'lucide-react';
-import { uniqueStoredProjectForName } from '../features/estimates/projectEstimateOwnership';
+import { estimateHasLoadedSections, estimateKind, estimatePackage } from '../utils/estimateUtils';
+import { sameStoredProjectOwner, uniqueStoredProjectForName } from '../features/estimates/projectEstimateOwnership';
 import { contractsForProject } from '../features/projects/projectContractScope';
 import { expenseBasis, financeRowMatchesProject, portfolioTotals } from '../utils/projectEconomyUtils';
 import { isDirectObjectExpense, projectPaymentCostBesideDirectExpenses } from '../utils/projectPaymentUtils';
@@ -128,11 +129,18 @@ export default function AccountingDocumentsPanel({
     const factCost = expByCategory ? totals.expenses : accExp + paymentJournalOut + directExp;
     const margin = expByCategory ? totals.profit : planDone.done - factCost;
     const materialControl = materialControlSummaryForProject(selectedProject);
+    // A summary-only estimate is not evidence of a zero plan or an overrun.
+    const activePlans = (estimatesList || []).filter(e => sameStoredProjectOwner(selectedProject, e)
+      && e.status === 'Активная' && !e.isTemplate && estimateKind(e) === 'Заказчик');
+    const planReady = !materialControl.unavailable && activePlans.length > 0
+      && new Set(activePlans.map(estimatePackage)).size === activePlans.length
+      && activePlans.every(e => e.sectionsLoaded !== false && estimateHasLoadedSections(e));
     const materialRiskRows = materialControl.outsideRows.length + materialControl.stockMismatchRows.length;
     const moneyText = (value) => formatRub(Number(value || 0));
     const projectInvoices = (invoices || []).filter(invoice => {
       const place = invoice?.location === 'Основной склад' ? '' : (invoice?.project || invoice?.location || '');
-      return place === accountingDocProject;
+      return Boolean(place) && Number(invoice.companyId ?? invoice.company_id) === Number(selectedProject.companyId)
+        && journalRowMatchesProject({...invoice, project:place}, selectedProject, projects);
     });
     const invoiceBasisRows = projectInvoices.map(invoice => {
       const controls = typeof warehouseInvoiceEstimateControl === 'function' ? warehouseInvoiceEstimateControl(invoice).filter(control => control.name) : [];
@@ -160,11 +168,8 @@ export default function AccountingDocumentsPanel({
         priceOverCount,
       };
     }).sort((a, b) => String(b.invoice.date || '').localeCompare(String(a.invoice.date || '')) || Number(b.invoice.id || 0) - Number(a.invoice.id || 0));
-    const invoiceIssueRows = (invoices || [])
-      .filter(invoice => (invoice.project || invoice.location) === accountingDocProject)
-      .flatMap(invoice => warehouseInvoiceEstimateControl(invoice)
-        .filter(control => ['danger', 'warning'].includes(control.severity))
-        .map(control => ({ invoice, control })))
+    const invoiceIssueRows = !planReady ? [] : invoiceBasisRows
+      .flatMap(({invoice, riskControls}) => riskControls.map(control => ({ invoice, control })))
       .slice(0, 12);
 
     return (
@@ -219,13 +224,14 @@ export default function AccountingDocumentsPanel({
           </p>
         </div>
 
-        <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: C.bg, border: '1.5px solid ' + (materialControl.toBuyRows.length ? C.warningBorder : C.successBorder) }}>
+        <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: C.bg, border: '1.5px solid ' + (!planReady ? C.border : materialControl.toBuyRows.length ? C.warningBorder : C.successBorder) }}>
           <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '10px' }}>📦 Материалы по смете: контроль для бухгалтерии</b>
+          {!planReady && <p role="status">{materialControl.error || 'Для сверки нужны строки активной сметы. Сейчас план и расхождения недоступны.'}</p>}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '10px' }}>
-            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>План материалов</p><b style={{ color: C.text, fontSize: '14px' }}>{formatRub(materialControl.planSum || 0)}</b></div>
-            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Получено/накладные</p><b style={{ color: C.success, fontSize: '14px' }}>{formatRub(materialControl.suppliedSum || 0)}</b></div>
-            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Позиций к закупке</p><b style={{ color: materialControl.toBuyRows.length ? C.warning : C.success, fontSize: '14px' }}>{materialControl.toBuyRows.length}</b></div>
-            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Вне сметы/расх.</p><b style={{ color: materialRiskRows ? C.danger : C.success, fontSize: '14px' }}>{materialRiskRows}</b></div>
+            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>План материалов</p><b style={{ color: C.text, fontSize: '14px' }}>{planReady ? formatRub(materialControl.planSum || 0) : '—'}</b></div>
+            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Получено/накладные</p><b style={{ color: C.success, fontSize: '14px' }}>{materialControl.unavailable ? '—' : formatRub(materialControl.suppliedSum || 0)}</b></div>
+            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Позиций к закупке</p><b style={{ color: materialControl.toBuyRows.length ? C.warning : C.success, fontSize: '14px' }}>{planReady ? materialControl.toBuyRows.length : '—'}</b></div>
+            <div><p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Вне сметы/расх.</p><b style={{ color: materialRiskRows ? C.danger : C.success, fontSize: '14px' }}>{planReady ? materialRiskRows : '—'}</b></div>
           </div>
           <p style={{ color: C.textMuted, fontSize: '10px', margin: '8px 0 0', lineHeight: 1.4 }}>
             Счета поставщиков нужно сверять с ведомостью потребности: материал должен быть в смете или в утверждённом изменении, а в печатной ведомости видно, к какой работе относится ресурс.
@@ -240,6 +246,7 @@ export default function AccountingDocumentsPanel({
                   const riskColor = row.dangerCount ? C.danger : row.warningCount ? C.warning : C.success;
                   const riskBg = row.dangerCount ? C.dangerLight : row.warningCount ? C.warningLight : C.successLight;
                   const riskBorder = row.dangerCount ? C.dangerBorder : row.warningCount ? C.warningBorder : C.successBorder;
+                  const verified = planReady && row.controls.length > 0 && row.confirmedControls.length === row.controls.length;
                   const riskText = row.riskControls.length
                     ? [
                       row.outsideCount ? 'вне сметы ' + row.outsideCount : '',
@@ -247,7 +254,7 @@ export default function AccountingDocumentsPanel({
                       row.unitMismatchCount ? 'ед. изм. ' + row.unitMismatchCount : '',
                       row.priceOverCount ? 'цена ' + row.priceOverCount : '',
                     ].filter(Boolean).join(' · ')
-                    : 'подтверждено сметой';
+                    : verified ? 'подтверждено сметой' : '';
 
                   return (
                     <div key={row.invoice.id || row.invoice.number || row.invoice.date} style={{ ...card, padding: '10px', backgroundColor: C.bgAlt, border: '1px solid ' + C.border }}>
@@ -260,7 +267,7 @@ export default function AccountingDocumentsPanel({
                         <div>
                           <p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Строки накладной</p>
                           <b style={{ color: C.text, fontSize: '12px' }}>{row.controls.length}</b>
-                          <span style={{ color: C.textMuted, fontSize: '11px' }}> · по смете {row.confirmedControls.length}</span>
+                          {planReady && <span style={{ color: C.textMuted, fontSize: '11px' }}> · по смете {row.confirmedControls.length}</span>}
                           <p style={{ color: C.textMuted, fontSize: '10px', margin: '4px 0 0' }}>
                             {row.controls.slice(0, 3).map(control => control.canonicalName || control.name).join(' · ') || 'Строки не распознаны'}
                             {row.controls.length > 3 ? ' · +' + (row.controls.length - 3) : ''}
@@ -269,13 +276,15 @@ export default function AccountingDocumentsPanel({
                         <div>
                           <p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Основание</p>
                           <p style={{ color: C.textMuted, fontSize: '10px', margin: 0, lineHeight: 1.35 }}>
-                            {row.controls.slice(0, 3).map(control => {
+                            {!planReady ? '—' : row.controls.slice(0, 3).map(control => {
                               const sections = control.sectionsList?.slice(0, 2).join(' · ') || control.sections || '';
                               return sections || (control.planSourceCount ? 'сметных строк: ' + control.planSourceCount : control.status);
                             }).join(' / ') || 'Нет сметного основания'}
                           </p>
                         </div>
-                        <span style={badge(riskColor, riskBg, riskBorder)}>{riskText}</span>
+                        {planReady && riskText
+                          ? <span style={badge(riskColor, riskBg, riskBorder)}>{riskText}</span>
+                          : <span style={{ color: C.textSec }}>Сверка недоступна</span>}
                       </div>
                     </div>
                   );
