@@ -54,7 +54,10 @@ def register_customer_hidden_acts(app, scope, authenticated, lock_settlement, ef
         for r in rows:
             release = allowed[r['company_id']].get(r['id'])
             if release and release[:2] == (r['project_id'], r['work_journal_id']):
-                r['release'] = release[2:]
+                # Preserve the exact revision of existing confirmations. A
+                # historical receipt alone cannot supply a current room.
+                r['release'] = release[2:4]
+                r['room_name'] = release[4]
             elif not (r['signed_customer'] and
                       (r['company_id'], r['project_id'], r['id'],
                        json.dumps({'revision': revision(r)}, sort_keys=True)) in proofs):
@@ -68,7 +71,7 @@ def register_customer_hidden_acts(app, scope, authenticated, lock_settlement, ef
             return [{'id':r['id'],'companyId':r['company_id'],'projectId':r['project_id'],
                      'actNumber':r['act_number'],'workName':r['work_name'],'sectionName':r['section_name'],
                      'quantity':r['quantity'],'unit':r['unit'],'workDate':r['work_date'],
-                     'conclusion':r['conclusion'],'city':r['city'],
+                     'conclusion':r['conclusion'],'city':r['city'],'roomName':r.get('room_name',''),
                      'signedCustomer':r['signed_customer'],'signedCustomerAt':r['signed_customer_at'],
                      'revision':revision(r)} for r in read(cur,actors)]
 

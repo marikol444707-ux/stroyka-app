@@ -4,7 +4,7 @@ import {buildComputedNotifications} from '../utils/notificationUtils';
 import HiddenActInternalReview from './HiddenActInternalReview';
 
 const act = {id: 12, projectName: 'Школа', actNumber: 'А-10', workName: 'Изоляция',
-  internalReview: {companyId: 5, nextRole: 'технадзор', version: 'a1', complete: false}};
+  internalReview: {companyId: 5, nextRole: 'технадзор', version: 'a1', complete: false, roomName: 'Зал 101'}};
 const oldFetch = global.fetch;
 afterEach(() => {global.fetch = oldFetch;});
 
@@ -14,6 +14,7 @@ test('a returned act requires a reason and sends no signature fields', async () 
     internalReview: {...act.internalReview, version: 'a2', nextRole: 'прораб'},
   })}));
   render(<HiddenActInternalReview C={{}} act={act} userRole="технадзор" setHiddenActs={update}/>);
+  expect(screen.getByText(/Зал 101/)).toBeInTheDocument();
   fireEvent.click(screen.getByText('На доработку'));
   const submit = screen.getByText('Вернуть прорабу');
   expect(submit.disabled).toBe(true);

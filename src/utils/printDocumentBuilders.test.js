@@ -7,12 +7,32 @@ import {
   buildCableJournalDocContent,
   buildWorkJournalDocContent,
   buildJPRDocContent,
+  buildHiddenActDocContent,
   buildExecPackageDocContent,
 } from './printDocumentBuilders';
 
 describe('quality journal export ownership', () => {
   const project = { id: 11, companyId: 2, name: 'Школа', client: 'Наш заказчик' };
   const other = { id: 12, companyId: 3, name: 'Школа', client: 'Чужой заказчик' };
+  test('identical works in two rooms stay distinct in both journals and the reviewed act', () => {
+    const workJournal = ['Зал 101', 'Зал <102> & кухня'].map((roomName, i) => ({
+      id: i + 1, companyId: 2, projectId: 11, description: 'Проводка', roomName,
+      date: '2026-12-16', status: 'Подтверждено', quantity: i + 2, unit: 'м',
+    }));
+    workJournal.push({...workJournal[0], companyId: 3, roomName: 'Чужая комната'});
+    for (const html of [buildJPRDocContent(project, {workJournal}),
+      buildWorkJournalDocContent(workJournal, project, '2026-12-01', '2026-12-31')]) {
+      expect(html).toContain('Зал 101');
+      expect(html).toContain('Зал &lt;102&gt; &amp; кухня');
+      expect(html).not.toContain('Чужая комната');
+      expect(html).not.toContain('<102>');
+    }
+    const act = {workName: 'Проводка', quantity: 3, unit: 'м'};
+    const html = buildHiddenActDocContent({...act, internalReview: {roomName: workJournal[1].roomName}});
+    expect(html).toContain('Зал &lt;102&gt; &amp; кухня');
+    expect(html).not.toContain('Зал 101');
+    expect(buildHiddenActDocContent(act, {workJournal})).not.toContain('Зал 101');
+  });
   const rows = [
     { id: 1, companyId: 2, projectId: 11, projectName: 'Старое имя', materialName: 'OWN', cableBrand: 'OWN' },
     { id: 2, companyId: 3, projectId: 12, projectName: 'Школа', materialName: 'FOREIGN', cableBrand: 'FOREIGN' },

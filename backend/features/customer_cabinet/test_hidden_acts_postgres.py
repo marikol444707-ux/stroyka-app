@@ -64,6 +64,28 @@ class CustomerHiddenActTests(unittest.TestCase):
     def rows(self):
         return self.api(self.customer,'GET','/hidden-works-acts/customer-visible')
 
+    def test_room_is_specific_to_reviewed_journal_and_changes_require_new_release(self):
+        first, second = seed_act(self), seed_act(self)
+        def set_room(act, name):
+            self.sql("""UPDATE work_journal j SET room_name=%s FROM hidden_works_acts h
+                        WHERE h.id=%s AND j.id=h.work_journal_id AND h.company_id=j.company_id""",
+                     (name, act))
+        set_room(first, 'Зал 101')
+        set_room(second, 'Зал 102')
+        acts = self.api(self.fixture['users']['технадзор'], 'GET', '/hidden-works-acts')
+        self.assertEqual({r['id']: r['internalReview']['roomName'] for r in acts if r['id'] in (first, second)},
+                         {first: 'Зал 101', second: 'Зал 102'})
+        review_step(self, first, 'технадзор')
+        rows = {r['id']: r for r in self.rows()}
+        self.assertNotIn(second, rows)
+        self.assertEqual(rows[first]['roomName'], 'Зал 101')
+        before = {'revision': rows[first]['revision']}
+        set_room(first, 'Зал 103')
+        self.assertNotIn(first, {r['id'] for r in self.rows()})
+        review_step(self, first, 'технадзор')
+        self.assertEqual(next(r for r in self.rows() if r['id'] == first)['roomName'], 'Зал 103')
+        self.api(self.customer, 'POST', f'/hidden-works-acts/{first}/customer-confirm', before, expected=409)
+
     def test_published_act_confirmation_is_narrow_and_replay_safe(self):
         row_id=self.seed(); row=next(r for r in self.rows() if r['id']==row_id)
         self.assertEqual(row['projectId'],self.fixture['projectId'])

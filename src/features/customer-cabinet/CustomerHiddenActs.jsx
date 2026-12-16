@@ -14,6 +14,7 @@ export default function CustomerHiddenActs({ project, user, rows = [], loadState
     <p>Акт доступен после согласования технадзором. Подтверждение фиксируется в программе. Подписанные файлы актов доступны в документах объекта.</p>
     {issue ? <p role="status">{issue}</p> : acts.length ? acts.map(row => <article key={row.id} style={{ padding: '12px 0', borderBottom: `1px solid ${C.border}` }}>
       <b>{[row.actNumber, row.workName].filter(Boolean).join(' · ')}</b>
+      {row.roomName && <p style={{overflowWrap: 'anywhere'}}>Помещение · {row.roomName}</p>}
       <p>{[`${Number(row.quantity || 0).toLocaleString('ru-RU')} ${row.unit || ''}`, row.workDate, row.city].filter(Boolean).join(' · ')}</p>
       {row.sectionName && <p>{row.sectionName}</p>}
       {row.conclusion && <p>{row.conclusion}</p>}

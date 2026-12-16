@@ -15,6 +15,9 @@ import { formatMoney, formatRub } from './formatMoney';
 
 export { directorDocStyles, fmtDocMoney } from './printDocumentShared';
 
+const roomLabel = name => String(name || '').trim()
+  ? '<br><span>Помещение · ' + docEsc(name) + '</span>' : '';
+
 const journalExportIdentity = (prefix, project, companyRequisites, companyName, generatedAt) => {
   const req = companyRequisites || {};
   const orgName = req.fullName || req.shortName || companyName || 'Реквизиты организации не заполнены';
@@ -311,7 +314,7 @@ export const buildJPRDocContent = (projectOrName, context = {}) => {
         html += '<p style="font-size:11px;margin:3px 0;color:#444">Исполнитель: <b>' + docEsc(masterName) + '</b></p>';
         html += '<table class="jpr-table"><tr><th>№</th><th>Вид работ</th><th>Раздел сметы</th><th>Ед.</th><th>Кол-во</th><th>Нормативы</th><th>ИТР</th><th>Принял</th></tr>';
         byDate[date][masterName].forEach((work, index) => {
-          html += '<tr><td>' + (index + 1) + '</td><td>' + docEsc(work.description || '') + (work.unexpectedWorkId ? ' <b>🆕</b>' : '') + (work.hiddenWork ? ' <b>🔒</b>' : '') + '</td><td>' + docEsc(work.sectionName || '—') + '</td><td>' + docEsc(work.unit || '') + '</td><td>' + docEsc(work.quantity || 0) + '</td><td>' + docEsc(work.normatives || '—') + '</td><td>' + docEsc(work.responsibleItr || '—') + '</td><td>' + docEsc(work.confirmedBy || '') + '</td></tr>';
+          html += '<tr><td>' + (index + 1) + '</td><td>' + docEsc(work.description || '') + (work.unexpectedWorkId ? ' <b>🆕</b>' : '') + (work.hiddenWork ? ' <b>🔒</b>' : '') + roomLabel(work.roomName) + '</td><td>' + docEsc(work.sectionName || '—') + '</td><td>' + docEsc(work.unit || '') + '</td><td>' + docEsc(work.quantity || 0) + '</td><td>' + docEsc(work.normatives || '—') + '</td><td>' + docEsc(work.responsibleItr || '—') + '</td><td>' + docEsc(work.confirmedBy || '') + '</td></tr>';
         });
         html += '</table>';
       });
@@ -419,7 +422,7 @@ export const buildHiddenActDocContent = (act = {}, context = {}) => {
   html += '— лица, выполнившего работы, подлежащие освидетельствованию: <span class="hwa-val">' + (act.signedSubcontractor || act.brigade || '') + '</span>';
   html += '</div>';
   html += '<div class="hwa-item">произвели осмотр работ, выполненных <span class="hwa-val">' + (act.brigade || '') + '</span>, и составили настоящий акт о нижеследующем:</div>';
-  html += '<div class="hwa-item"><b>1.</b> К освидетельствованию предъявлены следующие работы: <span class="hwa-val">' + (act.workName || '') + '</span> в объёме <b>' + act.quantity + ' ' + (act.unit || '') + '</b>' + (act.sectionName ? ' (раздел сметы «' + act.sectionName + '»)' : '') + '.</div>';
+  html += '<div class="hwa-item"><b>1.</b> К освидетельствованию предъявлены следующие работы: <span class="hwa-val">' + (act.workName || '') + '</span> в объёме <b>' + act.quantity + ' ' + (act.unit || '') + '</b>' + (act.sectionName ? ' (раздел сметы «' + act.sectionName + '»)' : '') + '.' + roomLabel(act.internalReview?.roomName) + '</div>';
   html += '<div class="hwa-item"><b>2.</b> Работы выполнены по проектной документации: <span class="hwa-val">' + (act.projectDocs || '_______________________________________') + '</span></div>';
   html += '<div class="hwa-item"><b>3.</b> При выполнении работ применены: <br/><div class="hwa-block">' + (act.materialsUsed || '_______________________________________').replace(/\n/g, '<br/>') + '</div></div>';
   html += '<div class="hwa-item"><b>4.</b> Предъявлены документы, подтверждающие соответствие работ предъявляемым к ним требованиям: фотофиксация скрытых работ — <b>' + photoCnt + '</b> шт.; сертификаты, паспорта, протоколы испытаний — <b>' + certCnt + '</b> шт. (прилагаются к настоящему акту).</div>';
@@ -477,7 +480,7 @@ export const buildWorkJournalDocContent = (records = [], projectOrName, dateFrom
     html += '<td class="num">' + (index + 1) + '</td>';
     html += '<td>' + formatJournalDate(record.date) + '</td>';
     html += '<td>' + docEsc(record.sectionName || '—') + '</td>';
-    html += '<td>' + docEsc(record.description || '') + (record.hiddenWork ? ' <b>🔒</b>' : '') + '</td>';
+    html += '<td>' + docEsc(record.description || '') + (record.hiddenWork ? ' <b>🔒</b>' : '') + roomLabel(record.roomName) + '</td>';
     html += '<td>' + docEsc(record.unit || '') + '</td>';
     html += '<td class="num">' + docEsc(record.quantity || 0) + '</td>';
     html += '<td>' + docEsc(record.masterName || '—') + '</td>';

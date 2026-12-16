@@ -97,7 +97,7 @@ export default function ProjectHiddenWorksActsPanel({
             style={{width:'100%',minWidth:0,padding:8,marginBottom:8}}>
             <option value="">{available.length?'Выберите запись ЖПР':'Нет загруженных работ без акта'}</option>
             {available.map(row=><option key={row.id} value={row.id}>
-              {['№'+row.id,row.date,row.description,row.quantity+' '+(row.unit||'')].filter(Boolean).join(' · ')}
+              {['№'+row.id,row.date,row.roomName,row.description,row.quantity+' '+(row.unit||'')].filter(Boolean).join(' · ')}
             </option>)}
           </select>
         </label>

@@ -50,7 +50,7 @@ def states(cur, company_id, act_ids):
                   h.materials_used, h.project_docs, h.conclusion, h.comments, h.photos,
                   h.certificates, h.city)::text,
                last_event.id, last_event.content_hash, last_event.next_role,
-               last_event.reason, last_event.reviewed_at
+               last_event.reason, last_event.reviewed_at, j.room_name
         FROM hidden_works_acts h
         JOIN work_journal j ON j.company_id=h.company_id AND j.id=h.work_journal_id
         JOIN projects p ON p.company_id=h.company_id AND p.id=j.project_id
@@ -66,7 +66,10 @@ def states(cur, company_id, act_ids):
           AND NOT EXISTS (SELECT 1 FROM projects other WHERE other.company_id=p.company_id
                           AND other.name=p.name AND other.id<>p.id)
     """, (company_id, act_ids))
-    return {r[0]: (state(company_id, r), r[2]) for r in cur.fetchall()}
+    # The room is already covered by the fingerprint. Keep the display value
+    # on that same scoped snapshot, including after a review decision.
+    return {r[0]: ({**state(company_id, r[:-1]), "roomName": r[-1] or ""}, r[2])
+            for r in cur.fetchall()}
 
 
 def customer_releases(cur, company_id, act_ids):
@@ -90,7 +93,7 @@ def customer_releases(cur, company_id, act_ids):
         stage, source = current[act_id]
         if (source == journal_id and project_id == stage["projectId"]
                 and digest == stage["version"].rsplit(".", 1)[1]):
-            released[act_id] = (project_id, journal_id, event_id, digest)
+            released[act_id] = (project_id, journal_id, event_id, digest, stage["roomName"])
     return released
 
 

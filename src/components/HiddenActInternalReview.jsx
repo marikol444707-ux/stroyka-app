@@ -44,6 +44,7 @@ export default function HiddenActInternalReview({act, userRole, setHiddenActs, C
     color: C.text, borderRadius: 7, fontWeight: 600, fontSize: 12, cursor: 'pointer'};
   return (
     <div onClick={e => e.stopPropagation()} style={{marginTop: 8, fontSize: 12, whiteSpace: 'normal', cursor: 'default'}}>
+      {review.roomName && <div style={{overflowWrap: 'anywhere'}}>Помещение · {review.roomName}</div>}
       <div style={{color: C.textSec}}>Внутреннее согласование</div>
       <b style={{color: review.complete ? C.success : C.text}}>
         {review.complete ? 'Согласовано директором' : labels[review.nextRole]}
