@@ -466,7 +466,12 @@ def _supply_material_estimate_control(cur, project_owner: dict, material_name: s
                      AND COALESCE(smeta_type,'Заказчик') IN ('Заказчик','Материалы')""" + package_clause, tuple(params))
     estimates = _cursor_rows_as_dicts(cur, cur.fetchall())
     estimate_count = len(estimates)
-    for est in estimates:
+    # The default package may search other packages for legacy receipts.
+    # Prefer a match in the requested package irrespective of database order.
+    for est in sorted(estimates, key=lambda row: _supply_work_package(row.get("work_package")) != package):
+        candidate_package = _supply_work_package(est.get("work_package"))
+        if matched_rows and matched_package == package and candidate_package != package:
+            break
         for section in _estimate_sections(est.get("sections_json")):
             section_name = section.get("name") or ""
             for item in section.get("items") or []:
@@ -501,10 +506,12 @@ def _supply_material_estimate_control(cur, project_owner: dict, material_name: s
                     continue
                 match_score = 1.0
                 units_compatible = True
+                if matched_rows and candidate_package != matched_package:
+                    raise HTTPException(409, "Материал есть в нескольких разделах. Укажите раздел сметы.")
                 planned_qty += qty
                 planned_sum += plan_sum
                 matched_rows += 1
-                matched_package = est.get("work_package") or package
+                matched_package = candidate_package
                 candidate = {
                     "name": item_name,
                     "unit": _norm_base_unit(item_unit or "") or item_unit or "",

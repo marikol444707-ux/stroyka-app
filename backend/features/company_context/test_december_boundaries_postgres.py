@@ -537,7 +537,6 @@ class CompanyBoundaries(unittest.TestCase):
         self.assertEqual((result['done'],result['percent']),(122911.93,5))
         self.assertEqual(summary('технадзор'),{'source':'confirmed','percent':5})
 
-
     def test_partial_delivery_against_repeated_request_lines(self):
         from fastapi import HTTPException
         from ..supply_requests import estimate_control as control
@@ -561,11 +560,22 @@ class CompanyBoundaries(unittest.TestCase):
                             (json.dumps(sections), f['estimateId']))
                 cur.execute("""INSERT INTO materials(company_id,project,work_package,name,unit,quantity)
                             VALUES(2,%s,%s,%s,%s,4)""", (owner['name'], package, name, unit))
+
+                # Same material, different package. Only the chosen package funds the order.
+                sections[0]['items'][0]['quantity'] = 27
+                cur.execute("""INSERT INTO estimates(company_id,project_id,project_name,name,version,sections_json,
+                            status,is_template,smeta_type,work_package)
+                            VALUES(2,%s,%s,'Ceiling','1',%s,'Активная',FALSE,'Заказчик','Потолок')""",
+                            (owner['id'], owner['name'], json.dumps(sections)))
+
                 def order(lines, status):
-                    cur.execute("""INSERT INTO supply_requests(company_id,project_id,project,work_package,
+                    # This shared fixture predates migration 0081. Resolve the
+                    # exact project using its ID and company in both checks below.
+                    cur.execute("""INSERT INTO supply_requests(company_id,project,work_package,
                                 material_name,unit,quantity,status,items_json)
-                                VALUES(2,%s,%s,%s,%s,%s,10,%s,%s) RETURNING id""",
-                                (owner['id'], owner['name'], package, name, unit, status, json.dumps(lines)))
+                                VALUES(2,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                                (owner['name'], package, name, unit, sum(x['quantity'] for x in lines),
+                                 status, json.dumps(lines)))
                     return cur.fetchone()[0]
 
                 def balance(exclude=None):
@@ -582,6 +592,8 @@ class CompanyBoundaries(unittest.TestCase):
                                 (company, first, owner['name'], package, name, unit, qty, status))
                 self.assertEqual(balance(), (12, 4, 6, 2))
                 self.assertEqual(balance(first), (12, 4, 0, 8))
+                other = control._supply_material_estimate_control(cur, owner, name, unit, 'Потолок')
+                self.assertEqual((other['plannedQty'], other['requestedQty']), (27, 0))
 
                 def check(*quantities):
                     rows = control._attach_supply_estimate_control(
