@@ -1,4 +1,5 @@
 """Revoke an exact issued chain without editing its financial/stock basis."""
+from backend.features.supplier_offers.test_retry_support import api_after_busy
 from backend.features.warehouse_receipts.test_http_support import confirm_test_receipt, physical_receipt_payload
 import os
 import json
@@ -79,7 +80,7 @@ class SupplierIssuedAccessCorrectionsPostgresTests(unittest.TestCase):
             self.assertEqual(upload.status_code,200,upload.text);url=upload.json()['contentUrl']
         self.api('supplier','PUT',f'/supplier-offers/{offer}',dict(action='respond',requestId=str(uuid.uuid4()),
             quantity=1,pricePerUnit=120,totalPrice=120,deliveryDays=2,paymentTerms='Предоплата 100%',pdfUrl=url))
-        self.api('director','PUT',f'/supplier-offers/{offer}',dict(action='select'),**{'X-Company-Id':'2'})
+        api_after_busy(self, 'director', 'PUT', f'/supplier-offers/{offer}', {'action': 'select'}, company_id=2)
         invoice=self.api('supplier','POST',f'/supplier-offers/{offer}/create-invoice',dict(invoiceNumber='Synthetic issued '+str(offer),amount=120,vatAmount=0))['id']
         delivery=None
         if ship:
