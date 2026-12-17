@@ -33,6 +33,17 @@ export function supplyTaskNotifications(requests, user, companyContext, data = {
       });
     }
   }
+  if (leadership || ['снабженец','прораб','кладовщик'].includes(role)) {
+    for (const row of (data.claims || []).filter(owned)) {
+      if (!['Открыта','В работе'].includes(row.status) || !(Number(row.deliveryId) > 0)
+          || (!leadership && !assigned.has(row.project))) continue;
+      notes.push({
+        id: ['supply-claim', companyId, row.id, row.version, row.status].join(':'),
+        type: 'delivery', recipientUserId: user.id, supplyDeliveryId: row.deliveryId, supplyTaskTab: 'deliveries',
+        text: 'Претензия №' + row.id + ' · ' + row.project + ' · ' + row.status, read: false,
+      });
+    }
+  }
   if (role === 'бухгалтер') {
     for (const row of (data.invoices || []).filter(owned)) {
       if (!['На утверждении','Утверждён','Частично оплачен'].includes(row.status)) continue;

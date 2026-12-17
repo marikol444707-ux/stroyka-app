@@ -650,18 +650,20 @@ test.each(['стройконтроль', 'заказчик', 'менеджер_c
   expect(urls.some((url) => url.includes('/own-expenses'))).toBe(false);
 });
 
-test('supplier initial load populates its linked card and catalog', async () => {
+test('supplier initial load populates its linked card, catalog and claims', async () => {
   const card = { id: 5, userId: 8, name: 'Поставщик' };
   const item = { id: 9, supplierId: 5, materialName: 'Цемент' };
-  const setSuppliers = jest.fn(), setSupplierCatalog = jest.fn();
-  global.fetch = jest.fn(async url => ({ ok: true, json: async () => url.endsWith('/suppliers') ? [card] : url.endsWith('/supplier-catalog') ? [item] : [] }));
+  const setSuppliers = jest.fn(), setSupplierCatalog = jest.fn(), setSupplyClaims = jest.fn();
+  const claim = {id: 17, supplierId: 5, status: 'Открыта'};
+  global.fetch = jest.fn(async url => ({ ok: true, json: async () => url.endsWith('/suppliers') ? [card] : url.endsWith('/supplier-catalog') ? [item] : url.endsWith('/supply-claims') ? [claim] : [] }));
   const { result } = renderHook(() => useJournalHarness({}, {
     user: { id: 8, role: 'поставщик' }, roleFlagsForUser: () => ({ role: 'поставщик' }),
-    setSuppliers, setSupplierCatalog,
+    setSuppliers, setSupplierCatalog, setSupplyClaims,
   }));
   await act(async () => { await result.current.loadMobileInitial(); });
   expect(setSuppliers).toHaveBeenCalledWith([card]);
   expect(setSupplierCatalog).toHaveBeenCalledWith([item]);
+  expect(setSupplyClaims).toHaveBeenCalledWith([claim]);
 });
 
 

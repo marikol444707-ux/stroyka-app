@@ -225,7 +225,7 @@ export function useAppCoreRuntime({
     leads: activePage === 'crm' ? appMainState.leads : newLeads,
     unexpectedWorksList: appMainState.unexpectedWorksList,
     supplyTasks: [...maxAlerts, ...supplyTaskNotifications(appMainState.supplyRequests, currentUser, companyContext, {
-      offers: appMainState.supplierOffers, invoices: appMainState.supplierInvoices, deliveries: appMainState.supplyDeliveries,
+      claims: appMainState.supplyClaims, offers: appMainState.supplierOffers, invoices: appMainState.supplierInvoices, deliveries: appMainState.supplyDeliveries,
     })],
     loadAuditLog,
     notifications,

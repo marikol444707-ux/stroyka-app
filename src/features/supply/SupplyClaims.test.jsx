@@ -413,3 +413,14 @@ test('refresh after a committed lost response preserves the frozen command and r
   expect(JSON.parse(posts[1]).expectedVersion).toBe(3);
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
+
+test('a newly received shortage refreshes the empty list without leaving the deliveries tab', async () => {
+  global.fetch = jest.fn().mockResolvedValueOnce(response(list([]))).mockResolvedValueOnce(response(list()));
+  const {rerender} = render(<SupplyClaims {...props} supplyClaims={[]} />);
+  expect(await screen.findByText('Претензий нет.')).toBeInTheDocument();
+  rerender(<SupplyClaims {...props} supplyClaims={[claim]} />);
+  expect(screen.queryByText('Претензий нет.')).toBeNull();
+  expect(await screen.findByRole('button', {name:'Открыть претензию 7'})).toBeInTheDocument();
+  rerender(<SupplyClaims {...props} supplyClaims={[{...claim}]} />);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});

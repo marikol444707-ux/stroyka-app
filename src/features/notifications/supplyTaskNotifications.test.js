@@ -94,3 +94,16 @@ test('the author learns that their own shipment is in transit without a second f
   ]);
   expect(supplyTaskNotifications([row],actor,ctx('прораб'))).toEqual([]);
 });
+
+test('claims follow the delivery, company, project and revision until resolution', () => {
+  const base = {id:91,companyId:4,project:'Учебный',status:'Открыта',version:1,deliveryId:17};
+  const notes = (role,change={}) => supplyTaskNotifications([],actor,ctx(role),{claims:[{...base,...change}]});
+  for (const role of ['директор','зам_директора','снабженец','прораб','кладовщик']) {
+    expect(notes(role)).toEqual([expect.objectContaining({type:'delivery',supplyDeliveryId:17,supplyTaskTab:'deliveries'})]);
+    expect(notes(role,{version:2})[0].id).not.toBe(notes(role)[0].id);
+    expect(notes(role,{companyId:7})).toEqual([]);
+    expect(notes(role,{status:'Решена'})).toEqual([]);
+  }
+  expect(notes('снабженец',{project:'Другой'})).toEqual([]);
+  expect(notes('мастер')).toEqual([]);
+});

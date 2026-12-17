@@ -245,6 +245,8 @@ export const useAppDataLoaders = (ctx) => {
       if (['директор','зам_директора','снабженец','прораб',...EXECUTOR_ROLES].includes(role))
         refresh('/supply-requests', setSupplyRequests);
       if (['директор','зам_директора','снабженец'].includes(role)) refresh('/supplier-offers', setSupplierOffers);
+      if (isSupplyRole && ['директор','зам_директора','снабженец','кладовщик','прораб'].includes(role))
+        refresh('/supply-claims', setSupplyClaims);
       if (['кладовщик','прораб'].includes(role)) refresh('/supply-deliveries', setSupplyDeliveries);
     }
     if (role === 'бухгалтер' && canSeeSupplierInvoices) refresh('/supplier-invoices', setSupplierInvoices);
@@ -432,7 +434,7 @@ export const useAppDataLoaders = (ctx) => {
         const shouldLoadAccountingAtBoot = canLoadAccountingDataForRole(role) || isFinanceRole;
         const shouldLoadBrigadeAtBoot = shouldLoadPeopleAtBoot || shouldLoadAccountingAtBoot || isWorkerRole;
         const [
-          p,u,sr,ait,oe,pp,wm,wj,s,pw,ct,ia,mp,bc,abi,est,er,hwa,mij,cbj,sva,pdocs,pmeas,supplierCards,supplierItems,pres
+          p,u,sr,ait,oe,pp,wm,wj,s,pw,ct,ia,mp,bc,abi,est,er,hwa,mij,cbj,sva,pdocs,pmeas,supplierCards,supplierItems,pres,supplierClaims
         ] = await Promise.all([
           role === 'поставщик' ? Promise.resolve([]) : getApi('/projects'),
           shouldLoadUsersAtBoot ? getApi('/users') : Promise.resolve([]),
@@ -460,9 +462,11 @@ export const useAppDataLoaders = (ctx) => {
           role === 'поставщик' ? getApi('/suppliers') : Promise.resolve([]),
           role === 'поставщик' ? getApi('/supplier-catalog') : Promise.resolve([]),
           canSeeProjectDocs ? getApi('/prescriptions') : Promise.resolve([]),
+          role === 'поставщик' ? getApi('/supply-claims') : null,
           loadCostSources(isFinanceRole, 'dashboard'),
         ]);
         if (role === 'поставщик') {
+          setSupplyClaims(Array.isArray(supplierClaims) ? supplierClaims : []);
           setSuppliers(Array.isArray(supplierCards) ? supplierCards : []);
           setSupplierCatalog(Array.isArray(supplierItems) ? supplierItems : []);
         }
@@ -570,7 +574,8 @@ export const useAppDataLoaders = (ctx) => {
     if (page === 'dashboard') return loadMobileScopeOnce('mobile:dashboard', async () => {
       const compareOffers = supplyReader && ['директор','зам_директора','снабженец'].includes(role);
       const reviewInvoices = role === 'бухгалтер' && canSeeSupplierInvoices;
-      const [aif,ait,sh,sd,scat,offers,invoices] = await Promise.all([
+      const reviewClaims = isSupplyRole && ['директор','зам_директора','снабженец','кладовщик','прораб'].includes(role);
+      const [aif,ait,sh,sd,scat,offers,invoices,claims] = await Promise.all([
         canSeeProjectDocs ? getApi('/ai-findings') : Promise.resolve([]),
         canSeeProjectDocs ? getApi(assignmentsPathForRole(role)) : Promise.resolve([]),
         (isSupplyRole || isWarehouseRole || isFinanceRole) ? getApi('/supply-history') : Promise.resolve([]),
@@ -578,7 +583,9 @@ export const useAppDataLoaders = (ctx) => {
         role !== 'главный_инженер' && (isSupplyRole || isWarehouseRole || isFinanceRole || role === 'поставщик') ? getApi('/supplier-catalog') : Promise.resolve([]),
         compareOffers ? getApi('/supplier-offers') : null,
         reviewInvoices ? getApi('/supplier-invoices') : null,
+        reviewClaims ? getApi('/supply-claims') : null,
       ]);
+      if (reviewClaims) setSupplyClaims(Array.isArray(claims) ? claims : []);
       if (compareOffers) setSupplierOffers(Array.isArray(offers) ? offers : []);
       if (reviewInvoices) setSupplierInvoices(Array.isArray(invoices) ? invoices : []);
       setAiFindings(Array.isArray(aif)?aif:[]);

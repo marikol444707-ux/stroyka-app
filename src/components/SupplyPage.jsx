@@ -343,7 +343,7 @@ export default function SupplyPage({
       )}
 
       {curTab === 'deliveries' && (<>
-        <SupplyClaims API={API} C={C} user={user} companyContext={companyContext} onChanged={loadAll} />
+        <SupplyClaims supplyClaims={supplyClaims} API={API} C={C} user={user} companyContext={companyContext} onChanged={loadAll} />
         <SupplyDeliveriesPanel
           companyId={companyContext?.selectedCompanyId}
           onStandaloneReceipt={onStandaloneReceipt}
