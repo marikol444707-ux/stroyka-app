@@ -776,6 +776,65 @@ class CompanyBoundaries(unittest.TestCase):
         finally:
             self.sql(update,(json.dumps([f["project"]]),uid))
 
+    def test_ai_control_same_name_different_companies(self):
+        from fastapi import HTTPException
+        from psycopg2.extras import RealDictCursor
+        from backend.features.ai_findings.service import validate_linked_entity_owner
+
+        name, mine = self.fixture['project'], self.fixture['projectId']
+        self.add_role('зам_директора')
+        deputy = self.fixture['users']['зам_директора']
+        db = self.main.get_db()
+        try:
+            db.autocommit = False
+            with db.cursor(cursor_factory=RealDictCursor) as cur:
+                def insert(query, *args):
+                    cur.execute(query + ' RETURNING id', args)
+                    return cur.fetchone()['id']
+
+                other = insert('INSERT INTO projects(name,company_id) VALUES(%s,3)', name)
+                project = dict(id=mine, companyId=2, name=name)
+                room = insert("""INSERT INTO rooms(company_id,project_id,project,name,floor_area,wall_area,ceiling_area,height)
+                                 VALUES(2,%s,%s,'Зал',0,12,10,3)""", mine, name)
+                keys = [f'ROOM_CONTROL:room:{room}:floor_area']
+                for kind in ('window', 'door'):
+                    item = insert(f'INSERT INTO room_{kind}s(room_id,company_id,project_id,width,height,reveal_depth)'
+                                  ' VALUES(%s,2,%s,0,1,1)', room, mine)
+                    keys.append(f'ROOM_CONTROL:{kind}:{item}:size')
+                broken = insert('INSERT INTO room_doors(room_id,company_id,project_id) VALUES(%s,2,%s)', room, other)
+                foreign = insert('INSERT INTO rooms(company_id,project_id,project) VALUES(3,%s,%s)', other, name)
+                unowned = insert('INSERT INTO rooms(project) VALUES(%s)', name)
+                for kind, record in (('room', foreign), ('room', unowned), ('room_door', broken)):
+                    with self.assertRaises(HTTPException) as denied:
+                        validate_linked_entity_owner(cur, project, kind, record)
+                    self.assertIn(denied.exception.status_code, (404, 409))
+                for cid, pid in ((2, mine), (3, other)):
+                    journal = insert('INSERT INTO work_journal(company_id,project_id,project) VALUES(%s,%s,%s)',
+                                     cid, pid, name)
+                    norm = insert('INSERT INTO material_norm_suggestions(company_id,project_name) VALUES(%s,%s)',
+                                  cid, name)
+                    for kind, record in (('work_journal', journal), ('material_norm_suggestion', norm)):
+                        if cid == 2:
+                            validate_linked_entity_owner(cur, project, kind, record)
+                        else:
+                            with self.assertRaises(HTTPException) as denied:
+                                validate_linked_entity_owner(cur, project, kind, record)
+                            self.assertEqual(denied.exception.status_code, 409)
+
+                for _ in range(2):
+                    self.main._run_project_ai_control(cur, name, deputy, project_owner=project)
+                    cur.execute("""SELECT f.linked_entity_type FROM ai_findings f JOIN ai_tasks t
+                                     ON t.finding_id=f.id AND t.company_id=f.company_id AND t.project_id=f.project_id
+                                    WHERE f.company_id=2 AND f.project_id=%s AND f.dedupe_key=ANY(%s)""",
+                                (mine, keys))
+                    self.assertCountEqual([r['linked_entity_type'] for r in cur.fetchall()],
+                                          ['room', 'room_window', 'room_door'])
+                    cur.execute('SELECT id FROM ai_findings WHERE project_id=%s', (other,))
+                    self.assertEqual(cur.fetchall(), [])
+        finally:
+            db.rollback()
+            db.close()
+
     def test_ai_control_persists_project_task_on_repeat(self):
         from psycopg2.extras import RealDictCursor
         f = self.fixture
