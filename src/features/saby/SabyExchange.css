@@ -1,0 +1,8 @@
+.finance-desk.saby h2,.finance-desk.saby h3,.finance-desk.saby p {margin:0;line-height:1.55}
+.finance-desk.saby nav,.finance-desk.saby .saby-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.finance-desk.saby .saby-actions {margin-top:8px}
+.finance-desk.saby .saby-actions>div {flex:1 1 100%;min-width:0}
+.finance-desk.saby nav button[aria-pressed=false],.finance-desk.saby header button {background:#e5efee;color:#114c47}
+.finance-desk.saby [role=status] {padding:10px 12px;border-radius:8px;background:#d9f3ea;color:#164e41}
+.finance-desk.saby article article {padding:10px;border-radius:8px;background:#8195a51a}
+.finance-desk.saby [type=date] {min-width:0}

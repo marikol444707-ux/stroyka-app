@@ -1445,6 +1445,168 @@
     {
       "dependencies": [
         {
+          "callable": "session",
+          "parameter": "s",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/company-documents/saby/{company_id}/{project_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "session",
+          "parameter": "s",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/company-documents/saby/{company_id}/{project_id}/check/{item_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "session",
+          "parameter": "s",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/company-documents/saby/{company_id}/{project_id}/draft/{doc_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "session",
+          "parameter": "s",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/company-documents/saby/{company_id}/{project_id}/files"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "session",
+          "parameter": "s",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/company-documents/saby/{company_id}/{project_id}/import"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "session",
+          "parameter": "s",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/company-documents/saby/{company_id}/{project_id}/in/{item_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "session",
+          "parameter": "s",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/company-documents/saby/{company_id}/{project_id}/list"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "session",
+          "parameter": "s",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/company-documents/saby/{company_id}/{project_id}/out/{doc_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "session",
+          "parameter": "s",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/company-documents/saby/{company_id}/{project_id}/xml"
+    },
+    {
+      "dependencies": [
+        {
           "callable": "get_current_user",
           "parameter": "current_user",
           "roles": null

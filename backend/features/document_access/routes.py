@@ -385,3 +385,5 @@ def register_document_access_module(app, deps):
                 conn.close()
 
     register_original_routes(app, deps, load_file, authorize_file, build_content_response)
+    from ..saby.routes import register_saby
+    register_saby(app, deps, load_file, authorize_file, build_content_response)

@@ -216,3 +216,101 @@ class AdvanceTests(unittest.TestCase):
             ids={p['id'] for p in self.api(user,'GET',url)}
             self.assertEqual(ids.intersection({cash,reversal,new}),{new})
         self.assertEqual(self.confirm(self.intent(new,cert,5000))['amount'],'80.05')
+
+    def test_saby_two_way_drafts_inbox_and_company_boundaries(self):
+        import base64
+        from backend.features.saby import client
+        from backend.features.saby.test_saby import CONFIG, DOC, XML
+        migration=import_module('migrations.versions.0160_saby_exchange')
+        with patch.object(migration.op,'execute',self.sql):
+            migration.upgrade()
+        root='/company-documents/saby/2/'+str(self.project)
+        def call(path='',data=None,status=200,who=None):
+            return self.api(who or self.accountant,'POST' if data is not None else 'GET',
+                            root+path,data,expected=status)
+        def raw(path,who=None,**kwargs):
+            token=self.main.create_auth_token(who or self.accountant,two_factor_passed=True)
+            return self.client.request('POST' if kwargs else 'GET',root+path,
+                headers={'Authorization':'Bearer '+token,'X-Company-Id':'2','X-Company-Mode':'company'},**kwargs)
+        self.assertFalse(call()['configured'])
+        self.assertIn(raw('',self.customer).status_code,(403,409))
+        self.assertIn(raw('',self.users['stranger']).status_code,(403,409))
+        files={'file':('invoice.xml',XML,'application/xml')}
+        preview=raw('/xml',files=files)
+        self.assertEqual(preview.status_code,200,preview.text)
+        self.assertFalse(call()['history'])
+        self.assertEqual(raw('/xml',files=files,data={'confirmation':'wrong'}).status_code,409)
+        saved=raw('/xml',files=files,data={'confirmation':preview.json()['stamp']}).json()
+        self.assertFalse(saved['duplicate'])
+        attachment='/in/'+str(saved['id'])
+        self.assertEqual(raw(attachment,self.director).content,XML)
+        self.assertIn(raw(attachment,self.customer).status_code,(403,409))
+        self.assertIn(raw(attachment,self.users['stranger']).status_code,(403,409))
+        issued=[]
+        def remote(url,data=None,token=None,**kw):
+            if url.endswith('/oauth/service/'):
+                return {'token':'fixture'}
+            self.assertEqual(token,'fixture')
+            if url.endswith('/file/verify'):
+                return base64.b64decode(issued[-1]['Вложение'][0]['Файл']['ДвоичныеДанные'])
+            if url.endswith('/file/test'):
+                return XML
+            method=data['method']
+            if method=='СБИС.СписокДокументов':
+                self.assertEqual(data['params']['Фильтр']['НашаОрганизация'],DOC['НашаОрганизация'])
+                return {'result':{'Документ':[DOC,{**DOC,'НашаОрганизация':{}}]}}
+            if method=='СБИС.ПрочитатьДокумент':
+                if data['params']['Документ']['Идентификатор']=='lost-id':
+                    name=issued[-1]['Вложение'][0]['Файл']['Имя']
+                    return {'result':{**issued[-1],'Направление':'Исходящий','Идентификатор':'lost-id',
+                        'Вложение':[{'Файл':{'Имя':name,'Ссылка':client.ORIGIN+'/file/verify'}}]}}
+                return {'result':DOC}
+            self.assertEqual(method,'СБИС.ЗаписатьДокумент')
+            issued.append(data['params']['Документ'])
+            if len(issued)>1:
+                raise client.unavailable()
+            return {'result':{'Идентификатор':'draft-id'}}
+        cert=self.statement('300.00')
+        with patch.dict(os.environ,CONFIG),patch.object(client,'transport',side_effect=remote):
+            docs=call()
+            self.assertTrue(docs['configured'])
+            self.assertNotIn('test-key',str(docs))
+            query={'kind':'ДокОтгрВх','from':'2026-12-01','to':'2026-12-17'}
+            self.assertEqual(len(call('/list',query)['rows']),1)
+            item=call('/files',{'remoteId':'abc'})[0]
+            self.assertNotIn('/file/test',str(item))
+            call('/import',dict(item,stamp='stale'),409)
+            self.assertTrue(call('/import',item)['duplicate'])
+            self.assertEqual(len(call()['history']),1)
+            target=next(d for d in docs['documents'] if d['documentId']==cert['id'])
+            path='/draft/'+str(cert['id'])
+            payload=dict(stamp=target['stamp'],confirm=True)
+            call(path,dict(payload,stamp='changed'),409)
+            call(path,dict(payload,confirm=False),422)
+            self.sql("UPDATE clients SET name='Изменённое имя' WHERE company_id=2 AND id=%s",(self.customer_client_id,))
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results=list(pool.map(lambda _:raw(path,json=payload),range(2)))
+            self.assertTrue(any(r.status_code==200 for r in results))
+            self.assertEqual(len(issued),1)
+            self.assertTrue(call(path,payload)['duplicate'])
+            self.assertEqual(len(issued),1)
+            self.assertEqual(issued[0]['Контрагент']['СвЮЛ']['ИНН'],'2632090186')
+            self.assertEqual(issued[0]['Тип'],'ДокОтгрИсх')
+            source=raw('/out/'+str(cert['id'])+'?version='+target['stamp'])
+            self.assertEqual(source.status_code,200)
+            self.assertTrue(source.content.startswith(b'%PDF'))
+            self.assertEqual(base64.b64decode(issued[0]['Вложение'][0]['Файл']['ДвоичныеДанные']),source.content)
+            path='/draft/'+str(self.contract['id'])
+            payload=dict(stamp=self.contract['partySnapshotHash'],confirm=True)
+            call(path,payload,502)
+            call(path,payload,409)
+            self.assertEqual(len(issued),2)
+            self.assertEqual(call()['history'][0]['state'],'unknown')
+            self.assertEqual(issued[1]['Тип'],'ДоговорДок')
+
+            check='/check/'+str(call()['history'][0]['id'])
+            call(check,{'remoteId':'abc'},409)
+            self.assertEqual(call(check,{'remoteId':'lost-id'})['remoteId'],'lost-id')
+            self.assertEqual(call()['history'][0]['state'],'draft')
+            self.assertTrue(call(path,payload)['duplicate'])
+            self.assertEqual(len(issued),2)
