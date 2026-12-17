@@ -54,7 +54,7 @@ def verified_statement(cur, company, project, name, doc_id, expected_hash):
     return doc
 
 
-def record_receipt(cur, data, actor, company, project, name, package, amount, day, note, author):
+def record_receipt(cur, data, actor, company, project, name, package, amount, day, note, author, *, from_exchange=False):
     doc_id = data.get("customerActDocumentId")
     if type(doc_id) is not int or doc_id <= 0 or type(project) is not int or project <= 0:
         raise HTTPException(422, "Выберите объект и документ КС")
@@ -62,6 +62,8 @@ def record_receipt(cur, data, actor, company, project, name, package, amount, da
         command = str(UUID(str(data.get("customerActPaymentKey"))))
     except ValueError:
         raise HTTPException(422, "Обновите форму платежа и повторите ввод") from None
+    if not from_exchange and UUID(command).version == 8:
+        raise HTTPException(409, "Обновите страницу и проверьте файл в разделе обмена с 1С")
     if not installed(cur):
         raise HTTPException(409, "Связь платежей с КС пока недоступна на этой версии базы")
     value = Decimal(str(amount))
