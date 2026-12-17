@@ -1,11 +1,21 @@
 // Read text only, from the sanitized preview. No external URLs, HTML or
 // formula strings are evaluated by either exporter.
 function documentBlocks(html) {
-  const root=new DOMParser().parseFromString(html,'text/html').querySelector('section.signed-statement');
+  const doc=new DOMParser().parseFromString(html,'text/html');
+  const root=doc.querySelector('section.brigade-export,section.signed-statement');
+  if (root?.classList.contains('brigade-export')) {
+    root.querySelectorAll('.contract-work-scroll').forEach(box=>box.replaceWith(...box.childNodes));
+    root.querySelectorAll('br,.sig').forEach(node=>node.before('\n'));
+    root.querySelectorAll('td table').forEach(table=>{
+      table.replaceWith(Array.from(table.rows,tr=>Array.from(tr.cells,cell=>cell.textContent).join('  ')).join('\n'));
+    });
+  }
   if (!root) throw new Error('Откройте подготовленный документ');
   return Array.from(root.children,element=>{
     if (element.tagName!=='TABLE') return {text:element.textContent,heading:element.tagName.startsWith('H')};
-    return {rows:Array.from(element.rows,tr=>Array.from(tr.cells,cell=>cell.textContent)),
+    return {rows:Array.from(element.rows,tr=>Array.from(tr.cells).flatMap(cell=>[
+      cell.textContent,...Array(Math.min(cell.colSpan,6)-1).fill('')
+    ])),
       header:!!element.querySelector('th')};
   });
 }

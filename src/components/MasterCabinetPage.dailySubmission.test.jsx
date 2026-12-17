@@ -226,6 +226,8 @@ test('N98 waits for project loading before reporting an empty assignment', () =>
 
 test('master selects a room on the current project and submits evidence without pricing',async()=>{
   const old=global.fetch;
+  const descriptor=Object.getOwnPropertyDescriptor(window,'crypto');
+  Object.defineProperty(window,'crypto',{configurable:true,value:require('crypto').webcrypto});
   global.fetch=jest.fn(async()=>response({id:47}));
   try {
     renderCabinet([estimate],[contractItem],{rooms:[{id:41,projectId:11,name:'Зал А'},{id:42,projectId:12,name:'Другой зал'}]});
@@ -242,5 +244,71 @@ test('master selects a room on the current project and submits evidence without 
     const body=JSON.parse(global.fetch.mock.calls.find(([url])=>url.endsWith('/unexpected-works'))[1].body);
     expect(body).toMatchObject({reason:'Изменение проекта',notes:expect.stringContaining('Помещение — Зал А'),projectId:11});
     expect(body).not.toHaveProperty('price');
-  } finally {global.fetch=old;}
+  } finally {
+    global.fetch=old;
+    if (descriptor) Object.defineProperty(window,'crypto',descriptor);
+    else delete window.crypto;
+  }
+});
+
+describe('master extra work with an unstable connection', () => {
+  const originalFetch = global.fetch;
+  const cryptoDescriptor = Object.getOwnPropertyDescriptor(window, 'crypto');
+  const requests = () => global.fetch.mock.calls.filter(([url]) => url.endsWith('/unexpected-works'));
+  beforeEach(() => {
+    Object.defineProperty(window, 'crypto', {configurable:true, value:require('crypto').webcrypto});
+    global.fetch = jest.fn(async () => response({id:47}));
+  });
+  afterEach(() => {
+    global.fetch = originalFetch;
+    if (cryptoDescriptor) Object.defineProperty(window, 'crypto', cryptoDescriptor);
+    else delete window.crypto;
+  });
+  function start() {
+    const stubs = renderCabinet();
+    fireEvent.click(screen.getByRole('button', {name:/Допработа/}));
+    fireEvent.change(screen.getByPlaceholderText('Что нужно выполнить'), {target:{value:'Откосы'}});
+    fireEvent.change(screen.getByPlaceholderText('Кол-во'), {target:{value:'2.5'}});
+    const send = screen.getByRole('button', {name:'Отправить на согласование'});
+    const camera = screen.getByText('Фото основания').parentElement.parentElement.querySelector('input[capture]');
+    return {...stubs, send, camera};
+  }
+  test('waits for the camera and retries the failed upload without requiring another shot', async () => {
+    const {appendPhotos,send,camera} = start();
+    let fail;
+    appendPhotos.mockImplementationOnce(() => new Promise((_,reject) => { fail=reject; }));
+    const shot = new File(['jpg'], 'room.jpg', {type:'image/jpeg'});
+    fireEvent.change(camera, {target:{files:[shot]}});
+    expect(send).toBeDisabled();
+    fireEvent.click(send);
+    expect(requests()).toHaveLength(0);
+    await act(async () => fail(new Error('Нет сети')));
+    expect(send).toBeDisabled();
+    fireEvent.click(screen.getByText('Повторить загрузку'));
+    await waitFor(() => expect(send).toBeEnabled());
+    expect(appendPhotos.mock.calls[1][1]).toEqual([shot]);
+    fireEvent.click(send);
+    await waitFor(() => expect(screen.queryByPlaceholderText('Что нужно выполнить')).toBeNull());
+    expect(requests()).toHaveLength(1);
+    expect(JSON.parse(requests()[0][1].body).photoUrl).toBe(PHOTO);
+  });
+  test('double tap and lost response resend the exact command once', async () => {
+    const {send,notify} = start();
+    let finish;
+    global.fetch.mockImplementationOnce(() => new Promise(resolve => { finish=resolve; }));
+    fireEvent.click(send);
+    fireEvent.click(send);
+    expect(requests()).toHaveLength(1);
+    expect(send).toBeDisabled();
+    await act(async () => finish(response({},504)));
+    expect(screen.getByPlaceholderText('Что нужно выполнить')).toHaveValue('Откосы');
+    global.fetch.mockRejectedValueOnce(new TypeError('offline'));
+    fireEvent.click(send);
+    await waitFor(() => expect(send).toBeEnabled());
+    fireEvent.click(send);
+    await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
+    expect(requests()).toHaveLength(3);
+    expect(new Set(requests().map(([,opts]) => opts.body)).size).toBe(1);
+    expect(JSON.parse(requests()[0][1].body).requestId).toMatch(/^[a-f0-9-]{36}$/);
+  });
 });

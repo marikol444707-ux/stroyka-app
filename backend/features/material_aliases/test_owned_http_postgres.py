@@ -72,6 +72,17 @@ class OwnedAliasHttpPostgresTests(support.ScopedAliasPostgresTests):
         self.api('POST', '/company-material-aliases', dict(companyId=2, aliasName='Brand',
             canonicalName='Denied', expectedAliasId=None), expected=403)
 
+    def test_crm_manager_has_no_material_alias_access_even_in_own_company(self):
+        own = self.create()
+        uid = self.fixture['users']['foreman']['id']
+        self.sql("UPDATE user_company_roles SET role='менеджер_crm' WHERE user_id=%s AND company_id=2", (uid,))
+        self.addCleanup(self.sql, "UPDATE user_company_roles SET role='прораб' WHERE user_id=%s AND company_id=2", (uid,))
+        self.api(actor='foreman', expected=403)
+        self.api('POST', '/company-material-aliases', dict(companyId=2, aliasName='Brand',
+            canonicalName='Denied', expectedAliasId=own['id']), actor='foreman', expected=403)
+        self.api('DELETE', '/company-material-aliases/'+own['id']+'?companyId=2', actor='foreman', expected=403)
+        self.assertEqual(self.api()['items'][0]['id'], own['id'])
+
     def test_http_effective_role_not_profile_role(self):
         uid = self.fixture['users']['director']['id']
         self.sql("UPDATE user_company_roles SET role='мастер' WHERE user_id=%s AND company_id=2", (uid,))

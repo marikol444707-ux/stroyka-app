@@ -1,3 +1,4 @@
+import ControlOriginals from './ControlOriginals';
 import React, { useState } from 'react';
 import { Check, Eye, Plus, Trash2, Upload, X } from 'lucide-react';
 import { API } from '../api';
@@ -242,6 +243,9 @@ export default function ProjectDocumentsRegistryPanel({
         </p>
       </div>
 
+      {projectId && (readOnly || user?.role==='директор') && projectDocuments.some(d=>belongs(d) && (d.scanUrl || d.originalApprovalRequired)) &&
+        <ControlOriginals key={projectId+':'+user.id+':'+user.role} projectId={projectId} director={!readOnly}
+          fileSrc={fileSrc} docs={projectDocuments.filter(belongs)}/>}
       {!readOnly && <div style={{display: 'flex', justifyContent: 'flex-end', marginBottom: '12px'}}>
         <button onClick={toggleNewDocument} style={btnO}>
           <Plus size={14}/>Добавить документ
@@ -372,7 +376,7 @@ export default function ProjectDocumentsRegistryPanel({
                   }}>
                     {signed ? '✅ Подписан' : doc.scanUrl ? '📎 Скан есть' : '⏳ ' + doc.signStatus}
                   </span>
-                  {doc.scanUrl && (
+                  {!readOnly && doc.scanUrl && (
                     <a href={fileSrc(doc.scanUrl)} target="_blank" rel="noreferrer" style={{...btnB, padding: '4px 8px', fontSize: '11px', textDecoration: 'none'}}>
                       <Eye size={11}/>Скан
                     </a>

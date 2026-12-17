@@ -66,9 +66,12 @@ def register_owned_record_routes(app, deps):
                 clauses, params = [], []
                 customer_companies = set()
                 technical_companies = set()
+                controlled = set()
                 for actor in actors:
                     where, values = scope.visible([actor], read_roles)
                     role = actor.get('role')
+                    if table == 'project_documents' and role == 'стройконтроль':
+                        controlled.add(int(actor.get('companyId') or actor.get('company_id')))
                     if table == 'project_documents' and role in TECHNICAL_READERS:
                         technical_companies.add(int(actor.get('companyId') or actor.get('company_id')))
                     if role == 'заказчик':
@@ -140,6 +143,9 @@ def register_owned_record_routes(app, deps):
                     record.pop('notes',None)
                 if record['companyId'] in technical_companies:
                     _technical_document(record)
+                if record['companyId'] in controlled and record.get('scanUrl'):
+                    record['scanUrl'] = ''
+                    record['originalApprovalRequired'] = True
                 result.append(record)
             return result
 

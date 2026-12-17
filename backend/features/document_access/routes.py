@@ -5,6 +5,7 @@ import psycopg2.extras
 from fastapi import Depends, Header, HTTPException
 from fastapi.responses import StreamingResponse
 
+from .control_originals import reject_direct_original, register_original_routes
 from .service import (
     document_response_policy,
     require_document_storage_identity,
@@ -126,7 +127,7 @@ def register_document_access_module(app, deps):
             expected_s3_urls=s3_urls_for_key(storage_key) if storage_key else (),
         )
 
-    def authorize_file(cur, current_user, row, action_mode, x_company_id, x_company_mode):
+    def authorize_file(cur, current_user, row, action_mode, x_company_id, x_company_mode, *, single_issue=False):
         from .platform_files import authorize_platform_document
         if authorize_platform_document(cur, current_user, row, action_mode):
             return current_user
@@ -172,6 +173,8 @@ def register_document_access_module(app, deps):
                 raise HTTPException(403, "Заказчик не может удалять вложения объекта")
             from .customer_files import authorize_customer_read
             authorize_customer_read(cur, actor, row)
+        if not single_issue:
+            reject_direct_original(cur, actor, row)
         return actor
 
     def load_file(cur, file_id, *, for_update=False):
@@ -380,3 +383,5 @@ def register_document_access_module(app, deps):
             finally:
                 cur.close()
                 conn.close()
+
+    register_original_routes(app, deps, load_file, authorize_file, build_content_response)

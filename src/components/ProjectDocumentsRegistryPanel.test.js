@@ -209,7 +209,9 @@ test('registry binds same-name documents and related records to the exact compan
 
 test('only director can verify both signatures on the displayed KS file',async()=>{
   const prior=global.fetch;
-  global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>({ok:true})});
+  const writes=jest.fn().mockResolvedValue({ok:true,json:async()=>({ok:true})});
+  global.fetch=(url,options)=>String(url).includes('/control-originals/')
+    ? Promise.resolve({ok:true,json:async()=>[]}) : writes(url,options);
   const prompt=jest.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
   try {
     const doc={id:44,projectId:17,projectName:'Лицей',side:'customer',docType:'Акт КС-2',
@@ -223,18 +225,20 @@ test('only director can verify both signatures on the displayed KS file',async()
     expect(queryByRole('button',button)).toBeNull();
     rerender(ui('директор'));
     fireEvent.click(getByRole('button',button));
-    expect(global.fetch).not.toHaveBeenCalled();
+    expect(writes).not.toHaveBeenCalled();
     fireEvent.click(getByRole('button',button));
     await waitFor(()=>expect(props.loadAll).toHaveBeenCalled());
-    expect(global.fetch).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({
+    expect(writes).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(writes.mock.calls[0][1].body)).toEqual({
       signStatus:'Подписан',bothSignaturesVerified:true,verifiedScanUrl:doc.scanUrl});
   } finally {prompt.mockRestore(); global.fetch=prior;}
 });
 
 test('director submits only eligible KS-2 snapshots matching the period on this KS-3', async()=>{
   const prior=global.fetch;
-  global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>({ok:true})});
+  const writes=jest.fn().mockResolvedValue({ok:true,json:async()=>({ok:true})});
+  global.fetch=(url,options)=>String(url).includes('/control-originals/')
+    ? Promise.resolve({ok:true,json:async()=>[]}) : writes(url,options);
   const prompt=jest.spyOn(window,'confirm').mockReturnValueOnce(true);
   try {
     const form={id:54,companyId:3,projectId:17,projectName:'Лицей',side:'customer',docType:'Акт КС-3',
@@ -260,7 +264,7 @@ test('director submits only eligible KS-2 snapshots matching the period on this 
     expect(submit).toBeEnabled();
     fireEvent.click(submit);
     await waitFor(()=>expect(props.loadAll).toHaveBeenCalled());
-    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({
+    expect(JSON.parse(writes.mock.calls[0][1].body)).toEqual({
       signStatus:'Подписан',bothSignaturesVerified:true,verifiedScanUrl:form.scanUrl,
       ks2Documents:[{documentId:61,partySnapshotHash:'hash-61'},{documentId:62,partySnapshotHash:'hash-62'}]});
   } finally {prompt.mockRestore();global.fetch=prior;}
@@ -291,8 +295,11 @@ test.each(['прораб','технадзор','стройконтроль'])('t
   const {container, queryByText, getByText} = render(<ProjectDocumentsRegistryPanel {...props}/>);
   expect(getByText(/КС-3 № 91/)).toBeInTheDocument();
   expect(container.textContent).not.toContain('₽');
-  expect(container.querySelector('a[href="/tenant-files/54/content"]')).toBeInTheDocument();
+  const direct=container.querySelector('a[href="/tenant-files/54/content"]');
+  if (role!=='стройконтроль') expect(direct).toBeInTheDocument();
   if (role==='стройконтроль') {
+    expect(direct).toBeNull();
+    expect(getByText('Оригиналы документов')).toBeInTheDocument();
     expect(queryByText('Добавить документ')).toBeNull();
     expect(container.querySelector('input[type=file]')).toBeNull();
   }

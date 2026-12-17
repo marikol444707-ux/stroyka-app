@@ -4,6 +4,16 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from typing import Optional
 import psycopg2
 
+from ..money import cents
+from ..work_material_accounting.runtime import enabled as material_accounting_enabled
+
+
+def _payment_line(row):
+    project, amount, note = row
+    value = str(cents(amount)).replace(".", ",") + " руб" if amount is not None else "сумма не указана"
+    return f"{project or 'Без названия'}: {value} - {note or ''}"
+
+
 def register_ai_chat_module(app, deps):
     FINANCE_ROLES = deps["FINANCE_ROLES"]
     ModelGatewayError = deps["ModelGatewayError"]
@@ -51,6 +61,11 @@ def register_ai_chat_module(app, deps):
                 actors = effective_company_actors(current_user, company_context)
                 if len(actors) != 1:
                     raise HTTPException(403, "Выберите одну компанию для помощника")
+                # Reuse the contract list's project, work package and performer restrictions.
+                brigade_sql, brigade_params, _ = deps["_brigade_contract_read_scope"](
+                    conn, current_user, deps["CONTRACT_ROLES"],
+                    x_company_id=x_company_id, x_company_mode=x_company_mode,
+                )
                 current_user = actors[0]
                 company_id = current_user["companyId"]
                 finance_actors = [
@@ -94,19 +109,22 @@ def register_ai_chat_module(app, deps):
                 staff = [(current_user.get("name",""), current_user.get("role",""))]
             cur.close()
             cur2 = conn.cursor()
-            if allowed_projects is None:
-                cur2.execute("SELECT name, quantity, unit, project FROM materials WHERE company_id=%s AND quantity > 0 ORDER BY project", (company_id,))
-            elif allowed_projects:
-                cur2.execute("SELECT name, quantity, unit, project FROM materials WHERE company_id=%s AND quantity > 0 AND project = ANY(%s) ORDER BY project", (company_id, allowed_projects))
-            else:
-                cur2.execute("SELECT name, quantity, unit, project FROM materials WHERE FALSE")
-            obj_materials = cur2.fetchall()
-            if allowed_projects is None:
-                cur2.execute("SELECT project_name, brigade_name, status FROM brigade_contracts WHERE company_id=%s", (company_id,))
-            elif allowed_projects:
-                cur2.execute("SELECT project_name, brigade_name, status FROM brigade_contracts WHERE company_id=%s AND project_name = ANY(%s)", (company_id, allowed_projects))
-            else:
-                cur2.execute("SELECT project_name, brigade_name, status FROM brigade_contracts WHERE FALSE")
+            role = current_user.get("role")
+            worker_stock = role in ("мастер", "бригадир", "субподрядчик") and material_accounting_enabled()
+            obj_materials = []
+            if deps["can_see_warehouse_data"](current_user) or worker_stock:
+                conditions = "company_id=%s AND quantity > 0"
+                params = [company_id]
+                if allowed_projects is not None:
+                    conditions += " AND project = ANY(%s)"
+                    params.append(allowed_projects)
+                package_sql, package_params = deps["package_access_filter"](current_user)
+                cur2.execute("SELECT name, quantity, unit, project FROM materials WHERE "
+                             + conditions + package_sql + " ORDER BY project, id LIMIT 20",
+                             params + list(package_params))
+                obj_materials = cur2.fetchall()
+            cur2.execute("SELECT bc.project_name, bc.brigade_name, bc.status FROM brigade_contracts bc "
+                         "WHERE " + brigade_sql + " ORDER BY bc.id DESC LIMIT 10", tuple(brigade_params))
             brigades = cur2.fetchall()
             if payment_visibility_sql != "FALSE":
                 cur2.execute("SELECT to_regclass('public.supplier_payment_operations') IS NOT NULL")
@@ -129,10 +147,10 @@ def register_ai_chat_module(app, deps):
             context = "Ты ИИ помощник строительной компании СтройКа. Отвечай кратко на русском.\n"
             context += "ПРОЕКТЫ ("+str(len(projects))+"): "+", ".join([(p[0] or "Без названия")+" ("+(p[1] or "Статус не указан")+")" for p in projects])+"\n"
             context += "СОТРУДНИКИ: "+", ".join([s[0]+" - "+s[1] for s in staff[:15]])+"\n"
-            context += "СКЛАД ОСНОВНОЙ: "+", ".join([m[0]+": "+str(m[1])+" "+m[2] for m in materials[:20]])+"\n"
-            context += "МАТЕРИАЛЫ НА ОБЪЕКТАХ: "+", ".join([m[0]+": "+str(m[1])+" "+m[2]+" ("+str(m[3])+")" for m in obj_materials[:20]])+"\n"
-            context += "НАРЯДЫ: "+", ".join([b[0]+": "+b[1]+" - "+b[2] for b in brigades[:10]])+"\n"
-            context += "ОПЛАТЫ: "+", ".join([pay[0]+": "+str(int(pay[1]))+" руб - "+str(pay[2]) for pay in payments[:10]])+"\n"
+            context += "СКЛАД ОСНОВНОЙ: "+", ".join([(m[0] or "")+": "+str(m[1])+" "+(m[2] or "") for m in materials[:20]])+"\n"
+            context += "МАТЕРИАЛЫ НА ОБЪЕКТАХ: "+", ".join([(m[0] or "")+": "+str(m[1])+" "+(m[2] or "")+" ("+str(m[3])+")" for m in obj_materials[:20]])+"\n"
+            context += "НАРЯДЫ: "+", ".join([(b[0] or "")+": "+(b[1] or "")+" - "+(b[2] or "") for b in brigades[:10]])+"\n"
+            context += "ОПЛАТЫ: "+", ".join([_payment_line(pay) for pay in payments[:10]])+"\n"
             context += "Платежи поставщикам и их сторно не включены; это не полная финансовая сводка.\n"
         user_text = messages[-1].get("content", "") if messages else ""
         primary_tokens = 4000 if json_only else 2000
@@ -150,7 +168,6 @@ def register_ai_chat_module(app, deps):
             print("AI GATEWAY ERROR code=" + error.code)
             answer = "Ошибка: ИИ вернул пустой ответ. Попробуйте ещё раз или сократите запрос."
         print("AI ANSWER LEN:", len(answer or ""))
-        print("AI ANSWER HEAD:", (answer or "")[:200])
         return {"response": answer}
 
     app.include_router(router)

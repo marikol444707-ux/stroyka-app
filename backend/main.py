@@ -3435,6 +3435,10 @@ except ModuleNotFoundError:
     from features.ai_chat.routes import register_ai_chat_module
 
 register_ai_chat_module(app, {
+    "_brigade_contract_read_scope": _brigade_contract_read_scope,
+    "CONTRACT_ROLES": CONTRACT_ROLES,
+    "can_see_warehouse_data": can_see_warehouse_data,
+    "package_access_filter": package_access_filter,
     "FINANCE_ROLES": FINANCE_ROLES,
     "ModelGatewayError": ModelGatewayError,
     "WAREHOUSE_ROLES": WAREHOUSE_ROLES,

@@ -5822,6 +5822,32 @@
       "dependencies": [
         {
           "callable": "get_current_user",
+          "parameter": "current",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/project-documents/control-originals/{project_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/project-documents/control-originals/{project_id}/{document_id}/{action}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
           "parameter": "_current_user",
           "roles": null
         }

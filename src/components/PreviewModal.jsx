@@ -52,7 +52,8 @@ export default function PreviewModal({content, title, onClose, onPrint, companyR
     () => sanitizeDocumentHtml(content),
     [content],
   );
-  const statement = safeContent.includes('<section class="signed-statement"');
+  const statement = safeContent.includes('<section class="signed-statement"') ||
+    safeContent.startsWith('<section class="brigade-export">');
   const [downloading,setDownloading]=useState(false);
   const [downloadError,setDownloadError]=useState('');
   const latest=useRef(null);

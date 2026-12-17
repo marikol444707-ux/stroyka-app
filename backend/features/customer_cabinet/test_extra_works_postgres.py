@@ -16,6 +16,7 @@ class CustomerExtraWorksTests(unittest.TestCase):
         numbering = import_module("migrations.versions.0141_agreement_numbers")
         with patch.object(numbering.op, "execute", cls().sql):
             numbering.upgrade()
+            import_module('migrations.versions.0157_extra_work_requests').upgrade()
 
     def sql(self, query, params=()):
         conn = self.main.get_db()
@@ -333,3 +334,32 @@ class CustomerExtraWorksTests(unittest.TestCase):
         from .test_archive_flow import verify_archive
         self.prepare_customer_contracts()
         verify_archive(self)
+
+    def test_master_retries_one_extra_work_after_losing_the_response(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from uuid import uuid4
+        master = dict(self.fixture['users']['accountant'], role='мастер')
+        def change_role(role):
+            for table, column in [('users', 'id'), ('user_company_roles', 'user_id')]:
+                self.sql(f'UPDATE {table} SET role=%s WHERE {column}=%s', (role, master['id']))
+        self.addCleanup(change_role, 'бухгалтер')
+        change_role('мастер')
+        payload = dict(projectId=self.fixture['projectId'], projectName=self.fixture['project'],
+                       description='Откосы в зале', unit='м2', quantity=2.5,
+                       photoUrl='/uploads/master-test.png', requestId=str(uuid4()))
+        def submit(_):
+            return self.api(master, 'POST', '/unexpected-works', payload)['id']
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            ids = list(pool.map(submit, range(4)))
+        self.assertEqual(ids, [ids[0]] * 4)
+        self.assertEqual(submit(None), ids[0])
+        self.assertEqual(self.sql("""SELECT quantity,photo_url,price FROM unexpected_works
+            WHERE company_id=2 AND project_id=%s AND description=%s""",
+            (payload['projectId'],payload['description'])), [(2.5,payload['photoUrl'],0)])
+        self.assertEqual(self.sql("""SELECT COUNT(*) FROM audit_log WHERE entity_type='unexpected_work'
+            AND entity_id=%s AND action='create'""",(ids[0],)), [(1,)])
+        self.api(master, 'POST', '/unexpected-works', dict(payload, quantity=3), expected=409)
+        self.api(master, 'POST', '/unexpected-works', dict(payload, requestId='bad'), expected=400)
+        self.api(master, 'POST', '/unexpected-works', payload, company=3, expected=403)
+        self.assertNotEqual(self.api(master, 'POST', '/unexpected-works',
+                                     dict(payload, requestId=str(uuid4())))['id'], ids[0])

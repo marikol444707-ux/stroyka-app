@@ -4,6 +4,8 @@ except ModuleNotFoundError:
     from features.estimate_concurrency.service import require_estimate_revision
 
 import copy
+import hashlib
+from uuid import UUID
 import json
 import re
 import time
@@ -25,6 +27,35 @@ except ModuleNotFoundError:
 
 
 PRICE_ROLES = frozenset(("директор", "зам_директора", "сметчик"))
+
+
+def _extra_work_receipt(cur, payload, company_id, project_id, actor_id):
+    """Only called after checking current company, project and package rights."""
+    if "requestId" not in payload:
+        return None, None  # Older clients do not send a command ID.
+    try:
+        request_id = str(UUID(str(payload["requestId"])))
+    except ValueError:
+        raise HTTPException(400, "Некорректный номер отправки допработы")
+    if not actor_id:
+        raise HTTPException(403, "Не определён автор допработы")
+    key = (company_id, project_id, actor_id, request_id)
+    body = {k: v for k, v in payload.items() if k != "requestId"}
+    digest = hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    # Serialize only this command, including when no receipt yet exists.
+    cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                ("extra-work:" + ":".join(map(str, key)),))
+    cur.execute("""SELECT r.payload_hash, w.id FROM unexpected_work_requests r
+                   LEFT JOIN unexpected_works w ON w.id=r.work_id
+                     AND w.company_id=r.company_id AND w.project_id=r.project_id
+                   WHERE r.company_id=%s AND r.project_id=%s AND r.actor_id=%s
+                     AND r.request_id=%s""", key)
+    prior = cur.fetchone()
+    if prior:
+        if not prior["id"] or prior["payload_hash"] != digest:
+            raise HTTPException(409, "Данные отправки изменились. Проверьте список допработ.")
+        return None, prior["id"]
+    return (*key, digest), None
 
 
 def _audit_work(cur, actor, project, work_id, action, description):
@@ -656,6 +687,12 @@ def register_estimate_changes_module(app, deps):
                 added_by = actor.get("name", "")
                 added_by_role = role
 
+            receipt, existing_id = _extra_work_receipt(
+                cur, payload, company_id, project_id, actor.get("id"),
+            )
+            if existing_id:
+                conn.commit()
+                return {"id": existing_id, "ok": True}
             cur.execute(
                 """INSERT INTO unexpected_works
                        (project_name,project_id,company_id,description,unit,quantity,price,total,
@@ -692,6 +729,10 @@ def register_estimate_changes_module(app, deps):
             work_id = _row_id(cur.fetchone())
             if not work_id:
                 raise HTTPException(409, "Не удалось сохранить допработу")
+            if receipt:
+                cur.execute("""INSERT INTO unexpected_work_requests
+                               (company_id,project_id,actor_id,request_id,payload_hash,work_id)
+                               VALUES (%s,%s,%s,%s,%s,%s)""", (*receipt, work_id))
             _audit_work(cur, actor, project, work_id, "create", f"Создана допработа № {work_id}")
             conn.commit()
             return {"id": work_id, "ok": True}

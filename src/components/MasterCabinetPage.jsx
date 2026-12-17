@@ -1,3 +1,4 @@
+import { commandUuid } from '../utils/commandUuid';
 import WorkerProjectChat from '../features/projects/WorkerProjectChat';
 import { executorAmounts, ownsJournal, recentExecutorWorks, workStatus } from '../features/master-cabinet/recentExecutorWorks';
 import { estimateMutationPayload, readEstimateMutationResponse } from '../features/estimates/estimateSaveClient';
@@ -160,6 +161,11 @@ export const masterEarnedAmount = (pieceworkTotal, acceptedTotal) => {
   return piecework > 0 ? piecework : (Number(acceptedTotal) || 0);
 };
 
+const emptyExtraWork = {
+  changeType: 'Работа вне сметы', description: '', quantity: '', unit: 'шт',
+  workPackage: '', reason: '', notes: '', photoUrl: '', roomId: '',
+};
+
 export default function MasterCabinetPage(props) {
   const pdContext = useCompanyPdContext(props.API);
   const [showProjectPicker, setShowProjectPicker] = React.useState(false);
@@ -188,16 +194,14 @@ export default function MasterCabinetPage(props) {
     photoUrl: '',
   });
   const [activeEstimateMaterialKey, setActiveEstimateMaterialKey] = React.useState('');
-  const [estimateChangeDraft, setEstimateChangeDraft] = React.useState({
-    changeType: 'Работа вне сметы',
-    description: '',
-    quantity: '',
-    unit: 'шт',
-    workPackage: '',
-    reason: '',
-    notes: '',
-    photoUrl: '',
-  });
+  const [estimateChangeDraft, setEstimateChangeDraft] = React.useState(emptyExtraWork);
+  const [changePhotoBusy, setChangePhotoBusy] = React.useState(false);
+  const [failedChangePhotos, setFailedChangePhotos] = React.useState([]);
+  const [changeSending, setChangeSending] = React.useState(false);
+  const [changeError, setChangeError] = React.useState('');
+  const changeScope = React.useRef({});
+
+  const changeBlocked = changePhotoBusy || failedChangePhotos.length > 0 || changeSending;
   const estimateDraftValueRef = React.useRef({});
   const {
     API,
@@ -362,6 +366,19 @@ export default function MasterCabinetPage(props) {
     setEditingAct,
     setHiddenActs,
   } = props;
+
+  const change = React.useMemo(() => ({company: selectedCompanyId, project: masterProjectId, author: user.id}),
+    [masterProjectId, selectedCompanyId, user.id]);
+  React.useLayoutEffect(() => {
+    changeScope.current = change;
+    setEstimateChangeDraft(emptyExtraWork);
+    setShowEstimateChangeForm(false);
+    setChangePhotoBusy(false);
+    setFailedChangePhotos([]);
+    setChangeSending(false);
+    setChangeError('');
+    return () => { changeScope.current = {}; };
+  }, [change]);
 
   React.useEffect(() => {
     setEstimateWorkVisibleLimit(MASTER_WORKS_INITIAL_VISIBLE);
@@ -711,6 +728,7 @@ export default function MasterCabinetPage(props) {
     return { 'Content-Type': 'application/json' };
   };
   const submitEstimateChangeDraft = async () => {
+    if (changeBlocked || change.sending || changeScope.current !== change) return;
     if (!selectedMasterProject?.name) {
       alert('Сначала выберите объект');
       return;
@@ -743,29 +761,49 @@ export default function MasterCabinetPage(props) {
       notes: [room && 'Помещение — '+room.name, estimateChangeDraft.notes || estimateChangeDraft.reason].filter(Boolean).join('\n'),
       photoUrl: estimateChangeDraft.photoUrl || '',
     };
-    const res = await fetch(API + '/unexpected-works', {
-      method: 'POST',
-      headers: authJsonHeaders(),
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-      const error = await res.json().catch(() => ({}));
-      alert('Не удалось отправить изменение: ' + (error.detail || res.status));
+    const fingerprint = JSON.stringify(payload);
+    change.sending = true;
+    setChangeSending(true);
+    setChangeError('');
+    try {
+      if (change.pending?.fingerprint !== fingerprint) {
+        change.pending = {fingerprint, body: JSON.stringify({...payload, requestId: commandUuid()})};
+      }
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 45000);
+      try {
+        const res = await fetch(API + '/unexpected-works', {
+          method: 'POST', headers: authJsonHeaders(), body: change.pending.body, signal: controller.signal,
+        });
+        if (changeScope.current !== change) return;
+        if (!res.ok && res.status < 500) {
+          const error = await res.json().catch(() => ({}));
+          if (changeScope.current === change) setChangeError('Не удалось отправить изменение. ' + (typeof error.detail === 'string' ? error.detail : res.status));
+          return;
+        }
+        if (!res.ok || !(await res.json()).id) throw new Error('No receipt');
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch (error) {
+      if (changeScope.current === change) setChangeError(change.pending
+        ? 'Нет подтверждения. Повторите отправку без изменений, чтобы не создать дубль.'
+        : error.message);
       return;
+    } finally {
+      change.sending = false;
+      if (changeScope.current === change) setChangeSending(false);
     }
-    setEstimateChangeDraft({
-      changeType: 'Работа вне сметы',
-      description: '',
-      quantity: '',
-      unit: 'шт',
-      workPackage: '',
-      reason: '',
-      notes: '',
-      photoUrl: '',
-    });
+    if (changeScope.current !== change) return;
+    change.pending = null;
+    setEstimateChangeDraft(emptyExtraWork);
     setShowEstimateChangeForm(false);
-    if (typeof refreshData === 'function') await refreshData();
     notify('Изменение к смете отправлено на согласование: ' + description, 'unexpected');
+    try {
+      if (typeof refreshData === 'function') await refreshData();
+    } catch {
+      if (changeScope.current === change) setChangeError('Допработа отправлена. Обновите список.');
+    }
   };
   const buildDailyEstimateWorkRows = (items = []) => {
     const project = selectedMasterProject || projects.find(projectRow => projectRow.id === Number(masterProjectId));
@@ -1393,12 +1431,13 @@ export default function MasterCabinetPage(props) {
                       <b style={{ color: C.text, fontSize: '13px' }}>Изменение к смете / работа вне сметы</b>
                       <p style={{ color: C.textSec, margin: '2px 0 0', fontSize: '11px' }}>Черновик уйдет директору и сметчику на согласование</p>
                     </div>
-                    <button onClick={() => setShowEstimateChangeForm(value => !value)} style={{ ...btnB, padding: '6px 10px', fontSize: '12px' }}>
+                    <button disabled={changeSending || changePhotoBusy} onClick={() => setShowEstimateChangeForm(value => !value)} style={{ ...btnB, padding: '6px 10px', fontSize: '12px' }}>
                       {showEstimateChangeForm ? 'Скрыть' : '+ Допработа'}
                     </button>
                   </div>
+                  {changeError && <p role="alert" style={{color:C.danger}}>{changeError}</p>}
                   {showEstimateChangeForm && (
-                    <div style={{ marginTop: '12px', display: 'grid', gap: '8px' }}>
+                    <fieldset disabled={changeSending} style={{ border:0, padding:0, margin:'12px 0 0', minWidth:0, display:'grid', gap:'8px' }}>
                       {!selectedMasterProject?.name && (
                         <div style={{ padding: '10px', borderRadius: '8px', backgroundColor: C.warningLight, border: '1px solid ' + C.warningBorder, color: C.warning, fontSize: '12px', fontWeight: 700 }}>
                           Сначала выберите объект выше
@@ -1467,7 +1506,15 @@ export default function MasterCabinetPage(props) {
                       <PhotoAttachmentField
                         C={C}
                         value={estimateChangeDraft.photoUrl}
-                        onChange={photoUrl => setEstimateChangeDraft(prev => ({ ...prev, photoUrl }))}
+                        key={JSON.stringify([user.id, selectedCompanyId, masterProjectId])}
+                        companyId={selectedCompanyId}
+                        projectId={selectedMasterProject?.id}
+                        onBusyChange={busy => { if (changeScope.current === change) setChangePhotoBusy(busy); }}
+                        failedFiles={failedChangePhotos}
+                        onFailedFilesChange={files => { if (changeScope.current === change) setFailedChangePhotos(files); }}
+                        onChange={photoUrl => {
+                          if (changeScope.current === change) setEstimateChangeDraft(prev => ({ ...prev, photoUrl }));
+                        }}
                         appendPhotos={appendPhotos}
                         fileSrc={fileSrc}
                         setShowPhotoModal={setShowPhotoModal}
@@ -1477,12 +1524,12 @@ export default function MasterCabinetPage(props) {
                         protectedPreview
                       />
                       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                        <button onClick={submitEstimateChangeDraft} disabled={!selectedMasterProject?.name} style={{ ...btnO, opacity: selectedMasterProject?.name ? 1 : 0.65 }}>
-                          Отправить на согласование
+                        <button onClick={submitEstimateChangeDraft} disabled={changeBlocked || !selectedMasterProject?.name} style={{ ...btnO, opacity: !changeBlocked && selectedMasterProject?.name ? 1 : 0.65 }}>
+                          {changeSending ? 'Отправляем…' : changePhotoBusy ? 'Ждём фото…' : 'Отправить на согласование'}
                         </button>
-                        <button onClick={() => setShowEstimateChangeForm(false)} style={btnG}>Отмена</button>
+                        <button disabled={changePhotoBusy} onClick={() => setShowEstimateChangeForm(false)} style={btnG}>Отмена</button>
                       </div>
-                    </div>
+                    </fieldset>
                   )}
                   {myEstimateChanges.length > 0 && (
                     <div style={{ marginTop: '10px', display: 'grid', gap: '6px' }}>

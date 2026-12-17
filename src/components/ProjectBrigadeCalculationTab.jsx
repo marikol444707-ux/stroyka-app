@@ -64,6 +64,9 @@ export default function ProjectBrigadeCalculationTab({
   const role = companyContext?.selectedCompany?.role || user?.role;
   if (['главный_инженер','зам_директора'].includes(role)) return null;
   const foreman = role === 'прораб';
+  const showDocument = role === 'сметчик' && showPreview
+    ? (html, title) => showPreview('<section class="brigade-export">'+html+'</section>',title)
+    : showPreview;
   const showFinance = !foreman && financeAllowed;
   const showLeadership = !foreman && leadershipAllowed;
   return (
@@ -123,7 +126,7 @@ export default function ProjectBrigadeCalculationTab({
             setBrigadeContractItems={setBrigadeContractItems}
             setBrigadeContracts={setBrigadeContracts}
             setBrigadePayments={setBrigadePayments}
-            showPreview={showPreview}
+            showPreview={showDocument}
             companyRequisites={companyRequisites}
             companyName={companyName}
             staff={staff}
@@ -195,7 +198,7 @@ export default function ProjectBrigadeCalculationTab({
             setSelectedBrigadeContract={setSelectedBrigadeContract}
             setBrigadeContracts={setBrigadeContracts}
             deleteBrigadePayment={deleteBrigadePayment}
-            showPreview={showPreview}
+            showPreview={showDocument}
             uploadPhoto={uploadPhoto}
             fileSrc={fileSrc}
             C={C}

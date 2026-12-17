@@ -30,6 +30,9 @@ class FakeApp:
     def get(self, path):
         return self._register("GET", path)
 
+    def post(self, path):
+        return self._register("POST", path)
+
     def delete(self, path):
         return self._register("DELETE", path)
 

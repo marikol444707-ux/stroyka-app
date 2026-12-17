@@ -93,6 +93,7 @@ class CompanyBoundaries(unittest.TestCase):
         app = FastAPI()
         prompts = []
         deps = {key: getattr(self.main, key) for key in (
+            "_brigade_contract_read_scope", "CONTRACT_ROLES", "can_see_warehouse_data", "package_access_filter",
             "FINANCE_ROLES", "WAREHOUSE_ROLES", "_resolve_work_company_context", "can_see_all_company_data",
             "effective_company_actors", "get_current_user", "get_db", "project_payment_visibility_filter", "visible_project_names")}
         register_ai_chat_module(app, dict(deps, company_id_scope_filter=service.company_id_scope_filter,
@@ -102,6 +103,38 @@ class CompanyBoundaries(unittest.TestCase):
         route({}, None, None, self.fixture['users']['stranger'])
         self.assertNotIn(self.fixture['project'], prompts[0])
         self.assertNotIn(self.fixture['users']['director']['name'], prompts[0])
+
+    def test_prompt_follows_material_and_brigade_access_and_keeps_kopecks(self):
+        f = self.fixture
+        for role in ("заказчик", "технадзор", "мастер"):
+            if role not in f["users"]:
+                self.add_role(role)
+        pay = self.sql("""INSERT INTO project_payments(company_id,project_name,amount,note)
+            VALUES(2,%s,123.99,'QA_PAY_22') RETURNING id""", (f["project"],))[0][0]
+        self.addCleanup(self.sql, "DELETE FROM project_payments WHERE id=%s", (pay,))
+        stock = self.sql("""INSERT INTO materials(company_id,name,quantity,unit,project,work_package)
+            VALUES(2,'QA_STOCK_22',5,'м',%s,'Основная') RETURNING id""", (f["project"],))[0][0]
+        self.addCleanup(self.sql, "DELETE FROM materials WHERE id=%s", (stock,))
+        contract = self.sql("""INSERT INTO brigade_contracts(company_id,project_id,project_name,brigade_name,status)
+            VALUES(2,%s,%s,'QA_TEAM_22','Подписан') RETURNING id""",
+            (f["projectId"], f["project"]))[0][0]
+        self.addCleanup(self.sql, "DELETE FROM brigade_contracts WHERE id=%s", (contract,))
+        for role in ("director", "foreman", "заказчик", "технадзор", "мастер", "stranger"):
+            with self.subTest(role=role), patch.object(self.main, "generate_yandex_text", return_value="ok") as model:
+                headers = {"X-Company-Id": "3" if role == "stranger" else "2", "X-Company-Mode": "company"}
+                visible = self.api(role, "GET", "/brigade-contracts", **headers)
+                self.api(role, "POST", "/ai-chat", {"messages": [{"role": "user", "content": "Объект"}]}, **headers)
+                model.assert_called_once()
+                context = model.call_args.kwargs["instructions"]
+                self.assertEqual("QA_TEAM_22" in context, any(c["id"] == contract for c in visible))
+                if role == "director":
+                    self.assertIn("123,99 руб - QA_PAY_22", context)
+                else:
+                    self.assertNotIn("QA_PAY_22", context)
+                if role in ("заказчик", "технадзор", "stranger"):
+                    self.assertNotIn("QA_STOCK_22", context)
+                if role in ("director", "foreman"):
+                    self.assertIn("QA_STOCK_22", context)
 
     def test_z_namesakes_and_pricelist_duplicates(self):
         f = self.fixture
@@ -776,7 +809,84 @@ class CompanyBoundaries(unittest.TestCase):
         finally:
             self.sql(update,(json.dumps([f["project"]]),uid))
 
-    def test_project_document_register_separates_inspection_and_money(self):
+    def test_each_control_original_needs_a_new_director_decision(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from importlib import import_module
+        from types import SimpleNamespace
+        f = self.fixture
+        self.prepare_control_documents()
+        migration = import_module('migrations.versions.0158_control_originals')
+        conn = self.main.get_db()
+        try:
+            with conn, conn.cursor() as cur, patch.object(migration, 'op', SimpleNamespace(execute=cur.execute)):
+                migration.upgrade()
+        finally:
+            conn.close()
+        role = 'стройконтроль'
+        if 'зам_директора' not in f['users']:
+            self.add_role('зам_директора')
+        def raw(actor, method, path, **kwargs):
+            token = self.main.create_auth_token(f['users'][actor], two_factor_passed=True)
+            return self.client.request(method, path, headers={'Authorization':'Bearer '+token}, **kwargs)
+        file_bytes = b'%PDF-1.4\nPrice 123.45\n%%EOF'
+        up = raw('director','POST','/upload-photo',
+                 data=dict(projectId=f['projectId'],projectName=f['project'],context='project-documents'),
+                 files={'file':('original.pdf',file_bytes,'application/pdf')})
+        self.assertEqual(up.status_code, 200, up.text)
+        url = up.json()['contentUrl']
+        did = self.api('director','POST','/project-documents',
+            dict(projectId=f['projectId'],docType='Схема',number='111',scanUrl=url))['id']
+        root = '/project-documents/control-originals/'+str(f['projectId'])
+        base = root+'/'+str(did)+'/'
+        def latest():
+            return next(r for r in self.api(role,'GET',root) if r['documentId']==did)
+        visible = next(r for r in self.api(role,'GET','/project-documents') if r['id']==did)
+        self.assertTrue(visible['originalApprovalRequired'])
+        self.assertFalse(visible['scanUrl'])
+        self.assertEqual(raw('director','GET',url).content,file_bytes)
+        self.assertEqual(raw('технадзор','GET',url).content,file_bytes)
+        self.api(role,'GET',url,expected=403)
+        self.api(role,'GET',url.removesuffix('/content'),expected=403)
+        self.assertIn(raw('stranger','GET',root).status_code,(403,404,409))
+        self.api('зам_директора','GET',root,expected=403)
+        initial = latest()
+        self.api(role,'POST',base+'request',initial)
+        req = latest()
+        self.assertEqual(req['state'],'pending')
+        self.api(role,'POST',base+'request',initial,expected=409)
+        self.api(role,'POST',base+'issue',req,expected=409)
+        self.api(role,'POST',base+'approve',req,expected=403)
+        self.api('зам_директора','POST',base+'approve',req,expected=403)
+        self.api('director','POST',base+'deny',req)
+        self.api(role,'POST',base+'issue',req,expected=409)
+        self.api(role,'POST',base+'request',latest())
+        req = latest()
+        self.assertEqual(self.api('director','GET',root)[0]['requestId'],req['requestId'])
+        self.api('director','POST',base+'approve',req)
+        self.api('director','POST',base+'approve',req,expected=409)
+        self.api(role,'GET',url,expected=403)
+        self.api(role,'POST',base+'issue',dict(req,fileId=req['fileId']+1),expected=409)
+        original = f['users'][role]
+        self.add_role(role)
+        try:
+            self.api(role,'POST',base+'issue',req,expected=409)
+        finally:
+            f['users'][role] = original
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            responses=list(pool.map(lambda _: raw(role,'POST',base+'issue',json=req),range(4)))
+        self.assertEqual(sorted(r.status_code for r in responses),[200,409,409,409])
+        success=next(r for r in responses if r.status_code==200)
+        self.assertEqual(success.content,file_bytes)
+        self.assertIn('no-store',success.headers['cache-control'])
+        self.api(role,'POST',base+'issue',req,expected=409)
+        self.api(role,'POST',base+'request',latest())
+        req=latest()
+        self.api('director','POST',base+'approve',req)
+        self.sql("UPDATE project_documents SET number='111-B' WHERE id=%s",(did,))
+        self.api(role,'POST',base+'issue',req,expected=409)
+        self.assertIsNone(latest()['requestId'])
+
+    def prepare_control_documents(self):
         f = self.fixture
         # init_db fixture with the registry fields introduced by 0040, 0075 and 0077.
         self.sql("""ALTER TABLE project_documents
@@ -790,6 +900,10 @@ class CompanyBoundaries(unittest.TestCase):
         for role in (control, "технадзор"):
             if role not in f["users"]:
                 self.add_role(role)
+    def test_project_document_register_separates_inspection_and_money(self):
+        self.prepare_control_documents()
+        control = "стройконтроль"
+        f = self.fixture
         path = "/project-documents"
         draft = {"projectId": f["projectId"], "docType": "Схема", "number": "QA-111", "amount": 123.45}
         doc = self.api("director", "POST", path, draft)["id"]
