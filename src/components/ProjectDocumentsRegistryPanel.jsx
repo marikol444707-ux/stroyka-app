@@ -80,6 +80,8 @@ export default function ProjectDocumentsRegistryPanel({
   btnR,
 }) {
   const [docError, setDocError] = useState('');
+  const readOnly = user?.role === 'стройконтроль';
+  const showAmounts = !['прораб', 'технадзор', 'стройконтроль'].includes(user?.role);
   const belongs = doc => {
     const owner=doc.companyId ?? doc.company_id;
     const parent=doc.projectId ?? doc.project_id;
@@ -93,6 +95,11 @@ export default function ProjectDocumentsRegistryPanel({
     .sort((left, right) => Number(right.contractVersion || 1) - Number(left.contractVersion || 1) || Number(right.id) - Number(left.id));
 
   const saveDocument = async () => {
+    if (readOnly) return;
+    if (!showAmounts && isCustomerKsAct(newProjectDoc)) {
+      setDocError('Выберите технический документ');
+      return;
+    }
     if (!newProjectDoc.docType) {
       alert('Укажите тип документа');
       return;
@@ -235,13 +242,13 @@ export default function ProjectDocumentsRegistryPanel({
         </p>
       </div>
 
-      <div style={{display: 'flex', justifyContent: 'flex-end', marginBottom: '12px'}}>
+      {!readOnly && <div style={{display: 'flex', justifyContent: 'flex-end', marginBottom: '12px'}}>
         <button onClick={toggleNewDocument} style={btnO}>
           <Plus size={14}/>Добавить документ
         </button>
-      </div>
+      </div>}
 
-      {showDocForm && (
+      {!readOnly && showDocForm && (
         <div style={{...card, padding: '18px', marginBottom: '14px'}}>
           {newProjectDoc.revisesDocumentId&&<div style={{padding:'10px 12px',borderRadius:'10px',backgroundColor:C.accentLight,border:'1.5px solid '+C.accentBorder,color:C.text,fontSize:'12px',marginBottom:'12px'}}>Создаётся новая версия договора. Предыдущая подписанная версия останется в истории без изменений.</div>}
           <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px'}}>
@@ -257,7 +264,8 @@ export default function ProjectDocumentsRegistryPanel({
               setNewProjectDoc({...newProjectDoc,docType,signStatus:ks?'На подписи':newProjectDoc.signStatus,
                 basisContractDocumentId:ks?(newProjectDoc.basisContractDocumentId || (customerContracts.length===1?customerContracts[0].id:null)):null});
             }} style={{...inp, marginBottom: 0}}>
-              {DOC_TYPES.map(t => <option key={t}>{t}</option>)}
+              {DOC_TYPES.filter(t => showAmounts || !isCustomerKsAct({side:newProjectDoc.side,docType:t}))
+                .map(t => <option key={t}>{t}</option>)}
             </select>
             <input placeholder="Номер" value={newProjectDoc.number} onChange={e => setNewProjectDoc({...newProjectDoc, number: e.target.value})} style={{...inp, marginBottom: 0}}/>
             <input type="date" value={newProjectDoc.docDate} onChange={e => setNewProjectDoc({...newProjectDoc, docDate: e.target.value})} style={{...inp, marginBottom: 0}}/>
@@ -265,7 +273,7 @@ export default function ProjectDocumentsRegistryPanel({
             <select value={newProjectDoc.signStatus} onChange={e => setNewProjectDoc({...newProjectDoc, signStatus: e.target.value})} style={{...inp, marginBottom: 0}}>
               {SIGN_STATUSES.filter(t => t !== 'Подписан' || !isCustomerKsAct(newProjectDoc)).map(t => <option key={t}>{t}</option>)}
             </select>
-            {isCustomerKsAct(newProjectDoc) && (
+            {showAmounts && isCustomerKsAct(newProjectDoc) && (
               <label style={{gridColumn:'span 2',color:C.text,fontSize:'12px'}}>
                 Загрузите экземпляр с обеими подписями. Директор подтвердит КС-2 и включит их в КС-3. Поступление учитывается только по КС-3.<br/>
                 Договор-основание
@@ -282,7 +290,7 @@ export default function ProjectDocumentsRegistryPanel({
                 </span>
               </label>
             )}
-            {isCustomerKsAct(newProjectDoc) && <label style={{gridColumn:'span 2',fontSize:13}}>
+            {showAmounts && isCustomerKsAct(newProjectDoc) && <label style={{gridColumn:'span 2',fontSize:13}}>
               Сумма за отчётный период, ₽
               <input aria-label="Сумма за отчётный период, ₽" inputMode="decimal" placeholder="0,00"
                 value={newProjectDoc.amount ?? ''} style={{...inp,margin:'4px 0 0'}}
@@ -348,8 +356,8 @@ export default function ProjectDocumentsRegistryPanel({
                   <div style={{flex: 1, minWidth: 0}}>
                     <b style={{fontSize: '12px', color: C.text}}>{doc.docType}{doc.number ? ' № ' + doc.number : ''}{doc.contractVersion ? ' · версия ' + doc.contractVersion : ''}</b>
                     <p style={{color: C.textSec, margin: '2px 0', fontSize: '11px'}}>{[doc.docDate, doc.counterparty, doc.notes].filter(Boolean).join(' · ') || '—'}</p>
-                    {isCustomerKsAct(doc)&&<p style={{fontSize:12,margin:'4px 0'}}>За период {rubles(doc.amount)}</p>}
-                    {isKs3(doc)&&doc.partySnapshot?.includedKs2?.length>0&&
+                    {showAmounts&&isCustomerKsAct(doc)&&doc.amount!=null&&<p style={{fontSize:12,margin:'4px 0'}}>За период {rubles(doc.amount)}</p>}
+                    {showAmounts&&isKs3(doc)&&doc.partySnapshot?.includedKs2?.length>0&&
                       <p style={{fontSize:12,margin:'4px 0'}}>Включены КС-2 {doc.partySnapshot.includedKs2.map(d=>'№ '+(d.number||d.documentId)+' на '+rubles(d.amount)).join(', ')}</p>}
                     {doc.partySnapshot&&<p style={{color:C.success,margin:'3px 0 0',fontSize:'10px',fontWeight:700}}>{doc.partySnapshot.documentKind==='customerWorkAct'?'Стороны и договор-основание зафиксированы':'Реквизиты сторон зафиксированы'}</p>}
                     {doc.partySnapshot?.contractBasis&&<p style={{color:C.textMuted,margin:'2px 0 0',fontSize:'10px'}}>По договору {doc.partySnapshot.contractBasis.number?'№ '+doc.partySnapshot.contractBasis.number:'#'+doc.partySnapshot.contractBasis.documentId}{doc.partySnapshot.contractBasis.version?' · версия '+doc.partySnapshot.contractBasis.version:''}</p>}
@@ -369,14 +377,14 @@ export default function ProjectDocumentsRegistryPanel({
                       <Eye size={11}/>Скан
                     </a>
                   )}
-                  {!doc.scanUrl && !doc.partySnapshot && (
+                  {!readOnly && !doc.scanUrl && !doc.partySnapshot && (
                     <label style={{...btnG, padding: '4px 8px', fontSize: '11px', cursor: 'pointer', margin: 0}}>
                       📎
                       <input type="file" style={{display: 'none'}} onChange={e => uploadExistingScan(doc, e.target.files[0])}/>
                     </label>
                   )}
-                  {doc.partySnapshot&&isCustomerContract(doc)&&<button type="button" onClick={()=>createNextVersion(doc)} style={{...btnG,padding:'4px 8px',fontSize:'11px'}}>Новая версия</button>}
-                  {doc.scanUrl&&!doc.partySnapshot&&doc.signStatus!=='Подписан'&&(
+                  {!readOnly&&doc.partySnapshot&&isCustomerContract(doc)&&<button type="button" onClick={()=>createNextVersion(doc)} style={{...btnG,padding:'4px 8px',fontSize:'11px'}}>Новая версия</button>}
+                  {!readOnly&&doc.scanUrl&&!doc.partySnapshot&&doc.signStatus!=='Подписан'&&(
                     isCustomerKsAct(doc)&&user?.role!=='директор'
                       ? <span style={{fontSize:'12px'}}>Ожидает проверки директора</span>
                       : isKs3(doc) ? <Ks3Review key={doc.id+':'+doc.scanUrl} doc={doc} documents={docs}
@@ -386,7 +394,7 @@ export default function ProjectDocumentsRegistryPanel({
                         </button>)}
                   {isCustomerKsAct(doc)&&doc.partySnapshot?.bothSignaturesVerified&&
                     <span style={{fontSize:'12px'}}>Обе подписи проверил директор · {doc.partySnapshot.frozenBy?.name}</span>}
-                  {!doc.partySnapshot&&<button onClick={() => deleteDocument(doc.id)} style={{...btnR, padding: '4px 8px'}}><Trash2 size={11}/></button>}
+                  {!readOnly&&!doc.partySnapshot&&<button onClick={() => deleteDocument(doc.id)} style={{...btnR, padding: '4px 8px'}}><Trash2 size={11}/></button>}
                 </div>
               );
             })}

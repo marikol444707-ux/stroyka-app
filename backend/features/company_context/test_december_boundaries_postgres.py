@@ -776,6 +776,45 @@ class CompanyBoundaries(unittest.TestCase):
         finally:
             self.sql(update,(json.dumps([f["project"]]),uid))
 
+    def test_project_document_register_separates_inspection_and_money(self):
+        f = self.fixture
+        # init_db fixture with the registry fields introduced by 0040, 0075 and 0077.
+        self.sql("""ALTER TABLE project_documents
+            ADD COLUMN IF NOT EXISTS company_id int, ADD COLUMN IF NOT EXISTS project_id int,
+            ADD COLUMN IF NOT EXISTS created_by_user_id int, ADD COLUMN IF NOT EXISTS customer_client_id int,
+            ADD COLUMN IF NOT EXISTS contract_version int, ADD COLUMN IF NOT EXISTS revises_document_id int,
+            ADD COLUMN IF NOT EXISTS party_snapshot_json jsonb, ADD COLUMN IF NOT EXISTS party_snapshot_hash text,
+            ADD COLUMN IF NOT EXISTS party_snapshot_frozen_at timestamptz,
+            ADD COLUMN IF NOT EXISTS basis_contract_document_id int""")
+        control = "стройконтроль"
+        for role in (control, "технадзор"):
+            if role not in f["users"]:
+                self.add_role(role)
+        path = "/project-documents"
+        draft = {"projectId": f["projectId"], "docType": "Схема", "number": "QA-111", "amount": 123.45}
+        doc = self.api("director", "POST", path, draft)["id"]
+        target = f"{path}/{doc}"
+        def get(role):
+            return next(d for d in self.api(role, "GET", path) if d["id"] == doc)
+        for role in (control, "технадзор", "foreman"):
+            with self.subTest(role=role):
+                self.assertNotIn("amount", get(role))
+                self.api(role, "PUT", target, {"amount": 121}, expected=403)
+                self.api(role, "POST", path, draft, expected=403)
+        self.api(control, "POST", path, dict(draft, amount=""), expected=403)
+        self.api(control, "PUT", target, {"notes": "Правка"}, expected=403)
+        self.api(control, "DELETE", target, expected=403)
+        self.api("технадзор", "PUT", target, {"notes": "Проверено"})
+        self.assertEqual(get("director")["amount"], 123.45)
+        self.assertEqual(get(control)["notes"], "Проверено")
+        snapshot = {"documentKind": "customerWorkAct", "document": {"amount": "123.45"},
+                    "includedKs2": [{"amount": "123.45"}]}
+        self.sql("UPDATE project_documents SET party_snapshot_json=%s WHERE id=%s",
+                 (json.dumps(snapshot), doc))
+        for role in (control, "технадзор", "foreman"):
+            self.assertNotIn("123.45", json.dumps(get(role)))
+        self.assertEqual(get("director")["partySnapshot"], snapshot)
+
     def test_empty_estimate_photo_does_not_create_a_file_record(self):
         token = self.main.create_auth_token(self.fixture["users"]["foreman"], two_factor_passed=True)
         headers = {"Authorization": "Bearer " + token, "X-Company-Mode": "company", "X-Company-Id": "2"}
