@@ -63,6 +63,18 @@ def resolve_task_owner(cur, data, *, system_project_name="Система", proje
     }
 
 
+def is_prescription_task(key):
+    return str(key or "").startswith(("PRESCRIPTION:", "PRESCRIPTION_REVIEW:"))
+
+
+def require_open_prescription_step(task):
+    """Check the locked row. A return for correction creates a separate task."""
+    if is_prescription_task(task.get("dedupeKey")) and task.get("status") in (
+        "Закрыто", "Отклонено", "Отменено", "Исправлено",
+    ):
+        raise HTTPException(status_code=409, detail="Этот этап предписания уже завершён. Обновите поручения.")
+
+
 def task_owner_filter(owner, *, alias=""):
     prefix = (alias + ".") if alias else ""
     if (owner or {}).get("scope") == "platform":

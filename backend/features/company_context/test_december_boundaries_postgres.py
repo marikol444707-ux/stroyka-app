@@ -1139,16 +1139,35 @@ class CompanyBoundaries(unittest.TestCase):
             self.assertEqual(self.sql("SELECT project_id,company_id,created_by_user_id FROM prescriptions WHERE id=%s",
                                       (result['id'],)),[(f['projectId'],2,f['users']['стройконтроль']['id'])])
             pid = result["id"]
+
             def open_actions():
-                return self.sql("""SELECT assigned_role FROM ai_tasks WHERE company_id=2 AND project_id=%s
-                    AND (dedupe_key=%s OR starts_with(dedupe_key,%s)) AND status='Новое'""",
+                return self.sql("""SELECT id, assigned_role, status FROM ai_tasks
+                    WHERE owner_scope='company' AND company_id=2 AND project_id=%s
+                    AND (dedupe_key=%s OR starts_with(dedupe_key,%s)) AND status<>'Закрыто'""",
                     (f["projectId"], f"PRESCRIPTION:{pid}", f"PRESCRIPTION_REVIEW:{pid}:"))
-            self.assertEqual(open_actions(), [("прораб",)])
-            for outcome in ("В работе","Закрыто"):
-                self.api("foreman","PUT",f"/prescriptions/{pid}",{"status":"На проверке","fixNotes":"Готово"})
-                self.assertEqual(open_actions(), [("стройконтроль",)])
-                self.api("стройконтроль","PUT",f"/prescriptions/{pid}",{"status":outcome,"comment":"Проверено"})
-                self.assertEqual(open_actions(), [] if outcome == "Закрыто" else [("прораб",)])
+
+            def accept_step(user, role):
+                rows = open_actions()
+                self.assertEqual([row[1:] for row in rows], [(role, "Новое")])
+                path = f"/ai-tasks/{rows[0][0]}"
+                self.api(user, "POST", path + "/accept", {"status": "Принято к исполнению"})
+                return path
+
+            for outcome in ("В работе", "Закрыто"):
+                work = accept_step("foreman", "прораб")
+                self.api("foreman", "PUT", f"/prescriptions/{pid}", {"status": "На проверке", "fixNotes": "Готово"})
+                review = accept_step("стройконтроль", "стройконтроль")
+                self.api("стройконтроль", "PUT", f"/prescriptions/{pid}", {"status": outcome, "comment": "Проверено"})
+                # An old tab must not reactivate the previous step on either transition.
+                self.api("foreman", "POST", work + "/accept", {"status": "В работе"}, expected=409)
+                self.api("director", "PUT", review, {"status": "Новое"}, expected=409)
+                self.api("стройконтроль", "POST", review + "/reports", {"text": "Поздний ответ"}, expected=409)
+            self.assertEqual(open_actions(), [])
+            self.api("director", "POST", work + "/close", {"status": "Отклонено"}, expected=409)
+            self.assertTrue(self.api("director", "POST", work + "/close", {"archive": True})["task"]["archivedAt"])
+            self.api("stranger", "POST", work + "/accept", {}, expected=404)
+            self.assertEqual(self.sql("SELECT count(*) FROM ai_task_reports WHERE task_id=%s",
+                                      (int(review.rsplit("/", 1)[1]),)), [(0,)])
         with self.subTest(settlement=True):
             cid=self.sql("""INSERT INTO brigade_contracts(company_id,project_id,project_name,brigade_name,status,total_amount)
                        VALUES(2,%s,%s,'Группа восемь','Подписан',123) RETURNING id""",(f['projectId'],f['project']))[0][0]
