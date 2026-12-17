@@ -1,11 +1,12 @@
 import json
+from datetime import date
 from decimal import Decimal
 
 from fastapi import HTTPException
 from psycopg2.extras import Json
 
 from .quantities import quantity
-from . import records
+from . import records, receipt_sources
 
 
 def correct(cur, owner, project, actor, operation_id, data, personal_balance):
@@ -33,6 +34,7 @@ def correct(cur, owner, project, actor, operation_id, data, personal_balance):
             entry['material_name'], entry['work_package'], entry['unit'], company_id=owner['company_id'])
         if Decimal(str(balance['available'])) < delta:
             raise HTTPException(400, 'Недостаточно подтверждённого материала у исполнителя')
+        receipt_sources.check_increase(cur, project, owner['actor_id'], entry, balance, delta)
     if entry['source'] == 'warehouse':
         cur.execute('''SELECT quantity FROM materials WHERE id=%s AND company_id=%s AND project=%s FOR UPDATE''',
                     (entry['warehouse_material_id'], owner['company_id'], project['name']))
@@ -53,11 +55,10 @@ def correct(cur, owner, project, actor, operation_id, data, personal_balance):
          entry['material_name'], entry['unit'], entry['work_package'], delta, Json(entry['identity_snapshot']),
          entry['unit_price'], reason.strip()))
     correction_id = cur.fetchone()['id']
-    cur.execute('''INSERT INTO warehouse_history(company_id,material,type,quantity,unit,date,project,
-        issued_to,issued_by,work_package,source_type,source_id,date_time)
-        VALUES(%s,%s,'корректировка расхода по работе',%s,%s,CURRENT_DATE,%s,%s,%s,%s,'work_material_entry',%s,to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'))''',
-        (owner['company_id'], entry['material_name'], delta, entry['unit'], project['name'], owner['actor_name'],
-         actor.get('name') or '', entry['work_package'], correction_id))
+    receipt_sources.history(cur, project, correction_id, entry['identity_snapshot'].get('receipt'),
+                            material=entry['material_name'], movement_type='корректировка расхода по работе',
+                            quantity=delta, unit=entry['unit'], date=date.today(), issued_to=owner['actor_name'],
+                            issued_by=actor.get('name') or '', work_package=entry['work_package'])
     # Projection for old readers; immutable original/delta entries remain the evidence.
     cur.execute('SELECT materials_used FROM work_journal WHERE id=%s', (owner['journal_id'],))
     raw = cur.fetchone()['materials_used']
@@ -71,11 +72,12 @@ def correct(cur, owner, project, actor, operation_id, data, personal_balance):
             template = next((item for item in prior if tuple((item.get('identitySnapshot') or {}).get('key', [])) == key[0]
                              and item.get('workPackage') == key[1]), {})
             grouped[key] = {**template, 'name': row['material_name'], 'unit': row['unit'], 'workPackage': row['work_package'],
-                            'identitySnapshot': row['identity_snapshot'], 'personalQuantity': 0, 'warehouseQuantity': 0,
+                            'identitySnapshot': {k: v for k, v in row['identity_snapshot'].items() if k != 'receipt'},
+                            'personalQuantity': 0, 'warehouseQuantity': 0,
                             'warehouseMaterialId': None}
         item = grouped[key]
         field = 'personalQuantity' if row['source'] == 'personal' else 'warehouseQuantity'
-        item[field] = float(row['current_quantity'])
+        item[field] = round(item[field] + float(row['current_quantity']), 6)
         if row['source'] == 'warehouse':
             item['warehouseMaterialId'] = row['warehouse_material_id']
         item['quantity'] = round(item['personalQuantity'] + item['warehouseQuantity'], 6)

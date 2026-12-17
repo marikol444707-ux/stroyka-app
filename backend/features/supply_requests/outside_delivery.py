@@ -212,15 +212,30 @@ def return_options(cur, *, available, **scope):
           AND material=%(name)s AND unit=%(unit)s AND work_package=%(package)s
         GROUP BY source_invoice_id""", scope)
     restored = {r["invoice_id"]: r["restored"] for r in cur.fetchall()}
+    # Only explicitly assigned consumption can reduce a particular source.
+    # Original entries and signed correction deltas share one immutable identity.
+    cur.execute("SELECT to_regclass('work_material_entries') IS NOT NULL AS ready")
+    consumed = {}
+    if cur.fetchone()["ready"]:
+        cur.execute("""SELECT e.identity_snapshot->'receipt'->>'invoiceId' AS invoice_id,
+                              SUM(e.quantity) AS used
+            FROM work_material_entries e JOIN work_material_accounts a
+              ON a.company_id=e.company_id AND a.journal_id=e.journal_id
+            WHERE a.company_id=%(company_id)s AND a.project_id=%(project_id)s AND a.actor_id=%(person_id)s
+              AND e.source='personal' AND e.identity_snapshot ? 'receipt'
+              AND e.material_name=%(name)s AND e.unit=%(unit)s AND e.work_package=%(package)s
+            GROUP BY e.identity_snapshot->'receipt'->>'invoiceId'""", scope)
+        consumed = {r["invoice_id"]: r["used"] for r in cur.fetchall()}
     options = []
     for row in rows:
         receipt = _receipt(cur, row, **scope)
         if not receipt:
             return []
         previous = restored.get(row["invoice_id"], Decimal(0))
-        if not 0 <= previous <= row["total"]:
+        spent = consumed.get(str(row["invoice_id"]), Decimal(0))
+        if previous < 0 or spent < 0 or previous + spent > row["total"]:
             raise HTTPException(409, "Требуется сверка возвратов по накладной")
-        left = min(row["total"] - previous, Decimal(str(available)))
+        left = min(row["total"] - previous - spent, Decimal(str(available)))
         if left > 0:
             options.append(dict(invoiceId=row["invoice_id"], number=receipt["number"],
                                 date=str(receipt["date"] or ""), supplier=receipt["supplier_name"],
@@ -229,11 +244,14 @@ def return_options(cur, *, available, **scope):
 
 
 def selected_returns(data, options, total):
+    return checked_parts(data["returnSources"], data.get("confirmed"), options, total)
+
+
+def checked_parts(rows, confirmed, options, total):
     """Validate every split before any stock write, including a stale or repeated submission."""
     from decimal import InvalidOperation
-    rows = data["returnSources"]
-    if not isinstance(rows, list) or not rows or data.get("confirmed") is not True:
-        raise HTTPException(400, "Подтвердите возврат по выбранным накладным")
+    if not isinstance(rows, list) or not rows or confirmed is not True:
+        raise HTTPException(400, "Подтвердите количество по выбранным накладным")
     remaining = {option["invoiceId"]: option for option in options}
     result = []
     for row in rows:

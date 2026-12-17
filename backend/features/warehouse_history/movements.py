@@ -27,7 +27,7 @@ def insert_movement(cur, *, company_id, project_id, material, movement_type, qua
         fields["issued_to"] = issued_to
     if source_type:
         fields.update(source_type=source_type, source_id=source_id)
-    if source_type in ("material_transfer", "supplier_return", "supplier_main_return") or (source_type == "material_return_user" and source_invoice_id):
+    if source_type in ("material_transfer", "supplier_return", "supplier_main_return") or (source_type in ("material_return_user", "work_material_entry") and source_invoice_id):
         fields.update(source_invoice_id=source_invoice_id, source_invoice_line_index=source_invoice_line_index)
     columns = ",".join(fields)
     placeholders = ",".join(["%s"] * len(fields))
