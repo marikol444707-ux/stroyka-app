@@ -93,6 +93,7 @@ class CompanyBoundaries(unittest.TestCase):
         app = FastAPI()
         prompts = []
         deps = {key: getattr(self.main, key) for key in (
+            "_brigade_contract_read_scope", "CONTRACT_ROLES", "can_see_warehouse_data", "package_access_filter",
             "FINANCE_ROLES", "WAREHOUSE_ROLES", "_resolve_work_company_context", "can_see_all_company_data",
             "effective_company_actors", "get_current_user", "get_db", "project_payment_visibility_filter", "visible_project_names")}
         register_ai_chat_module(app, dict(deps, company_id_scope_filter=service.company_id_scope_filter,
@@ -102,6 +103,38 @@ class CompanyBoundaries(unittest.TestCase):
         route({}, None, None, self.fixture['users']['stranger'])
         self.assertNotIn(self.fixture['project'], prompts[0])
         self.assertNotIn(self.fixture['users']['director']['name'], prompts[0])
+
+    def test_prompt_follows_material_and_brigade_access_and_keeps_kopecks(self):
+        f = self.fixture
+        for role in ("заказчик", "технадзор", "мастер"):
+            if role not in f["users"]:
+                self.add_role(role)
+        pay = self.sql("""INSERT INTO project_payments(company_id,project_name,amount,note)
+            VALUES(2,%s,123.99,'QA_PAY_22') RETURNING id""", (f["project"],))[0][0]
+        self.addCleanup(self.sql, "DELETE FROM project_payments WHERE id=%s", (pay,))
+        stock = self.sql("""INSERT INTO materials(company_id,name,quantity,unit,project,work_package)
+            VALUES(2,'QA_STOCK_22',5,'м',%s,'Основная') RETURNING id""", (f["project"],))[0][0]
+        self.addCleanup(self.sql, "DELETE FROM materials WHERE id=%s", (stock,))
+        contract = self.sql("""INSERT INTO brigade_contracts(company_id,project_id,project_name,brigade_name,status)
+            VALUES(2,%s,%s,'QA_TEAM_22','Подписан') RETURNING id""",
+            (f["projectId"], f["project"]))[0][0]
+        self.addCleanup(self.sql, "DELETE FROM brigade_contracts WHERE id=%s", (contract,))
+        for role in ("director", "foreman", "заказчик", "технадзор", "мастер", "stranger"):
+            with self.subTest(role=role), patch.object(self.main, "generate_yandex_text", return_value="ok") as model:
+                headers = {"X-Company-Id": "3" if role == "stranger" else "2", "X-Company-Mode": "company"}
+                visible = self.api(role, "GET", "/brigade-contracts", **headers)
+                self.api(role, "POST", "/ai-chat", {"messages": [{"role": "user", "content": "Объект"}]}, **headers)
+                model.assert_called_once()
+                context = model.call_args.kwargs["instructions"]
+                self.assertEqual("QA_TEAM_22" in context, any(c["id"] == contract for c in visible))
+                if role == "director":
+                    self.assertIn("123,99 руб - QA_PAY_22", context)
+                else:
+                    self.assertNotIn("QA_PAY_22", context)
+                if role in ("заказчик", "технадзор", "stranger"):
+                    self.assertNotIn("QA_STOCK_22", context)
+                if role in ("director", "foreman"):
+                    self.assertIn("QA_STOCK_22", context)
 
     def test_z_namesakes_and_pricelist_duplicates(self):
         f = self.fixture
