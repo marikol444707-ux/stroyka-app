@@ -1,4 +1,5 @@
 import React from 'react';
+import { AssignmentLink } from '../features/notifications/AssignmentLink';
 import {API as DEFAULT_API} from '../api';
 import useProtectedFileObjectUrl from '../features/uploads/useProtectedFileObjectUrl';
 import {
@@ -260,6 +261,7 @@ function ReportAttachments({report, API}) {
 }
 
 function AssignmentCard({
+  focusRequest,
   API,
   C,
   btnB,
@@ -277,6 +279,12 @@ function AssignmentCard({
   user,
 }) {
   const [expanded, setExpanded] = React.useState(false);
+  const cardRef = React.useRef(null);
+  React.useLayoutEffect(() => {
+    if (!focusRequest) return;
+    setExpanded(true);
+    cardRef.current?.scrollIntoView?.({block: 'center'});
+  }, [focusRequest]);
   const [closing, setClosing] = React.useState(false);
   const [closeText, setCloseText] = React.useState('');
   const latestReport = latestReportOf(task);
@@ -301,7 +309,7 @@ function AssignmentCard({
   };
 
   return (
-    <div role={expanded ? 'region' : undefined} aria-label={expanded ? task.title : undefined}
+    <div ref={cardRef} role={expanded ? 'region' : undefined} aria-label={expanded ? task.title : undefined}
       style={{ ...card, ...(expanded ? {outline:'2px solid '+C.accent} : {}), padding: isMobile ? '14px' : '16px', marginBottom: '12px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' }}>
         <div style={{ minWidth: 0, flex: '1 1 280px' }}>
@@ -438,6 +446,13 @@ export default function AssignmentsPage({
     [projects],
   );
   const [filters, setFilters] = React.useState({ scope: 'open', project: '', status: '', role: '', search: '' });
+  const [link, setLink] = React.useContext(AssignmentLink);
+  React.useLayoutEffect(() => {
+    if (!link) return;
+    setLink(null);
+    if (link.userId !== user?.id || Number(link.companyId) !== Number(user?.companyId)) return;
+    setFilters({scope: 'all', project: '', status: '', role: '', search: '', link});
+  }, [link, setLink, user?.id, user?.companyId]);
   const [showCreate, setShowCreate] = React.useState(false);
   const [showSystemTasks, setShowSystemTasks] = React.useState(false);
   const [creating, setCreating] = React.useState(false);
@@ -804,6 +819,8 @@ export default function AssignmentsPage({
 
       {filteredTasks.map(task => (
         <AssignmentCard
+          focusRequest={filters.link?.id === task.id && Number(filters.link.companyId) === Number(task.companyId)
+            ? filters.link : null}
           key={task.id}
           API={API}
           C={C}

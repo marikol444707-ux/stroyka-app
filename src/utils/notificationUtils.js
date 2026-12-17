@@ -18,14 +18,27 @@ const NOTIFICATION_PAGE_BY_TYPE = {
 
 export const notificationPageForType = (type) => NOTIFICATION_PAGE_BY_TYPE[type] || 'dashboard';
 
-// Decisions are derived from the latest request list. Retain only their read IDs,
-// never the project, message or a stale decision after the server revokes access.
+// The feed is rebuilt from authorized data. Persist only event IDs in the
+// existing per-user, per-company store, never copies of the server messages.
+export const isReadReceipt = row => Boolean(row.eventRead || row.supplyDecisionRead);
+
 export const markNotificationsRead = (stored, visible) => {
   const ids = new Set(visible.map(row => row.id));
   const seen = new Set(stored.map(row => row.id));
-  const receipts = visible.filter(row => row.supplyDecision && !seen.has(row.id))
-    .map(row => ({id: row.id, supplyDecisionRead: true, read: true}));
-  return [...receipts, ...stored.map(row => ids.has(row.id) ? {...row, read: true} : row)];
+  const receipts = [];
+  for (const row of visible) {
+    if (!row.id || seen.has(row.id) || (!row.supplyDecision && !row.recipientUserId)) continue;
+    seen.add(row.id);
+    receipts.push(row.supplyDecision
+      ? {id: row.id, supplyDecisionRead: true, read: true}
+      : {id: row.id, eventRead: true, read: true});
+  }
+  const history = stored.filter(isReadReceipt);
+  const messages = stored.filter(row => !isReadReceipt(row));
+  return [
+    ...receipts, ...history.slice(0, Math.max(0, 1000 - receipts.length)),
+    ...messages.map(row => ids.has(row.id) ? {...row, read: true} : row),
+  ];
 };
 
 export const notificationsForUser = (notifications = [], user = null) => {
@@ -168,7 +181,7 @@ export const buildComputedNotifications = ({
     })
     .forEach(prescription => {
         out.push({
-          id: 'prescription-' + prescription.id,
+          id: ['prescription', prescription.companyId || user.companyId, prescription.id, prescription.status, prescription.updatedAt].join(':'),
           type: 'prescription',
           recipientUserId: user.id,
           title: 'Предписание по объекту',

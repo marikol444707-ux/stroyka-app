@@ -145,6 +145,23 @@ class CrmRouteOwnershipTests(unittest.TestCase):
         })
         return app, route_connection, resolver_calls, resource_calls
 
+    def test_notification_summaries_use_only_crm_companies_and_minimal_fields(self):
+        row = dict(id=1, companyId=4, name="Входящая заявка", stage="Новый", createdBy="Сайт")
+        cursor = FakeCursor(fetchall_values=[[row]])
+        app, _, _, _ = self.build_app(cursor, context={"mode": "all_companies"}, actors=[
+            {"id": 9, "role": "менеджер_crm", "companyId": 4},
+            {"id": 9, "role": "прораб", "companyId": 8},
+        ])
+        result = app.routes[("GET", "/crm/lead-summaries")](
+            notifications_only=True, x_company_id=None, x_company_mode="all_companies",
+            current_user={"id": 9, "role": "менеджер_crm"})
+        sql, params = next(call for call in cursor.calls if "FROM crm_leads" in call[0])
+        self.assertEqual(params, ([4],))
+        self.assertIn("company_id = ANY(%s)", sql)
+        self.assertIn("BTRIM(stage)", sql)
+        self.assertNotRegex(sql, r"phone|email|passport|notes|budget|bank|\*")
+        self.assertEqual(result, [row])
+
     def test_summaries_only_query_companies_with_crm_role(self):
         cursor = FakeCursor(fetchall_values=[[lead_row(company_id=4)]])
         app, connection, resolver_calls, _ = self.build_app(

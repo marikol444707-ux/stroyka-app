@@ -73,3 +73,38 @@ it('remembers only the exact read decision and drops it when the request is no l
   const next = {...task, id: 'supply-decision:4:17:89:КП запрошены', text: 'КП запрошены'};
   expect(createNotificationActions({user, supplyTasks: [next]}).myNotifications(receipts)).toEqual([next]);
 });
+
+describe('Отметки прочтения в колокольчике', () => {
+  const user = {id: 9, companyId: 31, role: 'прораб', name: 'Автор', assignedProjects: ['Объект']};
+  const task = {id: 4, companyId: 31, assignedTo: '9', createdById: 10, status: 'Новое', title: 'Скрытый текст'};
+  const prescription = {id: 7, companyId: 31, projectName: 'Объект', status: 'Открыто', violation: 'Замечание'};
+  const data = {user, tasks: [task], prescriptionsList: [prescription]};
+  const read = (params, notifications = []) => {
+    let saved;
+    const actions = createNotificationActions({...params, notifications, setNotifications: value => {saved = value;}});
+    actions.markMyNotificationsRead();
+    return saved;
+  };
+
+  it('marks current tasks and prescriptions once, without retaining their contents or resurrecting hidden rows', () => {
+    const saved = read(data);
+    expect(saved).toHaveLength(2);
+    expect(JSON.stringify(saved)).not.toMatch(/Скрытый|Замечание|Объект/);
+    expect(read(data, saved)).toEqual(saved);
+    expect(createNotificationActions(data).myNotifications(saved).map(row => row.read)).toEqual([true,true]);
+    expect(createNotificationActions({user}).myNotifications(saved)).toEqual([]);
+    const next = {...data, tasks: [{...task, latestReport: {id: 2, authorId: 10, text: 'Ответ'}}],
+      prescriptionsList: [{...prescription, status: 'На проверке'}]};
+    expect(createNotificationActions(next).myNotifications(saved).map(row => row.read)).toEqual([false,false]);
+  });
+
+  it('keeps a read task through local notifications without affecting other recipients', () => {
+    const saved = read(data);
+    const actions = createNotificationActions({...data, setNotifications: fn => fn(saved)});
+    const other = {...user, id: 34, name: 'Другой', assignedProjects: ['Новый']};
+    expect(createNotificationActions({...data,user: other}).myNotifications(saved)).toEqual([]);
+    let updated;
+    createNotificationActions({...data, setNotifications: fn => {updated = fn(saved);}}).notify('Новое','work');
+    expect(actions.myNotifications(updated).map(row => row.read)).toEqual([true,true,false]);
+  });
+});

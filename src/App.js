@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import './App.css';
+import {AssignmentLink} from './features/notifications/AssignmentLink';
 import {CompanyTimeZone} from './utils/moscowTime';
 import { API, installAuthFetch } from './api';
 import { AUDIT_LOG_PAGE_LIMIT, MATERIAL_NORMS_PAGE_LIMIT, MATERIALS_PAGE_LIMIT, WORK_JOURNAL_PAGE_LIMIT } from './constants/appConfig';
@@ -395,6 +396,12 @@ function App() {
     },
     user
   });
+  const assignmentLink = React.useState(null);
+  const [, clearAssignmentLink] = assignmentLink;
+  useEffect(() => {
+    clearAssignmentLink(null);
+  }, [clearAssignmentLink, user?.id, user?.role, companyContext.mode, companyContext.selectedCompanyId]);
+
   const errorBoundaryKey = `${user?.role || 'guest'}:${authEntryState.page || appMainState.activePage || 'app'}`;
   const maxAppReturnProps = {
     visible: isMaxReturnMode,
@@ -414,7 +421,7 @@ function App() {
   if (earlyRoleRoute) {
     return (
       <AppErrorBoundary resetKey={errorBoundaryKey} onLogout={appCoreRuntime.handleLogout}>
-        {earlyRoleRoute}
+        <AssignmentLink.Provider value={assignmentLink}>{earlyRoleRoute}</AssignmentLink.Provider>
       </AppErrorBoundary>
     );
   }
@@ -424,7 +431,9 @@ function App() {
       <CompanyTimeZone.Provider value={companyContext.selectedCompanyId &&
         Number(appMainState.companyRequisites?.companyId)===Number(companyContext.selectedCompanyId)
         ? appMainState.companyRequisites.timeZone || 'Europe/Moscow' : 'Europe/Moscow'}>
-        <AppAuthenticatedShell {...appShellProps} companyRequisites={appMainState.companyRequisites || {}} maxAppReturnProps={maxAppReturnProps} />
+        <AssignmentLink.Provider value={assignmentLink}>
+          <AppAuthenticatedShell {...appShellProps} companyRequisites={appMainState.companyRequisites || {}} maxAppReturnProps={maxAppReturnProps} />
+        </AssignmentLink.Provider>
       </CompanyTimeZone.Provider>
     </AppErrorBoundary>
   );

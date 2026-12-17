@@ -409,6 +409,7 @@ def register_crm_module(app, deps):
 
     @app.get("/crm/lead-summaries")
     def crm_lead_summaries(
+        notifications_only: bool = False,
         x_company_id: str = Header(default=None, alias="X-Company-Id"),
         x_company_mode: str = Header(default=None, alias="X-Company-Mode"),
         current_user: dict = Depends(crm_access),
@@ -417,6 +418,15 @@ def register_crm_module(app, deps):
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             company_ids = readable_company_ids(cur, current_user, x_company_id, x_company_mode)
+            if notifications_only:
+                # No contact, contract, payment or personal document fields in the bell.
+                cur.execute("""
+                    SELECT id, company_id AS "companyId", name, stage, created_by AS "createdBy"
+                    FROM crm_leads WHERE company_id = ANY(%s)
+                      AND LOWER(BTRIM(stage)) IN ('новый','Новый','новая','Новая','новый лид','Новый лид','new')
+                    ORDER BY id DESC
+                """, (company_ids,))
+                return [dict(row) for row in cur.fetchall()]
             cur.execute(
                 "SELECT " + LEAD_SELECT + " FROM crm_leads WHERE company_id = ANY(%s) ORDER BY id DESC",
                 (company_ids,),

@@ -1,4 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
+import { AssignmentLink } from '../features/notifications/AssignmentLink';
 import { markNotificationsRead } from '../utils/notificationUtils';
 import { writePrivateJson } from '../features/app-shell/privateBrowserStorage';
 import { createPortal } from 'react-dom';
@@ -101,6 +102,7 @@ export default function NotificationsDropdown({
   showVkConnect = false,
   emptyStyle = {},
 }) {
+  const [, setAssignmentLink] = React.useContext(AssignmentLink);
   const rootRef = useRef(null);
   const touchCompact = typeof window !== 'undefined'
     && (window.visualViewport?.width || window.innerWidth || 0) < 1100
@@ -152,6 +154,9 @@ export default function NotificationsDropdown({
   const markReadAndOpen = (n) => {
     const resolveNotifPage = typeof getNotifPage === 'function' ? getNotifPage : () => 'dashboard';
     if (typeof navigateTo === 'function') {
+      if (n.type === 'assignment' && n.taskId && n.companyId && n.recipientUserId === user?.id) {
+        setAssignmentLink?.({id: n.taskId, companyId: n.companyId, userId: user.id});
+      }
       if (n.supplyRequestId) navigateTo(resolveNotifPage(n.type), n);
       else navigateTo(resolveNotifPage(n.type));
     }

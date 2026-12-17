@@ -34,7 +34,7 @@ export function supplyTaskNotifications(requests, user, companyContext) {
     && row.prorabConfirmedAt && (leadership ? !row.directorApprovedAt : Boolean(row.directorApprovedAt)
       && (!Array.isArray(row.selectedSuppliers) || !row.selectedSuppliers.length)))))
     .map(row => ({
-      id: 'supply-task:' + companyId + ':' + row.id + ':' + role,
+      id: ['supply-task', companyId, row.id, role, row.status, row.prorabConfirmedAt, row.directorApprovedAt].join(':'),
       type: 'supply',
       recipientUserId: user.id,
       supplyRequestId: Number(row.id),

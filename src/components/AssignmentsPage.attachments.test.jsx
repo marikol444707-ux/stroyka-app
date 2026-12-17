@@ -1,3 +1,4 @@
+import {AssignmentLink} from '../features/notifications/AssignmentLink';
 import React from 'react';
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 
@@ -109,5 +110,25 @@ describe('AssignmentsPage saved report attachments', () => {
     expect(screen.queryByRole('link', {name: 'report.pdf'})).not.toBeInTheDocument();
     expect(container.querySelector('[href*="tenant-files"], [src*="tenant-files"]')).toBeNull();
     expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+});
+
+describe('Переход из уведомления', () => {
+  function Inbox({companyId = 2, userId = 11}) {
+    const intent = React.useState({companyId, id: 4, userId});
+    return <AssignmentLink.Provider value={intent}>
+      <AssignmentsPage C={{}} user={{companyId: 2, id: 11, role: 'прораб'}}
+        aiTasks={[{id: 4, companyId: 2, status: 'Закрыто', title: 'Проверить крепление'},
+          {id: 3, companyId: 2, status: 'Новое', title: 'Сверить акт'}]}/>
+    </AssignmentLink.Provider>;
+  }
+  it('раскрывает нужное закрытое поручение', () => {
+    render(<Inbox/>);
+    expect(screen.getByRole('region', {name: 'Проверить крепление'})).toBeVisible();
+    expect(screen.queryByRole('region', {name: 'Сверить акт'})).toBeNull();
+  });
+  it.each([[3,11],[2,12]])('игнорирует смену компании или пользователя %i/%i', (companyId,userId) => {
+    render(<Inbox companyId={companyId} userId={userId}/>);
+    expect(screen.queryByText('Проверить крепление')).toBeNull();
   });
 });

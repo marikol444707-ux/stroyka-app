@@ -8,7 +8,7 @@ export function workflowNotifications(user, tasks, changes, acts=[], leads=[]) {
   const ownCompany = row => Number(row.companyId) === Number(user.companyId);
   const identities = [user.id, user.name, user.email].map(text).filter(Boolean);
   for (const task of tasks.filter(ownCompany)) {
-    if (task.systemGenerated || task.status === 'В архиве') continue;
+    if (task.systemGenerated || task.archivedAt || task.status === 'В архиве') continue;
     const author = Number(task.createdById) === Number(user.id);
     const recipient = text(task.assignedTo) ? identities.includes(text(task.assignedTo)) : task.assignedRole === user.role;
     const report = task.latestReport;
@@ -17,7 +17,7 @@ export function workflowNotifications(user, tasks, changes, acts=[], leads=[]) {
     const time = report?.createdAt || task.updatedAt || task.createdAt;
     result.push({
       id: ['assignment',task.companyId,task.id,task.status,report?.id,time].join(':'),
-      type:'assignment',recipientUserId:user.id,taskId:task.id,read:false,
+      type:'assignment',recipientUserId:user.id,taskId:task.id,companyId:task.companyId,read:false,
       time: time ? moscowTime(time) : '',
       text: [task.title, task.status, report?.text].filter(Boolean).join(' · '),
     });

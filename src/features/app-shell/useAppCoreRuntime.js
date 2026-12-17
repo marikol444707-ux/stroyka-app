@@ -1,3 +1,4 @@
+import { useLeadAlerts } from '../notifications/useLeadAlerts';
 import { useMaxAlerts } from '../notifications/useMaxAlerts';
 import { supplyTaskNotifications } from '../notifications/supplyTaskNotifications';
 import { isSupportWorkspaceUser } from '../participant-support/workspaceMode';
@@ -195,6 +196,7 @@ export function useAppCoreRuntime({
 
   const auditRequestRef = useRef(0);
   const maxAlerts = useMaxAlerts(API, currentUser, companyContext);
+  const newLeads = useLeadAlerts(API, currentUser, companyContext, appMainState.showNotifications);
   const { loadAuditLog, openSystemStatus } = createSystemActions({
     API,
     auditRequestRef,
@@ -219,7 +221,8 @@ export function useAppCoreRuntime({
     hiddenWorkPhotoNotifications,
     pendingMasterReportNotifications,
     tasks: appMainState.aiTasks,
-    interimActs: appMainState.interimActs, leads: appMainState.leads,
+    interimActs: appMainState.interimActs,
+    leads: activePage === 'crm' ? appMainState.leads : newLeads,
     unexpectedWorksList: appMainState.unexpectedWorksList,
     supplyTasks: [...maxAlerts, ...supplyTaskNotifications(appMainState.supplyRequests, currentUser, companyContext)],
     loadAuditLog,

@@ -1,5 +1,6 @@
 import {
   buildComputedNotifications,
+  isReadReceipt,
   markNotificationsRead,
   notificationPageForType,
   notificationsForUser,
@@ -33,14 +34,14 @@ export const createNotificationActions = ({
       prescriptionsList,
       projects,
     }).filter(item => item.type === 'prescription');
-    const read = new Set((notifs || []).filter(row => row.supplyDecisionRead).map(row => row.id));
+    const read = new Set((notifs || []).filter(isReadReceipt).map(row => row.id));
     const merged = [
       ...workflowNotifications(user, tasks, unexpectedWorksList,interimActs,leads),
       ...prescriptionNotes,
       ...hiddenWorkPhotoNotifications,
       ...pendingMasterReportNotifications,
-      ...supplyTasks.map(row => row.supplyDecision && read.has(row.id) ? {...row, read: true} : row),
-      ...(notifs || []).filter(row => !row.supplyDecisionRead),
+      ...supplyTasks,
+      ...(notifs || []).filter(row => !isReadReceipt(row)),
     ];
     const seen = new Set();
     return notificationsForUser(merged, user).filter(item => {
@@ -48,7 +49,7 @@ export const createNotificationActions = ({
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
-    });
+    }).map(row => read.has(row.id) ? {...row, read: true} : row);
   };
 
   const toggleNotifications = (e) => {
@@ -74,8 +75,8 @@ export const createNotificationActions = ({
     };
     setNotifications((prev) => {
       const updated = [
-        ...[n, ...prev.filter(row => !row.supplyDecisionRead)].slice(0, 50),
-        ...prev.filter(row => row.supplyDecisionRead),
+        ...[n, ...prev.filter(row => !isReadReceipt(row))].slice(0, 50),
+        ...prev.filter(isReadReceipt),
       ];
       writePrivateJson('notifications', updated);
       return updated;
