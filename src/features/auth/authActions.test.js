@@ -8,6 +8,32 @@ describe('authActions cookie-only browser session', () => {
     localStorage.clear();
   });
 
+  test('ignores a late valid response after the user switches to a revoked invitation', async () => {
+    let reply;
+    const earlier = new Promise(resolve => { reply = resolve; });
+    window.fetch = jest.fn().mockReturnValueOnce(earlier).mockResolvedValueOnce({
+      ok: true, json: async () => ({valid: false, error: 'Приглашение отозвано', companyName: 'Старая компания'}),
+    });
+    const setRegInviteInfo = jest.fn();
+    const setRegSupplierData = jest.fn();
+    const actions = createAuthActions({API: '', setRegInviteInfo, setRegSupplierData});
+    const previous = new AbortController();
+    const pending = actions.checkInviteCode('FIRST', previous.signal);
+    previous.abort();
+    await actions.checkInviteCode('SECOND');
+    reply({ok: true, json: async () => ({valid: true, role: 'поставщик', presetName: 'Другой поставщик'})});
+    await pending;
+    expect(setRegSupplierData).not.toHaveBeenCalled();
+    expect(setRegInviteInfo.mock.calls).toEqual([[{valid: false, error: 'Приглашение отозвано'}]]);
+  });
+
+  test('a temporary connection error does not mark a code as revoked', async () => {
+    window.fetch = jest.fn().mockRejectedValue(new Error('offline'));
+    const setRegInviteInfo = jest.fn();
+    await createAuthActions({API: '', setRegInviteInfo}).checkInviteCode('TEST-ONLY');
+    expect(setRegInviteInfo).toHaveBeenCalledWith(null);
+  });
+
   test('accepts a successful cookie login without authToken and clears a legacy token', async () => {
     localStorage.setItem('authToken', 'legacy-token');
     const setUser = jest.fn();

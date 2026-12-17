@@ -1,5 +1,6 @@
 import {
   buildComputedNotifications,
+  markNotificationsRead,
   notificationPageForType,
   notificationsForUser,
 } from '../../utils/notificationUtils';
@@ -32,13 +33,14 @@ export const createNotificationActions = ({
       prescriptionsList,
       projects,
     }).filter(item => item.type === 'prescription');
+    const read = new Set((notifs || []).filter(row => row.supplyDecisionRead).map(row => row.id));
     const merged = [
       ...workflowNotifications(user, tasks, unexpectedWorksList,interimActs,leads),
       ...prescriptionNotes,
       ...hiddenWorkPhotoNotifications,
       ...pendingMasterReportNotifications,
-      ...supplyTasks,
-      ...(notifs || []),
+      ...supplyTasks.map(row => row.supplyDecision && read.has(row.id) ? {...row, read: true} : row),
+      ...(notifs || []).filter(row => !row.supplyDecisionRead),
     ];
     const seen = new Set();
     return notificationsForUser(merged, user).filter(item => {
@@ -57,8 +59,7 @@ export const createNotificationActions = ({
   const closeNotifications = () => setShowNotifications(false);
 
   const markMyNotificationsRead = () => {
-    const visibleIds = new Set(myNotifications(notifications).map((n) => n.id));
-    const updated = notifications.map((n) => (visibleIds.has(n.id) ? { ...n, read: true } : n));
+    const updated = markNotificationsRead(notifications, myNotifications(notifications));
     setNotifications(updated);
     writePrivateJson('notifications', updated);
   };
@@ -72,7 +73,10 @@ export const createNotificationActions = ({
       read: false,
     };
     setNotifications((prev) => {
-      const updated = [n, ...prev].slice(0, 50);
+      const updated = [
+        ...[n, ...prev.filter(row => !row.supplyDecisionRead)].slice(0, 50),
+        ...prev.filter(row => row.supplyDecisionRead),
+      ];
       writePrivateJson('notifications', updated);
       return updated;
     });

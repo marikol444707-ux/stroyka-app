@@ -227,14 +227,20 @@ export function useInviteCodeCheckEffect({
   setRegInviteInfo,
 }) {
   useEffect(() => {
-    if (!regCode) {
+    if (!regCode || regCode.length < 4) {
       setRegInviteInfo(null);
       return undefined;
     }
+    // Never keep an earlier company's details while another invitation is checked.
+    setRegInviteInfo({checking: true});
+    const controller = new AbortController();
     const timerId = setTimeout(() => {
-      checkInviteCode(regCode);
+      checkInviteCode(regCode, controller.signal);
     }, 400);
-    return () => clearTimeout(timerId);
+    return () => {
+      clearTimeout(timerId);
+      controller.abort();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [regCode]);
 }

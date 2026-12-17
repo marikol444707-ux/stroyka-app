@@ -31,6 +31,35 @@ describe('request creation in-flight protection', () => {
   });
   afterEach(() => { global.fetch = originalFetch; jest.restoreAllMocks(); });
 
+  it.each([
+    ['conflict', () => response({detail: 'Статус изменился'}, false)],
+    ['error', () => response({error: 'Нет доступа'})],
+    ['different request', () => response({id: 72, status: 'Отклонена'})],
+    ['different status', () => response({id: 71, status: 'Утверждена'})],
+    ['lost response', () => Promise.reject(new Error('offline'))],
+    ['no confirmation', () => response(null)],
+  ])('keeps the rejection reason and never reports success on %s', async (_, result) => {
+    global.fetch.mockImplementationOnce(result);
+    const deps = context({supplyRejectReason: 'Проверить объём', setSupplyRejectId: jest.fn(),
+      setSupplyRejectReason: jest.fn()});
+    await expect(createSupplyActions(deps).rejectSupply(71)).resolves.toBe(false);
+    expect(window.alert).toHaveBeenCalledTimes(1);
+    expect(deps.notify).not.toHaveBeenCalled();
+    expect(deps.setSupplyRejectReason).not.toHaveBeenCalled();
+    expect(deps.setSupplyRejectId).not.toHaveBeenCalled();
+  });
+
+  it('closes the form once the server confirms this exact rejection', async () => {
+    global.fetch.mockResolvedValueOnce(response({id: 71, status: 'Отклонена'}));
+    const deps = context({supplyRejectReason: 'Проверить объём', setSupplyRejectId: jest.fn(),
+      setSupplyRejectReason: jest.fn()});
+    await expect(createSupplyActions(deps).rejectSupply(71)).resolves.toBe(true);
+    expect(deps.setSupplyRejectReason).toHaveBeenCalledWith('');
+    expect(deps.setSupplyRejectId).toHaveBeenCalledWith(null);
+    expect(deps.notify).toHaveBeenCalledWith('Заявка отклонена', 'supply');
+    expect(deps.refreshData).toHaveBeenCalledTimes(1);
+  });
+
   it.each(['saveRequest', 'createSupplyReq'])('sends one POST during concurrent %s calls and factory recreation', async method => {
     const pending = deferred();
     global.fetch.mockReturnValue(pending.promise);

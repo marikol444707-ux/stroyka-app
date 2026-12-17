@@ -129,6 +129,28 @@ class AdvanceTests(unittest.TestCase):
         self.assertEqual([p['amount'] for p in public if p['id']==payment],[50])
         self.assertFalse(any('advanceCredits' in p for p in public))
 
+    def test_equal_value_receipts_and_certificates_never_share_an_advance(self):
+        before = self.remaining()
+        chosen = self.receive(50)
+        other = self.receive(50)
+        first, second = self.statement(200), self.statement(200)
+        cash = self.money()
+        draft = self.intent(chosen, first, 2000)
+        preview = self.post(draft)
+        self.assertEqual(preview['amount'], '40.00')
+        self.assertEqual(self.remaining(), before + 400)
+        self.confirm(draft)
+        self.assertEqual(self.confirm(self.intent(chosen, second, 2000), self.accountant)['amount'], '10.00')
+        rows = {p['id']: p for p in self.api(self.director, 'GET', '/project-payments')}
+        self.assertEqual(len(rows[chosen]['advanceCredits']), 2)
+        self.assertFalse(rows[other].get('advanceCredits'))
+        self.assertEqual(self.money(), cash)
+        self.assertEqual(self.remaining(), before + 350)
+        self.receive(160.01, first, 409)
+        self.receive(160, first)
+        self.receive(190, second)
+        self.assertEqual(self.remaining(), before)
+
     def test_no_guess_or_cross_company_and_no_cancelled_cash(self):
         pay=self.receive(60)
         cert=self.statement(100)

@@ -5,6 +5,25 @@ export function supplyTaskNotifications(requests, user, companyContext) {
   const company = companyContext.selectedCompany;
   if (Number(company?.companyId) !== companyId || company?.readOnly || company?.active === false || company?.companyActive === false) return [];
   const role = company.role;
+  if (['прораб', 'мастер', 'бригадир', 'субподрядчик'].includes(role)) {
+    // Only server-authorized rows with an exact author. A matching name is not ownership.
+    if (user.supportDataSession || !Number.isSafeInteger(Number(user.id)) || Number(user.id) <= 0) return [];
+    return (requests || []).filter(row => Number(row.companyId) === companyId
+      && String(row.requestedById) === String(user.id)
+      && Number.isSafeInteger(Number(row.id)) && Number(row.id) > 0
+      && ['Утверждена', 'КП запрошены', 'Отклонена'].includes(row.status))
+      .map(row => ({
+        id: ['supply-decision', companyId, user.id, row.id, row.status].join(':'),
+        type: 'supply',
+        supplyDecision: true,
+        recipientUserId: user.id,
+        supplyRequestId: Number(row.id),
+        supplyTaskTab: role === 'прораб' ? 'all' : 'mine',
+        text: 'Ваша заявка №' + row.id + (row.project ? ' · ' + row.project : '') + ' · ' + row.status,
+        time: '',
+        read: false,
+      }));
+  }
   const leadership = ['директор', 'зам_директора'].includes(role);
   if (!leadership && role !== 'снабженец') return [];
   const allowedProjects = new Set([...(company.assignedProjects || []), company.projectName].filter(Boolean));

@@ -18,6 +18,16 @@ const NOTIFICATION_PAGE_BY_TYPE = {
 
 export const notificationPageForType = (type) => NOTIFICATION_PAGE_BY_TYPE[type] || 'dashboard';
 
+// Decisions are derived from the latest request list. Retain only their read IDs,
+// never the project, message or a stale decision after the server revokes access.
+export const markNotificationsRead = (stored, visible) => {
+  const ids = new Set(visible.map(row => row.id));
+  const seen = new Set(stored.map(row => row.id));
+  const receipts = visible.filter(row => row.supplyDecision && !seen.has(row.id))
+    .map(row => ({id: row.id, supplyDecisionRead: true, read: true}));
+  return [...receipts, ...stored.map(row => ids.has(row.id) ? {...row, read: true} : row)];
+};
+
 export const notificationsForUser = (notifications = [], user = null) => {
   const rows = notifications || [];
   if (!user) return rows;

@@ -49,3 +49,11 @@ describe('LoginPage password reset link', () => {
     expect(screen.getByPlaceholderText('123456')).toBeInTheDocument();
   });
 });
+
+test('login clips decorative layers inside the screen and still opens invitation entry', () => {
+  const setPage = jest.fn();
+  const {container} = render(<LoginPage {...props} setPage={setPage} />);
+  expect(container.querySelector('.auth-screen')).toHaveStyle({position: 'relative', overflow: 'clip'});
+  fireEvent.click(screen.getByRole('button', {name: 'Вход по коду'}));
+  expect(setPage).toHaveBeenCalledWith('register');
+});

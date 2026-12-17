@@ -23,12 +23,15 @@ export default function RegisterPage({
   setRegPassword,
   setRegSupplierData,
 }) {
+  const checkingInvite = regInviteInfo?.checking === true;
+  const invalidInvite = regInviteInfo?.valid === false;
   const isTeamInvite = Boolean(regInviteInfo?.supplierTeam);
   const isSupplierInvite = regInviteInfo?.role === 'поставщик' && !isTeamInvite;
   const isCompanyEmployeeInvite = Boolean(regInviteInfo?.role && regInviteInfo.role !== 'поставщик' && !isTeamInvite);
   const [repeatPassword, setRepeatPassword] = React.useState('');
   const [pdConsent, setPdConsent] = React.useState(false);
   const submitRegistration = () => {
+    if (invalidInvite || checkingInvite) return;
     if (typeof setLoginError === 'function') setLoginError('');
     if (!isCompanyEmployeeInvite && !pdConsent) {
       setLoginError('Подтвердите согласие на обработку персональных данных.');
@@ -79,6 +82,11 @@ export default function RegisterPage({
         <input type="password" placeholder="Пароль (не короче 8 символов)" value={regPassword} onChange={(e) => setRegPassword(e.target.value)} style={inp} />
         {isSupplierInvite && <input type="password" autoComplete="new-password" placeholder="Повторите пароль" value={repeatPassword} onChange={e => setRepeatPassword(e.target.value)} style={inp} />}
         <input placeholder="КОД ПРИГЛАШЕНИЯ"  value={regCode} onChange={(e) => setRegCode(e.target.value.toUpperCase())} style={{ ...inp, letterSpacing: '4px', textAlign: 'center', fontSize: '18px', fontWeight: '700' }} />
+        {invalidInvite && (
+          <p role="alert" style={{ color: C.danger, fontSize: '14px', margin: '0 0 12px' }}>
+            {regInviteInfo.error || 'Приглашение больше не действует'}
+          </p>
+        )}
 
         {isSupplierInvite && (
           <div style={{ marginTop: '12px', padding: '14px', backgroundColor: C.bg, border: '1.5px solid ' + C.border, borderRadius: '10px' }}>
@@ -130,8 +138,9 @@ export default function RegisterPage({
 
         {loginError && <p style={{ color: C.danger, fontSize: '13px', marginTop: '12px', marginBottom: 0 }}>{loginError}</p>}
 
-        <button onClick={submitRegistration} style={{ ...btnO, width: '100%', padding: '13px', justifyContent: 'center', fontSize: '15px', marginTop: '12px', marginBottom: '10px' }}>
-          Зарегистрироваться
+        <button onClick={submitRegistration} disabled={checkingInvite || invalidInvite}
+          style={{ ...btnO, ...((checkingInvite || invalidInvite) ? {opacity: 0.6, cursor: 'not-allowed'} : {}), width: '100%', padding: '13px', justifyContent: 'center', fontSize: '15px', marginTop: '12px', marginBottom: '10px' }}>
+          {checkingInvite ? 'Проверяем приглашение…' : 'Зарегистрироваться'}
         </button>
 
         <p style={{ textAlign: 'center', color: C.textSec, fontSize: '13px' }}>

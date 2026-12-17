@@ -202,6 +202,32 @@ class ComparisonChainPostgresTests(unittest.TestCase):
             self.assertEqual(saved['dispatchEvidence'][0]['emailNotificationStatus'], 'Отправлено')
             self.assertNotIn('dispatchEvidence',next(r for r in self.api('supplier','GET','/supply-requests') if r['id']==rid))
             self.assertEqual(self.sql("SELECT email_notification_status,email_sent_at IS NOT NULL FROM supply_request_recipients WHERE request_id=%s",(rid,)),[('Отправлено',True)])
+
+            # Continue the same request through explicit choice and a lost invoice response.
+            offer, = [row for row in self.api('supplier', 'GET', '/supplier-offers')
+                      if row['requestId'] == rid]
+            path = f"/supplier-offers/{offer['id']}"
+            terms = dict(pricePerUnit=175.50, totalPrice=175.50, deliveryDays=3)
+            self.api('supplier', 'PUT', path, dict(
+                action='respond', paymentTerms='Постоплата', vatIncluded=False,
+                itemsKp=[dict(item, **terms)], **terms))
+            shown, = [row for row in self.api('director', 'GET', '/supplier-offers')
+                      if row['requestId'] == rid]
+            self.assertEqual((shown['id'], float(shown['totalPrice']), shown['deliveryDays']),
+                             (offer['id'], 175.50, 3))
+            invoice = dict(invoiceNumber=f'RFQ-{rid}', invoiceDate=dt.date.today().isoformat(),
+                           amount=175.50, vatAmount=0)
+            refused = self.api('supplier', 'POST', path + '/create-invoice', invoice)
+            self.assertIn('error', refused)
+            self.assertEqual(self.sql('SELECT id FROM supplier_invoices WHERE request_id=%s', (rid,)), [])
+            self.api('director', 'PUT', path, {'action': 'select'})
+            saved_invoice = self.api('supplier', 'POST', path + '/create-invoice', invoice)
+            repeated = self.api('supplier', 'POST', path + '/create-invoice', invoice)
+            self.assertTrue(repeated['alreadyExists'])
+            self.assertEqual(repeated['id'], saved_invoice['id'])
+            self.assertEqual(self.sql(
+                'SELECT id,company_id,supplier_id,offer_id,amount FROM supplier_invoices WHERE request_id=%s',
+                (rid,)), [(saved_invoice['id'], 2, supplier, offer['id'], 175.50)])
         finally:
             self.sql("UPDATE suppliers SET email=%s WHERE id=%s",(f['users']['supplier']['email'],supplier))
             self.sql("UPDATE company_supplier_links SET local_category=DEFAULT WHERE company_id=2 AND supplier_id=%s",(supplier,))
