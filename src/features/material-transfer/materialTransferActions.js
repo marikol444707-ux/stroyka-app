@@ -4,9 +4,7 @@ export const createMaterialTransferActions = ({
   notify,
   refreshData,
   setMaterialTransfers,
-  toNum,
   alertFn = window.alert,
-  promptFn = window.prompt,
 }) => {
   const confirmMaterialReceipt = async (transferId) => {
     try {
@@ -24,43 +22,32 @@ export const createMaterialTransferActions = ({
     return true;
   };
 
-  const returnMaterialToProject = async (materialRow) => {
-    const maxQty = toNum(materialRow?.quantity);
-    if (!materialRow || maxQty <= 0) return;
-
-    const raw = promptFn('Сколько вернуть на склад объекта? Доступно: ' + fmtMeasure(maxQty, materialRow.unit), String(maxQty));
-    if (raw === null) return;
-
-    const qty = toNum(raw);
-    if (!qty || qty <= 0) {
-      alertFn('Укажите количество больше 0');
-      return;
+  const returnMaterialToProject = async (row, command) => {
+    const preview = command.previewOnly === true;
+    let response, data;
+    try {
+      response = await fetch(API + '/material-transfers/return', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+          ...command, projectName:row.project, materialName:row.name, unit:row.unit,
+          workPackage:row.workPackage || '', date:new Date().toISOString().split('T')[0],
+        }),
+      });
+      data = await response.json();
+    } catch {
+      throw new Error('Ответ не получен. Сверьте историю и остаток перед повтором.');
     }
-    if (qty > maxQty) {
-      alertFn('Нельзя вернуть больше остатка: ' + fmtMeasure(maxQty, materialRow.unit));
-      return;
+    if (!response.ok || !(preview ? Array.isArray(data?.sources) : data?.ok === true)) {
+      throw new Error(data?.detail || 'Сервер не подтвердил операцию. Обновите остатки.');
     }
-
-    const res = await fetch(API + '/material-transfers/return', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
-        projectName: materialRow.project,
-        materialName: materialRow.name,
-        quantity: qty,
-        unit: materialRow.unit,
-        workPackage: materialRow.workPackage || '',
-        date: new Date().toISOString().split('T')[0],
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.ok) {
-      alertFn('Ошибка: ' + (data.detail || data.error || 'не удалось вернуть материал'));
-      return;
+    if (preview) return data;
+    notify('Материал возвращён на склад объекта. ' + row.name + ' · ' + fmtMeasure(command.quantity, row.unit), 'material');
+    try {
+      await refreshData();
+    } catch {
+      notify('Возврат проведён. Обновите страницу для сверки остатков.', 'material');
     }
-
-    notify('Материал возвращён на склад объекта: ' + materialRow.name + ' · ' + fmtMeasure(qty, materialRow.unit), 'material');
-    await refreshData();
+    return data;
   };
 
   return {

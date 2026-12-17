@@ -129,31 +129,31 @@ def allow_invoice_issue(cur, *, company_id, project_id, invoice_id, line_index, 
     return True
 
 
-def return_source(cur, *, company_id, project_id, project, person_id, name, unit, package, issued):
-    """Infer a source only if ONE exact invoice accounts for ALL signed personal issues."""
+def _issues(cur, *, company_id, project_id, project, person_id, name, unit, package, issued):
+    """Do not assign name-only, unsigned, unrelated or alias balances to a receipt."""
     if not issued or not person_id or not project_id:
-        return None
+        return []
     cur.execute("""
         SELECT t.invoice_id, t.invoice_line_index, SUM(t.quantity::numeric) AS total
           FROM material_transfers t
          WHERE t.company_id=%s AND t.project_id=%s AND t.project_name=%s AND t.to_user_id=%s
            AND t.material_name=%s AND t.unit=%s AND t.work_package=%s AND t.signed=TRUE
            AND COALESCE(t.status,'Активна')<>'Аннулирована'
-         GROUP BY t.invoice_id,t.invoice_line_index
+         GROUP BY t.invoice_id,t.invoice_line_index ORDER BY t.invoice_id
     """, (company_id, project_id, project, person_id, name, unit, package))
     rows = cur.fetchall()
-    if len(rows) != 1:
-        return None
-    row = rows[0]
-    # The personal balance also includes aliases, old name-only issues and
-    # unlinked movements. Never attribute those to the only matching receipt.
-    if (not row["invoice_id"] or row["invoice_line_index"] != 0
-            or Decimal(str(issued)) != row["total"]):
-        return None
+    if (any(not r["invoice_id"] or r["invoice_line_index"] != 0 or r["total"] <= 0 for r in rows)
+            or abs(Decimal(str(issued)) - sum(r["total"] for r in rows)) > Decimal("1e-10")):
+        return []
+    return rows
+
+
+def _receipt(cur, row, *, company_id, project_id, project, person_id, name, unit, package, issued):
     cur.execute("""
-        SELECT w.items, w.supply_request_id, w.supply_delivery_id
+        SELECT w.items, w.supply_request_id, w.supply_delivery_id, w.number, w.date, w.supplier_name
           FROM warehouse_invoices w WHERE w.company_id=%s AND w.id=%s
            AND w.project=%s AND to_jsonb(w)->>'project_id'=%s AND w.status='Принята'
+           AND w.warehouse_target='object'
            AND w.source_type='supply_delivery' AND w.source_id::text=w.supply_delivery_id::text
     """, (company_id, row["invoice_id"], project, str(project_id)))
     invoice = cur.fetchone()
@@ -188,4 +188,69 @@ def return_source(cur, *, company_id, project_id, project, person_id, name, unit
              project_id, project, name, unit, package))
         if not cur.fetchone():
             return None
-    return row["invoice_id"]
+    return invoice
+
+
+def return_source(cur, **scope):
+    """Older clients can restore a limit only when every signed issue has one source."""
+    rows = _issues(cur, **scope)
+    if len(rows) == 1 and _receipt(cur, rows[0], **scope):
+        return rows[0]["invoice_id"]
+    return None
+
+
+def return_options(cur, *, available, **scope):
+    """Per-person ceilings. The combined return must also fit the personal balance."""
+    rows = _issues(cur, **scope)
+    if not rows:
+        return []
+    cur.execute("""SELECT source_invoice_id AS invoice_id, SUM(quantity::numeric) AS restored
+        FROM warehouse_history
+        WHERE company_id=%(company_id)s AND to_jsonb(warehouse_history)->>'project_id'=%(project_id)s::text
+          AND source_type='material_return_user' AND source_id=%(person_id)s
+          AND type='возврат от мастера' AND source_invoice_line_index=0
+          AND material=%(name)s AND unit=%(unit)s AND work_package=%(package)s
+        GROUP BY source_invoice_id""", scope)
+    restored = {r["invoice_id"]: r["restored"] for r in cur.fetchall()}
+    options = []
+    for row in rows:
+        receipt = _receipt(cur, row, **scope)
+        if not receipt:
+            return []
+        previous = restored.get(row["invoice_id"], Decimal(0))
+        if not 0 <= previous <= row["total"]:
+            raise HTTPException(409, "Требуется сверка возвратов по накладной")
+        left = min(row["total"] - previous, Decimal(str(available)))
+        if left > 0:
+            options.append(dict(invoiceId=row["invoice_id"], number=receipt["number"],
+                                date=str(receipt["date"] or ""), supplier=receipt["supplier_name"],
+                                available=str(left), returned=str(previous)))
+    return options
+
+
+def selected_returns(data, options, total):
+    """Validate every split before any stock write, including a stale or repeated submission."""
+    from decimal import InvalidOperation
+    rows = data["returnSources"]
+    if not isinstance(rows, list) or not rows or data.get("confirmed") is not True:
+        raise HTTPException(400, "Подтвердите возврат по выбранным накладным")
+    remaining = {option["invoiceId"]: option for option in options}
+    result = []
+    for row in rows:
+        if not isinstance(row, dict) or type(row.get("invoiceId")) is not int:
+            raise HTTPException(400, "Укажите накладную")
+        option = remaining.pop(row["invoiceId"], None)
+        if not option or row.get("expectedReturned") != option["returned"]:
+            raise HTTPException(409, "Партия недоступна или уже изменена. Обновите остаток")
+        try:
+            amount = Decimal(str(row.get("quantity")))
+            if not amount.is_finite() or amount <= 0 or amount != amount.quantize(Decimal("0.000001")):
+                raise ValueError()
+        except (InvalidOperation, ValueError):
+            raise HTTPException(400, "Проверьте количество по накладной") from None
+        if amount > Decimal(option["available"]):
+            raise HTTPException(409, "Превышен личный остаток по выбранной накладной")
+        result.append((row["invoiceId"], amount))
+    if sum(qty for _, qty in result) != Decimal(str(total)):
+        raise HTTPException(400, "Количество по накладным не совпадает с итогом")
+    return result

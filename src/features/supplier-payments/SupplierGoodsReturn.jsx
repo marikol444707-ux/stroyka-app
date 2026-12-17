@@ -6,7 +6,28 @@ const quantity = value => Number(value).toLocaleString('ru-RU', {maximumFraction
 const money = value => formatRub(Number(value));
 const day = value => value.split('-').reverse().join('.');
 
-export default function SupplierGoodsReturn({ API, companyId, deliveryId, refresh, inp, btn, submit }) {
+export function MainWarehouseReturn({invoice, ...props}) {
+  const [chosen, setChosen] = useState('');
+  const lines = invoice.mainReturnLines;
+  const pending = lines.reduce((sum, line) => sum + line.pending, 0);
+  const selected = lines.length === 1 ? lines[0] : lines.find(line => String(line.index) === chosen);
+  return <div style={{margin:'10px 0', fontSize:13}}>
+    {pending > 0 && <p>Ожидают корректировки по возвратам — {pending}</p>}
+    {lines.length > 1 && <label>Строка для возврата поставщику
+      <select style={{...props.inp,display:'block',width:'100%',maxWidth:420}} value={chosen}
+        onChange={e=>setChosen(e.target.value)}>
+        <option value="">Выберите материал</option>
+        {lines.map(line=><option key={line.index} value={line.index}>
+          № {line.index + 1} · {line.name} · {line.unit}{line.pending ? ' · ожидает корректировки' : ''}
+        </option>)}
+      </select>
+    </label>}
+    {selected && <SupplierGoodsReturn {...props} key={selected.index}
+      companyId={invoice.companyId} receiptId={invoice.id} lineIndex={selected.index}/>}
+  </div>;
+}
+
+export default function SupplierGoodsReturn({ API, companyId, deliveryId, receiptId, lineIndex, refresh, inp, btn, submit }) {
   const [card, setCard] = useState(null);
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -14,7 +35,8 @@ export default function SupplierGoodsReturn({ API, companyId, deliveryId, refres
   const [result, setResult] = useState('');
   const inFlight = useRef(false);
   const root = API + '/companies/' + companyId + '/supplier-returns/';
-  const delivery = root + 'delivery/' + deliveryId;
+  const main = receiptId != null;
+  const delivery = root + (main ? 'main/' + receiptId + '/' + lineIndex : 'delivery/' + deliveryId);
   const note = form?.item;
   const qty = Number(form?.quantity?.replace(',', '.'));
   const validQuantity = note || (/^\d+(?:[.,]\d{1,4})?$/.test(form?.quantity || '') &&
@@ -43,10 +65,10 @@ export default function SupplierGoodsReturn({ API, companyId, deliveryId, refres
         if (!form?.confirmed || !validQuantity || !form.number.trim() || !form.date) return;
         const payload = {requestId:form.id, documentNumber:form.number.trim(), documentDate:form.date, confirmed:true};
         if (note) {
-          await request(root + note.id + '/credit', payload);
+          await request((main ? delivery + '/' : root) + note.id + '/credit', payload);
         } else {
           await request(delivery, {...payload, quantity:form.quantity, expectedReturned:card.returned,
-            warehouseInvoiceId:card.warehouseInvoiceId});
+            warehouseInvoiceId:card.warehouseInvoiceId, ...(main ? {lotId:card.lotId} : {})});
         }
         saved = true;
         setResult(note ? 'Корректировка учтена. Оплаты не изменились.' :
@@ -54,7 +76,12 @@ export default function SupplierGoodsReturn({ API, companyId, deliveryId, refres
         setForm(null);
         setCard(null);
       }
-      setCard(await request(delivery));
+      const current = await request(delivery);
+      if (main && (current?.warehouseInvoiceId !== receiptId || current?.invoiceLineIndex !== lineIndex ||
+          !Number.isSafeInteger(current?.lotId) || current.lotId <= 0)) {
+        throw new Error('Проверьте выбранную накладную и строку.');
+      }
+      setCard(current);
       setForm(null);
     } catch (e) {
       setError(saved ? 'Операция проведена. Обновите список возвратов.' :
@@ -90,6 +117,7 @@ export default function SupplierGoodsReturn({ API, companyId, deliveryId, refres
     {result && <p role="status">{result}</p>}
     {error && <p role="alert">{error}</p>}
     {card && <>
+      {main && <p><b>Основной склад · {card.material} · строка № {lineIndex + 1}</b></p>}
       <p>Накладная № {card.number} · Возвращено {quantity(card.returned)} {card.unit} ·
         Доступно к возврату {quantity(card.available)} {card.unit}</p>
       {card.items.map(item=><div key={item.id} style={{marginBottom:10}}>

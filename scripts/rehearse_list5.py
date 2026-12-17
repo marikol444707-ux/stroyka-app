@@ -1,4 +1,4 @@
-"""Rehearse the 0142 -> 0155 release in a new socket-only cluster from a trusted sanitized archive."""
+"""Rehearse the 0142 -> 0156 release in a new socket-only cluster from a trusted sanitized archive."""
 import argparse
 import json
 import os
@@ -85,7 +85,7 @@ def rehearse(archive):
                 receipts = "SELECT count(*),coalesce(sum(amount),0) FROM project_payments"
                 before_receipts = query(receipts)
                 elapsed = {}
-                for n in range(143,156):
+                for n in range(143,157):
                     path, = source.glob(f'{n:04d}_*.py')
                     shutil.copy(path,versions)
                     step = path.stem
@@ -101,6 +101,8 @@ def rehearse(archive):
                         or query("SELECT 1 FROM customer_advance_entries LIMIT 1")
                         or query("SELECT 1 FROM supplier_goods_returns LIMIT 1")
                         or query("SELECT 1 FROM supplier_goods_return_credits LIMIT 1")
+                        or query("SELECT 1 FROM supplier_main_goods_returns LIMIT 1")
+                        or query("SELECT 1 FROM supplier_main_return_credits LIMIT 1")
                         or query("SELECT 1 FROM customer_ks3_items LIMIT 1")):
                     raise RuntimeError('Upgrade changed prior receipts or linked old documents')
                 after = dict(query(numbers))
@@ -115,10 +117,10 @@ def rehearse(archive):
                 if len(columns) != 3:
                     raise RuntimeError('Incomplete api_errors schema')
                 step = 'application rollback'
-                commit('0155')
+                commit('0156')
                 run('bash',ROOT/'scripts/auto-deploy-remote.sh','--apply-only',old)
                 if (not (home/'ok').exists() or run('git','rev-parse','HEAD')!=old
-                        or version()!=[('0155_supplier_goods_returns',)] or dict(query(numbers))!=after
+                        or version()!=[('0156_main_goods_returns',)] or dict(query(numbers))!=after
                         or query(receipts) != before_receipts):
                     raise RuntimeError('Rollback verification failed')
                 return dict(seconds=elapsed,duplicate_groups=duplicates,api_columns=columns,

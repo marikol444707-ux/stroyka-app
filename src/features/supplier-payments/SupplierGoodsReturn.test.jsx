@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import SupplierGoodsReturn from './SupplierGoodsReturn';
+import SupplierGoodsReturn, {MainWarehouseReturn} from './SupplierGoodsReturn';
 
 jest.mock('../../utils/commandUuid', () => ({commandUuid:()=> 'aaf39fd9-1f8e-4571-84fe-ac1e4ccdee12'}));
 const original = global.fetch;
@@ -67,4 +67,34 @@ test('accountant confirms one return without specifying the invoice or inventing
   expect(Object.keys(JSON.parse(fetch.mock.calls[1][1].body)).sort())
     .toEqual(['confirmed','documentDate','documentNumber','requestId']);
   expect(screen.queryByText('Внести корректировку')).toBeNull();
+});
+
+test('main warehouse selects the original line and sends the verified lot with the physical handover', async()=>{
+  const card = {...opened,invoiceLineIndex:4,lotId:32,material:'Кабель'};
+  global.fetch = jest.fn().mockResolvedValueOnce(asJson(card)).mockResolvedValueOnce(asJson({id:8}))
+    .mockResolvedValueOnce(asJson({...card,available:'4',returned:'2',items:[row]}));
+  const invoice = {id:5,companyId:2,mainReturnLines:[{index:0,name:'Кабель',unit:'шт',pending:1},
+    {index:4,name:'Кабель',unit:'шт',pending:0}]};
+  render(<MainWarehouseReturn invoice={invoice} API="/api"/>);
+  expect(screen.queryByText('Возврат поставщику')).toBeNull();
+  fireEvent.change(screen.getByRole('combobox'),{target:{value:'4'}});
+  fireEvent.click(screen.getByText('Возврат поставщику'));
+  await screen.findByText(/Основной склад · Кабель · строка № 5/);
+  fireEvent.click(screen.getByText('Оформить передачу поставщику'));
+  fill('Номер акта возврата','В-1');
+  fill('Дата передачи','2026-12-15');
+  fill('Количество, шт','2');
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByText('Подтвердить передачу'));
+  await screen.findByText(/Ожидает корректировки/);
+  expect(fetch.mock.calls[1][0]).toBe('/api/companies/2/supplier-returns/main/5/4');
+  expect(JSON.parse(fetch.mock.calls[1][1].body)).toMatchObject({lotId:32,warehouseInvoiceId:5,quantity:'2'});
+});
+
+test('a response for a different receipt line cannot be used',async()=>{
+  global.fetch = jest.fn().mockResolvedValueOnce(asJson({...opened,invoiceLineIndex:0,lotId:32}));
+  render(<SupplierGoodsReturn API="" companyId={2} receiptId={5} lineIndex={4}/>);
+  fireEvent.click(screen.getByText('Возврат поставщику'));
+  await screen.findByRole('alert');
+  expect(screen.queryByText('Оформить передачу поставщику')).toBeNull();
 });

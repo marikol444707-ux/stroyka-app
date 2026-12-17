@@ -186,7 +186,9 @@ def confirm_receipt(data, user, headers, deps):
 
 def register_receipt_confirmation(app, deps):
     from .goods_returns import register_goods_returns
+    from .main_returns import register_main_returns
     register_goods_returns(app, deps)
+    register_main_returns(app, deps)
 
     @app.post('/warehouse-receipts/confirm')
     def confirm(data: dict,

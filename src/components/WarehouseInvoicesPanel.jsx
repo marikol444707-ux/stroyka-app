@@ -321,6 +321,7 @@ function PackagingRulesPanel({ user, suppliers, reviewItems = [], unidentifiedRe
 }
 
 export default function WarehouseInvoicesPanel({
+  refreshData,
   user,
   showForm,
   setShowForm,
@@ -739,6 +740,8 @@ export default function WarehouseInvoicesPanel({
       {preparedInvoices.map(({ inv, invoiceRows, estimateControl, estimateIssues, projectName, materialSummary }) => {
         return (
           <WarehouseInvoiceCard
+            refreshData={refreshData}
+            inp={inp}
             user={user}
             key={inv.id}
             inv={inv}

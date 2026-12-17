@@ -4699,6 +4699,7 @@ except ModuleNotFoundError:
     from features.warehouse_invoices.routes import register_warehouse_invoices_list_module
 
 register_warehouse_invoices_list_module(app, {
+    "main_warehouse_roles": MAIN_WAREHOUSE_WRITE_ROLES,
     "PACKAGE_LIMIT_ROLES": PACKAGE_LIMIT_ROLES,
     "_create_warehouse_invoice_record": lambda data, current_user, *, x_company_id=None, x_company_mode=None, receipt_admission=True: _create_warehouse_invoice_record(
         data,
@@ -6438,14 +6439,14 @@ register_work_acceptance(app, {
 # Routes remain disabled unless SUPPLIER_PAYMENTS_ENABLED=1. Activation follows
 # the payment/receipt release checks; registering the router performs no writes.
 try:
-    from backend.features.supplier_payments.access import build_payment_access
+    from backend.features.supplier_payments.access import build_payment_access, build_payment_membership
     from backend.features.supplier_payments.documents import build_document_resolver
     from backend.features.supplier_payments.routes import register_supplier_payment_routes
     from backend.features.supplier_payments.allocation_access import build_allocation_access
     from backend.features.supplier_payments.allocation_routes import register_supplier_allocation_routes
     from backend.features.supplier_payments.allocation_schema import require_allocation_schema
 except ModuleNotFoundError:
-    from features.supplier_payments.access import build_payment_access
+    from features.supplier_payments.access import build_payment_access, build_payment_membership
     from features.supplier_payments.documents import build_document_resolver
     from features.supplier_payments.routes import register_supplier_payment_routes
     from features.supplier_payments.allocation_access import build_allocation_access
@@ -6494,6 +6495,10 @@ _receipt_workflow_deps = {
         cur, user, company, project, package, company_id, mode, receipt_only=True),
     'warehouse_roles': PHYSICAL_RECEIPT_ROLES,
     'finance_read': build_payment_access(_supplier_payment_access_deps, operation='read'),
+    'main_warehouse_roles': MAIN_WAREHOUSE_WRITE_ROLES,
+    'main_finance_write': build_payment_membership(_supplier_payment_access_deps),
+    'main_finance_read': build_payment_membership(_supplier_payment_access_deps, operation='read'),
+    'has_package_access': has_package_access,
     'require_project_or_warehouse_access': require_project_or_warehouse_access,
     'lock_stock': _receipt_lock_stock,
     'prepare_receipt_transaction': lambda cur: None if _payment_ledger_available(cur) else _lock_legacy_supply_writer(cur),

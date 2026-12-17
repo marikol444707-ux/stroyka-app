@@ -385,6 +385,40 @@ class PostgresSupplyChainTests(unittest.TestCase):
         issue(invoices[0],0.5)
         issue(invoices[1],2)
         self.assertEqual(stock(),0)
+        endpoint = "/material-transfers/return"
+        def preview():
+            return self.api("мастер", "POST", endpoint, dict(body, previewOnly=True))["sources"]
+        options = preview()
+        self.assertEqual([r["invoiceId"] for r in options], invoices)
+        self.assertEqual([float(r["available"]) for r in options], [2, 2])
+        self.assertEqual([r["number"] for r in options], [f"TWO-{rid}" for rid in requests])
+        self.assertFalse(any("price" in r or "amount" in r for r in options))
+        def part(index, amount):
+            return dict(invoiceId=invoices[index], quantity=amount, expectedReturned=options[index]["returned"])
+        def back(parts, amount, expected=200, confirmed=True):
+            return self.api("мастер","POST",endpoint,dict(body, quantity=amount, returnSources=parts,
+                            confirmed=confirmed), expected=expected)
+        back([part(0, 1)], 1, 400, confirmed=False)
+        back([part(0, 1), dict(part(1, 1), invoiceId=999999)], 2, 409)
+        back([part(0, 1), part(0, 1)], 2, 409)
+        back([part(1, 2.1)], 2.1, 409)
+        back([part(0, 1)], 0.5, 400)
+        self.assertEqual(stock(), 0)
+        parts = [part(0, "0.25"), part(1, "0.75")]
+        split = back(parts, 1)
+        self.assertEqual(stock(), 1)
+        self.assertEqual(self.sql("""SELECT source_invoice_id,source_invoice_line_index,quantity
+            FROM warehouse_history WHERE company_id=2 AND id=ANY(%s) ORDER BY id""", (split["historyIds"],)),
+            [(invoices[0],0,0.25),(invoices[1],0,0.75)])
+        back(parts, 1, 409)
+        self.assertEqual([float(r["available"]) for r in preview()], [1.75, 1.25])
+        issue(invoices[0], 0.26, 409)
+        issue(invoices[1], 0.76, 409)
+        self.assertEqual(stock(), 1)
+        issue(invoices[1], 0.75)
+        issue(invoices[0], 0.25)
+        self.assertEqual(stock(), 0)
+        self.assertEqual(balances(), before)
         pooled = self.api("мастер","POST","/material-transfers/return",dict(body,quantity=0.5))
         self.assertEqual(self.sql("SELECT source_invoice_id FROM warehouse_history WHERE id=%s",
                                   (pooled["id"],)),[(None,)])

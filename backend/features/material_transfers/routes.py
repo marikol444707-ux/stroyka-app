@@ -404,6 +404,7 @@ def register_material_transfers_module(app, deps):
         current_user: dict = Depends(get_current_user),
         _slot=Depends(stock_write_slot),
     ):
+        preview = data.get("previewOnly") is True
         project_name = data.get("projectName", "")
         material_name = data.get("materialName", "")
         try:
@@ -414,7 +415,7 @@ def register_material_transfers_module(app, deps):
             raise HTTPException(status_code=400, detail="Укажите корректное количество материала")
         unit = _norm_base_unit(data.get("unit") or "шт") or "шт"
         work_package = (data.get("workPackage") or data.get("work_package") or "Основная").strip() or "Основная"
-        if not project_name or not material_name or not math.isfinite(qty) or qty <= 0:
+        if not project_name or not material_name or not math.isfinite(qty) or (not preview and qty <= 0):
             raise HTTPException(status_code=400, detail="Укажите объект, материал и количество больше 0")
         conn = get_db()
         conn.autocommit = False
@@ -472,10 +473,29 @@ def register_material_transfers_module(app, deps):
             if len(people) != 1:
                 raise HTTPException(status_code=409, detail="Для возврата выберите точного исполнителя. По имени владелец материала не определён однозначно.")
             person_id, person_name = people[0]["id"], people[0]["name"]
+            if not preview:
+                # Older installations may not yet have the distribution table lock.
+                cur.execute("SELECT id FROM users WHERE id=%s FOR UPDATE", (person_id,))
             balance = _personal_material_balance(
                 cur, project_name, person_id, person_name, material_name, work_package, unit, company_id=company_id
             )
-            if balance["available"] < qty:
+            if "expectedPersonalReturned" in data and (
+                    data["expectedPersonalReturned"] != str(balance["returned"])
+                    or data.get("companyId") != company_id or data.get("confirmed") is not True):
+                raise HTTPException(409, "Возвраты изменились. Проверьте компанию и обновите остатки")
+            from ..supply_requests.outside_delivery import return_options, return_source, selected_returns
+            scope = dict(company_id=company_id, project_id=project["id"], project=project_name,
+                         person_id=person_id, name=material_name, unit=unit, package=work_package,
+                         issued=balance.get("issued"))
+            if preview or "returnSources" in data:
+                options = return_options(cur, available=balance["available"], **scope)
+                if preview:
+                    return {"sources": options, "available": balance["available"], "returned": str(balance["returned"]),
+                            "projectId": project["id"], "companyId": company_id}
+                splits = selected_returns(data, options, qty)
+            else:
+                splits = [(return_source(cur, **scope), qty)]
+            if balance["available"] < qty and not math.isclose(balance["available"], qty, rel_tol=1e-14):
                 raise HTTPException(status_code=400, detail="У мастера «"+person_name+"» доступно к возврату "+str(round(balance["available"], 3))+" "+unit+" «"+material_name+"», запрошено "+str(qty))
 
             stock_row = _stock_row_by_material_key(
@@ -493,22 +513,19 @@ def register_material_transfers_module(app, deps):
                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                     (company_id, material_name, unit or "шт", qty, 0, 0, project_name, "Возврат от мастера", work_package))
 
-            from ..supply_requests.outside_delivery import return_source
-            invoice = return_source(cur, company_id=company_id, project_id=project["id"],
-                                    project=project_name, person_id=person_id, name=material_name,
-                                    unit=unit, package=work_package, issued=balance.get("issued"))
-            return_date = data.get("date") or None
-            insert_movement(cur,
-                company_id=company_id, project_id=project["id"], material=material_name,
-                movement_type="возврат от мастера", quantity=qty, unit=unit, date=return_date,
-                project=project_name, issued_to="Склад объекта", issued_by=person_name,
-                work_package=work_package, date_time=movement_timestamp(),
-                source_type="material_return_user", source_id=person_id, returning_id=True,
-                source_invoice_id=invoice, source_invoice_line_index=0 if invoice else None)
-            history_id = cur.fetchone().get("id")
+            history_ids = []
+            for invoice, amount in splits:
+                insert_movement(cur,
+                    company_id=company_id, project_id=project["id"], material=material_name,
+                    movement_type="возврат от мастера", quantity=amount, unit=unit, date=data.get("date") or None,
+                    project=project_name, issued_to="Склад объекта", issued_by=person_name,
+                    work_package=work_package, date_time=movement_timestamp(),
+                    source_type="material_return_user", source_id=person_id, returning_id=True,
+                    source_invoice_id=invoice, source_invoice_line_index=0 if invoice else None)
+                history_ids.append(cur.fetchone()["id"])
             conn.commit()
             _run_project_ai_control_safely(project_name, "material_transfer:return", company_id, project["id"])
-            return {"ok": True, "id": history_id}
+            return {"ok": True, "id": history_ids[0], "historyIds": history_ids}
         except HTTPException:
             conn.rollback()
             raise

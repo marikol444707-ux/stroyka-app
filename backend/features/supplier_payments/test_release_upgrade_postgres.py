@@ -19,7 +19,7 @@ class ReleaseRevisionGraphTests(unittest.TestCase):
         config = Config(str(root / 'alembic.ini'))
         config.set_main_option('script_location', str(root / 'migrations'))
         graph = ScriptDirectory.from_config(config)
-        self.assertEqual(graph.get_heads(), ['0155_supplier_goods_returns'])
+        self.assertEqual(graph.get_heads(), ['0156_main_goods_returns'])
         for revision in graph.walk_revisions():
             self.assertLessEqual(len(revision.revision), 32, revision.revision)
         main_job = graph.get_revision('0101_job_candidates')
@@ -35,9 +35,10 @@ class ReleaseRevisionGraphTests(unittest.TestCase):
         def upgrade_ids(current):
             return [step.revision.revision for step in graph._upgrade_revs('heads', current)]
 
-        self.assertEqual(upgrade_ids('0152_hidden_act_review'), ['0153_customer_act_payments', '0154_customer_advances', '0155_supplier_goods_returns'])
-        self.assertEqual(upgrade_ids('0153_customer_act_payments'), ['0154_customer_advances', '0155_supplier_goods_returns'])
-        self.assertEqual(upgrade_ids('0154_customer_advances'), ['0155_supplier_goods_returns'])
+        self.assertEqual(upgrade_ids('0152_hidden_act_review'), ['0153_customer_act_payments', '0154_customer_advances', '0155_supplier_goods_returns', '0156_main_goods_returns'])
+        self.assertEqual(upgrade_ids('0153_customer_act_payments'), ['0154_customer_advances', '0155_supplier_goods_returns', '0156_main_goods_returns'])
+        self.assertEqual(upgrade_ids('0154_customer_advances'), ['0155_supplier_goods_returns', '0156_main_goods_returns'])
+        self.assertEqual(upgrade_ids('0155_supplier_goods_returns'), ['0156_main_goods_returns'])
         # A production database already at the server head replays only the
         # idempotent main revisions. It does not re-run 0104..0117.
         self.assertEqual(upgrade_ids('0117_invoice_template_owners'), [
@@ -81,11 +82,12 @@ class ReleaseRevisionGraphTests(unittest.TestCase):
             '0153_customer_act_payments',
             '0154_customer_advances',
             '0155_supplier_goods_returns',
+            '0156_main_goods_returns',
         ])
         # A database stamped with main's previous head receives the server chain.
         from_main = upgrade_ids('0102_platform_company_features')
         self.assertEqual(from_main[0], '0101_manual_brigade_origins')
-        self.assertEqual(from_main[-39:], [
+        self.assertEqual(from_main[-40:], [
             '0117_invoice_template_owners',
             '0118_main_server_heads',
             '0119_room_measurement_owners',
@@ -125,6 +127,7 @@ class ReleaseRevisionGraphTests(unittest.TestCase):
             '0153_customer_act_payments',
             '0154_customer_advances',
             '0155_supplier_goods_returns',
+            '0156_main_goods_returns',
         ])
         self.assertNotIn('0101_job_candidates', from_main)
         self.assertEqual(upgrade_ids('0101_job_candidates')[0], '0102_platform_company_features')
