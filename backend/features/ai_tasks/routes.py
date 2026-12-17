@@ -5,7 +5,10 @@ import psycopg2.extras
 from fastapi import Depends, Header, HTTPException
 from pydantic import BaseModel
 
-from .service import is_prescription_task, require_open_prescription_step, resolve_task_owner, task_owner_filter
+from .service import (
+    TASK_ASSIGNEE_SQL, TASK_CREATOR_SQL, is_prescription_task,
+    require_open_prescription_step, resolve_task_owner, task_owner_filter,
+)
 
 try:
     from backend.features.ai_findings.service import resolve_project_owner
@@ -141,9 +144,9 @@ def register_ai_tasks_module(app, deps):
     def append_assignment_scope(where, params, actor):
         identities = _identity_values(actor) or ["__no_identity__"]
         where.append(
-            "(LOWER(COALESCE(assigned_to,''))=ANY(%s) "
+            f"({TASK_ASSIGNEE_SQL}=ANY(%s) "
             "OR (COALESCE(assigned_to,'')='' AND assigned_role=%s) "
-            "OR LOWER(COALESCE(created_by,''))=ANY(%s))"
+            f"OR {TASK_CREATOR_SQL}=ANY(%s))"
         )
         params.extend([identities, actor.get("role") or "", identities])
 
