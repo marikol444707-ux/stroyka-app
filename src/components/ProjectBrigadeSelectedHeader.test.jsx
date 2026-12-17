@@ -119,3 +119,60 @@ test('только директор завершает подписанный д
   await waitFor(()=>expect(p.setSelectedBrigadeContract).toHaveBeenCalledWith(expect.objectContaining({status:'Завершён'})));
   expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({status:'Завершён',reason:'Выполнено'});
 });
+
+function preview(changes) {
+  const p = props({user: {role:'сметчик'}, ...changes});
+  render(<ProjectBrigadeSelectedHeader {...p}/>);
+  fireEvent.click(screen.getByRole('button', {name:'Договор'}));
+  expect(p.showPreview).toHaveBeenCalledTimes(1);
+  expect(global.fetch).not.toHaveBeenCalled();
+  return p.showPreview.mock.calls[0][0];
+}
+
+test('legacy signed contract without a performer card prints a clearly labelled reference copy', () => {
+  const html = preview({selectedBrigadeContract: {...contract, contractorId:null, status:'Подписан'}});
+  expect(html).toContain('Справочная копия');
+  expect(html).toContain('Иванов Иван');
+  expect(html).toContain('не хватает');
+});
+
+test('does not take details by matching the brigade name, an unrelated staff number or empty email', () => {
+  const html = preview({
+    selectedBrigadeContract: {...contract, companyId:2},
+    staff:[{id:41, name:'Иванов Иван', inn:'999999999999'}],
+    users:[{id:51, name:'Иванов Иван'}],
+    masterProfiles:[{userId:51,fullName:'Иванов Иван',inn:'888888888888'},
+      {userId:41,companyId:3,fullName:'Чужая фирма',inn:'777777777777'}],
+  });
+  expect(html).not.toMatch(/999999999999|888888888888|777777777777|Чужая фирма/);
+});
+
+test('uses only the exact performer of a draft', () => {
+  const html = preview({
+    selectedBrigadeContract:{...contract,companyId:2},
+    masterProfiles:[{userId:41,companyId:2,fullName:'Исполнитель черновика',inn:'555555555555'}],
+  });
+  expect(html).toContain('Исполнитель черновика');
+  expect(html).toContain('555555555555');
+});
+
+test('a current profile cannot replace saved requisites on reprint', () => {
+  const html = preview({
+    selectedBrigadeContract:{...contract,status:'Подписан',partySnapshot:{
+      contractor:{fullName:'Сохранённое имя',inn:'444444444444',type:'ИП'}, customer:{fullName:'Компания'},
+    }},
+    masterProfiles:[{userId:41,fullName:'Изменённое имя',inn:'555555555555'}],
+  });
+  expect(html).toContain('444444444444');
+  expect(html).not.toMatch(/555555555555|Изменённое имя|Справочная копия/);
+});
+
+test('a legacy reprint does not insert later passport or bank data even for the same performer', () => {
+  const html = preview({
+    selectedBrigadeContract:{...contract,status:'Подписан',companyId:2},
+    masterProfiles:[{userId:41,companyId:2,fullName:'Новый профиль',inn:'555555555555'}],
+    staff:[{id:101,userId:41,inn:'666666666666'}],
+  });
+  expect(html).toContain('Справочная копия');
+  expect(html).not.toMatch(/Новый профиль|555555555555|666666666666/);
+});

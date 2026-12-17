@@ -85,23 +85,34 @@ export default function ProjectBrigadeSelectedHeader({
     }
   };
 
-  const normalizeKey = (value) => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
-  const staffPassportText = (s = {}) => {
+  const staffPassportText = (s) => {
+    if (!s) return '';
     const number = [s.passportSeries, s.passportNumber].filter(Boolean).join(' ').trim();
     const issued = [s.passportIssuedBy, s.passportIssuedDate].filter(Boolean).join(', ');
     return [number, issued].filter(Boolean).join('; ');
   };
+  const referenceCopy = !selectedBrigadeContract.partySnapshot?.contractor &&
+    (closed || selectedBrigadeContract.status === 'Подписан' || Boolean(selectedBrigadeContract.signedAt));
   const resolvePerformer = () => {
-    const id = Number(selectedBrigadeContract.contractorId || 0);
-    const nameKey = normalizeKey(selectedBrigadeContract.brigadeName);
-    const st = (staff || []).find(s => Number(s.id) === id)
-      || (staff || []).find(s => normalizeKey(s.name) === nameKey || normalizeKey(s.brigade) === nameKey)
-      || null;
-    const userRow = st ? (users || []).find(u => normalizeKey(u.name) === normalizeKey(st.name) || normalizeKey(u.email) === normalizeKey(st.emailWork)) : null;
-    const profile = (masterProfiles || []).find(p => Number(p.userId) === id)
-      || (userRow ? (masterProfiles || []).find(p => Number(p.userId) === Number(userRow.id)) : null)
-      || (masterProfiles || []).find(p => normalizeKey(p.fullName) === nameKey || (st && normalizeKey(p.fullName) === normalizeKey(st.name)))
-      || null;
+    // The API returns a user ID. Staff cards have a separate ID space.
+    const id = Number(selectedBrigadeContract.contractorId);
+    const company = Number(selectedBrigadeContract.companyId);
+    const unique = (rows, matches) => {
+      if (referenceCopy || !Number.isSafeInteger(id) || id <= 0) return null;
+      const found = (rows || []).filter(row => {
+        const owner = row?.companyId ?? row?.company_id;
+        return row && (owner == null || Number(owner) === company) && matches(row);
+      });
+      return found.length === 1 ? found[0] : null;
+    };
+    const userRow = unique(users, row => Number(row.id) === id);
+    const staffId = Number(userRow?.staffId ?? userRow?.staff_id);
+    const st = unique(staff, row => {
+      const linkedUser = row.userId ?? row.user_id;
+      if (linkedUser != null) return Number(linkedUser) === id;
+      return staffId > 0 && Number(row.id) === staffId;
+    });
+    const profile = unique(masterProfiles, row => Number(row.userId) === id);
     const type = selectedBrigadeContract.contractorType || profile?.contractType || st?.employmentType || 'Подряд';
     const fullName = profile?.fullName || st?.name || selectedBrigadeContract.brigadeName || 'Исполнитель';
     return {
@@ -157,10 +168,13 @@ export default function ProjectBrigadeSelectedHeader({
       name: frozen.contractor.fullName,
     } : resolvePerformer();
     const missing = missingRequisites(performer);
-    const html = (missing.length
+    const notice = referenceCopy
+      ? '<p><b>Справочная копия.</b> Реквизиты сторон на дату подписания не сохранены. Сверьте с подписанным оригиналом.</p>'
+      : '';
+    const html = notice + (missing.length
       ? '<div style="border:1px solid #f59e0b;background:#fff7ed;padding:10px 12px;margin-bottom:12px;border-radius:8px;color:#92400e"><b>Внимание:</b> не хватает реквизитов: ' + missing.join(', ') + '. Заполните карточку исполнителя.</div>'
       : '') + buildPerformerContractHtml({
-      company: frozen?.customer || (companyRequisites && companyRequisites.fullName ? companyRequisites : companyName),
+      company: frozen?.customer || (referenceCopy ? companyName : (companyRequisites?.fullName ? companyRequisites : companyName)),
       performer,
       contract: {
         ...selectedBrigadeContract,
