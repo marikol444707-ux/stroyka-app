@@ -27,7 +27,7 @@ function InvitationRow({invite, label, C, btnG, btnR, deleteInvite}) {
   </div>;
 }
 
-function SeatSummary({capacity, users, user, onDisable, card, btnR}) {
+function SeatSummary({capacity, users, user, onDisable, accessBusy, card, btnR}) {
   if (!capacity) return null;
   const {used,limit,available}=capacity;
   const inactive=users.filter(u=>u.active!==false && u.id!==user.id && u.lastLoginAt &&
@@ -43,7 +43,7 @@ function SeatSummary({capacity, users, user, onDisable, card, btnR}) {
         {inactive.map(u=><div key={u.id} style={{display:'flex',gap:12,flexWrap:'wrap',alignItems:'center',marginTop:8}}>
           <span>{u.name} · последний вход {invitationDate(u.lastLoginAt)}</span>
           <button type="button" aria-label={'Освободить место — '+u.name} style={btnR}
-            onClick={()=>onDisable(u)}>Отключить</button>
+            disabled={accessBusy(u)} onClick={()=>onDisable(u)}>Отключить</button>
         </div>)}
       </details>
     </>}
@@ -104,6 +104,24 @@ function UsersPage({
     } catch { update('Не удалось снять блокировку'); }
   };
   const zone=useCompanyZone();
+  // Block another confirmation immediately, including clicks before React renders.
+  const inFlight = React.useRef(new Set());
+  const [busyUsers, setBusyUsers] = React.useState(new Set());
+  const accessKey = u => [u.companyId, u.id].join('/');
+  const accessBusy = u => busyUsers.has(accessKey(u));
+  const changeAccess = async (target, enable, reason) => {
+    const key = accessKey(target);
+    if (inFlight.current.has(key)) return;
+    inFlight.current.add(key);
+    setBusyUsers(new Set(inFlight.current));
+    try {
+      const request = enable ? toggleUserActive(target, true) : deleteUser(target, reason);
+      if (request) await request;
+    } finally {
+      inFlight.current.delete(key);
+      setBusyUsers(new Set(inFlight.current));
+    }
+  };
   const [pendingEnable,setPendingEnable]=React.useState(null);
   const enableTarget=pendingEnable && users.find(u=>u.id===pendingEnable.id &&
     u.companyId===pendingEnable.companyId && u.active===false);
@@ -368,7 +386,7 @@ function UsersPage({
         <input placeholder="Поиск..." value={searchUser} onChange={e=>setSearchUser(e.target.value)} style={{...inp,marginBottom:0,width:'220px'}}/>
       </div>
 
-      <SeatSummary capacity={users.find(u=>u.userCapacity)?.userCapacity} {...{users,user,card,btnR}} onDisable={requestDisable}/>
+      <SeatSummary capacity={users.find(u=>u.userCapacity)?.userCapacity} {...{users,user,card,btnR}} onDisable={requestDisable} accessBusy={accessBusy}/>
       {user.role==='директор' && users.filter(u=>u.active!==false && u.loginBlocked).map(u=>{
         const state=unlockResult[[u.companyId,u.id].join('/')];
         return <div key={u.id} role="status" style={{...card,padding:12}}>
@@ -384,7 +402,7 @@ function UsersPage({
           <b>Включить сотрудника?</b><p>{enableTarget.name}</p>
           <button type="button" style={btnGr} onClick={()=>{
             setPendingEnable(null);
-            toggleUserActive(enableTarget,true);
+            changeAccess(enableTarget, true);
           }}>Да</button>
           <button type="button" autoFocus style={btnG} onClick={()=>setPendingEnable(null)}>Нет</button>
         </div>
@@ -400,7 +418,7 @@ function UsersPage({
           <div style={{display:'flex',flexWrap:'wrap',gap:8,marginTop:12}}>
             <button type="button" style={btnG} onClick={()=>setPendingDisable(null)}>Отмена</button>
             <button type="button" style={btnR} disabled={!disableReason.trim()} onClick={()=>{
-              deleteUser(disableTarget,disableReason.trim());
+              changeAccess(disableTarget, false, disableReason.trim());
               setPendingDisable(null);
             }}>Подтвердить отключение</button>
           </div>
@@ -531,7 +549,8 @@ function UsersPage({
                 <button onClick={()=>openMaxBinding(u)} title={messengerLoading?'Связки загружаются':'Привязать MAX'} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>MAX</button>
                 <button onClick={()=>editUser(u)} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}><Edit2 size={11}/></button>
                 {u.twoFactorEnabled&&<button onClick={()=>resetUserTwoFactor?.(u)} title="Сбросить 2FA" style={{...btnG,padding:'5px 8px',fontSize:'11px'}}>2FA</button>}
-                {u.active===false?<button aria-label={"Включить доступ " + u.name} onClick={()=>setPendingEnable(u)} style={{...btnGr,padding:'5px 8px',fontSize:'11px'}}><Check size={11}/></button>:u.id!==user.id&&<button aria-label={"Отключить доступ " + u.name} title="Отключить доступ. История останется в системе." onClick={()=>requestDisable(u)} style={{...btnR,padding:'5px 8px',fontSize:'11px'}}><X size={11}/> Отключить доступ</button>}
+                {accessBusy(u) && <span role="status">Сохраняем…</span>}
+                {u.active===false?<button disabled={accessBusy(u)} aria-label={"Включить доступ " + u.name} onClick={()=>setPendingEnable(u)} style={{...btnGr,padding:'5px 8px',fontSize:'11px'}}><Check size={11}/></button>:u.id!==user.id&&<button disabled={accessBusy(u)} aria-label={"Отключить доступ " + u.name} title="Отключить доступ. История останется в системе." onClick={()=>requestDisable(u)} style={{...btnR,padding:'5px 8px',fontSize:'11px'}}><X size={11}/> Отключить доступ</button>}
               </div>
             </div>))}
           </div>)}
