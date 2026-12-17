@@ -1,3 +1,4 @@
+import ControlOriginals from './ControlOriginals';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { API } from '../api';
 import { C as themeColors } from '../constants/uiTheme';
@@ -313,15 +314,16 @@ export default function ConstructionControlCabinetPage({
           {section === 'documents' && (
             <section aria-label="Документы объекта" style={{ ...card, padding: '16px' }}>
               <h3 style={{ marginTop: 0, color: colors.text }}>Документы объекта</h3>
+              {documents.some(doc=>doc.originalApprovalRequired || doc.scanUrl || doc.fileUrl) &&
+                <ControlOriginals key={selected.id+':'+user.id} projectId={selected.id} docs={documents} />}
               {documents.length === 0 ? <p style={{ color: colors.textMuted }}>Документов по объекту пока нет.</p> : documents.map((doc) => {
-                const href = doc.scanUrl || doc.fileUrl;
                 return (
                   <article key={doc.id} style={{ padding: '8px 0', borderBottom: '1px solid ' + colors.border }}>
                     <b>{[doc.docType || 'Документ', doc.number].filter(Boolean).join(' № ')}</b>
                     <p style={{ margin: '2px 0 0', color: colors.textSec, fontSize: '12px' }}>
                       {[doc.docDate, doc.signStatus || doc.status].filter(Boolean).join(' · ')}
                     </p>
-                    {href ? <a href={openFile(href)}>Открыть файл</a> : null}
+                    {doc.originalApprovalRequired && <small>Для выдачи нужен запрос директору</small>}
                   </article>
                 );
               })}

@@ -809,7 +809,84 @@ class CompanyBoundaries(unittest.TestCase):
         finally:
             self.sql(update,(json.dumps([f["project"]]),uid))
 
-    def test_project_document_register_separates_inspection_and_money(self):
+    def test_each_control_original_needs_a_new_director_decision(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from importlib import import_module
+        from types import SimpleNamespace
+        f = self.fixture
+        self.prepare_control_documents()
+        migration = import_module('migrations.versions.0158_control_originals')
+        conn = self.main.get_db()
+        try:
+            with conn, conn.cursor() as cur, patch.object(migration, 'op', SimpleNamespace(execute=cur.execute)):
+                migration.upgrade()
+        finally:
+            conn.close()
+        role = 'стройконтроль'
+        if 'зам_директора' not in f['users']:
+            self.add_role('зам_директора')
+        def raw(actor, method, path, **kwargs):
+            token = self.main.create_auth_token(f['users'][actor], two_factor_passed=True)
+            return self.client.request(method, path, headers={'Authorization':'Bearer '+token}, **kwargs)
+        file_bytes = b'%PDF-1.4\nPrice 123.45\n%%EOF'
+        up = raw('director','POST','/upload-photo',
+                 data=dict(projectId=f['projectId'],projectName=f['project'],context='project-documents'),
+                 files={'file':('original.pdf',file_bytes,'application/pdf')})
+        self.assertEqual(up.status_code, 200, up.text)
+        url = up.json()['contentUrl']
+        did = self.api('director','POST','/project-documents',
+            dict(projectId=f['projectId'],docType='Схема',number='111',scanUrl=url))['id']
+        root = '/control-originals/'+str(f['projectId'])
+        base = root+'/'+str(did)+'/'
+        def latest():
+            return next(r for r in self.api(role,'GET',root) if r['documentId']==did)
+        visible = next(r for r in self.api(role,'GET','/project-documents') if r['id']==did)
+        self.assertTrue(visible['originalApprovalRequired'])
+        self.assertFalse(visible['scanUrl'])
+        self.assertEqual(raw('director','GET',url).content,file_bytes)
+        self.assertEqual(raw('технадзор','GET',url).content,file_bytes)
+        self.api(role,'GET',url,expected=403)
+        self.api(role,'GET',url.removesuffix('/content'),expected=403)
+        self.assertIn(raw('stranger','GET',root).status_code,(403,404,409))
+        self.api('зам_директора','GET',root,expected=403)
+        initial = latest()
+        self.api(role,'POST',base+'request',initial)
+        req = latest()
+        self.assertEqual(req['state'],'pending')
+        self.api(role,'POST',base+'request',initial,expected=409)
+        self.api(role,'POST',base+'issue',req,expected=409)
+        self.api(role,'POST',base+'approve',req,expected=403)
+        self.api('зам_директора','POST',base+'approve',req,expected=403)
+        self.api('director','POST',base+'deny',req)
+        self.api(role,'POST',base+'issue',req,expected=409)
+        self.api(role,'POST',base+'request',latest())
+        req = latest()
+        self.assertEqual(self.api('director','GET',root)[0]['requestId'],req['requestId'])
+        self.api('director','POST',base+'approve',req)
+        self.api('director','POST',base+'approve',req,expected=409)
+        self.api(role,'GET',url,expected=403)
+        self.api(role,'POST',base+'issue',dict(req,fileId=req['fileId']+1),expected=409)
+        original = f['users'][role]
+        self.add_role(role)
+        try:
+            self.api(role,'POST',base+'issue',req,expected=409)
+        finally:
+            f['users'][role] = original
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            responses=list(pool.map(lambda _: raw(role,'POST',base+'issue',json=req),range(4)))
+        self.assertEqual(sorted(r.status_code for r in responses),[200,409,409,409])
+        success=next(r for r in responses if r.status_code==200)
+        self.assertEqual(success.content,file_bytes)
+        self.assertIn('no-store',success.headers['cache-control'])
+        self.api(role,'POST',base+'issue',req,expected=409)
+        self.api(role,'POST',base+'request',latest())
+        req=latest()
+        self.api('director','POST',base+'approve',req)
+        self.sql("UPDATE project_documents SET number='111-B' WHERE id=%s",(did,))
+        self.api(role,'POST',base+'issue',req,expected=409)
+        self.assertIsNone(latest()['requestId'])
+
+    def prepare_control_documents(self):
         f = self.fixture
         # init_db fixture with the registry fields introduced by 0040, 0075 and 0077.
         self.sql("""ALTER TABLE project_documents
@@ -823,6 +900,10 @@ class CompanyBoundaries(unittest.TestCase):
         for role in (control, "технадзор"):
             if role not in f["users"]:
                 self.add_role(role)
+    def test_project_document_register_separates_inspection_and_money(self):
+        self.prepare_control_documents()
+        control = "стройконтроль"
+        f = self.fixture
         path = "/project-documents"
         draft = {"projectId": f["projectId"], "docType": "Схема", "number": "QA-111", "amount": 123.45}
         doc = self.api("director", "POST", path, draft)["id"]
