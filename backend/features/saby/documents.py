@@ -81,7 +81,7 @@ def attachments(doc, owner):
     return result
 
 
-def xml_preview(name, data, owner):
+def seller_xml(name, data, owner):
     if not name.lower().endswith('.xml') or len(data)>2*1024*1024:
         raise HTTPException(422, 'Для ручной загрузки выберите XML УПД до 2 МБ')
     check_data(name, data)
@@ -120,11 +120,15 @@ def xml_preview(name, data, owner):
         if not party or not info.get('НомерСчФ') or not info.get('ДатаСчФ'):
             raise ValueError()
         total=doc.find('Документ/ТаблСчФакт/ВсегоОпл')
-        return dict(filename=name, kind='УПД / счёт-фактура XML', number=info.get('НомерСчФ'),
+        return doc.find("Документ"), dict(filename=name, kind='УПД / счёт-фактура XML', number=info.get('НомерСчФ'),
                     doc_date=info.get('ДатаСчФ'), party=' · '.join(filter(None,[seller.get('НаимОрг'),party])),
                     amount=total.get('СтТовУчНалВсего','') if total is not None else '', stamp=sha(data))
     except (ValueError, ET.ParseError, UnicodeError, AttributeError, IndexError, TypeError):
         raise HTTPException(422, 'Нужен XML продавца с реквизитами УПД или счёта-фактуры') from None
+
+
+def xml_preview(name, data, owner):
+    return seller_xml(name, data, owner)[1]
 
 
 def outgoing(row, owner):

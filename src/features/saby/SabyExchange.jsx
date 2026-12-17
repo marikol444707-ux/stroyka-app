@@ -1,10 +1,11 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import '../payments/CashDesk.css';
 import './SabyExchange.css';
+import Review from './Review';
 
 const states={received:'Сохранено в «Стройке»',draft:'Черновик создан в СБИС',
   creating:'Идёт создание. Если статус не изменится, проверьте СБИС',unknown:'Нет подтверждения. Сверьте черновики в СБИС'};
-const sections={in:'Из СБИС',out:'В СБИС',log:'Журнал'};
+const sections={in:'Из СБИС',queue:'Очередь УПД',out:'В СБИС',log:'Журнал'};
 const day=delta=>new Date(Date.now()+10800000-delta*86400000).toISOString().slice(0,10);
 
 function Row({item,children}) {
@@ -73,6 +74,8 @@ function Exchange({API,companyId,project}) {
   const [files,showFiles]=useState(null);
   const [xml,setXml]=useState(null);
   const [confirm,review]=useState(null);
+  const [queue,setQueue]=useState(null);
+  const [report,setReport]=useState(null);
   const current=useRef(null);
   const run=useCallback(async job=>{
     if (current.current) return;
@@ -100,6 +103,17 @@ function Exchange({API,companyId,project}) {
     return ()=>{current.current?.abort();current.current=null;};
   },[run]);
 
+  function pending(before=0) {
+    run(async api=>{
+      const next=await api('/pending?before='+before);
+      setQueue(old=>before?{...next,rows:[...old.rows,...next.rows]}:next);
+    });
+  }
+  function reconcile(id,basis='net') {
+    setReport(null);
+    const source=tab==='queue'?'/pending/':'/review/';
+    run(async api=>setReport({id,...await api(source+id+'?basis='+basis)}));
+  }
   function search(position) {
     setPage(null);showFiles(null);
     run(async api=>setPage(await api('/list',{...query,position})));
@@ -129,7 +143,7 @@ function Exchange({API,companyId,project}) {
         const res=await api(endpoint,body);
         if (!res?.id) throw new Error('Сверьте результат в журнале');
         setMessage((res.duplicate?'Запись уже существует':success)+' · №'+res.id);
-        setXml(null);showFiles(null);setTab('log');
+        setXml(null);showFiles(null);setReport(null);setQueue(null);setTab('log');
       } finally {
         review(null);
         if (!signal.aborted) await reload();
@@ -140,7 +154,7 @@ function Exchange({API,companyId,project}) {
   return <>
     <header>
       <span>{data && (data.configured?'Ключи СБИС настроены':'Файловый режим · API не настроен')}</span>
-      <button type="button" disabled={busy} onClick={()=>{review(null);setPage(null);showFiles(null);setXml(null);run();}}>Обновить журнал</button>
+      <button type="button" disabled={busy} onClick={()=>{review(null);setPage(null);showFiles(null);setXml(null);setReport(null);setTab('log');run();}}>Обновить журнал</button>
     </header>
     {error && <p role="alert">{error}</p>}
     {busy && <div role="status">Загрузка…</div>}
@@ -149,7 +163,8 @@ function Exchange({API,companyId,project}) {
       {!data.hasIdentity && <p>Проверьте ИНН и КПП компании в настройках. До сверки реквизитов доступен журнал.</p>}
       <nav aria-label="Направление обмена">{Object.keys(sections).map(key=>
         <button type="button" key={key} aria-pressed={tab===key} disabled={busy}
-          onClick={()=>{setTab(key);review(null);setMessage('');setError('');}}>{sections[key]}</button>)}</nav>
+          onClick={()=>{setTab(key);review(null);setMessage('');setError('');setReport(null);
+            if(key==='queue'){setQueue(null);pending();}}}>{sections[key]}</button>)}</nav>
       {tab==='in' && data.hasIdentity && <>
         <p>Вложения сохраняются в журнале объекта «{project.name}». Оплата и складские операции оформляются отдельно. Электронные подписи проверяйте в СБИС.</p>
         <label>Загрузить из файла · XML продавца до 2 МБ
@@ -185,6 +200,21 @@ function Exchange({API,companyId,project}) {
           {page?.position && <button type="button" disabled={busy} onClick={()=>search(page.position)}>Следующая страница</button>}
         </>}
       </>}
+      {tab==='queue' && <>
+        <h3>Неразобранные УПД компании</h3>
+        <p>Здесь появятся XML после фоновой загрузки. Выберите объект для каждого документа. Приход и оплату оформляйте отдельно.</p>
+        {queue?.rows.length===0 && <p>Очередь пуста. Проверьте подключение и запуск загрузки на сервере.</p>}
+        {queue?.rows.map(row=><Row key={row.id} item={{...row,kind:'УПД / счёт-фактура'}}>
+          <button type="button" disabled={busy} onClick={()=>report?.id===row.id?setReport(null):reconcile(row.id)}>
+            {report?.id===row.id?'Закрыть сверку':'Проверить до привязки'}
+          </button>
+          {report?.id===row.id && <Review report={report} busy={busy} onChange={basis=>reconcile(row.id,basis)}/>}
+          <button type="button" disabled={busy} onClick={()=>commit('/pending/'+row.id,{projectId:Number(project.id),stamp:row.stamp},'Файл сохранён')}>
+            Привязать к «{project.name}» · №{project.id}
+          </button>
+        </Row>)}
+        {queue?.before && <button type="button" disabled={busy} onClick={()=>pending(queue.before)}>Показать ещё</button>}
+      </>}
       {tab==='out' && data.hasIdentity && <>
         <p>Подписанные договоры, КС-2 и КС-3 заказчика. {data.configured?'СБИС получит черновик. Подпишите и отправьте его отдельно в СБИС.':'Скачайте оригинал для ручной загрузки в СБИС.'}</p>
         {data.skipped>0 && <p>Пропущено документов без подтверждённых реквизитов или версии — {data.skipped}.</p>}
@@ -214,6 +244,12 @@ function Exchange({API,companyId,project}) {
             <label>Идентификатор документа в СБИС<input name="remoteId" maxLength={160} required/></label>
             <button type="submit" disabled={busy}>Сверить без отправки</button>
           </form>}
+          {row.direction==='in' && row.filename?.toLowerCase().endsWith('.xml') && <>
+            <button type="button" disabled={busy} onClick={()=>report?.id===row.id?setReport(null):reconcile(row.id)}>
+              {report?.id===row.id?'Закрыть сверку':'Сверить со сметой'}
+            </button>
+            {report?.id===row.id && <Review report={report} busy={busy} onChange={basis=>reconcile(row.id,basis)}/>}
+          </>}
           {row.direction==='in' && <button type="button" disabled={busy} onClick={()=>run(api=>api('/in/'+row.id,null,true))}>Скачать вложение</button>}
         </Row>)}
         {data.before && <button type="button" disabled={busy} onClick={()=>run(async api=>{
