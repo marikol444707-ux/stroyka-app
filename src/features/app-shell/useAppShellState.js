@@ -8,7 +8,7 @@ import {
   passwordResetLinkFromLocation,
   requestPushPermission,
 } from '../../utils/appRuntimeUtils';
-import { isSupportWorkspaceUser } from '../participant-support/workspaceMode';
+import { usesStandaloneCabinet } from './standaloneCabinet';
 import { quickActionPageFor } from '../quick-actions/quickActionRegistry';
 import { rememberCrmLeadFromLocation } from '../crm/crmLeadLink';
 import { hydratePrivateSetters, privateScopeFromActor } from './privateBrowserStorage';
@@ -268,7 +268,7 @@ export function useAuthenticatedAppBootstrapEffect({
     storageScope?.companyId || storageScope?.selectedCompanyId || '',
   ].join(':');
   useEffect(() => {
-    const scope = (!user || isSupportWorkspaceUser(user))
+    const scope = (!user || usesStandaloneCabinet(user))
       ? { userId: null }
       : (storageScope || privateScopeFromActor(user, {}));
     hydratePrivateSetters(storageSettersRef.current, scope);
@@ -284,7 +284,7 @@ export function useAuthenticatedAppBootstrapEffect({
 
     mobileLoadedScopesRef.current.clear();
     mobileApiRequestsRef.current.clear();
-    if (isSupportWorkspaceUser(user)) {
+    if (usesStandaloneCabinet(user)) {
       setInitialDataLoaded?.(true);
       return undefined;
     }

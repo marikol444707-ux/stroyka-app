@@ -1,6 +1,6 @@
 import { canUseOwnExpenses } from '../../utils/accessUtils';
 import { clearPrivateBrowserStorage } from '../app-shell/privateBrowserStorage';
-import { isSupportWorkspaceUser } from '../participant-support/workspaceMode';
+import { usesStandaloneCabinet } from '../app-shell/standaloneCabinet';
 import { useCallback, useEffect, useRef } from 'react';
 import useCustomerRecordsLoader from '../customer-cabinet/useCustomerRecordsLoader';
 import { createCompanyRequisitesForm } from '../settings/settingsInitialForms';
@@ -403,7 +403,7 @@ export const useAppDataLoaders = (ctx) => {
   };
 
   useEffect(() => {
-    if (!user || isSupportWorkspaceUser(user) || activePage !== 'estimates' || estimatesTab !== 'norms') return undefined;
+    if (!user || usesStandaloneCabinet(user) || activePage !== 'estimates' || estimatesTab !== 'norms') return undefined;
     const search = materialNormSearch.trim();
     const timer = setTimeout(() => {
       loadMaterialNormsPage({search, offset: 0});
@@ -880,7 +880,7 @@ export const useAppDataLoaders = (ctx) => {
   };
 
   useEffect(() => {
-    if (!user || isSupportWorkspaceUser(user)) return undefined;
+    if (!user || usesStandaloneCabinet(user)) return undefined;
     if (!initialDataLoaded) return undefined;
     const run = () => loadMobilePageData(activePage);
     if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
