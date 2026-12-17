@@ -77,3 +77,12 @@ test('pending XML is explicitly assigned and compared on the selected VAT basis'
   await screen.findByText('Дороже на 64 ₽');
   expect(global.fetch.mock.calls[5][0]).toBe('/company-documents/saby/2/3/review/8?basis=gross');
 });
+
+test('connection check makes one read request and saves no documents',async()=>{
+  global.fetch=jest.fn().mockResolvedValueOnce(result(data)).mockResolvedValueOnce(result({ok:true,addressConfirmed:true}));
+  open();
+  fireEvent.click(await screen.findByText('Проверить связь с СБИС'));
+  await screen.findByText(/СБИС ответил/);
+  expect(global.fetch.mock.calls[1][0]).toBe('/company-documents/saby/2/3/connection');
+  expect(global.fetch).toHaveBeenCalledTimes(2);
+});

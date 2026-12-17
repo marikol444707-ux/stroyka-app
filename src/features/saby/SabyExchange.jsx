@@ -154,12 +154,23 @@ function Exchange({API,companyId,project}) {
   return <>
     <header>
       <span>{data && (data.configured?'Ключи СБИС настроены':'Файловый режим · API не настроен')}</span>
+      {data?.configured && <button type="button" disabled={busy} onClick={()=>run(async api=>{
+        const check=await api('/connection',{});
+        setMessage(check.addressConfirmed?'СБИС ответил. Найден входящий документ выбранной компании.':
+          'СБИС ответил. За сегодня нет документов, подтверждающих адресата. Проверьте другой период.');
+      })}>Проверить связь с СБИС</button>}
       <button type="button" disabled={busy} onClick={()=>{review(null);setPage(null);showFiles(null);setXml(null);setReport(null);setTab('log');run();}}>Обновить журнал</button>
     </header>
     {error && <p role="alert">{error}</p>}
     {busy && <div role="status">Загрузка…</div>}
     {message && <div role="status">{message}</div>}
     {data && <>
+      {!data.configured && <details>
+        <summary>Как подключить СБИС</summary>
+        <p>Проверьте ИНН и КПП выбранной компании. В СБИС откройте «Настройки → Система → Безопасность → Подключения к Saby» и зарегистрируйте приложение с доступом к ЭДО по сервисному ключу.</p>
+        <p>Настройки компании №{companyId} вносит администратор на сервере. Не отправляйте ключи в чат. До подключения доступна загрузка XML.</p>
+        <a href="https://saby.ru/help/integration/api/auth/add_app/" target="_blank" rel="noreferrer">Инструкция СБИС</a>
+      </details>}
       {!data.hasIdentity && <p>Проверьте ИНН и КПП компании в настройках. До сверки реквизитов доступен журнал.</p>}
       <nav aria-label="Направление обмена">{Object.keys(sections).map(key=>
         <button type="button" key={key} aria-pressed={tab===key} disabled={busy}

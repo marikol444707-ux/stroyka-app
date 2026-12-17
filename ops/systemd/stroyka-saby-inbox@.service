@@ -1,0 +1,23 @@
+[Unit]
+Description=Stroyka Saby incoming XML for company %i
+After=network-online.target stroyka.service
+ConditionPathExists=/etc/stroyka/saby/%i.env
+
+[Service]
+Type=oneshot
+WorkingDirectory=/var/www/stroyka-app
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/etc/stroyka/saby/%i.env
+ExecStart=/usr/bin/flock -s -n -E 75 /var/lock/stroyka-deploy.lock /var/www/stroyka-app/.venv/bin/python -m backend.features.saby.inbox --company %i --days 7
+SuccessExitStatus=75
+TimeoutStartSec=14min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+UMask=0077

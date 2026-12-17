@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Saby inbox every 15 minutes for company %i
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=15min
+Unit=stroyka-saby-inbox@%i.service
+
+[Install]
+WantedBy=timers.target
