@@ -55,3 +55,20 @@ it('late prior bootstrap callbacks cannot change the new actor state',async()=>{
  await act(async()=>{pushReply(true);loaderFailure(new Error('Late old request'));});
  expect(input.setPushEnabled).not.toHaveBeenCalled();expect(input.setInitialDataLoaded).not.toHaveBeenCalled();
 });
+
+it.each(['system_owner','platform_admin','platform_support','billing_admin','account_owner','account_admin'])(
+  '%s opens its own cabinet without workforce reads, presence or push prompts', async role => {
+    process.env.REACT_APP_PARTICIPANT_SUPPORT_ACCESS_ENABLED='0';
+    jest.useFakeTimers();
+    requestPushPermission.mockClear();
+    global.fetch=jest.fn(async()=>({ok:true}));
+    const input=props(role);
+    const {unmount}=renderHook(()=>useAuthenticatedAppBootstrapEffect(input));
+    await act(async()=>{jest.advanceTimersByTime(31000);});
+    expect(input.setInitialDataLoaded).toHaveBeenCalledWith(true);
+    expect(input.loadMobileInitial).not.toHaveBeenCalled();
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(requestPushPermission).not.toHaveBeenCalled();
+    unmount();
+  }
+);

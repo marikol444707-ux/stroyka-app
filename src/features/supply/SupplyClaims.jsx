@@ -1,6 +1,6 @@
 import {companyStamp,useCompanyZone} from '../../utils/moscowTime';
 import SupplyFileLink from './SupplyFileLink';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLedger } from '../work-material-accounting/ledgerUi';
 import { pendingWorkBatch, workBatchScope } from '../work-material-accounting/workCommands';
 import WorkSubmissionRecovery from '../work-material-accounting/WorkSubmissionRecovery';
@@ -104,16 +104,22 @@ function ClaimCard({ claim, ...scope }) {
   </section>;
 }
 
-function Claims({ API, companyContext, user, C, onChanged }) {
+function Claims({ API, companyContext, user, C, onChanged, supplyClaims }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(null);
   const supplier = user.role === 'поставщик';
   const companyId = companyContext?.selectedCompanyId;
+  // Receipt and discussion are separate reads. Refetch the list when a receipt
+  // creates a claim, without remounting cards or discarding an unsent reply.
+  const revision = (supplyClaims || []).map(c => [c.companyId,c.id,c.version,c.status].join(':')).join('|');
+  const generation = useRef(0);
   const reload = useCallback(async signal => {
+    const current = ++generation.current;
     const response = await fetch(API + '/supply-claims/cases', { credentials: 'include', signal,
       headers: supplier ? {} : { 'X-Company-Mode': 'company', 'X-Company-Id': String(companyId) } });
     const result = await response.json();
+    if (signal?.aborted || current !== generation.current) return;
     if (!response.ok) throw new Error(result.detail || 'Не удалось загрузить претензии');
     setData(result); setError('');
   }, [API, supplier, companyId]);
@@ -121,13 +127,13 @@ function Claims({ API, companyContext, user, C, onChanged }) {
     const controller = new AbortController();
     reload(controller.signal).catch(e => { if (e.name !== 'AbortError') setError(e.message); });
     return () => controller.abort();
-  }, [reload]);
+  }, [reload, revision]);
   return <section className="supply-claims" aria-label="Претензии по поставкам" style={{ color: C?.text }}>
     <h3>Претензии по поставкам</h3>
     {error && <p role="alert">{error} <button type="button" onClick={() => reload().catch(e => setError(e.message))}>Повторить загрузку списка</button></p>}
     {!data && !error && <p role="status">Загрузка претензий…</p>}
     {data && <>
-      {data.items.length === 0 && <p>Претензий нет.</p>}
+      {!error && data.items.length === 0 && !revision && <p>Претензий нет.</p>}
       {data.truncated && <p>Показаны последние 200 претензий.</p>}
       <ul className="supply-claim-list">{data.items.map(claim => <li key={claim.id}>
         <div><b>{claim.materialName}</b><p>{claim.supplierName} · {claim.project} · {claim.status}</p></div>

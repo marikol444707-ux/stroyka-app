@@ -650,18 +650,20 @@ test.each(['стройконтроль', 'заказчик', 'менеджер_c
   expect(urls.some((url) => url.includes('/own-expenses'))).toBe(false);
 });
 
-test('supplier initial load populates its linked card and catalog', async () => {
+test('supplier initial load populates its linked card, catalog and claims', async () => {
   const card = { id: 5, userId: 8, name: 'Поставщик' };
   const item = { id: 9, supplierId: 5, materialName: 'Цемент' };
-  const setSuppliers = jest.fn(), setSupplierCatalog = jest.fn();
-  global.fetch = jest.fn(async url => ({ ok: true, json: async () => url.endsWith('/suppliers') ? [card] : url.endsWith('/supplier-catalog') ? [item] : [] }));
+  const setSuppliers = jest.fn(), setSupplierCatalog = jest.fn(), setSupplyClaims = jest.fn();
+  const claim = {id: 17, supplierId: 5, status: 'Открыта'};
+  global.fetch = jest.fn(async url => ({ ok: true, json: async () => url.endsWith('/suppliers') ? [card] : url.endsWith('/supplier-catalog') ? [item] : url.endsWith('/supply-claims') ? [claim] : [] }));
   const { result } = renderHook(() => useJournalHarness({}, {
     user: { id: 8, role: 'поставщик' }, roleFlagsForUser: () => ({ role: 'поставщик' }),
-    setSuppliers, setSupplierCatalog,
+    setSuppliers, setSupplierCatalog, setSupplyClaims,
   }));
   await act(async () => { await result.current.loadMobileInitial(); });
   expect(setSuppliers).toHaveBeenCalledWith([card]);
   expect(setSupplierCatalog).toHaveBeenCalledWith([item]);
+  expect(setSupplyClaims).toHaveBeenCalledWith([claim]);
 });
 
 
@@ -795,4 +797,27 @@ test('refreshing estimates checks the project archive while preserving the origi
   await act(async()=>{await result.current.refreshData('estimates');});
   expect(setProjects).toHaveBeenCalledWith([project]);
   expect(setEstimatesList).toHaveBeenCalledWith([expect.objectContaining({id:24,status:'Активная'})]);
+});
+
+test('opening the bell refreshes assigned supply actions and ignores late results after switching companies', async () => {
+  const setSupplyRequests = jest.fn();
+  const setSupplyDeliveries = jest.fn();
+  let finish;
+  global.fetch = jest.fn(async url => ({ok:true,headers:snapshotHeaders,json:async () => {
+    if (url.endsWith('/supply-requests')) return [{id:21,companyId:2}];
+    if (url.endsWith('/supply-deliveries')) return new Promise(resolve => {finish=resolve;});
+    return [];
+  }}));
+  const {rerender} = renderHook(({id,open}) => useJournalHarness({...company(id),
+    selectedCompany:{companyId:id,role:'прораб'}}, {
+    user:{id:7,role:'прораб'}, roleFlagsForUser:()=>({role:'прораб',canViewSupply:true}),
+    showNotifications:open,setSupplyRequests,setSupplyDeliveries,
+  }),{initialProps:{id:2,open:false}});
+  expect(fetch.mock.calls.some(([url])=>url.endsWith('/supply-requests'))).toBe(false);
+  rerender({id:2,open:true});
+  await waitFor(()=>expect(setSupplyRequests).toHaveBeenCalledWith([{id:21,companyId:2}]));
+  expect(fetch.mock.calls.some(([url])=>url.includes('/supplier-'))).toBe(false);
+  rerender({id:3,open:false});
+  await act(async ()=>finish([{id:22,companyId:2}]));
+  expect(setSupplyDeliveries).not.toHaveBeenCalled();
 });

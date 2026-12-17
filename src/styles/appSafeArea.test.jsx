@@ -128,3 +128,13 @@ test('mobile navigation and the full menu expose touch targets of at least 44px'
     });
   }
 });
+
+test('на главной только панель самой главной страницы может открыть уведомления поверх приложения', () => {
+  const props = {isMobile: true, showNotifications: true, myNotifications: items => items, user: {role: 'директор'}, notifications: [
+    {id: 1, text: 'Учебное поручение'},
+  ]};
+  const {rerender} = render(<AppHeaderBar {...props} activePage="projects" />);
+  expect(screen.getByText('Учебное поручение')).toBeVisible();
+  rerender(<AppHeaderBar {...props} activePage="dashboard" />);
+  expect(screen.queryByText('Учебное поручение')).not.toBeInTheDocument();
+});

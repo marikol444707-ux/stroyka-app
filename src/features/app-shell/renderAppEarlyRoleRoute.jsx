@@ -1,3 +1,4 @@
+import { usesStandaloneCabinet } from './standaloneCabinet';
 import React from 'react';
 import AppEntryRoutes from '../../components/AppEntryRoutes';
 import AppMasterCabinetRoute from '../../components/AppMasterCabinetRoute';
@@ -220,7 +221,7 @@ export function renderAppEarlyRoleRoute({
     );
   }
 
-  const isEntryRoute = !user || ['system_owner', 'platform_admin', 'platform_support', 'billing_admin', 'account_owner', 'account_admin'].includes(user.role);
+  const isEntryRoute = !user || usesStandaloneCabinet(user);
   if (isEntryRoute) {
     return (
       <AppEntryRoutes

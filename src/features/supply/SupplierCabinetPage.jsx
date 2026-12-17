@@ -299,6 +299,7 @@ export default function SupplierCabinetPage({
         || (invoiceRequestId && String(delivery.requestId || delivery.request_id || '') === String(invoiceRequestId))
       ));
     };
+    const openClaims = myClaims.filter(c => ['Открыта','В работе'].includes(c.status)).length;
     const SUPPLIER_TABS = [{id:'requests',label:'📋 Заявки'},{id:'orders',label:'📦 Заказы'},{id:'customers',label:'🏢 Заказчики'},{id:'catalog',label:'📦 Мой каталог'},{id:'offers',label:'💰 Предложения'},{id:'deliveries',label:'🚚 Отгрузки'},{id:'documents',label:'📄 Документы'},{id:'claims',label:'⚠️ Претензии'},{id:'profile',label:'⚙️ Профиль'}, ...(teamLeader ? [{id:'team',label:'👥 Команда'}] : [])].filter(t => !managerOnly || !['profile','catalog'].includes(t.id));
     const supplierOfferStatusStyle = (status) => {
       if (status === 'Утверждено') return {label:'Утверждено', color:C.success, bg:C.successLight};
@@ -327,7 +328,7 @@ export default function SupplierCabinetPage({
         <div className="supplier-workspace">
           <nav className="supplier-workspace-nav" aria-label="Кабинет поставщика">
             <img className="supplier-brand" src="/site-assets/brand/logo-c2-dark.svg" alt="СтройКа" width="130" height="36" />
-            {SUPPLIER_TABS.map(t=><button key={t.id} type="button" aria-current={supplierTab===t.id?'page':undefined} onClick={()=>setSupplierTab(t.id)}>{t.label}</button>)}
+            {SUPPLIER_TABS.map(t=><button key={t.id} type="button" aria-current={supplierTab===t.id?'page':undefined} onClick={()=>setSupplierTab(t.id)}>{t.label}{t.id==='claims' && openClaims > 0 ? ' (' + openClaims + ')' : ''}</button>)}
           </nav>
           <main className="supplier-workspace-main">
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'16px'}}>
@@ -845,7 +846,7 @@ export default function SupplierCabinetPage({
             {mySupplierInvoices.length===0&&<p style={{color:C.textMuted,fontSize:'12px',textAlign:'center',padding:'20px'}}>Счетов пока нет</p>}
           </div>)}
 
-          {supplierTab==='claims'&&<SupplyClaims API={API} C={C} user={user} onChanged={refreshData} />}
+          {supplierTab==='claims'&&<SupplyClaims supplyClaims={myClaims} API={API} C={C} user={user} onChanged={refreshData} />}
 
           {supplierTab==='profile'&&!managerOnly&&<SupplierProfile onSaved={teamContext?.updateProfile}
             API={API} user={user} C={C} card={card} inp={inp} btnO={btnO} btnG={btnG}
