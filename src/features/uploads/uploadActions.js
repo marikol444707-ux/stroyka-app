@@ -104,7 +104,8 @@ export const createUploadActions = ({
     for (const file of Array.from(files || []).filter(Boolean)) {
       try {
         const url = await uploadPhoto(file, meta);
-        if (url) added.push(url);
+        if (!url) throw new Error(photoUploadErrorMessage());
+        added.push(url);
       } catch (error) {
         failure = error instanceof Error ? error : new Error(photoUploadErrorMessage());
         break;
@@ -115,6 +116,7 @@ export const createUploadActions = ({
       : (existing || '');
     if (failure) {
       failure.partialValue = next;
+      failure.remainingFiles = Array.from(files || []).filter(Boolean).slice(added.length);
       throw failure;
     }
     return next;

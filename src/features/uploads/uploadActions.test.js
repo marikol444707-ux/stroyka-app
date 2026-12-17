@@ -168,6 +168,7 @@ describe('upload actions project identity', () => {
       .rejects.toMatchObject({
         message: expect.stringMatching(/слишком большое/),
         partialValue: '/tenant-files/0/content,/tenant-files/1/content',
+        remainingFiles: [files[1]],
       });
   });
 });
