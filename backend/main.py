@@ -2263,7 +2263,8 @@ SUPPLY_SELECT = ("SELECT id,material_name as \"materialName\",quantity,unit,proj
                  "director_approved_at as \"directorApprovedAt\","
                  "reject_reason as \"rejectReason\","
                  "items_json as \"itemsJson\","
-                 "created_at as \"createdAt\" "
+                 # The legacy timestamp defaults to NOW() in the database session zone.
+                 "created_at::timestamptz as \"createdAt\" "
                  "FROM supply_requests")
 
 try:

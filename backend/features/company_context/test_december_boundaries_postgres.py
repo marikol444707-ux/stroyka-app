@@ -776,6 +776,27 @@ class CompanyBoundaries(unittest.TestCase):
         finally:
             self.sql(update,(json.dumps([f["project"]]),uid))
 
+    def test_request_creation_time_includes_database_offset(self):
+        from psycopg2.extras import RealDictCursor
+
+        db = self.main.get_db()
+        try:
+            db.autocommit = False
+            with db.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute('ALTER TABLE supply_requests ADD COLUMN IF NOT EXISTS project_id INTEGER')
+                for zone in ('UTC', 'Europe/Moscow', 'Asia/Omsk'):
+                    with self.subTest(zone=zone):
+                        cur.execute("SET LOCAL TIME ZONE %s", (zone,))
+                        cur.execute("""INSERT INTO supply_requests (company_id,project_id,project,material_name,quantity,unit)
+                                       VALUES(2,%s,%s,'Смесь',3,'мешок') RETURNING id, CURRENT_TIMESTAMP AS instant""",
+                                    (self.fixture['projectId'], self.fixture['project']))
+                        saved = cur.fetchone()
+                        cur.execute(self.main.SUPPLY_SELECT + " WHERE id=%s", (saved['id'],))
+                        self.assertEqual(cur.fetchone()['createdAt'], saved['instant'])
+        finally:
+            db.rollback()
+            db.close()
+
     def test_ai_control_same_name_different_companies(self):
         from fastapi import HTTPException
         from psycopg2.extras import RealDictCursor
