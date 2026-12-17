@@ -364,13 +364,14 @@ function DispatchEvidence({offer,rows,zone}) {
   const row=matches[0];
   const email=row.emailNotificationStatus || '';
   const state=row.actualMaxQueueStatus;
+  const unlinked = !state && !row.maxOutboxId && row.maxNotificationStatus === 'MAX не привязан';
   const failed = /ошиб|отклон|не настроен/i.test(email) || state==='failed';
   const smtp = email==='Отправлено' ? 'отправлено' : /ошиб|отклон|не настроен/i.test(email) ? 'ошибка' :
     /не подтверждён/.test(email) ? 'ждёт проверки' : email;
   const max = {sent:'отправлено',sending:'ждёт проверки',failed:'ошибка',queued:'в очереди',cancelled:'отменено'}[state];
   return <span>
     {email && <span> · Почта — {smtp}{row.emailSentAt && ' '+companyStamp(row.emailSentAt,zone)}</span>}
-    {(state || row.maxOutboxId || row.maxNotificationStatus) && <span> · MAX — {max || 'ждёт проверки'}
+    {(state || row.maxOutboxId || row.maxNotificationStatus) && <span> · MAX — {unlinked ? 'не привязан' : max || 'ждёт проверки'}
       {(row.maxSentAt || row.maxFailedAt) && ' '+companyStamp(row.maxSentAt || row.maxFailedAt,zone)}</span>}
     {!email && !state && !row.maxOutboxId && !row.maxNotificationStatus && ' · Нет сведений об отправке'}
     {failed && ' · Свяжитесь другим способом или повторите вручную после подтверждённого отказа.'}

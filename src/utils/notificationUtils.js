@@ -5,6 +5,7 @@ const NOTIFICATION_PAGE_BY_TYPE = {
   material: 'warehouse',
   stock: 'warehouse',
   supply: 'supply',
+  supplyinv: 'supply',
   delivery: 'supply',
   invoice: 'accounting',
   act: 'accounting',
@@ -54,7 +55,7 @@ export const notificationsForUser = (notifications = [], user = null) => {
     return true;
   });
   if (['директор', 'зам_директора'].includes(user.role)) return addressedRows;
-  if (user.role === 'прораб') return addressedRows.filter(item => ['assignment', 'work', 'material', 'unexpected', 'prescription', 'supply'].includes(item.type));
+  if (user.role === 'прораб') return addressedRows.filter(item => ['assignment', 'work', 'material', 'unexpected', 'prescription', 'supply', 'delivery'].includes(item.type));
   if (['мастер', 'субподрядчик', 'бригадир'].includes(user.role)) {
     return addressedRows.filter(item => (
       item.recipientUserId !== undefined

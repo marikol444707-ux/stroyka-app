@@ -248,3 +248,14 @@ test('supplier money hidden from foreman even for cached offer',()=>{
   render(<SupplyRequestCard {...cardProps({parseOfferItems:()=>[],user:{role:'прораб'},supplierOffers:[{id:2,supplierId:3,requestId:101,pricePerUnit:80,totalPrice:160,status:'Предложено'}]})} request={request([item('Смесь')],{status:'КП запрошены'})}/>);
   expect(screen.queryByText(/\/ед/)).toBeNull();
 });
+
+test('unlinked MAX is distinct from an unconfirmed send, and actual queue status wins', () => {
+  const props=cardProps({canChooseOffer:true,parseOfferItems:()=>[],suppliers:[{id:71,name:'Поставщик А'}],
+    supplierOffers:[{id:11,requestId:101,supplierId:71,status:'Утверждено',totalPrice:40,pricePerUnit:20}]});
+  const card = state => <SupplyRequestCard {...props} request={request([item('Кабель')],{status:'КП запрошены',
+    dispatchEvidence:[{supplierId:71,maxNotificationStatus:'MAX не привязан',actualMaxQueueStatus:state}]})}/>;
+  const {rerender}=render(card(null));
+  expect(screen.getByText(/MAX — не привязан/)).toBeInTheDocument();
+  rerender(card('sending'));
+  expect(screen.getByText(/MAX — ждёт проверки/)).toBeInTheDocument();
+});

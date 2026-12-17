@@ -224,7 +224,9 @@ export function useAppCoreRuntime({
     interimActs: appMainState.interimActs,
     leads: activePage === 'crm' ? appMainState.leads : newLeads,
     unexpectedWorksList: appMainState.unexpectedWorksList,
-    supplyTasks: [...maxAlerts, ...supplyTaskNotifications(appMainState.supplyRequests, currentUser, companyContext)],
+    supplyTasks: [...maxAlerts, ...supplyTaskNotifications(appMainState.supplyRequests, currentUser, companyContext, {
+      offers: appMainState.supplierOffers, invoices: appMainState.supplierInvoices, deliveries: appMainState.supplyDeliveries,
+    })],
     loadAuditLog,
     notifications,
     prescriptionsList: appMainState.prescriptionsList,
@@ -277,6 +279,7 @@ export function useAppCoreRuntime({
     refreshData,
   } = useAppDataLoaders({
     companyContext,
+    showNotifications: appMainState.showNotifications,
     setQualityJournalLoadState: appMainState.setQualityJournalLoadState,
     setCustomerRecordsLoadState: appMainState.setCustomerRecordsLoadState,
     customerProjects: appMainState.projects,
@@ -627,12 +630,14 @@ export function useAppCoreRuntime({
     myNotifications,
     navigateTo: (page, notification) => {
       navigateTo(page);
-      if (page === 'supply' && notification?.supplyRequestId && canAccess(page)) {
+      if (page === 'supply' && canAccess(page) && (notification?.supplyRequestId
+          || notification?.supplyInvoiceId || notification?.supplyDeliveryId)) {
         supplyWorkflowState.setShowSupplyForm(false);
         supplyWorkflowState.setSupplyTab(notification.supplyTaskTab);
-        supplyWorkflowState.setSupplyExpandedId(notification.supplyRequestId);
+        supplyWorkflowState.setSupplyExpandedId(notification.supplyRequestId || null);
         supplyWorkflowState.setSupplyCollapsedProjects({});
-        appMainState.setListSearch('');
+        if (notification.supplyInvoiceId) setExpandedProject('sup-' + notification.invoiceProject);
+        appMainState.setListSearch(notification.invoiceNumber || '');
       }
     },
     notify,

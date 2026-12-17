@@ -52,7 +52,7 @@ const RELATED_REFRESH_PAGES = {
 export const useAppDataLoaders = (ctx) => {
   const reloadCustomerRecords = useCustomerRecordsLoader(ctx);
   const {
-    companyContext = {}, setQualityJournalLoadState,
+    companyContext = {}, setQualityJournalLoadState, showNotifications,
     activePage, API, AUDIT_LOG_PAGE_LIMIT, buildPagedPath, canAccessRole, createMaterialNormsPageState,
     createMaterialsPageState, createWorkJournalPageState, estimatesTab, initialDataLoaded, MATERIAL_NORMS_PAGE_LIMIT, materialNormSearch,
     MATERIALS_PAGE_LIMIT, mergeRowsByIdValue, mobileApiRequestsRef, mobileLoadedScopesRef, mobileScopeForPage, normalizeEstimateList, roleFlagsForUser,
@@ -213,6 +213,46 @@ export const useAppDataLoaders = (ctx) => {
     mobileApiRequestsRef.current.set(path, request);
     return request;
   };
+  // A different employee can change the next action while this tab stays open.
+  // Refresh the bell independently of the page's one-time bootstrap cache.
+  const bellCompany = companyContext.selectedCompany;
+  const bellId = Number(companyContext.selectedCompanyId);
+  const canRefreshBell = Boolean(showNotifications && user?.id && !user.supportDataSession
+    && !companyContext.loading && companyContext.mode === 'company'
+    && bellId > 0 && Number(bellCompany?.companyId) === bellId && !bellCompany.readOnly
+    && bellCompany.active !== false && bellCompany.companyActive !== false && bellCompany.role === user.role);
+  useEffect(() => {
+    if (!canRefreshBell) return undefined;
+    const {role, isSupplyRole, canViewSupply, canSeeSupplierInvoices, canSeeProjectDocs} = roleFlagsForUser(user);
+    const controller = new AbortController();
+    const {signal} = controller;
+    const refresh = async (path, setter) => {
+      try {
+        const response = await fetch(API + path, {signal, credentials:'include', cache:'no-store',
+          headers:{'X-Company-Mode':'company','X-Company-Id':String(bellId)}});
+        if (!response.ok) return;
+        const rows = await response.json();
+        if (!signal.aborted && Array.isArray(rows)) setter(rows);
+      } catch {
+        // A failed background read must not erase the user's current list.
+      }
+    };
+    if (canSeeProjectDocs) {
+      refresh(assignmentsPathForRole(role), setAiTasks);
+      refresh('/prescriptions', setPrescriptionsList);
+    }
+    if (isSupplyRole || canViewSupply) {
+      if (['директор','зам_директора','снабженец','прораб',...EXECUTOR_ROLES].includes(role))
+        refresh('/supply-requests', setSupplyRequests);
+      if (['директор','зам_директора','снабженец'].includes(role)) refresh('/supplier-offers', setSupplierOffers);
+      if (['кладовщик','прораб'].includes(role)) refresh('/supply-deliveries', setSupplyDeliveries);
+    }
+    if (role === 'бухгалтер' && canSeeSupplierInvoices) refresh('/supplier-invoices', setSupplierInvoices);
+    return () => controller.abort();
+    // Setters are stable. Avoid starting new GETs on every list update.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [API, canRefreshBell, bellId, user?.id, user?.role]);
+
   const interimActsAllowed = (companyContext?.selectedCompany?.role || user?.role) !== 'главный_инженер';
   const payrollAllowed = (companyContext?.selectedCompany?.role || user?.role) !== 'зам_директора';
   // Every financial view needs the same receipts even when opened first on mobile.
@@ -528,13 +568,19 @@ export const useAppDataLoaders = (ctx) => {
       return;
     }
     if (page === 'dashboard') return loadMobileScopeOnce('mobile:dashboard', async () => {
-      const [aif,ait,sh,sd,scat] = await Promise.all([
+      const compareOffers = supplyReader && ['директор','зам_директора','снабженец'].includes(role);
+      const reviewInvoices = role === 'бухгалтер' && canSeeSupplierInvoices;
+      const [aif,ait,sh,sd,scat,offers,invoices] = await Promise.all([
         canSeeProjectDocs ? getApi('/ai-findings') : Promise.resolve([]),
         canSeeProjectDocs ? getApi(assignmentsPathForRole(role)) : Promise.resolve([]),
         (isSupplyRole || isWarehouseRole || isFinanceRole) ? getApi('/supply-history') : Promise.resolve([]),
         supplyReader ? getApi('/supply-deliveries') : Promise.resolve([]),
         role !== 'главный_инженер' && (isSupplyRole || isWarehouseRole || isFinanceRole || role === 'поставщик') ? getApi('/supplier-catalog') : Promise.resolve([]),
+        compareOffers ? getApi('/supplier-offers') : null,
+        reviewInvoices ? getApi('/supplier-invoices') : null,
       ]);
+      if (compareOffers) setSupplierOffers(Array.isArray(offers) ? offers : []);
+      if (reviewInvoices) setSupplierInvoices(Array.isArray(invoices) ? invoices : []);
       setAiFindings(Array.isArray(aif)?aif:[]);
       setAiTasks(Array.isArray(ait)?ait:[]);
       setSupplyHistory(Array.isArray(sh)?sh:[]);
