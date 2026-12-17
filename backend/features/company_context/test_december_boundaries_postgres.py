@@ -776,6 +776,19 @@ class CompanyBoundaries(unittest.TestCase):
         finally:
             self.sql(update,(json.dumps([f["project"]]),uid))
 
+    def test_empty_estimate_photo_does_not_create_a_file_record(self):
+        token = self.main.create_auth_token(self.fixture["users"]["foreman"], two_factor_passed=True)
+        headers = {"Authorization": "Bearer " + token, "X-Company-Mode": "company", "X-Company-Id": "2"}
+        before = self.sql("SELECT id FROM file_ownership ORDER BY id")
+        response = self.client.post(
+            "/upload-photo", headers=headers,
+            data={"projectId": str(self.fixture["projectId"]), "context": "estimate-change"},
+            files={"file": ("empty.jpg", b"", "image/jpeg")},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Файл пуст", response.json()["detail"])
+        self.assertEqual(self.sql("SELECT id FROM file_ownership ORDER BY id"), before)
+
     def test_request_creation_time_includes_database_offset(self):
         from psycopg2.extras import RealDictCursor
 
