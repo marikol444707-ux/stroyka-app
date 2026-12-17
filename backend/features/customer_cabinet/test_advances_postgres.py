@@ -378,3 +378,87 @@ class AdvanceTests(unittest.TestCase):
             self.assertEqual(len(issued),2)
             self.assertEqual(counts,self.sql('SELECT (SELECT count(*) FROM warehouse_invoices),(SELECT count(*) FROM project_payments)'))
         call('/connection',{},409)
+
+    def one_c(self, cert, amount='18.35'):
+        row = dict(documentId=cert['id'], snapshotHash=cert['partySnapshotHash'],
+                   amount=amount, date='2026-12-17', externalId='bank-'+uuid4().hex)
+        packet = dict(schema='stroyka.payments.v1', companyId=2, projectId=self.project,
+                      currency='RUB', payments=[row])
+        return dict(file=packet, action='preview', projectName=self.name)
+
+    def exchange(self, body, status=200, actor=None):
+        return self.api(actor or self.accountant, 'POST','/project-payments/one-c',body,expected=status)
+
+    def test_one_c_preview_collision_credit_reversal_and_retry(self):
+        cert = self.statement(300)
+        self.confirm(self.intent(self.receive(50),cert,1000))
+        body = self.one_c(cert)
+        before = self.money()
+        preview = self.exchange(body)['rows'][0]
+        self.assertEqual((preview['state'],preview['credited'],preview['remaining']),('ready','30.00','270.00'))
+        self.assertEqual(before,self.money())
+        confirm = dict(body,action='confirm',confirmed=True,preview=preview['preview'])
+        manual = self.api(self.accountant,'POST','/project-payments',dict(self.common,amount=18.35,
+            date='2026-12-17',note='Банк вручную',customerActDocumentId=cert['id'],
+            customerActSnapshotHash=cert['partySnapshotHash'],customerActPaymentKey=uuid4().hex))
+        self.exchange(confirm,409)
+        hit = self.exchange(body)['rows'][0]
+        self.assertEqual(hit['state'],'review')
+        self.assertIn(manual['id'],hit['matches'])
+        confirm['preview'] = hit['preview']
+        self.exchange(confirm,409)
+        confirm['distinctPayment'] = True
+        before = self.money()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            result = list(pool.map(lambda _: self.exchange(confirm), range(2)))
+        self.assertEqual(result[0]['id'],result[1]['id'])
+        self.assertEqual(sum(bool(r.get('duplicate')) for r in result),1)
+        self.assertEqual(self.money()[0],(before[0][0]+1,before[0][1]+Decimal('18.35')))
+        self.assertEqual(self.exchange(body)['rows'][0]['state'],'posted')
+        self.assertEqual(self.exchange(self.one_c(cert,'250.00'))['rows'][0]['state'],'excess')
+        body['file']['payments'][0]['amount']='18.36'
+        self.assertEqual(self.exchange(body)['rows'][0]['state'],'conflict')
+        body['file']['payments'][0]['amount']='18.35'
+        self.api(self.director,'DELETE','/project-payments/'+str(result[0]['id']))
+        self.assertEqual(self.exchange(body)['rows'][0]['state'],'reversed')
+        self.exchange(confirm,409)
+
+    def test_one_c_scope_format_and_previously_unlinked_payment(self):
+        cert = self.statement(90)
+        body = self.one_c(cert,'11.01')
+        row = body['file']['payments'][0]
+        for actor in (self.director,self.customer,self.users['зам_директора'],self.users['stranger']):
+            self.exchange(body,403,actor)
+        self.exchange(dict(body,file=dict(body['file'],companyId=3)),403)
+        for change in (dict(date='2026-02-30'),dict(externalId=''),dict(amount='1e1'),dict(documentId=True)):
+            self.exchange(dict(body,file=dict(body['file'],payments=[dict(row,**change)])),422)
+        self.exchange(dict(body,file=dict(body['file'],payments=[row,row])),422)
+        self.exchange(dict(body,file=dict(body['file'],payments=[dict(row,snapshotHash='f'*64)])),409)
+        self.exchange(dict(body,action='confirm',confirmed=True),422)
+        key = self.api(self.accountant,'POST','/project-payments',dict(self.common,
+            date=row['date'],amount=11.01,note='Не привязано'))['id']
+        hit = self.exchange(body)['rows'][0]
+        self.assertIn(key,hit['matches'])
+        self.api(self.director,'DELETE','/project-payments/'+str(key))
+        self.assertNotIn(key,self.exchange(body)['rows'][0]['matches'])
+
+    def test_one_c_legacy_key_and_file_boundaries(self):
+        from ..project_payment_access.one_c import command_id
+        # First browser importer computed the UUID with crypto.subtle.
+        self.assertEqual(command_id(2,'demo-2026'),'41f1b6c8-004a-8634-9e12-3ca81e726551')
+        cert = self.statement(300)
+        body = self.one_c(cert)
+        sample = body['file']['payments'][0]
+        before = self.money()
+        self.api(self.accountant,'POST','/project-payments',dict(self.common,amount=18.35,
+            date=sample['date'],note='1С · '+sample['externalId'],customerActDocumentId=cert['id'],
+            customerActSnapshotHash=cert['partySnapshotHash'],
+            customerActPaymentKey=command_id(2,sample['externalId'])),expected=409)
+        batch = [dict(sample,externalId='demo-'+str(index)) for index in range(500)]
+        body['file']['payments'] = batch
+        checks = self.exchange(body)['rows']
+        self.assertEqual([r['externalId'] for r in checks],[r['externalId'] for r in batch])
+        self.exchange(dict(body,action='confirm',confirmed=True,preview=checks[0].get('preview')),422)
+        batch.append(dict(sample,externalId='demo-501'))
+        self.exchange(body,422)
+        self.assertEqual(before,self.money())

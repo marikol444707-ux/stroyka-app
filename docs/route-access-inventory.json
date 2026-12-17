@@ -6567,6 +6567,19 @@
       "dependencies": [
         {
           "callable": "get_current_user",
+          "parameter": "current",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/project-payments/one-c"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
           "parameter": "_current_user",
           "roles": null
         }

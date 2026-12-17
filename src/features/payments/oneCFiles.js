@@ -41,15 +41,50 @@ export function checkedPayments(input,packet) {
   });
 }
 
-export async function paymentBody(row,packet,projectName) {
-  const {companyId,projectId}=packet;
-  const {externalId,amount,date,doc}=row;
-  const bytes=new TextEncoder().encode('stroyka:1c:v1:'+companyId+':'+externalId);
-  const hash=new Uint8Array(await window.crypto.subtle.digest('SHA-256',bytes)).slice(0,16);
-  hash[6]=(hash[6]&15)|128;
-  hash[8]=(hash[8]&63)|128;
-  const hex=Array.from(hash,n=>n.toString(16).padStart(2,'0')).join('');
-  return {companyId,projectId,projectName,date,amount:Number(amount),note:'1С · '+externalId,
-    customerActDocumentId:doc.documentId,customerActSnapshotHash:doc.snapshotHash,
-    customerActPaymentKey:[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-')};
+export function paymentFile(rows,packet) {
+  return {schema:'stroyka.payments.v1',companyId:packet.companyId,projectId:packet.projectId,
+    currency:'RUB',payments:rows.map(({externalId,date,amount,doc})=>({
+      externalId,date,amount,documentId:doc.documentId,snapshotHash:doc.snapshotHash
+    }))};
+}
+
+const cents = amount=>Math.round(Number(amount)*100);
+export function comparePayments(rows,packet,result) {
+  const invalid = ()=>{throw new Error('Повторите сверку. Ответ сервера не соответствует файлу');};
+  if (result?.companyId!==packet.companyId || result.projectId!==packet.projectId ||
+      !Array.isArray(result.rows) || result.rows.length!==rows.length) invalid();
+  const days=new Map(), sums=new Map();
+  const matched=rows.map((row,i)=>{
+    const item=result.rows[i];
+    if (item?.externalId!==row.externalId ||
+        !['posted','reversed','excess','conflict','ready','review'].includes(item.state) ||
+        ![item.paid,item.credited,item.remaining].every(v=>typeof v==='string' && /^-?\d+\.\d{2}$/.test(v)) ||
+        !Array.isArray(item.matches) || !item.matches.every(id)) invalid();
+    const open=['ready','review'].includes(item.state);
+    if (open && !version(item.preview)) invalid();
+    if (['posted','reversed'].includes(item.state) && !id(item.paymentId)) invalid();
+    const token=row.date+'/'+row.amount, key=row.doc.documentId;
+    if (open) {
+      days.set(token,(days.get(token)||0)+1);
+      // Saturate once the group exceeds any allowed statement total.
+      sums.set(key,Math.min(1e14,(sums.get(key)||0)+cents(row.amount)));
+    }
+    return {...row,check:item,open};
+  });
+  return matched.map(row=>{
+    const {check,doc,open}=row;
+    const similar=open && days.get(row.date+'/'+row.amount)>1;
+    const exceeds=open && sums.get(doc.documentId)>cents(check.remaining);
+    return {...row,similar,exceeds,review:check.state==='review'||similar||exceeds};
+  });
+}
+
+export function reconciliationFile(rows,packet) {
+  const input=paymentFile(rows,packet);
+  return {...input,schema:'stroyka.reconciliation.v1',payments:input.payments.map((row,i)=>{
+    const {check,similar,exceeds}=rows[i];
+    const {state,paid,credited,remaining,paymentId,matchCount}=check;
+    return {...row,state,paymentId:paymentId||null,paid,credited,remaining,
+      possibleMatches:matchCount||0,similar,exceeds};
+  })};
 }

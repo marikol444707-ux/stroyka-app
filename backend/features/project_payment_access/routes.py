@@ -253,6 +253,19 @@ def register_project_payments_module(app, deps):
             conn.rollback()
             cur.close(); conn.close()
 
+    @app.post("/project-payments/one-c")
+    def one_c_payments(data: dict, x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+                       x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
+                       current: dict = Depends(get_current_user)):
+        from .one_c import exchange
+        conn = get_db()
+        try:
+            conn.autocommit = False
+            with conn, conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                return exchange(cur, data, current, x_company_id, x_company_mode, resolve_project_payment_actor)
+        finally:
+            conn.close()
+
     @app.post("/project-payments/advance-credit")
     def credit_advance(data: dict, x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
                        x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
