@@ -45,3 +45,17 @@ test('consumed permission does not offer a second download',async()=>{
   await screen.findByText('Оригинал выдан');
   expect(screen.queryByText('Скачать один раз')).toBeNull();
 });
+
+test('print only selected approvals and never fetch raw files on packet refusal',async()=>{
+  const list=[{...row,state:'approved'},{...row,state:'pending',documentId:8,requestId:10}];
+  global.fetch=jest.fn().mockResolvedValueOnce({ok:true,json:async()=>list})
+    .mockResolvedValueOnce({ok:false,json:async()=>({detail:'Оригинал изменился'})});
+  render(<ControlOriginals projectId={6} docs={[{id:7},{id:8}]}/>);
+  fireEvent.click(await screen.findByRole('checkbox'));
+  fireEvent.click(screen.getByText(/Подготовить к печати/));
+  await screen.findByRole('alert');
+  expect(global.fetch).toHaveBeenCalledTimes(2);
+  const [url,request]=global.fetch.mock.calls[1];
+  expect(url).toMatch(/control-originals\/6\/print$/);
+  expect(JSON.parse(request.body)).toEqual({items:[{documentId:7,requestId:4,fileId:9,version:'2/3'}]});
+});

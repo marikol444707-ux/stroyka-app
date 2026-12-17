@@ -1,0 +1,110 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {formatRub} from '../../utils/formatMoney';
+import {checkedPayments,documentPacket,paymentBody} from './oneCFiles';
+import './CashDesk.css';
+
+function download(packet) {
+  const link=document.createElement('a');
+  const url=URL.createObjectURL(new Blob([JSON.stringify(packet,null,2)],{type:'application/json'}));
+  link.href=url;
+  link.download='stroyka-'+packet.companyId+'-'+packet.projectId+'.json';
+  document.body.appendChild(link);
+  try {link.click();} finally {link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+}
+
+export default function OneCExchange({projects=[],...props}) {
+  const [projectId,setProject]=useState('');
+  const options=projects.filter(p=>p.id>0 && (!p.companyId || Number(p.companyId)===props.companyId));
+  const project=options.find(p=>String(p.id)===projectId);
+  return <section className="finance-desk">
+    <h2>Обмен с 1С</h2>
+    <p>Тестовый формат JSON для отдельной обработки в 1С. Автоматического подключения нет. В файл входят реквизиты подписанных документов заказчика без сканов.</p>
+    <label>Объект<select value={projectId} onChange={e=>setProject(e.target.value)}>
+      <option value="">Выберите объект</option>
+      {options.map(p=><option key={p.id} value={p.id}>{p.name} · №{p.id}</option>)}
+    </select></label>
+    {project && <ExchangeProject key={projectId} project={project} {...props}/>}
+  </section>;
+}
+
+function ExchangeProject({API,companyId,project,role,refreshData}) {
+  const [packet,setPacket]=useState(null);
+  const [rows,setRows]=useState([]);
+  const [error,setError]=useState('');
+  const [busy,setBusy]=useState(false);
+  const current=useRef(null);
+  const lock=useRef(false);
+  const projectId=Number(project.id);
+  useEffect(()=>{
+    const controller=new AbortController();
+    current.current=controller;
+    const {signal}=controller;
+    async function load() {
+      try {
+        const res=await fetch(API+'/project-documents',{cache:'no-store',signal});
+        if (!res.ok) throw new Error('Не удалось получить документы');
+        const data=documentPacket(await res.json(),companyId,projectId);
+        if (!signal.aborted) setPacket(data);
+      } catch (e) {if (!signal.aborted) setError(e.message);}
+    }
+    load();
+    return ()=>controller.abort();
+  },[API,companyId,projectId]);
+
+  async function run(job) {
+    if (lock.current) return;
+    lock.current=true;
+    const {signal}=current.current;
+    setBusy(true);setError('');
+    try {await job(signal);}
+    catch(e) {if (!signal.aborted) setError(e.message || 'Не удалось проверить оплату');}
+    finally {lock.current=false;if (!signal.aborted) setBusy(false);}
+  }
+  function preview(event) {
+    const file=event.target.files[0];
+    event.target.value='';
+    if (!file) return;
+    run(async signal=>{
+      setRows([]);
+      if (file.size>1024*1024) throw new Error('Размер файла оплат не должен превышать 1 МБ');
+      let input;
+      try {input=JSON.parse(await file.text());} catch {throw new Error('Не удалось прочитать JSON');}
+      if (!signal.aborted) setRows(checkedPayments(input,packet));
+    });
+  }
+  function record(row) {
+    run(async signal=>{
+      const body=await paymentBody(row,packet,project.name);
+      if (signal.aborted) return;
+      const res=await fetch(API+'/project-payments',{method:'POST',signal,
+        headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      const result=await res.json();
+      if (!res.ok || !result.ok || !result.id || result.companyId!==companyId ||
+          result.customerActDocumentId!==row.doc.documentId) {
+        throw new Error(typeof result.detail==='string'?result.detail:'Проверьте платёж в журнале перед повтором');
+      }
+      if (signal.aborted) return;
+      setRows(items=>items.map(r=>r===row?{...r,status:(result.duplicate?'Уже зарегистрировано ранее №':'Записано №')+result.id}:r));
+      try {await refreshData?.('accounting',{afterWrite:true});} catch {if (!signal.aborted) setError('Оплата записана. Обновите журнал платежей.');}
+    });
+  }
+
+  return <>
+    {error && <p role="alert">{error}</p>}
+    {packet && <>
+      <header><b>Подписанные документы · {packet.documents.length}</b>
+        <button type="button" disabled={!packet.documents.length} onClick={()=>download(packet)}>Выгрузить для 1С</button></header>
+      {packet.documents.map(d=><article key={d.documentId}>{d.kind} №{d.number} от {d.date} · {formatRub(d.amount)}</article>)}
+      {role==='бухгалтер' && packet.documents.some(d=>d.acceptsPayments) && <>
+        <h3>Поступления от заказчика</h3>
+        <p>Загрузите файл из 1С и сверьте поступления с выпиской. Каждая оплата записывается отдельно после подтверждения по КС-3. Платежи, ранее введённые вручную, проверьте самостоятельно.</p>
+        <label>Проверить файл оплат<input type="file" accept=".json,application/json" disabled={busy} onChange={preview}/></label>
+        {rows.map(row=><article key={row.externalId}>
+          <header><b>{formatRub(row.amount)} · {row.date}</b>КС-3 №{row.doc.number} · 1С {row.externalId}
+            {row.status || <button type="button" disabled={busy} onClick={()=>record(row)}>Подтвердить оплату</button>}
+          </header>
+        </article>)}
+      </>}
+    </>}
+  </>;
+}

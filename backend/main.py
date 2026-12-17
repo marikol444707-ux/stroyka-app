@@ -5372,6 +5372,7 @@ except ModuleNotFoundError:
 
 
 register_accountable_payments_module(app, {
+    'cash_book': True,
     "require_legacy_interim": work_settlement_guards.require_legacy_interim,
     "has_package_access": has_package_access,
     "get_db": get_db,

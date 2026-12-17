@@ -3,7 +3,10 @@ from contextlib import contextmanager
 from typing import Optional
 
 from fastapi import Depends, Header, HTTPException, Response
+from fastapi.responses import JSONResponse
 from psycopg2.extras import RealDictCursor
+
+from .print_packet import MAX_BYTES, packet_file
 
 CONTROL = 'стройконтроль'
 DIRECTOR = 'директор'
@@ -93,43 +96,70 @@ def register_original_routes(app, deps, load_file, authorize_file, build_respons
         decision = action in ('approve', 'deny')
         roles = (DIRECTOR,) if decision else (CONTROL,)
         with scoped(current, project_id, company, mode, roles, True) as (cur, cid, actor):
-            cur.execute(_FILES + ' AND d.id=%s FOR SHARE OF d,f', (cid, project_id, document_id))
-            originals = cur.fetchall()
-            if len(originals) != 1:
-                raise HTTPException(404, 'Защищённый оригинал не найден')
-            original = originals[0]
-            fid, version = original['file_id'], original['version_key']
-            if body.get('version') != version or body.get('fileId') != fid:
-                raise HTTPException(409, 'Оригинал изменился. Обновите список')
-            row = load_file(cur, fid)
-            authorize_file(cur, current, row, 'read', company, mode, single_issue=True)
-            key = (cid, project_id, document_id, fid, version)
-            if action == 'request':
-                cur.execute("""INSERT INTO control_original_requests
-                    (company_id,project_id,document_id,file_id,version_key,requester_id,requester_name)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id""",
-                            (*key, actor['id'], actor.get('name') or 'Стройконтроль'))
-                if not cur.fetchone():
-                    raise HTTPException(409, 'Запрос уже отправлен. Обновите список')
-                return {'state': 'pending'}
-            rid = body.get('requestId')
-            if type(rid) is not int or rid <= 0 or rid > 2**63-1:
-                raise HTTPException(422, 'Нужен номер запроса')
-            match = ' WHERE company_id=%s AND project_id=%s AND document_id=%s AND file_id=%s AND version_key=%s AND id=%s'
-            if decision:
-                state = 'approved' if action == 'approve' else 'denied'
-                cur.execute("""UPDATE control_original_requests SET state=%s,decision_by=%s,
-                    decided_at=clock_timestamp()""" + match +
-                    " AND requester_id<>%s AND state='pending' RETURNING id",
-                    (state, actor['id'], *key, rid, actor['id']))
-            else:
-                cur.execute("""UPDATE control_original_requests SET state='issued',issued_at=clock_timestamp()"""
-                            + match + " AND requester_id=%s AND state='approved' RETURNING id",
-                            (*key, rid, actor['id']))
+            return process(cur, cid, actor, project_id, document_id, action, body, current, company, mode)
+
+    @app.post('/project-documents/control-originals/{project_id}/print')
+    def packet(project_id: int, body: dict, current=Depends(user),
+               company: Optional[str] = Header(None, alias='X-Company-Id'),
+               mode: Optional[str] = Header(None, alias='X-Company-Mode')):
+        items = body.get('items')
+        if not isinstance(items, list) or not 1 <= len(items) <= 10:
+            raise HTTPException(422, 'Выберите от 1 до 10 оригиналов')
+        docs = {}
+        for item in items:
+            did = item.get('documentId') if isinstance(item, dict) else None
+            if type(did) is not int or not 0 < did <= 2**63-1 or did in docs:
+                raise HTTPException(422, 'Проверьте номера документов и повторы')
+            docs[did] = item
+        files = {}
+        remaining = MAX_BYTES
+        with scoped(current, project_id, company, mode, (CONTROL,), True) as (cur, cid, actor):
+            # Fixed lock order. A missing permission or unreadable file rolls back the whole packet.
+            for did in sorted(docs):
+                response = process(cur, cid, actor, project_id, did, 'issue', docs[did], current, company, mode)
+                files[did], remaining = packet_file(response, did, remaining)
+            return JSONResponse({'files': [files[did] for did in docs]},
+                                headers={'Cache-Control': 'private, no-store'})
+
+    def process(cur, cid, actor, project_id, document_id, action, body, current, company, mode):
+        decision = action in ('approve', 'deny')
+        cur.execute(_FILES + ' AND d.id=%s FOR SHARE OF d,f', (cid, project_id, document_id))
+        originals = cur.fetchall()
+        if len(originals) != 1:
+            raise HTTPException(404, 'Защищённый оригинал не найден')
+        original = originals[0]
+        fid, version = original['file_id'], original['version_key']
+        if body.get('version') != version or body.get('fileId') != fid:
+            raise HTTPException(409, 'Оригинал изменился. Обновите список')
+        row = load_file(cur, fid)
+        authorize_file(cur, current, row, 'read', company, mode, single_issue=True)
+        key = (cid, project_id, document_id, fid, version)
+        if action == 'request':
+            cur.execute("""INSERT INTO control_original_requests
+                (company_id,project_id,document_id,file_id,version_key,requester_id,requester_name)
+                VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id""",
+                        (*key, actor['id'], actor.get('name') or 'Стройконтроль'))
             if not cur.fetchone():
-                raise HTTPException(409, 'Нет действующего разрешения для этой выдачи')
-            if decision:
-                return {'state': state}
-            # Open before commit. Failure to open rolls back consumption. No bytes
-            # leave the process until the transaction has successfully committed.
-            return build_response(row)
+                raise HTTPException(409, 'Запрос уже отправлен. Обновите список')
+            return {'state': 'pending'}
+        rid = body.get('requestId')
+        if type(rid) is not int or rid <= 0 or rid > 2**63-1:
+            raise HTTPException(422, 'Нужен номер запроса')
+        match = ' WHERE company_id=%s AND project_id=%s AND document_id=%s AND file_id=%s AND version_key=%s AND id=%s'
+        if decision:
+            state = 'approved' if action == 'approve' else 'denied'
+            cur.execute("""UPDATE control_original_requests SET state=%s,decision_by=%s,
+                decided_at=clock_timestamp()""" + match +
+                " AND requester_id<>%s AND state='pending' RETURNING id",
+                (state, actor['id'], *key, rid, actor['id']))
+        else:
+            cur.execute("""UPDATE control_original_requests SET state='issued',issued_at=clock_timestamp()"""
+                        + match + " AND requester_id=%s AND state='approved' RETURNING id",
+                        (*key, rid, actor['id']))
+        if not cur.fetchone():
+            raise HTTPException(409, 'Нет действующего разрешения для этой выдачи')
+        if decision:
+            return {'state': state}
+        # Open before commit. Failure to open rolls back consumption. No bytes
+        # leave the process until the transaction has successfully committed.
+        return build_response(row)

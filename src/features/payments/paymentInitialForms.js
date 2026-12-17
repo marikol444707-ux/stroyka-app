@@ -17,7 +17,7 @@ export const createAccountablePaymentForm = (overrides = {}) => ({
   paymentKind: 'expense',
   givenTo: '',
   amount: '',
-  paymentMethod: 'Наличные',
+  paymentMethod: '',
   purpose: '',
   date: '',
   projectName: '',

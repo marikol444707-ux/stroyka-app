@@ -136,6 +136,83 @@ class CompanyBoundaries(unittest.TestCase):
                 if role in ("director", "foreman"):
                     self.assertIn("QA_STOCK_22", context)
 
+    def test_cash_journal_is_serialized_and_tied_to_verified_expenses(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from importlib import import_module
+        from types import SimpleNamespace
+        from uuid import uuid4
+        from contextlib import closing
+        f = self.fixture
+        for role in ('бухгалтер','зам_директора'):
+            if role not in f['users']:
+                self.add_role(role)
+        for table in ('accountable_payments','accountable_expenses','staff','interim_acts'):
+            self.sql('ALTER TABLE '+table+' ADD COLUMN IF NOT EXISTS company_id int, '
+                     'ADD COLUMN IF NOT EXISTS company_scope_verified bool DEFAULT false, ADD COLUMN IF NOT EXISTS project_id int')
+        self.sql(import_module('migrations.versions.0114_performer_advances').SCHEMA_SQL)
+        migration = import_module('migrations.versions.0159_company_cash')
+        with closing(self.main.get_db()) as conn, conn, conn.cursor() as cur:
+            with patch.object(migration, 'op', SimpleNamespace(execute=cur.execute)):
+                migration.upgrade()
+        worker, foreign = [self.sql("""INSERT INTO staff(name,company_id,company_scope_verified)
+            VALUES('Одинаковое имя',%s,true) RETURNING id""",(co,))[0][0] for co in (2,3)]
+        accountant = 'бухгалтер'
+        url = '/accountable-payments/cash'
+        def api(who, method, path, payload=None, status=200):
+            return self.api(who,method,path,payload,expected=status,
+                **{'X-Company-Id':'3' if who=='stranger' else '2','X-Company-Mode':'company'})
+        def read(who=accountant):
+            return api(who,'GET',url+'?companyId=2')
+        def intent(kind,amount,**extra):
+            row=read()
+            return dict(companyId=2,kind=kind,amount=amount,revision=row['revision'],
+                shiftId=row['activeShiftId'],commandId=str(uuid4()),note='Тест',**extra)
+        def send(cmd,status=200):
+            return api(accountant,'POST',url,cmd,status)
+        first=intent('open','1000.05')
+        for role in ('director','зам_директора','foreman','stranger'):
+            api(role,'POST',url,first,403)
+        api('зам_директора','GET',url+'?companyId=2',None,403)
+        api('stranger','GET',url+'?companyId=2',None,403)
+        self.assertFalse(read('director')['events'])
+        opened=send(first)
+        self.assertEqual(send(first)['id'],opened['id'])
+        send(dict(first,amount='900.00'),409)
+        send(intent('open',10),409)
+        send(intent('deposit','0.005'),400)
+        send(intent('deposit','500.00'))
+        issue=dict(projectId=f['projectId'],staffId=worker,paymentKind='expense')
+        old=dict(issue,amount=99,givenToId=worker,paymentMethod='Наличные')
+        for role,status in [('director',403),('зам_директора',403),(accountant,409)]:
+            api(role,'POST','/accountable-payments',old,status)
+        send(intent('issue',2000,**issue),409)
+        send(intent('issue',200,**dict(issue,staffId=foreign)),404)
+        cmd=intent('issue','800.05',**issue)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            sent=list(pool.map(send,[cmd]*4))
+        self.assertEqual(len(set(r['id'] for r in sent)),1)
+        self.assertEqual(read()['balance'],700)
+        pid=next(r['paymentId'] for r in sent if 'paymentId' in r)
+        send(dict(cmd,commandId=str(uuid4())),409)
+        api(accountant,'POST','/accountable-expenses',dict(paymentId=pid,amount=200.02,description='Материал'))
+        send(intent('return','600.04',paymentId=pid,received=True),409)
+        send(intent('return','600.03',paymentId=pid),422)
+        send(intent('return','600.03',paymentId=pid,received=True))
+        api(accountant,'POST','/accountable-expenses',dict(paymentId=pid,amount=0.01),409)
+        self.assertFalse(read()['unsettled'])
+        payment=next(r for r in api(accountant,'GET','/accountable-payments') if r['id']==pid)
+        self.assertEqual((payment['spentAmount'],payment['returnedAmount']),(200.02,600.03))
+        send(intent('close','1300.02'),409)
+        send(intent('close','1300.03'))
+        send(intent('deposit',5),409)
+        send(intent('open','1300'),409)
+        send(intent('open','1300.03'))
+        self.assertEqual(read('director')['balance'],1300.03)
+        self.assertEqual(len(read()['shifts']),2)
+        history=api('director','GET',url+'?companyId=2&shiftId='+str(opened['shiftId']))
+        self.assertEqual([e['kind'] for e in history['events']],['close','return','issue','deposit','open'])
+        self.assertFalse(api('stranger','GET',url+'?companyId=3')['events'])
+
     def test_z_namesakes_and_pricelist_duplicates(self):
         f = self.fixture
         name = f["project"]
@@ -885,6 +962,39 @@ class CompanyBoundaries(unittest.TestCase):
         self.sql("UPDATE project_documents SET number='111-B' WHERE id=%s",(did,))
         self.api(role,'POST',base+'issue',req,expected=409)
         self.assertIsNone(latest()['requestId'])
+
+        # Packet permission is per original, version, company and requester.
+        import base64
+        self.api(role, 'POST', base+'request', latest())
+        first = latest()
+        self.api('director', 'POST', base+'approve', first)
+        up2 = raw('director', 'POST', '/upload-photo',
+                  data=dict(projectId=f['projectId'], projectName=f['project'], context='project-documents'),
+                  files={'file': ('second.pdf', file_bytes, 'application/pdf')})
+        other = self.api('director','POST','/project-documents',
+            dict(projectId=f['projectId'],docType='Схема',number='112',scanUrl=up2.json()['contentUrl']))['id']
+        def second_row():
+            return next(r for r in self.api(role,'GET',root) if r['documentId']==other)
+        prefix = root+'/'+str(other)+'/'
+        self.api(role, 'POST', prefix+'request', second_row())
+        second = second_row()
+        packet = root+'/print'
+        body = dict(items=[second, first])
+        self.api(role, 'POST', packet, dict(items=[first,first]), expected=422)
+        self.api(role, 'POST', packet, body, expected=409)
+        self.assertEqual(latest()['state'], 'approved')
+        self.api('director', 'POST', prefix+'approve', second)
+        self.api('director', 'POST', packet, body, expected=403)
+        self.assertIn(raw('stranger','POST',packet,json=body).status_code,(403,404,409))
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: raw(role,'POST',packet,json=body),range(2)))
+        self.assertEqual(sorted(r.status_code for r in results),[200,409])
+        response = next(r for r in results if r.status_code == 200)
+        self.assertIn('no-store',response.headers['cache-control'])
+        files = response.json()['files']
+        self.assertEqual([x['documentId'] for x in files], [other,did])
+        self.assertEqual([base64.b64decode(x['content']) for x in files], [file_bytes]*2)
+        self.api(role, 'POST', base+'issue', first, expected=409)
 
     def prepare_control_documents(self):
         f = self.fixture

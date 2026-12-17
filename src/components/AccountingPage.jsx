@@ -1,4 +1,6 @@
 import React from 'react';
+import CashDesk from '../features/payments/CashDesk';
+import OneCExchange from '../features/payments/OneCExchange';
 import AccountingTabsNav from './AccountingTabsNav';
 import AccountingSummaryPanel from './AccountingSummaryPanel';
 import AccountingPaymentsPanel from './AccountingPaymentsPanel';
@@ -130,6 +132,9 @@ export default function AccountingPage(props) {
   } = props;
 
   const accountingRole = companyContext?.selectedCompany?.role || user?.role;
+  const companyId = Number(companyContext.selectedCompanyId);
+  const desk = {API, companyId, role:accountingRole, projects, refreshData};
+  const scope = [companyId,accountingRole,user?.id].join('/');
   const payrollAllowed = accountingRole !== 'зам_директора';
   return (
     <div>
@@ -142,6 +147,12 @@ export default function AccountingPage(props) {
         btnO={btnO}
         btnG={btnG}
       />
+
+      {['cash','exchange'].includes(accountingTab) && ['бухгалтер','директор'].includes(accountingRole) && (
+        !companyId || companyContext.mode === 'all_companies' ? <p>Выберите одну компанию для работы.</p> :
+          accountingTab === 'cash' ? <CashDesk key={scope} {...desk} staff={staff}/> :
+            <OneCExchange key={scope} {...desk}/>
+      )}
 
       {accountingTab === 'summary' && (
         <>
