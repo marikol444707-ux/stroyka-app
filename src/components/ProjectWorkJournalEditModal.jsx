@@ -1,5 +1,6 @@
 import React from 'react';
 import { Bot, Check, Eye } from 'lucide-react';
+import { hiddenActForJournalWork } from '../utils/hiddenActUtils';
 import { API } from '../api';
 import { aiActionButtonStyle, footerActionsStyle, formLabelStyle, formSectionStyle, infoPanelStyle, modalBodyStyle, modalFooterStyle, modalHeaderStyle, modalOverlayStyle, modalShellStyle, modalSummaryGridStyle, smallIconButtonStyle, summaryValueStyle, threeColumnGridStyle, twoColumnGridStyle } from '../utils/modalStyles';
 import { AiNotice, ModalHeaderActions, ModalTitleBlock, SummaryCell, TextareaField } from './common/ModalParts';
@@ -100,15 +101,13 @@ export default function ProjectWorkJournalEditModal({
   };
 
   const openHiddenAct = () => {
-    const matchingAct = hiddenActs.find(act => (
-      act.projectName === journal.project && (act.workName || '').trim() === (journal.description || '').trim()
-    ));
+    const matchingAct = hiddenActForJournalWork(journal, hiddenActs);
     if (matchingAct) {
       setEditingJournal(null);
       setEditingAct(matchingAct);
       return;
     }
-    alert('Печатная форма АОСР для этой записи пока не создана. Она появляется из сметы: отметьте позицию 🔒 и заполните «Сделано».');
+    alert('Не удалось определить АОСР для этой записи. Проверьте связь с журналом в разделе «Акты скрытых работ».');
   };
 
   return (

@@ -328,6 +328,23 @@ def assert_only_company(blob, company_id):
 
 
 class IsolationTests(unittest.TestCase):
+    def test_empty_legacy_file_is_reported_and_not_counted_as_an_original(self):
+        store = sample_store()
+        store["files"]["a-key"] = b""
+        destination = Path(self.id().replace(".", "_") + ".zip")
+        self.addCleanup(lambda: destination.unlink(missing_ok=True))
+        result = build_company_archive(ExportCursor(store), COMPANY_A, destination,
+                                       lambda row, company_id: read_file(store, row, company_id))
+        with zipfile.ZipFile(destination) as archive:
+            files = json.loads(archive.read("files/manifest.json"))
+            self.assertEqual(files, json.loads(archive.read("manifest.json"))["files"])
+            empty = next(item for item in files if item["id"] == 7)
+            self.assertFalse(empty["included"])
+            self.assertIn("пуст", empty["error"])
+            self.assertNotIn("files/7-own.pdf", archive.namelist())
+            self.assertEqual(archive.read("files/11-local.txt"), LOCAL_A)
+            self.assertEqual(result["fileCount"], 1)
+
     def test_direct_archive_keeps_companies_apart(self):
         store = sample_store()
         destination = Path(self.id().replace(".", "_") + ".zip")
