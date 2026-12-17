@@ -1,3 +1,4 @@
+import DirectorInvoices from '../features/saby/DirectorInvoices';
 import React from 'react';
 import { Bot } from 'lucide-react';
 import DirectorDailyBriefPanel from './DirectorDailyBriefPanel';
@@ -7,6 +8,7 @@ const sources={estimates:'Сметы',projects:'Объекты',warehouse:'Ск�
 
 export default function DashboardDirectorAiPanel({
   isLeadership,
+  API, sabyCompanyId, projects,
   latestDailyBriefState,
   directorSkillCards,
   dailyReportDate,
@@ -21,6 +23,7 @@ export default function DashboardDirectorAiPanel({
   directorAgentError,
   directorAgentSteps,
 }) {
+  const [showInvoices,show]=React.useState(false);
   const cards = Array.isArray(directorSkillCards) ? directorSkillCards : [];
   const question = String(directorAgentQuestion || '');
   const steps = [...new Set((Array.isArray(directorAgentSteps) ? directorAgentSteps : []).map(step=>{
@@ -29,7 +32,14 @@ export default function DashboardDirectorAiPanel({
     return Object.prototype.hasOwnProperty.call(sources,step?.tool) ? sources[step.tool] : '';
   }).filter(Boolean))];
   const changeDailyReportDate = typeof setDailyReportDate === 'function' ? setDailyReportDate : () => {};
-  const askAgent = typeof askDirectorAgent === 'function' ? askDirectorAgent : () => {};
+  const askAgent = (prompt='')=>{
+    if (/(?:^|[^а-яa-z])(?:сбис|упд|saby|sbis)(?:$|[^а-яa-z])/i.test(prompt || question)) {
+      show(true);
+      return;
+    }
+    show(false);
+    if(typeof askDirectorAgent==='function') askDirectorAgent(prompt);
+  };
   const changeQuestion = typeof setDirectorAgentQuestion === 'function' ? setDirectorAgentQuestion : () => {};
   const isLeadershipUser = typeof isLeadership === 'function' ? isLeadership() : Boolean(isLeadership);
   const canUseAgent = typeof canUseDirectorAgent === 'function' ? canUseDirectorAgent() : Boolean(canUseDirectorAgent);
@@ -67,6 +77,10 @@ export default function DashboardDirectorAiPanel({
             <span style={{fontSize:'11px',fontWeight:'800',color:'#7dd3fc',background:'rgba(14,165,233,.12)',border:'1px solid rgba(14,165,233,.32)',borderRadius:'999px',padding:'5px 9px'}}>только директор</span>
           </div>
           <div style={{display:'flex',gap:'8px',flexWrap:'wrap',marginBottom:'10px'}}>
+            <button type="button" aria-expanded={showInvoices} onClick={()=>show(!showInvoices)}
+              style={{padding:'7px 11px',borderRadius:20,background:'#164e63',border:'1px solid #0e7490',color:'#ecfeff',fontSize:12,cursor:'pointer'}}>
+              {showInvoices?'Закрыть сверку УПД':'Сверить УПД из СБИС'}
+            </button>
             {['Что сейчас критично по объектам?','Где есть риски по снабжению?','Какие сметы требуют внимания?','Где зависли задачи ИИ-контроля?'].map(q=>(
               <button key={q} onClick={()=>askAgent(q)} disabled={directorAgentLoading} style={{padding:'7px 10px',borderRadius:'999px',border:'1px solid rgba(148,163,184,.22)',background:'rgba(30,41,59,.72)',color:'#cbd5e1',fontSize:'11px',cursor:directorAgentLoading?'not-allowed':'pointer',opacity:directorAgentLoading?0.65:1}}>{q}</button>
             ))}
@@ -75,12 +89,13 @@ export default function DashboardDirectorAiPanel({
             <textarea value={question} onChange={e=>changeQuestion(e.target.value)} placeholder="Спросите по объектам, складу, деньгам, сметам или задачам..." rows={isMobile?3:2} disabled={directorAgentLoading} style={{width:'100%',resize:'vertical',minHeight:'48px',padding:'11px 12px',borderRadius:'12px',border:'1px solid rgba(148,163,184,.28)',background:'rgba(2,6,23,.62)',color:'#f8fafc',outline:'none',fontSize:'13px',lineHeight:1.45,boxSizing:'border-box'}}/>
             <button onClick={()=>askAgent()} disabled={directorAgentLoading||!question.trim()} style={{padding:'10px 16px',borderRadius:'12px',border:'none',background:(directorAgentLoading||!question.trim())?'#334155':'linear-gradient(135deg,#0ea5e9,#0284c7)',color:'#f8fafc',fontWeight:'800',fontSize:'13px',cursor:(directorAgentLoading||!question.trim())?'not-allowed':'pointer',minWidth:isMobile?'100%':'120px'}}>{directorAgentLoading?'Думаю...':'Спросить'}</button>
           </div>
-          {(directorAgentAnswer||directorAgentError||directorAgentLoading)&&(
+          {showInvoices && <DirectorInvoices key={sabyCompanyId || 'none'} API={API} projects={projects} companyId={sabyCompanyId}/>}
+          {!showInvoices && (directorAgentAnswer||directorAgentError||directorAgentLoading)&&(
             <div style={{marginTop:'12px',padding:'13px 14px',borderRadius:'14px',background:directorAgentError?'rgba(239,68,68,.10)':'rgba(30,41,59,.62)',border:'1px solid '+(directorAgentError?'rgba(239,68,68,.26)':'rgba(148,163,184,.18)'),color:directorAgentError?'#fca5a5':'#e2e8f0',fontSize:'13px',lineHeight:1.55,whiteSpace:'pre-wrap'}}>
               {directorAgentLoading?'Запрашиваю данные и собираю ответ...':(directorAgentError||directorAgentAnswer)}
             </div>
           )}
-          {steps.length>0&&(
+          {!showInvoices && steps.length>0&&(
             <div style={{display:'flex',gap:'6px',flexWrap:'wrap',marginTop:'10px'}}>
               {steps.map((s,i)=><span key={i} style={{fontSize:'10px',fontWeight:'800',color:'#bae6fd',background:'rgba(14,165,233,.12)',border:'1px solid rgba(14,165,233,.24)',borderRadius:'999px',padding:'4px 8px'}}>{s}</span>)}
             </div>

@@ -8,6 +8,7 @@ from fastapi import Depends, File, Form, HTTPException, Request, Response, Uploa
 from psycopg2.extras import RealDictCursor
 
 from .upd import review
+from .rpc import register_rows, rpc
 from .client import INCOMING, Saby, credentials, identity, unavailable
 from .documents import (TYPES, addressed, attachments, check_data, describe, filename, original,
                         outgoing, sha, stamp, xml_preview)
@@ -165,12 +166,28 @@ def register_saby(app, deps, load_file, authorize_file, build_response):
     @app.get(ROOT+'/register')
     def register_xml(before:int=0,s=Depends(session)):
         with scope(s) as (cur,(cid,pid,actor,owner)):
-            cur.execute("""SELECT id,number,doc_date,party,amount,filename FROM saby_exchange
-                    WHERE company_id=%s AND project_id=%s AND direction='in'
-                    AND LOWER(RIGHT(filename,4))='.xml' AND (%s=0 OR id<%s) ORDER BY id DESC LIMIT 51""",
-                    (cid,pid,before,before))
-            rows=cur.fetchall()
-            return dict(rows=rows[:50],before=rows[49]['id'] if len(rows)>50 else None)
+            return register_rows(cur,cid,pid,before)
+
+    @app.post(ROOT+'/mcp')
+    def director_mcp(body:dict,request:Request,s=Depends(session)):
+        with scope(s) as (cur,ctx):
+            if ctx[2].get('role')!='директор':
+                raise HTTPException(403,'Нужны права директора в выбранной компании')
+            return rpc(cur,ctx,body,request)
+
+    @app.post(ROOT+'/connection')
+    def check_connection(s=Depends(session)):
+        from datetime import datetime, timezone, timedelta
+        api,owner=connected(s)
+        day=datetime.now(timezone(timedelta(hours=3))).date()
+        result=api.incoming(owner,'ДокОтгрВх',day,day,None)
+        if not isinstance(result.get('Документ'),list):
+            raise unavailable()
+        with scope(s) as (_,ctx):
+            if owner!=ctx[3] or not credentials(ctx[0],owner):
+                raise HTTPException(409,'Проверьте реквизиты и настройки компании')
+        return {'ok':True,'addressConfirmed':any(isinstance(d,dict) and addressed(d,owner)
+                                                for d in result['Документ'])}
 
     @app.post(ROOT+'/list')
     def inbox(body:dict,s=Depends(session)):

@@ -349,3 +349,32 @@ class AdvanceTests(unittest.TestCase):
             self.assertEqual(report['over'],'64.00')
             self.assertEqual(report['lines'][0]['plan']['estimateId'],self.fixture['estimateId'])
             self.assertEqual(counts,self.sql('SELECT (SELECT count(*) FROM warehouse_invoices),(SELECT count(*) FROM project_payments)'))
+            self.assertEqual(call('/connection',{}),{'ok':True,'addressConfirmed':True})
+            msg=dict(jsonrpc='2.0',id=1,method='initialize',params=dict(protocolVersion='2025-11-25'))
+            def mcp(method,**kwargs):
+                return call('/mcp',dict(msg,method=method,params=kwargs),who=self.director)
+            call('/mcp',msg,403)
+            for actor in [self.customer,self.users['foreman'],self.users['stranger']]:
+                self.assertIn(raw('/mcp',actor,json=msg).status_code,(403,409))
+            self.assertEqual(call('/mcp',msg,who=self.director)['result']['protocolVersion'],'2025-11-25')
+            notification=dict(jsonrpc='2.0',method='notifications/initialized')
+            self.assertEqual(raw('/mcp',self.director,json=notification).status_code,202)
+            tools=mcp('tools/list')['result']['tools']
+            self.assertEqual([tool['name'] for tool in tools],['list_documents','compare_invoice'])
+            self.assertTrue(all(tool['annotations']['readOnlyHint'] for tool in tools))
+            rows=mcp('tools/call',name='list_documents')['result']['structuredContent']['rows']
+            self.assertEqual(rows[0]['id'],assigned['id'])
+            args=dict(item_id=assigned['id'],basis='gross')
+            full=mcp('tools/call',name='compare_invoice',arguments=args)
+            self.assertEqual(full['result']['structuredContent'],report)
+            for param in ['original','token','secret_key','app_secret']:
+                self.assertNotIn(param,full['result']['content'][0]['text'])
+            for bad in [dict(args,company_id=3),dict(args,project_id=42),dict(args,item_id=True),dict(args,basis='other')]:
+                self.assertIn('error',mcp('tools/call',name='compare_invoice',arguments=bad))
+            self.assertIn('error',mcp('tools/call',name='create_draft'))
+            token=self.main.create_auth_token(self.director,two_factor_passed=True)
+            headers={'Authorization':'Bearer '+token,'X-Company-Id':'2','X-Company-Mode':'company','Origin':'https://wrong.invalid'}
+            self.assertEqual(self.client.post(root+'/mcp',json=msg,headers=headers).status_code,403)
+            self.assertEqual(len(issued),2)
+            self.assertEqual(counts,self.sql('SELECT (SELECT count(*) FROM warehouse_invoices),(SELECT count(*) FROM project_payments)'))
+        call('/connection',{},409)
