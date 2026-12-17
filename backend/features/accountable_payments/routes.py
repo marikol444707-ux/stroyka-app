@@ -30,6 +30,8 @@ def _row_value(row, key, index):
 
 
 def register_accountable_payments_module(app, deps):
+    from . import cash_book
+    cash_enabled = deps.get('cash_book', False)
     get_db = deps["get_db"]
     get_current_user = deps["get_current_user"]
     resolve_work_company_context = deps["resolve_work_company_context"]
@@ -189,12 +191,14 @@ def register_accountable_payments_module(app, deps):
                 )
                 project_clause = " AND project_id=%s"
                 params.append(project["id"])
+            returns = """(SELECT COALESCE(sum(e.amount),0) FROM company_cash_events e
+                         WHERE e.company_id=ap.company_id AND e.payment_id=ap.id AND e.kind='return')""" if cash_enabled else "0"
             cur.execute(
-                """SELECT id,project_name,project_id,given_to,amount,
+                f"""SELECT id,project_name,project_id,given_to,amount,
                           payment_method,purpose,date,added_by,status,spent_amount,
                           given_to_id,company_id,payment_kind,revision,
                           COALESCE((SELECT jsonb_agg(jsonb_build_object('actId',al.act_id,'amount',al.amount))
-                            FROM performer_advance_allocations al WHERE al.payment_id=ap.id AND al.company_id=ap.company_id AND al.amount>0),'[]'::jsonb) AS allocations
+                            FROM performer_advance_allocations al WHERE al.payment_id=ap.id AND al.company_id=ap.company_id AND al.amount>0),'[]'::jsonb) AS allocations, {returns} AS returned_amount
                      FROM public.accountable_payments ap
                     WHERE company_id=%s
                       AND company_scope_verified IS TRUE"""
@@ -220,6 +224,7 @@ def register_accountable_payments_module(app, deps):
                     "paymentKind": _row_value(row, "payment_kind", 13),
                     "revision": _row_value(row, "revision", 14),
                     "allocations": _row_value(row, "allocations", 15) or [],
+                    "returnedAmount": float(_row_value(row, "returned_amount", 16) or 0),
                 }
                 for row in (cur.fetchall() or [])
                 if actor.get("role") != "зам_директора" or _row_value(row, "payment_kind", 13) == "expense"
@@ -240,6 +245,9 @@ def register_accountable_payments_module(app, deps):
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             actor = selected_actor(cur, current_user, "write", x_company_id, x_company_mode)
+            if cash_enabled and data.get('paymentMethod') not in ('Перевод на карту','Корпоративная карта'):
+                raise HTTPException(409 if actor['role']=='бухгалтер' else 403,
+                                    'Наличные выдаёт бухгалтер в разделе «Касса»')
             kind = (data or {}).get('paymentKind')
             if actor.get('role') == 'зам_директора' and kind != 'expense':
                 raise HTTPException(403, 'Доступен только подотчёт на расходы')
@@ -359,7 +367,11 @@ def register_accountable_payments_module(app, deps):
             amount = _positive_amount((data or {}).get("amount"))
             if amount is None:
                 raise HTTPException(status_code=400, detail="amount must be positive")
-            advances.money(amount)
+            value = advances.money(amount)
+            if cash_enabled:
+                due = cash_book.outstanding(cur, actor["companyId"], parent["id"])
+                if due is not None and value > due:
+                    raise HTTPException(409, 'Расход превышает остаток после возврата в кассу')
             cur.execute(
                 """INSERT INTO public.accountable_expenses
                        (payment_id,company_id,project_id,company_scope_verified,
@@ -403,6 +415,8 @@ def register_accountable_payments_module(app, deps):
             if actor.get('role') == 'зам_директора':
                 raise HTTPException(403, 'Нет доступа к зарплатным авансам')
             if operation == 'kind':
+                if cash_enabled and cash_book.outstanding(cur, actor['companyId'], payment_id) is not None:
+                    raise HTTPException(409, 'Нельзя изменить назначение проведённой кассовой выдачи')
                 result = advances.classify(cur, actor['companyId'], payment_id, data, actor)
             else:
                 result = advances.allocate(cur, actor['companyId'], payment_id, data, actor,
@@ -429,3 +443,6 @@ def register_accountable_payments_module(app, deps):
         x_company_mode: Optional[str] = Header(default=None, alias='X-Company-Mode'),
         current_user: dict = Depends(get_current_user)):
         return change_advance(payment_id, data, current_user, x_company_id, x_company_mode, 'allocation')
+
+    if cash_enabled:
+        cash_book.register(app,deps,selected_actor,exact_project,exact_staff,verified_payment)

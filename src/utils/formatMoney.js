@@ -24,3 +24,8 @@ export const roundKopecks = (value) => {
   if (!Number.isFinite(number)) return 0;
   return Math.sign(number) * Math.round((Math.abs(number) + Number.EPSILON * Math.abs(number)) * 100) / 100;
 };
+
+export function accountableBalance(payment) {
+  const cents = value => Math.round(Number(value || 0) * 100);
+  return (cents(payment.amount) - cents(payment.spentAmount) - cents(payment.returnedAmount)) / 100;
+}

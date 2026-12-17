@@ -1,6 +1,8 @@
 import React from 'react';
 
 const ACCOUNTING_TAB_LABELS = {
+  cash: 'Касса',
+  exchange: 'Обмен с 1С',
   summary: '📊 Сводка',
   incoming: '📥 Входящие',
   supplierDocs: '📦 Документы поставщиков',
@@ -24,7 +26,8 @@ export default function AccountingTabsNav({
   btnO,
   btnG,
 }) {
-  const tabs = ['summary', 'incoming', 'supplierDocs', 'contracts', 'acts', 'performerClosing', 'payments', 'documents', 'salary', 'expenses', 'audit']
+  const tabs = ['summary', 'incoming', 'supplierDocs', 'contracts', 'acts', 'performerClosing', 'payments', 'cash', 'exchange', 'documents', 'salary', 'expenses', 'audit']
+    .filter(tab => !['cash','exchange'].includes(tab) || ['директор','бухгалтер'].includes(role))
     .filter(tab => role !== 'зам_директора' || !['salary','performerClosing','acts'].includes(tab))
     .filter(tab => tab !== 'audit' || isLeadership);
 

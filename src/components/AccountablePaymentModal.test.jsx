@@ -41,6 +41,7 @@ describe('AccountablePaymentModal ownership payload', () => {
   it('submits exact project and staff IDs instead of client-authored names', async () => {
     render(<Harness />);
     const selects = screen.getAllByRole('combobox');
+    fireEvent.change(selects[3],{target:{value:'Перевод на карту'}});
     fireEvent.change(selects[1], {target: {value: '19'}});
     fireEvent.change(selects[2], {target: {value: '23'}});
     fireEvent.change(screen.getByPlaceholderText('Сумма *'), {target: {value: '5000'}});
@@ -63,6 +64,7 @@ describe('AccountablePaymentModal ownership payload', () => {
     global.fetch.mockResolvedValue({ok:false,status:409,json:async()=>({detail:'Выберите тип выдачи'})});
     render(<Harness close={close} load={load} />);
     const selects=screen.getAllByRole('combobox');
+    fireEvent.change(selects[3],{target:{value:'Перевод на карту'}});
     fireEvent.change(selects[1],{target:{value:'19'}});fireEvent.change(selects[2],{target:{value:'23'}});
     fireEvent.change(screen.getByPlaceholderText('Сумма *'),{target:{value:'5000'}});
     fireEvent.click(screen.getByRole('button',{name:/Выдать/}));
@@ -78,6 +80,7 @@ test('late issue response cannot close a reopened form',async()=>{
  let finish;global.fetch=jest.fn().mockReturnValue(new Promise(resolve=>{finish=resolve;}));
  const close=jest.fn(),load=jest.fn();const {rerender}=render(<Harness close={close} load={load}/>);
  const selects=screen.getAllByRole('combobox');
+    fireEvent.change(selects[3],{target:{value:'Перевод на карту'}});
  fireEvent.change(selects[1],{target:{value:'19'}});fireEvent.change(selects[2],{target:{value:'23'}});
  fireEvent.change(screen.getByPlaceholderText('Сумма *'),{target:{value:'5000'}});
  fireEvent.click(screen.getByRole('button',{name:/Выдать/}));

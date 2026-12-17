@@ -218,6 +218,32 @@
       "dependencies": [
         {
           "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/accountable-payments/cash"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/accountable-payments/cash"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
           "parameter": "current_user",
           "roles": null
         }
@@ -5830,6 +5856,19 @@
         "GET"
       ],
       "path": "/project-documents/control-originals/{project_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/project-documents/control-originals/{project_id}/print"
     },
     {
       "dependencies": [

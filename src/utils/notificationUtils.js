@@ -1,4 +1,4 @@
-import { formatRub } from './formatMoney';
+import { accountableBalance, formatRub } from './formatMoney';
 const NOTIFICATION_PAGE_BY_TYPE = {
   maxReview: 'settings',
   work: 'projects',
@@ -180,9 +180,9 @@ export const buildComputedNotifications = ({
       });
 
   (accountablePayments || [])
-    .filter(payment => payment.givenTo === user.name && Number(payment.amount || 0) > Number(payment.spentAmount || 0))
+    .filter(payment => payment.givenTo === user.name && payment.paymentKind !== 'salary_advance' && accountableBalance(payment) > 0)
     .forEach(payment => {
-      const remaining = Number(payment.amount || 0) - Number(payment.spentAmount || 0);
+      const remaining = accountableBalance(payment);
       out.push({
         type: 'accreport',
         title: 'Отчитайся за подотчёт',

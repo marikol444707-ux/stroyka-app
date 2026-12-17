@@ -51,6 +51,10 @@ export default function AccountablePaymentModal({
 
   const submit = async () => {
     if(!selectedProject||!selectedStaff||!newAccountable.amount||flight.current) return;
+    if (!['Перевод на карту','Корпоративная карта'].includes(newAccountable.paymentMethod)) {
+      setError('Выберите способ перевода. Наличные выдаёт бухгалтер в разделе «Касса».');
+      return;
+    }
     flight.current = true; setBusy(true); setError('');
     const startedSession = session.current;
     const current = () => session.current === startedSession;
@@ -78,6 +82,7 @@ export default function AccountablePaymentModal({
       <div className='mobile-modal' style={{...card,padding:'20px',width:'340px',margin:'20px',maxHeight:'90vh',overflowY:'auto'}}>
         <b style={{color:C.text,fontSize:'15px',display:'block',marginBottom:'12px'}}>💵 Выдать деньги сотруднику</b>
         {error && <p role="alert" style={{color:C.danger}}>{error}</p>}
+        <p>Для выдачи наличных откройте «Бухгалтерия → Касса».</p>
         <fieldset disabled={busy} style={{border:0,padding:0,margin:0}}>
         <select aria-label="Тип выдачи" value={newAccountable.paymentKind || ''} onChange={e=>setNewAccountable({...newAccountable,paymentKind:e.target.value})} style={inp}>
           <option value="">Выберите тип выдачи</option><option value="expense">Подотчёт на расходы</option>{payrollAllowed && <option value="salary_advance">Зарплатный аванс</option>}
@@ -86,7 +91,7 @@ export default function AccountablePaymentModal({
         <select value={newAccountable.givenToId||''} onChange={e=>{const person=staffOptions.find(item=>String(item.id)===e.target.value);setNewAccountable({...newAccountable,givenToId:person?Number(person.id):'',givenTo:person?.name||''});}} style={inp}><option value=''>Кому выдать *</option>{staffOptions.map(person=><option key={person.id} value={person.id}>{person.name}</option>)}</select>
         <div className='mobile-two-cols' style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
           <input placeholder='Сумма *' type='number' step='any' inputMode='decimal' value={newAccountable.amount} onChange={e=>setNewAccountable({...newAccountable,amount:e.target.value})} style={{...inp,marginBottom:0}}/>
-          <select value={newAccountable.paymentMethod} onChange={e=>setNewAccountable({...newAccountable,paymentMethod:e.target.value})} style={{...inp,marginBottom:0}}>{['Наличные','Перевод на карту','Корпоративная карта','Через кассу'].map(m=><option key={m}>{m}</option>)}</select>
+          <select value={newAccountable.paymentMethod} onChange={e=>setNewAccountable({...newAccountable,paymentMethod:e.target.value})} style={{...inp,marginBottom:0}}><option value=''>Способ перевода</option>{['Перевод на карту','Корпоративная карта'].map(m=><option key={m}>{m}</option>)}</select>
         </div>
         <input placeholder='Назначение' value={newAccountable.purpose} onChange={e=>setNewAccountable({...newAccountable,purpose:e.target.value})} style={inp}/>
         <input type='date' value={newAccountable.date} onChange={e=>setNewAccountable({...newAccountable,date:e.target.value})} style={inp}/>

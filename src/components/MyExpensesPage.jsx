@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import ExpenseReceiptPhoto from './ExpenseReceiptPhoto';
 import { ChevronDown, ChevronRight, FileText, Plus } from 'lucide-react';
-import { formatRub } from '../utils/formatMoney';
+import { accountableBalance, formatRub } from '../utils/formatMoney';
 
 export default function MyExpensesPage({
   C,
@@ -43,7 +43,7 @@ export default function MyExpensesPage({
   const sumP=pending.reduce((s,e)=>s+Number(e.amount||0),0);
   const sumA=approved.reduce((s,e)=>s+Number(e.amount||0),0);
   const sumR=rejected.reduce((s,e)=>s+Number(e.amount||0),0);
-  const myAcc=(accountablePayments||[]).filter(a=>a.paymentKind!=='salary_advance'&&a.givenTo===currentUser.name&&Number(a.amount||0)>Number(a.spentAmount||0));
+  const myAcc=(accountablePayments||[]).filter(a=>a.paymentKind!=='salary_advance'&&a.givenTo===currentUser.name&&accountableBalance(a)>0);
   const sortExpenseRows = (items) => [...items].sort((a,b)=>{
     const dateA = String(a.date || a.createdAt || '');
     const dateB = String(b.date || b.createdAt || '');
@@ -86,7 +86,7 @@ export default function MyExpensesPage({
       )}
       {myAcc.length>0&&(<div style={{...card,padding:'14px',marginBottom:'14px',backgroundColor:C.warningLight,border:'1.5px solid '+C.warningBorder}}>
         <b style={{color:C.warning,fontSize:'13px',display:'block',marginBottom:'8px'}}>💵 Подотчётные — нужно отчитаться</b>
-        {myAcc.map(a=>{const total=Number(a.amount||0);const spent=Number(a.spentAmount||0);const remaining=total-spent;return(<div key={a.id} style={{...card,padding:'10px 12px',marginBottom:'6px',backgroundColor:C.bgWhite,display:'flex',justifyContent:'space-between',alignItems:'center',gap:'8px',flexWrap:'wrap'}}>
+        {myAcc.map(a=>{const total=Number(a.amount||0);const spent=Number(a.spentAmount||0);const remaining=accountableBalance(a);return(<div key={a.id} style={{...card,padding:'10px 12px',marginBottom:'6px',backgroundColor:C.bgWhite,display:'flex',justifyContent:'space-between',alignItems:'center',gap:'8px',flexWrap:'wrap'}}>
           <div style={{flex:1,minWidth:'200px'}}>
             <b style={{color:C.text,fontSize:'12px'}}>{a.projectName||'—'}{a.purpose?' · '+a.purpose:''}</b>
             <p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>{'Выдано: '+formatRub(total) + ' · Потрачено: '+formatRub(spent)}</p>
