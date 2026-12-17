@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import UsersPage from './UsersPage';
 import { ROLES, ROLE_LABELS, ROLE_GROUPS } from '../constants/roles';
 
@@ -141,4 +141,55 @@ test('enable through a single explicit dialog',()=>{
   expect(enable).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Да'}));
   expect(enable).toHaveBeenCalledWith(users[1],true);
+});
+
+test('a slow activation can only be submitted once and releases the employee for a retry', async () => {
+  let finish;
+  const enable = jest.fn().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const users = [
+    {id:1,companyId:2,role:'директор',active:true,name:'Директор'},
+    {id:2,companyId:2,role:'мастер',active:false,name:'Первый'},
+    {id:3,companyId:2,role:'мастер',active:false,name:'Второй'},
+  ];
+  render(<UsersPage C={{}} users={users} projects={[]} user={users[0]} roleColor={()=>''} badge={()=>({})}
+    ROLES={ROLES} ROLE_LABELS={ROLE_LABELS} ROLE_GROUPS={ROLE_GROUPS} expandedGroup="рабочие"
+    searchUser="" toggleUserActive={enable}/>);
+  const first = screen.getByRole('button',{name:'Включить доступ Первый'});
+  fireEvent.click(first);
+  const yes = screen.getByRole('button',{name:'Да'});
+  act(() => { yes.click(); yes.click(); });
+  expect(enable).toHaveBeenCalledTimes(1);
+  expect(first).toBeDisabled();
+  expect(screen.getByRole('button',{name:'Включить доступ Второй'})).toBeEnabled();
+  fireEvent.click(first);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  await act(async () => { finish(); });
+  expect(first).toBeEnabled();
+  fireEvent.click(first);
+  fireEvent.click(screen.getByRole('button',{name:'Да'}));
+  expect(enable).toHaveBeenCalledTimes(2);
+});
+
+test('a pending deactivation blocks both the employee list and the seat shortcut', async () => {
+  let finish;
+  const remove = jest.fn(() => new Promise(resolve => { finish = resolve; }));
+  const users = [
+    {id:1,companyId:2,role:'директор',active:true,name:'Директор',userCapacity:{limit:2,used:2,available:0}},
+    {id:2,companyId:2,role:'мастер',active:true,name:'Первый',lastLoginAt:'2020-01-02T09:30:00'},
+  ];
+  render(<UsersPage C={{}} users={users} projects={[]} user={users[0]} roleColor={()=>''} badge={()=>({})}
+    ROLES={ROLES} ROLE_LABELS={ROLE_LABELS} ROLE_GROUPS={ROLE_GROUPS} expandedGroup="рабочие"
+    searchUser="" deleteUser={remove}/>);
+  fireEvent.click(screen.getByText(/Давно не входили/));
+  const seat = screen.getByRole('button',{name:'Освободить место — Первый'});
+  const row = screen.getByRole('button',{name:'Отключить доступ Первый'});
+  fireEvent.click(seat);
+  fireEvent.change(screen.getByLabelText('Причина отключения'),{target:{value:'Объект сдан'}});
+  fireEvent.click(screen.getByRole('button',{name:'Подтвердить отключение'}));
+  expect(remove).toHaveBeenCalledWith(users[1],'Объект сдан');
+  expect(row).toBeDisabled();
+  expect(seat).toBeDisabled();
+  await act(async () => { finish(); });
+  expect(row).toBeEnabled();
+  expect(seat).toBeEnabled();
 });

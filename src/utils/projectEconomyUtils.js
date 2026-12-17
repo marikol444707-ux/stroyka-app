@@ -200,6 +200,24 @@ export const buildProjectEconomy = ({
   };
 };
 
+// The saved percentage can be visible even when the role cannot read estimate totals.
+export function projectProgressReading(project, projectPlanDone) {
+  const basis = project?.estimateSummary ?? projectPlanDone?.(project);
+  if (basis?.source === 'confirmed' && Number.isFinite(basis.percent)) {
+    return { percent: basis.percent, label: 'По подтверждённым записям ЖПР' };
+  }
+  if (basis?.source === 'unlinked') return { percent: null, label: 'Есть работы без связи со сметой' };
+  if (basis?.source === 'conflict') return { percent: null, label: 'Уточните активную смету' };
+  if (basis?.source === 'invalid' || basis?.source === 'confirmed') {
+    return { percent: null, label: 'Нет данных для расчёта' };
+  }
+  const value = project?.progress;
+  if (value == null || value === '' || !Number.isFinite(Number(value))) {
+    return { percent: null, label: 'Оценка не указана' };
+  }
+  return { percent: Math.max(0, Math.min(100, Number(value))), label: 'Ручная оценка' };
+}
+
 export const projectRealProgressValue = ({
   project,
   projectPlanDone = () => ({ plan: 0, done: 0 }),

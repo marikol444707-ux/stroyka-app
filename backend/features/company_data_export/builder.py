@@ -290,6 +290,8 @@ def _write_files(archive, cur, company_id, rows, read_file, file_manifest):
             content, error = read_file(row, company_id)
         except Exception:
             content, error = None, "не удалось прочитать файл"
+        if not error and content == b"":
+            error = "пустой файл (0 байт)"
         if error or content is None:
             entry["error"] = error or "файл не найден"
             file_manifest.append(entry)

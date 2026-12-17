@@ -727,11 +727,13 @@ def _run_project_ai_control(
     windows_by_room, doors_by_room = {}, {}
     if room_ids:
         cur.execute("""SELECT w.id,w.room_id,w.name,w.width,w.height,w.reveal_depth
-                       FROM room_windows w WHERE w.room_id = ANY(%s) AND w.company_id=%s ORDER BY w.id""", (room_ids, owner_company_id))
+                       FROM room_windows w WHERE w.room_id = ANY(%s) AND w.company_id=%s
+                         AND w.project_id=%s ORDER BY w.id""", (room_ids, owner_company_id, owner_project_id))
         for w in cur.fetchall():
             windows_by_room.setdefault(w["room_id"], []).append(dict(w))
         cur.execute("""SELECT d.id,d.room_id,d.name,d.width,d.height,d.reveal_depth
-                       FROM room_doors d WHERE d.room_id = ANY(%s) AND d.company_id=%s ORDER BY d.id""", (room_ids, owner_company_id))
+                       FROM room_doors d WHERE d.room_id = ANY(%s) AND d.company_id=%s
+                         AND d.project_id=%s ORDER BY d.id""", (room_ids, owner_company_id, owner_project_id))
         for d in cur.fetchall():
             doors_by_room.setdefault(d["room_id"], []).append(dict(d))
 

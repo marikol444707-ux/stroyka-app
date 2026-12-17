@@ -123,7 +123,7 @@ def register_hidden_works_module(app, deps):
                  "createdAt":str(r[36])})
             if r[0] in reviews:
                 result[-1]["internalReview"] = reviews[r[0]][0]
-            if role in ("прораб", "стройконтроль"):
+            if role in ("прораб", "стройконтроль", "технадзор"):
                 for field in ("pricePerUnit", "total", "paidAmount", "paidStatus", "paidAt", "paidBy", "paidNote"):
                     result[-1].pop(field, None)
         return result

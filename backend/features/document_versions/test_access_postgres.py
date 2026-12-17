@@ -42,6 +42,22 @@ class DocumentVersionAccessTests(unittest.TestCase):
         self.assertEqual(result['changedBy'],'')
         self.assertEqual(result['changeReason'],'')
 
+    def test_supervisor_reviews_quantities_without_prices_in_act_or_history(self):
+        act, version = self.version()
+        actor = self.fixture["users"]["технадзор"]
+        rows = self.api(actor, "GET", "/hidden-works-acts")
+        current = next(row for row in rows if row["id"] == act)
+        with self.subTest("current"):
+            self.assertEqual(current["quantity"], 1)
+            self.assertTrue({"pricePerUnit", "total", "paidAmount", "paidNote"}.isdisjoint(current))
+        with self.subTest("history"):
+            detail = self.api(actor, "GET", f"/document-versions/{version}")
+            self.assertEqual(detail["snapshot"]["quantity"], 1)
+            self.assertTrue({"price_per_unit", "total", "paid_amount", "paid_note"}.isdisjoint(detail["snapshot"]))
+            self.assertEqual(detail["changeReason"], "")
+        self.assertEqual(self.api(self.fixture["users"]["director"], "GET",
+                                  f"/document-versions/{version}")["snapshot"]["total"], 99)
+
     def test_current_director_keeps_own_snapshot_and_filters(self):
         act, version = self.version()
         actor = self.fixture['users']['director']

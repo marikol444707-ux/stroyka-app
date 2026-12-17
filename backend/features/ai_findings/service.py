@@ -2,11 +2,22 @@ from fastapi import HTTPException
 
 
 SUPPORTED_LINKED_ENTITY_SQL = {
-    "room": "SELECT project AS entity_project_name FROM rooms WHERE id=%s",
-    "room_window": "SELECT r.project AS entity_project_name FROM room_windows e JOIN rooms r ON r.id=e.room_id WHERE e.id=%s",
-    "room_door": "SELECT r.project AS entity_project_name FROM room_doors e JOIN rooms r ON r.id=e.room_id WHERE e.id=%s",
-    "work_journal": "SELECT project AS entity_project_name FROM work_journal WHERE id=%s",
-    "material_norm_suggestion": "SELECT project_name AS entity_project_name FROM material_norm_suggestions WHERE id=%s",
+    "room": "SELECT project AS entity_project_name,project_id,company_id FROM rooms WHERE id=%s",
+    "room_window": """SELECT r.project AS entity_project_name,r.project_id,r.company_id
+                      FROM room_windows w JOIN rooms r ON r.id=w.room_id
+                        AND r.company_id=w.company_id AND r.project_id=w.project_id
+                      WHERE w.id=%s""",
+    "room_door": """SELECT r.project AS entity_project_name,r.project_id,r.company_id
+                    FROM room_doors d JOIN rooms r ON r.id=d.room_id
+                      AND r.company_id=d.company_id AND r.project_id=d.project_id
+                    WHERE d.id=%s""",
+    "work_journal": "SELECT project AS entity_project_name,project_id,company_id FROM work_journal WHERE id=%s",
+    # Suggestions store only a company and a name. Require a unique match
+    # inside that company, including when a different company uses the same name.
+    "material_norm_suggestion": """SELECT s.project_name AS entity_project_name,p.id AS project_id,s.company_id
+                                  FROM material_norm_suggestions s JOIN projects p
+                                    ON p.company_id=s.company_id AND BTRIM(p.name)=BTRIM(s.project_name)
+                                  WHERE s.id=%s""",
 }
 
 
@@ -84,13 +95,7 @@ def validate_linked_entity_owner(cur, project, entity_type, entity_id):
     sql = SUPPORTED_LINKED_ENTITY_SQL.get(normalized_type)
     if not sql:
         raise HTTPException(status_code=400, detail="Тип связанной сущности находки не поддерживается")
-    cur.execute(
-        "SELECT entity.entity_project_name,p.id AS project_id,p.company_id "
-        "FROM (" + sql + ") entity "
-        "JOIN projects p ON BTRIM(p.name)=BTRIM(entity.entity_project_name) "
-        "ORDER BY p.company_id,p.id",
-        (normalized_id,),
-    )
+    cur.execute(sql, (normalized_id,))
     rows = cur.fetchall() or []
     if not rows:
         raise HTTPException(status_code=404, detail="Связанная сущность находки не найдена")
@@ -99,7 +104,11 @@ def validate_linked_entity_owner(cur, project, entity_type, entity_id):
     row = rows[0]
     linked_project_id = _positive_int(_row_value(row, "project_id", 1))
     linked_company_id = _positive_int(_row_value(row, "company_id", 2))
-    if linked_project_id != _positive_int(project.get("id")) or linked_company_id != _positive_int(project.get("companyId")):
+    linked_name = str(_row_value(row, "entity_project_name", 0) or "").strip()
+    if (not linked_project_id or not linked_company_id or not linked_name
+            or linked_project_id != _positive_int(project.get("id"))
+            or linked_company_id != _positive_int(project.get("companyId"))
+            or linked_name != str(project.get("name") or "").strip()):
         raise HTTPException(status_code=409, detail="Связанная сущность относится к другому объекту")
     return project
 

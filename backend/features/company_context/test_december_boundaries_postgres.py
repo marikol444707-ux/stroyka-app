@@ -776,6 +776,138 @@ class CompanyBoundaries(unittest.TestCase):
         finally:
             self.sql(update,(json.dumps([f["project"]]),uid))
 
+    def test_project_document_register_separates_inspection_and_money(self):
+        f = self.fixture
+        # init_db fixture with the registry fields introduced by 0040, 0075 and 0077.
+        self.sql("""ALTER TABLE project_documents
+            ADD COLUMN IF NOT EXISTS company_id int, ADD COLUMN IF NOT EXISTS project_id int,
+            ADD COLUMN IF NOT EXISTS created_by_user_id int, ADD COLUMN IF NOT EXISTS customer_client_id int,
+            ADD COLUMN IF NOT EXISTS contract_version int, ADD COLUMN IF NOT EXISTS revises_document_id int,
+            ADD COLUMN IF NOT EXISTS party_snapshot_json jsonb, ADD COLUMN IF NOT EXISTS party_snapshot_hash text,
+            ADD COLUMN IF NOT EXISTS party_snapshot_frozen_at timestamptz,
+            ADD COLUMN IF NOT EXISTS basis_contract_document_id int""")
+        control = "стройконтроль"
+        for role in (control, "технадзор"):
+            if role not in f["users"]:
+                self.add_role(role)
+        path = "/project-documents"
+        draft = {"projectId": f["projectId"], "docType": "Схема", "number": "QA-111", "amount": 123.45}
+        doc = self.api("director", "POST", path, draft)["id"]
+        target = f"{path}/{doc}"
+        def get(role):
+            return next(d for d in self.api(role, "GET", path) if d["id"] == doc)
+        for role in (control, "технадзор", "foreman"):
+            with self.subTest(role=role):
+                self.assertNotIn("amount", get(role))
+                self.api(role, "PUT", target, {"amount": 121}, expected=403)
+                self.api(role, "POST", path, draft, expected=403)
+        self.api(control, "POST", path, dict(draft, amount=""), expected=403)
+        self.api(control, "PUT", target, {"notes": "Правка"}, expected=403)
+        self.api(control, "DELETE", target, expected=403)
+        self.api("технадзор", "PUT", target, {"notes": "Проверено"})
+        self.assertEqual(get("director")["amount"], 123.45)
+        self.assertEqual(get(control)["notes"], "Проверено")
+        snapshot = {"documentKind": "customerWorkAct", "document": {"amount": "123.45"},
+                    "includedKs2": [{"amount": "123.45"}]}
+        self.sql("UPDATE project_documents SET party_snapshot_json=%s WHERE id=%s",
+                 (json.dumps(snapshot), doc))
+        for role in (control, "технадзор", "foreman"):
+            self.assertNotIn("123.45", json.dumps(get(role)))
+        self.assertEqual(get("director")["partySnapshot"], snapshot)
+
+    def test_empty_estimate_photo_does_not_create_a_file_record(self):
+        token = self.main.create_auth_token(self.fixture["users"]["foreman"], two_factor_passed=True)
+        headers = {"Authorization": "Bearer " + token, "X-Company-Mode": "company", "X-Company-Id": "2"}
+        before = self.sql("SELECT id FROM file_ownership ORDER BY id")
+        response = self.client.post(
+            "/upload-photo", headers=headers,
+            data={"projectId": str(self.fixture["projectId"]), "context": "estimate-change"},
+            files={"file": ("empty.jpg", b"", "image/jpeg")},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Файл пуст", response.json()["detail"])
+        self.assertEqual(self.sql("SELECT id FROM file_ownership ORDER BY id"), before)
+
+    def test_request_creation_time_includes_database_offset(self):
+        from psycopg2.extras import RealDictCursor
+
+        db = self.main.get_db()
+        try:
+            db.autocommit = False
+            with db.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute('ALTER TABLE supply_requests ADD COLUMN IF NOT EXISTS project_id INTEGER')
+                for zone in ('UTC', 'Europe/Moscow', 'Asia/Omsk'):
+                    with self.subTest(zone=zone):
+                        cur.execute("SET LOCAL TIME ZONE %s", (zone,))
+                        cur.execute("""INSERT INTO supply_requests (company_id,project_id,project,material_name,quantity,unit)
+                                       VALUES(2,%s,%s,'Смесь',3,'мешок') RETURNING id, CURRENT_TIMESTAMP AS instant""",
+                                    (self.fixture['projectId'], self.fixture['project']))
+                        saved = cur.fetchone()
+                        cur.execute(self.main.SUPPLY_SELECT + " WHERE id=%s", (saved['id'],))
+                        self.assertEqual(cur.fetchone()['createdAt'], saved['instant'])
+        finally:
+            db.rollback()
+            db.close()
+
+    def test_ai_control_same_name_different_companies(self):
+        from fastapi import HTTPException
+        from psycopg2.extras import RealDictCursor
+        from backend.features.ai_findings.service import validate_linked_entity_owner
+
+        name, mine = self.fixture['project'], self.fixture['projectId']
+        self.add_role('зам_директора')
+        deputy = self.fixture['users']['зам_директора']
+        db = self.main.get_db()
+        try:
+            db.autocommit = False
+            with db.cursor(cursor_factory=RealDictCursor) as cur:
+                def insert(query, *args):
+                    cur.execute(query + ' RETURNING id', args)
+                    return cur.fetchone()['id']
+
+                other = insert('INSERT INTO projects(name,company_id) VALUES(%s,3)', name)
+                project = dict(id=mine, companyId=2, name=name)
+                room = insert("""INSERT INTO rooms(company_id,project_id,project,name,floor_area,wall_area,ceiling_area,height)
+                                 VALUES(2,%s,%s,'Зал',0,12,10,3)""", mine, name)
+                keys = [f'ROOM_CONTROL:room:{room}:floor_area']
+                for kind in ('window', 'door'):
+                    item = insert(f'INSERT INTO room_{kind}s(room_id,company_id,project_id,width,height,reveal_depth)'
+                                  ' VALUES(%s,2,%s,0,1,1)', room, mine)
+                    keys.append(f'ROOM_CONTROL:{kind}:{item}:size')
+                broken = insert('INSERT INTO room_doors(room_id,company_id,project_id) VALUES(%s,2,%s)', room, other)
+                foreign = insert('INSERT INTO rooms(company_id,project_id,project) VALUES(3,%s,%s)', other, name)
+                unowned = insert('INSERT INTO rooms(project) VALUES(%s)', name)
+                for kind, record in (('room', foreign), ('room', unowned), ('room_door', broken)):
+                    with self.assertRaises(HTTPException) as denied:
+                        validate_linked_entity_owner(cur, project, kind, record)
+                    self.assertIn(denied.exception.status_code, (404, 409))
+                for cid, pid in ((2, mine), (3, other)):
+                    journal = insert('INSERT INTO work_journal(company_id,project_id,project) VALUES(%s,%s,%s)',
+                                     cid, pid, name)
+                    norm = insert('INSERT INTO material_norm_suggestions(company_id,project_name) VALUES(%s,%s)',
+                                  cid, name)
+                    for kind, record in (('work_journal', journal), ('material_norm_suggestion', norm)):
+                        if cid == 2:
+                            validate_linked_entity_owner(cur, project, kind, record)
+                        else:
+                            with self.assertRaises(HTTPException) as denied:
+                                validate_linked_entity_owner(cur, project, kind, record)
+                            self.assertEqual(denied.exception.status_code, 409)
+
+                for _ in range(2):
+                    self.main._run_project_ai_control(cur, name, deputy, project_owner=project)
+                    cur.execute("""SELECT f.linked_entity_type FROM ai_findings f JOIN ai_tasks t
+                                     ON t.finding_id=f.id AND t.company_id=f.company_id AND t.project_id=f.project_id
+                                    WHERE f.company_id=2 AND f.project_id=%s AND f.dedupe_key=ANY(%s)""",
+                                (mine, keys))
+                    self.assertCountEqual([r['linked_entity_type'] for r in cur.fetchall()],
+                                          ['room', 'room_window', 'room_door'])
+                    cur.execute('SELECT id FROM ai_findings WHERE project_id=%s', (other,))
+                    self.assertEqual(cur.fetchall(), [])
+        finally:
+            db.rollback()
+            db.close()
+
     def test_ai_control_persists_project_task_on_repeat(self):
         from psycopg2.extras import RealDictCursor
         f = self.fixture

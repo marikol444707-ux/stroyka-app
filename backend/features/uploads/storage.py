@@ -186,4 +186,6 @@ def save_upload_bytes(
 def save_upload_file(file: UploadFile, project_name: str = "", context: str = "") -> dict:
     original_name = file.filename or "file"
     content = file.file.read(MAX_UPLOAD_BYTES + 1)
+    if not content:
+        raise HTTPException(status_code=400, detail="Файл пуст. Выберите другой файл и повторите загрузку.")
     return save_upload_bytes(content, original_name, project_name, context, file.content_type or "")

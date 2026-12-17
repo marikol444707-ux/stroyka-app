@@ -63,7 +63,7 @@ def register_document_versions_module(app, deps):
         cur.execute(query + ' ORDER BY v.created_at DESC,v.id DESC LIMIT 200', params)
         limited_companies = {
             int(actor.get('companyId') or actor.get('company_id') or 0) for actor in actors
-            if actor.get('role') in EXTERNAL_ROLES or actor.get('role') in ('прораб', 'стройконтроль')
+            if actor.get('role') in EXTERNAL_ROLES or actor.get('role') in ('прораб', 'стройконтроль', 'технадзор')
         }
         result = []
         for row in cur:

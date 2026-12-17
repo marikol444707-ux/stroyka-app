@@ -283,3 +283,25 @@ test('record the current period in kopecks, including a decimal comma',async()=>
     expect(JSON.parse(global.fetch.mock.calls[0][1].body).amount).toBe('300.05');
   } finally {global.fetch=prior;}
 });
+
+test.each(['прораб','технадзор','стройконтроль'])('technical register for %s hides financial details, including earlier data', role => {
+  const doc={id:54,companyId:3,projectId:17,projectName:'Лицей',side:'customer',docType:'Акт КС-3',number:'91',
+    scanUrl:'/tenant-files/54/content',signStatus:'Подписан',amount:123.45,partySnapshot:{includedKs2:[{amount:123.45}]}};
+  const props=buildProps({user:{role},companyId:3,projectDocuments:[doc]});
+  const {container, queryByText, getByText} = render(<ProjectDocumentsRegistryPanel {...props}/>);
+  expect(getByText(/КС-3 № 91/)).toBeInTheDocument();
+  expect(container.textContent).not.toContain('₽');
+  expect(container.querySelector('a[href="/tenant-files/54/content"]')).toBeInTheDocument();
+  if (role==='стройконтроль') {
+    expect(queryByText('Добавить документ')).toBeNull();
+    expect(container.querySelector('input[type=file]')).toBeNull();
+  }
+});
+
+test('site control can read a technical draft without file or deletion actions', () => {
+  const doc={id:55,projectId:17,projectName:'Лицей',side:'customer',docType:'Схема',number:'42',signStatus:'Черновик'};
+  const props=buildProps({user:{role:'стройконтроль'}, projectDocuments:[doc]});
+  const {getByText, container} = render(<ProjectDocumentsRegistryPanel {...props}/>);
+  expect(getByText(/Схема № 42/)).toBeInTheDocument();
+  expect(container.querySelector('input,button,select')).toBeNull();
+});

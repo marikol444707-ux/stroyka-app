@@ -22,10 +22,22 @@ LETTER_FIELDS = {
     'counterparty':'counterparty','letterDate':'letter_date','fileUrl':'file_url',
 }
 
+TECHNICAL_READERS = frozenset(('прораб', 'стройконтроль', 'технадзор'))
+
+
+def _technical_document(record):
+    record.pop('amount', None)
+    snapshot = record.get('partySnapshot')
+    if isinstance(snapshot, dict):
+        # Keep the frozen marker without embedded KS totals or the parties' bank details.
+        record['partySnapshot'] = {'documentKind': snapshot.get('documentKind')}
+    elif snapshot is not None:
+        record.pop('partySnapshot', None)
+
 
 def register_owned_record_routes(app, deps):
     read_roles = tuple(deps['read_roles'])
-    write_roles = tuple(deps['write_roles'])
+    default_write_roles = tuple(deps['write_roles'])
     workers = tuple(deps['worker_execution_roles'])
     authenticated = deps['get_current_user']
 
@@ -44,15 +56,21 @@ def register_owned_record_routes(app, deps):
         return value
 
     def register_kind(path, table, fields, actor_key, actor_column, defaults, void_column, void_value):
+        write_roles = (tuple(r for r in default_write_roles if r != 'стройконтроль')
+                       if table == 'project_documents' else default_write_roles)
+
         @app.get(path)
         def list_records(project_name: str = None, _current_user: dict = Depends(authenticated), request: Request = None):
             scope = deps['record_scope']
             with scope.transaction(_current_user, request, read_roles) as (cur, actors):
                 clauses, params = [], []
                 customer_companies = set()
+                technical_companies = set()
                 for actor in actors:
                     where, values = scope.visible([actor], read_roles)
                     role = actor.get('role')
+                    if table == 'project_documents' and role in TECHNICAL_READERS:
+                        technical_companies.add(int(actor.get('companyId') or actor.get('company_id')))
                     if role == 'заказчик':
                         where += " AND r.side='customer'"
                         if table == 'project_documents':
@@ -120,6 +138,8 @@ def register_owned_record_routes(app, deps):
                         record[key] = ''
                 if record['companyId'] in customer_companies:
                     record.pop('notes',None)
+                if record['companyId'] in technical_companies:
+                    _technical_document(record)
                 result.append(record)
             return result
 
@@ -165,6 +185,9 @@ def register_owned_record_routes(app, deps):
                 if table == 'project_documents':
                     side = data.get('side', defaults.get('side'))
                     document_type = data.get('docType', '')
+                    if actor.get('role') in TECHNICAL_READERS and (
+                            data.get('amount') not in (None, '', 0) or is_customer_work_act(side, document_type)):
+                        raise HTTPException(403, 'Нет права указывать сумму документа')
                     basis = normalized_basis(data, side, document_type)
                     if is_customer_work_act(side, document_type) and not basis:
                         raise HTTPException(409, 'Для акта КС с заказчиком нужен подписанный договор-основание')
@@ -202,6 +225,8 @@ def register_owned_record_routes(app, deps):
                 scope = deps['record_scope']
                 with scope.transaction(_current_user, request, write_roles, write=True) as (cur, actors):
                     scope.record(cur, actors[0], table, id, write_roles)
+                    if actors[0].get('role') in TECHNICAL_READERS and 'amount' in data:
+                        raise HTTPException(403, 'Нет права изменять сумму документа')
                     cur.execute('SELECT party_snapshot_json,side,doc_type,basis_contract_document_id FROM project_documents WHERE id=%s', (id,))
                     frozen = cur.fetchone()
                     if isinstance(frozen, dict):
