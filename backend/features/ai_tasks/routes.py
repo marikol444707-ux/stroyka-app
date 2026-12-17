@@ -5,7 +5,7 @@ import psycopg2.extras
 from fastapi import Depends, Header, HTTPException
 from pydantic import BaseModel
 
-from .service import resolve_task_owner, task_owner_filter
+from .service import is_prescription_task, require_open_prescription_step, resolve_task_owner, task_owner_filter
 
 try:
     from backend.features.ai_findings.service import resolve_project_owner
@@ -302,7 +302,7 @@ def register_ai_tasks_module(app, deps):
             else:
                 actor = selected_actor(cur, current_user, "update", x_company_id, x_company_mode)
                 cur.execute(
-                    "SELECT id,owner_scope,company_id,project_id,project_name,assigned_role,assigned_to,created_by,archived_at "
+                    "SELECT id,owner_scope,company_id,project_id,project_name,assigned_role,assigned_to,created_by,archived_at,dedupe_key "
                     "FROM ai_tasks WHERE id=%s AND owner_scope='company' AND company_id=%s",
                     (id, actor["companyId"]),
                 )
@@ -313,6 +313,17 @@ def register_ai_tasks_module(app, deps):
             owner_sql, owner_params = task_owner_filter(owner)
             if task.get("archived_at"):
                 raise HTTPException(status_code=409, detail="Поручение уже в архиве")
+            if "status" in patch and is_prescription_task(task.get("dedupe_key")):
+                # Match the project -> task lock order of /accept and /reports.
+                cur.execute(
+                    'SELECT status, dedupe_key AS "dedupeKey" FROM ai_tasks WHERE '
+                    + owner_sql + " AND id=%s AND archived_at IS NULL FOR UPDATE",
+                    (*owner_params, id),
+                )
+                current = cur.fetchone()
+                if not current:
+                    raise HTTPException(status_code=409, detail="Поручение больше недоступно")
+                require_open_prescription_step(current)
             editable = {
                 "title": "title", "description": "description", "assignedRole": "assigned_role",
                 "assignedTo": "assigned_to", "status": "status", "dueDate": "due_date",

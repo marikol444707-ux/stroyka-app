@@ -31,7 +31,7 @@ def finish_prescription_tasks(cur, owner, record_id):
     cur.execute("""UPDATE ai_tasks SET status='Закрыто',updated_at=NOW()
                    WHERE owner_scope='company' AND company_id=%s AND project_id=%s
                      AND (dedupe_key=%s OR starts_with(dedupe_key,%s))
-                     AND status IN ('Новое','В работе','На проверке')""",
+                     AND status IN ('Новое','Принято к исполнению','В работе','На проверке')""",
                 (owner[1], owner[0], f'PRESCRIPTION:{record_id}', f'PRESCRIPTION_REVIEW:{record_id}:'))
 
 
@@ -115,9 +115,21 @@ def register_prescriptions_module(app, deps):
             if actor.get('role') == 'заказчик':
                 if status not in ('Открыто','Закрыто') or any(key in data for key in ('fixPhotoUrl','fixNotes')):
                     raise HTTPException(status_code=403, detail='Заказчик может только закрыть или повторно открыть своё замечание')
-                cur.execute('UPDATE prescriptions SET status=%s WHERE id=%s', (status,id))
+                # scope.record already holds both the prescription and project locks.
+                cur.execute("""SELECT r.status, p.name, r.violation FROM prescriptions r
+                               JOIN projects p ON p.company_id=r.company_id AND p.id=r.project_id
+                               WHERE r.id=%s AND r.company_id=%s AND r.project_id=%s""",
+                            (id, owner[1], owner[0]))
+                previous, project, violation = cur.fetchone()
+                if previous == 'Аннулировано':
+                    raise HTTPException(409, 'Предписание аннулировано')
+                cur.execute('UPDATE prescriptions SET status=%s WHERE id=%s AND company_id=%s AND project_id=%s',
+                            (status, id, owner[1], owner[0]))
                 if status == 'Закрыто':
                     finish_prescription_tasks(cur, owner, id)
+                elif previous == 'Закрыто':
+                    send_review_task(cur, actor, owner, id, project, 'прораб',
+                                     'Заказчик повторно открыл замечание', violation)
             else:
                 role = actor.get('role')
                 review = role in ('стройконтроль','технадзор')

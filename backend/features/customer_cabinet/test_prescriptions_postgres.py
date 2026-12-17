@@ -115,6 +115,26 @@ class PrescriptionPostgresTest(unittest.TestCase):
             self.assertEqual(cur.fetchone(),('прораб',1,1,'PRESCRIPTION:'+str(result['id'])))
         conn.close()
 
+    def test_reopening_customer_remark_gives_foreman_one_new_step(self):
+        pid = self.call('POST', '/prescriptions', data={'projectId': 1, 'violation': 'Замечание'})['id']
+
+        def tasks():
+            conn = self.connect()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("""SELECT assigned_role,status,company_id,project_id,action_payload::jsonb->>'prescriptionId'
+                                   FROM ai_tasks ORDER BY id""")
+                    return cur.fetchall()
+            finally:
+                conn.close()
+
+        for status in ('Закрыто', 'Открыто', 'Открыто'):
+            self.call('PUT', '/prescriptions/{id}', id=pid, data={'status': status})
+        self.assertEqual(tasks(), [('прораб', 'Закрыто', 1, 1, str(pid)),
+                                   ('прораб', 'Новое', 1, 1, str(pid))])
+        self.call('PUT', '/prescriptions/{id}', id=pid, data={'status': 'Закрыто'})
+        self.assertEqual([row[1] for row in tasks()], ['Закрыто', 'Закрыто'])
+
     def test_customer_cannot_mutate_same_role_other_author(self):
         with self.assertRaises(HTTPException) as error:
             self.call('PUT','/prescriptions/{id}',id=2,data={'status':'Закрыто'})

@@ -8,10 +8,10 @@ from .schema import ensure_assignments_schema
 
 try:
     from backend.features.ai_findings.service import resolve_project_owner
-    from backend.features.ai_tasks.service import task_owner_filter
+    from backend.features.ai_tasks.service import require_open_prescription_step, task_owner_filter
 except ModuleNotFoundError:
     from features.ai_findings.service import resolve_project_owner
-    from features.ai_tasks.service import task_owner_filter
+    from features.ai_tasks.service import require_open_prescription_step, task_owner_filter
 
 
 ASSIGNMENT_SYSTEM_CONDITION = """
@@ -455,6 +455,8 @@ def register_assignments_module(app, deps):
                 cur, current_user, "update", x_company_id, x_company_mode,
             )
             _task, owner = load_task(cur, task_id, actor, for_update=True)
+            if owner["scope"] == "company":
+                require_open_prescription_step(_task)
             owner_sql, owner_params = task_owner_filter(owner)
             cur.execute(
                 """
@@ -499,6 +501,8 @@ def register_assignments_module(app, deps):
                 cur, current_user, "update", x_company_id, x_company_mode,
             )
             task, owner = load_task(cur, task_id, actor, for_update=True)
+            if owner["scope"] == "company":
+                require_open_prescription_step(task)
             owner_sql, owner_params = task_owner_filter(owner)
             cur.execute(
                 """
@@ -600,6 +604,8 @@ def register_assignments_module(app, deps):
                     (current_user["id"], *owner_params, task_id),
                 )
             else:
+                if owner["scope"] == "company":
+                    require_open_prescription_step(_task)
                 comment = _text(data.get("text") or data.get("comment"), 10000)
                 if comment:
                     cur.execute(
