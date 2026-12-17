@@ -6,3 +6,8 @@
 .finance-desk.saby [role=status] {padding:10px 12px;border-radius:8px;background:#d9f3ea;color:#164e41}
 .finance-desk.saby article article {padding:10px;border-radius:8px;background:#8195a51a}
 .finance-desk.saby [type=date] {min-width:0}
+.finance-desk.saby .saby-review {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:14px;background:#8195a510;border-radius:12px}
+.finance-desk.saby .saby-totals {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}
+.finance-desk.saby .saby-totals span {background:#ddf2eb;color:#174e42;border-radius:10px;padding:12px}
+.finance-desk.saby .saby-totals strong {display:block}
+.finance-desk.saby .saby-flag {display:inline-block;background:#ffeddb;color:#823908;border-radius:6px;padding:2px 6px}

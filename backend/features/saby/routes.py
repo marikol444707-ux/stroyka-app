@@ -7,6 +7,7 @@ from urllib.parse import quote
 from fastapi import Depends, File, Form, HTTPException, Request, Response, UploadFile
 from psycopg2.extras import RealDictCursor
 
+from .upd import review
 from .client import INCOMING, Saby, credentials, identity, unavailable
 from .documents import (TYPES, addressed, attachments, check_data, describe, filename, original,
                         outgoing, sha, stamp, xml_preview)
@@ -25,6 +26,9 @@ def insert(cur, ctx, row, key, data, *, inbound):
     cid, pid, actor, _ = ctx
     direction = 'in' if inbound else 'out'
     digest = sha(data)
+    if inbound:
+        # Lock pending row before insert for both queue and manual imports.
+        cur.execute("SELECT id FROM saby_inbox WHERE company_id=%s AND digest=%s FOR UPDATE",(cid,digest))
     cur.execute("""INSERT INTO saby_exchange
         (company_id, project_id, actor_id, actor_name, direction, state, source_key, remote_id,
          local_document_id, filename, digest, original, party, number, doc_date, kind, amount)
@@ -34,6 +38,9 @@ def insert(cur, ctx, row, key, data, *, inbound):
          key,row.get('remoteId'),row.get('documentId'),row['filename'],digest,data if inbound else None,
          row['party'],row['number'],row['doc_date'],row['kind'],row['amount']))
     saved = cur.fetchone()
+    if inbound:
+        # Same transaction as assignment, including imports through the file tab.
+        cur.execute("DELETE FROM saby_inbox WHERE company_id=%s AND digest=%s",(cid,digest))
     if saved:
         return {'id': saved['id'], 'duplicate': False}
     cur.execute("""SELECT id,state,digest FROM saby_exchange WHERE company_id=%s AND project_id=%s
@@ -117,6 +124,53 @@ def register_saby(app, deps, load_file, authorize_file, build_response):
                     skipped+=1
             return dict(configured=bool(credentials(cid,owner)),hasIdentity=bool(owner),**chunk,
                         documents=available, skipped=skipped,companyId=cid,projectId=pid)
+
+    @app.get(ROOT+'/pending')
+    def pending(before:int=0,s=Depends(session)):
+        with scope(s) as (cur,(cid,pid,actor,owner)):
+            cur.execute("""SELECT i.id,i.filename,i.number,i.party,i.amount,i.doc_date,i.digest AS stamp
+                           FROM saby_inbox i WHERE i.company_id=%s AND i.owner_key=%s
+                           AND (%s=0 OR i.id<%s) AND NOT EXISTS (
+                               SELECT 1 FROM saby_exchange x WHERE x.company_id=i.company_id
+                               AND x.direction='in' AND (x.digest=i.digest OR x.source_key=i.source_key))
+                           ORDER BY i.id DESC LIMIT 51""",(cid,stamp(owner),before,before))
+            rows=cur.fetchall()
+            return dict(rows=rows[:50],before=rows[49]['id'] if len(rows)>50 else None)
+
+    @app.get(ROOT+'/pending/{item_id}')
+    def preview_pending(item_id:int,basis:str='net',s=Depends(session)):
+        with scope(s) as (cur,ctx):
+            return review(cur,ctx,item_id,basis,pending=True)
+
+    @app.post(ROOT+'/pending/{item_id}')
+    def assign(item_id:int,body:dict,s=Depends(session)):
+        with scope(s,True) as (cur,ctx):
+            cid,pid,_,owner=ctx
+            cur.execute("""SELECT * FROM saby_inbox WHERE company_id=%s AND id=%s
+                           AND owner_key=%s FOR UPDATE""",(cid,item_id,stamp(owner)))
+            row=cur.fetchone()
+            if (not row or body.get('stamp')!=row['digest'] or body.get('projectId')!=pid
+                    or sha(row['original'])!=row['digest']):
+                raise HTTPException(409,'Обновите очередь и подтвердите объект')
+            data=bytes(row['original'])
+            record=xml_preview(row['filename'],data,owner)
+            record['remoteId']=row['remote_id']
+            return insert(cur,ctx,record,row['source_key'],data,inbound=True)
+
+    @app.get(ROOT+'/review/{item_id}')
+    def review_xml(item_id:int,basis:str='net',s=Depends(session)):
+        with scope(s) as (cur,ctx):
+            return review(cur,ctx,item_id,basis)
+
+    @app.get(ROOT+'/register')
+    def register_xml(before:int=0,s=Depends(session)):
+        with scope(s) as (cur,(cid,pid,actor,owner)):
+            cur.execute("""SELECT id,number,doc_date,party,amount,filename FROM saby_exchange
+                    WHERE company_id=%s AND project_id=%s AND direction='in'
+                    AND LOWER(RIGHT(filename,4))='.xml' AND (%s=0 OR id<%s) ORDER BY id DESC LIMIT 51""",
+                    (cid,pid,before,before))
+            rows=cur.fetchall()
+            return dict(rows=rows[:50],before=rows[49]['id'] if len(rows)>50 else None)
 
     @app.post(ROOT+'/list')
     def inbox(body:dict,s=Depends(session)):

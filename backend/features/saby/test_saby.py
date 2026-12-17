@@ -69,3 +69,44 @@ class SabyTests(unittest.TestCase):
             request=opener.return_value.open.call_args.args[0]
             self.assertEqual(json.loads(request.data)['params'],{'Документ':{'Идентификатор':'abc'}})
             self.assertNotIn('hidden',str(exc.exception))
+
+
+def invoice(material='Труба 20', unit='006', qty='2'):
+    from xml.sax.saxutils import escape
+    text=XML.decode('cp1251').replace('windows-1251','UTF-8')
+    text=text.replace('</СвСчФакт>','<ДенИзм КодОКВ="643"/></СвСчФакт>')
+    text=text.replace('<ВсегоОпл СтТовУчНалВсего="120.10"/>',f"""
+        <СведТов НомСтр="1" НаимТов="{escape(material)}" КолТов="{qty}" ОКЕИ_Тов="{unit}"
+          ЦенаТов="110.00" НалСт="20%" СтТовБезНДС="220.00" СтТовУчНал="264.00">
+          <СумНал><СумНал>44.00</СумНал></СумНал><ДопСведТов ПрТовРаб="1"/>
+        </СведТов><ВсегоОпл СтТовУчНалВсего="264.00"/>""")
+    return text.encode()
+
+
+class SellerLineTests(unittest.TestCase):
+    def test_strict_decimal_and_currency(self):
+        from .upd import unpack
+        data=unpack('one.xml',invoice(),OWNER)
+        self.assertTrue(data['balanced'])
+        self.assertEqual(data['currency'],'643')
+        self.assertEqual(data['lines'][0]['unit'],'м')
+        for qty in ('NaN','-1','1e9','0',''):
+            self.assertTrue(unpack('one.xml',invoice(qty=qty),OWNER)['lines'][0]['reason'])
+        self.assertFalse(unpack('one.xml',invoice().replace(b'264.00',b'266.00',1),OWNER)['balanced'])
+        with self.assertRaises(HTTPException):
+            unpack('one.xml',invoice().replace(b'261101001',b'261101002'),OWNER)
+
+    def test_services_conflicts_and_multiple_estimates_never_price_automatically(self):
+        from .upd import compare,unpack
+        from decimal import Decimal
+        def match(payload,plans):
+            return compare(unpack('x.xml',payload,OWNER),lambda n,u:(n,u),plans,{},'net')
+        k=('Труба 20','м')
+        plan=dict(amount=Decimal('200'),quantity=Decimal('2'))
+        for data,plans in [(invoice(),{k:{1:plan,2:plan}}),(invoice(unit='796'),{k:{1:plan}}),
+                (invoice().replace(b'643',b'840'),{k:{1:plan}}),
+                (invoice().decode().replace('ПрТовРаб="1"','ПрТовРаб="2"').encode(),{k:{1:plan}})]:
+            report=match(data,plans)
+            self.assertEqual(report['compared'],0)
+            self.assertTrue(report['lines'][0]['reason'])
+            self.assertEqual(report['over'],'0.00')

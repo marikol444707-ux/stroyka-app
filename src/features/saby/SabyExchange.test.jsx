@@ -55,3 +55,25 @@ test('manual XML is previewed before any import, with no draft action without AP
   expect(screen.getByText('Скачать оригинал')).toBeEnabled();
   expect(screen.queryByText('Создать черновик')).toBeNull();
 });
+
+test('pending XML is explicitly assigned and compared on the selected VAT basis',async()=>{
+  const item={id:7,stamp:'digest',filename:'invoice.xml',number:'9'};
+  const saved={...item,id:8,direction:'in',state:'received'};
+  const report={number:'9',basis:'net',balanced:true,currency:'643',over:'20.00',compared:1,
+    lines:[{index:1,name:'Труба',unit:'м',quantity:2,net:220,gross:264,actualPrice:110,planPrice:100,delta:20,requests:[]}],receipts:[]};
+  global.fetch=jest.fn().mockResolvedValueOnce(result(data))
+    .mockResolvedValueOnce(result({rows:[item]})).mockResolvedValueOnce(result({id:8}))
+    .mockResolvedValueOnce(result({...data,history:[saved]})).mockResolvedValueOnce(result(report))
+    .mockResolvedValueOnce(result({...report,basis:'gross',over:'64.00',lines:[{...report.lines[0],delta:64}]}));
+  open();
+  fireEvent.click(await screen.findByText('Очередь УПД'));
+  const attach=await screen.findByText('Привязать к «Лицей» · №3');
+  expect(global.fetch).toHaveBeenCalledTimes(2);
+  fireEvent.click(attach);
+  fireEvent.click(await screen.findByText('Сверить со сметой'));
+  expect(JSON.parse(global.fetch.mock.calls[2][1].body)).toEqual({projectId:3,stamp:'digest'});
+  await screen.findByText('Дороже на 20 ₽');
+  fireEvent.change(screen.getByLabelText('Сравнить со сметой'),{target:{value:'gross'}});
+  await screen.findByText('Дороже на 64 ₽');
+  expect(global.fetch.mock.calls[5][0]).toBe('/company-documents/saby/2/3/review/8?basis=gross');
+});

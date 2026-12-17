@@ -224,6 +224,7 @@ class AdvanceTests(unittest.TestCase):
         migration=import_module('migrations.versions.0160_saby_exchange')
         with patch.object(migration.op,'execute',self.sql):
             migration.upgrade()
+            import_module('migrations.versions.0161_saby_inbox').upgrade()
         root='/company-documents/saby/2/'+str(self.project)
         def call(path='',data=None,status=200,who=None):
             return self.api(who or self.accountant,'POST' if data is not None else 'GET',
@@ -314,3 +315,37 @@ class AdvanceTests(unittest.TestCase):
             self.assertEqual(call()['history'][0]['state'],'draft')
             self.assertTrue(call(path,payload)['duplicate'])
             self.assertEqual(len(issued),2)
+
+        from backend.features.saby.inbox import synchronize
+        from backend.features.saby.test_saby import invoice
+        material=self.fixture['materialName']
+        actual=invoice(material,'796')
+        def automatic(url,data=None,token=None,**kw):
+            if url.endswith('/file/test'):
+                return actual
+            return remote(url,data,token,**kw)
+        counts=self.sql('SELECT (SELECT count(*) FROM warehouse_invoices),(SELECT count(*) FROM project_payments)')
+        with patch.dict(os.environ,CONFIG),patch.object(client,'transport',side_effect=automatic):
+            self.assertEqual(synchronize(self.main.get_db,2),dict(added=1,errors=0,skipped=0))
+            self.assertEqual(synchronize(self.main.get_db,2)['added'],0)
+            self.assertIn(raw('/pending',self.users['stranger']).status_code,(403,409))
+            row,=call('/pending')['rows']
+            path='/pending/'+str(row['id'])
+            self.assertEqual(call(path)['over'],'20.00')
+            self.assertEqual(call(path+'?basis=gross')['over'],'64.00')
+            self.assertIn(raw(path,self.customer).status_code,(403,409))
+            call(path,dict(projectId=self.project+1,stamp=row['stamp']),409)
+            call(path,dict(projectId=self.project,stamp='stale'),409)
+            assigned=call(path,dict(projectId=self.project,stamp=row['stamp']))
+            self.assertFalse(call('/pending')['rows'])
+            self.assertEqual(synchronize(self.main.get_db,2)['added'],0)
+            self.assertEqual(call('/register')['rows'][0]['id'],assigned['id'])
+            path='/review/'+str(assigned['id'])
+            self.assertIn(raw(path,self.customer).status_code,(403,409))
+            self.assertIn(raw(path,self.users['stranger']).status_code,(403,409))
+            call(path+'?basis=other',None,422)
+            self.assertEqual(call(path)['over'],'20.00')
+            report=call(path+'?basis=gross',who=self.director)
+            self.assertEqual(report['over'],'64.00')
+            self.assertEqual(report['lines'][0]['plan']['estimateId'],self.fixture['estimateId'])
+            self.assertEqual(counts,self.sql('SELECT (SELECT count(*) FROM warehouse_invoices),(SELECT count(*) FROM project_payments)'))
