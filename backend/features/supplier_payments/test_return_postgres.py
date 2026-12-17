@@ -33,6 +33,8 @@ class TestGoodsReturns(unittest.TestCase):
         try:
             with conn, conn.cursor() as cur:
                 migration(cur, '0155_supplier_goods_returns.py')
+                migration(cur, '0025_warehouse_distribution.py')
+                migration(cur, '0156_main_goods_returns.py')
                 cur.execute(importlib.import_module('migrations.versions.0117_invoice_template_owners').SCHEMA_SQL)
         finally:
             conn.close()
@@ -356,3 +358,127 @@ class TestGoodsReturns(unittest.TestCase):
         self.assertEqual(public(),[(advance,50)])
         self.api('director','DELETE',f'/project-payments/{advance}')
         self.assertEqual(public(),[])
+
+    def main_receipt(self, quantities, material=None):
+        from .test_accounting_sync_guards_postgres import AccountingSyncGuardTests
+        AccountingSyncGuardTests.setUp(self)
+        self.day = datetime.now(ZoneInfo('Europe/Moscow')).date().isoformat()
+        self.material = material or self.material
+        payload = AccountingSyncGuardTests.payload(self)
+        payload['items'] = [dict(payload['items'][0], quantity=q, name=self.material if n==0 else self.material+str(n))
+                            for n,q in enumerate(quantities)]
+        receipt = self.api('director','POST','/warehouse-invoices',payload)
+        self.receipt = receipt['id']
+        self.main_invoice = receipt['supplierInvoiceId']
+        self.main_path = f'/companies/2/supplier-returns/main/{self.receipt}/'
+        self.lots = self.sql("""SELECT id FROM warehouse_receipt_lots WHERE company_id=2
+            AND warehouse_invoice_id=%s ORDER BY invoice_line_index""", (self.receipt,))
+
+    def main_stock(self):
+        stock = self.sql("SELECT quantity FROM warehouse_main WHERE company_id=2 AND name=%s",(self.material,))
+        project = self.sql("SELECT COALESCE(sum(quantity),0) FROM materials WHERE company_id=2 AND name=%s",
+                           (self.material,))[0][0]
+        lots = self.sql("""SELECT available_quantity FROM warehouse_receipt_lots WHERE company_id=2
+            AND warehouse_invoice_id=%s ORDER BY invoice_line_index""", (self.receipt,))
+        return (stock[0][0],project,*(r[0] for r in lots))
+
+    def test_main_receipt_distribution_handover_and_confirmed_credit(self):
+        self.main_receipt([10])
+        # A previously paid 500 rubles in both snapshots of the same main-warehouse document.
+        self.sql("UPDATE supplier_invoices SET paid_amount=500,status='Частично оплачен' WHERE id=%s",(self.main_invoice,))
+        self.sql("UPDATE warehouse_invoices SET paid_amount=500,accounting_status='Частично оплачена' WHERE id=%s",(self.receipt,))
+        def debt():
+            inv = next(i for i in self.api('accountant','GET','/supplier-invoices') if i['id']==self.main_invoice)
+            self.assertEqual((inv['amount'],inv['paidAmount']),(1000,500))
+            return inv.get('remainingAmount',inv['amount']-inv['paidAmount'])
+        def distribute(qty, expected=200):
+            payload = dict(companyId=2, requestId=str(uuid4()),reason='Учебная выдача',
+                           rows=[dict(lotId=self.lots[0][0],projectId=self.fixture['projectId'],quantity=qty)])
+            with patch.dict(os.environ,WAREHOUSE_DISTRIBUTION_ENABLED='1'):
+                return self.api('director','POST','/warehouse-distributions',payload,expected=expected)
+        cash = self.sql('SELECT id,amount FROM project_payments ORDER BY id')
+        self.assertEqual(debt(),500)
+        self.assertEqual(self.main_stock(),(10,0,10))
+        distribute(4)
+        path = self.main_path+'0'
+        self.api('foreman','GET',path,expected=403)
+        self.api('supplier','GET',path,expected=403)
+        self.api('director','GET',self.main_path+'1',expected=404)
+        card = self.api('director','GET',path)
+        self.assertEqual(float(card['available']),6)
+        command = dict(self.form('В-05'),lotId=card['lotId'],quantity='2',expectedReturned=card['returned'],warehouseInvoiceId=self.receipt)
+        self.api('accountant','POST',path,command,expected=403)
+        self.api('director','POST',path,dict(command,quantity='6.0001'),expected=409)
+        self.api('director','POST',path,dict(command,lotId=card['lotId']+1),expected=409)
+        self.api('stranger','GET',path,expected=403)
+        self.api('director','POST',path,dict(command,confirmed=False),expected=400)
+        self.api('director','POST',path,dict(command,warehouseInvoiceId=self.receipt+1),expected=409)
+        self.assertEqual(self.main_stock(),(6,4,6))
+        posted = self.api('director','POST',path,command)
+        self.assertEqual(self.api('director','POST',path,command),posted)
+        self.assertEqual(self.main_stock(),(4,4,4))
+        self.assertEqual(debt(),500)
+        distribute(5,409)
+        self.assertEqual(self.sql("""SELECT source_invoice_id,source_invoice_line_index,quantity,project
+            FROM warehouse_history WHERE company_id=2 AND source_type='supplier_main_return' AND source_id=%s""",
+            (posted['id'],)),[(self.receipt,0,2,'Основной склад')])
+        self.assertEqual(self.sql("""SELECT quantity FROM warehouse_lot_movements WHERE company_id=2
+            AND lot_id=%s AND operation_type='supplier_return'""", self.lots[0]),[(2,)])
+        pending = self.api('accountant','GET',path)
+        self.assertEqual(float(pending['available']),4)
+        self.assertFalse(pending['canReturn'])
+        def lines():
+            invoices = self.api('accountant','GET','/warehouse-invoices')
+            return next(i['mainReturnLines'] for i in invoices if i['id']==self.receipt)
+        self.assertEqual(lines(),[dict(index=0,name=self.material,unit='шт',pending=1)])
+        self.assertEqual(pending['items'][0]['amount'],'200.00')
+        self.assertFalse(pending['items'][0]['adjusted'])
+        url = path+'/'+str(posted['id'])+'/credit'
+        note = self.form('К-51')
+        self.api('foreman','POST',url,note,expected=403)
+        self.api('accountant','POST',url,dict(note,amount='700'),expected=400)
+        self.api('accountant','POST',url,dict(note,confirmed=False),expected=400)
+        with patch.dict(os.environ,SUPPLIER_SETTLEMENTS_ENABLED='0'):
+            self.api('accountant','POST',url,note,expected=409)
+        self.assertEqual(debt(),500)
+        result = self.api('accountant','POST',url,note)
+        self.assertTrue(result['nonCash'])
+        self.assertEqual(self.api('accountant','POST',url,note),result)
+        self.api('director','POST',url,self.form('К-52'),expected=409)
+        self.assertTrue(self.api('director','GET',path)['items'][0]['adjusted'])
+        self.assertEqual(debt(),300)
+        self.assertEqual(lines()[0]["pending"],0)
+        self.assertEqual(self.main_stock(),(4,4,4))
+        self.assertEqual(self.sql('SELECT id,amount FROM project_payments ORDER BY id'),cash)
+
+    def test_main_same_name_lines_do_not_share_reissue_or_credit(self):
+        self.main_receipt([3])
+        first, prior, prior_lot = self.main_path+'0', self.receipt, self.lots[0][0]
+        self.main_receipt([7],self.material)
+        second = self.main_path+'0'
+        self.assertEqual(self.main_stock(),(10,0,7))
+        command = dict(self.form('В-17'),lotId=self.lots[0][0],quantity='3.25',expectedReturned='0',warehouseInvoiceId=self.receipt)
+        self.api('director','POST',first,dict(command,warehouseInvoiceId=prior,lotId=prior_lot),expected=409)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _:self.api('director','POST',second,command),range(2)))
+        self.assertEqual(results[0],results[1])
+        self.assertEqual(self.main_stock(),(6.75,0,3.75))
+        self.api('director','POST',second,dict(command,**self.form('В-18')),expected=409)
+        self.assertEqual(float(self.api('director','GET',first)['available']),3)
+        self.assertEqual(float(self.api('director','GET',second)['available']),3.75)
+        suffix = f"/{results[0]['id']}/credit"
+        self.api('accountant','POST',first+suffix,self.form('К-17'),expected=404)
+        self.assertEqual(self.api('accountant','POST',second+suffix,self.form('К-17'))['amount'],'325.00')
+        self.assertEqual(self.main_stock(),(6.75,0,3.75))
+
+    def test_main_multiline_uses_stored_index_and_line_amount(self):
+        self.main_receipt([3,7])
+        second = self.main_path+'1'
+        card = self.api('director','GET',second)
+        self.assertEqual(card['material'],self.material+'1')
+        command = dict(self.form('В-21'),lotId=card['lotId'],quantity='1.25',expectedReturned=card['returned'],warehouseInvoiceId=self.receipt)
+        result = self.api('director','POST',second,command)
+        self.assertEqual(self.main_stock(),(3,0,3,5.75))
+        self.assertEqual(self.api('accountant','GET',second)['items'][0]['amount'],'125.00')
+        self.assertEqual(self.sql('''SELECT source_invoice_id,source_invoice_line_index,quantity FROM warehouse_history
+            WHERE company_id=2 AND source_type='supplier_main_return' AND source_id=%s''',(result['id'],)),[(self.receipt,1,1.25)])

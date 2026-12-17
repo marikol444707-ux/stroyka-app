@@ -1,3 +1,4 @@
+import { confirmWorkReceipts } from '../work-material-accounting/WorkReceiptChoice';
 import { pricelistAssignments } from '../work-material-accounting/pricelistAssignments';
 import { workMaterialAccountingEnabled } from '../work-material-accounting/materialSources';
 import { sendWorkBatch, clearWorkBatch, workBatchScope } from '../work-material-accounting/workCommands';
@@ -14,6 +15,7 @@ export const createWorkJournalActions = ({
   API,
   companyContext,
   allBrigadeItems = [],
+  materialTransfers = [],
   prepareWorkMaterialGroups,
   GENERAL_WORK_ROOM_NAME,
   addActivity,
@@ -73,6 +75,9 @@ export const createWorkJournalActions = ({
       row.name + ': ' + fmtMeasure(row.quantity, row.unit) + '\n  с мастера ' + fmtMeasure(row.personalQuantity, row.unit)
       + ', со склада ' + fmtMeasure(row.warehouseQuantity, row.unit)).join('\n') + '\n\nОтправить работу и списать указанный расход?');
   };
+  const confirmWork = (project, groups, titles) => confirmWorkReceipts({
+    API, headers:selectedCompanyHeaders(), groups, titles, project, user, transfers:materialTransfers, fallback:confirmSources,
+  });
   const submitEstimateWorkDone = async (mi, displayQty, estimateDraftValueRef) => {
     const project = projects.find(p=>p.id===Number(masterProjectId));
     const est = estimatesList.find(e=>Number(e.id)===Number(mi.estId));
@@ -152,7 +157,8 @@ export const createWorkJournalActions = ({
     if (workMaterialAccountingEnabled()) {
       try {
         updated._workJournalMaterials[estimateItemKey] = prepareWorkMaterialGroups(project.name, [usedMats])[0];
-        if (!confirmSources([updated._workJournalMaterials[estimateItemKey]])) return;
+        const groups = [updated._workJournalMaterials[estimateItemKey]];
+        if (!(materialTransfers.length ? await confirmWork(project, groups, [mi.name]) : confirmSources(groups))) return;
         submittedBatch = await sendWorkBatch({ API, scope: workBatchScope(companyContext, user), commands: [
           { path: '/estimates/' + est.id, method: 'PUT', payload: updated,
             drafts: [{kind:'estimate',key:workKey,done:estimateDoneDrafts?.[workKey],materials:currentWorkMaterials,params:estimateWorkParams[workKey]}] },
@@ -246,7 +252,10 @@ export const createWorkJournalActions = ({
       try { preparedGroups = prepareWorkMaterialGroups(project.name, normalizedSelectedEntries.map(([, work]) =>
         (work.materials || []).map(material => ({ ...material, workPackage: material.workPackage || 'Прайс' })))); }
       catch (error) { alert(error.message); return; }
-      if (!confirmSources(preparedGroups)) return;
+      try {
+        const titles = normalizedSelectedEntries.map(([key])=>pricelistItems.find(item=>item.id===Number(key))?.name);
+        if (!(materialTransfers.length ? await confirmWork(project, preparedGroups, titles) : confirmSources(preparedGroups))) return;
+      } catch (error) { alert(error.message); return; }
     }
     let groupIndex = 0;
     for (const [itemId,workData] of normalizedSelectedEntries) {

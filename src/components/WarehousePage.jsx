@@ -278,6 +278,7 @@ export default function WarehousePage(props) {
 
       {warehouseTab === 'invoices' && (
         <WarehouseInvoicesPanel
+          refreshData={refreshData}
           user={user}
           showForm={showForm}
           setShowForm={setShowForm}

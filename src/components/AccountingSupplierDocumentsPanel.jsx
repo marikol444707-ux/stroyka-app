@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, ChevronDown, ChevronUp, Eye, FileText, Link2, RefreshCw, Search } from 'lucide-react';
 import { API } from '../api';
+import { MainWarehouseReturn } from '../features/supplier-payments/SupplierGoodsReturn';
 import AccountingDocumentAttachment from './AccountingDocumentAttachment';
 import { buildAccountingInvoiceRows } from '../utils/accountingInvoices';
 import {
@@ -24,6 +25,8 @@ const normalizeKey = value => String(value || '')
   .trim();
 
 export default function AccountingSupplierDocumentsPanel({
+  companyContext,
+  user,
   C,
   card,
   btnG,
@@ -40,6 +43,10 @@ export default function AccountingSupplierDocumentsPanel({
   listSearch,
   setListSearch,
 }) {
+  const role = companyContext?.selectedCompany?.role || user?.role;
+  const canReviewReturns = doc => companyContext?.mode === 'company' && ['бухгалтер','директор'].includes(role)
+    && Number(companyContext.selectedCompanyId) === Number(doc.warehouseInvoice?.companyId)
+    && doc.supplierInvoice && !doc.amountMismatch && doc.warehouseInvoice?.mainReturnLines?.length > 0;
   const [openedSupplier, setOpenedSupplier] = React.useState('');
   const [openedDoc, setOpenedDoc] = React.useState('');
   const [busy, setBusy] = React.useState(false);
@@ -414,6 +421,8 @@ export default function AccountingSupplierDocumentsPanel({
       ) : groups.map(group => {
         const isOpen = openedSupplier === group.key;
         const debt = group.debt;
+        const pending = group.docs.filter(canReviewReturns).reduce((sum, doc) =>
+          sum + doc.warehouseInvoice.mainReturnLines.reduce((n, line) => n + line.pending, 0), 0);
         const primarySourceMeta = sourceMeta(group.sourceInfo?.primary);
         return (
           <div key={group.key} style={{...card,marginBottom:'10px',overflow:'hidden'}}>
@@ -434,6 +443,9 @@ export default function AccountingSupplierDocumentsPanel({
                   {group.docs.length} док. · к расчёту {money(group.amount)}{group.paid ? ' · оплачено ' + money(group.paid) : ''}{debt ? ' · долг ' + money(debt) : ''}
                   {group.overpaid > 0 && ' · переплата ' + money(group.overpaid)}
                 </p>
+                {pending > 0 && <p style={{color:C.warning,fontSize:12,margin:'4px 0'}}>
+                  Возвраты с основного склада ждут корректировки — {pending}
+                </p>}
                 {isOpen && group.supplierIds?.length > 1 && (
                   <p style={{color:C.textMuted,fontSize:'11px',margin:'3px 0 0'}}>Связанные ID: {group.supplierIds.join(', ')}</p>
                 )}
@@ -481,6 +493,9 @@ export default function AccountingSupplierDocumentsPanel({
                           </button>
                         </div>
                       </div>
+                      {canReviewReturns(doc) && <MainWarehouseReturn
+                        key={[doc.warehouseInvoice.companyId,doc.warehouseInvoice.id,user?.id,role].join(':')}
+                        API={API} invoice={doc.warehouseInvoice} inp={inp} btn={btnG} submit={btnB} refresh={refreshData}/>}
                       {docBackfillPreview && (
                         <div onClick={event=>event.stopPropagation()} style={{marginTop:'10px',padding:'10px',borderRadius:'8px',backgroundColor:previewItem.needsReview?C.warningLight:C.successLight,border:'1px solid '+(previewItem.needsReview?C.warningBorder:C.successBorder)}}>
                           <b style={{color:C.text,fontSize:'12px',display:'block',marginBottom:'6px'}}>Предпросмотр точечной сверки</b>

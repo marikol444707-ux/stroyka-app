@@ -69,6 +69,7 @@ def report(cur, journal_id, company_id):
                          'source': row['source'], 'quantity': row['current_quantity'],
                          'initialQuantity': row['quantity'], 'workPackage': row['work_package'],
                          'warehouseMaterialId': row['warehouse_material_id'],
+                         **({'receipt': row['identity_snapshot']['receipt']} if 'receipt' in row['identity_snapshot'] else {}),
                          'defectQuantity': reserved.get(row['id'], 0)}
                         for row in entries(cur, journal_id, company_id)],
             'defects': [defect_response(row) for row in defects(cur, journal_id, company_id)]}

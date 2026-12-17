@@ -117,6 +117,8 @@ def register_warehouse_invoices_list_module(app, deps):
         except ModuleNotFoundError:
             from features.supplier_payments.partial_receipt_runtime import receipt_settlement_context
         settlement_ids = receipt_settlement_context(cur, [row[0] for row in rows])
+        from ..warehouse_receipts.main_returns import main_return_lines
+        return_lines = main_return_lines(cur, rows, by_company, deps.get('main_warehouse_roles', ()))
         delivery_ids = [row[18] for row in rows if row[18]]
         document_parties_by_delivery = {}
         if delivery_ids:
@@ -172,6 +174,11 @@ def register_warehouse_invoices_list_module(app, deps):
             actor = by_company.get(invoice_result["companyId"], current_user)
             if actor.get("role") == "кладовщик":
                 invoice_result = receipt_quantities(invoice_result)
+            eligible = [dict(index=item["invoiceLineIndex"],name=item.get("name"),unit=item.get("unit"),
+                             pending=return_lines[(r[33],r[0],item["invoiceLineIndex"])])
+                        for item in items if (r[33],r[0],item["invoiceLineIndex"]) in return_lines]
+            if eligible:
+                invoice_result["mainReturnLines"] = eligible
             result.append(invoice_result)
         return result
 

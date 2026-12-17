@@ -8,6 +8,9 @@ import { pruneDefectDraft } from './ledgerDrafts';
 import './ledger.css';
 
 const sourceLabel = value => value === 'personal' ? 'У исполнителя' : 'Склад объекта';
+const entryLabel = entry => entry.receipt
+  ? sourceLabel(entry.source) + ' · № ' + (entry.receipt.number || entry.receipt.invoiceId) + ' · ID ' + entry.receipt.invoiceId
+  : sourceLabel(entry.source);
 const statuses = { pending: 'Ответственность не подтверждена', confirmed: 'Штраф подтверждён', disputed: 'Оспаривается', cancelled: 'Отменён' };
 
 function Evidence({ url, API }) {
@@ -99,7 +102,7 @@ export default function WorkMaterialAccountingPanel({ journal, API, companyConte
     {data && <>
       <p>Исполнитель: <b>{data.actorName}</b> · договор №{data.contractId}. Расход сохранён независимо от приёмки работы.</p>
       <div className="ledger-scroll"><table><thead><tr><th>Материал</th><th>Источник</th><th className="amount">Израсходовано</th><th className="amount">Из него брак</th><th /></tr></thead><tbody>
-        {data.entries.map(entry => <tr key={entry.id}><td>{entry.name}</td><td>{sourceLabel(entry.source)}</td><td className="amount">{entry.quantity} {entry.unit}</td><td className="amount">{entry.defectQuantity} {entry.unit}</td><td>{data.canCorrect && workMaterialAccountingEnabled() && <button onClick={() => setCorrection({ entryId: entry.id, name: entry.name, expectedQuantity: entry.quantity, quantity: String(entry.quantity), reason: '' })}>Исправить</button>}</td></tr>)}
+        {data.entries.map(entry => <tr key={entry.id}><td>{entry.name}</td><td>{entryLabel(entry)}</td><td className="amount">{entry.quantity} {entry.unit}</td><td className="amount">{entry.defectQuantity} {entry.unit}</td><td>{data.canCorrect && workMaterialAccountingEnabled() && <button onClick={() => setCorrection({ entryId: entry.id, name: entry.name, expectedQuantity: entry.quantity, quantity: String(entry.quantity), reason: '' })}>Исправить</button>}</td></tr>)}
       </tbody></table></div>
       {!data.entries.length && <p>По этой работе расход материалов не указан.</p>}
       {correction && <section>
@@ -113,7 +116,7 @@ export default function WorkMaterialAccountingPanel({ journal, API, companyConte
         <h4>Зафиксировать испорченный материал</h4><p>Брак относится к исполнителю этой работы. Денежный штраф попадёт в акт после подтверждения ответственности и стоимости.</p>
         <fieldset disabled={busy || uploading} style={{ border: 0, padding: 0 }}>
           <label>Причина брака<textarea value={reason} onChange={e => setReason(e.target.value)} /></label>
-          <div className="ledger-grid">{data.entries.map(entry => <label key={entry.id}>{entry.name} · {sourceLabel(entry.source)} ({entry.unit})<input type="number" min="0" step="0.000001" placeholder="Количество брака" value={quantities[entry.id] || ''} onChange={e => setQuantities({ ...quantities, [entry.id]: e.target.value })} /></label>)}</div>
+          <div className="ledger-grid">{data.entries.map(entry => <label key={entry.id}>{entry.name} · {entryLabel(entry)} ({entry.unit})<input type="number" min="0" step="0.000001" placeholder="Количество брака" value={quantities[entry.id] || ''} onChange={e => setQuantities({ ...quantities, [entry.id]: e.target.value })} /></label>)}</div>
           <label>Фотографии брака<input type="file" multiple accept="image/*" onChange={e => upload(e.target.files)} /></label>
           {uploading && <p role="status">Загружаем фотографии…</p>}
           <div className="ledger-actions">{photos.map((url, i) => <span key={i}><Evidence url={url} API={API} /><button aria-label={'Убрать фото ' + (i + 1)} onClick={() => setPhotos(prev => prev.filter((_, index) => index !== i))}>×</button></span>)}</div>

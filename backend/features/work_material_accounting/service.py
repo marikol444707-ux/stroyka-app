@@ -4,6 +4,7 @@ from decimal import Decimal, InvalidOperation
 
 from fastapi import HTTPException
 
+from . import receipt_sources
 from .quantities import quantity, source_quantities, validate_items
 
 
@@ -29,6 +30,8 @@ def prepare(cur, project, actor, items, *, material_key, personal_balance, norm_
             raise HTTPException(400, 'Выберите точный материал на складе объекта')
         if key in grouped:
             prior = grouped[key]
+            if 'personalReceipts' in prior or 'personalReceipts' in item:
+                raise HTTPException(400, 'Для расхода по накладным объедините повторные строки материала')
             if prior['unit'] != unit:
                 raise HTTPException(409, 'Нельзя суммировать разные единицы материала')
             if warehouse and prior['warehouseMaterialId'] not in (None, stock_id):
@@ -44,6 +47,10 @@ def prepare(cur, project, actor, items, *, material_key, personal_balance, norm_
     result = []
     for (key, package), item in grouped.items():
         source_quantities(item)  # Bounds also apply to aggregate duplicates.
+        item.pop('_receiptParts', None)
+        confirmed = item.pop('receiptsConfirmed', None)
+        if 'personalReceipts' in item and not item['personalQuantity']:
+            raise HTTPException(400, 'Для списания по накладной укажите личный расход')
         # Never trust identity metadata supplied by a browser.
         item['identitySnapshot'] = {'key': list(key), 'sources': [
             {'name': item['name'], 'unit': item['unit']}]}
@@ -54,6 +61,9 @@ def prepare(cur, project, actor, items, *, material_key, personal_balance, norm_
             if not available.is_finite() or available < item['personalQuantity']:
                 raise HTTPException(400, 'Недостаточно подтверждённого материала у исполнителя')
             item['identitySnapshot']['sources'].extend(balance.get('identitySources', []))
+            if 'personalReceipts' in item:
+                item['_receiptParts'] = receipt_sources.confirmed_parts(
+                    cur, project, actor['id'], item, balance, item.pop('personalReceipts'), confirmed)
         item['_stock'] = None
         if item['warehouseQuantity']:
             cur.execute('''SELECT id,name,unit,quantity,price,work_package FROM materials
@@ -116,10 +126,14 @@ def post(cur, project, actor, journal_id, operation_id, items, work_date):
                     unit_price = price.quantize(Decimal('0.0001'))
             except (InvalidOperation, ValueError, TypeError):
                 pass
-        for source, field in (('personal', 'personalQuantity'), ('warehouse', 'warehouseQuantity')):
-            used = item[field]
-            if not used:
-                continue
+        parts = item.get('_receiptParts', [(item['personalQuantity'], None)])
+        entries = [('personal', amount, receipt) for amount, receipt in parts if amount]
+        if item['warehouseQuantity']:
+            entries.append(('warehouse', item['warehouseQuantity'], None))
+        for source, used, receipt in entries:
+            identity = dict(item['identitySnapshot'])
+            if receipt:
+                identity['receipt'] = receipt
             cur.execute('''INSERT INTO work_material_entries
                 (company_id,journal_id,operation_id,source,warehouse_material_id,
                  material_name,unit,work_package,quantity,unit_price,reason,identity_snapshot)
@@ -127,13 +141,10 @@ def post(cur, project, actor, journal_id, operation_id, items, work_date):
                         (company_id, journal_id, operation_id, source,
                          stock['id'] if source == 'warehouse' else None, item['name'], item['unit'],
                          item['workPackage'], used, unit_price if source == 'warehouse' else None,
-                         'Расход по выполненной работе', json.dumps(item['identitySnapshot'], ensure_ascii=False)))
+                         'Расход по выполненной работе', json.dumps(identity, ensure_ascii=False)))
             row = cur.fetchone()
             entry_id = row['id'] if isinstance(row, dict) else row[0]
-            cur.execute('''INSERT INTO warehouse_history
-                (company_id,material,type,quantity,unit,date,project,issued_to,issued_by,
-                 work_package,source_type,source_id,date_time)
-                VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'))''',
-                        (company_id, item['name'], 'расход (работа мастера)', used,
-                         item['unit'], work_date or None, project['name'], actor.get('name') or '',
-                         actor.get('name') or '', item['workPackage'], 'work_material_entry', entry_id))
+            receipt_sources.history(cur, project, entry_id, receipt, material=item['name'],
+                                    movement_type='расход (работа мастера)', quantity=used, unit=item['unit'],
+                                    date=work_date or None, issued_to=actor.get('name') or '',
+                                    issued_by=actor.get('name') or '', work_package=item['workPackage'])

@@ -1,4 +1,6 @@
 import React from 'react';
+import { API } from '../../api';
+import { MainWarehouseReturn } from '../../features/supplier-payments/SupplierGoodsReturn';
 import { Check, Eye, Plus, QrCode, Truck, Upload, X } from 'lucide-react';
 import { invoiceImageAccept, normalizeInvoiceImageFiles } from '../../utils/invoiceImages';
 import { createWarehouseInvoiceItemForm } from '../../features/warehouse/warehouseInitialForms';
@@ -411,6 +413,8 @@ export function WarehouseInvoiceForm({
 }
 
 export function WarehouseInvoiceCard({
+  refreshData,
+  inp,
   user,
   inv,
   invoiceRows,
@@ -565,6 +569,9 @@ export function WarehouseInvoiceCard({
         </div>
       </div>
 
+      {inv.mainReturnLines?.length > 0 && <MainWarehouseReturn
+        key={[inv.companyId, inv.id, user?.id, user?.role].join(':')} API={API}
+        invoice={inv} inp={inp} btn={btnG} submit={btnB} refresh={refreshData}/>}
       {items.length > 0 ? (
         <details style={{marginTop:'10px'}}>
           <summary style={{cursor:'pointer',color:C.accent,fontSize:'12px',fontWeight:'600',padding:'4px 0'}}>📋 Материалы и остатки ({items.length})</summary>

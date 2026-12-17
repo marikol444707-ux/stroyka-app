@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import MaterialReturn from '../features/material-transfer/MaterialReturn';
 import { Check } from 'lucide-react';
 import ToolCustodyPanel, { toolCustodyEnabled } from '../features/tool-custody/ToolCustodyPanel';
 import { formatRub } from '../utils/formatMoney';
@@ -89,9 +90,8 @@ export default function MasterMaterialsPage({
                 <div style={{width:pct+'%',height:'100%',backgroundColor:pct>=100?C.danger:pct>=80?C.warning:C.success}}/>
               </div>
               {remaining>0 && (
-                <button onClick={()=>returnMaterialToProject(b)} style={{...btnG,padding:'6px 10px',fontSize:'12px',marginBottom:'8px'}}>
-                  Вернуть остаток на склад
-                </button>
+                <MaterialReturn key={[companyContext?.companyId, user?.id, b.project, b.workPackage, b.name, b.unit].join('|')}
+                  row={b} action={returnMaterialToProject} button={btnG} submit={btnGr}/>
               )}
               {(b.pendingTransfers||[]).length>0 && (
                 <div style={{padding:'8px',backgroundColor:C.warningLight,border:'1px solid '+C.warningBorder,borderRadius:'6px',marginTop:'6px'}}>

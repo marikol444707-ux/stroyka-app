@@ -214,6 +214,8 @@ export default function AccountingPage(props) {
         <AccountingSupplierContracts API={API} companyContext={companyContext} user={user} C={C}
           suppliers={suppliers} supplierOffers={props.supplierOffers} supplyRequests={props.supplyRequests} projects={projects}/>
         <AccountingSupplierDocumentsPanel
+          companyContext={companyContext}
+          user={user}
           C={C}
           card={card}
           btnG={btnG}

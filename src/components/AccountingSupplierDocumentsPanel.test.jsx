@@ -39,3 +39,31 @@ test('excess on one invoice does not settle a different one and a cancelled bill
     {...base,id:16,amount:12.05}, {...base,id:17,amount:400,status:'Аннулирован'}]));
   expect(group()).toHaveTextContent('долг 12,05 ₽ · переплата 125,00 ₽');
 });
+
+test('accountant can review a pending main receipt from supplier documents in the selected company only',async()=>{
+  const original=global.fetch;
+  const receipt={...base,id:11,number:'УПД-11',total:1000,location:'Основной склад',status:'Принята',
+    supplierInvoiceId:15,mainReturnLines:[{name:'Труба',index:3,unit:'м',pending:1}]};
+  const view=(mode,company,role='бухгалтер',bills=[invoice])=><AccountingSupplierDocumentsPanel
+    C={{}} user={{id:22,role}} companyContext={{mode,selectedCompanyId:company}}
+    invoices={[receipt]} supplierInvoices={bills}/>;
+  try {
+    global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>({warehouseInvoiceId:11,invoiceLineIndex:3,lotId:26,canReturn:false,canAdjust:true,
+      available:'4',returned:'2',number:'УПД-11',unit:'м',material:'Труба',items:[
+        {id:8,documentNumber:'А-1',documentDate:'2026-12-15',quantity:'2',amount:'200.00',adjusted:false}]})});
+    const {rerender}=render(view('company',2));
+    expect(group()).toHaveTextContent(/ждут корректировки — 1/);
+    fireEvent.click(group());
+    fireEvent.click(screen.getByText('Возврат поставщику'));
+    expect(await screen.findByText('Внести корректировку')).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledWith(expect.stringMatching(/\/companies\/2\/supplier-returns\/main\/11\/3$/),
+      expect.objectContaining({method:'GET'}));
+    expect(screen.queryByText('Оформить передачу поставщику')).toBeNull();
+    for (const changed of [view('all',2),view('company',3),view('company',2,'зам_директора'),view('company',2,'бухгалтер',[])]) {
+      rerender(changed);
+      expect(screen.queryByText(/ждут корректировки/)).toBeNull();
+      expect(screen.queryByText('Возврат поставщику')).toBeNull();
+      expect(screen.queryByText('Внести корректировку')).toBeNull();
+    }
+  } finally {global.fetch=original;}
+});

@@ -385,6 +385,40 @@ class PostgresSupplyChainTests(unittest.TestCase):
         issue(invoices[0],0.5)
         issue(invoices[1],2)
         self.assertEqual(stock(),0)
+        endpoint = "/material-transfers/return"
+        def preview():
+            return self.api("мастер", "POST", endpoint, dict(body, previewOnly=True))["sources"]
+        options = preview()
+        self.assertEqual([r["invoiceId"] for r in options], invoices)
+        self.assertEqual([float(r["available"]) for r in options], [2, 2])
+        self.assertEqual([r["number"] for r in options], [f"TWO-{rid}" for rid in requests])
+        self.assertFalse(any("price" in r or "amount" in r for r in options))
+        def part(index, amount):
+            return dict(invoiceId=invoices[index], quantity=amount, expectedReturned=options[index]["returned"])
+        def back(parts, amount, expected=200, confirmed=True):
+            return self.api("мастер","POST",endpoint,dict(body, quantity=amount, returnSources=parts,
+                            confirmed=confirmed), expected=expected)
+        back([part(0, 1)], 1, 400, confirmed=False)
+        back([part(0, 1), dict(part(1, 1), invoiceId=999999)], 2, 409)
+        back([part(0, 1), part(0, 1)], 2, 409)
+        back([part(1, 2.1)], 2.1, 409)
+        back([part(0, 1)], 0.5, 400)
+        self.assertEqual(stock(), 0)
+        parts = [part(0, "0.25"), part(1, "0.75")]
+        split = back(parts, 1)
+        self.assertEqual(stock(), 1)
+        self.assertEqual(self.sql("""SELECT source_invoice_id,source_invoice_line_index,quantity
+            FROM warehouse_history WHERE company_id=2 AND id=ANY(%s) ORDER BY id""", (split["historyIds"],)),
+            [(invoices[0],0,0.25),(invoices[1],0,0.75)])
+        back(parts, 1, 409)
+        self.assertEqual([float(r["available"]) for r in preview()], [1.75, 1.25])
+        issue(invoices[0], 0.26, 409)
+        issue(invoices[1], 0.76, 409)
+        self.assertEqual(stock(), 1)
+        issue(invoices[1], 0.75)
+        issue(invoices[0], 0.25)
+        self.assertEqual(stock(), 0)
+        self.assertEqual(balances(), before)
         pooled = self.api("мастер","POST","/material-transfers/return",dict(body,quantity=0.5))
         self.assertEqual(self.sql("SELECT source_invoice_id FROM warehouse_history WHERE id=%s",
                                   (pooled["id"],)),[(None,)])
@@ -392,6 +426,75 @@ class PostgresSupplyChainTests(unittest.TestCase):
             issue(invoice, 0.5, 409)
             self.assertEqual(stock(), 0.5)
             self.assertEqual(balances(), before)
+
+        self.check_mixed_consumption(body, invoices, preview, stock)
+        self.assertEqual(balances(), before)
+
+    def check_mixed_consumption(self, body, invoices, preview, stock):
+        from unittest.mock import patch
+        from uuid import uuid4
+        from backend.features.supplier_payments.test_cancellations_postgres import migration
+
+        conn = self.main.get_db()
+        try:
+            with conn, conn.cursor() as cur:
+                migration(cur, '0024_company_material_aliases.py')
+                migration(cur, '0027_work_material_accounting.py')
+        finally:
+            conn.close()
+        f = self.fixture
+        master = f['users']['мастер']
+        contract = self.sql("""INSERT INTO brigade_contracts(company_id,project_id,project_name,
+                brigade_name,contractor_id,status) VALUES(2,%s,%s,%s,%s,'Подписан') RETURNING id""",
+                (f['projectId'], f['project'], master['name'], master['id']))[0][0]
+        task = self.sql("""INSERT INTO brigade_contract_items(contract_id,description,unit,quantity,
+                price_brigade,work_package) VALUES(%s,'Монтаж вставок','шт',3,10,%s) RETURNING id""",
+                (contract, f['workPackage']))[0][0]
+        options = preview()
+        parts = [dict(invoiceId=r['invoiceId'], quantity=q, expectedReturned=r['returned'])
+                 for r, q in zip(options, ['2', '1'])]
+        def post(sources, expected=200, confirmed=True):
+            material = dict(name=body['materialName'], unit='шт', workPackage=f['workPackage'],
+                            quantity=3, personalQuantity=3, warehouseQuantity=0,
+                            receiptsConfirmed=confirmed, personalReceipts=sources)
+            payload = dict(project=f['project'], projectId=f['projectId'], masterId=master['id'],
+                           masterName=master['name'], description='Монтаж вставок', unit='шт', quantity=3,
+                           date=dt.date.today().isoformat(), workPackage=f['workPackage'], contractItemId=task,
+                           materialAccountingVersion=2, requestId=str(uuid4()), materialsUsed=[material])
+            result = self.api('мастер', 'POST', '/work-journal', payload, expected=expected)
+            if expected == 200:
+                self.assertEqual(self.api('мастер', 'POST', '/work-journal', payload)['id'], result['id'])
+                return '/work-journal/' + str(result['id'])
+
+        with patch.dict(os.environ, WORK_MATERIAL_ACCOUNTING_ENABLED='1'):
+            post(parts, 400, confirmed=False)
+            post([dict(parts[0], invoiceId=999999), parts[1]], 409)
+            post([parts[0], dict(parts[1], invoiceId=invoices[0])], 409)
+            post([parts[0], dict(parts[1], quantity='0.5')], 400)
+            path = post(parts)
+            self.api('foreman','PUT',path,dict(status='Подтверждено',confirmedBy=f['users']['foreman']['name']))
+            rows = self.api('мастер','GET',path + '/material-accounting')['entries']
+            self.assertEqual([(r['receipt']['invoiceId'],r['quantity']) for r in rows],
+                             [(invoices[0],2),(invoices[1],1)])
+            self.assertEqual([(s['invoiceId'],float(s['available'])) for s in preview()], [(invoices[1],0.5)])
+            self.api('мастер','POST','/material-transfers/return',dict(body,confirmed=True,quantity=0.25,
+                     returnSources=[dict(parts[0],quantity='0.25')]),expected=409)
+
+            def correct(n, old, new, expected=200):
+                data = dict(requestId=str(uuid4()), entryId=rows[n]['id'], quantity=new,
+                            expectedQuantity=old, reason='Уточнение расхода тестовой партии')
+                return self.api('director','POST',path + '/material-corrections',data,expected=expected)
+            correct(0,2,2.25,409)
+            correct(0,2,1.75)
+            self.assertEqual([float(r['available']) for r in preview()], [0.25,0.75])
+            correct(0,1.75,2)
+            correct(1,1,1.5)
+            self.assertEqual(preview(), [])
+            self.assertEqual(stock(),0.5)
+            self.assertEqual(self.sql("""SELECT source_invoice_id,source_invoice_line_index,sum(quantity)
+                FROM warehouse_history WHERE company_id=2 AND project_id=%s AND material=%s
+                AND source_type='work_material_entry' GROUP BY 1,2 ORDER BY 1""",
+                (f['projectId'],body['materialName'])),[(invoices[0],0,2),(invoices[1],0,1.5)])
 
 
 if __name__ == "__main__":

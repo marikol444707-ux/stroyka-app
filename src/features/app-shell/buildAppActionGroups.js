@@ -445,6 +445,7 @@ export function buildAppActionGroups({
   });
 
   const workJournalActions = createWorkJournalActions({
+    materialTransfers,
     API,
     allBrigadeItems,
     companyContext,

@@ -40,6 +40,12 @@ class MaterialDefectsPostgresTests(unittest.TestCase):
 
     def setUp(self):
         support.WorkMaterialAccountingPostgresTests.setUp(self)
+        # Reproduce the verified membership required before the interim act can reach
+        # the duplicate-settlement check. This isolated fixture predates that column.
+        worker = self.f["users"]["worker"]
+        self.sql("ALTER TABLE staff ADD COLUMN IF NOT EXISTS company_scope_verified BOOLEAN NOT NULL DEFAULT FALSE")
+        self.sql('''INSERT INTO staff(id,company_id,name,company_scope_verified) VALUES(%s,2,%s,TRUE)
+                    ON CONFLICT (id) DO NOTHING''', (worker['id'], worker['name']))
         self.contract_id = self.sql("SELECT contract_id FROM brigade_contract_items WHERE id=%s",
                                     (self.contract_item,))[0][0]
         contract_type = getattr(getattr(self, self._testMethodName), "initial_contract_type", "Субподрядчик")
@@ -278,10 +284,10 @@ class MaterialDefectsPostgresTests(unittest.TestCase):
         self.api("director", "POST", decision_path, self.decision_payload(), expected=409)
         self.assertEqual(self.contract_financial_snapshot(), before)
         worker = self.f["users"]["worker"]
-        self.api("director", "PUT", "/brigade-contracts/" + str(self.contract_id), {
-            "contractorType": "Субподрядчик", "brigadeName": worker["name"], "totalAmount": 1000,
-            "status": "Подписан", "signedAt": "2026-09-18", "workPackage": self.f["workPackage"],
-        })
+        path = "/brigade-contracts/" + str(self.contract_id)
+        self.api("director", "PUT", path, {"contractorType": "Субподрядчик", "totalAmount": 1000}, expected=409)
+        self.assertEqual(self.contract_financial_snapshot(), before)
+        self.api("director", "PUT", path, {"contractorType": "Субподрядчик"})
         self.assertEqual(self.sql("SELECT settlement_version FROM brigade_contracts WHERE id=%s",
                                   (self.contract_id,)), [(1,)])
         decision = self.api("director", "POST", decision_path, self.decision_payload())
