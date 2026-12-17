@@ -479,6 +479,10 @@ def register_estimate_reconciliations_module(app, deps):
                 )
                 if status != (row[5] or ""):
                     audit_payload = {
+                        "owner_scope": "company",
+                        "company_id": project["companyId"],
+                        "project_id": project["id"],
+                        "user_id": actor.get("id"),
                         "user_name": actor.get("name") or "",
                         "user_role": actor.get("role") or "",
                         "action": "status_change",

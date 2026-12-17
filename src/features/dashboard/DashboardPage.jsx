@@ -1,4 +1,5 @@
 import React from 'react';
+import { projectProgressReading } from '../../utils/projectEconomyUtils';
 import { Bot, Calculator, FileText, Package } from 'lucide-react';
 import DashboardTopBar from '../../components/DashboardTopBar';
 import DashboardStatsGrid from '../../components/DashboardStatsGrid';
@@ -80,7 +81,7 @@ export default function DashboardPage({
     normalizeDocDate,
     openEstimateControlReport,
     projectBudgetSpent,
-    projectRealProgress,
+    projectPlanDone,
     setAccountingTab,
     setActivePage,
     setDailyReportDate,
@@ -215,9 +216,6 @@ export default function DashboardPage({
   const getProjectBudgetSpent = typeof projectBudgetSpent === 'function'
     ? projectBudgetSpent
     : () => ({ works: 0, materials: 0, unexpected: 0, total: 0 });
-  const getProjectRealProgress = typeof projectRealProgress === 'function'
-    ? projectRealProgress
-    : (project) => Math.max(0, Math.min(100, Number(project?.progress || 0)));
   const formatDocDate = typeof normalizeDocDate === 'function'
     ? normalizeDocDate
     : (value) => String(value || '').split('T')[0] || '';
@@ -276,8 +274,12 @@ export default function DashboardPage({
   const openAiControl = aiFindingsList.filter(f=>isOpenAiStatus(f.status));
   const criticalAiControl = openAiControl.filter(f=>f.severity==='Критично'||f.severity==='Не хватает данных');
   if (openAiControl.length > 0) risks.push({icon:'🤖',text:'ИИ-контроль: '+openAiControl.length+' замечаний, из них важных '+criticalAiControl.length,severity:criticalAiControl.length?'danger':'warn',page:'projects'});
-  const _projProgress = getProjectRealProgress;
-  const avgProg = dashboardProjects.length ? Math.round(dashboardProjects.reduce((s,p)=>s+_projProgress(p),0)/dashboardProjects.length) : 0;
+  const readings = dashboardProjects.map(p => projectProgressReading(p, projectPlanDone));
+  const complete = readings.length > 0 && readings.every(row => row.percent !== null);
+  const avgProg = complete ? Math.round(readings.reduce((sum, row) => sum + row.percent, 0) / readings.length) : null;
+  const progressLabel = !readings.length ? 'Нет активных объектов'
+    : !complete ? 'Не все объекты рассчитаны'
+      : readings.every(row => row.label === readings[0].label) ? readings[0].label : 'По журналу и ручным оценкам';
   const dashboardBudgetSpent = dashboardProjects.map(p=>({projectId:p.id,projectName:p.name,spent:getProjectBudgetSpent(p)}));
   const dashboardBudgetSpentById = new Map(dashboardBudgetSpent.map(x=>[String(x.projectId),x.spent]));
   const dashboardBudgetSpentByName = new Map(dashboardBudgetSpent.map(x=>[x.projectName,x.spent]));
@@ -332,24 +334,25 @@ export default function DashboardPage({
         role={subscriptionRole}
         onOpenChat={()=>safeSetShowChatPanel(true)}
       />
-      <DashboardStatsGrid showMoney={showMoney} dashboardProjects={dashboardProjects} budgetTotal={dashboardBudgetTotal} avgProg={avgProg} totalDone={totalDone} totalExpenses={typeof projectBudgetSpent==='function' ? totalDone : dashboardAccountingExpenses} setActivePage={safeSetActivePage} navigateTo={safeNavigateTo} setAccountingTab={safeSetAccountingTab}/>
+      <DashboardStatsGrid showMoney={showMoney} dashboardProjects={dashboardProjects} budgetTotal={dashboardBudgetTotal} avgProg={avgProg} progressLabel={progressLabel} totalDone={totalDone} totalExpenses={typeof projectBudgetSpent==='function' ? totalDone : dashboardAccountingExpenses} setActivePage={safeSetActivePage} navigateTo={safeNavigateTo} setAccountingTab={safeSetAccountingTab}/>
       {showDashboardExtra&&<DashboardDirectorAiPanel isLeadership={isLeadershipUser} latestDailyBriefState={latestDailyBriefState} directorSkillCards={directorSkillCards} dailyReportDate={dailyReportDate} setDailyReportDate={safeSetDailyReportDate} canUseDirectorAgent={canUseDirectorAgent} directorAgentLoading={directorAgentLoading} askDirectorAgent={safeAskDirectorAgent} directorAgentQuestion={directorAgentQuestion} setDirectorAgentQuestion={safeSetDirectorAgentQuestion} isMobile={isMobile} directorAgentAnswer={directorAgentAnswer} directorAgentError={directorAgentError} directorAgentSteps={directorAgentSteps}/>}
       {showDashboardExtra&&<DashboardSupplyPanel showSupplyDashboard={showSupplyDashboard} user={user} openSupplyDashboard={openSupplyDashboard} supplyPendingRequests={supplyPendingRequests} supplyOffersToReview={supplyOffersToReview} supplyInvoicesToPay={supplyInvoicesToPay} supplyInvoiceDebt={supplyInvoiceDebt}/>}
       <div style={{display:'grid',gridTemplateColumns:isMobile?'1fr':'1.3fr 0.7fr',gap:'16px'}}>
         <div style={{background:'rgba(17,24,39,.88)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'22px',padding:'20px',backdropFilter:'blur(24px)'}}>
           <h2 style={{margin:'0 0 16px',fontSize:'18px',color:'#f8fafc'}}>Ключевые объекты</h2>
-          {dashboardProjects.slice(0,dashboardProjectPreviewLimit).map(p=>{
+          {dashboardProjects.slice(0,dashboardProjectPreviewLimit).map((p,index)=>{
             const bs = dashboardBudgetSpentById.get(String(p.id)) || dashboardBudgetSpentByName.get(p.name) || {works:0,materials:0,unexpected:0,total:0};
-            const realProg = _projProgress(p);
+            const { percent: realProg, label } = readings[index];
             return (
               <div key={p.id} onClick={()=>{safeSetExpandedProject(p.id);safeNavigateTo('projects');}} style={{padding:'16px',borderRadius:'18px',background:'rgba(30,41,59,.62)',border:'1px solid rgba(148,163,184,.18)',marginBottom:'10px',cursor:'pointer'}}>
                 <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'12px'}}>
                   <div><div style={{fontWeight:'800',fontSize:'15px',color:'#f8fafc'}}>{p.name}</div><div style={{color:'#94a3b8',fontSize:'12px',marginTop:'3px'}}>{p.client||'Без заказчика'} · {p.status}</div></div>
-                  <span style={{display:'inline-flex',borderRadius:'999px',padding:'4px 10px',fontSize:'11px',fontWeight:'700',background:'rgba(234,88,12,.14)',color:'#fdba74',border:'1px solid rgba(234,88,12,.32)',whiteSpace:'nowrap'}}>{realProg}%</span>
+                  <span style={{display:'inline-flex',borderRadius:'999px',padding:'4px 10px',fontSize:'11px',fontWeight:'700',background:'rgba(234,88,12,.14)',color:'#fdba74',border:'1px solid rgba(234,88,12,.32)',whiteSpace:'nowrap'}}>{realProg === null ? '—' : realProg + '%'}</span>
                 </div>
-                <div style={{height:'6px',background:'rgba(148,163,184,.16)',borderRadius:'999px',overflow:'hidden',margin:'10px 0'}}>
+                <div style={{fontSize:12,color:'#cbd5e1',marginTop:6}}>{label}</div>
+                {realProg !== null && <div style={{height:'6px',background:'rgba(148,163,184,.16)',borderRadius:'999px',overflow:'hidden',margin:'10px 0'}}>
                   <div style={{height:'100%',borderRadius:'999px',background:'linear-gradient(90deg,#f97316,#22c55e)',width:`${realProg}%`}}/>
-                </div>
+                </div>}
                 <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:'8px'}}>
                   {showMoney && <><div style={{background:'rgba(30,41,59,.6)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'12px',padding:'10px'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Бюджет</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{formatRub(displayedProjectBudget(p,estimatesList))}</div></div>
                   <div style={{background:'rgba(30,41,59,.6)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'12px',padding:'10px'}} title={'Работы: '+formatRub(bs.works) + '\nМатериалы: '+formatRub(bs.materials)+(bs.unexpected>0?'\nДоп.соглашения: '+formatRub(bs.unexpected):'')}><div style={{color:'#94a3b8',fontSize:'11px'}}>Расходы</div><div style={{fontWeight:'700',color:'#86efac',fontSize:'13px',marginTop:'3px'}}>{formatRub(bs.total)}</div></div></>}

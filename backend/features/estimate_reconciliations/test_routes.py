@@ -9,6 +9,7 @@ from backend.features.estimate_reconciliations.service import reconciliation_vis
 class FakeApp:
     def __init__(self):
         self.routes = {}
+        self.audit = []
 
     def get(self, path):
         return self._register("GET", path)
@@ -177,7 +178,7 @@ class EstimateReconciliationRouteTests(unittest.TestCase):
                 "id": row[0],
                 **({"items": items} if items is not None else {}),
             },
-            "log_audit": lambda **_kwargs: None,
+            "log_audit": lambda **event: app.audit.append(event),
             "document_roles": ("директор", "прораб", "заказчик"),
             "estimate_write_roles": ("директор", "прораб", "сметчик"),
             "approval_roles": ("директор", "сметчик"),
@@ -330,7 +331,7 @@ class EstimateReconciliationRouteTests(unittest.TestCase):
 
         result = app.routes[("PUT", "/estimate-reconciliations/{id}")](
             7,
-            {"status": "Утверждена", "approvedBy": "Подмена"},
+            {"status": "Утверждена", "approvedBy": "Подмена", "companyId": 8, "projectId": 41, "userId": 1},
             x_company_id="4",
             x_company_mode="company",
             current_user=self._user(),
@@ -343,6 +344,10 @@ class EstimateReconciliationRouteTests(unittest.TestCase):
         self.assertEqual(params[-3:], (7, 100, 101))
         self.assertEqual(result, {"ok": True})
         self.assertTrue(connection.committed)
+        self.assertEqual(len(app.audit), 1)
+        event = app.audit[0]
+        self.assertEqual((event["owner_scope"], event["company_id"], event["project_id"], event["user_id"]),
+                         ("company", 4, 14, 9))
 
     def test_item_update_repeats_reconciliation_parent(self):
         cursor = FakeCursor()

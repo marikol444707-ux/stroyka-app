@@ -1,4 +1,5 @@
 import React from 'react';
+import { projectProgressReading } from '../utils/projectEconomyUtils';
 import HiddenActInternalReview from './HiddenActInternalReview';
 import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
 import { selectRegulatoryRecords, saveRegulatoryRecord } from '../utils/regulatoryRecordScope';
@@ -29,7 +30,7 @@ export default function SupervisorCabinetPage(props) {
     listSearch,
     setListSearch,
     matchSearch,
-    projectRealProgress,
+    projectPlanDone,
 
     showPreview,
     buildSupervisorMonthlyReport,
@@ -72,6 +73,7 @@ export default function SupervisorCabinetPage(props) {
       && qualityJournalOwnerId(project, 'companyId', 'company_id') === selectedCompanyId)
     : [];
   const myProject = assignedProjects.length === 1 ? assignedProjects[0] : null;
+  const progress = myProject && projectProgressReading(myProject, projectPlanDone);
 
   return (
     <div className="safe-page" style={{ minHeight: '100vh', backgroundColor: C.bg, '--safe-pad-top': '20px', '--safe-pad-x': '20px', '--safe-pad-bottom': '20px' }}>
@@ -115,7 +117,8 @@ export default function SupervisorCabinetPage(props) {
                   <b style={{ color: C.text, fontSize: '16px' }}>{myProject.name}</b>
                   <p style={{ color: C.textSec, margin: '4px 0 0', fontSize: '13px' }}>
                     {'Статус: ' + myProject.status}
-                    {' · Выполнено ' + (myProject.estimateSummary?.percent ?? projectRealProgress(myProject)) + '%'}
+                    {progress.percent !== null && ' · Выполнено ' + progress.percent + '%'}
+                    {' · ' + progress.label}
 
                   </p>
                 </div>

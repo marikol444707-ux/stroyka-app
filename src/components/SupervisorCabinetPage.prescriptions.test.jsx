@@ -69,3 +69,13 @@ test('site control issues prescriptions without money',()=>{
   expect(screen.getByRole('button',{name:/Выдать предписание/})).toBeInTheDocument();
   expect(screen.queryByText(/₽/)).toBeNull();
 });
+
+test.each([
+  [{progress:5}, 'Выполнено 5% · Ручная оценка'],
+  [{progress:5,estimateSummary:{source:'confirmed',percent:1}}, 'Выполнено 1% · По подтверждённым записям ЖПР'],
+  [{progress:5,estimateSummary:{source:'unlinked',percent:null}}, 'Есть работы без связи со сметой'],
+])('supervisor explains the progress source without disclosing sums %j', (row, label) => {
+  renderCabinet({projects:[{...project,...row}]});
+  expect(screen.getByText(t => t.includes(label))).toBeInTheDocument();
+  expect(screen.queryByText(/₽/)).toBeNull();
+});

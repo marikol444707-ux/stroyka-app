@@ -76,3 +76,17 @@ test.each(['менеджер_crm','технадзор','стройконтрол
   render(<DashboardPage ui={{C:{}}} data={{initialDataLoaded:true,user:{role}}} actions={{}} />);
   expect(mockStatsGrid.mock.calls[0][0].showMoney).toBe(!['менеджер_crm','технадзор','стройконтроль','прораб','главный_инженер'].includes(role));
 });
+
+test.each([
+  [[{progress:5}], 5, 'Ручная оценка'],
+  [[{progress:5,estimateSummary:{source:'confirmed',percent:0}}], 0, 'По подтверждённым записям ЖПР'],
+  [[{progress:5},{estimateSummary:{source:'confirmed',percent:1}}], 3, 'По журналу и ручным оценкам'],
+  [[{progress:5,estimateSummary:{source:'unlinked',percent:null}}], null, 'Не все объекты рассчитаны'],
+])('dashboard identifies the source of the percentage %j', (items, avgProg, progressLabel) => {
+  mockStatsGrid.mockClear();
+  const projects = items.map((item,i) => ({id:i+1, name:'Объект '+i, status:'В работе', ...item}));
+  const {getAllByText} = render(<DashboardPage ui={{C:{}}} data={{initialDataLoaded:true,user:{role:'прораб'},projects}}
+    actions={{projectPlanDone: p => ({source:'manual', percent:p.progress})}}/>);
+  expect(mockStatsGrid.mock.calls[0][0]).toMatchObject({avgProg,progressLabel});
+  if (items[0].progress && !items[0].estimateSummary) expect(getAllByText('Ручная оценка').length).toBeGreaterThan(0);
+});

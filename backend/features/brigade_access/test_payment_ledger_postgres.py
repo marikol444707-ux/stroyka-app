@@ -54,8 +54,13 @@ class BrigadeLedgerTests(unittest.TestCase):
     def test_foreign_actor_denied_before_ledger_details(self):
         paid = self.execute(self.body())
         brigade_id = self.link_payment(paid['projectPaymentId'])
-        self.api('stranger', 'DELETE', '/brigade-payments/' + str(brigade_id), expected=403)
-        self.assertEqual(self.sql('SELECT count(*) FROM brigade_payments WHERE id=%s', (brigade_id,)), [(1,)])
+        before = self.sql('SELECT id, amount FROM project_payments ORDER BY id')
+        # A director without membership in the contract company must not see its details.
+        denied = self.api('stranger', 'DELETE', '/brigade-payments/' + str(brigade_id), expected=404)
+        self.assertEqual(denied['detail'], 'Договор не найден')
+        self.assertEqual(self.sql('SELECT contract_id, project_payment_id FROM brigade_payments WHERE id=%s',
+                                  (brigade_id,)), [(self.contract, paid['projectPaymentId'])])
+        self.assertEqual(self.sql('SELECT id, amount FROM project_payments ORDER BY id'), before)
 
     def test_unmanaged_payment_with_supplier_note_still_reverses(self):
         payment_id = self.sql('''INSERT INTO project_payments

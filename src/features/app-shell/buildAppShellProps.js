@@ -215,7 +215,7 @@ export function buildAppShellProps({
     openEstimateControlReport,
     projectBudgetSpent,
     projectPaymentSignedAmount,
-    projectRealProgress,
+    projectPlanDone,
     roleColor,
     supplyControlIssues
   } = businessRuntime;
@@ -340,7 +340,7 @@ export function buildAppShellProps({
         openEstimateControlReport,
         projectBudgetSpent,
         projectPaymentSignedAmount,
-        projectRealProgress,
+        projectPlanDone,
         setDailyReportDate,
         setDarkMode: safeSetDarkMode,
         setDirectorAgentQuestion,
