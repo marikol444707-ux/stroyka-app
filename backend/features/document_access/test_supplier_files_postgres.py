@@ -151,6 +151,8 @@ class SupplierFilesPostgresTests(unittest.TestCase):
         offer,path,body=self.assigned()
         self.api('manager','PUT',path,body)
         self.api('director','PUT',path,{'action':'select'})
+        self.api('manager','POST',path+'/ship',{'requestId':str(uuid4()),'shippedQuantity':1},expected=409)
+        self.api('manager','POST',path+'/create-invoice',{'invoiceNumber':'Zero receipt','amount':100})
         delivery=self.api('manager','POST',path+'/ship',{'requestId':str(uuid4()),'shippedQuantity':1})
         first=self.buyer_upload();second=self.buyer_upload();unrelated=self.buyer_upload()
         self.assertEqual(self.raw('manager','GET',second['contentUrl']).status_code,403)
@@ -183,7 +185,15 @@ class SupplierFilesPostgresTests(unittest.TestCase):
         self.assertEqual(self.raw('manager','GET',url).status_code,200)
         self.sql("UPDATE file_ownership SET deletion_status='pending' WHERE id=%s",(file['fileId'],))
         self.assertEqual(self.raw('manager','GET',url).status_code,410)
-        self.api('manager','POST','/supplier-invoices',{'offerId':offer['id'],'fileUrl':url},expected=409)
+        # The supplier manager bills through the selected offer, outside the buyer's company context.
+        self.api('director','PUT',path,{'action':'select'})
+        before=self.sql('SELECT id, file_url FROM supplier_invoices ORDER BY id')
+        self.api('manager','POST','/supplier-invoices',{'offerId':offer['id'],'fileUrl':url},expected=403)
+        for saved_url in (legacy, url):
+            error=self.api('manager','POST',path+'/create-invoice',
+                           {'invoiceNumber':'Deleted attachment','amount':100,'fileUrl':saved_url},expected=403)
+            self.assertEqual(error['detail'],'Файл не относится к этому КП или удалён')
+        self.assertEqual(self.sql('SELECT id, file_url FROM supplier_invoices ORDER BY id'),before)
 
     def test_expired_buyer_subscription_blocks_supplier_upload_without_creating_file(self):
         offer,_,_=self.assigned()
