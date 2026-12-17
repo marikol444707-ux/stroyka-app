@@ -8,6 +8,7 @@ from pathlib import Path
 
 MAX_VIOLATIONS = 100
 EXPECTED_CANDIDATES = {
+    ("backend/features/saby/upd.py", "material_index"),
     ("backend/features/supply_requests/routes.py", "material_options"),
     (
         "src/features/estimates/projectEstimateRuntime.jsx",

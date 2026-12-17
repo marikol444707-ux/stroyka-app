@@ -1600,6 +1600,96 @@
         }
       ],
       "methods": [
+        "GET"
+      ],
+      "path": "/company-documents/saby/{company_id}/{project_id}/pending"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "session",
+          "parameter": "s",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/company-documents/saby/{company_id}/{project_id}/pending/{item_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "session",
+          "parameter": "s",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/company-documents/saby/{company_id}/{project_id}/pending/{item_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "session",
+          "parameter": "s",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/company-documents/saby/{company_id}/{project_id}/register"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "session",
+          "parameter": "s",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/company-documents/saby/{company_id}/{project_id}/review/{item_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "session",
+          "parameter": "s",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "POST"
       ],
       "path": "/company-documents/saby/{company_id}/{project_id}/xml"
