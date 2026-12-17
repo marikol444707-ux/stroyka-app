@@ -25,7 +25,7 @@ const labels = {pending:'У директора на согласовании', a
   denied:'Директор отказал', issued:'Оригинал выдан'};
 
 export default function ControlOriginals({projectId, director=false, fileSrc, docs=[]}) {
-  const path = API+'/control-originals/'+projectId;
+  const path = API+'/project-documents/control-originals/'+projectId;
   const [rows,setRows] = useState([]);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');

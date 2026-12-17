@@ -836,7 +836,7 @@ class CompanyBoundaries(unittest.TestCase):
         url = up.json()['contentUrl']
         did = self.api('director','POST','/project-documents',
             dict(projectId=f['projectId'],docType='Схема',number='111',scanUrl=url))['id']
-        root = '/control-originals/'+str(f['projectId'])
+        root = '/project-documents/control-originals/'+str(f['projectId'])
         base = root+'/'+str(did)+'/'
         def latest():
             return next(r for r in self.api(role,'GET',root) if r['documentId']==did)

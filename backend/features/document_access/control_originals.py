@@ -62,7 +62,7 @@ def register_original_routes(app, deps, load_file, authorize_file, build_respons
         finally:
             conn.close()
 
-    @app.get('/control-originals/{project_id}')
+    @app.get('/project-documents/control-originals/{project_id}')
     def list_requests(project_id: int, response: Response, current=Depends(user),
                       company: Optional[str] = Header(None, alias='X-Company-Id'),
                       mode: Optional[str] = Header(None, alias='X-Company-Mode')):
@@ -84,7 +84,7 @@ def register_original_routes(app, deps, load_file, authorize_file, build_respons
                         (cid, project_id, cid, project_id, director, actor['id'], director))
             return cur.fetchall()
 
-    @app.post('/control-originals/{project_id}/{document_id}/{action}')
+    @app.post('/project-documents/control-originals/{project_id}/{document_id}/{action}')
     def act(project_id: int, document_id: int, action: str, body: dict, current=Depends(user),
             company: Optional[str] = Header(None, alias='X-Company-Id'),
             mode: Optional[str] = Header(None, alias='X-Company-Mode')):
