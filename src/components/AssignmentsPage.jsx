@@ -634,6 +634,7 @@ export default function AssignmentsPage({
           actionLabel: 'Открыть объект',
           actionPayload: JSON.stringify({
             type: 'manual_assignment',
+            ...(row.assignedUserId ? { assignedUserId: row.assignedUserId } : {}),
             source: 'assignments_page',
             projectName,
           }),
@@ -755,7 +756,7 @@ export default function AssignmentsPage({
                     <select
                       aria-label="Роль исполнителя"
                       value={row.assignedRole}
-                      onChange={e => updateDraftRow(row.id, { assignedRole: e.target.value, assignedTo: '' })}
+                      onChange={e => updateDraftRow(row.id, { assignedRole: e.target.value, assignedTo: '', assignedUserId: null })}
                       style={inp}
                     >
                       <option value="">Роль</option>
@@ -771,7 +772,14 @@ export default function AssignmentsPage({
                     <select
                       aria-label="Исполнитель"
                       value={row.assignedTo}
-                      onChange={e => updateDraftRow(row.id, { assignedTo: e.target.value })}
+                      onChange={e => {
+                        const option = e.target.selectedOptions[0];
+                        updateDraftRow(row.id, {
+                          assignedTo: e.target.value,
+                          assignedUserId: option?.dataset.userId || null,
+                          assignedRole: option?.dataset.role || row.assignedRole,
+                        });
+                      }}
                       style={inp}
                     >
                       <option value="">Исполнитель не выбран</option>
@@ -779,7 +787,7 @@ export default function AssignmentsPage({
                       {assigneeGroups.map(group => (
                         <optgroup key={group.role} label={group.label}>
                           {group.items.map(item => (
-                            <option key={item.id || item.email || item.name} value={userDisplayName(item)}>
+                            <option key={item.id || item.email || item.name} value={userDisplayName(item)} data-user-id={item.id} data-role={item.role}>
                               {userDisplayName(item) + (item.role ? ' / ' + roleLabel(item.role) : '')}
                             </option>
                           ))}

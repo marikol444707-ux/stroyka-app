@@ -161,14 +161,18 @@ def _insert_ai_task(cur, data: dict, current_user: dict, task_owner: dict = None
     owner = task_owner or resolve_task_owner(cur, data, system_project_name=SYSTEM_PROJECT_NAME)
     project_name = owner["projectName"]
     dedupe_key = _ai_task_dedupe_key(data)
-    assignment = _normalize_ai_assignment(
-        cur,
-        project_name,
-        data.get("assignedRole") or data.get("assigned_role") or "",
-        data.get("assignedTo") or data.get("assigned_to") or "",
-        data.get("assignmentGroup") or data.get("assignment_group") or "",
-        company_id=owner.get("companyId"),
-    )
+    assignment = None
+    if owner.get("companyId"):
+        assignment = _ai_assignment_api().manual_recipient(cur, owner["companyId"], project_name, data)
+    if assignment is None:
+        assignment = _normalize_ai_assignment(
+            cur,
+            project_name,
+            data.get("assignedRole") or data.get("assigned_role") or "",
+            data.get("assignedTo") or data.get("assigned_to") or "",
+            data.get("assignmentGroup") or data.get("assignment_group") or "",
+            company_id=owner.get("companyId"),
+        )
     cur.execute("""
         INSERT INTO ai_tasks (
             owner_scope, company_id, project_id, finding_id, project_name, title, description, assigned_role, assigned_to,

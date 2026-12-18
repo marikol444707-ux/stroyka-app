@@ -173,3 +173,19 @@ test.each(['empty','error'])('failed upload requires an explicit decision (%s)',
   expect(send).toBeEnabled();
   expect(screen.getByPlaceholderText('Краткий отчет по поручению')).toHaveValue('Готово');
 });
+
+test('selecting a person first retains their role and user ID', async () => {
+  const createAiTask = jest.fn().mockResolvedValue({id:7});
+  render(<AssignmentsPage C={{}} user={{role:'директор'}} projects={[{id:1,name:'Лицей'}]}
+    users={[{id:18,name:'Заместитель А',role:'зам_директора'}]} createAiTask={createAiTask}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Поручение'}));
+  fireEvent.change(screen.getByLabelText('Объект поручения'),{target:{value:'Лицей'}});
+  fireEvent.change(screen.getByPlaceholderText('Что нужно сделать'),{target:{value:'Сверка'}});
+  fireEvent.change(screen.getByLabelText('Исполнитель'),{target:{value:'Заместитель А'}});
+  expect(screen.getByLabelText('Роль исполнителя')).toHaveValue('зам_директора');
+  fireEvent.click(screen.getByText('Создать'));
+  await waitFor(() => expect(screen.queryByText('Новое поручение')).toBeNull());
+  const [row] = createAiTask.mock.calls[0];
+  expect(row).toMatchObject({assignedRole:'зам_директора', assignedTo:'Заместитель А'});
+  expect(JSON.parse(row.actionPayload).assignedUserId).toBe('18');
+});
