@@ -14,6 +14,7 @@ class ShipmentPostgresTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         support.SupplierResponsePostgresTests.setUpClass.__func__(cls)
+        support.chain_support.install_receipt_ownership(cls.main)
     api = support.SupplierResponsePostgresTests.api
     sql = support.SupplierResponsePostgresTests.sql
     quote = support.SupplierResponsePostgresTests.quote
@@ -127,3 +128,23 @@ class ShipmentPostgresTests(unittest.TestCase):
         self.api('accountant', 'PUT', invoice_path, dict(status='Оплачен', paidAmount=100))
         self.assertEqual(self.sql('SELECT company_id,status,paid_amount FROM supplier_invoices WHERE id=%s',
                                   (invoice['id'],)), [(self.fixture['companyId'], 'Оплачен', 100)])
+
+    def test_taxable_quote_requires_amount_and_full_receipt_preserves_tax(self):
+        offer, ship_path, _ = self.approved(invoiced=False)
+        issued = ship_path.removesuffix('/ship') + '/create-invoice'
+        data = dict(invoiceNumber=str(uuid4()), amount=100)
+        self.assertEqual(self.sql("SELECT vat_included FROM supplier_offers WHERE id=%s",
+                                  (offer['id'],)), [(True,)])
+        self.assertEqual(self.sql(
+            "SELECT abs(extract(epoch FROM responded_at - (CURRENT_TIMESTAMP AT TIME ZONE 'UTC'))) < 60 "
+            "FROM supplier_offers WHERE id=%s", (offer['id'],)), [(True,)])
+        self.api('supplier', 'POST', issued, dict(data, vatAmount=''), expected=400)
+        self.api('supplier', 'POST', issued, dict(data, vatAmount=False), expected=400)
+        self.api('supplier', 'POST', issued, dict(data, vatAmount='1.234'), expected=400)
+        invoice = self.api('supplier', 'POST', issued, dict(data, vatAmount='12.34'))
+        shipment = self.api('supplier', 'POST', ship_path, dict(requestId=str(uuid4()),
+            shippedQuantity=1, waybillNumber=str(uuid4()), waybillDate='2026-09-16'))
+        self.receipt(shipment, 1)
+        self.assertEqual(self.sql("SELECT total_base,total_vat,total_with_vat FROM warehouse_invoices "
+                                  "WHERE supplier_invoice_id=%s AND company_id=2", (invoice['id'],)),
+                         [(Decimal('87.66'), Decimal('12.34'), Decimal('100.00'))])

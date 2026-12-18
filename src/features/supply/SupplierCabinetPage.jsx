@@ -638,8 +638,8 @@ export default function SupplierCabinetPage({
                           <input type='number' step='any' inputMode='decimal' value={newOfferInvoice.amount} onChange={e=>setNewOfferInvoice({...newOfferInvoice,amount:e.target.value})} style={{...inp,marginBottom:0}}/>
                         </div>
                         <div>
-                          <label style={{fontSize:'11px',color:C.textSec,display:'block',marginBottom:'3px'}}>в т.ч. НДС (₽); без НДС — 0</label>
-                          <input type='number' step='any' inputMode='decimal' value={newOfferInvoice.vatAmount} onChange={e=>setNewOfferInvoice({...newOfferInvoice,vatAmount:e.target.value})} style={{...inp,marginBottom:0}}/>
+                          <label style={{fontSize:'11px',color:C.textSec,display:'block',marginBottom:'3px'}}>{o.vatIncluded === true ? 'НДС по счёту (₽) *' : 'Без НДС (0 ₽)'}</label>
+                          <input type='number' step='any' inputMode='decimal' aria-label="Сумма НДС по счёту" aria-required={o.vatIncluded === true} value={newOfferInvoice.vatAmount} onChange={e=>setNewOfferInvoice({...newOfferInvoice,vatAmount:e.target.value})} style={{...inp,marginBottom:0}}/>
                         </div>
                       </div>
                       {process.env.REACT_APP_SUPPLIER_VAT_RECEIPTS_ENABLED==='true' && o.vatIncluded===true &&
@@ -651,7 +651,7 @@ export default function SupplierCabinetPage({
                         onChange={id=>setNewOfferInvoice(current=>({...current,contractVersionId:id,contractOfferId:id?o.id:null}))}/>
                       <SupplierAttachmentInput onBusy={setAttachmentBusy} offerId={o.id} uploadPhoto={uploadPhoto} label="Прикрепить счёт (PDF/фото)" attached={newOfferInvoice.fileUrl} onUploaded={url=>setNewOfferInvoice(current=>({...current,fileUrl:url}))}/>
                       <div style={{display:'flex',gap:'8px'}}>
-                        <button disabled={attachmentBusy || (process.env.REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED==='true' && (!newOfferInvoice.contractVersionId || newOfferInvoice.contractOfferId!==o.id))} onClick={async()=>{await createInvoiceFromOffer(o.id);await inboxState?.reload();}} style={btnO}><Check size={14}/>Отправить счёт</button>
+                        <button disabled={attachmentBusy || (process.env.REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED==='true' && (!newOfferInvoice.contractVersionId || newOfferInvoice.contractOfferId!==o.id))} onClick={async()=>{await createInvoiceFromOffer(o.id,{vatIncluded:o.vatIncluded});await inboxState?.reload();}} style={btnO}><Check size={14}/>Отправить счёт</button>
                         <button type="button" disabled={attachmentBusy} onClick={async()=>{await createInvoiceFromOffer(o.id,{draft:true});await inboxState?.reload();}} style={btnG}>Сохранить черновик</button>
                         <button disabled={attachmentBusy} onClick={()=>setInvoicingOfferId(null)} style={btnG}><X size={14}/>Отмена</button>
                       </div>

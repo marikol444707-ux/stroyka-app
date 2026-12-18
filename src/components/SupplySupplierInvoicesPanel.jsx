@@ -82,12 +82,18 @@ function SupplySupplierInvoicesPanel({
     setNewSupplierInvoice(null);
   };
 
-  const approveInvoice = async (invoice) => {
-    await fetch(API+'/supplier-invoices/'+invoice.id,{
+  const approveInvoice = async (invoice, total) => {
+    if (!window.confirm('Утвердить счёт № ' + invoice.invoiceNumber + ' от «' + invoice.supplierName + '» на ' + formatRub(total) + '?')) return;
+    const response = await fetch(API+'/supplier-invoices/'+invoice.id,{
       method:'PUT',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify({status:'Утверждён',approvedBy:user.name,approvedAt:today()}),
     });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      alert(error.detail || 'Не удалось утвердить счёт');
+      return;
+    }
     await loadAll();
   };
 
@@ -241,10 +247,10 @@ function SupplySupplierInvoicesPanel({
                         </div>
                         <div style={{display:'flex',gap:'4px',alignItems:'center',flexWrap:'wrap'}}>
                           <span style={invoiceBadge(invoice)}>{invoice.status}</span>
-                          {canPay&&invoice.status==='На утверждении'&&<button onClick={()=>approveInvoice(invoice)} style={{...btnGr,padding:'4px 8px',fontSize:'11px'}}>✅</button>}
+                          {canPay&&invoice.status==='На утверждении'&&<button onClick={()=>approveInvoice(invoice, total)} style={{...btnGr,padding:'4px 8px',fontSize:'11px'}}>Утвердить счёт</button>}
                           {process.env.REACT_APP_SUPPLIER_PAYMENTS_ENABLED !== 'true' && canPay&&(invoice.status==='Утверждён'||invoice.status==='Частично оплачен')&&owe>0&&<button onClick={()=>payInvoice(invoice, total, paidAmount, owe)} style={{...btnO,padding:'4px 8px',fontSize:'11px'}}>💰 Зафиксировать оплату</button>}
                           {canPay && <SupplierPaymentButton document={invoice} documentKind="invoice" companyContext={companyContext} user={user} onSuccess={loadAll} style={btnO} />}
-                          {canPay&&<button onClick={()=>deleteInvoice(invoice)} style={{...btnR,padding:'4px 8px'}}><Trash2 size={11}/></button>}
+                          {canPay&&<button aria-label="Удалить счёт" onClick={()=>deleteInvoice(invoice)} style={{...btnR,padding:'4px 8px'}}><Trash2 size={11}/></button>}
                         </div>
                       </div>
                     </div>

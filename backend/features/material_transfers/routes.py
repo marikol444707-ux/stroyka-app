@@ -83,6 +83,38 @@ def register_material_transfers_module(app, deps):
         cur.close(); conn.close()
         return [{"id":r[0],"projectName":r[1],"fromLocation":r[2],"toPerson":r[3],"toPersonRole":r[4],"workPackage":r[5] or "","materialName":r[6],"quantity":float(r[7] or 0),"unit":r[8],"transferDate":str(r[9]) if r[9] else "","signed":r[10],"signedAt":str(r[11]) if r[11] else "","notes":r[12] or "","createdBy":r[13] or "","createdAt":str(r[14]),"toUserId":r[15],"invoiceId":r[16],"invoiceLineKey":r[17] or "","invoiceLineIndex":r[18],"invoiceNumber":r[19] or "","companyId":r[20],"projectId":r[21],"issuePartySnapshot":r[22],"issuePartySnapshotHash":r[23] or "","issuePartySnapshotFrozenAt":str(r[24]) if r[24] else "","receiptPartySnapshot":r[25],"receiptPartySnapshotHash":r[26] or "","receiptPartySnapshotFrozenAt":str(r[27]) if r[27] else ""} for r in rows]
 
+    @router.get("/material-transfers/recipients")
+    def material_transfer_recipients(
+        project_id: int,
+        x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
+        current_user: dict = Depends(get_current_user),
+    ):
+        """Only identities that can receive stock, never payroll or staff records."""
+        from ..project_access.service import require_project_write_actor, resolve_project_parent
+        conn = get_db()
+        try:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                context = _resolve_work_company_context(
+                    cur, current_user, None, "write",
+                    x_company_id=x_company_id, x_company_mode=x_company_mode,
+                )
+                actor = require_project_write_actor(effective_company_actors(current_user, context), WAREHOUSE_ROLES)
+                project = resolve_project_parent(cur, actor, project_id=project_id)
+                require_project_or_warehouse_access(actor, project["name"])
+                cur.execute("""SELECT u.id, u.name, m.role, m.assigned_projects, m.assigned_packages
+                               FROM user_company_roles m JOIN users u ON u.id=m.user_id
+                               WHERE m.company_id=%s AND COALESCE(u.active,TRUE)
+                                 AND COALESCE(m.active,TRUE)
+                                 AND m.role IN ('мастер','бригадир','субподрядчик')
+                               ORDER BY u.name,u.id""", (actor["companyId"],))
+                return [{"userId": r["id"], "name": r["name"], "role": r["role"]}
+                        for r in cur.fetchall()
+                        if project["name"] in _safe_project_list(r["assigned_projects"])
+                        and _safe_project_list(r["assigned_packages"])]
+        finally:
+            conn.close()
+
     @router.post("/material-transfers")
     def create_material_transfer(
         data: dict,
@@ -229,6 +261,9 @@ def register_material_transfers_module(app, deps):
                 receiver = receivers[0] if receivers else None
                 if not receiver:
                     raise HTTPException(status_code=400, detail="Получатель материала должен быть активным пользователем с ролью мастер, субподрядчик или бригадир")
+                if to_user_id and (receiver["role"] != to_person_role or
+                                   (to_person and receiver["name"].strip() != to_person)):
+                    raise HTTPException(409, "Получатель изменился. Откройте выдачу заново и выберите исполнителя.")
                 to_user_id = receiver.get("id")
                 to_person = receiver.get("name") or to_person
                 to_person_role = receiver.get("role") or to_person_role

@@ -82,7 +82,7 @@ export default function ProjectPrescriptionsPanel({
             onChange={event => setNewPrescription({...newPrescription, violation: event.target.value})}
             style={{...inp, height: '80px', resize: 'vertical'}}
           />
-          <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px'}}>
+          <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,180px),1fr))', gap: '8px'}}>
             <input
               type="date"
               placeholder="Устранить до"
@@ -110,7 +110,7 @@ export default function ProjectPrescriptionsPanel({
 
       {prescriptions.map(item => (
         <div key={item.id} style={{...card, padding: '14px', marginBottom: '8px', borderLeft: '3px solid ' + statusColor(item.status)}}>
-          <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start'}}>
+          <div style={{display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 10, overflowWrap: 'anywhere'}}>
             <div>
               {item.fixNotes && <p>{item.fixNotes}</p>}
               {item.photoUrl && <button onClick={()=>setShowPhotoModal?.(fileSrc ? fileSrc(item.photoUrl.split(',')[0]) : item.photoUrl)}>Фото предписания</button>}
@@ -121,16 +121,16 @@ export default function ProjectPrescriptionsPanel({
                 {'Выдал: ' + item.issuedBy + (item.deadline ? ' · До: ' + item.deadline : '') + (item.responsible ? ' · Ответственный: ' + item.responsible : '')}
               </p>
             </div>
-            <div style={{display: 'flex', gap: '6px', alignItems: 'center'}}>
+            <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', minWidth: 0}}>
               <span style={badge(statusColor(item.status), statusLight(item.status), statusBorder(item.status))}>{item.status}</span>
               <button type="button" onClick={() => {
                 const html = '<h2>Предписание' + (item.number ? ' № ' + item.number : '') + '</h2><p>Объект: ' + (item.projectName || projectName || '') + '</p><p>' + (item.violation || '') + '</p><p>Срок: ' + (item.deadline || '—') + '</p><p>Статус: ' + (item.status || 'Открыто') + '</p>';
                 if (typeof doPrint === 'function') doPrint(html);
               }} style={{...btnG, padding: '4px 8px', fontSize: '11px'}}>Распечатать</button>
-              {['Открыто','В работе'].includes(item.status) && <div>
-                <textarea aria-label="Комментарий об устранении" placeholder="Что исправлено" value={answers[item.id]?.note||''}
+              {['Открыто','В работе'].includes(item.status) && <div style={{display:'grid', gap:8, flexBasis:'100%', minWidth:0, gridTemplateColumns:'minmax(0,1fr)'}}>
+                <textarea style={{...inp, width:"100%", minWidth:0, boxSizing:"border-box", minHeight:72, resize:"vertical"}} aria-label="Комментарий об устранении" placeholder="Что исправлено" value={answers[item.id]?.note||''}
                   onChange={e=>setAnswers({...answers,[item.id]:{...answers[item.id],note:e.target.value}})}/>
-                <input aria-label="Фото устранения" type="file" accept="image/*"
+                <input style={{width:"100%", minWidth:0, boxSizing:"border-box"}} aria-label="Фото устранения" type="file" accept="image/*"
                   onChange={e=>setAnswers({...answers,[item.id]:{...answers[item.id],file:e.target.files[0]}})}/>
                 <button disabled={busy} onClick={()=>markFixed(item.id)} style={btnGr}>Устранено</button>
               </div>}
