@@ -626,7 +626,7 @@ def register_own_expenses_module(app, deps):
 
             cur.execute(
                 """SELECT id,project_name,employee_name,description,amount,
-                          photo_url,date,status,approved_by,category,employee_id,company_id,project_id
+                          photo_url,date,status,approved_by,category,employee_id,company_id,project_id,rejection_reason
                      FROM public.own_expenses
                     WHERE """
                 + " AND ".join(where)
@@ -648,6 +648,7 @@ def register_own_expenses_module(app, deps):
                     else "",
                     "status": _row_value(row, "status", 7) or "Ожидает",
                     "approvedBy": _row_value(row, "approved_by", 8) or "",
+                    "rejectionReason": _row_value(row, "rejection_reason", 13) or "",
                     "category": _row_value(row, "category", 9) or "other",
                     "employeeId": _row_value(row, "employee_id", 10),
                 }
@@ -898,6 +899,9 @@ def register_own_expenses_module(app, deps):
                 cur, current_user, "update", x_company_id, x_company_mode
             )
             status = data.get("status", "Ожидает")
+            reason = data.get("rejectionReason", "") if status == "Отклонено" else ""
+            if not isinstance(reason, str) or len(reason.strip()) > 1000 or chr(0) in reason:
+                raise HTTPException(400, "Причина отклонения должна быть текстом до 1000 символов")
             if status not in ("Ожидает", "Возмещено", "Отклонено"):
                 raise HTTPException(status_code=400, detail="Статус личной траты недопустим")
             expense = _verified_own_expense(cur, actor["companyId"], id, lock=True)
@@ -935,10 +939,10 @@ def register_own_expenses_module(app, deps):
                 )
             cur.execute(
                 """UPDATE public.own_expenses
-                      SET status=%s,approved_by=%s
+                      SET status=%s,approved_by=%s,rejection_reason=%s
                     WHERE id=%s AND company_id=%s
                       AND company_scope_verified IS TRUE""",
-                (status, _actor_name(actor), id, actor["companyId"]),
+                (status, _actor_name(actor), reason.strip() or None, id, actor["companyId"]),
             )
             if status == "Отклонено":
                 cur.execute(

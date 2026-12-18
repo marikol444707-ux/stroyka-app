@@ -473,6 +473,11 @@ def _ensure_supply_delivery_invoice_prepared(cur, delivery, received_qty=None, r
         offer_id=delivery.get('offer_id'),
         delivery=delivery,
     )
+    vat_label = "НДС по строке счёта" if receipt_tax else "Без НДС"
+    if linked_supplier_invoice_id and not receipt_tax and delivery.get("offer_id"):
+        from ..supplier_payments.receipt_vat_runtime import whole_invoice_tax
+        vat_label, receipt_base, receipt_vat_amount = whole_invoice_tax(
+            cur, company_id, linked_supplier_invoice_id, delivery, Decimal(str(total)))
     receipt_originals = delivery.get('receipt_original_urls') or ([delivery['photo_url']] if delivery.get('photo_url') else [])
     try:
         cur.execute("""INSERT INTO warehouse_invoices
@@ -483,7 +488,7 @@ def _ensure_supply_delivery_invoice_prepared(cur, delivery, received_qty=None, r
 	                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
 	                       RETURNING id""",
 	                    (company_id, number, date_value, delivery.get('supplier_id'), delivery.get('supplier_name') or "",
-                         accepted_by or delivery.get('received_by') or "", project, project, "НДС по строке счёта" if receipt_tax else "Без НДС",
+                         accepted_by or delivery.get('received_by') or "", project, project, vat_label,
                          _json.dumps(items, ensure_ascii=False), receipt_base, receipt_vat_amount, total,
 		                     "Принята", accepted_by or delivery.get('received_by') or "Снабжение",
 		                     delivery.get('photo_url') or "", "supply_delivery", delivery_id,

@@ -173,12 +173,26 @@ export default function ProjectFinancePanel({
     }
   };
 
-  const updateOwnExpenseStatus = async (expenseId, status) => {
-    await fetch(API + '/own-expenses/' + expenseId, {
+  const updateOwnExpenseStatus = async (expense, status) => {
+    const expenseId = expense.id;
+    if (status === 'Возмещено' && !window.confirm('Подтвердить возмещение ' + formatRub(expense.amount) + ' сотруднику «' + (expense.employeeName || '—') + '»?')) return;
+    const reason = status === 'Отклонено'
+      ? window.prompt('Почему отклоняете трату? Сотрудник увидит объяснение.', '') : undefined;
+    if (reason === null) return;
+    if (reason !== undefined && (!reason.trim() || reason.trim().length > 1000)) {
+      window.alert('Укажите причину отклонения до 1000 символов');
+      return;
+    }
+    const response = await fetch(API + '/own-expenses/' + expenseId, {
       method: 'PUT',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({status}),
+      body: JSON.stringify({status, rejectionReason: reason?.trim()}),
     });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      window.alert(error.detail || 'Не удалось изменить статус траты');
+      return;
+    }
     await loadAll();
   };
 
@@ -411,17 +425,17 @@ export default function ProjectFinancePanel({
           {toReimburse.map(e => {
             const urls = (e.photoUrl || '').split(',').filter(Boolean);
             return (
-              <div key={e.id} style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid ' + C.border}}>
+              <div key={e.id} style={{display: 'flex', flexWrap: 'wrap',  justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid ' + C.border}}>
                 <div>
                   <b style={{fontSize: '13px', color: C.text}}>{e.employeeName}</b>
                   <p style={{color: C.textSec, margin: '2px 0', fontSize: '12px'}}>{e.description}</p>
                 </div>
-                <div style={{display: 'flex', gap: '6px', alignItems: 'center'}}>
+                <div style={{display: 'flex', flexWrap: 'wrap',  gap: '6px', alignItems: 'center'}}>
                   <b style={{color: C.accent, fontSize: '13px'}}>{formatRub(Number(e.amount))}</b>
                   {urls.length === 1 && <button onClick={() => setShowPhotoModal(fileSrc(urls[0]))} style={{...btnG, padding: '3px 8px', fontSize: '11px'}}>📷</button>}
                   {urls.length > 1 && <button onClick={() => setShowPhotoModal(fileSrc(urls[0]))} style={{...btnG, padding: '3px 8px', fontSize: '11px'}}>📷 {urls.length}</button>}
-                  <button onClick={() => updateOwnExpenseStatus(e.id, 'Возмещено')} style={{...btnO, padding: '3px 8px', fontSize: '11px'}}>✅</button>
-                  <button onClick={() => updateOwnExpenseStatus(e.id, 'Отклонено')} style={{...btnR, padding: '3px 8px', fontSize: '11px'}}>❌</button>
+                  <button onClick={() => updateOwnExpenseStatus(e, 'Возмещено')} style={{...btnO, padding: '3px 8px', fontSize: '11px'}}>Возместить</button>
+                  <button onClick={() => updateOwnExpenseStatus(e, 'Отклонено')} style={{...btnR, padding: '3px 8px', fontSize: '11px'}}>Отклонить</button>
                 </div>
               </div>
             );

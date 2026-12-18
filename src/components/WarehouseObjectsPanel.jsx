@@ -49,7 +49,6 @@ export default function WarehouseObjectsPanel({
   supplyRequests,
   _normalizeUnit,
   convertUnits,
-  staff,
   getProjectWorkPackageOptions,
   setMaterials,
   notify,
@@ -88,6 +87,29 @@ export default function WarehouseObjectsPanel({
   const selectedMaterialControlProject = React.useMemo(() => {
     return uniqueStoredProjectForName(visibleWarehouseProjects, selectedWarehouseProject);
   }, [selectedWarehouseProject, visibleWarehouseProjects]);
+  const projectId = selectedMaterialControlProject?.id;
+  const recipientScope = showTransferForm && projectId
+    ? JSON.stringify([selectedMaterialControlProject.companyId, projectId, user?.id, user?.role]) : '';
+  const [recipientList, setRecipientList] = React.useState(null);
+  React.useEffect(() => {
+    setRecipientList(null);
+    if (!recipientScope) return undefined;
+    let active = true;
+    fetch(API + '/material-transfer-recipients?project_id=' + encodeURIComponent(projectId))
+      .then(async response => {
+        const rows = await response.json();
+        if (!response.ok || !Array.isArray(rows)) throw new Error('recipients');
+        if (active) setRecipientList({scope: recipientScope, rows});
+      })
+      .catch(() => {
+        if (active) setRecipientList({scope: recipientScope, rows: [], failed: true});
+      });
+    return () => { active = false; };
+  }, [recipientScope, projectId]);
+  const loaded = recipientList?.scope === recipientScope;
+  const recipients = loaded ? recipientList.rows : [];
+  const recipient = recipients.find(row => String(row.userId) === String(newTransfer?.toUserId)
+    && row.name === newTransfer?.toPerson && row.role === newTransfer?.toPersonRole);
   const projectStockSummaries = React.useMemo(() => {
     const summaries = new Map();
     visibleWarehouseProjects.forEach(project => {
@@ -198,7 +220,7 @@ export default function WarehouseObjectsPanel({
   const transferOverStock = selectedTransferItems.some(overStockForItem);
   const canSaveObjectTransfer = selectedTransferItems.length > 0 &&
     selectedTransferItems.every(item => toNum(item.quantity) > 0) &&
-    !!newTransfer.toPerson &&
+    !!recipient &&
     !transferMissingPackage &&
     !transferOverStock;
   React.useEffect(() => {
@@ -619,54 +641,33 @@ export default function WarehouseObjectsPanel({
                 })}
               </>
             )}
-            <select
-              value={newTransfer.toUserId ? 'user:' + newTransfer.toUserId : newTransfer.toPerson}
+            <select aria-label="Кому передать" disabled={!recipients.length}
+              value={recipient?.userId || ''}
               onChange={event => {
-                const rawValue = event.target.value;
-                const staffRow = rawValue.startsWith('user:') ? (staff || []).find(item => String(item.id) === rawValue.slice(5)) : null;
-                const requesterRow = !staffRow ? (staff || []).find(item => item.name === rawValue) : null;
-                const personRow = staffRow || requesterRow;
-                setNewTransfer(prev => ({ ...prev, toPerson: personRow ? personRow.name : rawValue, toPersonRole: personRow ? personRow.role : '', toUserId: personRow ? personRow.id : '' }));
+                const selected = recipients.find(row => String(row.userId) === event.target.value);
+                setNewTransfer(prev => ({ ...prev, toPerson: selected?.name || '',
+                  toPersonRole: selected?.role || '', toUserId: selected?.userId || '' }));
               }}
               style={inp}
             >
-              <option value=''>Кому передать *</option>
-              {(() => {
-                const materialNames = selectedTransferItems.map(item => (item.materialName || '').toLowerCase().trim()).filter(Boolean);
-                const requesters = new Map();
-                (supplyRequests || [])
-                  .filter(request => request.project === selectedWarehouseProject && (request.status === 'Утверждена' || request.status === 'Подтверждена прорабом' || request.status === 'Новая'))
-                  .forEach(request => {
-                    if (materialNames.length > 0) {
-                      const requestName = (request.materialName || '').toLowerCase();
-                      const matchesAny = materialNames.some(materialName => requestName.includes(materialName.split(' ')[0]) || materialName.includes(requestName.split(' ')[0] || ''));
-                      if (!matchesAny) return;
-                    }
-                    if (request.createdBy && !requesters.has(request.createdBy)) {
-                      requesters.set(request.createdBy, { name: request.createdBy, role: request.requestedByRole || '', quantity: request.quantity, unit: request.unit });
-                    }
-                  });
-                const requesterNames = new Set(requesters.keys());
-                return (
-                  <>
-                    {requesters.size > 0 && (
-                      <optgroup label="📋 Заявляли этот материал">
-                        {Array.from(requesters.values()).map((requester, index) => (
-                          <option key={'wreq-' + index} value={(staff || []).find(item => item.name === requester.name) ? 'user:' + (staff || []).find(item => item.name === requester.name).id : requester.name}>
-                            ⭐ {requester.name} ({requester.role}) — просил {requester.quantity} {requester.unit}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                    <optgroup label={requesters.size > 0 ? '👥 Остальные исполнители' : '👥 Исполнители'}>
-                      {(staff || []).filter(item => ['мастер', 'бригадир', 'субподрядчик'].includes((item.role || '').toLowerCase()) && !requesterNames.has(item.name)).map(item => (
-                        <option key={item.id} value={'user:' + item.id}>{item.name} ({item.role})</option>
-                      ))}
-                    </optgroup>
-                  </>
-                );
-              })()}
+              <option value="">{!loaded && recipientScope ? 'Загружаем исполнителей…' : 'Кому передать *'}</option>
+              {recipients.map(person => {
+                const sameName = recipients.filter(row => row.name === person.name).length > 1;
+                const request = !sameName && (supplyRequests || []).find(r =>
+                  r.project === selectedWarehouseProject && r.createdBy === person.name &&
+                  ['Утверждена','Подтверждена прорабом','Новая'].includes(r.status) &&
+                  selectedTransferItems.some(item => item.materialName === r.materialName));
+                return <option key={person.userId} value={person.userId}>
+                  {person.name} ({person.role}){sameName ? ' · №' + person.userId : ''}
+                  {request ? ' · заявка ' + request.quantity + ' ' + request.unit : ''}
+                </option>;
+              })}
             </select>
+            {(!recipientScope || (loaded && !recipients.length)) && <p role="status">
+              {!recipientScope ? 'Выберите один объект для выдачи.' : recipientList.failed
+                ? 'Не удалось получить исполнителей. Откройте выдачу заново.'
+                : 'Нет доступных исполнителей. Проверьте назначение на объект и разделы работ.'}
+            </p>}
             {(() => {
               const selectedPackages = [...new Set(selectedTransferItems.map(item => item.workPackage || '').filter(Boolean))];
               const missingPackageCount = selectedTransferItems.filter(item => !(item.workPackage || '').trim()).length;
@@ -751,6 +752,7 @@ export default function WarehouseObjectsPanel({
                   for (const item of selectedTransferItems) {
                     const data = {
                       ...newTransfer,
+                      projectId, toUserId: recipient.userId, toPerson: recipient.name, toPersonRole: recipient.role,
                       items: undefined,
                       materialName: item.materialName,
                       quantity: item.quantity,

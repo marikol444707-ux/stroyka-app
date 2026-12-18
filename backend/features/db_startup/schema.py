@@ -1732,6 +1732,7 @@ def init_db():
             created_at TIMESTAMP DEFAULT NOW()
         );
         CREATE TABLE IF NOT EXISTS own_expenses (
+            rejection_reason TEXT,
             id SERIAL PRIMARY KEY,
             project_name VARCHAR(255),
             employee_name VARCHAR(255),

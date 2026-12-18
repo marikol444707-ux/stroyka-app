@@ -583,6 +583,17 @@ export const createSupplyActions = ({
 
   const createInvoiceFromOffer = async (offerId, options = {}) => {
     const draft = options.draft === true;
+    const vat = String(newOfferInvoice.vatAmount ?? '').trim();
+    if (!draft && options.vatIncluded === true && !vat) {
+      alert('В КП указан НДС. Заполните сумму НДС из счёта.');
+      return;
+    }
+    if (!draft && options.vatIncluded === true && vat && Number(vat) === 0 &&
+        !window.confirm('В КП указан НДС. Подтверждаете нулевую сумму НДС в счёте?')) return;
+    if (!draft && options.vatIncluded === false && Number(vat) > 0) {
+      alert('КП без НДС. Сверьте сумму налога со счётом.');
+      return;
+    }
     if (!newOfferInvoice.invoiceNumber || !newOfferInvoice.amount) { alert('Заполните номер счёта и сумму'); return; }
     const contractRequired=process.env.REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED==='true';
     if(!draft && contractRequired && (!Number.isSafeInteger(newOfferInvoice.contractVersionId) || newOfferInvoice.contractVersionId<=0 || newOfferInvoice.contractOfferId!==offerId)) {
@@ -597,8 +608,7 @@ export const createSupplyActions = ({
         invoiceNumber: newOfferInvoice.invoiceNumber,
         invoiceDate: newOfferInvoice.invoiceDate,
         amount: String(newOfferInvoice.amount),
-        vatAmount: process.env.REACT_APP_SUPPLIER_VAT_RECEIPTS_ENABLED==='true'
-          ? String(newOfferInvoice.vatAmount ?? '') : String(newOfferInvoice.vatAmount || 0),
+        vatAmount: vat || (options.vatIncluded === false ? '0' : ''),
         ...(process.env.REACT_APP_SUPPLIER_VAT_RECEIPTS_ENABLED==='true' && newOfferInvoice.lineTaxes
           ? {lineTaxes:newOfferInvoice.lineTaxes} : {}),
         description: newOfferInvoice.description,

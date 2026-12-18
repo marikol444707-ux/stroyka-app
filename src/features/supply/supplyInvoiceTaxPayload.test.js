@@ -20,3 +20,25 @@ test('invoice submission preserves exact tax strings and original quote position
     else process.env.REACT_APP_SUPPLIER_VAT_RECEIPTS_ENABLED=originalFlag;
   }
 });
+
+test('taxable quote requires a stated tax and confirmation of an explicit zero', async () => {
+  const originalFetch = global.fetch;
+  const alert = jest.spyOn(window, 'alert').mockImplementation(() => {});
+  const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false);
+  global.fetch = jest.fn();
+  try {
+    for (const vatAmount of ['', '0.00']) {
+      const actions = createSupplyActions({API:'/api', newOfferInvoice:{
+        invoiceNumber:'TEST', amount:'200', vatAmount,
+      }});
+      await actions.createInvoiceFromOffer(4, {vatIncluded:true});
+    }
+    expect(alert).toHaveBeenCalledWith(expect.stringContaining('Заполните сумму НДС'));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(global.fetch).not.toHaveBeenCalled();
+  } finally {
+    alert.mockRestore();
+    confirm.mockRestore();
+    global.fetch = originalFetch;
+  }
+});

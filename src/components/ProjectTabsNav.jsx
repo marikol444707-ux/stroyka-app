@@ -40,6 +40,26 @@ function ProjectTabsNav({
   const tabGroups = projectTabGroupsForRole(role);
   const activeGroup = tabGroups.find(group=>groupContainsTab(group, activeProjectTab));
 
+  const selectedTab = React.useRef(null);
+  React.useLayoutEffect(() => {
+    const button = selectedTab.current;
+    if (!button) return undefined;
+    const row = button.parentElement;
+    const reveal = () => {
+      const bounds = row.getBoundingClientRect();
+      const tab = button.getBoundingClientRect();
+      if (tab.left < bounds.left || tab.right > bounds.right) {
+        // Scroll this row only, leaving the document and project card in place.
+        row.scrollLeft += (tab.left + tab.right - bounds.left - bounds.right) / 2;
+      }
+    };
+    reveal();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [activeProjectTab, activeGroup?.id]);
+
   return (
     <div className="project-nav">
       <div className="project-nav-groups" style={{'--group-count':tabGroups.length}}>
@@ -56,7 +76,7 @@ function ProjectTabsNav({
       {activeGroup&&(
         <div key={activeGroup.id} className="project-nav-tabs" style={{display:'flex',gap:'4px',overflowX:'auto',minHeight:'34px',alignItems:'center',paddingBottom:'2px'}}>
           {activeGroup.tabs.map(tab=>(
-            <button type="button" aria-pressed={activeProjectTab===tab} key={tab} onClick={()=>setActiveProjectTab(tab)} style={{padding:'6px 12px',backgroundColor:activeProjectTab===tab?C.accent:C.bgWhite,cursor:'pointer',fontSize:'12px',fontWeight:activeProjectTab===tab?'700':'400',color:activeProjectTab===tab?'white':C.textSec,borderRadius:'20px',border:'1.5px solid '+(activeProjectTab===tab?C.accent:C.border),flexShrink:0,whiteSpace:'nowrap'}}>
+            <button type="button" ref={activeProjectTab===tab ? selectedTab : null} aria-pressed={activeProjectTab===tab} key={tab} onClick={()=>setActiveProjectTab(tab)} style={{padding:'6px 12px',backgroundColor:activeProjectTab===tab?C.accent:C.bgWhite,cursor:'pointer',fontSize:'12px',fontWeight:activeProjectTab===tab?'700':'400',color:activeProjectTab===tab?'white':C.textSec,borderRadius:'20px',border:'1.5px solid '+(activeProjectTab===tab?C.accent:C.border),flexShrink:0,whiteSpace:'nowrap'}}>
               {tab}
             </button>
           ))}

@@ -130,6 +130,7 @@ export default function MyExpensesPage({
                 </div>
                 <div style={{textAlign:'right'}}>
                   <b style={{color:stColor,fontSize:'15px',display:'block'}}>{formatRub(Number(e.amount||0))}</b>
+                  {e.status==='Отклонено' && e.rejectionReason && <p style={{color:C.danger, overflowWrap:'anywhere', whiteSpace:'pre-wrap', fontSize:12}}>{e.rejectionReason}</p>}
                   {e.approvedBy&&<p style={{color:C.textMuted,fontSize:'10px',margin:'2px 0 0'}}>{e.status==='Возмещено'?'Утв.':'Откл.'} {e.approvedBy}</p>}
                 </div>
               </div>);})}

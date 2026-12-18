@@ -202,6 +202,22 @@ class PostgresSupplyChainTests(unittest.TestCase):
                      (f["users"]["foreman"]["id"], master["id"]))
         return master
 
+    def test_warehouse_receivers_only_include_active_users_of_the_selected_project(self):
+        from ..company_context.test_december_boundaries_postgres import CompanyBoundaries
+        CompanyBoundaries.add_role(self, "кладовщик")
+        master = self.appointed_master()
+        path = "/material-transfer-recipients?project_id=" + str(self.fixture["projectId"])
+        for role in ("director", "кладовщик"):
+            self.assertIn(dict(userId=master["id"], name=master["name"], role="мастер"),
+                          self.api(role, "GET", path))
+        self.api("stranger", "GET", path, expected=404)
+        self.api("мастер", "GET", path, expected=403)
+        self.sql("UPDATE user_company_roles SET active=false WHERE user_id=%s", (master["id"],))
+        try:
+            self.assertNotIn(master["id"], [r["userId"] for r in self.api("кладовщик", "GET", path)])
+        finally:
+            self.sql("UPDATE user_company_roles SET active=true WHERE user_id=%s", (master["id"],))
+
     def test_director_outside_estimate_through_actual_receipt(self):
         from unittest.mock import patch
         f = self.fixture
