@@ -8,16 +8,20 @@ from .schema import ensure_assignments_schema
 
 try:
     from backend.features.ai_findings.service import resolve_project_owner
-    from backend.features.ai_tasks.service import require_open_prescription_step, task_owner_filter
+    from backend.features.ai_tasks.service import (
+        TASK_ASSIGNEE_SQL, TASK_CREATOR_SQL, require_open_prescription_step, task_owner_filter,
+    )
 except ModuleNotFoundError:
     from features.ai_findings.service import resolve_project_owner
-    from features.ai_tasks.service import require_open_prescription_step, task_owner_filter
+    from features.ai_tasks.service import (
+        TASK_ASSIGNEE_SQL, TASK_CREATOR_SQL, require_open_prescription_step, task_owner_filter,
+    )
 
 
-ASSIGNMENT_SYSTEM_CONDITION = """
+ASSIGNMENT_SYSTEM_CONDITION = f"""
 (
     finding_id IS NOT NULL
-    OR LOWER(COALESCE(created_by,'')) IN ('ии-контроль','system','система','ai-control')
+    OR {TASK_CREATOR_SQL} IN ('ии-контроль','system','система','ai-control')
     OR POSITION('ROOM_CONTROL:' IN UPPER(COALESCE(dedupe_key,''))) = 1
     OR POSITION('WORK_ROOM_LINK:' IN UPPER(COALESCE(dedupe_key,''))) = 1
     OR POSITION('MATERIAL_RULE:' IN UPPER(COALESCE(dedupe_key,''))) = 1
@@ -251,15 +255,15 @@ def register_assignments_module(app, deps):
     def append_user_task_scope(where: list[str], params: list, user: dict):
         identities = identity_values(user) or ["__no_identity__"]
         where.append(
-            """
+            f"""
             (
-                LOWER(COALESCE(assigned_to,'')) = ANY(%s)
+                {TASK_ASSIGNEE_SQL} = ANY(%s)
                 OR (
                     COALESCE(assigned_to,'') = ''
                     AND COALESCE(assigned_role,'') <> ''
                     AND assigned_role = %s
                 )
-                OR LOWER(COALESCE(created_by,'')) = ANY(%s)
+                OR {TASK_CREATOR_SQL} = ANY(%s)
             )
             """
         )
@@ -389,7 +393,7 @@ def register_assignments_module(app, deps):
                 if str(actor.get("role") or "").strip() not in full_view_roles:
                     project_ids = assigned_project_ids(cur, actor)
                     # Only a personal assignment can bypass the legacy project-name filter.
-                    company_where += " AND (project_id=ANY(%s) OR LOWER(BTRIM(assigned_to))=ANY(%s))"
+                    company_where += f" AND (project_id=ANY(%s) OR {TASK_ASSIGNEE_SQL}=ANY(%s))"
                     params.extend([project_ids, identity_values(actor)])
                 company_where += ")"
                 where.append(company_where)

@@ -293,11 +293,19 @@ def user_company_memberships(
     user_id = _as_int(user.get("id"))
     if not user_id:
         return []
+    account_id = _as_int(user.get("platformAccountId") or user.get("platform_account_id"))
+
+    def same_account(row):
+        # A cached membership may predate a company transfer. Check both owners.
+        accounts = {account_id, _as_int(row.get("platform_account_id")), _as_int(row.get("company_account_id"))}
+        return len(accounts - {None, 0}) <= 1 and row.get("linked_company_id", row.get("company_id")) is not None
+
     where = ["m.user_id=%s"]
     values = [user_id]
     cur.execute(f"""
         SELECT m.id AS membership_id, m.user_id, m.company_id, m.staff_id,
                COALESCE(m.platform_account_id,c.platform_account_id) AS platform_account_id,
+               c.platform_account_id AS company_account_id, c.id AS linked_company_id,
                m.role, m.assigned_projects, m.assigned_packages,
                COALESCE(m.active,TRUE) AS active, COALESCE(m.is_default,FALSE) AS is_default,
                c.name AS company_name, c.short_name, COALESCE(c.active,TRUE) AS company_active,
@@ -308,18 +316,17 @@ def user_company_memberships(
         WHERE {' AND '.join(where)}
         ORDER BY COALESCE(m.is_default,FALSE) DESC, c.name NULLS LAST, m.company_id
     """, tuple(values))
-    rows = [
-        _company_context_row(_cursor_row_mapping(cur, row), client_account_roles=client_account_roles)
-        for row in cur.fetchall()
-    ]
+    rows = [_cursor_row_mapping(cur, row) for row in cur.fetchall()]
     if rows:
-        # Explicit memberships remain authoritative even when all are revoked
-        # or their companies are inactive. Legacy fallback is only for users
-        # with no membership records, not an alternative grant after revocation.
-        return [row for row in rows
-            if str(row.get('role') or '').strip()
+        # Never revive legacy access when all explicit memberships are invalid.
+        return [
+            _company_context_row(row, client_account_roles=client_account_roles)
+            for row in rows
+            if same_account(row)
+            and str(row.get('role') or '').strip()
             and str(row.get('role') or '') == str(row.get('role') or '').strip()
-            and (include_inactive or (row['active'] and row['companyActive']))]
+            and (include_inactive or (row.get("active") is not False and row.get("company_active") is not False))
+        ]
     legacy_company_id = _as_int(user.get("companyId") or user.get("company_id"))
     if not legacy_company_id or user.get("role") in platform_staff_roles:
         return []
@@ -333,7 +340,7 @@ def user_company_memberships(
     if not company:
         return []
     legacy = _cursor_row_mapping(cur, company)
-    if not str(user.get("role") or "").strip():
+    if not same_account(legacy) or not str(user.get("role") or "").strip():
         return []
     if not include_inactive and legacy.get("company_active") is False:
         return []

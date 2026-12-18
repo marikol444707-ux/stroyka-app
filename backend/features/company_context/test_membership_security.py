@@ -201,6 +201,31 @@ class MembershipSecurityTests(unittest.TestCase):
         self.add_member(8, "директор", user_id=99)
         self.assert_forbidden(lambda: self.selected(8))
 
+    def test_company_picker_and_summary_ignore_foreign_memberships(self):
+        self.add_member(7, "директор")
+        self.add_member(8, "прораб")
+        self.add_member(9, "директор")
+        for stored_account in (None, 5, 6):
+            with self.subTest(stored_account=stored_account):
+                self.db.execute("UPDATE user_company_roles SET platform_account_id=? WHERE company_id=9", (stored_account,))
+                payload = build_company_context_response(self.cur, self.user)
+                self.assertEqual([c["companyId"] for c in payload["companies"]], [7, 8])
+                summary = resolve_request_company_context(self.cur, self.user, x_company_mode="all_companies")
+                self.assertEqual(sorted(company_ids_for_context(summary)), [7, 8])
+                self.assert_forbidden(lambda: self.selected(9))
+                self.assertEqual(self.selected(8)["effectiveRole"], "прораб")
+
+    def test_invalid_membership_never_falls_back_to_legacy_company(self):
+        self.add_member(9, "директор")
+        self.db.execute("UPDATE user_company_roles SET platform_account_id=5")
+        self.assertEqual(user_company_memberships(self.cur, self.user), [])
+        self.assert_forbidden(self.selected)
+        self.assert_forbidden(lambda: self.selected(9))
+        self.db.execute("DELETE FROM user_company_roles")
+        self.user["companyId"] = 9
+        self.assertEqual(user_company_memberships(self.cur, self.user), [])
+        self.assert_forbidden(lambda: self.selected(9))
+
     def test_cross_account_membership_stays_forbidden(self):
         self.add_member(9, "директор")
         self.assert_forbidden(lambda: self.selected(9))

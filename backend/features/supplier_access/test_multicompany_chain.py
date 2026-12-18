@@ -122,6 +122,76 @@ class MultiCompanyChainTest(unittest.TestCase):
                     self.check_contract(actor, other, company, offer_id, context)
                 self.check_invoice_and_receipt(actor, other, company, project, offer_id, request_id)
 
+    def test_ten_buyers_five_suppliers_only_addressed_quotes_are_visible(self):
+        """Overlapping catalogs must not broaden the audience of a private RFQ."""
+        f = self.fixture
+        item = {key: f[key] for key in ('materialName', 'unit', 'workPackage')}
+        item['quantity'] = 1
+
+        def user(name, role, company=None):
+            email = name + '@example.invalid'
+            uid = self.sql("""INSERT INTO users(name,email,role,active,company_id,platform_account_id)
+                VALUES(%s,%s,%s,true,%s,%s) RETURNING id""",
+                (name, email, role, company, company))[0][0]
+            f['users'][name] = dict(id=uid, name=name, email=email, role=role, company_id=company)
+            return uid, email
+
+        suppliers = {}
+        expected = {}
+        for index in range(5):
+            supplier = f'qa-seller-{index}'
+            uid, email = user(supplier, 'поставщик')
+            suppliers[supplier] = self.sql("""INSERT INTO suppliers(name,email,inn,status,user_id,registered_at)
+                VALUES(%s,%s,%s,'Активный',%s,NOW()) RETURNING id""",
+                (supplier, email, f'26000000{index:02d}', uid))[0][0]
+            expected[supplier] = set()
+
+        buyer_requests = {}
+        for index in range(10):
+            company = 101 + index
+            buyer = f'qa-buyer-{index}'
+            project = f'Объект {index}'
+            self.sql("INSERT INTO platform_accounts(id,name,plan,status) VALUES(%s,%s,'pro','active')",
+                     (company, buyer))
+            self.sql("""INSERT INTO companies(id,name,short_name,plan,active,payment_status,platform_account_id)
+                VALUES(%s,%s,%s,'pro',true,'active',%s)""", (company,buyer,buyer,company))
+            uid, _ = user(buyer, 'директор', company)
+            self.sql("""INSERT INTO user_company_roles(user_id,company_id,platform_account_id,role,active,is_default)
+                VALUES(%s,%s,%s,'директор',true,true)""", (uid,company,company))
+            self.sql("""INSERT INTO company_supplier_links(company_id,supplier_id,platform_account_id)
+                SELECT %s, id, %s FROM suppliers WHERE id=ANY(%s)""",
+                (company,company,list(suppliers.values())))
+            pid = self.sql("""INSERT INTO projects(name,company_id,status,budget,archived)
+                VALUES(%s,%s,'В работе',50000,false) RETURNING id""", (project,company))[0][0]
+            self.sql("""INSERT INTO estimates(company_id,project_id,project_name,name,version,sections_json,
+                status,is_template,smeta_type,work_package)
+                SELECT %s,%s,%s,name,version,sections_json,status,is_template,smeta_type,work_package
+                FROM estimates WHERE id=%s""", (company,pid,project,f['estimateId']))
+            buyer_requests[buyer] = set()
+            for recipients in (list(suppliers), [list(suppliers)[index % len(suppliers)]]):
+                rid = self.api(buyer, 'POST', '/supply-requests', {
+                    'companyId':company, 'project':project, 'workPackage':item['workPackage'], 'items':[item]})['id']
+                path = f'/supply-requests/{rid}'
+                self.api(buyer, 'PUT', path, {
+                    'action':'confirm_prorab', 'reviewerAbsenceReason':'Учебное замещение'})
+                self.api(buyer, 'POST', path + '/request-kp', {
+                    'supplierIds':[suppliers[name] for name in recipients]})
+                buyer_requests[buyer].add(rid)
+                for name in recipients:
+                    expected[name].add(rid)
+
+        for name, request_ids in expected.items():
+            offers = self.api(name, 'GET', '/supplier-offers')
+            self.assertEqual(len(offers), 12)
+            self.assertEqual({r['supplierId'] for r in offers}, {suppliers[name]})
+            self.assertEqual({r['requestId'] for r in offers}, request_ids)
+            self.assertEqual({r['id'] for r in self.api(name, 'GET', '/supply-requests')}, request_ids)
+        for buyer, request_ids in buyer_requests.items():
+            offers = self.api(buyer, 'GET', '/supplier-offers')
+            self.assertEqual(len(offers), 6)
+            self.assertEqual({r['requestId'] for r in offers}, request_ids)
+            self.assertEqual({r['companyId'] for r in offers}, {f['users'][buyer]['company_id']})
+
     def check_contract(self, actor, other, company, offer_id, context):
         content = '\n'.join(
             f"{label}:\nНаименование: {context[side]['fullName']}\nИНН: {context[side]['inn']}"

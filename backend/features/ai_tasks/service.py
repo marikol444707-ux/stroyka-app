@@ -6,6 +6,17 @@ except ModuleNotFoundError:
     from features.ai_findings.service import resolve_project_owner
 
 
+# The C locale leaves Russian capitals untouched in lower(). Match the
+# strip/lower used by the per-task access check, including the distinct ё.
+_RU_UPPER = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ"
+_TASK_IDENTITY = (
+    "LOWER(TRANSLATE(BTRIM(COALESCE({},'')), "
+    f"'{_RU_UPPER}', '{_RU_UPPER.lower()}'))"
+)
+TASK_ASSIGNEE_SQL = _TASK_IDENTITY.format("assigned_to")
+TASK_CREATOR_SQL = _TASK_IDENTITY.format("created_by")
+
+
 def _positive_int(value):
     try:
         result = int(value)

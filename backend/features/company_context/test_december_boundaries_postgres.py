@@ -869,6 +869,29 @@ class CompanyBoundaries(unittest.TestCase):
     def test_foreman_cannot_read_project_limit(self):
         self.api('foreman','GET','/unexpected-works/limit-check?project_name='+self.fixture['project'], expected=403)
 
+    def test_personal_assignment_uses_russian_case_and_company_scope(self):
+        uid = self.fixture["users"]["foreman"]["id"]
+        original = self.sql("SELECT name FROM users WHERE id=%s", (uid,))[0][0]
+        other_project = self.sql("INSERT INTO projects(name,company_id) VALUES ('Отдельный',3) RETURNING id")[0][0]
+        def add(company, recipient, author='Директор'):
+            return self.sql("""INSERT INTO ai_tasks(company_id,owner_scope,project_id,project_name,
+                title,status,assigned_role,assigned_to,created_by)
+                VALUES(%s,'company',%s,%s,'Проверка','Новое','прораб',%s,%s) RETURNING id""",
+                (company, self.fixture['projectId'] if company == 2 else other_project, self.fixture['project'] if company == 2 else 'Отдельный',
+                 recipient, author))[0][0]
+        try:
+            self.sql("UPDATE users SET name='Пётр КОРОЛЁВ' WHERE id=%s", (uid,))
+            own = add(2, ' ПЁТР Королёв ')
+            written = add(2, 'Коллега', 'Пётр Королёв')
+            someone_else = add(2, 'Пётр Королев')
+            foreign = add(3, 'ПЁТР КОРОЛЁВ')
+            for path in ('/assignments', '/ai-tasks'):
+                ids = {row['id'] for row in self.api('foreman','GET',path)}
+                self.assertTrue({own, written} <= ids, path)
+                self.assertTrue({someone_else, foreign}.isdisjoint(ids), path)
+        finally:
+            self.sql("UPDATE users SET name=%s WHERE id=%s", (original, uid))
+
     def test_foreman_stale_assignment_skips_only_missing_project(self):
         f = self.fixture
         uid = f["users"]["foreman"]["id"]
