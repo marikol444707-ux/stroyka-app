@@ -37,3 +37,21 @@
   margin-left: auto;
   white-space: nowrap;
 }
+
+.platform-section-nav {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  margin-bottom: 16px;
+  scroll-padding-inline: 8px;
+}
+
+.platform-section-nav > button {
+  flex: none;
+  min-height: 44px;
+}
+@media (min-width: 769px) {
+  .system-owner-cabinet button { min-height: 36px; }
+  .system-owner-cabinet .platform-section-nav > button,
+  .system-owner-cabinet .system-owner-cabinet__logout { min-height: 44px; }
+}

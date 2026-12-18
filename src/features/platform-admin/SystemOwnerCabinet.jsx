@@ -936,9 +936,9 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
         </header>
 
         {/* Вкладки */}
-        <div style={{display:'flex',gap:'6px',marginBottom:'16px',overflowX:'auto',borderBottom:'1.5px solid '+C.border}}>
+        <div className="platform-section-nav" role="group" aria-label="Разделы кабинета платформы" style={{borderBottom:'1.5px solid '+C.border}}>
           {TABS.map(t=>(
-            <button key={t.id} onClick={()=>setTab(t.id)} style={{padding:'10px 16px',border:'none',backgroundColor:'transparent',cursor:'pointer',fontSize:'13px',fontWeight:tab===t.id?'700':'400',color:tab===t.id?C.accent:C.textSec,borderBottom:tab===t.id?'2px solid '+C.accent:'2px solid transparent',whiteSpace:'nowrap'}}>{t.label}</button>
+            <button type="button" key={t.id} aria-pressed={tab===t.id} onClick={()=>setTab(t.id)} style={{padding:'10px 16px',border:'none',backgroundColor:'transparent',cursor:'pointer',fontSize:'13px',fontWeight:tab===t.id?'700':'400',color:tab===t.id?C.accent:C.textSec,borderBottom:tab===t.id?'2px solid '+C.accent:'2px solid transparent',whiteSpace:'nowrap'}}>{t.label}</button>
           ))}
         </div>
 
@@ -1603,9 +1603,9 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                 <option value='needs_review'>Нужна проверка</option>
                 <option value='payment_recorded'>Платеж зачислен</option>
               </select>
-              <input type='date' value={paymentEventDraftFilters.dateFrom} onChange={e=>setPaymentEventDraftFilters({...paymentEventDraftFilters,dateFrom:e.target.value})} style={{...inp,marginBottom:0}}/>
-              <input type='date' value={paymentEventDraftFilters.dateTo} onChange={e=>setPaymentEventDraftFilters({...paymentEventDraftFilters,dateTo:e.target.value})} style={{...inp,marginBottom:0}}/>
-              <input placeholder='Поиск: событие, счет, компания' value={paymentEventDraftFilters.search} onChange={e=>setPaymentEventDraftFilters({...paymentEventDraftFilters,search:e.target.value})} style={{...inp,marginBottom:0,gridColumn:'span 2'}}/>
+              <input type='date' aria-label='События с даты' value={paymentEventDraftFilters.dateFrom} onChange={e=>setPaymentEventDraftFilters({...paymentEventDraftFilters,dateFrom:e.target.value})} style={{...inp,marginBottom:0}}/>
+              <input type='date' aria-label='События по дату' value={paymentEventDraftFilters.dateTo} onChange={e=>setPaymentEventDraftFilters({...paymentEventDraftFilters,dateTo:e.target.value})} style={{...inp,marginBottom:0}}/>
+              <input placeholder='Поиск: событие, счет, компания' aria-label='Поиск по событиям платежей' value={paymentEventDraftFilters.search} onChange={e=>setPaymentEventDraftFilters({...paymentEventDraftFilters,search:e.target.value})} style={{...inp,minWidth:0,marginBottom:0,gridColumn:'1 / -1'}}/>
             </div>
             <div style={{display:'flex',gap:'8px',flexWrap:'wrap',marginBottom:'10px',alignItems:'center'}}>
               <button onClick={()=>setPaymentEventFilters(paymentEventDraftFilters)} style={{...btnO,padding:'7px 12px',fontSize:'12px'}}>Показать</button>

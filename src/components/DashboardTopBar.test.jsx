@@ -36,3 +36,16 @@ describe('DashboardTopBar', () => {
     expect(container.firstChild.style.gap).toBe('8px');
   });
 });
+
+test('mobile shortcuts have names and dispatch to the correct panel', () => {
+  const {getByRole} = render(<DashboardTopBar {...props} isMobile unreadNotifications={3}/>);
+  const notify = getByRole('button', {name:/Уведомления.*3/});
+  expect(notify).toHaveAttribute('aria-expanded','false');
+  notify.click();
+  expect(props.toggleNotifications).toHaveBeenCalledTimes(1);
+  expect(props.setShowChatPanel).not.toHaveBeenCalled();
+  getByRole('button',{name:'Чат'}).click();
+  expect(props.setShowChatPanel).toHaveBeenCalledTimes(1);
+  getByRole('button',{name:'Быстрые действия'}).click();
+  expect(props.setShowQuickActions).toHaveBeenCalledWith(true);
+});

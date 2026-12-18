@@ -675,9 +675,10 @@ export default function PersonnelPage({
                   key={group.key}
                   onClick={() => setStaffGroupFilter(group.key)}
                   title={group.hint}
+                  aria-pressed={active}
                   style={{
                     ...(active ? btnO : btnG),
-                    padding: isMobile ? '8px 10px' : '7px 12px',
+                    minHeight: 36, padding: isMobile ? '8px 10px' : '7px 12px',
                     fontSize: isMobile ? '11px' : '12px',
                     lineHeight: 1.2,
                   }}

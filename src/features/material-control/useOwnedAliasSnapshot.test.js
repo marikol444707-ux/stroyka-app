@@ -65,3 +65,22 @@ test('invalidation discards outstanding reads and explicit reload publishes a fu
     else process.env.REACT_APP_COMPANY_MATERIAL_ALIASES_ENABLED = previous;
   }
 });
+
+test.each(['account_owner', 'account_admin', 'менеджер_crm'])('%s does not request a restricted dictionary', role => {
+  const previous = process.env.REACT_APP_COMPANY_MATERIAL_ALIASES_ENABLED;
+  process.env.REACT_APP_COMPANY_MATERIAL_ALIASES_ENABLED = '1';
+  const context = companyContext(2);
+  context.selectedCompany.role = role;
+  const setMaterialAliases = jest.fn();
+  global.fetch = jest.fn();
+  try {
+    const {result} = renderHook(() => useOwnedAliasSnapshot({API:'/api',companyContext:context,
+      projects,userId:1,setMaterialAliases,setMaterialAliasesError:jest.fn()}));
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(setMaterialAliases).toHaveBeenCalledWith([]);
+    expect(result.current.getOwnedAliasSnapshotToken()).toBeNull();
+  } finally {
+    if (previous === undefined) delete process.env.REACT_APP_COMPANY_MATERIAL_ALIASES_ENABLED;
+    else process.env.REACT_APP_COMPANY_MATERIAL_ALIASES_ENABLED = previous;
+  }
+});

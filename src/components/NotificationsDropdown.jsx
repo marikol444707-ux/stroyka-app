@@ -246,7 +246,7 @@ export default function NotificationsDropdown({
 
   return (
     <div ref={rootRef} data-notification-root="1" style={{position:'relative',display:'flex',alignItems:'center'}}>
-      <button onClick={toggleNotifications} style={{position:'relative',padding:'8px',backgroundColor:C.bgGray,border:'1.5px solid '+C.border,borderRadius:'10px',cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center',...buttonStyle}}>
+      <button type="button" title="Уведомления" aria-label={unreadNotifications > 0 ? 'Уведомления, непрочитанных: ' + unreadNotifications : 'Уведомления'} aria-expanded={Boolean(showNotifications)} onClick={toggleNotifications} style={{position:'relative',padding:'8px',backgroundColor:C.bgGray,border:'1.5px solid '+C.border,borderRadius:'10px',cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center',...buttonStyle}}>
         <Bell size={bellSize} color={buttonStyle.color || C.textSec}/>
         {unreadNotifications>0&&<span style={{position:'absolute',top:'-4px',right:'-4px',backgroundColor:C.danger||'#ef4444',color:'white',borderRadius:'50%',padding:'1px 5px',fontSize:'10px',fontWeight:'700'}}>{unreadNotifications>99?'99+':unreadNotifications}</span>}
       </button>

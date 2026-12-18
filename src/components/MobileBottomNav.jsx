@@ -3,7 +3,7 @@ import { ChevronUp, FolderKanban, LayoutDashboard, MessageSquare, Package } from
 
 const MOBILE_NAV_ITEMS = [
   {id:'dashboard',icon:<LayoutDashboard size={20}/>,label:'Главная'},
-  {id:'projects',icon:<FolderKanban size={20}/>,label:'Объекты'},
+  {id:'projects',icon:<FolderKanban size={20}/>,label:'Проекты'},
   {id:'warehouse',icon:<Package size={20}/>,label:'Склад'},
   {id:'companychat',icon:<MessageSquare size={20}/>,label:'Чат',isPanel:true},
   {id:'more',icon:<ChevronUp size={20}/>,label:'Ещё'},
@@ -37,12 +37,12 @@ export default function MobileBottomNav({activePage, isMobile, unreadMessagesCou
             toggleMobileMenu(false);
             changeQuickActions(false);
           }
-        }} style={{minWidth:'44px',minHeight:'44px',font:'inherit',justifyContent:'center',border:0,position:'relative',display:'flex',flexDirection:'column',alignItems:'center',cursor:'pointer',padding:'4px 8px',borderRadius:'8px',backgroundColor:activePage===item.id?(activePage==='dashboard'?'rgba(249,115,22,0.15)':'#fff7ed'):'transparent'}}>
+        }} aria-current={activePage===item.id?'page':undefined} style={{flex:'1 1 0',minWidth:'44px',minHeight:'44px',font:'inherit',justifyContent:'center',border:0,position:'relative',display:'flex',flexDirection:'column',alignItems:'center',cursor:'pointer',padding:'4px 2px',borderRadius:'8px',backgroundColor:activePage===item.id?(activePage==='dashboard'?'rgba(249,115,22,0.15)':'#fff7ed'):'transparent'}}>
           <span style={{color:activePage===item.id?'#f97316':activePage==='dashboard'?'#94a3b8':'#6b7280',position:'relative'}}>
             {item.icon}
             {item.id==='companychat'&&unreadMessagesCount>0&&<span style={{position:'absolute',top:'-6px',right:'-8px',backgroundColor:'#ef4444',color:'white',borderRadius:'10px',padding:'1px 5px',fontSize:'9px',fontWeight:'700',minWidth:'14px',textAlign:'center',lineHeight:'1.2'}}>{unreadMessagesCount>99?'99+':unreadMessagesCount}</span>}
           </span>
-          <span style={{fontSize:'10px',color:activePage===item.id?'#f97316':activePage==='dashboard'?'#94a3b8':'#9ca3af',fontWeight:activePage===item.id?'700':'400',marginTop:'2px'}}>{item.label}</span>
+          <span style={{fontSize:'11px',color:activePage===item.id?(activePage==='dashboard'?'#fb923c':'#c2410c'):activePage==='dashboard'?'#cbd5e1':'#475569',fontWeight:activePage===item.id?'700':'400',marginTop:'2px'}}>{item.label}</span>
         </button>
       ))}
     </div>

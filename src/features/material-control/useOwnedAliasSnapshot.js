@@ -22,7 +22,7 @@ export async function loadOwnedAliasSnapshot(API, companyId, projects, signal) {
 
 export function useOwnedAliasSnapshot({API, companyContext, projects, userId, setMaterialAliases, setMaterialAliasesError}) {
   const companyId = companyContext?.mode === 'company' ? Number(companyContext.selectedCompanyId) : null;
-  const membershipKey = companyContext?.selectedCompany?.role === 'менеджер_crm'
+  const membershipKey = ['менеджер_crm', 'account_owner', 'account_admin'].includes(companyContext?.selectedCompany?.role)
     ? null : aliasMembershipKey(companyContext);
   const latest = useRef();
   latest.current = {API, companyId, projects, userId, membershipKey, setMaterialAliases, setMaterialAliasesError};

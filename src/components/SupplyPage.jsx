@@ -404,7 +404,7 @@ export default function SupplyPage({
       )}
 
       {curTab !== 'catalog' && curTab !== 'invoices' && curTab !== 'suppliers' && curTab !== 'deliveries' && (
-        <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap', marginBottom: '10px' }}>
+        <div className="section-actions" style={{ display: 'flex', gap: '7px', flexWrap: 'wrap', marginBottom: '10px' }}>
           {sourceOptions.map(option => {
             const active = supplySourceFilter === option.id;
             const count = sourceCounts[option.id] || 0;
@@ -435,7 +435,7 @@ export default function SupplyPage({
         <div style={{ position: 'relative', marginBottom: '12px' }}>
           <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: C.textMuted }} />
           <input
-            placeholder="🔍 Поиск по материалу, объекту, автору"
+            aria-label="Поиск по материалу, объекту, автору" placeholder="Материал, объект или автор"
             value={listSearch}
             onChange={e => setListSearch(e.target.value)}
             style={{ ...inp, marginBottom: 0, paddingLeft: '32px' }}

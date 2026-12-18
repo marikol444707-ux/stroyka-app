@@ -216,11 +216,7 @@ const LoginPage = ({email, setEmail, password, setPassword, handleLogin, handleT
           </div>
           {loginError&&<div style={{padding:'10px 14px',borderRadius:'10px',background:'rgba(239,68,68,.12)',border:'1px solid rgba(239,68,68,.26)',color:'#fca5a5',fontSize:'13px',marginBottom:'10px'}}>{loginError}</div>}
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:'10px',flexWrap:'wrap',padding:'8px 0 14px'}}>
-            <div style={{display:'flex',alignItems:'center',gap:'9px'}}>
-              <div style={{width:'20px',height:'20px',borderRadius:'50%',background:'radial-gradient(circle at 38% 35%,#ffb84d,#FF6A00 70%)',boxShadow:'0 0 10px rgba(255,106,0,0.55)'}}/>
-              <span style={{fontSize:'13px',color:'#e5e5ea'}}>Запомнить меня</span>
-            </div>
-            <button onClick={()=>{setForgotMode(true);changeLoginError('');}} style={{fontSize:'13px',color:'#FF6A00',fontWeight:'500',background:'none',border:'none',cursor:'pointer',marginLeft:'auto',whiteSpace:'nowrap'}}>Забыли пароль?</button>
+            <button onClick={()=>{setForgotMode(true);changeLoginError('');}} style={{minHeight:40,fontSize:'13px',color:'#FF6A00',fontWeight:'500',background:'none',border:'none',cursor:'pointer',marginLeft:'auto',whiteSpace:'nowrap'}}>Забыли пароль?</button>
           </div>
           <button onClick={submitLogin} style={{width:'100%',padding:'15px 18px',borderRadius:'12px',border:'none',cursor:'pointer',background:'linear-gradient(135deg,#FF6000 0%,#FF8000 45%,#FF6A00 100%)',display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:'12px',boxShadow:'0 4px 24px rgba(255,100,0,0.45)'}}>
             <span style={{color:'#fff',fontSize:'15px',fontWeight:'700'}}>Войти в систему</span>

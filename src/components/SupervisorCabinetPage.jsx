@@ -548,11 +548,10 @@ export default function SupervisorCabinetPage(props) {
             </div>
 
             <div style={{ ...card, padding: '20px', marginBottom: '16px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
                 <b style={{ color: C.text, fontSize: '14px' }}>📝 Мои акты осмотра / обследования</b>
-                <button onClick={() => setShowForm(showForm === 'svact' ? false : 'svact')} style={{ ...btnO, padding: '5px 10px', fontSize: '11px' }}>
-                  <Plus size={11} />
-                  Новый акт
+                <button type="button" aria-expanded={showForm === 'svact'} onClick={() => setShowForm(showForm === 'svact' ? false : 'svact')} style={{ ...btnO, minHeight: 40, padding: '8px 12px', fontSize: '13px' }}>
+                  {showForm === 'svact' ? 'Скрыть форму' : <><Plus size={14} /> Новый акт</>}
                 </button>
               </div>
               {showForm === 'svact' && (

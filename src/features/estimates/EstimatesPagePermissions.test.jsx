@@ -17,10 +17,13 @@ test.each(['list', 'import', 'norms'])('foreman cannot enter estimate creation v
   render(<EstimatesPage ctx={context('прораб',tab)}/>);
   expect(screen.getByTitle('Фильтр смет по объекту')).toBeInTheDocument();
   expect(screen.queryByText(/Форма создания|Форма импорта/)).toBeNull();
-  expect(screen.queryAllByRole('button', {name:/Импорт Гранд|Нормы материалов|Прайс-листы|Новая смета|Сгенерировать ИИ/})).toHaveLength(0);
+  expect(screen.queryAllByRole('button', {name:/Импорт Гранд|Нормы материалов|Прайс-листы|Новая смета|Скрыть форму|Создать с ИИ/})).toHaveLength(0);
 });
 
 test.each(['директор', 'зам_директора', 'сметчик'])('%s retains estimate tools', role=>{
-  render(<EstimatesPage ctx={context(role)}/>);
-  expect(screen.getAllByRole('button', {name:/Импорт Гранд|Нормы материалов|Прайс-листы|Новая смета|Сгенерировать ИИ/})).toHaveLength(5);
+  const {rerender} = render(<EstimatesPage ctx={context(role)}/>);
+  expect(screen.getByRole('button', {name:'Скрыть форму'})).toHaveAttribute('aria-expanded','true');
+  rerender(<EstimatesPage ctx={{...context(role), showForm:false}}/>);
+  expect(screen.getByRole('button', {name:'Новая смета'})).toHaveAttribute('aria-expanded','false');
+  expect(screen.getAllByRole('button', {name:/Импорт Гранд|Нормы материалов|Прайс-листы|Новая смета|Скрыть форму|Создать с ИИ/})).toHaveLength(5);
 });
