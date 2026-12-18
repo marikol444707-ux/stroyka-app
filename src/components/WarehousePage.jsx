@@ -13,11 +13,11 @@ import WarehouseObjectsPanel from './WarehouseObjectsPanel';
 import WarehouseTabsNav from './WarehouseTabsNav';
 import WarehouseMaterialControlOverview from './WarehouseMaterialControlOverview';
 import HumanApprovedActionReviewPanel from '../features/human-approved-actions/HumanApprovedActionReviewPanel';
-import { roleFlagsForUser } from '../utils/accessUtils';
+import { canReadWarehouseDirectory, roleFlagsForUser } from '../utils/accessUtils';
 
 export default function WarehousePage(props) {
   const {
-    warehouseTab,
+    warehouseTab: requestedTab,
     setWarehouseTab,
     setShowForm,
     btnO,
@@ -123,6 +123,8 @@ export default function WarehousePage(props) {
     API,
     companyContext,
   } = props;
+  const showDirectory = canReadWarehouseDirectory(companyContext?.selectedCompany?.role || user?.role);
+  const warehouseTab = !showDirectory && requestedTab === 'warehouses' ? 'control' : requestedTab;
   const canReviewSupplyRequests = roleFlagsForUser(user).isSupplyRole;
   const [features,setFeatures] = React.useState(null);
   const [flagsError,setFlagsError] = React.useState('');
@@ -155,6 +157,7 @@ export default function WarehousePage(props) {
       style={{width:'100%',maxWidth:'100%',minWidth:0,overflowX:'hidden'}}
     >
       <WarehouseTabsNav
+        showDirectory={showDirectory}
         warehouseTab={warehouseTab}
         setWarehouseTab={setWarehouseTab}
         setShowForm={setShowForm}

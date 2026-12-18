@@ -821,3 +821,25 @@ test('opening the bell refreshes assigned supply actions and ignores late result
   await act(async ()=>finish([{id:22,companyId:2}]));
   expect(setSupplyDeliveries).not.toHaveBeenCalled();
 });
+
+test.each([
+  ['прораб', false],
+  ['кладовщик', true],
+  ['снабженец', true],
+  ['директор', true],
+  ['бухгалтер', true],
+])('warehouse page requests the company directory only for readers (%s)', async (role, allowed) => {
+  global.fetch = jest.fn(async () => ({ok: true, headers: snapshotHeaders, json: async () => []}));
+  const {result} = renderHook(() => useJournalHarness(company(2), {
+    user: {id: 6, role}, activePage: 'warehouse',
+    roleFlagsForUser: () => ({
+      role, isWarehouseRole: role !== 'бухгалтер', isFinanceRole: role === 'бухгалтер',
+      isInternalRole: true, canSeeProjectDocs: true,
+    }),
+  }));
+  await act(async () => { await result.current.refreshData('warehouse'); });
+  const paths = global.fetch.mock.calls.map(([url]) => url.split('?')[0]);
+  expect(paths).toContain('/api/materials');
+  expect(paths).toContain('/api/warehouse-history');
+  expect(paths.includes('/api/warehouses')).toBe(allowed);
+});

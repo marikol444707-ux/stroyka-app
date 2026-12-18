@@ -12,7 +12,7 @@ const WAREHOUSE_TABS = [
   ['warehouses', 'Склады'],
 ];
 
-export default function WarehouseTabsNav({warehouseTab, setWarehouseTab, setShowForm, btnO, btnG, isMobile}) {
+export default function WarehouseTabsNav({showDirectory, warehouseTab, setWarehouseTab, setShowForm, btnO, btnG, isMobile}) {
   const touchCompact = typeof window !== 'undefined'
     && (window.visualViewport?.width || window.innerWidth || 0) < 1100
     && (
@@ -31,7 +31,7 @@ export default function WarehouseTabsNav({warehouseTab, setWarehouseTab, setShow
       maxWidth:compactTabs?'min(720px,100%)':'100%',
       justifyContent:compactTabs?'center':'flex-start',
     }}>
-      {WAREHOUSE_TABS.map(([tab, label]) => (
+      {WAREHOUSE_TABS.filter(([tab]) => tab !== 'warehouses' || showDirectory).map(([tab, label]) => (
         <button key={tab} onClick={() => {setWarehouseTab(tab);setShowForm(false);}} style={{...(warehouseTab===tab?btnO:btnG),fontSize:compactTabs?'11px':'12px',padding:compactTabs?'9px 6px':'7px 14px',justifyContent:'center',width:compactTabs?'100%':undefined,minWidth:0,whiteSpace:'normal',lineHeight:1.2}}>
           {label}
         </button>

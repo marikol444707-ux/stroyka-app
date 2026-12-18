@@ -101,6 +101,7 @@ export default function CrmPage({
   const [taskForm, setTaskForm] = React.useState({ title: '', dueDate: '', assignedTo: '', notes: '' });
   const [inviteResult, setInviteResult] = React.useState(null);
   const [filters, setFilters] = React.useState({ search: '', leadType: '', responsibleName: '', attention: '', source: '' });
+  const [pendingDelete, setPendingDelete] = React.useState(null);
   const [saving, setSaving] = React.useState(false);
   const [formError, setFormError] = React.useState('');
   const [crmSection, setCrmSection] = React.useState('leads');
@@ -165,17 +166,41 @@ export default function CrmPage({
   const saveCurrentLead = async () => {
     if (!newLead?.name) return fail('Укажите имя / название заявки');
     setSaving(true);
-    await saveLead(editingItem ? { ...newLead, id: editingItem.id } : newLead);
-    await reloadLeads();
-    setSaving(false);
-    setShowForm(false);
-    setEditingItem(null);
-    setDetails({ documents: [], tasks: [] });
+    setFormError('');
+    try {
+      const result = await saveLead(editingItem ? { ...newLead, id: editingItem.id } : newLead);
+      if (result?.error) return fail(result.error);
+      setShowForm(false);
+      setEditingItem(null);
+      setDetails({ documents: [], tasks: [] });
+      if (result?.warning) fail(result.warning);
+    } catch {
+      fail('Не удалось сохранить заявку');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const removeLead = async (id) => {
-    await deleteLead(id);
-    await reloadLeads();
+    if (saving || pendingDelete !== id) return;
+    setSaving(true);
+    setFormError('');
+    try {
+      const result = await deleteLead(id);
+      if (result?.error) return fail(result.error);
+      if (editingItem?.id === id) {
+        detailRequest.current += 1;
+        setEditingItem(null);
+        setShowForm(false);
+        setDetails({ documents: [], tasks: [] });
+      }
+      if (result?.warning) fail(result.warning);
+    } catch {
+      fail('Не удалось удалить заявку');
+    } finally {
+      setSaving(false);
+      setPendingDelete(null);
+    }
   };
 
   const uploadCrmDocument = async (file) => {
@@ -495,7 +520,18 @@ export default function CrmPage({
           )}
           {isSupplier && <button onClick={() => approveSupplier(lead)} style={{ ...btnG, padding: '6px 9px', fontSize: '11px' }}><UserCheck size={12} />Одобрить</button>}
           {isWorker && <button onClick={() => approveWorker(lead, lead.leadType === 'Бригадир' ? 'бригадир' : (lead.leadType === 'Субподрядчик' ? 'субподрядчик' : 'мастер'))} style={{ ...btnG, padding: '6px 9px', fontSize: '11px' }}><Users size={12} />В исполнители</button>}
-          <button onClick={() => removeLead(lead.id)} style={{ ...btnR, padding: '6px 9px', fontSize: '11px' }}><Trash2 size={12} /></button>
+          {pendingDelete === lead.id ? (
+            <div role="group" aria-label="Подтверждение удаления" style={{width:'100%'}}>
+              <p>Удалить заявку «{lead.name}» вместе с её задачами и записями о документах?</p>
+              <button type="button" disabled={saving} onClick={() => setPendingDelete(null)} style={btnG}>Отмена</button>
+              <button type="button" disabled={saving} onClick={() => removeLead(lead.id)} style={btnR}>Да, удалить</button>
+            </div>
+          ) : (
+            <button type="button" disabled={saving} aria-label={'Удалить заявку ' + lead.name}
+              onClick={() => setPendingDelete(lead.id)} style={{ ...btnR, padding: '6px 9px', fontSize: '11px' }}>
+              <Trash2 size={12} />
+            </button>
+          )}
         </div>
       </article>
     );

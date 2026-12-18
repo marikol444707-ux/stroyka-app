@@ -20,6 +20,11 @@ const ROLE_COLORS = {
 
 export const roleColorForRole = (role) => ROLE_COLORS[role] || '#6b7280';
 
+// Mirrors company_warehouses.service.READERS. Project stock has separate permissions.
+export const canReadWarehouseDirectory = role => [
+  'директор', 'зам_директора', 'главный_инженер', 'кладовщик', 'снабженец', 'бухгалтер',
+].includes(role);
+
 export const OWN_EXPENSE_ROLES = [
   'директор', 'зам_директора', 'бухгалтер', 'прораб', 'главный_инженер', 'сметчик',
   'мастер', 'субподрядчик', 'бригадир', 'кладовщик', 'снабженец',

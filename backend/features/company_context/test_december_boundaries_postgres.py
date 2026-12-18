@@ -869,6 +869,15 @@ class CompanyBoundaries(unittest.TestCase):
     def test_foreman_cannot_read_project_limit(self):
         self.api('foreman','GET','/unexpected-works/limit-check?project_name='+self.fixture['project'], expected=403)
 
+    def test_archived_card_cannot_be_changed_by_an_open_editor(self):
+        pid = self.sql("INSERT INTO projects(name,company_id,status,budget) VALUES ('Сохранить архив',2,'В работе',150) RETURNING id")[0][0]
+        path = f"/projects/{pid}"
+        self.api('director', 'PUT', path, {'budget': 160})
+        self.api('director', 'POST', path + '/archive', {})
+        self.api('director', 'PUT', path, {'name': 'Другой', 'budget': 50, 'archived': False}, expected=409)
+        self.assertEqual(self.sql('SELECT name, budget, archived FROM projects WHERE id=%s', (pid,)),
+                         [('Сохранить архив', 160, True)])
+
     def test_personal_assignment_uses_russian_case_and_company_scope(self):
         uid = self.fixture["users"]["foreman"]["id"]
         original = self.sql("SELECT name FROM users WHERE id=%s", (uid,))[0][0]
