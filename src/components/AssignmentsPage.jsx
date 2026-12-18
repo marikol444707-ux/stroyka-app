@@ -289,7 +289,14 @@ function AssignmentCard({
   const [closeText, setCloseText] = React.useState('');
   const latestReport = latestReportOf(task);
   const closed = isClosedTask(task);
-  const canClose = ['директор', 'зам_директора', 'главный_инженер', 'прораб', 'стройконтроль', 'технадзор'].includes(user?.role || '');
+  const ordinary = task.ownerScope !== 'platform' && !task.systemGenerated;
+  const reviewing = task.status === REVIEW_STATUS && Boolean(latestReport?.id);
+  const canClose = ordinary
+    ? task.status !== 'На доработке' && latestReport?.status !== 'На доработке' && !isTaskAssignedToUser(task,user)
+      && !(reviewing && Number(latestReport.authorId) === Number(user?.id))
+      && (['директор','зам_директора'].includes(user?.role)
+          || (Boolean(user?.id) && Number(task.createdById) === Number(user.id)))
+    : ['директор', 'зам_директора', 'главный_инженер', 'прораб', 'стройконтроль', 'технадзор'].includes(user?.role || '');
   const overdue = isTaskOverdue(task);
   const assigned = [task.assignedRole && roleLabel(task.assignedRole), task.assignedTo].filter(Boolean).join(' / ');
 
@@ -301,7 +308,9 @@ function AssignmentCard({
     if (typeof closeAiTask !== 'function') return;
     setClosing(true);
     try {
-      const result = await closeAiTask(task.id, { status, text: closeText });
+      const result = await closeAiTask(task.id, {
+        status, text: closeText, ...(ordinary && reviewing ? {reportId:latestReport.id} : {}),
+      });
       if (result) setCloseText('');
     } finally {
       setClosing(false);
@@ -337,7 +346,7 @@ function AssignmentCard({
               try { await closeAiTask(task.id, {archive:true}); } finally { setClosing(false); }
             }}>В архив</button>
           )}
-          {!closed && task.status !== 'В работе' && task.status !== REVIEW_STATUS && (
+          {!closed && task.status !== 'В работе' && task.status !== 'На доработке' && task.status !== REVIEW_STATUS && (
             <button onClick={runAccept} style={{ ...btnB, padding: '8px 10px' }}>
               <CheckCircle2 size={14} />В работу
             </button>
@@ -402,16 +411,20 @@ function AssignmentCard({
           <input
             value={closeText}
             onChange={e => setCloseText(e.target.value)}
-            placeholder="Комментарий при закрытии"
+            placeholder={ordinary && reviewing ? 'Для возврата укажите, что доработать' : 'Комментарий при закрытии'}
             style={{ ...inp, width: '100%', boxSizing: 'border-box', marginBottom: '8px' }}
           />
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
             <button onClick={() => runClose('Закрыто')} disabled={closing} style={{ ...btnO, padding: '8px 10px' }}>
               <CheckCircle2 size={14} />Закрыть
             </button>
-            <button onClick={() => runClose('Отклонено')} disabled={closing} style={{ ...btnR, padding: '8px 10px' }}>
+            {ordinary ? reviewing && (
+              <button onClick={() => runClose('На доработке')} disabled={closing || !closeText.trim()} style={{ ...btnR, padding: '8px 10px' }}>
+                <XCircle size={14} />Вернуть на доработку
+              </button>
+            ) : <button onClick={() => runClose('Отклонено')} disabled={closing} style={{ ...btnR, padding: '8px 10px' }}>
               <XCircle size={14} />Отклонить отчет
-            </button>
+            </button>}
           </div>
         </div>
       )}

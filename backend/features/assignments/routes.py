@@ -236,6 +236,19 @@ def register_assignments_module(app, deps):
             user.get("id"),
         ) if str(value or "").strip()]
 
+    def require_reviewer(actor, task):
+        identity = str(task.get("assignedTo") or "").strip().lower()
+        role = str(task.get("assignedRole") or "").strip().lower()
+        recipient = identity in identity_values(actor) or (
+            role and identity in ("", role) and role == actor.get("role")
+        )
+        if recipient:
+            raise HTTPException(403, "Исполнитель не может проверить или закрыть своё поручение")
+        if actor.get("role") not in ("директор", "зам_директора") and not (
+            actor.get("id") and task.get("createdById") == actor.get("id")
+        ):
+            raise HTTPException(403, "Отчёт проверяет автор поручения, директор или заместитель")
+
     def can_access_task(user: dict, task: dict):
         if is_leadership_user(user):
             return True
@@ -247,6 +260,8 @@ def register_assignments_module(app, deps):
         if assigned_to and assigned_to in identities:
             return True
         if not assigned_to and assigned_role and assigned_role == role:
+            return True
+        if task.get("createdById") and task["createdById"] == user.get("id"):
             return True
         if created_by and created_by in identities:
             return True
@@ -461,6 +476,10 @@ def register_assignments_module(app, deps):
             _task, owner = load_task(cur, task_id, actor, for_update=True)
             if owner["scope"] == "company":
                 require_open_prescription_step(_task)
+                if not _task.get("systemGenerated") and _task.get("status") in (
+                    "На доработке", "На проверке", "Закрыто", "Отклонено", "Исправлено", "Отменено",
+                ):
+                    raise HTTPException(409, "Статус поручения изменился. Обновите список")
             owner_sql, owner_params = task_owner_filter(owner)
             cur.execute(
                 """
@@ -507,6 +526,8 @@ def register_assignments_module(app, deps):
             task, owner = load_task(cur, task_id, actor, for_update=True)
             if owner["scope"] == "company":
                 require_open_prescription_step(task)
+                if not task.get("systemGenerated") and next_task_status != "На проверке":
+                    raise HTTPException(422, "Отчёт можно отправить только на проверку")
             owner_sql, owner_params = task_owner_filter(owner)
             cur.execute(
                 """
@@ -586,7 +607,7 @@ def register_assignments_module(app, deps):
     ):
         data = data or {}
         next_status = _text(data.get("status") or "Закрыто", 100)
-        if next_status not in ("Закрыто", "Отклонено", "Исправлено"):
+        if next_status not in ("Закрыто", "Отклонено", "Исправлено", "На доработке"):
             raise HTTPException(status_code=400, detail="Недопустимый статус закрытия поручения")
         conn = get_db()
         conn.autocommit = False
@@ -611,6 +632,24 @@ def register_assignments_module(app, deps):
                 if owner["scope"] == "company":
                     require_open_prescription_step(_task)
                 comment = _text(data.get("text") or data.get("comment"), 10000)
+                ordinary = owner["scope"] == "company" and not _task.get("systemGenerated")
+                revise = next_status == "На доработке" or (ordinary and next_status == "Отклонено")
+                if ordinary:
+                    require_reviewer(actor, _task)
+                    if _task.get("status") in ("Закрыто", "Отклонено", "Отменено", "Исправлено"):
+                        raise HTTPException(409, "Поручение уже завершено")
+                    if _task.get("status") == "На проверке":
+                        latest = load_reports(cur, [task_id]).get(task_id, [])
+                        if latest and latest[0].get("authorId") == actor.get("id"):
+                            raise HTTPException(403, "Нельзя принимать собственный отчёт")
+                        if "reportId" in data and (not latest or latest[0]["id"] != data["reportId"]):
+                            raise HTTPException(409, "Отчёт изменился. Обновите поручения")
+                    elif revise or data.get("reportId") is not None or _task.get("status") == "На доработке":
+                        raise HTTPException(409, "Дождитесь нового отчёта исполнителя")
+                elif revise:
+                    raise HTTPException(422, "Для этого поручения возврат недоступен")
+                if revise and not comment:
+                    raise HTTPException(422, "Укажите, что нужно доработать")
                 if comment:
                     cur.execute(
                         """
@@ -622,7 +661,7 @@ def register_assignments_module(app, deps):
                         (
                             task_id,
                             comment,
-                            "Закрытие",
+                            "На доработке" if revise else "Закрытие",
                             actor.get("id"),
                             actor.get("name") or actor.get("email") or "",
                             actor.get("role") or "",
@@ -631,16 +670,17 @@ def register_assignments_module(app, deps):
                             owner.get("projectId"),
                         ),
                     )
-                cur.execute(
-                    """
-                    UPDATE ai_tasks
-                       SET status=%s,
-                           closed_by=%s,
-                           closed_at=NOW(),
-                           updated_at=NOW()
-                     WHERE """ + owner_sql + " AND id=%s",
-                    (next_status, actor.get("name") or actor.get("email") or "", *owner_params, task_id),
-                )
+                if revise:
+                    cur.execute(
+                        "UPDATE ai_tasks SET status='На доработке', closed_by=NULL, closed_at=NULL, "
+                        "updated_at=NOW() WHERE " + owner_sql + " AND id=%s", (*owner_params, task_id),
+                    )
+                else:
+                    cur.execute(
+                        "UPDATE ai_tasks SET status=%s,closed_by=%s,closed_at=NOW(),updated_at=NOW() "
+                        "WHERE " + owner_sql + " AND id=%s",
+                        (next_status, actor.get("name") or actor.get("email") or "", *owner_params, task_id),
+                    )
             reports_by_task = load_reports(cur, [task_id])
             cur.execute(ASSIGNMENT_TASK_SELECT + " WHERE " + owner_sql + " AND id=%s", (*owner_params, task_id))
             updated = cur.fetchone()

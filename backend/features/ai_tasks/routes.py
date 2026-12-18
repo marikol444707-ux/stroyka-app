@@ -316,6 +316,17 @@ def register_ai_tasks_module(app, deps):
             owner_sql, owner_params = task_owner_filter(owner)
             if task.get("archived_at"):
                 raise HTTPException(status_code=409, detail="Поручение уже в архиве")
+            if owner["scope"] == "company" and str(patch.get("status") or "").strip() in (
+                "Закрыто", "Исправлено", "Отклонено", "На доработке", "Отменено",
+            ) and not is_prescription_task(task.get("dedupe_key")):
+                from ..assignments.routes import ASSIGNMENT_SYSTEM_CONDITION
+                cur.execute(
+                    "SELECT " + ASSIGNMENT_SYSTEM_CONDITION + ' AS "generated" FROM ai_tasks WHERE '
+                    + owner_sql + " AND id=%s FOR UPDATE", (*owner_params, id),
+                )
+                current = cur.fetchone()
+                if not current or not current.get("generated"):
+                    raise HTTPException(409, "Используйте отдельное действие проверки поручения")
             if "status" in patch and is_prescription_task(task.get("dedupe_key")):
                 # Match the project -> task lock order of /accept and /reports.
                 cur.execute(

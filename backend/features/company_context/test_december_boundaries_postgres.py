@@ -869,6 +869,49 @@ class CompanyBoundaries(unittest.TestCase):
     def test_foreman_cannot_read_project_limit(self):
         self.api('foreman','GET','/unexpected-works/limit-check?project_name='+self.fixture['project'], expected=403)
 
+    def test_director_restore_is_confirmed_and_audited_once(self):
+        name = 'Возврат в работу'
+        pid = self.sql("INSERT INTO projects(name,company_id,status,budget) VALUES (%s,2,'В работе',150) RETURNING id", (name,))[0][0]
+        path = f"/projects/{pid}"
+        self.api("director", "POST", path + "/archive", {})
+        stamp = self.sql("SELECT archived_at FROM projects WHERE id=%s", (pid,))[0][0]
+        body = dict(name=name, companyId=2, archivedAt=stamp.isoformat(), confirmed=True)
+        self.api("director", "POST", path + "/restore", dict(body, confirmed=False), expected=422)
+        self.api("зам_директора", "POST", path + "/restore", body, expected=403)
+        self.api("director", "POST", path + "/restore", dict(body, archivedAt=None), expected=409)
+        self.api("director", "POST", path + "/restore", body)
+        self.api("director", "POST", path + "/restore", body, expected=409)
+        self.assertEqual(self.sql('SELECT status,archived,archived_at,budget FROM projects WHERE id=%s', (pid,)),
+                         [('В работе',False,None,150)])
+        self.assertEqual(self.sql("SELECT user_role,company_id,project_id FROM audit_log "
+                                  "WHERE action='restore' AND entity_type='project' AND entity_id=%s",(pid,)),
+                         [('директор',2,pid)])
+        self.api("director", "POST", path + "/archive", {})
+        self.api("director", "POST", path + "/restore", body, expected=409)
+
+    def test_assignee_cannot_close_and_return_requires_a_fresh_report(self):
+        name = 'Проверка поручения'
+        self.sql("INSERT INTO projects(name,company_id,status) VALUES (%s,2,'В работе')", (name,))
+        director = self.fixture["users"]["director"]
+        task = self.api("зам_директора", "POST", "/ai-tasks", dict(
+            title=name, projectName=name, assignedRole="директор", assignedTo=director["name"]))
+        path = f"/ai-tasks/{task['id']}"
+        self.api("director", "POST", path+"/accept", {})
+        self.api("director", "POST", path+"/reports", dict(text='Сделано', taskStatus='Закрыто'), expected=422)
+        self.api("director", "POST", path+"/reports", dict(text='Сделано'))
+        self.api("director", "POST", path+"/close", {}, expected=403)
+        self.api("director", "PUT", path, dict(status="Закрыто"), expected=409)
+        self.api("зам_директора", "POST", path+"/close", dict(status='Отклонено'), expected=422)
+        result = self.api("зам_директора", "POST", path+"/close", dict(status='Отклонено',text='Добавьте фото'))
+        self.assertEqual(result["task"]["status"], "На доработке")
+        self.assertFalse(result["task"]["closedAt"])
+        self.assertEqual(result["task"]["latestReport"]["text"], "Добавьте фото")
+        self.api("зам_директора", "POST", path+"/close", {}, expected=409)
+        self.api("director", "POST", path+"/reports", dict(text='Дополнено'))
+        self.api("зам_директора", "POST", path+"/close", dict(reportId=-1), expected=409)
+        result = self.api("зам_директора", "POST", path+"/close", {})
+        self.assertEqual(result["task"]["status"], "Закрыто")
+
     def test_archived_card_cannot_be_changed_by_an_open_editor(self):
         pid = self.sql("INSERT INTO projects(name,company_id,status,budget) VALUES ('Сохранить архив',2,'В работе',150) RETURNING id")[0][0]
         path = f"/projects/{pid}"

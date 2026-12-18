@@ -99,3 +99,19 @@ describe('N77 N78 N98 assignment actions', () => {
     expect(screen.getByText('Осмотр')).toBeInTheDocument();
   });
 });
+
+test('the reviewer must supply a reason and cannot review their own work', () => {
+  const task={id:42,companyId:3,projectId:6,title:'Осмотр',status:'На проверке',
+    assignedRole:'прораб',assignedTo:'Пётр',createdById:8,ownerScope:'company',
+    latestReport:{id:93,authorId:7,text:'Готово'}};
+  const props={C:{},aiTasks:[task],projects:[],users:[],closeAiTask:jest.fn(),card:{},btnO:{},btnR:{},btnB:{},btnG:{},inp:{}};
+  const {rerender}=render(<AssignmentsPage {...props} user={{id:7,name:'Пётр',role:'директор'}}/>);
+  expect(screen.queryByText('Закрыть')).not.toBeInTheDocument();
+  expect(screen.queryByText('Вернуть на доработку')).not.toBeInTheDocument();
+  rerender(<AssignmentsPage {...props} user={{id:8,name:'Автор',role:'главный_инженер'}}/>);
+  const revise=screen.getByRole('button',{name:'Вернуть на доработку'});
+  expect(revise).toBeDisabled();
+  fireEvent.change(screen.getByPlaceholderText('Для возврата укажите, что доработать'),{target:{value:'Нужен объём'}});
+  fireEvent.click(revise);
+  expect(props.closeAiTask).toHaveBeenCalledWith(42,{text:'Нужен объём',status:'На доработке',reportId:93});
+});

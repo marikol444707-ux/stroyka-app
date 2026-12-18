@@ -17,7 +17,7 @@ from ..money import amount_column
 import psycopg2.extras
 from fastapi import Depends, Header, HTTPException
 from pydantic import BaseModel
-from ..company_limits.service import require_project_capacity
+from ..company_limits.service import lock_company, require_project_capacity
 from ..work_journal.service import sync_work_journal_project_rename
 
 
@@ -302,7 +302,7 @@ def register_projects_module(app, deps):
         actor = next((item for item in effective_company_actors(current_user, context)
                       if item.get("role") == "директор" and int(item.get("companyId") or 0) == int(project.get("company_id") or 0)), None)
         if not actor:
-            raise HTTPException(status_code=403, detail="Завершать и архивировать объект может только директор выбранной компании")
+            raise HTTPException(status_code=403, detail="Менять состояние архива может только директор выбранной компании")
         return project, actor
 
     def _project_closure_warnings(cur, project):
@@ -335,6 +335,57 @@ def register_projects_module(app, deps):
             return {"projectId": project["id"], "projectName": project["name"], "warnings": _project_closure_warnings(cur, project)}
         finally:
             cur.close(); conn.close()
+
+    @app.post("/projects/{id}/restore")
+    def restore_project(
+        id: int,
+        data: dict,
+        x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
+        current_user: dict = Depends(get_current_user),
+    ):
+        if data.get("confirmed") is not True or "archivedAt" not in data:
+            raise HTTPException(422, "Подтвердите возврат объекта из архива")
+        conn = get_db()
+        conn.autocommit = False
+        try:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                project, actor = _director_project_actor(cur, current_user, id, x_company_id, x_company_mode)
+                company_id = project["company_id"]
+                if data.get("companyId") != company_id:
+                    raise HTTPException(409, "Сменился контекст компании. Откройте архив заново")
+                # Use the same ordering as project creation and serialize capacity checks.
+                lock_company(cur, company_id)
+                cur.execute("SELECT name,archived,archived_at,status FROM projects "
+                            "WHERE id=%s AND company_id=%s FOR UPDATE", (id, company_id))
+                row = cur.fetchone()
+                if not row:
+                    raise HTTPException(404, "Объект не найден")
+                status = str(row["status"] or "").strip().lower().replace("ё", "е")
+                if not row["archived"] and status not in ("завершен", "архив", "закрыт", "закрытый"):
+                    raise HTTPException(409, "Объект уже в работе")
+                stamp = row["archived_at"]
+                if data.get("name") != row["name"] or data["archivedAt"] != (stamp.isoformat() if stamp else None):
+                    raise HTTPException(409, "Архивная запись изменилась. Обновите список объектов")
+                if row["archived"]:
+                    require_project_capacity(cur, company_id)
+                cur.execute("UPDATE projects SET archived=FALSE,archived_at=NULL,status='В работе' "
+                            "WHERE id=%s AND company_id=%s", (id, company_id))
+                cur.execute(
+                    "INSERT INTO audit_log(user_id,user_name,user_role,action,entity_type,entity_id,"
+                    "description,project_name,owner_scope,company_id,project_id) "
+                    "VALUES(%s,%s,'директор','restore','project',%s,%s,%s,'company',%s,%s)",
+                    (current_user["id"], actor.get("name") or current_user.get("name") or "", id,
+                     "Объект возвращён из архива в работу", row["name"], company_id, id),
+                )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        invalidate_names(company_id)
+        return {"ok": True, "archived": False, "status": "В работе"}
 
     @app.post("/projects/{id}/archive")
     def archive_project(

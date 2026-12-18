@@ -1,6 +1,7 @@
 import {formatRub} from '../../utils/formatMoney';
 import {displayedProjectBudget} from '../../utils/projectBudgetDisplay';
 import React from 'react';
+import RestoreProject from './RestoreProject';
 import {estimateProjectScope, projectIsClosed} from '../estimates/estimateProjectScope';
 import ArchivedEstimateDetails from './ArchivedEstimateDetails';
 import { qualityJournalLoadIssue, selectQualityJournalRows } from '../../utils/qualityJournalScope';
@@ -135,7 +136,7 @@ export default function ProjectsPage({ ctx }) {
   const summaryRole=ctx.companyContext?.selectedCompany?.role || currentRole;
   const restrictFinance=['прораб','главный_инженер'].includes(summaryRole);
   const isFinanceUser = !restrictFinance && (typeof isFinanceRole === 'function' ? isFinanceRole() : Boolean(isFinanceRole));
-  const canArchiveProjects = summaryRole === 'директор';
+  const canArchiveProjects = summaryRole === 'директор' && !ctx.companyContext?.selectedCompany?.readOnly;
   const estimateScope = estimateProjectScope(projects);
   const estimatesOf = p => visibleEstimatesForCurrentUser(estimatesList)
     .filter(e=>estimateScope.belongsTo(e,p));
@@ -236,6 +237,22 @@ export default function ProjectsPage({ ctx }) {
                   onEdit={()=>editProject(p)}
                   onArchive={()=>archiveProject(p)}
                 />
+                {showArchive && canArchiveProjects && projectIsClosed(p) && (
+                  <RestoreProject
+                    key={[summaryKey,p.name,p.archivedAt].join(':')}
+                    project={p}
+                    companyId={Number(p.companyId ?? p.company_id ?? ctx.companyContext?.selectedCompanyId)}
+                    style={btnO}
+                    onRestored={()=>{
+                      ctx.setProjects?.(rows => rows.map(row => row.id===p.id &&
+                        (row.companyId??row.company_id)===(p.companyId??p.company_id)
+                        ? {...row,archived:false,archivedAt:null,status:'В работе'} : row));
+                      setExpandedProject(null);
+                      setShowArchive(false);
+                      refreshData('project-list', {afterWrite:true});
+                    }}
+                  />
+                )}
                 {isOpen&&(<div style={{borderTop:'1.5px solid '+C.border}}>
                   <div style={{borderBottom:'1.5px solid '+C.border,backgroundColor:C.bg,padding:'18px 16px 10px'}}>
                     <ProjectTabsNav
