@@ -84,7 +84,7 @@ export const QUICK_ACTION_DEFINITIONS = [
   },
   {
     id: QUICK_ACTION_IDS.PROJECTS,
-    label: 'Объекты',
+    label: 'Проекты',
     color: '#f59e0b',
     roles: ['директор', 'зам_директора', 'главный_инженер', 'прораб', 'стройконтроль', 'технадзор', 'сметчик'],
     appPage: 'projects',

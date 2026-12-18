@@ -8,10 +8,10 @@ const ESTIMATES_TABS = [
 
 export default function EstimatesTabsNav({canCreate, estimatesTab, setEstimatesTab, setActivePage, btnO, btnG}) {
   return (
-    <div style={{display:'flex',gap:'8px',marginBottom:'20px',flexWrap:'wrap'}}>
+    <div className="section-actions" style={{display:'flex',gap:'8px',marginBottom:'20px',flexWrap:'wrap'}}>
       {ESTIMATES_TABS.filter(([tab]) => canCreate || tab === 'list').map(([tab, label]) => (
         <button
-          key={tab}
+          key={tab} aria-pressed={estimatesTab === tab}
           onClick={() => setEstimatesTab(tab)}
           style={{...(estimatesTab===tab?btnO:btnG),fontSize:'12px',padding:'7px 14px'}}
         >

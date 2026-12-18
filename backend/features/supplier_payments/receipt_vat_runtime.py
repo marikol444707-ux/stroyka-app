@@ -49,3 +49,25 @@ def receipt_vat(cur, delivery, quantity):
             previous_amount=previous,received_amount=Decimal(str(quantity))*line['unit_price'])
     except ValueError:
         raise HTTPException(409,'НДС и сумма поступления не соответствуют строке счёта') from None
+
+
+def whole_invoice_tax(cur, company_id, invoice_id, delivery, gross):
+    """Only copy a whole document tax once. Never apportion across unverified lines."""
+    cur.execute("""SELECT i.amount, i.vat_amount, i.warehouse_invoice_id, o.vat_included
+                   FROM supplier_invoices i JOIN supplier_offers o
+                     ON o.id=i.offer_id AND o.company_id=i.company_id AND o.supplier_id=i.supplier_id
+                   WHERE i.company_id=%s AND i.id=%s AND i.offer_id=%s
+                     AND i.request_id=%s AND i.supplier_id=%s
+                     AND i.status NOT IN ('Черновик','Аннулирован') FOR UPDATE OF i""",
+                (company_id, invoice_id, delivery['offer_id'], delivery.get('request_id'), delivery.get('supplier_id')))
+    row = cur.fetchone()
+    if not row:
+        raise HTTPException(409, 'Сверьте поставщика, компанию, КП и счёт поставки')
+    amount, tax, previous, included = (row[key] for key in
+        ('amount','vat_amount','warehouse_invoice_id','vat_included')) if isinstance(row,dict) else row
+    tax = Decimal(str(tax or 0))
+    if not tax:
+        return ('НДС 0 ₽ по счёту' if included else 'Без НДС', gross, tax)
+    if previous or Decimal(str(amount)) != gross or not 0 < tax <= gross or included is False:
+        raise HTTPException(409, 'Требуется сверка НДС по строкам. Нельзя перенести налог всего счёта на часть поставки.')
+    return 'НДС по счёту', gross - tax, tax

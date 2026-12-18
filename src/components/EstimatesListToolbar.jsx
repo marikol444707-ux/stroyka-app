@@ -37,7 +37,7 @@ export default function EstimatesListToolbar({
     <>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'15px',flexWrap:'wrap',gap:'10px'}}>
         <b style={{color:C.text,fontSize:'15px',fontWeight:'700'}}>Сметы</b>
-        {canCreate && <div style={{display:'flex',gap:'8px'}}>
+        {canCreate && <div className="section-actions" style={{display:'flex',gap:'8px'}}>
           <button
             onClick={() => {
               setGenerateForm({...emptyGenerateEstimateForm, status: allowActiveStatus ? 'Активная' : 'Черновик'});
@@ -45,10 +45,10 @@ export default function EstimatesListToolbar({
             }}
             style={{...btnB,backgroundColor:'#10b981',color:'white',borderColor:'#059669'}}
           >
-            <Bot size={14}/>🤖 Сгенерировать ИИ
+            <Bot size={16}/>Создать с ИИ
           </button>
-          <button onClick={() => setShowForm(!showForm)} style={btnO}>
-            <Plus size={14}/>Новая смета
+          <button aria-expanded={Boolean(showForm)} onClick={() => setShowForm(!showForm)} style={btnO}>
+            {showForm ? 'Скрыть форму' : <><Plus size={16}/>Новая смета</>}
           </button>
         </div>}
       </div>
@@ -67,7 +67,7 @@ export default function EstimatesListToolbar({
         <div style={{position:'relative'}}>
           <Search size={15} style={{position:'absolute',left:'12px',top:'50%',transform:'translateY(-50%)',color:C.textMuted}}/>
           <input
-            placeholder='🔍 Поиск по позициям смет (например: «демонтаж», «штукатурка»…)'
+            aria-label="Поиск по позициям смет" placeholder="Поиск по позициям смет"
             value={estimateSearch||''}
             onChange={e=>setEstimateSearch(e.target.value)}
             style={{...inp,marginBottom:0,paddingLeft:'34px'}}

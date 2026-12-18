@@ -47,14 +47,14 @@ export default function ReimburseModal({
   const groups = Array.from(byEmp.values()).sort((a,b)=>priority(roleOf(a))-priority(roleOf(b)));
   const grandTotal = pending.reduce((s,e)=>s+Number(e.amount||0),0);
 
-  const changeExpenseStatus = async (expense, status) => {
+  const changeExpenseStatus = async (expense, status, rejectionReason) => {
     if (pendingRef.current) return;
     pendingRef.current = true;
     setSaving(true);
     setError('');
     try {
       const response = await fetch(API+'/own-expenses/'+expense.id, {
-        method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status}),
+        method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status, rejectionReason}),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
@@ -68,10 +68,18 @@ export default function ReimburseModal({
       setSaving(false);
     }
   };
-  const approveExpense = expense => changeExpenseStatus(expense, 'Возмещено');
+  const approveExpense = expense => {
+    if (!window.confirm('Подтвердить возмещение ' + formatRub(expense.amount) + ' сотруднику «' + (expense.employeeName || '—') + '»?')) return;
+    return changeExpenseStatus(expense, 'Возмещено');
+  };
   const rejectExpense = async expense => {
-    if (prompt('Причина отклонения:', '') === null) return;
-    await changeExpenseStatus(expense, 'Отклонено');
+    const reason = window.prompt('Почему отклоняете трату? Сотрудник увидит объяснение.', '');
+    if (reason === null) return;
+    if (!reason.trim() || reason.trim().length > 1000) {
+      setError('Укажите причину отклонения до 1000 символов');
+      return;
+    }
+    await changeExpenseStatus(expense, 'Отклонено', reason.trim());
   };
 
   return (
@@ -103,15 +111,15 @@ export default function ReimburseModal({
                 </div>
                 {g.items.map(e=>(
                   <div key={e.id} style={{padding:'8px 10px',backgroundColor:C.bgWhite,borderRadius:'6px',marginBottom:'4px',display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'8px',flexWrap:'wrap'}}>
-                    <div style={{flex:1,minWidth:'180px'}}>
+                    <div style={{flex:'1 1 180px',minWidth:0,overflowWrap:'anywhere'}}>
                       <p style={{color:C.text,margin:0,fontSize:'12px',fontWeight:'600'}}>{e.description}</p>
                       <p style={{color:C.textMuted,margin:'2px 0 0',fontSize:'11px'}}>{(e.projectName?'🏗 '+e.projectName+' · ':'')+(e.date||'')+(e.category?' · '+(expenseCategories.find(c=>c.id===e.category)?.label||e.category):'')}</p>
                       {(()=>{const urls=(e.photoUrl||'').split(',').filter(Boolean);if(urls.length===0) return null;return (<div style={{display:'flex',gap:'3px',marginTop:'4px',flexWrap:'wrap'}}>{urls.map((u,i)=>(<ExpenseReceiptPhoto key={i} url={u.trim()} fileSrc={fileSrc} onOpen={setShowPhotoModal} style={{width:'40px',height:'40px',borderRadius:'4px',objectFit:'cover',cursor:'pointer',border:'1px solid '+C.border}}/>))}</div>);})()}
                     </div>
-                    <div style={{textAlign:'right',display:'flex',gap:'4px',alignItems:'center'}}>
+                    <div style={{textAlign:'right',display:'flex',flexWrap:'wrap',gap:'6px',alignItems:'center'}}>
                       <b style={{color:C.warning,fontSize:'13px'}}>{formatRub(Number(e.amount||0))}</b>
-                      <button disabled={saving} onClick={()=>approveExpense(e)} style={{...btnO,padding:'3px 10px',fontSize:'11px'}}>✅</button>
-                      <button disabled={saving} onClick={()=>rejectExpense(e)} style={{...btnR,padding:'3px 10px',fontSize:'11px'}}>❌</button>
+                      <button disabled={saving} onClick={()=>approveExpense(e)} style={{...btnO,padding:'3px 10px',fontSize:'11px'}}>Возместить</button>
+                      <button disabled={saving} onClick={()=>rejectExpense(e)} style={{...btnR,padding:'3px 10px',fontSize:'11px'}}>Отклонить</button>
                     </div>
                   </div>
                 ))}

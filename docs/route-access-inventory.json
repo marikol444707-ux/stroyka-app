@@ -4747,6 +4747,19 @@
           "callable": "get_current_user",
           "parameter": "current_user",
           "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/material-transfers/recipients"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
         },
         {
           "callable": "wait_for_slot",

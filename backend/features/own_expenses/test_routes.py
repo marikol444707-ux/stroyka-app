@@ -308,7 +308,7 @@ class OwnExpensesRoutesTest(unittest.TestCase):
         app, connection = build(cursor, role="директор")
         result = app.routes[("PUT", "/own-expenses/{id}")](
             id=9,
-            data={"status": "Отклонено", "approvedBy": "Подмена"},
+            data={"status": "Отклонено", "approvedBy": "Подмена", "rejectionReason": "  Нет чека  "},
             x_company_id="7",
             x_company_mode="company",
             current_user={"id": 42},
@@ -321,6 +321,8 @@ class OwnExpensesRoutesTest(unittest.TestCase):
         self.assertIn("company_scope_verified IS TRUE", update[0])
         self.assertIn("Финансист", update[1])
         self.assertNotIn("Подмена", update[1])
+        self.assertIn("Нет чека", update[1])
+        self.assertIn("rejection_reason", update[0])
         self.assertEqual(mirror_delete[1], (9, 7))
         self.assertIn("company_id=%s", mirror_delete[0])
 

@@ -889,6 +889,19 @@ class CompanyBoundaries(unittest.TestCase):
         self.api("director", "POST", path + "/archive", {})
         self.api("director", "POST", path + "/restore", body, expected=409)
 
+    def test_manual_recipient_does_not_fall_back_to_another_person(self):
+        employee = self.fixture['users']['foreman']
+        payload = dict(title='Направить выбранному сотруднику', projectName=self.fixture['project'],
+                       assignedTo=employee['name'], actionPayload=json.dumps({'type':'manual_assignment'}))
+        task = self.api('director','POST','/ai-tasks',payload)
+        self.assertEqual((task['assignedRole'], task['assignedTo']), ('прораб', employee['name']))
+        before = self.sql('SELECT count(*) FROM ai_tasks WHERE title=%s', (payload['title'],))
+        for changed in (dict(assignedTo='Нет такого сотрудника', assignedRole='прораб'),
+                        dict(assignedRole='директор'),
+                        dict(actionPayload=json.dumps({'type':'manual_assignment','assignedUserId':-1}))):
+            self.api('director','POST','/ai-tasks',{**payload, **changed},expected=409)
+        self.assertEqual(before, self.sql('SELECT count(*) FROM ai_tasks WHERE title=%s', (payload['title'],)))
+
     def test_assignee_cannot_close_and_return_requires_a_fresh_report(self):
         name = 'Проверка поручения'
         self.sql("INSERT INTO projects(name,company_id,status) VALUES (%s,2,'В работе')", (name,))

@@ -17,11 +17,11 @@ function SupplyHeaderTabs({
 }) {
   const subtitle =
     ['мастер','субподрядчик','бригадир'].includes(role)
-      ? 'Создавайте заявки когда нужен материал на стройку'
+      ? 'Создавайте заявки на материалы для объекта'
       : role === 'прораб'
         ? 'Подтверждайте заявки мастеров и создавайте свои'
         : isLeadership
-          ? 'Утверждайте заявки. Проверяйте склад через AI'
+          ? 'Утверждайте заявки и проверяйте остатки на складе'
           : 'Утверждённые заявки на закупку';
 
   const showCreateButton = canCreate && typeof setShowSupplyForm === 'function' && curTab !== 'catalog' && curTab !== 'invoices' && curTab !== 'suppliers' && curTab !== 'deliveries';
@@ -40,16 +40,16 @@ function SupplyHeaderTabs({
           <p style={{color:C.textSec,fontSize:'12px',margin:'2px 0 0'}}>{subtitle}</p>
         </div>
         {showCreateButton && (
-          <button onClick={()=>setShowSupplyForm(!showSupplyForm)} style={btnO}>
-            <Plus size={14}/>Новая заявка
+          <button aria-expanded={Boolean(showSupplyForm)} onClick={()=>setShowSupplyForm(!showSupplyForm)} style={btnO}>
+            {showSupplyForm ? 'Скрыть форму' : <><Plus size={16}/>Новая заявка</>}
           </button>
         )}
       </div>
 
-      <div style={{display:'flex',gap:'8px',marginBottom:'16px',flexWrap:'wrap'}}>
+      <div className="section-actions" style={{display:'flex',gap:'8px',marginBottom:'16px',flexWrap:'wrap'}}>
         {tabs.map(t=>(
           <button
-            key={t.id}
+            key={t.id} aria-pressed={curTab === t.id}
             onClick={()=>selectTab(t.id)}
             style={{...(curTab===t.id?btnO:btnG),fontSize:'12px',padding:'7px 14px'}}
           >

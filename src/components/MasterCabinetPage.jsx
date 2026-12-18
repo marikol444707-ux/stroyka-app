@@ -1431,7 +1431,7 @@ export default function MasterCabinetPage(props) {
                       <b style={{ color: C.text, fontSize: '13px' }}>Изменение к смете / работа вне сметы</b>
                       <p style={{ color: C.textSec, margin: '2px 0 0', fontSize: '11px' }}>Черновик уйдет директору и сметчику на согласование</p>
                     </div>
-                    <button disabled={changeSending || changePhotoBusy} onClick={() => setShowEstimateChangeForm(value => !value)} style={{ ...btnB, padding: '6px 10px', fontSize: '12px' }}>
+                    <button aria-expanded={showEstimateChangeForm} disabled={changeSending || changePhotoBusy} onClick={() => setShowEstimateChangeForm(value => !value)} style={{ ...btnB, minHeight: 40, padding: '6px 10px', fontSize: '12px' }}>
                       {showEstimateChangeForm ? 'Скрыть' : '+ Допработа'}
                     </button>
                   </div>

@@ -6,6 +6,7 @@ import ReimburseModal from './ReimburseModal';
 
 describe('ReimburseModal ownership payload', () => {
   beforeEach(() => {
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
     global.fetch = jest.fn().mockResolvedValue({ok: true});
   });
 
@@ -35,7 +36,7 @@ describe('ReimburseModal ownership payload', () => {
         loadAll={jest.fn()}
       />
     );
-    fireEvent.click(screen.getByRole('button', {name:'✅'}));
+    fireEvent.click(screen.getByRole('button', {name:'Возместить'}));
 
     await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
     const [, request] = global.fetch.mock.calls[0];
@@ -67,12 +68,22 @@ describe('ReimburseModal reimbursement and receipt regressions', () => {
   const originalRevokeObjectURL = URL.revokeObjectURL;
 
   beforeEach(() => {
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
     global.fetch = jest.fn().mockResolvedValue({ok: true, json: async () => ({ok: true})});
     URL.createObjectURL = jest.fn().mockReturnValueOnce('blob:receipt-one').mockReturnValueOnce('blob:receipt-two');
     URL.revokeObjectURL = jest.fn();
   });
 
+  it('does not reimburse after canceling the amount and employee confirmation', () => {
+    renderProjectExpense();
+    window.confirm.mockReturnValueOnce(false);
+    fireEvent.click(screen.getByRole('button', {name:'Возместить'}));
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringMatching(/500.*Мастер/));
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   afterEach(() => {
+    jest.restoreAllMocks();
     global.fetch = originalFetch;
     if (originalCreateObjectURL) URL.createObjectURL = originalCreateObjectURL;
     else delete URL.createObjectURL;
@@ -80,9 +91,20 @@ describe('ReimburseModal reimbursement and receipt regressions', () => {
     else delete URL.revokeObjectURL;
   });
 
+  it('sends the entered explanation to the reviewer endpoint and ignores cancellation', async () => {
+    const prompt = jest.spyOn(window, 'prompt').mockReturnValueOnce(null).mockReturnValueOnce('  Нет чека  ');
+    const {loadAll} = renderProjectExpense();
+    fireEvent.click(screen.getByRole('button', {name:'Отклонить'}));
+    expect(global.fetch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', {name:'Отклонить'}));
+    await waitFor(() => expect(loadAll).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({status:'Отклонено', rejectionReason:'Нет чека'});
+    prompt.mockRestore();
+  });
+
   it('reimburses a project expense with one PUT and leaves project payment creation to the server', async () => {
     const {loadAll} = renderProjectExpense();
-    fireEvent.click(screen.getByRole('button', {name: '✅'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Возместить'}));
     await waitFor(() => expect(loadAll).toHaveBeenCalledTimes(1));
     expect(global.fetch).toHaveBeenCalledTimes(1);
     expect(global.fetch).toHaveBeenCalledWith('/api/own-expenses/9', expect.objectContaining({
@@ -95,13 +117,13 @@ describe('ReimburseModal reimbursement and receipt regressions', () => {
     const message = 'Недостаточно прав для возмещения расхода';
     global.fetch.mockResolvedValue({ok: false, status: 403, json: async () => ({detail: message})});
     const {loadAll, setShowReimburseModal} = renderProjectExpense();
-    fireEvent.click(screen.getByRole('button', {name: '✅'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Возместить'}));
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(global.fetch).toHaveBeenCalledTimes(1);
     expect(loadAll).not.toHaveBeenCalled();
     expect(setShowReimburseModal).not.toHaveBeenCalled();
     expect(global.fetch.mock.calls.some(([url]) => url.includes('/project-payments'))).toBe(false);
-    expect(screen.getByRole('button', {name: '✅'})).toBeEnabled();
+    expect(screen.getByRole('button', {name: 'Возместить'})).toBeEnabled();
   });
 
   it('blocks a second approval while its PUT is pending', async () => {
@@ -110,7 +132,7 @@ describe('ReimburseModal reimbursement and receipt regressions', () => {
     global.fetch.mockImplementation((_url, options) => options?.method === 'PUT'
       ? pending : Promise.resolve({ok: true, json: async () => ({ok: true})}));
     const {loadAll} = renderProjectExpense();
-    const approve = screen.getByRole('button', {name: '✅'});
+    const approve = screen.getByRole('button', {name: 'Возместить'});
     fireEvent.click(approve);
     const disabledWhilePending = approve.disabled;
     fireEvent.click(approve);

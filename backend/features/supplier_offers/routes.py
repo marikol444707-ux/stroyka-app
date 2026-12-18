@@ -25,7 +25,7 @@ from pydantic import BaseModel
 
 from ..supplier_deal_parties.document_bindings import contract_version_id, select_invoice_contract, select_shipment_contract
 from ..supplier_deal_parties.payment_schedule import advance_amount
-from decimal import Decimal
+from decimal import Decimal, DecimalException
 from ..supplier_payments.guards import ledger_available, lock_legacy_supply_writer, require_unmanaged_document
 from ..supplier_payments.invoice_line_creation import (
     prepare_invoice_line_spec, require_invoice_line_schema, save_invoice_line_spec,
@@ -463,7 +463,6 @@ def register_supplier_offers_module(app, deps):
         x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
         _current_user: dict = Depends(require_roles(*SUPPLY_ROLES)),
     ):
-        from datetime import datetime
         conn = get_db()
         conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
@@ -785,10 +784,10 @@ def register_supplier_offers_module(app, deps):
                      data.get('validUntil') or None,
                      data.get('supplierMessage') or '',
                      items_kp_json,
-                     datetime.now(), id))
+                     dt.datetime.now(dt.timezone.utc).replace(tzinfo=None), id))
                 cur.execute("""
                     UPDATE supply_request_recipients
-                       SET status=%s, responded_at=NOW()
+                       SET status=%s, responded_at=(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
                      WHERE request_id=%s
                        AND company_id=%s
                        AND (
@@ -1133,6 +1132,19 @@ def register_supplier_offers_module(app, deps):
                 verify_existing_invoice_tax(cur,existing_id,company_id,data)
                 conn.commit()
                 return {"ok": True, "id": existing_id, "alreadyExists": True}
+            if not draft_requested:
+                raw_tax = data.get('vatAmount')
+                if offer.get('vat_included') is True and (raw_tax is None or not str(raw_tax).strip()):
+                    raise HTTPException(400, 'В КП указан НДС. Введите сумму из счёта, в том числе явный ноль при нулевой сумме.')
+                if offer.get('vat_included') is False and vat_amount > 0:
+                    raise HTTPException(400, 'В КП выбрано «Без НДС». Сверьте счёт с предложением.')
+                try:
+                    tax = Decimal(str(raw_tax if raw_tax not in (None, '') else 0))
+                    valid_tax = tax.is_finite() and tax == tax.quantize(Decimal('0.01'))
+                except DecimalException:
+                    valid_tax = False
+                if not valid_tax:
+                    raise HTTPException(400, 'Укажите НДС с точностью до копеек')
             # A saved draft is not proof that an invoice has reached the buyer.
             # Issue a separate immutable document with the selected contract. Never
             # retrofit a binding or change the original draft's values.

@@ -144,6 +144,47 @@ def active_user_for_role(cur, company_id, project_name, role, preferred_name="")
     return {"assignedRole": match[0], "assignedTo": match[1]}
 
 
+
+def manual_recipient(cur, company_id, project_name, data):
+    """An explicitly chosen person must never fall back to another employee."""
+    import json
+    from fastapi import HTTPException
+
+    try:
+        meta = json.loads(data.get("actionPayload") or data.get("action_payload") or "{}")
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(meta, dict) or meta.get("type") != "manual_assignment":
+        return None
+    name = str(data.get("assignedTo") or data.get("assigned_to") or "").strip()
+    if not name and not meta.get("assignedUserId"):
+        return None
+    role = str(data.get("assignedRole") or data.get("assigned_role") or "").strip()
+    # Existing task readers also match names. Reject ambiguous names even across roles.
+    cur.execute("""
+        SELECT u.id, u.name, u.email, m.role, m.assigned_projects
+          FROM user_company_roles m JOIN users u ON u.id=m.user_id
+         WHERE m.company_id=%s AND COALESCE(m.active,TRUE) AND COALESCE(u.active,TRUE)
+           AND (LOWER(TRANSLATE(BTRIM(u.name),%s,%s))=%s
+                OR LOWER(BTRIM(u.email))=%s OR u.id::text=%s)
+         LIMIT 2 FOR SHARE OF m,u
+    """, (company_id, _RU_CAPITALS, _RU_CAPITALS.lower(), name.lower(), name.lower(), name))
+    rows = cur.fetchall()
+    if len(rows) == 1:
+        row = rows[0]
+        user_id = _row(row, "id", 0)
+        display = str(_row(row, "name", 1) or _row(row, "email", 2) or "").strip()
+        actual_role = _row(row, "role", 3)
+        if (name and display == name and actual_role and (not role or role == actual_role)
+                and ("assignedUserId" not in meta or _positive(meta["assignedUserId"]) == user_id)
+                and _covers_project(_row(row, "assigned_projects", 4), project_name)):
+            return {"assignedRole": actual_role, "assignedTo": display}
+    raise HTTPException(409, "Не удалось однозначно подтвердить исполнителя на объекте. Обновите список и выберите сотрудника заново.")
+
+
+_RU_CAPITALS = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ"
+
+
 def normalize_assignment(cur, project_name, assigned_role="", assigned_to="", group="", company_id=None):
     assigned_role = str(assigned_role or "").strip()
     assigned_to = str(assigned_to or "").strip()

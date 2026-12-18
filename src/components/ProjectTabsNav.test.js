@@ -1,4 +1,6 @@
-import { projectTabGroupsForRole } from './ProjectTabsNav';
+import React from 'react';
+import { render } from '@testing-library/react';
+import ProjectTabsNav, { projectTabGroupsForRole } from './ProjectTabsNav';
 
 describe('projectTabGroupsForRole', () => {
   it('keeps project materials under Object instead of Finance for leadership', () => {
@@ -23,4 +25,14 @@ it('keeps estimates but removes finance and brigade settlements for chief engine
   expect(names).toContain('Смета');
   expect(names).not.toContain('Финансы');
   expect(names).not.toContain('Расчёт с бригадой');
+});
+
+test('keeps a newly selected journal tab inside the scroller on a narrow screen', () => {
+  const nav = tab => <ProjectTabsNav C={{}} role="директор" activeProjectTab={tab} />;
+  const {container, rerender, getByText} = render(nav('Журнал ТБ'));
+  const row = container.querySelector('.project-nav-tabs');
+  row.getBoundingClientRect = () => ({left:30, right:290});
+  getByText('Предписания').getBoundingClientRect = () => ({left:210, right:330});
+  rerender(nav('Предписания'));
+  expect(row.scrollLeft).toEqual(110);
 });

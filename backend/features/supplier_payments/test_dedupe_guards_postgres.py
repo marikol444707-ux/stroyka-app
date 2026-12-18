@@ -108,8 +108,15 @@ class DedupeGuardTests(DedupeFixture, unittest.TestCase):
             self.assertEqual(cur.fetchone()['count'], 0, 'All guards must run before any group writes')
             calls.append((kind, document))
             return original(cur, kind, document, **kwargs)
-        with patch.object(self.main, '_require_unmanaged_payment_document', side_effect=guard):
-            result = self.dedupe(payload={'supplierInvoiceIds': [self.canonical, second], 'apply': True})
+        # Registration captures the dependency before this test runs.
+        endpoint = next(route.endpoint for route in self.main.app.routes
+                        if getattr(route, 'path', None) == '/supplier-documents/dedupe')
+        index = endpoint.__code__.co_freevars.index('_require_unmanaged_payment_document')
+        dependency = endpoint.__closure__[index]
+        self.assertIs(dependency.cell_contents, original)
+        self.addCleanup(setattr, dependency, 'cell_contents', original)
+        dependency.cell_contents = guard
+        result = self.dedupe(payload={'supplierInvoiceIds': [self.canonical, second], 'apply': True})
         self.assertEqual(result['annulledRows'], 2)
         self.assertGreaterEqual(len(calls), 4)
 

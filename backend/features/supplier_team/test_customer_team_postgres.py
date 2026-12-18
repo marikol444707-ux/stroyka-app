@@ -132,7 +132,7 @@ class CustomerTeamPostgresTests(unittest.TestCase):
         self.command('assign_customer',companyId=self.fixture['companyId'],memberId=self.member_id,version=0)
         self.api('manager','PUT',path,body)
         self.api('director','PUT',path,{'action':'select'})
-        invoice={'invoiceNumber':'TEAM-CUSTOMER-'+str(offer['id']),'invoiceDate':'2026-09-20','amount':100}
+        invoice={'invoiceNumber':'TEAM-CUSTOMER-'+str(offer['id']),'invoiceDate':'2026-09-20','amount':100,'vatAmount':'12.34'}
         self.api('manager','POST',path+'/create-invoice',invoice)
         shipment={'shippedQuantity':1,'requestId':str(uuid4()),'waybillNumber':'TEAM-CUSTOMER-'+str(offer['id'])}
         self.api('manager','POST',path+'/ship',shipment)

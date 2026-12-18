@@ -567,8 +567,9 @@ function SupplySuppliersPanel({
         {SOURCE_FILTERS.map(filter=>(
           <button
             key={filter.id}
+            aria-pressed={sourceFilter===filter.id}
             onClick={()=>setSourceFilter(filter.id)}
-            style={{
+            style={{minHeight:36,
               border:'1px solid '+(sourceFilter===filter.id?C.accent:C.border),
               backgroundColor:sourceFilter===filter.id?C.accentLight:C.bg,
               color:sourceFilter===filter.id?C.accent:C.textSec,
@@ -616,9 +617,9 @@ function SupplySuppliersPanel({
                         {isOpen ? <ChevronUp size={14} color={C.textSec}/> : <ChevronDown size={14} color={C.textSec}/>}
                       </div>
                       <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{supplier.phone+(supplier.email?' · '+supplier.email:'')+(supplier.specialization?' · '+supplier.specialization:'')}</p>
-                      <div style={{display:'flex',gap:'4px',marginTop:'4px'}}>
+                      <div style={{display:'flex',flexWrap:'wrap',gap:'2px',marginTop:'4px'}}>
                         {[1,2,3,4,5].map(star=>(
-                          <button type="button" aria-label={'Рейтинг '+star} key={star} disabled={!canEditSuppliers} style={{background:'none',border:0,padding:0,color:star<=toNumber(supplier.rating)?'#f59e0b':'#d1d5db',fontSize:'14px',cursor:canEditSuppliers?'pointer':'default'}} onClick={event=>updateRating(supplier, star, event)}>★</button>
+                          <button type="button" aria-label={'Рейтинг '+star} key={star} aria-pressed={star===toNumber(supplier.rating)} disabled={!canEditSuppliers} style={{minWidth:36,minHeight:36,flex:'0 1 42px',background:'none',border:0,padding:0,color:star<=toNumber(supplier.rating)?'#f59e0b':'#94a3b8',fontSize:'19px',cursor:canEditSuppliers?'pointer':'default'}} onClick={event=>updateRating(supplier, star, event)}>★</button>
                         ))}
                       </div>
                     </div>

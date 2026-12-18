@@ -35,6 +35,7 @@ export default function CompanyContextSwitcher({
 
   return (
     <div
+      className="company-context-switcher"
       style={{
         display:'flex',
         alignItems:'center',
@@ -55,6 +56,7 @@ export default function CompanyContextSwitcher({
         Компания
       </span>
       <select
+        aria-label="Выбор компании"
         value={currentValue}
         disabled={disabled}
         onChange={(event) => ctx.setSelectedCompanyId?.(event.target.value)}

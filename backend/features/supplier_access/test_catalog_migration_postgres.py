@@ -34,7 +34,8 @@ class CatalogMigrationPostgresTests(unittest.TestCase):
         self.addCleanup(engine.dispose)
         with patch('sqlalchemy.create_engine', return_value=engine):
             command.stamp(config, '0007_warehouse_vat_labels')
-            command.upgrade(config, 'supplier_catalog@head')
+            # Newer revisions descend from this branch. Test only the catalog transition.
+            command.upgrade(config, '0022_supplier_company_catalog')
         with conn.cursor() as cur:
             cur.execute('SELECT version_num FROM alembic_version')
             self.assertEqual(cur.fetchall(), [('0022_supplier_company_catalog',)])

@@ -257,14 +257,14 @@ export default function ProjectOverviewTab({
         <b style={{ color: C.text, fontSize: '13px' }}>Задачи:</b>
         {isLeadershipUser && (
           <div style={{ display: 'flex', gap: '8px', marginTop: '8px', marginBottom: '10px' }}>
-            <input placeholder="Новая задача..." value={newTask} onChange={e => setNewTask(e.target.value)} onKeyDown={e => e.key === 'Enter' && addTask(p)} style={{ ...inp, marginBottom: 0, flex: 1, fontSize: '13px' }} />
-            <button onClick={() => addTask(p)} style={btnO}><Plus size={14} /></button>
+            <input placeholder="Новая задача..." value={newTask} onChange={e => setNewTask(e.target.value)} onKeyDown={e => e.key === 'Enter' && addTask(p)} style={{ ...inp, minWidth:0, marginBottom: 0, flex: 1, fontSize: '13px' }} />
+            <button type="button" title="Добавить задачу" aria-label="Добавить задачу" onClick={() => addTask(p)} style={{...btnO,minHeight:44}}><Plus size={14} /></button>
           </div>
         )}
         {(p.tasks || []).map((t, i) => (
           <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', backgroundColor: C.bg, borderRadius: '8px', marginBottom: '6px', border: '1.5px solid ' + C.border }}>
             <span style={{ fontSize: '13px', color: C.text }}>{'• ' + t}</span>
-            {isLeadershipUser && <button onClick={() => removeTask(p, i)} style={{ ...btnR, padding: '3px 7px', fontSize: '10px' }}><X size={10} /></button>}
+            {isLeadershipUser && <button type="button" title="Удалить задачу" aria-label={'Удалить задачу ' + t} onClick={() => removeTask(p, i)} style={{ ...btnR, minWidth:40, minHeight:40, justifyContent:'center', padding: '3px 7px', fontSize: '10px' }}><X size={10} /></button>}
           </div>
         ))}
       </div>

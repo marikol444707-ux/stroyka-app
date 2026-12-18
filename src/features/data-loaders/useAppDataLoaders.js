@@ -576,7 +576,8 @@ export const useAppDataLoaders = (ctx) => {
       const reviewInvoices = role === 'бухгалтер' && canSeeSupplierInvoices;
       const reviewClaims = isSupplyRole && ['директор','зам_директора','снабженец','кладовщик','прораб'].includes(role);
       const [aif,ait,sh,sd,scat,offers,invoices,claims] = await Promise.all([
-        canSeeProjectDocs ? getApi('/ai-findings') : Promise.resolve([]),
+        canSeeProjectDocs ? getApi('/company/ai-feature', null)
+          .then(feature => feature?.enabled === true ? getApi('/ai-findings') : []) : Promise.resolve([]),
         canSeeProjectDocs ? getApi(assignmentsPathForRole(role)) : Promise.resolve([]),
         (isSupplyRole || isWarehouseRole || isFinanceRole) ? getApi('/supply-history') : Promise.resolve([]),
         supplyReader ? getApi('/supply-deliveries') : Promise.resolve([]),

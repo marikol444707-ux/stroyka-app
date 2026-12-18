@@ -843,3 +843,14 @@ test.each([
   expect(paths).toContain('/api/warehouse-history');
   expect(paths.includes('/api/warehouses')).toBe(allowed);
 });
+
+test.each([false, true])('dashboard requests AI findings only for an enabled company (%s)', async enabled => {
+  const setAiFindings = jest.fn();
+  global.fetch = jest.fn(async url => ({ ok: true, headers: snapshotHeaders,
+    json: async () => url.endsWith('/company/ai-feature') ? { enabled }
+      : url.endsWith('/ai-findings') ? [{ id: 8 }] : [] }));
+  const { result } = renderHook(() => useJournalHarness(company(2), { activePage: 'dashboard', setAiFindings }));
+  await act(async () => { await result.current.refreshData('dashboard'); });
+  expect(fetch.mock.calls.some(([url]) => url.endsWith('/ai-findings'))).toBe(enabled);
+  expect(setAiFindings).toHaveBeenCalledWith(enabled ? [{id: 8}] : []);
+});
