@@ -7,30 +7,37 @@ export const createCrmActions = ({
   setProjects,
   user,
 }) => {
-  const reloadLeads = async () => {
-    const rows = await fetch(API + '/crm/lead-summaries').then(r => r.json()).catch(() => []);
-    setLeads(Array.isArray(rows) ? rows : []);
-    return rows;
-  };
-
-  const saveLead = async (lead) => {
-    const body = buildLeadPayload(lead);
-    if (lead.id) {
-      await fetch(API + '/crm/leads/' + lead.id, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-    } else {
-      await fetch(API + '/crm/leads', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(buildLeadPayload(lead, {
-        createdBy: user.name,
-        createdAt: new Date().toISOString().split('T')[0],
-        includeCreateMeta: true,
-      }))});
+  const changeLead = async (path, options, fallback) => {
+    let response;
+    try {
+      response = await fetch(API + path, options);
+    } catch {
+      return {error: 'Нет ответа сервера. Проверьте список заявок перед повтором.'};
     }
-    await reloadLeads();
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      return {error: typeof data?.detail === 'string' ? data.detail : fallback};
+    }
+    const rows = await fetch(API + '/crm/lead-summaries')
+      .then(r => r.ok ? r.json() : null).catch(() => null);
+    if (!Array.isArray(rows)) return {warning: 'Изменения приняты. Обновите страницу, чтобы увидеть актуальный список заявок.'};
+    setLeads(rows);
+    return {ok: true};
   };
 
-  const deleteLead = async (id) => {
-    await fetch(API + '/crm/leads/' + id, {method: 'DELETE'});
-    await reloadLeads();
+  const saveLead = lead => {
+    const body = lead.id ? buildLeadPayload(lead) : buildLeadPayload(lead, {
+      createdBy: user.name,
+      createdAt: new Date().toISOString().split('T')[0],
+      includeCreateMeta: true,
+    });
+    return changeLead(lead.id ? '/crm/leads/' + lead.id : '/crm/leads', {
+      method: lead.id ? 'PUT' : 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body),
+    }, 'Не удалось сохранить заявку');
   };
+
+  const deleteLead = id => changeLead('/crm/leads/' + id, {method: 'DELETE'}, 'Не удалось удалить заявку');
 
   const createProjectFromLead = async (lead, projectName) => {
     if (!lead?.id) return { error: 'Заявка не выбрана' };

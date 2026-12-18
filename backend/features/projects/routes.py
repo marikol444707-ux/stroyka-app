@@ -217,69 +217,73 @@ def register_projects_module(app, deps):
         if not sets and not client_id_present:
             return {"ok": True}
         conn = get_db()
-        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        cur.execute("SELECT company_id,name FROM projects WHERE id=%s", (id,))
-        project_row = cur.fetchone()
-        if not project_row:
-            cur.close(); conn.close()
-            raise HTTPException(status_code=404, detail="Объект не найден")
-        project_company_id = project_row.get("company_id")
-        company_context = resolve_work_company_context(
-            cur,
-            current_user,
-            project_company_id,
-            "update",
-            x_company_id=x_company_id,
-            x_company_mode=x_company_mode,
-        )
-        actor = require_project_write_actor(
-            effective_company_actors(current_user, company_context),
-            project_card_write_roles,
-        )
-        require_project_row_company(actor, project_company_id)
-        require_project_access(actor, project_row.get("name") or "")
-        if actor.get("role") == "главный_инженер" and "budget" in data:
-            cur.close()
-            conn.close()
-            raise HTTPException(403, "Недостаточно прав для изменения бюджета")
-        if data.get("pricelistId"):
-            cur.execute("SELECT id FROM pricelists WHERE id=%s AND company_id=%s", (data["pricelistId"], project_company_id))
-            if not cur.fetchone():
-                conn.close()
-                raise HTTPException(404, "Прайс не найден")
-        if client_id_present:
-            raw_client_id = data.get("clientId")
-            if raw_client_id in (None, ""):
-                sets.extend(("client_id=%s", "client=%s"))
-                vals.extend((None, ""))
-            else:
-                try:
-                    client_id = int(raw_client_id)
-                except (TypeError, ValueError):
-                    cur.close(); conn.close()
-                    raise HTTPException(status_code=422, detail="Некорректный идентификатор заказчика")
-                cur.execute("SELECT id,name FROM clients WHERE id=%s AND company_id=%s AND COALESCE(status,'')<>'Архив' FOR SHARE", (client_id, project_company_id))
-                customer = cur.fetchone()
-                if not customer:
-                    cur.close(); conn.close()
-                    raise HTTPException(status_code=404, detail="Заказчик не найден в выбранной компании")
-                sets.extend(("client_id=%s", "client=%s"))
-                vals.extend((customer["id"], customer["name"]))
-        vals.extend([id, project_company_id])
-        if "name" in data:
-            sync_work_journal_project_rename(
+        conn.autocommit = False
+        try:
+            cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+            cur.execute("SELECT company_id,name,archived,status FROM projects WHERE id=%s FOR UPDATE", (id,))
+            project_row = cur.fetchone()
+            if not project_row:
+                raise HTTPException(status_code=404, detail="Объект не найден")
+            project_company_id = project_row.get("company_id")
+            company_context = resolve_work_company_context(
                 cur,
-                company_id=project_company_id,
-                project_id=id,
-                old_name=project_row.get("name"),
-                new_name=data.get("name"),
+                current_user,
+                project_company_id,
+                "update",
+                x_company_id=x_company_id,
+                x_company_mode=x_company_mode,
             )
-        cur.execute("UPDATE projects SET " + ", ".join(sets) + " WHERE id=%s AND company_id=%s", vals)
-        cur.execute("SELECT id,company_id as \"companyId\",name,COALESCE(archived,false) as archived FROM projects WHERE id=%s AND company_id=%s", (id, project_company_id))
-        row = cur.fetchone()
-        conn.commit()
+            actor = require_project_write_actor(
+                effective_company_actors(current_user, company_context),
+                project_card_write_roles,
+            )
+            require_project_row_company(actor, project_company_id)
+            require_project_access(actor, project_row.get("name") or "")
+            # A card may have been opened before another session archived the project.
+            status = str(project_row.get("status") or "").strip().lower().replace("ё", "е")
+            if project_row.get("archived") or status in ("завершен", "архив", "закрыт", "закрытый"):
+                raise HTTPException(409, "Карточка архивного объекта доступна только для просмотра")
+            if actor.get("role") == "главный_инженер" and "budget" in data:
+                raise HTTPException(403, "Недостаточно прав для изменения бюджета")
+            if data.get("pricelistId"):
+                cur.execute("SELECT id FROM pricelists WHERE id=%s AND company_id=%s", (data["pricelistId"], project_company_id))
+                if not cur.fetchone():
+                    raise HTTPException(404, "Прайс не найден")
+            if client_id_present:
+                raw_client_id = data.get("clientId")
+                if raw_client_id in (None, ""):
+                    sets.extend(("client_id=%s", "client=%s"))
+                    vals.extend((None, ""))
+                else:
+                    try:
+                        client_id = int(raw_client_id)
+                    except (TypeError, ValueError):
+                        raise HTTPException(status_code=422, detail="Некорректный идентификатор заказчика")
+                    cur.execute("SELECT id,name FROM clients WHERE id=%s AND company_id=%s AND COALESCE(status,'')<>'Архив' FOR SHARE", (client_id, project_company_id))
+                    customer = cur.fetchone()
+                    if not customer:
+                        raise HTTPException(status_code=404, detail="Заказчик не найден в выбранной компании")
+                    sets.extend(("client_id=%s", "client=%s"))
+                    vals.extend((customer["id"], customer["name"]))
+            vals.extend([id, project_company_id])
+            if "name" in data:
+                sync_work_journal_project_rename(
+                    cur,
+                    company_id=project_company_id,
+                    project_id=id,
+                    old_name=project_row.get("name"),
+                    new_name=data.get("name"),
+                )
+            cur.execute("UPDATE projects SET " + ", ".join(sets) + " WHERE id=%s AND company_id=%s", vals)
+            cur.execute("SELECT id,company_id as \"companyId\",name,COALESCE(archived,false) as archived FROM projects WHERE id=%s AND company_id=%s", (id, project_company_id))
+            row = cur.fetchone()
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
         invalidate_names(project_company_id)
-        cur.close(); conn.close()
         if row:
             action = "archive" if "archived" in data and data.get("archived") else ("restore" if "archived" in data else "update")
             log_audit(user_name=actor.get("name",""), user_role=actor.get("role",""),

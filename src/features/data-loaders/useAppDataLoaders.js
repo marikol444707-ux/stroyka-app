@@ -1,4 +1,4 @@
-import { canUseOwnExpenses } from '../../utils/accessUtils';
+import { canReadWarehouseDirectory, canUseOwnExpenses } from '../../utils/accessUtils';
 import { clearPrivateBrowserStorage } from '../app-shell/privateBrowserStorage';
 import { usesStandaloneCabinet } from '../app-shell/standaloneCabinet';
 import { useCallback, useEffect, useRef } from 'react';
@@ -727,7 +727,7 @@ export const useAppDataLoaders = (ctx) => {
         (isWarehouseRole || isFinanceRole) ? getApi('/warehouse-main') : Promise.resolve([]),
         (isWarehouseRole || isFinanceRole) ? getApi('/warehouse-movements') : Promise.resolve([]),
 	        (isWarehouseRole || isFinanceRole || ['мастер','субподрядчик','бригадир'].includes(role)) ? getApi('/warehouse-history') : Promise.resolve([]),
-        (isWarehouseRole || isFinanceRole) ? getApi('/warehouses') : Promise.resolve([]),
+        canReadWarehouseDirectory(companyContext?.selectedCompany?.role || role) ? getApi('/warehouses') : Promise.resolve([]),
 	        (isWarehouseRole || ['мастер','субподрядчик','бригадир'].includes(role)) ? getApi('/material-transfers') : Promise.resolve([]),
         loadQualityJournal('inspections', canSeeProjectDocs || isWarehouseRole),
         loadQualityJournal('cables', (canSeeProjectDocs || isWarehouseRole) && !isExecutorRole(role)),

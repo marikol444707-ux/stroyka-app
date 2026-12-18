@@ -135,7 +135,7 @@ export default function ProjectsPage({ ctx }) {
   const summaryRole=ctx.companyContext?.selectedCompany?.role || currentRole;
   const restrictFinance=['прораб','главный_инженер'].includes(summaryRole);
   const isFinanceUser = !restrictFinance && (typeof isFinanceRole === 'function' ? isFinanceRole() : Boolean(isFinanceRole));
-  const canArchiveProjects = currentRole === 'директор';
+  const canArchiveProjects = summaryRole === 'директор';
   const estimateScope = estimateProjectScope(projects);
   const estimatesOf = p => visibleEstimatesForCurrentUser(estimatesList)
     .filter(e=>estimateScope.belongsTo(e,p));
@@ -177,12 +177,12 @@ export default function ProjectsPage({ ctx }) {
 <div>
             <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'20px',flexWrap:'wrap',gap:'10px'}}>
               <div style={{display:'flex',gap:'8px',flexWrap:'wrap'}}>
-                {isLeadershipUser&&<button onClick={()=>{setShowForm(showForm===true?false:true);setEditingItem(null);setNewProject(createProjectForm());}} style={btnO}><Plus size={14}/>Новый проект</button>}
-                {projects.some(projectIsClosed)&&<button onClick={()=>setShowArchive(!showArchive)} style={btnG}><Archive size={14}/>{showArchive?'Активные':'Архив'}</button>}
+                {!showArchive&&isLeadershipUser&&<button onClick={()=>{setShowForm(showForm===true?false:true);setEditingItem(null);setNewProject(createProjectForm());}} style={btnO}><Plus size={14}/>Новый проект</button>}
+                {projects.some(projectIsClosed)&&<button onClick={()=>{setShowForm(false);setEditingItem(null);setShowArchive(!showArchive);}} style={btnG}><Archive size={14}/>{showArchive?'Активные':'Архив'}</button>}
               </div>
             </div>
             {showArchive&&<div style={{...card,padding:'12px 14px',marginBottom:'14px',backgroundColor:C.warningLight,border:'1.5px solid '+C.warningBorder}}><p style={{margin:0,color:C.text,fontSize:'12px'}}>📦 <b>Архив закрытых объектов.</b> Здесь хранятся завершённые объекты со всеми документами, перепиской и актами только для просмотра.</p></div>}
-            {showForm===true&&isLeadershipUser&&(<div style={{...card,padding:'20px',marginBottom:'20px'}}>
+            {!showArchive&&showForm===true&&isLeadershipUser&&(<div style={{...card,padding:'20px',marginBottom:'20px'}}>
               <h3 style={{color:C.text,marginBottom:'15px',fontWeight:'700'}}>{editingItem?'Редактировать проект':'Новый проект'}</h3>
               <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(200px,1fr))',gap:'10px'}}>
                 <input placeholder="Название *" value={newProject.name} onChange={e=>setNewProject({...newProject,name:e.target.value})} style={{...inp,marginBottom:0}}/>
@@ -230,7 +230,7 @@ export default function ProjectsPage({ ctx }) {
                   isOpen={isOpen}
                   total={total}
                   canSeeFinance={isFinanceUser}
-                  canManage={isLeadershipUser}
+                  canManage={isLeadershipUser && !projectIsClosed(p)}
                   canArchive={canArchiveProjects && !projectIsClosed(p)}
                   onToggle={async()=>{if(isOpen){setExpandedProject(null);}else{setExpandedProject(p.id);setActiveProjectTab('Общее');if(user&&['директор','зам_директора','бухгалтер'].includes(summaryRole)&&!projectAiSummaries[summaryKey]){try{const r=await fetch(API+'/project-ai-summary/'+encodeURIComponent(p.name));const d=await r.json();if(d&&d.exists)setProjectAiSummaries(prev=>prev[summaryKey] ? prev : {...prev,[summaryKey]:d});}catch(e){}}}}}
                   onEdit={()=>editProject(p)}

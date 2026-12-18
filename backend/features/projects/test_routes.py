@@ -214,6 +214,23 @@ class ProjectsRoutesTest(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 404)
         self.assertFalse(connection.committed)
 
+    def test_archived_project_rejects_stale_card_edits(self):
+        for archived, status in ((True, "В работе"), (False, "Завершён"), (False, "Архив")):
+            with self.subTest(archived=archived, status=status):
+                cursor = FakeCursor(fetchone_results=[{
+                    "company_id": 3, "name": "Объект", "archived": archived, "status": status,
+                }])
+                app, connection = build(cursor)
+                with self.assertRaises(HTTPException) as raised:
+                    app.routes[("PUT", "/projects/{id}")](
+                        id=1, data={"name": "Перезапись", "budget": 1, "archived": False},
+                        x_company_id="3", x_company_mode="company", current_user={},
+                    )
+                self.assertEqual(raised.exception.status_code, 409)
+                self.assertFalse(connection.committed)
+                self.assertTrue(connection.closed)
+                self.assertFalse(any("UPDATE " in q for q, args in cursor.calls))
+
     def test_update_replaces_customer_name_from_exact_selected_card(self):
         cursor = FakeCursor(fetchone_results=[
             {"company_id": 3, "name": "Объект"},

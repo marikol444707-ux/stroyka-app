@@ -241,3 +241,19 @@ test('customer invitation uses the linked lead project on mobile and shows its c
     expect(JSON.parse(req.body)).toMatchObject({role:'заказчик',projectId:47});
   } finally {global.fetch=original;}
 });
+
+test.each([false,true])('CRM deletion needs explicit confirmation of the selected lead, compact=%s', async isMobile => {
+  const deleteLead=jest.fn().mockResolvedValue({error:'Удаление запрещено'});
+  const lead={id:13,name:'Стройка',stage:'Новый',leadType:'Клиент'};
+  render(<CrmPage API="" C={crmColors} CRM_STAGES={['Новый']} leads={[lead]} newLead={{}}
+    btnG={{}} btnB={{}} btnR={{}} btnO={{}} card={{}} isMobile={isMobile} deleteLead={deleteLead}/>);
+  const remove=()=>fireEvent.click(screen.getByRole('button',{name:'Удалить заявку Стройка'}));
+  remove();
+  expect(deleteLead).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Отмена'}));
+  expect(deleteLead).not.toHaveBeenCalled();
+  remove();
+  fireEvent.click(screen.getByRole('button',{name:'Да, удалить'}));
+  expect(deleteLead).toHaveBeenCalledWith(13);
+  expect(await screen.findByText('Удаление запрещено')).toBeInTheDocument();
+});

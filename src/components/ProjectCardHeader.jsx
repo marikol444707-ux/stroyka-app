@@ -36,7 +36,7 @@ function ProjectCardHeader({
           </div>
         </div>
         <div style={{display:'flex',gap:'6px',alignItems:'center'}}>
-          {canManage&&<button onClick={e=>{e.stopPropagation();onEdit();}} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}><Edit2 size={11}/></button>}
+          {canManage&&<button type="button" title="Редактировать проект" onClick={e=>{e.stopPropagation();onEdit();}} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}><Edit2 size={11}/></button>}
           {canArchive&&<button onClick={e=>{e.stopPropagation();onArchive();}} title="Завершить и отправить объект в архив" style={{...btnG,padding:'5px 10px',fontSize:'11px'}}><Archive size={11}/></button>}
           {isOpen?<ChevronUp size={18} color={C.textMuted}/>:<ChevronDown size={18} color={C.textMuted}/>}
         </div>
