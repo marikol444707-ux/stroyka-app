@@ -1,4 +1,5 @@
 import React from 'react';
+import { projectIsClosed } from '../features/estimates/estimateProjectScope';
 import { Plus } from 'lucide-react';
 import ProjectBrigadeBudgetSummary from './ProjectBrigadeBudgetSummary';
 import ProjectBrigadeCreateForm from './ProjectBrigadeCreateForm';
@@ -67,8 +68,10 @@ export default function ProjectBrigadeCalculationTab({
   const showDocument = role === 'сметчик' && showPreview
     ? (html, title) => showPreview('<section class="brigade-export">'+html+'</section>',title)
     : showPreview;
-  const showFinance = !foreman && financeAllowed;
-  const showLeadership = !foreman && leadershipAllowed;
+  const locked = projectIsClosed(project) || companyContext?.selectedCompany?.readOnly === true;
+  const showFinance = ['директор', 'зам_директора', 'бухгалтер'].includes(role) && financeAllowed;
+  const showLeadership = !locked && role === 'директор' && leadershipAllowed;
+  const canManagePayments = !locked && showFinance;
   return (
     <div>
       <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px'}}>
@@ -115,7 +118,7 @@ export default function ProjectBrigadeCalculationTab({
 
       {selectedBrigadeContract ? (
         <div>
-          <ProjectBrigadeSelectedHeader executionOnly={foreman} user={user} projectCity={project.city}
+          <ProjectBrigadeSelectedHeader executionOnly={foreman} user={user} readOnly={!showLeadership} projectCity={project.city}
             projectName={project.name}
             projectId={project.id}
             selectedBrigadeContract={selectedBrigadeContract}
@@ -169,7 +172,7 @@ export default function ProjectBrigadeCalculationTab({
           />
 
           <ProjectBrigadeCalculationTable
-            readOnlyPrices={foreman}
+            readOnlyPrices={foreman || (locked && role === 'директор')}
             brigadeContractItems={brigadeContractItems}
             setBrigadeContractItems={setBrigadeContractItems}
             showFinance={showFinance}
@@ -191,7 +194,8 @@ export default function ProjectBrigadeCalculationTab({
             selectedBrigadeContract={selectedBrigadeContract}
             brigadeContractItems={brigadeContractItems}
             brigadePayments={brigadePayments}
-            showFinance={showFinance}
+            showFinance={canManagePayments}
+            readOnly={!canManagePayments}
             userName={userName}
             setNewBrigadePayment={setNewBrigadePayment}
             setShowBrigadePayModal={setShowBrigadePayModal}
@@ -211,6 +215,7 @@ export default function ProjectBrigadeCalculationTab({
         </div>
       ) : (
         <ProjectBrigadesList showSettlement={!foreman}
+          canCancelDraft={Boolean(showLeadership || (role === 'бухгалтер' && canManagePayments))}
           project={project}
           projectName={project.name}
           brigadeContracts={brigadeContracts}

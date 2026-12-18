@@ -14,6 +14,7 @@ export default function ProjectBrigadeSelectedHeader({
   brigadeContractItems = [],
   brigadePayments = [],
   executionOnly = false,
+  readOnly = false,
   showFinance = false,
   setBrigadeContractItems,
   setBrigadeContracts,
@@ -217,12 +218,12 @@ export default function ProjectBrigadeSelectedHeader({
       <p style={{color: C.textSec, fontSize: '12px', margin: '4px 0 0'}}>{projectName} · {selectedBrigadeContract.contractorType || 'Исполнитель'} · Договор {selectedBrigadeContract.contractNumber || 'БР-' + selectedBrigadeContract.id}</p>
     </div>
     <div style={{display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginTop: '14px'}}>
-      {selectedBrigadeContract.status === 'Подписан' && user?.role === 'директор' && <>
+      {!readOnly && selectedBrigadeContract.status === 'Подписан' && user?.role === 'директор' && <>
         <input aria-label="Причина" placeholder="Причина закрытия" maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/>
         <button style={btnB} disabled={savingContract} onClick={()=>finish('Завершён')}>Завершить</button>
         <button style={btnO} disabled={savingContract} onClick={()=>finish('Расторгнут')}>Расторгнуть</button>
       </>}
-      {!closed && !selectedBrigadeContract.partySnapshot && (
+      {!readOnly && !closed && !selectedBrigadeContract.partySnapshot && (
         <>
           <input ref={contractFileRef} type="file" accept="image/*,.pdf" style={{display: 'none'}} onChange={e => signContract(e.target.files?.[0])}/>
           <button disabled={savingContract} onClick={() => contractFileRef.current?.click()} style={btnO}>
@@ -232,7 +233,7 @@ export default function ProjectBrigadeSelectedHeader({
       )}
       {selectedBrigadeContract.partySnapshot && <span style={{fontSize: '12px', color: '#059669', display: 'flex', gap: 4, alignItems: 'center'}}><Check size={14}/>Стороны зафиксированы</span>}
       <button onClick={showContract} style={btnB}><Eye size={14}/>Договор</button>
-      {!closed && selectedBrigadeContract.pricelistId && (
+      {!readOnly && !closed && selectedBrigadeContract.pricelistId && (
         <button onClick={loadFromPricelist} style={{border: 'none', borderRadius: '10px', padding: '8px 16px', cursor: 'pointer', background: 'linear-gradient(135deg, #10b981, #059669)', color: 'white', fontWeight: '600', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px', boxShadow: '0 2px 8px rgba(16,185,129,0.3)'}}>
           <Download size={14}/>Подгрузить из прайса
         </button>
