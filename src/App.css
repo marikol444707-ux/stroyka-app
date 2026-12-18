@@ -438,3 +438,9 @@ button { touch-action: manipulation; }
   .project-nav-groups > button { grid-column: span 3; }
   .project-nav-groups:has(> :nth-child(5)) > button:nth-child(-n+3) { grid-column: span 2; }
 }
+
+.material-norm-list { container-type: inline-size; }
+@container (max-width: 660px) {
+  .material-norm-list > div { grid-template-columns: minmax(0, 1fr) !important; }
+  .material-norm-row > div:last-child { justify-content: flex-start !important; }
+}
