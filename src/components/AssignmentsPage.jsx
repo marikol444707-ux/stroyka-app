@@ -325,7 +325,7 @@ function AssignmentCard({
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '7px' }}>
             <span style={chipStyle(C, task.status || 'Новое')}>{task.status || 'Новое'}</span>
             {overdue && <span style={chipStyle(C, 'Отклонено')}>Просрочено</span>}
-            {(task.reportsCount || latestReport) && <span style={chipStyle(C, REVIEW_STATUS)}>{task.reportsCount || 1} отчет</span>}
+            {(task.reportsCount || latestReport) && <span style={chipStyle(C, REVIEW_STATUS)}>Записей в истории: {task.reportsCount || 1}</span>}
           </div>
           <h3 style={{ margin: 0, color: C.text, fontSize: isMobile ? '16px' : '18px', lineHeight: 1.25, overflowWrap: 'anywhere' }}>
             {task.title || 'Поручение'}
@@ -373,7 +373,7 @@ function AssignmentCard({
       {latestReport && (
         <div style={{ marginTop: '12px', padding: '10px 12px', borderRadius: '8px', backgroundColor: C.bg, border: '1px solid ' + C.border }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: C.textSec, fontSize: '11px', marginBottom: '4px' }}>
-            <FileText size={12} />Последний отчет{latestReport.authorName ? ': ' + latestReport.authorName : ''}
+            <FileText size={12} />{ordinary && (latestReport.status === 'На доработке' || task.status === 'На доработке') ? 'Причина возврата' : 'Последний отчет'}{latestReport.authorName ? ': ' + latestReport.authorName : ''}
           </div>
           <div style={{ color: C.text, fontSize: '13px', lineHeight: 1.45, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
             {latestReport.text || 'Отчет без текста'}
@@ -416,7 +416,7 @@ function AssignmentCard({
           />
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
             <button onClick={() => runClose('Закрыто')} disabled={closing} style={{ ...btnO, padding: '8px 10px' }}>
-              <CheckCircle2 size={14} />Закрыть
+              <CheckCircle2 size={14} />{ordinary && reviewing ? 'Принять отчёт и закрыть' : 'Закрыть'}
             </button>
             {ordinary ? reviewing && (
               <button onClick={() => runClose('На доработке')} disabled={closing || !closeText.trim()} style={{ ...btnR, padding: '8px 10px' }}>

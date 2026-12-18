@@ -106,9 +106,10 @@ test('the reviewer must supply a reason and cannot review their own work', () =>
     latestReport:{id:93,authorId:7,text:'Готово'}};
   const props={C:{},aiTasks:[task],projects:[],users:[],closeAiTask:jest.fn(),card:{},btnO:{},btnR:{},btnB:{},btnG:{},inp:{}};
   const {rerender}=render(<AssignmentsPage {...props} user={{id:7,name:'Пётр',role:'директор'}}/>);
-  expect(screen.queryByText('Закрыть')).not.toBeInTheDocument();
+  expect(screen.queryByText(/Закрыть|Принять отчёт и закрыть/)).not.toBeInTheDocument();
   expect(screen.queryByText('Вернуть на доработку')).not.toBeInTheDocument();
   rerender(<AssignmentsPage {...props} user={{id:8,name:'Автор',role:'главный_инженер'}}/>);
+  expect(screen.getByRole('button',{name:'Принять отчёт и закрыть'})).toBeEnabled();
   const revise=screen.getByRole('button',{name:'Вернуть на доработку'});
   expect(revise).toBeDisabled();
   fireEvent.change(screen.getByPlaceholderText('Для возврата укажите, что доработать'),{target:{value:'Нужен объём'}});
