@@ -12,6 +12,7 @@ export const createNotificationActions = ({
   API,
   activePage,
   hiddenWorkPhotoNotifications = [],
+  reviewAlerts = [],
   pendingMasterReportNotifications = [],
   supplyTasks = [],
   tasks = [], interimActs=[], leads=[],
@@ -37,6 +38,7 @@ export const createNotificationActions = ({
     const read = new Set((notifs || []).filter(isReadReceipt).map(row => row.id));
     const merged = [
       ...workflowNotifications(user, tasks, unexpectedWorksList,interimActs,leads),
+      ...reviewAlerts,
       ...prescriptionNotes,
       ...hiddenWorkPhotoNotifications,
       ...pendingMasterReportNotifications,

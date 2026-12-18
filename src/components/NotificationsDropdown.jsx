@@ -157,7 +157,7 @@ export default function NotificationsDropdown({
       if (n.type === 'assignment' && n.taskId && n.companyId && n.recipientUserId === user?.id) {
         setAssignmentLink?.({id: n.taskId, companyId: n.companyId, userId: user.id});
       }
-      if (n.supplyRequestId || n.supplyInvoiceId || n.supplyDeliveryId) navigateTo(resolveNotifPage(n.type), n);
+      if (n.hiddenActId || n.supplyRequestId || n.supplyInvoiceId || n.supplyDeliveryId) navigateTo(resolveNotifPage(n.type), n);
       else navigateTo(resolveNotifPage(n.type));
     }
     if (typeof setShowNotifications === 'function') setShowNotifications(false);
