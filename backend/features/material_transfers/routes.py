@@ -83,7 +83,7 @@ def register_material_transfers_module(app, deps):
         cur.close(); conn.close()
         return [{"id":r[0],"projectName":r[1],"fromLocation":r[2],"toPerson":r[3],"toPersonRole":r[4],"workPackage":r[5] or "","materialName":r[6],"quantity":float(r[7] or 0),"unit":r[8],"transferDate":str(r[9]) if r[9] else "","signed":r[10],"signedAt":str(r[11]) if r[11] else "","notes":r[12] or "","createdBy":r[13] or "","createdAt":str(r[14]),"toUserId":r[15],"invoiceId":r[16],"invoiceLineKey":r[17] or "","invoiceLineIndex":r[18],"invoiceNumber":r[19] or "","companyId":r[20],"projectId":r[21],"issuePartySnapshot":r[22],"issuePartySnapshotHash":r[23] or "","issuePartySnapshotFrozenAt":str(r[24]) if r[24] else "","receiptPartySnapshot":r[25],"receiptPartySnapshotHash":r[26] or "","receiptPartySnapshotFrozenAt":str(r[27]) if r[27] else ""} for r in rows]
 
-    @router.get("/material-transfer-recipients")
+    @router.get("/material-transfers/recipients")
     def material_transfer_recipients(
         project_id: int,
         x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),

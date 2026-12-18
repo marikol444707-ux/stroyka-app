@@ -206,7 +206,7 @@ class PostgresSupplyChainTests(unittest.TestCase):
         from ..company_context.test_december_boundaries_postgres import CompanyBoundaries
         CompanyBoundaries.add_role(self, "кладовщик")
         master = self.appointed_master()
-        path = "/material-transfer-recipients?project_id=" + str(self.fixture["projectId"])
+        path = "/material-transfers/recipients?project_id=" + str(self.fixture["projectId"])
         for role in ("director", "кладовщик"):
             self.assertIn(dict(userId=master["id"], name=master["name"], role="мастер"),
                           self.api(role, "GET", path))

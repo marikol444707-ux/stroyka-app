@@ -53,7 +53,7 @@ test('aggregate overstock blocks every write before sequential submission', asyn
     expect(screen.getByRole('button', { name: 'Передать' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Передать' }));
     expect(global.fetch).toHaveBeenCalledTimes(1);
-    expect(global.fetch.mock.calls[0][0]).toMatch(/material-transfer-recipients/);
+    expect(global.fetch.mock.calls[0][0]).toContain('material-transfers/recipients');
     expect(screen.getByRole('button', { name: 'Передать' })).toBeDisabled();
     expect(screen.getByText(/Нельзя выдать больше остатка/)).toBeInTheDocument();
   } finally { global.fetch = previousFetch; }

@@ -95,7 +95,7 @@ export default function WarehouseObjectsPanel({
     setRecipientList(null);
     if (!recipientScope) return undefined;
     let active = true;
-    fetch(API + '/material-transfer-recipients?project_id=' + encodeURIComponent(projectId))
+    fetch(API + '/material-transfers/recipients?project_id=' + encodeURIComponent(projectId))
       .then(async response => {
         const rows = await response.json();
         if (!response.ok || !Array.isArray(rows)) throw new Error('recipients');
