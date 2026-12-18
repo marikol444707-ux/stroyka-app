@@ -12,7 +12,8 @@ export function workflowNotifications(user, tasks, changes, acts=[], leads=[]) {
     const author = Number(task.createdById) === Number(user.id);
     const recipient = text(task.assignedTo) ? identities.includes(text(task.assignedTo)) : task.assignedRole === user.role;
     const report = task.latestReport;
-    if (author ? (!report && ['Новое', 'Новая', ''].includes(task.status || ''))
+    const returned = task.status === 'На доработке' && report?.status === 'На доработке';
+    if (returned ? !recipient : author ? (!report && ['Новое', 'Новая', ''].includes(task.status || ''))
       || Number(report?.authorId) === Number(user.id) : !recipient) continue;
     const time = report?.createdAt || task.updatedAt || task.createdAt;
     result.push({
