@@ -9,6 +9,7 @@ export default function ProjectBrigadesList({
   projectName,
   brigadeContracts = [],
   showSettlement = true,
+  canCancelDraft = false,
   openBrigadeContract,
   setBrigadeContracts,
   C,
@@ -92,7 +93,7 @@ export default function ProjectBrigadesList({
             </div>
             <div style={{display: 'flex', gap: '8px', alignItems: 'center'}}>
               <ChevronRight size={16} color={C.textMuted}/>
-              {bc.status === 'Черновик' && <button type="button" aria-label={'Аннулировать черновик ' + bc.brigadeName} title="Аннулировать черновик" onClick={event => deleteBrigade(event, bc.id)} style={{...btnR, padding: '4px 8px'}}><Trash2 size={13}/></button>}
+              {canCancelDraft && bc.status === 'Черновик' && <button type="button" aria-label={'Аннулировать черновик ' + bc.brigadeName} title="Аннулировать черновик" onClick={event => deleteBrigade(event, bc.id)} style={{...btnR, padding: '4px 8px'}}><Trash2 size={13}/></button>}
             </div>
           </div>
         );

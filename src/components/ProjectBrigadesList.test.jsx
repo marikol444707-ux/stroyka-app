@@ -9,7 +9,7 @@ const contracts = [
 ];
 
 const props = {
-  projectName: 'Лицей', brigadeContracts: contracts, openBrigadeContract: jest.fn(),
+  projectName: 'Лицей', canCancelDraft: true, brigadeContracts: contracts, openBrigadeContract: jest.fn(),
   setBrigadeContracts: jest.fn(), C: {}, card: {}, btnR: {},
 };
 

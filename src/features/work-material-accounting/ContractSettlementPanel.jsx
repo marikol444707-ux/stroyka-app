@@ -52,7 +52,7 @@ function SavedAct({ act, contract, projectId, submit, busy, canManage, showPrevi
   </article>;
 }
 
-export default function ContractSettlementPanel({ contract, companyContext, user, C, showPreview, onChanged, onRecovered }) {
+export default function ContractSettlementPanel({ readOnly = false, contract, companyContext, user, C, showPreview, onChanged, onRecovered }) {
   const [periodFrom, setPeriodFrom] = useState('');
   const [periodTo, setPeriodTo] = useState('');
   const [acknowledged, setAcknowledged] = useState(null);
@@ -89,10 +89,10 @@ export default function ContractSettlementPanel({ contract, companyContext, user
         {data.eligibleWorks.length > 0 && <details><summary>Работы: {data.eligibleWorks.length}</summary><div className="ledger-scroll"><table><thead><tr><th>ЖПР</th><th>Работа</th><th>Объём</th><th className="amount">Стоимость</th></tr></thead><tbody>{data.eligibleWorks.map(work => <tr key={work.id}><td>№{work.id}</td><td>{work.description}<br />{work.room_name}</td><td>{work.quantity} {work.unit}</td><td className="amount">{formatMoney(work.execution_total)}</td></tr>)}</tbody></table></div></details>}
         {data.fineAllocations.map(fine => <p key={`${fine.source || 'material'}:${fine.incidentId || fine.defectId}`}>{fine.source === 'tool' ? `Инструмент: ${fine.toolName} · происшествие №${fine.incidentId}` : `Брак №${fine.defectId} · ЖПР №${fine.journalId}`}: <b>{formatMoney(fine.amount)}</b><br />{fine.reason} · {fine.contractEvidence}</p>)}
         {Number(data.carryFineAmount) > 0 && <p>Остаток подтверждённых штрафов для следующих актов: <b>{formatMoney(data.carryFineAmount)}</b>.</p>}
-        {data.canManage && <div className="ledger-actions"><button className="primary" disabled={busy || incompletePeriod || !data.eligibleWorks.length} onClick={create}>{busy ? 'Сохраняем…' : 'Сформировать акт с указанными штрафами'}</button></div>}
+        {!readOnly && data.canManage && <div className="ledger-actions"><button className="primary" disabled={busy || incompletePeriod || !data.eligibleWorks.length} onClick={create}>{busy ? 'Сохраняем…' : 'Сформировать акт с указанными штрафами'}</button></div>}
         {!data.eligibleWorks.length && <p>Нет принятых работ для нового акта за выбранный период.</p>}
       </>}
     </section>
-    {data && <><h4>Сохранённые акты</h4>{!data.acts.length && <p>Акты пока не сформированы.</p>}{data.acts.map(act => <SavedAct key={act.id} {...{ act, contract, submit, busy, showPreview, setError, acknowledged }} projectId={data.projectId} canManage={data.canManage} />)}</>}
+    {data && <><h4>Сохранённые акты</h4>{!data.acts.length && <p>Акты пока не сформированы.</p>}{data.acts.map(act => <SavedAct key={act.id} {...{ act, contract, submit, busy, showPreview, setError, acknowledged }} projectId={data.projectId} canManage={!readOnly && data.canManage} />)}</>}
   </div>;
 }

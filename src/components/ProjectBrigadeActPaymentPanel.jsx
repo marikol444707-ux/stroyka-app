@@ -13,6 +13,7 @@ export default function ProjectBrigadeActPaymentPanel({
   brigadeContractItems = [],
   brigadePayments = [],
   showFinance = false,
+  readOnly = false,
   userName = '',
   setNewBrigadePayment,
   setShowBrigadePayModal,
@@ -30,7 +31,7 @@ export default function ProjectBrigadeActPaymentPanel({
   btnR,
 }) {
   if (selectedBrigadeContract.settlementVersion === 2) {
-    return <ContractSettlementPanel contract={selectedBrigadeContract} {...{companyContext, user, C, showPreview, onChanged}} />;
+    return <ContractSettlementPanel readOnly={readOnly} contract={selectedBrigadeContract} {...{companyContext, user, C, showPreview, onChanged}} />;
   }
   const {payable:due, savings:economyTotal} = brigadeAmounts(brigadeContractItems);
   const paid = (brigadePayments || []).reduce((sum,payment)=>sum+cents(payment.amount),0)/100;
