@@ -41,23 +41,22 @@ function ProjectTabsNav({
   const activeGroup = tabGroups.find(group=>groupContainsTab(group, activeProjectTab));
 
   return (
-    <div>
-      <div style={{display:'grid',gridTemplateColumns:'repeat('+tabGroups.length+',1fr)',gap:'6px',marginBottom:'12px'}}>
+    <div className="project-nav">
+      <div className="project-nav-groups" style={{'--group-count':tabGroups.length}}>
         {tabGroups.map(group=>(
-          <div
-            key={group.id}
+          <button type="button" key={group.id} aria-pressed={activeGroup?.id === group.id}
             onClick={()=>{setActiveTabGroup(activeTabGroup===group.id?null:group.id);if(group.tabs.length>0)setActiveProjectTab(group.tabs[0]);}}
             style={{padding:'12px 4px',borderRadius:'12px',cursor:'pointer',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:'4px',backgroundColor:activeGroup&&activeGroup.id===group.id?C.accentLight:C.bgWhite,border:'1.5px solid '+(activeGroup&&activeGroup.id===group.id?C.accentBorder:C.border),transition:'all 0.15s',minHeight:'72px'}}
           >
-            <div style={{fontSize:'22px',lineHeight:1,display:'flex',alignItems:'center',justifyContent:'center'}}>{group.icon}</div>
-            <div style={{fontSize:'11px',fontWeight:activeGroup&&activeGroup.id===group.id?'700':'500',color:activeGroup&&activeGroup.id===group.id?C.accent:C.textSec,textAlign:'center',lineHeight:1.2}}>{group.label}</div>
-          </div>
+            <span aria-hidden='true' style={{fontSize:'22px',lineHeight:1,display:'flex',alignItems:'center',justifyContent:'center'}}>{group.icon}</span>
+            <span style={{fontSize:'12px',fontWeight:activeGroup&&activeGroup.id===group.id?'700':'500',color:activeGroup&&activeGroup.id===group.id?C.accent:C.textSec,textAlign:'center',lineHeight:1.2}}>{group.label}</span>
+          </button>
         ))}
       </div>
       {activeGroup&&(
-        <div style={{display:'flex',gap:'4px',overflowX:'auto',minHeight:'34px',alignItems:'center',paddingBottom:'2px'}}>
+        <div key={activeGroup.id} className="project-nav-tabs" style={{display:'flex',gap:'4px',overflowX:'auto',minHeight:'34px',alignItems:'center',paddingBottom:'2px'}}>
           {activeGroup.tabs.map(tab=>(
-            <button key={tab} onClick={()=>setActiveProjectTab(tab)} style={{padding:'6px 12px',backgroundColor:activeProjectTab===tab?C.accent:C.bgWhite,cursor:'pointer',fontSize:'12px',fontWeight:activeProjectTab===tab?'700':'400',color:activeProjectTab===tab?'white':C.textSec,borderRadius:'20px',border:'1.5px solid '+(activeProjectTab===tab?C.accent:C.border),flexShrink:0,whiteSpace:'nowrap'}}>
+            <button type="button" aria-pressed={activeProjectTab===tab} key={tab} onClick={()=>setActiveProjectTab(tab)} style={{padding:'6px 12px',backgroundColor:activeProjectTab===tab?C.accent:C.bgWhite,cursor:'pointer',fontSize:'12px',fontWeight:activeProjectTab===tab?'700':'400',color:activeProjectTab===tab?'white':C.textSec,borderRadius:'20px',border:'1.5px solid '+(activeProjectTab===tab?C.accent:C.border),flexShrink:0,whiteSpace:'nowrap'}}>
               {tab}
             </button>
           ))}

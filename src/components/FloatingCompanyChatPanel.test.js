@@ -48,3 +48,14 @@ describe('FloatingCompanyChatPanel company isolation', () => {
     expect(props.sendCompanyChatMessage).toHaveBeenCalledWith('[Фото]', '/tenant-files/71/content');
   });
 });
+
+test('quick chat has named controls and only offers supported image attachments', () => {
+  const {props,getByRole,container}=renderPanel({companyMessages:[{id:1,text:'Фото',photo_url:'https://example.invalid/external'}]});
+  expect(container.querySelectorAll('input[type=file]')).toHaveLength(1);
+  expect(container.querySelector('input[type=file]').accept).toBe('image/*');
+  expect(container.querySelector('img')).toBeNull();
+  getByRole('button',{name:'Прикрепить фото'});
+  getByRole('button',{name:'Отправить сообщение'});
+  fireEvent.click(getByRole('button',{name:'Закрыть чат'}));
+  expect(props.setShowChatPanel).toHaveBeenCalledWith(false);
+});

@@ -419,3 +419,22 @@ button { touch-action: manipulation; }
 @media (min-width: 769px) {
   .section-actions > button { min-height: 38px; }
 }
+
+.project-nav { container-type: inline-size; }
+.project-nav-groups {
+  display: grid;
+  grid-template-columns: repeat(var(--group-count), minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.project-nav-groups > button {
+  min-width: 0;
+  font-family: inherit;
+  overflow-wrap: anywhere;
+}
+.project-nav-tabs > button { min-height: 40px; }
+@container (max-width: 455px) {
+  .project-nav-groups { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .project-nav-groups > button { grid-column: span 3; }
+  .project-nav-groups:has(> :nth-child(5)) > button:nth-child(-n+3) { grid-column: span 2; }
+}

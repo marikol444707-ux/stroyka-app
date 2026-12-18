@@ -70,12 +70,12 @@ export default function GenerateEstimateModal({
           <b style={{color:C.text,fontSize:'15px'}}>Сгенерировать смету через ИИ</b>
         </div>
         <p style={{color:C.textSec,fontSize:'12px',margin:'0 0 14px'}}>ИИ соберёт черновик из позиций прайс-листа на основе вашего описания. Объёмы и цены потом можно поправить вручную.</p>
-        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'10px'}}>
-          <select value={closed?'':generateForm.projectId} onChange={e=>{const p=scope.currentProjects.find(pr=>pr.id===Number(e.target.value));const next={...generateForm,projectId:e.target.value,projectName:p?p.name:'',pricelistId:p&&p.pricelistId?String(p.pricelistId):generateForm.pricelistId,name:p?'Смета — '+p.name:generateForm.name};setGenerateForm({...next,version:nextEstimateVersionFor(next)});}} style={{...inp,marginBottom:0}}>
+        <div className="mobile-two-cols" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'10px'}}>
+          <select aria-label="Проект" value={closed?'':generateForm.projectId} onChange={e=>{const p=scope.currentProjects.find(pr=>pr.id===Number(e.target.value));const next={...generateForm,projectId:e.target.value,projectName:p?p.name:'',pricelistId:p&&p.pricelistId?String(p.pricelistId):generateForm.pricelistId,name:p?'Смета — '+p.name:generateForm.name};setGenerateForm({...next,version:nextEstimateVersionFor(next)});}} style={{...inp,marginBottom:0}}>
             <option value=''>Без привязки к проекту</option>
             {scope.currentProjects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
-          <select value={generateForm.pricelistId} onChange={e=>setGenerateForm({...generateForm,pricelistId:e.target.value})} style={{...inp,marginBottom:0}}>
+          <select aria-label="Прайс-лист" value={generateForm.pricelistId} onChange={e=>setGenerateForm({...generateForm,pricelistId:e.target.value})} style={{...inp,marginBottom:0}}>
             <option value=''>Без прайс-листа</option>
             {pricelists.map(pl=><option key={pl.id} value={pl.id}>📋 {pl.name}</option>)}
           </select>
@@ -94,12 +94,12 @@ export default function GenerateEstimateModal({
           />
           <input placeholder='Версия' value={generateForm.version||nextEstimateVersionFor(generateForm)} onChange={e=>setGenerateForm({...generateForm,version:e.target.value})} style={{...inp,marginBottom:0}}/>
           <input placeholder='Площадь (м²)' type='number' step='any' inputMode='decimal' value={generateForm.area} onChange={e=>setGenerateForm({...generateForm,area:e.target.value})} style={{...inp,marginBottom:0}}/>
-          <select value={generateForm.smetaType||'Заказчик'} onChange={e=>{const next={...generateForm,smetaType:e.target.value};setGenerateForm({...next,version:nextEstimateVersionFor(next)});}} style={{...inp,marginBottom:0}}>
+          <select aria-label="Тип сметы" value={generateForm.smetaType||'Заказчик'} onChange={e=>{const next={...generateForm,smetaType:e.target.value};setGenerateForm({...next,version:nextEstimateVersionFor(next)});}} style={{...inp,marginBottom:0}}>
             <option value="Заказчик">📋 Смета заказчика</option>
             <option value="Работы">👷 Смета работ</option>
             <option value="Материалы">📦 Смета материалов</option>
           </select>
-          <select value={generateForm.workPackage||'Основная'} onChange={e=>{const next={...generateForm,workPackage:e.target.value};setGenerateForm({...next,version:nextEstimateVersionFor(next)});}} style={{...inp,marginBottom:0}}>
+          <select aria-label="Пакет работ" value={generateForm.workPackage||'Основная'} onChange={e=>{const next={...generateForm,workPackage:e.target.value};setGenerateForm({...next,version:nextEstimateVersionFor(next)});}} style={{...inp,marginBottom:0}}>
             {estimatePackages.map(pkg=><option key={pkg} value={pkg}>📁 {pkg}</option>)}
           </select>
         </div>
