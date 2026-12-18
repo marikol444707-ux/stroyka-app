@@ -217,3 +217,11 @@ it('opens an author decision and stores its read ID without copying the message'
   expect(navigateTo).toHaveBeenCalledWith('supply', decision);
   expect(setNotifications).toHaveBeenCalledWith([{id: decision.id, supplyDecisionRead: true, read: true}]);
 });
+
+test('clicking a hidden work review passes its project and revision to navigation', () => {
+  const navigateTo = jest.fn();
+  const item = {id: 'aosr:4:17:6:rev', type: 'work', hiddenActId: 6, projectId: 17, text: 'АОСР ждёт согласования'};
+  renderDropdown({navigateTo, notifications: [item], getNotifPage: () => 'projects'});
+  fireEvent.click(screen.getByText(item.text));
+  expect(navigateTo).toHaveBeenCalledWith('projects', item);
+});

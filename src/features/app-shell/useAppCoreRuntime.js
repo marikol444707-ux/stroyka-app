@@ -1,3 +1,4 @@
+import { hiddenActNotifications } from '../notifications/hiddenActNotifications';
 import { useLeadAlerts } from '../notifications/useLeadAlerts';
 import { useMaxAlerts } from '../notifications/useMaxAlerts';
 import { supplyTaskNotifications } from '../notifications/supplyTaskNotifications';
@@ -195,6 +196,7 @@ export function useAppCoreRuntime({
   });
 
   const auditRequestRef = useRef(0);
+  const reviewAlerts = hiddenActNotifications(appMainState.hiddenActs, projects, currentUser, companyContext);
   const maxAlerts = useMaxAlerts(API, currentUser, companyContext);
   const newLeads = useLeadAlerts(API, currentUser, companyContext, appMainState.showNotifications);
   const { loadAuditLog, openSystemStatus } = createSystemActions({
@@ -220,6 +222,7 @@ export function useAppCoreRuntime({
     activePage,
     hiddenWorkPhotoNotifications,
     pendingMasterReportNotifications,
+    reviewAlerts,
     tasks: appMainState.aiTasks,
     interimActs: appMainState.interimActs,
     leads: activePage === 'crm' ? appMainState.leads : newLeads,
@@ -630,6 +633,16 @@ export function useAppCoreRuntime({
     myNotifications,
     navigateTo: (page, notification) => {
       navigateTo(page);
+      if (page === 'projects' && canAccess(page) && notification?.hiddenActId) {
+        const current = reviewAlerts.find(item => item.id === notification.id
+          && item.recipientUserId === notification.recipientUserId);
+        if (current) {
+          setExpandedProject(current.projectId);
+          appMainState.setActiveProjectTab('АОСР');
+          appMainState.setActiveTabGroup('journals');
+          appMainState.setListSearch('');
+        }
+      }
       if (page === 'supply' && canAccess(page) && (notification?.supplyRequestId
           || notification?.supplyInvoiceId || notification?.supplyDeliveryId)) {
         supplyWorkflowState.setShowSupplyForm(false);
