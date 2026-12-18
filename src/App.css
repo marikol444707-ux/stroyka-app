@@ -444,3 +444,17 @@ button { touch-action: manipulation; }
   .material-norm-list > div { grid-template-columns: minmax(0, 1fr) !important; }
   .material-norm-row > div:last-child { justify-content: flex-start !important; }
 }
+
+.assignment-draft { container-type: inline-size; }
+.assignment-draft-fields {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.assignment-draft-fields > * { min-width: 0; }
+@container (min-width: 500px) {
+  .assignment-draft-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (min-width: 960px) {
+  .assignment-draft-fields { grid-template-columns: 1.35fr 0.9fr 0.8fr 1.2fr; }
+}

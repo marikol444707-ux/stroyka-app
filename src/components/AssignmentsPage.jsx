@@ -161,10 +161,14 @@ function TaskReportForm({ C, btnG, btnO, inp, isMobile, submitAiTaskReport, task
   const [sending, setSending] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
 
+  const [uploadFailed, setUploadFailed] = React.useState(false);
+  const canSend = !sending && !uploading && !uploadFailed && Boolean(clean(text) || attachments.length);
+
   const handleFile = async event => {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (!file || typeof uploadPhoto !== 'function') return;
+    if (!file || uploading || sending || typeof uploadPhoto !== 'function') return;
+    setUploadFailed(false);
     setUploading(true);
     try {
       const url = await uploadPhoto(file, { projectName: task.projectName, context: 'ai-task-reports' });
@@ -175,14 +179,18 @@ function TaskReportForm({ C, btnG, btnO, inp, isMobile, submitAiTaskReport, task
           name: file.name,
           source: 'assignments-page',
         }]);
+      } else {
+        setUploadFailed(true);
       }
+    } catch {
+      setUploadFailed(true);
     } finally {
       setUploading(false);
     }
   };
 
   const sendReport = async () => {
-    if (!clean(text) && attachments.length === 0) return;
+    if (!canSend) return;
     if (typeof submitAiTaskReport !== 'function') return;
     setSending(true);
     try {
@@ -203,6 +211,7 @@ function TaskReportForm({ C, btnG, btnO, inp, isMobile, submitAiTaskReport, task
   return (
     <div style={{ borderTop: '1px solid ' + C.border, marginTop: '12px', paddingTop: '12px' }}>
       <textarea
+        disabled={sending}
         value={text}
         onChange={e => setText(e.target.value)}
         placeholder="Краткий отчет по поручению"
@@ -219,18 +228,24 @@ function TaskReportForm({ C, btnG, btnO, inp, isMobile, submitAiTaskReport, task
         </div>
       )}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '10px' }}>
-        <input ref={fileInputRef} type="file" accept="image/*,.pdf" onChange={handleFile} style={{ display: 'none' }} />
+        {uploadFailed && (
+          <div role="alert" style={{ width: '100%', color: C.danger }}>
+            Не удалось прикрепить файл. Выберите его ещё раз или продолжите без него.
+            <button type="button" style={btnG} onClick={() => setUploadFailed(false)}>Продолжить без этого файла</button>
+          </div>
+        )}
+        <input aria-label="Приложить файл к отчёту" disabled={sending || uploading} ref={fileInputRef} type="file" accept="image/*,.pdf" onChange={handleFile} style={{ display: 'none' }} />
         <button
           onClick={() => fileInputRef.current?.click()}
-          disabled={uploading}
+          disabled={uploading || sending || typeof uploadPhoto !== 'function'}
           style={{ ...btnG, minHeight: isMobile ? '40px' : undefined }}
         >
           <Paperclip size={14} />{uploading ? 'Загрузка' : 'Фото/файл'}
         </button>
         <button
           onClick={sendReport}
-          disabled={sending || (!clean(text) && attachments.length === 0)}
-          style={{ ...btnO, minHeight: isMobile ? '40px' : undefined, opacity: sending || (!clean(text) && attachments.length === 0) ? 0.65 : 1 }}
+          disabled={!canSend}
+          style={{ ...btnO, minHeight: isMobile ? '40px' : undefined, opacity: canSend ? 1 : 0.65 }}
         >
           <Send size={14} />{sending ? 'Отправка' : 'Отправить отчет'}
         </button>
@@ -469,6 +484,7 @@ export default function AssignmentsPage({
   const [showCreate, setShowCreate] = React.useState(false);
   const [showSystemTasks, setShowSystemTasks] = React.useState(false);
   const [creating, setCreating] = React.useState(false);
+  const [createError, setCreateError] = React.useState('');
   const [draft, setDraft] = React.useState(() => ({
     projectName: '',
     rows: [createDraftRow()],
@@ -604,6 +620,7 @@ export default function AssignmentsPage({
     const projectName = clean(draft.projectName);
     const rows = (draft.rows || []).filter(row => clean(row.title));
     if (!projectName || rows.length === 0 || typeof createAiTask !== 'function' || creating) return;
+    setCreateError('');
     setCreating(true);
     try {
       for (const row of rows) {
@@ -622,10 +639,17 @@ export default function AssignmentsPage({
           }),
         };
         const result = await createAiTask(payload);
-        if (!result) return;
+        if (!result) {
+          setCreateError('Не все поручения созданы. Проверьте оставшиеся строки.');
+          return;
+        }
+        // Each row is a separate request. Never resend a confirmed row on retry.
+        setDraft(prev => ({ ...prev, rows: prev.rows.filter(item => item.id !== row.id) }));
       }
-      setDraft({ projectName: draft.projectName, rows: [createDraftRow()] });
+      setDraft({ projectName, rows: [createDraftRow()] });
       setShowCreate(false);
+    } catch {
+      setCreateError('Не удалось подтвердить создание. Перед повтором проверьте список поручений.');
     } finally {
       setCreating(false);
     }
@@ -672,7 +696,7 @@ export default function AssignmentsPage({
             <RefreshCw size={14} />Обновить
           </button>
           {canCreate && (
-            <button onClick={() => setShowCreate(value => !value)} style={btnO}>
+            <button disabled={creating} onClick={() => setShowCreate(value => !value)} style={btnO}>
               <Plus size={14} />Поручение
             </button>
           )}
@@ -689,10 +713,11 @@ export default function AssignmentsPage({
       </div>
 
       {showCreate && canCreate && (
-        <div style={{ ...card, padding: isMobile ? '14px' : '16px', marginBottom: '14px' }}>
+        <fieldset disabled={creating} className="assignment-draft" style={{ ...card, margin: '0 0 14px', minWidth: 0, padding: isMobile ? '14px' : '16px' }}>
           <h3 style={{ margin: '0 0 12px', color: C.text, fontSize: '16px' }}>Новое поручение</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '10px' }}>
-            <select value={draft.projectName} onChange={e => setDraft(prev => ({ ...prev, projectName: e.target.value }))} style={{ ...inp, width: '100%', boxSizing: 'border-box' }}>
+          {createError && <p role="alert" style={{ color: C.danger }}>{createError}</p>}
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '10px' }}>
+            <select aria-label="Объект поручения" value={draft.projectName} onChange={e => setDraft(prev => ({ ...prev, projectName: e.target.value }))} style={{ ...inp, width: '100%', boxSizing: 'border-box' }}>
               <option value="">Объект</option>
               {projectOptions.map(project => <option key={project.id || project.name} value={project.name}>{project.name}</option>)}
             </select>
@@ -720,7 +745,7 @@ export default function AssignmentsPage({
                       </button>
                     )}
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1.35fr 0.8fr 0.8fr 1fr', gap: '10px' }}>
+                  <div className="assignment-draft-fields">
                     <input
                       value={row.title}
                       onChange={e => updateDraftRow(row.id, { title: e.target.value })}
@@ -737,12 +762,14 @@ export default function AssignmentsPage({
                       {roleOptions.map(role => <option key={role} value={role}>{roleLabel(role)}</option>)}
                     </select>
                     <input
+                      aria-label="Срок поручения"
                       type="date"
                       value={row.dueDate}
                       onChange={e => updateDraftRow(row.id, { dueDate: e.target.value })}
                       style={inp}
                     />
                     <select
+                      aria-label="Исполнитель"
                       value={row.assignedTo}
                       onChange={e => updateDraftRow(row.id, { assignedTo: e.target.value })}
                       style={inp}
@@ -779,7 +806,7 @@ export default function AssignmentsPage({
             </button>
             <button onClick={() => setShowCreate(false)} style={btnG}>Отмена</button>
           </div>
-        </div>
+        </fieldset>
       )}
 
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1.1fr 0.8fr 0.8fr 0.8fr', gap: '10px', marginBottom: '14px' }}>

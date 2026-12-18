@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import AssignmentsPage, { isTaskAssignedToUser, isTaskOverdue } from './AssignmentsPage';
 
 jest.mock('../features/assignment-daily-drafts/AssignmentDailyDraftPreviewPanel', () => () => (
@@ -100,7 +100,7 @@ describe('N77 N78 N98 assignment actions', () => {
   });
 });
 
-test('the reviewer must supply a reason and cannot review their own work', () => {
+test('the reviewer must supply a reason and cannot review their own work', async () => {
   const task={id:42,companyId:3,projectId:6,title:'Осмотр',status:'На проверке',
     assignedRole:'прораб',assignedTo:'Пётр',createdById:8,ownerScope:'company',
     latestReport:{id:93,authorId:7,text:'Готово'}};
@@ -114,5 +114,62 @@ test('the reviewer must supply a reason and cannot review their own work', () =>
   expect(revise).toBeDisabled();
   fireEvent.change(screen.getByPlaceholderText('Для возврата укажите, что доработать'),{target:{value:'Нужен объём'}});
   fireEvent.click(revise);
+  await waitFor(() => expect(revise).toBeEnabled());
   expect(props.closeAiTask).toHaveBeenCalledWith(42,{text:'Нужен объём',status:'На доработке',reportId:93});
+});
+
+test.each(['rejected', 'offline'])('only retries unconfirmed assignments after a partial batch failure (%s)', async failure => {
+  const createAiTask = jest.fn().mockResolvedValue({id:3}).mockResolvedValueOnce({id:1});
+  if (failure === 'offline') createAiTask.mockRejectedValueOnce(new Error('offline'));
+  else createAiTask.mockResolvedValueOnce(null);
+  render(<AssignmentsPage C={{}} user={{role:'директор'}} projects={[{id:1, name:'Лицей'}]} createAiTask={createAiTask}/>);
+  fireEvent.click(screen.getByRole('button', {name:'Поручение'}));
+  fireEvent.change(screen.getByLabelText('Объект поручения'), {target:{value:'Лицей'}});
+  fireEvent.click(screen.getByText('Еще поручение'));
+  const titles = screen.getAllByPlaceholderText('Что нужно сделать');
+  fireEvent.change(titles[0], {target:{value:'Снять размеры'}});
+  fireEvent.change(titles[1], {target:{value:'Сдать акт'}});
+  fireEvent.click(screen.getByText('Создать 2'));
+  expect(screen.getByLabelText('Объект поручения')).toBeDisabled();
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  expect(screen.getByPlaceholderText('Что нужно сделать')).toHaveValue('Сдать акт');
+  fireEvent.click(screen.getByText('Создать'));
+  await waitFor(() => expect(screen.queryByText('Новое поручение')).toBeNull());
+  expect(createAiTask.mock.calls.map(([row]) => row.title)).toEqual(['Снять размеры', 'Сдать акт', 'Сдать акт']);
+});
+
+function startReportUpload(uploadPhoto) {
+  const submitAiTaskReport = jest.fn().mockResolvedValue({id:9});
+  const task = {id:8, title:'Осмотр', status:'В работе', assignedRole:'прораб'};
+  render(<AssignmentsPage C={{}} user={{role:'прораб'}} aiTasks={[task]}
+    uploadPhoto={uploadPhoto} submitAiTaskReport={submitAiTaskReport}/>);
+  fireEvent.change(screen.getByPlaceholderText('Краткий отчет по поручению'), {target:{value:'Готово'}});
+  const file = new File(['test'], 'акт.pdf', {type:'application/pdf'});
+  fireEvent.change(screen.getByLabelText('Приложить файл к отчёту'), {target:{files:[file]}});
+  return {submitAiTaskReport, send:screen.getByRole('button', {name:'Отправить отчет'})};
+}
+
+test('a report waits for the selected attachment before sending', async () => {
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const {submitAiTaskReport, send} = startReportUpload(() => pending);
+  expect(send).toBeDisabled();
+  fireEvent.click(send);
+  expect(submitAiTaskReport).not.toHaveBeenCalled();
+  finish('/test.pdf');
+  expect(await screen.findByText('акт.pdf')).toBeInTheDocument();
+  fireEvent.click(send);
+  await waitFor(() => expect(screen.getByPlaceholderText('Краткий отчет по поручению')).toHaveValue(''));
+  expect(submitAiTaskReport).toHaveBeenCalledWith(8, expect.objectContaining({
+    attachments:[expect.objectContaining({name:'акт.pdf', url:'/test.pdf'})],
+  }));
+});
+
+test.each(['empty','error'])('failed upload requires an explicit decision (%s)', async failure => {
+  const {send} = startReportUpload(() => failure === 'empty' ? Promise.resolve(null) : Promise.reject(new Error('offline')));
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  expect(send).toBeDisabled();
+  fireEvent.click(screen.getByText('Продолжить без этого файла'));
+  expect(send).toBeEnabled();
+  expect(screen.getByPlaceholderText('Краткий отчет по поручению')).toHaveValue('Готово');
 });
