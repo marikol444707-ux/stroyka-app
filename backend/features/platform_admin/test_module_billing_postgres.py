@@ -2,6 +2,7 @@
 import os
 import unittest
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from importlib import import_module
 from unittest.mock import patch
@@ -12,7 +13,7 @@ from fastapi import HTTPException
 from . import test_billing_chain_postgres as chain
 from . import test_payment_commands_postgres as pay
 from .module_billing import JEV_AVAILABLE, line_items
-from ..company_limits.service import purchased_capacity, require_project_capacity
+from ..company_limits.service import purchased_capacity, require_project_capacity, user_capacity
 
 JEV = dict(code='jev_procurement', price='150.12', quantity=1)
 PROJECTS = dict(code='extra_projects', price='10.01', quantity=2)
@@ -63,8 +64,11 @@ class ModuleSales(unittest.TestCase):
         before = self.base()
         self.api(self.fixture['users']['director'],'GET','/system/companies/2/module-catalog',expected=403)
         self.invoice([JEV], '150.12', status=409, companyId=1)
+        def jev_access():
+            return self.api(self.fixture['users']['director'],'GET','/crm/job-candidates/access')['enabled']
         doc = self.invoice([PROJECTS, JEV], '170.14')['document']
         self.invoice([JEV], '150.12', status=409)
+        self.assertFalse(jev_access())
         self.api(self.operator,'PUT','/system/companies/2/features/jev',{'enabled':True},expected=409)
         chain.BillingChainTests.prepare_parties(self)
         pdf = self.api(self.operator,'POST',f"/system/billing-documents/{doc['id']}/generate-pdf",{})
@@ -100,9 +104,15 @@ class ModuleSales(unittest.TestCase):
             conn.close()
         grants = 'SELECT f.company_id FROM platform_company_features f WHERE f.company_id IN (2,3) AND ' + JEV_AVAILABLE
         self.assertEqual(self.sql(grants),[(2,)])
+        self.assertTrue(jev_access())
+        for switch in (False, True):
+            self.api(self.operator,'PUT','/system/companies/2/features/jev',dict(enabled=switch))
+            self.assertEqual(jev_access(), switch)
+        self.api(self.fixture['users']['director'],'GET','/crm/job-candidates/access',company=3,expected=403)
         self.sql("""UPDATE platform_billing_documents SET period_start=CURRENT_DATE-6,period_end=CURRENT_DATE-1
                     WHERE company_id=2 AND id=%s""",(doc['id'],))
         self.assertEqual(self.sql(grants),[])
+        self.assertFalse(jev_access())
         conn = self.main.get_db()
         try:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
@@ -122,6 +132,7 @@ class ModuleSales(unittest.TestCase):
             (doc['platform_account_id'],doc['id'],str(uuid.uuid4())))[0][0]
         url = f'/system/payment-events/{event}/confirm'
         self.api(self.operator,'POST',url,{'periodEnd':'2040-01-01'},expected=409)
+        self.api(self.operator,'POST',url,{'paymentDate':str(date.today()+timedelta(days=1))},expected=422)
         self.api(self.operator,'POST',url,{})
         self.api(self.operator,'POST',url,{},expected=409)
         self.assertEqual(self.base(),before)
@@ -134,3 +145,36 @@ class ModuleSales(unittest.TestCase):
             self.api(self.operator,'POST','/system/payments',self.body(invoiceNumber=doc['number'],amount='33.00'))
         self.assertEqual(self.sql('SELECT status,module_payment_id FROM platform_billing_documents WHERE id=%s',
                                   (doc['id'],)),[('issued',None)])
+
+    def test_client_view_and_invoice_cancellation(self):
+        doc=self.invoice([USERS],'33.00',offset=52)['document']
+        aid=doc['platform_account_id']
+        uid=self.sql("""INSERT INTO users(name,email,password,platform_account_id,role)
+            VALUES ('Test group','testgroup@local.test','unused',%s,'account_owner') RETURNING id""",(aid,))[0][0]
+        actor=dict(id=uid,name='Test group',email='testgroup@local.test',role='account_owner',platform_account_id=aid)
+        view=self.api(actor,'GET','/account/dashboard')
+        item=next(i for i in view['billingDocuments'] if i['id']==doc['id'])
+        self.assertNotIn('module_payment_id',item)
+        self.assertEqual(item['moduleLines'][0]['quantity'],3)
+        self.api(actor,'GET','/system/companies/2/module-catalog',expected=403)
+        self.api(actor,'POST','/system/payments',self.body(invoiceNumber=doc['number'],amount='33.00'),expected=403)
+        self.api(self.operator,'PUT','/system/billing-documents/'+str(doc['id']),{'status':'cancelled'})
+        self.api(self.operator,'POST','/system/payments',self.body(invoiceNumber=doc['number'],amount='33.00'),expected=409)
+        self.invoice([USERS],'33.00',offset=52)
+
+    def test_simultaneous_invoices_and_receipts(self):
+        token=self.main.create_auth_token(self.operator,two_factor_passed=True)
+        def post(path,data):
+            return self.client.post('/system/'+path,json=data,headers={'Authorization':'Bearer '+token})
+        data=dict(companyId=2,status='issued',amount='33.00',periodStart=str(date.today()),periodEnd=str(date.today()+timedelta(days=1)),moduleLines=[USERS])
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            responses=list(pool.map(lambda _:post('billing-documents',data),range(3)))
+            self.assertEqual(sorted(r.status_code for r in responses),[200,409,409])
+            doc=next(r.json()['document'] for r in responses if r.status_code==200)
+            responses=list(pool.map(lambda _:post('payments',self.body(invoiceNumber=doc['number'],amount='33.00')),range(3)))
+            self.assertEqual(sorted(r.status_code for r in responses),[200,409,409])
+        conn=self.main.get_db()
+        try:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                self.assertEqual(user_capacity(cur,2)['limit'],13)
+        finally: conn.close()

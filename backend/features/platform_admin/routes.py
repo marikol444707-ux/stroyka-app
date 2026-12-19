@@ -3161,6 +3161,8 @@ def register_platform_admin_routes(app, deps):
             period_start, period_end, payment_date = map(optional_date, (period_start, period_end, payment_date))
             if period_start and period_end and period_start > period_end:
                 raise HTTPException(422, "Конец периода не может быть раньше начала")
+            if locked_document.get("module_lines") and payment_date > dt.date.today().isoformat():
+                raise HTTPException(422, "Дата поступления не может быть в будущем")
             if locked_document.get("module_lines") and (
                 period_start != str(event['billing_period_start']) or period_end != str(event['billing_period_end'])
             ):
