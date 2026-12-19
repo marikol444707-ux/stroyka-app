@@ -5,7 +5,7 @@ import SupplierInvoiceContractChoice from './SupplierInvoiceContractChoice';
 import SupplyFileLink from './SupplyFileLink';
 import SupplierAttachmentInput from './SupplierAttachmentInput';
 import InvoiceLineTaxFields from './InvoiceLineTaxFields';
-import { supplierOrders } from './supplierOrderProjection';
+import { supplierOrders, shipmentLimits } from './supplierOrderProjection';
 import { createShipmentForm } from './supplyInitialForms';
 import SupplierProfile from './SupplierProfile';
 import React, {useCallback, useState} from 'react';
@@ -423,6 +423,8 @@ export default function SupplierCabinetPage({
                   const req = requestForOffer(supplyRequests.find(r=>r.id===o.requestId), o);
                   if (!req) return null;
                   const isResponding = respondingOfferId===o.id;
+                  const order = g.key === 'won' ? supplierOrders([req], [o], supplyDeliveries || [], supplierInvoices || [])[0] : null;
+                  const shipment = shippingOfferId === o.id ? shipmentLimits(shipmentForm.shippedItems || [], order) : null;
                   return (<div key={o.id} style={{padding:'12px',backgroundColor:g.bg,borderRadius:'8px',marginBottom:'8px',border:'1.5px solid '+g.bd}}>
                     <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'8px',flexWrap:'wrap'}}>
                       <div style={{flex:1,minWidth:'200px'}}>
@@ -462,7 +464,6 @@ export default function SupplierCabinetPage({
                         )}
                         {g.key==='won' && (
                           (()=>{
-                            const order = supplierOrders([req], [o], supplyDeliveries || [], supplierInvoices || [])[0];
                             const hasInvoice = order?.documents.find(inv=>inv.status && !['Черновик','Аннулирован'].includes(inv.status));
                             const remaining = order?.lines.filter(line=>line.toShip>0) || [];
                             const canShip = order && !order.review && remaining.length>0;
@@ -661,7 +662,7 @@ export default function SupplierCabinetPage({
                       </div>
                     </div>)}
                     {/* Сн.4: форма отгрузки поставщика */}
-                    {shippingOfferId===o.id && (<fieldset disabled={shipmentBusy || attachmentBusy} style={{border:0,minWidth:0,borderTop:'1.5px solid '+C.border,paddingTop:'12px',marginTop:'10px'}}>
+                    {shipment && (<fieldset disabled={shipmentBusy || attachmentBusy} style={{border:0,minWidth:0,borderTop:'1.5px solid '+C.border,paddingTop:'12px',marginTop:'10px'}}>
                       <b style={{color:C.text,fontSize:'12px',display:'block',marginBottom:'8px'}}>🚚 Отгрузка по выигранному КП</b>
                       <div style={{padding:'10px 12px',marginBottom:'10px',border:'1px solid '+C.border,borderRadius:'8px',backgroundColor:C.bgCard||C.bg}}>
                         <b style={{color:C.text,fontSize:'11px'}}>Куда везём</b>
@@ -671,23 +672,27 @@ export default function SupplierCabinetPage({
                         {(req.contactName || req.contactEmail || req.contactPhone) && <p style={{color:C.textSec,margin:'3px 0',fontSize:'11px'}}>Контакт: {[req.contactName,req.contactEmail,req.contactPhone].filter(Boolean).join(' · ')}</p>}
                         <p style={{color:C.textMuted,margin:'5px 0 0',fontSize:'10px'}}>Эти данные закреплены за заявкой и сохранятся в документах поставки.</p>
                       </div>
-                      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'8px'}}>
-                        {(shipmentForm.shippedItems || []).map((line,index)=><label key={index} style={{fontSize:12}}>
-                          {line.materialName} · {line.workPackage || 'Основная'} — остаток {line.toShip} {line.unit}
-                          <input aria-label={'Отгрузить: '+line.materialName} type="number" min="0" max={line.toShip} step="0.0001" inputMode="decimal"
+                      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(195px,100%),1fr))',gap:'8px',marginBottom:'8px'}}>
+                        {(shipmentForm.shippedItems || []).map((line,index)=><label key={index} style={{fontSize:12,minWidth:0,overflowWrap:"anywhere"}}>
+                          {line.materialName} · {line.workPackage || 'Основная'} — остаток {shipment.lines[index].limit} {line.unit}
+                          <input aria-label={'Отгрузить: '+line.materialName} type="number" min="0" max={shipment.lines[index].limit}
+                            aria-invalid={Boolean(shipment.lines[index].error)}
+                            aria-describedby={shipment.lines[index].error ? 'ship-error-'+o.id+'-'+index : undefined} step="0.0001" inputMode="decimal"
                             value={line.shippedQuantity} onChange={e=>setShipmentForm({...shipmentForm,shippedItems:shipmentForm.shippedItems.map((item,i)=>i===index?{...item,shippedQuantity:e.target.value}:item)})} style={inp}/>
+                          {shipment.lines[index].error && <span id={'ship-error-'+o.id+'-'+index} role="alert" style={{display:'block',color:C.danger}}>{shipment.lines[index].error}</span>}
                         </label>)}
-                        <div>
-                          <label style={{fontSize:'11px',color:C.textSec,display:'block',marginBottom:'3px'}}>Дата накладной</label>
+                        <label>
+                          <span style={{fontSize:'11px',color:C.textSec,display:'block',marginBottom:'3px'}}>Дата накладной</span>
                           <input type='date' value={shipmentForm.waybillDate} onChange={e=>setShipmentForm({...shipmentForm,waybillDate:e.target.value})} style={{...inp,marginBottom:0}}/>
-                        </div>
+                        </label>
                         <input placeholder='Номер накладной / УПД' value={shipmentForm.waybillNumber} onChange={e=>setShipmentForm({...shipmentForm,waybillNumber:e.target.value})} style={{...inp,marginBottom:0}}/>
                         <input placeholder='Машина / госномер' value={shipmentForm.vehicleNumber} onChange={e=>setShipmentForm({...shipmentForm,vehicleNumber:e.target.value})} style={{...inp,marginBottom:0}}/>
-                        <input placeholder='Водитель / контакт' value={shipmentForm.driverName} onChange={e=>setShipmentForm({...shipmentForm,driverName:e.target.value})} style={{...inp,marginBottom:0,gridColumn:'span 2'}}/>
+                        <input placeholder='Водитель / контакт' value={shipmentForm.driverName} onChange={e=>setShipmentForm({...shipmentForm,driverName:e.target.value})} style={{...inp,marginBottom:0,gridColumn:'1 / -1'}}/>
                       </div>
                       <SupplierAttachmentInput onBusy={setAttachmentBusy} offerId={o.id} uploadPhoto={uploadPhoto} label="Прикрепить накладную / УПД" attached={shipmentForm.documentUrl} onUploaded={url=>setShipmentForm(current=>({...current,documentUrl:url}))}/>
+                      {shipment.message && <p role="alert" style={{color:C.danger}}>{shipment.message}</p>}
                       <div style={{display:'flex',gap:'8px'}}>
-                        <button onClick={()=>sendShipment(o)} style={btnO}><Check size={14}/>{shipmentBusy ? 'Отправляем…' : 'Отгрузить'}</button>
+                        <button type="button" disabled={shipment.blocked} onClick={()=>sendShipment(o)} style={{...btnO,opacity:shipment.blocked ? 0.55 : 1}}><Check size={14}/>{shipmentBusy ? 'Отправляем…' : 'Отгрузить'}</button>
                         <button onClick={()=>setShippingOfferId(null)} style={btnG}><X size={14}/>Отмена</button>
                       </div>
                     </fieldset>)}

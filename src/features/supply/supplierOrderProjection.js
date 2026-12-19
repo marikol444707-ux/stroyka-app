@@ -44,3 +44,24 @@ export function supplierOrders(requests,offers,deliveries,invoices) {
   return [{id:offer.id,request,offer,lines,shipments,documents:invoices.filter(i=>linked(i,offer,request)),status,review}];
  });
 }
+
+// The order may have changed while the shipment form was open.
+export function shipmentLimits(items, order) {
+ const available = new Map(order?.lines.map(line => [key(line), line.toShip]));
+ const lines = items.map(item => {
+  const limit = available.get(key(item)) ?? 0;
+  const value = quantity(item.shippedQuantity);
+  let error = '';
+  if (value === null) error = 'Укажите количество от 0 до ' + limit + ' ' + item.unit;
+  else if (value > limit) error = 'Можно отгрузить не больше ' + limit + ' ' + item.unit;
+  else if (Number(value.toFixed(4)) !== value) error = 'Укажите не более четырёх знаков после запятой';
+  return { limit, error };
+ });
+ let message = '';
+ if (!order || order.review || !order.documents.some(i => i.status && !['Черновик','Аннулирован'].includes(i.status))) {
+  message = 'Проверьте заказ и счёт перед отгрузкой.';
+ } else if (!lines.some(line => line.error) && !items.some(item => Number(item.shippedQuantity) > 0)) {
+  message = 'Укажите количество хотя бы для одной позиции. Чтобы пропустить позицию, введите 0.';
+ }
+ return { lines, message, blocked: Boolean(message) || lines.some(line => line.error) };
+}

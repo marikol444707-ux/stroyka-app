@@ -46,3 +46,57 @@ it('legacy fallback records only a bank transfer the user confirms already happe
  expect(prompt).not.toHaveBeenCalled();
  expect(global.fetch).not.toHaveBeenCalled();
 });
+
+describe('Утверждение и долг по объекту',()=>{
+ const invoice={...base.supplierInvoices[0],status:'На утверждении',amount:4000};
+ const originalFetch=global.fetch;
+ beforeEach(()=>{global.fetch=jest.fn();});
+ afterEach(()=>{global.fetch=originalFetch;});
+ const click=name=>fireEvent.click(screen.getByRole('button',{name}));
+ it('shows the exact invoice and allows cancellation and only one approval',async()=>{
+  const reload=jest.fn();
+  render(<SupplySupplierInvoicesPanel {...base} loadAll={reload} supplierInvoices={[invoice]}/>);
+  click('Утвердить счёт');
+  expect(screen.getByRole('group')).toHaveTextContent('Утвердить счёт № 1 от «Поставщик» на 4 000,00 ₽?');
+  click('Отмена');
+  expect(global.fetch).not.toHaveBeenCalled();
+  click('Утвердить счёт');
+  global.fetch.mockResolvedValueOnce({ok:true});
+  const button=screen.getByRole('button',{name:'Подтвердить'});
+  fireEvent.click(button);
+  fireEvent.click(button);
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+  expect(global.fetch.mock.calls[0][0]).toMatch(/supplier-invoices\/4$/);
+  expect(JSON.parse(global.fetch.mock.calls[0][1].body).status).toBe('Утверждён');
+  await screen.findByText(/Счёт утверждён/);
+  expect(reload).toHaveBeenCalledTimes(1);
+ });
+ it('resets confirmation when terms change and respects read-only access',()=>{
+  const {rerender}=render(<SupplySupplierInvoicesPanel {...base} supplierInvoices={[invoice]}/>);
+  click('Утвердить счёт');
+  rerender(<SupplySupplierInvoicesPanel {...base} supplierInvoices={[{...invoice,amount:4500}]}/>);
+  expect(screen.queryByText('Подтвердить')).toBeNull();
+  rerender(<SupplySupplierInvoicesPanel {...base} canPay={false} supplierInvoices={[invoice]}/>);
+  expect(screen.queryByText('Утвердить счёт')).toBeNull();
+  expect(global.fetch).not.toHaveBeenCalled();
+ });
+ it('keeps a failed approval visible for correction',async()=>{
+  global.fetch.mockResolvedValueOnce({ok:false,json:async()=>({detail:'Счёт изменён'})});
+  render(<SupplySupplierInvoicesPanel {...base} supplierInvoices={[invoice]}/>);
+  click('Утвердить счёт');
+  click('Подтвердить');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Счёт изменён');
+  click('Отмена');
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+ });
+ it('excludes pending invoices and does not offset credit on another invoice',()=>{
+  const {rerender}=render(<SupplySupplierInvoicesPanel {...base} supplierInvoices={[invoice]}/>);
+  expect(screen.queryByText(/⚠️ Долг/)).toBeNull();
+  rerender(<SupplySupplierInvoicesPanel {...base} supplierInvoices={[invoice,
+   {...invoice,id:5,status:'Частично оплачен',paidAmount:1500.25},
+   {...invoice,id:6,status:'Оплачен',paidAmount:4000,creditAmount:100,effectiveAmount:3900},
+  ]}/>);
+  expect(screen.getByText('⚠️ Долг 2 499,75 ₽')).toBeInTheDocument();
+  expect(screen.getByText('2 499,75 ₽')).toBeInTheDocument();
+ });
+});
