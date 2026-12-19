@@ -22,6 +22,7 @@ except ModuleNotFoundError:
     from features.company_requisites.service import upsert_company_requisites
 
 OWNER_COMPANY_ID = 1
+PRESENTATION_MARKER = "stroyka.demo.seed.v1"
 SAMPLE_DEMO_LOCK = "stroyka-sample-demo"
 # Client statistics and the non-payment lock skip rows where this is false.
 SAMPLE_DEMO_SQL = "COALESCE({alias}is_demo, FALSE) = FALSE"
@@ -163,7 +164,7 @@ def load_sample_demo(cur, *, for_update=False):
     lock = " FOR UPDATE" if for_update else ""
     cur.execute(
         """SELECT id, name, short_name, inn, plan, trial_until, platform_account_id,
-                  is_demo, active, contact_email
+                  is_demo, active, contact_email, notes
              FROM companies
             WHERE is_demo IS TRUE AND id<>1
             ORDER BY id
@@ -490,7 +491,7 @@ def seed_sample_content(cur, company_id, account_id, actor):
     }
 
 
-def _create_shell(cur, actor):
+def _create_shell(cur, actor, *, name=DEMO_COMPANY_NAME, short_name="Учебный Образец"):
     cur.execute(
         """INSERT INTO platform_accounts
                (name, owner_name, contact_email, plan, status, notes, active)
@@ -518,8 +519,8 @@ def _create_shell(cur, actor):
            RETURNING id""",
         (
             account_id,
-            DEMO_COMPANY_NAME,
-            "Учебный Образец",
+            name,
+            short_name,
             DEMO_INN,
             "Демо Директор",
             DEMO_PHONE,
@@ -536,8 +537,8 @@ def _create_shell(cur, actor):
     if company_id == OWNER_COMPANY_ID:
         raise HTTPException(status_code=409, detail="Учебная компания не должна совпасть с компанией платформы")
     upsert_company_requisites(cur, company_id, {
-        "fullName": DEMO_COMPANY_NAME,
-        "shortName": "Учебный Образец",
+        "fullName": name,
+        "shortName": short_name,
         "inn": DEMO_INN,
         "phone": DEMO_PHONE,
         "email": DEMO_EMAIL,
@@ -660,6 +661,8 @@ def recreate_sample_demo(cur, actor, confirm):
         raise HTTPException(status_code=400, detail="Подтвердите пересоздание учебной демо-компании")
     _lock(cur)
     existing = load_sample_demo(cur, for_update=True)
+    if existing and existing.get("notes") == PRESENTATION_MARKER:
+        raise HTTPException(409, "Для пересоздания ДемоСтроя используйте seed_demo_company.py --reset")
     if existing:
         delete_sample_company_rows(cur, existing)
     summary = create_sample_demo(cur, actor)
@@ -690,6 +693,17 @@ def sample_demo_summary(cur, company):
             "role": user.get("role"),
             "roleLabel": labels.get(user.get("role"), user.get("role") or ""),
         })
+    presentation = company.get("notes") == PRESENTATION_MARKER
+    if presentation:
+        cur.execute("""SELECT p.name AS project_name, e.name AS estimate_name
+                         FROM projects p LEFT JOIN estimates e
+                           ON e.project_id=p.id AND e.company_id=p.company_id
+                        WHERE p.company_id=%s ORDER BY p.id, e.id""", (company_id,))
+        rows = [_row(cur, entry) for entry in cur.fetchall()]
+        contents = {
+            "projects": list(dict.fromkeys(entry["project_name"] for entry in rows)),
+            "estimate": ", ".join(entry["estimate_name"] for entry in rows if entry["estimate_name"]),
+        }
     return {
         "company": {
             "id": company_id,
@@ -701,7 +715,7 @@ def sample_demo_summary(cur, company):
             "platformAccountId": company.get("platform_account_id"),
         },
         "users": users,
-        "contents": {
+        "contents": contents if presentation else {
             "projects": [item["name"] for item in DEMO_PROJECTS],
             "estimate": DEMO_ESTIMATE["name"],
             "supplyRequest": DEMO_SUPPLY["material"],
