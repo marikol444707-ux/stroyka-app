@@ -13,6 +13,7 @@ import { API } from '../api';
 import { createMaterialTransferForm } from '../features/warehouse/warehouseInitialForms';
 import { uniqueStoredProjectForName } from '../features/estimates/projectEstimateOwnership';
 import { isInvoiceLineIndex } from '../utils/warehouseInvoiceSource';
+import { canReadWarehousePrices } from '../utils/accessUtils';
 import { formatRub } from '../utils/formatMoney';
 import FormErrorNotice from './common/FormErrorNotice';
 
@@ -38,6 +39,7 @@ export default function WarehouseObjectsPanel({
   loadMaterialsPage,
   isLeadership,
   user,
+  companyContext,
   setMaterialTransfers,
   setNewTransfer,
   setShowTransferForm,
@@ -65,7 +67,7 @@ export default function WarehouseObjectsPanel({
   const useCompactRows = isMobile || (typeof window !== 'undefined' && window.innerWidth <= 1100);
   const currentUser = user || {};
   const isLeadershipUser = typeof isLeadership === 'function' ? isLeadership() : Boolean(isLeadership);
-  const showMoney = !['кладовщик', 'прораб'].includes(user?.role);
+  const showMoney = canReadWarehousePrices(companyContext?.selectedCompany?.role || user?.role);
   const canDeleteProjectMaterial = currentUser.role === 'директор';
   const materialsByProject = React.useMemo(() => {
     const grouped = new Map();

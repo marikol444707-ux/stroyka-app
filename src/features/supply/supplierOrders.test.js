@@ -1,4 +1,4 @@
-import { supplierOrders } from './supplierOrderProjection';
+import { shipmentLimits, supplierOrders } from './supplierOrderProjection';
 const request={id:1,companyId:2,items:[{materialName:'Кабель',unit:'м',quantity:10},{materialName:'Крепёж',unit:'шт',quantity:5}]};
 const offer={id:4,requestId:1,companyId:2,supplierId:3,status:'Утверждено'};
 const delivery={id:7,offerId:4,requestId:1,companyId:2,supplierId:3,materialName:'Кабель',unit:'м',shippedQuantity:6,receivedQuantity:4,status:'Принято'};
@@ -40,4 +40,17 @@ it('closes only fully accepted lines and flags unknown shipment states',()=>{
 it('marks malformed historic lines for review instead of crashing or showing completion',()=>{
  const [order]=supplierOrders([{...request,items:[null,{materialName:'Неизвестно',quantity:null}]}],[offer],[],[]);
  expect(order.status).toBe('Требует сверки');expect(order.lines).toEqual([]);
+});
+
+it('never unlocks shipment with another company’s invoice or an inconsistent delivery', () => {
+  const item = { ...request.items[0], shippedQuantity: 1 };
+  const invoice = { id: 81, offerId: 4, requestId: 1, companyId: 2, supplierId: 3, status: 'Утверждён' };
+  const foreign = { ...invoice, id: 82, companyId: 9 };
+  const check = (deliveries, invoices) => {
+    const [order] = supplierOrders([request], [offer], deliveries, invoices);
+    return shipmentLimits([item], order).blocked;
+  };
+  expect(check([delivery], [foreign])).toBe(true);
+  expect(check([{ ...delivery, companyId: 9 }], [invoice])).toBe(true);
+  expect(check([delivery], [invoice, foreign])).toBe(false);
 });
