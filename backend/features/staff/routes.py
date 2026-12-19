@@ -12,6 +12,7 @@ auth module.
 from ..money import amount_column
 import json
 from collections.abc import Mapping
+from contextlib import closing
 
 import psycopg2.extras
 from fastapi import Depends, Header, HTTPException
@@ -459,9 +460,9 @@ def register_staff_module(app, deps):
         x_company_mode: Optional[str] = Header(None, alias="X-Company-Mode"),
         current_user: dict = Depends(get_current_user),
     ):
-        conn = get_db()
-        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        try:
+        with closing(get_db()) as conn, closing(
+            conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        ) as cur:
             actor = _selected_actor(
                 cur, current_user, "read", x_company_id, x_company_mode,
                 staff_view_roles,
@@ -523,9 +524,6 @@ def register_staff_module(app, deps):
                             _row_value(access_row, "accessAssignedPackages", 5) or []
                         ),
                     }
-        finally:
-            cur.close()
-            conn.close()
         result = []
         for r in rows:
             d = dict(r)
@@ -581,9 +579,9 @@ def register_staff_module(app, deps):
             raise HTTPException(400, "Укажите причину просмотра: от 3 до 500 символов")
         if not action:
             raise HTTPException(400, "Неизвестная цель просмотра")
-        conn = get_db()
-        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        try:
+        with closing(get_db()) as conn, closing(
+            conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        ) as cur:
             actor = _selected_actor(
                 cur, current_user, "read", x_company_id, x_company_mode,
                 staff_full_view_roles,
@@ -599,11 +597,9 @@ def register_staff_module(app, deps):
             for key in ("birthDate", "passportIssuedDate", "hiredDate", "firedDate"):
                 if data.get(key) and data[key] != "••••":
                     data[key] = str(data[key])
-            _audit_staff(actor, action, staff_id, data.get("name") or staff_id, why)
-            return data
-        finally:
-            cur.close()
-            conn.close()
+        # log_audit checks out its own connection, including with a one-slot pool.
+        _audit_staff(actor, action, staff_id, data.get("name") or staff_id, why)
+        return data
 
     @app.post("/staff/current-user-link")
     def link_current_user_to_staff(
