@@ -1,18 +1,15 @@
 import React from 'react';
 import useSupplierInbox from './useSupplierInbox';
-import { supplierCustomers, supplierBalance } from './supplierCustomerProjection';
+import Balance from './SupplierBalance';
+import { supplierCustomers } from './supplierCustomerProjection';
 import { SupplierOrderCards, supplierDocumentUrl } from './SupplierOrders';
 
-const rubles = new Intl.NumberFormat('ru-RU', {style:'currency', currency:'RUB'});
-
-function Balance({invoices}) {
- const balance = supplierBalance(invoices);
- if (!balance) return null;
- return <span>Выставлено {rubles.format(balance.amount)} · Оплачено {rubles.format(balance.paid)} · К оплате {rubles.format(balance.due)}</span>;
+export default function SupplierCustomers(props) {
+ const inbox=useSupplierInbox(props.API,props.user,true);
+ return <SupplierCustomersView {...props} inbox={inbox}/>;
 }
 
-export default function SupplierCustomers({API,user,C,onOpen,fileSrc,teamContext}) {
- const inbox=useSupplierInbox(API,user,true);
+export function SupplierCustomersView({inbox,C,onOpen,fileSrc,teamContext}) {
  const [selected,setSelected]=React.useState('');
  const customers=React.useMemo(()=>{
   const history=supplierCustomers(inbox.requests,inbox.offers,inbox.deliveries,inbox.invoices);
@@ -39,15 +36,16 @@ export default function SupplierCustomers({API,user,C,onOpen,fileSrc,teamContext
    {selected&&!customer&&<p role="status">Заказчик больше не входит в доступный вам список.</p>}
    {customer && <div className="supplier-customer-history">
     <h3>{customer.name} · №{customer.id}</h3>
+    <strong>Итого по заказчику</strong>
     <Balance invoices={customer.invoices}/>
     <h4>Заявки ({customer.requests.length})</h4>
     {customer.requests.map(r=><article className="supplier-order" key={r.id}><strong>Заявка №{r.id} · {r.material}</strong><p>{r.project} · {r.statusLabel}</p><button type="button" onClick={()=>onOpen(r.id)}>Открыть заявку №{r.id}</button></article>)}
     <h4>Подтверждённые заказы ({customer.orders.length})</h4>
-    <SupplierOrderCards orders={customer.orders} onOpen={onOpen} fileSrc={fileSrc}/>
+    <SupplierOrderCards showBalance={false} orders={customer.orders} onOpen={onOpen} fileSrc={fileSrc}/>
     {!customer.orders.length&&<p>Подтверждённых заказов пока нет.</p>}
     <h4>Счета и документы поставок</h4>
     {!customer.invoices.length&&!customer.deliveries.length&&<p>Документов и поставок пока нет.</p>}
-    {customer.invoices.map(i=><p key={'i'+i.id}>Счёт №{i.invoiceNumber || i.id} · КП №{i.offerId} · {i.status} <Balance invoices={[i]}/>{supplierDocumentUrl(i.fileUrl || i.photoUrl,fileSrc)&&<> · <a href={supplierDocumentUrl(i.fileUrl || i.photoUrl,fileSrc)} target="_blank" rel="noopener noreferrer">Документ счёта №{i.invoiceNumber || i.id}</a></>}</p>)}
+    {customer.invoices.map(i=><p key={'i'+i.id}>Счёт №{i.invoiceNumber || i.id} · КП №{i.offerId} · {i.status} <Balance invoices={[i]} compact/>{supplierDocumentUrl(i.fileUrl || i.photoUrl,fileSrc)&&<> · <a href={supplierDocumentUrl(i.fileUrl || i.photoUrl,fileSrc)} target="_blank" rel="noopener noreferrer">Документ счёта №{i.invoiceNumber || i.id}</a></>}</p>)}
     {customer.deliveries.map(d=><p key={'d'+d.id}>Поставка №{d.id} · КП №{d.offerId} · {d.materialName} · {d.status}
      {d.project && <> · {d.project}</>}
      {d.waybillNumber && <> · №{d.waybillNumber} {d.waybillDate}</>}

@@ -1,3 +1,4 @@
+import SupplierBalance from './SupplierBalance';
 import SupplierDocumentButton from '../uploads/SupplierDocumentButton';
 import SupplierContractDocuments from './SupplierContractDocuments';
 import SupplierInvoiceContractChoice from './SupplierInvoiceContractChoice';
@@ -9,9 +10,9 @@ import { createShipmentForm } from './supplyInitialForms';
 import SupplierProfile from './SupplierProfile';
 import React, {useCallback, useState} from 'react';
 import SupplierRequestRegistry from './SupplierRequestRegistry';
-import SupplierOrders from './SupplierOrders';
+import { SupplierOrdersView } from './SupplierOrders';
 import SupplierTeam from './SupplierTeam';
-import SupplierCustomers from './SupplierCustomers';
+import { SupplierCustomersView } from './SupplierCustomers';
 import SupplierBuyerConnectionRequests from './SupplierBuyerConnectionRequests';
 import useSupplierRequestSelection from './useSupplierRequestSelection';
 import SupplyClaims from './SupplyClaims';
@@ -328,7 +329,10 @@ export default function SupplierCabinetPage({
         <div className="supplier-workspace">
           <nav className="supplier-workspace-nav" aria-label="Кабинет поставщика">
             <img className="supplier-brand" src="/site-assets/brand/logo-c2-dark.svg" alt="СтройКа" width="130" height="36" />
-            {SUPPLIER_TABS.map(t=><button key={t.id} type="button" aria-current={supplierTab===t.id?'page':undefined} onClick={()=>setSupplierTab(t.id)}>{t.label}{t.id==='claims' && openClaims > 0 ? ' (' + openClaims + ')' : ''}</button>)}
+            {SUPPLIER_TABS.map(t=><button key={t.id} type="button" aria-current={supplierTab===t.id?'page':undefined} onClick={()=>{
+              setSupplierTab(t.id);
+              if (['orders','customers','documents','deliveries','offers','requests'].includes(t.id)) inboxState?.reload?.();
+            }}>{t.label}{t.id==='claims' && openClaims > 0 ? ' (' + openClaims + ')' : ''}</button>)}
           </nav>
           <main className="supplier-workspace-main">
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'16px'}}>
@@ -374,8 +378,8 @@ export default function SupplierCabinetPage({
           {supplierTab==='customers' && process.env.REACT_APP_PARTICIPANT_CONNECTIONS_ENABLED==='1'&&<SupplierBuyerConnectionRequests
             key={currentUserId+':'+user?.role} API={API} user={user} onChanged={refreshData}/>}
           {supplierTab==='customers' && teamLeader && <SupplierTeam API={API} C={C} context={teamContext} mode="customers" onChanged={inboxState?.reload}/>}
-          {supplierTab==='customers' && <SupplierCustomers API={API} user={user} teamContext={teamContext} C={C} fileSrc={fileSrc} onOpen={id=>{selectRequest(id);setSupplierTab('requests');inboxState?.reload();}}/>}
-          {supplierTab==='orders' && <SupplierOrders API={API} user={user} C={C} fileSrc={fileSrc} onOpen={id=>{selectRequest(id);setSupplierTab('requests');inboxState?.reload();}}/>}
+          {supplierTab==='customers' && <SupplierCustomersView inbox={inboxState} teamContext={teamContext} C={C} fileSrc={fileSrc} onOpen={id=>{selectRequest(id);setSupplierTab('requests');inboxState?.reload();}}/>}
+          {supplierTab==='orders' && <SupplierOrdersView inbox={inboxState} C={C} fileSrc={fileSrc} onOpen={id=>{selectRequest(id);setSupplierTab('requests');inboxState?.reload();}}/>}
           {supplierTab==='requests'&&(<div>
             <b style={{color:C.text,fontSize:'14px',display:'block',marginBottom:'12px'}}>📋 Запросы КП</b>
             {inboxState && <div style={{marginBottom:12}}>
@@ -799,11 +803,9 @@ export default function SupplierCabinetPage({
                   <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'10px',flexWrap:'wrap'}}>
                     <div>
                       <b style={{fontSize:'12px',color:C.text}}>Счёт № {inv.invoiceNumber||'—'}</b>
-                      <p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>{(inv.invoiceDate||'')+' · '+formatRub(Number(inv.amount||0)) + ' · '+(inv.projectName||'—')}</p>
+                      <p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>{(inv.invoiceDate||'')+' · '+(inv.amount == null ? 'Сумма недоступна' : formatRub(Number(inv.amount))) + ' · '+(inv.projectName||'—')}</p>
                       {inv.materialName&&<p style={{color:C.textMuted,margin:'2px 0',fontSize:'11px'}}>Материал: {inv.materialName}</p>}
-                      {inv.paidAmount>0&&<p style={{color:C.success,margin:0,fontSize:'11px'}}>Оплачено: {formatRub(Number(inv.paidAmount||0))}</p>}
-                      {Number(inv.creditAmount)>0&&<p style={{color:C.textSec,margin:0,fontSize:'11px'}}>С учётом уменьшения: {formatRub(Number(inv.effectiveAmount))}</p>}
-                      {Number(inv.overpaidAmount)>0&&<p style={{color:C.warning,margin:0,fontSize:'11px'}}>Переплата заказчика: {formatRub(Number(inv.overpaidAmount))}</p>}
+                      <SupplierBalance invoices={[inv]} compact />
                     </div>
                     <span style={badge(inv.status==='Оплачен'?C.success:inv.status==='Частично оплачен'?C.warning:C.info,inv.status==='Оплачен'?C.successLight:inv.status==='Частично оплачен'?C.warningLight:C.infoLight,inv.status==='Оплачен'?C.successBorder:inv.status==='Частично оплачен'?C.warningBorder:C.infoBorder)}>{inv.status}</span>
                   </div>
