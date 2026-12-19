@@ -203,6 +203,8 @@ def _billing_document_row(row):
     item = dict(row)
     document_type = item.get("document_type") or ""
     status = item.get("status") or ""
+    item["moduleLines"] = item.pop("module_lines", None) or []
+    item.pop("module_payment_id", None)
     item["documentType"] = document_type
     item["documentTypeLabel"] = BILLING_DOCUMENT_TYPE_LABELS.get(document_type, document_type)
     item["statusLabel"] = BILLING_DOCUMENT_STATUS_LABELS.get(status, status)
@@ -391,6 +393,7 @@ def register_client_account_routes(app, deps):
                            FROM platform_billing_documents d
                            LEFT JOIN companies c ON c.id=d.company_id
                            WHERE COALESCE(d.platform_account_id,c.platform_account_id)=%s
+                             AND (d.module_lines IS NULL OR c.platform_account_id=d.platform_account_id)
                            ORDER BY d.issue_date DESC NULLS LAST, d.created_at DESC
                            LIMIT 50""", (account_id,))
             billing_documents = [_billing_document_row(row) for row in cur.fetchall()]

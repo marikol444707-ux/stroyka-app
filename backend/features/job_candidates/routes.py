@@ -7,6 +7,7 @@ from uuid import uuid4
 import psycopg2.extras
 from fastapi import Depends, Header, HTTPException, Query
 
+from ..platform_admin.module_billing import JEV_AVAILABLE
 from .service import CandidateInputError, build_candidate_record, jev_report_items, normalize_jev_run_id, summarize_jev_sources
 
 
@@ -119,7 +120,7 @@ def register_job_candidates_module(app, deps):
             enabled = feature_enabled(cur, company_id)
         else:
             cur.execute("""
-                SELECT enabled FROM public.platform_company_features
+                SELECT """ + JEV_AVAILABLE + """ AS enabled FROM public.platform_company_features f
                 WHERE company_id=%s AND feature_code='jev_procurement'
             """, (company_id,))
             row = cur.fetchone()
@@ -170,7 +171,7 @@ def register_job_candidates_module(app, deps):
         try:
             company_id = selected_company(cur, current_user, "read", x_company_id, x_company_mode)
             cur.execute("""
-                SELECT enabled, monthly_fee FROM public.platform_company_features
+                SELECT """ + JEV_AVAILABLE + """ AS enabled, monthly_fee FROM public.platform_company_features f
                 WHERE company_id=%s AND feature_code='jev_procurement'
             """, (company_id,))
             row = cur.fetchone() or {}
@@ -362,7 +363,7 @@ def register_job_candidates_module(app, deps):
                 FROM public.platform_company_features f
                 JOIN public.companies c ON c.id=f.company_id
                 WHERE f.feature_code='jev_procurement'
-                  AND f.enabled=TRUE
+                  AND """ + JEV_AVAILABLE + """
                   AND COALESCE(c.active, TRUE)=TRUE
                 ORDER BY f.company_id
                 FOR SHARE OF f
@@ -431,7 +432,7 @@ def register_job_candidates_module(app, deps):
                 FROM public.platform_company_features f
                 JOIN public.companies c ON c.id=f.company_id
                 WHERE f.feature_code='jev_procurement'
-                  AND f.enabled=TRUE
+                  AND """ + JEV_AVAILABLE + """
                   AND COALESCE(c.active, TRUE)=TRUE
             """ + target_sql + """
                 ORDER BY f.company_id
