@@ -254,6 +254,10 @@ function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout})
                     <b style={{color:C.text}}>{item.documentTypeLabel} {item.number || '#'+item.id}</b>
                     {chip(item.statusLabel || item.status, item.status === 'closed' ? 'success' : item.status === 'cancelled' ? 'danger' : 'warning')}
                   </div>
+                  {item.moduleLines?.length > 0 && <div>
+                    <b>Дополнительные услуги · {formatDate(item.periodStart)} — {formatDate(item.periodEnd)}</b>
+                    {item.moduleLines.map(line => <div key={line.code}>{line.name} · {line.quantity} × {formatMoney(line.price)} = {formatMoney(line.amount)}</div>)}
+                  </div>}
                   <div style={muted}>{item.companyName || 'Аккаунт'} · {formatMoney(item.amount)} · срок {formatDate(item.dueDate)}</div>
                 </div>
               ))}

@@ -799,6 +799,8 @@ def init_db():
             created_at TIMESTAMP DEFAULT NOW()
         );
         CREATE TABLE IF NOT EXISTS platform_billing_documents (
+            module_lines JSONB,
+            module_payment_id INTEGER,
             id SERIAL PRIMARY KEY,
             platform_account_id INT,
             company_id INT NOT NULL,

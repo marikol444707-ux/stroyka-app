@@ -19,7 +19,7 @@ class ReleaseRevisionGraphTests(unittest.TestCase):
         config = Config(str(root / 'alembic.ini'))
         config.set_main_option('script_location', str(root / 'migrations'))
         graph = ScriptDirectory.from_config(config)
-        self.assertEqual(graph.get_heads(), ['0162_expense_rejection'])
+        self.assertEqual(graph.get_heads(), ['0163_module_billing'])
         for revision in graph.walk_revisions():
             self.assertLessEqual(len(revision.revision), 32, revision.revision)
         main_job = graph.get_revision('0101_job_candidates')
@@ -35,14 +35,14 @@ class ReleaseRevisionGraphTests(unittest.TestCase):
         def upgrade_ids(current):
             return [step.revision.revision for step in graph._upgrade_revs('heads', current)]
 
-        self.assertEqual(upgrade_ids('0152_hidden_act_review'), ['0153_customer_act_payments', '0154_customer_advances', '0155_supplier_goods_returns', '0156_main_goods_returns', '0157_extra_work_requests', '0158_control_originals', '0159_company_cash', '0160_saby_exchange', '0161_saby_inbox', '0162_expense_rejection'])
-        self.assertEqual(upgrade_ids('0153_customer_act_payments'), ['0154_customer_advances', '0155_supplier_goods_returns', '0156_main_goods_returns', '0157_extra_work_requests', '0158_control_originals', '0159_company_cash', '0160_saby_exchange', '0161_saby_inbox', '0162_expense_rejection'])
-        self.assertEqual(upgrade_ids('0154_customer_advances'), ['0155_supplier_goods_returns', '0156_main_goods_returns', '0157_extra_work_requests', '0158_control_originals', '0159_company_cash', '0160_saby_exchange', '0161_saby_inbox', '0162_expense_rejection'])
-        self.assertEqual(upgrade_ids('0155_supplier_goods_returns'), ['0156_main_goods_returns', '0157_extra_work_requests', '0158_control_originals', '0159_company_cash', '0160_saby_exchange', '0161_saby_inbox', '0162_expense_rejection'])
-        self.assertEqual(upgrade_ids('0156_main_goods_returns'), ['0157_extra_work_requests', '0158_control_originals', '0159_company_cash', '0160_saby_exchange', '0161_saby_inbox', '0162_expense_rejection'])
-        self.assertEqual(upgrade_ids('0158_control_originals'), ['0159_company_cash', '0160_saby_exchange', '0161_saby_inbox', '0162_expense_rejection'])
-        self.assertEqual(upgrade_ids('0159_company_cash'), ['0160_saby_exchange', '0161_saby_inbox', '0162_expense_rejection'])
-        self.assertEqual(upgrade_ids('0160_saby_exchange'), ['0161_saby_inbox', '0162_expense_rejection'])
+        self.assertEqual(upgrade_ids('0152_hidden_act_review'), ['0153_customer_act_payments', '0154_customer_advances', '0155_supplier_goods_returns', '0156_main_goods_returns', '0157_extra_work_requests', '0158_control_originals', '0159_company_cash', '0160_saby_exchange', '0161_saby_inbox', '0162_expense_rejection', '0163_module_billing'])
+        self.assertEqual(upgrade_ids('0153_customer_act_payments'), ['0154_customer_advances', '0155_supplier_goods_returns', '0156_main_goods_returns', '0157_extra_work_requests', '0158_control_originals', '0159_company_cash', '0160_saby_exchange', '0161_saby_inbox', '0162_expense_rejection', '0163_module_billing'])
+        self.assertEqual(upgrade_ids('0154_customer_advances'), ['0155_supplier_goods_returns', '0156_main_goods_returns', '0157_extra_work_requests', '0158_control_originals', '0159_company_cash', '0160_saby_exchange', '0161_saby_inbox', '0162_expense_rejection', '0163_module_billing'])
+        self.assertEqual(upgrade_ids('0155_supplier_goods_returns'), ['0156_main_goods_returns', '0157_extra_work_requests', '0158_control_originals', '0159_company_cash', '0160_saby_exchange', '0161_saby_inbox', '0162_expense_rejection', '0163_module_billing'])
+        self.assertEqual(upgrade_ids('0156_main_goods_returns'), ['0157_extra_work_requests', '0158_control_originals', '0159_company_cash', '0160_saby_exchange', '0161_saby_inbox', '0162_expense_rejection', '0163_module_billing'])
+        self.assertEqual(upgrade_ids('0158_control_originals'), ['0159_company_cash', '0160_saby_exchange', '0161_saby_inbox', '0162_expense_rejection', '0163_module_billing'])
+        self.assertEqual(upgrade_ids('0159_company_cash'), ['0160_saby_exchange', '0161_saby_inbox', '0162_expense_rejection', '0163_module_billing'])
+        self.assertEqual(upgrade_ids('0160_saby_exchange'), ['0161_saby_inbox', '0162_expense_rejection', '0163_module_billing'])
         # A production database already at the server head replays only the
         # idempotent main revisions. It does not re-run 0104..0117.
         self.assertEqual(upgrade_ids('0117_invoice_template_owners'), [
@@ -93,11 +93,12 @@ class ReleaseRevisionGraphTests(unittest.TestCase):
             '0160_saby_exchange',
             '0161_saby_inbox',
             '0162_expense_rejection',
+            '0163_module_billing',
         ])
         # A database stamped with main's previous head receives the server chain.
         from_main = upgrade_ids('0102_platform_company_features')
         self.assertEqual(from_main[0], '0101_manual_brigade_origins')
-        self.assertEqual(from_main[-46:], [
+        self.assertEqual(from_main[-47:], [
             '0117_invoice_template_owners',
             '0118_main_server_heads',
             '0119_room_measurement_owners',
@@ -144,6 +145,7 @@ class ReleaseRevisionGraphTests(unittest.TestCase):
             '0160_saby_exchange',
             '0161_saby_inbox',
             '0162_expense_rejection',
+            '0163_module_billing',
         ])
         self.assertNotIn('0101_job_candidates', from_main)
         self.assertEqual(upgrade_ids('0101_job_candidates')[0], '0102_platform_company_features')

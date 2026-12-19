@@ -1,0 +1,16 @@
+.module-sales { color:var(--owner-text,inherit); font-size:14px; line-height:1.5; min-width:0; overflow-wrap:anywhere; padding:10px 0; }
+.module-sales h3 { margin:0; font-size:17px; }
+.module-sales label { display:block; font-size:14px; font-weight:600; }
+.module-sales input:not([type=checkbox]), .module-sales select, .module-sales button, .module-launch {
+  min-height:44px; max-width:100%; font:inherit; border:1px solid #95a4af; padding:8px 10px;
+  box-sizing:border-box; border-radius:8px; color:inherit; background:transparent;
+}
+.module-sales input:not([type=checkbox]), .module-sales select { display:block; width:100%; margin:4px 0; }
+.module-sales option { color:#132f43; background:#fff; }
+.module-sales input[type=checkbox] { width:18px; height:18px; vertical-align:middle; margin-right:8px; }
+.module-sales button, .module-launch { margin:4px 5px 4px 0; cursor:pointer; }
+.module-sales button:disabled { opacity:.55; cursor:default; }
+.module-sales .module-submit { color:white; background:#056450; border-color:#056450; }
+.module-line { border-top:1px solid #93a4b155; padding:11px 0; }
+.module-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr)); gap:8px; margin-top:10px; }
+.module-sales [role=alert] { color:#a3321e; background:#ffede8; padding:10px; border-radius:8px; }

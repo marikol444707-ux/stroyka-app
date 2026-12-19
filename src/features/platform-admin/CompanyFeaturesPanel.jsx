@@ -1,4 +1,5 @@
 import React from 'react';
+import { ModuleBuilder } from './ModuleSales';
 import { formatRub } from '../../utils/formatMoney';
 
 const JEV_PROVIDERS = [
@@ -15,6 +16,7 @@ export default function CompanyFeaturesPanel({ data, API = '', C = {}, sendJson,
     (String(company.companyName || '') + ' ' + String(company.inn || '') + ' ' + String(company.platformAccountName || ''))
       .toLowerCase().includes(search.trim().toLowerCase())
   );
+  const [editingId, setEditingId] = React.useState(null);
   const card = {
     background: C.card || C.surface || '#fff',
     border: '1px solid ' + (C.border || '#d0d5dd'),
@@ -46,7 +48,7 @@ export default function CompanyFeaturesPanel({ data, API = '', C = {}, sendJson,
     setSavingId(company.companyId);
     setError('');
     try {
-      const response = await sendJson(API + '/system/companies/' + company.companyId + '/features/jev', {
+      const response = await sendJson('/system/companies/' + company.companyId + '/features/jev', {
         method: 'PUT',
         body: JSON.stringify({
           enabled: draft.enabled,
@@ -73,7 +75,9 @@ export default function CompanyFeaturesPanel({ data, API = '', C = {}, sendJson,
   return (
     <section aria-label="Платная функция JEV" style={{ display: 'grid', gap: 12 }}>
       <div style={card}>
-        <h2 style={{ color: C.text || '#101828', fontSize: 18, margin: '0 0 6px' }}>Поиск коммерческих заказов JEV</h2>
+        <h2 style={{ color: C.text || '#101828', fontSize: 18, margin: '0 0 6px' }}>Платные услуги и настройки JEV</h2>
+        <p>Выберите организацию и откройте «Услуги и счета», чтобы выставить счёт за поиск заказов, дополнительные объекты или сотрудников.</p>
+        <details><summary>Как работает поиск коммерческих заказов JEV</summary>
         <p style={{ color: C.textSec || '#667085', margin: '0 0 10px', lineHeight: 1.5 }}>
           Подключайте функцию нужным организациям по отдельности. Каждая получает свой список находок;
           повторный импорт обновляет карточки и не сбрасывает решения. Каждый запуск распределяет находки отдельно
@@ -95,6 +99,7 @@ export default function CompanyFeaturesPanel({ data, API = '', C = {}, sendJson,
             ЕИС пока не входит в текущую серверную команду JEV; госзакупки не будут показаны в этой выдаче, пока ЕИС не подключена к этому запуску.
           </p>
         </div>
+        </details>
       </div>
       <div style={card}>
         <label style={{ display: 'grid', gap: 5, maxWidth: 500, color: C.textSec || '#667085', fontSize: 12 }}>
@@ -118,6 +123,16 @@ export default function CompanyFeaturesPanel({ data, API = '', C = {}, sendJson,
                 {!company.companyActive && ' · неактивна'}
               </div>
             </div>
+            {!company.isPlatformOwner && !company.isDemo && <>
+              <button type="button" className="module-launch" aria-expanded={editingId === company.companyId}
+                onClick={() => setEditingId(editingId === company.companyId ? null : company.companyId)}>
+                Услуги и счета
+              </button>
+              {editingId === company.companyId && <ModuleBuilder key={company.companyId} company={company}
+                contracts={data.contracts} API={API} sendJson={sendJson} onReload={onReload}/>}
+            </>}
+            {company.invoiceManaged && <strong>{company.available ? 'JEV доступен по счёту' : 'JEV сейчас недоступен'}</strong>}
+            <details><summary>Настройки поиска JEV{!company.invoiceManaged && ' · ручное подключение без срока'}</summary>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end' }}>
               <label style={{ display: 'flex', gap: 8, alignItems: 'center', minHeight: 38, color: C.text || '#101828' }}>
                 <input
@@ -126,9 +141,9 @@ export default function CompanyFeaturesPanel({ data, API = '', C = {}, sendJson,
                   disabled={!company.companyActive || savingId === company.companyId}
                   onChange={event => updateDraft(company, { enabled: event.target.checked })}
                 />
-                Подключить JEV
+                {company.invoiceManaged ? 'Разрешить JEV в оплаченный период' : 'Подключить JEV'}
               </label>
-              <label style={{ display: 'grid', gap: 4, color: C.textSec || '#667085', fontSize: 12 }}>
+              {!company.invoiceManaged && <label style={{ display: 'grid', gap: 4, color: C.textSec || '#667085', fontSize: 12 }}>
                 Цена в месяц, ₽
                 <input
                   type="number"
@@ -140,7 +155,7 @@ export default function CompanyFeaturesPanel({ data, API = '', C = {}, sendJson,
                   onChange={event => updateDraft(company, { monthlyFee: event.target.value })}
                   style={{ ...input, width: 180, boxSizing: 'border-box' }}
                 />
-              </label>
+              </label>}
               <label style={{ display: 'grid', gap: 4, flex: '1 1 260px', color: C.textSec || '#667085', fontSize: 12 }}>
                 Фразы для отбора находок этой компании
                 <input
@@ -187,6 +202,7 @@ export default function CompanyFeaturesPanel({ data, API = '', C = {}, sendJson,
                 {savingId === company.companyId ? 'Сохраняю…' : 'Сохранить'}
               </button>
             </div>
+            </details>
           </article>
         );
       })}
