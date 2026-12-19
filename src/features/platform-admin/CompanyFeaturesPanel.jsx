@@ -1,5 +1,6 @@
 import React from 'react';
 import { formatRub } from '../../utils/formatMoney';
+import SectionPicker from './SectionPicker';
 
 const JEV_PROVIDERS = [
   'B2B-Center', 'Росэлторг', 'Фабрикант', 'ЭТП ГПБ', 'Сбер А', 'ТЭК-Торг', 'Торги Федерации', 'Р-ТЕНДЕР',
@@ -117,6 +118,7 @@ export default function CompanyFeaturesPanel({ data, API = '', C = {}, sendJson,
                 {company.isPlatformOwner && ' · внутренняя организация'}
                 {!company.companyActive && ' · неактивна'}
               </div>
+              <SectionPicker key={company.companyId} company={company} API={API}/>
             </div>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end' }}>
               <label style={{ display: 'flex', gap: 8, alignItems: 'center', minHeight: 38, color: C.text || '#101828' }}>
