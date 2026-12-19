@@ -72,12 +72,61 @@ def _is_closed(conn):
         return bool(closed)
 
 
+def _reset_session(conn):
+    """Roll back and restore a pooled connection to a clean READ COMMITTED session."""
+    if conn is None or _is_closed(conn):
+        raise psycopg2.InterfaceError("connection already closed")
+    try:
+        if not getattr(conn, "autocommit", False):
+            conn.rollback()
+    except Exception:
+        pass
+    reset = getattr(conn, "reset", None)
+    if callable(reset):
+        reset()
+    if _is_closed(conn):
+        raise psycopg2.InterfaceError("connection closed during reset")
+    # reset() restores psycopg2 defaults, including isolation_level. RESET ALL
+    # clears leftover SET SESSION CHARACTERISTICS and other session GUCs.
+    conn.autocommit = True
+    with conn.cursor() as cur:
+        cur.execute("RESET ALL")
+        cur.execute("SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL READ COMMITTED")
+        cur.execute("SHOW transaction_isolation")
+        isolation = cur.fetchone()
+        value = isolation[0] if isolation else ""
+        if str(value).strip().lower() != "read committed":
+            raise psycopg2.OperationalError("pooled connection isolation was not reset")
+    conn.autocommit = False
+    # reset() restores isolation_level to default. If a driver left it dirty,
+    # pin READ COMMITTED: set_session(None) would leave the previous value.
+    isolation_level = getattr(conn, "isolation_level", None)
+    allowed = {
+        None,
+        psycopg2.extensions.ISOLATION_LEVEL_DEFAULT,
+        psycopg2.extensions.ISOLATION_LEVEL_READ_COMMITTED,
+    }
+    if isolation_level not in allowed or getattr(conn, "readonly", None):
+        set_session = getattr(conn, "set_session", None)
+        if callable(set_session):
+            set_session(
+                isolation_level=psycopg2.extensions.ISOLATION_LEVEL_READ_COMMITTED,
+                readonly=False,
+                deferrable=False,
+                autocommit=False,
+            )
+        else:
+            if hasattr(conn, "isolation_level"):
+                conn.isolation_level = psycopg2.extensions.ISOLATION_LEVEL_READ_COMMITTED
+            if hasattr(conn, "readonly"):
+                conn.readonly = None
+
+
 def _healthy(conn):
     if conn is None or _is_closed(conn):
         return False
     try:
-        if not conn.autocommit:
-            conn.rollback()
+        _reset_session(conn)
         conn.autocommit = True
         with conn.cursor() as cur:
             cur.execute("SELECT 1")
@@ -138,12 +187,7 @@ class PooledConnection:
             if _is_closed(conn):
                 _discard(pool, conn)
                 return
-            if not conn.autocommit:
-                try:
-                    conn.rollback()
-                except Exception:
-                    _discard(pool, conn)
-                    return
+            _reset_session(conn)
             pool.putconn(conn)
         except Exception:
             _discard(pool, conn)

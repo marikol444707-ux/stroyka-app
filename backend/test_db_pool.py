@@ -14,7 +14,12 @@ class FakeConnection:
         self.closed = 0
         self.autocommit = False
         self.broken = False
+        self.isolation_level = None
+        self.readonly = None
+        self.deferrable = None
+        self.session_isolation = "read committed"
         self.info = type("Info", (), {"transaction_status": 0})()
+        self._last_sql = ""
 
     def cursor(self):
         return self
@@ -25,9 +30,48 @@ class FakeConnection:
     def __exit__(self, exc_type, exc, tb):
         return False
 
-    def execute(self, _sql):
+    def execute(self, sql):
         if self.broken or self.closed:
             raise psycopg2.OperationalError("broken connection")
+        self._last_sql = str(sql)
+        text = self._last_sql.upper()
+        if "SET SESSION CHARACTERISTICS" in text and "REPEATABLE READ" in text:
+            self.session_isolation = "repeatable read"
+        elif "SET SESSION CHARACTERISTICS" in text and "READ COMMITTED" in text:
+            self.session_isolation = "read committed"
+        elif text.strip() == "RESET ALL":
+            self.session_isolation = "read committed"
+
+    def fetchone(self):
+        if "TRANSACTION_ISOLATION" in self._last_sql.upper():
+            return (self.session_isolation,)
+        return (1,)
+
+    def set_session(self, isolation_level=None, readonly=None, deferrable=None, autocommit=None):
+        if isolation_level is not None:
+            if isolation_level == "REPEATABLE READ":
+                self.isolation_level = psycopg2.extensions.ISOLATION_LEVEL_REPEATABLE_READ
+                self.session_isolation = "repeatable read"
+            elif isolation_level == "READ COMMITTED":
+                self.isolation_level = psycopg2.extensions.ISOLATION_LEVEL_READ_COMMITTED
+                self.session_isolation = "read committed"
+            else:
+                self.isolation_level = isolation_level
+        if readonly is not None:
+            self.readonly = readonly
+        if deferrable is not None:
+            self.deferrable = deferrable
+        if autocommit is not None:
+            self.autocommit = autocommit
+
+    def reset(self):
+        if self.broken or self.closed:
+            raise psycopg2.OperationalError("broken connection")
+        self.autocommit = False
+        self.isolation_level = None
+        self.readonly = None
+        self.deferrable = None
+        self.session_isolation = "read committed"
 
     def rollback(self):
         if self.broken:
@@ -123,6 +167,43 @@ class ConnectionPoolTests(unittest.TestCase):
         reused = db.get_db()
         self.assertFalse(reused.closed)
         reused.close()
+
+    def test_returned_connection_restores_read_committed_isolation(self):
+        wrapper = db.get_db()
+        raw = wrapper._raw()
+        wrapper.set_session(
+            isolation_level="REPEATABLE READ",
+            readonly=True,
+            autocommit=False,
+        )
+        wrapper.cursor().execute(
+            "SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL REPEATABLE READ"
+        )
+        self.assertEqual(raw.isolation_level, psycopg2.extensions.ISOLATION_LEVEL_REPEATABLE_READ)
+        wrapper.close()
+
+        reused = db.get_db()
+        self.assertIs(reused._raw(), raw)
+        self.assertEqual(raw.session_isolation, "read committed")
+        self.assertIn(
+            reused.isolation_level,
+            (None, psycopg2.extensions.ISOLATION_LEVEL_READ_COMMITTED),
+        )
+        self.assertFalse(reused.readonly)
+        reused.autocommit = False
+        cur = reused.cursor()
+        cur.execute("SHOW transaction_isolation")
+        self.assertEqual(cur.fetchone()[0], "read committed")
+        reused.close()
+
+    def test_failed_session_reset_discards_the_connection(self):
+        wrapper = db.get_db()
+        raw = wrapper._raw()
+        raw.broken = True
+        wrapper.close()
+        replacement = db.get_db()
+        self.assertIsNot(replacement._raw(), raw)
+        replacement.close()
 
 
 if __name__ == "__main__":

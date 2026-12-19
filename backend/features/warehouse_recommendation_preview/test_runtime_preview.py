@@ -947,7 +947,7 @@ class WarehouseAnomalyRuntimePreviewCompositionTests(unittest.TestCase):
                 "6bf1b385b833bd2f02b16e066fbb41a7ea6aa9566cb4ce4c6eeff8d5dea9da64"
             ),
             root / "backend/db.py": (
-                "f032765fb9908ab6259e0f3c33550915b7b4ba3209dc7bc5ffa36136f4bb01a7"
+                "7f1a36748cdc31d54dd3b4b0714b45bdf5937334c7c653ed58ea65d4fd7dfc72"
             ),
         }
         self.assertEqual({
