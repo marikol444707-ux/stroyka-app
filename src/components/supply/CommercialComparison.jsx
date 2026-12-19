@@ -17,7 +17,7 @@ export default function CommercialComparison({ C, compareResult: result, hasSele
           <span>{best.vatIncluded ? 'С НДС' : 'Без НДС'} · доставка {best.deliveryDays} дн.</span>
           <span>{best.paymentTerms || 'Условия оплаты не указаны'}</span>
         </div>}
-        <p style={{ marginBottom: 0, fontSize: 13 }}>{hasSelectedOffer ? 'Результат сравнения показан для справки.' : 'Чтобы выбрать поставщика, проверьте его КП и нажмите «Выбрать» в карточке ниже.'}</p>
+        <p style={{ marginBottom: 0, fontSize: 13 }}>{hasSelectedOffer ? 'Результат сравнения показан для справки.' : 'Откройте предложение, проверьте количество, сумму и условия оплаты. Подтвердите заказ в карточке поставщика.'}</p>
         {!hasSelectedOffer && onShowOffer && <button type="button" onClick={() => onShowOffer(result.bestOfferId)} style={{ marginTop: 12, padding: '10px 14px', background: C.success, color: '#fff', border: 0, borderRadius: 8, cursor: 'pointer', fontWeight: 600 }}>Открыть предложение</button>}
       </div>
       <p style={{ fontSize: 13 }}>{result.aiText ? 'Почему этот вариант: '+result.aiText : 'Сравнение готово. Пояснение ИИ сейчас недоступно.'}</p>

@@ -5,6 +5,7 @@ import { materialPersonMatches, materialReturnMatchesPerson } from './materialPe
 import {
   materialNoNormCoverageReason,
   materialNormMatchesMaterial,
+  matchingPipeDiameter,
   materialTitleForNormRule,
   roundNormQty,
   workNoMaterialNormReason,
@@ -212,7 +213,8 @@ export const buildMaterialSuggestionsForWork = ({
   materialReconciliationRows,
   materialNameKey,
 }) => {
-  const rows = materialReconciliationRows(project, workPackage).filter(r => toNum(r.stock) > 0 || toNum(r.planQty) > 0);
+  const rows = materialReconciliationRows(project, workPackage).filter(r =>
+    (toNum(r.stock) > 0 || toNum(r.planQty) > 0) && matchingPipeDiameter(workName, r.name));
   const stop = new Set(['работ', 'работа', 'монтаж', 'установка', 'устройство', 'демонтаж', 'прочее', 'раздел']);
   const tokens = materialNameKey(workName + ' ' + sectionName).split(' ').filter(w => w.length > 3 && !stop.has(w));
   return rows.map(r => {

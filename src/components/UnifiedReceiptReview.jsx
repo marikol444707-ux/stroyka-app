@@ -48,12 +48,46 @@ export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfi
   const choosing = React.useRef(false);
   const generation = React.useRef(0);
   const delivery = scan.delivery && positiveId(scan.delivery.id) ? scan.delivery : null;
+  const shippedQty = delivery?.shippedQuantity ?? delivery?.plannedQuantity;
+  const draftKey = scan.companyId && scan.receiverId && delivery
+    ? JSON.stringify(['receipt-qty', scan.companyId, scan.receiverId, delivery.id, shippedQty]) : null;
   const [acceptedQty, setAcceptedQty] = React.useState('');
   const [qualityStatus, setQualityStatus] = React.useState('Принято');
+  const [taskId, setTaskId] = React.useState(null);
   React.useEffect(() => {
-    const shipped = delivery?.shippedQuantity ?? delivery?.plannedQuantity;
-    setAcceptedQty(shipped == null || shipped === '' ? '' : String(shipped));
-  }, [delivery]);
+    let draft = null;
+    try { if (draftKey) draft = sessionStorage.getItem(draftKey); } catch { /* private mode */ }
+    setAcceptedQty(draft ?? String(shippedQty ?? ''));
+    setQualityStatus(draft != null ? 'Недостача' : 'Принято');
+    setTaskId(null);
+  }, [draftKey, shippedQty, delivery?.id]);
+  const shortage = acceptedQty !== '' && Number(acceptedQty) >= 0
+    ? Number((Number(shippedQty) - Number(acceptedQty)).toFixed(4)) : 0;
+  const changeQuantity = value => {
+    setAcceptedQty(value);
+    setError('');
+    try {
+      if (!draftKey) return;
+      if (value !== '' && Number(value) >= 0 && Number(value) < Number(shippedQty)) sessionStorage.setItem(draftKey, value);
+      else sessionStorage.removeItem(draftKey);
+    } catch { /* keep in memory */ }
+  };
+  const sendShortage = async () => {
+    if (submitting.current || taskId || !delivery || !(shortage > 0)) return;
+    submitting.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch(API + '/supply-deliveries/' + delivery.id + '/shortage-review', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Company-Id': String(scan.companyId), 'X-Company-Mode': 'company' },
+        body: JSON.stringify({ receivedQuantity: acceptedQty }),
+      });
+      const data = await readApiJson(response);
+      if (!response.ok || !positiveId(data.taskId)) throw new Error(typeof data.detail === 'string' ? data.detail : 'Поручение не подтверждено. Проверьте список поручений.');
+      setTaskId(data.taskId);
+    } catch (err) { setError(err.message || SERVER_REJECTED_MESSAGE); }
+    finally { submitting.current = false; setBusy(false); }
+  };
   React.useEffect(() => {
     const token = generation;
     const current = ++token.current;
@@ -113,6 +147,7 @@ export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfi
       const data = await readApiJson(response);
       if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Не удалось подтвердить приёмку');
       if (current !== generation.current) return;
+      try { if (draftKey) sessionStorage.removeItem(draftKey); } catch { /* private mode */ }
       setComplete(true); onConfirmed?.(data);
     } catch (err) { if (current === generation.current) setError(err.message || SERVER_REJECTED_MESSAGE); }
     finally { submitting.current = false; if (current === generation.current) setBusy(false); }
@@ -151,6 +186,7 @@ export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfi
       const data = await readApiJson(response);
       if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Не удалось подтвердить приёмку');
       if (current !== generation.current) return;
+      try { if (draftKey) sessionStorage.removeItem(draftKey); } catch { /* private mode */ }
       setComplete(true); onConfirmed?.(data);
     } catch (err) { if (current === generation.current) setError(err.message || SERVER_REJECTED_MESSAGE); }
     finally { submitting.current = false; if (current === generation.current) setBusy(false); }
@@ -161,13 +197,21 @@ export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfi
     <h3>Проверка документа и фактической поставки</h3>
     {showQuantity && <fieldset>
       <legend>Приёмка по количеству</legend>
+      {onOptionalScan && <p>Можно принять по количеству или приложить свой экземпляр накладной.</p>}
       <p>{delivery.materialName} · отгружено {delivery.shippedQuantity ?? delivery.plannedQuantity} {delivery.unit}</p>
-      <label>Фактически принято: {delivery.materialName}<input aria-label={`Количество ${delivery.materialName}`} type="number" min="0" step="any" value={acceptedQty} disabled={busy} onChange={event => setAcceptedQty(event.target.value)}/></label>
-      <label>Качество: {delivery.materialName}<select aria-label={`Качество ${delivery.materialName}`} value={qualityStatus} disabled={busy} onChange={event => setQualityStatus(event.target.value)}>{['Принято','Частично','Недостача','Брак','Несоответствие'].map(value => <option key={value}>{value}</option>)}</select></label>
-      <button type="button" disabled={busy || String(acceptedQty).trim() === ''} onClick={confirmQuantity}>Подтвердить приёмку</button>
+      <label>Фактически принято: {delivery.materialName}<input aria-label={`Количество ${delivery.materialName}`} type="number" min="0" step="any" value={acceptedQty} disabled={busy || !!taskId} onChange={event => changeQuantity(event.target.value)}/></label>
+      {shortage > 0 && <div>
+        <strong>Не хватает {shortage} {delivery.unit}</strong>
+        <p>Сверьте НДС по строкам. Нельзя отнести весь налог на часть поставки.</p>
+        {taskId ? <p role="status">Бухгалтеру передано поручение №{taskId}. Приход не проведён.</p>
+          : scan.companyId && <button type="button" disabled={busy} onClick={sendShortage}>Передать бухгалтеру на сверку</button>}
+      </div>}
+      <label>Качество: {delivery.materialName}<select aria-label={`Качество ${delivery.materialName}`} value={qualityStatus} disabled={busy || !!taskId} onChange={event => setQualityStatus(event.target.value)}>{['Принято','Частично','Недостача','Брак','Несоответствие'].map(value => <option key={value}>{value}</option>)}</select></label>
+      <button type="button" disabled={busy || !!taskId || String(acceptedQty).trim() === ''} onClick={confirmQuantity}>Подтвердить приёмку</button>
       {onOptionalScan && <button type="button" disabled={busy} onClick={onOptionalScan}>Сканировать накладную</button>}
     </fieldset>}
-    <p>Оригиналов сохранено: {payload.originalUrls.length}. Распознавание не создаёт приход.</p>
+    {delivery ? <p>Сканы приёмщика — {payload.originalUrls.length}. Документы поставщика указаны в карточке отгрузки.</p>
+      : <p>Оригиналов сохранено: {payload.originalUrls.length}. Распознавание не создаёт приход.</p>}
     {scan.recognitionError && <p role="alert">{scan.recognitionError} Оригиналы сохранены. Перенесите реквизиты и строки вручную, затем повторите проверку.</p>}
     {!complete && !busy && result?.status !== 'existing_receipt' && !(result?.status === 'match' && !remaining.length) && <details open={Boolean(scan.recognitionError)}>
       <summary>Проверить или исправить распознанные реквизиты и строки</summary>
@@ -185,7 +229,7 @@ export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfi
     </details>}
     {paymentDocument && <p>Счёт на оплату не подтверждает поставку. Для приёмки потребуется отдельно загрузить фактическую накладную или УПД.</p>}
     {error && <p role="alert">{error}</p>}
-    {!result && !error && <p role="status">Сверяем документ с отгрузками…</p>}
+    {payload.originalUrls.length > 0 && !result && !error && <p role="status">Сверяем документ с отгрузками…</p>}
     {complete ? <p role="status">Приёмка подтверждена. Повторное оприходование заблокировано.</p> : result?.status === 'existing_receipt' ? <>
       <p>Документ уже оприходован. Повторное создание прихода заблокировано.</p>
       {(result.receipts || []).map(receipt => <section key={receipt.id}>

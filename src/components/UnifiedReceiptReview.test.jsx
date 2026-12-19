@@ -426,3 +426,25 @@ test.each([0,5,7,10])('OCR preserves the explicit VAT rate %s instead of replaci
   await waitFor(()=>expect(next).toHaveBeenCalled());
   expect(next.mock.calls[0][0].parsed.vat).toBe(`С НДС ${rate}%`);
 });
+
+test('partial delivery keeps the draft and requests accounting review without posting twice', async () => {
+  const scan = {companyId:2, receiverId:9, delivery:{id:15, materialName:'Труба', unit:'м', shippedQuantity:20}, originalUrls:[]};
+  const done = jest.fn();
+  fetch.mockResolvedValueOnce({ok:false, status:409, json:async()=>({detail:'Нужна сверка НДС'})})
+    .mockResolvedValueOnce({ok:true, json:async()=>({taskId:87})});
+  const view = render(<UnifiedReceiptReview API="/api" scan={scan} onConfirmed={done}/>);
+  expect(screen.queryByText(/Сверяем документ/)).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Количество Труба'), {target:{value:'18'}});
+  fireEvent.click(screen.getByText('Подтвердить приёмку'));
+  await screen.findByText('Нужна сверка НДС');
+  view.unmount();
+  render(<UnifiedReceiptReview API="/api" scan={scan} onConfirmed={done}/>);
+  expect(screen.getByLabelText('Количество Труба')).toHaveValue(18);
+  expect(screen.getByText('Не хватает 2 м')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Передать бухгалтеру на сверку'));
+  await screen.findByText(/поручение №87/);
+  expect(fetch.mock.calls[1][0]).toBe('/api/supply-deliveries/15/shortage-review');
+  expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({receivedQuantity:'18'});
+  expect(done).not.toHaveBeenCalled();
+  sessionStorage.clear();
+});

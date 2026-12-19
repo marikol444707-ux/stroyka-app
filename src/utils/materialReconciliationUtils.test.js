@@ -30,6 +30,7 @@ const buildRows = (items, canonicalMaterialMeta = (_projectName, name, unit) => 
   supplyDeliveries: options.supplyDeliveries || [],
   supplyRequests: options.supplyRequests || [],
   materialTransfers: options.materialTransfers || [],
+  useWarehouseWriteoffs: options.useWarehouseWriteoffs,
   workJournal: options.workJournal || [],
   history: options.history || [],
   materials: options.materials || [], warehouseMovements:options.warehouseMovements || [],
@@ -49,6 +50,18 @@ describe('material reconciliation holder identity', () => {
     project: 'Тестовый объект', type: 'возврат от мастера', material: 'Кабель', unit: 'м',
     quantity: 3, issued_by: name,
     ...(id ? {source_type: 'material_return_user', source_id: id} : {}),
+  });
+
+  test.each([true, false])('one writeoff across roles, another tenant ignored (history=%s)', useWarehouseWriteoffs => {
+    const entry = { project: 'Тестовый объект', type: 'расход (работа мастера)', material: 'Кабель',
+      quantity: 7, unit: 'м', issuedBy: 'Иван Петров', companyId: 1 };
+    const [row] = buildRows([], undefined, {
+      useWarehouseWriteoffs, materialTransfers: [transfer(41, 12)],
+      workJournal: [{...usage(41), materialsUsed: [{name: 'Кабель', unit: 'м', quantity: 7}]}],
+      history: [entry, {...entry, companyId: 2}, {...entry, projectId: 2}, {...returned(41), quantity: 2}],
+    });
+    expect(row).toMatchObject({used: 7, returnedFromMasters: 2, masterBalance: 3});
+    expect(row.holders[0]).toMatchObject({userId: 41, used: 7, balance: 3});
   });
 
   test('distinct accounts with the same name retain their own balances', () => {

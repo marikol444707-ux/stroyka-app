@@ -1,3 +1,4 @@
+import { matchingPipeDiameter, normExtractDiameters } from '../utils/materialNormUtils';
 import { commandUuid } from '../utils/commandUuid';
 import WorkerProjectChat from '../features/projects/WorkerProjectChat';
 import { executorAmounts, ownsJournal, recentExecutorWorks, workStatus } from '../features/master-cabinet/recentExecutorWorks';
@@ -411,7 +412,7 @@ export default function MasterCabinetPage(props) {
     const currentParams = paramsOverride || estimateWorkParams[workKey] || {};
     setEstimateWorkMaterials(prev => ({
       ...prev,
-      [workKey]: fillNormMaterialsForWork(project.name, item.name, item.section, nextDelta, item.unit, prev[workKey] || [], currentParams),
+      [workKey]: fillNormMaterialsForWork(project.name, item.name, item.section, nextDelta, item.unit, prev[workKey] || [], { ...currentParams, workPackage: item.workPackage, estimateId: item.estId }),
     }));
   };
   const workMaterialRowsCache = new Map();
@@ -835,7 +836,7 @@ export default function MasterCabinetPage(props) {
         }
         params.roomName = GENERAL_WORK_ROOM_NAME;
       }
-      const roomCheck = params.roomId ? roomMeasurementCheck(project.name, params.roomId, params.surface || 'Стены', delta, item.unit, item.name) : null;
+      const roomCheck = params.roomId && !/труб/i.test(item.name) ? roomMeasurementCheck(project.name, params.roomId, params.surface || 'Стены', delta, item.unit, item.name) : null;
       if (roomCheck?.over > 0) {
         errors.push(roomMeasurementMessage(roomCheck));
         continue;
@@ -918,7 +919,7 @@ export default function MasterCabinetPage(props) {
           ...params,
           roomId: params.roomId ? Number(params.roomId) : null,
           roomName: params.roomName || '',
-          surface: params.surface || 'Стены',
+          surface: /труб/i.test(item.name) ? '' : params.surface || 'Стены',
           workPackage: item.workPackage || '',
           estimateItemName: item.name,
           estimateItemKey: item.estimateItemKey || workKey,
@@ -1656,7 +1657,7 @@ export default function MasterCabinetPage(props) {
 	                        : (estimateDraftValueRef.current[workKey] !== undefined ? estimateDraftValueRef.current[workKey] : '');
 	                      const delta = Math.max(0, safeDenormalizeMeasure(draft, item.unit));
 	                      const project = currentProject;
-	                      const roomCheck = project && params.roomId ? roomMeasurementCheck(project.name, params.roomId, params.surface || 'Стены', delta, item.unit, item.name) : null;
+	                      const roomCheck = project && params.roomId && !/труб/i.test(item.name) ? roomMeasurementCheck(project.name, params.roomId, params.surface || 'Стены', delta, item.unit, item.name) : null;
                       const usedMaterials = estimateWorkMaterials[workKey] || [];
                       const materialPanelOpen = activeEstimateMaterialKey === workKey;
                       const projectMaterials = materialPanelOpen && project ? getWorkMaterialRows(project.name, item.workPackage) : [];
@@ -1665,6 +1666,9 @@ export default function MasterCabinetPage(props) {
                       if (materialPanelOpen) {
                         usedMaterials.forEach(material => { usedMap[materialNameKey(material.name)] = material; });
                       }
+                      const pipeDiameter = materialPanelOpen && /труб/i.test(item.name) && normExtractDiameters(item.name)[0];
+                      const hasPipe = pipeDiameter && projectMaterials.some(m => /труб/i.test(m.name)
+                        && normExtractDiameters(m.name).includes(pipeDiameter) && safeToNum(m.quantity) > 0);
                       const suggestions = materialPanelOpen && project ? getWorkMaterialSuggestions(project, item.name, item.section, item.workPackage) : [];
                       const executionUnitPrice = Number(item.executionPricePerUnit || item.internalPricePerUnit || item.masterPricePerUnit || item.contractorPricePerUnit || item.executorPricePerUnit || 0);
                       const deltaEarning = Math.round(delta * executionUnitPrice * 100) / 100;
@@ -1692,6 +1696,8 @@ export default function MasterCabinetPage(props) {
                                 {GENERAL_WORK_ROOM_NAME}
                               </span>
                             ) : null}
+                            <label style={{ display: 'grid', gap: 4, fontSize: '12px' }}>
+                              Выполнено сегодня, {doneNorm.unit || item.unit}
                             <input
                               key={workKey + ':' + done}
                               type="number"
@@ -1710,11 +1716,12 @@ export default function MasterCabinetPage(props) {
                                   syncEstimateNormMaterials(workKey, project, item, nextValue, 0);
                                 }
                               }}
-                              style={{ ...inp, marginBottom: 0, width: '80px', fontSize: '12px', padding: '4px 6px' }}
+                              style={{ ...inp, marginBottom: 0, width: '120px', fontSize: '16px', padding: '6px' }}
                             />
-                            <select value={params.surface || 'Стены'} onChange={e => setEstimateWorkParams(prev => ({ ...prev, [workKey]: { ...(prev[workKey] || {}), surface: e.target.value } }))} style={{ ...inp, marginBottom: 0, width: '118px', fontSize: '11px', padding: '5px 8px' }}>
+                            </label>
+                            {!/труб/i.test(item.name) && <select value={params.surface || 'Стены'} onChange={e => setEstimateWorkParams(prev => ({ ...prev, [workKey]: { ...(prev[workKey] || {}), surface: e.target.value } }))} style={{ ...inp, marginBottom: 0, width: '118px', fontSize: '11px', padding: '5px 8px' }}>
                               {SURFACES.map(surface => <option key={surface}>{surface}</option>)}
-                            </select>
+                            </select>}
                             {needsThicknessParam(item.name, item.section) && (
                               <input
                                 type="number"
@@ -1738,7 +1745,7 @@ export default function MasterCabinetPage(props) {
                                 style={{ ...inp, marginBottom: 0, width: '78px', fontSize: '12px', padding: '4px 6px' }}
                               />
                             )}
-                            <span style={{ fontSize: '11px', color: missingExecutionPrice ? C.warning : C.success, fontWeight: '600', whiteSpace: 'nowrap' }}>{missingExecutionPrice ? 'цена не назначена' : formatRub(executionUnitPrice) + '/' + item.unit + ' · ' + formatRub(deltaEarning)}</span>
+                            <span style={{ fontSize: '11px', color: missingExecutionPrice ? C.warning : C.success, fontWeight: '600', whiteSpace: 'normal' }}>{missingExecutionPrice ? 'Цена не назначена. Попросите директора оформить наряд и указать расценку.' : formatRub(executionUnitPrice) + '/' + item.unit + ' · ' + formatRub(deltaEarning)}</span>
                             <WorkSubmitButton
                               onSubmit={() => {
                                 const liveDraft = estimateDraftValueRef.current[workKey] !== undefined ? estimateDraftValueRef.current[workKey] : draft;
@@ -1787,6 +1794,7 @@ export default function MasterCabinetPage(props) {
                                 <b style={{ fontSize: '11px', color: C.text }}>📦 Материалы к списанию</b>
                                 <span style={{ fontSize: '10px', color: C.textSec }}>{delta > 0 ? 'новый объём: ' + safeFmtMeasure(delta, item.unit) : 'сначала укажите новый объём'}</span>
                               </div>
+                              {pipeDiameter && !hasPipe && <p role="status">Нет доступной трубы Ø{pipeDiameter} мм. Запросите выдачу у прораба или согласуйте замену.</p>}
                               {suggestions.length > 0 && (
                                 <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', marginBottom: '6px' }}>
                                   {suggestions.slice(0, 6).map(suggestion => {
@@ -1796,7 +1804,7 @@ export default function MasterCabinetPage(props) {
                                     const unit = available?.unit || suggestion.unit || 'шт';
                                     const hasStock = safeToNum(available?.quantity) > 0;
                                     const status = materialControlStatus(suggestion);
-                                    const norm = materialNormForWork(project.name, item.name, item.section, delta, item.unit, { name: suggestion.name, unit }, estimateWorkParams[workKey] || {});
+                                    const norm = materialNormForWork(project.name, item.name, item.section, delta, item.unit, { name: suggestion.name, unit }, {...params, estimateId: item.estId, workPackage: item.workPackage});
                                     const writeQty = norm ? capMaterialWriteoffQty(project.name, suggestion.name, norm.quantity, item.workPackage) : '';
                                     return (
                                       <button
@@ -1818,17 +1826,19 @@ export default function MasterCabinetPage(props) {
                                   {projectMaterials.map(material => {
                                     const key = materialNameKey(material.name);
                                     const checked = !!usedMap[key];
+                                    const differentDiameter = !matchingPipeDiameter(item.name, material.name);
                                     const selected = usedMap[key] || {};
                                     const hint = materialHintForProject(project, material.name, item.workPackage);
                                     const stock = safeToNum(material.quantity);
-                                    const norm = materialNormForWork(project.name, item.name, item.section, delta, item.unit, material, estimateWorkParams[workKey] || {});
+                                    const norm = materialNormForWork(project.name, item.name, item.section, delta, item.unit, material, {...params, estimateId: item.estId, workPackage: item.workPackage});
                                     const normStatus = checked ? materialNormStatus(selected) : null;
                                     const over = checked && safeToNum(selected.quantity) > stock;
                                     return (
                                       <div key={material.id} style={{ display: 'grid', gridTemplateColumns: '18px minmax(0,1fr) auto', gap: '6px', alignItems: 'center', fontSize: '11px', padding: '5px 6px', border: '1px solid ' + (over ? C.dangerBorder : checked ? C.accentBorder : C.border), borderRadius: '7px' }}>
-                                        <input type="checkbox" checked={checked} onChange={e => e.target.checked ? upsertEstimateWorkMaterial(workKey, { name: material.name, unit: material.unit || 'шт', workPackage: item.workPackage || '', autoNorm: !!norm, normQuantity: norm?.normQuantity || '', normSource: norm?.normSource || '', normRuleId: norm?.ruleId || '', normThicknessMm: estimateWorkParams[workKey]?.thicknessMm || '' }, norm ? capMaterialWriteoffQty(project.name, material.name, norm.quantity, item.workPackage) : '') : removeEstimateWorkMaterial(workKey, material.name)} style={{ width: '14px', height: '14px', accentColor: C.accent }} />
+                                        <input type="checkbox" disabled={!checked && differentDiameter} checked={checked} onChange={e => e.target.checked ? upsertEstimateWorkMaterial(workKey, { name: material.name, unit: material.unit || 'шт', workPackage: item.workPackage || '', autoNorm: !!norm, normQuantity: norm?.normQuantity || '', normSource: norm?.normSource || '', normRuleId: norm?.ruleId || '', normThicknessMm: estimateWorkParams[workKey]?.thicknessMm || '' }, norm ? capMaterialWriteoffQty(project.name, material.name, norm.quantity, item.workPackage) : '') : removeEstimateWorkMaterial(workKey, material.name)} style={{ width: '14px', height: '14px', accentColor: C.accent }} />
                                         <span style={{ color: C.text, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                           {material.name}
+                                          {differentDiameter && <strong> · другой диаметр</strong>}
                                           <span style={{ color: over ? C.danger : C.textSec }}>
                                             {' · доступно ' + safeFmtMeasure(stock, material.unit)}
                                             {hint?.used > 0 ? ' · списано ' + safeFmtMeasure(hint.used, hint.unit) : ''}

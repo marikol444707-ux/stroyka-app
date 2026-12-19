@@ -3,7 +3,12 @@ import { Download, Search } from 'lucide-react';
 
 import { warehouseStamp, useCompanyZone } from '../utils/moscowTime';
 
-const incoming = item => item.sourceType?.endsWith('_writeoff_reversal') || /(?:^|:\s*)приход$/i.test(String(item.type || '').trim());
+export const incoming = item => item.sourceType?.endsWith('_writeoff_reversal')
+  || ['supply_delivery', 'material_return_user'].includes(item.sourceType)
+  || /(?:^|:\s*)(?:приход(?:\s*\(поставка\))?|возврат от мастера)$/i.test(String(item.type || '').trim());
+
+const movementLabel = item => item.sourceType === 'material_transfer' ? 'Выдача мастеру'
+  : item.type === 'расход (работа мастера)' ? 'Списание на работу мастера' : item.type || 'движение';
 
 export default function WarehouseHistoryPanel({
   history, API,refreshData,companyContext,user,
@@ -47,7 +52,7 @@ export default function WarehouseHistoryPanel({
   const [mobileTypeFilter, setMobileTypeFilter] = React.useState('all');
   const rowsStep = isMobile ? 40 : 100;
   const searchedRows = React.useMemo(
-    () => (history || []).filter(item => matchSearch(listSearch, item.material, item.project, item.type)),
+    () => (history || []).filter(item => matchSearch(listSearch, item.material, item.project, item.type, movementLabel(item))),
     [history, listSearch, matchSearch],
   );
   const rows = React.useMemo(() => (
@@ -113,7 +118,7 @@ export default function WarehouseHistoryPanel({
         <b style={{color:C.text,fontSize:'15px',fontWeight:'700'}}>История движения</b>
         <button onClick={() => exportToExcel((history || []).map(item => ({
           Материал:item.material,
-          Тип:item.type,
+          Тип:movementLabel(item),
           Количество:item.quantity,
           Дата:warehouseStamp(item,zone),
           Проект:item.project,
@@ -192,7 +197,7 @@ export default function WarehouseHistoryPanel({
                         >
                           {item.material || 'Материал'}
                         </b>
-                        <span style={badge(isIncome?C.success:C.danger,isIncome?C.successLight:C.dangerLight,isIncome?C.successBorder:C.dangerBorder)}>{item.type || 'движение'}</span>{undo(item)}
+                        <span style={badge(isIncome?C.success:C.danger,isIncome?C.successLight:C.dangerLight,isIncome?C.successBorder:C.dangerBorder)}>{movementLabel(item)}</span>{undo(item)}
                       </div>
                       <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',fontSize:'12px',color:C.textSec}}>
                         <span><b style={{color:C.text}}>Кол-во:</b> {item.quantity || '—'}</span>
@@ -220,7 +225,7 @@ export default function WarehouseHistoryPanel({
           {displayedRows.map((item, index) => (
             <tr key={index}>
               <td style={tblC}>{item.material}</td>
-              <td style={tblC}><span style={badge(incoming(item)?C.success:C.danger,incoming(item)?C.successLight:C.dangerLight,incoming(item)?C.successBorder:C.dangerBorder)}>{item.type}</span>{undo(item)}</td>
+              <td style={tblC}><span style={badge(incoming(item)?C.success:C.danger,incoming(item)?C.successLight:C.dangerLight,incoming(item)?C.successBorder:C.dangerBorder)}>{movementLabel(item)}</span>{undo(item)}</td>
               <td style={tblC}>{item.quantity}</td>
               <td style={tblC}>{item.project}</td>
               <td style={tblC}>{warehouseStamp(item,zone)}</td>

@@ -140,6 +140,7 @@ export const buildMaterialReconciliationRows = ({
   warehouseMovements = [],
   materialTransfers = [],
   workJournal = [],
+  useWarehouseWriteoffs = false,
   history = [],
   materials = [],
   supplyRequests = [],
@@ -164,7 +165,15 @@ export const buildMaterialReconciliationRows = ({
   const sameProject = row => row.project === projectName && sameOwner(row);
   const siteHistory = (history || []).filter(sameProject);
   const siteTransfers = (materialTransfers || []).filter(t => t.projectName === projectName && sameOwner(t));
-  const siteJournal = (workJournal || []).filter(sameProject);
+  // Роли без доступа к ЖПР видят уже проведённые списания в истории склада.
+  // Источники взаимоисключающие, иначе одно списание попадёт в итог дважды.
+  const siteJournal = useWarehouseWriteoffs
+    ? siteHistory.filter(h => h.type === 'расход (работа мастера)').map(h => ({
+        masterName: h.issuedBy || h.issuedTo,
+        workPackage: h.workPackage || h.work_package,
+        materialsUsed: [{ name: h.material, quantity: h.quantity, unit: h.unit }],
+      }))
+    : (workJournal || []).filter(sameProject);
   const siteInvoices = (invoices || []).filter(inv => sameOwner(inv) && (inv.project || inv.location) === projectName);
   const rows = {};
   const rowsByMaterialKey = {};

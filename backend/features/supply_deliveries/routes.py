@@ -147,6 +147,43 @@ def register_supply_deliveries_module(app, deps):
             )
         raise HTTPException(409, 'Приёмка выполняется через проверку оригинала накладной: откройте «Принять» и загрузите документ')
 
+    @router.post("/supply-deliveries/{id}/shortage-review")
+    def shortage_review(
+        id: int, data: dict,
+        x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
+        _current_user: dict = Depends(get_current_user),
+    ):
+        from ..supplier_access.fulfilment import assert_delivery_chain
+        from .shortage import queue_shortage
+        if x_company_mode != 'company' or not x_company_id:
+            raise HTTPException(403, 'Выберите компанию поставки')
+        quantity = Decimal(str(_accepted_quantity(data.get('receivedQuantity'))).replace(',', '.'))
+        conn = get_db()
+        try:
+            conn.autocommit = False
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                cur.execute("SET LOCAL statement_timeout='15s'")
+                cur.execute("SELECT * FROM supply_deliveries WHERE id=%s AND company_id::text=%s FOR UPDATE",
+                            (id, x_company_id))
+                delivery = cur.fetchone()
+                _, actor = authorize_procurement_document(
+                    cur, delivery, _current_user, resolve_actor=resolve_resource_company_actor,
+                    project_access=require_project_or_warehouse_access, package_access=has_package_access,
+                    allowed_roles=WAREHOUSE_ROLES, platform_staff_roles=PLATFORM_STAFF_ROLES,
+                    client_account_roles=CLIENT_ACCOUNT_ROLES, x_company_id=x_company_id,
+                    x_company_mode=x_company_mode, action_mode='update',
+                )
+                assert_delivery_chain(cur, delivery)
+                assignment = queue_shortage(cur, delivery, actor, quantity)
+            conn.commit()
+            return {"taskId": assignment}
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
     @router.post("/supply-deliveries/{id}/ai-check")
     def ai_check_supply_delivery(
         id: int, data: dict, request: Request,

@@ -211,6 +211,7 @@ const materialTitleWork = (item) => String(item.materialName || item.name || '')
   .replace(/^Материалы по позиции:\s*/i, '').trim();
 
 function SupplyEstimateControlBlock({ C, items, role }) {
+  const zone = useCompanyZone();
   const rows = (items || [])
     .map((item, itemIndex) => ({ item, itemIndex, control: item?.estimateControl || item?.estimate_control || null }))
     .filter(row => row.control);
@@ -239,7 +240,7 @@ function SupplyEstimateControlBlock({ C, items, role }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
         <b style={{ color: C.text, fontSize: '12px' }}>📐 Контроль по смете</b>
         <span style={{ color: C.textMuted, fontSize: '10px' }}>
-          {supplyEstimateControlSnapshotLabel(rows[0].control)}
+          {supplyEstimateControlSnapshotLabel(rows[0].control, zone)}
         </span>
       </div>
       <div style={{ display: 'grid', gap: '6px' }}>
@@ -452,7 +453,7 @@ export function OffersBlock({
             <span style={badge(stC, stBg, stBd)}>{o.status}</span>
             {o.status === 'Получено' && canChooseOffer && !compact && (
               <>
-                {o.requestedItemsJson ? <OfferLineSelection offer={o} offers={activeOffers} onSelect={selectSupplierOffer} C={C} buttonStyle={btnGr}/>
+                {o.requestedItemsJson ? <OfferLineSelection supplierName={offerPartyName(o, suppliers)} offer={o} offers={activeOffers} onSelect={selectSupplierOffer} C={C} buttonStyle={btnGr}/>
                   : <button onClick={() => selectSupplierOffer(o.id)} style={{ ...btnGr, padding: '3px 8px', fontSize: '11px' }}><Check size={11} />Выбрать</button>}
                 <button onClick={() => rejectSupplierOffer(o.id)} style={{ ...btnR, padding: '3px 8px', fontSize: '11px' }}><X size={11} /></button>
               </>
@@ -625,7 +626,9 @@ export function SupplyRequestCard(props) {
     : (String(request.selectedSuppliers || '').match(/\d+/g) || []).length;
   const chosen = ['КП запрошены','Утверждена'].includes(request.status)
     && supplierOffersForRequest.some(o => o.status === 'Утверждено');
-  const canDispatchKp = !['Отклонена','Отменена'].includes(request.status) && (canApprove || user?.role === 'снабженец');
+  const effectiveRole = companyContext?.selectedCompany?.role || user?.role;
+  const canDispatchKp = !['Отклонена','Отменена'].includes(request.status)
+    && ['директор', 'зам_директора', 'снабженец'].includes(effectiveRole);
   const needsSupplierDispatch = ['Утверждена', 'КП запрошены'].includes(request.status) && supplierOffersForRequest.length === 0;
 
   return (
@@ -653,12 +656,15 @@ export function SupplyRequestCard(props) {
           {request.notes && !supplyRequestOrigin(request) && <p style={{ color: C.textSec, margin: '4px 0 0', fontSize: '11px', fontStyle: 'italic' }}>«{request.notes}»</p>}
           {request.outsideEstimate && <p><b>Вне сметы</b>
             {['Новая','Подтверждена прорабом'].includes(request.status) && ' · ждёт решения директора'}</p>}
-          {request.dispatchFailed && <p role="alert">Заявка утверждена. Рассылка не создана. Запросите КП вручную.</p>}
+          {request.dispatchFailed && canDispatchKp && <p role="alert">Заявка утверждена. Рассылка не создана. Запросите КП вручную.</p>}
           {request.status === 'Отменена' && request.rejectReason && <p>{request.rejectReason}</p>}
           {request.category?.trim() && ['Новая', 'Подтверждена прорабом'].includes(request.status) && (
             <p style={{ color: C.textSec, fontSize: '12px' }}>
               После утверждения запрос КП получат все активные поставщики категории «{request.category}».
             </p>
+          )}
+          {request.status === 'Утверждена' && needsSupplierDispatch && !canDispatchKp && (
+            <p role="status">Заявка утверждена. Запрос поставщикам отправит снабженец, заместитель или директор.</p>
           )}
           {needsSupplierDispatch && canDispatchKp && (
             <p style={{ color: C.warning, backgroundColor: C.warningLight, border: '1px solid ' + C.warningBorder, borderRadius: '6px', padding: '6px 8px', margin: '6px 0 0', fontSize: '11px' }}>
@@ -668,7 +674,7 @@ export function SupplyRequestCard(props) {
           {request.status === 'Отклонена' && request.rejectReason && <p style={{ color: C.danger, margin: '4px 0 0', fontSize: '11px' }}>❌ Причина: {request.rejectReason}</p>}
           {request.prorabName && <p style={{ color: C.textMuted, margin: '2px 0 0', fontSize: '10px' }}>✅ Подтвердил заявку: {request.prorabName}</p>}
           {request.directorName && <p style={{ color: C.textMuted, margin: '2px 0 0', fontSize: '10px' }}>👑 Директор: {request.directorName}</p>}
-          {!['Отклонена','Отменена'].includes(request.status) && <SupplyEstimateControlBlock C={C} items={items} role={user?.role} />}
+          {!['Отклонена','Отменена'].includes(request.status) && <SupplyEstimateControlBlock C={C} items={items} role={effectiveRole} />}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'flex-end' }}>
           <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>

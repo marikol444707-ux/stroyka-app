@@ -722,12 +722,13 @@ export const useAppDataLoaders = (ctx) => {
       setAllBrigadePayments(Array.isArray(abp)?abp:[]);
     });
     if (['warehouse','materials'].includes(page)) return loadMobileScopeOnce('mobile:warehouse', async () => {
-      const [m,winv,wm,wmov,h,wh,mt,mij,cbj,sr,sh,sd,tl,th,inv,sup,clientRows] = await Promise.all([
+      if (isWarehouseRole) markEstimatesLoading(true);
+      const [m,winv,wm,wmov,h,wh,mt,mij,cbj,sr,sh,sd,tl,th,inv,sup,clientRows,warehouseEstimates] = await Promise.all([
         role === 'поставщик' ? Promise.resolve([]) : getApi(pagedPath('/materials', {limit: MATERIALS_PAGE_LIMIT})),
         (isWarehouseRole || isFinanceRole) ? getApi('/warehouse-invoices') : Promise.resolve([]),
         (isWarehouseRole || isFinanceRole) ? getApi('/warehouse-main') : Promise.resolve([]),
         (isWarehouseRole || isFinanceRole) ? getApi('/warehouse-movements') : Promise.resolve([]),
-	        (isWarehouseRole || isFinanceRole || ['мастер','субподрядчик','бригадир'].includes(role)) ? getApi('/warehouse-history') : Promise.resolve([]),
+	        (isWarehouseRole || isFinanceRole || ['мастер','субподрядчик','бригадир'].includes(role)) ? getApi('/warehouse-history', null) : Promise.resolve([]),
         canReadWarehouseDirectory(companyContext?.selectedCompany?.role || role) ? getApi('/warehouses') : Promise.resolve([]),
 	        (isWarehouseRole || ['мастер','субподрядчик','бригадир'].includes(role)) ? getApi('/material-transfers') : Promise.resolve([]),
         loadQualityJournal('inspections', canSeeProjectDocs || isWarehouseRole),
@@ -740,7 +741,13 @@ export const useAppDataLoaders = (ctx) => {
         (isWarehouseRole || isFinanceRole) ? getApi('/inventory') : Promise.resolve([]),
         (isWarehouseRole || isFinanceRole || isSupplyRole) ? getApi('/suppliers') : Promise.resolve([]),
         (isLeadershipRole || isFinanceRole) ? getApi('/clients') : Promise.resolve([]),
+        isWarehouseRole ? getApi('/estimates', null) : Promise.resolve(null),
       ]);
+      if (isWarehouseRole) {
+        applyLoadedEstimates(warehouseEstimates);
+        if (!Array.isArray(h)) setEstimatesPage({loading:false, error:'Не удалось загрузить историю склада. Обновите страницу.'});
+        if (!Array.isArray(warehouseEstimates) || !Array.isArray(h)) mobileLoadedScopesRef.current.delete('mobile:warehouse');
+      }
       setMaterials(Array.isArray(m)?m:[]); resetMaterialsPage(m); setInvoices(Array.isArray(winv)?winv:[]);
       setWarehouseMain(Array.isArray(wm)?wm:[]); setWarehouseMovements(Array.isArray(wmov)?wmov:[]);
       setHistory(Array.isArray(h)?h:[]); setWarehouses(Array.isArray(wh)?wh:[]);

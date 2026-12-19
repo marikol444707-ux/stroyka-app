@@ -20,7 +20,7 @@ test('no eligible quotes still explains exclusions without announcing a winner',
  test('explains the next step without approving the recommended offer', () => {
   render(<CommercialComparison C={{}} compareResult={{bestOfferId: 2, bestSupplier: 'Вист', aiText: 'Полная заявка дешевле', ranking: [{offerId: 2, supplier: 'Вист', totalPrice: 1200, deliveryDays: 1}]}} />);
   expect(screen.getByText(/Почему этот вариант/)).toHaveTextContent('Полная заявка дешевле');
-  expect(screen.getByText(/нажмите «Выбрать»/)).toBeInTheDocument();
+  expect(screen.getByText(/Подтвердите заказ в карточке поставщика/)).toBeInTheDocument();
   expect(screen.getByText('Это рекомендация. Поставщик пока не выбран.')).toBeInTheDocument();
   expect(screen.queryByRole('button', {name: 'Выбрать'})).not.toBeInTheDocument();
 });
