@@ -1870,6 +1870,9 @@ def register_platform_admin_routes(app, deps):
     yandex_api_key = deps.get("yandex_api_key") or ""
     yandex_folder_id = deps.get("yandex_folder_id") or ""
 
+    from .company_plans import register_company_plans
+    register_company_plans(app, deps, SYSTEM_TARIFFS, PLATFORM_MANAGE_ROLES, PLATFORM_BILLING_ROLES, _system_write_audit)
+
     @app.get("/system/tariffs")
     def system_tariffs_list(_current_user: dict = Depends(require_roles(*PLATFORM_VIEW_ROLES))):
         return SYSTEM_TARIFFS

@@ -1,0 +1,39 @@
+.company-plans { font-size:14px; line-height:1.5; margin:0 0 18px; overflow-wrap:anywhere; min-width:0; }
+.company-plans h2 { font-size:19px; margin:0 0 10px; }
+.company-plans h3, .company-plans legend { font-weight:700; font-size:16px; margin:0 0 6px; }
+.company-plans fieldset { border:none; padding:0; margin:0; min-width:0; }
+.company-plans label { font-weight:600; display:block; min-width:0; }
+.company-plans small { font-size:13px; display:block; margin:8px 0; }
+.company-plans input:not([type=checkbox]), .company-plans select, .company-plans button {
+  font:inherit; font-weight:500; border-radius:9px; background:transparent; color:inherit; padding:8px;
+  min-height:44px; border:1px solid #8796a9; box-sizing:border-box; max-width:100%; min-width:0;
+}
+.company-plans input:not([type=checkbox]), .company-plans select { display:block; margin:4px 0 8px; width:100%; }
+.company-plans option { background:white; color:#123; }
+.company-plans .plan-check { font-weight:400; font-size:13px; min-height:32px; }
+.company-plans input[type=checkbox] { width:17px; height:17px; vertical-align:middle; margin-right:6px; }
+.company-plans button { cursor:pointer; }
+.company-plans [disabled] { opacity:.65; }
+.company-plans button.plan-primary, .company-plans button[aria-pressed=true] { color:white; background:#076451; border-color:#076451; }
+.company-plans .plan-columns, .company-plans .plan-pair { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr)); }
+.company-plans .plan-pair { gap:10px; grid-template-columns:repeat(auto-fit,minmax(min(100%,172px),1fr)); }
+.company-plans .plan-edit, .company-plans .plan-report { min-width:0; align-self:start; border:1px solid #8899aa70; border-radius:12px; padding:14px; }
+.company-plans .plan-report strong { display:block; font-size:24px; margin-top:12px; }
+.company-plans .plan-row, .company-plans .plan-actions { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
+.company-plans .plan-row { justify-content:space-between; padding-top:8px; border-top:1px solid #8899aa60; }
+.company-plans [role=alert], .company-plans [role=status] { border-radius:9px; background:#fff1da; color:#783c0c; padding:10px; }
+.company-plans [role=status] { background:#def7ed; color:#075044; }
+.company-plans table { width:100%; border-collapse:collapse; font-size:13px; table-layout:fixed; }
+.company-plans th, .company-plans td { text-align:left; vertical-align:top; padding:7px 3px; border-bottom:1px solid #8899aa70; }
+.company-plans tr td:last-child { font-weight:700; }
+
+.company-plans .plan-edit { container-type:inline-size; }
+@container (max-width: 335px) {
+  .company-plans table, .company-plans tbody, .company-plans thead { display:block; }
+  .company-plans tr { display:grid; grid-template-columns:1fr 1fr; }
+  .company-plans tr > :first-child { grid-column:1/-1; border:0; }
+  .company-plans thead tr > :first-child { display:none; }
+  .company-plans tbody th { padding-bottom:0; }
+  .company-plans td { padding-top:2px; }
+  .company-plans .plan-actions button { flex-grow:1; }
+}
