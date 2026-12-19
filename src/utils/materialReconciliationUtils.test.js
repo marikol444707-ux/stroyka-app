@@ -30,6 +30,7 @@ const buildRows = (items, canonicalMaterialMeta = (_projectName, name, unit) => 
   supplyDeliveries: options.supplyDeliveries || [],
   supplyRequests: options.supplyRequests || [],
   materialTransfers: options.materialTransfers || [],
+  useWarehouseWriteoffs: options.useWarehouseWriteoffs,
   workJournal: options.workJournal || [],
   history: options.history || [],
   materials: options.materials || [], warehouseMovements:options.warehouseMovements || [],
@@ -49,6 +50,32 @@ describe('material reconciliation holder identity', () => {
     project: 'Тестовый объект', type: 'возврат от мастера', material: 'Кабель', unit: 'м',
     quantity: 3, issued_by: name,
     ...(id ? {source_type: 'material_return_user', source_id: id} : {}),
+  });
+
+  test.each([true, false])('one writeoff across roles, another tenant ignored (history=%s)', useWarehouseWriteoffs => {
+    const entry = { project: 'Тестовый объект', type: 'расход (работа мастера)', material: 'Кабель',
+      quantity: 7, unit: 'м', issuedBy: 'Иван Петров', companyId: 1 };
+    const [row] = buildRows([], undefined, {
+      useWarehouseWriteoffs, materialTransfers: [transfer(41, 12)],
+      workJournal: [{...usage(41), materialsUsed: [{name: 'Кабель', unit: 'м', quantity: 7}]}],
+      history: [entry, {...entry, companyId: 2}, {...entry, projectId: 2}, {...returned(41), quantity: 2}],
+    });
+    expect(row).toMatchObject({used: 7, returnedFromMasters: 2, masterBalance: 3});
+    expect(row.holders[0]).toMatchObject({userId: 41, used: 7, balance: 3});
+  });
+
+  test.each([-4, 1])('signed correction %s belongs to the master, not the reviewer', delta => {
+    const used = { project:'Тестовый объект', type:'расход (работа мастера)', material:'Кабель',
+      quantity:10, unit:'м', issuedBy:'Иван Петров', companyId:1, projectId:1 };
+    const change = {...used, type:'корректировка расхода по работе', quantity:delta,
+      issuedBy:'Директор', issuedTo:'Иван Петров'};
+    const [row] = buildRows([], undefined, {
+      useWarehouseWriteoffs:true, materialTransfers:[transfer(41,12)],
+      history:[used,change,{...change,companyId:2}],
+    });
+    expect(row).toMatchObject({used:10 + delta,masterBalance:2 - delta});
+    expect(row.holders).toHaveLength(1);
+    expect(row.holders[0]).toMatchObject({userId:41,used:10 + delta,balance:2 - delta});
   });
 
   test('distinct accounts with the same name retain their own balances', () => {

@@ -28,18 +28,29 @@ function kopecks(value) {
 // Only use the scoped invoices returned for this customer. Missing prices are not zero.
 export function supplierBalance(invoices) {
  const seen = new Set();
- let total = 0, paid = 0;
+ let total = 0, paid = 0, due = 0, pending = 0, overpaid = 0, credit = 0;
  for (const invoice of invoices) {
-  if (['Отменён','Отменен','Отклонён','Отклонен','Аннулирован'].includes(invoice.status)) continue;
+  if (['Черновик','Отменён','Отменен','Отклонён','Отклонен','Аннулирован'].includes(invoice.status)) continue;
   if (!invoice.id) return null;
-  if (seen.has(String(invoice.id))) continue;
-  seen.add(String(invoice.id));
+  const key = JSON.stringify([String(invoice.companyId ?? ''), String(invoice.id)]);
+  if (seen.has(key)) continue;
+  seen.add(key);
   const amount = kopecks(invoice.amount);
   const payment = kopecks(invoice.paidAmount);
-  if (amount == null || payment == null || payment > amount) return null;
+  const reduction = kopecks(invoice.creditAmount ?? 0);
+  const effective = kopecks(invoice.effectiveAmount ?? invoice.amount);
+  if ([amount,payment,reduction,effective].includes(null) || payment > amount || effective !== amount - reduction) return null;
+  const remainder = Math.max(0, effective - payment);
+  if (['Утверждён','Частично оплачен','Оплачен'].includes(invoice.status)) due += remainder;
+  else if (invoice.status === 'На утверждении') pending += remainder;
+  else return null;
+  // A credit on one invoice must not silently settle another invoice.
+  overpaid += Math.max(0, payment - effective);
+  credit += reduction;
   total += amount;
   paid += payment;
  }
  if (!seen.size || !Number.isSafeInteger(total)) return null;
- return {amount:total / 100, paid:paid / 100, due:(total - paid) / 100};
+ return {amount:total / 100, paid:paid / 100, due:due / 100,
+  pending:pending / 100, overpaid:overpaid / 100, credit:credit / 100};
 }

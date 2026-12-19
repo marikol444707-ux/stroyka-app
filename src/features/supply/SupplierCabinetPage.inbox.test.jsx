@@ -34,3 +34,16 @@ it.each(['deliveries','documents'])('hides old %s cards while refreshing permiss
  expect(screen.getByRole('status')).toHaveTextContent('Загружаем документы');
  expect(screen.getByRole('button',{name:'Обновить документы и отгрузки'})).toBeDisabled();
 });
+
+it('orders refresh uses the same authorized snapshot as the approved count', () => {
+ const reload=jest.fn();
+ const requests=[{id:1,companyId:2,materialName:'Кабель',quantity:10,unit:'м',companyName:'Заказчик'}];
+ const offers=[{id:4,requestId:1,companyId:2,supplierId:3,status:'Утверждено'}];
+ const inboxState={status:'ready',reload,requests,offers,deliveries:[],invoices:[]};
+ render(<SupplierCabinetPage {...props} supplierTab="orders" supplyRequests={requests} supplierOffers={offers}
+  inboxState={inboxState} setSupplierTab={jest.fn()}/>);
+ expect(screen.getByText('Утверждено').parentNode).toHaveTextContent('1');
+ expect(screen.getByText(/Заказ по КП №4/)).toBeInTheDocument();
+ fireEvent.click(screen.getByText('Обновить заказы'));
+ expect(reload).toHaveBeenCalledTimes(1);
+});

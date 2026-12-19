@@ -577,11 +577,11 @@ export default function WarehouseObjectsPanel({
             )}
             {selectedTransferItems.length > 0 && (
               <>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: '8px', marginBottom: '10px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(3,minmax(0,1fr))' : 'repeat(4,minmax(0,1fr))', gap: '8px', marginBottom: '10px' }}>
                   <div style={{ padding: '10px', backgroundColor: C.bg, borderRadius: '8px', border: '1px solid ' + C.border }}><p style={{ margin: '0 0 3px', color: C.textSec, fontSize: '10px' }}>Выбрано</p><b style={{ color: C.text }}>{selectedTransferItems.length}</b></div>
                   <div style={{ padding: '10px', backgroundColor: C.bg, borderRadius: '8px', border: '1px solid ' + C.border }}><p style={{ margin: '0 0 3px', color: C.textSec, fontSize: '10px' }}>С количеством</p><b style={{ color: C.warning }}>{selectedTransferItems.filter(item => toNum(item.quantity) > 0).length}</b></div>
                   <div style={{ padding: '10px', backgroundColor: C.bg, borderRadius: '8px', border: '1px solid ' + C.border }}><p style={{ margin: '0 0 3px', color: C.textSec, fontSize: '10px' }}>Ошибки</p><b style={{ color: transferOverStock ? C.danger : C.success }}>{selectedTransferItems.filter(overStockForItem).length}</b></div>
-                  <div style={{ padding: '10px', backgroundColor: C.bg, borderRadius: '8px', border: '1px solid ' + C.border }}><p style={{ margin: '0 0 3px', color: C.textSec, fontSize: '10px' }}>Получатель</p><b style={{ color: newTransfer.toPerson ? C.accent : C.textMuted, overflowWrap: 'anywhere' }}>{newTransfer.toPerson || '—'}</b></div>
+                  <div style={{ gridColumn: isMobile ? '1 / -1' : undefined, padding: '10px', backgroundColor: C.bg, borderRadius: '8px', border: '1px solid ' + C.border }}><p style={{ margin: '0 0 3px', color: C.textSec, fontSize: '10px' }}>Получатель</p><b style={{ color: newTransfer.toPerson ? C.accent : C.textMuted, overflowWrap: 'anywhere' }}>{newTransfer.toPerson || '—'}</b></div>
                 </div>
                 <div style={{ display: 'grid', gap: '8px', marginBottom: '10px' }}>
                   {selectedTransferItems.map(item => {
@@ -589,6 +589,7 @@ export default function WarehouseObjectsPanel({
                     const stockQty = toNum(stock?.quantity);
                     const qty = requestedByStock.get(stock) || 0;
                     const over = overStockForItem(item);
+                    const available = Math.max(0, Number((stockQty - qty + toNum(item.quantity)).toFixed(8)));
                     return (
                       <div key={transferItemKey(item)} style={{ padding: '10px', backgroundColor: over ? C.dangerLight : C.bg, border: '1.5px solid ' + (over ? C.dangerBorder : C.border), borderRadius: '8px' }}>
                         <div className='mobile-two-cols' style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(180px,1fr) 120px auto auto', gap: '8px', alignItems: 'center' }}>
@@ -599,11 +600,16 @@ export default function WarehouseObjectsPanel({
                           </div>
                           <input placeholder='Кол-во *' type='number' step='any' inputMode='decimal' value={item.quantity} onChange={event => updateTransferItems(selectedTransferItems.map(row => transferItemKey(row) === transferItemKey(item) ? { ...row, quantity: event.target.value } : row))} style={{ ...inp, marginBottom: 0, width: isMobile ? '100%' : '120px' }} />
                           <span style={{ fontSize: '12px', color: C.textSec }}>{item.unit}</span>
-                          <button type='button' aria-label={`Удалить ${item.materialName}${transferSourceLabel(item)}`} onClick={() => updateTransferItems(selectedTransferItems.filter(row => transferItemKey(row) !== transferItemKey(item)))} style={{ ...btnG, padding: '6px 9px' }}><X size={12}/></button>
+                          <button type='button' aria-label={`Удалить ${item.materialName}${transferSourceLabel(item)}`} onClick={() => updateTransferItems(selectedTransferItems.filter(row => transferItemKey(row) !== transferItemKey(item)))} style={{ ...btnG, padding: '6px 9px', justifySelf: 'start' }}><X size={12}/> Удалить</button>
                         </div>
                         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '6px', fontSize: '11px', color: over ? C.danger : C.textSec }}>
                           <span>Остаток: {stockQty} {item.unit}</span>
-                          <span>Останется после всех строк: {Math.max(0, stockQty - qty)} {item.unit}</span>
+                          {over ? <>
+                            <strong role="alert">Не хватает {Number((qty - stockQty).toFixed(8))} {item.unit}. Доступно {available} {item.unit}</strong>
+                            {available > 0 && <button type="button" style={btnG} onClick={() =>
+                              updateTransferItems(selectedTransferItems.map(row => row === item ? { ...row, quantity: String(available) } : row))
+                            }>Указать {available} {item.unit}</button>}
+                          </> : <span>Останется после всех строк: {Number((stockQty - qty).toFixed(8))} {item.unit}</span>}
                         </div>
                       </div>
                     );

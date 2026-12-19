@@ -1,3 +1,4 @@
+import SupplierBalance from './SupplierBalance';
 import React from 'react';
 import SupplierDocumentButton from '../uploads/SupplierDocumentButton';
 import useSupplierInbox from './useSupplierInbox';
@@ -7,8 +8,12 @@ export function supplierDocumentUrl(value,fileSrc) {
  if(!value)return null;
  try{const url=new URL(fileSrc ? fileSrc(value) : value,window.location.origin);return ['https:','http:'].includes(url.protocol)?url.href:null;}catch{return null;}
 }
-export default function SupplierOrders({API,user,C,onOpen,fileSrc}) {
- const inbox=useSupplierInbox(API,user,true);
+export default function SupplierOrders(props) {
+ const inbox=useSupplierInbox(props.API,props.user,true);
+ return <SupplierOrdersView {...props} inbox={inbox}/>;
+}
+
+export function SupplierOrdersView({inbox,C,onOpen,fileSrc}) {
  const orders=React.useMemo(()=>supplierOrders(inbox.requests,inbox.offers,inbox.deliveries,inbox.invoices),[inbox.requests,inbox.offers,inbox.deliveries,inbox.invoices]);
  return <section className="supplier-orders" aria-label="Подтверждённые заказы" style={{color:C.text}}>
   <h2>Заказы</h2><p>Подтверждённые КП и остаток по каждой позиции.</p>
@@ -20,12 +25,13 @@ export default function SupplierOrders({API,user,C,onOpen,fileSrc}) {
  </section>;
 }
 
-export function SupplierOrderCards({orders,onOpen,fileSrc}) {
+export function SupplierOrderCards({orders,onOpen,fileSrc,showBalance=true}) {
  return <>
   {orders.map(order=><article className="supplier-order" key={order.id}>
    <div className="supplier-order-heading"><h3>Заказ по КП №{order.id} · заявка №{order.request.id}</h3><strong>{order.status}</strong></div>
    <p>{order.request.companyName || 'Компания №'+order.request.companyId} · {order.request.project || 'Объект не указан'}</p>
    <p>Условия: {order.offer.paymentTerms || 'Не указаны'} · срок поставки: {order.offer.deliveryDays ?? 'Не указан'} дн. · сумма КП: {order.offer.totalPrice ?? 'Не указана'} ₽</p>
+   {showBalance && <SupplierBalance invoices={order.documents || []} />}
    {order.review && <p role="status">Данные поставок требуют сверки. Остаток не подтверждён.</p>}
    <div className="supplier-order-lines">{order.lines.map((line,index)=><div key={index}>
     <h4>{line.materialName} · {line.unit}{line.workPackage?' · '+line.workPackage:''}</h4>

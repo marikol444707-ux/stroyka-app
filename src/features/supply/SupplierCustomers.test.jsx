@@ -21,3 +21,13 @@ it('keeps customer histories separate and clears selected data after access revo
  await waitFor(()=>expect(screen.getByText('Заказчик больше не входит в доступный вам список.')).toBeInTheDocument());
  expect(screen.queryByText(/PRIVATE A/)).not.toBeInTheDocument();expect(screen.queryAllByRole('link')).toHaveLength(0);
 });
+
+it('separates a pending invoice from an approved balance in the customer list', async () => {
+ const requests=[{id:1,companyId:2,companyName:'Альфа',materialName:'Труба',quantity:20,unit:'м'}];
+ const offers=[{id:11,requestId:1,companyId:2,supplierId:7,status:'Утверждено'}];
+ const invoices=[{id:21,offerId:11,requestId:1,companyId:2,supplierId:7,status:'На утверждении',amount:300.45,paidAmount:0}];
+ global.fetch=jest.fn(async path=>({ok:true,json:async()=>path.endsWith('/supply-requests')?requests:path.endsWith('/supplier-offers')?offers:path.endsWith('/supplier-invoices')?invoices:[]}));
+ render(<SupplierCustomers API="/api" user={{id:7,role:'поставщик'}} C={{}} onOpen={()=>{}}/>);
+ expect(await screen.findByText('На утверждении 300,45 ₽')).toBeInTheDocument();
+ expect(screen.getByText('К оплате 0,00 ₽')).toBeInTheDocument();
+});

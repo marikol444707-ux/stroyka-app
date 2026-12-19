@@ -241,6 +241,7 @@ test('pending writes invalidate old GETs but defer reload until every write sett
 });
 
 test('refreshing the warehouse reloads tools, tool history and inventory', async () => {
+  const setEstimatesList = setter();
   const setTools = setter();
   const setToolHistory = setter();
   const setInventory = setter();
@@ -275,7 +276,7 @@ test('refreshing the warehouse reloads tools, tool history and inventory', async
     setWarehouseMain: setter(), setWarehouseMovements: setter(), setHistory: setter(),
     setWarehouses: setter(), setMaterialTransfers: setter(), setMaterialInspections: setter(),
     setCableJournal: setter(), setSupplyRequests: setter(), setSupplyHistory: setter(),
-    setSupplyDeliveries: setter(), setTools, setToolHistory, setInventory,
+    setSupplyDeliveries: setter(), setTools, setToolHistory, setInventory, setEstimatesList,
     setEstimatesPage: setter(), setInitialDataLoaded: setter(), setUser: setter(),
     user: {id: 1, role: 'директор'},
     WORK_JOURNAL_PAGE_LIMIT: 100,
@@ -287,6 +288,7 @@ test('refreshing the warehouse reloads tools, tool history and inventory', async
 
   const paths = global.fetch.mock.calls.map(([url]) => url);
   expect(paths).toEqual(expect.arrayContaining(['/api/tools', '/api/tool-history', '/api/inventory']));
+  expect(setEstimatesList).toHaveBeenCalledWith([{id: '/api/estimates'}]);
   expect(setTools).toHaveBeenCalledWith([{id: '/api/tools'}]);
   expect(setToolHistory).toHaveBeenCalledWith([{id: '/api/tool-history'}]);
   expect(setInventory).toHaveBeenCalledWith([{id: '/api/inventory'}]);

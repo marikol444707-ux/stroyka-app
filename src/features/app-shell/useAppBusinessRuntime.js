@@ -300,6 +300,8 @@ export function useAppBusinessRuntime({
   } = projectEstimateRuntime;
   const materialRuntimeCache = useMemo(() => createMaterialRuntimeCache([
     estimatesList,
+    companyContext?.selectedCompanyId,
+    companyContext?.selectedCompany?.role,
     history,
     invoices,
     materialAliases,
@@ -318,6 +320,8 @@ export function useAppBusinessRuntime({
     workJournal,
   ]), [
     estimatesList,
+    companyContext?.selectedCompanyId,
+    companyContext?.selectedCompany?.role,
     history,
     invoices,
     materialAliases,
@@ -335,7 +339,11 @@ export function useAppBusinessRuntime({
     warehouseMovements,
     workJournal,
   ]);
+  const warehouseView = ['warehouse','materials'].includes(appMainState.activePage);
   const materialRuntime = createMaterialRuntime({
+    warehouseLoadError: warehouseView && (appMainState.estimatesPage?.loading ? 'Загружаем план и движения склада…'
+      : appMainState.estimatesPage?.error || (estimatesList?.some(est => est.sectionsLoaded === false && est.status === 'Активная')
+        ? 'План по смете ещё не загружен. Обновите склад.' : '')),
     getOwnedAliasSnapshotToken,
     materialAliasesError,
     companyContext,

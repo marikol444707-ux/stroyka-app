@@ -74,6 +74,7 @@ export function createMaterialRuntime({
   warehouseMain,
   warehouseMovements,
   workJournal,
+  warehouseLoadError,
   cache = null,
 }) {
   const aliasUnavailable = ownedAliasesEnabled() && (materialAliasesError !== '' || companyContext?.mode !== 'company'
@@ -162,6 +163,7 @@ export function createMaterialRuntime({
       warehouseMovements,
       materialTransfers,
       workJournal,
+      useWarehouseWriteoffs: ['кладовщик', 'снабженец'].includes(companyContext?.selectedCompany?.role || user?.role),
       history,
       materials,
       supplyRequests,
@@ -178,6 +180,7 @@ export function createMaterialRuntime({
   };
 
   const materialControlSummaryForProject = (projectOrOwner) => {
+    if (warehouseLoadError) return {...buildMaterialControlSummary([]), unavailable: true, error: warehouseLoadError};
     const project = materialControlOwner(projectOrOwner);
     if (!ownerAvailable(project)) return {...buildMaterialControlSummary([]), unavailable: true, error: aliasError};
     if (!project) return buildMaterialControlSummary([]);
