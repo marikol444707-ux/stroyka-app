@@ -18,9 +18,24 @@ it('removes customers without live request/offer pairing and ignores foreign sup
 });
 
 test('balances count each issued invoice once in kopecks and respect missing permissions', () => {
- const bill = {id:1,amount:'10.21',paidAmount:'5.12'};
- const rows = [bill,bill,{id:2,amount:1,paidAmount:1},{id:3,amount:5,paidAmount:0,status:'Отменён'}];
- expect(supplierBalance(rows)).toEqual({amount:11.21,paid:6.12,due:5.09});
+ const bill = {id:1,status:'Частично оплачен',amount:'10.21',paidAmount:'5.12'};
+ const rows = [bill,bill,{id:2,status:"Оплачен",amount:1,paidAmount:1},{id:3,amount:5,paidAmount:0,status:'Отменён'}];
+ expect(supplierBalance(rows)).toEqual({amount:11.21,paid:6.12,due:5.09,pending:0,credit:0,overpaid:0});
  expect(supplierBalance([...rows,{id:4}])).toBeNull();
  expect(supplierBalance([{id:1,amount:1,paidAmount:2}])).toBeNull();
+});
+
+test('pending invoices, partial payments and credits stay separate for the same customer', () => {
+ const bill = {companyId:1,id:1,status:'На утверждении',amount:4000,paidAmount:0};
+ expect(supplierBalance([bill])).toMatchObject({pending:4000,due:0});
+ const approved = {...bill,status:'Утверждён'};
+ expect(supplierBalance([approved])).toMatchObject({pending:0,due:4000});
+ const partial = {...approved,status:'Частично оплачен',paidAmount:'1500.25'};
+ expect(supplierBalance([partial])).toMatchObject({paid:1500.25,due:2499.75});
+ const credit = {...approved,id:2,amount:200,creditAmount:50,effectiveAmount:150,paidAmount:200,status:'Оплачен'};
+ expect(supplierBalance([partial,credit])).toMatchObject({due:2499.75,overpaid:50,credit:50});
+ expect(supplierBalance([{...approved,paidAmount:4000,status:'Оплачен'}])).toMatchObject({due:0,paid:4000});
+ expect(supplierBalance([{...credit,effectiveAmount:180}])).toBeNull();
+ expect(supplierBalance([{...bill,paidAmount:undefined}])).toBeNull();
+ expect(supplierBalance([{...bill,status:'Черновик'}])).toBeNull();
 });

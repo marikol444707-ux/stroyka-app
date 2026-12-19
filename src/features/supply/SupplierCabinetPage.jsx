@@ -1,3 +1,4 @@
+import SupplierBalance from './SupplierBalance';
 import SupplierDocumentButton from '../uploads/SupplierDocumentButton';
 import SupplierContractDocuments from './SupplierContractDocuments';
 import SupplierInvoiceContractChoice from './SupplierInvoiceContractChoice';
@@ -799,11 +800,9 @@ export default function SupplierCabinetPage({
                   <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'10px',flexWrap:'wrap'}}>
                     <div>
                       <b style={{fontSize:'12px',color:C.text}}>Счёт № {inv.invoiceNumber||'—'}</b>
-                      <p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>{(inv.invoiceDate||'')+' · '+formatRub(Number(inv.amount||0)) + ' · '+(inv.projectName||'—')}</p>
+                      <p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>{(inv.invoiceDate||'')+' · '+(inv.amount == null ? 'Сумма недоступна' : formatRub(Number(inv.amount))) + ' · '+(inv.projectName||'—')}</p>
                       {inv.materialName&&<p style={{color:C.textMuted,margin:'2px 0',fontSize:'11px'}}>Материал: {inv.materialName}</p>}
-                      {inv.paidAmount>0&&<p style={{color:C.success,margin:0,fontSize:'11px'}}>Оплачено: {formatRub(Number(inv.paidAmount||0))}</p>}
-                      {Number(inv.creditAmount)>0&&<p style={{color:C.textSec,margin:0,fontSize:'11px'}}>С учётом уменьшения: {formatRub(Number(inv.effectiveAmount))}</p>}
-                      {Number(inv.overpaidAmount)>0&&<p style={{color:C.warning,margin:0,fontSize:'11px'}}>Переплата заказчика: {formatRub(Number(inv.overpaidAmount))}</p>}
+                      <SupplierBalance invoices={[inv]} compact />
                     </div>
                     <span style={badge(inv.status==='Оплачен'?C.success:inv.status==='Частично оплачен'?C.warning:C.info,inv.status==='Оплачен'?C.successLight:inv.status==='Частично оплачен'?C.warningLight:C.infoLight,inv.status==='Оплачен'?C.successBorder:inv.status==='Частично оплачен'?C.warningBorder:C.infoBorder)}>{inv.status}</span>
                   </div>
