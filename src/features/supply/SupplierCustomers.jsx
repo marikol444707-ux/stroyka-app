@@ -4,8 +4,12 @@ import Balance from './SupplierBalance';
 import { supplierCustomers } from './supplierCustomerProjection';
 import { SupplierOrderCards, supplierDocumentUrl } from './SupplierOrders';
 
-export default function SupplierCustomers({API,user,C,onOpen,fileSrc,teamContext}) {
- const inbox=useSupplierInbox(API,user,true);
+export default function SupplierCustomers(props) {
+ const inbox=useSupplierInbox(props.API,props.user,true);
+ return <SupplierCustomersView {...props} inbox={inbox}/>;
+}
+
+export function SupplierCustomersView({inbox,C,onOpen,fileSrc,teamContext}) {
  const [selected,setSelected]=React.useState('');
  const customers=React.useMemo(()=>{
   const history=supplierCustomers(inbox.requests,inbox.offers,inbox.deliveries,inbox.invoices);

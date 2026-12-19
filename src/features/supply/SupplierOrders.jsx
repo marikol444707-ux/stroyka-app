@@ -8,8 +8,12 @@ export function supplierDocumentUrl(value,fileSrc) {
  if(!value)return null;
  try{const url=new URL(fileSrc ? fileSrc(value) : value,window.location.origin);return ['https:','http:'].includes(url.protocol)?url.href:null;}catch{return null;}
 }
-export default function SupplierOrders({API,user,C,onOpen,fileSrc}) {
- const inbox=useSupplierInbox(API,user,true);
+export default function SupplierOrders(props) {
+ const inbox=useSupplierInbox(props.API,props.user,true);
+ return <SupplierOrdersView {...props} inbox={inbox}/>;
+}
+
+export function SupplierOrdersView({inbox,C,onOpen,fileSrc}) {
  const orders=React.useMemo(()=>supplierOrders(inbox.requests,inbox.offers,inbox.deliveries,inbox.invoices),[inbox.requests,inbox.offers,inbox.deliveries,inbox.invoices]);
  return <section className="supplier-orders" aria-label="Подтверждённые заказы" style={{color:C.text}}>
   <h2>Заказы</h2><p>Подтверждённые КП и остаток по каждой позиции.</p>
