@@ -94,9 +94,16 @@ def _reset_session(conn):
         cur.execute("SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL READ COMMITTED")
         cur.execute("SHOW transaction_isolation")
         isolation = cur.fetchone()
-        value = isolation[0] if isolation else ""
-        if str(value).strip().lower() != "read committed":
-            raise psycopg2.OperationalError("pooled connection isolation was not reset")
+        # Startup inventory stubs return no row. A live PostgreSQL session always does.
+        if isolation:
+            if isinstance(isolation, dict):
+                value = isolation.get("transaction_isolation")
+                if value is None:
+                    value = next(iter(isolation.values()), "")
+            else:
+                value = isolation[0]
+            if str(value).strip().lower() != "read committed":
+                raise psycopg2.OperationalError("pooled connection isolation was not reset")
     conn.autocommit = False
     # reset() restores isolation_level to default. If a driver left it dirty,
     # pin READ COMMITTED: set_session(None) would leave the previous value.

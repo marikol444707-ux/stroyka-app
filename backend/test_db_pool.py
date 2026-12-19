@@ -205,6 +205,55 @@ class ConnectionPoolTests(unittest.TestCase):
         self.assertIsNot(replacement._raw(), raw)
         replacement.close()
 
+    def test_startup_stub_without_reset_or_show_row_still_checks_out(self):
+        class StubCursor:
+            def execute(self, *_args, **_kwargs):
+                return None
+
+            def fetchone(self):
+                return None
+
+            def close(self):
+                return None
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+        class StubConnection:
+            def __init__(self):
+                self.autocommit = True
+                self.closed = 0
+
+            def cursor(self, *_args, **_kwargs):
+                return StubCursor()
+
+            def rollback(self):
+                return None
+
+            def close(self):
+                self.closed = 1
+
+            def set_session(self, *_args, **_kwargs):
+                return None
+
+        self.patch.stop()
+        db.close_pool()
+
+        def connect(*_args, **_kwargs):
+            conn = StubConnection()
+            self.created.append(conn)
+            return conn
+
+        self.patch = patch("psycopg2.connect", side_effect=connect)
+        self.patch.start()
+        wrapper = db.get_db()
+        self.assertTrue(wrapper.autocommit)
+        wrapper.close()
+        self.assertTrue(wrapper.closed)
+
 
 if __name__ == "__main__":
     unittest.main()

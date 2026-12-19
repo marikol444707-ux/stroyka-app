@@ -719,7 +719,7 @@ class WarehouseAnomalyRuntimeDisclosurePolicyTests(unittest.TestCase):
                 "72542dbdcb2487f1da98a177337e7becac22fd918703adac17b39ec60ec89717"
             ),
             backend_root / "db.py": (
-                "7f1a36748cdc31d54dd3b4b0714b45bdf5937334c7c653ed58ea65d4fd7dfc72"
+                "d3e013076008ea7349668af0310b3d8bfaf694b8e09944fffac23cb16f970060"
             ),
         }
         actual = {
