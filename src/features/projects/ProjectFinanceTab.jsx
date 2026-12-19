@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import ProjectBrigadesList from '../../components/ProjectBrigadesList';
 import ProjectEventsPanel from './ProjectEventsPanel';
 
 export default function ProjectFinanceTab({
@@ -33,8 +34,31 @@ export default function ProjectFinanceTab({
   setShowPhotoModal,
   showBalanceDetails,
   user,
+  role,
+  brigadeContracts = [],
+  openBrigadeContract,
+  setBrigadeContracts,
 }) {
   const [view, setView] = useState('finance');
+  const activeRole = role || user?.role || '';
+  if (activeRole === 'сметчик') {
+    return (
+      <section aria-label="Расчёт с бригадой">
+        <b>Расчёт с бригадой</b>
+        <p>Начислено и оплачено бригадам. Маржа, поступления заказчика и расходы объекта сметчику не показываются.</p>
+        <ProjectBrigadesList
+          showSettlement
+          project={project}
+          brigadeContracts={brigadeContracts}
+          openBrigadeContract={openBrigadeContract}
+          setBrigadeContracts={setBrigadeContracts || (() => {})}
+          C={C}
+          card={card}
+          btnR={btnR}
+        />
+      </section>
+    );
+  }
   if (!isFinanceRole) return <p role="status">Финансы объекта доступны руководителю и бухгалтеру.</p>;
 
   return (

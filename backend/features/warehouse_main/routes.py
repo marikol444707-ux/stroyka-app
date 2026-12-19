@@ -79,7 +79,7 @@ def register_warehouse_main_module(app, deps):
         for r in rows:
             d = dict(r)
             role = roles.get(d.get("companyId"), current_user.get("role"))
-            if role == "кладовщик":
+            if role in ("кладовщик", "прораб"):
                 d.pop("price", None)
             elif role not in MATERIAL_PRICE_HISTORY_ROLES and role not in FINANCE_ROLES:
                 d["price"] = 0

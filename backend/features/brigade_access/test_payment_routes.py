@@ -214,6 +214,40 @@ class BrigadePaymentRoutesTest(unittest.TestCase):
         self.assertEqual(result, {"ok": True})
         self.assertFalse(connection.committed)
 
+    def test_estimator_reads_brigade_payments_and_cannot_create_them(self):
+        seen = {}
+        app = FakeApp()
+        cursor = FakeCursor(rows=[(1, 7, 400.63, 'Директор', '2026-12-01', '', '2026-12-01', 3)])
+        connection = FakeConnection(cursor)
+
+        def brigade_contract_read_scope(conn, user, roles, **kw):
+            seen['read_roles'] = tuple(roles)
+            return 'bc.company_id=%s', [3], [{'role': 'сметчик', 'companyId': 3}]
+
+        def resolve_brigade_contract_actor(cur, user, contract_id, roles, **kw):
+            seen['write_roles'] = tuple(roles)
+            raise HTTPException(403, 'Нет права')
+
+        register_brigade_payments_module(app, {
+            'get_db': lambda: connection,
+            'get_current_user': lambda: {},
+            'finance_roles': ('директор', 'бухгалтер'),
+            'worker_execution_roles': ('мастер',),
+            'brigade_contract_read_scope': brigade_contract_read_scope,
+            'resolve_brigade_contract_actor': resolve_brigade_contract_actor,
+            'row_get': row_get,
+        })
+        rows = app.routes[('GET', '/brigade-payments')](
+            contract_id=None, x_company_id='3', x_company_mode='company', _current_user={'role': 'сметчик'})
+        self.assertIn('сметчик', seen['read_roles'])
+        self.assertEqual(rows[0]['amount'], 400.63)
+        with self.assertRaises(HTTPException) as error:
+            app.routes[('POST', '/brigade-payments')](
+                {'contractId': 7, 'amount': 10},
+                x_company_id='3', x_company_mode='company', _current_user={'role': 'сметчик'})
+        self.assertEqual(error.exception.status_code, 403)
+        self.assertNotIn('сметчик', seen['write_roles'])
+
 
 if __name__ == "__main__":
     unittest.main()

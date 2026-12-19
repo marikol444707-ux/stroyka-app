@@ -292,6 +292,7 @@ export default function AppOperationsPages({ activePage, ui, constants, state, a
           inventory={inventory}
           buildInventoryDoc={buildInventoryDoc}
           refreshData={refreshData}
+          supplyDeliveries={supplyDeliveries}
           companyContext={companyContext}
         />
       )}

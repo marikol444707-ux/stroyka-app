@@ -166,6 +166,15 @@ class MaterialsRoutesTest(unittest.TestCase):
         self.assertEqual(result[0]["quantity"], 100)
         self.assertNotIn("price", result[0])
 
+    def test_foreman_sees_object_stock_without_supplier_prices(self):
+        cursor = FakeCursor(rows=[dict(ROW, project="Объект")])
+        app, _conn = build(cursor, warehouse_data=True)
+        result = app.routes[("GET", "/materials")](
+            search="", project_name="", limit=None, offset=0, current_user={"role": "прораб"}
+        )
+        self.assertEqual(result[0]["quantity"], 100)
+        self.assertNotIn("price", result[0])
+
     def test_object_stock_creation_is_forbidden(self):
         app, _conn = build(FakeCursor())
         with self.assertRaises(HTTPException) as ctx:

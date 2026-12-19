@@ -92,7 +92,7 @@ def build(effects=(), audit_calls=None, context=None, actors=None):
         "get_db": lambda: connection,
         "get_current_user": lambda: {},
         "require_roles": lambda *roles: (lambda: None),
-        "staff_view_roles": ("директор", "прораб"),
+        "staff_view_roles": ("директор", "прораб", "главный_инженер"),
         "staff_manage_roles": ("директор",),
         "staff_full_view_roles": ("директор", "бухгалтер"),
         "user_project_names": lambda user: ["Объект"],
@@ -173,6 +173,16 @@ class StaffRoutesTest(unittest.TestCase):
         self.assertIn("FROM public.user_company_roles", access_sql)
         self.assertIn("membership.staff_id IS NOT NULL", access_sql)
         self.assertEqual(access_params, (4,))
+
+    def test_chief_engineer_list_omits_salary_and_payment_type(self):
+        app, _conn, _cursor = build([
+            {"rows": [{"id": 5, "name": "Инженер", "salary": 80000, "payType": "оклад", "project": "Объект"}]},
+            {"rows": []},
+        ], actors=[{"companyId": 4, "role": "главный_инженер", "name": "ГИ"}])
+        result = call(app.routes[("GET", "/staff")], user={"role": "главный_инженер"})
+        self.assertEqual(result[0]["name"], "Инженер")
+        self.assertNotIn("salary", result[0])
+        self.assertNotIn("payType", result[0])
 
     def test_current_user_link_creates_director_staff_and_links_exact_membership(self):
         actor = {
