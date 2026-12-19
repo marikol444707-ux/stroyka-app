@@ -61,9 +61,10 @@ export function CompanyFinder({ companies, selectedId, choose, tariffById, jev, 
         <div><dt>Доступ</dt><dd>{c.active === false ? 'Отключена' : c.billing_state?.label || 'Уточнить'}</dd>
           <small>{c.plan === 'demo' ? c.trial_until : c.plan_expires_at}</small></div>
         <div><dt>Пользователи</dt><dd>{c.users_active_count ?? '—'} активных</dd>
-          <small>Лимит компании · {c.max_users || 'без ограничений'}</small></div>
-        {actions.features && <div><dt>Поиск заказов JEV</dt><dd>{!feature ? 'Нет сведений' : feature.enabled ? 'Включён' : 'Отключён'}</dd>
-          {commercial && feature?.enabled && <small>{formatRub(feature.monthlyFee)} в месяц</small>}</div>}
+          <small>Базовый лимит · {c.max_users || 'без ограничений'}</small></div>
+        {actions.features && <div><dt>Поиск заказов JEV</dt><dd>{!feature ? 'Нет сведений' : (feature.available ?? feature.enabled) ? 'Включён' : 'Отключён'}</dd>
+          {commercial && feature?.invoiceManaged && <small>По сроку оплаты услуги</small>}
+          {commercial && !feature?.invoiceManaged && feature?.enabled && <small>{formatRub(feature.monthlyFee)} в месяц</small>}</div>}
       </dl>
       <div className="owner-actions">
         <button onClick={() => actions.directory(c)}>Открыть карточку компании</button>

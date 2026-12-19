@@ -7,13 +7,13 @@ const companies = [21,22].map(id => ({
   id, name:'Юг', inn:'1000'+id, platform_account_id:2, platform_account_name:'Строитель',
   plan:'starter', monthly_fee:19900, users_active_count:2, active:true,
 }));
-async function start(role='system_owner') {
+async function start(role='system_owner', feature={}) {
   global.fetch = jest.fn(async url => ({
     ok:true, json:async () => ({
       '/system/dashboard':{},
       '/system/companies':companies,
       '/system/company-features/jev':{companies:companies.map(c => ({
-        companyId:c.id, companyName:c.name, enabled:c.id===21, monthlyFee:'1300', companyActive:true, inn:c.inn,
+        companyId:c.id, companyName:c.name, enabled:c.id===21, monthlyFee:'1300', companyActive:true, inn:c.inn, ...feature,
       }))},
       '/health':{service:'stroyka-backend',ok:true,version:'test123',db:{ok:true,latencyMs:7}},
     }[url] || []),
@@ -53,4 +53,12 @@ test('reports live health and a failed retry clears the previous result', async 
   fireEvent.click(screen.getByText('Проверить ещё раз'));
   expect(await screen.findByText('Не удалось проверить сервис')).toBeInTheDocument();
   expect(screen.queryByText('test123')).toBeNull();
+});
+
+test('an expired paid service does not appear enabled or show a second monthly charge', async () => {
+  await start('system_owner', {invoiceManaged:true, available:false});
+  findCompany();
+  expect(screen.getByText('Отключён')).toBeInTheDocument();
+  expect(screen.getByText('По сроку оплаты услуги')).toBeInTheDocument();
+  expect(screen.getAllByText(/в месяц$/)).toHaveLength(1);
 });
