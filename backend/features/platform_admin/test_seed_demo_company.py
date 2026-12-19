@@ -1,3 +1,4 @@
+import json
 import os
 import unittest
 from importlib import import_module
@@ -60,6 +61,19 @@ class DemoSeedPostgres(unittest.TestCase):
         for table in ('projects','estimates','work_journal','warehouse_invoices','warehouse_movements',
                       'brigade_payments','project_payments','brigade_contracts'):
             self.assertEqual(self.sql(f"SELECT COUNT(*) FROM {table} WHERE company_id=%s", (company,)), [(2,)], table)
+        from backend.features.brigade_access.service import brigade_contract_visibility_filter
+        master, projects = self.sql("SELECT id,assigned_projects FROM users WHERE company_id=%s AND role='мастер'",
+                                    (company,))[0]
+        where, params = brigade_contract_visibility_filter(
+            [dict(id=master, role='мастер', companyId=company, assignedProjects=projects)],
+            allowed_roles=['мастер'], full_view_roles=[], worker_roles=['мастер'])
+        self.assertEqual(self.sql(f"""SELECT count(*) FROM brigade_contracts bc
+                                    JOIN brigade_contract_items i ON i.contract_id=bc.id WHERE {where}""",
+                                  tuple(params)), [(2,)])
+        journals = self.sql("""SELECT materials_used FROM work_journal
+                               WHERE company_id=%s AND master_id=%s ORDER BY id""", (company,master))
+        self.assertEqual([json.loads(row[0])[0]['quantity'] for row in journals],
+                         [site['done'] for site in demo.SITES])
         self.assertEqual(self.sql("SELECT quantity FROM materials WHERE company_id=%s ORDER BY id", (company,)),
                          [(40,), (0,)])
         self.assertEqual(self.sql("SELECT quantity FROM warehouse_main WHERE company_id=%s ORDER BY id", (company,)),

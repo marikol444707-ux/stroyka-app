@@ -80,10 +80,10 @@ def _work(cur, company, project, users, site, day):
     estimate = cur.fetchone()["id"]
     brigade = "Бригада «Монтаж»"
     cur.execute("""INSERT INTO brigade_contracts (company_id,project_id,project_name,work_package,
-                   brigade_name,total_amount,status,signed_at,notes)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                   brigade_name,total_amount,status,signed_at,notes,contractor_id)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
                 (company, pid, name, PACKAGE, brigade, planned*wage,
-                 "Завершён" if done == planned else "В работе", day-timedelta(days=14), MARKER))
+                 "Завершён" if done == planned else "В работе", day-timedelta(days=14), MARKER, users["master"]["id"]))
     contract = cur.fetchone()["id"]
     cur.execute("""INSERT INTO brigade_contract_items (contract_id,estimate_section,description,
                    work_package,estimate_item_key,unit,quantity,price_smeta,price_brigade,done_quantity,status)
@@ -94,13 +94,15 @@ def _work(cur, company, project, users, site, day):
     cur.execute("""INSERT INTO work_journal (company_id,project_id,project,work_package,estimate_id,
                    section_name,description,unit,quantity,price_per_unit,total,date,status,master_id,
                    master_name,confirmed_by,contract_item_id,room_name,customer_price_per_unit,
-                   customer_total,execution_price_per_unit,execution_total,estimate_item_name,estimate_item_key)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'Подтверждено',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                   customer_total,execution_price_per_unit,execution_total,estimate_item_name,estimate_item_key,
+                   materials_used)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'Подтверждено',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                    RETURNING id""",
                 (company,pid,name,PACKAGE,estimate,PACKAGE,work,unit,done,wage,wage*done,day.isoformat(),
                  users["master"]["id"],users["master"]["name"],users["foreman"]["name"],line,
                  "Спортивный зал" if planned == done else "Секция А",rate,rate*done,wage,wage*done,
-                 work,items[0]["id"]))
+                 work,items[0]["id"], json.dumps([dict(name=site["material"], unit=unit,
+                    quantity=done, price=site["price"], workPackage=PACKAGE)], ensure_ascii=False)))
     journal = cur.fetchone()["id"]
     payer = users["accountant"]["name"]
     cur.execute("""INSERT INTO project_payments (company_id,company_scope_verified,project_name,
