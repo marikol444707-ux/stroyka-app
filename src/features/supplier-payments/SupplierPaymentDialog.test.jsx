@@ -169,6 +169,7 @@ test('cancelled attempt is distinct from confirmed money operation', () => {
 test('ordinary payment keeps legacy corrections collapsed', () => {
   render(<SupplierPaymentDialog {...props} documentKind="invoice" documentId={9} />);
   expect(screen.getByRole('group', {name: 'Сверка документов и исправления'})).not.toHaveAttribute('open');
+  expect(screen.getByRole('group', {name: 'Сверка документов и исправления'})).not.toHaveTextContent('}');
   expect(screen.getByRole('form', { name: 'Запись платежа' })).toBeInTheDocument();
 });
 

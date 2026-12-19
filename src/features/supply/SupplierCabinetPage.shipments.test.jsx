@@ -1,5 +1,6 @@
 import React from 'react';
 import {fireEvent,render,screen,waitFor} from '@testing-library/react';
+import { shipmentLimits, supplierOrders } from './supplierOrderProjection';
 import SupplierCabinetPage from './SupplierCabinetPage';
 function Cabinet({send, paymentTerms='Постоплата', paidAmount=0, invoiceStatus='На утверждении'}) {
  const [shippingOfferId,setShippingOfferId]=React.useState(null);
@@ -38,4 +39,54 @@ it('allows shipment before a bank payment when the supplier grants deferral',()=
  fireEvent.click(ship);
  expect(screen.getByLabelText('Отгрузить: Кабель')).toHaveValue(1);
  window.history.replaceState({},'', '/app');
+});
+
+it('blocks an excess immediately and accepts a corrected partial amount',()=>{
+ window.history.replaceState({},'', '/app?supplyRequestId=879');
+ const send=jest.fn();
+ render(<Cabinet send={send}/>);
+ fireEvent.click(screen.getByRole('button',{name:/Отгрузить остаток/}));
+ const field=screen.getByLabelText('Отгрузить: Кабель');
+ const submit=screen.getByRole('button',{name:'Отгрузить'});
+ fireEvent.change(field,{target:{value:'2'}});
+ expect(screen.getByRole('alert')).toHaveTextContent('Можно отгрузить не больше 1 м');
+ expect(field).toHaveAttribute('aria-invalid','true');
+ fireEvent.click(submit);
+ expect(send).not.toHaveBeenCalled();
+ for(const value of ['0','-1','','0.12345']) {
+  fireEvent.change(field,{target:{value}});
+  expect(submit).toBeDisabled();
+ }
+ fireEvent.change(field,{target:{value:'0.5'}});
+ expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+ expect(submit).toBeEnabled();
+ window.history.replaceState({},'', '/app');
+});
+
+it('checks the latest remaining quantities by material when a shipment is already open',()=>{
+ const cable={materialName:'Кабель',unit:'м',toShip:4,shippedQuantity:'4'};
+ const pipe={materialName:'Труба',unit:'м',toShip:2,shippedQuantity:'0'};
+ const order={lines:[pipe,cable],documents:[{status:'Утверждён'}]};
+ expect(shipmentLimits([cable,pipe],order).blocked).toBe(false);
+ expect(shipmentLimits([cable,pipe],{...order,lines:[pipe,{...cable,toShip:3}]}).blocked).toBe(true);
+ expect(shipmentLimits([cable,pipe],{...order,review:true}).blocked).toBe(true);
+ expect(shipmentLimits([cable,pipe],{...order,documents:[]}).blocked).toBe(true);
+});
+
+it('uses server precision per stored line and preserves the exact remaining shipment',()=>{
+ const request={id:1,companyId:2,materialName:'Кабель',unit:'м'};
+ const offer={id:4,requestId:1,companyId:2,status:'Утверждено'};
+ const documents=[{offerId:4,companyId:2,status:'Утверждён'}];
+ const project=(amounts,deliveries=[])=>supplierOrders([{
+  ...request,items:amounts.map(quantity=>({materialName:'Кабель',unit:'м',quantity})),
+ }],[offer],deliveries,documents)[0];
+ const order=project(['1.12345',0.00005],[{
+  offerId:4,companyId:2,materialName:'Кабель',unit:'м',status:'В пути',shippedQuantity:0.0001,
+ }]);
+ const line=order.lines[0];
+ expect(line).toMatchObject({ordered:1.1236,toShip:1.1235});
+ expect(shipmentLimits([{...line,shippedQuantity:String(line.toShip)}],order).blocked).toBe(false);
+ expect(shipmentLimits([{...line,shippedQuantity:'1.1236'}],order).blocked).toBe(true);
+ expect(project([1.00115]).lines[0].toShip).toBe(1.0012);
+ expect(project(['0.00004']).review).toBe(true);
 });

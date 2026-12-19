@@ -1,6 +1,14 @@
 const list=value=>{if(Array.isArray(value))return value;try{const rows=JSON.parse(value);return Array.isArray(rows)?rows:[];}catch{return [];}};
 const key=row=>JSON.stringify([row.materialName || row.name || '',row.unit || '',row.workPackage || row.work_package || 'Основная'].map(v=>String(v).trim().toLowerCase()));
 const quantity=value=>{if(value===null || value===undefined || value==='')return null;const n=Number(value);return Number.isFinite(n)&&n>=0?n:null;};
+// Stored plan lines use ROUND_HALF_UP at four places before grouping (shipments.py).
+// Intl rounds decimal ties without scaling the input by 10000 in binary floating point.
+const planFormat = new Intl.NumberFormat('en-US', {useGrouping:false, maximumFractionDigits:4});
+function plannedQuantity(value) {
+ if (quantity(value) === null) return null;
+ const rounded = Number(planFormat.format(value));
+ return rounded > 0 && rounded <= 9999999999.9999 ? rounded : null;
+}
 const same=(a,b)=>a!==undefined && a!==null && b!==undefined && b!==null && String(a)===String(b);
 const linked=(row,offer,request)=>same(row.offerId,offer.id) && same(row.companyId,request.companyId) && (!row.requestId || same(row.requestId,request.id)) && (!row.supplierId || same(row.supplierId,offer.supplierId));
 const clean=n=>Math.round(n*1000000)/1000000;
@@ -17,8 +25,8 @@ export function supplierOrders(requests,offers,deliveries,invoices) {
   for(const item of items){
    if(!item || typeof item!=='object'){review=true;continue;}
    const row={...item,unit:item.unit || request.unit || '',workPackage:item.workPackage || request.workPackage || ''};
-   const q=quantity(item.quantity);
-   if(q===null || q===0 || !(row.materialName || row.name)){review=true;continue;}
+   const q=plannedQuantity(item.quantity);
+   if(q===null || !(row.materialName || row.name)){review=true;continue;}
    const id=key(row);const previous=grouped.get(id);
    grouped.set(id,{...row,ordered:clean((previous?.ordered || 0)+q)});
   }
@@ -43,4 +51,25 @@ export function supplierOrders(requests,offers,deliveries,invoices) {
   const status=review?'Требует сверки':complete?'Принято полностью':lines.some(l=>l.received>0)?'Частично принято':lines.some(l=>l.shipped>0)?'В поставке':'Ожидает отгрузки';
   return [{id:offer.id,request,offer,lines,shipments,documents:invoices.filter(i=>linked(i,offer,request)),status,review}];
  });
+}
+
+// The order may have changed while the shipment form was open.
+export function shipmentLimits(items, order) {
+ const available = new Map(order?.lines.map(line => [key(line), line.toShip]));
+ const lines = items.map(item => {
+  const limit = available.get(key(item)) ?? 0;
+  const value = quantity(item.shippedQuantity);
+  let error = '';
+  if (value === null) error = 'Укажите количество от 0 до ' + limit + ' ' + item.unit;
+  else if (value > limit) error = 'Можно отгрузить не больше ' + limit + ' ' + item.unit;
+  else if (Number(value.toFixed(4)) !== value) error = 'Укажите не более четырёх знаков после запятой';
+  return { limit, error };
+ });
+ let message = '';
+ if (!order || order.review || !order.documents.some(i => i.status && !['Черновик','Аннулирован'].includes(i.status))) {
+  message = 'Проверьте заказ и счёт перед отгрузкой.';
+ } else if (!lines.some(line => line.error) && !items.some(item => Number(item.shippedQuantity) > 0)) {
+  message = 'Укажите количество хотя бы для одной позиции. Чтобы пропустить позицию, введите 0.';
+ }
+ return { lines, message, blocked: Boolean(message) || lines.some(line => line.error) };
 }

@@ -7,6 +7,41 @@ import { groupSuppliers } from '../utils/supplierUtils';
 import { invoicePaymentRequisitesLabel } from '../utils/supplyUtils';
 import { formatRub } from '../utils/formatMoney';
 
+function InvoiceApproval({ invoice, total, approve, btnGr, btnG }) {
+  const [state, setState] = React.useState('idle');
+  const [error, setError] = React.useState('');
+  const busy = state === 'saving';
+  const button = { ...btnGr, minHeight:44, padding:'8px 12px', fontSize:13 };
+  if (state === 'idle') return <button type="button" style={button} onClick={()=>setState('confirm')}>Утвердить счёт</button>;
+  if (state === 'saved') return <span role="status">Счёт утверждён. Обновите список.</span>;
+  const cancel = () => { if (!busy) { setError(''); setState('idle'); } };
+  const confirm = async () => {
+    if (busy) return;
+    setError('');
+    setState('saving');
+    try {
+      await approve(invoice);
+      setState('saved');
+    } catch (e) {
+      setError(e.message || 'Не удалось утвердить счёт');
+      setState('confirm');
+    }
+  };
+  return (
+    <div role="group" aria-label="Утверждение счёта" style={{maxWidth:'100%',overflowWrap:'anywhere'}} onKeyDown={e=>{if(e.key==='Escape')cancel();}}>
+      <p role="status">Утвердить счёт № {invoice.invoiceNumber} от «{invoice.supplierName}» на {formatRub(total)}?</p>
+      {error && <p role="alert">{error}</p>}
+      <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+        <button type="button" disabled={busy} onClick={cancel} style={{...btnG,minHeight:44}}>Отмена</button>
+        <button type="button" disabled={busy} onClick={confirm} style={button}>{busy ? 'Утверждаем…' : 'Подтвердить'}</button>
+      </div>
+    </div>
+  );
+}
+
+const invoiceDebt = invoice => ['Утверждён','Частично оплачен'].includes(invoice.status)
+  ? Math.max(0, Number(invoice.effectiveAmount ?? invoice.amount ?? 0) - Number(invoice.paidAmount || 0)) : 0;
+
 function SupplySupplierInvoicesPanel({
   C,
   card,
@@ -41,7 +76,7 @@ function SupplySupplierInvoicesPanel({
   const approved = filtered.filter(invoice=>invoice.status==='Утверждён'||invoice.status==='Частично оплачен');
   const paid = filtered.filter(invoice=>invoice.status==='Оплачен');
   const totalPending = pending.reduce((sum, invoice)=>sum+Number(invoice.effectiveAmount ?? invoice.amount ?? 0),0);
-  const totalDebt = approved.reduce((sum, invoice)=>sum+Math.max(0,Number(invoice.effectiveAmount ?? invoice.amount ?? 0)-Number(invoice.paidAmount||0)),0);
+  const totalDebt = approved.reduce((sum, invoice)=>sum+invoiceDebt(invoice),0);
   const supplierOptions = React.useMemo(() => groupSuppliers(suppliers), [suppliers]);
 
   const byProject = {};
@@ -82,8 +117,7 @@ function SupplySupplierInvoicesPanel({
     setNewSupplierInvoice(null);
   };
 
-  const approveInvoice = async (invoice, total) => {
-    if (!window.confirm('Утвердить счёт № ' + invoice.invoiceNumber + ' от «' + invoice.supplierName + '» на ' + formatRub(total) + '?')) return;
+  const approveInvoice = async invoice => {
     const response = await fetch(API+'/supplier-invoices/'+invoice.id,{
       method:'PUT',
       headers:{'Content-Type':'application/json'},
@@ -91,10 +125,9 @@ function SupplySupplierInvoicesPanel({
     });
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      alert(error.detail || 'Не удалось утвердить счёт');
-      return;
+      throw new Error(error.detail || 'Не удалось утвердить счёт');
     }
-    await loadAll();
+    try { await loadAll(); } catch { alert('Счёт утверждён. Не удалось обновить список. Обновите страницу.'); }
   };
 
   const payInvoice = async (invoice, total, paidAmount, owe) => {
@@ -207,7 +240,7 @@ function SupplySupplierInvoicesPanel({
         const list = byProject[projectName];
         const sumTotal = list.reduce((sum, invoice)=>sum+Number(invoice.effectiveAmount ?? invoice.amount ?? 0),0);
         const sumPaid = list.reduce((sum, invoice)=>sum+Number(invoice.paidAmount||0),0);
-        const sumDebt = Math.max(0,sumTotal-sumPaid);
+        const sumDebt = list.reduce((sum, invoice)=>sum+invoiceDebt(invoice),0);
         const isOpen = expandedProject==='sup-'+projectName;
         return (
           <div key={projectName} style={{...card,marginBottom:'10px'}}>
@@ -242,12 +275,14 @@ function SupplySupplierInvoicesPanel({
                             {paidAmount>0&&<span style={{fontSize:'12px',color:C.success}}>{'Оплачено: '+formatRub(paidAmount)}</span>}
                             {Number(invoice.creditAmount)>0&&<span style={{fontSize:'12px',color:C.textSec}}>Исходный счёт: {formatRub(Number(invoice.amount))} · Уменьшение: {formatRub(Number(invoice.creditAmount))}</span>}
                             {Number(invoice.overpaidAmount)>0&&<span style={{fontSize:'12px',color:C.warning}}>Переплата: {formatRub(Number(invoice.overpaidAmount))}</span>}
-                            {owe>0&&paidAmount>0&&<span style={{fontSize:'12px',color:C.danger,fontWeight:'700',padding:'2px 8px',borderRadius:'6px',backgroundColor:C.dangerLight}}>{'⚠️ Недоплата: '+formatRub(owe)}</span>}
+                            {invoiceDebt(invoice)>0&&paidAmount>0&&<span style={{fontSize:'12px',color:C.danger,fontWeight:'700',padding:'2px 8px',borderRadius:'6px',backgroundColor:C.dangerLight}}>{'⚠️ Недоплата: '+formatRub(owe)}</span>}
                           </div>
                         </div>
                         <div style={{display:'flex',gap:'4px',alignItems:'center',flexWrap:'wrap'}}>
                           <span style={invoiceBadge(invoice)}>{invoice.status}</span>
-                          {canPay&&invoice.status==='На утверждении'&&<button onClick={()=>approveInvoice(invoice, total)} style={{...btnGr,padding:'4px 8px',fontSize:'11px'}}>Утвердить счёт</button>}
+                          {canPay&&invoice.status==='На утверждении'&&<InvoiceApproval
+                            key={JSON.stringify([companyContext?.selectedCompanyId, user.id, invoice.companyId, invoice.id, invoice.supplierId, invoice.supplierName, invoice.invoiceNumber, total])}
+                            invoice={invoice} total={total} approve={approveInvoice} btnGr={btnGr} btnG={btnG} />}
                           {process.env.REACT_APP_SUPPLIER_PAYMENTS_ENABLED !== 'true' && canPay&&(invoice.status==='Утверждён'||invoice.status==='Частично оплачен')&&owe>0&&<button onClick={()=>payInvoice(invoice, total, paidAmount, owe)} style={{...btnO,padding:'4px 8px',fontSize:'11px'}}>💰 Зафиксировать оплату</button>}
                           {canPay && <SupplierPaymentButton document={invoice} documentKind="invoice" companyContext={companyContext} user={user} onSuccess={loadAll} style={btnO} />}
                           {canPay&&<button aria-label="Удалить счёт" onClick={()=>deleteInvoice(invoice)} style={{...btnR,padding:'4px 8px'}}><Trash2 size={11}/></button>}

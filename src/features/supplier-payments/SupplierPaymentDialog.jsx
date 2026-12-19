@@ -163,7 +163,7 @@ function PaymentDialogContent(props) {
       <SupplierLegacyBindingPanel API={props.API} userId={props.userId}
         companyId={props.companyId} invoiceId={props.documentId}
         disabled={lineReviewBlocked || allocationBlocked || refundBlocked || openingBlocked || state.busy || state.loading || !!state.pending || !!state.reversal || !!state.storageError}
-        onBlocked={setBindingBlocked} onSuccess={() => { state.reload(); props.onSuccess?.(); }} />}
+        onBlocked={setBindingBlocked} onSuccess={() => { state.reload(); props.onSuccess?.(); }} />
       {props.documentKind === 'invoice' && <SupplierLegacyLineReviewPanel API={props.API} userId={props.userId}
         companyId={props.companyId} invoiceId={props.documentId}
         disabled={bindingBlocked || allocationBlocked || openingBlocked || refundBlocked || state.busy || state.loading || !!state.pending || !!state.reversal || !!state.storageError}
