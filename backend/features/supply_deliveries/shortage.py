@@ -28,6 +28,8 @@ def queue_shortage(cur, delivery, actor, received):
                     (project_id, company, delivery.get('project')))
         if not cur.fetchone():
             raise HTTPException(409, 'Не удалось подтвердить объект поставки')
+    if not project_id:
+        raise HTTPException(409, 'Для поручения бухгалтеру нужен объект поставки')
     # The caller locks the delivery before checking the existing assignment.
     key = f"DELIVERY_SHORTAGE:{delivery['id']}"
     cur.execute("""SELECT id, action_payload FROM ai_tasks

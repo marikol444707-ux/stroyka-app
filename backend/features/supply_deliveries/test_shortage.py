@@ -43,3 +43,10 @@ class ShortageTest(TestCase):
         with self.assertRaises(HTTPException):
             self.queue()
         self.assertEqual(self.cursor.execute.call_count, 1)
+
+    def test_main_warehouse_has_no_project_task_owner(self):
+        self.delivery.update(project_id=None, project='Основной склад')
+        with self.assertRaises(HTTPException) as caught:
+            self.queue()
+        self.assertEqual(caught.exception.status_code, 409)
+        self.cursor.execute.assert_not_called()

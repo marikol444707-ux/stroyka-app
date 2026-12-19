@@ -168,8 +168,9 @@ export const buildMaterialReconciliationRows = ({
   // Роли без доступа к ЖПР видят уже проведённые списания в истории склада.
   // Источники взаимоисключающие, иначе одно списание попадёт в итог дважды.
   const siteJournal = useWarehouseWriteoffs
-    ? siteHistory.filter(h => h.type === 'расход (работа мастера)').map(h => ({
-        masterName: h.issuedBy || h.issuedTo,
+    ? siteHistory.filter(h => ['расход (работа мастера)', 'корректировка расхода по работе'].includes(h.type)).map(h => ({
+        // При корректировке issuedBy — автор правки, issuedTo — исполнитель.
+        masterName: h.issuedTo || h.issued_to || h.issuedBy || h.issued_by,
         workPackage: h.workPackage || h.work_package,
         materialsUsed: [{ name: h.material, quantity: h.quantity, unit: h.unit }],
       }))

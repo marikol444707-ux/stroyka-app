@@ -49,6 +49,8 @@ export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfi
   const generation = React.useRef(0);
   const delivery = scan.delivery && positiveId(scan.delivery.id) ? scan.delivery : null;
   const shippedQty = delivery?.shippedQuantity ?? delivery?.plannedQuantity;
+  const deliveryProject = String(delivery?.project || delivery?.projectName || scan.location || '').trim();
+  const projectReceipt = Boolean(deliveryProject && deliveryProject !== 'Основной склад');
   const draftKey = scan.companyId && scan.receiverId && delivery
     ? JSON.stringify(['receipt-qty', scan.companyId, scan.receiverId, delivery.id, shippedQty]) : null;
   const [acceptedQty, setAcceptedQty] = React.useState('');
@@ -73,7 +75,7 @@ export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfi
     } catch { /* keep in memory */ }
   };
   const sendShortage = async () => {
-    if (submitting.current || taskId || !delivery || !(shortage > 0)) return;
+    if (submitting.current || taskId || !delivery || !projectReceipt || !(shortage > 0)) return;
     submitting.current = true;
     setBusy(true);
     setError('');
@@ -204,7 +206,12 @@ export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfi
         <strong>Не хватает {shortage} {delivery.unit}</strong>
         <p>Сверьте НДС по строкам. Нельзя отнести весь налог на часть поставки.</p>
         {taskId ? <p role="status">Бухгалтеру передано поручение №{taskId}. Приход не проведён.</p>
-          : scan.companyId && <button type="button" disabled={busy} onClick={sendShortage}>Передать бухгалтеру на сверку</button>}
+          : projectReceipt && scan.companyId
+            ? <button type="button" disabled={busy} onClick={sendShortage}>Передать бухгалтеру на сверку</button>
+            : <label>Без объекта поручение создать нельзя. Скопируйте для бухгалтера
+                <textarea readOnly onFocus={event => event.target.select()} rows={4}
+                  value={'Поставка №' + delivery.id + ' · ' + delivery.materialName + '. Отгружено ' + shippedQty + ' ' + delivery.unit + ', фактически ' + acceptedQty + ' ' + delivery.unit + '. Не хватает ' + shortage + ' ' + delivery.unit + '. Сверьте НДС по строкам.'} />
+              </label>}
       </div>}
       <label>Качество: {delivery.materialName}<select aria-label={`Качество ${delivery.materialName}`} value={qualityStatus} disabled={busy || !!taskId} onChange={event => setQualityStatus(event.target.value)}>{['Принято','Частично','Недостача','Брак','Несоответствие'].map(value => <option key={value}>{value}</option>)}</select></label>
       <button type="button" disabled={busy || !!taskId || String(acceptedQty).trim() === ''} onClick={confirmQuantity}>Подтвердить приёмку</button>

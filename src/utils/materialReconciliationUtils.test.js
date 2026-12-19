@@ -64,6 +64,20 @@ describe('material reconciliation holder identity', () => {
     expect(row.holders[0]).toMatchObject({userId: 41, used: 7, balance: 3});
   });
 
+  test.each([-4, 1])('signed correction %s belongs to the master, not the reviewer', delta => {
+    const used = { project:'Тестовый объект', type:'расход (работа мастера)', material:'Кабель',
+      quantity:10, unit:'м', issuedBy:'Иван Петров', companyId:1, projectId:1 };
+    const change = {...used, type:'корректировка расхода по работе', quantity:delta,
+      issuedBy:'Директор', issuedTo:'Иван Петров'};
+    const [row] = buildRows([], undefined, {
+      useWarehouseWriteoffs:true, materialTransfers:[transfer(41,12)],
+      history:[used,change,{...change,companyId:2}],
+    });
+    expect(row).toMatchObject({used:10 + delta,masterBalance:2 - delta});
+    expect(row.holders).toHaveLength(1);
+    expect(row.holders[0]).toMatchObject({userId:41,used:10 + delta,balance:2 - delta});
+  });
+
   test('distinct accounts with the same name retain their own balances', () => {
     const [row] = buildRows([], undefined, {
       materialTransfers: [transfer(41, 10), transfer(42, 20)],

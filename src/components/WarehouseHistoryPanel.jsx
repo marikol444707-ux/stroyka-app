@@ -3,7 +3,8 @@ import { Download, Search } from 'lucide-react';
 
 import { warehouseStamp, useCompanyZone } from '../utils/moscowTime';
 
-export const incoming = item => item.sourceType?.endsWith('_writeoff_reversal')
+export const incoming = item => (item.type === 'корректировка расхода по работе' && Number(item.quantity) < 0)
+  || item.sourceType?.endsWith('_writeoff_reversal')
   || ['supply_delivery', 'material_return_user'].includes(item.sourceType)
   || /(?:^|:\s*)(?:приход(?:\s*\(поставка\))?|возврат от мастера)$/i.test(String(item.type || '').trim());
 
