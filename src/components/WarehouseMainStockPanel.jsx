@@ -1,9 +1,11 @@
 import React from 'react';
 import { Download, Plus, Search, Trash2 } from 'lucide-react';
+import { canReadWarehousePrices } from '../utils/accessUtils';
 import { formatRub } from '../utils/formatMoney';
 
 export default function WarehouseMainStockPanel({
   user,
+  companyContext,
   warehouseMain,
   listSearch,
   setListSearch,
@@ -23,7 +25,7 @@ export default function WarehouseMainStockPanel({
   isMobile,
 }) {
   const [visibleRows, setVisibleRows] = React.useState(60);
-  const showMoney = user?.role !== 'кладовщик';
+  const showMoney = canReadWarehousePrices(companyContext?.selectedCompany?.role || user?.role);
   const canDeleteMainMaterial = user?.role === 'директор';
   const touchCompact = typeof window !== 'undefined'
     && (window.visualViewport?.width || window.innerWidth || 0) < 1100

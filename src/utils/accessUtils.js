@@ -20,6 +20,11 @@ const ROLE_COLORS = {
 
 export const roleColorForRole = (role) => ROLE_COLORS[role] || '#6b7280';
 
+// Match the API price roles for both stock tables and their Excel exports.
+export const canReadWarehousePrices = role => [
+  'директор', 'зам_директора', 'снабженец', 'бухгалтер',
+].includes(role);
+
 // Mirrors company_warehouses.service.READERS. Project stock has separate permissions.
 export const canReadWarehouseDirectory = role => [
   'директор', 'зам_директора', 'главный_инженер', 'кладовщик', 'снабженец', 'бухгалтер',
