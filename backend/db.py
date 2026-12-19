@@ -111,7 +111,7 @@ def close_pool():
 
 
 class PooledConnection:
-    """Connection proxy. close() and the context manager return it to the pool."""
+    """Connection proxy. close() returns the socket to the pool."""
 
     def __init__(self, pool, conn):
         object.__setattr__(self, "_pool", pool)
@@ -148,6 +148,14 @@ class PooledConnection:
         except Exception:
             _discard(pool, conn)
 
+    @property
+    def closed(self):
+        # Handlers check conn.closed after close(); a returned wrapper must
+        # look closed even though the socket is back in the pool.
+        if object.__getattribute__(self, "_returned"):
+            return 1
+        return getattr(self._raw(), "closed", 0)
+
     def __getattr__(self, name):
         return getattr(self._raw(), name)
 
@@ -158,20 +166,12 @@ class PooledConnection:
         setattr(self._raw(), name, value)
 
     def __enter__(self):
+        # psycopg2 uses the connection context manager for a transaction, not close().
+        self._raw().__enter__()
         return self
 
     def __exit__(self, exc_type, exc, tb):
-        conn = object.__getattribute__(self, "_conn")
-        if conn is not None and not _is_closed(conn):
-            try:
-                if exc_type is not None:
-                    conn.rollback()
-                elif not conn.autocommit:
-                    conn.commit()
-            except Exception:
-                pass
-        self.close()
-        return False
+        return self._raw().__exit__(exc_type, exc, tb)
 
 
 def _checkout(pool):

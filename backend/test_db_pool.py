@@ -88,9 +88,15 @@ class ConnectionPoolTests(unittest.TestCase):
         for item in held:
             item.close()
 
-    def test_context_exit_returns_the_connection(self):
-        with db.get_db() as conn:
-            first = conn._raw()
+    def test_context_exit_keeps_the_connection_until_close(self):
+        wrapper = db.get_db()
+        first = wrapper._raw()
+        with wrapper:
+            self.assertIs(wrapper._raw(), first)
+            self.assertFalse(wrapper.closed)
+        self.assertFalse(wrapper.closed)
+        wrapper.close()
+        self.assertTrue(wrapper.closed)
         second = db.get_db()
         self.assertIs(second._raw(), first)
         second.close()
@@ -105,6 +111,18 @@ class ConnectionPoolTests(unittest.TestCase):
         self.assertIsNot(replacement._raw(), raw)
         self.assertFalse(replacement._raw().closed)
         replacement.close()
+
+    def test_closed_flag_stays_readable_after_return_to_pool(self):
+        wrapper = db.get_db()
+        self.assertFalse(wrapper.closed)
+        wrapper.close()
+        self.assertTrue(wrapper.closed)
+        if not wrapper.closed:
+            self.fail("handlers skip cleanup only when conn.closed is true")
+        wrapper.close()
+        reused = db.get_db()
+        self.assertFalse(reused.closed)
+        reused.close()
 
 
 if __name__ == "__main__":
