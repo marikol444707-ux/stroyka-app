@@ -1,5 +1,7 @@
 import {
   WORK_MATERIAL_NORM_RULES,
+  matchingPipeDiameter,
+  normExtractDiameters,
   buildMaterialNormRulesForCalculation,
   workNormRulesForCalculation,
 } from './materialNormUtils';
@@ -142,4 +144,13 @@ describe('material norm work matching safety', () => {
       baseRules: [],
     })).toEqual([]);
   });
+});
+
+test('pipe selection compares diameter, not PN pressure', () => {
+  const work = 'Прокладка трубопроводов наружным диаметром: 50 мм';
+  expect(normExtractDiameters('Труба PN 25/40')).toEqual([40]);
+  expect(matchingPipeDiameter(work, 'Труба PN 25/40')).toBe(false);
+  expect(matchingPipeDiameter(work, 'Труба PN 25/50')).toBe(true);
+  expect(matchingPipeDiameter('Монтаж труб DN 25', 'Труба PN 25/50')).toBe(false);
+  expect(matchingPipeDiameter(work, 'Труба Ду40')).toBe(false);
 });

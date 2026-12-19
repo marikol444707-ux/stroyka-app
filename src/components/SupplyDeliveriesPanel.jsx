@@ -86,7 +86,8 @@ function SupplyDeliveriesPanel({
 
   return (
     <div style={{...card,padding:'16px',marginBottom:'16px'}}>
-      {checkDelivery && mayReceive(checkDelivery) && !scanDelivery && <UnifiedReceiptReview API={API} scan={{
+      {checkDelivery && mayReceive(checkDelivery) && !scanDelivery && <UnifiedReceiptReview key={JSON.stringify([companyId,user?.id,checkDelivery.id])} API={API} scan={{
+        receiverId: user?.id,
         delivery: checkDelivery,
         parsed: {
           documentType: 'waybill',

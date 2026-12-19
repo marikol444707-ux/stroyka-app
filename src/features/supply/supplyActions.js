@@ -44,6 +44,7 @@ export const createSupplyActions = ({
   setSupplyRejectId,
   setSupplyRejectReason,
   setSupplyStockCheck,
+  setSupplyTab,
   shipmentForm,
   showRequestKpModal,
   supplyRejectReason,
@@ -53,6 +54,13 @@ export const createSupplyActions = ({
   supplyRequestCreationRef = { current: false },
 }) => {
   const currentUser = user || {};
+  const canDispatch = ['директор', 'зам_директора', 'снабженец'].includes(companyContext?.selectedCompany?.role || currentUser.role);
+  const nextDispatchStep = canDispatch ? 'Выберите поставщиков через «Запросить КП».'
+    : 'Запрос поставщикам отправит снабженец, заместитель или директор.';
+  const showApproved = data => {
+    if (['КП запрошены', 'Утверждена'].includes(data.status)) setSupplyTab?.('all');
+    if (data.status === 'КП запрошены') notify('Заявка утверждена. Запросы КП созданы для поставщиков категории. Откройте «Все заявки».', 'supply');
+  };
   const selectedCompanyId = Number(companyContext?.selectedCompanyId || companyContext?.selectedCompany?.companyId || 0) || null;
   const requireSelectedCompanyForWrite = () => {
     if (companyContext?.loading) {
@@ -221,7 +229,7 @@ export const createSupplyActions = ({
       notify('Запросы КП созданы для поставщиков категории.', 'supply');
     } else if (!approvalComplete) {
       notify('Заявка создана и ожидает одного подтверждения. Запрос КП поставщикам пока не создавался.', 'supply');
-    } else if (supplierIds.length > 0 && data.id && data.status === 'Утверждена') {
+    } else if (canDispatch && supplierIds.length > 0 && data.id && data.status === 'Утверждена') {
       const kpRes = await fetch(API + '/supply-requests/' + data.id + '/request-kp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -234,7 +242,7 @@ export const createSupplyActions = ({
         notify(supplyNotificationSummary(kpData), 'supply');
       }
     } else {
-      notify('Заявка создана внутри снабжения. Поставщикам не отправлена: выберите поставщиков через «Запросить КП».', 'supply');
+      notify('Заявка создана внутри снабжения. Поставщикам не отправлена. ' + nextDispatchStep, 'supply');
     }
     await refreshCreatedRequests();
   });
@@ -322,13 +330,13 @@ export const createSupplyActions = ({
       return;
     } else if (data.status === 'КП запрошены') {
       notify(msg + ' — запросы КП созданы для поставщиков категории.', 'supply');
-    } else if (currentUser.role !== 'прораб' && data.status === 'Утверждена') {
+    } else if (canDispatch && data.status === 'Утверждена') {
       notify(msg + ' — утверждена. Выберите поставщиков для запроса КП.', 'supply');
       await refreshCreatedRequests();
       await openRequestKpModal(data.id);
       return;
     } else if (currentUser.role !== 'прораб') {
-      notify(msg + ' — создана. После утверждения система запросит КП у всех активных поставщиков указанной категории. Если совпадений нет, выберите поставщиков вручную.', 'supply');
+      notify(msg + ' — создана. После утверждения система запросит КП у всех активных поставщиков указанной категории. Если совпадений нет, потребуется ручной запрос. ' + nextDispatchStep, 'supply');
     }
     await refreshCreatedRequests();
   });
@@ -366,7 +374,7 @@ export const createSupplyActions = ({
         return false;
       }
 
-      if (data.status === 'КП запрошены') notify('Заявка утверждена. Запросы КП созданы для поставщиков категории.', 'supply');
+      showApproved(data);
       await refreshData('supply');
       return true;
     } catch (_) {
@@ -389,7 +397,7 @@ export const createSupplyActions = ({
       alert('Не удалось утвердить заявку: ' + (data.detail || data.error || r.status));
       return;
     }
-    if (data.status === 'КП запрошены') notify('Заявка утверждена. Запросы КП созданы для поставщиков категории.', 'supply');
+    showApproved(data);
     await refreshData('supply');
   };
 
@@ -514,7 +522,7 @@ export const createSupplyActions = ({
   };
 
   const selectSupplierOffer = async (offerId, itemPositions) => {
-    if (!window.confirm(itemPositions ? 'Заказать выбранные позиции у этого поставщика? Состав заказа будет зафиксирован.' : 'Выбрать это КП? Остальные КП по этой заявке будут отклонены.')) return false;
+    if (!itemPositions && !window.confirm('Выбрать это КП? Остальные КП по этой заявке будут отклонены.')) return false;
     const unconfirmed = 'Сервер не подтвердил выбор КП. Обновите заявку и проверьте статус перед повтором.';
     const fail = reason => {
       if (itemPositions) throw new Error(reason);

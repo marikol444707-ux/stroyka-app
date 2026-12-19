@@ -75,6 +75,17 @@ function SupplyRequestForm({
     <div style={{...card,padding:'20px',marginBottom:'16px'}}>
       <fieldset disabled={pending} style={{border:0,padding:0,margin:0,minWidth:0}}>
       <b style={{color:C.text,fontSize:'14px',display:'block',marginBottom:'10px'}}>📝 Новая заявка на материал</b>
+      <div className="supply-request-object">
+        <select value={newSupplyReq.project} onChange={e=>updateProject(e.target.value)} style={{...inp,marginBottom:0}}>
+          <option value="">Объект *</option>
+          {projects.map(p=><option key={p.id} value={p.name}>{p.name}</option>)}
+        </select>
+        <select value={newSupplyReq.urgency} onChange={e=>setNewSupplyReq({...newSupplyReq,urgency:e.target.value})} style={{...inp,marginBottom:0}}>
+          <option value="низкая">🟢 Низкая</option>
+          <option value="обычная">🟡 Обычная</option>
+          <option value="срочная">🔴 Срочная</option>
+        </select>
+      </div>
       <SupplyTemplates API={API} companyContext={companyContext} user={user} C={C}
         draft={newSupplyReq} setDraft={setNewSupplyReq} disabled={pending}
         getProjectWorkPackageOptions={getProjectWorkPackageOptions} />
@@ -99,11 +110,11 @@ function SupplyRequestForm({
         return (
           <React.Fragment key={idx}>
             <div className="supply-request-item">
-              <input placeholder="Материал *" aria-invalid={badName} value={it.materialName} onBlur={e=>{ if (role !== 'кладовщик') fetchPriceHint?.(e.target.value); }} onChange={e=>updateItem(idx,{materialName:e.target.value})} style={{...inp,...(badName ? {outline:'2px solid '+C.danger} : {}),marginBottom:0,fontSize:'13px'}}/>
               <select value={it.workPackage || ''} onChange={e=>updateItem(idx,{workPackage:e.target.value})} style={{...inp,marginBottom:0,fontSize:'13px'}}>
                 <option value="">Раздел сметы</option>
                 {packageOptions.map(pkg=><option key={pkg} value={pkg}>{pkg}</option>)}
               </select>
+              <input placeholder="Материал *" aria-invalid={badName} value={it.materialName} onBlur={e=>{ if (role !== 'кладовщик') fetchPriceHint?.(e.target.value); }} onChange={e=>updateItem(idx,{materialName:e.target.value})} style={{...inp,...(badName ? {outline:'2px solid '+C.danger} : {}),marginBottom:0,fontSize:'13px'}}/>
               <input placeholder="Кол-во *" type="number" step="any" inputMode="decimal" aria-invalid={badAmount} value={it.quantity} onChange={e=>updateItem(idx,{quantity:e.target.value})} style={{...inp,...(badAmount ? {outline:'2px solid '+C.danger} : {}),marginBottom:0,fontSize:'13px'}}/>
               <select value={it.unit} onChange={e=>updateItem(idx,{unit:e.target.value})} style={{...inp,marginBottom:0,fontSize:'13px'}}>
                 {[...new Set([...UNITS, it.unit].filter(Boolean))].map(u=><option key={u}>{u}</option>)}
@@ -132,27 +143,18 @@ function SupplyRequestForm({
               </div>
             )}
             {hint && hint.stats===null && <div style={{fontSize:'11px',color:C.textMuted,margin:'0 0 8px 2px'}}>💡 По этому материалу истории цен пока нет</div>}
-            {renderSupplyPlanningHint(it,idx,Boolean(exact))}
+            {matches.length > 0 && !exact
+              ? <p role="status">Выберите строку из сметы. Единица и план подставятся автоматически.</p>
+              : renderSupplyPlanningHint(it,idx,Boolean(exact))}
           </React.Fragment>
         );
       })}
 
       <button onClick={addItem} style={{...btnG,fontSize:'12px',marginBottom:'12px'}}><Plus size={12}/>Добавить строку</button>
-      <div className="supply-request-object">
-        <select value={newSupplyReq.project} onChange={e=>updateProject(e.target.value)} style={{...inp,marginBottom:0}}>
-          <option value="">Объект *</option>
-          {projects.map(p=><option key={p.id} value={p.name}>{p.name}</option>)}
-        </select>
-        <select value={newSupplyReq.urgency} onChange={e=>setNewSupplyReq({...newSupplyReq,urgency:e.target.value})} style={{...inp,marginBottom:0}}>
-          <option value="низкая">🟢 Низкая</option>
-          <option value="обычная">🟡 Обычная</option>
-          <option value="срочная">🔴 Срочная</option>
-        </select>
-      </div>
       <textarea placeholder="Комментарий (для чего, особенности)" value={newSupplyReq.notes} onChange={e=>setNewSupplyReq({...newSupplyReq,notes:e.target.value})} style={{...inp,height:'60px',resize:'vertical'}}/>
 
       <div style={{padding:'10px 12px',backgroundColor:C.infoLight||C.warningLight,border:'1.5px solid '+(C.infoBorder||C.warningBorder),borderRadius:'8px',marginBottom:'12px',fontSize:'12px',color:C.text}}>
-        Материал вне сметы можно добавить вручную. Такую заявку поставщикам отправят только после решения директора. Для заявки по смете достаточно одного подтверждения от прораба, главного инженера, снабженца, замдиректора или директора. После утверждения система запросит КП у всех активных поставщиков указанной категории. Если совпадений нет, выберите поставщиков вручную.
+        Материал вне сметы можно добавить вручную. Такую заявку поставщикам отправят только после решения директора. Для заявки по смете достаточно одного подтверждения от прораба, главного инженера, снабженца, замдиректора или директора. После утверждения система запросит КП у всех активных поставщиков указанной категории. При отсутствии совпадений поставщиков вручную выберет снабженец, заместитель или директор.
       </div>
       {options.error && <p role="status">Не удалось загрузить материалы сметы. Проверьте название и единицу вручную.</p>}
       {error && <p role="alert" style={{color:C.danger,fontSize:'12px'}}>{error}</p>}

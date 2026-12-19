@@ -106,7 +106,7 @@ export default function RequestKpModal({
             const checked = selectedSupplierIds.includes(s.id);
             return (
               <div key={s.id} style={{padding:'10px 12px',marginBottom:'6px',borderRadius:'8px',backgroundColor:checked?C.successLight:C.bg,border:'1.5px solid '+(checked?C.successBorder:C.border),opacity:s.alreadyRequested?0.5:1}}>
-                <div style={{display:'flex',alignItems:'center',gap:'10px',flex:1}}>
+                <label style={{display:'flex',alignItems:'center',gap:'10px',minHeight:44,cursor:s.alreadyRequested?'default':'pointer'}}>
                   <input type='checkbox' aria-label={s.name} checked={checked} onChange={()=>{
                     if (s.alreadyRequested) return;
                     setSelectedSupplierIds(prev=>checked?prev.filter(x=>x!==s.id):[...prev,s.id]);
@@ -119,7 +119,7 @@ export default function RequestKpModal({
                     <p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>{(s.category||'')+(s.specialization?' · '+s.specialization:'')+(s.phone?' · '+s.phone:'')}</p>
                     <p style={{color:C.textMuted,margin:0,fontSize:'10px'}}>⭐ {s.rating ?? 'нет'} · 📦 успешных поставок: {s.deliveriesCount ?? 0}</p>
                   </div>
-                </div>
+                </label>
                 {checked && !s.alreadyRequested && <fieldset disabled={sending} style={{marginTop:8,border:0,padding:0}}>
                   <legend>Позиции для {s.name}</legend>
                   {items.map((item,index)=><label key={index} style={{display:'flex',gap:8,marginTop:6,color:C.text,fontSize:12}}>

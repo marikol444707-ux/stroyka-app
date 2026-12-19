@@ -15,7 +15,9 @@ const buildActions = (role) => {
   const notify = jest.fn();
   const refreshData = jest.fn().mockResolvedValue(undefined);
 
+  const setSupplyTab = jest.fn();
   const actions = createSupplyActions({
+    setSupplyTab,
     API: '/api',
     user: {
       id: 77,
@@ -26,7 +28,7 @@ const buildActions = (role) => {
     refreshData,
   });
 
-  return { actions, notify, refreshData };
+  return { actions, notify, refreshData, setSupplyTab };
 };
 
 
@@ -69,7 +71,7 @@ describe('supply request leadership fallback UI', () => {
       }),
     );
 
-    const { actions, notify, refreshData } = buildActions(
+    const { actions, notify, refreshData, setSupplyTab } = buildActions(
       'директор',
     );
 
@@ -78,6 +80,7 @@ describe('supply request leadership fallback UI', () => {
     ).resolves.toBe(true);
 
     expect(notify).not.toHaveBeenCalled();
+    expect(setSupplyTab).toHaveBeenCalledWith('all');
     expect(refreshData).toHaveBeenCalledTimes(1);
     expect(JSON.parse(global.fetch.mock.calls[0][1].body).reviewerAbsenceReason)
       .toBeUndefined();

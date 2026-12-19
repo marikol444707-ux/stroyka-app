@@ -1,3 +1,4 @@
+import { estimateQualityRows } from '../utils/estimateReviewUtils';
 import React from 'react';
 import EstimateImportSettings from './EstimateImportSettings';
 import EstimateImportSupportedFormat from './EstimateImportSupportedFormat';
@@ -21,6 +22,9 @@ export default function EstimateImportView({
   onConfirmImport,
   onCancelImport,
 }) {
+  const fractions = React.useMemo(() => importPreview?.est
+    ? estimateQualityRows({ ...importPreview.est, id: importPreview.est.id || 'preview' })
+        .filter(row => row.status === 'Дробное количество шт') : [], [importPreview]);
   const totals = importPreview?.data?.meta;
   const money = value => Number(value).toLocaleString('ru-RU', {minimumFractionDigits:2, maximumFractionDigits:2}) + ' ₽';
   const projectSelected = Boolean(newEstimate.projectId);
@@ -59,6 +63,11 @@ export default function EstimateImportView({
               {importPreview.est.name + ' · ' + importPreview.est.workPackage + ' · ' + importPreview.est.status
                 + ' · разделов ' + importPreview.sectionCount + ' · строк ' + importPreview.lineCount}
             </p>
+            {fractions.length > 0 && <details style={{marginBottom:12}}>
+              <summary>Проверьте дробные количества штучных материалов и работ ({fractions.length})</summary>
+              <p>Сверьте единицы с оригиналом. Количества сохранены без округления.</p>
+              <ol>{fractions.map(row => <li key={row.key}>{row.sectionName} · строка {row.itemIdx + 1} · {row.itemName} — {row.normalizedQuantity} {row.normalizedUnit}</li>)}</ol>
+            </details>}
             {totals?.requiresReview && <p role="alert" style={{color:C.danger}}>
               Сохранение только в черновик. {totals.warning}
             </p>}

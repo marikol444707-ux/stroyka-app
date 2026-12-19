@@ -125,6 +125,9 @@ export const normUniqueNums = (items = []) => (
 export const normExtractDiameters = (value = '') => {
   const text = normSpecText(value);
   const out = [];
+  // В обозначении PN 25/40 число до косой черты — давление.
+  const nominal = /(?:^|[^a-zа-я])(?:pn\s*\d+(?:\.\d+)?\s*\/|dn|ду)\s*(\d{1,3})(?!\d)/g;
+  for (const match of text.matchAll(nominal)) out.push(Number(match[1]));
   const re = /(?:диаметр(?:ом)?|диам\.?|ф)\D{0,45}(\d{1,3}(?:\.\d+)?)(?:\s*х\s*(\d{1,3}(?:\.\d+)?))?/g;
   let m;
   while ((m = re.exec(text))) {
@@ -166,6 +169,10 @@ export const normExtractCableSections = (value = '') => {
 export const normSpecsOverlap = (left = [], right = []) => (
   !left.length || !right.length || left.some(v => right.includes(v))
 );
+
+export const matchingPipeDiameter = (work, material) =>
+  !/труб/i.test(work) || !/труб/i.test(material)
+  || normSpecsOverlap(normExtractDiameters(work), normExtractDiameters(material));
 
 export const materialNormSpecCompatible = (rule, workText = '', materialName = '') => {
   const ruleKey = materialLookupText(rule?.ruleKey || rule?.id || '');
@@ -257,6 +264,7 @@ export const materialNormMatchesMaterial = (rule, materialName = '', materialUni
   normTextIncludes(materialName, rule?.material || [])
   && materialNormUnitCompatible(rule, materialName, materialUnit)
   && materialNormFamilyCompatible(rule, materialName)
+  && matchingPipeDiameter(workText, materialName)
   && materialNormSpecCompatible(rule, workText, materialName)
 );
 

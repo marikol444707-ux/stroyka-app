@@ -8425,6 +8425,19 @@
     {
       "dependencies": [
         {
+          "callable": "get_current_user",
+          "parameter": "_current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/supply-deliveries/{id}/shortage-review"
+    },
+    {
+      "dependencies": [
+        {
           "callable": "get_current_user_readonly",
           "parameter": "current_user",
           "roles": null
