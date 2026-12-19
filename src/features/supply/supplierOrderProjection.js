@@ -1,6 +1,14 @@
 const list=value=>{if(Array.isArray(value))return value;try{const rows=JSON.parse(value);return Array.isArray(rows)?rows:[];}catch{return [];}};
 const key=row=>JSON.stringify([row.materialName || row.name || '',row.unit || '',row.workPackage || row.work_package || 'Основная'].map(v=>String(v).trim().toLowerCase()));
 const quantity=value=>{if(value===null || value===undefined || value==='')return null;const n=Number(value);return Number.isFinite(n)&&n>=0?n:null;};
+// Stored plan lines use ROUND_HALF_UP at four places before grouping (shipments.py).
+// Intl rounds decimal ties without scaling the input by 10000 in binary floating point.
+const planFormat = new Intl.NumberFormat('en-US', {useGrouping:false, maximumFractionDigits:4});
+function plannedQuantity(value) {
+ if (quantity(value) === null) return null;
+ const rounded = Number(planFormat.format(value));
+ return rounded > 0 && rounded <= 9999999999.9999 ? rounded : null;
+}
 const same=(a,b)=>a!==undefined && a!==null && b!==undefined && b!==null && String(a)===String(b);
 const linked=(row,offer,request)=>same(row.offerId,offer.id) && same(row.companyId,request.companyId) && (!row.requestId || same(row.requestId,request.id)) && (!row.supplierId || same(row.supplierId,offer.supplierId));
 const clean=n=>Math.round(n*1000000)/1000000;
@@ -17,8 +25,8 @@ export function supplierOrders(requests,offers,deliveries,invoices) {
   for(const item of items){
    if(!item || typeof item!=='object'){review=true;continue;}
    const row={...item,unit:item.unit || request.unit || '',workPackage:item.workPackage || request.workPackage || ''};
-   const q=quantity(item.quantity);
-   if(q===null || q===0 || !(row.materialName || row.name)){review=true;continue;}
+   const q=plannedQuantity(item.quantity);
+   if(q===null || !(row.materialName || row.name)){review=true;continue;}
    const id=key(row);const previous=grouped.get(id);
    grouped.set(id,{...row,ordered:clean((previous?.ordered || 0)+q)});
   }

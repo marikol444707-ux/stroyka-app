@@ -1,6 +1,6 @@
 import React from 'react';
 import {fireEvent,render,screen,waitFor} from '@testing-library/react';
-import { shipmentLimits } from './supplierOrderProjection';
+import { shipmentLimits, supplierOrders } from './supplierOrderProjection';
 import SupplierCabinetPage from './SupplierCabinetPage';
 function Cabinet({send, paymentTerms='Постоплата', paidAmount=0, invoiceStatus='На утверждении'}) {
  const [shippingOfferId,setShippingOfferId]=React.useState(null);
@@ -71,4 +71,22 @@ it('checks the latest remaining quantities by material when a shipment is alread
  expect(shipmentLimits([cable,pipe],{...order,lines:[pipe,{...cable,toShip:3}]}).blocked).toBe(true);
  expect(shipmentLimits([cable,pipe],{...order,review:true}).blocked).toBe(true);
  expect(shipmentLimits([cable,pipe],{...order,documents:[]}).blocked).toBe(true);
+});
+
+it('uses server precision per stored line and preserves the exact remaining shipment',()=>{
+ const request={id:1,companyId:2,materialName:'Кабель',unit:'м'};
+ const offer={id:4,requestId:1,companyId:2,status:'Утверждено'};
+ const documents=[{offerId:4,companyId:2,status:'Утверждён'}];
+ const project=(amounts,deliveries=[])=>supplierOrders([{
+  ...request,items:amounts.map(quantity=>({materialName:'Кабель',unit:'м',quantity})),
+ }],[offer],deliveries,documents)[0];
+ const order=project(['1.12345',0.00005],[{
+  offerId:4,companyId:2,materialName:'Кабель',unit:'м',status:'В пути',shippedQuantity:0.0001,
+ }]);
+ const line=order.lines[0];
+ expect(line).toMatchObject({ordered:1.1236,toShip:1.1235});
+ expect(shipmentLimits([{...line,shippedQuantity:String(line.toShip)}],order).blocked).toBe(false);
+ expect(shipmentLimits([{...line,shippedQuantity:'1.1236'}],order).blocked).toBe(true);
+ expect(project([1.00115]).lines[0].toShip).toBe(1.0012);
+ expect(project(['0.00004']).review).toBe(true);
 });
