@@ -5,13 +5,13 @@ const JEV_PROVIDERS = [
   'B2B-Center', 'Росэлторг', 'Фабрикант', 'ЭТП ГПБ', 'Сбер А', 'ТЭК-Торг', 'Торги Федерации', 'Р-ТЕНДЕР',
 ];
 
-export default function CompanyFeaturesPanel({ data, API = '', C = {}, sendJson, onReload }) {
+export default function CompanyFeaturesPanel({ data, selectedId, API = '', C = {}, sendJson, onReload }) {
   const [search, setSearch] = React.useState('');
   const [drafts, setDrafts] = React.useState({});
   const [savingId, setSavingId] = React.useState(null);
   const [error, setError] = React.useState('');
   const companies = Array.isArray(data?.companies) ? data.companies : [];
-  const visibleCompanies = companies.filter(company =>
+  const visibleCompanies = companies.filter(company => (!selectedId || company.companyId === selectedId) &&
     (String(company.companyName || '') + ' ' + String(company.inn || '') + ' ' + String(company.platformAccountName || ''))
       .toLowerCase().includes(search.trim().toLowerCase())
   );
