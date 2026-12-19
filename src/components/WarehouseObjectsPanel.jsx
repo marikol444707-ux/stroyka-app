@@ -65,7 +65,7 @@ export default function WarehouseObjectsPanel({
   const useCompactRows = isMobile || (typeof window !== 'undefined' && window.innerWidth <= 1100);
   const currentUser = user || {};
   const isLeadershipUser = typeof isLeadership === 'function' ? isLeadership() : Boolean(isLeadership);
-  const showMoney = user?.role !== 'кладовщик';
+  const showMoney = !['кладовщик', 'прораб'].includes(user?.role);
   const canDeleteProjectMaterial = currentUser.role === 'директор';
   const materialsByProject = React.useMemo(() => {
     const grouped = new Map();

@@ -170,7 +170,7 @@ def register_materials_module(app, deps):
                 if not can_select_stock:
                     d["quantity"] = 0
                 d["minQuantity"] = 0
-            if actor.get("role") == "кладовщик":
+            if actor.get("role") in ("кладовщик", "прораб"):
                 d.pop("price", None)
             elif not can_see_prices:
                 d["price"] = 0

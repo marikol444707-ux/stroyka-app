@@ -377,7 +377,7 @@ export default function DashboardPage({
               Загрузить рабочие панели
             </button>
           )}
-          {showDashboardExtra&&<DashboardProductionSummaryPanel workJournal={workJournalList} workDocDate={getWorkDocDate} normalizeDocDate={formatDocDate} dailyReportDate={dailyReportDate} setDailyReportDate={safeSetDailyReportDate} user={user} showPreview={previewDocument} buildDailyObjectReportContent={buildDailyObjectReport} setActivePage={safeSetActivePage} setAccountingTab={safeSetAccountingTab}/>}
+          {showDashboardExtra&&<DashboardProductionSummaryPanel workJournal={workJournalList} workDocDate={getWorkDocDate} normalizeDocDate={formatDocDate} dailyReportDate={dailyReportDate} setDailyReportDate={safeSetDailyReportDate} user={user} showMoney={subscriptionRole !== 'главный_инженер'} showPreview={previewDocument} buildDailyObjectReportContent={buildDailyObjectReport} setActivePage={safeSetActivePage} setAccountingTab={safeSetAccountingTab}/>}
           {showDashboardExtra&&<DashboardActivityPanel auditLog={auditLogList}/>}
         </div>
       </div>

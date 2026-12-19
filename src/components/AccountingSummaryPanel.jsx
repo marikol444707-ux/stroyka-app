@@ -24,6 +24,7 @@ export default function AccountingSummaryPanel({
   brigadeContracts,
   piecework,
   isLeadership,
+  showCompanyResult = false,
   invoices,
   warehouseInvoiceEstimateControl,
   setAccountingTab,
@@ -107,8 +108,8 @@ export default function AccountingSummaryPanel({
       {label:'Остаток по авансовым отчётам',value:formatRub(reportBalance),color:C.textSec},
     ] : []),
     { label: 'Выдано через подотчёт', value: formatRub(totalAccountable), color: C.warning },
-    ...(isLeadership ? [{ label: 'Всего расходов', value: formatRub(totalExpenses), color: C.danger }] : []),
-    ...(isLeadership && canSeeProfit ? [{ label: 'Чистая прибыль', value: netProfit===null ? 'Нужна сверка актов' : formatRub(netProfit), color: netProfit >= 0 ? C.success : C.danger }] : []),
+    ...(isLeadership || showCompanyResult ? [{ label: 'Всего расходов', value: formatRub(totalExpenses), color: C.danger }] : []),
+    ...((isLeadership && canSeeProfit) || (showCompanyResult && canSeeProfit) ? [{ label: 'Чистая прибыль', value: netProfit===null ? 'Нужна сверка актов' : formatRub(netProfit), color: netProfit >= 0 ? C.success : C.danger }] : []),
     ...(canSeeProfit ? [{ label: 'Зарплата-сделка (начислено)', value: formatRub(totalPiecework), color: C.textSec }] : []),
   ];
 

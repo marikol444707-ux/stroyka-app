@@ -537,8 +537,10 @@ def register_staff_module(app, deps):
                 d["companyId"] = company_id
             else:
                 d = _sanitize_staff_for_project_roles(d)
-            if role == "зам_директора":
+            if role in ("зам_директора", "главный_инженер"):
                 d.pop("salary", None)
+            if role == "главный_инженер":
+                d.pop("payType", None)
             for k in ("birthDate", "passportIssuedDate", "hiredDate", "firedDate"):
                 d[k] = str(d[k]) if d.get(k) else ""
             for k in list(d.keys()):
@@ -590,8 +592,10 @@ def register_staff_module(app, deps):
                 raise HTTPException(status_code=403, detail="Полные персональные данные сотрудника вам недоступны")
             row = _exact_staff(cur, actor["companyId"], staff_id, columns=staff_columns(cur))
             data = reveal_staff_row(dict(row))
-            if actor.get("role") == "зам_директора":
+            if actor.get("role") in ("зам_директора", "главный_инженер"):
                 data.pop("salary", None)
+            if actor.get("role") == "главный_инженер":
+                data.pop("payType", None)
             for key in ("birthDate", "passportIssuedDate", "hiredDate", "firedDate"):
                 if data.get(key) and data[key] != "••••":
                     data[key] = str(data[key])

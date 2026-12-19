@@ -1,5 +1,6 @@
 import StockWriteoff from '../features/warehouse/StockWriteoff';
 import ProjectStockReturn from '../features/warehouse/ProjectStockReturn';
+import WarehouseSupplierReturns from '../features/warehouse/WarehouseSupplierReturns';
 import React from 'react';
 import ToolsWorkspace from '../features/tool-custody/ToolsWorkspace';
 import InventoryWorkspace from '../features/inventory-reconciliation/InventoryWorkspace';
@@ -122,6 +123,7 @@ export default function WarehousePage(props) {
     isMobile,
     API,
     companyContext,
+    supplyDeliveries = [],
   } = props;
   const showDirectory = canReadWarehouseDirectory(companyContext?.selectedCompany?.role || user?.role);
   const warehouseTab = !showDirectory && requestedTab === 'warehouses' ? 'control' : requestedTab;
@@ -167,6 +169,7 @@ export default function WarehousePage(props) {
       />
 
       <ProjectStockReturn enabled={!!features?.distribution} {...{API, user, companyContext, projects, refreshData, btnG, btnO, card, inp}} />
+      <WarehouseSupplierReturns {...{API, user, companyContext, invoices, supplyDeliveries, inp, btnG, btnB, card, C, refreshData}} />
 
       {warehouseTab === 'control' && (
         <>

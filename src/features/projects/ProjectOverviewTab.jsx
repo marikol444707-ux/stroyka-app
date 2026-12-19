@@ -214,7 +214,7 @@ export default function ProjectOverviewTab({
         </div>
         {showContractTotals && <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(2,1fr)', gap: '10px' }}>
           <div style={{ backgroundColor: C.successLight, padding: '10px', borderRadius: '8px', border: '1px solid ' + C.successBorder }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Смета заказчика</p><b style={{ color: C.success, fontSize: '14px' }}>{formatRub(projectPlanDone(p).plan)}</b></div>
-          <div style={{ backgroundColor: C.warningLight, padding: '10px', borderRadius: '8px', border: '1px solid ' + C.warningBorder }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Подрядчикам</p><b style={{ color: C.warning, fontSize: '14px' }}>{formatRub(projectContracts.reduce((s, bc) => s + Number(bc.totalAmount || 0), 0))}</b></div>
+          <div style={{ backgroundColor: C.warningLight, padding: '10px', borderRadius: '8px', border: '1px solid ' + C.warningBorder }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Подрядчикам</p><b style={{ color: C.warning, fontSize: '14px' }}>{formatRub(summaryRole === 'сметчик' ? projectContracts.reduce((s, bc) => s + Number(bc.doneAmount || 0), 0) : projectContracts.reduce((s, bc) => s + Number(bc.totalAmount || 0), 0))}</b>{summaryRole === 'сметчик' && <p style={{ color: C.textSec, fontSize: '11px', margin: '4px 0 0' }}>{'Оплачено ' + formatRub(projectContracts.reduce((s, bc) => s + Number(bc.paidAmount || 0), 0))}</p>}</div>
         </div>}
       </div>
 

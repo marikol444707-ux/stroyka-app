@@ -13,6 +13,7 @@ export default function DashboardProductionSummaryPanel({
   buildDailyObjectReportContent,
   setActivePage,
   setAccountingTab,
+  showMoney = true,
 }) {
   const safeWorkJournal = Array.isArray(workJournal) ? workJournal : [];
   const getWorkDocDate = typeof workDocDate === 'function' ? workDocDate : () => '';
@@ -33,8 +34,14 @@ export default function DashboardProductionSummaryPanel({
   const sumToday = todayWorks.reduce((s,w)=>s+Number(w.total||0),0);
   const sumYest = yestWorks.reduce((s,w)=>s+Number(w.total||0),0);
   const byMaster = {};
-  todayWorks.forEach(w=>{const n=w.masterName||w.master_name||'—';byMaster[n]=(byMaster[n]||0)+Number(w.total||0);});
-  const masters = Object.entries(byMaster).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  todayWorks.forEach(w=>{
+    const n=w.masterName||w.master_name||'—';
+    const row = byMaster[n] || {sum: 0, count: 0};
+    row.sum += Number(w.total||0);
+    row.count += 1;
+    byMaster[n] = row;
+  });
+  const masters = Object.entries(byMaster).sort((a,b)=>b[1].sum-a[1].sum).slice(0,5);
 
   return (
     <div onClick={()=>{goToPage('accounting');changeAccountingTab('acts');}} style={{background:'rgba(17,24,39,.88)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'22px',padding:'20px',backdropFilter:'blur(24px)',cursor:'pointer'}}>
@@ -51,18 +58,18 @@ export default function DashboardProductionSummaryPanel({
       <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px',marginBottom:'14px'}}>
         <div style={{padding:'12px',borderRadius:'14px',background:'rgba(34,197,94,.12)',border:'1px solid rgba(34,197,94,.28)'}}>
           <p style={{color:'#86efac',fontSize:'11px',margin:'0 0 4px'}}>Сегодня</p>
-          <b style={{color:'#86efac',fontSize:'17px',display:'block'}}>{sumToday>=1000000?(sumToday/1000000).toFixed(1)+' млн':Math.round(sumToday/1000)+' тыс'} ₽</b>
+          <b style={{color:'#86efac',fontSize:'17px',display:'block'}}>{showMoney ? (sumToday>=1000000?(sumToday/1000000).toFixed(1)+' млн':Math.round(sumToday/1000)+' тыс') + ' ₽' : todayWorks.length + ' работ'}</b>
           <span style={{color:'#94a3b8',fontSize:'10px'}}>{todayWorks.length+' работ'}</span>
         </div>
         <div style={{padding:'12px',borderRadius:'14px',background:'rgba(59,130,246,.12)',border:'1px solid rgba(59,130,246,.28)'}}>
           <p style={{color:'#93c5fd',fontSize:'11px',margin:'0 0 4px'}}>Вчера</p>
-          <b style={{color:'#93c5fd',fontSize:'17px',display:'block'}}>{sumYest>=1000000?(sumYest/1000000).toFixed(1)+' млн':Math.round(sumYest/1000)+' тыс'} ₽</b>
+          <b style={{color:'#93c5fd',fontSize:'17px',display:'block'}}>{showMoney ? (sumYest>=1000000?(sumYest/1000000).toFixed(1)+' млн':Math.round(sumYest/1000)+' тыс') + ' ₽' : yestWorks.length + ' работ'}</b>
           <span style={{color:'#94a3b8',fontSize:'10px'}}>{yestWorks.length+' работ'}</span>
         </div>
       </div>
       {masters.length>0?(<div>
         <p style={{color:'#94a3b8',fontSize:'11px',margin:'0 0 8px'}}>По мастерам сегодня:</p>
-        {masters.map(([name,sum])=>(<div key={name} style={{display:'flex',justifyContent:'space-between',padding:'6px 0',borderBottom:'1px solid rgba(148,163,184,.18)'}}><span style={{color:'#f8fafc',fontSize:'12px'}}>{name}</span><b style={{color:'#86efac',fontSize:'12px'}}>{formatRub(sum)}</b></div>))}
+        {masters.map(([name,row])=>(<div key={name} style={{display:'flex',justifyContent:'space-between',padding:'6px 0',borderBottom:'1px solid rgba(148,163,184,.18)'}}><span style={{color:'#f8fafc',fontSize:'12px'}}>{name}</span><b style={{color:'#86efac',fontSize:'12px'}}>{showMoney ? formatRub(row.sum) : row.count + ' работ'}</b></div>))}
       </div>):(<div style={{color:'#94a3b8',fontSize:'13px',padding:'8px 0',textAlign:'center'}}>Сегодня работ ещё нет</div>)}
     </div>
   );

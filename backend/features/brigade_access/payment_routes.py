@@ -49,7 +49,7 @@ def register_brigade_payments_module(app, deps):
             visibility_sql, params, _actors = brigade_contract_read_scope(
                 conn,
                 _current_user,
-                (*finance_roles, *worker_execution_roles, "зам_директора"),
+                (*finance_roles, *worker_execution_roles, "зам_директора", "сметчик"),
                 x_company_id=x_company_id,
                 x_company_mode=x_company_mode,
             )

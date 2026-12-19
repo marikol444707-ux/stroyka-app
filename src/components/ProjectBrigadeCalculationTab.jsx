@@ -172,7 +172,7 @@ export default function ProjectBrigadeCalculationTab({
           />
 
           <ProjectBrigadeCalculationTable
-            readOnlyPrices={foreman || (locked && role === 'директор')}
+            readOnlyPrices={foreman || role === 'сметчик' || (locked && role === 'директор')}
             brigadeContractItems={brigadeContractItems}
             setBrigadeContractItems={setBrigadeContractItems}
             showFinance={showFinance}

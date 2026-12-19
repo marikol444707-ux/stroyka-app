@@ -602,6 +602,10 @@ export default function ProjectsPage({ ctx }) {
                         fileSrc={fileSrc}
                         formatSignedRub={formatSignedRub}
                         isFinanceRole={isFinanceUser}
+                        role={summaryRole}
+                        brigadeContracts={brigadeContracts}
+                        openBrigadeContract={openBrigadeContract}
+                        setBrigadeContracts={ctx.setBrigadeContracts}
                         isLeadership={['директор','бухгалтер','сметчик'].includes(summaryRole)}
                         inp={inp}
                         loadAll={() => refreshData('project-finance')}

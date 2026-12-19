@@ -143,7 +143,7 @@ export default function PersonnelPage({
   workJournal,
   workedDays,
 }) {
-  const payrollAllowed = (companyContext?.selectedCompany?.role || currentUser?.role) !== 'зам_директора';
+  const payrollAllowed = !['зам_директора', 'главный_инженер'].includes(companyContext?.selectedCompany?.role || currentUser?.role);
   const pdContext = useCompanyPdContext(API);
   const [staffGroupFilter, setStaffGroupFilter] = React.useState('all');
   const [staffOpenGroups, setStaffOpenGroups] = React.useState({});

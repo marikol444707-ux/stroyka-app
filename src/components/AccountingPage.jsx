@@ -170,7 +170,7 @@ export default function AccountingPage(props) {
             supplierInvoices={supplierInvoices}
             user={user}
           />
-          <AccountingSummaryPanel canSeeProfit={['директор','бухгалтер','сметчик'].includes(companyContext?.selectedCompany?.role || user?.role)} selectedCompanyId={companyContext.selectedCompanyId} expenseReports={expenseReports}
+          <AccountingSummaryPanel canSeeProfit={['директор','бухгалтер','сметчик'].includes(companyContext?.selectedCompany?.role || user?.role)} showCompanyResult={['директор','бухгалтер'].includes(companyContext?.selectedCompany?.role || user?.role)} selectedCompanyId={companyContext.selectedCompanyId} expenseReports={expenseReports}
             staff={staff} interimActs={interimActs} expByCategory={props.expByCategory} estimatesList={estimatesList}
             C={C}
             card={card}
