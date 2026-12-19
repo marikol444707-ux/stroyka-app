@@ -403,6 +403,25 @@ class StaffRoutesTest(unittest.TestCase):
         self.assertNotIn("7707******12", update_params)
         self.assertNotIn("40802…1234", update_params)
 
+    def test_reveal_releases_pool_slot_before_audit(self):
+        class Audit(list):
+            def append(self, event):
+                super().append(conn.closed)
+
+        observed = Audit()
+        app, conn, _ = build([{"row": {"id": 5, "name": "Fixture"}}], audit_calls=observed)
+        call(app.routes[("GET", "/staff/{staff_id}/reveal")], staff_id=5, reason="fixture")
+        self.assertEqual(observed, [True])
+
+    def test_cursor_failure_returns_staff_pool_slot(self):
+        from unittest.mock import Mock
+        for path, kwargs in [("/staff", {}), ("/staff/{staff_id}/reveal", dict(staff_id=5, reason="fixture"))]:
+            app, conn, _ = build()
+            conn.cursor = Mock(side_effect=RuntimeError)
+            with self.assertRaises(RuntimeError):
+                call(app.routes[("GET", path)], **kwargs)
+            self.assertTrue(conn.closed)
+
     def test_reveal_returns_full_passport_only_with_reason_and_full_role(self):
         secret = {
             "id": 5, "name": "Иванов",

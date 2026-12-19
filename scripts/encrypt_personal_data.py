@@ -2,10 +2,11 @@
 """Encrypt existing personal-data fields. Safe to run more than once.
 
 Without PD_ENCRYPTION_KEY the script changes nothing and exits with code 2.
-Pass --dry-run to count rows and write nothing.
+Select one --company-id. Pass --dry-run to count rows and write nothing.
 """
 
 import argparse
+from contextlib import closing
 import sys
 from pathlib import Path
 
@@ -16,37 +17,73 @@ if str(ROOT) not in sys.path:
 from backend.features.personal_data.crypto import load_keyring  # noqa: E402
 from backend.features.personal_data.records import (
     ENCRYPTED_TABLES,
-    WIDEN_PERSONAL_COLUMNS_SQL,
     encryption_plan,
 )
 
 
-def _select_rows(cur, spec):
-    columns = spec["columns"]
-    selected = ", ".join(f"{column}::text AS {column}" for column in columns)
-    cur.execute(
-        f"SELECT {spec['id_column']} AS id, {selected} FROM {spec['table']}"
-    )
-    return [dict(row) for row in cur.fetchall()]
+def _scope(table, company_id):
+    if table == "public.staff":
+        return "t.company_id=%s AND t.company_scope_verified IS TRUE", (company_id,)
+    if table == "public.master_profiles":
+        # Profiles belong to a user globally. Never rewrite a shared profile.
+        return """EXISTS (
+            SELECT 1 FROM public.users u
+            WHERE u.id=t.user_id AND u.company_id=%s
+              AND NOT EXISTS (
+                SELECT 1 FROM public.user_company_roles r
+                WHERE r.user_id=u.id AND r.company_id IS DISTINCT FROM %s
+              )
+        )""", (company_id, company_id)
+    raise ValueError("Unknown personal data table")
 
 
-def encrypt_existing(cur, *, dry_run):
-    if not dry_run:
-        cur.execute(WIDEN_PERSONAL_COLUMNS_SQL)
+def encrypt_existing(cur, *, company_id, dry_run):
+    if not isinstance(company_id, int) or company_id <= 0:
+        raise ValueError("Expected a positive company id")
+    if dry_run:
+        cur.execute("SET TRANSACTION READ ONLY")
     summary = []
     for spec in ENCRYPTED_TABLES:
-        rows = _select_rows(cur, spec)
-        plan = encryption_plan(rows, spec["columns"])
-        summary.append((spec["table"], len(plan)))
+        table, pk = spec["table"], spec["id_column"]
+        scope, params = _scope(table, company_id)
+        selected = ", ".join(f"t.{col}::text AS {col}" for col in spec["columns"])
+        lock = "" if dry_run else " FOR UPDATE OF t"
+        cur.execute(
+            f"SELECT t.{pk} AS id, {selected} FROM {table} t WHERE {scope} ORDER BY t.{pk}{lock}",
+            params,
+        )
+        plan = encryption_plan(cur.fetchall(), spec["columns"])
+        summary.append((table, len(plan)))
         if dry_run:
             continue
         for row_id, changes in plan:
             assignments = ", ".join(f"{column}=%s" for column in changes)
             cur.execute(
-                f"UPDATE {spec['table']} SET {assignments} WHERE {spec['id_column']}=%s",
-                tuple(changes[column] for column in changes) + (row_id,),
+                f"UPDATE {table} AS t SET {assignments} WHERE t.{pk}=%s AND {scope}",
+                (*changes.values(), row_id, *params),
             )
+            if cur.rowcount != 1:
+                raise RuntimeError("Profile ownership changed")
     return summary
+
+
+def _run(company_id, dry_run):
+    from backend.db import get_db
+    import psycopg2.extras
+
+    with closing(get_db()) as conn:
+        conn.autocommit = False
+        try:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                summary = encrypt_existing(cur, company_id=company_id, dry_run=dry_run)
+            if dry_run:
+                conn.rollback()
+            else:
+                conn.commit()
+            return summary
+        except Exception:
+            conn.rollback()
+            raise
 
 
 def main(argv=None):
@@ -58,30 +95,20 @@ def main(argv=None):
         action="store_true",
         help="Только посчитать строки, ничего не записывать",
     )
+    parser.add_argument("--company-id", type=int, help="Номер одной компании")
     args = parser.parse_args(argv)
     _keys, active_id = load_keyring()
     if not active_id:
         print("Ключ PD_ENCRYPTION_KEY не задан. Данные не изменялись.")
         return 2
-    from backend.db import get_db
-
-    conn = get_db()
-    conn.autocommit = False
+    if not args.company_id or args.company_id < 1:
+        print("Укажите положительный --company-id. Данные не изменялись.")
+        return 2
     try:
-        import psycopg2.extras
-
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            summary = encrypt_existing(cur, dry_run=args.dry_run)
-        if args.dry_run:
-            conn.rollback()
-        else:
-            conn.commit()
+        summary = _run(args.company_id, args.dry_run)
     except Exception:
-        conn.rollback()
-        print("Шифрование не выполнено, изменения отменены.")
+        print("Ошибка шифрования. Проверьте состояние базы перед повторным запуском.")
         return 1
-    finally:
-        conn.close()
     total = 0
     for table, count in summary:
         total += count

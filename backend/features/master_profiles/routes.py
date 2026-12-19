@@ -6,6 +6,8 @@ POST /master-profile keep their URLs, role-based field hiding and
 payloads. MasterProfileModel moved here — this was its only user.
 """
 
+from contextlib import closing
+
 import psycopg2.extras
 from fastapi import Depends, Header, HTTPException
 from .access import authorized_profile_users, require_profile_user
@@ -146,9 +148,9 @@ def register_master_profiles_module(app, deps):
     def create_master_profile(p: MasterProfileModel, current_user: dict = Depends(get_current_user),
                               x_company_id: str = Header(default=None, alias="X-Company-Id"),
                               x_company_mode: str = Header(default=None, alias="X-Company-Mode")):
-        conn = get_db()
-        try:
-            cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        with closing(get_db()) as conn, closing(
+            conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        ) as cur:
             allowed = authorized_profile_users(cur, current_user, deps, manager_roles=finance_roles,
                 company_id=x_company_id, company_mode=x_company_mode, write=True)
             require_profile_user(allowed, p.userId)
@@ -189,8 +191,6 @@ def register_master_profiles_module(app, deps):
             else:
                 data = _present(data, full=False)
             return data
-        finally:
-            conn.close()
 
     @app.get("/master-profile/{user_id}/reveal")
     def reveal_master_profile(user_id: int, reason: str = "", purpose: str = "reveal",
@@ -221,7 +221,8 @@ def register_master_profiles_module(app, deps):
                 raise HTTPException(404, "Карточка не заполнена")
             data = _present(dict(row), full=True)
             company_id = (context or {}).get("companyId") or (context or {}).get("company_id")
-            _audit(current_user, action, user_id, data.get("fullName") or user_id, why, company_id)
-            return data
         finally:
             conn.close()
+        # Release the slot before log_audit checks out its own connection.
+        _audit(current_user, action, user_id, data.get("fullName") or user_id, why, company_id)
+        return data
