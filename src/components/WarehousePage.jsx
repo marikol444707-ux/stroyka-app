@@ -169,7 +169,7 @@ export default function WarehousePage(props) {
       />
 
       <ProjectStockReturn enabled={!!features?.distribution} {...{API, user, companyContext, projects, refreshData, btnG, btnO, card, inp}} />
-      <WarehouseSupplierReturns {...{API, user, companyContext, invoices, supplyDeliveries, inp, btnG, btnB, card, C, refreshData}} />
+      <WarehouseSupplierReturns {...{API, user, companyContext, invoices, suppliers, supplyDeliveries, inp, btnG, btnB, card, C, refreshData}} />
 
       {warehouseTab === 'control' && (
         <>
