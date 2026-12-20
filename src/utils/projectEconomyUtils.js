@@ -45,6 +45,12 @@ const performedAmount = project => {
   return summary?.source==='confirmed' ? (Number.isFinite(summary.done) ? summary.done : null) : closedAmount(project);
 };
 
+const profitAfterExpenses = (earned, expenses) => (
+  earned === null ? null : roundKopecks(roundKopecks(earned) - roundKopecks(expenses))
+);
+
+export const projectProfit = (project, expenses) => profitAfterExpenses(performedAmount(project), expenses);
+
 export const projectMaterialCost = (project, materialControlSummaryForProject) => (
   Number(materialControlSummaryForProject?.(project)?.suppliedSum || 0)
 );
@@ -177,7 +183,7 @@ export const buildProjectEconomy = ({
   const currentCost = executionConfirmed + legacyWorkCost + Number(spent.materials || 0) + otherCost;
   const forecastCost = executionConfirmed + executionPending + legacyWorkCost + Number(spent.materials || 0) + otherCost;
   const performed = performedAmount(project);
-  const marginClosed = performed===null ? null : roundKopecks(performed - roundKopecks(spent.total ?? currentCost));
+  const marginClosed = profitAfterExpenses(performed, spent.total ?? currentCost);
 
   return {
     customerPlan: Number(planDone.plan || 0),
@@ -246,7 +252,7 @@ export function portfolioTotals(projects, estimates, categories) {
   const closed=amounts.includes(null) ? null : roundKopecks(amounts.reduce((s,n)=>s+n,0));
   const performed=projects.map(performedAmount);
   const earned=performed.includes(null) ? null : roundKopecks(performed.reduce((s,n)=>s+n,0));
-  return {budget,expenses,closed,profit:earned===null ? null : roundKopecks(earned-expenses)};
+  return {budget,expenses,closed,profit:profitAfterExpenses(earned,expenses)};
 }
 
 export function confirmedProgress(project, estimates, journal) {

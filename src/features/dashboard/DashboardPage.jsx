@@ -1,5 +1,5 @@
 import React from 'react';
-import { projectProgressReading } from '../../utils/projectEconomyUtils';
+import { projectProfit, projectProgressReading } from '../../utils/projectEconomyUtils';
 import { Bot, Calculator, FileText, Package } from 'lucide-react';
 import DashboardTopBar from '../../components/DashboardTopBar';
 import DashboardStatsGrid from '../../components/DashboardStatsGrid';
@@ -344,6 +344,8 @@ export default function DashboardPage({
           <h2 style={{margin:'0 0 16px',fontSize:'18px',color:'#f8fafc'}}>Ключевые объекты</h2>
           {dashboardProjects.slice(0,dashboardProjectPreviewLimit).map((p,index)=>{
             const bs = dashboardBudgetSpentById.get(String(p.id)) || dashboardBudgetSpentByName.get(p.name) || {works:0,materials:0,unexpected:0,total:0};
+            const profit = typeof projectBudgetSpent === 'function' && ['директор','бухгалтер','сметчик'].includes(subscriptionRole)
+              ? projectProfit(p, bs.total) : null;
             const { percent: realProg, label } = readings[index];
             return (
               <div key={p.id} onClick={()=>{safeSetExpandedProject(p.id);safeNavigateTo('projects');}} style={{padding:'16px',borderRadius:'18px',background:'rgba(30,41,59,.62)',border:'1px solid rgba(148,163,184,.18)',marginBottom:'10px',cursor:'pointer'}}>
@@ -360,6 +362,7 @@ export default function DashboardPage({
                   <div style={{background:'rgba(30,41,59,.6)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'12px',padding:'10px'}} title={'Работы: '+formatRub(bs.works) + '\nМатериалы: '+formatRub(bs.materials)+(bs.unexpected>0?'\nДоп.соглашения: '+formatRub(bs.unexpected):'')}><div style={{color:'#94a3b8',fontSize:'11px'}}>Расходы</div><div style={{fontWeight:'700',color:'#86efac',fontSize:'13px',marginTop:'3px'}}>{formatRub(bs.total)}</div></div></>}
                   <div style={{background:'rgba(30,41,59,.6)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'12px',padding:'10px'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Срок</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{p.deadline||'—'}</div></div>
                 </div>
+                {profit !== null && <div style={{marginTop:8,fontSize:13}}>Прибыль · {formatRub(profit)}</div>}
                 <div style={{marginTop:'10px',padding:'8px 12px',borderRadius:'12px',background:'rgba(234,88,12,.12)',border:'1px solid rgba(234,88,12,.24)',color:'#fed7aa',fontSize:'12px',fontWeight:'700'}}>{realProg<40?'⚠️ AI: низкий темп':realProg>80?'✅ AI: близко к сдаче':'🔵 AI: темп в норме'}</div>
               </div>
             );

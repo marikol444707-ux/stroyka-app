@@ -258,9 +258,16 @@ export const useAppDataLoaders = (ctx) => {
   const interimActsAllowed = (companyContext?.selectedCompany?.role || user?.role) !== 'главный_инженер';
   const payrollAllowed = (companyContext?.selectedCompany?.role || user?.role) !== 'зам_директора';
   // Every financial view needs the same receipts even when opened first on mobile.
+  const applyFullStock = rows => {
+    setMaterials(rows);
+    setMaterialsPage({ ...createMaterialsPageState({ rows }), hasMore: false });
+  };
   const loadCostSources = async (enabled, page) => {
     if (!enabled) return;
+    // Costs include priced project stock without a receipt. The warehouse
+    // search page is only a slice and must never replace the financial snapshot.
     const reads = [
+      ['/materials', applyFullStock],
       ['/supply-deliveries',setSupplyDeliveries], ['/supply-history',setSupplyHistory],
       ...(page === 'accounting' ? [] : [
         ['/warehouse-invoices',setInvoices], ['/accountable-payments',setAccountablePayments],
@@ -608,7 +615,7 @@ export const useAppDataLoaders = (ctx) => {
     if (['projects','site','works','documents','cable'].includes(page)) return loadMobileScopeOnce('mobile:projects-docs', async () => {
       if (canSeeProjectDocs) markEstimatesLoading(true);
       const loadWorkMaterials = isWorkerRole && workMaterialAccountingEnabled();
-      const loadProjectStock = loadWorkMaterials || isWarehouseRole;
+      const loadProjectStock = !isFinanceRole && (loadWorkMaterials || isWarehouseRole);
       const [p,wj,mt,ro,rw,rwin,rdoor,ps,pcl,pres,uw,est,er,bc,abi,hwa,mij,cbj,sva,inspO,warD,pdocs,plet,pmeas,mdrafts,s,u,ct,ia,pw,mp,m,mn,mno,h,tb,pdc,oe,me] = await Promise.all([
         role === 'поставщик' ? Promise.resolve([]) : getApi('/projects'),
         role === 'поставщик' ? Promise.resolve([]) : getApi(pagedPath('/work-journal', {limit: WORK_JOURNAL_PAGE_LIMIT})),
@@ -724,7 +731,7 @@ export const useAppDataLoaders = (ctx) => {
     if (['warehouse','materials'].includes(page)) return loadMobileScopeOnce('mobile:warehouse', async () => {
       if (isWarehouseRole) markEstimatesLoading(true);
       const [m,winv,wm,wmov,h,wh,mt,mij,cbj,sr,sh,sd,tl,th,inv,sup,clientRows,warehouseEstimates] = await Promise.all([
-        role === 'поставщик' ? Promise.resolve([]) : getApi(pagedPath('/materials', {limit: MATERIALS_PAGE_LIMIT})),
+        role === 'поставщик' ? Promise.resolve([]) : getApi(isFinanceRole ? '/materials' : pagedPath('/materials', {limit: MATERIALS_PAGE_LIMIT})),
         (isWarehouseRole || isFinanceRole) ? getApi('/warehouse-invoices') : Promise.resolve([]),
         (isWarehouseRole || isFinanceRole) ? getApi('/warehouse-main') : Promise.resolve([]),
         (isWarehouseRole || isFinanceRole) ? getApi('/warehouse-movements') : Promise.resolve([]),
@@ -748,7 +755,9 @@ export const useAppDataLoaders = (ctx) => {
         if (!Array.isArray(h)) setEstimatesPage({loading:false, error:'Не удалось загрузить историю склада. Обновите страницу.'});
         if (!Array.isArray(warehouseEstimates) || !Array.isArray(h)) mobileLoadedScopesRef.current.delete('mobile:warehouse');
       }
-      setMaterials(Array.isArray(m)?m:[]); resetMaterialsPage(m); setInvoices(Array.isArray(winv)?winv:[]);
+      if (isFinanceRole) applyFullStock(Array.isArray(m) ? m : []);
+      else { setMaterials(Array.isArray(m)?m:[]); resetMaterialsPage(m); }
+      setInvoices(Array.isArray(winv)?winv:[]);
       setWarehouseMain(Array.isArray(wm)?wm:[]); setWarehouseMovements(Array.isArray(wmov)?wmov:[]);
       setHistory(Array.isArray(h)?h:[]); setWarehouses(Array.isArray(wh)?wh:[]);
       setMaterialTransfers(Array.isArray(mt)?mt:[]); applyQualityJournal(mij);
