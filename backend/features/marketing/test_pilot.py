@@ -485,3 +485,176 @@ class PartnerTrials(unittest.TestCase):
         self.order=self.root+'/'+str(uuid4())
         self.send('issue',revision=0,**self.form)
         self.pay('15000','a-14',expected=409)
+
+
+@unittest.skipUnless(os.getenv('COMPANY_CONTEXT_RUN_POSTGRES_INTEGRATION') == '1' and drafts.DB,
+                     'dedicated PostgreSQL required')
+class PortalTests(unittest.TestCase):
+    connection = PilotTests.connection
+    cleanup_schema = PilotTests.cleanup_schema
+    put = PilotTests.put
+    audit = PilotTests.audit
+    send = PartnerTrials.send
+    root = '/users/marketing-advertiser'
+    inbox = '/system/marketing/proposals'
+    sample = '/users/marketing-sample'
+
+    def setUp(self):
+        PilotTests.setUp(self)
+        self.enterContext(patch.dict(os.environ, MARKETING_PARTNERS_ENABLED='1',
+            MARKETING_PORTAL_ENABLED='1', MARKETING_PORTAL_PANEL='[20,21,22,23,24,25,26,27,28,29,30]',
+            MARKETING_PORTAL_BINDINGS='[{"company":11,"owner":8,"workspace":11,"partner":"concrete"},'
+            '{"company":12,"owner":8,"workspace":11,"partner":"supply"}]'))
+        self.date = self.enterContext(patch('backend.features.marketing.partners.today',return_value=DAY.date()))
+        with closing(self.connection()) as db, db.cursor() as cur:
+            for name in ['0169_marketing_partners','0170_marketing_portal']:
+                for _ in range(2):
+                    cur.execute(import_module('migrations.versions.'+name).SCHEMA_SQL)
+            cur.execute("""INSERT INTO companies SELECT i,'Private',true,true,null,33
+                           FROM generate_series(20,30) i""")
+        self.key='/'+str(uuid4())
+        self.form=dict(title='Цемент',alternative='Сухая смесь',description='Доставка',conditions='Со склада',
+                       photo='',minimum=5,starts='2026-12-20',ends='2026-12-21',confirmed=True)
+
+    def request(self, path, body=None, cid=11, **extra):
+        self.viewer.update(companyId=cid,id=100+cid)
+        headers={'X-Company-Mode':'company','X-Company-Id':str(cid),**extra}
+        if body is None:
+            return self.client.get(path,headers=headers)
+        return self.client.put(path,json=body,headers=headers)
+
+    def submit(self):
+        res=self.request(self.root+self.key,self.form)
+        self.assertEqual(res.status_code,200,res.text[:100])
+
+    def create(self):
+        self.submit()
+        result=self.client.put(self.inbox+self.key,json=dict(price='15000',confirmed=True))
+        self.assertEqual(result.status_code,200,result.text[:120])
+        row=self.api.get('/system/marketing/partners').json()['items'][0]
+        self.order='/system/marketing/partners/'+row['id']
+        self.revision=row['revision']
+        self.send('payment',reference='ABC',amount='15000',payer='concrete')
+        self.register()
+
+    def register(self):
+        self.receipt=self.send('register',accepted=True)['state']['receipt']
+
+    def confirm(self,accept=True,expected=200,cid=11):
+        result=self.request(self.root+self.key+'/decision',
+                            dict(confirmed=True,revision=self.revision,accept=accept),cid)
+        self.assertEqual(result.status_code,expected,result.text[:120])
+        if expected==200:
+            self.revision+=1
+
+    def launch(self,expected=200):
+        self.send('approve',expected,rightsUntil='2026-12-31',partnerAgreed=True,labelled=True,receipt=self.receipt)
+        self.send('launch',expected)
+
+    def test_permissions_bad_fields_files_and_replay(self):
+        for change in [dict(link='https://example.org'),dict(title='https://example.org'),
+                       dict(photo='data:image/png;base64,PHN2Zz4='),dict(photo='other/file.jpg'),
+                       dict(action='launch'),dict(alternative='Цемент'),dict(minimum=4),
+                       dict(companyId=12),dict(confirmed=False),dict(ends='2027-02-01')]:
+            self.assertEqual(self.request(self.root+self.key,{**self.form,**change}).status_code,422)
+        self.form['photo']=drafts.png()
+        self.submit()
+        self.submit()
+        items=self.client.get(self.inbox).json()['items']
+        self.assertEqual(len(items),1)
+        self.assertTrue(items[0]['creative']['photo'].startswith('data:image/jpeg;base64,'))
+        self.assertEqual(self.request(self.root,cid=12).json()['items'],[])
+        self.assertEqual(self.request(self.root+self.key,self.form,12).status_code,404)
+        self.assertEqual(self.request(self.root,**{'X-Company-Id':'12'}).status_code,403)
+        self.assertEqual(self.request(self.root,**{'X-Support-Data-Session':'1'}).status_code,403)
+        self.assertEqual(self.request(self.sample,{'action':'open'}).status_code,403)
+        for role in ['зам_директора','platform_admin','system_owner','мастер','поставщик']:
+            self.viewer['role']=role
+            for path,body,cid in [(self.root,None,11),(self.root+self.key,self.form,11),
+                                  (self.root+self.key+'/decision',{},11),(self.sample,{'action':'open'},20)]:
+                self.assertEqual(self.request(path,body,cid).status_code,403)
+        self.viewer['role']='директор'
+        self.actor['role']='platform_admin'
+        self.assertEqual(self.client.get(self.inbox).status_code,403)
+        self.assertEqual(self.client.put(self.inbox+self.key,json={}).status_code,403)
+        self.actor.update(drafts.OWNER)
+        self.actor['companyId']=12
+        self.assertEqual(self.client.get(self.inbox).status_code,404)
+        self.actor.update(drafts.OWNER)
+        with patch.dict(os.environ, MARKETING_PORTAL_BINDINGS=
+                        '[{"company":12,"owner":8,"workspace":11,"partner":"supply"}]'):
+            self.assertEqual(self.client.get(self.inbox).json()['items'],[])
+            self.assertEqual(self.client.put(self.inbox+self.key,json=dict(price='1',confirmed=True)).status_code,404)
+        with patch.dict(os.environ,MARKETING_PORTAL_BINDINGS='invalid'):
+            self.assertEqual(self.request(self.root).status_code,404)
+        with closing(self.connection()) as db, db.cursor() as cur:
+            cur.execute('UPDATE companies SET is_demo=false WHERE id=11')
+            self.assertEqual(self.request(self.root).status_code,403)
+
+    def test_rejection_and_parallel_reservation(self):
+        self.submit()
+        reject=dict(reason='Уточните срок',confirmed=True)
+        self.assertEqual(self.client.put(self.inbox+self.key,json=reject).status_code,200)
+        self.assertEqual(self.client.put(self.inbox+self.key,json=reject).status_code,409)
+        self.assertEqual(self.request(self.root).json()['items'][0]['rejection'],reject['reason'])
+        ids=['/'+str(uuid4()),'/'+str(uuid4())]
+        for key in ids:
+            self.request(self.root+key,self.form)
+        with ThreadPoolExecutor(2) as pool:
+            result=list(pool.map(lambda k:self.client.put(self.inbox+k,json={'confirmed':True,'price':'1'}),ids))
+        self.assertEqual(sorted(r.status_code for r in result),[200,409])
+        self.assertEqual(len(self.client.get(self.inbox).json()['items']),1)
+        self.assertEqual(len(self.api.get('/system/marketing/partners').json()['items']),1)
+
+    def test_no_self_publish_approval_bound_to_receipt_and_period(self):
+        self.create()
+        self.confirm(cid=12,expected=404)
+        other=self.request(self.root,cid=12).json()
+        self.assertEqual(other['items'],[])
+        self.assertEqual(other['busy'],['2026-12-20','2026-12-21'])
+        self.assertEqual(self.request(self.root+self.key+'/decision',{'action':'launch'}).status_code,422)
+        self.launch(409)
+        self.confirm()
+        self.register()
+        self.launch(409)
+        self.confirm()
+        self.send('shift',starts='2026-12-22')
+        self.confirm(expected=409)
+        self.register()
+        self.launch(409)
+        self.confirm()
+        self.launch()
+        self.assertFalse(self.request(self.sample,{'action':'open'},20).json()['available'])
+        self.date.return_value=(DAY+timedelta(days=2)).date()
+        self.assertTrue(self.request(self.sample,{'action':'open'},20).json()['available'])
+        self.confirm(False)
+        self.assertFalse(self.request(self.sample,{'action':'open'},20).json()['available'])
+        self.send('launch',409)
+
+    def test_fixed_variant_aggregate_and_privacy(self):
+        self.create()
+        self.confirm()
+        self.launch()
+        with patch('backend.features.marketing.portal.secrets.choice',side_effect=['A','B']*5+['B']):
+            for cid in range(20,30):
+                result=self.request(self.sample,{'action':'open'},cid).json()
+                self.assertEqual(result['card']['title'],self.form['alternative' if cid%2 else 'title'])
+                if cid==20:
+                    first=result
+                if cid in (20,22,25):
+                    interest={'action':'interest','ticket':result['ticket']}
+                    for _ in range(2):
+                        self.assertTrue(self.request(self.sample,interest,cid).json()['interested'])
+            self.assertEqual(self.request(self.sample,{'action':'open'},20).json()['card'],first['card'])
+        self.assertEqual(self.request(self.sample,{'action':'interest','ticket':first['ticket']},21).status_code,404)
+        self.assertIsNone(self.request(self.root).json()['items'][0]['order']['groups'])
+        self.date.return_value=(DAY+timedelta(days=2)).date()
+        result=self.request(self.root)
+        self.assertIn('no-store',result.headers['Cache-Control'])
+        for hidden in ('opened_by','Private','ticket','workspace','ABC','payments','aiCost','fees','submitted_by'):
+            self.assertNotIn(hidden,result.text)
+        self.assertEqual(result.json()['items'][0]['order']['groups'],[
+            dict(arm='A',opened=5,clicks=2),dict(arm='B',opened=5,clicks=1)])
+        with closing(self.connection()) as db, db.cursor() as cur:
+            cur.execute("UPDATE marketing_comparison SET opened_by=100 WHERE arm='B'")
+        self.assertIsNone(self.request(self.root).json()['items'][0]['order']['groups'])

@@ -114,6 +114,8 @@ def _select(cur, cid, uid, role, day, issue=None, skip_jev=False):
 
 
 def register_pilot(app, get_db, require_roles, scoped_user, audit):
+    from .portal import register_portal
+    register_portal(app, get_db, require_roles, scoped_user, audit)
     owner = require_roles('system_owner')
     results.register_results(app, ADMIN, get_db, owner, _operator, _transaction, audit)
     viewer = require_roles(*ROLES, dependency=scoped_user)

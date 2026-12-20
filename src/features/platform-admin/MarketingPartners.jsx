@@ -1,41 +1,11 @@
 import {useEffect,useRef,useState} from 'react';
 
+import {rub,period,labels,printDocument} from '../marketing/placementDocuments';
+import {ProposalList,Comparison} from '../marketing/PlacementPortal';
+export {documentText} from '../marketing/placementDocuments';
+
 const root='/system/marketing/partners';
-const rub=kop=>kop==null?'—':(kop/100).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';
 const date=value=>value.split('-').reverse().join('.');
-const period=item=>date(item.starts)+' — '+date(item.ends);
-const labels={blocked:'Ожидает проверки',review:'Нужна сверка',cancelled:'Отменён',running:'Учебный показ',
-  scheduled:'Запланирован',ready:'Готов к запуску',ended:'Завершён',closed:'Закрыт'};
-
-export function documentText(row,kind){
-  const d=row.snapshot;
-  const closed=row.state.closed;
-  const lines=['УЧЕБНЫЙ ОБРАЗЕЦ · НЕ ДЛЯ ОПЛАТЫ',kind+' № '+d.number,'Дата выпуска '+date(kind==='Акт'?closed.date:d.issued),'',
-    'Исполнитель · '+d.seller.name,d.seller.bank+' · '+d.seller.signer,'',
-    'Рекламодатель и плательщик · '+d.buyer.name,d.buyer.bank+' · '+d.buyer.signer,'',
-    d.placement,'«'+d.title+'» · версия '+row.version];
-  if(kind==='Акт'){
-    lines.push(period(row),'Услуги оказаны на сумму '+rub(closed.provided),
-      'Поступило '+rub(row.paid),'Возвращено '+rub(row.refunded),'Остаток к сверке '+rub(row.balance-closed.provided));
-  }else{
-    lines.push(period(d),'Стоимость размещения '+rub(d.price),d.terms);
-    if(kind==='Допсоглашения') row.state.history.forEach((item,index)=>
-      lines.push('Перенос № '+(index+1)+' от '+date(item.date)+' · '+period(item)));
-  }
-  return lines.join('\n');
-}
-
-function printDocument(row,kind){
-  const win=window.open('','_blank');
-  if(!win){window.alert('Разрешите открытие окна для печати.');return;}
-  win.opener=null;
-  win.document.title=kind+' · '+row.snapshot.number;
-  const text=win.document.createElement('pre');
-  text.style.cssText='font:16px/1.6 system-ui;white-space:pre-wrap;overflow-wrap:anywhere;margin:32px';
-  text.textContent=documentText(row,kind);
-  win.document.body.appendChild(text);
-  win.print();
-}
 
 function Issue({head,locked,info,submit}){
   const [start,setStart]=useState(info.today);
@@ -64,7 +34,8 @@ function Operations({row,submit,today}){
   const [amount,setAmount]=useState('');
   const [start,setStart]=useState(today);
   const [rights,setRights]=useState('');
-  const [agreed,setAgreed]=useState(false);
+  const [manual,setAgreed]=useState(false);
+  const agreed=row.state.portal?!!row.state.portal.agreed:manual;
   const [labelled,setLabelled]=useState(false);
   const [provided,setProvided]=useState('');
   const [ai,setAi]=useState('');
@@ -100,7 +71,8 @@ function Operations({row,submit,today}){
         </div>
         {s.receipt && <>
           <label>Права действуют до<input type="date" min={row.ends} value={rights} onChange={e=>setRights(e.target.value)}/></label>
-          <label className="mk-check"><input type="checkbox" checked={agreed} onChange={e=>setAgreed(e.target.checked)}/>Партнёр согласовал версию {row.version}, срок и условия</label>
+          {s.portal?<p>{agreed?'Рекламодатель согласовал материалы в кабинете.':s.portal.refused?'Рекламодатель отказался.':'Ожидается решение рекламодателя в кабинете.'}</p>:
+          <label className="mk-check"><input type="checkbox" checked={agreed} onChange={e=>setAgreed(e.target.checked)}/>Партнёр согласовал версию {row.version}, срок и условия</label>}
           <label className="mk-check"><input type="checkbox" checked={labelled} onChange={e=>setLabelled(e.target.checked)}/>Проверил права, площадку, пометку «Реклама» и идентификатор</label>
           {action('approve','Утвердить размещение',{rightsUntil:rights,partnerAgreed:agreed,labelled,receipt:s.receipt},
             !agreed || !labelled || rights<row.ends || !row.current || !!s.review)}
@@ -138,6 +110,7 @@ function Trial({row,submit,today}){
   return <article>
     <div className="mk-row"><strong>{d.buyer.name} · {d.title} · v{row.version}</strong><b>{labels[row.status]}</b></div>
     <p>{period(row)} · {d.placement}</p>
+    {s.portal && <Comparison groups={row.groups} minimum={s.portal.minimum} title={d.title} alternative={s.portal.alternative}/>}
     <dl>{metrics.map(([name,value])=><div key={name}><dt>{name}</dt><dd>{rub(value)}</dd></div>)}</dl>
     <div className="mk-actions">{['Договор','Счёт',...(s.history.length?['Допсоглашения']:[]),...(s.closed?['Акт']:[])].map(kind=>
       <button type="button" key={kind} onClick={()=>printDocument(row,kind)}>{kind} · печать</button>)}</div>
@@ -203,6 +176,7 @@ export default function MarketingPartners({sendJson,head,locked}){
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     {info && <fieldset disabled={busy}>
+      {info.portalEnabled && <ProposalList owner send={sendJson} onAccepted={()=>{setOffset(0);setRefresh(v=>v+1);}}/>}
       <Issue head={head} info={info} locked={locked} submit={submit}/>
       {info.items.map(row=><Trial key={row.id} row={row} today={info.today} submit={submit}/>)}
       <div className="mk-actions">

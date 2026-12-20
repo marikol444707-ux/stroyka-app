@@ -7,6 +7,7 @@ from uuid import UUID
 from fastapi import Depends, HTTPException, Request, Response
 from psycopg2.extras import Json
 
+from .portal_config import settings as portal_settings
 from .drafts import _read, _scope, editor_enabled
 from .pilot import MOSCOW, _transaction
 
@@ -129,6 +130,8 @@ def blockers(row):
         reasons.append('Поступление за вычетом возвратов должно совпадать со счётом')
     if not state.get('receipt'):
         reasons.append('Нет подтверждения учебного ОРД')
+    if 'portal' in state and not state['portal'].get('agreed'):
+        reasons.append('Нет согласия рекламодателя в кабинете')
     if not state.get('approved'):
         reasons.append('Требуется согласование')
     elif day(state['approved']['rightsUntil']) < max(days, row['ends']):
@@ -163,6 +166,11 @@ def apply(cur, row, action, data):
     check(not s.get('closed'), 'Период закрыт')
     check(not s.get('cancelled') or action in ('refund', 'reverse', 'close', 'resolve'),
           'Заказ отменён')
+    portal = s.get('portal')
+    if portal and action in ('shift','register'):
+        portal.update(agreed=False, refused=False)
+    if portal and action in ('approve','launch'):
+        check(portal.get('agreed'), 'Нужно согласие рекламодателя в кабинете')
     bank_ref = None
     if action in ('payment', 'refund'):
         bank_ref = reference(data['reference'])
@@ -230,7 +238,7 @@ def apply(cur, row, action, data):
     return bank_ref
 
 
-def orders(cur, scope, order_id=None, offset=0):
+def orders(cur, scope, order_id=None, offset=0, lock=True):
     cur.execute("""SELECT t.id,t.draft_id AS "draftId",t.version,t.snapshot,t.revision,t.starts,t.ends,t.state,
                           NOT EXISTS (SELECT 1 FROM marketing_draft_versions n
                                       WHERE n.draft_id=t.draft_id AND n.version>t.version) AS current
@@ -239,7 +247,7 @@ def orders(cur, scope, order_id=None, offset=0):
                    WHERE v.author_id=%s AND v.company_id IS NOT DISTINCT FROM %s
                      AND (%s::uuid IS NULL OR t.id=%s)
                    ORDER BY t.created_at DESC,t.id LIMIT 26 OFFSET %s"""
-                + (' FOR UPDATE OF t' if order_id else ''), (*scope, order_id, order_id, offset))
+                + (' FOR UPDATE OF t' if order_id and lock else ''), (*scope, order_id, order_id, offset))
     return cur.fetchall()
 
 
@@ -257,7 +265,14 @@ def register_partners(app, deps, audit):
         check(0 <= offset <= 1000000, 'Проверьте страницу', 422)
         with _transaction(deps['get_db']) as cur:
             rows = orders(cur, scope, offset=offset)
-            return dict(today=today(), partners={k:v['name'] for k,v in PARTNERS.items()},
+            portal = any(v[:2] == scope for v in portal_settings()[0].values())
+            if portal:
+                from .portal import report
+                for row in rows[:25]:
+                    plan = row['state'].get('portal')
+                    if plan:
+                        row['groups'] = report(cur,row,plan['minimum'],plan['alternative'])
+            return dict(today=today(), portalEnabled=portal, partners={k:v['name'] for k,v in PARTNERS.items()},
                         items=[present(row) for row in rows[:25]], more=len(rows)>25)
 
     @app.put(ROOT+'/{order_id}')
@@ -291,6 +306,13 @@ def register_partners(app, deps, audit):
                 check(action != 'issue' and row['revision'] == data['revision'],
                       'Заказ изменился. Обновите список.')
                 apply_state = row['state']
+                if 'portal' in apply_state and action in ('approve','launch'):
+                    cid = apply_state['portal']['company']
+                    check(portal_settings()[0].get(cid) == (*scope,row['snapshot']['partner']),
+                          'Связь с рекламодателем отключена')
+                    cur.execute('''SELECT id FROM companies WHERE id=%s AND is_demo AND active
+                                   AND suspended_at IS NULL FOR SHARE''', (cid,))
+                    check(cur.fetchone(), 'Рекламодатель недоступен')
                 bank = apply(cur, row, action, fields)
                 if not apply_state['active'] and today() < row['starts']:
                     apply_state['started'] = False
