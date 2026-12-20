@@ -10453,6 +10453,69 @@
           "callable": "_dep",
           "parameter": "current_user",
           "roles": [
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/system/marketing/drafts"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/system/marketing/drafts/{draft_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/system/marketing/drafts/{draft_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
             "billing_admin",
             "platform_admin",
             "system_owner"

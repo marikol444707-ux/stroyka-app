@@ -15,6 +15,7 @@ import { PROJECT_OBJECT_ROLES } from '../../constants/roles';
 import { clearPrivateBrowserStorage } from '../app-shell/privateBrowserStorage';
 import DemoRequestsPanel from './DemoRequestsPanel';
 import SupportDataAccessPanel from './SupportDataAccessPanel';
+import MarketingEditor from './MarketingEditor';
 import CompanyPlans from './CompanyPlans';
 import UsagePanel from './UsagePanel';
 import PdIncidentPanel from './PdIncidentPanel';
@@ -25,6 +26,7 @@ import { formatRub } from '../../utils/formatMoney';
 
 function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp, badge, API}) {
   const [tab, setTab] = useState('dashboard');
+  const marketingDirty = useRef(false);
   const [selectedId, setSelectedId] = useState(null);
   const [watchAll, setWatchAll] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -157,6 +159,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
   const followupChannelLabels = {call:'Звонок',email:'Email',messenger:'Мессенджер',meeting:'Встреча'};
   const followupStatusLabels = {open:'Открыта',contacted:'Связались',waiting:'Ждем клиента',done:'Закрыта',cancelled:'Отменена'};
   const canManagePlatform = ['system_owner','platform_admin'].includes(user.role);
+  const canEditMarketing = canManagePlatform && dashboard?.marketingEditor === true;
   const canManageBilling = ['system_owner','platform_admin','billing_admin'].includes(user.role);
   const canManageTeam = user.role === 'system_owner';
   const canUseSupport = ['system_owner','platform_admin','platform_support'].includes(user.role);
@@ -175,6 +178,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     return fetch(API + path, {...options, headers});
   }, [API, authHeaders]);
   const auditActionLabels = {
+    marketing_draft_saved: 'Сохранена версия баннера',
     platform_account_created: 'Создан аккаунт',
     company_created: 'Создана компания',
     company_soft_suspended: 'Мягкая заморозка',
@@ -920,6 +924,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     canViewClientUsers && {id:'clientUsers', label:'👤 Пользователи клиентов'},
     {id:'tariffs', label:'💼 Тарифы'},
     canManageBilling && {id:'payments', label:'💰 Платежи'},
+    canEditMarketing && {id:'marketing', label:'Маркетинг'},
     canUseFollowups && {id:'followups', label:'📞 Задачи'},
     canManagePlatform && {id:'demos', label:'🎁 Демо-заявки'},
     canUseSupport && {id:'support', label:'🛟 Поддержка'},
@@ -945,7 +950,11 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
           <button className="system-owner-cabinet__logout" onClick={()=>{clearPrivateBrowserStorage();localStorage.removeItem('authToken');localStorage.removeItem('user');setUser(null);}} style={{...btnG,fontSize:'12px'}}>Выйти</button>
         </header>
 
-        <OwnerNavigation tabs={TABS} tab={tab} select={id => { setSelectedId(null); setTab(id); }} />
+        <OwnerNavigation tabs={TABS} tab={tab} select={id => {
+          if (id !== tab && marketingDirty.current && !window.confirm('Выйти без сохранения баннера?')) return;
+          setSelectedId(null);
+          setTab(id);
+        }} />
         {loadFailed && <div role="alert" className="owner-finder">Не все данные загрузились. <button onClick={loadAll}>Повторить загрузку</button></div>}
         {tab === 'dashboard' && <CompanyFinder companies={companies} selectedId={selectedId}
           choose={setSelectedId} tariffById={tariffById} jev={jevFeatureData.companies}
@@ -987,6 +996,9 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
             sendJson={sendJson}
             fetchJson={fetchJson}
           />
+        )}
+        {tab === 'marketing' && canEditMarketing && (
+          <MarketingEditor dirtyRef={marketingDirty} key={[user.id, user.companyId, user.role].join('-')} sendJson={sendJson} />
         )}
         {tab==='features' && canManagePlatform && (
           <CompanyFeaturesPanel

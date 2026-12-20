@@ -3,7 +3,7 @@ import { formatRub } from '../../utils/formatMoney';
 
 const groups = [
   ['Управление', ['dashboard', 'usage', 'system']],
-  ['Клиенты и продажи', ['companies', 'clientUsers', 'demos', 'followups']],
+  ['Клиенты и продажи', ['companies', 'clientUsers', 'demos', 'followups', 'marketing']],
   ['Продукты и деньги', ['tariffs', 'features', 'payments']],
   ['Помощь', ['support', 'dataSupport']],
   ['Контроль', ['team', 'audit', 'pdIncident']],

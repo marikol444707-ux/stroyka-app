@@ -179,7 +179,7 @@ class ReleaseChecks(unittest.TestCase):
             self.assertTrue(checked['rollback_verified'])
             self.assertEqual(checked['duplicate_groups'], 0)
             self.assertEqual(checked['missing_numbers'], 0)
-            self.assertEqual(sorted(int(step[:4]) for step in checked['seconds']), list(range(143, 165)))
+            self.assertEqual(sorted(int(step[:4]) for step in checked['seconds']), list(range(143, 166)))
             self.assertIn('0151_site_rate_money', checked['seconds'])
             self.assertIn('0152_hidden_act_review', checked['seconds'])
             self.assertIn('0153_customer_act_payments', checked['seconds'])
@@ -194,6 +194,7 @@ class ReleaseChecks(unittest.TestCase):
             self.assertIn('0162_expense_rejection', checked['seconds'])
             self.assertIn('0163_module_billing', checked['seconds'])
             self.assertIn('0164_supplier_return_batches', checked['seconds'])
+            self.assertIn('0165_marketing_drafts', checked['seconds'])
             self.assertEqual(checked['api_columns'], ['company_id','owner_scope','project_id'])
             with self.db.cursor() as cur:
                 cur.execute("SELECT id,agreement_number FROM unexpected_works ORDER BY id")
@@ -206,7 +207,7 @@ class ReleaseChecks(unittest.TestCase):
             upgrade()
             with self.db.cursor() as cur:
                 cur.execute('SELECT version_num FROM alembic_version')
-                self.assertEqual(cur.fetchone()[0],'0164_supplier_return_batches')
+                self.assertEqual(cur.fetchone()[0],'0165_marketing_drafts')
                 cur.execute("""SELECT p.company_id,p.amount::text,k.document_id FROM project_payments p
                                 LEFT JOIN customer_act_payments k ON k.payment_id=p.id""")
                 self.assertEqual(cur.fetchall(), [(2, '71.15', None)])
