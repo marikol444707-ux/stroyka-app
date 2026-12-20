@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sections } from './sectionCatalog';
+import MarketingPilot from './MarketingPilot';
 import MarketingAssistant from './MarketingAssistant';
 import './MarketingEditor.css';
 
@@ -61,7 +62,7 @@ function Preview({data}) {
   </section>;
 }
 
-export default function MarketingEditor({sendJson, dirtyRef}) {
+export default function MarketingEditor({sendJson, dirtyRef, pilot=false}) {
   const [session,setSession] = useState(0);
   const [aiAvailable,setAiAvailable] = useState(false);
   const [items, setItems] = useState([]);
@@ -185,7 +186,7 @@ export default function MarketingEditor({sendJson, dirtyRef}) {
   }
   return <section className="mk-editor" aria-label="Маркетинг">
     <div className="mk-row">
-      <div><h2>Маркетинг</h2><p>Личные черновики. Показ клиентам отключён.</p></div>
+      <div><h2>Маркетинг</h2><p>{pilot?'Тестовые показы только в учебных компаниях.':'Личные черновики. Показ клиентам отключён.'}</p></div>
       <button type="button" disabled={busy} onClick={()=>{if(canLeave())accept(null);}}>＋ Новый баннер</button>
     </div>
     <div className="mk-actions">
@@ -244,5 +245,6 @@ export default function MarketingEditor({sendJson, dirtyRef}) {
         </section>
       </div>
     </div>
+    {pilot && <MarketingPilot sendJson={sendJson} head={head} locked={busy || dirty || viewing!==current}/>}
   </section>;
 }

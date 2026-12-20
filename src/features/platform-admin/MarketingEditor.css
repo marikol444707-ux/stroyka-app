@@ -53,3 +53,10 @@
 .mk-ai small{color:#536a6d}
 .mk-ai article img{width:100%;max-height:200px;object-fit:contain;display:block;margin-bottom:10px}
 .mk-ai button{overflow-wrap:anywhere}
+.mk-editor .mk-pilot{margin-top:16px}
+.mk-pilot fieldset{margin:16px 0 0;border:0;border-top:1px solid #dce5e2;padding:0}
+.mk-pilot legend{font-weight:700;padding:0 12px 0 0}
+.mk-editor .mk-check{display:flex;align-items:center;gap:10px;margin:14px 0}
+.mk-editor .mk-check input{flex:0 0 20px;width:20px;height:20px;min-height:20px;margin:0;accent-color:#086453}
+.mk-pilot .mk-plan{border-top:1px solid #dce5e2;margin-top:12px;padding-top:12px}
+.mk-pilot .mk-stop{color:#ac321b;border-color:#dbaa9e}

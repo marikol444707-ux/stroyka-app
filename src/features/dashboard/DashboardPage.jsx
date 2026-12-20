@@ -13,6 +13,7 @@ import {
 import { isOpenAiStatus } from '../../utils/statusMetaUtils';
 import {useLatestDirectorDailyBrief} from './useLatestDirectorDailyBrief';
 import SubscriptionExpiryNotice from './SubscriptionExpiryNotice';
+import PilotOffer from './PilotOffer';
 import { projectPaymentObjectCost } from '../../utils/projectPaymentUtils';
 import { displayedProjectBudget } from '../../utils/projectBudgetDisplay';
 import { formatRub } from '../../utils/formatMoney';
@@ -337,6 +338,7 @@ export default function DashboardPage({
         onOpenChat={()=>safeSetShowChatPanel(true)}
       />
       <DashboardStatsGrid showMoney={showMoney} dashboardProjects={dashboardProjects} budgetTotal={dashboardBudgetTotal} avgProg={avgProg} progressLabel={progressLabel} totalDone={totalDone} totalExpenses={typeof projectBudgetSpent==='function' ? totalDone : dashboardAccountingExpenses} setActivePage={safeSetActivePage} navigateTo={safeNavigateTo} setAccountingTab={safeSetAccountingTab}/>
+      <PilotOffer API={API} user={user} companyContext={companyContext}/>
       {showDashboardExtra&&<DashboardDirectorAiPanel API={API} sabyCompanyId={sabyCompanyId} projects={projectsList} isLeadership={isLeadershipUser} latestDailyBriefState={latestDailyBriefState} directorSkillCards={directorSkillCards} dailyReportDate={dailyReportDate} setDailyReportDate={safeSetDailyReportDate} canUseDirectorAgent={canUseDirectorAgent} directorAgentLoading={directorAgentLoading} askDirectorAgent={safeAskDirectorAgent} directorAgentQuestion={directorAgentQuestion} setDirectorAgentQuestion={safeSetDirectorAgentQuestion} isMobile={isMobile} directorAgentAnswer={directorAgentAnswer} directorAgentError={directorAgentError} directorAgentSteps={directorAgentSteps}/>}
       {showDashboardExtra&&<DashboardSupplyPanel showSupplyDashboard={showSupplyDashboard} user={user} openSupplyDashboard={openSupplyDashboard} supplyPendingRequests={supplyPendingRequests} supplyOffersToReview={supplyOffersToReview} supplyInvoicesToPay={supplyInvoicesToPay} supplyInvoiceDebt={supplyInvoiceDebt}/>}
       <div style={{display:'grid',gridTemplateColumns:isMobile?'1fr':'1.3fr 0.7fr',gap:'16px'}}>

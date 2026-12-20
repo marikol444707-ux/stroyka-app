@@ -178,6 +178,8 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     return fetch(API + path, {...options, headers});
   }, [API, authHeaders]);
   const auditActionLabels = {
+    marketing_pilot_approved: 'Назначен учебный показ баннера',
+    marketing_pilot_stopped: 'Остановлен учебный показ',
     marketing_draft_saved: 'Сохранена версия баннера',
     marketing_ai_reserved: 'Резерв на генерацию баннера',
     marketing_ai_finished: 'Обработка запроса на генерацию баннера',
@@ -1000,7 +1002,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
           />
         )}
         {tab === 'marketing' && canEditMarketing && (
-          <MarketingEditor dirtyRef={marketingDirty} key={[user.id, user.companyId, user.role].join('-')} sendJson={sendJson} />
+          <MarketingEditor pilot={dashboard?.marketingPilot===true && user.role==='system_owner'} dirtyRef={marketingDirty} key={[user.id, user.companyId, user.role].join('-')} sendJson={sendJson} />
         )}
         {tab==='features' && canManagePlatform && (
           <CompanyFeaturesPanel
