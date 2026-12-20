@@ -5,6 +5,7 @@ import {
   describeClientCardSource,
 } from './companyOnboarding';
 import ClientContractsPanel from './ClientContractsPanel';
+import { CompanyFinder, OwnerNavigation, ServiceHealth } from './OwnerWorkspace';
 import CompanyFeaturesPanel from './CompanyFeaturesPanel';
 import { formatPaymentLockDate } from '../billing/paymentAccess';
 import OrganizationParticipants from './OrganizationParticipants';
@@ -14,14 +15,19 @@ import { PROJECT_OBJECT_ROLES } from '../../constants/roles';
 import { clearPrivateBrowserStorage } from '../app-shell/privateBrowserStorage';
 import DemoRequestsPanel from './DemoRequestsPanel';
 import SupportDataAccessPanel from './SupportDataAccessPanel';
+import CompanyPlans from './CompanyPlans';
 import UsagePanel from './UsagePanel';
 import PdIncidentPanel from './PdIncidentPanel';
 import CompanyExportButton from './CompanyExportButton';
 import { ClientUserAccessButton, ClientUserDeleteButton, ClientUserDeleteModal, ClientUserFactLine, ClientUserSelectBox, canDeleteClientUser, submitClientUserAccess } from './clientUserAccess';
+import { ModuleReceipt } from './ModuleSales';
 import { formatRub } from '../../utils/formatMoney';
 
 function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, inp, badge, API}) {
   const [tab, setTab] = useState('dashboard');
+  const [selectedId, setSelectedId] = useState(null);
+  const [watchAll, setWatchAll] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [demoCompany, setDemoCompany] = useState({company:null, users:[]});
   const [dashboard, setDashboard] = useState(null);
   const [companies, setCompanies] = useState([]);
@@ -44,13 +50,14 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     platformAccountId:'', platformAccountName:'', name:'', shortName:'', inn:'', kpp:'', ogrn:'',
     legalAddress:'', actualAddress:'', directorName:'', directorPosition:'', basis:'',
     bankName:'', bik:'', rs:'', ks:'', contactName:'', contactPhone:'', contactEmail:'', website:'',
-    plan:'demo', trialDays:30, monthlyFee:'', maxProjects:'', maxUsers:'', notes:'',
+    plan:'demo', trialDays:tariffs.find(t => t.id === 'demo')?.trialDays || 14, monthlyFee:'', maxProjects:'', maxUsers:'', notes:'',
   };
   const [newCompany, setNewCompany] = useState(emptyCompanyForm);
   const [clientCardScanning, setClientCardScanning] = useState(false);
   const [clientCardRecognition, setClientCardRecognition] = useState(null);
   const [companyPreview, setCompanyPreview] = useState(null);
   const [companyPreviewLoading, setCompanyPreviewLoading] = useState(false);
+  const [pricingCompany, setPricingCompany] = useState(null);
   const [contractCompanyId, setContractCompanyId] = useState(null);
   const [participantsCompanyId,setParticipantsCompanyId] = useState(null);
   const [newPayment, setNewPayment] = useState(() => pendingPayment(user.id) || {companyId:'',clientContractId:'',amount:'',paymentDate:new Date().toISOString().split('T')[0],method:'card',invoiceNumber:'',periodStart:'',periodEnd:'',notes:''});
@@ -231,7 +238,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
       if (clientUserFilters.search.trim()) clientUserParams.set('search', clientUserFilters.search.trim());
       const [d, c, p, bd, bc, pp, pf, dr, t, a, cu, u, s, jf, demoCo] = await Promise.all([
         fetchJson('/system/dashboard', null),
-        fetchJson('/system/companies', []),
+        fetchJson('/system/companies', null),
         canManageBilling ? fetchJson('/system/payments', []) : Promise.resolve([]),
         canManageBilling ? fetchJson('/system/billing-documents', []) : Promise.resolve([]),
         canManageBilling ? fetchJson('/system/billing-contract-options', []) : Promise.resolve([]),
@@ -259,9 +266,10 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
       setClientUsers(Array.isArray(cu)?cu:[]);
       setPlatformUsers(Array.isArray(u)?u:[]);
       setSupportSessions(Array.isArray(s)?s:[]);
-      setJevFeatureData(jf && Array.isArray(jf.companies) ? jf : { companies: [], enabledCompanies: 0, potentialMonthlyRevenue: '0.00' });
+      setJevFeatureData(jf && Array.isArray(jf.companies) ? {...jf, contracts:Array.isArray(bc) ? bc : []} : { companies: [], enabledCompanies: 0, potentialMonthlyRevenue: '0.00' });
       setDemoCompany(demoCo && Object.prototype.hasOwnProperty.call(demoCo, 'company') ? demoCo : {company:null, users:[]});
-    } catch(_){}
+      setLoadFailed(!d || !Array.isArray(c));
+    } catch(_) { setLoadFailed(true); }
 	  }, [auditFilters, canManageBilling, canManagePlatform, canManageTeam, canUseFollowups, canUseSupport, canViewClientUsers, clientUserFilters, fetchJson]);
 	  useEffect(()=>{ loadAll(); }, [loadAll]);
 
@@ -648,20 +656,20 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     setClientUserFilters(filters);
     setTab('clientUsers');
   };
-  const extendCompanyTrial = async (company) => {
-    const days = window.prompt('Продлить триал на сколько дней?', '30');
-    if (!days) return;
-    const daysNumber = Number(days);
-    if (!Number.isFinite(daysNumber) || daysNumber <= 0) {
-      alert('Укажите положительное количество дней.');
-      return;
-    }
-    const base = new Date(company.trial_until || new Date());
-    const today = new Date();
-    const newDate = base > today ? base : today;
-    newDate.setDate(newDate.getDate() + daysNumber);
-    await sendJson('/system/companies/'+company.id, {method:'PUT', body:JSON.stringify({trialUntil:newDate.toISOString().split('T')[0], paymentStatus:'trial'})});
-    await loadAll();
+  const openPricing = company => {
+    setPricingCompany(company.id);
+    setTab('tariffs');
+  };
+  const prepareTariffInvoice = quote => {
+    const target = quote.after;
+    setNewBillingDocument({
+      companyId:target.companyId, clientContractId:'', documentType:'invoice', status:'draft',
+      amount:target.monthlyFee, issueDate:new Date().toISOString().split('T')[0], dueDate:'',
+      periodStart:'', periodEnd:'', paymentProvider:'manual', paymentUrl:'', fileUrl:'',
+      notes:'Тариф «'+tariffById[target.plan].name+'» за один месяц. Скидка '+quote.discount+'%.',
+    });
+    setShowNewBillingDocument(true);
+    setTab('payments');
   };
   const markCompanyOverdue = async (company) => {
     if (!window.confirm('Пометить компанию "'+(company.name || '—')+'" как просрочку? Доступ не отключится автоматически.')) return;
@@ -706,7 +714,9 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     setTab('payments');
   };
   const openCompanyBillingDocument = (company) => {
-    setNewBillingDocument({...newBillingDocument, companyId:company.id, clientContractId:'', amount:company.monthly_fee || '', documentType:'invoice'});
+    setNewBillingDocument({companyId:company.id, clientContractId:'', amount:company.monthly_fee || '', documentType:'invoice',
+      status:'draft', issueDate:new Date().toISOString().split('T')[0], dueDate:'', periodStart:'', periodEnd:'',
+      paymentProvider:'manual', paymentUrl:'', fileUrl:'', notes:''});
     setShowNewBillingDocument(true);
     setTab('payments');
   };
@@ -921,7 +931,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
   ].filter(Boolean);
 
   return (
-    <div className="system-owner-cabinet" style={{minHeight:'100vh',backgroundColor:C.bg}}>
+    <div className="system-owner-cabinet" style={{'--owner-text':C.text, '--owner-muted':C.textSec, '--owner-border':C.border, '--owner-card':C.bgWhite, minHeight:'100vh',backgroundColor:C.bg}}>
       <div style={{maxWidth:'1100px',margin:'0 auto'}}>
         {/* Шапка */}
         <header className="system-owner-cabinet__header">
@@ -935,12 +945,33 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
           <button className="system-owner-cabinet__logout" onClick={()=>{clearPrivateBrowserStorage();localStorage.removeItem('authToken');localStorage.removeItem('user');setUser(null);}} style={{...btnG,fontSize:'12px'}}>Выйти</button>
         </header>
 
-        {/* Вкладки */}
-        <div className="platform-section-nav" role="group" aria-label="Разделы кабинета платформы" style={{borderBottom:'1.5px solid '+C.border}}>
-          {TABS.map(t=>(
-            <button type="button" key={t.id} aria-pressed={tab===t.id} onClick={()=>setTab(t.id)} style={{padding:'10px 16px',border:'none',backgroundColor:'transparent',cursor:'pointer',fontSize:'13px',fontWeight:tab===t.id?'700':'400',color:tab===t.id?C.accent:C.textSec,borderBottom:tab===t.id?'2px solid '+C.accent:'2px solid transparent',whiteSpace:'nowrap'}}>{t.label}</button>
-          ))}
-        </div>
+        <OwnerNavigation tabs={TABS} tab={tab} select={id => { setSelectedId(null); setTab(id); }} />
+        {loadFailed && <div role="alert" className="owner-finder">Не все данные загрузились. <button onClick={loadAll}>Повторить загрузку</button></div>}
+        {tab === 'dashboard' && <CompanyFinder companies={companies} selectedId={selectedId}
+          choose={setSelectedId} tariffById={tariffById} jev={jevFeatureData.companies}
+          actions={{
+            directory: () => setTab('companies'),
+            features: canManagePlatform && (() => setTab('features')),
+            invoice: canManageBilling && openCompanyBillingDocument,
+            task: canUseFollowups && (c => openFollowupForm(c, c.plan === 'demo' ? 'demo' : 'payment')),
+            people: canViewClientUsers && (c => {
+              const filters = {...emptyClientUserFilters, companyId:String(c.id)};
+              setClientUserFilters(filters);
+              setClientUserDraftFilters(filters);
+              setTab('clientUsers');
+            }),
+            history: c => {
+              const filters = {...emptyAuditFilters, companyId:String(c.id)};
+              setAuditFilters(filters);
+              setAuditDraftFilters(filters);
+              setTab('audit');
+            },
+          }} />}
+        {selectedId && ['companies','features'].includes(tab) && <div className="owner-actions owner-finder">
+          <b>{companies.find(c => c.id === selectedId)?.name} · ID {selectedId}</b>
+          <button onClick={() => setTab('dashboard')}>К сводке клиента</button>
+          <button onClick={() => setSelectedId(null)}>Показать все компании</button>
+        </div>}
 
         {/* Дашборд */}
         {tab==='pdIncident' && user.role === 'system_owner' && (
@@ -962,6 +993,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
             API={API}
             C={C}
             data={jevFeatureData}
+            selectedId={selectedId}
             sendJson={sendJson}
             onReload={loadAll}
           />
@@ -1014,20 +1046,20 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
               {canUseFollowups && <button onClick={()=>setTab('followups')} style={{...btnO,padding:'7px 12px',fontSize:'12px'}}>Открыть задачи</button>}
             </div>
             {accessWatchlist.length===0 && <div style={{padding:'18px',textAlign:'center',color:C.textMuted,fontSize:'12px'}}>По демо и оплатам критичных действий нет</div>}
-            {accessWatchlist.slice(0,8).map(company=>{
+            {(watchAll ? accessWatchlist : accessWatchlist.slice(0,8)).map(company=>{
               const state = company.billing_state || {};
               const colors = billingColorSet(state.level);
               const isDemoCompany = company.plan === 'demo';
               const isSuspended = Boolean(company.suspended_at || state.status === 'soft_frozen');
               return (
-                <div key={company.id} style={{padding:'10px 0',borderTop:'1px solid '+C.border,display:'grid',gridTemplateColumns:'minmax(220px,1fr) auto',gap:'10px',alignItems:'center'}}>
+                <div key={company.id} style={{padding:'10px 0',borderTop:'1px solid '+C.border,display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,270px),1fr))',gap:'10px',alignItems:'center'}}>
                   <div style={{minWidth:0}}>
                     <b style={{color:C.text,fontSize:'13px',display:'block',overflowWrap:'anywhere'}}>{company.name}</b>
                     <p style={{color:C.textSec,fontSize:'11px',margin:'3px 0 0',overflowWrap:'anywhere'}}>{company.platform_account_name || 'аккаунт не связан'} · {state.reason || 'проверьте доступ'}</p>
                   </div>
                   <div style={{display:'flex',gap:'6px',alignItems:'center',justifyContent:'flex-end',flexWrap:'wrap'}}>
                     <span style={badge(colors.color,colors.bg,colors.border)}>{state.label || 'проверить'}</span>
-                    {canManagePlatform && isDemoCompany && <button onClick={()=>extendCompanyTrial(company)} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Продлить</button>}
+                    {canManagePlatform && isDemoCompany && <button onClick={()=>openPricing(company)} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Продлить</button>}
                     {canManagePlatform && !isDemoCompany && state.status !== 'payment_overdue' && <button onClick={()=>markCompanyOverdue(company)} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Просрочка</button>}
                     {canManageBilling && <button onClick={()=>openCompanyBillingDocument(company)} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Счет</button>}
                     {canManageBilling && <button onClick={()=>openCompanyPayment(company)} style={{...btnO,padding:'5px 10px',fontSize:'11px'}}>Оплата</button>}
@@ -1038,17 +1070,9 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                 </div>
               );
             })}
-          </div>
-          <div style={{...card,padding:'16px'}}>
-            <b style={{color:C.text,fontSize:'14px',display:'block',marginBottom:'10px'}}>📌 Следующие шаги</b>
-            <p style={{color:C.textSec,fontSize:'12px',marginBottom:'8px'}}>Эта панель — заготовка для управления SaaS-платформой. Тут будут:</p>
-            <ul style={{color:C.textSec,fontSize:'12px',paddingLeft:'18px',margin:0}}>
-              <li>Графики MRR / LTV / churn rate</li>
-              <li>Уведомления о просроченных платежах</li>
-              <li>Автоматическое выставление счетов</li>
-              <li>Интеграция с ЮKassa</li>
-              <li>Email-рассылки клиентам</li>
-            </ul>
+            {accessWatchlist.length > 8 && <button style={btnG} onClick={() => setWatchAll(!watchAll)}>
+              {watchAll ? 'Свернуть список' : 'Показать все · ' + accessWatchlist.length}
+            </button>}
           </div>
         </div>)}
 
@@ -1213,7 +1237,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 	            </>)}
 	          </div>)}
 	          {companies.length===0 && <div style={{...card,padding:'30px',textAlign:'center',color:C.textMuted}}>Пока подключена только ваша компания. Нажмите «+ Подключить аккаунт/компанию» чтобы добавить клиента.</div>}
-	          {groupsWithLimitStatus.map(group=>(
+	          {groupsWithLimitStatus.filter(group => !selectedId || group.companies.some(c => c.id === selectedId)).map(group=>(
 	            <div key={group.id} style={{...card,padding:'14px',marginBottom:'12px'}}>
 	              <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'10px',flexWrap:'wrap',marginBottom:'10px'}}>
 	                <div>
@@ -1245,7 +1269,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 	                  })}
 	                </div>
 	              )}
-	              {group.companies.map(c=>{
+	              {group.companies.filter(c => !selectedId || c.id === selectedId).map(c=>{
 	                const isDemo = c.plan==='demo';
 	                const isSampleDemo = Boolean(c.is_demo);
                 const paymentLabel = (isDemo || isSampleDemo) && Number(c.monthly_fee ?? c.monthlyFee ?? 0) === 0 && paymentAccessOf(c).status === 'active'
@@ -1293,7 +1317,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                     {participantsCompanyId===c.id && canManagePlatform && <OrganizationParticipants key={c.id} company={c} API={API} C={C} inp={inp} btnO={btnO} btnG={btnG}/>}
 	                  {canManagePlatform && c.id!==1 && !isSampleDemo && (
 	                    <div style={{display:'flex',gap:'6px',marginTop:'8px',flexWrap:'wrap'}}>
-	                      {isDemo && <button onClick={()=>extendCompanyTrial(c)} style={{...btnG,padding:'4px 10px',fontSize:'11px'}}>📅 Продлить триал</button>}
+	                      <button onClick={()=>openPricing(c)} style={{...btnG,padding:'4px 10px',fontSize:'11px'}}>{isDemo ? 'Продлить демо' : 'Настроить тариф'}</button>
 	                      {!isDemo && !isSuspended && <button onClick={()=>markCompanyOverdue(c)} style={{...btnG,padding:'4px 10px',fontSize:'11px'}}>⚠️ Просрочка</button>}
 	                      {!isSuspended && <button onClick={()=>softSuspendCompany(c)} style={{...btnR,padding:'4px 10px',fontSize:'11px'}}>⏸ Мягко заморозить</button>}
 	                      {isSuspended && <button onClick={()=>resumeCompany(c)} style={{...btnGr,padding:'4px 10px',fontSize:'11px'}}>▶ Разморозить</button>}
@@ -1514,12 +1538,17 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 
 	        {/* Тарифы */}
 	        {tab==='tariffs' && (<div>
+            {canManageBilling && <div style={{...card,padding:'14px',marginBottom:'14px',minWidth:0,color:C.text}}>
+              <CompanyPlans companies={companies} selected={pricingCompany} select={setPricingCompany}
+                tariffs={tariffOptions} API={API} sendJson={sendJson} canEdit={canManagePlatform}
+                onReload={loadAll} draftInvoice={prepareTariffInvoice}/>
+            </div>}
 	          <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'12px',flexWrap:'wrap',marginBottom:'14px'}}>
 	            <div>
 	              <b style={{color:C.text,fontSize:'15px',display:'block'}}>Тарифная сетка платформы</b>
 	              <p style={{color:C.textSec,fontSize:'12px',margin:'4px 0 0'}}>Гибридная модель: аккаунт клиента + компании + объекты + пользователи + AI/OCR.</p>
 	            </div>
-	            <span style={badge(C.warning,C.warningLight,C.warningBorder)}>read-only v1</span>
+	            <span style={badge(C.warning,C.warningLight,C.warningBorder)}>Условия тарифов</span>
 	          </div>
 	          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(240px,1fr))',gap:'12px'}}>
 	            {tariffOptions.map(t=>{
@@ -1545,8 +1574,8 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 	            })}
 	          </div>
 	          <div style={{...card,padding:'14px',marginTop:'14px',backgroundColor:C.infoLight,border:'1.5px solid '+C.infoBorder}}>
-	            <b style={{color:C.info,fontSize:'13px',display:'block',marginBottom:'6px'}}>Дополнительные правила для следующего блока</b>
-	            <p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>Доп. компания: 7 000-10 000 ₽/мес; доп. активный объект: 2 000-5 000 ₽/мес; OCR/AI сверх лимита — пакетами. Эти правила пока только отображаются, автоматических списаний и блокировок нет.</p>
+	            <b style={{color:C.info,fontSize:'13px',display:'block',marginBottom:'6px'}}>Условия компании и группы</b>
+                <p style={{color:C.textSec,fontSize:'12px',margin:'0'}}>Тарифы выше служат шаблонами. Изменения применяются к выбранной организации и не меняют тариф всей группы или права сотрудников. Дополнительные услуги оформляются отдельно.</p>
 	          </div>
 	        </div>)}
 
@@ -1701,7 +1730,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                       <select
                         aria-label={'Договор для '+(doc.number || 'документа')}
                         value={doc.client_contract_id || ''}
-                        disabled={billingContractWorkingId === doc.id || ['closed','cancelled'].includes(doc.status)}
+                        disabled={!!doc.module_lines || billingContractWorkingId === doc.id || ['closed','cancelled'].includes(doc.status)}
                         onChange={event=>linkBillingDocumentContract(doc,event.target.value)}
                         style={{...inp,marginBottom:0,padding:'6px 9px',fontSize:'11px',maxWidth:'320px'}}
                       >
@@ -1709,8 +1738,9 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                         {billingContractOptions.filter(contract=>String(contract.company_id)===String(doc.company_id)).map(contract=><option key={contract.id} value={contract.id}>{contract.number} · {clientContractStatusLabels[contract.status] || contract.status}</option>)}
                         {doc.client_contract_id && !billingContractOptions.some(contract=>String(contract.id)===String(doc.client_contract_id)) && <option value={doc.client_contract_id}>{doc.client_contract_number || 'Связанный договор'}</option>}
                       </select>
-                      <span style={{color:C.textMuted,fontSize:'10px'}}>{['closed','cancelled'].includes(doc.status)?'Договор зафиксирован':billingContractWorkingId===doc.id?'Сохраняем…':'Сохраняется сразу'}</span>
+                      <span style={{color:C.textMuted,fontSize:'10px'}}>{doc.module_lines || ['closed','cancelled'].includes(doc.status)?'Договор зафиксирован':billingContractWorkingId===doc.id?'Сохраняем…':'Сохраняется сразу'}</span>
                     </div>
+                    {doc.module_lines?.length > 0 && <ModuleReceipt doc={doc} sendJson={sendJson} reload={loadAll}/>}
                     {(doc.payment_provider || doc.payment_url) && <p style={{color:C.textMuted,fontSize:'11px',margin:'3px 0 0',overflowWrap:'anywhere'}}>{doc.payment_provider || 'manual'}{doc.payment_url?' · '+doc.payment_url:''}</p>}
                     {doc.file_url && <a href={fileSrc(doc.file_url)} target='_blank' rel='noreferrer' style={{color:C.info,fontSize:'11px',fontWeight:800,textDecoration:'none',display:'inline-block',marginTop:'5px'}}>Открыть PDF</a>}
                   </div>
@@ -1733,7 +1763,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                     {canUseFollowups && <button onClick={()=>openFollowupForm(companies.find(c=>String(c.id)===String(doc.company_id)) || {id:doc.company_id,name:doc.company_name,platform_account_name:doc.platform_account_name}, 'payment', doc)} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Задача</button>}
                     {doc.status === 'draft' && <button onClick={async()=>{await sendJson('/system/billing-documents/'+doc.id,{method:'PUT',body:JSON.stringify({status:'issued'})});loadAll();}} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Выставлен</button>}
                     {doc.status !== 'cancelled' && doc.status !== 'closed' && <button onClick={async()=>{await sendJson('/system/billing-documents/'+doc.id,{method:'PUT',body:JSON.stringify({status:'payment_expected'})});loadAll();}} style={{...btnO,padding:'5px 10px',fontSize:'11px'}}>Ждет оплату</button>}
-                    {doc.status !== 'cancelled' && doc.status !== 'closed' && <button onClick={async()=>{await sendJson('/system/billing-documents/'+doc.id,{method:'PUT',body:JSON.stringify({status:'closed'})});loadAll();}} style={{...btnGr,padding:'5px 10px',fontSize:'11px'}}>Закрыть</button>}
+                    {!doc.module_lines && doc.status !== 'cancelled' && doc.status !== 'closed' && <button onClick={async()=>{await sendJson('/system/billing-documents/'+doc.id,{method:'PUT',body:JSON.stringify({status:'closed'})});loadAll();}} style={{...btnGr,padding:'5px 10px',fontSize:'11px'}}>Закрыть</button>}
                   </div>
                 </div>
               </div>);
@@ -2123,32 +2153,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
         </div>)}
 
         {/* Система */}
-        {tab==='system' && (<div>
-          <b style={{color:C.text,fontSize:'15px',display:'block',marginBottom:'12px'}}>🔧 Здоровье системы</b>
-          <div style={{...card,padding:'16px',marginBottom:'14px'}}>
-            <p style={{color:C.textSec,fontSize:'12px',margin:'0 0 8px'}}>Это заготовка. Будет показывать:</p>
-            <ul style={{color:C.textSec,fontSize:'12px',paddingLeft:'18px',margin:0,lineHeight:'1.7'}}>
-              <li>🖥 CPU / RAM / Disk usage сервера</li>
-              <li>🗄 Размер БД и таблиц</li>
-              <li>📁 Размер /uploads (фото) с предупреждением о близости к лимиту</li>
-              <li>📊 Количество запросов в день, среднее время ответа</li>
-              <li>🔴 Последние ошибки из journalctl</li>
-              <li>📅 Последний бэкап БД и время</li>
-              <li>🤖 Расход на AI (Yandex GPT calls × токены)</li>
-            </ul>
-          </div>
-          <div style={{...card,padding:'16px',backgroundColor:C.warningLight,border:'1.5px solid '+C.warningBorder}}>
-            <b style={{color:C.warning,fontSize:'13px',display:'block',marginBottom:'8px'}}>📋 Подключения для следующего этапа:</b>
-            <ul style={{color:C.text,fontSize:'12px',paddingLeft:'18px',margin:0,lineHeight:'1.7'}}>
-              <li>ЮKassa или Robokassa — для приёма платежей картой</li>
-              <li>Mailgun / SendPulse — для email уведомлений</li>
-              <li>Яндекс.Объект-стор (S3) — для хранения фото</li>
-              <li>Sentry — мониторинг ошибок</li>
-              <li>UptimeRobot — мониторинг доступности</li>
-              <li>Лендинг-сайт — для приёма demo-заявок (POST /demo-request)</li>
-            </ul>
-          </div>
-        </div>)}
+        {tab==='system' && <ServiceHealth API={API} />}
       </div>
     </div>
   );

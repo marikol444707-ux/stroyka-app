@@ -9393,6 +9393,27 @@
       "dependencies": [
         {
           "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/system/companies/{company_id}/module-catalog"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
           "parameter": "user",
           "roles": [
             "platform_admin",
@@ -10841,6 +10862,70 @@
         "GET"
       ],
       "path": "/system/tariffs"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/system/tariffs/{company_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/system/tariffs/{company_id}/preview"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "billing_admin",
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/system/tariffs/{company_id}/receipts"
     },
     {
       "dependencies": [

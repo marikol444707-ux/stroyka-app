@@ -49,3 +49,17 @@ class InitialCompanyInviteTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TrialDefaultsTest(unittest.TestCase):
+    def test_default_matches_tariff_and_explicit_duration_is_preserved(self):
+        from datetime import timedelta
+        from unittest.mock import MagicMock, patch
+        for override in (None, 7):
+            cur = MagicMock()
+            cur.fetchone.return_value = {'id': 42}
+            with patch.object(routes, '_system_company_create_preview', return_value={'canCreate': True}), \
+                 patch.object(routes, '_system_write_audit'), patch.object(routes, 'upsert_company_requisites'):
+                result = routes.provision_client_company(cur, {'trialDays': override, 'name':'Проба'}, {})
+            days = override or routes.get_platform_tariff('demo')['trialDays']
+            self.assertEqual(result['trialUntil'], str(datetime.now().date() + timedelta(days=days)))

@@ -744,11 +744,15 @@ def _generate_billing_document_pdf(document: dict, company: dict, current_user: 
     c.line(x, y, page_width - x, y)
     y -= 18
     c.setFont(regular_font, 10)
-    c.drawString(x, y, "Подписка / услуги платформы")
-    c.drawRightString(page_width - 190, y, "1")
-    c.drawRightString(page_width - 110, y, _format_money(document.get("amount")))
-    c.drawRightString(page_width - x, y, _format_money(document.get("amount")))
-    y -= 18
+    lines = document.get('module_lines') or [dict(name="Подписка / услуги платформы",
+        quantity=1, price=document.get("amount"), amount=document.get("amount"))]
+    for line in lines:
+        c.setFont(regular_font, 8 if document.get('module_lines') else 10)
+        c.drawString(x, y, line["name"])
+        c.drawRightString(page_width - 190, y, str(line["quantity"]))
+        c.drawRightString(page_width - 110, y, _format_money(line["price"]))
+        c.drawRightString(page_width - x, y, _format_money(line["amount"]))
+        y -= 18
     c.line(x, y, page_width - x, y)
     y -= 24
     c.setFont(bold_font, 13)
@@ -1782,7 +1786,7 @@ def provision_client_company(cur, data, current_user):
     platform_account_id = data.get("platformAccountId")
     plan = preview.get("plan") if platform_account_id and preview.get("account") else (data.get("plan") or "demo")
     tariff = _system_tariff(plan)
-    trial_days = int(data.get("trialDays") or 30)
+    trial_days = int(data.get("trialDays") or tariff["trialDays"])
     trial_until = (datetime.now() + timedelta(days=trial_days)).date() if plan == "demo" else None
     monthly_fee = float(data.get("monthlyFee") or tariff.get("monthlyFee") or 0)
     max_projects = int(data.get("maxProjects") or tariff.get("maxProjects") or 0) or None
@@ -1861,6 +1865,8 @@ def register_platform_admin_routes(app, deps):
     require_roles = deps["require_roles"]
     from .payment_access import register_payment_access
     from .usage_stats import register_usage_routes
+    from . import module_billing
+    module_billing.register_module_catalog(app, deps, PLATFORM_MANAGE_ROLES)
     from .client_user_access import register_client_user_access
     register_payment_access(app, {**deps, "billing_roles": PLATFORM_BILLING_ROLES})
     register_usage_routes(app, deps)
@@ -1869,6 +1875,9 @@ def register_platform_admin_routes(app, deps):
     save_upload_bytes = deps.get("save_upload_bytes")
     yandex_api_key = deps.get("yandex_api_key") or ""
     yandex_folder_id = deps.get("yandex_folder_id") or ""
+
+    from .company_plans import register_company_plans
+    register_company_plans(app, deps, SYSTEM_TARIFFS, PLATFORM_MANAGE_ROLES, PLATFORM_BILLING_ROLES, _system_write_audit)
 
     @app.get("/system/tariffs")
     def system_tariffs_list(_current_user: dict = Depends(require_roles(*PLATFORM_VIEW_ROLES))):
@@ -3019,6 +3028,8 @@ def register_platform_admin_routes(app, deps):
                 raise HTTPException(status_code=404, detail="Платеж не найден")
             before = dict(before)
             if before.get('client_contract_id') != client_contract_id:
+                if str(before.get('invoice_number') or '').upper().startswith(module_billing.PREFIX):
+                    raise HTTPException(409, "Договор зафиксирован в счёте за услуги")
                 cur.execute("SELECT id FROM platform_payment_events WHERE payment_id=%s AND action_status='payment_recorded' LIMIT 1", (id,))
                 if cur.fetchone():
                     raise HTTPException(409, "Договор платежа провайдера закреплён по оплаченному счёту")
@@ -3109,7 +3120,7 @@ def register_platform_admin_routes(app, deps):
                 raise HTTPException(status_code=400, detail="Событие не связано с платежным документом")
             # Different provider events for one invoice must serialize on the invoice,
             # then read its current state after waiting for the previous confirmation.
-            cur.execute("""SELECT number AS billing_document_number, status AS billing_document_status,
+            cur.execute("""SELECT module_lines, number AS billing_document_number, status AS billing_document_status,
                 amount AS billing_document_amount, currency AS billing_document_currency,
                 payment_provider AS billing_payment_provider, period_start AS billing_period_start,
                 period_end AS billing_period_end, client_contract_id AS billing_client_contract_id,
@@ -3153,6 +3164,12 @@ def register_platform_admin_routes(app, deps):
             period_start, period_end, payment_date = map(optional_date, (period_start, period_end, payment_date))
             if period_start and period_end and period_start > period_end:
                 raise HTTPException(422, "Конец периода не может быть раньше начала")
+            if locked_document.get("module_lines") and payment_date > dt.date.today().isoformat():
+                raise HTTPException(422, "Дата поступления не может быть в будущем")
+            if locked_document.get("module_lines") and (
+                period_start != str(event['billing_period_start']) or period_end != str(event['billing_period_end'])
+            ):
+                raise HTTPException(409, "Период услуг зафиксирован в счёте")
             amount = money(event.get("amount"))
             notes = (data.get("notes") or "").strip()
             base_note = "Зачислено вручную по событию провайдера #" + str(id)
@@ -3168,9 +3185,14 @@ def register_platform_admin_routes(app, deps):
                          event.get("billing_document_number"), period_start or None, period_end or None,
                          base_note, current_user.get("name") or current_user.get("email")))
             payment_id = cur.fetchone()["id"]
-            extend_paid_period(cur, company_id, period_end)
-            from .payment_access import clear_payment_lock
-            payment_lock_cleared = clear_payment_lock(cur, company_id)
+            payment_lock_cleared = False
+            if locked_document.get("module_lines"):
+                module_billing.settle(cur, event['billing_document_id'], company_id,
+                                      platform_account_id, payment_id, current_user)
+            else:
+                extend_paid_period(cur, company_id, period_end)
+                from .payment_access import clear_payment_lock
+                payment_lock_cleared = clear_payment_lock(cur, company_id)
             if payment_lock_cleared:
                 _system_write_audit(cur, current_user, "company_payment_access_restored", "company", company_id,
                     event.get("company_name"), platform_account_id=platform_account_id, company_id=company_id,
@@ -3297,6 +3319,7 @@ def register_platform_admin_routes(app, deps):
             if not company:
                 raise HTTPException(status_code=404, detail="Компания не найдена")
             contract = _load_billing_document_contract(cur, client_contract_id, company_id, company.get("platform_account_id"))
+            lines = module_billing.prepare(cur, data, company_id, company['platform_account_id'], amount, current_user)
             cur.execute("""INSERT INTO platform_billing_documents
                               (platform_account_id, company_id, client_contract_id,
                                document_type, number, status, amount,
@@ -3316,7 +3339,13 @@ def register_platform_admin_routes(app, deps):
                          data.get("notes"),
                          current_user.get("name") or current_user.get("email")))
             document = dict(cur.fetchone())
-            if not document.get("number"):
+            if lines:
+                number = module_billing.PREFIX + str(document['id'])
+                cur.execute("""UPDATE platform_billing_documents SET number=%s, module_lines=%s
+                               WHERE id=%s AND company_id=%s RETURNING *""",
+                            (number, psycopg2.extras.Json(lines), document['id'], company_id))
+                document = dict(cur.fetchone())
+            elif not document.get("number"):
                 prefix = {"invoice": "INV", "act": "ACT", "offer": "OFFER"}.get(document_type, "DOC")
                 number = f"{prefix}-{datetime.now().strftime('%Y%m%d')}-{int(document['id']):05d}"
                 cur.execute("UPDATE platform_billing_documents SET number=%s WHERE id=%s RETURNING *", (number, document["id"]))
@@ -3324,6 +3353,7 @@ def register_platform_admin_routes(app, deps):
             _system_write_audit(cur, current_user, "platform_billing_document_created", "platform_billing_document", document.get("id"),
                 document.get("number"), platform_account_id=company.get("platform_account_id"), company_id=company_id,
                 details={
+                    "moduleLines": lines,
                     "documentType": document_type,
                     "documentTypeLabel": _billing_document_type_label(document_type),
                     "status": status,
@@ -3368,7 +3398,7 @@ def register_platform_admin_routes(app, deps):
             if not before:
                 raise HTTPException(status_code=404, detail="Документ не найден")
             before = dict(before)
-            if before['status'] in ('closed','cancelled') and before.get('client_contract_id') != client_contract_id:
+            if (before.get('module_lines') or before['status'] in ('closed','cancelled')) and before.get('client_contract_id') != client_contract_id:
                 raise HTTPException(409, "Договор закрытого или аннулированного документа нельзя изменить")
             contract = _load_billing_document_contract(
                 cur,
@@ -3439,6 +3469,9 @@ def register_platform_admin_routes(app, deps):
             before = cur.fetchone()
             if not before:
                 raise HTTPException(status_code=404, detail="Документ не найден")
+            if before.get('module_lines') and (status not in ('issued','payment_expected','cancelled')
+                                               or data.get('fileUrl') or data.get('file_url')):
+                raise HTTPException(409, "Счёт за услуги закрывается только подтверждённой оплатой")
             if before['status'] in ('closed','cancelled') and status != before['status']:
                 raise HTTPException(409, "Закрытый или аннулированный документ нельзя открыть повторно")
             cur.execute("""UPDATE platform_billing_documents
