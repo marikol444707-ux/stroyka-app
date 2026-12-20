@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sections } from './sectionCatalog';
+import MarketingAssistant from './MarketingAssistant';
 import './MarketingEditor.css';
 
 const root = '/system/marketing/drafts';
@@ -61,6 +62,8 @@ function Preview({data}) {
 }
 
 export default function MarketingEditor({sendJson, dirtyRef}) {
+  const [session,setSession] = useState(0);
+  const [aiAvailable,setAiAvailable] = useState(false);
   const [items, setItems] = useState([]);
   const [offset, setOffset] = useState(0);
   const [more, setMore] = useState(false);
@@ -86,6 +89,7 @@ export default function MarketingEditor({sendJson, dirtyRef}) {
       if (!response.ok) throw new Error();
       const page = await response.json();
       if (active) {
+        setAiAvailable(!!page.aiAvailable);
         setItems(page.items);
         setMore(page.more);
       }
@@ -120,6 +124,7 @@ export default function MarketingEditor({sendJson, dirtyRef}) {
     return !dirty || window.confirm('Отменить несохранённые изменения?');
   }
   function accept(item) {
+    setSession(n=>n+1);
     key.current=item?.id || null;
     setHead(item);
     setViewing(item?.version || null);
@@ -138,6 +143,7 @@ export default function MarketingEditor({sendJson, dirtyRef}) {
       if (item.id !== id || (version && item.version !== version)) throw new Error('Версия не совпала.');
       if (!version) accept(item);
       else {
+        setSession(n=>n+1);
         setViewing(version);
         setData(item.content);
         setDirty(false);
@@ -205,6 +211,7 @@ export default function MarketingEditor({sendJson, dirtyRef}) {
           </select>
         </label>
         {partner && field('Рекламодатель','advertiser',70)}
+        {aiAvailable && <MarketingAssistant key={session} sendJson={sendJson} data={data} change={change}/>}
         {field('Заголовок','title',60)}
         {field('Описание','description',115,true)}
         {field('Точные условия и срок','conditions',65)}

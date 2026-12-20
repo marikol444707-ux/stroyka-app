@@ -38,10 +38,10 @@ def _scope(user, request, response):
     return author, company
 
 
-def _picture(value, logo):
+def _picture(value, logo, *, generated=False):
     if value == '':
         return ''
-    if not isinstance(value, str) or len(value) > (140000 if logo else 650000):
+    if not isinstance(value, str) or len(value) > (7000000 if generated else 140000 if logo else 650000):
         raise HTTPException(422, 'Уменьшите изображение')
     prefix, _, encoded = value.partition(',')
     formats = {'data:image/png;base64': 'PNG', 'data:image/jpeg;base64': 'JPEG',
@@ -53,11 +53,17 @@ def _picture(value, logo):
         with Image.open(io.BytesIO(raw), formats=[formats[prefix]]) as image:
             if max(image.size) > 2048 or image.width * image.height > 2400000 or getattr(image, 'is_animated', False):
                 raise ValueError
+            if generated and image.size != (1024, 1024):
+                raise ValueError
             image = ImageOps.exif_transpose(image).convert('RGBA' if logo else 'RGB')
             image.thumbnail((240, 240) if logo else (1200, 900))
             image.info.clear()
             buffer = io.BytesIO()
             image.save(buffer, format='PNG' if logo else 'JPEG', quality=85)
+            if generated and buffer.tell() > 480000:
+                image.thumbnail((640, 640))
+                buffer = io.BytesIO()
+                image.save(buffer, format='JPEG', quality=76)
     except (ValueError, TypeError, binascii.Error, SyntaxError, OSError, Image.DecompressionBombError) as exc:
         raise HTTPException(422, 'Выберите корректное фото или логотип без анимации') from exc
     result = ('data:image/png;base64,' if logo else 'data:image/jpeg;base64,')
@@ -100,6 +106,9 @@ def _read(cur, scope, draft_id, version=None):
 
 
 def register_marketing(app, deps, roles, audit):
+    from .generation import register_generation
+    from .yandex import settings
+    register_generation(app, deps, roles, audit)
     require_roles, get_db = deps['require_roles'], deps['get_db']
 
     @app.get('/system/marketing/drafts')
@@ -117,7 +126,7 @@ def register_marketing(app, deps, roles, audit):
                 ) latest ORDER BY "savedAt" DESC, id LIMIT 26 OFFSET %s
             """, (*scope, offset))
             rows = cur.fetchall()
-            return {'items': rows[:25], 'more': len(rows) > 25}
+            return {'items': rows[:25], 'more': len(rows) > 25, 'aiAvailable': bool(settings(scope))}
 
     @app.get('/system/marketing/drafts/{draft_id}')
     def read(draft_id: UUID, request: Request, response: Response,

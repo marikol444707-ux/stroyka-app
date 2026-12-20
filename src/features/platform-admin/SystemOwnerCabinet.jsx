@@ -179,6 +179,8 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
   }, [API, authHeaders]);
   const auditActionLabels = {
     marketing_draft_saved: 'Сохранена версия баннера',
+    marketing_ai_reserved: 'Резерв на генерацию баннера',
+    marketing_ai_finished: 'Обработка запроса на генерацию баннера',
     platform_account_created: 'Создан аккаунт',
     company_created: 'Создана компания',
     company_soft_suspended: 'Мягкая заморозка',

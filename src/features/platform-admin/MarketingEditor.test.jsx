@@ -102,3 +102,76 @@ test.each([['system_owner',true],['platform_admin',true],['billing_admin',false]
       await waitFor(()=>expect(global.fetch).toHaveBeenCalledWith(root+'?offset=0',expect.anything()));
     } else expect(screen.queryByText('Маркетинг')).toBeNull();
   });
+
+const ai='/system/marketing/ai';
+const rates={last:null,tones:['Деловой','Короче'],copy:53,image:230,task:230};
+const variants=['Бетон','Миксер','Раствор'].map(title=>({
+  name:'Реклама',title,description:'Для стройки',button:'Подробнее',background:'Миксер на объекте',
+}));
+
+async function assistant(handle) {
+  const send=jest.fn(async (path,options)=>{
+    if(path.startsWith(root)) return result({items:[],more:false,aiAvailable:true});
+    if(path===ai) return result(rates);
+    return handle(path,options);
+  });
+  render(<MarketingEditor sendJson={send}/>);
+  await screen.findByText(/Идеи и фон/);
+  click(/Идеи и фон/);
+  await screen.findByLabelText('Тема для ИИ');
+  change('Тема для ИИ','Бетон');
+  return send;
+}
+
+test('a late reply is reviewed, locks and terms survive insertion, undo preserves manual edits',async()=>{
+  let finish;
+  const send=await assistant(()=>new Promise(resolve=>{finish=resolve;}));
+  change('Точные условия и срок','Скидка до 10%');
+  click(/Предложить три/);
+  click(/Предложить три/);
+  change('Заголовок','Вручную');
+  expect(send.mock.calls.filter(([,opts])=>opts?.method==='PUT')).toHaveLength(1);
+  expect(JSON.parse(send.mock.calls[2][1].body)).toEqual({brief:'Бетон',kind:'copy',tone:'Деловой',reserveKop:53});
+  finish(result({id:'draft1',kind:'copy',status:'ready',result:{variants}}));
+  await screen.findByText(/Сравните результат/);
+  expect(screen.getByLabelText('Заголовок')).toHaveValue('Вручную');
+  expect(screen.getByRole('button',{name:'✓ Заголовок'})).toHaveAttribute('aria-pressed','true');
+  click('Вставить вариант 1');
+  expect(screen.getByLabelText('Заголовок')).toHaveValue('Вручную');
+  expect(screen.getByLabelText('Точные условия и срок')).toHaveValue('Скидка до 10%');
+  expect(screen.getByLabelText('Описание')).toHaveValue('Для стройки');
+  change('Описание','Моя правка');
+  click('Отменить вставку');
+  expect(screen.getByLabelText('Описание')).toHaveValue('Моя правка');
+  expect(screen.getByLabelText('Название черновика')).toHaveValue('');
+  fireEvent.click(screen.getAllByText('Взять идею фона')[0]);
+  expect(screen.getByLabelText('Сюжет фона')).toHaveValue('Миксер на объекте');
+  expect(send).toHaveBeenCalledTimes(3);
+});
+
+test('lost response uses GET with the same id, never repeats a paid image request',async()=>{
+  const send=await assistant((path,opts)=>{
+    if(opts.method==='PUT') throw new TypeError();
+    return result({id:'draft1',kind:'image',status:'ready',result:{photo:'data:image/jpeg;base64,AAAA'}});
+  });
+  change('Сюжет фона','Миксер на стройке');
+  click(/Создать один фон/);
+  await screen.findByText(/Нет подтверждения/);
+  expect(screen.getByText(/Создать один фон/)).toBeDisabled();
+  click('Проверить операцию');
+  await screen.findByText('Вставить фон');
+  expect(screen.queryByText('Убрать фон')).toBeNull();
+  click('Вставить фон');
+  expect(screen.getByText('Убрать фон')).toBeVisible();
+  expect(send.mock.calls.slice(2).map(([path,opts])=>[path,opts.method])).toEqual([
+    [ai+'/draft1','PUT'],[ai+'/draft1','GET'],
+  ]);
+});
+
+test('a disabled AI provider never blocks manual edits',async()=>{
+  editor();
+  expect(screen.queryByText(/Идеи и фон/)).toBeNull();
+  change('Название черновика','Акция');
+  click('Сохранить черновик');
+  await screen.findByText('Сохранено · версия 1');
+});
