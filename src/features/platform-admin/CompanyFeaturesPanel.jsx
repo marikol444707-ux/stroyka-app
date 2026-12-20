@@ -1,6 +1,7 @@
 import React from 'react';
 import { ModuleBuilder } from './ModuleSales';
 import { formatRub } from '../../utils/formatMoney';
+import SectionPicker from './SectionPicker';
 
 const JEV_PROVIDERS = [
   'B2B-Center', 'Росэлторг', 'Фабрикант', 'ЭТП ГПБ', 'Сбер А', 'ТЭК-Торг', 'Торги Федерации', 'Р-ТЕНДЕР',
@@ -122,6 +123,7 @@ export default function CompanyFeaturesPanel({ data, selectedId, API = '', C = {
                 {company.isPlatformOwner && ' · внутренняя организация'}
                 {!company.companyActive && ' · неактивна'}
               </div>
+              <SectionPicker key={company.companyId} company={company} API={API}/>
             </div>
             {!company.isPlatformOwner && !company.isDemo && <>
               <button type="button" className="module-launch" aria-expanded={editingId === company.companyId}
