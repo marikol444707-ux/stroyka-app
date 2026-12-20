@@ -15,6 +15,7 @@ import { PROJECT_OBJECT_ROLES } from '../../constants/roles';
 import { clearPrivateBrowserStorage } from '../app-shell/privateBrowserStorage';
 import DemoRequestsPanel from './DemoRequestsPanel';
 import SupportDataAccessPanel from './SupportDataAccessPanel';
+import CompanyPlans from './CompanyPlans';
 import UsagePanel from './UsagePanel';
 import PdIncidentPanel from './PdIncidentPanel';
 import CompanyExportButton from './CompanyExportButton';
@@ -56,6 +57,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
   const [clientCardRecognition, setClientCardRecognition] = useState(null);
   const [companyPreview, setCompanyPreview] = useState(null);
   const [companyPreviewLoading, setCompanyPreviewLoading] = useState(false);
+  const [pricingCompany, setPricingCompany] = useState(null);
   const [contractCompanyId, setContractCompanyId] = useState(null);
   const [participantsCompanyId,setParticipantsCompanyId] = useState(null);
   const [newPayment, setNewPayment] = useState(() => pendingPayment(user.id) || {companyId:'',clientContractId:'',amount:'',paymentDate:new Date().toISOString().split('T')[0],method:'card',invoiceNumber:'',periodStart:'',periodEnd:'',notes:''});
@@ -654,20 +656,20 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     setClientUserFilters(filters);
     setTab('clientUsers');
   };
-  const extendCompanyTrial = async (company) => {
-    const days = window.prompt('Продлить триал на сколько дней?', '30');
-    if (!days) return;
-    const daysNumber = Number(days);
-    if (!Number.isFinite(daysNumber) || daysNumber <= 0) {
-      alert('Укажите положительное количество дней.');
-      return;
-    }
-    const base = new Date(company.trial_until || new Date());
-    const today = new Date();
-    const newDate = base > today ? base : today;
-    newDate.setDate(newDate.getDate() + daysNumber);
-    await sendJson('/system/companies/'+company.id, {method:'PUT', body:JSON.stringify({trialUntil:newDate.toISOString().split('T')[0], paymentStatus:'trial'})});
-    await loadAll();
+  const openPricing = company => {
+    setPricingCompany(company.id);
+    setTab('tariffs');
+  };
+  const prepareTariffInvoice = quote => {
+    const target = quote.after;
+    setNewBillingDocument({
+      companyId:target.companyId, clientContractId:'', documentType:'invoice', status:'draft',
+      amount:target.monthlyFee, issueDate:new Date().toISOString().split('T')[0], dueDate:'',
+      periodStart:'', periodEnd:'', paymentProvider:'manual', paymentUrl:'', fileUrl:'',
+      notes:'Тариф «'+tariffById[target.plan].name+'» за один месяц. Скидка '+quote.discount+'%.',
+    });
+    setShowNewBillingDocument(true);
+    setTab('payments');
   };
   const markCompanyOverdue = async (company) => {
     if (!window.confirm('Пометить компанию "'+(company.name || '—')+'" как просрочку? Доступ не отключится автоматически.')) return;
@@ -1057,7 +1059,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                   </div>
                   <div style={{display:'flex',gap:'6px',alignItems:'center',justifyContent:'flex-end',flexWrap:'wrap'}}>
                     <span style={badge(colors.color,colors.bg,colors.border)}>{state.label || 'проверить'}</span>
-                    {canManagePlatform && isDemoCompany && <button onClick={()=>extendCompanyTrial(company)} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Продлить</button>}
+                    {canManagePlatform && isDemoCompany && <button onClick={()=>openPricing(company)} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Продлить</button>}
                     {canManagePlatform && !isDemoCompany && state.status !== 'payment_overdue' && <button onClick={()=>markCompanyOverdue(company)} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Просрочка</button>}
                     {canManageBilling && <button onClick={()=>openCompanyBillingDocument(company)} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Счет</button>}
                     {canManageBilling && <button onClick={()=>openCompanyPayment(company)} style={{...btnO,padding:'5px 10px',fontSize:'11px'}}>Оплата</button>}
@@ -1315,7 +1317,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                     {participantsCompanyId===c.id && canManagePlatform && <OrganizationParticipants key={c.id} company={c} API={API} C={C} inp={inp} btnO={btnO} btnG={btnG}/>}
 	                  {canManagePlatform && c.id!==1 && !isSampleDemo && (
 	                    <div style={{display:'flex',gap:'6px',marginTop:'8px',flexWrap:'wrap'}}>
-	                      {isDemo && <button onClick={()=>extendCompanyTrial(c)} style={{...btnG,padding:'4px 10px',fontSize:'11px'}}>📅 Продлить триал</button>}
+	                      <button onClick={()=>openPricing(c)} style={{...btnG,padding:'4px 10px',fontSize:'11px'}}>{isDemo ? 'Продлить демо' : 'Настроить тариф'}</button>
 	                      {!isDemo && !isSuspended && <button onClick={()=>markCompanyOverdue(c)} style={{...btnG,padding:'4px 10px',fontSize:'11px'}}>⚠️ Просрочка</button>}
 	                      {!isSuspended && <button onClick={()=>softSuspendCompany(c)} style={{...btnR,padding:'4px 10px',fontSize:'11px'}}>⏸ Мягко заморозить</button>}
 	                      {isSuspended && <button onClick={()=>resumeCompany(c)} style={{...btnGr,padding:'4px 10px',fontSize:'11px'}}>▶ Разморозить</button>}
@@ -1536,6 +1538,11 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 
 	        {/* Тарифы */}
 	        {tab==='tariffs' && (<div>
+            {canManageBilling && <div style={{...card,padding:'14px',marginBottom:'14px',minWidth:0,color:C.text}}>
+              <CompanyPlans companies={companies} selected={pricingCompany} select={setPricingCompany}
+                tariffs={tariffOptions} API={API} sendJson={sendJson} canEdit={canManagePlatform}
+                onReload={loadAll} draftInvoice={prepareTariffInvoice}/>
+            </div>}
 	          <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'12px',flexWrap:'wrap',marginBottom:'14px'}}>
 	            <div>
 	              <b style={{color:C.text,fontSize:'15px',display:'block'}}>Тарифная сетка платформы</b>
@@ -1567,8 +1574,8 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 	            })}
 	          </div>
 	          <div style={{...card,padding:'14px',marginTop:'14px',backgroundColor:C.infoLight,border:'1.5px solid '+C.infoBorder}}>
-	            <b style={{color:C.info,fontSize:'13px',display:'block',marginBottom:'6px'}}>Дополнительные правила для следующего блока</b>
-	            <p style={{color:C.textSec,fontSize:'12px',margin:'0 0 6px'}}>Доп. компания: 7 000-10 000 ₽/мес; доп. активный объект: 2 000-5 000 ₽/мес; OCR/AI сверх лимита — пакетами. Эти правила пока только отображаются, автоматических списаний и блокировок нет.</p>
+	            <b style={{color:C.info,fontSize:'13px',display:'block',marginBottom:'6px'}}>Условия компании и группы</b>
+                <p style={{color:C.textSec,fontSize:'12px',margin:'0'}}>Тарифы выше служат шаблонами. Изменения применяются к выбранной организации и не меняют тариф всей группы или права сотрудников. Дополнительные услуги оформляются отдельно.</p>
 	          </div>
 	        </div>)}
 
