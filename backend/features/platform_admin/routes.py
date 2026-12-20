@@ -1876,6 +1876,8 @@ def register_platform_admin_routes(app, deps):
     yandex_api_key = deps.get("yandex_api_key") or ""
     yandex_folder_id = deps.get("yandex_folder_id") or ""
 
+    from ..marketing.drafts import register_marketing, editor_enabled
+    register_marketing(app, deps, PLATFORM_MANAGE_ROLES, _system_write_audit)
     from .company_plans import register_company_plans
     register_company_plans(app, deps, SYSTEM_TARIFFS, PLATFORM_MANAGE_ROLES, PLATFORM_BILLING_ROLES, _system_write_audit)
 
@@ -2783,6 +2785,7 @@ def register_platform_admin_routes(app, deps):
         new_demos = cur.fetchone()["c"]
         conn.close()
         return {
+            "marketingEditor": editor_enabled() and _current_user.get("role") in PLATFORM_MANAGE_ROLES,
             "activeAccounts": active_accounts, "activeCompanies": active, "inDemo": in_demo,
             "sampleDemo": sample_demo, "suspended": suspended,
             "overdue": overdue, "monthRevenue": month_revenue, "yearRevenue": year_revenue,
