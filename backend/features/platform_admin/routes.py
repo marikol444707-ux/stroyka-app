@@ -1782,7 +1782,7 @@ def provision_client_company(cur, data, current_user):
     platform_account_id = data.get("platformAccountId")
     plan = preview.get("plan") if platform_account_id and preview.get("account") else (data.get("plan") or "demo")
     tariff = _system_tariff(plan)
-    trial_days = int(data.get("trialDays") or 30)
+    trial_days = int(data.get("trialDays") or tariff["trialDays"])
     trial_until = (datetime.now() + timedelta(days=trial_days)).date() if plan == "demo" else None
     monthly_fee = float(data.get("monthlyFee") or tariff.get("monthlyFee") or 0)
     max_projects = int(data.get("maxProjects") or tariff.get("maxProjects") or 0) or None
