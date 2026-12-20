@@ -113,6 +113,11 @@ def _state(cur, row, writing):
            or t['supplier_id'] != row['supplier_id'] for t in history):
         conflict('Источник предыдущего возврата изменился')
     returned = sum((t['quantity'] for t in history),Decimal(0))
+    stock, available = stock_balance(cur, row, returned, writing)
+    return history, returned, stock, available
+
+
+def stock_balance(cur, row, returned, writing):
     cur.execute(f"""SELECT id,quantity FROM warehouse_main WHERE company_id=%s AND lower(name)=lower(%s)
               AND {normalized_unit_sql()}={normalized_unit_sql('%s')}""" + (' FOR UPDATE' if writing else ''),
               (row['company_id'],row['material_name'],row['unit']))
@@ -123,7 +128,7 @@ def _state(cur, row, writing):
                     exact_stock_quantity(stock['quantity']) if stock else Decimal(0))
     if available < 0:
         conflict('Остаток партии требует сверки')
-    return history, returned, stock, available
+    return stock, available
 
 
 def _handover(cur, actor, row, state, data):
@@ -158,6 +163,11 @@ def _handover(cur, actor, row, state, data):
         (company,receipt,row['supplier_invoice_id'],row['supplier_id'],row['lot_id'],index,
          row['material_name'],row['unit'],qty,amount,number,day,actor['id'],key))
     identity = cur.fetchone()['id']
+    return move_stock(cur, actor, row, stock, qty, day, number, identity, 'supplier_main_return')
+
+
+def move_stock(cur, actor, row, stock, qty, day, number, identity, source_type):
+    company, receipt, index = row['company_id'], row['id'], row['invoice_line_index']
     left = exact_stock_quantity(stock['quantity'])-qty
     cur.execute("""UPDATE warehouse_main SET quantity=%s WHERE company_id=%s AND id=%s AND quantity>=%s
                    RETURNING quantity""", (left,company,stock['id'],qty))
@@ -182,7 +192,7 @@ def _handover(cur, actor, row, state, data):
     insert_movement(cur, company_id=company, project_id=None, material=row['material_name'],
                     movement_type='расход (возврат поставщику)', quantity=qty, unit=row['unit'],
                     date=day.isoformat(), project=MAIN, issued_by=actor['name'], work_package=row['package'],
-                    date_time=movement_timestamp(), source_type='supplier_main_return', source_id=identity,
+                    date_time=movement_timestamp(), source_type=source_type, source_id=identity,
                     source_invoice_id=receipt, source_invoice_line_index=index)
     return dict(id=identity)
 
@@ -217,13 +227,14 @@ def _credit(cur, actor, row, identity, data):
 
 
 def register_main_returns(app, deps):
+    from .return_batches import post_batch
     path = '/companies/{company_id}/supplier-returns/main/{receipt_id}/{line_index}'
 
-    def run(request, response, user, company, receipt, index, data=None, identity=None):
+    def run(request, response, user, company, receipt, index, data=None, identity=None, *, batch=False):
         _headers(request,company)
         _query(request,())
         response.headers['Cache-Control']='no-store'
-        if not 0 < receipt <= 2147483647 or not 0 <= index < 500:
+        if not batch and (not 0 < receipt <= 2147483647 or not 0 <= index < 500):
             raise HTTPException(400, 'Выберите исходную строку накладной')
         action = 'credit' if identity is not None else 'handover' if data is not None else 'read'
         conn = deps['get_db']()
@@ -239,6 +250,8 @@ def register_main_returns(app, deps):
                 if data is not None:
                     cur.execute('SELECT pg_advisory_xact_lock(%s,%s)', (1735289201,company))
                 actor, physical, finance = _authority(cur,deps,user,company,action)
+                if batch:
+                    return post_batch(cur, deps, user, actor, company, data)
                 row = _source(cur,deps,actor,company,receipt,index,data is not None)
                 if action == 'credit':
                     return _credit(cur,actor,row,identity,data)
@@ -259,6 +272,11 @@ def register_main_returns(app, deps):
             raise
         finally:
             conn.close()
+
+    @app.post('/companies/{company_id}/supplier-returns/batch')
+    def batch_handover(company_id:int, data:dict, request:Request, response:Response,
+                       user:dict=Depends(deps['get_current_user']), _slot=Depends(stock_write_slot)):
+        return run(request, response, user, company_id, None, None, data, batch=True)
 
     @app.get(path)
     def main_returns(company_id:int, receipt_id:int, line_index:int, request:Request, response:Response,

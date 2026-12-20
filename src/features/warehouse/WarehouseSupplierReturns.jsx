@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import SupplierReturnBatch from './SupplierReturnBatch';
 import SupplierGoodsReturn, { MainWarehouseReturn } from '../supplier-payments/SupplierGoodsReturn';
 
 const RETURN_ROLES = ['директор', 'зам_директора', 'кладовщик', 'снабженец'];
@@ -8,6 +9,7 @@ export default function WarehouseSupplierReturns({
   user,
   companyContext,
   invoices = [],
+  suppliers = [],
   supplyDeliveries = [],
   inp = {},
   btnG = {},
@@ -19,13 +21,14 @@ export default function WarehouseSupplierReturns({
   const [open, setOpen] = useState(false);
   const role = companyContext?.selectedCompany?.role || user?.role || '';
   const companyId = Number(companyContext?.selectedCompanyId || user?.companyId || user?.company_id);
-  if (!RETURN_ROLES.includes(role) || !(companyId > 0)) return null;
-  const mainInvoices = (invoices || []).filter(invoice => (
+  if (companyContext?.mode === 'all_companies' || !RETURN_ROLES.includes(role) || !(companyId > 0)) return null;
+  const mainReceipts = (invoices || []).filter(invoice => (
     Number(invoice.companyId) === companyId
-    && Array.isArray(invoice.mainReturnLines)
-    && invoice.mainReturnLines.length > 0
+    && (!invoice.status || invoice.status === 'Принята')
+    && (invoice.mainReturnLines?.length || invoice.stockReturnLines?.length)
     && (invoice.location === 'Основной склад' || invoice.warehouseTarget === 'main')
   ));
+  const mainInvoices = mainReceipts.filter(invoice => invoice.mainReturnLines?.length);
   const deliveries = (supplyDeliveries || []).filter(delivery => (
     delivery.goodsReturnAvailable
     && delivery.status === 'Принято'
@@ -39,7 +42,9 @@ export default function WarehouseSupplierReturns({
       </button>
       {open && (
         <div>
-          {!mainInvoices.length && !deliveries.length && (
+          <SupplierReturnBatch key={[companyId,user?.id,role].join(':')} invoices={mainReceipts}
+            {...{API, companyId, deliveries, suppliers, inp, btnB, refreshData}} />
+          {!mainReceipts.length && !deliveries.length && (
             <p role="status" style={{ color: C.textSec, fontSize: '13px' }}>
               Нет строк основного склада или принятых поставок, которые можно вернуть поставщику.
             </p>

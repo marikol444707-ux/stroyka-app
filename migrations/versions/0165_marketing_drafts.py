@@ -1,8 +1,8 @@
 """Private versioned banner drafts. No customer-facing publications."""
 from alembic import op
 
-revision = '0164_marketing_drafts'
-down_revision = '0163_module_billing'
+revision = '0165_marketing_drafts'
+down_revision = '0164_supplier_return_batches'
 branch_labels = None
 depends_on = None
 

@@ -1303,6 +1303,24 @@
           "callable": "get_current_user",
           "parameter": "user",
           "roles": null
+        },
+        {
+          "callable": "wait_for_slot",
+          "parameter": "_slot",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/companies/{company_id}/supplier-returns/batch"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
         }
       ],
       "methods": [

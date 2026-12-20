@@ -118,6 +118,8 @@ def register_warehouse_invoices_list_module(app, deps):
             from features.supplier_payments.partial_receipt_runtime import receipt_settlement_context
         settlement_ids = receipt_settlement_context(cur, [row[0] for row in rows])
         from ..warehouse_receipts.main_returns import main_return_lines
+        from ..warehouse_receipts.return_batches import stock_lines
+        stock_returns = stock_lines(cur, rows, by_company, deps.get('main_warehouse_roles', ()))
         return_lines = main_return_lines(cur, rows, by_company, deps.get('main_warehouse_roles', ()))
         delivery_ids = [row[18] for row in rows if row[18]]
         document_parties_by_delivery = {}
@@ -179,6 +181,10 @@ def register_warehouse_invoices_list_module(app, deps):
                         for item in items if (r[33],r[0],item["invoiceLineIndex"]) in return_lines]
             if eligible:
                 invoice_result["mainReturnLines"] = eligible
+            physical = [stock_returns[(r[33],r[0],item['invoiceLineIndex'])] for item in items
+                        if (r[33],r[0],item['invoiceLineIndex']) in stock_returns]
+            if physical:
+                invoice_result['stockReturnLines'] = physical
             result.append(invoice_result)
         return result
 

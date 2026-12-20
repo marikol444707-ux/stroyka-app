@@ -102,7 +102,7 @@ class DraftStoreTests(unittest.TestCase):
             cur.execute('CREATE SCHEMA ' + self.schema)
             self.addCleanup(self.cleanup_schema, db)
             cur.execute('SET search_path TO ' + self.schema)
-            migration = import_module('migrations.versions.0164_marketing_drafts')
+            migration = import_module('migrations.versions.0165_marketing_drafts')
             for _ in range(2):
                 cur.execute(migration.SCHEMA_SQL)
             cur.execute('CREATE TABLE history (version integer)')

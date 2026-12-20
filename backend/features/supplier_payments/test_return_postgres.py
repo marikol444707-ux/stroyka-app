@@ -35,6 +35,8 @@ class TestGoodsReturns(unittest.TestCase):
                 migration(cur, '0155_supplier_goods_returns.py')
                 migration(cur, '0025_warehouse_distribution.py')
                 migration(cur, '0156_main_goods_returns.py')
+                migration(cur, '0022_supplier_company_catalog.py')
+                migration(cur, '0164_supplier_return_batches.py')
                 cur.execute(importlib.import_module('migrations.versions.0117_invoice_template_owners').SCHEMA_SQL)
         finally:
             conn.close()
@@ -482,3 +484,88 @@ class TestGoodsReturns(unittest.TestCase):
         self.assertEqual(self.api('accountant','GET',second)['items'][0]['amount'],'125.00')
         self.assertEqual(self.sql('''SELECT source_invoice_id,source_invoice_line_index,quantity FROM warehouse_history
             WHERE company_id=2 AND source_type='supplier_main_return' AND source_id=%s''',(result['id'],)),[(self.receipt,1,1.25)])
+
+    def test_warehouse_roles_see_and_return_multiple_receipts_and_delivery_atomically(self):
+        from ..company_context.test_december_boundaries_postgres import CompanyBoundaries
+        self.receive_ten()
+        self.main_receipt([3, 7])
+        first = self.receipt
+        self.main_receipt([4], self.material)
+        second = self.receipt
+        path = '/companies/2/supplier-returns/batch'
+        for role in ('кладовщик', 'зам_директора'):
+            CompanyBoundaries.add_role(self, role)
+            invoices = {i['id']: i for i in self.api(role, 'GET', '/warehouse-invoices')}
+            self.assertEqual([r['index'] for r in invoices[first]['mainReturnLines']], [0, 1])
+            self.assertEqual(invoices[second]['mainReturnLines'][0]['name'], self.material)
+            if role == 'кладовщик':
+                self.assertNotIn('totalWithVat', invoices[first])
+                self.assertNotIn('price', invoices[first]['items'][0])
+            delivery = next(d for d in self.api(role, 'GET', '/supply-deliveries') if d['id'] == self.delivery)
+            self.assertTrue(delivery['goodsReturnAvailable'])
+            rows = []
+            for receipt, index in ((first, 0), (first, 1), (second, 0)):
+                card = self.api(role, 'GET', f'/companies/2/supplier-returns/main/{receipt}/{index}')
+                self.assertTrue(card['canReturn'])
+                self.assertFalse(card['canAdjust'])
+                rows.append(dict(warehouseInvoiceId=receipt, lineIndex=index, lotId=card['lotId'],
+                                 quantity='1', expectedReturned=card['returned']))
+            card = self.api(role, 'GET', self.url)
+            rows.append(dict(deliveryId=self.delivery, warehouseInvoiceId=card['warehouseInvoiceId'],
+                             quantity='1', expectedReturned=card['returned']))
+            body = dict(self.form('Акт-' + role), rows=rows, supplierId=self.supplier)
+            before = self.main_stock()
+            self.api('foreman', 'POST', path, body, expected=403)
+            self.api('stranger', 'POST', path, body, expected=403)
+            self.api(role, 'POST', path, dict(body, rows=rows + rows[:1]), expected=400)
+            self.api(role, 'POST', path, dict(body, supplierId=self.supplier+1000), expected=409)
+            self.api(role, 'POST', path, dict(body, rows=rows[:-1]+[dict(rows[-1], quantity='99')]), expected=409)
+            self.assertEqual(self.main_stock(), before)
+            result = self.api(role, 'POST', path, body)
+            self.assertEqual(len(result['items']), 4)
+            self.assertEqual(self.api(role, 'POST', path, body), result)
+            self.assertEqual(self.main_stock()[0], before[0] - 2)
+            self.assertEqual(self.snapshot()['remainingAmount'], '500.00')
+
+    def test_stock_only_receipt_requires_owned_recipient_and_never_posts_money(self):
+        from ..company_context.test_december_boundaries_postgres import CompanyBoundaries
+        from ..warehouse_receipts.test_inventory_admission_postgres import InventoryAdmissionPostgresTests
+        payload = InventoryAdmissionPostgresTests.act_payload(self)
+        receipt = self.api('director', 'POST', '/warehouse-invoices', payload)['id']
+        self.sql("UPDATE warehouse_invoices SET number='QA-ПРИХ-1' WHERE id=%s", (receipt,))
+        path = '/companies/2/supplier-returns/batch'
+        self.day = datetime.now(ZoneInfo('Europe/Moscow')).date().isoformat()
+        financial = base.SettlementTests.financial_state(self)
+        foreign = self.sql("INSERT INTO suppliers(name) VALUES ('Other company') RETURNING id")[0][0]
+        self.sql("""INSERT INTO company_supplier_links(company_id,supplier_id,platform_account_id)
+                    SELECT id,%s,platform_account_id FROM companies WHERE id=3""", (foreign,))
+        def invoice(role):
+            return next(i for i in self.api(role, 'GET', '/warehouse-invoices') if i['id'] == receipt)
+        for n, role in enumerate(('кладовщик', 'зам_директора')):
+            CompanyBoundaries.add_role(self, role)
+            doc = invoice(role)
+            self.assertNotIn('mainReturnLines', doc)
+            self.assertIsNone(doc['supplierId'])
+            self.assertEqual(doc['number'], 'QA-ПРИХ-1')
+            line, = doc['stockReturnLines']
+            self.assertEqual(float(line['available']), 2 - n)
+            self.assertNotIn('price', line)
+            supplier = next(s for s in self.api(role, 'GET', '/suppliers') if s['id'] == self.fixture['supplierId'])
+            item = dict(warehouseInvoiceId=receipt, lineIndex=0, lotId=line['lotId'], stockOnly=True,
+                        quantity='1', expectedReturned=line['returned'])
+            body = dict(self.form('СКЛАД-' + role), rows=[item], supplierId=supplier['id'])
+            self.api(role,'POST',path,dict(body,supplierId=None),expected=400)
+            self.api(role,'POST',path,dict(body,supplierId=foreign),expected=409)
+            self.api(role,'POST',path,dict(body,confirmed=False),expected=400)
+            self.api(role,'POST',path,dict(body,rows=[dict(item,lotId=line['lotId']+1)]),expected=409)
+            self.api('accountant','POST',path,body,expected=403)
+            result = self.api(role,'POST',path,body)
+            self.assertEqual(result, self.api(role,'POST',path,body))
+            self.api(role,'POST',path,dict(body,documentNumber='ДРУГОЙ'),expected=409)
+            self.assertEqual(self.sql('SELECT quantity FROM warehouse_main WHERE company_id=2 AND name=%s',
+                                      (line['name'],)), [(1-n,)])
+        self.assertNotIn('stockReturnLines', invoice('кладовщик'))
+        self.assertEqual(base.SettlementTests.financial_state(self), financial)
+        self.assertEqual(self.sql("""SELECT count(*) FROM warehouse_history WHERE company_id=2
+            AND source_invoice_id=%s AND source_invoice_line_index=0 AND source_type='supplier_stock_return'""",
+            (receipt,)), [(2,)])

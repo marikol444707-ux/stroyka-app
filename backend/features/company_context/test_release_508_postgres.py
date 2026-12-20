@@ -43,6 +43,7 @@ class ReleaseChecks(unittest.TestCase):
                 CREATE TABLE supply_deliveries(id int PRIMARY KEY);
                 CREATE TABLE warehouse_invoices(id int PRIMARY KEY);
                 CREATE TABLE warehouse_receipt_lots(id int PRIMARY KEY);
+                CREATE TABLE suppliers(id int PRIMARY KEY);
                 CREATE TABLE supplier_invoices(id int PRIMARY KEY);
                 CREATE TABLE supplier_payment_operations(id bigint PRIMARY KEY);
                 CREATE TABLE project_documents(id serial PRIMARY KEY,company_id int,project_id int);
@@ -192,7 +193,8 @@ class ReleaseChecks(unittest.TestCase):
             self.assertIn('0161_saby_inbox', checked['seconds'])
             self.assertIn('0162_expense_rejection', checked['seconds'])
             self.assertIn('0163_module_billing', checked['seconds'])
-            self.assertIn('0164_marketing_drafts', checked['seconds'])
+            self.assertIn('0164_supplier_return_batches', checked['seconds'])
+            self.assertIn('0165_marketing_drafts', checked['seconds'])
             self.assertEqual(checked['api_columns'], ['company_id','owner_scope','project_id'])
             with self.db.cursor() as cur:
                 cur.execute("SELECT id,agreement_number FROM unexpected_works ORDER BY id")
@@ -205,7 +207,7 @@ class ReleaseChecks(unittest.TestCase):
             upgrade()
             with self.db.cursor() as cur:
                 cur.execute('SELECT version_num FROM alembic_version')
-                self.assertEqual(cur.fetchone()[0],'0164_marketing_drafts')
+                self.assertEqual(cur.fetchone()[0],'0165_marketing_drafts')
                 cur.execute("""SELECT p.company_id,p.amount::text,k.document_id FROM project_payments p
                                 LEFT JOIN customer_act_payments k ON k.payment_id=p.id""")
                 self.assertEqual(cur.fetchall(), [(2, '71.15', None)])

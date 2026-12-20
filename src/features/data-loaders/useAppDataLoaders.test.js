@@ -1,8 +1,13 @@
-import { useState } from 'react';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import React, { useState } from 'react';
+import { act, render, screen, renderHook, waitFor } from '@testing-library/react';
 import { useAppDataLoaders } from './useAppDataLoaders';
 import { beginQualityJournalMutation, finishQualityJournalMutation, getQualityJournalMutationState, notifyQualityJournalMutation } from '../../utils/qualityJournalEvents';
 import { qualityJournalLoadIssue, qualityJournalScopeKey } from '../../utils/qualityJournalScope';
+import { createMaterialRuntime } from '../material-control/materialRuntime';
+import { createProjectDashboardRuntime } from '../dashboard/projectDashboardRuntime';
+import DashboardPage from '../dashboard/DashboardPage';
+import AccountingSummaryPanel from '../../components/AccountingSummaryPanel';
+import AccountingDocumentsPanel from '../../components/AccountingDocumentsPanel';
 
 const setter = () => jest.fn();
 const snapshotHeaders = { get: name => name === 'X-Quality-Journal-Snapshot' ? 'owned-v1' : null };
@@ -855,4 +860,49 @@ test.each([false, true])('dashboard requests AI findings only for an enabled com
   await act(async () => { await result.current.refreshData('dashboard'); });
   expect(fetch.mock.calls.some(([url]) => url.endsWith('/ai-findings'))).toBe(enabled);
   expect(setAiFindings).toHaveBeenCalledWith(enabled ? [{id: 8}] : []);
+});
+
+test.each(['projects', 'dashboard', 'accounting'])('N253 • %s opens with full stock and the same cost and profit', async page => {
+  const project = { id: 11, companyId: 2, name: 'QA · Штукатурка', status: 'В работе',
+    estimateSummary: { source: 'confirmed', done: 122911.93, budget: 150000 } };
+  const stock = { companyId: 2, project: project.name, name: 'Цемент', quantity: 2, unit: 'шт', price: 100 };
+  const journal = { project: project.name, projectId: 11, companyId: 2, status: 'Подтверждено', executionTotal: 400.63 };
+  const data = {
+    '/api/materials': [{ ...stock, companyId: 3 }, stock],
+    '/api/work-journal': [journal],
+  };
+  global.fetch = jest.fn(async url => ({ ok: true, headers: snapshotHeaders, json: async () => data[url] || [] }));
+  const setMaterials = jest.fn(), setWorkJournal = jest.fn();
+  const { result } = renderHook(() => useJournalHarness(company(2), {
+    activePage: page, setMaterials, setWorkJournal, MATERIALS_PAGE_LIMIT: 1,
+    buildPagedPath: path => path === '/materials' ? '/materials?limit=1' : path,
+    roleFlagsForUser: () => ({ role: 'директор', isFinanceRole: true, isLeadershipRole: true,
+      isWarehouseRole: true, canSeeProjectDocs: true, isInternalRole: true }),
+  }));
+  await act(async () => { await result.current.refreshData(page); });
+  const workJournal = setWorkJournal.mock.calls.at(-1)[0];
+  const { materialControlSummaryForProject } = createMaterialRuntime({
+    projects: [project], materials: setMaterials.mock.calls.at(-1)?.[0] || [], workJournal,
+    activeEstimatesForProject: () => [], estimateWorkNormRequirementRows: () => [],
+    companyContext: company(2), materialAliasesError: '', parseSupplyItems: () => [],
+  });
+  const actions = createProjectDashboardRuntime({ materialControlSummaryForProject, workJournal });
+  expect(actions.projectBudgetSpent(project)).toMatchObject({ works: 400.63, materials: 200, total: 600.63 });
+  expect(actions.projectEconomy(project).marginClosed).toBe(122311.30);
+  const props = { projects: [project], estimatesList: [], C: {}, card: {}, expByCategory: actions.expByCategory,
+    materialControlSummaryForProject, projectPlanDone: () => ({ done: 122911.93 }), badge: () => null };
+  if (page === 'dashboard') {
+    render(<React.Suspense fallback={null}><DashboardPage ui={{ C: {} }} actions={actions}
+      data={{ ...props, initialDataLoaded: true, user: { role: 'директор' } }} /></React.Suspense>);
+    expect(await screen.findByTitle(/Материалы: 200,00 ₽/)).toHaveTextContent('600,63 ₽');
+    expect(screen.getByText(/Прибыль.*122 311,30 ₽/)).toBeInTheDocument();
+  }
+  if (page === 'accounting') {
+    render(<AccountingSummaryPanel {...props} isLeadership invoices={[]} />);
+    expect(screen.getByText('Всего расходов').parentElement).toHaveTextContent('600,63 ₽');
+    expect(screen.getByText('Чистая прибыль').parentElement).toHaveTextContent('122 311,30 ₽');
+    render(<AccountingDocumentsPanel {...props} accountingDocProject={project.name} />);
+    expect(screen.getByText('Факт расходов').parentElement).toHaveTextContent('600,63 ₽');
+    expect(screen.getByText('Прибыль').parentElement).toHaveTextContent('122 311,30 ₽');
+  }
 });

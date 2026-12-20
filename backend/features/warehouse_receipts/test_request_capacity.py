@@ -34,6 +34,7 @@ class ReceiptCapacityTest(unittest.IsolatedAsyncioTestCase):
             ("POST", "/supplier-offers/{id}/ship"),
             ("POST", "/warehouse-receipts/confirm"),
             ("POST", "/companies/{company_id}/supplier-returns/delivery/{delivery_id}"),
+            ("POST", "/companies/{company_id}/supplier-returns/batch"),
             ("POST", "/companies/{company_id}/supplier-returns/main/{receipt_id}/{line_index}"),
             ("POST", "/material-transfers"),
             ("POST", "/material-transfers/return"),
