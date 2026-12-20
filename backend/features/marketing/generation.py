@@ -8,6 +8,7 @@ import httpx
 from fastapi import Depends, HTTPException, Request, Response
 from psycopg2.extras import Json, RealDictCursor
 
+from ..model_gateway import marketing as gateway
 from ..platform_admin.company_ai import company_ai_is_enabled
 from . import yandex
 from .drafts import _scope
@@ -63,14 +64,14 @@ def _reserve(cur, scope, job, kind, fingerprint, reserve, prices):
     cur.execute("""INSERT INTO marketing_ai_jobs
                    (id, author_id, company_id, kind, fingerprint, model, reserved_kop, status)
                    VALUES (%s,%s,%s,%s,%s,%s,%s,'pending') ON CONFLICT DO NOTHING""",
-                (job, *scope, kind, fingerprint, yandex.MODELS[kind], reserve))
+                (job, *scope, kind, fingerprint, gateway.MODELS[kind], reserve))
     if not cur.rowcount:
         raise HTTPException(409, 'Недоступный номер операции')
 
 
 def _call(kind, text, tone, prices):
     try:
-        answer = yandex.generate(kind, text, tone)
+        answer = gateway.generate(kind, text, tone)
         usage, cost = yandex.usage(kind, answer, prices)
     except (httpx.HTTPError, *INVALID):
         # Neither an interrupted stream nor missing usage is proof of a free request.

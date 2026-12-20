@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 const root = '/system/marketing/ai';
 const fields = {name:'Название', title:'Заголовок', description:'Описание', button:'Кнопка'};
-const money = n => (n / 100).toLocaleString('ru-RU',{minimumFractionDigits:2})+' ₽';
+const money = n => (n / 100).toLocaleString('ru-RU',{minimumFractionDigits:2})+'\u00a0₽';
 const unresolved = job => ['pending','unknown'].includes(job?.status);
 
 export default function MarketingAssistant({sendJson, data, change}) {

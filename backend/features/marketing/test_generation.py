@@ -13,6 +13,7 @@ from uuid import uuid4
 import httpx
 from PIL import Image
 
+from ..model_gateway import marketing as gateway
 from . import test_drafts as drafts, yandex
 from .generation import ROOT
 
@@ -56,10 +57,12 @@ class AdapterTests(unittest.TestCase):
         http = httpx.Client
         with patch.dict(os.environ, SETTINGS), patch.object(
                 httpx, 'Client', side_effect=lambda **opts: http(transport=httpx.MockTransport(respond), **opts)):
-            answer = yandex.generate('image', 'Цемент', 'Деловой')
+            answer = gateway.generate('image', 'Цемент', 'Деловой')
             self.assertTrue(yandex.validate('image', answer)['photo'].startswith('data:image/jpeg;base64,'))
-            yandex.generate('copy', 'Песок', 'Короче')
+            gateway.generate('copy', 'Песок', 'Короче')
         self.assertEqual(len(calls), 2)
+        for req in calls:
+            self.assertEqual(req.headers['x-data-logging-enabled'], 'false')
         self.assertEqual(calls[1].url.path, '/v1/chat/completions')
         self.assertEqual(calls[1].headers['OpenAI-Project'], 'fixture')
         self.assertLessEqual(len(json.loads(calls[0].content)['prompt']), 500)
@@ -101,7 +104,7 @@ class GenerationTests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, SETTINGS))
         self.enabled = self.enterContext(patch('backend.features.marketing.generation.company_ai_is_enabled',
                                                return_value=True))
-        self.call = self.enterContext(patch.object(yandex, 'generate', return_value=reply()))
+        self.call = self.enterContext(patch.object(gateway, 'generate', return_value=reply()))
 
     def audit(self, cur, user, action, entity_type, **values):
         self.assertNotIn(PAYLOAD['brief'], str(values))
