@@ -1,0 +1,311 @@
+"""Private rehearsal of a fixed-price placement. No connection to delivery, banks or ORD."""
+import os
+import re
+from datetime import date, datetime
+from uuid import UUID
+
+from fastapi import Depends, HTTPException, Request, Response
+from psycopg2.extras import Json
+
+from .drafts import _read, _scope, editor_enabled
+from .pilot import MOSCOW, _transaction
+
+ROOT = '/system/marketing/partners'
+# Server-side fixtures only. Never look up a real company by a banner's text.
+SELLER = dict(name='ДемоСтройка', bank='Учебный банк · DEMO-01', signer='Директор площадки')
+PARTNERS = {
+    'concrete': dict(name='ДемоБетон', bank='Учебный банк · DEMO-02', signer='Директор завода'),
+    'supply': dict(name='ДемоСнаб', bank='Учебный банк · DEMO-03', signer='Директор базы'),
+}
+FIELDS = {
+    'issue': 'draftId version partner starts ends price',
+    'payment': 'reference amount payer', 'reverse': 'reference',
+    'refund': 'reference amount', 'shift': 'starts', 'register': 'accepted',
+    'approve': 'rightsUntil receipt partnerAgreed labelled', 'launch': '',
+    'pause': '', 'complaint': '', 'cancel': '', 'resolve': '',
+    'close': 'provided aiCost fees',
+}
+
+
+def enabled(user, request):
+    return (editor_enabled() and os.getenv('MARKETING_PARTNERS_ENABLED') == '1'
+            and user.get('role') == 'system_owner' and not user.get('supportDataSession')
+            and not request.headers.get('X-Support-Data-Session'))
+
+
+def today():
+    return datetime.now(MOSCOW).date()
+
+
+def check(ok, message, status=409):
+    if not ok:
+        raise HTTPException(status, message)
+
+
+def day(value):
+    try:
+        result = date.fromisoformat(value)
+        if result.isoformat() == value and result.year < 9999:
+            return result
+    except (ValueError, TypeError):
+        pass
+    raise HTTPException(422, 'Проверьте дату')
+
+
+def money(value, zero=False):
+    check(isinstance(value, str) and re.fullmatch(r'[0-9]{1,10}([.,][0-9]{1,2})?', value),
+          'Укажите сумму в рублях с точностью до копейки', 422)
+    rub, _, kop = value.replace(',', '.').partition('.')
+    total = int(rub) * 100 + int(kop.ljust(2, '0'))
+    check(zero or total > 0, 'Сумма должна быть положительной', 422)
+    return total
+
+
+def reference(value):
+    check(isinstance(value, str) and re.fullmatch('[A-Za-z0-9-]{1,50}', value),
+          'Укажите уникальный номер учебной операции латиницей или цифрами', 422)
+    return value.upper()
+
+
+def reserve(cur, order_id, start, end):
+    check(today() <= start <= end and (end-start).days <= 30 and end.year < 9999,
+          'Выберите от 1 до 31 дня, начиная с сегодняшнего дня или позже', 422)
+    # One guaranteed dashboard slot. Recheck after serializing concurrent reservations.
+    cur.execute('SELECT pg_advisory_xact_lock(169, 1)')
+    cur.execute("""SELECT 1 FROM marketing_partner_trials WHERE id<>%s
+                   AND starts<=%s AND ends>=%s AND NOT (state ? 'cancelled') LIMIT 1""",
+                (order_id, end, start))
+    check(not cur.fetchone(), 'Место на главной уже занято. Выберите другие даты.')
+
+
+def issue(cur, scope, order_id, data):
+    try:
+        draft_id = str(UUID(str(data['draftId'])))
+    except ValueError:
+        raise HTTPException(422, 'Проверьте номер черновика')
+    draft = _read(cur, scope, draft_id)
+    check(draft, 'Черновик недоступен', 404)
+    check(type(data['version']) is int and draft['version'] == data['version'], 'Обновите версию')
+    content = draft['content']
+    buyer = PARTNERS.get(str(data['partner']))
+    check(buyer and content['topic'] == 'partner' and content['advertiser'] == buyer['name']
+          and all(content[k].strip() for k in ('title', 'description', 'button', 'conditions')),
+          'Выберите учебного рекламодателя и заполните все поля баннера', 422)
+    start, end = day(data['starts']), day(data['ends'])
+    price = money(data['price'])
+    reserve(cur, order_id, start, end)
+    snapshot = dict(number='DEMO-'+order_id, seller=SELLER, buyer=buyer, partner=data['partner'],
+                    issued=today().isoformat(), starts=data['starts'], ends=data['ends'], price=price,
+                    title=content['title'], placement='Главная · учебное размещение',
+                    terms='Полная предоплата. Перенос на тот же срок по согласованию сторон. '
+                          'При остановке сверить объём услуг и возврат. Закрытие по отчёту и акту.')
+    state = dict(payments={}, refunds={}, active=False, history=[])
+    cur.execute("""INSERT INTO marketing_partner_trials
+                   (id,draft_id,version,snapshot,starts,ends,revision,state)
+                   VALUES (%s,%s,%s,%s,%s,%s,1,%s) ON CONFLICT DO NOTHING RETURNING id""",
+                (order_id, draft_id, draft['version'], Json(snapshot), start, end, Json(state)))
+    check(cur.fetchone(), 'Заказ уже существует. Обновите список.')
+
+
+def totals(state):
+    paid = sum(v['amount'] for v in state['payments'].values() if not v.get('reversed'))
+    returned = sum(state['refunds'].values())
+    return dict(paid=paid, refunded=returned, balance=paid-returned)
+
+
+def blockers(row):
+    state = row['state']
+    days = today()
+    reasons = []
+    if state.get('closed'):
+        reasons.append('Период закрыт')
+    if state.get('cancelled'):
+        reasons.append('Заказ отменён')
+    if not row['current']:
+        reasons.append('Баннер изменился. Нужен новый заказ')
+    if state.get('review'):
+        reasons.append(state['review'])
+    if totals(state)['balance'] != row['snapshot']['price']:
+        reasons.append('Поступление за вычетом возвратов должно совпадать со счётом')
+    if not state.get('receipt'):
+        reasons.append('Нет подтверждения учебного ОРД')
+    if not state.get('approved'):
+        reasons.append('Требуется согласование')
+    elif day(state['approved']['rightsUntil']) < max(days, row['ends']):
+        reasons.append('Права на материалы не покрывают период')
+    if days > row['ends']:
+        reasons.append('Период закончился')
+    elif days > row['starts'] and not state.get('started'):
+        reasons.append('Начало пропущено. Перенесите весь срок')
+    return reasons
+
+
+def present(row):
+    state = row['state']
+    reasons = blockers(row)
+    status = ('closed' if state.get('closed') else 'cancelled' if state.get('cancelled')
+              else 'review' if state.get('review') else 'ended' if today() > row['ends']
+              else 'blocked' if reasons else 'ready' if not state['active']
+              else 'scheduled' if today() < row['starts'] else 'running')
+    # Expiry or a new draft version invalidates the effective permit immediately.
+    effective = status in ('scheduled', 'running')
+    return {**row, 'state': {**state, 'active': effective,
+                             'approved': state.get('approved') if row['current'] else None},
+            'status': status, 'blockers': reasons, **totals(state)}
+
+
+def stop(state, reason):
+    state.update(active=False, approved=None, review=reason)
+
+
+def apply(cur, row, action, data):
+    s, doc = row['state'], row['snapshot']
+    check(not s.get('closed'), 'Период закрыт')
+    check(not s.get('cancelled') or action in ('refund', 'reverse', 'close', 'resolve'),
+          'Заказ отменён')
+    bank_ref = None
+    if action in ('payment', 'refund'):
+        bank_ref = reference(data['reference'])
+        amount = money(data['amount'])
+        if action == 'payment':
+            check(data['payer'] == doc['partner'], 'Плательщик не совпадает с рекламодателем')
+            s['payments'][bank_ref] = dict(amount=amount, date=today().isoformat())
+            if s['active']:
+                stop(s, 'Новое поступление после запуска')
+        else:
+            check(amount <= totals(s)['balance'], 'Недостаточный остаток для возврата')
+            s['refunds'][bank_ref] = amount
+            stop(s, 'Проверить возврат')
+    elif action == 'reverse':
+        item = s['payments'].get(reference(data['reference']))
+        check(item and not item.get('reversed') and totals(s)['balance'] >= item['amount'],
+              'Операция не найдена, уже отменена или частично возвращена')
+        item['reversed'] = True
+        stop(s, 'Проверить отмену поступления')
+    elif action == 'cancel':
+        s.update(cancelled=today().isoformat(), active=False, approved=None)
+    elif action == 'pause':
+        s['active'] = False
+    elif action == 'complaint':
+        stop(s, 'Проверить жалобу')
+    elif action == 'resolve':
+        check(s.get('review'), 'Нет открытого замечания')
+        s['review'] = None
+    elif action == 'shift':
+        check(not s.get('started') or today() < row['starts'], 'Начавшийся показ переносить нельзя')
+        start = day(data['starts'])
+        check(start != row['starts'] and start.year < 9998, 'Укажите новую дату начала', 422)
+        end = start + (row['ends']-row['starts'])
+        reserve(cur, row['id'], start, end)
+        row.update(starts=start, ends=end)
+        s.update(active=False, started=False, approved=None, receipt=None)
+        s['history'].append(dict(date=today().isoformat(), starts=start.isoformat(), ends=end.isoformat()))
+    elif action == 'register':
+        check(type(data['accepted']) is bool and row['current'], 'Нужна актуальная версия баннера')
+        s.update(active=False, approved=None, receipt=None)
+        if data['accepted']:
+            s['receipt'] = 'DEMO-'+str(row['id'])+'-'+str(row['revision']+1)
+        else:
+            stop(s, 'Отказ учебного ОРД')
+    elif action == 'approve':
+        check(row['current'] and not s.get('review') and s.get('receipt')
+              and data['receipt'] == s['receipt'] and data['partnerAgreed'] is True
+              and data['labelled'] is True, 'Проверьте версию, маркировку и согласования')
+        check(day(data['rightsUntil']) >= max(today(), row['ends']), 'Недостаточный срок прав')
+        s.update(active=False, approved=dict(data, date=today().isoformat()))
+    elif action == 'launch':
+        reasons = blockers(row)
+        check(not reasons, ' · '.join(reasons))
+        s.update(active=True, started=True)
+    elif action == 'close':
+        check(s.get('cancelled') or today() > row['ends'], 'Период ещё не закончился')
+        provided = money(data['provided'], zero=True)
+        check(not s.get('review') and provided == totals(s)['balance'] and provided <= doc['price'],
+              'Сверьте замечания, оказанные услуги и остаток после возвратов')
+        check(not provided or (s.get('started') and today() >= row['starts']
+              and s.get('cancelled', '9999-12-31') >= row['starts'].isoformat()),
+              'Услуга не начиналась')
+        s.update(active=False, closed=dict(date=today().isoformat(), provided=provided,
+                 aiCost=money(data['aiCost'], zero=True), fees=money(data['fees'], zero=True)))
+    return bank_ref
+
+
+def orders(cur, scope, order_id=None, offset=0):
+    cur.execute("""SELECT t.id,t.draft_id AS "draftId",t.version,t.snapshot,t.revision,t.starts,t.ends,t.state,
+                          NOT EXISTS (SELECT 1 FROM marketing_draft_versions n
+                                      WHERE n.draft_id=t.draft_id AND n.version>t.version) AS current
+                   FROM marketing_partner_trials t JOIN marketing_draft_versions v
+                     ON v.draft_id=t.draft_id AND v.version=t.version
+                   WHERE v.author_id=%s AND v.company_id IS NOT DISTINCT FROM %s
+                     AND (%s::uuid IS NULL OR t.id=%s)
+                   ORDER BY t.created_at DESC,t.id LIMIT 26 OFFSET %s"""
+                + (' FOR UPDATE OF t' if order_id else ''), (*scope, order_id, order_id, offset))
+    return cur.fetchall()
+
+
+def register_partners(app, deps, audit):
+    owner = deps['require_roles']('system_owner')
+
+    def access(user, request, response):
+        scope = _scope(user, request, response)
+        check(enabled(user, request), 'Учебные размещения отключены', 404)
+        return scope
+
+    @app.get(ROOT)
+    def listing(request: Request, response: Response, offset: int = 0, user: dict = Depends(owner)):
+        scope = access(user, request, response)
+        check(0 <= offset <= 1000000, 'Проверьте страницу', 422)
+        with _transaction(deps['get_db']) as cur:
+            rows = orders(cur, scope, offset=offset)
+            return dict(today=today(), partners={k:v['name'] for k,v in PARTNERS.items()},
+                        items=[present(row) for row in rows[:25]], more=len(rows)>25)
+
+    @app.put(ROOT+'/{order_id}')
+    def change(order_id: UUID, data: dict, request: Request, response: Response,
+               user: dict = Depends(owner)):
+        scope = access(user, request, response)
+        action = data.get('action')
+        check(isinstance(action, str) and action in FIELDS and data.get('confirmed') is True
+              and type(data.get('revision')) is int and set(data) ==
+              {'action', 'revision', 'operation', 'confirmed', *FIELDS[action].split()},
+              'Проверьте данные и подтвердите учебную операцию', 422)
+        try:
+            operation = str(UUID(str(data['operation'])))
+        except ValueError:
+            raise HTTPException(422, 'Не указан номер операции')
+        oid = str(order_id)
+        fields = {k:data[k] for k in FIELDS[action].split()}
+        with _transaction(deps['get_db']) as cur:
+            if action in ('issue', 'shift'):
+                cur.execute('SELECT pg_advisory_xact_lock(169, 1)')
+            rows = orders(cur, scope, oid)
+            bank = None
+            if rows:
+                row = rows[0]
+                cur.execute("""SELECT command FROM marketing_partner_events
+                               WHERE trial_id=%s AND operation=%s""", (oid, operation))
+                old = cur.fetchone()
+                if old:
+                    check(old['command'] == data, 'Этот номер операции уже использован')
+                    return present(row)
+                check(action != 'issue' and row['revision'] == data['revision'],
+                      'Заказ изменился. Обновите список.')
+                apply_state = row['state']
+                bank = apply(cur, row, action, fields)
+                if not apply_state['active'] and today() < row['starts']:
+                    apply_state['started'] = False
+                cur.execute("""UPDATE marketing_partner_trials SET state=%s, starts=%s, ends=%s,
+                               revision=revision+1 WHERE id=%s AND revision=%s""",
+                            (Json(apply_state), row['starts'], row['ends'], oid, row['revision']))
+            else:
+                check(action == 'issue' and data['revision'] == 0, 'Заказ не найден', 404)
+                issue(cur, scope, oid, fields)
+            result = orders(cur, scope, oid)[0]
+            cur.execute("""INSERT INTO marketing_partner_events
+                           (trial_id,revision,operation,actor_id,command,bank_ref)
+                           VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
+                        (oid, result['revision'], operation, scope[0], Json(data), bank))
+            check(cur.rowcount == 1, 'Номер учебной операции уже учтён')
+            audit(cur, user, 'marketing_partner_trial', 'marketing_partner_trial', company_id=scope[1],
+                  details=dict(id=oid, action=action, version=result['version'], revision=result['revision']))
+            return present(result)

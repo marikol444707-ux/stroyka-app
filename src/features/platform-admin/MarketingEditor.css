@@ -67,3 +67,11 @@
 .mk-results dt{font-size:13px;color:#455e60}
 .mk-results dd{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;margin:4px 0 0}
 .mk-results .mk-actions{border-top:1px solid #dce5e2;padding-top:14px}
+.mk-editor .mk-partners{margin-top:16px}
+.mk-partners fieldset{margin:0;padding:0;border:0}
+.mk-partners article{border-top:1px solid #dce5e2;margin-top:20px;padding-top:18px}
+.mk-partners article b{color:#086453;background:#eef5f3;border-radius:9px;padding:6px 10px}
+.mk-partners summary{cursor:pointer;font-weight:600;padding:12px 0}
+.mk-partners details{border-top:1px solid #dce5e2;margin-top:10px}
+.mk-partners button{white-space:normal;overflow-wrap:anywhere}
+.mk-partners dd{font-size:16px}

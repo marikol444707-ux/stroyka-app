@@ -10577,6 +10577,46 @@
       "dependencies": [
         {
           "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/system/marketing/partners"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/system/marketing/partners/{order_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
           "parameter": "current_user",
           "roles": [
             "system_owner"

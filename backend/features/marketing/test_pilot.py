@@ -323,3 +323,165 @@ class PilotTests(unittest.TestCase):
                 cur.execute("UPDATE company_payments SET status='paid',amount=200,company_id=11,payment_date=CURRENT_DATE")
             cur.execute("INSERT INTO platform_billing_documents(id,module_payment_id) VALUES (2,7)")
             self.assertEqual(stats()['live']['payments'],0)
+
+
+@unittest.skipUnless(os.getenv('COMPANY_CONTEXT_RUN_POSTGRES_INTEGRATION') == '1' and drafts.DB,
+                     'dedicated PostgreSQL required')
+class PartnerTrials(unittest.TestCase):
+    connection = drafts.DraftStoreTests.connection
+    cleanup_schema = drafts.DraftStoreTests.cleanup_schema
+    put = drafts.DraftStoreTests.put
+    audit = drafts.DraftStoreTests.audit
+    root = '/system/marketing/partners'
+
+    def setUp(self):
+        drafts.DraftStoreTests.setUp(self)
+        with closing(self.connection()) as db, db.cursor() as cur:
+            for _ in range(2):
+                cur.execute(import_module('migrations.versions.0169_marketing_partners').SCHEMA_SQL)
+        self.enterContext(patch.dict(os.environ, MARKETING_PARTNERS_ENABLED='1'))
+        self.clock = self.enterContext(patch('backend.features.marketing.partners.today', return_value=DAY.date()))
+        self.assertEqual(self.put(0, advertiser='ДемоБетон').status_code, 200)
+        self.order = self.root+'/'+str(uuid4())
+        self.form = dict(draftId=self.url.split('/')[-1], version=1, partner='concrete',
+                         starts='2026-12-20', ends='2026-12-22', price='15000')
+        self.revision = 0
+
+    def send(self, action, expected=200, **fields):
+        data = dict(revision=self.revision, operation=str(uuid4()), confirmed=True, action=action)
+        r = self.api.put(self.order, json={**data, **fields})
+        self.assertEqual(r.status_code, expected, r.text[:200])
+        if expected == 200:
+            self.revision = r.json()['revision']
+        return r.json()
+
+    def pay(self, amount='15000', ref='BANK-1', **changes):
+        return self.send('payment', amount=amount, reference=ref, payer='concrete', **changes)
+
+    def approve(self):
+        receipt = self.send('register', accepted=True)['state']['receipt']
+        self.send('approve', receipt=receipt, labelled=True, partnerAgreed=True, rightsUntil='2026-12-22')
+
+    def test_owner_and_company_boundaries_and_audit_failure(self):
+        self.send('issue', **self.form)
+        for change in [dict(id=71), dict(companyId=12), dict(companyId=None)]:
+            self.actor.update(change)
+            self.assertFalse(self.api.get(self.root).json()['items'])
+            self.send('pause',404)
+            self.actor.update(drafts.OWNER)
+        for role in ['директор','platform_admin','billing_admin','platform_support','зам_директора']:
+            self.actor['role'] = role
+            self.assertEqual(self.api.get(self.root).status_code,403)
+            self.send('pause',403)
+        self.actor.update(drafts.OWNER)
+        self.assertEqual(self.api.get(self.root,headers={'X-Company-Id':'12'}).status_code,403)
+        self.assertEqual(self.api.get(self.root,headers={'X-Support-Data-Session':'7'}).status_code,404)
+        with patch.dict(os.environ, MARKETING_PARTNERS_ENABLED='0'):
+            self.send('pause',404)
+            self.assertEqual(self.api.get(self.root).status_code,404)
+        self.fail_audit = True
+        with self.assertRaises(RuntimeError):
+            self.pay()
+        self.fail_audit = False
+        self.assertEqual(self.api.get(self.root).json()['items'][0]['paid'],0)
+        self.assertEqual(self.pay()['paid'],1500000)
+
+    def test_amounts_duplicates_and_refund(self):
+        self.send('issue',422,**{**self.form,'price':'0.001'})
+        self.send('issue',422,**{**self.form,'partner':'supply'})
+        self.send('issue',**self.form)
+        self.approve()
+        self.send('payment',409,amount='15000',reference='WRONG',payer='supply')
+        self.pay('14999,99')
+        self.send('launch',409)
+        self.pay('1','BANK-1',expected=409)
+        self.pay('0.02','BANK-2')
+        self.send('launch',409)
+        self.send('refund',409,amount='15000.02',reference='R1')
+        self.send('refund',422,amount='0.01',reference='R1',confirmed=False)
+        self.assertEqual(self.send('refund',amount='0.01',reference='R1')['balance'],1500000)
+        self.send('launch',409)
+        self.send('resolve')
+        self.approve()
+        self.assertEqual(self.send('launch')['status'],'running')
+        self.assertEqual(self.send('reverse',reference='BANK-2')['status'],'review')
+        self.send('reverse',409,reference='BANK-2')
+        self.send('launch',409)
+        self.send('cancel')
+        self.send('launch',409)
+        self.assertEqual(self.send('refund',amount='14999.98',reference='R2')['balance'],0)
+        self.send('resolve')
+        self.send('close',provided='0',fees='0',aiCost='0')
+
+    def test_marking_rights_reprint_and_close(self):
+        snapshot = self.send('issue',**self.form)['snapshot']
+        self.pay()
+        self.send('launch',409)
+        params=dict(labelled=True,partnerAgreed=True,rightsUntil='2026-12-22')
+        self.send('approve',409,receipt='',**params)
+        self.assertEqual(self.send('register',accepted=False)['status'],'review')
+        self.send('launch',409)
+        self.send('resolve')
+        receipt=self.send('register',accepted=True)['state']['receipt']
+        self.send('approve',409,receipt=receipt,**{**params,'rightsUntil':'2026-12-21'})
+        self.send('approve',409,receipt='foreign',**params)
+        self.send('approve',receipt=receipt,**params)
+        self.send('launch')
+        self.send('pause')
+        self.assertEqual(self.send('launch')['status'],'running')
+        self.send('complaint')
+        self.send('launch',409)
+        self.send('resolve')
+        self.approve()
+        self.send('launch')
+        self.send('close',409,provided='15000',fees='0',aiCost='0')
+        self.clock.return_value = (DAY+timedelta(days=3)).date()
+        self.assertFalse(self.api.get(self.root).json()['items'][0]['state']['active'])
+        self.send('launch',409)
+        self.send('close',409,provided='14999',fees='0',aiCost='0')
+        self.assertEqual(self.send('close',provided='15000',fees='0',aiCost='1.21')['status'],'closed')
+        self.send('refund',409,reference='R',amount='1')
+        with patch.dict('backend.features.marketing.partners.SELLER',bank='Другой банк'):
+            self.put(1,advertiser='ДемоБетон',title='Новая цена')
+            row=self.api.get(self.root).json()['items'][0]
+            self.assertEqual(row['snapshot'],snapshot)
+            self.assertEqual(row['state']['closed']['aiCost'],121)
+
+    def test_late_payment_move_and_version_change(self):
+        self.send('issue',**self.form)
+        self.approve()
+        self.clock.return_value=(DAY+timedelta(days=1)).date()
+        self.pay()
+        self.send('launch',409)
+        moved=self.send('shift',starts='2026-12-21')
+        self.assertEqual(moved['ends'],'2026-12-23')
+        self.assertIsNone(moved['state']['receipt'])
+        self.send('launch',409)
+        receipt=self.send('register',accepted=True)['state']['receipt']
+        self.send('approve',receipt=receipt,rightsUntil='2026-12-24',labelled=True,partnerAgreed=True)
+        self.send('launch')
+        self.put(1,advertiser='ДемоБетон',title='Новое предложение')
+        row=self.api.get(self.root).json()['items'][0]
+        self.assertFalse(row['state']['active'])
+        self.assertFalse(row['state']['approved'])
+        self.send('launch',409)
+
+    def test_competing_slots_and_payment_replay(self):
+        body=dict(self.form,action='issue',revision=0,operation=str(uuid4()),confirmed=True)
+        urls=[self.order,self.root+'/'+str(uuid4())]
+        with ThreadPoolExecutor(2) as pool:
+            results=list(pool.map(lambda url:self.api.put(url,json=body).status_code,urls))
+        self.assertEqual(sorted(results),[200,409])
+        self.order=urls[results.index(200)]
+        op=str(uuid4())
+        payload=dict(action='payment',revision=1,operation=op,confirmed=True,
+                     payer='concrete',amount='15000',reference='A-14')
+        with ThreadPoolExecutor(2) as pool:
+            results=list(pool.map(lambda _:self.api.put(self.order,json=payload).json(),urls))
+        self.assertEqual([r['paid'] for r in results],[1500000,1500000])
+        self.assertEqual(self.api.put(self.order,json={**payload,'amount':'1'}).status_code,409)
+        self.send('pause',409,revision=1)
+        self.send('cancel',revision=2)
+        self.order=self.root+'/'+str(uuid4())
+        self.send('issue',revision=0,**self.form)
+        self.pay('15000','a-14',expected=409)
