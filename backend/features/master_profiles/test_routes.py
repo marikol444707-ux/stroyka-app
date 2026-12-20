@@ -109,17 +109,23 @@ class MasterProfilesRoutesTest(unittest.TestCase):
 
     def test_reveal_requires_reason_and_full_access(self):
         audits = []
+        connections = []
+
+        def checkout():
+            connections.append(FakeConnection(FakeCursor(row=dict(PROFILE))))
+            return connections[-1]
+
         from backend.features.master_profiles.routes import register_master_profiles_module
         fresh = FakeApp()
         register_master_profiles_module(fresh, {
-            "get_db": lambda: FakeConnection(FakeCursor(row=dict(PROFILE))),
+            "get_db": checkout,
             "resolve_work_company_context": lambda *args, **kwargs: {"companyId": 2},
             "effective_company_actors": lambda user, context: [{**user, "companyId": 2, "assignedProjects": ["Объект"]}],
             "get_current_user": lambda: {},
             "finance_roles": ("директор", "бухгалтер"),
             "worker_execution_roles": ("мастер",),
             "user_project_names": lambda user: ["Объект"],
-            "log_audit": lambda *args, **kwargs: audits.append((args, kwargs)),
+            "log_audit": lambda *args, **kwargs: audits.append((args, kwargs, connections[-1].closed)),
         })
         hidden = fresh.routes[("GET", "/master-profile/{user_id}/reveal")]
         with self.assertRaises(HTTPException) as missing:
@@ -133,6 +139,7 @@ class MasterProfilesRoutesTest(unittest.TestCase):
             current_user={"id": 1, "role": "директор", "name": "Директор"},
         )
         self.assertEqual(opened["passport"], "1234")
+        self.assertTrue(audits[0][2])
         self.assertEqual(audits[0][0][2], "pd_contract")
         self.assertNotIn("1234", audits[0][0][5])
 
