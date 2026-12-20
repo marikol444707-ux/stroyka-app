@@ -5,6 +5,9 @@ import psycopg2.extras
 from fastapi import Depends, HTTPException
 
 
+from .module_billing import JEV_AVAILABLE
+
+
 JEV_FEATURE_CODE = "jev_procurement"
 MAX_MONTHLY_FEE = Decimal("10000000.00")
 MAX_SEARCH_TERMS = 20
@@ -76,6 +79,9 @@ def _feature_company(row):
         "companyActive": bool(row.get("company_active")),
         "isPlatformOwner": int(row["company_id"]) == 1,
         "enabled": bool(row.get("enabled")),
+        "invoiceManaged": bool(settings.get("invoiceManaged")),
+        "available": bool(row.get("available", row.get("enabled"))),
+        "isDemo": bool(row.get("is_demo")),
         "monthlyFee": format(Decimal(str(row.get("monthly_fee") or 0)), ".2f"),
         "searchTerms": _search_terms(settings.get("searchTerms", [])),
         "sourceProviders": _source_providers(settings.get("sourceProviders", list(JEV_PROVIDERS))),
@@ -96,7 +102,8 @@ def register_company_feature_routes(app, deps):
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             cur.execute("""
-                SELECT c.id AS company_id, c.name AS company_name, c.inn,
+                SELECT c.id AS company_id, c.name AS company_name, c.inn, c.is_demo,
+                       (""" + JEV_AVAILABLE + """) AS available,
                        c.active AS company_active, c.platform_account_id,
                        pa.name AS platform_account_name,
                        COALESCE(f.enabled, FALSE) AS enabled,
@@ -113,14 +120,14 @@ def register_company_feature_routes(app, deps):
             rows = [_feature_company(row) for row in cur.fetchall()]
             potential = sum(
                 (Decimal(row["monthlyFee"]) for row in rows
-                 if row["enabled"] and row["companyActive"]),
+                 if row["available"] and row["companyActive"] and not row["invoiceManaged"] and not row["isDemo"]),
                 Decimal("0.00"),
             )
             return {
                 "feature": JEV_FEATURE_CODE,
                 "searchRegion": "Ставропольский край",
                 "companies": rows,
-                "enabledCompanies": sum(1 for row in rows if row["enabled"] and row["companyActive"]),
+                "enabledCompanies": sum(1 for row in rows if row["available"] and row["companyActive"]),
                 "potentialMonthlyRevenue": format(potential, ".2f"),
             }
         finally:
@@ -145,7 +152,7 @@ def register_company_feature_routes(app, deps):
         try:
             cur.execute("""
                 SELECT id, name, inn, platform_account_id, active
-                FROM public.companies WHERE id=%s
+                FROM public.companies WHERE id=%s FOR UPDATE
             """, (company_id,))
             company = cur.fetchone()
             if not company:
@@ -160,6 +167,14 @@ def register_company_feature_routes(app, deps):
             """, (company_id, JEV_FEATURE_CODE))
             previous = cur.fetchone() or {"enabled": False, "monthly_fee": 0}
             previous_settings = _settings(previous.get("settings"))
+            if enabled and not previous_settings.get("invoiceManaged") and not previous["enabled"]:
+                cur.execute("""SELECT 1 FROM platform_billing_documents
+                               WHERE company_id=%s AND platform_account_id=%s
+                                 AND status IN ('issued','payment_expected')
+                                 AND module_lines @> '[{"code":"jev_procurement"}]' LIMIT 1""",
+                            (company_id, company.get("platform_account_id")))
+                if cur.fetchall():
+                    raise HTTPException(409, "Есть счёт за JEV. Подтвердите поступление или аннулируйте счёт.")
             settings = {
                 **previous_settings,
                 "region": "Ставропольский край",

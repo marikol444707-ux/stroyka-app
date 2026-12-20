@@ -79,6 +79,9 @@ def create_manual_payment(get_db, data, actor, *, load_contract, audit):
                     raise HTTPException(409, 'Этот UUID уже использован для другого платежа. Проверьте список зачислений.')
                 conn.commit()
                 return {'id':previous['id'], 'ok':True, 'replayed':True}
+            from .module_billing import lock_manual_invoice, settle
+            # Match provider locking order: first the exact invoice, then its company.
+            invoice = lock_manual_invoice(cur, values)
             cur.execute('SELECT id,name,platform_account_id FROM companies WHERE id=%s FOR UPDATE',(values['companyId'],))
             company = cur.fetchone()
             if not company:
@@ -92,9 +95,13 @@ def create_manual_payment(get_db, data, actor, *, load_contract, audit):
                  values['method'],values['invoiceNumber'],values['periodStart'],values['periodEnd'],values['notes'],
                  actor.get('name') or actor.get('email') or str(actor['id']),command_id,fingerprint))
             payment_id = cur.fetchone()['id']
-            extend_paid_period(cur,values['companyId'],values['periodEnd'])
-            from .payment_access import clear_payment_lock
-            payment_lock_cleared = clear_payment_lock(cur, values['companyId'])
+            payment_lock_cleared = False
+            if invoice:
+                settle(cur, invoice['id'], values['companyId'], company['platform_account_id'], payment_id, actor)
+            else:
+                extend_paid_period(cur,values['companyId'],values['periodEnd'])
+                from .payment_access import clear_payment_lock
+                payment_lock_cleared = clear_payment_lock(cur, values['companyId'])
             if payment_lock_cleared:
                 audit(cur, actor, 'company_payment_access_restored', 'company', values['companyId'], company['name'],
                       platform_account_id=company['platform_account_id'], company_id=values['companyId'],

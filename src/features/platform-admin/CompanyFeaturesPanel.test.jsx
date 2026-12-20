@@ -34,6 +34,7 @@ test('platform admin can enable JEV for one company and save a monthly price', a
   expect(screen.getByText(/ЕИС пока не входит в текущую серверную команду JEV/)).toBeInTheDocument();
   expect(screen.getByText(/Сумма заданных тарифов в месяц/)).toBeInTheDocument();
 
+  fireEvent.click(screen.getByText(/Настройки поиска JEV/));
   fireEvent.click(screen.getByLabelText('Подключить JEV'));
   fireEvent.change(screen.getByLabelText('Цена в месяц, ₽'), { target: { value: '9900' } });
   fireEvent.change(screen.getByPlaceholderText('Например: школа, кровля, благоустройство'), { target: { value: 'школа, кровля' } });
@@ -41,7 +42,7 @@ test('platform admin can enable JEV for one company and save a monthly price', a
   fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
 
   await waitFor(() => expect(sendJson).toHaveBeenCalledWith(
-    '/api/system/companies/18/features/jev',
+    '/system/companies/18/features/jev',
     expect.objectContaining({
       method: 'PUT',
       body: JSON.stringify({
