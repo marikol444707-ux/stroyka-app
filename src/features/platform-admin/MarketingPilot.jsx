@@ -1,5 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 
+import MarketingResults from './MarketingResults';
+
 const root='/system/marketing/pilot';
 const human=date=>date.split('-').reverse().join('.');
 const intervals={1:'Раз в день',3:'Раз в три дня',7:'Раз в неделю'};
@@ -115,6 +117,7 @@ export default function MarketingPilot({sendJson, head, locked}) {
           <button type="button" disabled={busy} onClick={()=>run('/stop',{id:item.id},'Назначение снято.')}>Снять показ</button>
         </div>;
       })}
+      {info.resultsEnabled && <MarketingResults sendJson={sendJson} today={info.today}/>}
     </>}
   </section>;
 }

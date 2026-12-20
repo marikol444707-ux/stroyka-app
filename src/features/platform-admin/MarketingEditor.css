@@ -60,3 +60,10 @@
 .mk-editor .mk-check input{flex:0 0 20px;width:20px;height:20px;min-height:20px;margin:0;accent-color:#086453}
 .mk-pilot .mk-plan{border-top:1px solid #dce5e2;margin-top:12px;padding-top:12px}
 .mk-pilot .mk-stop{color:#ac321b;border-color:#dbaa9e}
+.mk-results{margin-top:22px;border-top:1px solid #dce5e2;padding-top:18px}
+.mk-results h4{margin:16px 0 4px}
+.mk-results dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:8px;margin:10px 0}
+.mk-results dl div{background:#eef5f3;border-radius:10px;padding:12px}
+.mk-results dt{font-size:13px;color:#455e60}
+.mk-results dd{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;margin:4px 0 0}
+.mk-results .mk-actions{border-top:1px solid #dce5e2;padding-top:14px}

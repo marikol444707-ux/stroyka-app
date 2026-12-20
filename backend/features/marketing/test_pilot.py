@@ -46,6 +46,7 @@ class PilotTests(unittest.TestCase):
         with closing(self.connection()) as db, db.cursor() as cur:
             for _ in range(2):
                 cur.execute(import_module('migrations.versions.0167_marketing_pilot').SCHEMA_SQL)
+                cur.execute(import_module('migrations.versions.0168_marketing_results').SCHEMA_SQL)
             cur.execute("""CREATE TABLE companies(id int,name text,is_demo bool,active bool,
                             suspended_at date,platform_account_id int);
                             INSERT INTO companies VALUES (11,'А',true,true,null,33),(12,'Б',true,true,null,33),
@@ -193,3 +194,132 @@ class PilotTests(unittest.TestCase):
             self.assertFalse(self.issue().json()['available'])
             cur.execute("UPDATE platform_billing_documents SET status='cancelled'")
             self.assertTrue(self.issue().json()['available'])
+
+    def confirm(self, ticket, **changes):
+        return self.client.put(VIEW+'/'+ticket, headers={
+            'X-Company-Mode':'company','X-Company-Id':str(self.viewer['companyId'])},
+            json={'action':'confirm','accepted':True,'notice':'demo-company-topic-v1',**changes})
+
+    def test_consent_replay_and_owner_inbox(self):
+        self.launch()
+        ticket=str(uuid4())
+        self.issue(ticket=ticket)
+        inbox=ADMIN+'/requests'
+        report=ADMIN+'/report?month=2026-12'
+        with patch.dict(os.environ, MARKETING_RESULTS_ENABLED='0'):
+            self.assertEqual(self.client.get(inbox).status_code,404)
+            self.assertEqual(self.client.get(report).status_code,404)
+            self.assertNotIn('notice',self.issue('details',ticket).json())
+            self.assertEqual(self.confirm(ticket).status_code,422)
+        self.enterContext(patch.dict(os.environ, MARKETING_RESULTS_ENABLED='1'))
+        self.assertEqual(self.confirm(ticket).status_code,409)
+        self.assertFalse(self.issue('details',ticket).json()['submitted'])
+        for fields in [{'accepted':False},{'accepted':1},{'notice':'old'},{'email':'x'}]:
+            self.assertEqual(self.confirm(ticket,**fields).status_code,422)
+        self.viewer['companyId']=12
+        self.assertFalse(self.confirm(ticket).json()['available'])
+        self.viewer['companyId']=11
+        self.assertEqual(self.client.get(inbox).json()['items'],[])
+        with ThreadPoolExecutor(2) as pool:
+            self.assertTrue(all(pool.map(lambda _:self.confirm(ticket).json()['submitted'],range(2))))
+        self.viewer['id']+=1
+        other=str(uuid4())
+        self.issue(ticket=other)
+        self.assertTrue(self.issue('details',other).json()['submitted'])
+        self.assertTrue(self.confirm(other).json()['submitted'])
+        items=self.client.get(inbox).json()['items']
+        self.assertEqual(len(items),1)
+        self.assertEqual(set(items[0]),{'id','company','title'})
+        handle=inbox+'/'+items[0]['id']+'/handled'
+        for change in [{'id':9},{'companyId':12}]:
+            self.actor.update(change)
+            self.assertEqual(self.client.get(inbox).json()['items'],[])
+            self.assertEqual(self.client.put(handle).status_code,404)
+            self.actor.update(drafts.OWNER)
+        for role in ['директор','зам_директора','platform_admin','platform_support','бухгалтер']:
+            self.actor['role']=role
+            for resp in [self.client.get(inbox),self.client.get(report),self.client.put(handle)]:
+                self.assertEqual(resp.status_code,403)
+        self.actor.update(drafts.OWNER)
+        self.assertEqual(self.client.put(handle).status_code,200)
+        self.assertEqual(self.client.put(handle).status_code,404)
+        self.assertEqual(self.client.get(inbox).json()['items'],[])
+        self.assertFalse(self.confirm(ticket).json()['available'])
+
+    @patch.dict(os.environ, MARKETING_RESULTS_ENABLED='1')
+    def test_refusal_complaint_stop_and_hidden(self):
+        self.launch()
+        for action in ['complaint','hide','stop']:
+            self.viewer['id']+=1
+            ticket=str(uuid4())
+            self.issue(ticket=ticket)
+            self.issue('details',ticket)
+            if action=='stop':
+                self.client.post(ADMIN+'/stop',json={'stopAll':True})
+            else:
+                self.assertFalse(self.issue(action,ticket).json()['available'])
+            self.assertFalse(self.confirm(ticket).json()['available'])
+        self.assertEqual(self.client.get(ADMIN+'/requests').json()['items'],[])
+
+    @patch.dict(os.environ,MARKETING_RESULTS_ENABLED='1',MARKETING_PILOT_COMPANIES='11,12,15,16,17,18')
+    def test_monthly_threshold_export_and_invoice_scope(self):
+        report=ADMIN+'/report?month=2026-12'
+        def stats():
+            return self.client.get(report).json()
+        self.assertEqual(self.client.get(report+'-01').status_code,422)
+        with closing(self.connection()) as db, db.cursor() as cur:
+            cur.execute("""INSERT INTO companies SELECT id,'PRIVATE',true,true,null,33
+                           FROM generate_series(15,18) id""")
+            for n,cid in enumerate([11,12,15,16,17,18]):
+                self.viewer.update(id=88101+n,companyId=cid)
+                self.assertEqual(self.launch(companyId=cid).status_code,200)
+                ticket=str(uuid4())
+                self.issue(ticket=ticket)
+                if n!=5:
+                    self.issue('visible',ticket)
+                if n!=4:
+                    self.issue('details',ticket)
+                    self.issue('details',ticket)
+                if n in (0,1,5):
+                    self.assertTrue(self.confirm(ticket).json()['submitted'])
+                if n==2:
+                    self.issue('complaint',ticket)
+                if n==3:
+                    self.assertIsNone(stats()['pilot'])
+                    self.assertEqual(len(self.client.get(report+'&download=true').text.splitlines()),1)
+            self.assertIsNone(stats()['live'])
+            self.assertEqual(stats()['pilot'],dict(issued=6,views=5,viewers=5,clicks=4,unverified=1,
+                hidden=1,complaints=1,leads=2,ctr='80.00',conversion='50.00',costPerLead=None,payments=None,revenue=None))
+            self.assertIsNone(self.client.get(report.replace('12','11')).json()['pilot'])
+            csv=self.client.get(report+'&download=true')
+            self.assertIn('no-store',csv.headers['Cache-Control'])
+            self.assertIn('80,00;50,00;—;—',csv.text)
+            for text in ['PRIVATE','88101',ticket,self.draft_id,'Клиент']:
+                self.assertNotIn(text,csv.text)
+            self.actor['id']=9
+            self.assertIsNone(stats()['pilot'])
+            self.actor.update(drafts.OWNER)
+            # Synthetic future production cohort only in the isolated schema.
+            cur.execute("""ALTER TABLE platform_billing_documents ADD COLUMN id int,
+                           ADD COLUMN number text, ADD COLUMN currency text, ADD COLUMN amount numeric,
+                           ADD COLUMN document_type text, ADD COLUMN platform_account_id int;
+                           CREATE TABLE company_payments(id int,company_id int,invoice_number text,
+                               amount numeric,status text,payment_date date);
+                           INSERT INTO company_payments VALUES (7,11,'INV',200,'paid',CURRENT_DATE);
+                           INSERT INTO platform_billing_documents VALUES
+                             (11,'closed','[{"code":"supply","amount":125.05},{"code":"other","amount":74.95}]',
+                              7,null,1,'INV','RUB',200,'invoice',33);
+                           UPDATE marketing_requests SET confirmed_at=CURRENT_DATE-1,billing_document_id=1
+                             WHERE company_id=11;""")
+            self.assertIsNone(stats()['pilot']['revenue'])
+            cur.execute("UPDATE marketing_pilot_issues SET is_test=false")
+            self.assertIsNone(stats()['live'])
+            cur.execute("UPDATE companies SET is_demo=false")
+            self.assertEqual(stats()['live']['revenue'],'125.05')
+            self.assertEqual(stats()['live']['payments'],1)
+            for invalid in ["status='cancelled'","amount=199.99","company_id=12","payment_date=CURRENT_DATE-3"]:
+                cur.execute("UPDATE company_payments SET "+invalid)
+                self.assertEqual(stats()['live']['payments'],0)
+                cur.execute("UPDATE company_payments SET status='paid',amount=200,company_id=11,payment_date=CURRENT_DATE")
+            cur.execute("INSERT INTO platform_billing_documents(id,module_payment_id) VALUES (2,7)")
+            self.assertEqual(stats()['live']['payments'],0)

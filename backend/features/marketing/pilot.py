@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from fastapi import Depends, HTTPException, Request, Response
 from psycopg2.extras import RealDictCursor
 
+from . import results
 from .drafts import _read, _scope
 from .pilot_config import pilot_run, targets
 
@@ -100,7 +101,7 @@ def _select(cur, cid, uid, role, day, issue=None, skip_jev=False):
             WHERE i.company_id=p.company_id AND i.viewer_id=%s AND past.draft_id=p.draft_id
               AND ((i.hidden_at IS NOT NULL AND past.ends>=%s) OR (i.issued_day>%s::date-p.interval_days AND i.issued_day<%s)))
           AND (%s::uuid IS NULL OR EXISTS (
-             SELECT 1 FROM marketing_pilot_issues i WHERE i.id=%s AND i.company_id=p.company_id
+             SELECT 1 FROM marketing_pilot_issues i WHERE i.id=%s AND i.is_test AND i.company_id=p.company_id
               AND i.viewer_id=%s AND i.campaign_id=p.id AND i.issued_day=%s AND i.hidden_at IS NULL))
         ORDER BY (SELECT max(i.issued_day) FROM marketing_pilot_issues i WHERE i.campaign_id=p.id
                   AND i.company_id=p.company_id AND i.viewer_id=%s) NULLS FIRST, p.approved_at,p.id
@@ -114,6 +115,7 @@ def _select(cur, cid, uid, role, day, issue=None, skip_jev=False):
 
 def register_pilot(app, get_db, require_roles, scoped_user, audit):
     owner = require_roles('system_owner')
+    results.register_results(app, ADMIN, get_db, owner, _operator, _transaction, audit)
     viewer = require_roles(*ROLES, dependency=scoped_user)
 
     @app.get(ADMIN)
@@ -132,7 +134,8 @@ def register_pilot(app, get_db, require_roles, scoped_user, audit):
                            WHERE v.author_id=%s AND v.company_id IS NOT DISTINCT FROM %s
                            AND p.run_id=%s AND p.stopped_at IS NULL AND p.ends>=%s
                            ORDER BY p.starts,p.approved_at""", (*scope, pilot_run(), _now().date()))
-            return {'items': cur.fetchall(), 'companies': companies, 'today': _now().date(), 'run': pilot_run()}
+            return {'items': cur.fetchall(), 'companies': companies, 'today': _now().date(),
+                    'run': pilot_run(), 'resultsEnabled': results.enabled()}
 
     @app.post(ADMIN + '/launch/{draft_id}')
     def launch(draft_id: UUID, data: dict, request: Request, response: Response,
@@ -206,14 +209,19 @@ def register_pilot(app, get_db, require_roles, scoped_user, audit):
              current_user: dict = Depends(viewer)):
         cid, uid = _audience(current_user, request, response)
         action = data.get('action')
-        if set(data) != {'action'} or action not in ('offer','check','visible','hide','details'):
+        if action == 'confirm':
+            if (not results.enabled() or set(data) != {'action', 'accepted', 'notice'}
+                    or data.get('accepted') is not True or data.get('notice') != results.NOTICE):
+                raise HTTPException(422, 'Подтвердите условия передачи заявки')
+        elif (set(data) != {'action'} or action not in ('offer','check','visible','hide','details','complaint')
+              or (action == 'complaint' and not results.enabled())):
             raise HTTPException(422, 'Недоступное действие')
         now, issue = _now(), str(issue_id)
         day = now.date()
         with _transaction(get_db) as cur:
             if action == 'hide':
                 cur.execute("""UPDATE marketing_pilot_issues SET hidden_at=coalesce(hidden_at,clock_timestamp())
-                               WHERE company_id=%s AND viewer_id=%s AND id=%s""", (cid, uid, issue))
+                               WHERE is_test AND company_id=%s AND viewer_id=%s AND id=%s""", (cid, uid, issue))
                 return {'available': False}
             row = _select(cur, cid, uid, current_user['role'], day, None if action == 'offer' else issue)
             if not row:
@@ -226,7 +234,7 @@ def register_pilot(app, get_db, require_roles, scoped_user, audit):
                     return {'available': False}
             if action == 'visible':
                 cur.execute("""UPDATE marketing_pilot_issues SET seen_at=coalesce(seen_at,clock_timestamp())
-                               WHERE company_id=%s AND viewer_id=%s AND id=%s AND hidden_at IS NULL""",
+                               WHERE is_test AND company_id=%s AND viewer_id=%s AND id=%s AND hidden_at IS NULL""",
                             (cid, uid, issue))
             until = datetime.combine(day + timedelta(days=1), datetime.min.time(), tzinfo=MOSCOW)
             result = {'available': True, 'expiresIn': max(0, int((until - _now()).total_seconds()))}
@@ -236,4 +244,6 @@ def register_pilot(app, get_db, require_roles, scoped_user, audit):
             if action == 'details':
                 result['details'] = row['content']['conditions']
                 result['ends'] = row['ends']
+            if results.enabled() and action in ('details', 'confirm', 'complaint'):
+                return results.event(cur, issue, cid, uid, action, now, result)
             return result

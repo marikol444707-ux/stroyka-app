@@ -84,3 +84,35 @@ test('only one continuous visible second counts, and a stop clears the screen',a
   await act(async()=>{jest.advanceTimersByTime(15000);});
   expect(screen.queryByText('Тест')).toBeNull();
 });
+
+test('decline clears consent, repeat after network failure uses the same issue',async()=>{
+  const details={...payload,company:'Учебная фирма',notice:'v1',ends:'2026-12-20',details:'Без оплаты'};
+  const calls=()=>global.fetch.mock.calls.filter(([,o])=>JSON.parse(o.body).action==='confirm');
+  global.fetch.mockImplementation(async (_,o)=> {
+    const action=JSON.parse(o.body).action;
+    if(action==='confirm' && calls().length===1) throw new TypeError();
+    return ok(action==='details'?details:{...payload,submitted:action==='confirm'});
+  });
+  render(offer(11));
+  fireEvent.click(await screen.findByText('Условия'));
+  expect(await screen.findByText(/Владелец платформы/)).toHaveTextContent('Учебная фирма');
+  expect(screen.getByText('Подтвердить заявку')).toBeDisabled();
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByText('Отказаться'));
+  expect(calls()).toHaveLength(0);
+  fireEvent.click(screen.getByText('Условия'));
+  expect(await screen.findByRole('checkbox')).not.toBeChecked();
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByText('Подтвердить заявку'));
+  await screen.findByRole('alert');
+  const button=screen.getByText('Подтвердить заявку');
+  fireEvent.click(button);
+  fireEvent.click(button);
+  await screen.findByText(/уже принята/);
+  expect(calls()).toHaveLength(2);
+  for(const [url,o] of calls()){
+    expect(url).toBe('/users/marketing-pilot/issue');
+    expect(JSON.parse(o.body)).toEqual({action:'confirm',notice:'v1',accepted:true});
+  }
+  expect(screen.queryByRole('checkbox')).toBeNull();
+});

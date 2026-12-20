@@ -180,6 +180,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
   const auditActionLabels = {
     marketing_pilot_approved: 'Назначен учебный показ баннера',
     marketing_pilot_stopped: 'Остановлен учебный показ',
+    marketing_request_handled: 'Обработана учебная заявка',
     marketing_draft_saved: 'Сохранена версия баннера',
     marketing_ai_reserved: 'Резерв на генерацию баннера',
     marketing_ai_finished: 'Обработка запроса на генерацию баннера',
