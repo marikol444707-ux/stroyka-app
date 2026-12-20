@@ -46,3 +46,10 @@
   .mk-editor .mk-stage{padding:4px}
   .mk-banner{padding:13px}
 }
+.mk-ai{border-block:1px solid #dce5e2;padding:12px 0;margin-top:15px}
+.mk-ai>button:first-child{width:100%;background:#eef8f4;color:#086453;text-align:left}
+.mk-ai article{margin:12px 0;padding:12px;background:#f3f7f6;border-radius:10px}
+.mk-ai article strong,.mk-ai small{display:block;margin:6px 0}
+.mk-ai small{color:#536a6d}
+.mk-ai article img{width:100%;max-height:200px;object-fit:contain;display:block;margin-bottom:10px}
+.mk-ai button{overflow-wrap:anywhere}

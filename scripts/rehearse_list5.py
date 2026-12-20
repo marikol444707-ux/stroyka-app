@@ -120,7 +120,7 @@ def rehearse(archive):
                 commit('0164')
                 run('bash',ROOT/'scripts/auto-deploy-remote.sh','--apply-only',old)
                 if (not (home/'ok').exists() or run('git','rev-parse','HEAD')!=old
-                        or version()!=[('0165_marketing_drafts',)] or dict(query(numbers))!=after
+                        or version()!=[('0166_marketing_ai',)] or dict(query(numbers))!=after
                         or query(receipts) != before_receipts):
                     raise RuntimeError('Rollback verification failed')
                 return dict(seconds=elapsed,duplicate_groups=duplicates,api_columns=columns,
