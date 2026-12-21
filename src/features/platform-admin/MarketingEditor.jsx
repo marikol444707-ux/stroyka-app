@@ -155,6 +155,22 @@ export default function MarketingEditor({sendJson, dirtyRef, pilot=false}) {
       }
     });
   }
+  function reuseAsset(item,kind) {
+    run(async()=>{
+      const r=await sendJson(root+'/'+item.id+'?version='+item.version);
+      if(!r.ok)throw new Error('Версия недоступна. Обновите список.');
+      const version=await r.json();
+      const source=version.content;
+      if(version.id!==item.id || version.version!==item.version || !source?.[kind])
+        throw new Error('В этой версии нет выбранного материала.');
+      if(source.topic==='partner' || partner){
+        if(source.topic!==data.topic || !data.advertiser.trim() || source.advertiser!==data.advertiser)
+          throw new Error('Используйте материалы того же рекламодателя.');
+      }
+      if(window.confirm('Права на использование подтверждены? Будет заменено только выбранное изображение.'))
+        change({[kind]:source[kind]});
+    });
+  }
   function save(copy=false) {
     if (!data.name.trim()) {setError('Введите название черновика.');return;}
     run(async()=>{
@@ -224,6 +240,16 @@ export default function MarketingEditor({sendJson, dirtyRef, pilot=false}) {
         <div className="mk-actions">{Object.entries(themeNames).map(([code,label])=>
           <button key={code} type="button" aria-pressed={code===data.theme} onClick={()=>change({theme:code})}>{label}</button>)}
         </div>
+        {!!items.length && <details>
+          <summary>Мои материалы из сохранённых баннеров</summary>
+          <p>Проверьте права на весь новый срок. Текст и условия останутся без изменений.</p>
+          {items.filter(item=>item.hasPhoto || item.hasLogo).map(item=><div className="mk-actions" key={item.id}>
+            <span>{item.name} · v{item.version}</span>
+            {item.hasPhoto && <button type="button" onClick={()=>reuseAsset(item,'photo')}>Взять фон</button>}
+            {item.hasLogo && <button type="button" onClick={()=>reuseAsset(item,'logo')}>Взять логотип</button>}
+          </div>)}
+          {!items.some(item=>item.hasPhoto || item.hasLogo) && <p>На этой странице нет изображений.</p>}
+        </details>}
         {imageField('photo','Фон')}
         {imageField('logo','Логотип')}
         <p>JPG, PNG или WebP до 4 МБ. Выбирайте материалы, разрешённые для рекламы.</p>

@@ -1,7 +1,7 @@
 const rub=kop=>kop==null?'—':(kop/100).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';
 const date=value=>value.split('-').reverse().join('.');
 const period=item=>date(item.starts)+' — '+date(item.ends);
-const labels={blocked:'Ожидает проверки',review:'Нужна сверка',cancelled:'Отменён',running:'Учебный показ',
+const labels={expired:'Бронь истекла',blocked:'Ожидает проверки',review:'Нужна сверка',cancelled:'Отменён',running:'Учебный показ',
   scheduled:'Запланирован',ready:'Готов к запуску',ended:'Завершён',closed:'Закрыт'};
 
 export function documentText(row,kind){
@@ -11,7 +11,23 @@ export function documentText(row,kind){
     'Исполнитель · '+d.seller.name,d.seller.bank+' · '+d.seller.signer,'',
     'Рекламодатель и плательщик · '+d.buyer.name,d.buyer.bank+' · '+d.buyer.signer,'',
     d.placement,'«'+d.title+'» · версия '+row.version];
+  if(d.alternative)lines.push('Заголовок Б · '+d.alternative);
+  if(d.description)lines.push(d.description,d.conditions);
+  if(kind==='Отчёт'){
+    const s=row.stats;
+    lines.push(period(row),closed?'На дату закрытия '+date(closed.date):'Предварительные данные',
+      'Открыли '+s.opened+' · увидели '+s.views+' · заинтересовались '+s.interested+' компаний',
+      'Запросы КП '+s.requests+' · ответы '+s.answers+' · выбранные КП '+s.selected,
+      'Скрыли '+s.hidden+' · пожаловались '+s.complaints+' компаний',
+      'Цена запроса по акту '+(closed && s.requests?rub(Math.round(closed.provided/s.requests)):'—'));
+    for(const group of row.groups || [])lines.push(group.arm+' · отклик '+group.clicks+' из '+group.opened);
+    return lines.join('\n');
+  }
   if(kind==='Акт'){
+    if(closed.seconds!=null)lines.push('Размещение включено в пределах срока · '+closed.seconds+' с');
+    if(closed.settlement)lines.push('Основание суммы · '+closed.settlement);
+    if(row.state.receipt)lines.push('Учебная маркировка А · '+row.state.receipt);
+    if(row.state.receiptB)lines.push('Учебная маркировка Б · '+row.state.receiptB);
     lines.push(period(row),'Услуги оказаны на сумму '+rub(closed.provided),
       'Поступило '+rub(row.paid),'Возвращено '+rub(row.refunded),'Остаток к сверке '+rub(row.balance-closed.provided));
   }else{

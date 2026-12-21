@@ -202,6 +202,9 @@ def register_pilot(app, get_db, require_roles, scoped_user, audit):
                 if not cur.rowcount:
                     raise HTTPException(404, 'Активная кампания не найдена')
             count = cur.rowcount
+            if all_campaigns:
+                from .partners import emergency_stop
+                count += emergency_stop(cur, scope[0])
             audit(cur, current_user, 'marketing_pilot_stopped', 'marketing_pilot',
                   company_id=scope[1], details={**data, 'count': count})
             return {'stopped': count}

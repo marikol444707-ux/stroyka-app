@@ -1,3 +1,6 @@
+import {Outcome} from '../marketing/Outcome';
+import Statement from '../marketing/Statement';
+import {CampaignSearch} from '../marketing/CampaignTools';
 import {useEffect,useRef,useState} from 'react';
 
 import {rub,period,labels,printDocument} from '../marketing/placementDocuments';
@@ -34,9 +37,12 @@ function Operations({row,submit,today}){
   const [amount,setAmount]=useState('');
   const [start,setStart]=useState(today);
   const [rights,setRights]=useState('');
+  const [issue,setIssue]=useState(0);
+  const [decision,setDecision]=useState('');
   const [manual,setAgreed]=useState(false);
   const agreed=row.state.portal?!!row.state.portal.agreed:manual;
   const [labelled,setLabelled]=useState(false);
+  const [settlement,setSettlement]=useState('');
   const [provided,setProvided]=useState('');
   const [ai,setAi]=useState('');
   const [fees,setFees]=useState('');
@@ -45,7 +51,17 @@ function Operations({row,submit,today}){
     <button type="button" disabled={disabled} onClick={()=>submit(name,payload,question,row)}>{title}</button>;
   const bank={reference:ref,amount};
   return <>
-    {s.review && <div className="mk-actions">{action('resolve','Завершить проверку',{},false,'Причина остановки устранена? Показ останется на паузе.')}</div>}
+    {s.portal?.priceAccepted===false && <p>Цена ещё не подтверждена рекламодателем.</p>}
+    {s.holdUntil && row.status!=='expired' && !s.cancelled && <p>Бронь до {new Date(s.holdUntil).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})} МСК</p>}
+    {!s.cancelled && row.status!=='expired' && <Statement row={row} submit={submit}/>}
+    {s.review && <div className="mk-actions">
+      <label>Открытый вопрос<select value={issue} onChange={e=>{setIssue(Number(e.target.value));setDecision('');}}>
+        {(s.reviews || [s.review]).map((question,i)=><option key={i} value={i}>{i+1}. {question}</option>)}
+      </select></label>
+      <label>Решение<input value={decision} maxLength={240} onChange={e=>setDecision(e.target.value)}/></label>
+      {action('resolve','Завершить проверку',{issue,decision},decision.trim().length<4,
+        'Закрыть выбранный вопрос? Остальные проверки сохранятся.')}
+    </div>}
     <details>
       <summary>Поступления и возвраты</summary>
       {Object.entries(s.payments).map(([k,v])=><p key={k}>{k} · {rub(v.amount)} · {v.reversed?'Отменено':date(v.date)}</p>)}
@@ -53,7 +69,7 @@ function Operations({row,submit,today}){
       <div className="mk-actions">
         <label>Номер операции<input maxLength={50} value={ref} onChange={e=>setRef(e.target.value)} placeholder="BANK-001"/></label>
         <label>Сумма, ₽<input inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value)}/></label>
-        {!s.cancelled && action('payment','Учесть поступление',{...bank,payer:d.partner},!ref || !amount,
+        {!s.cancelled && action('payment','Учесть поступление',{...bank,payer:d.partner},!ref || !amount || s.portal?.priceAccepted===false || row.status==='expired',
           'Подтвердить учебное поступление '+amount+' ₽ от '+d.buyer.name+'?')}
         {action('reverse','Отменить поступление',{reference:ref},!ref,'Отменить учебное поступление '+ref+'?')}
         {action('refund','Подтвердить возврат',bank,!ref || !amount || !row.balance,
@@ -64,6 +80,7 @@ function Operations({row,submit,today}){
     {!s.cancelled && <>
       <details>
         <summary>Маркировка и согласование</summary>
+        {s.receiptB && <p>Заголовок Б · {s.portal.alternative} · {s.receiptB}</p>}
         <p>Реклама · {d.buyer.name} · {s.receipt || 'Идентификатор не получен'}</p>
         <div className="mk-actions">
           {action('register','Сымитировать регистрацию',{accepted:true},!row.current)}
@@ -97,7 +114,9 @@ function Operations({row,submit,today}){
         <label>Оказано, ₽<input inputMode="decimal" value={provided} onChange={e=>setProvided(e.target.value)}/></label>
         <label>Расходы на ИИ, ₽<input inputMode="decimal" value={ai} onChange={e=>setAi(e.target.value)}/></label>
         <label>Обязательные платежи, ₽<input inputMode="decimal" value={fees} onChange={e=>setFees(e.target.value)}/></label>
-        {action('close','Закрыть период и оформить акт',{provided,aiCost:ai,fees},!provided || !ai || !fees || !!s.review)}
+        <label>Основание суммы при неполном сроке (видно партнёру)<input maxLength={320}
+          value={settlement} onChange={e=>setSettlement(e.target.value)}/></label>
+        {action('close','Закрыть период и оформить акт',{provided,aiCost:ai,fees,settlement},!provided || !ai || !fees || !!s.review)}
       </div>
     </details>}
   </>;
@@ -110,9 +129,15 @@ function Trial({row,submit,today}){
   return <article>
     <div className="mk-row"><strong>{d.buyer.name} · {d.title} · v{row.version}</strong><b>{labels[row.status]}</b></div>
     <p>{period(row)} · {d.placement}</p>
+    {row.seconds!=null && <p>Учебное размещение было включено в пределах срока {(row.seconds/3600).toFixed(2)} ч.</p>}
+    {s.resolutions?.length>0 && <details><summary>Решения по замечаниям</summary>
+      {s.resolutions.map((r,i)=><p key={i}>{r.reason} · {r.decision}</p>)}</details>}
+    {s.registrations?.length>0 && <details><summary>Квитанции учебного ОРД</summary>
+      {s.registrations.map((r,i)=><p key={i}>{period(r)} · v{r.version} · {r.first || 'Отказ'} {r.second}</p>)}</details>}
+    <Outcome row={row} owner/>
     {s.portal && <Comparison groups={row.groups} minimum={s.portal.minimum} title={d.title} alternative={s.portal.alternative}/>}
     <dl>{metrics.map(([name,value])=><div key={name}><dt>{name}</dt><dd>{rub(value)}</dd></div>)}</dl>
-    <div className="mk-actions">{['Договор','Счёт',...(s.history.length?['Допсоглашения']:[]),...(s.closed?['Акт']:[])].map(kind=>
+    <div className="mk-actions">{['Договор',...(s.portal?.priceAccepted===false?[]:['Счёт']),...(s.history.length?['Допсоглашения']:[]),...(s.closed?['Акт']:[])].map(kind=>
       <button type="button" key={kind} onClick={()=>printDocument(row,kind)}>{kind} · печать</button>)}</div>
     {!s.closed && <>
       {!!row.blockers.length && <p>{row.blockers.join(' · ')}</p>}
@@ -123,6 +148,8 @@ function Trial({row,submit,today}){
 
 export default function MarketingPartners({sendJson,head,locked}){
   const [info,setInfo]=useState(null);
+  const [month,setMonth]=useState('');
+  const [filter,setFilter]=useState('');
   const [offset,setOffset]=useState(0);
   const [refresh,setRefresh]=useState(0);
   const [error,setError]=useState('');
@@ -135,13 +162,13 @@ export default function MarketingPartners({sendJson,head,locked}){
     seq.current=n;
     setInfo(null);
     setError('');
-    sendJson(root+'?offset='+offset).then(async r=>{
+    sendJson(root+'?offset='+offset+filter+(month?'&month='+encodeURIComponent(month):'')).then(async r=>{
       if(!r.ok) throw new Error();
       const data=await r.json();
       if(n===seq.current) setInfo(data);
     }).catch(()=>{if(n===seq.current)setError('Заказы недоступны. Обновите список.');});
     return ()=>{seq.current=n+1;};
-  },[sendJson,head,offset,refresh]);
+  },[sendJson,head,offset,refresh,filter,month]);
 
   async function submit(action,data,question,row){
     if(pending.current || !window.confirm(question)) return;
@@ -160,7 +187,8 @@ export default function MarketingPartners({sendJson,head,locked}){
         setError(typeof next.detail==='string'?next.detail:'Обновите список и проверьте данные.');
         return;
       }
-      if(row) setInfo(prev=>({...prev,items:prev.items.map(item=>item.id===id?next:item)}));
+      if(row && ['close','resolve','cancel','complaint','payment','statement','refund','reverse'].includes(action))setRefresh(v=>v+1);
+      else if(row) setInfo(prev=>({...prev,items:prev.items.map(item=>item.id===id?next:item)}));
       else {setOffset(0);setRefresh(v=>v+1);}
       setNotice('Учебная операция сохранена. '+labels[next.status]+'.');
     }catch{
@@ -175,6 +203,15 @@ export default function MarketingPartners({sendJson,head,locked}){
     <p>Учебный режим. Только вымышленные данные. Без переводов денег, передачи в ОРД и публикации у клиентов.</p>
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
+    {info?.summary && <details open>
+      <summary>Сводка по всем заказам кабинета</summary>
+      <p>На проверке · {info.summary.reviews} · ожидают закрытия после окончания · {info.summary.ended} · временных броней · {info.summary.held}</p>
+      <label>Месяц закрытия актов<input type="month" value={info.summary.month} onChange={e=>setMonth(e.target.value)}/></label>
+      <dl>{[['Акты',info.summary.documents],['Оказано',rub(info.summary.provided)],['ИИ',rub(info.summary.ai)],
+        ['Обязательные платежи',rub(info.summary.fees)],['После этих затрат',rub(info.summary.provided-info.summary.ai-info.summary.fees)]]
+        .map(([key,value])=><div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
+    </details>}
+    <CampaignSearch owner apply={(q,tab)=>{setOffset(0);setFilter('&q='+encodeURIComponent(q)+'&attention='+(tab==='attention'));}}/>
     {info && <fieldset disabled={busy}>
       {info.portalEnabled && <ProposalList owner send={sendJson} onAccepted={()=>{setOffset(0);setRefresh(v=>v+1);}}/>}
       <Issue head={head} info={info} locked={locked} submit={submit}/>

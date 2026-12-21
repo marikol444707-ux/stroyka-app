@@ -121,7 +121,9 @@ def register_marketing(app, deps, roles, audit):
             cur.execute("""
                 SELECT * FROM (
                     SELECT DISTINCT ON (draft_id) draft_id AS id, version,
-                           content->>'name' AS name, saved_at AS "savedAt"
+                           content->>'name' AS name, saved_at AS "savedAt",
+                           coalesce(content->>'photo','')<>'' AS "hasPhoto",
+                           coalesce(content->>'logo','')<>'' AS "hasLogo"
                     FROM marketing_draft_versions
                     WHERE author_id=%s AND company_id IS NOT DISTINCT FROM %s
                     ORDER BY draft_id, version DESC
@@ -175,6 +177,9 @@ def register_marketing(app, deps, roles, audit):
                 saved = cur.fetchone()
                 if not saved:
                     raise HTTPException(409, 'Версия занята. Сохраните копию или загрузите изменения.')
+                if latest and latest['content'].get('topic') == 'partner':
+                    from .partners import emergency_stop
+                    emergency_stop(cur, scope[0], str(draft_id))
                 audit(cur, current_user, 'marketing_draft_saved', 'marketing_draft',
                       company_id=scope[1], details={'draftId': str(draft_id), 'version': version + 1})
                 return saved

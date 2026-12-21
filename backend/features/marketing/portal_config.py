@@ -31,3 +31,15 @@ def settings():
         return bindings, set(panel)-set(bindings) if bindings else set()
     except (TypeError, ValueError, RecursionError):
         return {}, set()
+
+
+def editor(company, uid, role):
+    if role != 'зам_директора' or not _id(company) or type(uid) is not int or uid < 1:
+        return False
+    try:
+        grants = json.loads(os.getenv('MARKETING_PORTAL_EDITORS','[]'))
+        return isinstance(grants,list) and any(
+            isinstance(g,dict) and set(g)=={'company','user'} and type(g['user']) is int
+            and type(g['company']) is int and (g['company'],g['user'])==(company,uid) for g in grants)
+    except (ValueError,TypeError,RecursionError):
+        return False

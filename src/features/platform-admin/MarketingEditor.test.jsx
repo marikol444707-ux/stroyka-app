@@ -175,3 +175,18 @@ test('a disabled AI provider never blocks manual edits',async()=>{
   click('Сохранить черновик');
   await screen.findByText('Сохранено · версия 1');
 });
+
+test('reuse one saved photo without importing its text',async()=>{
+  const item={id:'asset-1',version:3,name:'Фон 1',hasPhoto:true,savedAt:'2026-12-20T00:00:00Z'};
+  const send=jest.fn(async path=>path.includes('asset-1')?result({...item,
+    content:{photo:'data:image/jpeg;base64,QQ==',title:'Другой текст'}}):result({items:[item]}));
+  const confirm=jest.spyOn(window,'confirm').mockReturnValue(true);
+  try{
+    render(<MarketingEditor sendJson={send}/>);
+    change('Заголовок','Исходный текст');
+    fireEvent.click(await screen.findByText('Взять фон'));
+    await waitFor(()=>expect(confirm).toHaveBeenCalled());
+    expect(screen.getByLabelText('Заголовок')).toHaveValue('Исходный текст');
+    expect(await screen.findByText('Убрать фон')).toBeInTheDocument();
+  }finally{confirm.mockRestore();}
+});

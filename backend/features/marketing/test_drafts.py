@@ -134,6 +134,10 @@ class DraftStoreTests(unittest.TestCase):
 
     def test_company_author_history_and_replay(self):
         first = self.put(0, photo=png()).json()
+        item=self.api.get(ROOT).json()['items'][0]
+        self.assertTrue(item['hasPhoto'])
+        self.assertFalse(item['hasLogo'])
+        self.assertNotIn('base64',str(item))
         self.assertEqual(first['version'], 1)
         self.assertEqual(self.put(1, name='Второй').json()['version'], 2)
         self.assertEqual(self.put(2, name='Второй').json()['version'], 2)

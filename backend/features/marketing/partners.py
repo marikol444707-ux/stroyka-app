@@ -1,8 +1,8 @@
 """Private rehearsal of a fixed-price placement. No connection to delivery, banks or ORD."""
 import os
 import re
-from datetime import date, datetime
-from uuid import UUID
+from datetime import date, datetime, time, timedelta
+from uuid import UUID, uuid4
 
 from fastapi import Depends, HTTPException, Request, Response
 from psycopg2.extras import Json
@@ -20,6 +20,7 @@ PARTNERS = {
 }
 FIELDS = {
     'issue': 'draftId version partner starts ends price',
+    'statement': 'reference amount payer invoice booked',
     'payment': 'reference amount payer', 'reverse': 'reference',
     'refund': 'reference amount', 'shift': 'starts', 'register': 'accepted',
     'approve': 'rightsUntil receipt partnerAgreed labelled', 'launch': '',
@@ -68,13 +69,49 @@ def reference(value):
     return value.upper()
 
 
+def moment():
+    return datetime.combine(today(), datetime.now(MOSCOW).time(), MOSCOW)
+
+
+def service_seconds(row):
+    # Only the enabled intervals inside the booked period, never the advance or the click count.
+    start = datetime.combine(row['starts'], time.min, MOSCOW)
+    end = min(moment(), datetime.combine(row['ends'] + timedelta(days=1), time.min, MOSCOW))
+    total = 0
+    for item in row['state'].get('windows', []):
+        left = max(start, datetime.fromisoformat(item['start']))
+        right = min(end, datetime.fromisoformat(item['end'])) if 'end' in item else end
+        total += max(0, (right-left).total_seconds())
+    return int(total)
+
+
+def finish_window(s, reason):
+    if not s['active'] and s.get('windows') and 'end' not in s['windows'][-1]:
+        s['windows'][-1].update(end=moment().isoformat(), reason=reason)
+
+
+def expired(s):
+    return bool(s.get('holdUntil') and datetime.fromisoformat(s['holdUntil']) <= datetime.now(MOSCOW))
+
+
+def capacity(cur, minimum, alternative, advertiser):
+    from .delivery import audience
+    cur.execute("""SELECT count(*) AS total FROM companies WHERE id=ANY(%s::int[])
+                   AND is_demo AND active AND suspended_at IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM marketing_opt_out o WHERE o.company_id=companies.id
+                                   AND advertiser IN (0,%s))""", (list(audience(advertiser)),advertiser))
+    check(cur.fetchone()['total'] >= minimum * (2 if alternative else 1),
+          'Не хватает компаний. Уменьшите минимум или оставьте один заголовок.', 422)
+
+
 def reserve(cur, order_id, start, end):
     check(today() <= start <= end and (end-start).days <= 30 and end.year < 9999,
           'Выберите от 1 до 31 дня, начиная с сегодняшнего дня или позже', 422)
     # One guaranteed dashboard slot. Recheck after serializing concurrent reservations.
     cur.execute('SELECT pg_advisory_xact_lock(169, 1)')
     cur.execute("""SELECT 1 FROM marketing_partner_trials WHERE id<>%s
-                   AND starts<=%s AND ends>=%s AND NOT (state ? 'cancelled') LIMIT 1""",
+                   AND starts<=%s AND ends>=%s AND NOT (state ? 'cancelled')
+                   AND coalesce((state->>'holdUntil')::timestamptz > clock_timestamp(), true) LIMIT 1""",
                 (order_id, end, start))
     check(not cur.fetchone(), 'Место на главной уже занято. Выберите другие даты.')
 
@@ -97,7 +134,8 @@ def issue(cur, scope, order_id, data):
     reserve(cur, order_id, start, end)
     snapshot = dict(number='DEMO-'+order_id, seller=SELLER, buyer=buyer, partner=data['partner'],
                     issued=today().isoformat(), starts=data['starts'], ends=data['ends'], price=price,
-                    title=content['title'], placement='Главная · учебное размещение',
+                    title=content['title'], description=content['description'], conditions=content['conditions'],
+                    alternative=data.get('alternative',''), placement='Главная · учебное размещение',
                     terms='Полная предоплата. Перенос на тот же срок по согласованию сторон. '
                           'При остановке сверить объём услуг и возврат. Закрытие по отчёту и акту.')
     state = dict(payments={}, refunds={}, active=False, history=[])
@@ -118,6 +156,8 @@ def blockers(row):
     state = row['state']
     days = today()
     reasons = []
+    if expired(state):
+        reasons.append('Срок брони истёк. Создайте новую заявку')
     if state.get('closed'):
         reasons.append('Период закрыт')
     if state.get('cancelled'):
@@ -125,9 +165,11 @@ def blockers(row):
     if not row['current']:
         reasons.append('Баннер изменился. Нужен новый заказ')
     if state.get('review'):
-        reasons.append(state['review'])
+        reasons.extend(state.get('reviews') or [state['review']])
     if totals(state)['balance'] != row['snapshot']['price']:
         reasons.append('Поступление за вычетом возвратов должно совпадать со счётом')
+    if state.get('portal',{}).get('alternative') and not state.get('receiptB'):
+        reasons.append('Нужна регистрация варианта Б')
     if not state.get('receipt'):
         reasons.append('Нет подтверждения учебного ОРД')
     if 'portal' in state and not state['portal'].get('agreed'):
@@ -147,18 +189,44 @@ def present(row):
     state = row['state']
     reasons = blockers(row)
     status = ('closed' if state.get('closed') else 'cancelled' if state.get('cancelled')
-              else 'review' if state.get('review') else 'ended' if today() > row['ends']
+              else 'expired' if expired(state) else 'review' if state.get('review') else 'ended' if today() > row['ends']
               else 'blocked' if reasons else 'ready' if not state['active']
               else 'scheduled' if today() < row['starts'] else 'running')
     # Expiry or a new draft version invalidates the effective permit immediately.
     effective = status in ('scheduled', 'running')
     return {**row, 'state': {**state, 'active': effective,
                              'approved': state.get('approved') if row['current'] else None},
-            'status': status, 'blockers': reasons, **totals(state)}
+            'status': status, 'seconds': service_seconds(row), 'blockers': reasons, **totals(state)}
 
 
 def stop(state, reason):
-    state.update(active=False, approved=None, review=reason)
+    reviews = state.setdefault('reviews', [state['review']] if state.get('review') else [])
+    reviews.append(reason)
+    state.update(active=False, approved=None, review=reviews[0])
+
+
+def emergency_stop(cur, uid, draft=None):
+    cur.execute("SELECT to_regclass('marketing_partner_trials') AS orders")
+    if not cur.fetchone()['orders']:
+        return 0
+    cur.execute("SELECT pg_advisory_xact_lock(169, 1)")
+    cur.execute("""SELECT id, state, starts FROM marketing_partner_trials
+                   WHERE state->>'active'='true' AND ends >= %s
+                   AND (%s::uuid IS NULL OR draft_id=%s) FOR UPDATE""", (today(),draft,draft))
+    rows = cur.fetchall()
+    for row in rows:
+        s = row['state']
+        reason = 'draftChanged' if draft else 'stopAll'
+        stop(s, 'Изменился макет' if draft else 'Общая остановка показов')
+        finish_window(s,reason)
+        if today() < row['starts']:
+            s['started'] = False
+        cur.execute("""UPDATE marketing_partner_trials SET state=%s,revision=revision+1
+                       WHERE id=%s RETURNING revision""", (Json(s),row['id']))
+        cur.execute("""INSERT INTO marketing_partner_events(trial_id,revision,operation,actor_id,command)
+                       VALUES (%s,%s,%s,%s,%s)""",
+                    (row['id'],cur.fetchone()['revision'],str(uuid4()),uid,Json(dict(action=reason))))
+    return len(rows)
 
 
 def apply(cur, row, action, data):
@@ -167,17 +235,30 @@ def apply(cur, row, action, data):
     check(not s.get('cancelled') or action in ('refund', 'reverse', 'close', 'resolve'),
           'Заказ отменён')
     portal = s.get('portal')
+    check(not expired(s) or action in ('cancel','refund','reverse','resolve','close'),
+          'Бронь истекла. Сверьте аванс и оформите новую заявку')
+    if portal and action in ('payment','statement'):
+        check(portal.get('priceAccepted', True), 'Сначала подтвердите цену в кабинете рекламодателя')
+    if portal and action == 'launch':
+        capacity(cur,portal['minimum'],portal['alternative'],portal['company'])
     if portal and action in ('shift','register'):
         portal.update(agreed=False, refused=False)
     if portal and action in ('approve','launch'):
         check(portal.get('agreed'), 'Нужно согласие рекламодателя в кабинете')
     bank_ref = None
-    if action in ('payment', 'refund'):
+    if action in ('payment', 'statement', 'refund'):
         bank_ref = reference(data['reference'])
         amount = money(data['amount'])
-        if action == 'payment':
+        if action != 'refund':
+            booked = today()
+            if action == 'statement':
+                check(data['invoice']==doc['number'], 'В выписке указан другой счёт')
+                booked = day(data['booked'])
+                check(day(doc['issued']) <= booked <= today(), 'Проверьте дату выписки')
             check(data['payer'] == doc['partner'], 'Плательщик не совпадает с рекламодателем')
-            s['payments'][bank_ref] = dict(amount=amount, date=today().isoformat())
+            s['payments'][bank_ref] = dict(amount=amount, date=booked.isoformat(), source=action)
+            if totals(s)['balance'] >= doc['price']:
+                s.pop('holdUntil', None)
             if s['active']:
                 stop(s, 'Новое поступление после запуска')
         else:
@@ -198,7 +279,13 @@ def apply(cur, row, action, data):
         stop(s, 'Проверить жалобу')
     elif action == 'resolve':
         check(s.get('review'), 'Нет открытого замечания')
-        s['review'] = None
+        reviews = s.setdefault('reviews', [s['review']])
+        issue = data.get('issue',0)
+        check(type(issue) is int and 0<=issue<len(reviews),'Обновите список замечаний')
+        reason=reviews.pop(issue)
+        s.setdefault('resolutions',[]).append(dict(at=moment().isoformat(),reason=reason,
+                                                   decision=data.get('decision','Подтверждено')))
+        s['review'] = reviews[0] if reviews else None
     elif action == 'shift':
         check(not s.get('started') or today() < row['starts'], 'Начавшийся показ переносить нельзя')
         start = day(data['starts'])
@@ -206,15 +293,20 @@ def apply(cur, row, action, data):
         end = start + (row['ends']-row['starts'])
         reserve(cur, row['id'], start, end)
         row.update(starts=start, ends=end)
-        s.update(active=False, started=False, approved=None, receipt=None)
+        s.update(active=False, started=False, approved=None, receipt=None, receiptB=None)
         s['history'].append(dict(date=today().isoformat(), starts=start.isoformat(), ends=end.isoformat()))
     elif action == 'register':
         check(type(data['accepted']) is bool and row['current'], 'Нужна актуальная версия баннера')
-        s.update(active=False, approved=None, receipt=None)
+        s.update(active=False, approved=None, receipt=None, receiptB=None)
         if data['accepted']:
             s['receipt'] = 'DEMO-'+str(row['id'])+'-'+str(row['revision']+1)
+            if portal and portal['alternative']:
+                s['receiptB'] = s['receipt']+'-B'
         else:
             stop(s, 'Отказ учебного ОРД')
+        s.setdefault('registrations',[]).append(dict(at=moment().isoformat(),accepted=data['accepted'],
+            version=row['version'],starts=row['starts'].isoformat(),ends=row['ends'].isoformat(),
+            first=s.get('receipt'),second=s.get('receiptB')))
     elif action == 'approve':
         check(row['current'] and not s.get('review') and s.get('receipt')
               and data['receipt'] == s['receipt'] and data['partnerAgreed'] is True
@@ -224,21 +316,35 @@ def apply(cur, row, action, data):
     elif action == 'launch':
         reasons = blockers(row)
         check(not reasons, ' · '.join(reasons))
+        check(not s['active'], 'Размещение уже запущено')
         s.update(active=True, started=True)
+        s.setdefault('windows',[]).append(dict(start=moment().isoformat()))
     elif action == 'close':
+        planned = ((row['ends']-row['starts']).days+1)*86400
+        actual = service_seconds(row)
         check(s.get('cancelled') or today() > row['ends'], 'Период ещё не закончился')
         provided = money(data['provided'], zero=True)
         check(not s.get('review') and provided == totals(s)['balance'] and provided <= doc['price'],
               'Сверьте замечания, оказанные услуги и остаток после возвратов')
-        check(not provided or (s.get('started') and today() >= row['starts']
+        check(not provided or (service_seconds(row) > 0 and today() >= row['starts']
               and s.get('cancelled', '9999-12-31') >= row['starts'].isoformat()),
               'Услуга не начиналась')
-        s.update(active=False, closed=dict(date=today().isoformat(), provided=provided,
+        if portal and provided and actual < planned:
+            check(isinstance(data.get('settlement'),str) and 8 <= len(data['settlement'].strip()) <= 320,
+                  'Период неполный. Укажите основание согласованной суммы')
+        if portal:
+            from .portal import report
+            from .delivery import metrics
+            s['finalGroups'] = report(cur,row,portal['minimum'],portal['alternative'])
+            s['finalStats'] = metrics(cur,row,s['finalGroups'])
+        s.update(active=False, closed=dict(date=today().isoformat(), provided=provided, seconds=actual,
+                 settlement=data.get('settlement',''),
                  aiCost=money(data['aiCost'], zero=True), fees=money(data['fees'], zero=True)))
+    finish_window(s,action)
     return bank_ref
 
 
-def orders(cur, scope, order_id=None, offset=0, lock=True):
+def orders(cur, scope, order_id=None, offset=0, lock=True, query="", attention=False):
     cur.execute("""SELECT t.id,t.draft_id AS "draftId",t.version,t.snapshot,t.revision,t.starts,t.ends,t.state,
                           NOT EXISTS (SELECT 1 FROM marketing_draft_versions n
                                       WHERE n.draft_id=t.draft_id AND n.version>t.version) AS current
@@ -246,9 +352,36 @@ def orders(cur, scope, order_id=None, offset=0, lock=True):
                      ON v.draft_id=t.draft_id AND v.version=t.version
                    WHERE v.author_id=%s AND v.company_id IS NOT DISTINCT FROM %s
                      AND (%s::uuid IS NULL OR t.id=%s)
+                     AND strpos(lower((t.snapshot->>'title') || ' ' || (t.snapshot#>>'{buyer,name}')
+                                || ' ' || (t.snapshot->>'number')),lower(%s))>0
+                     AND (NOT %s OR (NOT (t.state ? 'closed') AND
+                        (t.state->>'review' IS NOT NULL OR NOT (t.state->>'active')::boolean OR t.ends<%s)))
                    ORDER BY t.created_at DESC,t.id LIMIT 26 OFFSET %s"""
-                + (' FOR UPDATE OF t' if order_id and lock else ''), (*scope, order_id, order_id, offset))
+                + (' FOR UPDATE OF t' if order_id and lock else ''), (*scope, order_id, order_id, query, attention, today(), offset))
     return cur.fetchall()
+
+
+def overview(cur, scope, month):
+    # One record per order. Amounts are classified by closing month, not cash date.
+    check(isinstance(month,str) and re.fullmatch('[0-9]{4}-(0[1-9]|1[0-2])',month),
+          'Проверьте месяц',422)
+    cur.execute("""SELECT count(*) FILTER (WHERE state->>'review' IS NOT NULL) AS reviews,
+                   count(*) FILTER (WHERE NOT (state ? 'cancelled') AND NOT (state ? 'closed')
+                    AND ends<%s) AS ended,
+                   count(*) FILTER (WHERE NOT (state ? 'cancelled') AND state->>'holdUntil' IS NOT NULL
+                    AND (state->>'holdUntil')::timestamptz > clock_timestamp()) AS held,
+                   count(*) FILTER (WHERE left(state#>>'{closed,date}',7)=%s) AS documents,
+                   coalesce(sum((state#>>'{closed,provided}')::bigint)
+                    FILTER (WHERE left(state#>>'{closed,date}',7)=%s),0)::bigint AS provided,
+                   coalesce(sum((state#>>'{closed,fees}')::bigint)
+                    FILTER (WHERE left(state#>>'{closed,date}',7)=%s),0)::bigint AS fees,
+                   coalesce(sum((state#>>'{closed,aiCost}')::bigint)
+                    FILTER (WHERE left(state#>>'{closed,date}',7)=%s),0)::bigint AS ai
+                   FROM marketing_partner_trials t JOIN marketing_draft_versions v
+                   ON t.draft_id=v.draft_id AND t.version=v.version
+                   WHERE v.author_id=%s AND v.company_id IS NOT DISTINCT FROM %s""",
+                (today(),month,month,month,month,*scope))
+    return dict(month=month,**cur.fetchone())
 
 
 def register_partners(app, deps, audit):
@@ -260,19 +393,24 @@ def register_partners(app, deps, audit):
         return scope
 
     @app.get(ROOT)
-    def listing(request: Request, response: Response, offset: int = 0, user: dict = Depends(owner)):
+    def listing(request: Request, response: Response, offset: int = 0, q: str = '', attention: bool = False,
+                month: str = '', user: dict = Depends(owner)):
+        check(len(q)<=80,'Слишком длинный запрос',422)
         scope = access(user, request, response)
         check(0 <= offset <= 1000000, 'Проверьте страницу', 422)
         with _transaction(deps['get_db']) as cur:
-            rows = orders(cur, scope, offset=offset)
+            rows = orders(cur, scope, offset=offset, query=q.strip(), attention=attention)
             portal = any(v[:2] == scope for v in portal_settings()[0].values())
             if portal:
                 from .portal import report
+                from .delivery import metrics
                 for row in rows[:25]:
                     plan = row['state'].get('portal')
                     if plan:
                         row['groups'] = report(cur,row,plan['minimum'],plan['alternative'])
-            return dict(today=today(), portalEnabled=portal, partners={k:v['name'] for k,v in PARTNERS.items()},
+                        row['stats'] = metrics(cur,row,row['groups'])
+            summary=overview(cur,scope,month or today().strftime('%Y-%m'))
+            return dict(today=today(), summary=summary, portalEnabled=portal, partners={k:v['name'] for k,v in PARTNERS.items()},
                         items=[present(row) for row in rows[:25]], more=len(rows)>25)
 
     @app.put(ROOT+'/{order_id}')
@@ -280,18 +418,27 @@ def register_partners(app, deps, audit):
                user: dict = Depends(owner)):
         scope = access(user, request, response)
         action = data.get('action')
+        extra = {'settlement'} if action=='close' and 'settlement' in data else set()
+        if action=='resolve' and ('issue' in data or 'decision' in data):
+            extra={'issue','decision'}
+            decision=data.get('decision')
+            check(isinstance(decision,str) and 4<=len(decision.strip())<=240
+                  and not re.search(r'[<>\x00-\x1f]',decision), 'Опишите решение',422)
+        if 'settlement' in extra:
+            check(isinstance(data['settlement'],str) and len(data['settlement'])<=320
+                  and not re.search(r'[<>\x00-\x1f]',data['settlement']), 'Проверьте основание',422)
         check(isinstance(action, str) and action in FIELDS and data.get('confirmed') is True
               and type(data.get('revision')) is int and set(data) ==
-              {'action', 'revision', 'operation', 'confirmed', *FIELDS[action].split()},
+              {'action', 'revision', 'operation', 'confirmed', *FIELDS[action].split(), *extra},
               'Проверьте данные и подтвердите учебную операцию', 422)
         try:
             operation = str(UUID(str(data['operation'])))
         except ValueError:
             raise HTTPException(422, 'Не указан номер операции')
         oid = str(order_id)
-        fields = {k:data[k] for k in FIELDS[action].split()}
+        fields = {k:data[k] for k in set(FIELDS[action].split()) | extra}
         with _transaction(deps['get_db']) as cur:
-            if action in ('issue', 'shift'):
+            if action in ('issue', 'shift', 'launch', 'payment', 'statement'):
                 cur.execute('SELECT pg_advisory_xact_lock(169, 1)')
             rows = orders(cur, scope, oid)
             bank = None
@@ -330,4 +477,6 @@ def register_partners(app, deps, audit):
             check(cur.rowcount == 1, 'Номер учебной операции уже учтён')
             audit(cur, user, 'marketing_partner_trial', 'marketing_partner_trial', company_id=scope[1],
                   details=dict(id=oid, action=action, version=result['version'], revision=result['revision']))
+            if 'finalGroups' in result['state']:
+                result.update(groups=result['state']['finalGroups'],stats=result['state'].get('finalStats'))
             return present(result)

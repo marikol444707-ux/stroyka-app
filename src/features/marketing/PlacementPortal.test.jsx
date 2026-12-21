@@ -115,3 +115,36 @@ test('rework preserves the original rejected request and sends a new one',async(
   expect(path).toBe('/users/marketing-advertiser/proposal');
   expect(JSON.parse(opts.body)).toMatchObject({title:'Бетон',conditions:'Самовывоз с 9 утра',minimum:6});
 });
+
+test('price confirmation is separate and refusal is available before registration',async()=>{
+  const order={current:true,status:'blocked',starts:info.today,ends:info.today,revision:3,
+    state:{history:[]},snapshot:{price:100000},priceAccepted:false};
+  global.fetch.mockResolvedValue(ok({...info,items:[{id:'xyz',creative:{title:'Бетон'},order}]}));
+  render(view(7));
+  open();
+  expect(await screen.findByText('Отклонить заказ')).toBeEnabled();
+  expect(screen.queryByText(/Счёт · печать/)).toBeNull();
+  fireEvent.click(screen.getByText('Подтвердить цену и срок'));
+  await screen.findByRole('status');
+  expect(JSON.parse(global.fetch.mock.calls[1][1].body)).toEqual(
+    {revision:3,priceOnly:true,accept:true,confirmed:true});
+});
+
+test('archive and title search apply to the whole advertiser workspace',async()=>{
+  render(view(7));open();
+  fireEvent.change(await screen.findByLabelText('Поиск по заголовку'),{target:{value:'А&Б'}});
+  fireEvent.change(screen.getByLabelText('Показать'),{target:{value:'archive'}});
+  await waitFor(()=>expect(global.fetch.mock.calls.at(-1)[0]).toContain('q='+encodeURIComponent('А&Б')+'&tab=archive'));
+});
+
+test('completed period has a printable aggregate and a price based on the delivered amount',async()=>{
+  const order={status:'closed',starts:info.today,ends:info.today,current:true,revision:5,paid:120000,refunded:20000,
+    state:{history:[],closed:{provided:100000}},snapshot:{price:120000},
+    stats:{opened:10,interested:4,views:8,requests:2,answers:1,selected:0,hidden:0,complaints:0}};
+  global.fetch.mockResolvedValue(ok({...info,items:[{id:'xyz',creative:{title:'Бетон'},order}]}));
+  render(view(7));
+  open();
+  expect(await screen.findByText('Распечатать отчёт')).toBeEnabled();
+  expect(screen.getByText(/500,00/)).toBeInTheDocument();
+  expect(screen.queryByText(/за вычетом/)).toBeNull();
+});
