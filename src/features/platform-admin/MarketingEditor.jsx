@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sections } from './sectionCatalog';
+import MarketingPartners from './MarketingPartners';
 import MarketingPilot from './MarketingPilot';
 import MarketingAssistant from './MarketingAssistant';
 import './MarketingEditor.css';
@@ -64,6 +65,7 @@ function Preview({data}) {
 
 export default function MarketingEditor({sendJson, dirtyRef, pilot=false}) {
   const [session,setSession] = useState(0);
+  const [partnersEnabled,setPartnersEnabled]=useState(false);
   const [aiAvailable,setAiAvailable] = useState(false);
   const [items, setItems] = useState([]);
   const [offset, setOffset] = useState(0);
@@ -91,6 +93,7 @@ export default function MarketingEditor({sendJson, dirtyRef, pilot=false}) {
       const page = await response.json();
       if (active) {
         setAiAvailable(!!page.aiAvailable);
+        setPartnersEnabled(page.partnersEnabled===true);
         setItems(page.items);
         setMore(page.more);
       }
@@ -245,6 +248,7 @@ export default function MarketingEditor({sendJson, dirtyRef, pilot=false}) {
         </section>
       </div>
     </div>
+    {partnersEnabled && <MarketingPartners sendJson={sendJson} head={head} locked={busy || dirty || viewing!==current}/>}
     {pilot && <MarketingPilot sendJson={sendJson} head={head} locked={busy || dirty || viewing!==current}/>}
   </section>;
 }
