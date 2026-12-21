@@ -107,13 +107,13 @@ def public_order(cur, p):
                 (row['id'],))
     events=cur.fetchall()
     groups=report(cur,row,p['minimum'],p['alternative'])
-    return dict(events=events, stats=delivery.metrics(cur,row,groups), snapshot=item['snapshot'], starts=item['starts'], ends=item['ends'],
+    return dict(events=events, reconciliation=item['reconciliation'], stats=delivery.metrics(cur,row,groups), snapshot=item['snapshot'], starts=item['starts'], ends=item['ends'],
                 version=item['version'], revision=item['revision'], current=item['current'],
                 status=item['status'], seconds=item['seconds'], paid=item['paid'], refunded=item['refunded'], balance=item['balance'],
                 holdUntil=s.get('holdUntil'), priceAccepted=portal.get('priceAccepted',True),
                 agreed=bool(portal.get('agreed')) and item['current'], refused=portal.get('refused'),
                 state=dict(history=s['history'], receipt=s.get('receipt'), receiptB=s.get('receiptB'),
-                           closed={k:closed.get(k) for k in ('date','provided','settlement','seconds')} if closed else None),
+                           closed={k:closed.get(k) for k in ('date','provided','settlement','seconds','acceptedAt')} if closed else None),
                 groups=groups)
 
 
@@ -340,6 +340,35 @@ def register_portal(app, get_db, require_roles, scoped_user, audit):
                             (WITHDRAWN,str(proposal_id)))
                 audit(cur,user,'marketing_withdraw','marketing_proposal',company_id=cid,details={'id':str(proposal_id)})
                 return {'withdrawn':True}
+        if data.get('settlement') is True:
+            check(set(data) == {'revision','accept','confirmed','settlement','reason'}
+                  and type(data['revision']) is int and type(data['accept']) is bool
+                  and data['confirmed'] is True, 'Подтвердите решение по сумме', 422)
+            reason = data['reason']
+            check(reason == '' if data['accept'] else
+                  isinstance(reason, str) and 4 <= len(reason.strip()) <= 240
+                  and not re.search(r'[<>\x00-\x1f]', reason), 'Укажите причину возврата расчёта', 422)
+            with _transaction(get_db) as cur:
+                demo(cur, cid)
+                p = proposals(cur, binding[:2], cid, binding[2], key=str(proposal_id))
+                check(p['trial_id'], 'Заказ не оформлен')
+                row = trials.orders(cur, binding[:2], p['trial_id'])[0]
+                s = row['state']
+                offer = s.get('settlementOffer')
+                check(row['revision'] == data['revision'] and not s.get('closed')
+                      and not s.get('review') and offer and offer['status'] == 'pending'
+                      and offer['seconds'] == trials.service_seconds(row)
+                      and offer['provided'] + offer['refund'] == trials.totals(s)['balance'],
+                      'Расчёт изменился или уже рассмотрен. Обновите заказ.')
+                status = 'accepted' if data['accept'] else 'returned'
+                offer.update(status=status, answeredAt=trials.moment().isoformat(), reason=reason.strip())
+                cur.execute('''UPDATE marketing_partner_trials SET state=%s,revision=revision+1
+                               WHERE id=%s''', (Json(s), row['id']))
+                event(cur, row['id'], row['revision']+1, user['id'],
+                      dict(action='settlementDecision', **data))
+                audit(cur,user,'marketing_settlement','marketing_proposal',company_id=cid,
+                      details=dict(id=str(proposal_id),status=status,revision=row['revision']))
+                return {'settlementStatus':status}
         price_only = data.get('priceOnly') is True
         check(set(data)==({'revision','confirmed','accept'} | ({'priceOnly'} if price_only else set())) and type(data['revision']) is int
               and type(data['accept']) is bool and data['confirmed'] is True, 'Подтвердите решение',422)

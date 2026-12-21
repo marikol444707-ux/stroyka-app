@@ -127,3 +127,39 @@ test('stale moderation decision does not overwrite a concurrent decision',async(
   expect(await screen.findByRole('alert')).toHaveTextContent('Обновите решение');
   expect(screen.queryByText(/Блокировка снята/)).toBeNull();
 });
+
+test('partial period suggests an amount but cannot create an act without matching consent',async()=>{
+  const finished={...row,status:'ended',balance:1500000,paid:1500000,
+    state:{...row.state,portal:{agreed:true}},reconciliation:{planned:259200,actual:129600,suggested:750000}};
+  const send=jest.fn(async(path,opts)=>opts?ok(finished):ok({...info,today:'2026-12-23',items:[finished]}));
+  render(<MarketingPartners {...props} sendJson={send}/>);
+  fireEvent.click(await screen.findByText('Сверка и закрытие'));
+  fireEvent.click(screen.getByText('Подставить по времени'));
+  expect(screen.getByLabelText('Оказано, ₽')).toHaveValue('7500,00');
+  expect(screen.getByText('Направить расчёт рекламодателю')).toBeDisabled();
+  fireEvent.change(screen.getByLabelText(/Основание суммы/),{target:{value:'По времени размещения'}});
+  for(const label of ['Расходы на ИИ, ₽','Обязательные платежи, ₽']){
+    fireEvent.change(screen.getByLabelText(label),{target:{value:'25'}});
+  }
+  expect(screen.getByText('Закрыть период и оформить акт')).toBeDisabled();
+  fireEvent.click(screen.getByText('Направить расчёт рекламодателю'));
+  await screen.findByRole('status');
+  expect(JSON.parse(send.mock.calls[1][1].body)).toEqual({action:'offer',operation:'key',confirmed:true,
+    revision:2,provided:'7500,00',settlement:'По времени размещения'});
+});
+
+test('a changed basis disables closing and accepted terms print on the act',async()=>{
+  const offer={status:'accepted',provided:1000003,settlement:'По соглашению сторон'};
+  const finished={...row,status:'ended',balance:offer.provided,paid:1500000,refunded:499997,
+    state:{...row.state,portal:{agreed:true}},reconciliation:{planned:259200,actual:129600,suggested:750000,offer}};
+  render(<MarketingPartners {...props} sendJson={async()=>ok({...info,today:'2026-12-23',items:[finished]})}/>);
+  fireEvent.click(await screen.findByText('Сверка и закрытие'));
+  for(const label of ['Расходы на ИИ, ₽','Обязательные платежи, ₽']){
+    fireEvent.change(screen.getByLabelText(label),{target:{value:'0'}});
+  }
+  expect(screen.getByText('Закрыть период и оформить акт')).toBeEnabled();
+  fireEvent.change(screen.getByLabelText(/Основание суммы/),{target:{value:'Сумма без скидки'}});
+  expect(screen.getByText('Закрыть период и оформить акт')).toBeDisabled();
+  const closed={...offer,date:'2026-12-23',acceptedAt:'2026-12-23T10:00:00Z'};
+  expect(documentText({...finished,state:{...finished.state,closed}},'Акт')).toContain('Сумма согласована директором рекламодателя');
+});

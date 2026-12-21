@@ -1,6 +1,9 @@
 """Actionable in-cabinet reminders, derived from current states across all list pages."""
 
 MESSAGES = {
+    'amount': 'Проверьте сумму и основание по акту',
+    'dispute': 'Рекламодатель вернул расчёт. Проверьте причину',
+    'agreed': 'Сумма согласована. Сверьте возврат и оформите акт',
     'blocked': 'Размещения приостановлены площадкой',
     'pending': 'Проверьте новую заявку',
     'late': 'Срок старта прошёл, верните заявку для изменения дат',
@@ -41,6 +44,9 @@ def collect(cur, where, args, owner, today):
                   AND p.decided_at>now()-interval '7 days' THEN 'returned'
                 WHEN t.id IS NULL OR t.state ? 'closed' THEN NULL
                 WHEN t.state->>'review' IS NOT NULL THEN 'review'
+                WHEN t.state#>>'{settlementOffer,status}'='pending' THEN CASE WHEN NOT operator THEN 'amount' END
+                WHEN t.state#>>'{settlementOffer,status}'='returned' THEN CASE WHEN operator THEN 'dispute' END
+                WHEN t.state#>>'{settlementOffer,status}'='accepted' THEN CASE WHEN operator THEN 'agreed' END
                 WHEN t.state ? 'cancelled' THEN CASE WHEN operator THEN 'cancelled' END
                 WHEN t.ends<day THEN CASE WHEN operator THEN 'close' END
                 WHEN (t.state->>'holdUntil')::timestamptz<=now() THEN 'expired'

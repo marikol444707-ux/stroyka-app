@@ -25,7 +25,7 @@ FIELDS = {
     'refund': 'reference amount', 'shift': 'starts', 'register': 'accepted',
     'approve': 'rightsUntil receipt partnerAgreed labelled', 'launch': '',
     'pause': '', 'complaint': '', 'cancel': '', 'resolve': '',
-    'close': 'provided aiCost fees',
+    'offer': 'provided settlement', 'close': 'provided aiCost fees',
 }
 
 
@@ -151,6 +151,39 @@ def totals(state):
     return dict(paid=paid, refunded=returned, balance=paid-returned)
 
 
+def reconciliation(row, actual):
+    """Time is a benchmark only. Keep the financial decision separate from the ledger."""
+    state = row['state']
+    if ('portal' not in state or state.get('closed')
+            or not (state.get('cancelled') or today() > row['ends'])):
+        return None
+    planned = ((row['ends'] - row['starts']).days + 1) * 86400
+    price = row['snapshot']['price']
+    suggested = (price * min(actual, planned) + planned // 2) // planned
+    offer = state.get('settlementOffer')
+    # Share only the agreed fields. Never return the ledger or an actor identifier.
+    if offer:
+        offer = {k: offer[k] for k in ('provided', 'settlement', 'refund', 'status', 'sentAt',
+                                      'answeredAt', 'reason') if k in offer}
+    return dict(planned=planned, actual=actual, suggested=suggested, offer=offer)
+
+
+def propose_amount(row, data):
+    state = row['state']
+    actual = service_seconds(row)
+    check(reconciliation(row, actual) and actual > 0 and not state.get('review'),
+          'Завершите размещение и проверьте замечания. Без оказания услуги сумма равна нулю.')
+    provided = money(data['provided'])
+    balance = totals(state)['balance']
+    check(provided <= min(row['snapshot']['price'], balance), 'Сумма превышает цену или остаток')
+    basis = data['settlement']
+    check(isinstance(basis, str) and 8 <= len(basis.strip()) <= 320
+          and not re.search(r'[<>\x00-\x1f]', basis), 'Укажите основание от 8 до 320 символов', 422)
+    state['settlementOffer'] = dict(provided=provided, settlement=basis.strip(),
+                                    seconds=actual, refund=balance-provided,
+                                    status='pending', sentAt=moment().isoformat())
+
+
 def blockers(row):
     state = row['state']
     days = today()
@@ -193,9 +226,10 @@ def present(row):
               else 'scheduled' if today() < row['starts'] else 'running')
     # Expiry or a new draft version invalidates the effective permit immediately.
     effective = status in ('scheduled', 'running')
-    return {**row, 'state': {**state, 'active': effective,
+    seconds = service_seconds(row)
+    return {**row, 'reconciliation': reconciliation(row, seconds), 'state': {**state, 'active': effective,
                              'approved': state.get('approved') if row['current'] else None},
-            'status': status, 'seconds': service_seconds(row), 'blockers': reasons, **totals(state)}
+            'status': status, 'seconds': seconds, 'blockers': reasons, **totals(state)}
 
 
 def stop(state, reason):
@@ -246,10 +280,10 @@ def restore_unpaid_hold(cur, row):
 def apply(cur, row, action, data):
     s, doc = row['state'], row['snapshot']
     check(not s.get('closed'), 'Период закрыт')
-    check(not s.get('cancelled') or action in ('refund', 'reverse', 'close', 'resolve'),
+    check(not s.get('cancelled') or action in ('refund', 'reverse', 'close', 'resolve', 'offer'),
           'Заказ отменён')
     portal = s.get('portal')
-    check(not expired(s) or action in ('cancel','refund','reverse','resolve','close'),
+    check(not expired(s) or action in ('cancel','refund','reverse','resolve','close','offer'),
           'Бронь истекла. Сверьте аванс и оформите новую заявку')
     if portal and action in ('payment','statement'):
         check(portal.get('priceAccepted', True), 'Сначала подтвердите цену в кабинете рекламодателя')
@@ -339,6 +373,8 @@ def apply(cur, row, action, data):
         check(not s['active'], 'Размещение уже запущено')
         s.update(active=True, started=True)
         s.setdefault('windows',[]).append(dict(start=moment().isoformat()))
+    elif action == 'offer':
+        propose_amount(row, data)
     elif action == 'close':
         planned = ((row['ends']-row['starts']).days+1)*86400
         actual = service_seconds(row)
@@ -346,12 +382,16 @@ def apply(cur, row, action, data):
         provided = money(data['provided'], zero=True)
         check(not s.get('review') and provided == totals(s)['balance'] and provided <= doc['price'],
               'Сверьте замечания, оказанные услуги и остаток после возвратов')
-        check(not provided or (service_seconds(row) > 0 and today() >= row['starts']
+        check(not provided or (actual > 0 and today() >= row['starts']
               and s.get('cancelled', '9999-12-31') >= row['starts'].isoformat()),
               'Услуга не начиналась')
-        if portal and provided and actual < planned:
-            check(isinstance(data.get('settlement'),str) and 8 <= len(data['settlement'].strip()) <= 320,
-                  'Период неполный. Укажите основание согласованной суммы')
+        offer = s.get('settlementOffer')
+        accepted_at = None
+        if portal and provided and (actual < planned or provided < doc['price'] or offer):
+            check(offer and offer['status'] == 'accepted' and offer['provided'] == provided
+                  and offer['seconds'] == actual and offer['settlement'] == data.get('settlement'),
+                  'Согласуйте с директором рекламодателя сумму и основание до оформления акта')
+            accepted_at = offer['answeredAt']
         if portal:
             from .portal import report
             from .delivery import metrics
@@ -360,6 +400,14 @@ def apply(cur, row, action, data):
         s.update(active=False, closed=dict(date=today().isoformat(), provided=provided, seconds=actual,
                  settlement=data.get('settlement',''),
                  aiCost=money(data['aiCost'], zero=True), fees=money(data['fees'], zero=True)))
+        if accepted_at:
+            s['closed']['acceptedAt'] = accepted_at
+    offer = s.get('settlementOffer')
+    if offer and (action in ('payment', 'statement', 'reverse', 'shift') or
+                  (action == 'refund' and (offer['status'] != 'accepted'
+                                           or totals(s)['balance'] < offer['provided']))):
+        # Expected refunds can be split. Other ledger changes require a new decision.
+        del s['settlementOffer']
     finish_window(s,action)
     return bank_ref
 

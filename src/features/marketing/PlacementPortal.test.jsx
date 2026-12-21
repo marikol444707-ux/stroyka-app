@@ -295,3 +295,20 @@ test('selective restoration keeps the global restriction and unsaved interests',
   expect(screen.getByText('Снять общий запрет')).toBeEnabled();
   expect(JSON.parse(global.fetch.mock.calls[1][1].body)).toEqual({action:'unmute',at,advertiser:11,confirmed:true});
 });
+
+test.each([true,false])('director decision on an ended placement during a block, accept %s',async accept=>{
+  const order={current:true,status:'ended',starts:info.today,ends:info.today,revision:8,blocked:true,
+    state:{history:[]},snapshot:{price:100000},balance:100000,reconciliation:{
+      planned:86400,actual:43200,suggested:50000,offer:{provided:50000,settlement:'Расчёт по времени',refund:50000,status:'pending'}}};
+  const list={...info,blocked:true,items:[{id:'xyz',creative:{title:'Бетон'},order}]};
+  global.fetch.mockImplementation(async(path,opts)=>opts?.method==='PUT'?ok({settlementStatus:accept?'accepted':'returned'}):ok(list));
+  render(view(7));open();
+  expect(await screen.findByText('Вернуть расчёт')).toBeDisabled();
+  const reason=accept?'':'Пересчитайте срок';
+  fireEvent.change(screen.getByLabelText('Причина возврата расчёта'),{target:{value:reason}});
+  fireEvent.click(screen.getByText(accept?'Согласовать сумму':'Вернуть расчёт'));
+  await screen.findByRole('status');
+  const [path,opts]=global.fetch.mock.calls[1];
+  expect(path).toContain('/xyz/decision');
+  expect(JSON.parse(opts.body)).toEqual({revision:8,settlement:true,confirmed:true,accept,reason});
+});

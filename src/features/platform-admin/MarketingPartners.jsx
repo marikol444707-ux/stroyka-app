@@ -1,3 +1,4 @@
+import {SettlementForm,asInput} from '../marketing/Settlement';
 import AdvertiserModeration from './AdvertiserModeration';
 import {Outcome} from '../marketing/Outcome';
 import Statement from '../marketing/Statement';
@@ -43,14 +44,12 @@ function Operations({row,submit,today,blocked}){
   const [manual,setAgreed]=useState(false);
   const agreed=row.state.portal?!!row.state.portal.agreed:manual;
   const [labelled,setLabelled]=useState(false);
-  const [settlement,setSettlement]=useState('');
-  const [provided,setProvided]=useState('');
-  const [ai,setAi]=useState('');
-  const [fees,setFees]=useState('');
   const {state:s,snapshot:d}=row;
   const action=(name,title,payload={},disabled=false,question=title+'?')=>
     <button type="button" disabled={disabled} onClick={()=>submit(name,payload,question,row)}>{title}</button>;
   const bank={reference:ref,amount};
+  const offer=row.reconciliation?.offer;
+  const due=offer?.status==='accepted'?row.balance-offer.provided:0;
   const expired=row.status==='expired';
   return <>
     {blocked && <p>Размещения приостановлены площадкой. Можно сверить расчёты, отменить заказ или оформить возврат.</p>}
@@ -75,6 +74,7 @@ function Operations({row,submit,today,blocked}){
         {!blocked && !s.cancelled && action('payment','Учесть поступление',{...bank,payer:d.partner},!ref || !amount || s.portal?.priceAccepted===false || row.status==='expired',
           'Подтвердить учебное поступление '+amount+' ₽ от '+d.buyer.name+'?')}
         {action('reverse','Отменить поступление',{reference:ref},!ref,'Отменить учебное поступление '+ref+'?')}
+        {due>0 && <button type="button" onClick={()=>setAmount(asInput(due))}>Подставить возврат · {rub(due)}</button>}
         {action('refund','Подтвердить возврат',bank,!ref || !amount || !row.balance,
           'Отдельно подтвердить учебный возврат '+amount+' ₽ и остановку размещения?')}
       </div>
@@ -116,18 +116,9 @@ function Operations({row,submit,today,blocked}){
           'Перенести размещение? Потребуются новая маркировка и согласование. До полной оплаты рекламодателю нужно повторно подтвердить даты.')}
       </div>}
     </>}
-    {(s.cancelled || row.ends<today) && <details>
-      <summary>Сверка и закрытие</summary>
-      <p>Укажите учебные расходы отдельно. Если расходов нет, введите ноль.</p>
-      <div className="mk-actions">
-        <label>Оказано, ₽<input inputMode="decimal" value={provided} onChange={e=>setProvided(e.target.value)}/></label>
-        <label>Расходы на ИИ, ₽<input inputMode="decimal" value={ai} onChange={e=>setAi(e.target.value)}/></label>
-        <label>Обязательные платежи, ₽<input inputMode="decimal" value={fees} onChange={e=>setFees(e.target.value)}/></label>
-        <label>Основание суммы при неполном сроке (видно партнёру)<input maxLength={320}
-          value={settlement} onChange={e=>setSettlement(e.target.value)}/></label>
-        {action('close','Закрыть период и оформить акт',{provided,aiCost:ai,fees,settlement},!provided || !ai || !fees || !!s.review)}
-      </div>
-    </details>}
+    {offer && <p>{offer.status==='accepted'?'Сумма согласована · '+rub(offer.provided):
+      offer.status==='returned'?'Рекламодатель вернул расчёт':'Ожидается ответ по сумме'}</p>}
+    {(s.cancelled || row.ends<today) && <SettlementForm row={row} action={action}/>}
   </>;
 }
 
