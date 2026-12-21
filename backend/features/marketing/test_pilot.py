@@ -733,6 +733,123 @@ class PortalTests(unittest.TestCase):
         self.assertEqual(s['resolutions'][0]['decision'],'Возврат поступил')
         self.assertIsNone(self.send('resolve')['state']['review'])
 
+    def answer_amount(self, accept=True, reason='', expected=200, cid=11, **changes):
+        body=dict(confirmed=True,revision=self.revision,accept=accept,settlement=True,reason=reason)
+        response=self.request(self.root+self.key+'/decision',{**body,**changes},cid)
+        self.assertEqual(response.status_code,expected,response.text[:140])
+        if expected == 200:
+            self.revision+=1
+
+    def partial_period(self):
+        self.create()
+        self.confirm()
+        with patch('backend.features.marketing.partners.moment',return_value=DAY.replace(hour=12,minute=0,second=0,microsecond=0)):
+            self.launch()
+        self.date.return_value=(DAY+timedelta(days=2)).date()
+
+    def test_amount_dispute_revision_refund_and_reprint(self):
+        self.partial_period()
+        terms=dict(provided='11250',settlement='По фактическому времени')
+        self.send('close',409,provided='15000',settlement='Владелец решил сам',fees='0',aiCost='0')
+        self.send('offer',409,provided='15001',settlement=terms['settlement'])
+        self.send('offer',422,provided='11250',settlement='мало')
+        row=self.send('offer',**terms)
+        calc=row['reconciliation']
+        self.assertEqual((calc['planned'],calc['actual'],calc['suggested']),(172800,129600,1125000))
+        self.assertEqual(calc['offer']['refund'],375000)
+        self.assertEqual(row['balance'],1500000)
+        self.assertIn('сумму',self.request(self.root).json()['alerts'][0]['message'])
+        self.answer_amount(cid=12,expected=404)
+        self.answer_amount(False,expected=422)
+        self.answer_amount(expected=422,provided='1')
+        self.answer_amount(False,'Не учтена пауза')
+        self.answer_amount(expected=409)
+        self.assertIn('Не учтена пауза',str(self.api.get('/system/marketing/partners').json()['items'][0]))
+        stale=self.revision
+        terms.update(provided='10000.03',settlement='Учтена дополнительная пауза')
+        self.send('offer',**terms)
+        self.answer_amount(revision=stale,expected=409)
+        self.answer_amount()
+        self.answer_amount(expected=409)
+        self.send('close',409,fees='0',aiCost='0',**terms)
+        self.send('refund',reference='RF1',amount='4999.97')
+        self.send('close',409,fees='0',aiCost='0',**terms)
+        self.send('resolve')
+        self.send('close',409,provided='10000.03',fees='0',aiCost='0',settlement='Другое основание')
+        self.send('close',fees='40',aiCost='81',**terms)
+        order=self.request(self.root).json()['items'][0]['order']
+        self.assertEqual(order['state']['closed']['provided'],1000003)
+        self.assertEqual(order['state']['closed']['settlement'],terms['settlement'])
+        self.assertTrue(order['state']['closed']['acceptedAt'])
+        self.assertNotIn('aiCost',str(order))
+        self.assertNotIn('RF1',str(order))
+        self.assertNotIn('Не учтена пауза',str(order))
+        self.answer_amount(expected=409)
+
+    def test_no_charge_before_launch_or_after_full_refund(self):
+        self.create()
+        terms=dict(provided='1000',settlement='С учётом простоя')
+        self.send('offer',409,**terms)
+        self.send('cancel')
+        self.send('offer',409,**terms)
+        self.send('refund',reference='RF',amount='15000')
+        self.send('resolve')
+        self.send('close',provided='0',fees='0',aiCost='0')
+
+    def test_new_payment_invalidates_accepted_amount(self):
+        self.partial_period()
+        terms=dict(provided='15000',settlement='По условиям договора')
+        self.send('offer',**terms)
+        self.answer_amount()
+        self.send('payment',reference='PAY2',amount='1',payer='concrete')
+        row=self.send('reverse',reference='PAY2')
+        self.assertIsNone(row['reconciliation']['offer'])
+        while row['state'].get('review'):
+            row=self.send('resolve')
+        self.send('close',409,fees='0',aiCost='0',**terms)
+
+    def test_settlement_actor_concurrency_and_audit_rollback(self):
+        self.partial_period()
+        self.send('offer',provided='15000',settlement='Сумма по договору')
+        self.viewer['role']='зам_директора'
+        with patch.dict(os.environ,MARKETING_PORTAL_EDITORS='[{"company":11,"user":111}]'):
+            self.answer_amount(expected=403)
+            self.assertNotIn('order',self.request(self.root).json()['items'][0])
+        self.viewer['role']='директор'
+        self.fail_launch=True
+        with self.assertRaisesRegex(RuntimeError,'audit'):
+            self.answer_amount()
+        self.fail_launch=False
+        data=dict(confirmed=True,revision=self.revision,accept=True,settlement=True,reason='')
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results=list(pool.map(lambda _:self.request(self.root+self.key+'/decision',data).status_code,range(2)))
+        self.assertEqual(sorted(results),[200,409])
+        order=self.request(self.root).json()['items'][0]['order']
+        self.assertEqual(order['revision'],self.revision+1)
+        self.assertEqual(sum(e['action']=='settlementDecision' for e in order['events']),1)
+
+    def test_blocked_early_cancellation_split_refunds_do_not_restart(self):
+        self.create()
+        self.confirm()
+        with patch('backend.features.marketing.partners.moment',return_value=DAY):
+            self.launch()
+        with patch('backend.features.marketing.partners.moment',return_value=DAY+timedelta(hours=1)):
+            self.assertEqual(self.moderation().status_code,200)
+        self.revision+=1
+        self.send('cancel')
+        self.send('resolve')
+        terms=dict(provided='312.50',settlement='Включено в течение часа')
+        calc=self.send('offer',**terms)['reconciliation']
+        self.assertEqual((calc['actual'],calc['suggested']),(3600,31250))
+        self.answer_amount()
+        for ref,amount in [('R1','10000'),('R2','4687.50')]:
+            row=self.send('refund',amount=amount,reference=ref)
+            self.assertEqual(row['reconciliation']['offer']['status'],'accepted')
+            self.send('resolve')
+        closed=self.send('close',fees='0',aiCost='0',**terms)
+        self.assertEqual(closed['state']['closed']['seconds'],3600)
+        self.assertFalse(self.request(self.sample,dict(action='open'),20).json()['available'])
+
     def test_closed_comparison_survives_new_draft(self):
         self.create()
         self.confirm()
@@ -742,6 +859,8 @@ class PortalTests(unittest.TestCase):
                 self.request(self.sample,dict(action='open'),cid)
         self.date.return_value=(DAY+timedelta(days=2)).date()
         self.send('close',409,provided='15000',fees='0',aiCost='0')
+        self.send('offer',provided='15000',settlement='Согласование сторон №2')
+        self.answer_amount()
         row=self.send('close',provided='15000',fees='0',aiCost='0',settlement='Согласование сторон №2')
         url=drafts.ROOT+'/'+row['draftId']
         content=self.api.get(url).json()['content']

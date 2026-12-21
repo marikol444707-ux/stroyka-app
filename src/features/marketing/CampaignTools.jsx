@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {rub} from './placementDocuments';
 
-const events={accept:'Цена предложена',decision:'Решение рекламодателя',statement:'Сверка выписки',payment:'Поступление',reverse:'Отмена поступления',
+const events={offer:'Расчёт направлен',settlementDecision:'Решение по расчёту',accept:'Цена предложена',decision:'Решение рекламодателя',statement:'Сверка выписки',payment:'Поступление',reverse:'Отмена поступления',
   refund:'Возврат',register:'Проверка маркировки',approve:'Согласование площадкой',launch:'Разрешение показа',
   pause:'Пауза',cancel:'Отмена заказа',stopAll:'Общая остановка',complaint:'Жалоба',resolve:'Сверка замечания',
   moderation:'Площадка приостановила размещение',shift:'Перенос',close:'Период закрыт',draftChanged:'Изменение макета'};
@@ -27,6 +27,9 @@ export function CampaignSearch({owner=false,apply}){
 
 function task(row){
   if(row.status==='closed')return 'Акт готов. Доступна повторная печать.';
+  const offer=row.reconciliation?.offer;
+  if(offer && row.status!=='review')return ({pending:'Проверьте расчёт площадки.',returned:'Ожидается исправленный расчёт.',
+    accepted:'Ожидается сверка возвратов и оформление акта.'})[offer.status];
   if(['expired','cancelled'].includes(row.status))return row.balance>0?'Сверьте с площадкой остаток '+rub(row.balance):'Даты освобождены.';
   if(row.status==='ended')return 'Срок завершён. Ожидается сверка.';
   if(row.blocked)return 'Размещения приостановлены площадкой.';

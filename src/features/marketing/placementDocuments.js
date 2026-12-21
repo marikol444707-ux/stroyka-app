@@ -26,6 +26,8 @@ export function documentText(row,kind){
   }
   if(kind==='Акт'){
     if(closed.seconds!=null)lines.push('Размещение включено в пределах срока · '+closed.seconds+' с');
+    if(closed.acceptedAt)lines.push('Сумма согласована директором рекламодателя · '+
+      new Date(closed.acceptedAt).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})+' МСК');
     if(closed.settlement)lines.push('Основание суммы · '+closed.settlement);
     if(row.state.receipt)lines.push('Учебная маркировка А · '+row.state.receipt);
     if(row.state.receiptB)lines.push('Учебная маркировка Б · '+row.state.receiptB);

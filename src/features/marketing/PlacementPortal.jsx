@@ -1,3 +1,4 @@
+import {SettlementDecision} from './Settlement';
 import Reminders from './Reminders';
 import {Audience,PanelPreferences} from './Audience';
 import {Outcome,VisibleCard} from './Outcome';
@@ -144,6 +145,7 @@ function Order({item,run,today}){
     'Согласовать материалы, срок и стоимость '+rub(row.snapshot.price)+'?':'Отклонить заказ и остановить размещение?');
   return <>
     <Milestones row={row}/>
+    <SettlementDecision key={row.revision} row={row} decide={(body,question)=>run(account+'/'+item.id+'/decision',body,question)}/>
     <Outcome row={row}/>
     <strong>{labels[row.status]} · {rub(row.snapshot.price)}</strong>
     <p>Поступило {rub(row.paid)} · Возвращено {rub(row.refunded)}</p>
@@ -199,6 +201,10 @@ export function ProposalList({send,owner=false,onAccepted,onOrder}){
       const data=await response.json();
       if(!response.ok){
         setError(typeof data.detail==='string'?data.detail:'Проверьте сведения о заявке.');
+        return;
+      }
+      if(payload.settlement && data.settlementStatus!==(payload.accept?'accepted':'returned')){
+        setError('Ответ по сумме не подтверждён. Обновите заказ.');
         return;
       }
       setNotice('Сохранено в учебном кабинете.');
