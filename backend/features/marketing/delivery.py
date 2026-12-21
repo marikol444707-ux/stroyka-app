@@ -42,13 +42,6 @@ def supplier(cur, advertiser, cid):
     return rows[0] if len(rows)==1 else None
 
 
-def allowed(cur, advertiser, cid):
-    if cid not in audience(advertiser):
-        return False
-    cur.execute("SELECT 1 FROM marketing_opt_out WHERE company_id=%s AND advertiser IN (0,%s)",(cid,advertiser))
-    return not cur.fetchone()
-
-
 def opt_out(cur,cid,uid,advertiser):
     cur.execute("""INSERT INTO marketing_opt_out(company_id,actor,advertiser) VALUES (%s,%s,%s)
                    ON CONFLICT DO NOTHING""",(cid,uid,advertiser))
@@ -102,10 +95,10 @@ def attribute(cur, cid, user, request_id, created, source):
           and source['accepted'] is True and type(source['supplierId']) is int
           and type(source['ticket']) is str and len(source['ticket'])==36,
           'Подтвердите связь запроса с объявлением',422)
-    check(cid in settings()[1] and user.get('role')=='директор' and not user.get('platformRole')
+    check(cid in settings()[1] and user.get('role') in ('директор','зам_директора','снабженец') and not user.get('platformRole')
           and not user.get('supportDataSession'),'Нет доступа',403)
     demo(cur,cid)
-    card=preview(cur,cid,user['id'],source['ticket'],'attribute')
+    card=preview(cur,cid,user['id'],source['ticket'],'attribute',user['role'])
     sid=source['supplierId']
     check((card.get('supplier') or {}).get('id')==sid,'Изменился поставщик или показ завершён')
     cur.execute("""SELECT id FROM supplier_offers WHERE company_id=%s AND request_id=%s AND supplier_id=%s

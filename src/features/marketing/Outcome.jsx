@@ -1,3 +1,4 @@
+import {downloadPlacementCsv} from './placementCsv';
 import {useEffect,useRef} from 'react';
 import {rub,printDocument} from './placementDocuments';
 
@@ -53,6 +54,7 @@ export function Outcome({row,owner=false}){
       </dl>
       <p>Учитываются только запросы со связью с объявлением. Выбор КП не подтверждает оплату.</p>
       <button type="button" onClick={()=>printDocument(row,'Отчёт')}>Распечатать отчёт</button>
+      <button type="button" onClick={()=>downloadPlacementCsv(row)}>Скачать отчёт CSV</button>
     </>}
   </div>;
 }

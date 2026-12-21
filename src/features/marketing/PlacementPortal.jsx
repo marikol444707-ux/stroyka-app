@@ -1,3 +1,5 @@
+import Reminders from './Reminders';
+import {Audience,PanelPreferences} from './Audience';
 import {Outcome,VisibleCard} from './Outcome';
 import {CampaignSearch,Milestones} from './CampaignTools';
 import {useCallback,useEffect,useRef,useState} from 'react';
@@ -56,9 +58,10 @@ function Creative({card}){
   </div>;
 }
 
-function NewRequest({info,run,source,copy=false}){
+function NewRequest({send,info,run,source,copy=false}){
   const [draft,setDraft]=useState({title:'',alternative:'',description:'',conditions:'',photo:'',
-    starts:info.today,ends:info.today,minimum:5,...(source?{
+    starts:info.today,ends:info.today,minimum:5,
+    ...(info.options?{target:source?.target || {place:'',category:'',role:''}}:{}),...(source?{
       title:source.creative.title,alternative:source.alternative,description:source.creative.description,
       conditions:source.creative.conditions,photo:source.creative.photo,minimum:source.minimum,
       starts:copy || source.starts<info.today?info.today:source.starts,ends:copy || source.ends<info.today?info.today:source.ends,
@@ -92,7 +95,7 @@ function NewRequest({info,run,source,copy=false}){
     Date.parse(draft.ends)-Date.parse(draft.starts)>30*86400000 || draft.starts<info.today || draft.ends>info.until;
   return <details className="mp-new" open={source && !copy?true:undefined}>
     <summary>{copy?'Повторить размещение с новыми датами':source?'Исправить и подать заново':'Подать заявку на размещение'}</summary>
-    {copy?<p>Выберите свободные даты. Переносятся только материалы и настройки сравнения.</p>:source && <p>Будет создана новая заявка. Прежняя сохранится вместе с причиной возврата.</p>}
+    {copy?<p>Выберите свободные даты. Переносятся только материалы, аудитория и настройки сравнения.</p>:source && <p>Будет создана новая заявка. Прежняя сохранится вместе с причиной возврата.</p>}
     {draft.photo && <button type="button" onClick={()=>change('photo','')}>Убрать фото</button>}
     {field('title','Заголовок А',60)}
     {field('alternative','Заголовок Б для сравнения (необязательно)',60)}
@@ -109,6 +112,7 @@ function NewRequest({info,run,source,copy=false}){
       <label>Компаний на вариант, минимум<input type="number" min="5" max="1000" value={draft.minimum}
         onChange={e=>change('minimum',Number(e.target.value))}/></label>
     </div>
+    {info.options && <Audience options={info.options} draft={draft} change={change} send={send} path={account}/>}
     {invalid && <p>{reserved?'В периоде есть занятые дни.':'Выберите до 31 дня по календарю.'}</p>}
     <p>Меняется только заголовок. Сравним долю компаний, нажавших «Интересно», по окончании срока. Заявка не бронирует место.</p>
     <button className="mp-main" type="button" disabled={invalid || !!error || loading || !Number.isInteger(draft.minimum)
@@ -163,7 +167,7 @@ function Order({item,run,today}){
   </>;
 }
 
-export function ProposalList({send,owner=false,onAccepted}){
+export function ProposalList({send,owner=false,onAccepted,onOrder}){
   const [info,setInfo]=useState(null);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
@@ -199,6 +203,7 @@ export function ProposalList({send,owner=false,onAccepted}){
       setNotice('Сохранено в учебном кабинете.');
       setOffset(0);
       setRefresh(n=>n+1);
+      if(owner && filter.startsWith('&focus='))setFilter('');
       if(owner && data.accepted)onAccepted();
     }catch{setError('Нет подтверждения. Проверьте список перед повтором.');}
     finally{setBusy(false);lock.current=false;}
@@ -208,24 +213,33 @@ export function ProposalList({send,owner=false,onAccepted}){
       <button type="button" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Обновить заявки</button></div>
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
-    {!owner && !info?.editorOnly && <CampaignSearch apply={(q,tab)=>{setOffset(0);setFilter('&q='+encodeURIComponent(q)+'&tab='+tab);}}/>}
+    {!owner && !filter.startsWith('&focus=') && !info?.editorOnly && <CampaignSearch apply={(q,tab)=>{setOffset(0);setFilter('&q='+encodeURIComponent(q)+'&tab='+tab);}}/>}
     {info && <fieldset disabled={busy}>
       {info.editorOnly && <p>Подготовка материалов. Условия, документы и решения доступны директору.</p>}
+      {Array.isArray(info.alerts) && <Reminders send={send} path={owner?inbox:account} initial={info}
+        open={item=>{
+          if(item.order){onOrder(item.id);return;}
+          setOffset(0);
+          setFilter('&focus='+encodeURIComponent(item.id));
+          setRefresh(n=>n+1);
+        }}/>}
+      {filter.startsWith('&focus=') && <button type="button" onClick={()=>setFilter('')}>Ко всем заявкам</button>}
       <div className="mp-grid">
         <Calendar info={info}/>
-        {!owner && <NewRequest info={info} run={run}/>}
+        {!owner && <NewRequest send={send} info={info} run={run}/>}
       </div>
       {!info.items.length && <p>Заявок пока нет.</p>}
       {info.items.map(item=><article key={item.id}>
         <strong>{period(item.order || item)}</strong>
         <Creative card={item.creative}/>
+        {item.audienceLabel && <p>Аудитория · {item.audienceLabel}</p>}
         <Comparison groups={item.order?.groups} title={item.creative.title} alternative={item.alternative} minimum={item.minimum}/>
         {owner?<Review item={item} run={run}/>:item.order?<Order item={item} today={info.today} run={run}/>:
           <p>{item.rejection?'На доработку · '+item.rejection:info.editorOnly?'Передано на рассмотрение':'На проверке у владельца'}</p>}
         {!owner && !info.editorOnly && !item.order && !item.rejection && <button type="button"
           onClick={()=>run(account+'/'+item.id+'/decision',{withdraw:true},'Отозвать заявку?')}>Отозвать заявку</button>}
-        {!owner && item.order && <NewRequest info={info} run={run} source={item} copy/>}
-        {item.rejection && !owner && <NewRequest info={info} run={run} source={item}/>}
+        {!owner && item.order && <NewRequest send={send} info={info} run={run} source={item} copy/>}
+        {item.rejection && !owner && <NewRequest send={send} info={info} run={run} source={item}/>}
       </article>)}
       {offset>0 && <button type="button" onClick={()=>setOffset(offset-6)}>Назад на страницу</button>}
       {info.more && <button type="button" onClick={()=>setOffset(offset+6)}>Следующая страница</button>}
@@ -233,7 +247,7 @@ export function ProposalList({send,owner=false,onAccepted}){
   </section>;
 }
 
-function Sample({send,id,requests,openKp}){
+function Sample({director,send,id,requests,openKp}){
   const [chosen,setChosen]=useState('');
   const [note,setNote]=useState('');
   const eligible=(requests||[]).filter(r=>Number(r.companyId || r.company_id)===Number(id)
@@ -278,25 +292,26 @@ function Sample({send,id,requests,openKp}){
             name:result.supplier.name,ticket:result.ticket})}>Перейти к выбору поставщиков</button>
       </details>}
       <button type="button" disabled={busy} onClick={()=>act({action:'hide',ticket:result.ticket})}>Скрыть</button>
-      <button type="button" disabled={busy} onClick={()=>window.confirm('Отключить этого партнёра для компании?') &&
-        act({action:'mute',ticket:result.ticket})}>Отключить партнёра</button>
+      {director && <button type="button" disabled={busy} onClick={()=>window.confirm('Отключить этого партнёра для компании?') &&
+        act({action:'mute',ticket:result.ticket})}>Отключить партнёра</button>}
       <button type="button" disabled={busy} onClick={()=>window.confirm('Приостановить показ и направить жалобу владельцу?') &&
         act({action:'complaint',ticket:result.ticket})}>Пожаловаться</button>
       <button type="button" disabled={busy} onClick={()=>setResult(null)}>Закрыть макет</button></>:<>
       <p>Для сравнения учитывается одно открытие и один отклик от компании. Заявка не создаётся.</p>
       {note?<p role="status">{note}</p>:result && <p>Сейчас нет активного макета.</p>}
-      <details><summary>Настройки компании</summary>
+      {director && <details><summary>Настройки компании</summary>
+        <PanelPreferences send={send} path={sample}/>
         <button type="button" disabled={busy} onClick={()=>window.confirm('Отключить все сторонние макеты компании?') &&
           act({action:'disable'})}>Отключить все</button>
         <button type="button" disabled={busy} onClick={()=>window.confirm('Снять запрет компании для всех партнёров?') &&
           act({action:'restore'})}>Разрешить всех партнёров</button>
-      </details>
+      </details>}
       <button type="button" disabled={busy} onClick={()=>act({action:'open'})}>Посмотреть учебный макет</button>
     </>}
   </section>;
 }
 
-function Workspace({API,id,panel,requests,openKp}){
+function Workspace({API,id,director,panel,requests,openKp}){
   const [open,setOpen]=useState(false);
   const send=useCallback((path,options={})=>fetch(API+path,{...options,headers:{
     'X-Company-Id':String(id),'X-Company-Mode':'company','Content-Type':'application/json'
@@ -304,14 +319,14 @@ function Workspace({API,id,panel,requests,openKp}){
   return <div className="mp-shell">
     <button type="button" aria-expanded={open} onClick={()=>setOpen(!open)}>
       {panel?'Проверка рекламы':'Кабинет рекламодателя'} · Учебный режим {open?'−':'+'}</button>
-    {open && (panel?<Sample send={send} id={id} requests={requests} openKp={openKp}/>:<ProposalList send={send}/>)}
+    {open && (panel?<Sample director={director} send={send} id={id} requests={requests} openKp={openKp}/>:<ProposalList send={send}/>)}
   </div>;
 }
 
 export default function PlacementPortal({API='',companyContext,user,requests,openKp}){
   const c=companyContext?.selectedCompany;
-  if(!c?.isDemo || (c.role!=='директор' && !(c.role==='зам_директора' && c.marketingEditorOnly && !c.marketingSample)) || !c.companyId || !user?.id || user.supportDataSession ||
+  if(!c?.isDemo || (c.role!=='директор' && !(c.marketingSample && ['снабженец','зам_директора'].includes(c.role)) && !(c.role==='зам_директора' && c.marketingEditorOnly && !c.marketingSample)) || !c.companyId || !user?.id || user.supportDataSession ||
     (!c.marketingAdvertiser && !c.marketingSample) || companyContext.loading || companyContext.error ||
     companyContext.mode!=='company' || String(companyContext.selectedCompanyId)!==String(c.companyId))return null;
-  return <Workspace key={[API,user.id,c.companyId,c.role,!!c.marketingSample].join('/')} API={API} id={c.companyId} panel={c.marketingSample} requests={requests} openKp={openKp}/>;
+  return <Workspace director={c.role==='директор'} key={[API,user.id,c.companyId,c.role,!!c.marketingSample].join('/')} API={API} id={c.companyId} panel={c.marketingSample} requests={requests} openKp={openKp}/>;
 }

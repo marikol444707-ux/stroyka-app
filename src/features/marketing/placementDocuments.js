@@ -11,6 +11,7 @@ export function documentText(row,kind){
     'Исполнитель · '+d.seller.name,d.seller.bank+' · '+d.seller.signer,'',
     'Рекламодатель и плательщик · '+d.buyer.name,d.buyer.bank+' · '+d.buyer.signer,'',
     d.placement,'«'+d.title+'» · версия '+row.version];
+  if(d.audienceLabel)lines.push('Аудитория · '+d.audienceLabel);
   if(d.alternative)lines.push('Заголовок Б · '+d.alternative);
   if(d.description)lines.push(d.description,d.conditions);
   if(kind==='Отчёт'){

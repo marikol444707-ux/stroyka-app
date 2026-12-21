@@ -12063,6 +12063,32 @@
         }
       ],
       "methods": [
+        "GET"
+      ],
+      "path": "/users/marketing-advertiser/reach"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "директор",
+            "зам_директора"
+          ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "PUT"
       ],
       "path": "/users/marketing-advertiser/{proposal_id}"
@@ -12125,6 +12151,33 @@
           "parameter": "user",
           "roles": [
             "директор"
+          ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/users/marketing-sample"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "директор",
+            "зам_директора",
+            "снабженец"
           ]
         },
         {

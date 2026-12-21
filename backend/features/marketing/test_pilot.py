@@ -520,7 +520,7 @@ class PortalTests(unittest.TestCase):
             '{"company":12,"owner":8,"workspace":11,"partner":"supply"}]'))
         self.date = self.enterContext(patch('backend.features.marketing.partners.today',return_value=DAY.date()))
         with closing(self.connection()) as db, db.cursor() as cur:
-            for name in ['0169_marketing_partners','0170_marketing_portal','0171_marketing_delivery']:
+            for name in ['0169_marketing_partners','0170_marketing_portal','0171_marketing_delivery','0172_marketing_audience']:
                 for _ in range(2):
                     cur.execute(import_module('migrations.versions.'+name).SCHEMA_SQL)
             cur.execute("""INSERT INTO companies SELECT i,'Private',true,true,null,33
@@ -781,6 +781,8 @@ class PortalTests(unittest.TestCase):
             self.assertEqual(self.request(self.root,cid=12).status_code,403)
             self.assertEqual(self.request(self.root+'?tab=archive').status_code,403)
             self.confirm(expected=403)
+            self.assertEqual(self.request(self.root+'?alerts=true').status_code,403)
+            self.assertNotIn('alerts',self.request(self.root).json())
             self.assertNotIn('order',self.request(self.root).json()['items'][0])
             self.key='/'+str(uuid4())
             self.submit()
@@ -880,3 +882,135 @@ class PortalTests(unittest.TestCase):
         self.date.return_value=(DAY+timedelta(days=2)).date()
         stats=self.request(self.root).json()['items'][0]['order']['stats']
         self.assertEqual((stats['views'],stats['opened']),(1,5))
+
+    def audience_setup(self):
+        self.pref=dict(action='preferences',place='sk.kislovodsk',roles=['снабженец'],
+                       interests=['concrete'],confirmed=True,revision=0)
+        self.form.update(target=dict(place='sk',category='concrete',role='снабженец'),alternative='')
+        for cid in range(20,25):
+            saved=self.request(self.sample,self.pref,cid)
+            self.assertEqual(saved.status_code,200,saved.text[:80])
+            self.assertEqual(saved.json()['preferences']['revision'],1)
+
+    def test_only_aggregate_reach_and_versioned_preferences(self):
+        self.audience_setup()
+        from urllib.parse import urlencode
+        def check(**changes):
+            return self.request(self.root+'/reach?'+urlencode({**self.form['target'],**changes}))
+        self.assertEqual(check().json(),{'enough':True})
+        self.assertEqual(check(place='sk.kislovodsk').json(),{'enough':True})
+        for case in [dict(category='walls'),dict(place='sk.stavropol'),dict(role='зам_директора'),
+                     dict(alternative='true'),dict(minimum=6)]:
+            self.assertEqual(check(**case).json(),{'enough':False})
+        for case in [dict(place='*'),dict(role='admin'),dict(minimum=4)]:
+            self.assertEqual(check(**case).status_code,422)
+        self.assertEqual(self.request(self.sample,self.pref,20).status_code,409)
+        self.assertEqual(self.request(self.sample,cid=20).json()['preferences']['roles'],['снабженец'])
+        self.assertEqual(self.request(self.sample,cid=11).status_code,403)
+        for extra in [dict(roles=['директор']),dict(interests=['a']),dict(companyId=21),dict(confirmed=False)]:
+            self.assertEqual(self.request(self.sample,{**self.pref,**extra},20).status_code,422)
+        self.submit()
+        self.form['target']['place']='sk.kislovodsk'
+        self.assertEqual(self.request(self.root+self.key,self.form).status_code,409)
+        self.request(self.sample,dict(action='disable'),20)
+        self.assertEqual(check().json(),{'enough':False})
+        self.assertEqual(self.client.put(self.inbox+self.key,json=dict(price='15000',confirmed=True)).status_code,422)
+
+    def test_access_and_preference_revocation_on_existing_ticket(self):
+        self.audience_setup()
+        self.create()
+        self.confirm()
+        self.launch()
+        order=self.request(self.root).json()['items'][0]['order']
+        self.assertEqual(order['snapshot']['target'],self.form['target'])
+        self.assertIn('Ставропольский край',order['snapshot']['audienceLabel'])
+        self.assertFalse(self.request(self.sample,dict(action='open'),20).json()['available'])
+        self.viewer['role']='снабженец'
+        self.assertEqual(self.request(self.sample,dict(action='open'),25).status_code,403)
+        for body in [None,self.pref,dict(action='disable'),dict(action='mute',ticket='x')]:
+            self.assertEqual(self.request(self.sample,body,20).status_code,403)
+        token=self.request(self.sample,dict(action='open'),20).json()['ticket']
+        self.viewer['role']='директор'
+        self.assertEqual(self.request(self.sample,dict(self.pref,roles=[],revision=1),20).status_code,200)
+        self.viewer['role']='снабженец'
+        self.assertEqual(self.request(self.sample,dict(action='interest',ticket=token),20).status_code,403)
+
+    def test_audience_checked_again_at_launch(self):
+        self.audience_setup()
+        self.create()
+        self.confirm()
+        self.send('approve',rightsUntil='2026-12-31',partnerAgreed=True,labelled=True,receipt=self.receipt)
+        self.request(self.sample,dict(action='disable'),20)
+        self.send('launch',422)
+
+    def test_reminders_are_scoped_and_follow_live_decisions(self):
+        alerts=self.root+'?alerts=true'
+        owner=self.inbox+'?alerts=true'
+        self.submit()
+        self.assertEqual(self.client.get(owner).json()['alerts'][0]['id'],self.key[1:])
+        focus='?focus='+self.key[1:]
+        self.assertEqual(self.request(self.root+focus,cid=12).json()['items'],[])
+        self.assertNotIn('submitted_by',self.client.get(self.inbox+focus).text)
+        ok=self.client.put(self.inbox+self.key,json=dict(price='15000',confirmed=True))
+        self.assertEqual(ok.status_code,200)
+        data=self.request(alerts).json()
+        self.assertEqual(set(data),{'alerts','moreAlerts'})
+        self.assertTrue(data['alerts'][0]['until'])
+        self.assertIn('стоимость',data['alerts'][0]['message'])
+        self.assertEqual(self.request(alerts,cid=12).json()['alerts'],[])
+        self.assertEqual(self.client.get(owner).json()['alerts'],[])
+        self.assertEqual(self.request(self.root+'?q=none&offset=6').json()['alerts'],data['alerts'])
+        self.assertNotIn('15000',self.request(alerts).text)
+        self.assertEqual(self.request(self.root+self.key+'/decision',
+            dict(confirmed=True,revision=1,accept=True,priceOnly=True)).status_code,200)
+        self.assertIn('оплата',self.request(alerts).json()['alerts'][0]['message'])
+        item=self.client.get(owner).json()['alerts'][0]
+        self.assertTrue(item['order'])
+        rows=self.api.get('/system/marketing/partners?focus='+item['id']).json()['items']
+        self.assertEqual([r['id'] for r in rows],[item['id']])
+        self.assertEqual(self.api.get('/system/marketing/partners?focus='+str(uuid4())).json()['items'],[])
+
+    def test_reminders_for_consent_and_end_of_period(self):
+        self.create()
+        alerts=self.root+'?alerts=true'
+        self.assertIn('макет',self.request(alerts).json()['alerts'][0]['message'])
+        self.confirm()
+        self.launch()
+        self.assertEqual(self.request(alerts).json()['alerts'],[])
+        self.date.return_value=(DAY+timedelta(days=1)).date()
+        self.assertIn('Последний',self.request(alerts).json()['alerts'][0]['message'])
+        self.date.return_value=(DAY+timedelta(days=2)).date()
+        self.assertEqual(self.request(alerts).json()['alerts'],[])
+        self.assertIn('акт',self.client.get(self.inbox+'?alerts=true').json()['alerts'][0]['message'])
+
+    def test_context_shows_only_granted_company_to_staff(self):
+        from ..company_context.routes import register_company_context_module
+        app=FastAPI()
+        user=dict(id=120,role='снабженец')
+        register_company_context_module(app,{'get_db':self.connection,'get_current_user':lambda:user})
+
+        def memberships(*args,**kwargs):
+            return dict(companies=[dict(companyId=cid,isDemo=True,role=user['role']) for cid in (20,25)])
+
+        with patch('backend.features.company_context.routes.build_company_context_response',memberships), TestClient(app) as client:
+            def visible():
+                return [c['companyId'] for c in client.get('/users/company-context').json()['companies']
+                        if c.get('marketingSample')]
+            self.assertEqual(visible(),[])
+            self.audience_setup()
+            self.assertEqual(visible(),[20])
+            user['role']='зам_директора'
+            self.assertEqual(visible(),[])
+            user.update(role='снабженец',supportDataSession={'id':1})
+            self.assertEqual(visible(),[])
+
+    def test_no_opt_in_for_uncategorised_material_and_matching_after_change(self):
+        self.create()
+        self.confirm()
+        self.launch()
+        pref=dict(action='preferences',place='',roles=[],interests=['concrete'],confirmed=True,revision=0)
+        self.assertTrue(self.request(self.sample,dict(action='open'),20).json()['available'])
+        self.assertEqual(self.request(self.sample,pref,20).status_code,200)
+        self.assertFalse(self.request(self.sample,dict(action='open'),20).json()['available'])
+        self.assertEqual(self.request(self.sample,dict(pref,revision=1,interests=[]),20).status_code,200)
+        self.assertTrue(self.request(self.sample,dict(action='open'),20).json()['available'])

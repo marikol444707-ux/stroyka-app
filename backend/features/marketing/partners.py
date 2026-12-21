@@ -94,13 +94,9 @@ def expired(s):
     return bool(s.get('holdUntil') and datetime.fromisoformat(s['holdUntil']) <= datetime.now(MOSCOW))
 
 
-def capacity(cur, minimum, alternative, advertiser):
-    from .delivery import audience
-    cur.execute("""SELECT count(*) AS total FROM companies WHERE id=ANY(%s::int[])
-                   AND is_demo AND active AND suspended_at IS NULL
-                   AND NOT EXISTS (SELECT 1 FROM marketing_opt_out o WHERE o.company_id=companies.id
-                                   AND advertiser IN (0,%s))""", (list(audience(advertiser)),advertiser))
-    check(cur.fetchone()['total'] >= minimum * (2 if alternative else 1),
+def capacity(cur, minimum, alternative, advertiser, target):
+    from .targeting import feasible
+    check(feasible(cur,advertiser,target,minimum,alternative),
           'Не хватает компаний. Уменьшите минимум или оставьте один заголовок.', 422)
 
 
@@ -138,6 +134,9 @@ def issue(cur, scope, order_id, data):
                     alternative=data.get('alternative',''), placement='Главная · учебное размещение',
                     terms='Полная предоплата. Перенос на тот же срок по согласованию сторон. '
                           'При остановке сверить объём услуг и возврат. Закрытие по отчёту и акту.')
+    if 'target' in data:
+        from .targeting import label
+        snapshot.update(target=data['target'], audienceLabel=label(data['target']))
     state = dict(payments={}, refunds={}, active=False, history=[])
     cur.execute("""INSERT INTO marketing_partner_trials
                    (id,draft_id,version,snapshot,starts,ends,revision,state)
@@ -240,7 +239,8 @@ def apply(cur, row, action, data):
     if portal and action in ('payment','statement'):
         check(portal.get('priceAccepted', True), 'Сначала подтвердите цену в кабинете рекламодателя')
     if portal and action == 'launch':
-        capacity(cur,portal['minimum'],portal['alternative'],portal['company'])
+        from .targeting import DEFAULT
+        capacity(cur,portal['minimum'],portal['alternative'],portal['company'],doc.get('target',DEFAULT))
     if portal and action in ('shift','register'):
         portal.update(agreed=False, refused=False)
     if portal and action in ('approve','launch'):
@@ -394,12 +394,12 @@ def register_partners(app, deps, audit):
 
     @app.get(ROOT)
     def listing(request: Request, response: Response, offset: int = 0, q: str = '', attention: bool = False,
-                month: str = '', user: dict = Depends(owner)):
+                month: str = '', focus: UUID | None = None, user: dict = Depends(owner)):
         check(len(q)<=80,'Слишком длинный запрос',422)
         scope = access(user, request, response)
         check(0 <= offset <= 1000000, 'Проверьте страницу', 422)
         with _transaction(deps['get_db']) as cur:
-            rows = orders(cur, scope, offset=offset, query=q.strip(), attention=attention)
+            rows = orders(cur, scope, order_id=str(focus) if focus else None, lock=False, offset=offset, query=q.strip(), attention=attention)
             portal = any(v[:2] == scope for v in portal_settings()[0].values())
             if portal:
                 from .portal import report
