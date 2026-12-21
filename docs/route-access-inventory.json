@@ -10589,6 +10589,26 @@
         }
       ],
       "methods": [
+        "PUT"
+      ],
+      "path": "/system/marketing/moderation/{advertiser_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "GET"
       ],
       "path": "/system/marketing/partners"

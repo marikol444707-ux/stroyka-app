@@ -520,7 +520,7 @@ class PortalTests(unittest.TestCase):
             '{"company":12,"owner":8,"workspace":11,"partner":"supply"}]'))
         self.date = self.enterContext(patch('backend.features.marketing.partners.today',return_value=DAY.date()))
         with closing(self.connection()) as db, db.cursor() as cur:
-            for name in ['0169_marketing_partners','0170_marketing_portal','0171_marketing_delivery','0172_marketing_audience']:
+            for name in ['0169_marketing_partners','0170_marketing_portal','0171_marketing_delivery','0172_marketing_audience','0173_marketing_moderation']:
                 for _ in range(2):
                     cur.execute(import_module('migrations.versions.'+name).SCHEMA_SQL)
             cur.execute("""INSERT INTO companies SELECT i,'Private',true,true,null,33
@@ -1105,3 +1105,132 @@ class PortalTests(unittest.TestCase):
         self.assertNotIn('holdUntil',result['state'])
         self.assertFalse(result['state']['active'])
         self.assertTrue(self.request(self.root,cid=12).json()['busy'])
+
+    def moderation(self, revision=0, block=True, cid=11, **extra):
+        payload=dict(partner='concrete',blocked=block,reason='Служебная проверка',
+                     revision=revision,confirmed=True)
+        return self.client.put('/system/marketing/moderation/'+str(cid),json={**payload,**extra})
+
+    def test_pause_current_and_scheduled_then_manual_restart(self):
+        self.create()
+        self.confirm()
+        self.launch()
+        order,key,rev,receipt=self.order,self.key,self.revision,self.receipt
+        ticket=self.request(self.sample,dict(action='open'),20).json()['ticket']
+        self.key='/'+str(uuid4())
+        self.form.update(starts='2026-12-24',ends='2026-12-25')
+        self.submit()
+        self.assertEqual(self.client.put(self.inbox+self.key,json=dict(price='7500',confirmed=True)).status_code,200)
+        row=self.api.get('/system/marketing/partners').json()['items'][0]
+        self.order='/system/marketing/partners/'+row['id']
+        self.revision=1
+        self.assertEqual(self.request(self.root+self.key+'/decision',
+            dict(confirmed=True,revision=1,accept=True,priceOnly=True)).status_code,200)
+        self.revision+=1
+        self.send('payment',amount='7500',payer='concrete',reference='PAY-TWO')
+        self.register()
+        self.confirm()
+        self.launch()
+        result=self.moderation()
+        self.assertEqual(result.json(),dict(blocked=True,revision=1,stopped=2))
+        owner=self.api.get('/system/marketing/partners').json()
+        self.assertEqual([r['status'] for r in owner['items']],['review','review'])
+        self.assertEqual(owner['moderation'][0]['history'][0]['reason'],'Служебная проверка')
+        self.assertEqual(owner['moderation'][0]['enabled'],0)
+        self.assertFalse(self.request(self.sample,dict(action='interest',ticket=ticket),20).json()['available'])
+        data=self.request(self.root)
+        self.assertTrue(data.json()['blocked'])
+        self.assertNotIn('Служебная проверка',data.text)
+        self.assertTrue(all(not p['order']['agreed'] for p in data.json()['items']))
+        self.assertFalse(self.request(self.root,cid=12).json()['blocked'])
+        self.assertEqual(self.moderation(0,False).status_code,409)
+        self.order,self.key,self.revision,self.receipt=order,key,rev+1,receipt
+        self.confirm(expected=409)
+        self.send('launch',409)
+        self.send('register',409,accepted=True)
+        self.assertEqual(self.moderation(1,False,reason='Сверка завершена').status_code,200)
+        self.assertFalse(self.request(self.sample,dict(action='open'),21).json()['available'])
+        self.send('resolve')
+        self.send('launch',409)
+        self.confirm()
+        self.launch()
+        self.assertTrue(self.request(self.sample,dict(action='open'),21).json()['available'])
+        self.assertEqual(self.api.get('/system/marketing/partners').json()['moderation'][0]['revision'],2)
+
+    def test_moderation_scope_replay_and_pending_submissions(self):
+        self.submit()
+        for fields in [dict(confirmed=False),dict(reason=''),dict(blocked=1),dict(revision=False),
+                       dict(company=12),dict(partner='supply')]:
+            self.assertEqual(self.moderation(**fields).status_code,422)
+        self.assertEqual(self.moderation(cid=20).status_code,404)
+        self.actor['role']='директор'
+        self.assertEqual(self.moderation().status_code,403)
+        self.actor.update(drafts.OWNER)
+        self.actor['companyId']=12
+        self.assertEqual(self.moderation().status_code,404)
+        self.actor.update(drafts.OWNER)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            statuses=list(pool.map(lambda _:self.moderation().status_code,range(2)))
+        self.assertEqual(sorted(statuses),[200,409])
+        self.assertEqual(self.request(self.root+'/reach').status_code,409)
+        self.assertEqual(self.request(self.root+'/'+str(uuid4()),self.form).status_code,409)
+        self.assertEqual(self.request(self.root+'/'+str(uuid4()),self.form,12).status_code,200)
+        self.assertEqual(self.client.put(self.inbox+self.key,json=dict(price='700',confirmed=True)).status_code,409)
+        self.assertEqual(self.client.put(self.inbox+self.key,json=dict(reason='Правка',confirmed=True)).status_code,200)
+        self.assertEqual(self.moderation(1,False).status_code,200)
+        self.assertEqual(self.request(self.root+'/'+str(uuid4()),self.form).status_code,200)
+
+    def test_moderation_still_allows_cancellation_and_refund(self):
+        self.create()
+        self.assertEqual(self.moderation().status_code,200)
+        self.send('payment',409,reference='TOPUP',amount='2',payer='concrete')
+        self.send('shift',409,starts='2026-12-23')
+        self.confirm(False)
+        self.send('refund',amount='15000',reference='REPAY')
+        self.send('resolve')
+        self.send('resolve')
+        self.send('close',provided='0',fees='0',aiCost='0')
+        self.assertEqual(self.request(self.root).json()['items'][0]['order']['status'],'closed')
+
+    def test_moderation_rolls_back_if_audit_fails(self):
+        self.create()
+        self.confirm()
+        self.launch()
+        self.fail_launch=True
+        with self.assertRaisesRegex(RuntimeError,'audit'):
+            self.moderation()
+        self.fail_launch=False
+        self.assertFalse(self.request(self.root).json()['blocked'])
+        self.assertTrue(self.request(self.sample,dict(action='open'),20).json()['available'])
+
+    def test_category_and_selective_restore_keep_company_boundaries(self):
+        self.create()
+        self.confirm()
+        self.launch()
+        def show(cid):
+            return self.request(self.sample,dict(action='open'),cid).json()
+        a=show(20)
+        self.request(self.sample,dict(action='mute',ticket=a['ticket']),20)
+        self.request(self.sample,dict(action='disable'),20)
+        items=self.request(self.sample,cid=20).json()['restrictions']
+        self.assertEqual(len(items),2)
+        items.sort(key=lambda item:item['advertiser'])
+        self.assertEqual(self.request(self.sample,cid=21).json()['restrictions'],[])
+        def restore(item,company=20):
+            return self.request(self.sample,dict(action='unmute',advertiser=item['advertiser'],
+                                                at=item['at'],confirmed=True),company)
+        self.assertEqual(restore(items[1],21).status_code,409)
+        self.viewer['role']='снабженец'
+        self.assertEqual(restore(items[1]).status_code,403)
+        self.viewer['role']='директор'
+        self.assertEqual(restore(items[1]).json()['restrictions'],items[:1])
+        self.assertEqual(restore(items[1]).status_code,409)
+        self.assertEqual(restore(items[0]).json()['restrictions'],[])
+        ticket=show(21)['ticket']
+        command=dict(action='complaint',ticket=ticket,category='custom')
+        self.assertEqual(self.request(self.sample,command,21).status_code,422)
+        command['category']='conditions'
+        self.assertEqual(self.request(self.sample,command,21).json()['applied'],'complaint')
+        row=self.api.get('/system/marketing/partners').json()['items'][0]
+        self.assertIn('Цена или условия',row['state']['review'])
+        self.assertNotIn('Цена или условия',self.request(self.root).text)

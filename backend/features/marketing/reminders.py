@@ -1,6 +1,7 @@
 """Actionable in-cabinet reminders, derived from current states across all list pages."""
 
 MESSAGES = {
+    'blocked': 'Размещения приостановлены площадкой',
     'pending': 'Проверьте новую заявку',
     'late': 'Срок старта прошёл, верните заявку для изменения дат',
     'returned': 'Заявка возвращена на доработку',
@@ -23,11 +24,17 @@ def collect(cur, where, args, owner, today):
     # 'where' comes exclusively from portal.visibility. All values are bound parameters.
     cur.execute("""
         WITH visible AS (
-            SELECT id,trial_id,creative->>'title' AS title,decided_at,rejection,starts AS requested,submitted_at
+            SELECT id,trial_id,creative->>'title' AS title,decided_at,rejection,starts AS requested,submitted_at,
+                   (SELECT m.blocked FROM marketing_moderation m
+                    WHERE m.owner_id=marketing_proposals.owner_id
+                      AND coalesce(m.workspace,0)=coalesce(marketing_proposals.workspace,0)
+                      AND m.advertiser_id=marketing_proposals.advertiser_id
+                    ORDER BY m.revision DESC LIMIT 1) AS blocked
             FROM marketing_proposals WHERE """ + where + """
         ), alerts AS (
             SELECT p.id,p.trial_id,p.title,p.submitted_at,t.ends,t.state->>'holdUntil' AS deadline,
               CASE
+                WHEN p.decided_at IS NULL AND p.blocked THEN 'blocked'
                 WHEN p.decided_at IS NULL AND operator THEN
                   CASE WHEN p.requested<day THEN 'late' ELSE 'pending' END
                 WHEN p.rejection IS NOT NULL AND NOT operator AND p.rejection<>'Заявка отозвана'
@@ -37,6 +44,7 @@ def collect(cur, where, args, owner, today):
                 WHEN t.state ? 'cancelled' THEN CASE WHEN operator THEN 'cancelled' END
                 WHEN t.ends<day THEN CASE WHEN operator THEN 'close' END
                 WHEN (t.state->>'holdUntil')::timestamptz<=now() THEN 'expired'
+                WHEN p.blocked THEN 'blocked'
                 WHEN t.state#>>'{portal,refused}'='true' THEN CASE WHEN operator THEN 'refused' END
                 WHEN EXISTS (SELECT 1 FROM marketing_draft_versions n WHERE n.draft_id=t.draft_id
                              AND n.version>t.version) THEN 'version'

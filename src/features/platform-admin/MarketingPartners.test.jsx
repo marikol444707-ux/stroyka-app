@@ -89,3 +89,41 @@ test('expired reservations allow settlement and cancellation but not a fresh reg
   expect(screen.queryByText('Сымитировать регистрацию')).toBeNull();
   expect(screen.queryByText('Сверить строку учебной выписки')).toBeNull();
 });
+
+test('owner suspends just the chosen advertiser, including confirmation and revision',async()=>{
+  const partner={id:11,name:'ДемоБетон',partner:'concrete',blocked:false,history:[],revision:2,enabled:1,reviews:0,pending:1};
+  const send=jest.fn(async(path,opts)=>opts?ok({blocked:true,revision:3,stopped:1}):
+    ok({...info,moderation:[{...partner,blocked:send.mock.calls.length>1}]}));
+  render(<MarketingPartners {...props} sendJson={send}/>);
+  fireEvent.click(await screen.findByText(/Управление рекламодателями/));
+  const pause=screen.getByText('Приостановить размещения · ДемоБетон');
+  expect(pause).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Причина решения по ДемоБетон'),{target:{value:'Проверка жалобы'}});
+  window.confirm.mockReturnValueOnce(false);
+  fireEvent.click(pause);
+  expect(send).toHaveBeenCalledTimes(1);
+  fireEvent.click(pause);
+  fireEvent.click(pause);
+  await screen.findByText(/Остановлено показов и плановых запусков · 1/);
+  const writes=send.mock.calls.filter(([,opts])=>opts?.method==='PUT');
+  expect(writes).toHaveLength(1);
+  expect(writes[0][0]).toBe('/system/marketing/moderation/11');
+  expect(JSON.parse(writes[0][1].body)).toEqual({partner:'concrete',reason:'Проверка жалобы',revision:2,blocked:true,confirmed:true});
+  await screen.findByText('Снять блокировку · ДемоБетон');
+});
+
+test('stale moderation decision does not overwrite a concurrent decision',async()=>{
+  const partner={id:12,name:'ДемоСнаб',partner:'supply',blocked:true,history:[],revision:1,enabled:0,reviews:1,pending:0};
+  const send=jest.fn(async(path,opts)=>opts?{ok:false,json:async()=>({detail:'Обновите решение'})}:ok({
+    ...info,moderation:[partner],items:[{...row,state:{...row.state,portal:{company:12}}}]}));
+  render(<MarketingPartners {...props} sendJson={send}/>);
+  fireEvent.click(await screen.findByText(/Управление рекламодателями/));
+  expect(screen.queryByText('Сымитировать регистрацию')).toBeNull();
+  expect(screen.queryByText('Учесть поступление')).toBeNull();
+  expect(screen.getByText('Отменить заказ')).toBeEnabled();
+  expect(screen.getByText('Подтвердить возврат')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Причина решения по ДемоСнаб'),{target:{value:'Завершена проверка'}});
+  fireEvent.click(screen.getByText('Снять блокировку · ДемоСнаб'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Обновите решение');
+  expect(screen.queryByText(/Блокировка снята/)).toBeNull();
+});

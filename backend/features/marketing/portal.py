@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 from fastapi import Depends, HTTPException, Request, Response
 from psycopg2.extras import Json
 
-from . import delivery, targeting, partners as trials
+from . import delivery, moderation, targeting, partners as trials
 from .drafts import _picture, _scope
 from .partners import check
 from .pilot import _transaction
@@ -175,6 +175,8 @@ def proposals(cur, scope, cid=None, partner=None, offset=0, key=None, query='', 
     for p in rows[:6]:
         item = {k:p[k] for k in ('id','creative','alternative','minimum','starts','ends','rejection')}
         item.update(target=p['target'],audienceLabel=targeting.label(p['target']),withdrawn=p['rejection']==WITHDRAWN)
+        if cid is None:
+            item['blocked']=moderation.blocked(cur,scope,p['advertiser_id'])
         if author is not None:
             # An editor can see the outcome of their own submission without seeing order terms.
             item['accepted']=p['trial_id'] is not None
@@ -182,6 +184,11 @@ def proposals(cur, scope, cid=None, partner=None, offset=0, key=None, query='', 
             item['order'] = public_order(cur, p)
         data.append(item)
     page=dict(items=data,more=len(rows)>6,**calendar(cur))
+    if cid is not None:
+        page['blocked']=moderation.blocked(cur,scope,cid)
+        for item in data:
+            if 'order' in item:
+                item['order']['blocked']=page['blocked']
     if author is None:
         page.update(reminders(cur,scope,cid,partner))
     return page
@@ -226,6 +233,16 @@ def register_portal(app, get_db, require_roles, scoped_user, audit):
               'Кабинет отключён',404)
         return scope
 
+    @app.put('/system/marketing/moderation/{advertiser_id}')
+    def moderate(advertiser_id: int, data: dict, request: Request, response: Response,
+                 user: dict=Depends(owner)):
+        scope=operator(user,request,response)
+        with _transaction(get_db) as cur:
+            result=moderation.decide(cur,scope,advertiser_id,data)
+            audit(cur,user,'marketing_moderation','marketing_advertiser',company_id=scope[1],
+                  details=dict(advertiser=advertiser_id,**result))
+            return result
+
     @app.get(ROOT)
     def account(request: Request, response: Response, offset: int=0, q: str='', tab: str='all',
                 alerts: bool=False, focus: UUID | None=None, user: dict=Depends(creator)):
@@ -245,10 +262,11 @@ def register_portal(app, get_db, require_roles, scoped_user, audit):
     @app.get(ROOT+'/reach')
     def reach(request: Request, response: Response, place: str='', category: str='', role: str='',
               alternative: bool=False, minimum: int=5, user: dict=Depends(creator)):
-        cid,_=access(user,request,response)
+        cid,binding=access(user,request,response)
         target=targeting.validate(dict(place=place,category=category,role=role))
         with _transaction(get_db) as cur:
             demo(cur,cid)
+            moderation.require_open(cur,binding[:2],cid)
             return dict(enough=targeting.feasible(cur,cid,target,minimum,alternative))
 
     @app.put(ROOT+'/{proposal_id}')
@@ -258,7 +276,9 @@ def register_portal(app, get_db, require_roles, scoped_user, audit):
         target=targeting.validate(data.get('target',targeting.DEFAULT))
         key = str(proposal_id)
         with _transaction(get_db) as cur:
+            moderation.lock(cur)
             demo(cur,cid)
+            moderation.require_open(cur,(author,workspace),cid)
             cur.execute("""INSERT INTO marketing_proposals
                         (id,advertiser_id,partner,owner_id,workspace,submitted_by,starts,ends,creative,alternative,minimum)
                         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
@@ -292,12 +312,15 @@ def register_portal(app, get_db, require_roles, scoped_user, audit):
               'Подтвердите решение',422)
         key = str(proposal_id)
         with _transaction(get_db) as cur:
+            moderation.lock(cur)
             p = proposals(cur,scope,key=key)
             check(not p['decided_at'], 'Решение уже принято')
             check(settings()[0].get(p['advertiser_id']) == (*scope,p['partner']), 'Доступ отозван',403)
             demo(cur,p['advertiser_id'])
             reason = field(data['reason'],180) if 'reason' in data else None
             check(reason!=WITHDRAWN,'Укажите причину возврата. Отозвать заявку может сам рекламодатель.',422)
+            if not reason:
+                moderation.require_open(cur,scope,p['advertiser_id'])
             oid = None if reason else accept(cur,p,scope,data['price'])
             cur.execute("""UPDATE marketing_proposals SET trial_id=%s,rejection=%s,decided_at=clock_timestamp()
                            WHERE id=%s""",(oid,reason,key))
@@ -321,10 +344,14 @@ def register_portal(app, get_db, require_roles, scoped_user, audit):
         check(set(data)==({'revision','confirmed','accept'} | ({'priceOnly'} if price_only else set())) and type(data['revision']) is int
               and type(data['accept']) is bool and data['confirmed'] is True, 'Подтвердите решение',422)
         with _transaction(get_db) as cur:
+            if data['accept']:
+                moderation.lock(cur)
             demo(cur,cid)
             p = proposals(cur,binding[:2],cid,binding[2],key=str(proposal_id))
             check(p['trial_id'], 'Заказ не оформлен')
             row = trials.orders(cur,binding[:2],p['trial_id'])[0]
+            if data['accept']:
+                moderation.require_open(cur,binding[:2],cid)
             s = row['state']
             check(data['revision']==row['revision'] and not s.get('closed') and not s.get('cancelled')
                   and (not data['accept'] or (row['current'] and not trials.expired(s)
@@ -357,23 +384,42 @@ def register_portal(app, get_db, require_roles, scoped_user, audit):
         cid,_=access(user,request,response,panel=True)
         with _transaction(get_db) as cur:
             demo(cur,cid)
-            return targeting.profile(cur,cid)
+            return dict(restrictions=delivery.restrictions(cur,cid),**targeting.profile(cur,cid))
 
     @app.put(SAMPLE)
     def sample(data: dict, request: Request, response: Response, user: dict=Depends(viewer)):
         cid,_ = access(user,request,response,panel=True)
         action=data.get('action')
-        if action in ('disable','restore','mute','preferences'):
+        if action in ('disable','restore','unmute','mute','preferences'):
             check(user['role']=='директор','Настройки доступны директору',403)
+        if action=='unmute':
+            check(set(data)=={'action','advertiser','at','confirmed'} and data['confirmed'] is True
+                  and type(data['advertiser']) is int and 0<=data['advertiser']<=2147483647
+                  and isinstance(data['at'],str),'Выберите ограничение из списка',422)
+            with _transaction(get_db) as cur:
+                demo(cur,cid)
+                cur.execute('''SELECT changed_at FROM marketing_opt_out WHERE company_id=%s
+                               AND advertiser=%s FOR UPDATE''',(cid,data['advertiser']))
+                row=cur.fetchone()
+                check(row and row['changed_at'].isoformat()==data['at'],'Ограничение изменилось. Обновите список.')
+                cur.execute('DELETE FROM marketing_opt_out WHERE company_id=%s AND advertiser=%s',
+                            (cid,data['advertiser']))
+                audit(cur,user,'marketing_preference','marketing_panel',company_id=cid,
+                      details={'action':action,'advertiser':data['advertiser']})
+                return dict(restrictions=delivery.restrictions(cur,cid))
         if action=='preferences':
             with _transaction(get_db) as cur:
                 demo(cur,cid)
                 saved=targeting.save(cur,cid,user['id'],data)
                 audit(cur,user,'marketing_preference','marketing_panel',company_id=cid,
                       details={'action':action,'revision':saved['preferences']['revision']})
-                return saved
+                return dict(restrictions=delivery.restrictions(cur,cid),**saved)
+        category=data.get('category','')
+        check(isinstance(category,str) and (not category or category in delivery.COMPLAINTS),
+              'Выберите причину жалобы из списка',422)
         check(isinstance(action,str) and (
             (set(data)=={'action'} and action in ('open','disable','restore')) or
+            (action=='complaint' and set(data)=={'action','ticket','category'}) or
             (set(data)=={'action','ticket'} and action in ('interest','visible','hide','mute','complaint'))),
             'Недоступное действие',422)
         with _transaction(get_db) as cur:
@@ -385,13 +431,13 @@ def register_portal(app, get_db, require_roles, scoped_user, audit):
                     cur.execute('DELETE FROM marketing_opt_out WHERE company_id=%s',(cid,))
                 audit(cur,user,'marketing_preference','marketing_panel',company_id=cid,details={'action':action})
                 return {'available':False,'disabled':action=='disable'}
-            result=preview(cur,cid,user['id'],data.get('ticket'),action,user['role'])
+            result=preview(cur,cid,user['id'],data.get('ticket'),action,user['role'],category)
             if action in ('complaint','hide','mute'):
                 check(result.get('applied')==action,'Показ уже изменился. Действие не выполнено.')
             return result
 
 
-def preview(cur, cid, uid, ticket, action, role):
+def preview(cur, cid, uid, ticket, action, role, category=''):
     check(targeting.member(cur,cid,role),'Доступ сотрудника к макетам закрыт',403)
     opening=action=='open'
     # Deliberately opened by the test panel. No automatic calls on the main work screen.
@@ -405,7 +451,8 @@ def preview(cur, cid, uid, ticket, action, role):
         return {'available':False}
     p = rows[0]
     scope = (p['owner_id'],p['workspace'])
-    if settings()[0].get(p['advertiser_id']) != (*scope,p['partner']):
+    if (settings()[0].get(p['advertiser_id']) != (*scope,p['partner'])
+            or moderation.blocked(cur,scope,p['advertiser_id'])):
         return {'available':False}
     order = trials.orders(cur,scope,p['trial_id'],lock=False)[0]
     if (trials.present(order)['status'] != 'running' or
@@ -428,7 +475,7 @@ def preview(cur, cid, uid, ticket, action, role):
         cur.execute("""INSERT INTO marketing_comparison(trial_id,company_id,arm,opened_by,ticket)
                        VALUES (%s,%s,%s,%s,%s) ON CONFLICT (trial_id,company_id) DO NOTHING""",
                     (p['trial_id'],cid,arm,uid,str(uuid4())))
-    personal=delivery.touch(cur,order,cid,uid,action,ticket,p['advertiser_id'])
+    personal=delivery.touch(cur,order,cid,uid,action,ticket,p['advertiser_id'],category)
     if not personal:
         return {'available':False}
     if action in ('complaint','hide','mute'):
@@ -446,6 +493,6 @@ def preview(cur, cid, uid, ticket, action, role):
     if assignment['arm']=='B':
         card['title'] = p['alternative']
     receipt = order['state']['receiptB' if assignment['arm']=='B' else 'receipt']
-    return dict(available=True,card=card,ticket=personal,receipt=receipt,
+    return dict(available=True,card=card,ticket=personal,receipt=receipt,complaints=delivery.COMPLAINTS,
                 supplier=delivery.supplier(cur,p['advertiser_id'],cid),
                 interested=bool(assignment['interested_at']))

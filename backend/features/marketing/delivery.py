@@ -47,7 +47,28 @@ def opt_out(cur,cid,uid,advertiser):
                    ON CONFLICT DO NOTHING""",(cid,uid,advertiser))
 
 
-def touch(cur,row,cid,uid,action,ticket,advertiser):
+COMPLAINTS = {
+    'conditions':'Цена или условия не совпадают',
+    'supplier':'Неверный поставщик',
+    'marking':'Проблема с маркировкой',
+    'content':'Неподходящее содержание',
+}
+
+
+def restrictions(cur,cid):
+    bindings=settings()[0]
+    cur.execute('''SELECT advertiser,changed_at FROM marketing_opt_out
+                   WHERE company_id=%s ORDER BY changed_at DESC,advertiser''',(cid,))
+    items=[]
+    for row in cur.fetchall():
+        ad=row['advertiser']
+        binding=bindings.get(ad)
+        name=partners.PARTNERS[binding[2]]['name'] if binding else 'Отключённый партнёр'
+        items.append(dict(advertiser=ad,name=name if ad else 'Все партнёры',at=row['changed_at'].isoformat()))
+    return items
+
+
+def touch(cur,row,cid,uid,action,ticket,advertiser,category=''):
     params=(row['id'],cid,uid)
     if action=='open':
         cur.execute("""INSERT INTO marketing_delivery(trial_id,company_id,viewer,ticket,revision)
@@ -79,11 +100,14 @@ def touch(cur,row,cid,uid,action,ticket,advertiser):
         if action=='complaint':
             from .portal import event
             from psycopg2.extras import Json
-            partners.stop(row['state'],'Проверить жалобу зрителя')
+            label='Проверить жалобу зрителя'
+            if category:
+                label+=' · '+COMPLAINTS[category]
+            partners.stop(row['state'],label)
             partners.finish_window(row['state'],'complaint')
             cur.execute("UPDATE marketing_partner_trials SET state=%s,revision=revision+1 WHERE id=%s",
                         (Json(row['state']),row['id']))
-            event(cur,row['id'],row['revision']+1,uid,dict(action='complaint'))
+            event(cur,row['id'],row['revision']+1,uid,dict(action='complaint',category=category))
     return hit['ticket']
 
 
