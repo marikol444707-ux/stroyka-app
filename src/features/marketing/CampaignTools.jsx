@@ -4,7 +4,7 @@ import {rub} from './placementDocuments';
 const events={accept:'Цена предложена',decision:'Решение рекламодателя',statement:'Сверка выписки',payment:'Поступление',reverse:'Отмена поступления',
   refund:'Возврат',register:'Проверка маркировки',approve:'Согласование площадкой',launch:'Разрешение показа',
   pause:'Пауза',cancel:'Отмена заказа',stopAll:'Общая остановка',complaint:'Жалоба',resolve:'Сверка замечания',
-  shift:'Перенос',close:'Период закрыт',draftChanged:'Изменение макета'};
+  moderation:'Площадка приостановила размещение',shift:'Перенос',close:'Период закрыт',draftChanged:'Изменение макета'};
 
 export function CampaignSearch({owner=false,apply}){
   const [query,setQuery]=useState('');
@@ -29,6 +29,7 @@ function task(row){
   if(row.status==='closed')return 'Акт готов. Доступна повторная печать.';
   if(['expired','cancelled'].includes(row.status))return row.balance>0?'Сверьте с площадкой остаток '+rub(row.balance):'Даты освобождены.';
   if(row.status==='ended')return 'Срок завершён. Ожидается сверка.';
+  if(row.blocked)return 'Размещения приостановлены площадкой.';
   if(!row.current)return 'Попросите новую версию макета.';
   if(row.status==='review')return 'Площадка проверяет замечание.';
   if(row.priceAccepted===false)return 'Проверьте предложенные даты и стоимость.';

@@ -129,8 +129,9 @@ function Review({item,run}){
   const [reason,setReason]=useState('');
   const path=inbox+'/'+item.id;
   return <>
+    {item.blocked?<p>Размещения приостановлены. Можно вернуть материалы с пояснением.</p>:<>
     <label>Цена за весь период, ₽<input inputMode="decimal" value={price} onChange={e=>setPrice(e.target.value)}/></label>
-    <button type="button" disabled={!price} onClick={()=>run(path,{price},'Оформить учебный заказ на '+price+' ₽ и зарезервировать даты?')}>Оформить заказ</button>
+    <button type="button" disabled={!price} onClick={()=>run(path,{price},'Оформить учебный заказ на '+price+' ₽ и зарезервировать даты?')}>Оформить заказ</button></>}
     <label>Причина возврата<input value={reason} maxLength={180} onChange={e=>setReason(e.target.value)}/></label>
     <button type="button" disabled={!reason.trim()} onClick={()=>run(path,{reason},'Вернуть материалы рекламодателю?')}>Вернуть на доработку</button>
   </>;
@@ -150,11 +151,11 @@ function Order({item,run,today}){
       {['Договор',...(row.priceAccepted===false?[]:['Счёт']),...(s.history.length?['Допсоглашения']:[]),...(s.closed?['Акт']:[])].map(k=>
         <button type="button" key={k} onClick={()=>printDocument(row,k)}>{k} · печать</button>)}
     </div>
-    {row.holdUntil && !s.closed && !['expired','cancelled'].includes(row.status) &&
+    {!row.blocked && row.holdUntil && !s.closed && !['expired','cancelled'].includes(row.status) &&
       <p>Бронь до {new Date(row.holdUntil).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})} МСК. Нужна полная оплата.</p>}
     {row.refused?<p>Вы отказались от размещения.</p>:
       !s.closed && !['cancelled','expired'].includes(row.status) && row.ends>=today && <>
-        {!row.current?<p>Версия изменилась. Показ остановлен.</p>:row.priceAccepted===false?
+        {row.blocked?null:!row.current?<p>Версия изменилась. Показ остановлен.</p>:row.priceAccepted===false?
           <button type="button" onClick={()=>run(account+'/'+item.id+'/decision',
             {revision:row.revision,priceOnly:true,accept:true},'Подтвердить цену и срок? Макет согласуется отдельно.')}>Подтвердить цену и срок</button>
           :s.receipt?<>
@@ -215,6 +216,7 @@ export function ProposalList({send,owner=false,onAccepted,onOrder}){
     {notice && <p role="status">{notice}</p>}
     {!owner && !filter.startsWith('&focus=') && !info?.editorOnly && <CampaignSearch apply={(q,tab)=>{setOffset(0);setFilter('&q='+encodeURIComponent(q)+'&tab='+tab);}}/>}
     {info && <fieldset disabled={busy}>
+      {info.blocked && <p role="status">Площадка приостановила размещения. Доступны история, документы, отзыв заявок и отказ от заказов в пределах ваших прав.</p>}
       {info.editorOnly && <p>Подготовка материалов. Условия, документы и решения доступны директору.</p>}
       {Array.isArray(info.alerts) && <Reminders send={send} path={owner?inbox:account} initial={info}
         open={item=>{
@@ -226,7 +228,7 @@ export function ProposalList({send,owner=false,onAccepted,onOrder}){
       {filter.startsWith('&focus=') && <button type="button" onClick={()=>setFilter('')}>Ко всем заявкам</button>}
       <div className="mp-grid">
         <Calendar info={info}/>
-        {!owner && <NewRequest send={send} info={info} run={run}/>}
+        {!owner && !info.blocked && <NewRequest send={send} info={info} run={run}/>}
       </div>
       {!info.items.length && <p>Заявок пока нет.</p>}
       {info.items.map(item=><article key={item.id}>
@@ -239,8 +241,8 @@ export function ProposalList({send,owner=false,onAccepted,onOrder}){
             (item.accepted?'Заявка принята. Заказ доступен директору.':'Передано на рассмотрение'):'На проверке у владельца'}</p>}
         {!owner && !info.editorOnly && !item.order && !item.rejection && <button type="button"
           onClick={()=>run(account+'/'+item.id+'/decision',{withdraw:true},'Отозвать заявку?')}>Отозвать заявку</button>}
-        {!owner && item.order && <NewRequest send={send} info={info} run={run} source={item} copy/>}
-        {item.rejection && !owner && <NewRequest send={send} info={info} run={run} source={item} copy={item.withdrawn}/>}
+        {!owner && !info.blocked && item.order && <NewRequest send={send} info={info} run={run} source={item} copy/>}
+        {item.rejection && !info.blocked && !owner && <NewRequest send={send} info={info} run={run} source={item} copy={item.withdrawn}/>}
       </article>)}
       {offset>0 && <button type="button" onClick={()=>setOffset(offset-6)}>Назад на страницу</button>}
       {info.more && <button type="button" onClick={()=>setOffset(offset+6)}>Следующая страница</button>}
@@ -250,6 +252,8 @@ export function ProposalList({send,owner=false,onAccepted,onOrder}){
 
 function Sample({director,send,id,requests,openKp}){
   const [chosen,setChosen]=useState('');
+  const [category,setCategory]=useState('');
+  const [changes,setChanges]=useState(0);
   const [note,setNote]=useState('');
   const eligible=(requests||[]).filter(r=>Number(r.companyId || r.company_id)===Number(id)
     && ['Утверждена','КП запрошены'].includes(r.status));
@@ -260,13 +264,14 @@ function Sample({director,send,id,requests,openKp}){
     setBusy(true);
     setError(false);
     setNote('');
-    if(body.action==='open')setChosen('');
+    if(body.action==='open'){setChosen('');setCategory('');}
     try{
       const r=await send(sample,{method:'PUT',body:JSON.stringify(body)});
       if(!r.ok)throw new Error();
       const next=await r.json();
       if(['complaint','hide','mute'].includes(body.action) && next.applied!==body.action)throw new Error();
       if(body.action==='interest' && !next.interested)throw new Error();
+      if(['disable','restore'].includes(body.action))setChanges(n=>n+1);
       setResult(next);
       setNote(({hide:'Объявление скрыто.',mute:'Партнёр отключён для компании.',complaint:'Жалоба зарегистрирована, показ приостановлен.',
         disable:'Партнёрские макеты отключены для компании.',restore:'Ограничения компании сняты.'})[body.action]||'');
@@ -301,13 +306,19 @@ function Sample({director,send,id,requests,openKp}){
       <button type="button" disabled={busy} onClick={()=>act({action:'hide',ticket:result.ticket})}>Скрыть</button>
       {director && <button type="button" disabled={busy} onClick={()=>window.confirm('Отключить этого партнёра для компании?') &&
         act({action:'mute',ticket:result.ticket})}>Отключить партнёра</button>}
+      {result.complaints && <label>Причина жалобы
+        <select value={category} disabled={busy} onChange={e=>setCategory(e.target.value)}>
+          <option value="">Без уточнения</option>
+          {Object.entries(result.complaints).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+        </select>
+      </label>}
       <button type="button" disabled={busy} onClick={()=>window.confirm('Приостановить показ и направить жалобу владельцу?') &&
-        act({action:'complaint',ticket:result.ticket})}>Пожаловаться</button>
+        act({action:'complaint',ticket:result.ticket,...(category?{category}:{})})}>Пожаловаться</button>
       <button type="button" disabled={busy} onClick={()=>setResult(null)}>Закрыть макет</button></>:<>
       <p>Для сравнения учитывается одно открытие и один отклик от компании. Заявка не создаётся.</p>
       {note?<p role="status">{note}</p>:result && <p>Сейчас нет активного макета.</p>}
       {director && <details><summary>Настройки компании</summary>
-        <PanelPreferences send={send} path={sample}/>
+        <PanelPreferences key={changes} send={send} path={sample}/>
         <button type="button" disabled={busy} onClick={()=>window.confirm('Отключить все сторонние макеты компании?') &&
           act({action:'disable'})}>Отключить все</button>
         <button type="button" disabled={busy} onClick={()=>window.confirm('Снять запрет компании для всех партнёров?') &&

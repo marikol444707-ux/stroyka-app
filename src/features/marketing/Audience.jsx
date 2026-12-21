@@ -72,6 +72,27 @@ export function PanelPreferences({send,path}){
     }catch{setMessage('Нет ответа. Загрузите настройки заново.');}
     finally{setBusy(false);}
   }
+  async function unmute(item){
+    const question=item.advertiser?'Снять ограничение для '+item.name+'? Другие запреты сохранятся.':
+      'Снять общий запрет? Отдельно отключённые партнёры останутся отключёнными.';
+    if(busy || !window.confirm(question))return;
+    setBusy(true);
+    setMessage('');
+    try{
+      const body={action:'unmute',advertiser:item.advertiser,at:item.at,confirmed:true};
+      const response=await send(path,{method:'PUT',body:JSON.stringify(body)});
+      const data=await response.json();
+      if(!response.ok || !Array.isArray(data.restrictions)){
+        if(response.status===403)setInfo(null);
+        setMessage(typeof data.detail==='string'?data.detail:'Обновите настройки и проверьте ограничения.');
+        return;
+      }
+      setInfo(current=>({...current,restrictions:data.restrictions}));
+      setMessage(data.restrictions.some(r=>!r.advertiser)?
+        'Ограничение партнёра снято. Общий запрет действует.':'Ограничение снято. Ранее скрытые макеты останутся скрытыми.');
+    }catch{setMessage('Нет подтверждения. Загрузите настройки заново.');}
+    finally{setBusy(false);}
+  }
   function checks(key,choices){
     return Object.entries(choices).filter(([k])=>k!=='директор').map(([k,label])=>
       <label className="mp-check" key={k}>
@@ -83,6 +104,15 @@ export function PanelPreferences({send,path}){
   return <fieldset disabled={busy}>
     <button type="button" onClick={()=>sync(false)}>{info?'Загрузить настройки заново':'Настроить интересы и доступ'}</button>
     {info && <>
+      {info.restrictions?.length>0 && <fieldset>
+        <legend>Действующие ограничения</legend>
+        {info.restrictions.map(item=><div className="mp-row" key={item.advertiser}>
+          <p>{item.name} · с {new Date(item.at).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'})}</p>
+          <button type="button" onClick={()=>unmute(item)}>
+            {item.advertiser?'Разрешить · '+item.name:'Снять общий запрет'}
+          </button>
+        </div>)}
+      </fieldset>}
       <Select label="Территория компании" choices={info.options.places} empty="Не указана" value={pref.place}
         change={place=>change({place})}/>
       <p>Без территории доступны только предложения для всех территорий. Без отметок принимаются все категории.</p>

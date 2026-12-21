@@ -421,7 +421,10 @@ def register_partners(app, deps, audit):
         with _transaction(deps['get_db']) as cur:
             rows = orders(cur, scope, order_id=str(focus) if focus else None, lock=False, offset=offset, query=q.strip(), attention=attention)
             portal = any(v[:2] == scope for v in portal_settings()[0].values())
+            decisions=[]
             if portal:
+                from .moderation import overview as advertiser_overview
+                decisions=advertiser_overview(cur,scope)
                 from .portal import report
                 from .delivery import metrics
                 for row in rows[:25]:
@@ -430,7 +433,7 @@ def register_partners(app, deps, audit):
                         row['groups'] = report(cur,row,plan['minimum'],plan['alternative'])
                         row['stats'] = metrics(cur,row,row['groups'])
             summary=overview(cur,scope,month or today().strftime('%Y-%m'))
-            return dict(today=today(), summary=summary, portalEnabled=portal, partners={k:v['name'] for k,v in PARTNERS.items()},
+            return dict(today=today(), summary=summary, moderation=decisions, portalEnabled=portal, partners={k:v['name'] for k,v in PARTNERS.items()},
                         items=[present(row) for row in rows[:25]], more=len(rows)>25)
 
     @app.put(ROOT+'/{order_id}')
@@ -458,7 +461,7 @@ def register_partners(app, deps, audit):
         oid = str(order_id)
         fields = {k:data[k] for k in set(FIELDS[action].split()) | extra}
         with _transaction(deps['get_db']) as cur:
-            if action in ('issue', 'shift', 'launch', 'payment', 'statement'):
+            if action in ('issue', 'shift', 'launch', 'payment', 'statement', 'register', 'approve'):
                 cur.execute('SELECT pg_advisory_xact_lock(169, 1)')
             rows = orders(cur, scope, oid)
             bank = None
@@ -473,6 +476,9 @@ def register_partners(app, deps, audit):
                 check(action != 'issue' and row['revision'] == data['revision'],
                       'Заказ изменился. Обновите список.')
                 apply_state = row['state']
+                if 'portal' in apply_state and action in ('approve','launch','register','shift','payment','statement'):
+                    from .moderation import require_open
+                    require_open(cur,scope,apply_state['portal']['company'])
                 if 'portal' in apply_state and action in ('approve','launch'):
                     cid = apply_state['portal']['company']
                     check(portal_settings()[0].get(cid) == (*scope,row['snapshot']['partner']),

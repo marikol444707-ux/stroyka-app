@@ -1,3 +1,4 @@
+import AdvertiserModeration from './AdvertiserModeration';
 import {Outcome} from '../marketing/Outcome';
 import Statement from '../marketing/Statement';
 import {CampaignSearch} from '../marketing/CampaignTools';
@@ -32,7 +33,7 @@ function Issue({head,locked,info,submit}){
   </div>;
 }
 
-function Operations({row,submit,today}){
+function Operations({row,submit,today,blocked}){
   const [ref,setRef]=useState('');
   const [amount,setAmount]=useState('');
   const [start,setStart]=useState(today);
@@ -52,9 +53,10 @@ function Operations({row,submit,today}){
   const bank={reference:ref,amount};
   const expired=row.status==='expired';
   return <>
-    {s.portal?.priceAccepted===false && <p>Цена ещё не подтверждена рекламодателем.</p>}
+    {blocked && <p>Размещения приостановлены площадкой. Можно сверить расчёты, отменить заказ или оформить возврат.</p>}
+    {!blocked && s.portal?.priceAccepted===false && <p>Цена ещё не подтверждена рекламодателем.</p>}
     {s.holdUntil && row.status!=='expired' && !s.cancelled && <p>Бронь до {new Date(s.holdUntil).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})} МСК</p>}
-    {!s.cancelled && row.status!=='expired' && <Statement row={row} submit={submit}/>}
+    {!blocked && !s.cancelled && row.status!=='expired' && <Statement row={row} submit={submit}/>}
     {s.review && <div className="mk-actions">
       <label>Открытый вопрос<select value={issue} onChange={e=>{setIssue(Number(e.target.value));setDecision('');}}>
         {(s.reviews || [s.review]).map((question,i)=><option key={i} value={i}>{i+1}. {question}</option>)}
@@ -70,7 +72,7 @@ function Operations({row,submit,today}){
       <div className="mk-actions">
         <label>Номер операции<input maxLength={50} value={ref} onChange={e=>setRef(e.target.value)} placeholder="BANK-001"/></label>
         <label>Сумма, ₽<input inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value)}/></label>
-        {!s.cancelled && action('payment','Учесть поступление',{...bank,payer:d.partner},!ref || !amount || s.portal?.priceAccepted===false || row.status==='expired',
+        {!blocked && !s.cancelled && action('payment','Учесть поступление',{...bank,payer:d.partner},!ref || !amount || s.portal?.priceAccepted===false || row.status==='expired',
           'Подтвердить учебное поступление '+amount+' ₽ от '+d.buyer.name+'?')}
         {action('reverse','Отменить поступление',{reference:ref},!ref,'Отменить учебное поступление '+ref+'?')}
         {action('refund','Подтвердить возврат',bank,!ref || !amount || !row.balance,
@@ -82,7 +84,9 @@ function Operations({row,submit,today}){
       <p>Даты освобождены. Сверьте аванс и отмените заказ. Для нового размещения потребуется новая заявка.</p>
       {action('cancel','Отменить заказ',{},false,'Отменить заказ? Возврат оформляется отдельно.')}
     </>}
-    {!s.cancelled && !expired && <>
+    {!s.cancelled && !expired && blocked &&
+      action('cancel','Отменить заказ',{},false,'Отменить заказ? Возврат оформляется отдельно.')}
+    {!s.cancelled && !expired && !blocked && <>
       <details>
         <summary>Маркировка и согласование</summary>
         {s.receiptB && <p>Заголовок Б · {s.portal.alternative} · {s.receiptB}</p>}
@@ -127,7 +131,7 @@ function Operations({row,submit,today}){
   </>;
 }
 
-function Trial({row,submit,today}){
+function Trial({row,submit,today,blocked}){
   const {snapshot:d,state:s}=row;
   const metrics=[['Заказано',d.price],['Выставлено',d.price],['Поступило',row.paid],['Возвращено',row.refunded],
     ['После возвратов',row.balance],['Оказано',s.closed?.provided],['ИИ',s.closed?.aiCost],['Обязательные платежи',s.closed?.fees]];
@@ -147,7 +151,7 @@ function Trial({row,submit,today}){
       <button type="button" key={kind} onClick={()=>printDocument(row,kind)}>{kind} · печать</button>)}</div>
     {!s.closed && <>
       {!!row.blockers.length && <p>{row.blockers.join(' · ')}</p>}
-      <Operations key={row.revision} row={row} submit={submit} today={today}/>
+      <Operations blocked={blocked} key={row.revision} row={row} submit={submit} today={today}/>
     </>}
   </article>;
 }
@@ -176,6 +180,33 @@ export default function MarketingPartners({sendJson,head,locked}){
     return ()=>{seq.current=n+1;};
   },[sendJson,head,offset,refresh,filter,month]);
 
+  async function moderate(item,reason){
+    const blocked=!item.blocked;
+    const question=blocked?'Приостановить все размещения '+item.name+' и сбросить согласования показов?':
+      'Снять блокировку '+item.name+'? Для запуска потребуется отдельное согласование.';
+    if(pending.current || !window.confirm(question))return;
+    const n=seq.current;
+    pending.current=true;
+    setBusy(true);
+    setNotice('');
+    setError('');
+    try{
+      const body={blocked,reason,partner:item.partner,revision:item.revision,confirmed:true};
+      const r=await sendJson('/system/marketing/moderation/'+item.id,{method:'PUT',body:JSON.stringify(body)});
+      const data=await r.json();
+      if(n!==seq.current)return;
+      if(!r.ok || data.blocked!==blocked || data.revision!==item.revision+1){
+        setError(typeof data.detail==='string'?data.detail:'Решение не подтверждено. Обновите заказы.');
+        return;
+      }
+      setNotice(item.name+' · '+(blocked?'Размещения приостановлены. Остановлено показов и плановых запусков · '+data.stopped:
+        'Блокировка снята. Показы автоматически не запускаются.'));
+      setRefresh(v=>v+1);
+    }catch{
+      if(n===seq.current)setError('Нет подтверждения решения. Обновите заказы перед повтором.');
+    }finally{pending.current=false;setBusy(false);}
+  }
+
   async function submit(action,data,question,row){
     if(pending.current || !window.confirm(question)) return;
     const n=seq.current;
@@ -193,9 +224,8 @@ export default function MarketingPartners({sendJson,head,locked}){
         setError(typeof next.detail==='string'?next.detail:'Обновите список и проверьте данные.');
         return;
       }
-      if(row && ['close','resolve','cancel','complaint','payment','statement','refund','reverse'].includes(action))setRefresh(v=>v+1);
-      else if(row) setInfo(prev=>({...prev,items:prev.items.map(item=>item.id===id?next:item)}));
-      else {setOffset(0);setRefresh(v=>v+1);}
+      if(!row)setOffset(0);
+      setRefresh(v=>v+1);
       setNotice('Учебная операция сохранена. '+labels[next.status]+'.');
     }catch{
       if(n===seq.current)setError('Ответ не получен. Сверьте список перед повтором.');
@@ -220,11 +250,13 @@ export default function MarketingPartners({sendJson,head,locked}){
     {filter.startsWith('&focus=')?<button type="button" onClick={()=>setFilter('')}>Ко всем заказам</button>:
     <CampaignSearch owner apply={(q,tab)=>{setOffset(0);setFilter('&q='+encodeURIComponent(q)+'&attention='+(tab==='attention'));}}/>}
     {info && <fieldset disabled={busy}>
+      <AdvertiserModeration items={info.moderation} apply={moderate}/>
       {info.portalEnabled && <ProposalList owner send={sendJson}
         onOrder={id=>{setOffset(0);setFilter('&focus='+encodeURIComponent(id));setRefresh(v=>v+1);}}
         onAccepted={()=>{setOffset(0);setFilter('');setRefresh(v=>v+1);}}/>}
       <Issue head={head} info={info} locked={locked} submit={submit}/>
-      {info.items.map(row=><Trial key={row.id} row={row} today={info.today} submit={submit}/>)}
+      {info.items.map(row=><Trial key={row.id} row={row} today={info.today} submit={submit}
+        blocked={!!info.moderation?.some(m=>m.id===row.state.portal?.company && m.blocked)}/>)}
       <div className="mk-actions">
         {offset>0 && <button type="button" onClick={()=>setOffset(offset-25)}>Предыдущие заказы</button>}
         {info.more && <button type="button" onClick={()=>setOffset(offset+25)}>Следующие заказы</button>}

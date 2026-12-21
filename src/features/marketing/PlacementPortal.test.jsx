@@ -263,3 +263,35 @@ test('self-withdrawal is distinct from a return for edits',async()=>{
   expect(screen.queryByText('Исправить и подать заново')).toBeNull();
   expect(screen.queryByText(/На доработку/)).toBeNull();
 });
+
+test('blocked advertiser retains withdrawal and refusal but cannot submit or accept',async()=>{
+  const order={current:true,status:'blocked',starts:info.today,ends:info.today,revision:1,blocked:true,
+    state:{history:[]},snapshot:{price:100000},priceAccepted:false};
+  global.fetch.mockResolvedValue(ok({...info,blocked:true,items:[{id:'x',creative:{title:'Бетон'},order},
+    {id:'y',creative:{title:'Щебень'},starts:info.today,ends:info.today}]}));
+  render(view(7));
+  open();
+  expect(await screen.findByText('Отозвать заявку')).toBeEnabled();
+  expect(screen.getByText('Отклонить заказ')).toBeEnabled();
+  expect(screen.queryByText('Подтвердить цену и срок')).toBeNull();
+  expect(screen.queryByText('Подать заявку на размещение')).toBeNull();
+  expect(screen.queryByText('Повторить размещение с новыми датами')).toBeNull();
+});
+
+test('selective restoration keeps the global restriction and unsaved interests',async()=>{
+  const at='2026-12-15T14:01:55Z';
+  const all={name:'Все партнёры',advertiser:0,at};
+  const restrictions=[all,{advertiser:11,name:'ДемоБетон',at}];
+  global.fetch.mockResolvedValueOnce(ok({options,restrictions,preferences:{place:'',roles:[],interests:[],revision:2}}))
+    .mockResolvedValueOnce(ok({restrictions:[all]}));
+  render(view(8,{marketingAdvertiser:false,marketingSample:true}));
+  fireEvent.click(screen.getByText(/Проверка рекламы/));
+  fireEvent.click(screen.getByText('Настройки компании'));
+  fireEvent.click(screen.getByText('Настроить интересы и доступ'));
+  fireEvent.click(await screen.findByLabelText('Бетон'));
+  fireEvent.click(screen.getByText('Разрешить · ДемоБетон'));
+  await screen.findByText(/Общий запрет действует/);
+  expect(screen.getByLabelText('Бетон')).toBeChecked();
+  expect(screen.getByText('Снять общий запрет')).toBeEnabled();
+  expect(JSON.parse(global.fetch.mock.calls[1][1].body)).toEqual({action:'unmute',at,advertiser:11,confirmed:true});
+});
