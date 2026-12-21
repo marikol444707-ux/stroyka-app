@@ -42,3 +42,10 @@
 .mp-outcome dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:8px}
 .mp-outcome dl div{border:1px solid #aaccc3;border-radius:8px;padding:10px}
 .mp-outcome dd{font-size:1.25em;font-weight:700;margin:0}
+.mp-portal label.mp-check{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;cursor:pointer}
+.mp-portal .mp-check input{width:20px;height:20px;min-height:20px;flex:none;accent-color:#096553}
+.mp-portal legend{font-weight:650;margin-top:10px;max-width:100%}
+.mp-portal select{display:block;width:100%;max-width:100%;margin:7px 0;min-height:44px;font:inherit;padding:6px;border-radius:9px;color:#14353b;background:white;border:1px solid #b6ceca}
+.mp-reminders details{margin:12px 0;padding:12px;background:#fff6dd;border-radius:12px}
+.mp-reminders .mp-row{border-top:1px solid #eadcb9;padding-top:6px;margin-top:6px}
+.mp-reminders .mp-row p{flex:1 1 230px}

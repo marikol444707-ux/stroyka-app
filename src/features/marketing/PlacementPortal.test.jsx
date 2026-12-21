@@ -1,3 +1,4 @@
+import {placementCsv} from './placementCsv';
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import PlacementPortal,{Comparison,ProposalList} from './PlacementPortal';
 
@@ -147,4 +148,87 @@ test('completed period has a printable aggregate and a price based on the delive
   expect(await screen.findByText('Распечатать отчёт')).toBeEnabled();
   expect(screen.getByText(/500,00/)).toBeInTheDocument();
   expect(screen.queryByText(/за вычетом/)).toBeNull();
+});
+
+const options={places:{sk:'Ставропольский край'},categories:{concrete:'Бетон'},
+  roles:{директор:'Директор',снабженец:'Снабженец'}};
+
+test('reach belongs to the current audience and comparison settings only',async()=>{
+  let finish;
+  global.fetch=jest.fn(async url=>url.includes('/reach?')?new Promise(resolve=>{finish=resolve;}):ok({...info,options}));
+  render(view(7));
+  open();
+  fireEvent.click(await screen.findByText('Подать заявку на размещение'));
+  const fill=(label,value)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});
+  fill('Территория поставки','sk');
+  fill('Категория предложения','concrete');
+  fill('Кому показать','снабженец');
+  fireEvent.click(screen.getByText('Проверить охват'));
+  const url=new URL(global.fetch.mock.calls[1][0],'https://test.invalid');
+  expect(Object.fromEntries(url.searchParams)).toEqual({place:'sk',category:'concrete',role:'снабженец',minimum:'5',alternative:'false'});
+  fill('Заголовок Б для сравнения (необязательно)','Другой заголовок');
+  await act(async()=>finish(ok({enough:true})));
+  expect(screen.queryByText(/Подходит достаточно/)).toBeNull();
+  fireEvent.click(screen.getByText('Проверить охват'));
+  await act(async()=>finish(ok({enough:false})));
+  expect(screen.getByText(/Компаний не хватает/)).toBeInTheDocument();
+  fill('Кому показать','');
+  expect(screen.queryByText(/Компаний не хватает/)).toBeNull();
+});
+
+test('director chooses categories and viewer roles, supply staff have no company controls',async()=>{
+  const preferences={place:'',roles:[],interests:[],revision:2};
+  global.fetch=jest.fn(async()=>ok({options,preferences}));
+  const panel={marketingSample:true,marketingAdvertiser:false};
+  const {rerender}=render(view(8,panel));
+  fireEvent.click(screen.getByText(/Проверка рекламы/));
+  fireEvent.click(screen.getByText('Настройки компании'));
+  expect(global.fetch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Настроить интересы и доступ'));
+  fireEvent.click(await screen.findByLabelText('Бетон'));
+  fireEvent.click(screen.getByLabelText('Снабженец'));
+  fireEvent.click(screen.getByText('Сохранить настройки'));
+  await screen.findByText('Настройки компании сохранены.');
+  expect(JSON.parse(global.fetch.mock.calls[1][1].body)).toEqual({...preferences,action:'preferences',confirmed:true,
+    interests:['concrete'],roles:['снабженец']});
+  rerender(view(8,{...panel,role:'снабженец'}));
+  fireEvent.click(screen.getByText(/Проверка рекламы/));
+  expect(screen.queryByText('Настройки компании')).toBeNull();
+  expect(screen.getByText('Посмотреть учебный макет')).toBeInTheDocument();
+});
+
+test('reminders refresh independently, navigate by id and stop after closing',async()=>{
+  jest.useFakeTimers();
+  try{
+    global.fetch=jest.fn(async url=>ok(url.includes('alerts=true')?
+      {alerts:[{title:'Цемент',id:'target',message:'Проверьте срок'}]}:{...info,alerts:[]}));
+    render(view(7));
+    await act(async()=>open());
+    fireEvent.click(screen.getByText('Подать заявку на размещение'));
+    fireEvent.change(screen.getByLabelText('Заголовок А'),{target:{value:'Черновик'}});
+    await act(async()=>{jest.advanceTimersByTime(60000);});
+    expect(screen.getByLabelText('Заголовок А')).toHaveValue('Черновик');
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    await act(async()=>fireEvent.click(screen.getByText('К заявке')));
+    expect(global.fetch.mock.calls[2][0]).toContain('&focus=target');
+    await act(async()=>fireEvent.click(screen.getByText('Ко всем заявкам')));
+    expect(global.fetch.mock.calls[3][0]).not.toContain('focus=');
+    open();
+    await act(async()=>{jest.advanceTimersByTime(120000);});
+    expect(global.fetch).toHaveBeenCalledTimes(4);
+  }finally{jest.useRealTimers();}
+});
+
+test('export is aggregate only, safe for spreadsheets and uses the closing amount',()=>{
+  const row={snapshot:{title:' =1+2;"A"',number:'DEMO-22',buyer:{bank:'secret'}},state:{
+    closed:{provided:100000,fees:61735},payments:{secret:300000}},
+    stats:{requests:3,opened:6,interested:1,internal:'secret'},groups:[{arm:'A',opened:6,clicks:1}]};
+  const csv=placementCsv(row);
+  expect(csv).toContain('333,33');
+  expect(csv).toContain("'=1+2;"+'""A""');
+  expect(csv).toContain('Открыли вариант A');
+  expect(csv).not.toMatch(/secret|61735|300000/);
+  expect(placementCsv({...row,stats:null})).toBe('');
+  expect(placementCsv({...row,state:{}})).not.toContain('333,33');
+  expect(placementCsv({...row,stats:{requests:0}})).not.toMatch(/Infinity|NaN/);
 });

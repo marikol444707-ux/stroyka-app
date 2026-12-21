@@ -129,6 +129,7 @@ function Trial({row,submit,today}){
   return <article>
     <div className="mk-row"><strong>{d.buyer.name} · {d.title} · v{row.version}</strong><b>{labels[row.status]}</b></div>
     <p>{period(row)} · {d.placement}</p>
+    {d.audienceLabel && <p>Аудитория · {d.audienceLabel}</p>}
     {row.seconds!=null && <p>Учебное размещение было включено в пределах срока {(row.seconds/3600).toFixed(2)} ч.</p>}
     {s.resolutions?.length>0 && <details><summary>Решения по замечаниям</summary>
       {s.resolutions.map((r,i)=><p key={i}>{r.reason} · {r.decision}</p>)}</details>}
@@ -211,9 +212,12 @@ export default function MarketingPartners({sendJson,head,locked}){
         ['Обязательные платежи',rub(info.summary.fees)],['После этих затрат',rub(info.summary.provided-info.summary.ai-info.summary.fees)]]
         .map(([key,value])=><div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
     </details>}
-    <CampaignSearch owner apply={(q,tab)=>{setOffset(0);setFilter('&q='+encodeURIComponent(q)+'&attention='+(tab==='attention'));}}/>
+    {filter.startsWith('&focus=')?<button type="button" onClick={()=>setFilter('')}>Ко всем заказам</button>:
+    <CampaignSearch owner apply={(q,tab)=>{setOffset(0);setFilter('&q='+encodeURIComponent(q)+'&attention='+(tab==='attention'));}}/>}
     {info && <fieldset disabled={busy}>
-      {info.portalEnabled && <ProposalList owner send={sendJson} onAccepted={()=>{setOffset(0);setRefresh(v=>v+1);}}/>}
+      {info.portalEnabled && <ProposalList owner send={sendJson}
+        onOrder={id=>{setOffset(0);setFilter('&focus='+encodeURIComponent(id));setRefresh(v=>v+1);}}
+        onAccepted={()=>{setOffset(0);setFilter('');setRefresh(v=>v+1);}}/>}
       <Issue head={head} info={info} locked={locked} submit={submit}/>
       {info.items.map(row=><Trial key={row.id} row={row} today={info.today} submit={submit}/>)}
       <div className="mk-actions">

@@ -3,6 +3,7 @@ from fastapi import Depends
 
 from .service import build_company_context_response
 from ..marketing.pilot_config import targets
+from ..marketing.targeting import DELEGATES
 from ..marketing.portal_config import settings as portal_settings, editor as marketing_editor
 
 
@@ -24,6 +25,18 @@ def register_company_context_module(app, deps):
             )
             allowed = targets()
             advertisers, panel = portal_settings()
+            delegates = {c.get('companyId'):c.get('role') for c in payload.get('companies',[])
+                         if c.get('isDemo') and c.get('companyId') in panel and c.get('role') in DELEGATES
+                         and not current_user.get('supportDataSession') and not current_user.get('platformRole')}
+            if delegates:
+                cur.execute("SELECT to_regclass('marketing_panel_preferences') AS prefs")
+                if cur.fetchone()['prefs']:
+                    cur.execute("SELECT company_id,roles FROM marketing_panel_preferences WHERE company_id=ANY(%s)",
+                                (list(delegates),))
+                    enabled={r['company_id'] for r in cur.fetchall() if delegates[r['company_id']] in r['roles']}
+                    for c in payload.get('companies',[]):
+                        if c.get('companyId') in enabled:
+                            c['marketingSample']=True
             for company in payload.get("companies", []):
                 if company.get("isDemo") and company.get("companyId") in allowed and not current_user.get("supportDataSession"):
                     company["marketingPilot"] = True

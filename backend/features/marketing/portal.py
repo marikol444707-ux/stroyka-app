@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 from fastapi import Depends, HTTPException, Request, Response
 from psycopg2.extras import Json
 
-from . import delivery, partners as trials
+from . import delivery, targeting, partners as trials
 from .drafts import _picture, _scope
 from .partners import check
 from .pilot import _transaction
@@ -25,6 +25,7 @@ def access(user, request, response, panel=False):
     check(bindings, 'Кабинет отключён', 404)
     check(type(cid) is int and cid in (audience if panel else bindings)
           and user.get('company_id', cid) == cid and (user.get('role')=='директор' or
+              (panel and user.get('role') in targeting.DELEGATES) or
               (not panel and editor(cid,user.get('id'),user.get('role'))))
           and type(user.get('id')) is int and user['id'] > 0
           and not user.get('platformRole') and not user.get('supportDataSession')
@@ -48,7 +49,7 @@ def field(value, limit):
 
 
 def proposal(data, partner):
-    check(set(data) == {'title','alternative','description','conditions','photo','starts','ends',
+    check(set(data)-{'target'} == {'title','alternative','description','conditions','photo','starts','ends',
                         'minimum','confirmed'} and data['confirmed'] is True,
           'Подтвердите отправку материалов', 422)
     a = field(data['title'], 60)
@@ -115,7 +116,7 @@ def public_order(cur, p):
                 groups=groups)
 
 
-def proposals(cur, scope, cid=None, partner=None, offset=0, key=None, query='', tab='all', author=None):
+def visibility(scope, cid, partner):
     where = 'owner_id=%s AND workspace IS NOT DISTINCT FROM %s'
     args = list(scope)
     if cid is not None:
@@ -130,6 +131,14 @@ def proposals(cur, scope, cid=None, partner=None, offset=0, key=None, query='', 
         args.extend(part for pair in allowed for part in pair)
         where += ''' AND EXISTS (SELECT 1 FROM companies c WHERE c.id=advertiser_id
                                  AND c.is_demo AND c.active AND c.suspended_at IS NULL)'''
+    return where,args
+
+
+def proposals(cur, scope, cid=None, partner=None, offset=0, key=None, query='', tab='all', author=None, focus=None):
+    where,args=visibility(scope,cid,partner)
+    if focus:
+        where += ' AND id=%s'
+        args.append(str(focus))
     if author is not None:
         where += ' AND submitted_by=%s'
         args.append(author)
@@ -151,28 +160,42 @@ def proposals(cur, scope, cid=None, partner=None, offset=0, key=None, query='', 
         args.append(key)
     elif cid is None:
         where += ' AND decided_at IS NULL'
-    cur.execute('SELECT * FROM marketing_proposals WHERE '+where+
+    cur.execute('SELECT *, (SELECT target FROM marketing_proposal_targets WHERE proposal_id=marketing_proposals.id) AS target FROM marketing_proposals WHERE '+where+
                 ' ORDER BY submitted_at DESC,id LIMIT 7 OFFSET %s'+(' FOR UPDATE' if key else ''),
                 (*args,offset))
     rows = cur.fetchall()
+    for p in rows:
+        if p['target'] is None:
+            p['target']=targeting.DEFAULT
     if key:
         check(rows, 'Заявка не найдена',404)
         return rows[0]
     data = []
     for p in rows[:6]:
         item = {k:p[k] for k in ('id','creative','alternative','minimum','starts','ends','rejection')}
+        item.update(target=p['target'],audienceLabel=targeting.label(p['target']))
         if p['trial_id'] and author is None:
             item['order'] = public_order(cur, p)
         data.append(item)
-    return dict(items=data,more=len(rows)>6,**calendar(cur))
+    page=dict(items=data,more=len(rows)>6,**calendar(cur))
+    if author is None:
+        page.update(reminders(cur,scope,cid,partner))
+    return page
+
+
+def reminders(cur, scope, cid=None, partner=None):
+    # Scope before joining orders. Never return staff, audience, amounts, event data or complaint text.
+    where,args=visibility(scope,cid,partner)
+    from .reminders import collect
+    return collect(cur,where,args,cid is None,trials.today())
 
 
 def accept(cur, p, scope, price):
-    trials.capacity(cur,p['minimum'],p['alternative'],p['advertiser_id'])
+    trials.capacity(cur,p['minimum'],p['alternative'],p['advertiser_id'],p['target'])
     draft, oid = str(uuid4()), str(uuid4())
     cur.execute("""INSERT INTO marketing_draft_versions(author_id,company_id,draft_id,version,content)
                    VALUES (%s,%s,%s,1,%s)""", (*scope,draft,Json(p['creative'])))
-    trials.issue(cur,scope,oid,dict(draftId=draft,version=1,partner=p['partner'],price=price,alternative=p['alternative'],
+    trials.issue(cur,scope,oid,dict(draftId=draft,version=1,partner=p['partner'],price=price,alternative=p['alternative'],target=p['target'],
                                    starts=p['starts'].isoformat(),ends=p['ends'].isoformat()))
     portal = dict(priceAccepted=False,company=p['advertiser_id'], alternative=p['alternative'],minimum=p['minimum'])
     cur.execute("""UPDATE marketing_partner_trials SET state=state || %s
@@ -190,6 +213,7 @@ def event(cur, oid, revision, uid, command):
 def register_portal(app, get_db, require_roles, scoped_user, audit):
     owner = require_roles('system_owner')
     creator = require_roles('директор','зам_директора',dependency=scoped_user)
+    viewer = require_roles('директор','зам_директора','снабженец',dependency=scoped_user)
     director = require_roles('директор',dependency=scoped_user)
 
     def operator(user, request, response):
@@ -200,7 +224,7 @@ def register_portal(app, get_db, require_roles, scoped_user, audit):
 
     @app.get(ROOT)
     def account(request: Request, response: Response, offset: int=0, q: str='', tab: str='all',
-                user: dict=Depends(creator)):
+                alerts: bool=False, focus: UUID | None=None, user: dict=Depends(creator)):
         check(len(q)<=80 and tab in ('all','pending','returned','open','archive'),'Проверьте фильтр',422)
         cid, binding = access(user,request,response)
         check(0 <= offset <= 1000000, 'Проверьте страницу',422)
@@ -208,13 +232,26 @@ def register_portal(app, get_db, require_roles, scoped_user, audit):
             demo(cur,cid)
             author = user['id'] if user['role'] != 'директор' else None
             check(author is None or tab in ('all','pending','returned'),'Фильтр недоступен',403)
-            return dict(name=trials.PARTNERS[binding[2]]['name'],editorOnly=author is not None,
-                        **proposals(cur,binding[:2],cid,binding[2],offset,query=q.strip(),tab=tab,author=author))
+            if alerts:
+                check(author is None,'Напоминания доступны директору',403)
+                return reminders(cur,binding[:2],cid,binding[2])
+            return dict(options=targeting.OPTIONS,name=trials.PARTNERS[binding[2]]['name'],editorOnly=author is not None,
+                        **proposals(cur,binding[:2],cid,binding[2],offset,query=q.strip(),tab=tab,author=author,focus=focus))
+
+    @app.get(ROOT+'/reach')
+    def reach(request: Request, response: Response, place: str='', category: str='', role: str='',
+              alternative: bool=False, minimum: int=5, user: dict=Depends(creator)):
+        cid,_=access(user,request,response)
+        target=targeting.validate(dict(place=place,category=category,role=role))
+        with _transaction(get_db) as cur:
+            demo(cur,cid)
+            return dict(enough=targeting.feasible(cur,cid,target,minimum,alternative))
 
     @app.put(ROOT+'/{proposal_id}')
     def submit(proposal_id: UUID, data: dict, request: Request, response: Response, user: dict=Depends(creator)):
         cid, (author, workspace, partner) = access(user,request,response)
         starts,ends,creative,b = proposal(data,partner)
+        target=targeting.validate(data.get('target',targeting.DEFAULT))
         key = str(proposal_id)
         with _transaction(get_db) as cur:
             demo(cur,cid)
@@ -224,19 +261,25 @@ def register_portal(app, get_db, require_roles, scoped_user, audit):
                         (key,cid,partner,author,workspace,user['id'],starts,ends,Json(creative),b,data['minimum']))
             if not cur.rowcount:
                 old = proposals(cur,(author,workspace),cid,partner,key=key)
+                check(old['target']==target, 'Аудитория изменилась. Создайте новую заявку')
                 check((old['submitted_by'],old['starts'],old['ends'],old['creative'],old['alternative'],old['minimum'])
                       == (user['id'],starts,ends,creative,b,data['minimum']), 'Создайте новую заявку')
             else:
-                trials.capacity(cur,data['minimum'],b,cid)
+                trials.capacity(cur,data['minimum'],b,cid,target)
+                cur.execute('INSERT INTO marketing_proposal_targets(proposal_id,target) VALUES (%s,%s)',
+                            (key,Json(target)))
                 audit(cur,user,'marketing_submission','marketing_proposal',company_id=cid,details={'id':key})
             return {'id':key}
 
     @app.get(INBOX)
-    def inbox(request: Request, response: Response, offset: int=0, user: dict=Depends(owner)):
+    def inbox(request: Request, response: Response, offset: int=0, alerts: bool=False,
+              focus: UUID | None=None, user: dict=Depends(owner)):
         scope = operator(user,request,response)
         check(0 <= offset <= 1000000, 'Проверьте страницу',422)
         with _transaction(get_db) as cur:
-            return proposals(cur,scope,offset=offset)
+            if alerts:
+                return reminders(cur,scope)
+            return proposals(cur,scope,offset=offset,focus=focus)
 
     @app.put(INBOX+'/{proposal_id}')
     def review(proposal_id: UUID, data: dict, request: Request, response: Response, user: dict=Depends(owner)):
@@ -304,10 +347,26 @@ def register_portal(app, get_db, require_roles, scoped_user, audit):
                   details=dict(id=str(proposal_id),accepted=data['accept'],revision=row['revision']))
             return {'accepted':data['accept']}
 
+    @app.get(SAMPLE)
+    def preferences(request: Request, response: Response, user: dict=Depends(director)):
+        cid,_=access(user,request,response,panel=True)
+        with _transaction(get_db) as cur:
+            demo(cur,cid)
+            return targeting.profile(cur,cid)
+
     @app.put(SAMPLE)
-    def sample(data: dict, request: Request, response: Response, user: dict=Depends(director)):
+    def sample(data: dict, request: Request, response: Response, user: dict=Depends(viewer)):
         cid,_ = access(user,request,response,panel=True)
         action=data.get('action')
+        if action in ('disable','restore','mute','preferences'):
+            check(user['role']=='директор','Настройки доступны директору',403)
+        if action=='preferences':
+            with _transaction(get_db) as cur:
+                demo(cur,cid)
+                saved=targeting.save(cur,cid,user['id'],data)
+                audit(cur,user,'marketing_preference','marketing_panel',company_id=cid,
+                      details={'action':action,'revision':saved['preferences']['revision']})
+                return saved
         check(isinstance(action,str) and (
             (set(data)=={'action'} and action in ('open','disable','restore')) or
             (set(data)=={'action','ticket'} and action in ('interest','visible','hide','mute','complaint'))),
@@ -321,10 +380,11 @@ def register_portal(app, get_db, require_roles, scoped_user, audit):
                     cur.execute('DELETE FROM marketing_opt_out WHERE company_id=%s',(cid,))
                 audit(cur,user,'marketing_preference','marketing_panel',company_id=cid,details={'action':action})
                 return {'available':False,'disabled':action=='disable'}
-            return preview(cur,cid,user['id'],data.get('ticket'),action)
+            return preview(cur,cid,user['id'],data.get('ticket'),action,user['role'])
 
 
-def preview(cur, cid, uid, ticket, action):
+def preview(cur, cid, uid, ticket, action, role):
+    check(targeting.member(cur,cid,role),'Доступ сотрудника к макетам закрыт',403)
     opening=action=='open'
     # Deliberately opened by the test panel. No automatic calls on the main work screen.
     cur.execute("""SELECT p.owner_id,p.workspace,p.partner,p.advertiser_id,p.creative,p.alternative,p.trial_id
@@ -337,12 +397,12 @@ def preview(cur, cid, uid, ticket, action):
         return {'available':False}
     p = rows[0]
     scope = (p['owner_id'],p['workspace'])
-    if not delivery.allowed(cur,p['advertiser_id'],cid):
-        return {'available':False}
     if settings()[0].get(p['advertiser_id']) != (*scope,p['partner']):
         return {'available':False}
     order = trials.orders(cur,scope,p['trial_id'],lock=False)[0]
-    if trials.present(order)['status'] != 'running':
+    if (trials.present(order)['status'] != 'running' or
+            not targeting.eligible(cur,p['advertiser_id'],order['snapshot'].get('target',targeting.DEFAULT),
+                                   company=cid,role=role)):
         return {'available':False}
     if opening:
         arm = secrets.choice(('A','B')) if p['alternative'] else 'A'
