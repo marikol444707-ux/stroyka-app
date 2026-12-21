@@ -2,6 +2,7 @@ import psycopg2.extras
 from fastapi import Depends
 
 from .service import build_company_context_response
+from ..marketing.pilot_config import targets
 
 
 def register_company_context_module(app, deps):
@@ -14,12 +15,17 @@ def register_company_context_module(app, deps):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
-            return build_company_context_response(
+            payload = build_company_context_response(
                 cur,
                 current_user,
                 platform_staff_roles=platform_staff_roles,
                 client_account_roles=client_account_roles,
             )
+            allowed = targets()
+            for company in payload.get("companies", []):
+                if company.get("isDemo") and company.get("companyId") in allowed and not current_user.get("supportDataSession"):
+                    company["marketingPilot"] = True
+            return payload
         finally:
             cur.close()
             conn.close()

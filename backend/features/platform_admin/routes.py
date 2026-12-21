@@ -1877,6 +1877,7 @@ def register_platform_admin_routes(app, deps):
     yandex_folder_id = deps.get("yandex_folder_id") or ""
 
     from ..marketing.drafts import register_marketing, editor_enabled
+    from ..marketing.pilot_config import pilot_run
     register_marketing(app, deps, PLATFORM_MANAGE_ROLES, _system_write_audit)
     from .company_plans import register_company_plans
     register_company_plans(app, deps, SYSTEM_TARIFFS, PLATFORM_MANAGE_ROLES, PLATFORM_BILLING_ROLES, _system_write_audit)
@@ -2786,6 +2787,7 @@ def register_platform_admin_routes(app, deps):
         conn.close()
         return {
             "marketingEditor": editor_enabled() and _current_user.get("role") in PLATFORM_MANAGE_ROLES,
+            "marketingPilot": _current_user.get("role") == "system_owner" and bool(pilot_run()),
             "activeAccounts": active_accounts, "activeCompanies": active, "inDemo": in_demo,
             "sampleDemo": sample_demo, "suspended": suspended,
             "overdue": overdue, "monthRevenue": month_revenue, "yearRevenue": year_revenue,

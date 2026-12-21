@@ -10579,6 +10579,66 @@
           "callable": "_dep",
           "parameter": "current_user",
           "roles": [
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/system/marketing/pilot"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/system/marketing/pilot/launch/{draft_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/system/marketing/pilot/stop"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
             "billing_admin",
             "platform_admin",
             "system_owner"
@@ -11814,6 +11874,32 @@
         "GET"
       ],
       "path": "/users/company-context"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "директор",
+            "зам_директора"
+          ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/users/marketing-pilot/{issue_id}"
     },
     {
       "dependencies": [

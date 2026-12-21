@@ -1,0 +1,14 @@
+.pilot-offer{position:relative;isolation:isolate;display:flex;align-items:center;flex-wrap:wrap;gap:15px;margin:14px 0 18px;border-radius:18px;padding:18px 52px 18px 20px;background:#123d43;color:#fff;overflow:hidden;overflow-wrap:anywhere}
+.pilot-offer.pilot-blue{background:#293a70}
+.pilot-offer.pilot-clay{background:#80361e}
+.pilot-offer .pilot-background{position:absolute;inset:0;object-fit:cover;width:100%;height:100%;opacity:.22;z-index:-1}
+.pilot-offer .pilot-logo{width:62px;max-height:46px;object-fit:contain;border-radius:6px;background:white}
+.pilot-offer .pilot-copy{flex:1 1 240px;min-width:0;font-size:14px}
+.pilot-offer strong{display:block;font-size:20px;line-height:1.2;margin-top:6px}
+.pilot-offer p{margin:5px 0}
+.pilot-offer button{cursor:pointer;min-height:44px;border:0;border-radius:11px;font:inherit;font-weight:700}
+.pilot-offer .pilot-dismiss{position:absolute;right:4px;top:4px;width:44px;font-size:25px;background:transparent;color:white}
+.pilot-offer .pilot-action{background:#daff73;color:#132c32;padding:11px 16px;max-width:100%;white-space:normal}
+.pilot-offer button:focus-visible{outline:3px solid white;outline-offset:1px}
+@media(max-width:520px){.pilot-offer{padding:15px;gap:12px}.pilot-offer .pilot-copy{flex-basis:100%}.pilot-offer small{display:block;padding-right:36px}.pilot-offer .pilot-action{width:100%}}
+@media print{.pilot-offer{display:none!important}}
