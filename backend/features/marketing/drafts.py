@@ -121,7 +121,9 @@ def register_marketing(app, deps, roles, audit):
             cur.execute("""
                 SELECT * FROM (
                     SELECT DISTINCT ON (draft_id) draft_id AS id, version,
-                           content->>'name' AS name, saved_at AS "savedAt"
+                           content->>'name' AS name, saved_at AS "savedAt",
+                           coalesce(content->>'photo','')<>'' AS "hasPhoto",
+                           coalesce(content->>'logo','')<>'' AS "hasLogo"
                     FROM marketing_draft_versions
                     WHERE author_id=%s AND company_id IS NOT DISTINCT FROM %s
                     ORDER BY draft_id, version DESC

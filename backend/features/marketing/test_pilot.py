@@ -444,6 +444,13 @@ class PartnerTrials(unittest.TestCase):
         self.send('close',409,provided='14999',fees='0',aiCost='0')
         closed=self.send('close',provided='15000',fees='0',aiCost='1.21')
         self.assertEqual(closed['status'],'closed')
+        summary=self.api.get(self.root+'?month=2026-12').json()['summary']
+        self.assertEqual((summary['provided'],summary['ai'],summary['documents']),(1500000,121,1))
+        self.assertEqual(self.api.get(self.root+'?month=2026-11').json()['summary']['provided'],0)
+        self.assertEqual(self.api.get(self.root+'?month=2026-13').status_code,422)
+        self.actor.update(id=71)
+        self.assertEqual(self.api.get(self.root).json()['summary']['documents'],0)
+        self.actor.update(drafts.OWNER)
         self.assertGreater(closed['seconds'],0)
         self.assertEqual(len(closed['state']['windows']),3)
         self.send('refund',409,reference='R',amount='1')
@@ -719,7 +726,10 @@ class PortalTests(unittest.TestCase):
         self.send('complaint')
         row=self.send('refund',amount='1',reference='R1')
         self.assertEqual(row['state']['reviews'],['Проверить жалобу','Проверить возврат'])
-        self.assertEqual(self.send('resolve')['state']['review'],'Проверить возврат')
+        self.send('resolve',409,issue=2,decision='Сверка завершена')
+        s=self.send('resolve',issue=1,decision='Возврат поступил')['state']
+        self.assertEqual(s['review'],'Проверить жалобу')
+        self.assertEqual(s['resolutions'][0]['decision'],'Возврат поступил')
         self.assertIsNone(self.send('resolve')['state']['review'])
 
     def test_closed_comparison_survives_new_draft(self):

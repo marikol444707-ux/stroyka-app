@@ -280,7 +280,11 @@ def apply(cur, row, action, data):
     elif action == 'resolve':
         check(s.get('review'), 'Нет открытого замечания')
         reviews = s.setdefault('reviews', [s['review']])
-        reviews.pop(0)
+        issue = data.get('issue',0)
+        check(type(issue) is int and 0<=issue<len(reviews),'Обновите список замечаний')
+        reason=reviews.pop(issue)
+        s.setdefault('resolutions',[]).append(dict(at=moment().isoformat(),reason=reason,
+                                                   decision=data.get('decision','Подтверждено')))
         s['review'] = reviews[0] if reviews else None
     elif action == 'shift':
         check(not s.get('started') or today() < row['starts'], 'Начавшийся показ переносить нельзя')
@@ -357,6 +361,29 @@ def orders(cur, scope, order_id=None, offset=0, lock=True, query="", attention=F
     return cur.fetchall()
 
 
+def overview(cur, scope, month):
+    # One record per order. Amounts are classified by closing month, not cash date.
+    check(isinstance(month,str) and re.fullmatch('[0-9]{4}-(0[1-9]|1[0-2])',month),
+          'Проверьте месяц',422)
+    cur.execute("""SELECT count(*) FILTER (WHERE state->>'review' IS NOT NULL) AS reviews,
+                   count(*) FILTER (WHERE NOT (state ? 'cancelled') AND NOT (state ? 'closed')
+                    AND ends<%s) AS ended,
+                   count(*) FILTER (WHERE NOT (state ? 'cancelled') AND state->>'holdUntil' IS NOT NULL
+                    AND (state->>'holdUntil')::timestamptz > clock_timestamp()) AS held,
+                   count(*) FILTER (WHERE left(state#>>'{closed,date}',7)=%s) AS documents,
+                   coalesce(sum((state#>>'{closed,provided}')::bigint)
+                    FILTER (WHERE left(state#>>'{closed,date}',7)=%s),0)::bigint AS provided,
+                   coalesce(sum((state#>>'{closed,fees}')::bigint)
+                    FILTER (WHERE left(state#>>'{closed,date}',7)=%s),0)::bigint AS fees,
+                   coalesce(sum((state#>>'{closed,aiCost}')::bigint)
+                    FILTER (WHERE left(state#>>'{closed,date}',7)=%s),0)::bigint AS ai
+                   FROM marketing_partner_trials t JOIN marketing_draft_versions v
+                   ON t.draft_id=v.draft_id AND t.version=v.version
+                   WHERE v.author_id=%s AND v.company_id IS NOT DISTINCT FROM %s""",
+                (today(),month,month,month,month,*scope))
+    return dict(month=month,**cur.fetchone())
+
+
 def register_partners(app, deps, audit):
     owner = deps['require_roles']('system_owner')
 
@@ -367,7 +394,7 @@ def register_partners(app, deps, audit):
 
     @app.get(ROOT)
     def listing(request: Request, response: Response, offset: int = 0, q: str = '', attention: bool = False,
-                user: dict = Depends(owner)):
+                month: str = '', user: dict = Depends(owner)):
         check(len(q)<=80,'Слишком длинный запрос',422)
         scope = access(user, request, response)
         check(0 <= offset <= 1000000, 'Проверьте страницу', 422)
@@ -382,7 +409,8 @@ def register_partners(app, deps, audit):
                     if plan:
                         row['groups'] = report(cur,row,plan['minimum'],plan['alternative'])
                         row['stats'] = metrics(cur,row,row['groups'])
-            return dict(today=today(), portalEnabled=portal, partners={k:v['name'] for k,v in PARTNERS.items()},
+            summary=overview(cur,scope,month or today().strftime('%Y-%m'))
+            return dict(today=today(), summary=summary, portalEnabled=portal, partners={k:v['name'] for k,v in PARTNERS.items()},
                         items=[present(row) for row in rows[:25]], more=len(rows)>25)
 
     @app.put(ROOT+'/{order_id}')
@@ -391,7 +419,12 @@ def register_partners(app, deps, audit):
         scope = access(user, request, response)
         action = data.get('action')
         extra = {'settlement'} if action=='close' and 'settlement' in data else set()
-        if extra:
+        if action=='resolve' and ('issue' in data or 'decision' in data):
+            extra={'issue','decision'}
+            decision=data.get('decision')
+            check(isinstance(decision,str) and 4<=len(decision.strip())<=240
+                  and not re.search(r'[<>\x00-\x1f]',decision), 'Опишите решение',422)
+        if 'settlement' in extra:
             check(isinstance(data['settlement'],str) and len(data['settlement'])<=320
                   and not re.search(r'[<>\x00-\x1f]',data['settlement']), 'Проверьте основание',422)
         check(isinstance(action, str) and action in FIELDS and data.get('confirmed') is True
