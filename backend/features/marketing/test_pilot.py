@@ -652,7 +652,7 @@ class PortalTests(unittest.TestCase):
         self.create()
         self.confirm()
         self.launch()
-        with patch('backend.features.marketing.portal.secrets.choice',side_effect=['A','B']*5+['B']):
+        with patch('backend.features.marketing.portal.secrets.choice',return_value='A'):
             for cid in range(20,30):
                 result=self.request(self.sample,{'action':'open'},cid).json()
                 self.assertEqual(result['card']['title'],self.form['alternative' if cid%2 else 'title'])
@@ -694,6 +694,7 @@ class PortalTests(unittest.TestCase):
         self.submit()
         path=self.root+self.key+'/decision'
         self.assertEqual(self.request(path,dict(confirmed=True,withdraw=True)).status_code,200)
+        self.assertTrue(self.request(self.root).json()['items'][0]['withdrawn'])
         payload=dict(price='15000',confirmed=True)
         self.assertEqual(self.client.put(self.inbox+self.key,json=payload).status_code,409)
         for expire in [False,True]:
@@ -1014,3 +1015,93 @@ class PortalTests(unittest.TestCase):
         self.assertFalse(self.request(self.sample,dict(action='open'),20).json()['available'])
         self.assertEqual(self.request(self.sample,dict(pref,revision=1,interests=[]),20).status_code,200)
         self.assertTrue(self.request(self.sample,dict(action='open'),20).json()['available'])
+
+    def test_stale_view_does_not_confirm_moderation(self):
+        self.create()
+        self.confirm()
+        self.launch()
+        tickets=[self.request(self.sample,dict(action='open'),cid).json()['ticket'] for cid in (20,21)]
+        first=self.request(self.sample,dict(action='complaint',ticket=tickets[0]),20)
+        for action in ('complaint','hide','mute'):
+            with self.subTest(action=action):
+                stale=self.request(self.sample,dict(action=action,ticket=tickets[1]),21)
+                self.assertEqual(stale.status_code,409)
+        self.assertEqual(first.json().get('applied'),'complaint')
+        row=self.api.get('/system/marketing/partners').json()['items'][0]
+        self.assertEqual(len(row['state']['reviews']),1)
+
+    def test_minimum_ab_group_despite_one_sided_draws(self):
+        self.create()
+        self.confirm()
+        self.launch()
+        with patch('backend.features.marketing.portal.secrets.choice',return_value='A'):
+            for cid in range(20,30):
+                first=self.request(self.sample,dict(action='open'),cid).json()
+                again=self.request(self.sample,dict(action='open'),cid).json()
+                self.assertEqual(first['card'],again['card'])
+        self.date.return_value=(DAY+timedelta(days=2)).date()
+        order=self.request(self.root).json()['items'][0]['order']
+        self.assertEqual([g['opened'] for g in order['groups'] or []],[5,5])
+
+    def test_before_launch_reversal_restores_original_hold(self):
+        self.form.update(starts='2026-12-24',ends='2026-12-25')
+        self.create()
+        self.confirm()
+        self.launch()
+        result=self.send('reverse',reference='ABC')
+        self.assertIsNotNone(result['state'].get('holdUntil'))
+        original=result['state']['holdUntil']
+        self.send('resolve')
+        self.send('payment',amount='15000',payer='concrete',reference='AGAIN')
+        result=self.send('refund',amount='100',reference='PART')
+        self.assertEqual(result['state']['holdUntil'],original)
+        self.assertFalse(result['state']['active'])
+
+    def test_price_and_dates_reconfirmed_before_collecting_on_shift(self):
+        self.submit()
+        self.assertEqual(self.client.put(self.inbox+self.key,json=dict(price='15000',confirmed=True)).status_code,200)
+        row=self.api.get('/system/marketing/partners').json()['items'][0]
+        self.order='/system/marketing/partners/'+row['id']
+        def accept():
+            self.assertEqual(self.request(self.root+self.key+'/decision',
+                dict(confirmed=True,revision=self.revision,accept=True,priceOnly=True)).status_code,200)
+            self.revision+=1
+        self.revision=row['revision']
+        accept()
+        self.send('shift',starts='2026-12-23')
+        self.send('payment',409,reference='OUTDATED',payer='concrete',amount='15000')
+        self.assertFalse(self.request(self.root).json()['items'][0]['order']['priceAccepted'])
+        accept()
+        self.send('payment',reference='NEW',payer='concrete',amount='15000')
+
+    def test_editor_sees_accepted_status_without_order_details(self):
+        self.create()
+        self.viewer['role']='зам_директора'
+        with patch.dict(os.environ,MARKETING_PORTAL_EDITORS='[{"company":11,"user":111}]'):
+            item=self.request(self.root).json()['items'][0]
+            self.assertNotIn('order',item)
+            self.assertTrue(item.get('accepted'))
+
+    def test_old_paid_order_reversal_after_day_frees_dates(self):
+        self.form.update(starts='2026-12-24',ends='2026-12-25')
+        self.create()
+        with closing(self.connection()) as db, db.cursor() as cur:
+            cur.execute("""UPDATE marketing_partner_trials SET state=state-'originalHoldUntil',
+                           created_at=clock_timestamp()-interval '25 hours' WHERE id=%s""",
+                        (self.order.split('/')[-1],))
+        self.assertTrue(self.request(self.root,cid=12).json()['busy'])
+        self.assertEqual(self.send('reverse',reference='ABC')['status'],'expired')
+        self.assertFalse(self.request(self.root,cid=12).json()['busy'])
+        self.send('payment',409,reference='TOO-LATE',amount='15000',payer='concrete')
+        self.send('resolve')
+        self.send('cancel')
+        self.send('close',provided='0',aiCost='0',fees='0')
+
+    def test_started_order_does_not_lose_its_slot_on_refund(self):
+        self.create()
+        self.confirm()
+        self.launch()
+        result=self.send('refund',reference='PART',amount='50')
+        self.assertNotIn('holdUntil',result['state'])
+        self.assertFalse(result['state']['active'])
+        self.assertTrue(self.request(self.root,cid=12).json()['busy'])

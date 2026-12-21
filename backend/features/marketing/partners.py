@@ -228,6 +228,21 @@ def emergency_stop(cur, uid, draft=None):
     return len(rows)
 
 
+def restore_unpaid_hold(cur, row):
+    """A payment correction before service must not grant a new or unlimited booking."""
+    s=row['state']
+    if ('portal' not in s or s.get('cancelled') or s.get('holdUntil')
+            or totals(s)['balance'] >= row['snapshot']['price']
+            or (s.get('started') and today() >= row['starts'])):
+        return
+    # Orders paid before this fix do not store the original deadline.
+    if not s.get('originalHoldUntil'):
+        cur.execute("""SELECT created_at + interval '24 hours' AS deadline
+                       FROM marketing_partner_trials WHERE id=%s""",(row['id'],))
+        s['originalHoldUntil']=cur.fetchone()['deadline'].isoformat()
+    s['holdUntil']=s['originalHoldUntil']
+
+
 def apply(cur, row, action, data):
     s, doc = row['state'], row['snapshot']
     check(not s.get('closed'), 'Период закрыт')
@@ -257,19 +272,21 @@ def apply(cur, row, action, data):
                 check(day(doc['issued']) <= booked <= today(), 'Проверьте дату выписки')
             check(data['payer'] == doc['partner'], 'Плательщик не совпадает с рекламодателем')
             s['payments'][bank_ref] = dict(amount=amount, date=booked.isoformat(), source=action)
-            if totals(s)['balance'] >= doc['price']:
-                s.pop('holdUntil', None)
+            if totals(s)['balance'] >= doc['price'] and s.get('holdUntil'):
+                s['originalHoldUntil']=s.pop('holdUntil')
             if s['active']:
                 stop(s, 'Новое поступление после запуска')
         else:
             check(amount <= totals(s)['balance'], 'Недостаточный остаток для возврата')
             s['refunds'][bank_ref] = amount
+            restore_unpaid_hold(cur,row)
             stop(s, 'Проверить возврат')
     elif action == 'reverse':
         item = s['payments'].get(reference(data['reference']))
         check(item and not item.get('reversed') and totals(s)['balance'] >= item['amount'],
               'Операция не найдена, уже отменена или частично возвращена')
         item['reversed'] = True
+        restore_unpaid_hold(cur,row)
         stop(s, 'Проверить отмену поступления')
     elif action == 'cancel':
         s.update(cancelled=today().isoformat(), active=False, approved=None)
@@ -292,6 +309,9 @@ def apply(cur, row, action, data):
         check(start != row['starts'] and start.year < 9998, 'Укажите новую дату начала', 422)
         end = start + (row['ends']-row['starts'])
         reserve(cur, row['id'], start, end)
+        if portal and totals(s)['balance'] < doc['price']:
+            # A partially paid order needs approval of the new dates before another payment.
+            portal['priceAccepted']=False
         row.update(starts=start, ends=end)
         s.update(active=False, started=False, approved=None, receipt=None, receiptB=None)
         s['history'].append(dict(date=today().isoformat(), starts=start.isoformat(), ends=end.isoformat()))

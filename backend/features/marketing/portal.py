@@ -16,6 +16,7 @@ from .portal_config import settings, editor
 ROOT = '/users/marketing-advertiser'
 INBOX = '/system/marketing/proposals'
 SAMPLE = '/users/marketing-sample'
+WITHDRAWN = 'Заявка отозвана'
 
 
 def access(user, request, response, panel=False):
@@ -173,7 +174,10 @@ def proposals(cur, scope, cid=None, partner=None, offset=0, key=None, query='', 
     data = []
     for p in rows[:6]:
         item = {k:p[k] for k in ('id','creative','alternative','minimum','starts','ends','rejection')}
-        item.update(target=p['target'],audienceLabel=targeting.label(p['target']))
+        item.update(target=p['target'],audienceLabel=targeting.label(p['target']),withdrawn=p['rejection']==WITHDRAWN)
+        if author is not None:
+            # An editor can see the outcome of their own submission without seeing order terms.
+            item['accepted']=p['trial_id'] is not None
         if p['trial_id'] and author is None:
             item['order'] = public_order(cur, p)
         data.append(item)
@@ -293,6 +297,7 @@ def register_portal(app, get_db, require_roles, scoped_user, audit):
             check(settings()[0].get(p['advertiser_id']) == (*scope,p['partner']), 'Доступ отозван',403)
             demo(cur,p['advertiser_id'])
             reason = field(data['reason'],180) if 'reason' in data else None
+            check(reason!=WITHDRAWN,'Укажите причину возврата. Отозвать заявку может сам рекламодатель.',422)
             oid = None if reason else accept(cur,p,scope,data['price'])
             cur.execute("""UPDATE marketing_proposals SET trial_id=%s,rejection=%s,decided_at=clock_timestamp()
                            WHERE id=%s""",(oid,reason,key))
@@ -308,8 +313,8 @@ def register_portal(app, get_db, require_roles, scoped_user, audit):
                 demo(cur,cid)
                 p = proposals(cur,binding[:2],cid,binding[2],key=str(proposal_id))
                 check(not p['decided_at'],'Решение уже принято')
-                cur.execute("UPDATE marketing_proposals SET decided_at=clock_timestamp(), rejection='Заявка отозвана' WHERE id=%s",
-                            (str(proposal_id),))
+                cur.execute("UPDATE marketing_proposals SET decided_at=clock_timestamp(), rejection=%s WHERE id=%s",
+                            (WITHDRAWN,str(proposal_id)))
                 audit(cur,user,'marketing_withdraw','marketing_proposal',company_id=cid,details={'id':str(proposal_id)})
                 return {'withdrawn':True}
         price_only = data.get('priceOnly') is True
@@ -380,7 +385,10 @@ def register_portal(app, get_db, require_roles, scoped_user, audit):
                     cur.execute('DELETE FROM marketing_opt_out WHERE company_id=%s',(cid,))
                 audit(cur,user,'marketing_preference','marketing_panel',company_id=cid,details={'action':action})
                 return {'available':False,'disabled':action=='disable'}
-            return preview(cur,cid,user['id'],data.get('ticket'),action,user['role'])
+            result=preview(cur,cid,user['id'],data.get('ticket'),action,user['role'])
+            if action in ('complaint','hide','mute'):
+                check(result.get('applied')==action,'Показ уже изменился. Действие не выполнено.')
+            return result
 
 
 def preview(cur, cid, uid, ticket, action, role):
@@ -405,13 +413,26 @@ def preview(cur, cid, uid, ticket, action, role):
                                    company=cid,role=role)):
         return {'available':False}
     if opening:
-        arm = secrets.choice(('A','B')) if p['alternative'] else 'A'
+        arm='A'
+        if p['alternative']:
+            # FOR UPDATE OF t serializes first opens. Randomise ties and keep existing
+            # assignments, even if a legacy order started with uneven groups.
+            cur.execute("""SELECT count(*) FILTER (WHERE arm='A') AS a,
+                                  count(*) FILTER (WHERE arm='B') AS b
+                           FROM marketing_comparison WHERE trial_id=%s""",(p['trial_id'],))
+            counts=cur.fetchone()
+            if counts['a']==counts['b']:
+                arm=secrets.choice(('A','B'))
+            elif counts['a']>counts['b']:
+                arm='B'
         cur.execute("""INSERT INTO marketing_comparison(trial_id,company_id,arm,opened_by,ticket)
                        VALUES (%s,%s,%s,%s,%s) ON CONFLICT (trial_id,company_id) DO NOTHING""",
                     (p['trial_id'],cid,arm,uid,str(uuid4())))
     personal=delivery.touch(cur,order,cid,uid,action,ticket,p['advertiser_id'])
     if not personal:
         return {'available':False}
+    if action in ('complaint','hide','mute'):
+        return {'available':False,'applied':action}
     if action=='visible':
         return {'available':True}
     if action=='interest':

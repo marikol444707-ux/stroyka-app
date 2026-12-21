@@ -232,3 +232,34 @@ test('export is aggregate only, safe for spreadsheets and uses the closing amoun
   expect(placementCsv({...row,state:{}})).not.toContain('333,33');
   expect(placementCsv({...row,stats:{requests:0}})).not.toMatch(/Infinity|NaN/);
 });
+
+test('an expired card cannot show a successful complaint',async()=>{
+  global.fetch.mockResolvedValueOnce(ok({available:true,card:{title:'Блок'},ticket:'id'}))
+    .mockResolvedValueOnce(ok({available:false}));
+  render(view(8,{marketingAdvertiser:false,marketingSample:true}));
+  fireEvent.click(screen.getByText(/Проверка рекламы/));
+  fireEvent.click(screen.getByText('Посмотреть учебный макет'));
+  fireEvent.click(await screen.findByText('Пожаловаться'));
+  await waitFor(()=>expect(screen.queryByText('Пожаловаться')).toBeNull());
+  expect(screen.queryByText(/Жалоба зарегистрирована/)).toBeNull();
+  expect(screen.getByRole('alert')).toBeInTheDocument();
+});
+
+test('an accepted submission is no longer pending in the editor workspace',async()=>{
+  global.fetch.mockResolvedValue(ok({...info,editorOnly:true,items:[{id:'x',creative:{title:'Бетон'},starts:info.today,ends:info.today,accepted:true}]}));
+  render(view(7,{role:'зам_директора',marketingEditorOnly:true}));
+  open();
+  await screen.findByText(/Заявка принята/);
+  expect(screen.queryByText('Передано на рассмотрение')).toBeNull();
+  expect(screen.queryByText('Договор · печать')).toBeNull();
+});
+
+test('self-withdrawal is distinct from a return for edits',async()=>{
+  global.fetch.mockResolvedValue(ok({...info,items:[{id:'x',creative:{title:'Блоки',conditions:'Доставка',description:'До пятницы'},
+    starts:info.today,ends:info.today,alternative:'',minimum:5,rejection:'Заявка отозвана',withdrawn:true}]}));
+  render(view(7));
+  open();
+  await screen.findByText('Заявка отозвана');
+  expect(screen.queryByText('Исправить и подать заново')).toBeNull();
+  expect(screen.queryByText(/На доработку/)).toBeNull();
+});
