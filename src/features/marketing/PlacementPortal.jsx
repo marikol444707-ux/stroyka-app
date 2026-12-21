@@ -235,11 +235,12 @@ export function ProposalList({send,owner=false,onAccepted,onOrder}){
         {item.audienceLabel && <p>Аудитория · {item.audienceLabel}</p>}
         <Comparison groups={item.order?.groups} title={item.creative.title} alternative={item.alternative} minimum={item.minimum}/>
         {owner?<Review item={item} run={run}/>:item.order?<Order item={item} today={info.today} run={run}/>:
-          <p>{item.rejection?'На доработку · '+item.rejection:info.editorOnly?'Передано на рассмотрение':'На проверке у владельца'}</p>}
+          <p>{item.withdrawn?'Заявка отозвана':item.rejection?'На доработку · '+item.rejection:info.editorOnly?
+            (item.accepted?'Заявка принята. Заказ доступен директору.':'Передано на рассмотрение'):'На проверке у владельца'}</p>}
         {!owner && !info.editorOnly && !item.order && !item.rejection && <button type="button"
           onClick={()=>run(account+'/'+item.id+'/decision',{withdraw:true},'Отозвать заявку?')}>Отозвать заявку</button>}
         {!owner && item.order && <NewRequest send={send} info={info} run={run} source={item} copy/>}
-        {item.rejection && !owner && <NewRequest send={send} info={info} run={run} source={item}/>}
+        {item.rejection && !owner && <NewRequest send={send} info={info} run={run} source={item} copy={item.withdrawn}/>}
       </article>)}
       {offset>0 && <button type="button" onClick={()=>setOffset(offset-6)}>Назад на страницу</button>}
       {info.more && <button type="button" onClick={()=>setOffset(offset+6)}>Следующая страница</button>}
@@ -263,10 +264,16 @@ function Sample({director,send,id,requests,openKp}){
     try{
       const r=await send(sample,{method:'PUT',body:JSON.stringify(body)});
       if(!r.ok)throw new Error();
-      setResult(await r.json());
+      const next=await r.json();
+      if(['complaint','hide','mute'].includes(body.action) && next.applied!==body.action)throw new Error();
+      if(body.action==='interest' && !next.interested)throw new Error();
+      setResult(next);
       setNote(({hide:'Объявление скрыто.',mute:'Партнёр отключён для компании.',complaint:'Жалоба зарегистрирована, показ приостановлен.',
         disable:'Партнёрские макеты отключены для компании.',restore:'Ограничения компании сняты.'})[body.action]||'');
-    }catch{setError(true);setResult(null);}
+    }catch{
+      setError(body.action==='open'?'Макет недоступен.':'Нет подтверждения действия. Обновите кабинет и проверьте результат.');
+      setResult(null);
+    }
     finally{setBusy(false);}
   }
   useEffect(()=>{
@@ -275,7 +282,7 @@ function Sample({director,send,id,requests,openKp}){
     return ()=>clearTimeout(timer);
   },[result]);
   return <section className="mp-portal">
-    {error && <p role="alert">Макет недоступен.</p>}
+    {error && <p role="alert">{error}</p>}
     {result?.available?<><VisibleCard send={send} ticket={result.ticket}><Creative card={result.card}/></VisibleCard><p>Учебная маркировка · {result.receipt}</p>
       {result.interested?<p role="status">Отклик учтён. Контакты не переданы.</p>:
         <button type="button" disabled={busy} onClick={()=>act({action:'interest',ticket:result.ticket})}>Интересно</button>}

@@ -84,7 +84,6 @@ def touch(cur,row,cid,uid,action,ticket,advertiser):
             cur.execute("UPDATE marketing_partner_trials SET state=%s,revision=revision+1 WHERE id=%s",
                         (Json(row['state']),row['id']))
             event(cur,row['id'],row['revision']+1,uid,dict(action='complaint'))
-        return None
     return hit['ticket']
 
 

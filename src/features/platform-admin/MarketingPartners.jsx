@@ -50,6 +50,7 @@ function Operations({row,submit,today}){
   const action=(name,title,payload={},disabled=false,question=title+'?')=>
     <button type="button" disabled={disabled} onClick={()=>submit(name,payload,question,row)}>{title}</button>;
   const bank={reference:ref,amount};
+  const expired=row.status==='expired';
   return <>
     {s.portal?.priceAccepted===false && <p>Цена ещё не подтверждена рекламодателем.</p>}
     {s.holdUntil && row.status!=='expired' && !s.cancelled && <p>Бронь до {new Date(s.holdUntil).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})} МСК</p>}
@@ -77,7 +78,11 @@ function Operations({row,submit,today}){
       </div>
       <p>Для возврата нужен новый номер. Для отмены укажите номер исходного поступления.</p>
     </details>
-    {!s.cancelled && <>
+    {expired && !s.cancelled && <>
+      <p>Даты освобождены. Сверьте аванс и отмените заказ. Для нового размещения потребуется новая заявка.</p>
+      {action('cancel','Отменить заказ',{},false,'Отменить заказ? Возврат оформляется отдельно.')}
+    </>}
+    {!s.cancelled && !expired && <>
       <details>
         <summary>Маркировка и согласование</summary>
         {s.receiptB && <p>Заголовок Б · {s.portal.alternative} · {s.receiptB}</p>}
@@ -104,7 +109,7 @@ function Operations({row,submit,today}){
       {(!s.started || today<row.starts) && <div className="mk-actions">
         <label>Новое начало<input type="date" min={today} value={start} onChange={e=>setStart(e.target.value)}/></label>
         {action('shift','Перенести весь срок',{starts:start},!start || start===row.starts,
-          'Перенести размещение? Потребуется новая маркировка и согласование.')}
+          'Перенести размещение? Потребуются новая маркировка и согласование. До полной оплаты рекламодателю нужно повторно подтвердить даты.')}
       </div>}
     </>}
     {(s.cancelled || row.ends<today) && <details>

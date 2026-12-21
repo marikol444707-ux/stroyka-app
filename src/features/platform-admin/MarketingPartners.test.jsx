@@ -77,3 +77,15 @@ test('statement preview rejects unrelated invoices and posts only after confirma
   await screen.findByRole('status');
   expect(JSON.parse(send.mock.calls[1][1].body)).toMatchObject({action:'statement',invoice:'DEMO-1',amount:'12,31'});
 });
+
+test('expired reservations allow settlement and cancellation but not a fresh registration or shift',async()=>{
+  const expired={...row,status:'expired',balance:500,state:{...row.state,holdUntil:'2026-12-19T09:00:00Z'}};
+  const send=jest.fn(async()=>ok({...info,items:[expired]}));
+  render(<MarketingPartners {...props} sendJson={send}/>);
+  await screen.findByText('Бронь истекла');
+  expect(screen.getByText('Отменить заказ')).toBeEnabled();
+  expect(screen.getByText('Поступления и возвраты')).toBeInTheDocument();
+  expect(screen.queryByText('Перенести весь срок')).toBeNull();
+  expect(screen.queryByText('Сымитировать регистрацию')).toBeNull();
+  expect(screen.queryByText('Сверить строку учебной выписки')).toBeNull();
+});
