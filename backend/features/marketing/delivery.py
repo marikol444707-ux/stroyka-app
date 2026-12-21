@@ -117,3 +117,29 @@ def attribute(cur, cid, user, request_id, created, source):
                    WHERE ticket=%s AND company_id=%s AND viewer=%s ON CONFLICT DO NOTHING""",
                 (offers[0]['id'],sid,request_id,source['ticket'],cid,user['id']))
     check(cur.rowcount==1,'Запрос уже учтён')
+
+
+def metrics(cur, row, groups):
+    """Only aggregates. A closed period keeps its original reporting cut-off."""
+    s=row['state']
+    if 'finalStats' in s:
+        return s['finalStats']
+    if not groups:
+        return None
+    cur.execute("""SELECT count(DISTINCT company_id) FILTER (WHERE visible_at IS NOT NULL) AS views,
+                   count(DISTINCT company_id) FILTER (WHERE hidden) AS hidden,
+                   count(DISTINCT company_id) FILTER (WHERE complained) AS complaints
+                   FROM marketing_delivery WHERE trial_id=%s""",(row['id'],))
+    counts=dict(cur.fetchone())
+    cur.execute("SELECT count(*) AS n FROM marketing_rfq WHERE trial_id=%s",(row['id'],))
+    n=cur.fetchone()['n']
+    counts.update(requests=n,answers=0,selected=0)
+    if n:
+        cur.execute("""SELECT count(*) FILTER (WHERE o.responded_at IS NOT NULL) AS answers,
+                       count(*) FILTER (WHERE o.status='Утверждено' AND o.responded_at IS NOT NULL) AS selected
+                       FROM marketing_rfq r JOIN supplier_offers o ON o.id=r.offer_id AND o.company_id=r.company_id
+                       AND o.request_id=r.request_id AND o.supplier_id=r.supplier_id
+                       WHERE r.trial_id=%s""",(row['id'],))
+        counts.update(cur.fetchone())
+    return dict(opened=sum(group['opened'] for group in groups),
+                interested=sum(group['clicks'] for group in groups),**counts)

@@ -1,3 +1,4 @@
+import {Outcome,VisibleCard} from './Outcome';
 import {CampaignSearch,Milestones} from './CampaignTools';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {labels,period,printDocument,rub} from './placementDocuments';
@@ -138,6 +139,7 @@ function Order({item,run,today}){
     'Согласовать материалы, срок и стоимость '+rub(row.snapshot.price)+'?':'Отклонить заказ и остановить размещение?');
   return <>
     <Milestones row={row}/>
+    <Outcome row={row}/>
     <strong>{labels[row.status]} · {rub(row.snapshot.price)}</strong>
     <p>Поступило {rub(row.paid)} · Возвращено {rub(row.refunded)}</p>
     <div className="mp-row">
@@ -260,7 +262,7 @@ function Sample({send,id,requests,openKp}){
   },[result]);
   return <section className="mp-portal">
     {error && <p role="alert">Макет недоступен.</p>}
-    {result?.available?<><Creative card={result.card}/><p>Учебная маркировка · {result.receipt}</p>
+    {result?.available?<><VisibleCard send={send} ticket={result.ticket}><Creative card={result.card}/></VisibleCard><p>Учебная маркировка · {result.receipt}</p>
       {result.interested?<p role="status">Отклик учтён. Контакты не переданы.</p>:
         <button type="button" disabled={busy} onClick={()=>act({action:'interest',ticket:result.ticket})}>Интересно</button>}
       {result.supplier && openKp && <details>

@@ -330,7 +330,9 @@ def apply(cur, row, action, data):
                   'Период неполный. Укажите основание согласованной суммы')
         if portal:
             from .portal import report
+            from .delivery import metrics
             s['finalGroups'] = report(cur,row,portal['minimum'],portal['alternative'])
+            s['finalStats'] = metrics(cur,row,s['finalGroups'])
         s.update(active=False, closed=dict(date=today().isoformat(), provided=provided, seconds=actual,
                  settlement=data.get('settlement',''),
                  aiCost=money(data['aiCost'], zero=True), fees=money(data['fees'], zero=True)))
@@ -374,10 +376,12 @@ def register_partners(app, deps, audit):
             portal = any(v[:2] == scope for v in portal_settings()[0].values())
             if portal:
                 from .portal import report
+                from .delivery import metrics
                 for row in rows[:25]:
                     plan = row['state'].get('portal')
                     if plan:
                         row['groups'] = report(cur,row,plan['minimum'],plan['alternative'])
+                        row['stats'] = metrics(cur,row,row['groups'])
             return dict(today=today(), portalEnabled=portal, partners={k:v['name'] for k,v in PARTNERS.items()},
                         items=[present(row) for row in rows[:25]], more=len(rows)>25)
 
@@ -440,4 +444,6 @@ def register_partners(app, deps, audit):
             check(cur.rowcount == 1, 'Номер учебной операции уже учтён')
             audit(cur, user, 'marketing_partner_trial', 'marketing_partner_trial', company_id=scope[1],
                   details=dict(id=oid, action=action, version=result['version'], revision=result['revision']))
+            if 'finalGroups' in result['state']:
+                result.update(groups=result['state']['finalGroups'],stats=result['state'].get('finalStats'))
             return present(result)

@@ -136,3 +136,15 @@ test('archive and title search apply to the whole advertiser workspace',async()=
   fireEvent.change(screen.getByLabelText('Показать'),{target:{value:'archive'}});
   await waitFor(()=>expect(global.fetch.mock.calls.at(-1)[0]).toContain('q='+encodeURIComponent('А&Б')+'&tab=archive'));
 });
+
+test('completed period has a printable aggregate and a price based on the delivered amount',async()=>{
+  const order={status:'closed',starts:info.today,ends:info.today,current:true,revision:5,paid:120000,refunded:20000,
+    state:{history:[],closed:{provided:100000}},snapshot:{price:120000},
+    stats:{opened:10,interested:4,views:8,requests:2,answers:1,selected:0,hidden:0,complaints:0}};
+  global.fetch.mockResolvedValue(ok({...info,items:[{id:'xyz',creative:{title:'Бетон'},order}]}));
+  render(view(7));
+  open();
+  expect(await screen.findByText('Распечатать отчёт')).toBeEnabled();
+  expect(screen.getByText(/500,00/)).toBeInTheDocument();
+  expect(screen.queryByText(/за вычетом/)).toBeNull();
+});

@@ -104,14 +104,15 @@ def public_order(cur, p):
                    FROM marketing_partner_events WHERE trial_id=%s ORDER BY revision DESC LIMIT 100""",
                 (row['id'],))
     events=cur.fetchall()
-    return dict(events=events, snapshot=item['snapshot'], starts=item['starts'], ends=item['ends'],
+    groups=report(cur,row,p['minimum'],p['alternative'])
+    return dict(events=events, stats=delivery.metrics(cur,row,groups), snapshot=item['snapshot'], starts=item['starts'], ends=item['ends'],
                 version=item['version'], revision=item['revision'], current=item['current'],
                 status=item['status'], seconds=item['seconds'], paid=item['paid'], refunded=item['refunded'], balance=item['balance'],
                 holdUntil=s.get('holdUntil'), priceAccepted=portal.get('priceAccepted',True),
                 agreed=bool(portal.get('agreed')) and item['current'], refused=portal.get('refused'),
                 state=dict(history=s['history'], receipt=s.get('receipt'), receiptB=s.get('receiptB'),
                            closed={k:closed.get(k) for k in ('date','provided','settlement','seconds')} if closed else None),
-                groups=report(cur,row,p['minimum'],p['alternative']))
+                groups=groups)
 
 
 def proposals(cur, scope, cid=None, partner=None, offset=0, key=None, query='', tab='all', author=None):

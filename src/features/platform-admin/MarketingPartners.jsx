@@ -1,3 +1,4 @@
+import {Outcome} from '../marketing/Outcome';
 import Statement from '../marketing/Statement';
 import {CampaignSearch} from '../marketing/CampaignTools';
 import {useEffect,useRef,useState} from 'react';
@@ -122,6 +123,7 @@ function Trial({row,submit,today}){
     {row.seconds!=null && <p>Учебное размещение было включено в пределах срока {(row.seconds/3600).toFixed(2)} ч.</p>}
     {s.registrations?.length>0 && <details><summary>Квитанции учебного ОРД</summary>
       {s.registrations.map((r,i)=><p key={i}>{period(r)} · v{r.version} · {r.first || 'Отказ'} {r.second}</p>)}</details>}
+    <Outcome row={row} owner/>
     {s.portal && <Comparison groups={row.groups} minimum={s.portal.minimum} title={d.title} alternative={s.portal.alternative}/>}
     <dl>{metrics.map(([name,value])=><div key={name}><dt>{name}</dt><dd>{rub(value)}</dd></div>)}</dl>
     <div className="mk-actions">{['Договор',...(s.portal?.priceAccepted===false?[]:['Счёт']),...(s.history.length?['Допсоглашения']:[]),...(s.closed?['Акт']:[])].map(kind=>

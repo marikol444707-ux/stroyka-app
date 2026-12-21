@@ -735,7 +735,10 @@ class PortalTests(unittest.TestCase):
         url=drafts.ROOT+'/'+row['draftId']
         content=self.api.get(url).json()['content']
         self.assertEqual(self.api.put(url,json=dict(version=1,content={**content,'title':'Другой'})).status_code,200)
-        groups=self.request(self.root).json()['items'][0]['order']['groups']
+        order=self.request(self.root).json()['items'][0]['order']
+        self.assertEqual(order['stats']['opened'],10)
+        self.assertEqual(order['stats']['requests'],0)
+        groups=order['groups']
         self.assertEqual([g['opened'] for g in groups],[5,5])
 
     def test_unreachable_ab_rejected(self):
@@ -846,3 +849,24 @@ class PortalTests(unittest.TestCase):
             self.assertEqual(cur.fetchone()['n'],1)
             cur.execute("UPDATE company_supplier_links SET status='Архив'")
         self.assertIsNone(self.request(self.sample,dict(action='open'),20).json()['supplier'])
+
+    def test_visibility_uses_dwell_and_suppresses_small_groups(self):
+        self.form['alternative']=''
+        self.create()
+        self.confirm()
+        self.launch()
+        first=self.request(self.sample,dict(action='open'),20).json()
+        visible=dict(action='visible',ticket=first['ticket'])
+        self.assertEqual(self.request(self.sample,visible,20).status_code,409)
+        with closing(self.connection()) as db,db.cursor() as cur:
+            cur.execute("UPDATE marketing_delivery SET opened_at=clock_timestamp()-interval '3 seconds'")
+        for _ in range(2):
+            self.assertEqual(self.request(self.sample,visible,20).status_code,200)
+        self.date.return_value=(DAY+timedelta(days=2)).date()
+        self.assertIsNone(self.request(self.root).json()['items'][0]['order']['stats'])
+        self.date.return_value=DAY.date()
+        for cid in range(21,25):
+            self.request(self.sample,dict(action='open'),cid)
+        self.date.return_value=(DAY+timedelta(days=2)).date()
+        stats=self.request(self.root).json()['items'][0]['order']['stats']
+        self.assertEqual((stats['views'],stats['opened']),(1,5))
