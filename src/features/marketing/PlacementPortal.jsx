@@ -139,16 +139,23 @@ function Order({item,run,today}){
     <strong>{labels[row.status]} · {rub(row.snapshot.price)}</strong>
     <p>Поступило {rub(row.paid)} · Возвращено {rub(row.refunded)}</p>
     <div className="mp-row">
-      {['Договор','Счёт',...(s.history.length?['Допсоглашения']:[]),...(s.closed?['Акт']:[])].map(k=>
+      {['Договор',...(row.priceAccepted===false?[]:['Счёт']),...(s.history.length?['Допсоглашения']:[]),...(s.closed?['Акт']:[])].map(k=>
         <button type="button" key={k} onClick={()=>printDocument(row,k)}>{k} · печать</button>)}
     </div>
-    {!row.current?<p>Версия изменилась. Показ остановлен.</p>:row.refused?<p>Вы отказались от размещения.</p>:
-      !s.closed && row.status!=='cancelled' && row.ends>=today && (s.receipt?<>
+    {row.holdUntil && !s.closed && !['expired','cancelled'].includes(row.status) &&
+      <p>Бронь до {new Date(row.holdUntil).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})} МСК. Нужна полная оплата.</p>}
+    {row.refused?<p>Вы отказались от размещения.</p>:
+      !s.closed && !['cancelled','expired'].includes(row.status) && row.ends>=today && <>
+        {!row.current?<p>Версия изменилась. Показ остановлен.</p>:row.priceAccepted===false?
+          <button type="button" onClick={()=>run(account+'/'+item.id+'/decision',
+            {revision:row.revision,priceOnly:true,accept:true},'Подтвердить цену и срок? Макет согласуется отдельно.')}>Подтвердить цену и срок</button>
+          :s.receipt?<>
         <p>Учебная маркировка · {s.receipt}</p>
         {row.agreed?<p>Материалы и условия согласованы.</p>:
           <button type="button" className="mp-main" onClick={()=>decide(true)}>Согласовать материалы и цену</button>}
+        </>:<p>Ожидается учебная маркировка.</p>}
         <button type="button" onClick={()=>decide(false)}>{row.agreed?'Отозвать согласие':'Отклонить заказ'}</button>
-      </>:<p>Ожидается учебная маркировка.</p>)}
+      </>}
   </>;
 }
 
@@ -208,6 +215,8 @@ export function ProposalList({send,owner=false,onAccepted}){
         <Comparison groups={item.order?.groups} title={item.creative.title} alternative={item.alternative} minimum={item.minimum}/>
         {owner?<Review item={item} run={run}/>:item.order?<Order item={item} today={info.today} run={run}/>:
           <p>{item.rejection?'На доработку · '+item.rejection:'На проверке у владельца'}</p>}
+        {!owner && !item.order && !item.rejection && <button type="button"
+          onClick={()=>run(account+'/'+item.id+'/decision',{withdraw:true},'Отозвать заявку?')}>Отозвать заявку</button>}
         {item.rejection && !owner && <NewRequest info={info} run={run} source={item}/>}
       </article>)}
       {offset>0 && <button type="button" onClick={()=>setOffset(offset-6)}>Назад на страницу</button>}

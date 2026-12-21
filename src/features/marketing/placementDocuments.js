@@ -1,7 +1,7 @@
 const rub=kop=>kop==null?'—':(kop/100).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';
 const date=value=>value.split('-').reverse().join('.');
 const period=item=>date(item.starts)+' — '+date(item.ends);
-const labels={blocked:'Ожидает проверки',review:'Нужна сверка',cancelled:'Отменён',running:'Учебный показ',
+const labels={expired:'Бронь истекла',blocked:'Ожидает проверки',review:'Нужна сверка',cancelled:'Отменён',running:'Учебный показ',
   scheduled:'Запланирован',ready:'Готов к запуску',ended:'Завершён',closed:'Закрыт'};
 
 export function documentText(row,kind){

@@ -175,6 +175,9 @@ def register_marketing(app, deps, roles, audit):
                 saved = cur.fetchone()
                 if not saved:
                     raise HTTPException(409, 'Версия занята. Сохраните копию или загрузите изменения.')
+                if latest and latest['content'].get('topic') == 'partner':
+                    from .partners import emergency_stop
+                    emergency_stop(cur, scope[0], str(draft_id))
                 audit(cur, current_user, 'marketing_draft_saved', 'marketing_draft',
                       company_id=scope[1], details={'draftId': str(draft_id), 'version': version + 1})
                 return saved

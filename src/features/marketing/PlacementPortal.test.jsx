@@ -115,3 +115,17 @@ test('rework preserves the original rejected request and sends a new one',async(
   expect(path).toBe('/users/marketing-advertiser/proposal');
   expect(JSON.parse(opts.body)).toMatchObject({title:'Бетон',conditions:'Самовывоз с 9 утра',minimum:6});
 });
+
+test('price confirmation is separate and refusal is available before registration',async()=>{
+  const order={current:true,status:'blocked',starts:info.today,ends:info.today,revision:3,
+    state:{history:[]},snapshot:{price:100000},priceAccepted:false};
+  global.fetch.mockResolvedValue(ok({...info,items:[{id:'xyz',creative:{title:'Бетон'},order}]}));
+  render(view(7));
+  open();
+  expect(await screen.findByText('Отклонить заказ')).toBeEnabled();
+  expect(screen.queryByText(/Счёт · печать/)).toBeNull();
+  fireEvent.click(screen.getByText('Подтвердить цену и срок'));
+  await screen.findByRole('status');
+  expect(JSON.parse(global.fetch.mock.calls[1][1].body)).toEqual(
+    {revision:3,priceOnly:true,accept:true,confirmed:true});
+});

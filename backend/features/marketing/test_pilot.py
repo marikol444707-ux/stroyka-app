@@ -411,6 +411,8 @@ class PartnerTrials(unittest.TestCase):
         self.send('launch',409)
         self.assertEqual(self.send('refund',amount='14999.98',reference='R2')['balance'],0)
         self.send('resolve')
+        self.send('close',409,provided='0',fees='0',aiCost='0')
+        self.send('resolve')
         self.send('close',provided='0',fees='0',aiCost='0')
 
     def test_marking_rights_reprint_and_close(self):
@@ -439,7 +441,10 @@ class PartnerTrials(unittest.TestCase):
         self.assertFalse(self.api.get(self.root).json()['items'][0]['state']['active'])
         self.send('launch',409)
         self.send('close',409,provided='14999',fees='0',aiCost='0')
-        self.assertEqual(self.send('close',provided='15000',fees='0',aiCost='1.21')['status'],'closed')
+        closed=self.send('close',provided='15000',fees='0',aiCost='1.21')
+        self.assertEqual(closed['status'],'closed')
+        self.assertGreater(closed['seconds'],0)
+        self.assertEqual(len(closed['state']['windows']),3)
         self.send('refund',409,reference='R',amount='1')
         with patch.dict('backend.features.marketing.partners.SELLER',bank='Другой банк'):
             self.put(1,advertiser='ДемоБетон',title='Новая цена')
@@ -534,6 +539,10 @@ class PortalTests(unittest.TestCase):
         row=self.api.get('/system/marketing/partners').json()['items'][0]
         self.order='/system/marketing/partners/'+row['id']
         self.revision=row['revision']
+        self.send('payment',409,reference='UNCONFIRMED',amount='15000',payer='concrete')
+        self.assertEqual(self.request(self.root+self.key+'/decision',
+            dict(confirmed=True,revision=self.revision,accept=True,priceOnly=True)).status_code,200)
+        self.revision+=1
         self.send('payment',reference='ABC',amount='15000',payer='concrete')
         self.register()
 
@@ -658,3 +667,77 @@ class PortalTests(unittest.TestCase):
         with closing(self.connection()) as db, db.cursor() as cur:
             cur.execute("UPDATE marketing_comparison SET opened_by=100 WHERE arm='B'")
         self.assertIsNone(self.request(self.root).json()['items'][0]['order']['groups'])
+
+    def test_refusal_before_first_day_cannot_be_billed(self):
+        self.create()
+        self.send('shift',starts='2026-12-22')
+        self.register()
+        self.confirm()
+        self.launch()
+        self.confirm(False)
+        self.date.return_value=(DAY+timedelta(days=5)).date()
+        self.send('resolve')
+        self.send('close',409,provided='15000',fees='0',aiCost='0')
+        self.send('refund',amount='15000',reference='RB')
+        self.send('resolve')
+        self.send('close',provided='0',fees='0',aiCost='0')
+
+    def test_withdraw_reject_and_expire_before_receipt(self):
+        self.submit()
+        path=self.root+self.key+'/decision'
+        self.assertEqual(self.request(path,dict(confirmed=True,withdraw=True)).status_code,200)
+        payload=dict(price='15000',confirmed=True)
+        self.assertEqual(self.client.put(self.inbox+self.key,json=payload).status_code,409)
+        for expire in [False,True]:
+            self.key='/'+str(uuid4())
+            self.submit()
+            self.assertEqual(self.client.put(self.inbox+self.key,json=payload).status_code,200)
+            self.revision=1
+            self.assertTrue(self.request(self.root,cid=12).json()['busy'])
+            if expire:
+                with closing(self.connection()) as db,db.cursor() as cur:
+                    cur.execute('''UPDATE marketing_partner_trials SET state=jsonb_set(state,'{holdUntil}',
+                                to_jsonb(clock_timestamp()-interval '1 hour'))''')
+                self.assertEqual(self.request(self.root+self.key+'/decision',dict(
+                    revision=1,confirmed=True,accept=True,priceOnly=True)).status_code,409)
+            else:
+                self.confirm(False)
+            self.assertEqual(self.request(self.root,cid=12).json()['busy'],[])
+
+    def test_stop_includes_partner_and_stale_ticket(self):
+        self.create()
+        self.confirm()
+        self.launch()
+        ticket=self.request(self.sample,dict(action='open'),20).json()['ticket']
+        self.assertEqual(self.client.post(ADMIN+'/stop',json={'stopAll':True}).json()['stopped'],1)
+        for cmd in [dict(action='open'),dict(action='interest',ticket=ticket)]:
+            self.assertFalse(self.request(self.sample,cmd,20).json()['available'])
+
+    def test_reviews_not_overwritten(self):
+        self.create()
+        self.send('complaint')
+        row=self.send('refund',amount='1',reference='R1')
+        self.assertEqual(row['state']['reviews'],['Проверить жалобу','Проверить возврат'])
+        self.assertEqual(self.send('resolve')['state']['review'],'Проверить возврат')
+        self.assertIsNone(self.send('resolve')['state']['review'])
+
+    def test_closed_comparison_survives_new_draft(self):
+        self.create()
+        self.confirm()
+        self.launch()
+        with patch('backend.features.marketing.portal.secrets.choice',side_effect=['A','B']*5):
+            for cid in range(20,30):
+                self.request(self.sample,dict(action='open'),cid)
+        self.date.return_value=(DAY+timedelta(days=2)).date()
+        row=self.send('close',provided='15000',fees='0',aiCost='0')
+        url=drafts.ROOT+'/'+row['draftId']
+        content=self.api.get(url).json()['content']
+        self.assertEqual(self.api.put(url,json=dict(version=1,content={**content,'title':'Другой'})).status_code,200)
+        groups=self.request(self.root).json()['items'][0]['order']['groups']
+        self.assertEqual([g['opened'] for g in groups],[5,5])
+
+    def test_unreachable_ab_rejected(self):
+        self.form['minimum']=6
+        self.assertEqual(self.request(self.root+self.key,self.form).status_code,422)
+        self.form['alternative']=''
+        self.submit()

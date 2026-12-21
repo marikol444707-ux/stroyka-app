@@ -1,7 +1,7 @@
 """Opt-in, invitation-only demo portal. No public delivery, external URLs or file references."""
 import re
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
 from fastapi import Depends, HTTPException, Request, Response
@@ -70,13 +70,16 @@ def calendar(cur):
     cur.execute("""SELECT DISTINCT d::date AS day FROM marketing_partner_trials t
                    CROSS JOIN LATERAL generate_series(greatest(t.starts,%s::date)::timestamp,
                        least(t.ends,%s::date)::timestamp,interval '1 day') d
-                   WHERE t.starts<=%s AND t.ends>=%s AND NOT (state ? 'cancelled') ORDER BY day""",
+                   WHERE t.starts<=%s AND t.ends>=%s AND NOT (state ? 'cancelled')
+                   AND coalesce((state->>'holdUntil')::timestamptz > clock_timestamp(), true) ORDER BY day""",
                 (first,last,last,first))
     return dict(today=first, until=last, busy=[row['day'] for row in cur.fetchall()])
 
 
 def report(cur, row, minimum, alternative):
-    if trials.today() <= row['ends'] or row['state'].get('cancelled') or not row['current']:
+    if 'finalGroups' in row['state']:
+        return row['state']['finalGroups']
+    if trials.today() <= row['ends'] or row['state'].get('cancelled'):
         return None
     cur.execute("""SELECT arm,count(*) AS opened,count(interested_at) AS clicks,
                           count(DISTINCT opened_by) AS people
@@ -98,7 +101,8 @@ def public_order(cur, p):
     closed = s.get('closed')
     return dict(snapshot=item['snapshot'], starts=item['starts'], ends=item['ends'],
                 version=item['version'], revision=item['revision'], current=item['current'],
-                status=item['status'], paid=item['paid'], refunded=item['refunded'], balance=item['balance'],
+                status=item['status'], seconds=item['seconds'], paid=item['paid'], refunded=item['refunded'], balance=item['balance'],
+                holdUntil=s.get('holdUntil'), priceAccepted=portal.get('priceAccepted',True),
                 agreed=bool(portal.get('agreed')) and item['current'], refused=portal.get('refused'),
                 state=dict(history=s['history'], receipt=s.get('receipt'),
                            closed={k:closed[k] for k in ('date','provided')} if closed else None),
@@ -142,14 +146,16 @@ def proposals(cur, scope, cid=None, partner=None, offset=0, key=None):
 
 
 def accept(cur, p, scope, price):
+    trials.capacity(cur,p['minimum'],p['alternative'])
     draft, oid = str(uuid4()), str(uuid4())
     cur.execute("""INSERT INTO marketing_draft_versions(author_id,company_id,draft_id,version,content)
                    VALUES (%s,%s,%s,1,%s)""", (*scope,draft,Json(p['creative'])))
     trials.issue(cur,scope,oid,dict(draftId=draft,version=1,partner=p['partner'],price=price,
                                    starts=p['starts'].isoformat(),ends=p['ends'].isoformat()))
-    portal = dict(company=p['advertiser_id'], alternative=p['alternative'],minimum=p['minimum'])
-    cur.execute("""UPDATE marketing_partner_trials SET state=jsonb_set(state,'{portal}',%s)
-                   WHERE id=%s""",(Json(portal),oid))
+    portal = dict(priceAccepted=False,company=p['advertiser_id'], alternative=p['alternative'],minimum=p['minimum'])
+    cur.execute("""UPDATE marketing_partner_trials SET state=state || %s
+                   WHERE id=%s""",(Json(dict(portal=portal,holdUntil=(
+                       datetime.now(trials.MOSCOW)+timedelta(hours=24)).isoformat())),oid))
     event(cur,oid,1,scope[0],dict(action='accept',proposal=str(p['id']),price=price))
     return oid
 
@@ -194,6 +200,7 @@ def register_portal(app, get_db, require_roles, scoped_user, audit):
                 check((old['submitted_by'],old['starts'],old['ends'],old['creative'],old['alternative'],old['minimum'])
                       == (user['id'],starts,ends,creative,b,data['minimum']), 'Создайте новую заявку')
             else:
+                trials.capacity(cur,data['minimum'],b)
                 audit(cur,user,'marketing_submission','marketing_proposal',company_id=cid,details={'id':key})
             return {'id':key}
 
@@ -226,7 +233,17 @@ def register_portal(app, get_db, require_roles, scoped_user, audit):
     @app.put(ROOT+'/{proposal_id}/decision')
     def decision(proposal_id: UUID, data: dict, request: Request, response: Response, user: dict=Depends(director)):
         cid, binding = access(user,request,response)
-        check(set(data)=={'revision','confirmed','accept'} and type(data['revision']) is int
+        if data == {'withdraw':True,'confirmed':True} and data['confirmed'] is True and data['withdraw'] is True:
+            with _transaction(get_db) as cur:
+                demo(cur,cid)
+                p = proposals(cur,binding[:2],cid,binding[2],key=str(proposal_id))
+                check(not p['decided_at'],'Решение уже принято')
+                cur.execute("UPDATE marketing_proposals SET decided_at=clock_timestamp(), rejection='Заявка отозвана' WHERE id=%s",
+                            (str(proposal_id),))
+                audit(cur,user,'marketing_withdraw','marketing_proposal',company_id=cid,details={'id':str(proposal_id)})
+                return {'withdrawn':True}
+        price_only = data.get('priceOnly') is True
+        check(set(data)==({'revision','confirmed','accept'} | ({'priceOnly'} if price_only else set())) and type(data['revision']) is int
               and type(data['accept']) is bool and data['confirmed'] is True, 'Подтвердите решение',422)
         with _transaction(get_db) as cur:
             demo(cur,cid)
@@ -234,15 +251,25 @@ def register_portal(app, get_db, require_roles, scoped_user, audit):
             check(p['trial_id'], 'Заказ не оформлен')
             row = trials.orders(cur,binding[:2],p['trial_id'])[0]
             s = row['state']
-            check(row['current'] and data['revision']==row['revision'] and not s.get('closed')
-                  and not s.get('cancelled') and trials.today()<=row['ends'] and s.get('receipt'),
+            check(data['revision']==row['revision'] and not s.get('closed') and not s.get('cancelled')
+                  and (not data['accept'] or (row['current'] and not trials.expired(s)
+                       and trials.today()<=row['ends'] and (price_only or
+                       (s.get('receipt') and s['portal'].get('priceAccepted',True))))),
                   'Обновите заказ. Проверьте период, версию и маркировку.')
             check(not s['portal'].get('refused') and not (s['portal'].get('agreed') and data['accept']),
                   'Решение уже принято')
-            s['portal'].update(agreed=data['accept'],refused=not data['accept'])
-            s.update(approved=None,active=False)
+            if price_only:
+                check(data['accept'] and s['portal'].get('priceAccepted') is False,'Цена уже согласована')
+                s['portal']['priceAccepted'] = True
+            else:
+                s['portal'].update(agreed=data['accept'],refused=not data['accept'])
+                s.update(approved=None,active=False)
             if not data['accept']:
+                if trials.today() < row['starts']:
+                    s['started'] = False
+                s.update(cancelled=trials.today().isoformat())
                 trials.stop(s,'Рекламодатель отклонил размещение')
+            trials.finish_window(s,'decision')
             cur.execute("""UPDATE marketing_partner_trials SET state=%s,revision=revision+1 WHERE id=%s""",
                         (Json(s),p['trial_id']))
             event(cur,p['trial_id'],row['revision']+1,user['id'],dict(action='decision',**data))

@@ -45,7 +45,9 @@ function Operations({row,submit,today}){
     <button type="button" disabled={disabled} onClick={()=>submit(name,payload,question,row)}>{title}</button>;
   const bank={reference:ref,amount};
   return <>
-    {s.review && <div className="mk-actions">{action('resolve','Завершить проверку',{},false,'Причина остановки устранена? Показ останется на паузе.')}</div>}
+    {s.portal?.priceAccepted===false && <p>Цена ещё не подтверждена рекламодателем.</p>}
+    {s.holdUntil && row.status!=='expired' && !s.cancelled && <p>Бронь до {new Date(s.holdUntil).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})} МСК</p>}
+    {s.review && <div className="mk-actions">{action('resolve','Завершить проверку',{},false,s.review+' — вопрос решён? Остальные проверки сохранятся.')}</div>}
     <details>
       <summary>Поступления и возвраты</summary>
       {Object.entries(s.payments).map(([k,v])=><p key={k}>{k} · {rub(v.amount)} · {v.reversed?'Отменено':date(v.date)}</p>)}
@@ -110,9 +112,10 @@ function Trial({row,submit,today}){
   return <article>
     <div className="mk-row"><strong>{d.buyer.name} · {d.title} · v{row.version}</strong><b>{labels[row.status]}</b></div>
     <p>{period(row)} · {d.placement}</p>
+    {row.seconds!=null && <p>Учебное размещение было включено в пределах срока {(row.seconds/3600).toFixed(2)} ч.</p>}
     {s.portal && <Comparison groups={row.groups} minimum={s.portal.minimum} title={d.title} alternative={s.portal.alternative}/>}
     <dl>{metrics.map(([name,value])=><div key={name}><dt>{name}</dt><dd>{rub(value)}</dd></div>)}</dl>
-    <div className="mk-actions">{['Договор','Счёт',...(s.history.length?['Допсоглашения']:[]),...(s.closed?['Акт']:[])].map(kind=>
+    <div className="mk-actions">{['Договор',...(s.portal?.priceAccepted===false?[]:['Счёт']),...(s.history.length?['Допсоглашения']:[]),...(s.closed?['Акт']:[])].map(kind=>
       <button type="button" key={kind} onClick={()=>printDocument(row,kind)}>{kind} · печать</button>)}</div>
     {!s.closed && <>
       {!!row.blockers.length && <p>{row.blockers.join(' · ')}</p>}
