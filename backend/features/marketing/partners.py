@@ -94,9 +94,12 @@ def expired(s):
     return bool(s.get('holdUntil') and datetime.fromisoformat(s['holdUntil']) <= datetime.now(MOSCOW))
 
 
-def capacity(cur, minimum, alternative):
+def capacity(cur, minimum, alternative, advertiser):
+    from .delivery import audience
     cur.execute("""SELECT count(*) AS total FROM companies WHERE id=ANY(%s::int[])
-                   AND is_demo AND active AND suspended_at IS NULL""", (list(portal_settings()[1]),))
+                   AND is_demo AND active AND suspended_at IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM marketing_opt_out o WHERE o.company_id=companies.id
+                                   AND advertiser IN (0,%s))""", (list(audience(advertiser)),advertiser))
     check(cur.fetchone()['total'] >= minimum * (2 if alternative else 1),
           'Не хватает компаний. Уменьшите минимум или оставьте один заголовок.', 422)
 
@@ -237,7 +240,7 @@ def apply(cur, row, action, data):
     if portal and action in ('payment','statement'):
         check(portal.get('priceAccepted', True), 'Сначала подтвердите цену в кабинете рекламодателя')
     if portal and action == 'launch':
-        capacity(cur,portal['minimum'],portal['alternative'])
+        capacity(cur,portal['minimum'],portal['alternative'],portal['company'])
     if portal and action in ('shift','register'):
         portal.update(agreed=False, refused=False)
     if portal and action in ('approve','launch'):

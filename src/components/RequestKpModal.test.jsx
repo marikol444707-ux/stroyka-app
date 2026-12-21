@@ -63,3 +63,21 @@ it('selects every supplier of exactly the request category and waits for send',(
   fireEvent.click(screen.getByRole('button',{name:'Отправить (3)'}));
   expect(send).toHaveBeenCalledWith(expect.any(String),{'11':[0],'12':[0],'13':[0]});
 });
+
+it('allows explicit attribution to a manually chosen supplier without preselection',async()=>{
+  const origin={requestId:7,supplierId:2,name:'Завод',companyId:20,ticket:'t'};
+  const send=jest.fn(async()=>({error:'Тест завершён'}));
+  render(<RequestKpModal showRequestKpModal={7} setShowRequestKpModal={jest.fn()}
+    C={{}} card={{}} btnG={{}} btnO={{}} badge={()=>null}
+    supplyRequests={[{id:7}]} parseSupplyItems={()=>[{materialName:'Бетон',quantity:2,unit:'м³'}]}
+    renderSupplyRequestOrigin={()=>null} suggestedSuppliers={{suppliers:[{id:2,name:'Завод'}],marketingSource:origin}}
+    selectedSupplierIds={[2]} setSelectedSupplierIds={jest.fn()} sendKpRequest={send}/>);
+  const consent=screen.getByLabelText(/Учесть запрос/);
+  expect(consent).not.toBeChecked();
+  fireEvent.click(consent);
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Ответить на КП до (МСК)'),{target:{value:'2099-09-21T14:00'}});
+  fireEvent.click(screen.getByRole('button',{name:'Отправить (1)'}));
+  await screen.findByText('Тест завершён');
+  expect(send.mock.calls[0][2]).toBe(origin);
+});

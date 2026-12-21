@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 from fastapi import Depends, HTTPException, Request, Response
 from psycopg2.extras import Json
 
-from . import partners as trials
+from . import delivery, partners as trials
 from .drafts import _picture, _scope
 from .partners import check
 from .pilot import _transaction
@@ -167,7 +167,7 @@ def proposals(cur, scope, cid=None, partner=None, offset=0, key=None, query='', 
 
 
 def accept(cur, p, scope, price):
-    trials.capacity(cur,p['minimum'],p['alternative'])
+    trials.capacity(cur,p['minimum'],p['alternative'],p['advertiser_id'])
     draft, oid = str(uuid4()), str(uuid4())
     cur.execute("""INSERT INTO marketing_draft_versions(author_id,company_id,draft_id,version,content)
                    VALUES (%s,%s,%s,1,%s)""", (*scope,draft,Json(p['creative'])))
@@ -226,7 +226,7 @@ def register_portal(app, get_db, require_roles, scoped_user, audit):
                 check((old['submitted_by'],old['starts'],old['ends'],old['creative'],old['alternative'],old['minimum'])
                       == (user['id'],starts,ends,creative,b,data['minimum']), 'Создайте новую заявку')
             else:
-                trials.capacity(cur,data['minimum'],b)
+                trials.capacity(cur,data['minimum'],b,cid)
                 audit(cur,user,'marketing_submission','marketing_proposal',company_id=cid,details={'id':key})
             return {'id':key}
 
@@ -306,26 +306,38 @@ def register_portal(app, get_db, require_roles, scoped_user, audit):
     @app.put(SAMPLE)
     def sample(data: dict, request: Request, response: Response, user: dict=Depends(director)):
         cid,_ = access(user,request,response,panel=True)
-        opening = data == {'action':'open'}
-        check(opening or (set(data)=={'action','ticket'} and data['action']=='interest'),
-              'Недоступное действие',422)
+        action=data.get('action')
+        check(isinstance(action,str) and (
+            (set(data)=={'action'} and action in ('open','disable','restore')) or
+            (set(data)=={'action','ticket'} and action in ('interest','visible','hide','mute','complaint'))),
+            'Недоступное действие',422)
         with _transaction(get_db) as cur:
             demo(cur,cid)
-            return preview(cur,cid,user['id'],None if opening else data['ticket'],opening)
+            if action in ('disable','restore'):
+                if action=='disable':
+                    delivery.opt_out(cur,cid,user['id'],0)
+                else:
+                    cur.execute('DELETE FROM marketing_opt_out WHERE company_id=%s',(cid,))
+                audit(cur,user,'marketing_preference','marketing_panel',company_id=cid,details={'action':action})
+                return {'available':False,'disabled':action=='disable'}
+            return preview(cur,cid,user['id'],data.get('ticket'),action)
 
 
-def preview(cur, cid, uid, ticket, opening):
+def preview(cur, cid, uid, ticket, action):
+    opening=action=='open'
     # Deliberately opened by the test panel. No automatic calls on the main work screen.
     cur.execute("""SELECT p.owner_id,p.workspace,p.partner,p.advertiser_id,p.creative,p.alternative,p.trial_id
                    FROM marketing_proposals p JOIN marketing_partner_trials t ON t.id=p.trial_id
                    JOIN companies c ON c.id=p.advertiser_id AND c.is_demo AND c.active AND c.suspended_at IS NULL
                    WHERE %s BETWEEN t.starts AND t.ends AND NOT (t.state ? 'cancelled')
-                     AND t.state->>'active'='true' FOR SHARE OF t""", (trials.today(),))
+                     AND t.state->>'active'='true' FOR UPDATE OF t""", (trials.today(),))
     rows = cur.fetchall()
     if len(rows) != 1:
         return {'available':False}
     p = rows[0]
     scope = (p['owner_id'],p['workspace'])
+    if not delivery.allowed(cur,p['advertiser_id'],cid):
+        return {'available':False}
     if settings()[0].get(p['advertiser_id']) != (*scope,p['partner']):
         return {'available':False}
     order = trials.orders(cur,scope,p['trial_id'],lock=False)[0]
@@ -336,10 +348,14 @@ def preview(cur, cid, uid, ticket, opening):
         cur.execute("""INSERT INTO marketing_comparison(trial_id,company_id,arm,opened_by,ticket)
                        VALUES (%s,%s,%s,%s,%s) ON CONFLICT (trial_id,company_id) DO NOTHING""",
                     (p['trial_id'],cid,arm,uid,str(uuid4())))
-    else:
-        check(isinstance(ticket,str) and len(ticket)==36,'Ошибка номера показа',422)
+    personal=delivery.touch(cur,order,cid,uid,action,ticket,p['advertiser_id'])
+    if not personal:
+        return {'available':False}
+    if action=='visible':
+        return {'available':True}
+    if action=='interest':
         cur.execute("""UPDATE marketing_comparison SET interested_at=coalesce(interested_at,clock_timestamp())
-                       WHERE trial_id=%s AND company_id=%s AND ticket::text=%s""",(p['trial_id'],cid,ticket))
+                       WHERE trial_id=%s AND company_id=%s""",(p['trial_id'],cid))
         check(cur.rowcount==1, 'Показ не найден',404)
     cur.execute("""SELECT ticket,arm,interested_at FROM marketing_comparison
                    WHERE trial_id=%s AND company_id=%s""",(p['trial_id'],cid))
@@ -348,5 +364,6 @@ def preview(cur, cid, uid, ticket, opening):
     if assignment['arm']=='B':
         card['title'] = p['alternative']
     receipt = order['state']['receiptB' if assignment['arm']=='B' else 'receipt']
-    return dict(available=True,card=card,ticket=assignment['ticket'],receipt=receipt,
+    return dict(available=True,card=card,ticket=personal,receipt=receipt,
+                supplier=delivery.supplier(cur,p['advertiser_id'],cid),
                 interested=bool(assignment['interested_at']))

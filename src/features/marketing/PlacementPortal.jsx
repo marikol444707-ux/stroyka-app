@@ -231,17 +231,25 @@ export function ProposalList({send,owner=false,onAccepted}){
   </section>;
 }
 
-function Sample({send}){
+function Sample({send,id,requests,openKp}){
+  const [chosen,setChosen]=useState('');
+  const [note,setNote]=useState('');
+  const eligible=(requests||[]).filter(r=>Number(r.companyId || r.company_id)===Number(id)
+    && ['Утверждена','КП запрошены'].includes(r.status));
   const [result,setResult]=useState(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState(false);
   async function act(body){
     setBusy(true);
     setError(false);
+    setNote('');
+    if(body.action==='open')setChosen('');
     try{
       const r=await send(sample,{method:'PUT',body:JSON.stringify(body)});
       if(!r.ok)throw new Error();
       setResult(await r.json());
+      setNote(({hide:'Объявление скрыто.',mute:'Партнёр отключён для компании.',complaint:'Жалоба зарегистрирована, показ приостановлен.',
+        disable:'Партнёрские макеты отключены для компании.',restore:'Ограничения компании сняты.'})[body.action]||'');
     }catch{setError(true);setResult(null);}
     finally{setBusy(false);}
   }
@@ -255,15 +263,38 @@ function Sample({send}){
     {result?.available?<><Creative card={result.card}/><p>Учебная маркировка · {result.receipt}</p>
       {result.interested?<p role="status">Отклик учтён. Контакты не переданы.</p>:
         <button type="button" disabled={busy} onClick={()=>act({action:'interest',ticket:result.ticket})}>Интересно</button>}
+      {result.supplier && openKp && <details>
+        <summary>Запросить КП · {result.supplier.name}</summary>
+        <p>Выберите утверждённую заявку. В снабжении проверьте позиции, получателей и данные заявки перед отправкой. Автоматической отправки нет.</p>
+        <label>Заявка снабжения<select value={chosen} onChange={e=>setChosen(e.target.value)}>
+          <option value="">Выберите заявку</option>
+          {eligible.map(r=><option key={r.id} value={r.id}>№ {r.id} · {r.materialName}</option>)}
+        </select></label>
+        {!eligible.length && <p>Нет утверждённых заявок в выбранной компании.</p>}
+        <button type="button" disabled={!eligible.some(r=>String(r.id)===chosen) || busy}
+          onClick={()=>openKp(Number(chosen),{companyId:Number(id),supplierId:result.supplier.id,
+            name:result.supplier.name,ticket:result.ticket})}>Перейти к выбору поставщиков</button>
+      </details>}
+      <button type="button" disabled={busy} onClick={()=>act({action:'hide',ticket:result.ticket})}>Скрыть</button>
+      <button type="button" disabled={busy} onClick={()=>window.confirm('Отключить этого партнёра для компании?') &&
+        act({action:'mute',ticket:result.ticket})}>Отключить партнёра</button>
+      <button type="button" disabled={busy} onClick={()=>window.confirm('Приостановить показ и направить жалобу владельцу?') &&
+        act({action:'complaint',ticket:result.ticket})}>Пожаловаться</button>
       <button type="button" disabled={busy} onClick={()=>setResult(null)}>Закрыть макет</button></>:<>
       <p>Для сравнения учитывается одно открытие и один отклик от компании. Заявка не создаётся.</p>
-      {result && <p>Сейчас нет активного макета.</p>}
+      {note?<p role="status">{note}</p>:result && <p>Сейчас нет активного макета.</p>}
+      <details><summary>Настройки компании</summary>
+        <button type="button" disabled={busy} onClick={()=>window.confirm('Отключить все сторонние макеты компании?') &&
+          act({action:'disable'})}>Отключить все</button>
+        <button type="button" disabled={busy} onClick={()=>window.confirm('Снять запрет компании для всех партнёров?') &&
+          act({action:'restore'})}>Разрешить всех партнёров</button>
+      </details>
       <button type="button" disabled={busy} onClick={()=>act({action:'open'})}>Посмотреть учебный макет</button>
     </>}
   </section>;
 }
 
-function Workspace({API,id,panel}){
+function Workspace({API,id,panel,requests,openKp}){
   const [open,setOpen]=useState(false);
   const send=useCallback((path,options={})=>fetch(API+path,{...options,headers:{
     'X-Company-Id':String(id),'X-Company-Mode':'company','Content-Type':'application/json'
@@ -271,14 +302,14 @@ function Workspace({API,id,panel}){
   return <div className="mp-shell">
     <button type="button" aria-expanded={open} onClick={()=>setOpen(!open)}>
       {panel?'Проверка рекламы':'Кабинет рекламодателя'} · Учебный режим {open?'−':'+'}</button>
-    {open && (panel?<Sample send={send}/>:<ProposalList send={send}/>)}
+    {open && (panel?<Sample send={send} id={id} requests={requests} openKp={openKp}/>:<ProposalList send={send}/>)}
   </div>;
 }
 
-export default function PlacementPortal({API='',companyContext,user}){
+export default function PlacementPortal({API='',companyContext,user,requests,openKp}){
   const c=companyContext?.selectedCompany;
   if(!c?.isDemo || (c.role!=='директор' && !(c.role==='зам_директора' && c.marketingEditorOnly && !c.marketingSample)) || !c.companyId || !user?.id || user.supportDataSession ||
     (!c.marketingAdvertiser && !c.marketingSample) || companyContext.loading || companyContext.error ||
     companyContext.mode!=='company' || String(companyContext.selectedCompanyId)!==String(c.companyId))return null;
-  return <Workspace key={[API,user.id,c.companyId,c.role,!!c.marketingSample].join('/')} API={API} id={c.companyId} panel={c.marketingSample}/>;
+  return <Workspace key={[API,user.id,c.companyId,c.role,!!c.marketingSample].join('/')} API={API} id={c.companyId} panel={c.marketingSample} requests={requests} openKp={openKp}/>;
 }

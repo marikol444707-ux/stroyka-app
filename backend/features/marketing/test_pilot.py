@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.testclient import TestClient
+from psycopg2.extras import RealDictCursor
 
 from . import test_drafts as drafts
 from .pilot import ADMIN, VIEW, MOSCOW, register_pilot
@@ -512,7 +513,7 @@ class PortalTests(unittest.TestCase):
             '{"company":12,"owner":8,"workspace":11,"partner":"supply"}]'))
         self.date = self.enterContext(patch('backend.features.marketing.partners.today',return_value=DAY.date()))
         with closing(self.connection()) as db, db.cursor() as cur:
-            for name in ['0169_marketing_partners','0170_marketing_portal']:
+            for name in ['0169_marketing_partners','0170_marketing_portal','0171_marketing_delivery']:
                 for _ in range(2):
                     cur.execute(import_module('migrations.versions.'+name).SCHEMA_SQL)
             cur.execute("""INSERT INTO companies SELECT i,'Private',true,true,null,33
@@ -790,3 +791,58 @@ class PortalTests(unittest.TestCase):
         self.assertEqual(res['state']['payments']['STM1']['source'],'statement')
         self.send('statement',409,**entry)
         self.assertEqual(res['status'],'review')
+
+    def test_panel_preferences_scoped_audience_and_complaint(self):
+        self.create()
+        self.confirm()
+        self.launch()
+        def show(cid):
+            return self.request(self.sample,dict(action='open'),cid).json()
+        with patch.dict(os.environ,MARKETING_PORTAL_AUDIENCE='{"11":[20]}'):
+            self.assertFalse(show(21)['available'])
+            self.assertTrue(show(20)['available'])
+        for i,action in enumerate(['mute','disable','hide','complaint'],20):
+            r=show(i)
+            self.assertTrue(r['available'])
+            body=dict(action=action)
+            if action!='disable':
+                body['ticket']=r['ticket']
+            self.assertFalse(self.request(self.sample,body,i).json()['available'])
+            self.assertFalse(show(i)['available'])
+            if action in ('mute','disable'):
+                self.request(self.sample,dict(action='restore'),i)
+                self.assertEqual(show(i)['available'], action=='disable')
+        self.assertFalse(show(24)['available'])
+        self.assertEqual(self.api.get('/system/marketing/partners').json()['items'][0]['status'],'review')
+
+    @patch.dict(os.environ, MARKETING_PORTAL_SUPPLIERS='{"11":{"20":7}}')
+    def test_supply_opt_in_requires_current_viewer_company_and_new_offer(self):
+        from .delivery import attribute
+        self.create()
+        self.confirm()
+        self.launch()
+        with closing(self.connection()) as db,db.cursor() as cur:
+            cur.execute('''CREATE TABLE company_supplier_links(company_id int,supplier_id int,platform_account_id int,status text);
+                CREATE TABLE suppliers(id int,name text,status text);
+                CREATE TABLE supplier_offers(id int,company_id int,supplier_id int,request_id int,responded_at timestamp,status text);
+                INSERT INTO company_supplier_links VALUES (20,7,33,'Активный');
+                INSERT INTO suppliers VALUES(7,'Завод','Активный');
+                INSERT INTO supplier_offers VALUES (55,20,7,80,null,'Ожидает ответа'),(56,21,7,80,null,'Ожидает ответа');''')
+        r=self.request(self.sample,dict(action='open'),20).json()
+        self.assertEqual(r['supplier'],dict(id=7,name='Завод'))
+        link=dict(ticket=r['ticket'],supplierId=7,accepted=True)
+        with closing(self.connection()) as db,db.cursor(cursor_factory=RealDictCursor) as cur:
+            for bad in [dict(accepted=False),dict(ticket=str(uuid4())),dict(supplierId=8)]:
+                with self.assertRaises(HTTPException):
+                    attribute(cur,20,self.viewer,80,[55],{**link,**bad})
+            with self.assertRaises(HTTPException):
+                attribute(cur,20,self.viewer,80,[56],link)
+            with self.assertRaises(HTTPException):
+                attribute(cur,20,{**self.viewer,'id':333},80,[55],link)
+            attribute(cur,20,self.viewer,80,[55],link)
+            with self.assertRaises(HTTPException):
+                attribute(cur,20,self.viewer,80,[55],link)
+            cur.execute('SELECT count(*) AS n FROM marketing_rfq')
+            self.assertEqual(cur.fetchone()['n'],1)
+            cur.execute("UPDATE company_supplier_links SET status='Архив'")
+        self.assertIsNone(self.request(self.sample,dict(action='open'),20).json()['supplier'])
