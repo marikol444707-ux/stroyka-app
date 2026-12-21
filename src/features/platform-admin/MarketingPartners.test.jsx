@@ -63,3 +63,17 @@ test('original documents stay stable after rescheduling and closing',()=>{
   expect(documentText(amended,'Допсоглашения')).toContain('01.01.2027');
   expect(documentText(amended,'Акт')).toContain('04.01.2027');
 });
+
+test('statement preview rejects unrelated invoices and posts only after confirmation',async()=>{
+  const send=jest.fn(async(path,opts)=>ok(opts?row:{...info,items:[{...row,snapshot:{...row.snapshot,partner:'concrete'}}]}));
+  render(<MarketingPartners {...props} sendJson={send}/>);
+  const input=await screen.findByLabelText('Строка выписки');
+  const button=screen.getByText('Подтвердить строку выписки');
+  fireEvent.change(input,{target:{value:'2026-12-20;A;DEMO-2;concrete;12,31'}});
+  expect(button).toBeDisabled();
+  fireEvent.change(input,{target:{value:'2026-12-20;A;DEMO-1;concrete;12,31'}});
+  expect(send).toHaveBeenCalledTimes(1);
+  fireEvent.click(button);
+  await screen.findByRole('status');
+  expect(JSON.parse(send.mock.calls[1][1].body)).toMatchObject({action:'statement',invoice:'DEMO-1',amount:'12,31'});
+});

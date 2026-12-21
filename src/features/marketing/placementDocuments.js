@@ -11,7 +11,13 @@ export function documentText(row,kind){
     'Исполнитель · '+d.seller.name,d.seller.bank+' · '+d.seller.signer,'',
     'Рекламодатель и плательщик · '+d.buyer.name,d.buyer.bank+' · '+d.buyer.signer,'',
     d.placement,'«'+d.title+'» · версия '+row.version];
+  if(d.alternative)lines.push('Заголовок Б · '+d.alternative);
+  if(d.description)lines.push(d.description,d.conditions);
   if(kind==='Акт'){
+    if(closed.seconds!=null)lines.push('Размещение включено в пределах срока · '+closed.seconds+' с');
+    if(closed.settlement)lines.push('Основание суммы · '+closed.settlement);
+    if(row.state.receipt)lines.push('Учебная маркировка А · '+row.state.receipt);
+    if(row.state.receiptB)lines.push('Учебная маркировка Б · '+row.state.receiptB);
     lines.push(period(row),'Услуги оказаны на сумму '+rub(closed.provided),
       'Поступило '+rub(row.paid),'Возвращено '+rub(row.refunded),'Остаток к сверке '+rub(row.balance-closed.provided));
   }else{

@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {rub} from './placementDocuments';
 
-const events={accept:'Цена предложена',decision:'Решение рекламодателя',payment:'Поступление',reverse:'Отмена поступления',
+const events={accept:'Цена предложена',decision:'Решение рекламодателя',statement:'Сверка выписки',payment:'Поступление',reverse:'Отмена поступления',
   refund:'Возврат',register:'Проверка маркировки',approve:'Согласование площадкой',launch:'Разрешение показа',
   pause:'Пауза',cancel:'Отмена заказа',stopAll:'Общая остановка',complaint:'Жалоба',resolve:'Сверка замечания',
   shift:'Перенос',close:'Период закрыт',draftChanged:'Изменение макета'};

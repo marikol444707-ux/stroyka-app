@@ -1,3 +1,4 @@
+import Statement from '../marketing/Statement';
 import {CampaignSearch} from '../marketing/CampaignTools';
 import {useEffect,useRef,useState} from 'react';
 
@@ -38,6 +39,7 @@ function Operations({row,submit,today}){
   const [manual,setAgreed]=useState(false);
   const agreed=row.state.portal?!!row.state.portal.agreed:manual;
   const [labelled,setLabelled]=useState(false);
+  const [settlement,setSettlement]=useState('');
   const [provided,setProvided]=useState('');
   const [ai,setAi]=useState('');
   const [fees,setFees]=useState('');
@@ -48,6 +50,7 @@ function Operations({row,submit,today}){
   return <>
     {s.portal?.priceAccepted===false && <p>Цена ещё не подтверждена рекламодателем.</p>}
     {s.holdUntil && row.status!=='expired' && !s.cancelled && <p>Бронь до {new Date(s.holdUntil).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})} МСК</p>}
+    {!s.cancelled && row.status!=='expired' && <Statement row={row} submit={submit}/>}
     {s.review && <div className="mk-actions">{action('resolve','Завершить проверку',{},false,s.review+' — вопрос решён? Остальные проверки сохранятся.')}</div>}
     <details>
       <summary>Поступления и возвраты</summary>
@@ -56,7 +59,7 @@ function Operations({row,submit,today}){
       <div className="mk-actions">
         <label>Номер операции<input maxLength={50} value={ref} onChange={e=>setRef(e.target.value)} placeholder="BANK-001"/></label>
         <label>Сумма, ₽<input inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value)}/></label>
-        {!s.cancelled && action('payment','Учесть поступление',{...bank,payer:d.partner},!ref || !amount,
+        {!s.cancelled && action('payment','Учесть поступление',{...bank,payer:d.partner},!ref || !amount || s.portal?.priceAccepted===false || row.status==='expired',
           'Подтвердить учебное поступление '+amount+' ₽ от '+d.buyer.name+'?')}
         {action('reverse','Отменить поступление',{reference:ref},!ref,'Отменить учебное поступление '+ref+'?')}
         {action('refund','Подтвердить возврат',bank,!ref || !amount || !row.balance,
@@ -67,6 +70,7 @@ function Operations({row,submit,today}){
     {!s.cancelled && <>
       <details>
         <summary>Маркировка и согласование</summary>
+        {s.receiptB && <p>Заголовок Б · {s.portal.alternative} · {s.receiptB}</p>}
         <p>Реклама · {d.buyer.name} · {s.receipt || 'Идентификатор не получен'}</p>
         <div className="mk-actions">
           {action('register','Сымитировать регистрацию',{accepted:true},!row.current)}
@@ -100,7 +104,9 @@ function Operations({row,submit,today}){
         <label>Оказано, ₽<input inputMode="decimal" value={provided} onChange={e=>setProvided(e.target.value)}/></label>
         <label>Расходы на ИИ, ₽<input inputMode="decimal" value={ai} onChange={e=>setAi(e.target.value)}/></label>
         <label>Обязательные платежи, ₽<input inputMode="decimal" value={fees} onChange={e=>setFees(e.target.value)}/></label>
-        {action('close','Закрыть период и оформить акт',{provided,aiCost:ai,fees},!provided || !ai || !fees || !!s.review)}
+        <label>Основание суммы при неполном сроке (видно партнёру)<input maxLength={320}
+          value={settlement} onChange={e=>setSettlement(e.target.value)}/></label>
+        {action('close','Закрыть период и оформить акт',{provided,aiCost:ai,fees,settlement},!provided || !ai || !fees || !!s.review)}
       </div>
     </details>}
   </>;
@@ -114,6 +120,8 @@ function Trial({row,submit,today}){
     <div className="mk-row"><strong>{d.buyer.name} · {d.title} · v{row.version}</strong><b>{labels[row.status]}</b></div>
     <p>{period(row)} · {d.placement}</p>
     {row.seconds!=null && <p>Учебное размещение было включено в пределах срока {(row.seconds/3600).toFixed(2)} ч.</p>}
+    {s.registrations?.length>0 && <details><summary>Квитанции учебного ОРД</summary>
+      {s.registrations.map((r,i)=><p key={i}>{period(r)} · v{r.version} · {r.first || 'Отказ'} {r.second}</p>)}</details>}
     {s.portal && <Comparison groups={row.groups} minimum={s.portal.minimum} title={d.title} alternative={s.portal.alternative}/>}
     <dl>{metrics.map(([name,value])=><div key={name}><dt>{name}</dt><dd>{rub(value)}</dd></div>)}</dl>
     <div className="mk-actions">{['Договор',...(s.portal?.priceAccepted===false?[]:['Счёт']),...(s.history.length?['Допсоглашения']:[]),...(s.closed?['Акт']:[])].map(kind=>

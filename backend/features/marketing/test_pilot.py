@@ -729,7 +729,8 @@ class PortalTests(unittest.TestCase):
             for cid in range(20,30):
                 self.request(self.sample,dict(action='open'),cid)
         self.date.return_value=(DAY+timedelta(days=2)).date()
-        row=self.send('close',provided='15000',fees='0',aiCost='0')
+        self.send('close',409,provided='15000',fees='0',aiCost='0')
+        row=self.send('close',provided='15000',fees='0',aiCost='0',settlement='Согласование сторон №2')
         url=drafts.ROOT+'/'+row['draftId']
         content=self.api.get(url).json()['content']
         self.assertEqual(self.api.put(url,json=dict(version=1,content={**content,'title':'Другой'})).status_code,200)
@@ -771,3 +772,21 @@ class PortalTests(unittest.TestCase):
             self.submit()
             self.assertEqual(self.request(self.root+self.key+'/decision',dict(confirmed=True,withdraw=True)).status_code,403)
         self.assertEqual(self.request(self.root).status_code,403)
+
+    def test_statement_match_and_per_variant_marking(self):
+        self.create()
+        row=self.api.get('/system/marketing/partners').json()['items'][0]
+        entry=dict(reference='STM1',payer='concrete',amount='1',
+                   invoice=row['snapshot']['number'],booked='2026-12-20')
+        for changes in [dict(payer='supply'),dict(invoice='DEMO-other'),dict(booked='2026-12-21')]:
+            self.send('statement',409,**{**entry,**changes})
+        self.confirm()
+        self.launch()
+        with patch('backend.features.marketing.portal.secrets.choice',side_effect=['A','B']):
+            a,b=[self.request(self.sample,dict(action='open'),i).json() for i in [20,21]]
+        self.assertNotEqual(a['receipt'],b['receipt'])
+        self.assertEqual(b['receipt'],row['state']['receiptB'])
+        res=self.send('statement',**entry)
+        self.assertEqual(res['state']['payments']['STM1']['source'],'statement')
+        self.send('statement',409,**entry)
+        self.assertEqual(res['status'],'review')

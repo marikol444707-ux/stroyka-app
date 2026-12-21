@@ -152,7 +152,7 @@ function Order({item,run,today}){
           <button type="button" onClick={()=>run(account+'/'+item.id+'/decision',
             {revision:row.revision,priceOnly:true,accept:true},'Подтвердить цену и срок? Макет согласуется отдельно.')}>Подтвердить цену и срок</button>
           :s.receipt?<>
-        <p>Учебная маркировка · {s.receipt}</p>
+        <p>Учебная маркировка · А {s.receipt}{s.receiptB && ' · Б '+s.receiptB}</p>
         {row.agreed?<p>Материалы и условия согласованы.</p>:
           <button type="button" className="mp-main" onClick={()=>decide(true)}>Согласовать материалы и цену</button>}
         </>:<p>Ожидается учебная маркировка.</p>}

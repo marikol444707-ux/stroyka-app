@@ -20,6 +20,7 @@ PARTNERS = {
 }
 FIELDS = {
     'issue': 'draftId version partner starts ends price',
+    'statement': 'reference amount payer invoice booked',
     'payment': 'reference amount payer', 'reverse': 'reference',
     'refund': 'reference amount', 'shift': 'starts', 'register': 'accepted',
     'approve': 'rightsUntil receipt partnerAgreed labelled', 'launch': '',
@@ -130,7 +131,8 @@ def issue(cur, scope, order_id, data):
     reserve(cur, order_id, start, end)
     snapshot = dict(number='DEMO-'+order_id, seller=SELLER, buyer=buyer, partner=data['partner'],
                     issued=today().isoformat(), starts=data['starts'], ends=data['ends'], price=price,
-                    title=content['title'], placement='Главная · учебное размещение',
+                    title=content['title'], description=content['description'], conditions=content['conditions'],
+                    alternative=data.get('alternative',''), placement='Главная · учебное размещение',
                     terms='Полная предоплата. Перенос на тот же срок по согласованию сторон. '
                           'При остановке сверить объём услуг и возврат. Закрытие по отчёту и акту.')
     state = dict(payments={}, refunds={}, active=False, history=[])
@@ -163,6 +165,8 @@ def blockers(row):
         reasons.extend(state.get('reviews') or [state['review']])
     if totals(state)['balance'] != row['snapshot']['price']:
         reasons.append('Поступление за вычетом возвратов должно совпадать со счётом')
+    if state.get('portal',{}).get('alternative') and not state.get('receiptB'):
+        reasons.append('Нужна регистрация варианта Б')
     if not state.get('receipt'):
         reasons.append('Нет подтверждения учебного ОРД')
     if 'portal' in state and not state['portal'].get('agreed'):
@@ -230,7 +234,7 @@ def apply(cur, row, action, data):
     portal = s.get('portal')
     check(not expired(s) or action in ('cancel','refund','reverse','resolve','close'),
           'Бронь истекла. Сверьте аванс и оформите новую заявку')
-    if portal and action == 'payment':
+    if portal and action in ('payment','statement'):
         check(portal.get('priceAccepted', True), 'Сначала подтвердите цену в кабинете рекламодателя')
     if portal and action == 'launch':
         capacity(cur,portal['minimum'],portal['alternative'])
@@ -239,12 +243,17 @@ def apply(cur, row, action, data):
     if portal and action in ('approve','launch'):
         check(portal.get('agreed'), 'Нужно согласие рекламодателя в кабинете')
     bank_ref = None
-    if action in ('payment', 'refund'):
+    if action in ('payment', 'statement', 'refund'):
         bank_ref = reference(data['reference'])
         amount = money(data['amount'])
-        if action == 'payment':
+        if action != 'refund':
+            booked = today()
+            if action == 'statement':
+                check(data['invoice']==doc['number'], 'В выписке указан другой счёт')
+                booked = day(data['booked'])
+                check(day(doc['issued']) <= booked <= today(), 'Проверьте дату выписки')
             check(data['payer'] == doc['partner'], 'Плательщик не совпадает с рекламодателем')
-            s['payments'][bank_ref] = dict(amount=amount, date=today().isoformat())
+            s['payments'][bank_ref] = dict(amount=amount, date=booked.isoformat(), source=action)
             if totals(s)['balance'] >= doc['price']:
                 s.pop('holdUntil', None)
             if s['active']:
@@ -277,15 +286,20 @@ def apply(cur, row, action, data):
         end = start + (row['ends']-row['starts'])
         reserve(cur, row['id'], start, end)
         row.update(starts=start, ends=end)
-        s.update(active=False, started=False, approved=None, receipt=None)
+        s.update(active=False, started=False, approved=None, receipt=None, receiptB=None)
         s['history'].append(dict(date=today().isoformat(), starts=start.isoformat(), ends=end.isoformat()))
     elif action == 'register':
         check(type(data['accepted']) is bool and row['current'], 'Нужна актуальная версия баннера')
-        s.update(active=False, approved=None, receipt=None)
+        s.update(active=False, approved=None, receipt=None, receiptB=None)
         if data['accepted']:
             s['receipt'] = 'DEMO-'+str(row['id'])+'-'+str(row['revision']+1)
+            if portal and portal['alternative']:
+                s['receiptB'] = s['receipt']+'-B'
         else:
             stop(s, 'Отказ учебного ОРД')
+        s.setdefault('registrations',[]).append(dict(at=moment().isoformat(),accepted=data['accepted'],
+            version=row['version'],starts=row['starts'].isoformat(),ends=row['ends'].isoformat(),
+            first=s.get('receipt'),second=s.get('receiptB')))
     elif action == 'approve':
         check(row['current'] and not s.get('review') and s.get('receipt')
               and data['receipt'] == s['receipt'] and data['partnerAgreed'] is True
@@ -299,6 +313,8 @@ def apply(cur, row, action, data):
         s.update(active=True, started=True)
         s.setdefault('windows',[]).append(dict(start=moment().isoformat()))
     elif action == 'close':
+        planned = ((row['ends']-row['starts']).days+1)*86400
+        actual = service_seconds(row)
         check(s.get('cancelled') or today() > row['ends'], 'Период ещё не закончился')
         provided = money(data['provided'], zero=True)
         check(not s.get('review') and provided == totals(s)['balance'] and provided <= doc['price'],
@@ -306,10 +322,14 @@ def apply(cur, row, action, data):
         check(not provided or (service_seconds(row) > 0 and today() >= row['starts']
               and s.get('cancelled', '9999-12-31') >= row['starts'].isoformat()),
               'Услуга не начиналась')
+        if portal and provided and actual < planned:
+            check(isinstance(data.get('settlement'),str) and 8 <= len(data['settlement'].strip()) <= 320,
+                  'Период неполный. Укажите основание согласованной суммы')
         if portal:
             from .portal import report
             s['finalGroups'] = report(cur,row,portal['minimum'],portal['alternative'])
-        s.update(active=False, closed=dict(date=today().isoformat(), provided=provided, seconds=service_seconds(row),
+        s.update(active=False, closed=dict(date=today().isoformat(), provided=provided, seconds=actual,
+                 settlement=data.get('settlement',''),
                  aiCost=money(data['aiCost'], zero=True), fees=money(data['fees'], zero=True)))
     finish_window(s,action)
     return bank_ref
@@ -363,18 +383,22 @@ def register_partners(app, deps, audit):
                user: dict = Depends(owner)):
         scope = access(user, request, response)
         action = data.get('action')
+        extra = {'settlement'} if action=='close' and 'settlement' in data else set()
+        if extra:
+            check(isinstance(data['settlement'],str) and len(data['settlement'])<=320
+                  and not re.search(r'[<>\x00-\x1f]',data['settlement']), 'Проверьте основание',422)
         check(isinstance(action, str) and action in FIELDS and data.get('confirmed') is True
               and type(data.get('revision')) is int and set(data) ==
-              {'action', 'revision', 'operation', 'confirmed', *FIELDS[action].split()},
+              {'action', 'revision', 'operation', 'confirmed', *FIELDS[action].split(), *extra},
               'Проверьте данные и подтвердите учебную операцию', 422)
         try:
             operation = str(UUID(str(data['operation'])))
         except ValueError:
             raise HTTPException(422, 'Не указан номер операции')
         oid = str(order_id)
-        fields = {k:data[k] for k in FIELDS[action].split()}
+        fields = {k:data[k] for k in set(FIELDS[action].split()) | extra}
         with _transaction(deps['get_db']) as cur:
-            if action in ('issue', 'shift', 'launch', 'payment'):
+            if action in ('issue', 'shift', 'launch', 'payment', 'statement'):
                 cur.execute('SELECT pg_advisory_xact_lock(169, 1)')
             rows = orders(cur, scope, oid)
             bank = None

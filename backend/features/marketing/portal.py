@@ -109,8 +109,8 @@ def public_order(cur, p):
                 status=item['status'], seconds=item['seconds'], paid=item['paid'], refunded=item['refunded'], balance=item['balance'],
                 holdUntil=s.get('holdUntil'), priceAccepted=portal.get('priceAccepted',True),
                 agreed=bool(portal.get('agreed')) and item['current'], refused=portal.get('refused'),
-                state=dict(history=s['history'], receipt=s.get('receipt'),
-                           closed={k:closed[k] for k in ('date','provided')} if closed else None),
+                state=dict(history=s['history'], receipt=s.get('receipt'), receiptB=s.get('receiptB'),
+                           closed={k:closed.get(k) for k in ('date','provided','settlement','seconds')} if closed else None),
                 groups=report(cur,row,p['minimum'],p['alternative']))
 
 
@@ -171,7 +171,7 @@ def accept(cur, p, scope, price):
     draft, oid = str(uuid4()), str(uuid4())
     cur.execute("""INSERT INTO marketing_draft_versions(author_id,company_id,draft_id,version,content)
                    VALUES (%s,%s,%s,1,%s)""", (*scope,draft,Json(p['creative'])))
-    trials.issue(cur,scope,oid,dict(draftId=draft,version=1,partner=p['partner'],price=price,
+    trials.issue(cur,scope,oid,dict(draftId=draft,version=1,partner=p['partner'],price=price,alternative=p['alternative'],
                                    starts=p['starts'].isoformat(),ends=p['ends'].isoformat()))
     portal = dict(priceAccepted=False,company=p['advertiser_id'], alternative=p['alternative'],minimum=p['minimum'])
     cur.execute("""UPDATE marketing_partner_trials SET state=state || %s
@@ -347,5 +347,6 @@ def preview(cur, cid, uid, ticket, opening):
     card = {k:p['creative'][k] for k in ('title','advertiser','photo','description','conditions')}
     if assignment['arm']=='B':
         card['title'] = p['alternative']
-    return dict(available=True,card=card,ticket=assignment['ticket'],receipt=order['state']['receipt'],
+    receipt = order['state']['receiptB' if assignment['arm']=='B' else 'receipt']
+    return dict(available=True,card=card,ticket=assignment['ticket'],receipt=receipt,
                 interested=bool(assignment['interested_at']))
