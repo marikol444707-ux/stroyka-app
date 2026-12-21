@@ -1,3 +1,4 @@
+import {CampaignSearch,Milestones} from './CampaignTools';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {labels,period,printDocument,rub} from './placementDocuments';
 import './PlacementPortal.css';
@@ -54,12 +55,12 @@ function Creative({card}){
   </div>;
 }
 
-function NewRequest({info,run,source}){
+function NewRequest({info,run,source,copy=false}){
   const [draft,setDraft]=useState({title:'',alternative:'',description:'',conditions:'',photo:'',
     starts:info.today,ends:info.today,minimum:5,...(source?{
       title:source.creative.title,alternative:source.alternative,description:source.creative.description,
       conditions:source.creative.conditions,photo:source.creative.photo,minimum:source.minimum,
-      starts:source.starts<info.today?info.today:source.starts,ends:source.ends<info.today?info.today:source.ends,
+      starts:copy || source.starts<info.today?info.today:source.starts,ends:copy || source.ends<info.today?info.today:source.ends,
     }:{})});
   const [error,setError]=useState('');
   const [loading,setLoading]=useState(false);
@@ -88,9 +89,9 @@ function NewRequest({info,run,source}){
   const reserved=info.busy.some(d=>draft.starts<=d && d<=draft.ends);
   const invalid=reserved || !draft.starts || !draft.ends || draft.ends<draft.starts ||
     Date.parse(draft.ends)-Date.parse(draft.starts)>30*86400000 || draft.starts<info.today || draft.ends>info.until;
-  return <details className="mp-new" open={source?true:undefined}>
-    <summary>{source?'Исправить и подать заново':'Подать заявку на размещение'}</summary>
-    {source && <p>Будет создана новая заявка. Прежняя сохранится вместе с причиной возврата.</p>}
+  return <details className="mp-new" open={source && !copy?true:undefined}>
+    <summary>{copy?'Повторить размещение с новыми датами':source?'Исправить и подать заново':'Подать заявку на размещение'}</summary>
+    {copy?<p>Выберите свободные даты. Переносятся только материалы и настройки сравнения.</p>:source && <p>Будет создана новая заявка. Прежняя сохранится вместе с причиной возврата.</p>}
     {draft.photo && <button type="button" onClick={()=>change('photo','')}>Убрать фото</button>}
     {field('title','Заголовок А',60)}
     {field('alternative','Заголовок Б для сравнения (необязательно)',60)}
@@ -136,6 +137,7 @@ function Order({item,run,today}){
   const decide=accept=>run(account+'/'+item.id+'/decision',{revision:row.revision,accept},accept?
     'Согласовать материалы, срок и стоимость '+rub(row.snapshot.price)+'?':'Отклонить заказ и остановить размещение?');
   return <>
+    <Milestones row={row}/>
     <strong>{labels[row.status]} · {rub(row.snapshot.price)}</strong>
     <p>Поступило {rub(row.paid)} · Возвращено {rub(row.refunded)}</p>
     <div className="mp-row">
@@ -163,6 +165,7 @@ export function ProposalList({send,owner=false,onAccepted}){
   const [info,setInfo]=useState(null);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
+  const [filter,setFilter]=useState('');
   const [offset,setOffset]=useState(0);
   const [refresh,setRefresh]=useState(0);
   const [busy,setBusy]=useState(false);
@@ -171,13 +174,13 @@ export function ProposalList({send,owner=false,onAccepted}){
     let active=true;
     setInfo(null);
     setError('');
-    send((owner?inbox:account)+'?offset='+offset).then(async response=>{
+    send((owner?inbox:account)+'?offset='+offset+filter).then(async response=>{
       if(!response.ok)throw new Error();
       const page=await response.json();
       if(active)setInfo(page);
     }).catch(()=>{if(active)setError('Не удалось получить заявки. Обновите список.');});
     return ()=>{active=false;};
-  },[send,owner,offset,refresh]);
+  },[send,owner,offset,refresh,filter]);
   async function run(path,payload,message){
     if(lock.current || !window.confirm(message))return;
     lock.current=true;
@@ -203,7 +206,9 @@ export function ProposalList({send,owner=false,onAccepted}){
       <button type="button" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Обновить заявки</button></div>
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
+    {!owner && !info?.editorOnly && <CampaignSearch apply={(q,tab)=>{setOffset(0);setFilter('&q='+encodeURIComponent(q)+'&tab='+tab);}}/>}
     {info && <fieldset disabled={busy}>
+      {info.editorOnly && <p>Подготовка материалов. Условия, документы и решения доступны директору.</p>}
       <div className="mp-grid">
         <Calendar info={info}/>
         {!owner && <NewRequest info={info} run={run}/>}
@@ -214,9 +219,10 @@ export function ProposalList({send,owner=false,onAccepted}){
         <Creative card={item.creative}/>
         <Comparison groups={item.order?.groups} title={item.creative.title} alternative={item.alternative} minimum={item.minimum}/>
         {owner?<Review item={item} run={run}/>:item.order?<Order item={item} today={info.today} run={run}/>:
-          <p>{item.rejection?'На доработку · '+item.rejection:'На проверке у владельца'}</p>}
-        {!owner && !item.order && !item.rejection && <button type="button"
+          <p>{item.rejection?'На доработку · '+item.rejection:info.editorOnly?'Передано на рассмотрение':'На проверке у владельца'}</p>}
+        {!owner && !info.editorOnly && !item.order && !item.rejection && <button type="button"
           onClick={()=>run(account+'/'+item.id+'/decision',{withdraw:true},'Отозвать заявку?')}>Отозвать заявку</button>}
+        {!owner && item.order && <NewRequest info={info} run={run} source={item} copy/>}
         {item.rejection && !owner && <NewRequest info={info} run={run} source={item}/>}
       </article>)}
       {offset>0 && <button type="button" onClick={()=>setOffset(offset-6)}>Назад на страницу</button>}
@@ -271,8 +277,8 @@ function Workspace({API,id,panel}){
 
 export default function PlacementPortal({API='',companyContext,user}){
   const c=companyContext?.selectedCompany;
-  if(!c?.isDemo || c.role!=='директор' || !c.companyId || !user?.id || user.supportDataSession ||
+  if(!c?.isDemo || (c.role!=='директор' && !(c.role==='зам_директора' && c.marketingEditorOnly && !c.marketingSample)) || !c.companyId || !user?.id || user.supportDataSession ||
     (!c.marketingAdvertiser && !c.marketingSample) || companyContext.loading || companyContext.error ||
     companyContext.mode!=='company' || String(companyContext.selectedCompanyId)!==String(c.companyId))return null;
-  return <Workspace key={[API,user.id,c.companyId,!!c.marketingSample].join('/')} API={API} id={c.companyId} panel={c.marketingSample}/>;
+  return <Workspace key={[API,user.id,c.companyId,c.role,!!c.marketingSample].join('/')} API={API} id={c.companyId} panel={c.marketingSample}/>;
 }

@@ -741,3 +741,33 @@ class PortalTests(unittest.TestCase):
         self.assertEqual(self.request(self.root+self.key,self.form).status_code,422)
         self.form['alternative']=''
         self.submit()
+
+    def test_search_history_scope_and_archive(self):
+        self.create()
+        self.assertEqual(len(self.request(self.root+'?q=Цем&tab=open').json()['items']),1)
+        self.assertEqual(self.request(self.root+'?tab=archive').json()['items'],[])
+        self.assertEqual(self.request(self.root+'?q=Цем',cid=12).json()['items'],[])
+        self.assertEqual(self.request(self.root+'?tab=bogus').status_code,422)
+        self.assertEqual(self.api.get('/system/marketing/partners?q=Песок').json()['items'],[])
+        self.confirm()
+        self.launch()
+        self.assertEqual(self.api.get('/system/marketing/partners?attention=true').json()['items'],[])
+        self.confirm(False)
+        r=self.request(self.root+'?tab=archive')
+        self.assertNotIn('ABC',r.text)
+        events=r.json()['items'][0]['order']['events']
+        self.assertEqual(events[0]['action'],'decision')
+        self.assertEqual(set(events[0]),{'revision','action','at'})
+
+    def test_invited_editor_can_only_prepare_own_materials(self):
+        self.create()
+        self.viewer['role']='зам_директора'
+        with patch.dict(os.environ,MARKETING_PORTAL_EDITORS='[{"company":11,"user":111}]'):
+            self.assertEqual(self.request(self.root,cid=12).status_code,403)
+            self.assertEqual(self.request(self.root+'?tab=archive').status_code,403)
+            self.confirm(expected=403)
+            self.assertNotIn('order',self.request(self.root).json()['items'][0])
+            self.key='/'+str(uuid4())
+            self.submit()
+            self.assertEqual(self.request(self.root+self.key+'/decision',dict(confirmed=True,withdraw=True)).status_code,403)
+        self.assertEqual(self.request(self.root).status_code,403)

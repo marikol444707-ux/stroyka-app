@@ -1,3 +1,4 @@
+import {CampaignSearch} from '../marketing/CampaignTools';
 import {useEffect,useRef,useState} from 'react';
 
 import {rub,period,labels,printDocument} from '../marketing/placementDocuments';
@@ -126,6 +127,7 @@ function Trial({row,submit,today}){
 
 export default function MarketingPartners({sendJson,head,locked}){
   const [info,setInfo]=useState(null);
+  const [filter,setFilter]=useState('');
   const [offset,setOffset]=useState(0);
   const [refresh,setRefresh]=useState(0);
   const [error,setError]=useState('');
@@ -138,13 +140,13 @@ export default function MarketingPartners({sendJson,head,locked}){
     seq.current=n;
     setInfo(null);
     setError('');
-    sendJson(root+'?offset='+offset).then(async r=>{
+    sendJson(root+'?offset='+offset+filter).then(async r=>{
       if(!r.ok) throw new Error();
       const data=await r.json();
       if(n===seq.current) setInfo(data);
     }).catch(()=>{if(n===seq.current)setError('Заказы недоступны. Обновите список.');});
     return ()=>{seq.current=n+1;};
-  },[sendJson,head,offset,refresh]);
+  },[sendJson,head,offset,refresh,filter]);
 
   async function submit(action,data,question,row){
     if(pending.current || !window.confirm(question)) return;
@@ -178,6 +180,7 @@ export default function MarketingPartners({sendJson,head,locked}){
     <p>Учебный режим. Только вымышленные данные. Без переводов денег, передачи в ОРД и публикации у клиентов.</p>
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
+    <CampaignSearch owner apply={(q,tab)=>{setOffset(0);setFilter('&q='+encodeURIComponent(q)+'&attention='+(tab==='attention'));}}/>
     {info && <fieldset disabled={busy}>
       {info.portalEnabled && <ProposalList owner send={sendJson} onAccepted={()=>{setOffset(0);setRefresh(v=>v+1);}}/>}
       <Issue head={head} info={info} locked={locked} submit={submit}/>

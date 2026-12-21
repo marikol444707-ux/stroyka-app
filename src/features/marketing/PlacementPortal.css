@@ -31,3 +31,9 @@
 .mp-comparison progress{display:block;width:100%;accent-color:#0d715d;margin:4px 0}
 @media(max-width:520px){.mp-portal,.mp-portal article{padding:10px}.mp-shell>button{width:100%}}
 @media print{.mp-shell,.mp-portal{display:none!important}}
+
+.mp-search{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin:14px 0}
+.mp-search label{flex:1 1 180px;min-width:0;margin:0}
+.mp-search input,.mp-search select,.mp-search button{min-height:44px;font:inherit;padding:8px;border-radius:8px;background:white;color:#163938;border:1px solid #b6ceca;max-width:100%;margin:4px 0 0}
+.mp-search input,.mp-search select{display:block;width:100%}
+.mp-task{padding:10px 12px;background:#e3f5ee;border-left:4px solid #08735c}

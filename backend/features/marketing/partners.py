@@ -315,7 +315,7 @@ def apply(cur, row, action, data):
     return bank_ref
 
 
-def orders(cur, scope, order_id=None, offset=0, lock=True):
+def orders(cur, scope, order_id=None, offset=0, lock=True, query="", attention=False):
     cur.execute("""SELECT t.id,t.draft_id AS "draftId",t.version,t.snapshot,t.revision,t.starts,t.ends,t.state,
                           NOT EXISTS (SELECT 1 FROM marketing_draft_versions n
                                       WHERE n.draft_id=t.draft_id AND n.version>t.version) AS current
@@ -323,8 +323,12 @@ def orders(cur, scope, order_id=None, offset=0, lock=True):
                      ON v.draft_id=t.draft_id AND v.version=t.version
                    WHERE v.author_id=%s AND v.company_id IS NOT DISTINCT FROM %s
                      AND (%s::uuid IS NULL OR t.id=%s)
+                     AND strpos(lower((t.snapshot->>'title') || ' ' || (t.snapshot#>>'{buyer,name}')
+                                || ' ' || (t.snapshot->>'number')),lower(%s))>0
+                     AND (NOT %s OR (NOT (t.state ? 'closed') AND
+                        (t.state->>'review' IS NOT NULL OR NOT (t.state->>'active')::boolean OR t.ends<%s)))
                    ORDER BY t.created_at DESC,t.id LIMIT 26 OFFSET %s"""
-                + (' FOR UPDATE OF t' if order_id and lock else ''), (*scope, order_id, order_id, offset))
+                + (' FOR UPDATE OF t' if order_id and lock else ''), (*scope, order_id, order_id, query, attention, today(), offset))
     return cur.fetchall()
 
 
@@ -337,11 +341,13 @@ def register_partners(app, deps, audit):
         return scope
 
     @app.get(ROOT)
-    def listing(request: Request, response: Response, offset: int = 0, user: dict = Depends(owner)):
+    def listing(request: Request, response: Response, offset: int = 0, q: str = '', attention: bool = False,
+                user: dict = Depends(owner)):
+        check(len(q)<=80,'Слишком длинный запрос',422)
         scope = access(user, request, response)
         check(0 <= offset <= 1000000, 'Проверьте страницу', 422)
         with _transaction(deps['get_db']) as cur:
-            rows = orders(cur, scope, offset=offset)
+            rows = orders(cur, scope, offset=offset, query=q.strip(), attention=attention)
             portal = any(v[:2] == scope for v in portal_settings()[0].values())
             if portal:
                 from .portal import report

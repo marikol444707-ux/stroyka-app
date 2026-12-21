@@ -129,3 +129,10 @@ test('price confirmation is separate and refusal is available before registratio
   expect(JSON.parse(global.fetch.mock.calls[1][1].body)).toEqual(
     {revision:3,priceOnly:true,accept:true,confirmed:true});
 });
+
+test('archive and title search apply to the whole advertiser workspace',async()=>{
+  render(view(7));open();
+  fireEvent.change(await screen.findByLabelText('Поиск по заголовку'),{target:{value:'А&Б'}});
+  fireEvent.change(screen.getByLabelText('Показать'),{target:{value:'archive'}});
+  await waitFor(()=>expect(global.fetch.mock.calls.at(-1)[0]).toContain('q='+encodeURIComponent('А&Б')+'&tab=archive'));
+});

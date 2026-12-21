@@ -11,7 +11,7 @@ from . import partners as trials
 from .drafts import _picture, _scope
 from .partners import check
 from .pilot import _transaction
-from .portal_config import settings
+from .portal_config import settings, editor
 
 ROOT = '/users/marketing-advertiser'
 INBOX = '/system/marketing/proposals'
@@ -24,7 +24,8 @@ def access(user, request, response, panel=False):
     cid = user.get('companyId')
     check(bindings, 'Кабинет отключён', 404)
     check(type(cid) is int and cid in (audience if panel else bindings)
-          and user.get('company_id', cid) == cid and user.get('role') == 'директор'
+          and user.get('company_id', cid) == cid and (user.get('role')=='директор' or
+              (not panel and editor(cid,user.get('id'),user.get('role'))))
           and type(user.get('id')) is int and user['id'] > 0
           and not user.get('platformRole') and not user.get('supportDataSession')
           and request.headers.get('X-Company-Mode') == 'company'
@@ -99,7 +100,11 @@ def public_order(cur, p):
     s = item['state']
     portal = s['portal']
     closed = s.get('closed')
-    return dict(snapshot=item['snapshot'], starts=item['starts'], ends=item['ends'],
+    cur.execute("""SELECT revision, recorded_at AS at, command->>'action' AS action
+                   FROM marketing_partner_events WHERE trial_id=%s ORDER BY revision DESC LIMIT 100""",
+                (row['id'],))
+    events=cur.fetchall()
+    return dict(events=events, snapshot=item['snapshot'], starts=item['starts'], ends=item['ends'],
                 version=item['version'], revision=item['revision'], current=item['current'],
                 status=item['status'], seconds=item['seconds'], paid=item['paid'], refunded=item['refunded'], balance=item['balance'],
                 holdUntil=s.get('holdUntil'), priceAccepted=portal.get('priceAccepted',True),
@@ -109,7 +114,7 @@ def public_order(cur, p):
                 groups=report(cur,row,p['minimum'],p['alternative']))
 
 
-def proposals(cur, scope, cid=None, partner=None, offset=0, key=None):
+def proposals(cur, scope, cid=None, partner=None, offset=0, key=None, query='', tab='all', author=None):
     where = 'owner_id=%s AND workspace IS NOT DISTINCT FROM %s'
     args = list(scope)
     if cid is not None:
@@ -124,6 +129,22 @@ def proposals(cur, scope, cid=None, partner=None, offset=0, key=None):
         args.extend(part for pair in allowed for part in pair)
         where += ''' AND EXISTS (SELECT 1 FROM companies c WHERE c.id=advertiser_id
                                  AND c.is_demo AND c.active AND c.suspended_at IS NULL)'''
+    if author is not None:
+        where += ' AND submitted_by=%s'
+        args.append(author)
+    if query:
+        where += " AND strpos(lower(creative->>'title' || ' ' || alternative || ' ' || (creative->>'advertiser')),lower(%s))>0"
+        args.append(query)
+    if tab != 'all':
+        if tab == 'pending':
+            where += ' AND decided_at IS NULL'
+        elif tab == 'returned':
+            where += ' AND rejection IS NOT NULL'
+        else:
+            where += """ AND trial_id IN (SELECT id FROM marketing_partner_trials WHERE
+                         (state ? 'closed' OR state ? 'cancelled' OR ends<%s OR
+                          coalesce((state->>'holdUntil')::timestamptz<=clock_timestamp(),false))=%s)"""
+            args.extend([trials.today(),tab=='archive'])
     if key:
         where += ' AND id=%s'
         args.append(key)
@@ -139,7 +160,7 @@ def proposals(cur, scope, cid=None, partner=None, offset=0, key=None):
     data = []
     for p in rows[:6]:
         item = {k:p[k] for k in ('id','creative','alternative','minimum','starts','ends','rejection')}
-        if p['trial_id']:
+        if p['trial_id'] and author is None:
             item['order'] = public_order(cur, p)
         data.append(item)
     return dict(items=data,more=len(rows)>6,**calendar(cur))
@@ -167,6 +188,7 @@ def event(cur, oid, revision, uid, command):
 
 def register_portal(app, get_db, require_roles, scoped_user, audit):
     owner = require_roles('system_owner')
+    creator = require_roles('директор','зам_директора',dependency=scoped_user)
     director = require_roles('директор',dependency=scoped_user)
 
     def operator(user, request, response):
@@ -176,16 +198,20 @@ def register_portal(app, get_db, require_roles, scoped_user, audit):
         return scope
 
     @app.get(ROOT)
-    def account(request: Request, response: Response, offset: int=0, user: dict=Depends(director)):
+    def account(request: Request, response: Response, offset: int=0, q: str='', tab: str='all',
+                user: dict=Depends(creator)):
+        check(len(q)<=80 and tab in ('all','pending','returned','open','archive'),'Проверьте фильтр',422)
         cid, binding = access(user,request,response)
         check(0 <= offset <= 1000000, 'Проверьте страницу',422)
         with _transaction(get_db) as cur:
             demo(cur,cid)
-            return dict(name=trials.PARTNERS[binding[2]]['name'],
-                        **proposals(cur,binding[:2],cid,binding[2],offset))
+            author = user['id'] if user['role'] != 'директор' else None
+            check(author is None or tab in ('all','pending','returned'),'Фильтр недоступен',403)
+            return dict(name=trials.PARTNERS[binding[2]]['name'],editorOnly=author is not None,
+                        **proposals(cur,binding[:2],cid,binding[2],offset,query=q.strip(),tab=tab,author=author))
 
     @app.put(ROOT+'/{proposal_id}')
-    def submit(proposal_id: UUID, data: dict, request: Request, response: Response, user: dict=Depends(director)):
+    def submit(proposal_id: UUID, data: dict, request: Request, response: Response, user: dict=Depends(creator)):
         cid, (author, workspace, partner) = access(user,request,response)
         starts,ends,creative,b = proposal(data,partner)
         key = str(proposal_id)
