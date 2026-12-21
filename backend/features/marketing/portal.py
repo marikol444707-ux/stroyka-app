@@ -1,0 +1,298 @@
+"""Opt-in, invitation-only demo portal. No public delivery, external URLs or file references."""
+import re
+import secrets
+from datetime import timedelta
+from uuid import UUID, uuid4
+
+from fastapi import Depends, HTTPException, Request, Response
+from psycopg2.extras import Json
+
+from . import partners as trials
+from .drafts import _picture, _scope
+from .partners import check
+from .pilot import _transaction
+from .portal_config import settings
+
+ROOT = '/users/marketing-advertiser'
+INBOX = '/system/marketing/proposals'
+SAMPLE = '/users/marketing-sample'
+
+
+def access(user, request, response, panel=False):
+    response.headers['Cache-Control'] = 'private, no-store'
+    bindings, audience = settings()
+    cid = user.get('companyId')
+    check(bindings, 'Кабинет отключён', 404)
+    check(type(cid) is int and cid in (audience if panel else bindings)
+          and user.get('company_id', cid) == cid and user.get('role') == 'директор'
+          and type(user.get('id')) is int and user['id'] > 0
+          and not user.get('platformRole') and not user.get('supportDataSession')
+          and request.headers.get('X-Company-Mode') == 'company'
+          and request.headers.get('X-Company-Id') == str(cid)
+          and not request.headers.get('X-Support-Data-Session'), 'Нет доступа в этом режиме', 403)
+    return cid, bindings.get(cid)
+
+
+def demo(cur, cid):
+    cur.execute("""SELECT id FROM companies WHERE id=%s AND is_demo AND active
+                   AND suspended_at IS NULL FOR SHARE""", (cid,))
+    check(cur.fetchone(), 'Нужна активная учебная компания', 403)
+
+
+def field(value, limit):
+    check(isinstance(value, str) and 0 < len(value.strip()) <= limit
+          and not re.search(r'[\x00-\x1f<>]|://|www\.|[a-zа-я0-9]\.[a-zа-я]{2,}\b', value, re.I),
+          'Проверьте длину текста. Ссылки и разметка запрещены.', 422)
+    return value.strip()
+
+
+def proposal(data, partner):
+    check(set(data) == {'title','alternative','description','conditions','photo','starts','ends',
+                        'minimum','confirmed'} and data['confirmed'] is True,
+          'Подтвердите отправку материалов', 422)
+    a = field(data['title'], 60)
+    b = field(data['alternative'], 60) if data['alternative'] != '' else ''
+    check(a.casefold() != b.casefold(), 'Заголовки должны различаться', 422)
+    check(type(data['minimum']) is int and 5 <= data['minimum'] <= 1000, 'Минимум от 5 до 1000', 422)
+    starts, ends = trials.day(data['starts']), trials.day(data['ends'])
+    check(trials.today() <= starts <= ends <= trials.today()+timedelta(days=365) and (ends-starts).days <= 30,
+          'Выберите от 1 до 31 дня по Москве', 422)
+    creative = dict(name=a, title=a, description=field(data['description'],115),
+                    conditions=field(data['conditions'],65), advertiser=trials.PARTNERS[partner]['name'],
+                    topic='partner', theme='pine', button='Интересно', photo=_picture(data['photo'],False), logo='')
+    return starts, ends, creative, b
+
+
+def calendar(cur):
+    # Return availability only, never identifiers or the dates of individual contracts.
+    first = trials.today()
+    last = first + timedelta(days=365)
+    cur.execute("""SELECT DISTINCT d::date AS day FROM marketing_partner_trials t
+                   CROSS JOIN LATERAL generate_series(greatest(t.starts,%s::date)::timestamp,
+                       least(t.ends,%s::date)::timestamp,interval '1 day') d
+                   WHERE t.starts<=%s AND t.ends>=%s AND NOT (state ? 'cancelled') ORDER BY day""",
+                (first,last,last,first))
+    return dict(today=first, until=last, busy=[row['day'] for row in cur.fetchall()])
+
+
+def report(cur, row, minimum, alternative):
+    if trials.today() <= row['ends'] or row['state'].get('cancelled') or not row['current']:
+        return None
+    cur.execute("""SELECT arm,count(*) AS opened,count(interested_at) AS clicks,
+                          count(DISTINCT opened_by) AS people
+                   FROM marketing_comparison WHERE trial_id=%s GROUP BY arm ORDER BY arm""", (row['id'],))
+    groups = cur.fetchall()
+    if len(groups) != (2 if alternative else 1) or any(
+            g['opened'] < minimum or g['people'] < 5 for g in groups):
+        return None
+    return [dict(arm=g['arm'], opened=g['opened'], clicks=g['clicks']) for g in groups]
+
+
+def public_order(cur, p):
+    # A deliberate allow-list. Never send the ledger, staff, audit, audience or internal costs.
+    scope = (p['owner_id'],p['workspace'])
+    row = trials.orders(cur, scope, p['trial_id'], lock=False)[0]
+    item = trials.present(row)
+    s = item['state']
+    portal = s['portal']
+    closed = s.get('closed')
+    return dict(snapshot=item['snapshot'], starts=item['starts'], ends=item['ends'],
+                version=item['version'], revision=item['revision'], current=item['current'],
+                status=item['status'], paid=item['paid'], refunded=item['refunded'], balance=item['balance'],
+                agreed=bool(portal.get('agreed')) and item['current'], refused=portal.get('refused'),
+                state=dict(history=s['history'], receipt=s.get('receipt'),
+                           closed={k:closed[k] for k in ('date','provided')} if closed else None),
+                groups=report(cur,row,p['minimum'],p['alternative']))
+
+
+def proposals(cur, scope, cid=None, partner=None, offset=0, key=None):
+    where = 'owner_id=%s AND workspace IS NOT DISTINCT FROM %s'
+    args = list(scope)
+    if cid is not None:
+        where += ' AND advertiser_id=%s AND partner=%s'
+        args += [cid,partner]
+    else:
+        # Removing one binding must hide its pending material even when this
+        # operator is still authorised for a different advertiser.
+        allowed = [(company, value[2]) for company,value in settings()[0].items() if value[:2]==scope]
+        check(allowed, 'Кабинет отключён',404)
+        where += ' AND ('+' OR '.join(['(advertiser_id=%s AND partner=%s)']*len(allowed))+')'
+        args.extend(part for pair in allowed for part in pair)
+        where += ''' AND EXISTS (SELECT 1 FROM companies c WHERE c.id=advertiser_id
+                                 AND c.is_demo AND c.active AND c.suspended_at IS NULL)'''
+    if key:
+        where += ' AND id=%s'
+        args.append(key)
+    elif cid is None:
+        where += ' AND decided_at IS NULL'
+    cur.execute('SELECT * FROM marketing_proposals WHERE '+where+
+                ' ORDER BY submitted_at DESC,id LIMIT 7 OFFSET %s'+(' FOR UPDATE' if key else ''),
+                (*args,offset))
+    rows = cur.fetchall()
+    if key:
+        check(rows, 'Заявка не найдена',404)
+        return rows[0]
+    data = []
+    for p in rows[:6]:
+        item = {k:p[k] for k in ('id','creative','alternative','minimum','starts','ends','rejection')}
+        if p['trial_id']:
+            item['order'] = public_order(cur, p)
+        data.append(item)
+    return dict(items=data,more=len(rows)>6,**calendar(cur))
+
+
+def accept(cur, p, scope, price):
+    draft, oid = str(uuid4()), str(uuid4())
+    cur.execute("""INSERT INTO marketing_draft_versions(author_id,company_id,draft_id,version,content)
+                   VALUES (%s,%s,%s,1,%s)""", (*scope,draft,Json(p['creative'])))
+    trials.issue(cur,scope,oid,dict(draftId=draft,version=1,partner=p['partner'],price=price,
+                                   starts=p['starts'].isoformat(),ends=p['ends'].isoformat()))
+    portal = dict(company=p['advertiser_id'], alternative=p['alternative'],minimum=p['minimum'])
+    cur.execute("""UPDATE marketing_partner_trials SET state=jsonb_set(state,'{portal}',%s)
+                   WHERE id=%s""",(Json(portal),oid))
+    event(cur,oid,1,scope[0],dict(action='accept',proposal=str(p['id']),price=price))
+    return oid
+
+
+def event(cur, oid, revision, uid, command):
+    cur.execute("""INSERT INTO marketing_partner_events(trial_id,revision,operation,actor_id,command)
+                   VALUES (%s,%s,%s,%s,%s)""", (oid,revision,str(uuid4()),uid,Json(command)))
+
+
+def register_portal(app, get_db, require_roles, scoped_user, audit):
+    owner = require_roles('system_owner')
+    director = require_roles('директор',dependency=scoped_user)
+
+    def operator(user, request, response):
+        scope = _scope(user,request,response)
+        check(trials.enabled(user,request) and any(v[:2]==scope for v in settings()[0].values()),
+              'Кабинет отключён',404)
+        return scope
+
+    @app.get(ROOT)
+    def account(request: Request, response: Response, offset: int=0, user: dict=Depends(director)):
+        cid, binding = access(user,request,response)
+        check(0 <= offset <= 1000000, 'Проверьте страницу',422)
+        with _transaction(get_db) as cur:
+            demo(cur,cid)
+            return dict(name=trials.PARTNERS[binding[2]]['name'],
+                        **proposals(cur,binding[:2],cid,binding[2],offset))
+
+    @app.put(ROOT+'/{proposal_id}')
+    def submit(proposal_id: UUID, data: dict, request: Request, response: Response, user: dict=Depends(director)):
+        cid, (author, workspace, partner) = access(user,request,response)
+        starts,ends,creative,b = proposal(data,partner)
+        key = str(proposal_id)
+        with _transaction(get_db) as cur:
+            demo(cur,cid)
+            cur.execute("""INSERT INTO marketing_proposals
+                        (id,advertiser_id,partner,owner_id,workspace,submitted_by,starts,ends,creative,alternative,minimum)
+                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
+                        (key,cid,partner,author,workspace,user['id'],starts,ends,Json(creative),b,data['minimum']))
+            if not cur.rowcount:
+                old = proposals(cur,(author,workspace),cid,partner,key=key)
+                check((old['submitted_by'],old['starts'],old['ends'],old['creative'],old['alternative'],old['minimum'])
+                      == (user['id'],starts,ends,creative,b,data['minimum']), 'Создайте новую заявку')
+            else:
+                audit(cur,user,'marketing_submission','marketing_proposal',company_id=cid,details={'id':key})
+            return {'id':key}
+
+    @app.get(INBOX)
+    def inbox(request: Request, response: Response, offset: int=0, user: dict=Depends(owner)):
+        scope = operator(user,request,response)
+        check(0 <= offset <= 1000000, 'Проверьте страницу',422)
+        with _transaction(get_db) as cur:
+            return proposals(cur,scope,offset=offset)
+
+    @app.put(INBOX+'/{proposal_id}')
+    def review(proposal_id: UUID, data: dict, request: Request, response: Response, user: dict=Depends(owner)):
+        scope = operator(user,request,response)
+        check(set(data) in ({'price','confirmed'},{'reason','confirmed'}) and data['confirmed'] is True,
+              'Подтвердите решение',422)
+        key = str(proposal_id)
+        with _transaction(get_db) as cur:
+            p = proposals(cur,scope,key=key)
+            check(not p['decided_at'], 'Решение уже принято')
+            check(settings()[0].get(p['advertiser_id']) == (*scope,p['partner']), 'Доступ отозван',403)
+            demo(cur,p['advertiser_id'])
+            reason = field(data['reason'],180) if 'reason' in data else None
+            oid = None if reason else accept(cur,p,scope,data['price'])
+            cur.execute("""UPDATE marketing_proposals SET trial_id=%s,rejection=%s,decided_at=clock_timestamp()
+                           WHERE id=%s""",(oid,reason,key))
+            audit(cur,user,'marketing_review','marketing_proposal',company_id=scope[1],
+                  details=dict(id=key,trial=oid,accepted=bool(oid)))
+            return {'accepted':bool(oid)}
+
+    @app.put(ROOT+'/{proposal_id}/decision')
+    def decision(proposal_id: UUID, data: dict, request: Request, response: Response, user: dict=Depends(director)):
+        cid, binding = access(user,request,response)
+        check(set(data)=={'revision','confirmed','accept'} and type(data['revision']) is int
+              and type(data['accept']) is bool and data['confirmed'] is True, 'Подтвердите решение',422)
+        with _transaction(get_db) as cur:
+            demo(cur,cid)
+            p = proposals(cur,binding[:2],cid,binding[2],key=str(proposal_id))
+            check(p['trial_id'], 'Заказ не оформлен')
+            row = trials.orders(cur,binding[:2],p['trial_id'])[0]
+            s = row['state']
+            check(row['current'] and data['revision']==row['revision'] and not s.get('closed')
+                  and not s.get('cancelled') and trials.today()<=row['ends'] and s.get('receipt'),
+                  'Обновите заказ. Проверьте период, версию и маркировку.')
+            check(not s['portal'].get('refused') and not (s['portal'].get('agreed') and data['accept']),
+                  'Решение уже принято')
+            s['portal'].update(agreed=data['accept'],refused=not data['accept'])
+            s.update(approved=None,active=False)
+            if not data['accept']:
+                trials.stop(s,'Рекламодатель отклонил размещение')
+            cur.execute("""UPDATE marketing_partner_trials SET state=%s,revision=revision+1 WHERE id=%s""",
+                        (Json(s),p['trial_id']))
+            event(cur,p['trial_id'],row['revision']+1,user['id'],dict(action='decision',**data))
+            audit(cur,user,'marketing_consent','marketing_proposal',company_id=cid,
+                  details=dict(id=str(proposal_id),accepted=data['accept'],revision=row['revision']))
+            return {'accepted':data['accept']}
+
+    @app.put(SAMPLE)
+    def sample(data: dict, request: Request, response: Response, user: dict=Depends(director)):
+        cid,_ = access(user,request,response,panel=True)
+        opening = data == {'action':'open'}
+        check(opening or (set(data)=={'action','ticket'} and data['action']=='interest'),
+              'Недоступное действие',422)
+        with _transaction(get_db) as cur:
+            demo(cur,cid)
+            return preview(cur,cid,user['id'],None if opening else data['ticket'],opening)
+
+
+def preview(cur, cid, uid, ticket, opening):
+    # Deliberately opened by the test panel. No automatic calls on the main work screen.
+    cur.execute("""SELECT p.owner_id,p.workspace,p.partner,p.advertiser_id,p.creative,p.alternative,p.trial_id
+                   FROM marketing_proposals p JOIN marketing_partner_trials t ON t.id=p.trial_id
+                   JOIN companies c ON c.id=p.advertiser_id AND c.is_demo AND c.active AND c.suspended_at IS NULL
+                   WHERE %s BETWEEN t.starts AND t.ends AND NOT (t.state ? 'cancelled')
+                     AND t.state->>'active'='true' FOR SHARE OF t""", (trials.today(),))
+    rows = cur.fetchall()
+    if len(rows) != 1:
+        return {'available':False}
+    p = rows[0]
+    scope = (p['owner_id'],p['workspace'])
+    if settings()[0].get(p['advertiser_id']) != (*scope,p['partner']):
+        return {'available':False}
+    order = trials.orders(cur,scope,p['trial_id'],lock=False)[0]
+    if trials.present(order)['status'] != 'running':
+        return {'available':False}
+    if opening:
+        arm = secrets.choice(('A','B')) if p['alternative'] else 'A'
+        cur.execute("""INSERT INTO marketing_comparison(trial_id,company_id,arm,opened_by,ticket)
+                       VALUES (%s,%s,%s,%s,%s) ON CONFLICT (trial_id,company_id) DO NOTHING""",
+                    (p['trial_id'],cid,arm,uid,str(uuid4())))
+    else:
+        check(isinstance(ticket,str) and len(ticket)==36,'Ошибка номера показа',422)
+        cur.execute("""UPDATE marketing_comparison SET interested_at=coalesce(interested_at,clock_timestamp())
+                       WHERE trial_id=%s AND company_id=%s AND ticket::text=%s""",(p['trial_id'],cid,ticket))
+        check(cur.rowcount==1, 'Показ не найден',404)
+    cur.execute("""SELECT ticket,arm,interested_at FROM marketing_comparison
+                   WHERE trial_id=%s AND company_id=%s""",(p['trial_id'],cid))
+    assignment = cur.fetchone()
+    card = {k:p['creative'][k] for k in ('title','advertiser','photo','description','conditions')}
+    if assignment['arm']=='B':
+        card['title'] = p['alternative']
+    return dict(available=True,card=card,ticket=assignment['ticket'],receipt=order['state']['receipt'],
+                interested=bool(assignment['interested_at']))

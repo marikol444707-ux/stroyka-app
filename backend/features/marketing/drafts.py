@@ -106,9 +106,11 @@ def _read(cur, scope, draft_id, version=None):
 
 
 def register_marketing(app, deps, roles, audit):
+    from .partners import register_partners, enabled as partners_enabled
     from .generation import register_generation
     from .yandex import settings
     register_generation(app, deps, roles, audit)
+    register_partners(app, deps, audit)
     require_roles, get_db = deps['require_roles'], deps['get_db']
 
     @app.get('/system/marketing/drafts')
@@ -126,7 +128,8 @@ def register_marketing(app, deps, roles, audit):
                 ) latest ORDER BY "savedAt" DESC, id LIMIT 26 OFFSET %s
             """, (*scope, offset))
             rows = cur.fetchall()
-            return {'items': rows[:25], 'more': len(rows) > 25, 'aiAvailable': bool(settings(scope))}
+            return {'items': rows[:25], 'more': len(rows) > 25, 'aiAvailable': bool(settings(scope)),
+                    'partnersEnabled': partners_enabled(current_user, request)}
 
     @app.get('/system/marketing/drafts/{draft_id}')
     def read(draft_id: UUID, request: Request, response: Response,

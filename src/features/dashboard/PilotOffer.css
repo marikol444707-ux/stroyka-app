@@ -12,3 +12,9 @@
 .pilot-offer button:focus-visible{outline:3px solid white;outline-offset:1px}
 @media(max-width:520px){.pilot-offer{padding:15px;gap:12px}.pilot-offer .pilot-copy{flex-basis:100%}.pilot-offer small{display:block;padding-right:36px}.pilot-offer .pilot-action{width:100%}}
 @media print{.pilot-offer{display:none!important}}
+.pilot-intent{flex:1 1 100%;min-width:0;border-top:1px solid #ffffff70;padding-top:8px;font-size:14px;line-height:1.45}
+.pilot-intent label{display:flex;align-items:center;gap:10px;color:inherit;margin:12px 0}
+.pilot-intent input{flex:none;width:20px;height:20px}
+.pilot-intent button{margin:4px 8px 4px 0;max-width:100%;white-space:normal;padding:8px 12px}
+.pilot-intent button:not(.pilot-action){background:transparent;color:inherit;text-decoration:underline}
+.pilot-offer button:disabled{cursor:default;opacity:.6}

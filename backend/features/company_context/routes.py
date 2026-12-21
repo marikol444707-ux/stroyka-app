@@ -3,6 +3,7 @@ from fastapi import Depends
 
 from .service import build_company_context_response
 from ..marketing.pilot_config import targets
+from ..marketing.portal_config import settings as portal_settings
 
 
 def register_company_context_module(app, deps):
@@ -22,9 +23,16 @@ def register_company_context_module(app, deps):
                 client_account_roles=client_account_roles,
             )
             allowed = targets()
+            advertisers, panel = portal_settings()
             for company in payload.get("companies", []):
                 if company.get("isDemo") and company.get("companyId") in allowed and not current_user.get("supportDataSession"):
                     company["marketingPilot"] = True
+                if (company.get('isDemo') and company.get('role') == 'директор'
+                        and not current_user.get('supportDataSession') and not current_user.get('platformRole')):
+                    if company.get('companyId') in advertisers:
+                        company['marketingAdvertiser'] = True
+                    elif company.get('companyId') in panel:
+                        company['marketingSample'] = True
             return payload
         finally:
             cur.close()
