@@ -125,6 +125,10 @@ class MaterialDefectsPostgresTests(unittest.TestCase):
         self.assertEqual(result["journalId"], self.journal_id)
         self.assertEqual(result["contractId"], self.contract_id)
         self.assertEqual(result["defects"], [])
+        self.assertTrue(result["canDisputeDefect"])
+        self.assertFalse(result["canConfirmDefect"])
+        accounting = self.api("accountant", "GET", self.path+"/material-accounting")
+        self.assertFalse(accounting["canDisputeDefect"])
         self.assertEqual({row["source"]: (row["id"], Decimal(str(row["quantity"])))
                           for row in result["entries"]},
                          {source: (entry_id, Decimal("1")) for source, entry_id in self.entry_ids.items()})
@@ -134,6 +138,7 @@ class MaterialDefectsPostgresTests(unittest.TestCase):
         warehouse = self.correction("warehouse", 0.25)
         first = self.api("director", "POST", self.path+"/material-corrections", warehouse)
         self.assertTrue(first["ok"])
+        self.assertEqual((first["requestId"], first["journalId"]), (warehouse["requestId"], self.journal_id))
         self.api("director", "POST", self.path+"/material-corrections", self.correction("personal", 0.5))
         self.assert_net_usage(personal=0.5, warehouse=0.25)
         self.assertEqual(self.sql("SELECT * FROM work_material_entries WHERE id=ANY(%s) ORDER BY id",
@@ -144,6 +149,18 @@ class MaterialDefectsPostgresTests(unittest.TestCase):
         replay = self.api("director", "POST", self.path+"/material-corrections", warehouse)
         self.assertEqual(replay, first)
         self.assertEqual(self.snapshot(), before)
+
+    def test_correction_cannot_restore_stock_to_a_repurposed_card(self):
+        card = {"name": self.f["materialName"], "unit": self.f["unit"], "quantity": self.stock_quantity(),
+                "companyId": 2, "project": self.f["project"], "workPackage": self.f["workPackage"]}
+        for change in ({"name": "Другой материал"}, {"unit": "компл"}, {"workPackage": "Другой раздел"}):
+            with self.subTest(change=change):
+                self.api("director", "PUT", f"/materials/{self.stock_id}", {**card, **change})
+                before = self.snapshot()
+                for target in (0.25, 1.5):
+                    self.api("director", "POST", self.path+"/material-corrections",
+                             self.correction("warehouse", target), expected=409)
+                self.assertEqual(self.snapshot(), before)
 
     def test_correction_cannot_increase_consumption_beyond_either_source_balance(self):
         for source in ("personal", "warehouse"):
@@ -172,6 +189,7 @@ class MaterialDefectsPostgresTests(unittest.TestCase):
         expenses = self.expense_state()
         result, payload = self.create_defect()
         self.assertEqual(self.expense_state(), expenses)
+        self.assertEqual((result["requestId"], result["journalId"]), (payload["requestId"], self.journal_id))
         before = self.snapshot()
         replay = self.api("foreman", "POST", self.path+"/material-defects", payload)
         self.assertEqual(replay, result)

@@ -6,7 +6,8 @@ jest.mock('./workCommands', () => ({ workBatchScope: () => ({}), sendWorkBatch: 
 
 function Harness({ companyId = 2, path = '/brigade-contracts/1/settlement', onChanged }) {
   const ledger = useLedger({ API: '/api', path, companyContext: { selectedCompanyId: companyId }, user: { id: 7 }, onChanged });
-  return <><p>{ledger.error || ledger.data?.label || 'loading'}</p><button onClick={() => ledger.submit('/brigade-payments', {})}>submit</button></>;
+  return <><p>{ledger.error || ledger.data?.label || 'loading'}</p><button onClick={() => ledger.submit('/brigade-payments', {})}>submit</button>
+    <button onClick={() => ledger.recovered({ next: 1 })}>recover</button></>;
 }
 
 test.each(['company', 'contract'])('ignores an old %s response after navigation', async change => {
@@ -44,4 +45,16 @@ test('a failed old request cannot replace the current calculation with an error'
   await act(async () => pending[0].reject(new Error('old failure')));
   expect(screen.getByText('current')).toBeTruthy();
   expect(screen.queryByText('old failure')).toBeNull();
+});
+
+test('successful recovery clears the original retry warning after reloading the ledger', async () => {
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ label: 'current' }) }));
+  sendWorkBatch.mockRejectedValueOnce(new Error('unknown result'));
+  render(<Harness />);
+  await screen.findByText('current');
+  fireEvent.click(screen.getByText('submit'));
+  await screen.findByText('unknown result');
+  fireEvent.click(screen.getByText('recover'));
+  expect(await screen.findByText('current')).toBeInTheDocument();
+  expect(fetch).toHaveBeenCalledTimes(2);
 });

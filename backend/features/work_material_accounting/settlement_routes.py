@@ -32,17 +32,19 @@ def register_contract_settlement(app, deps):
                         start, end = settlement.period({'periodFrom': start, 'periodTo': end})
                     result = settlement.preview(cur, contract, start=start, end=end)
                     result.update(contractId=contract_id, projectId=project['id'],
-                        canManage=actor['role'] in FINANCE and runtime.enabled())
+                        canManage=actor['role'] in FINANCE and runtime.enabled(),
+                        canPay=actor['role'] in ('директор', 'бухгалтер') and runtime.enabled())
                 else:
                     operation_id, replay = runtime.begin_operation(cur, actor, data.get('requestId'), action,
                         {'contractId': contract_id, 'actId': act_id, 'data': data})
                     if replay is not None:
                         conn.commit()
-                        return replay
+                        return {**replay, 'requestId': data['requestId']}
                     if action == 'contract-act':
                         result = settlement.create_act(cur, contract, actor, operation_id, data)
                     else:
                         result = settlement.sign(cur, contract, actor, operation_id, act_id, data)
+                    result['requestId'] = data['requestId']
                     runtime.finish_operation(cur, operation_id, result)
                 conn.commit()
                 return result

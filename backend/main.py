@@ -6419,6 +6419,8 @@ register_material_accounting(app, {
     "resolve_mutation": _resolve_work_journal_mutation,
     "has_package_access": has_package_access,
     "personal_balance": _personal_material_balance,
+    "material_key": _material_control_key_resolved,
+    "norm_unit": _norm_base_unit,
 })
 
 try:

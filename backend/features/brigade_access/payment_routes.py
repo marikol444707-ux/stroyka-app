@@ -10,6 +10,7 @@ deps; child-row and amount guards come from this feature's service.
 
 import datetime as dt
 import math
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional
 
 from fastapi import Depends, Header, HTTPException
@@ -114,6 +115,8 @@ def register_brigade_payments_module(app, deps):
                 result = deps['pay_settlement'](conn, contract, actor, data)
                 conn.commit()
                 return result
+            if data.get("actId") is not None or data.get("materialAccountingVersion") == 2:
+                raise HTTPException(409, "Договор не настроен для оплаты по этому акту. Обновите расчёт")
             cur.execute("""SELECT company_id FROM brigade_payments
                            WHERE contract_id=%s AND company_id IS DISTINCT FROM %s
                            LIMIT 1""", (contract["id"], company_id))
@@ -146,15 +149,16 @@ def register_brigade_payments_module(app, deps):
                                                AND amount NOT IN ('NaN'::numeric,'Infinity'::numeric,'-Infinity'::numeric)),0) AS paid_amount""",
                         (contract["id"], contract["id"], company_id))
             amounts = cur.fetchone()
-            done_amount = float(row_get(amounts, "done_amount", 0, 0) or 0)
-            paid_amount = float(row_get(amounts, "paid_amount", 1, 0) or 0)
-            if not math.isfinite(done_amount) or not math.isfinite(paid_amount):
+            done_amount = Decimal(str(row_get(amounts, "done_amount", 0, 0) or 0))
+            paid_amount = Decimal(str(row_get(amounts, "paid_amount", 1, 0) or 0))
+            if not done_amount.is_finite() or not paid_amount.is_finite():
                 raise HTTPException(
                     status_code=409,
                     detail="В договоре найдена некорректная сумма. Нужна ручная сверка.",
                 )
-            available_to_pay = max(0, done_amount - paid_amount)
-            if float(amount) > available_to_pay + 0.01:
+            gross = done_amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            available_to_pay = max(Decimal(0), gross - paid_amount)
+            if amount > available_to_pay:
                 raise HTTPException(status_code=400, detail=f"Оплата превышает выполненный неоплаченный объём. Доступно к оплате: {available_to_pay:.2f} ₽")
             project_name = (contract["projectName"] or "").strip()
             if not project_name:
