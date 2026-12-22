@@ -20,7 +20,7 @@ function InvitationRow({invite, label, C, btnG, btnR, deleteInvite}) {
       <p style={{color:C.textSec,margin:'2px 0',fontSize:12}}>{label} · {invite.created_by || 'Автор не указан'} · {invitationDate(invite.created_at)}</p>
       {!invite.revoked && !expired && <small>{invite.expires_at ? 'Действует до '+invitationDate(invite.expires_at) : 'Без срока действия'}</small>}
     </div>
-    {!invite.revoked && !expired && <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
+    {!invite.revoked && !expired && <div style={{alignItems:'center',display:'flex',gap:6,flexWrap:'wrap'}}>
       <button type="button" onClick={()=>navigator.clipboard.writeText(invite.code)} style={btnG}><Copy size={13}/> Скопировать</button>
       <button type="button" onClick={async ()=>{
         if ((await confirmAction('Отозвать приглашение №'+invite.id+' на роль «'+label+'»? Войти по коду больше не получится.'))) deleteInvite(invite.id);
@@ -340,7 +340,7 @@ function UsersPage({
                 <h3 style={{color:C.text,margin:'0 0 4px',fontWeight:'800'}}>Привязка MAX</h3>
                 <p style={{color:C.textSec,margin:0,fontSize:'12px'}}>{maxBindingUser.name} · {ROLE_LABELS[maxBindingUser.role] || maxBindingUser.role}</p>
               </div>
-              <button onClick={()=>setMaxBindingUser(null)} style={{...btnG,padding:'6px 8px'}}><X size={14}/></button>
+              <button aria-label="Закрыть" title="Закрыть" onClick={()=>setMaxBindingUser(null)} style={{...btnG,padding:'6px 8px'}}><X size={14}/></button>
             </div>
             <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,240px),1fr))',gap:'10px'}}>
               <input placeholder="MAX userId" value={maxBindingForm.externalUserId} onChange={e=>setMaxBindingForm({...maxBindingForm,externalUserId:e.target.value})} style={{...inp,marginBottom:0}}/>
@@ -372,7 +372,7 @@ function UsersPage({
                 </div>
               ))}
             </div>
-            <div style={{display:'flex',gap:'10px',marginTop:'15px',flexWrap:'wrap'}}>
+            <div style={{alignItems:'center',display:'flex',gap:'10px',marginTop:'15px',flexWrap:'wrap'}}>
               <SubmitButton onClick={()=>saveMaxBinding()} style={btnO}><Check size={14}/>Сохранить</SubmitButton>
               <SubmitButton onClick={()=>saveMaxBinding(false)} style={btnG}><X size={14}/>Отключить</SubmitButton>
               <button onClick={()=>setMaxBindingUser(null)} style={btnG}>Отмена</button>
@@ -381,7 +381,7 @@ function UsersPage({
         </div>
       )}
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'20px',flexWrap:'wrap',gap:'10px'}}>
-        <div style={{display:'flex',gap:'8px',flexWrap:'wrap'}}>
+        <div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap'}}>
           <button onClick={openNewUser} style={btnO}><Plus size={14}/>Новый пользователь</button>
           <button onClick={()=>setShowInvites(!showInvites)} style={btnG}><Plus size={14}/>Коды приглашений</button>
         </div>
@@ -417,7 +417,7 @@ function UsersPage({
           <p>История останется в системе. Сотрудник увидит причину при входе.</p>
           <input autoFocus aria-label="Причина отключения" placeholder="Причина отключения" value={disableReason}
             maxLength={240} onChange={e=>setDisableReason(e.target.value)} style={inp}/>
-          <div style={{display:'flex',flexWrap:'wrap',gap:8,marginTop:12}}>
+          <div style={{alignItems:'center',display:'flex',flexWrap:'wrap',gap:8,marginTop:12}}>
             <button type="button" style={btnG} onClick={()=>setPendingDisable(null)}>Отмена</button>
             <button type="button" style={btnR} disabled={!disableReason.trim()} onClick={()=>{
               changeAccess(disableTarget, false, disableReason.trim());
@@ -434,7 +434,7 @@ function UsersPage({
           <input type="email" placeholder="Email *" value={newUser.email} onChange={e=>setNewUser({...newUser,email:e.target.value})} style={{...inp,marginBottom:0}}/>
           <div style={{display:'flex',gap:'6px'}}>
             <input type="password" autoComplete="new-password" placeholder={editingItem?'Новый пароль (если меняем)':'Пароль *'} value={newUser.password} onChange={e=>setNewUser({...newUser,password:e.target.value})} style={{...inp,marginBottom:0,flex:1,minWidth:0}}/>
-            <button onClick={generatePassword} title="Сгенерировать и скопировать пароль" style={{...btnG,padding:'6px 10px',margin:0}}><RefreshCw size={13}/></button>
+            <button aria-label="Сгенерировать и скопировать пароль" onClick={generatePassword} title="Сгенерировать и скопировать пароль" style={{...btnG,padding:'6px 10px',margin:0}}><RefreshCw size={13}/></button>
           </div>
           <select aria-label="Роль сотрудника" value={newUser.role} onChange={e=>handleRoleChange(e.target.value)} style={{...inp,marginBottom:0}}>{companyRoles.map(r=><option key={r} value={r}>{ROLE_LABELS[r]||r}</option>)}</select>
           {projectScopedRoles.includes(newUser.role) && !objectAssignmentRoles.includes(newUser.role) && (<select aria-label="Объект сотрудника" value={newUser.projectId} onChange={e=>updateProject(e.target.value)} style={{...inp,marginBottom:0}}><option value=''>Привязать к проекту *</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>)}
@@ -474,7 +474,7 @@ function UsersPage({
               value={newUser.disabledReason||''} onChange={e=>setNewUser({...newUser,disabledReason:e.target.value})} style={inp}/>}
           {editingItem&&(<select value={newUser.active===false?'off':'on'} onChange={e=>setNewUser({...newUser,active:e.target.value==='on'})} style={{...inp,marginBottom:0}}><option value='on'>Аккаунт активен</option><option value='off'>Аккаунт отключён</option></select>)}
         </div>
-        <div style={{display:'flex',gap:'10px',marginTop:'15px'}}><SubmitButton onClick={saveUser} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Создать'}</SubmitButton><button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={btnG}><X size={14}/>Отмена</button></div>
+        <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'10px',marginTop:'15px'}}><SubmitButton onClick={saveUser} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Создать'}</SubmitButton><button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={btnG}><X size={14}/>Отмена</button></div>
       </div>)}
 
       {showInvites&&(<div style={{...card,padding:'20px',marginBottom:'20px'}}>
@@ -547,12 +547,12 @@ function UsersPage({
                   </div>
                 </div>
               </div>
-              <div style={{display:'flex',gap:'6px'}}>
+              <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
                 <button onClick={()=>openMaxBinding(u)} title={messengerLoading?'Связки загружаются':'Привязать MAX'} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>MAX</button>
-                <button onClick={()=>editUser(u)} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}><Edit2 size={11}/></button>
+                <button aria-label="Редактировать" title="Редактировать" onClick={()=>editUser(u)} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}><Edit2 size={11}/></button>
                 {u.twoFactorEnabled&&<button onClick={()=>resetUserTwoFactor?.(u)} title="Сбросить 2FA" style={{...btnG,padding:'5px 8px',fontSize:'11px'}}>2FA</button>}
                 {accessBusy(u) && <span role="status">Сохраняем…</span>}
-                {u.active===false?<button disabled={accessBusy(u)} aria-label={"Включить доступ " + u.name} onClick={()=>setPendingEnable(u)} style={{...btnGr,padding:'5px 8px',fontSize:'11px'}}><Check size={11}/></button>:u.id!==user.id&&<button disabled={accessBusy(u)} aria-label={"Отключить доступ " + u.name} title="Отключить доступ. История останется в системе." onClick={()=>requestDisable(u)} style={{...btnR,padding:'5px 8px',fontSize:'11px'}}><X size={11}/> Отключить доступ</button>}
+                {u.active===false?<button  title={"Включить доступ " + u.name} disabled={accessBusy(u)} aria-label={"Включить доступ " + u.name} onClick={()=>setPendingEnable(u)} style={{...btnGr,padding:'5px 8px',fontSize:'11px'}}><Check size={11}/></button>:u.id!==user.id&&<button disabled={accessBusy(u)} aria-label={"Отключить доступ " + u.name} title="Отключить доступ. История останется в системе." onClick={()=>requestDisable(u)} style={{...btnR,padding:'5px 8px',fontSize:'11px'}}><X size={11}/> Отключить доступ</button>}
               </div>
             </div>))}
           </div>)}

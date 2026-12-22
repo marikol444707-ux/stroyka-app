@@ -47,7 +47,7 @@ export default function WarehouseMainStockPanel({
 
   return (
     <div style={{width:'100%',maxWidth:'100%',minWidth:0,overflowX:'hidden'}}>
-      <div style={{
+      <div style={{alignItems:'center',
         display:'flex',
         gap:'8px',
         margin:'0 auto 15px',

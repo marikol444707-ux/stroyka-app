@@ -518,7 +518,7 @@ function SupplySuppliersPanel({
             <input placeholder="Подписант / директор" readOnly={!canInviteSuppliers} value={newSupplier.directorName || ''} onChange={e=>setNewSupplier({...newSupplier,directorName:e.target.value})} style={{...inp,marginBottom:0}}/>
             <input placeholder="Основание / должность" readOnly={!canInviteSuppliers} value={newSupplier.directorPosition || ''} onChange={e=>setNewSupplier({...newSupplier,directorPosition:e.target.value})} style={{...inp,marginBottom:0}}/>
             <input placeholder="Номер договора" value={newSupplier.contractNumber || ''} onChange={e=>setNewSupplier({...newSupplier,contractNumber:e.target.value})} style={{...inp,marginBottom:0}}/>
-            <input type="date" value={newSupplier.contractDate || ''} onChange={e=>setNewSupplier({...newSupplier,contractDate:e.target.value})} style={{...inp,marginBottom:0}}/>
+            <label className="form-date"><span>Дата договора · дд.мм.гггг</span><input title="Дата договора · ДД.ММ.ГГГГ" aria-label="Дата договора" type="date" value={newSupplier.contractDate || ''} onChange={e=>setNewSupplier({...newSupplier,contractDate:e.target.value})} style={{...inp,marginBottom:0}}/></label>
             <input placeholder="Юридический адрес" readOnly={Boolean(editingItem?.identityReadOnly)} value={newSupplier.legalAddress || ''} onChange={e=>setNewSupplier({...newSupplier,legalAddress:e.target.value})} style={{...inp,marginBottom:0,gridColumn:'1 / -1'}}/>
             <input aria-label="Условия оплаты" placeholder="Условия оплаты" value={newSupplier.paymentTerms || ''} onChange={e=>setNewSupplier({...newSupplier,paymentTerms:e.target.value})} style={{...inp,marginBottom:0}}/>
             <input aria-label="Условия поставки" placeholder="Условия поставки" value={newSupplier.deliveryTerms || ''} onChange={e=>setNewSupplier({...newSupplier,deliveryTerms:e.target.value})} style={{...inp,marginBottom:0}}/>
@@ -548,7 +548,7 @@ function SupplySuppliersPanel({
             onCreateRecognizedDocument={editingItem?.id ? createSupplierDocumentFromRecognition : null}
             createRecognizedDocumentLabel="Добавить в документы поставщика"
           />
-          <div style={{display:'flex',gap:'8px',marginTop:'12px'}}>
+          <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px',marginTop:'12px'}}>
             <SubmitButton
               onClick={saveSupplier}
               disabled={!editingItem?.id && !canSaveNewSupplier}
@@ -620,7 +620,7 @@ function SupplySuppliersPanel({
                       <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{supplier.phone+(supplier.email?' · '+supplier.email:'')+(supplier.specialization?' · '+supplier.specialization:'')}</p>
                       <div style={{display:'flex',flexWrap:'wrap',gap:'2px',marginTop:'4px'}}>
                         {[1,2,3,4,5].map(star=>(
-                          <button type="button" aria-label={'Рейтинг '+star} key={star} aria-pressed={star===toNumber(supplier.rating)} disabled={!canEditSuppliers} style={{minWidth:36,minHeight:36,flex:'0 1 42px',background:'none',border:0,padding:0,color:star<=toNumber(supplier.rating)?'#f59e0b':'#94a3b8',fontSize:'19px',cursor:canEditSuppliers?'pointer':'default'}} onClick={event=>updateRating(supplier, star, event)}>★</button>
+                          <button  title={'Рейтинг '+star} type="button" aria-label={'Рейтинг '+star} key={star} aria-pressed={star===toNumber(supplier.rating)} disabled={!canEditSuppliers} style={{minWidth:36,minHeight:36,flex:'0 1 42px',background:'none',border:0,padding:0,color:star<=toNumber(supplier.rating)?'#f59e0b':'#94a3b8',fontSize:'19px',cursor:canEditSuppliers?'pointer':'default'}} onClick={event=>updateRating(supplier, star, event)}>★</button>
                         ))}
                       </div>
                     </div>
@@ -636,7 +636,7 @@ function SupplySuppliersPanel({
                           {['директор','зам_директора','бухгалтер'].includes(user?.role) && <button type="button" onClick={event=>{event.stopPropagation();const ids=supplier._supplierIds || [supplier.id]; const primary=suppliers.find(item=>ids.includes(item.id) && item.hasSupplierAccount && (!item.canonicalSupplierId || item.canonicalSupplierId===item.id)) || suppliers.find(item=>item.id===supplier.id) || supplier; setMergeSupplier(primary);}} style={{...btnG,minHeight:44}}>Объединить</button>}
                           {canInviteSuppliers && supplier.hasSupplierAccount && <span>{supplier.portalInviteRequired ? 'Есть кабинет — отправьте приглашение' : 'Кабинет подключён'}</span>}
                           {canInviteSuppliers && (supplier.portalInviteRequired || !suppliers.some(item=>(supplier._supplierIds || [supplier.id]).includes(item.id) && item.hasSupplierAccount)) && <button type="button" onClick={event=>{event.stopPropagation();setSupplierInviteForm(createSupplierInviteForm({supplierId:supplier.id,presetName:supplier.name}));setGeneratedInviteLink(null);setShowSupplierInviteModal(true);}} style={{...btnB,minHeight:44}}>Пригласить</button>}
-                          {canEditSuppliers && <button aria-label="Редактировать поставщика" onClick={event=>editSupplier(supplier, event)} style={{...btnG,padding:'5px 10px'}}><Edit2 size={11}/></button>}
+                          {canEditSuppliers && <button  title="Редактировать поставщика" aria-label="Редактировать поставщика" onClick={event=>editSupplier(supplier, event)} style={{...btnG,padding:'5px 10px'}}><Edit2 size={11}/></button>}
                           {canEditSuppliers && <button aria-label="Деактивировать поставщика" title="Деактивировать в этой компании" onClick={event=>handleDeleteSupplier(supplier, event)} style={{...btnR,padding:'5px 10px'}}><Trash2 size={11}/></button>}
                         </div>
                       )}

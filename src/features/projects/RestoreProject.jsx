@@ -28,7 +28,7 @@ export default function RestoreProject({project, companyId, onRestored, style}) 
     {!confirm ? <button type="button" style={style} onClick={()=>setConfirm(true)}>Вернуть в работу</button> :
       <section aria-label="Возврат из архива">
         <p>Вернуть объект «{project.name}» в работу? Объект и его сметы снова появятся в активных списках. Действие попадёт в журнал.</p>
-        <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+        <div style={{alignItems:'center',display:'flex',gap:8,flexWrap:'wrap'}}>
           <button type="button" style={style} disabled={busy} onClick={()=>{setConfirm(false);setError('');}}>Отмена</button>
           <button type="button" style={style} disabled={busy} onClick={restore}>{busy?'Возвращаем…':'Да, вернуть в работу'}</button>
         </div>

@@ -79,7 +79,7 @@ test.each(['менеджер_crm','технадзор','стройконтрол
 
 test.each([
   [[{progress:5}], 5, 'Ручная оценка'],
-  [[{progress:5,estimateSummary:{source:'confirmed',percent:0}}], 0, 'По подтверждённым записям ЖПР'],
+  [[{progress:5,estimateSummary:{source:'confirmed',percent:0}}], 0, 'По подтверждённым записям ЖПР (журнала производства работ)'],
   [[{progress:5},{estimateSummary:{source:'confirmed',percent:1}}], 3, 'По журналу и ручным оценкам'],
   [[{progress:5,estimateSummary:{source:'unlinked',percent:null}}], null, 'Не все объекты рассчитаны'],
 ])('dashboard identifies the source of the percentage %j', (items, avgProg, progressLabel) => {

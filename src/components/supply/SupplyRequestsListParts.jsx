@@ -456,7 +456,7 @@ export function OffersBlock({
               <>
                 {o.requestedItemsJson ? <OfferLineSelection supplierName={offerPartyName(o, suppliers)} offer={o} offers={activeOffers} onSelect={selectSupplierOffer} C={C} buttonStyle={btnGr}/>
                   : <button onClick={() => selectSupplierOffer(o.id)} style={{ ...btnGr, padding: '3px 8px', fontSize: '11px' }}><Check size={11} />Выбрать</button>}
-                <SubmitButton onClick={() => rejectSupplierOffer(o.id)} style={{ ...btnR, padding: '3px 8px', fontSize: '11px' }}><X size={11} /></SubmitButton>
+                <SubmitButton aria-label="Отклонить" title="Отклонить" onClick={() => rejectSupplierOffer(o.id)} style={{ ...btnR, padding: '3px 8px', fontSize: '11px' }}><X size={11} /></SubmitButton>
               </>
             )}
             {o.status === 'Ожидает ответа' && canChooseOffer && !compact && (
@@ -540,7 +540,7 @@ function RejectReasonBlock({
     <div style={{ borderTop: '1.5px solid ' + C.dangerBorder, paddingTop: '12px', marginTop: '10px' }}>
       <b style={{ color: C.danger, fontSize: '12px', display: 'block', marginBottom: '6px' }}>Причина отказа:</b>
       <textarea value={supplyRejectReason} onChange={e => setSupplyRejectReason(e.target.value)} placeholder="Например: уже есть на складе" style={{ ...inp, height: '50px', resize: 'vertical' }} />
-      <div style={{ display: 'flex', gap: '6px' }}>
+      <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
         <SubmitButton onClick={() => rejectSupply(request.id)} style={{ ...btnR, fontSize: '12px', padding: '5px 12px' }}><X size={12} />Отклонить заявку</SubmitButton>
         <button onClick={() => { setSupplyRejectId(null); setSupplyRejectReason(''); }} style={{ ...btnG, fontSize: '12px', padding: '5px 12px' }}>Отмена</button>
       </div>

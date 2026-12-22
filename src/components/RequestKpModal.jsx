@@ -81,7 +81,7 @@ export default function RequestKpModal({
             <b style={{color:C.text,fontSize:'16px',display:'block'}}>📨 Запросить КП у поставщиков</b>
             {renderTitleMeta()}
           </div>
-          <button aria-label="Закрыть" onClick={()=>setShowRequestKpModal(null)} style={{...btnG,padding:'4px 8px'}}><X size={14}/></button>
+          <button  title="Закрыть" aria-label="Закрыть" onClick={()=>setShowRequestKpModal(null)} style={{...btnG,padding:'4px 8px'}}><X size={14}/></button>
         </div>
         {requestKpLoading && <p style={{color:C.textMuted,padding:'20px',textAlign:'center',fontSize:'13px'}}>Загружаем поставщиков компании…</p>}
         {!requestKpLoading && suggestedSuppliers && suggestedSuppliers.error && (
@@ -139,7 +139,7 @@ export default function RequestKpModal({
             Учесть запрос поставщику «{origin.name}» в статистике объявления. Площадка свяжет запрос и ответ с показом.
             Без отметки КП отправится обычным способом.
           </label>}
-          <div style={{display:'flex',gap:'8px',marginTop:'14px',justifyContent:'flex-end'}}>
+          <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px',marginTop:'14px',justifyContent:'flex-end'}}>
             <button onClick={()=>setShowRequestKpModal(null)} style={btnG}><X size={14}/>Отмена</button>
             <button onClick={async()=>{setSending(true);setSendError('');try {const result=await sendKpRequest(responseDueAt+':00+03:00',Object.fromEntries(selectedSupplierIds.map(id=>[id,selectedPositions(id)])),...(track && consent===origin?[origin]:[]));if(result?.error)setSendError(result.error);} catch (error) {setSendError('Не удалось отправить запрос. Проверьте соединение и повторите.');} finally {setSending(false);}}} disabled={sending || selectedSupplierIds.length===0 || !validDeadline || !validPositions} style={{...btnO,opacity:selectedSupplierIds.length===0?0.5:1}}>
               <Check size={14}/>Отправить ({selectedSupplierIds.length})

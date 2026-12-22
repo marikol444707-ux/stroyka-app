@@ -359,7 +359,7 @@ export default function HumanApprovedActionReviewPanel({
           </p>
           <p style={{ margin: '9px 0 0', color: palette.warning, fontSize: '12px' }}>{CONSEQUENCE}</p>
           {proposalExpired && <div role="alert" style={{ marginTop: '9px', color: palette.danger }}>Срок предложения истёк. Обновите текущие данные.</div>}
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '11px' }}>
+          <div style={{alignItems:'center', display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '11px' }}>
             <button type="button" onClick={() => decide('reject')} disabled={busy || proposalExpired} style={{ border: `1px solid ${palette.border}`, borderRadius: '8px', padding: '9px 12px', background: 'transparent', color: palette.text, fontWeight: 700 }}>
               Отклонить запись
             </button>

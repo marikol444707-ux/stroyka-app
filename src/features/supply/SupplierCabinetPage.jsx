@@ -361,7 +361,7 @@ export default function SupplierCabinetPage({
               </p>
             </div>
           )}
-          <div className="supplier-workspace-summary" style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:'12px',marginBottom:'16px'}}>
+          <div className="supplier-workspace-summary grid-3-mobile-1" style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:'12px',marginBottom:'16px'}}>
             <div style={{...card,padding:'16px',textAlign:'center'}}>
               <p style={{color:C.textSec,fontSize:'12px',margin:'0 0 4px'}}>Новых заявок</p>
               <b style={{color:C.danger,fontSize:'24px'}}>{inboxState && inboxState.status!=='ready' ? '—' : pendingOfferCount}</b>
@@ -450,13 +450,13 @@ export default function SupplierCabinetPage({
                       </div>
                       <div>
                         {g.key==='wait' && !isResponding && (
-                          <div style={{display:'flex',gap:'6px',flexWrap:'wrap',justifyContent:'flex-end'}}>
+                          <div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap',justifyContent:'flex-end'}}>
                             <button onClick={()=>{setRespondingOfferId(o.id);setNewKpResponse({pricePerUnit:o.pricePerUnit||'',deliveryDays:o.deliveryDays??'',paymentTerms:o.paymentTerms||'Постоплата',vatIncluded:o.vatIncluded!==false,validUntil:o.validUntil||'',supplierMessage:o.supplierMessage||'',pdfUrl:o.pdfUrl||'',expectedRespondedAt:o.respondedAt||null,itemsKp:readOfferItems(o)});}} style={{...btnO,padding:'5px 12px',fontSize:'12px'}}>💰 Отправить КП</button>
                             <button onClick={()=>withdrawOwnOffer(o,'Отказаться от запроса КП?')} style={{...btnG,padding:'5px 10px',fontSize:'12px'}}><X size={12}/>Отказаться</button>
                           </div>
                         )}
                         {g.key==='resp' && (
-                          <div style={{display:'flex',gap:'6px',flexWrap:'wrap',justifyContent:'flex-end'}}>
+                          <div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap',justifyContent:'flex-end'}}>
                             <button onClick={()=>{setRespondingOfferId(o.id);setNewKpResponse({pricePerUnit:o.pricePerUnit||'',deliveryDays:o.deliveryDays??'',paymentTerms:o.paymentTerms||'Постоплата',vatIncluded:o.vatIncluded!==false,validUntil:o.validUntil||'',supplierMessage:o.supplierMessage||'',pdfUrl:o.pdfUrl||'',expectedRespondedAt:o.respondedAt||null,itemsKp:readOfferItems(o)});}} style={{...btnG,padding:'4px 10px',fontSize:'11px'}}><Edit2 size={11}/>Изменить</button>
                             <button onClick={()=>withdrawOwnOffer(o,'Отозвать отправленное КП?')} style={{...btnR,padding:'4px 10px',fontSize:'11px'}}><X size={11}/>Отозвать</button>
                           </div>
@@ -548,7 +548,7 @@ export default function SupplierCabinetPage({
                         </table>
                       </div>)}
                       {/* Single-item: одно поле цены */}
-                      {!isMulti && (<div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'8px'}}>
+                      {!isMulti && (<div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'8px'}}>
                         <div>
                           <label style={{fontSize:'11px',color:C.textSec,display:'block',marginBottom:'3px'}}>Цена за {reqItems[0]?.unit||req.unit} (₽) *</label>
                           <input type='number' step='any' inputMode='decimal' value={newKpResponse.pricePerUnit} onChange={e=>setNewKpResponse({...newKpResponse,pricePerUnit:e.target.value})} style={{...inp,marginBottom:0}}/>
@@ -559,7 +559,7 @@ export default function SupplierCabinetPage({
                         </div>
                       </div>)}
                       {/* Общие поля */}
-                      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'8px'}}>
+                      <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'8px'}}>
                         {isMulti && (<div>
                           <label style={{fontSize:'11px',color:C.textSec,display:'block',marginBottom:'3px'}}>Срок поставки (дни) *</label>
                           <input type='number' step='1' inputMode='numeric' value={newKpResponse.deliveryDays} onChange={e=>setNewKpResponse({...newKpResponse,deliveryDays:e.target.value})} style={{...inp,marginBottom:0}}/>
@@ -596,7 +596,7 @@ export default function SupplierCabinetPage({
                       {!isMulti && newKpResponse.pricePerUnit && (<div style={{padding:'8px 10px',backgroundColor:C.successLight,borderRadius:'6px',marginBottom:'8px',fontSize:'12px',color:C.text}}>
                         Итого: <b>{formatRub(Number(newKpResponse.pricePerUnit||0)*Number(reqItems[0]?.quantity||req.quantity||0))}</b>
                       </div>)}
-                      <div style={{display:'flex',gap:'8px'}}>
+                      <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
                         <button onClick={async()=>{
                           if (isMulti) {
                             // Валидация: все позиции должны иметь цену > 0
@@ -631,7 +631,7 @@ export default function SupplierCabinetPage({
                       <div style={{padding:'10px',backgroundColor:C.successLight,borderRadius:'6px',marginBottom:'10px',fontSize:'11px',color:C.text}}>
                         Условия оплаты по КП: <b>{o.paymentTerms||'Не указано'}</b>. После выставления счёт уйдёт бухгалтеру компании на оплату.
                       </div>
-                      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'8px'}}>
+                      <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'8px'}}>
                         <div>
                           <label style={{fontSize:'11px',color:C.textSec,display:'block',marginBottom:'3px'}}>Номер счёта *</label>
                           <input value={newOfferInvoice.invoiceNumber} onChange={e=>setNewOfferInvoice({...newOfferInvoice,invoiceNumber:e.target.value})} placeholder='№ 123/05' style={{...inp,marginBottom:0}}/>
@@ -657,7 +657,7 @@ export default function SupplierCabinetPage({
                         disabled={attachmentBusy} value={newOfferInvoice.contractOfferId===o.id?newOfferInvoice.contractVersionId:null}
                         onChange={id=>setNewOfferInvoice(current=>({...current,contractVersionId:id,contractOfferId:id?o.id:null}))}/>
                       <SupplierAttachmentInput onBusy={setAttachmentBusy} offerId={o.id} uploadPhoto={uploadPhoto} label="Прикрепить счёт (PDF/фото)" attached={newOfferInvoice.fileUrl} onUploaded={url=>setNewOfferInvoice(current=>({...current,fileUrl:url}))}/>
-                      <div style={{display:'flex',gap:'8px'}}>
+                      <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
                         <button disabled={attachmentBusy || (process.env.REACT_APP_SUPPLIER_DOCUMENT_CONTRACT_BINDINGS_ENABLED==='true' && (!newOfferInvoice.contractVersionId || newOfferInvoice.contractOfferId!==o.id))} onClick={async()=>{await createInvoiceFromOffer(o.id,{vatIncluded:o.vatIncluded});await inboxState?.reload();}} style={btnO}><Check size={14}/>Отправить счёт</button>
                         <button type="button" disabled={attachmentBusy} onClick={async()=>{await createInvoiceFromOffer(o.id,{draft:true});await inboxState?.reload();}} style={btnG}>Сохранить черновик</button>
                         <button disabled={attachmentBusy} onClick={()=>setInvoicingOfferId(null)} style={btnG}><X size={14}/>Отмена</button>
@@ -693,7 +693,7 @@ export default function SupplierCabinetPage({
                       </div>
                       <SupplierAttachmentInput onBusy={setAttachmentBusy} offerId={o.id} uploadPhoto={uploadPhoto} label="Прикрепить накладную / УПД" attached={shipmentForm.documentUrl} onUploaded={url=>setShipmentForm(current=>({...current,documentUrl:url}))}/>
                       {shipment.message && <p role="alert" style={{color:C.danger}}>{shipment.message}</p>}
-                      <div style={{display:'flex',gap:'8px'}}>
+                      <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
                         <SubmitButton type="button" disabled={shipment.blocked} onClick={()=>sendShipment(o)} style={{...btnO,opacity:shipment.blocked ? 0.55 : 1}}><Check size={14}/>{shipmentBusy ? 'Отправляем…' : 'Отгрузить'}</SubmitButton>
                         <button onClick={()=>setShippingOfferId(null)} style={btnG}><X size={14}/>Отмена</button>
                       </div>
@@ -717,7 +717,7 @@ export default function SupplierCabinetPage({
               onSaved={setSupplierCatalog} buttonStyle={btnG} mutationLock={catalogMutationLock} />
             {catalogActions.error && <p role="alert" style={{color:C.danger}}>{catalogActions.error}</p>}
             {showCatalogForm&&(<fieldset disabled={catalogActions.busy} style={{...card,minWidth:0,padding:'16px',marginBottom:'12px'}}>
-              <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
+              <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
                 <input placeholder='Наименование *' value={newCatalogItem.materialName} onChange={e=>setNewCatalogItem({...newCatalogItem,materialName:e.target.value})} style={{...inp,marginBottom:0,gridColumn:'span 2'}}/>
                 <select value={newCatalogItem.unit} onChange={e=>setNewCatalogItem({...newCatalogItem,unit:e.target.value})} style={{...inp,marginBottom:0}}>{UNITS.map(u=><option key={u}>{u}</option>)}</select>
                 <input placeholder='Цена за ед.' type='number' step='any' inputMode='decimal' value={newCatalogItem.price} onChange={e=>setNewCatalogItem({...newCatalogItem,price:e.target.value})} style={{...inp,marginBottom:0}}/>
@@ -725,7 +725,7 @@ export default function SupplierCabinetPage({
                 <input placeholder='Срок поставки (дней)' type='number' step='any' inputMode='decimal' value={newCatalogItem.deliveryDays} onChange={e=>setNewCatalogItem({...newCatalogItem,deliveryDays:e.target.value})} style={{...inp,marginBottom:0}}/>
                 <input placeholder='Примечание' value={newCatalogItem.notes} onChange={e=>setNewCatalogItem({...newCatalogItem,notes:e.target.value})} style={{...inp,marginBottom:0,gridColumn:'span 2'}}/>
               </div>
-              <div style={{display:'flex',gap:'8px',marginTop:'10px'}}>
+              <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px',marginTop:'10px'}}>
                 <button onClick={()=>catalogActions.create(newCatalogItem)} style={btnO}><Check size={14}/>Сохранить</button>
                 <button onClick={()=>setShowCatalogForm(false)} style={btnG}><X size={14}/>Отмена</button>
               </div>
@@ -746,7 +746,7 @@ export default function SupplierCabinetPage({
                 <td style={tblC}>{item.minQuantity}</td>
                 <td style={tblC}>{item.deliveryDays+' дн.'}</td>
                 <td style={tblC}><span style={{color:item.inStock?C.success:C.danger,fontSize:'12px'}}>{item.inStock?'✅ Есть':'❌ Нет'}</span></td>
-                <td style={tblC}><button aria-label={'Удалить '+item.materialName} disabled={catalogActions.busy} onClick={()=>catalogActions.remove(item.id)} style={{...btnR,padding:'3px 7px'}}><Trash2 size={11}/></button></td>
+                <td style={tblC}><button  title={'Удалить '+item.materialName} aria-label={'Удалить '+item.materialName} disabled={catalogActions.busy} onClick={()=>catalogActions.remove(item.id)} style={{...btnR,padding:'3px 7px'}}><Trash2 size={11}/></button></td>
               </tr>))}
             </tbody></table>
             {myCatalog.length===0&&<p style={{color:C.textMuted,fontSize:'12px',textAlign:'center',padding:'20px'}}>Каталог пуст — добавьте материалы</p>}

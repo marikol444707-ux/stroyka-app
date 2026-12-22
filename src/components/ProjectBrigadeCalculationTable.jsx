@@ -140,7 +140,7 @@ export default function ProjectBrigadeCalculationTable({
               <td style={{...tblC, fontWeight: '600', color: C.accent, display: showLeadership || readOnlyPrices ? '' : 'none'}}>{formatRub(toPay)}</td>
               {showFinance && <td style={{...tblC, fontWeight: '600', color: C.success}}>{formatRub(economy)}</td>}
               <td style={{...tblC, display: showLeadership ? '' : 'none'}}>
-                <button type="button" onClick={() => deleteItem(item)} disabled={deletingId === item.id} aria-label={'Удалить ' + item.name} style={{...btnR, padding: '3px 7px'}}>
+                <button  title={'Удалить ' + item.name} type="button" onClick={() => deleteItem(item)} disabled={deletingId === item.id} aria-label={'Удалить ' + item.name} style={{...btnR, padding: '3px 7px'}}>
                   <Trash2 size={11}/>
                 </button>
               </td>

@@ -130,7 +130,7 @@ export default function WarehouseHistoryPanel({
       {isMobile ? (
         <div style={{display:'grid',gap:'10px'}}>
           <div style={{padding:'12px',borderRadius:'14px',backgroundColor:C.bgWhite,border:'1.5px solid '+C.border,display:'grid',gap:'10px'}}>
-            <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:'8px'}}>
+            <div className="grid-3-mobile-1" style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:'8px'}}>
               <div>
                 <span style={{display:'block',color:C.textMuted,fontSize:'10px',fontWeight:800,textTransform:'uppercase'}}>Записей</span>
                 <b style={{display:'block',color:C.text,fontSize:'15px'}}>{searchedRows.length}</b>
@@ -164,7 +164,7 @@ export default function WarehouseHistoryPanel({
                 />
               </div>
             )}
-            <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:'8px'}}>
+            <div className="grid-3-mobile-1" style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:'8px'}}>
               {typeFilterButton('all', 'Все', searchedRows.length)}
               {typeFilterButton('income', 'Приход', mobileStats.income)}
               {typeFilterButton('outcome', 'Расход', mobileStats.outcome)}
@@ -201,7 +201,7 @@ export default function WarehouseHistoryPanel({
                         </b>
                         <span style={badge(isIncome?C.success:C.danger,isIncome?C.successLight:C.dangerLight,isIncome?C.successBorder:C.dangerBorder)}>{movementLabel(item)}</span>{undo(item)}
                       </div>
-                      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',fontSize:'12px',color:C.textSec}}>
+                      <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',fontSize:'12px',color:C.textSec}}>
                         <span><b style={{color:C.text}}>Кол-во:</b> {item.quantity || '—'}</span>
                         <span><b style={{color:C.text}}>Дата:</b> {warehouseStamp(item,zone)}</span>
                         {item.issuedTo && <span style={{gridColumn:'1 / -1',overflowWrap:'anywhere'}}><b style={{color:C.text}}>Кому:</b> {item.issuedTo}</span>}

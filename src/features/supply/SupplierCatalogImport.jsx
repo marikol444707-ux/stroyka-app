@@ -88,7 +88,7 @@ export default function SupplierCatalogImport({ API, supplierId, supplierName, p
         {preview.errors.slice(0, 20).map(error => <li key={error}>{error}</li>)}
         {preview.errors.length > 20 && <li>Ещё ошибок: {preview.errors.length - 20}</li>}
       </ul></div> : <ul>{preview.items.slice(0, 5).map(({ row, item }) => <li key={catalogItemKey(item)}>Строка {row}: {item.materialName}, {formatRub(item.price)} / {item.unit}</li>)}</ul>}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      <div style={{alignItems:'center', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button style={buttonStyle} disabled={busy || !!preview.errors.length || !preview.items.length} onClick={save}>Импортировать {preview.items.length} позиций</button>
         <button style={buttonStyle} disabled={busy} onClick={() => setPreview(null)}>Отмена</button>
       </div>

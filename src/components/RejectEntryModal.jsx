@@ -20,7 +20,7 @@ export default function RejectEntryModal({
       <div style={{...card,padding:'30px',width:'400px'}}>
         <h3 style={{color:C.text,marginBottom:'15px',fontWeight:'700'}}>Причина отклонения</h3>
         <textarea placeholder="Укажите причину..." value={rejectComment} onChange={e=>setRejectComment(e.target.value)} style={{...inp,height:'100px',resize:'vertical'}}/>
-        <div style={{display:'flex',gap:'10px'}}>
+        <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'10px'}}>
           <SubmitButton onClick={()=>rejectJ(rejectingEntry,rejectComment)} style={btnR}><X size={14}/>Отклонить</SubmitButton>
           <button onClick={()=>{setRejectingEntry(null);setRejectComment('');}} style={btnG}>Отмена</button>
         </div>

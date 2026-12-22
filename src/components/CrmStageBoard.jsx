@@ -120,8 +120,8 @@ export default function CrmStageBoard({
                         <Building2 size={14}/>{lead.projectId?'Объект создан':'В объект'}
                       </SubmitButton>
                     )}
-                    <button onClick={() => editLead(lead)} style={{...btnG,padding:'9px 10px',fontSize:'12px',minWidth:'44px',justifyContent:'center',minHeight:'40px'}} title="Редактировать"><Edit2 size={14}/></button>
-                    <button onClick={() => deleteLead(lead.id)} style={{...btnR,padding:'9px 10px',fontSize:'12px',minWidth:'44px',justifyContent:'center',minHeight:'40px'}} title="Удалить"><Trash2 size={14}/></button>
+                    <button aria-label="Редактировать" onClick={() => editLead(lead)} style={{...btnG,padding:'9px 10px',fontSize:'12px',minWidth:'44px',justifyContent:'center',minHeight:'40px'}} title="Редактировать"><Edit2 size={14}/></button>
+                    <button aria-label="Удалить" onClick={() => deleteLead(lead.id)} style={{...btnR,padding:'9px 10px',fontSize:'12px',minWidth:'44px',justifyContent:'center',minHeight:'40px'}} title="Удалить"><Trash2 size={14}/></button>
                   </div>
                 </article>
               ))}
@@ -147,7 +147,7 @@ export default function CrmStageBoard({
               {lead.budget&&<p style={{color:C.success,margin:'2px 0',fontSize:'12px',fontWeight:'600'}}>{formatRub(Number(lead.budget))}</p>}
               <p style={{color:C.textMuted,margin:'2px 0',fontSize:'11px',overflowWrap:'anywhere'}}>{lead.source}</p>
               {photoStrip(lead, 3, 44)}
-              <div style={{display:'flex',gap:'4px',marginTop:'8px',flexWrap:'wrap'}}>
+              <div style={{alignItems:'center',display:'flex',gap:'8px',marginTop:'8px',flexWrap:'wrap'}}>
                 {crmStages.filter(s=>s!==stage).map(s=>(
                   <SubmitButton key={s} onClick={()=>saveLead({...lead,stage:s})} style={{padding:'2px 8px',backgroundColor:C.bg,border:'1px solid '+C.border,borderRadius:'4px',cursor:'pointer',fontSize:'10px',color:C.textSec,flex:'0 0 auto',whiteSpace:'normal'}}>→{s}</SubmitButton>
                 ))}
@@ -161,8 +161,8 @@ export default function CrmStageBoard({
                     <Building2 size={9}/>{lead.projectId?'Объект':'В объект'}
                   </SubmitButton>
                 )}
-                <button onClick={()=>editLead(lead)} style={{...btnG,padding:'2px 6px',fontSize:'10px',justifyContent:'center'}}><Edit2 size={9}/></button>
-                <button onClick={()=>deleteLead(lead.id)} style={{...btnR,padding:'2px 6px',fontSize:'10px',justifyContent:'center'}}><Trash2 size={9}/></button>
+                <button aria-label="Редактировать" title="Редактировать" onClick={()=>editLead(lead)} style={{...btnG,padding:'2px 6px',fontSize:'10px',justifyContent:'center'}}><Edit2 size={9}/></button>
+                <button aria-label="Удалить заявку" title="Удалить заявку" onClick={()=>deleteLead(lead.id)} style={{...btnR,padding:'2px 6px',fontSize:'10px',justifyContent:'center'}}><Trash2 size={9}/></button>
               </div>
             </div>
           ))}

@@ -37,7 +37,7 @@ export default function WarehouseSupplierReturns({
   ));
   return (
     <section aria-label="Возврат поставщику" style={{ ...card, padding: '14px', marginBottom: '14px' }}>
-      <button type="button" onClick={() => setOpen(value => !value)} style={btnG}>
+      <button type="button" onClick={() => setOpen(value => !value)} style={{...btnG,width:'fit-content',maxWidth:'100%',height:'auto',whiteSpace:'normal',overflowWrap:'anywhere',flexShrink:0}}>
         {open ? 'Скрыть возврат поставщику' : 'Возврат поставщику'}
       </button>
       {open && (

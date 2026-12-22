@@ -1,3 +1,4 @@
+import { createMaterialTransferForm } from '../warehouse/warehouseInitialForms';
 import { createManualExpenseForm } from '../payments/paymentInitialForms';
 import { QUICK_ACTION_IDS } from './quickActionRegistry';
 
@@ -12,7 +13,7 @@ export function createQuickActionHandlers({
   projects,
   setActivePage,
   setAddExpenseProject,
-  setMaterialTransfers,
+  setNewTransfer,
   setNewManualExpense,
   setSelectedWarehouseProject,
   setShowAiAssistant,
@@ -39,25 +40,13 @@ export function createQuickActionHandlers({
     },
     [QUICK_ACTION_IDS.TRANSFER_MATERIAL]: async () => {
       const visible = listVisibleProjects(projects);
-      if (visible.length === 1) {
-        const projectName = visible[0].name;
-        try {
-          const response = await fetch(API + '/material-transfers?project_name=' + encodeURIComponent(projectName));
-          const data = await response.json();
-          safeFn(setMaterialTransfers)(Array.isArray(data) ? data : []);
-        } catch (_error) {
-          safeFn(setMaterialTransfers)([]);
-        }
-        safeFn(setSelectedWarehouseProject)(projectName);
-        safeFn(setWarehouseTab)('objects');
-        openPage('warehouse');
-        safeFn(setShowTransferForm)(true);
-        closeAction();
-        return;
-      }
-      closeAction();
-      safeFn(setWarehouseTab)('objects');
       openPage('warehouse');
+      const projectName = visible.length===1 ? visible[0].name : '';
+      safeFn(setNewTransfer)(createMaterialTransferForm({items:[],fromLocation:projectName}));
+      safeFn(setSelectedWarehouseProject)(projectName);
+      safeFn(setWarehouseTab)('objects');
+      safeFn(setShowTransferForm)(true);
+      closeAction();
     },
     [QUICK_ACTION_IDS.OBJECT_EXPENSE]: () => {
       const visible = listVisibleProjects(projects);

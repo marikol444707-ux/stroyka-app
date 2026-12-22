@@ -239,7 +239,7 @@ export default function CustomerCabinetPage(props) {
               );
             })()}
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '12px', marginBottom: '16px' }}>
+            <div className="grid-3-mobile-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '12px', marginBottom: '16px' }}>
               <div style={{ ...card, padding: '16px', textAlign: 'center' }}>
                 <p style={{ color: C.textSec, fontSize: '12px', margin: '0 0 4px' }}>Прогресс</p>
                 <b style={{ color: C.accent, fontSize: '24px' }}>{progress.percent === null ? '—' : `${progress.percent}%`}</b>
@@ -380,7 +380,7 @@ export default function CustomerCabinetPage(props) {
                             <p style={{ color: '#92400e', margin: '0 0 8px', fontSize: '11px' }}>
                               {'Запросил: ' + row.addedBy + (row.reason ? ' · Причина: ' + row.reason : '')}
                             </p>
-                            <div style={{ display: 'flex', gap: '6px' }}>
+                            <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
                               <button
                                 onClick={async () => {
                                   if (!(await confirmAction(`Согласовать изменение «${row.description}» на ${formatRub(row.total || 0)}?`))) return;
@@ -470,7 +470,7 @@ export default function CustomerCabinetPage(props) {
                       <b>{activeEstimates.length === 1 ? estimate.name : 'Активные сметы: ' + activeEstimates.length}</b>
                       {activeEstimates.length === 1 ? ' · 📁 ' + estimatePackage(estimate) + ' · v' + (estimate.version || '1.0') : ''}
                     </p>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '10px' }}>
+                    <div className="grid-2-mobile-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '10px' }}>
                       <div style={{ padding: '10px', backgroundColor: C.bg, borderRadius: '8px' }}>
                         <p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Работы по смете</p>
                         <b style={{ color: C.text, fontSize: '14px' }}>{planDone.plan === null ? 'Нет точного расчёта' : formatRub(contractTotal)}</b>
@@ -529,7 +529,7 @@ export default function CustomerCabinetPage(props) {
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>
                 📄 Расчёты КС-2 и КС-3
               </b>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <div style={{alignItems:'center', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 <button disabled={Boolean(actIssue) || !hasActRows} onClick={() => showPreview(buildCustomerActPreview(myProject, actRows, 'ks2'), 'Расчёт КС-2 — ' + myProject.name)} style={btnO}>
                   <Eye size={14} />
                   📄 КС-2 (приёмка работ)
@@ -668,7 +668,7 @@ export default function CustomerCabinetPage(props) {
                 const remain = budget - paid;
                 return (
                   <div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '8px', marginBottom: '10px' }}>
+                    <div className="grid-3-mobile-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '8px', marginBottom: '10px' }}>
                       <div style={{ padding: '10px', backgroundColor: C.bg, borderRadius: '8px' }}>
                         <p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Бюджет</p>
                         <b style={{ color: C.text, fontSize: '13px' }}>{formatRub((budget))}</b>

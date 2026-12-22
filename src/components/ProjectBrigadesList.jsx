@@ -48,7 +48,7 @@ export default function ProjectBrigadesList({
     return (
       <div style={{...card, padding: '40px', textAlign: 'center', color: C.textMuted}}>
         <Users size={48} style={{marginBottom: '15px', opacity: 0.3}}/>
-        <p>Бригад пока нет</p>
+        <p>Бригад пока нет. Привяжите бригаду к объекту в разделе «Персонал».</p>
       </div>
     );
   }
@@ -60,7 +60,7 @@ export default function ProjectBrigadesList({
         {(showHistory || historical.length > 0) && <button type="button" aria-pressed={showHistory} onClick={() => setShowHistory(value => !value)} style={{background:'transparent',border:'1px solid '+C.border,borderRadius:'8px',padding:'8px 12px',color:C.text,cursor:'pointer'}}>{showHistory ? 'Скрыть историю' : `История и черновики · ${historical.length}`}</button>}
       </div>
       {deleteError && <p role="alert" style={{color:C.danger,fontSize:'13px'}}>{deleteError}</p>}
-      {showSettlement && <div style={{...card, padding: '14px', marginBottom: '12px', backgroundColor: C.bg, display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '10px'}}>
+      {showSettlement && <div className="grid-3-mobile-1" style={{...card, padding: '14px', marginBottom: '12px', backgroundColor: C.bg, display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '10px'}}>
         <div>
           <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 3px'}}>Всего к оплате бригадам</p>
           <b style={{color: C.accent, fontSize: '15px'}}>{balanceMoney(totalDue)}</b>

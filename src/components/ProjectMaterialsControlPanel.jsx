@@ -408,7 +408,7 @@ export default function ProjectMaterialsControlPanel({
           )}
         </div>
         <div style={{overflow: 'auto', maxHeight: isMobile ? '58vh' : '68vh', maxWidth: '100%', WebkitOverflowScrolling: 'touch', border: '1px solid ' + C.border, borderRadius: '10px'}}>
-          <table style={{...tbl, fontSize: isMobile ? '10px' : '11px', minWidth: isMobile ? '1060px' : '1510px'}}>
+          <table className="project-stock-table" style={{...tbl, fontSize: isMobile ? '10px' : '11px', minWidth: isMobile ? '1060px' : '1510px'}}>
             <thead>
               <tr>
                 <th style={headCell}>Материал</th>
@@ -440,7 +440,7 @@ export default function ProjectMaterialsControlPanel({
                 return (
                   <React.Fragment key={r.key}>
                   <tr>
-                    <td style={tblC}>
+                    <td data-column="Материал" style={tblC}>
                       <b style={{fontSize: '12px'}}>{r.name}</b>
                       {r.workPackage && <p style={{color: C.info, fontSize: '10px', margin: '2px 0 0'}}>📁 {r.workPackage}</p>}
                       {r.sections.length > 0 && <p style={{color: C.textMuted, fontSize: '10px', margin: '2px 0 0'}}>{r.sections.slice(0, 2).join(', ')}{r.sections.length > 2 ? '…' : ''}</p>}
@@ -476,14 +476,14 @@ export default function ProjectMaterialsControlPanel({
                       <SourceLine label="Перемещения" details={r.movementDetails} color={C.textSec} fmtMeasure={fmtMeasure}/>
                       {renderMaterialAliasControls(project, r)}
                     </td>
-                    <td style={tblC}>
+                    <td data-column="По смете" style={tblC}>
                       {r.planQty > 0 ? (
                         <b>{fmtMeasure(r.planQty, r.unit)}</b>
                       ) : (
                         <span style={{color: C.textMuted}}>—</span>
                       )}
                     </td>
-                    <td style={tblC}>
+                    <td data-column="По норме" style={tblC}>
                       {r.normPlanQty > 0 ? <b style={{color: C.info}}>{fmtMeasure(r.normPlanQty, r.unit)}</b> : <span style={{color: C.textMuted}}>—</span>}
                       {r.normOverEstimateQty > 0 && (
                         <p style={{margin: '3px 0 0', color: C.warning, fontSize: '10px'}}>
@@ -491,14 +491,14 @@ export default function ProjectMaterialsControlPanel({
                         </p>
                       )}
                     </td>
-                    <td style={{...tblC, color: r.requested > 0 ? C.info : C.textMuted}}>{fmtMeasure(r.requested, r.unit)}</td>
-                    <td style={{...tblC, color: r.inTransit > 0 ? C.warning : C.textMuted}}>{fmtMeasure(r.inTransit, r.unit)}</td>
-                    <td style={{...tblC, color: r.invoiceReceived > 0 ? C.success : C.textMuted}}>{fmtMeasure(r.invoiceReceived, r.unit)}</td>
-                    <td style={{...tblC, color: r.supplyReceived > 0 ? C.success : C.textMuted}}>{fmtMeasure(r.supplyReceived, r.unit)}</td>
-                    <td style={{...tblC, color: r.movedNet !== 0 ? C.info : C.textMuted}}>{fmtMeasure(r.movedNet, r.unit)}</td>
-                    <td style={{...tblC, color: r.supplied >= r.planQty && r.planQty > 0 ? C.success : C.text}}>{fmtMeasure(r.supplied, r.unit)}</td>
-                    <td style={tblC}>{fmtMeasure(r.issued, r.unit)}</td>
-                    <td style={tblC}>
+                    <td data-column="В заявках" style={{...tblC, color: r.requested > 0 ? C.info : C.textMuted}}>{fmtMeasure(r.requested, r.unit)}</td>
+                    <td data-column="В пути" style={{...tblC, color: r.inTransit > 0 ? C.warning : C.textMuted}}>{fmtMeasure(r.inTransit, r.unit)}</td>
+                    <td data-column="Накладные" style={{...tblC, color: r.invoiceReceived > 0 ? C.success : C.textMuted}}>{fmtMeasure(r.invoiceReceived, r.unit)}</td>
+                    <td data-column="Поставки" style={{...tblC, color: r.supplyReceived > 0 ? C.success : C.textMuted}}>{fmtMeasure(r.supplyReceived, r.unit)}</td>
+                    <td data-column="Перемещено" style={{...tblC, color: r.movedNet !== 0 ? C.info : C.textMuted}}>{fmtMeasure(r.movedNet, r.unit)}</td>
+                    <td data-column="Всего получено" style={{...tblC, color: r.supplied >= r.planQty && r.planQty > 0 ? C.success : C.text}}>{fmtMeasure(r.supplied, r.unit)}</td>
+                    <td data-column="Выдано" style={tblC}>{fmtMeasure(r.issued, r.unit)}</td>
+                    <td data-column="Списано" style={tblC}>
                       {fmtMeasure(r.used, r.unit)}
                       {r.controlPlanQty > 0 && (
                         <p style={{margin: '2px 0 0', color: r.usedOverControlQty > 0 ? C.danger : C.textMuted, fontSize: '10px'}}>
@@ -516,7 +516,7 @@ export default function ProjectMaterialsControlPanel({
                         </p>
                       )}
                     </td>
-	                    <td style={{...tblC, color: r.masterBalance > 0 ? C.info : C.textMuted}}>
+	                    <td data-column="У мастеров" style={{...tblC, color: r.masterBalance > 0 ? C.info : C.textMuted}}>
 	                      <b>{fmtMeasure(r.masterBalance, r.unit)}</b>
 	                      {r.pendingAtMasters > 0 && <p style={{margin: '2px 0 0', color: C.warning, fontSize: '10px'}}>Ждёт подписи: {fmtMeasure(r.pendingAtMasters, r.unit)}</p>}
 	                      {r.holders?.slice(0, 3).map(h => (
@@ -525,11 +525,11 @@ export default function ProjectMaterialsControlPanel({
 	                        </p>
 	                      ))}
 	                    </td>
-                    <td style={{...tblC, fontWeight: '600', color: r.stock > 0 ? C.success : C.textMuted}}>{fmtMeasure(r.stock, r.unit)}</td>
-                    <td style={{...tblC, color: r.expectedStock > 0 ? C.text : C.textMuted}}>{fmtMeasure(r.expectedStock, r.unit)}</td>
-                    <td style={{...tblC, fontWeight: '700', color: r.stockMismatch ? C.danger : C.success}}>{r.stockMismatch ? fmtMeasure(r.stockDiff, r.unit) : '0'}</td>
-                    <td style={{...tblC, fontWeight: '700', color: r.toBuy > 0 ? C.warning : C.success}}>{fmtMeasure(r.toBuy, r.unit)}</td>
-                    <td style={tblC}>
+                    <td data-column="Остаток" style={{...tblC, fontWeight: '600', color: r.stock > 0 ? C.success : C.textMuted}}>{fmtMeasure(r.stock, r.unit)}</td>
+                    <td data-column="Расчёт" style={{...tblC, color: r.expectedStock > 0 ? C.text : C.textMuted}}>{fmtMeasure(r.expectedStock, r.unit)}</td>
+                    <td data-column="Расх." style={{...tblC, fontWeight: '700', color: r.stockMismatch ? C.danger : C.success}}>{r.stockMismatch ? fmtMeasure(r.stockDiff, r.unit) : '0'}</td>
+                    <td data-column="Докупить" style={{...tblC, fontWeight: '700', color: r.toBuy > 0 ? C.warning : C.success}}>{fmtMeasure(r.toBuy, r.unit)}</td>
+                    <td data-column="Статус" style={tblC}>
 	                      <span style={badge(st.color, st.bg, st.border)}>
 		                        {st.label}
 		                        {r.invalidPlanCount > 0 ? ' · ' + r.invalidPlanCount : r.stockMismatch ? ' · ' + fmtMeasure(r.stockDiff, r.unit) : r.usedOverControlQty > 0 ? ' · ' + fmtMeasure(r.usedOverControlQty, r.unit) : r.usedOverEstimateQty > 0 ? ' · ' + fmtMeasure(r.usedOverEstimateQty, r.unit) : r.normWithoutEstimateQty > 0 ? ' · ' + fmtMeasure(r.normWithoutEstimateQty, r.unit) : r.normOverEstimateQty > 0 ? ' · +' + fmtMeasure(r.normOverEstimateQty, r.unit) : r.toBuy > 0 ? ' · ' + fmtMeasure(r.toBuy, r.unit) : r.shortage > 0 ? ' · ' + fmtMeasure(r.shortage, r.unit) : r.masterBalance > 0 ? ' · ' + fmtMeasure(r.masterBalance, r.unit) : ''}

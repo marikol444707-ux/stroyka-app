@@ -213,9 +213,9 @@ export default function NotificationsDropdown({
     >
       <div style={{padding:compactDropdown?'12px':'14px 18px',borderBottom:'1.5px solid '+C.border,display:'flex',justifyContent:'space-between',alignItems:'center',gap:'8px',flexWrap:compactDropdown?'wrap':'nowrap',flex:'0 0 auto',minWidth:0,maxWidth:'100%',boxSizing:'border-box'}}>
         <b style={{color:C.text,fontSize:compactDropdown?'13px':'14px',minWidth:0,flex:'1 1 auto',overflowWrap:'anywhere',...(compactDropdown?{whiteSpace:'normal'}:{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'})}}>{title}</b>
-        <div style={{display:'flex',gap:'6px',alignItems:'center',marginLeft:'auto',flexWrap:'wrap',justifyContent:'flex-end',minWidth:0,maxWidth:'100%'}}>
+        <div style={{display:'flex',gap:'8px',alignItems:'center',marginLeft:'auto',flexWrap:'wrap',justifyContent:'flex-end',minWidth:0,maxWidth:'100%'}}>
           <button onClick={markMyNotificationsRead} style={{...btnG,fontSize:compactDropdown?'10px':'11px',padding:compactDropdown?'5px 9px':'3px 10px',whiteSpace:compactDropdown?'normal':'nowrap',maxWidth:'100%',boxSizing:'border-box'}}>{markAllText}</button>
-          <button onClick={closeNotifications} title="Свернуть" style={{...btnG,fontSize:'11px',padding:compactDropdown?'5px 8px':'3px 8px',display:'flex',alignItems:'center',justifyContent:'center',flex:'0 0 auto'}}><X size={13}/></button>
+          <button aria-label="Свернуть" onClick={closeNotifications} title="Свернуть" style={{...btnG,fontSize:'11px',padding:compactDropdown?'5px 8px':'3px 8px',display:'flex',alignItems:'center',justifyContent:'center',flex:'0 0 auto'}}><X size={13}/></button>
         </div>
       </div>
       {fullList.length===0&&<p style={{padding:'20px',textAlign:'center',color:C.textMuted,flex:'0 0 auto',...emptyStyle}}>Нет уведомлений</p>}

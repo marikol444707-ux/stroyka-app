@@ -12,7 +12,7 @@ export default function MaterialNormNotice({C, card, btnG, materialNormNotice, s
         <b style={{color:C.text,fontSize:'13px',display:'block',marginBottom:'3px'}}>{materialNormNotice.title}</b>
         <p style={{color:C.textSec,margin:0,fontSize:'12px',lineHeight:1.45}}>{materialNormNotice.text}</p>
       </div>
-      <button onClick={()=>setMaterialNormNotice(null)} style={{...btnG,padding:'4px 8px',fontSize:'11px',flex:'0 0 auto'}}>
+      <button aria-label="Закрыть" title="Закрыть" onClick={()=>setMaterialNormNotice(null)} style={{...btnG,padding:'4px 8px',fontSize:'11px',flex:'0 0 auto'}}>
         <X size={12}/>
       </button>
     </div>

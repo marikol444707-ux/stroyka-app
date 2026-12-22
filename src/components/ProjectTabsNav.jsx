@@ -16,7 +16,7 @@ const projectTabGroupsForRole = (role) => {
     return [
       {id:'work',icon:'🔨',label:'Работы',tabs:['Расчёт с бригадой','Изменения к смете','Сверки смет',...(canSeeJournalReconcile?['Сверка ЖПР']:[]),'Чек-листы','Смета']},
       {id:'object',icon:'🏗️',label:'Объект',tabs:['Общее','Запуск объекта','ИИ-контроль','Проект / Обмеры','Помещения',...OBJECT_PLANNING_TABS,'Материалы'],hiddenTabs:OBJECT_INTERNAL_TABS},
-      {id:'journals',icon:'📚',label:'Журналы',tabs:['Главный','Производство работ','АОСР','Входной контроль','Кабельная продукция','Журнал ТБ','Погода','Предписания','Чат']},
+      {id:'journals',icon:'📚',label:'Журналы',tabs:['Главный','Производство работ','АОСР','Входной контроль','Кабельная продукция','Журнал ТБ','Предписания','Чат'],hiddenTabs:['Погода']},
       {id:'docs',icon:'📋',label:'Документы',tabs:['📁 Реестр','✉️ Переписка','Акты технадзора','Замечания ГСН','Гарантия']},
     ];
   }
@@ -24,7 +24,7 @@ const projectTabGroupsForRole = (role) => {
     {id:'work',icon:'🔨',label:'Работы',tabs:[...(['главный_инженер','зам_директора'].includes(role)?[]:['Расчёт с бригадой']),'Изменения к смете','Сверки смет',...(canSeeJournalReconcile?['Сверка ЖПР']:[]),'Чек-листы']},
     role==='главный_инженер' ? {id:'estimate',icon:'📋',label:'Смета',tabs:['Смета']} : {id:'finance',icon:'💰',label:'Финансы',tabs:['Финансы','Смета']},
     {id:'object',icon:'🏗️',label:'Объект',tabs:['Общее','Запуск объекта','ИИ-контроль','Проект / Обмеры','Помещения',...OBJECT_PLANNING_TABS,'Материалы'],hiddenTabs:OBJECT_INTERNAL_TABS},
-    {id:'journals',icon:'📚',label:'Журналы',tabs:['Главный','Производство работ','АОСР','Входной контроль','Кабельная продукция','Журнал ТБ','Погода','Предписания','Чат']},
+    {id:'journals',icon:'📚',label:'Журналы',tabs:['Главный','Производство работ','АОСР','Входной контроль','Кабельная продукция','Журнал ТБ','Предписания','Чат'],hiddenTabs:['Погода']},
     {id:'docs',icon:'📋',label:'Документы',tabs:['📁 Реестр','✉️ Переписка',...(['директор','бухгалтер','сметчик'].includes(role)?['КС-2','КС-3']:[]),'Паспорт','Акты технадзора','Замечания ГСН','Гарантия']},
   ];
 };
@@ -65,7 +65,7 @@ function ProjectTabsNav({
       <div className="project-nav-groups" style={{'--group-count':tabGroups.length}}>
         {tabGroups.map(group=>(
           <button type="button" key={group.id} aria-pressed={activeGroup?.id === group.id}
-            onClick={()=>{setActiveTabGroup(activeTabGroup===group.id?null:group.id);if(group.tabs.length>0)setActiveProjectTab(group.tabs[0]);}}
+            onClick={()=>{if(activeGroup?.id===group.id)return;setActiveTabGroup(group.id);if(group.tabs.length>0)setActiveProjectTab(group.tabs[0]);}}
             style={{padding:'12px 4px',borderRadius:'12px',cursor:'pointer',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:'4px',backgroundColor:activeGroup&&activeGroup.id===group.id?C.accentLight:C.bgWhite,border:'1.5px solid '+(activeGroup&&activeGroup.id===group.id?C.accentBorder:C.border),transition:'all 0.15s',minHeight:'72px'}}
           >
             <span aria-hidden='true' style={{fontSize:'22px',lineHeight:1,display:'flex',alignItems:'center',justifyContent:'center'}}>{group.icon}</span>
@@ -77,7 +77,7 @@ function ProjectTabsNav({
         <div key={activeGroup.id} className="project-nav-tabs" style={{display:'flex',gap:'4px',overflowX:'auto',minHeight:'34px',alignItems:'center',paddingBottom:'2px'}}>
           {activeGroup.tabs.map(tab=>(
             <button type="button" ref={activeProjectTab===tab ? selectedTab : null} aria-pressed={activeProjectTab===tab} key={tab} onClick={()=>setActiveProjectTab(tab)} style={{padding:'6px 12px',backgroundColor:activeProjectTab===tab?C.accent:C.bgWhite,cursor:'pointer',fontSize:'12px',fontWeight:activeProjectTab===tab?'700':'400',color:activeProjectTab===tab?'white':C.textSec,borderRadius:'20px',border:'1.5px solid '+(activeProjectTab===tab?C.accent:C.border),flexShrink:0,whiteSpace:'nowrap'}}>
-              {tab}
+              {tab==='Финансы'?'Сводка':tab}
             </button>
           ))}
         </div>

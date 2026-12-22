@@ -306,7 +306,7 @@ export default function WorkAssignmentModal({
               {selectedEstimate.projectName || 'Объект'} · {selectedEstimate.workPackage || selectedEstimate.work_package || 'Основная'}
             </p>
           </div>
-          <button type="button" aria-label="Закрыть назначение работ" onClick={onClose} disabled={submitting || recovery.busy} style={{...btnG, padding: '7px 9px'}}><X size={14} /></button>
+          <button  title="Закрыть назначение работ" type="button" aria-label="Закрыть назначение работ" onClick={onClose} disabled={submitting || recovery.busy} style={{...btnG, padding: '7px 9px'}}><X size={14} /></button>
         </div>
 
         {isMobile && <p role="status" style={{margin:'10px 12px',color:C.textSec,fontSize:13}}>Шаг {mobileStep} из 3 · {['Исполнитель','Работы','Проверка суммы'][mobileStep-1]}</p>}

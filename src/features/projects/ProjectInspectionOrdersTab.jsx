@@ -90,7 +90,7 @@ export default function ProjectInspectionOrdersTab({
 
       {showForm === 'gsn' && (
         <div style={{ ...card, padding: '16px', marginBottom: '14px', backgroundColor: C.bg }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
+          <div className="grid-2-mobile-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
             <select value={newInspOrder?.body || 'ГСН'} onChange={event => setNewInspOrder({ ...(newInspOrder || {}), body: event.target.value })} style={{ ...inp, marginBottom: 0 }}>
               {['ГСН', 'ГПН', 'Роспотребнадзор', 'Ростехнадзор', 'Прокуратура', 'Иное'].map(body => <option key={body}>{body}</option>)}
             </select>
@@ -102,7 +102,7 @@ export default function ProjectInspectionOrdersTab({
             <input type="date" value={newInspOrder?.date || ''} onChange={event => setNewInspOrder({ ...(newInspOrder || {}), date: event.target.value })} title="Дата проверки" style={{ ...inp, marginBottom: 0, flex: 1 }} />
             <input type="date" value={newInspOrder?.deadline || ''} onChange={event => setNewInspOrder({ ...(newInspOrder || {}), deadline: event.target.value })} title="Срок устранения" style={{ ...inp, marginBottom: 0, flex: 1 }} />
           </div>
-          <div style={{ display: 'flex', gap: '8px' }}>
+          <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
             <SubmitButton onClick={saveOrder} style={btnO}><Check size={14} />Сохранить</SubmitButton>
             <button onClick={() => { setShowForm(false); setNewInspOrder(null); }} style={btnG}>Отмена</button>
           </div>
@@ -115,7 +115,7 @@ export default function ProjectInspectionOrdersTab({
         </div>
       ) : (
         <div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '10px', marginBottom: '12px' }}>
+          <div className="grid-3-mobile-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '10px', marginBottom: '12px' }}>
             <div style={{ ...card, padding: '10px', backgroundColor: C.dangerLight }}><p style={{ color: C.danger, fontSize: '11px', margin: '0 0 4px' }}>Открытых</p><b style={{ color: C.danger, fontSize: '16px' }}>{openCount}</b></div>
             <div style={{ ...card, padding: '10px', backgroundColor: C.successLight }}><p style={{ color: C.success, fontSize: '11px', margin: '0 0 4px' }}>Закрытых</p><b style={{ color: C.success, fontSize: '16px' }}>{closedCount}</b></div>
             <div style={{ ...card, padding: '10px', backgroundColor: C.bg }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Всего</p><b style={{ color: C.text, fontSize: '16px' }}>{orders.length}</b></div>
@@ -134,7 +134,7 @@ export default function ProjectInspectionOrdersTab({
                 <div style={{ display: 'flex', gap: '4px', alignItems: 'flex-start' }}>
                   <span style={badge(order.status === 'Закрыто' ? C.success : C.danger, order.status === 'Закрыто' ? C.successLight : C.dangerLight, order.status === 'Закрыто' ? C.successBorder : C.dangerBorder)}>{order.status || 'Открыто'}</span>
                   {order.status !== 'Закрыто' && <button onClick={() => closeOrder(order)} style={{ ...btnGr, padding: '4px 8px', fontSize: '11px' }}>Закрыть</button>}
-                  <button onClick={() => deleteOrder(order)} style={{ ...btnR, padding: '4px 8px' }}><Trash2 size={11} /></button>
+                  <button aria-label="Удалить запись" title="Удалить запись" onClick={() => deleteOrder(order)} style={{ ...btnR, padding: '4px 8px' }}><Trash2 size={11} /></button>
                 </div>
               </div>
             </div>

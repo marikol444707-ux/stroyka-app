@@ -98,7 +98,7 @@ export default function ProjectPrescriptionsPanel({
               style={{...inp, marginBottom: 0}}
             />
           </div>
-          <div style={{display: 'flex', gap: '8px', marginTop: '10px'}}>
+          <div style={{alignItems:'center',flexWrap:'wrap',display: 'flex', gap: '8px', marginTop: '10px'}}>
             <SubmitButton onClick={() => savePrescription(projectName)} style={btnO}>
               <Check size={14}/>Выдать
             </SubmitButton>

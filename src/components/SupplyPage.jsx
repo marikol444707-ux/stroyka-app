@@ -140,7 +140,7 @@ export default function SupplyPage({
       { id: 'inbox', label: '⏳ Ждут подтверждения' },
       { id: 'all', label: '📋 Все заявки' },
       { id: 'deliveries', label: '🚚 Поставки' },
-      { id: 'suppliers', label: '🚚 Поставщики' },
+      { id: 'suppliers', label: '🏢 Поставщики' },
       { id: 'catalog', label: '📦 Каталоги' },
     ];
   } else if (role === 'бухгалтер') {
@@ -148,7 +148,7 @@ export default function SupplyPage({
       { id: 'invoices', label: '💳 Счета' },
       { id: 'all', label: '📋 Все заявки' },
       { id: 'deliveries', label: '🚚 Поставки' },
-      { id: 'suppliers', label: '🚚 Поставщики' },
+      { id: 'suppliers', label: '🏢 Поставщики' },
       { id: 'catalog', label: '📦 Каталоги' },
     ];
   } else if (role === 'главный_инженер') {
@@ -162,7 +162,7 @@ export default function SupplyPage({
       { id: 'all', label: '📋 Все заявки' },
       { id: 'deliveries', label: '🚚 Поставки' },
       { id: 'invoices', label: '💳 Счета' },
-      { id: 'suppliers', label: '🚚 Поставщики' },
+      { id: 'suppliers', label: '🏢 Поставщики' },
       { id: 'catalog', label: '📦 Каталоги' },
     ];
   } else {
@@ -171,7 +171,7 @@ export default function SupplyPage({
       { id: 'all', label: '📋 Все' },
       { id: 'deliveries', label: '🚚 Поставки' },
       { id: 'invoices', label: '💳 Счета' },
-      { id: 'suppliers', label: '🚚 Поставщики' },
+      { id: 'suppliers', label: '🏢 Поставщики' },
       { id: 'catalog', label: '📦 Каталоги' },
     ];
   }

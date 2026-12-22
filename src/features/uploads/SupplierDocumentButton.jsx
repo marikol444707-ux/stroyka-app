@@ -98,9 +98,9 @@ function DocumentViewer({url,fileSrc,label,onClose}) {
     return()=>{stopped=true;renderTask?.cancel();};
   },[state.pdf,page,zoom,resize]);
   return createPortal(<div className="supplier-document-overlay"><section ref={dialog} role="dialog" aria-modal="true" aria-label={label} className="supplier-document-dialog">
-    <header><strong>{label.replace(/^Открыть /,'').replace(/^./,char=>char.toUpperCase())}</strong><button ref={close} type="button" onClick={onClose} aria-label="Закрыть документ"><X size={20}/></button></header>
+    <header><strong>{label.replace(/^Открыть /,'').replace(/^./,char=>char.toUpperCase())}</strong><button  title="Закрыть документ" ref={close} type="button" onClick={onClose} aria-label="Закрыть документ"><X size={20}/></button></header>
     {state.src && <div className="supplier-document-tools">
-      {state.pdf && <><button type="button" disabled={page===1} onClick={()=>setPage(p=>p-1)} aria-label="Предыдущая страница"><ChevronLeft size={20}/></button><span aria-live="polite">{page} / {state.pdf.numPages}</span><button type="button" disabled={page===state.pdf.numPages} onClick={()=>setPage(p=>p+1)} aria-label="Следующая страница"><ChevronRight size={20}/></button>
+      {state.pdf && <><button  title="Предыдущая страница" type="button" disabled={page===1} onClick={()=>setPage(p=>p-1)} aria-label="Предыдущая страница"><ChevronLeft size={20}/></button><span aria-live="polite">{page} / {state.pdf.numPages}</span><button  title="Следующая страница" type="button" disabled={page===state.pdf.numPages} onClick={()=>setPage(p=>p+1)} aria-label="Следующая страница"><ChevronRight size={20}/></button>
       <button type="button" disabled={zoom<=1} onClick={()=>setZoom(z=>Math.max(1,z-.25))} aria-label="Уменьшить"><ZoomOut size={18}/></button><button type="button" disabled={zoom>=2} onClick={()=>setZoom(z=>Math.min(2,z+.25))} aria-label="Увеличить"><ZoomIn size={18}/></button></>}
       <a href={state.src} download={state.filename}><Download size={18}/>Скачать</a>
     </div>}

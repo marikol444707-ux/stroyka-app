@@ -50,7 +50,7 @@ function Preview({data}) {
       {hidden ? <button type="button" onClick={()=>setHidden(false)}>Вернуть баннер</button>
         : <div className={'mk-banner mk-' + data.theme + (phone ? ' mk-mobile' : '')}>
           {data.photo && <img className="mk-photo" src={data.photo} alt="" />}
-          <button type="button" className="mk-close" onClick={()=>setHidden(true)} aria-label="Скрыть баннер">×</button>
+          <button  title="Скрыть баннер" type="button" className="mk-close" onClick={()=>setHidden(true)} aria-label="Скрыть баннер">×</button>
           {data.logo && <img className="mk-logo" src={data.logo} alt="Логотип"/>}
           <small>Реклама · {partner ? data.advertiser || 'Партнёр' : 'Стройка'} · макет</small>
           <strong>{data.title || 'Заголовок предложения'}</strong>

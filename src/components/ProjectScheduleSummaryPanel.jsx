@@ -200,7 +200,7 @@ export default function ProjectScheduleSummaryPanel({
             Сводка строится по этапам, дедлайну объекта и записям журнала производства работ.
           </p>
         </div>
-        <div style={{display: 'flex', gap: '8px', flexWrap: 'wrap'}}>
+        <div style={{alignItems:'center',display: 'flex', gap: '8px', flexWrap: 'wrap'}}>
           <button onClick={onOpenStages} style={{padding: '6px 10px', borderRadius: '9px', border: '1.5px solid ' + C.border, background: C.bg, color: C.text, cursor: 'pointer', fontSize: '12px', fontWeight: 700}}>Этапы</button>
           <button onClick={onOpenJournal} style={{padding: '6px 10px', borderRadius: '9px', border: '1.5px solid ' + C.border, background: C.bg, color: C.text, cursor: 'pointer', fontSize: '12px', fontWeight: 700}}>ЖПР</button>
           <button onClick={onOpenMaterials} style={{padding: '6px 10px', borderRadius: '9px', border: '1.5px solid ' + C.border, background: C.bg, color: C.text, cursor: 'pointer', fontSize: '12px', fontWeight: 700}}>Материалы</button>

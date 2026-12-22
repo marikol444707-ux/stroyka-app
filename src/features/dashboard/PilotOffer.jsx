@@ -128,7 +128,7 @@ function Placement({API,companyId}) {
   }
   return <aside ref={element} className={'pilot-offer pilot-'+card.theme} aria-label="Учебное предложение">
     {card.photo && <img src={card.photo} className="pilot-background" alt=""/>}
-    <button type="button" className="pilot-dismiss" aria-label="Скрыть предложение" disabled={busy}
+    <button  title="Скрыть предложение" type="button" className="pilot-dismiss" aria-label="Скрыть предложение" disabled={busy}
       onClick={()=>send.current('hide')}>×</button>
     {card.logo && <img src={card.logo} alt="Логотип" className="pilot-logo"/>}
     <div className="pilot-copy">

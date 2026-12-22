@@ -57,7 +57,7 @@ export default function ProjectWorkJournalTableModal({
             <b style={{color: C.text, fontSize: '16px', display: 'block'}}>📋 Журнал работ — Таблица КС-6а</b>
             <span style={{fontSize: '12px', color: C.textSec}}>{selectedProjectName + ' · Рабочая выгрузка для КС-6а'}</span>
           </div>
-          <button onClick={() => setShowJournalTableModal(null)} style={{...btnG, padding: '5px 10px'}}>
+          <button aria-label="Закрыть" title="Закрыть" onClick={() => setShowJournalTableModal(null)} style={{...btnG, padding: '5px 10px'}}>
             <X size={14}/>
           </button>
         </div>
@@ -89,7 +89,7 @@ export default function ProjectWorkJournalTableModal({
                 </button>
               </div>
 
-              <div style={{display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '10px', marginBottom: '14px'}}>
+              <div className="grid-3-mobile-1" style={{display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '10px', marginBottom: '14px'}}>
                 <div style={{...card, padding: '12px', backgroundColor: C.bg}}>
                   <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 4px'}}>Записей</p>
                   <b style={{color: C.text, fontSize: '16px'}}>{filtered.length}</b>

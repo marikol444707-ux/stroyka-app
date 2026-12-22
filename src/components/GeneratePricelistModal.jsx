@@ -44,7 +44,7 @@ export default function GeneratePricelistModal({
           <b style={{color:C.text,fontSize:'15px'}}>Сгенерировать прайс-лист через ИИ</b>
         </div>
         <p style={{color:C.textSec,fontSize:'12px',margin:'0 0 14px'}}>Опишите для каких работ нужен прайс. ИИ соберёт список позиций с рыночными ценами по РФ 2026.</p>
-        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'10px'}}>
+        <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'10px'}}>
           <input placeholder='Название прайс-листа' value={generatePricelistForm.name} onChange={e=>setGeneratePricelistForm({...generatePricelistForm,name:e.target.value})} style={{...inp,marginBottom:0}}/>
           <select value={generatePricelistForm.forWho} onChange={e=>setGeneratePricelistForm({...generatePricelistForm,forWho:e.target.value})} style={{...inp,marginBottom:0}}>
             <option value=''>Для кого (необязательно)</option>
@@ -54,7 +54,7 @@ export default function GeneratePricelistModal({
         <textarea placeholder='Опишите подробнее: какие работы должны быть в прайсе, на какой тип объектов, какие материалы. Например: "Прайс для полного отделочного ремонта квартир и офисов: штукатурка, шпатлёвка, окраска, обои, плитка, ламинат, потолки. Включи демонтажные и подготовительные работы."' rows={6} value={generatePricelistForm.description} onChange={e=>setGeneratePricelistForm({...generatePricelistForm,description:e.target.value})} style={{...inp,marginBottom:'10px',resize:'vertical',fontFamily:'inherit',fontSize:'13px',lineHeight:'1.5'}}/>
         <label style={{color:C.textSec,fontSize:'12px',display:'block',marginBottom:'4px'}}>{'Коэффициент: ×'+generatePricelistForm.coefficient}</label>
         <input type='range' min='0.5' max='3' step='0.1' value={generatePricelistForm.coefficient} onChange={e=>setGeneratePricelistForm({...generatePricelistForm,coefficient:Number(e.target.value)})} style={{width:'100%',marginBottom:'10px',accentColor:C.accent}}/>
-        <div style={{display:'flex',gap:'8px',justifyContent:'flex-end',marginTop:'8px'}}>
+        <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px',justifyContent:'flex-end',marginTop:'8px'}}>
           <button onClick={()=>setShowGeneratePricelist(false)} disabled={generatingPricelist} style={btnG}><X size={14}/>Отмена</button>
           <button disabled={generatingPricelist||!generatePricelistForm.description.trim()} onClick={generate} style={{...btnO,backgroundColor:'#10b981'}}>{generatingPricelist?'⏳ ИИ думает... (15-40 сек)':'✨ Сгенерировать'}</button>
         </div>

@@ -258,7 +258,7 @@ export default function ProjectDocumentsRegistryPanel({
       {!readOnly && showDocForm && (
         <div style={{...card, padding: '18px', marginBottom: '14px'}}>
           {newProjectDoc.revisesDocumentId&&<div style={{padding:'10px 12px',borderRadius:'10px',backgroundColor:C.accentLight,border:'1.5px solid '+C.accentBorder,color:C.text,fontSize:'12px',marginBottom:'12px'}}>Создаётся новая версия договора. Предыдущая подписанная версия останется в истории без изменений.</div>}
-          <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px'}}>
+          <div className="grid-2-mobile-1" style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px'}}>
             <select value={newProjectDoc.side} onChange={e => setNewProjectDoc({...newProjectDoc, side: e.target.value,
               signStatus:isCustomerKsAct({...newProjectDoc,side:e.target.value})?'На подписи':newProjectDoc.signStatus,
               basisContractDocumentId:e.target.value==='customer'?newProjectDoc.basisContractDocumentId:null})} style={{...inp, marginBottom: 0}}>
@@ -330,7 +330,7 @@ export default function ProjectDocumentsRegistryPanel({
             onApplyProjectDocument={patch => setNewProjectDoc(prev => ({ ...prev, ...patch }))}
           />
           {docError && <p role="alert" style={{color: C.danger, fontSize: '12px'}}>{docError}</p>}
-          <div style={{display: 'flex', gap: '8px', marginTop: '12px'}}>
+          <div style={{alignItems:'center',flexWrap:'wrap',display: 'flex', gap: '8px', marginTop: '12px'}}>
             <SubmitButton onClick={saveDocument} style={btnO}><Check size={14}/>Сохранить</SubmitButton>
             <button onClick={cancelNewDocument} style={btnG}><X size={14}/>Отмена</button>
           </div>
@@ -354,7 +354,7 @@ export default function ProjectDocumentsRegistryPanel({
               {group.label} <span style={{color: C.textMuted, fontWeight: '400', fontSize: '12px'}}>({docs.length})</span>
             </b>
             {docs.length === 0 ? (
-              <p style={{color: C.textMuted, fontSize: '12px', margin: 0}}>Документов пока нет.</p>
+              <p style={{color: C.textMuted, fontSize: '12px', margin: 0}}>Документов пока нет. Для первой записи нажмите «Добавить документ».</p>
             ) : docs.map(doc => {
               const signed = doc.signStatus === 'Подписан' && doc.scanUrl;
 
@@ -401,7 +401,7 @@ export default function ProjectDocumentsRegistryPanel({
                         </SubmitButton>)}
                   {isCustomerKsAct(doc)&&doc.partySnapshot?.bothSignaturesVerified&&
                     <span style={{fontSize:'12px'}}>Обе подписи проверил директор · {doc.partySnapshot.frozenBy?.name}</span>}
-                  {!readOnly&&!doc.partySnapshot&&<button onClick={() => deleteDocument(doc.id)} style={{...btnR, padding: '4px 8px'}}><Trash2 size={11}/></button>}
+                  {!readOnly&&!doc.partySnapshot&&<button aria-label="Удалить запись" title="Удалить запись" onClick={() => deleteDocument(doc.id)} style={{...btnR, padding: '4px 8px'}}><Trash2 size={11}/></button>}
                 </div>
               );
             })}

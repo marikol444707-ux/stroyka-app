@@ -164,7 +164,7 @@ export default function ProjectMeasurementSourcesTab({ ctx, project }) {
             />
           </div>
           <textarea placeholder="Комментарий: откуда взяты объёмы, что нужно проверить, какие помещения создать" value={newMeasurementDoc.notes} onChange={e => setNewMeasurementDoc({ ...newMeasurementDoc, notes: e.target.value })} style={{ ...inp, minHeight: '70px', resize: 'vertical', marginTop: '8px' }} />
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <div style={{alignItems:'center', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <SubmitButton onClick={saveMeasurement} style={btnO}><Check size={14} />Сохранить</SubmitButton>
             <button onClick={() => setShowMeasurementForm(false)} style={btnG}><X size={14} />Отмена</button>
           </div>
@@ -221,7 +221,7 @@ export default function ProjectMeasurementSourcesTab({ ctx, project }) {
                 {canEditMeasurements && doc.status !== 'На проверке' && <SubmitButton onClick={() => updateMeasurement(doc, { status: 'На проверке' })} style={{ ...btnG, padding: '5px 9px', fontSize: '11px' }}>На проверку</SubmitButton>}
                 {canEditMeasurements && doc.status !== 'Принято' && <SubmitButton onClick={() => updateMeasurement(doc, { status: 'Принято' })} style={{ ...btnGr, padding: '5px 9px', fontSize: '11px' }}>Принять</SubmitButton>}
                 {canEditMeasurements && doc.status !== 'Отклонено' && <SubmitButton onClick={() => updateMeasurement(doc, { status: 'Отклонено' })} style={{ ...btnR, padding: '5px 9px', fontSize: '11px' }}>Отклонить</SubmitButton>}
-                {canEditMeasurements && <button onClick={() => deleteMeasurement(doc)} style={{ ...btnR, padding: '5px 9px', fontSize: '11px' }}><Trash2 size={11} /></button>}
+                {canEditMeasurements && <button aria-label="Удалить запись" title="Удалить запись" onClick={() => deleteMeasurement(doc)} style={{ ...btnR, padding: '5px 9px', fontSize: '11px' }}><Trash2 size={11} /></button>}
               </div>
             </div>
             {docDrafts.length > 0 && (

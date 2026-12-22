@@ -132,7 +132,7 @@ export default function ProjectBrigadeActPaymentPanel({
             )
           )}
         </div>
-        <div style={{display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '10px', marginBottom: '12px'}}>
+        <div className="grid-3-mobile-1" style={{display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '10px', marginBottom: '12px'}}>
           <div>
             <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 3px'}}>К оплате</p>
             <b style={{color: C.accent, fontSize: '15px'}}>{formatRub(due)}</b>
@@ -154,7 +154,7 @@ export default function ProjectBrigadeActPaymentPanel({
                 <span style={{display: 'flex', gap: '8px', alignItems: 'center'}}>
                   <b style={{color: C.success}}>{formatRub(Number(payment.amount || 0))}</b>
                   {showFinance && (
-                    <button onClick={() => deleteBrigadePayment(payment.id)} style={{...btnR, padding: '2px 6px'}}>
+                    <button aria-label="Удалить платёж" title="Удалить платёж" onClick={() => deleteBrigadePayment(payment.id)} style={{...btnR, padding: '2px 6px'}}>
                       <Trash2 size={10}/>
                     </button>
                   )}

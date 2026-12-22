@@ -137,7 +137,7 @@ export default function ProjectWorkJournalPanel({
     <div>
       <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px', flexWrap: 'wrap', gap: '8px'}}>
         <b style={{color: C.text}}>Журнал производства работ</b>
-        <div style={{display: 'flex', gap: '8px', flexWrap: 'wrap'}}>
+        <div style={{alignItems:'center',display: 'flex', gap: '8px', flexWrap: 'wrap'}}>
           <button onClick={() => setShowJournalTableModal(project)} style={btnB}>
             <FileText size={14}/>📋 Таблица КС-6а
           </button>
@@ -246,7 +246,7 @@ export default function ProjectWorkJournalPanel({
                           <button onClick={event => { event.stopPropagation(); openConfirmModal(item); }} style={{...btnGr, padding: '3px 8px', fontSize: '11px'}} title="Принять (можно пересчитать)">
                             <Check size={11}/>Принять
                           </button>
-                          <button onClick={event => { event.stopPropagation(); setRejectingEntry(item); }} style={{...btnR, padding: '3px 8px', fontSize: '11px'}} title="Отклонить">
+                          <button aria-label="Отклонить" onClick={event => { event.stopPropagation(); setRejectingEntry(item); }} style={{...btnR, padding: '3px 8px', fontSize: '11px'}} title="Отклонить">
                             <X size={11}/>
                           </button>
                         </>
@@ -273,7 +273,7 @@ export default function ProjectWorkJournalPanel({
       })}
 
       {projectWorks.length === 0 && (
-        <p style={{color: C.textMuted, textAlign: 'center', padding: '20px'}}>Работ нет</p>
+        <p style={{color: C.textMuted, textAlign: 'center', padding: '20px'}}>Работ нет. Когда мастер отметит выполненный объём в разделе «Работы», он появится здесь.</p>
       )}
       {typeof loadWorkJournalPage === 'function' && queryMatches && workJournalPage.hasMore && (
         <button

@@ -1120,7 +1120,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                 {companyOnboarding.expiresAt ? ' · ссылка действует до '+companyOnboarding.expiresAt.replace('T',' ') : ''}.
               </p>
               <div style={{padding:'10px',backgroundColor:C.bgWhite,border:'1.5px solid '+C.border,borderRadius:'6px',fontSize:'12px',color:C.text,wordBreak:'break-all',userSelect:'all',marginBottom:'8px'}}>{companyOnboarding.inviteLink}</div>
-              <div style={{display:'flex',gap:'6px',flexWrap:'wrap'}}>
+              <div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap'}}>
                 <button onClick={()=>navigator.clipboard.writeText(companyOnboarding.inviteLink).then(()=>alert('Ссылка скопирована'))} style={{...btnO,padding:'5px 12px',fontSize:'12px'}}>📋 Скопировать ссылку директору</button>
                 <button onClick={openCreatedCompanyUsers} style={{...btnG,padding:'5px 12px',fontSize:'12px'}}>👥 Проверить регистрацию</button>
 	              <button onClick={()=>{setShowNewCompany(false);setCompanyOnboarding(null);setNewCompany(emptyCompanyForm);setClientCardRecognition(null);setCompanyPreview(null);}} style={{...btnG,padding:'5px 12px',fontSize:'12px'}}>Закрыть</button>
@@ -1172,7 +1172,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                   </div>
                 )}
               </div>
-	              <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
+	              <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
 	                <select value={newCompany.platformAccountId} onChange={e=>setNewCompany({...newCompany,platformAccountId:e.target.value,platformAccountName:e.target.value?'':newCompany.platformAccountName})} style={{...inp,marginBottom:0,gridColumn:'span 2'}}>
 	                  <option value=''>Новый клиентский аккаунт</option>
 	                  {groupsWithLimitStatus.map(g=><option key={g.id} value={g.id}>Добавить компанию в: {g.name}</option>)}
@@ -1238,7 +1238,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                   )}
                 </div>
               )}
-              <div style={{display:'flex',gap:'8px',marginTop:'10px'}}>
+              <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px',marginTop:'10px'}}>
                 <button onClick={async()=>{
                   if (!newCompany.name) { alert('Укажите название'); return; }
                   const preview = await runCompanyPreview(newCompany, true);
@@ -1340,7 +1340,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                     {canManagePlatform && process.env.REACT_APP_PARTICIPANT_SUPPORT_ENABLED==='1' && <button type="button" aria-expanded={participantsCompanyId===c.id} onClick={()=>setParticipantsCompanyId(participantsCompanyId===c.id?null:c.id)} style={{...btnG,minHeight:44,marginTop:8}}>Участники и доступ</button>}
                     {participantsCompanyId===c.id && canManagePlatform && <OrganizationParticipants key={c.id} company={c} API={API} C={C} inp={inp} btnO={btnO} btnG={btnG}/>}
 	                  {canManagePlatform && c.id!==1 && !isSampleDemo && (
-	                    <div style={{display:'flex',gap:'6px',marginTop:'8px',flexWrap:'wrap'}}>
+	                    <div style={{alignItems:'center',display:'flex',gap:'8px',marginTop:'8px',flexWrap:'wrap'}}>
 	                      <button onClick={()=>openPricing(c)} style={{...btnG,padding:'4px 10px',fontSize:'11px'}}>{isDemo ? 'Продлить демо' : 'Настроить тариф'}</button>
 	                      {!isDemo && !isSuspended && <button onClick={()=>markCompanyOverdue(c)} style={{...btnG,padding:'4px 10px',fontSize:'11px'}}>⚠️ Просрочка</button>}
 	                      {!isSuspended && <button onClick={()=>softSuspendCompany(c)} style={{...btnR,padding:'4px 10px',fontSize:'11px'}}>⏸ Мягко заморозить</button>}
@@ -1585,7 +1585,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 	                  </div>
 	                  <b style={{color:C.success,fontSize:'16px',whiteSpace:'nowrap'}}>{isCustom?'от ':''}{formatRub(Number(t.monthlyFee || 0))}</b>
 	                </div>
-	                <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'10px'}}>
+	                <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'10px'}}>
 	                  <div style={{padding:'8px',border:'1px solid '+C.border,borderRadius:'8px'}}><span style={{color:C.textMuted,fontSize:'10px',display:'block'}}>Компании</span><b style={{color:C.text,fontSize:'13px'}}>{t.includedCompanies ?? 'инд.'}</b></div>
 	                  <div style={{padding:'8px',border:'1px solid '+C.border,borderRadius:'8px'}}><span style={{color:C.textMuted,fontSize:'10px',display:'block'}}>Объекты</span><b style={{color:C.text,fontSize:'13px'}}>{t.maxProjects ?? 'инд.'}</b></div>
 	                  <div style={{padding:'8px',border:'1px solid '+C.border,borderRadius:'8px'}}><span style={{color:C.textMuted,fontSize:'10px',display:'block'}}>Пользователи</span><b style={{color:C.text,fontSize:'13px'}}>{t.maxUsers ?? 'инд.'}</b></div>
@@ -1610,7 +1610,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
               <b style={{color:C.text,fontSize:'15px',display:'block'}}>Биллинг платформы</b>
               <p style={{color:C.textSec,fontSize:'12px',margin:'3px 0 0'}}>Документы создают основание, а факт денег фиксируется отдельным платежом.</p>
             </div>
-            <div style={{display:'flex',gap:'8px',flexWrap:'wrap'}}>
+            <div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap'}}>
               <button onClick={()=>setShowNewBillingDocument(!showNewBillingDocument)} style={btnG}>+ Счет/акт</button>
               <button onClick={()=>setShowNewPayment(!showNewPayment)} style={btnO}>+ Зачислить платеж</button>
             </div>
@@ -1726,7 +1726,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
               <input placeholder='Ссылка на оплату/файл' value={newBillingDocument.paymentUrl} onChange={e=>setNewBillingDocument({...newBillingDocument,paymentUrl:e.target.value})} style={{...inp,marginBottom:0}}/>
             </div>
             <input placeholder='Комментарий' value={newBillingDocument.notes} onChange={e=>setNewBillingDocument({...newBillingDocument,notes:e.target.value})} style={{...inp,marginTop:'8px'}}/>
-            <div style={{display:'flex',gap:'8px',marginTop:'8px',flexWrap:'wrap'}}>
+            <div style={{alignItems:'center',display:'flex',gap:'8px',marginTop:'8px',flexWrap:'wrap'}}>
               <button onClick={async()=>{
                 if(!newBillingDocument.companyId||!newBillingDocument.amount) { alert('Заполните компанию и сумму'); return; }
                 const response = await sendJson('/system/billing-documents',{method:'POST',body:JSON.stringify(newBillingDocument)});
@@ -1800,7 +1800,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
             {paymentError && <p role='alert'>{paymentError}</p>}
             {paymentPending && <p>Сохранён платёж для повторной проверки. Его реквизиты зафиксированы до подтверждения.</p>}
             <fieldset disabled={paymentWorking || paymentPending} style={{border:0,padding:0,margin:0}}>
-            <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
+            <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
               <select aria-label='Компания платежа' value={newPayment.companyId} onChange={e=>setNewPayment({...newPayment,companyId:Number(e.target.value),clientContractId:''})} style={{...inp,marginBottom:0,gridColumn:'span 2'}}>
                 <option value=''>Компания *</option>
                 {companies.filter(c=>c.id!==1).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
@@ -1823,7 +1823,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
             </div>
             <input placeholder='Заметки' value={newPayment.notes} onChange={e=>setNewPayment({...newPayment,notes:e.target.value})} style={{...inp,marginTop:'8px'}}/>
             </fieldset>
-            <div style={{display:'flex',gap:'8px',marginTop:'8px'}}>
+            <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px',marginTop:'8px'}}>
               <button disabled={paymentWorking} onClick={async()=>{
                 if (paymentBusy.current) return;
                 if(!newPayment.companyId||!newPayment.amount) { setPaymentError('Заполните компанию и сумму'); return; }
@@ -1936,7 +1936,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
               <input placeholder='Ответственный' value={newFollowup.responsibleName} onChange={e=>setNewFollowup({...newFollowup,responsibleName:e.target.value})} style={{...inp,marginBottom:0}}/>
             </div>
             <textarea placeholder='Контекст / что обсудить' value={newFollowup.notes} onChange={e=>setNewFollowup({...newFollowup,notes:e.target.value})} style={{...inp,height:'58px',marginTop:'8px'}}/>
-            <div style={{display:'flex',gap:'8px',flexWrap:'wrap',marginTop:'8px'}}>
+            <div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap',marginTop:'8px'}}>
               <SubmitButton onClick={createFollowup} style={btnO}>✓ Создать задачу</SubmitButton>
               <button onClick={()=>setShowNewFollowup(false)} style={btnG}>Отмена</button>
             </div>

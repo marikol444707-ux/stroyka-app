@@ -40,9 +40,9 @@ export default function EstimateChatModal({
               <p style={{color:'rgba(255,255,255,0.85)',fontSize:'11px',margin:0}}>{selectedEstimate.name}</p>
             </div>
           </div>
-          <div style={{display:'flex',gap:'6px',alignItems:'center'}}>
+          <div style={{flexWrap:'wrap',display:'flex',gap:'8px',alignItems:'center'}}>
             <button disabled={chatBusy} onClick={clearChat} style={{background:'transparent',border:'1px solid rgba(255,255,255,0.4)',color:'white',cursor:chatBusy?'not-allowed':'pointer',opacity:chatBusy?0.6:1,padding:'4px 10px',borderRadius:'6px',fontSize:'11px'}}>🗑️ Очистить</button>
-            <button onClick={()=>setShowEstimateChat(false)} style={{background:'none',border:'none',cursor:'pointer',color:'white',fontSize:'22px',padding:'0 6px'}}>×</button>
+            <button aria-label="Закрыть" title="Закрыть" onClick={()=>setShowEstimateChat(false)} style={{background:'none',border:'none',cursor:'pointer',color:'white',fontSize:'22px',padding:'0 6px'}}>×</button>
           </div>
         </div>
         <div style={{flex:1,overflowY:'auto',padding:'16px',display:'flex',flexDirection:'column',gap:'10px',backgroundColor:C.bg}}>
@@ -68,7 +68,7 @@ export default function EstimateChatModal({
         </div>
         <div style={{padding:'12px 14px',borderTop:'1.5px solid '+C.border,backgroundColor:C.bgWhite,display:'flex',gap:'8px'}}>
           <input value={estimateChatInput} onChange={e=>setEstimateChatInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendEstimateChatMessage();}}} placeholder='Спросите по смете... (Enter — отправить)' disabled={chatBusy} style={{...inp,marginBottom:0,flex:1,fontSize:'13px'}}/>
-          <button disabled={chatBusy||!estimateChatInput.trim()} onClick={sendEstimateChatMessage} style={{...btnO,padding:'10px 16px'}}>➤</button>
+          <button aria-label="Отправить сообщение" title="Отправить сообщение" disabled={chatBusy||!estimateChatInput.trim()} onClick={sendEstimateChatMessage} style={{...btnO,padding:'10px 16px'}}>➤</button>
         </div>
       </div>
     </div>

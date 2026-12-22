@@ -24,7 +24,7 @@ export default function ProjectJournalsHubTab({
       icon: '📦',
       label: 'Входной контроль материалов',
       issue: diagnostics.inspectionIssue,
-      hint: 'СП 48.13330.2019',
+      hint: 'Приёмка и проверка материалов · СП 48.13330.2019',
       count: diagnostics.inspections.length,
       warningCount: diagnostics.stockWithoutInspection.length,
       details: [
@@ -38,7 +38,7 @@ export default function ProjectJournalsHubTab({
       icon: '⚡',
       label: 'Кабельная продукция',
       issue: diagnostics.cableIssue,
-      hint: 'СП 76.13330 · ПУЭ',
+      hint: 'Учёт кабеля и его испытаний · СП 76.13330 · ПУЭ',
       count: diagnostics.cables.length,
       warningCount: diagnostics.cableWithoutJournal.length,
       details: [
@@ -60,7 +60,7 @@ export default function ProjectJournalsHubTab({
         { label: 'вне/алиас', value: diagnostics.smetaOutsideRows.length + '/' + diagnostics.aliasNeededRows.length, color: diagnostics.smetaOutsideRows.length ? C.warning : C.textMuted },
       ],
     },
-    { tab: 'Журнал ТБ', icon: '🛡️', label: 'Техника безопасности', hint: 'ГОСТ 12.0.004-2015', count: selectRegulatoryRecords(tbJournal, project).length },
+    { tab: 'Журнал ТБ', icon: '🛡️', label: 'Техника безопасности', hint: 'Инструктажи сотрудников · ГОСТ 12.0.004-2015', count: selectRegulatoryRecords(tbJournal, project).length },
     { tab: 'Погода', icon: '🌤', label: 'Погода', hint: 'Метеоусловия по дням', count: (weatherLog || []).filter(row => row.projectName === project.name).length },
     { tab: 'Предписания', icon: '⚠️', label: 'Предписания', hint: 'От технадзора и стройконтроля', count: (prescriptionsList || []).filter(item => Number(item.projectId) === Number(project.id) || String(item.projectName || '').trim() === String(project.name || '').trim()).length },
     { tab: 'Чат', icon: '💬', label: 'Чат проекта', hint: 'Переписка по объекту', count: 0 },
@@ -86,7 +86,7 @@ export default function ProjectJournalsHubTab({
             <p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 6px' }}>{item.hint}</p>
             {item.issue ? <p role="status">{item.issue}</p> : <b style={{ color: item.warningCount ? C.warning : C.accent, fontSize: '13px' }}>{item.count + ' ' + (item.count === 1 ? 'запись' : item.count >= 2 && item.count <= 4 ? 'записи' : 'записей')}</b>}
             {!item.issue && item.details && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: '6px', marginTop: '10px' }}>
+              <div className="grid-3-mobile-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: '6px', marginTop: '10px' }}>
                 {item.details.map(detail => (
                   <div key={detail.label} style={{ minWidth: 0 }}>
                     <p style={{ color: C.textMuted, fontSize: '10px', margin: '0 0 2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{detail.label}</p>

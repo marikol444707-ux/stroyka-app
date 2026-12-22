@@ -95,8 +95,8 @@ export default function AccountablePaymentModal({
           <select value={newAccountable.paymentMethod} onChange={e=>setNewAccountable({...newAccountable,paymentMethod:e.target.value})} style={{...inp,marginBottom:0}}><option value=''>Способ перевода</option>{['Перевод на карту','Корпоративная карта'].map(m=><option key={m}>{m}</option>)}</select>
         </div>
         <input placeholder='Назначение' value={newAccountable.purpose} onChange={e=>setNewAccountable({...newAccountable,purpose:e.target.value})} style={inp}/>
-        <input type='date' value={newAccountable.date} onChange={e=>setNewAccountable({...newAccountable,date:e.target.value})} style={inp}/>
-        <div className='mobile-actions' style={{display:'flex',gap:'8px'}}>
+        <label className="form-date"><span>Дата платежа · дд.мм.гггг</span><input title="Дата платежа · ДД.ММ.ГГГГ" aria-label="Дата платежа" type='date' value={newAccountable.date} onChange={e=>setNewAccountable({...newAccountable,date:e.target.value})} style={inp}/></label>
+        <div className='mobile-actions' style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
           <SubmitButton onClick={submit} style={btnO}><Check size={14}/>Выдать</SubmitButton>
           <button onClick={reset} style={btnG}><X size={14}/>Отмена</button>
         </div>

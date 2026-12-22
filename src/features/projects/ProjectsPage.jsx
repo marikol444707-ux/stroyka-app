@@ -202,7 +202,7 @@ export default function ProjectsPage({ ctx }) {
                 <input placeholder="Литеры (например: А,Б,В)" value={newProject.liters||''} onChange={e=>setNewProject({...newProject,liters:e.target.value})} style={{...inp,marginBottom:0}}/>
                 <input aria-label="Адрес объекта" placeholder="Адрес объекта" value={newProject.address||''} onChange={e=>setNewProject({...newProject,address:e.target.value})} style={{...inp,marginBottom:0}}/>
               </div>
-              <div style={{display:'flex',gap:'10px',marginTop:'15px'}}><SubmitButton onClick={saveProject} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Создать'}</SubmitButton><button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={btnG}><X size={14}/>Отмена</button></div>
+              <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'10px',marginTop:'15px'}}><SubmitButton onClick={saveProject} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Создать'}</SubmitButton><button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={btnG}><X size={14}/>Отмена</button></div>
             </div>)}
             {visibleProjects((showArchive?projects.filter(projectIsClosed):estimateScope.currentProjects)).map(p=>{
               const summaryKey=[p.companyId??p.company_id??ctx.companyContext?.selectedCompanyId,p.id,summaryRole].join(':');
@@ -225,7 +225,7 @@ export default function ProjectsPage({ ctx }) {
                   canSeeFinance={isFinanceUser}
                   canManage={isLeadershipUser && !projectIsClosed(p)}
                   canArchive={canArchiveProjects && !projectIsClosed(p)}
-                  onToggle={async()=>{if(isOpen){setExpandedProject(null);}else{setExpandedProject(p.id);setActiveProjectTab('Общее');if(user&&['директор','зам_директора','бухгалтер'].includes(summaryRole)&&!projectAiSummaries[summaryKey]){try{const r=await fetch(API+'/project-ai-summary/'+encodeURIComponent(p.name));const d=await r.json();if(d&&d.exists)setProjectAiSummaries(prev=>prev[summaryKey] ? prev : {...prev,[summaryKey]:d});}catch(e){}}}}}
+                  onToggle={async()=>{if(isOpen){setExpandedProject(null);}else{setExpandedProject(p.id);setActiveProjectTab(summaryRole==='прораб'?'Расчёт с бригадой':'Общее');if(user&&['директор','зам_директора','бухгалтер'].includes(summaryRole)&&!projectAiSummaries[summaryKey]){try{const r=await fetch(API+'/project-ai-summary/'+encodeURIComponent(p.name));const d=await r.json();if(d&&d.exists)setProjectAiSummaries(prev=>prev[summaryKey] ? prev : {...prev,[summaryKey]:d});}catch(e){}}}}}
                   onEdit={()=>editProject(p)}
                   onArchive={()=>archiveProject(p)}
                 />
@@ -400,16 +400,37 @@ export default function ProjectsPage({ ctx }) {
                         const q=estimateSearch.toLowerCase().trim();
                         const projEstimates=estimatesOf(p);
                         const results=[];
-                        projEstimates.forEach(est=>{const sects=(est.sections||(typeof est.sectionsJson==='string'?(()=>{try{return JSON.parse(est.sectionsJson||'[]')}catch(_){return []}})():est.sectionsJson)||[]);sects.forEach(sec=>{(sec.items||[]).forEach(it=>{if(String(it.name||'').toLowerCase().includes(q)) results.push({estimate:est,section:sec,item:it});});});});
+                        projEstimates.forEach(est=>{const sects=(est.sections||(typeof est.sectionsJson==='string'?(()=>{try{return JSON.parse(est.sectionsJson||'[]')}catch(_){return []}})():est.sectionsJson)||[]);sects.forEach((sec,si)=>{(sec.items||[]).forEach((it,idx)=>{if(String(it.name||'').toLowerCase().includes(q)) results.push({estimate:est,section:sec,item:it,si,idx});});});});
                         return(<div style={{...card,padding:'12px',marginBottom:'14px',backgroundColor:C.bg}}>
                           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'8px'}}>
                             <b style={{color:C.text,fontSize:'12px'}}>Найдено: {results.length} позиций</b>
-                            <button onClick={()=>setEstimateSearch('')} style={{...btnG,padding:'3px 8px',fontSize:'10px'}}>×</button>
+                            <button aria-label="Очистить поиск" title="Очистить поиск" onClick={()=>setEstimateSearch('')} style={{...btnG,padding:'3px 8px',fontSize:'10px'}}>×</button>
                           </div>
-                          {results.length===0?<p style={{color:C.textMuted,fontSize:'12px',textAlign:'center',padding:'8px'}}>Ничего не найдено</p>:<div style={{maxHeight:'300px',overflowY:'auto'}}>{results.slice(0,100).map((r,i)=>(<div key={i} style={{padding:'8px 10px',borderRadius:'6px',marginBottom:'4px',backgroundColor:C.bgWhite,border:'1px solid '+C.border}}>
+                          {results.length===0?<p style={{color:C.textMuted,fontSize:'12px',textAlign:'center',padding:'8px'}}>Ничего не найдено</p>:<div style={{maxHeight:'300px',overflowY:'auto'}}>{results.slice(0,100).map((r,i)=>(<button type="button" key={i}
+                            onClick={async()=>{
+                              if(projectIsClosed(p)){
+                                const position=document.getElementById('position-'+p.id+'-'+r.estimate.id+'-'+r.si+'-'+r.idx);
+                                position?.focus();
+                                return;
+                              }
+                              const loaded=await openEstimateDetail(r.estimate);
+                              if (!loaded) return;
+                              if (loaded.sections?.[r.si]?.items?.[r.idx]?.name !== r.item.name) {
+                                window.alert('Смета изменилась. Обновите результаты поиска.');
+                                return;
+                              }
+                              ctx.focusEstimatePosition(loaded.id,r.si,r.idx);
+                              navigateTo('estimates');
+                            }} style={{display:'block',textAlign:'left',width:'100%',cursor:'pointer',padding:'8px 10px',borderRadius:'6px',marginBottom:'4px',backgroundColor:C.bgWhite,border:'1px solid '+C.border}}>
                             <b style={{fontSize:'12px',color:C.text,display:'block'}}>{r.item.name}</b>
                             <p style={{color:C.textMuted,margin:'2px 0 0',fontSize:'10px'}}>{'📂 '+r.section.name+' · '+fmtMeasure(r.item.quantity,r.item.unit)+(r.item.doneQuantity>0?' · сделано '+fmtMeasure(r.item.doneQuantity,r.item.unit):'')}</p>
-                          </div>))}</div>}
+                          </button>))}</div>}
+                          {projectIsClosed(p)&&results.slice(0,100).map(r=><div key={[r.estimate.id,r.si,r.idx].join('/')} tabIndex={-1}
+                            id={'position-'+p.id+'-'+r.estimate.id+'-'+r.si+'-'+r.idx} className="estimate-match">
+                            <b>{r.estimate.name} · {r.section.name} · Позиция №{r.idx+1}</b>
+                            <p>{r.item.name}</p>
+                            <p>По смете {fmtMeasure(r.item.quantity,r.item.unit)} · Выполнено {fmtMeasure(r.item.doneQuantity||0,r.item.unit)}</p>
+                          </div>)}
                         </div>);
                       })()}
                       {(()=>{

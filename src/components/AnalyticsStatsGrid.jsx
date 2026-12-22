@@ -11,7 +11,7 @@ export default function AnalyticsStatsGrid({C, card, projects, staff, suppliers,
   ];
 
   return (
-    <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:'16px',marginBottom:'24px'}}>
+    <div className="grid-3-mobile-1" style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:'16px',marginBottom:'24px'}}>
       {stats.map((s,i)=>(
         <div key={i} style={{...card,padding:'16px'}}>
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>

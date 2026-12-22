@@ -35,7 +35,7 @@ function InvoiceApproval({ invoice, total, approve, btnGr, btnG }) {
     <div role="group" aria-label="Утверждение счёта" style={{maxWidth:'100%',overflowWrap:'anywhere'}} onKeyDown={e=>{if(e.key==='Escape')cancel();}}>
       <p role="status">Утвердить счёт № {invoice.invoiceNumber} от «{invoice.supplierName}» на {formatRub(total)}?</p>
       {error && <p role="alert">{error}</p>}
-      <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+      <div style={{alignItems:'center',display:'flex',gap:8,flexWrap:'wrap'}}>
         <button type="button" disabled={busy} onClick={cancel} style={{...btnG,minHeight:44}}>Отмена</button>
         <button type="button" disabled={busy} onClick={confirm} style={button}>{busy ? 'Утверждаем…' : 'Подтвердить'}</button>
       </div>
@@ -208,18 +208,18 @@ function SupplySupplierInvoicesPanel({
               </p>
             </div>
           </div>
-          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'8px'}}>
+          <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'8px'}}>
             <select value={newSupplierInvoice.supplierId ? String(newSupplierInvoice.supplierId) : ''} onChange={e=>{const supplier=supplierOptions.find(s=>String(s.id)===e.target.value);setNewSupplierInvoice({...newSupplierInvoice,supplierName:supplier?supplier.name:'',supplierId:supplier?supplier.id:null});}} style={{...inp,marginBottom:0}}>
               <option value=''>Поставщик *</option>
               {supplierOptions.map(supplier=><option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
             </select>
             <input placeholder='№ счёта *' value={newSupplierInvoice.invoiceNumber} onChange={e=>setNewSupplierInvoice({...newSupplierInvoice,invoiceNumber:e.target.value})} style={{...inp,marginBottom:0}}/>
-            <input type='date' value={newSupplierInvoice.invoiceDate} onChange={e=>setNewSupplierInvoice({...newSupplierInvoice,invoiceDate:e.target.value})} style={{...inp,marginBottom:0}}/>
+            <label className="form-date"><span>Дата счёта · дд.мм.гггг</span><input title="Дата счёта · ДД.ММ.ГГГГ" aria-label="Дата счёта" type='date' value={newSupplierInvoice.invoiceDate} onChange={e=>setNewSupplierInvoice({...newSupplierInvoice,invoiceDate:e.target.value})} style={{...inp,marginBottom:0}}/></label>
             <input placeholder='Сумма с НДС (₽) *' type='number' step='any' inputMode='decimal' value={newSupplierInvoice.amount} onChange={e=>setNewSupplierInvoice({...newSupplierInvoice,amount:e.target.value})} style={{...inp,marginBottom:0}}/>
             <input placeholder='В т.ч. НДС (₽)' type='number' step='any' inputMode='decimal' value={newSupplierInvoice.vatAmount} onChange={e=>setNewSupplierInvoice({...newSupplierInvoice,vatAmount:e.target.value})} style={{...inp,marginBottom:0}}/>
           </div>
           <textarea placeholder='Описание (за что счёт)' value={newSupplierInvoice.description} onChange={e=>setNewSupplierInvoice({...newSupplierInvoice,description:e.target.value})} style={{...inp,minHeight:'50px',marginBottom:'8px'}}/>
-          <div style={{display:'flex',gap:'8px'}}>
+          <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
             <SubmitButton onClick={saveInvoice} style={btnO}><Check size={14}/>Сохранить</SubmitButton>
             <button onClick={()=>setNewSupplierInvoice(null)} style={btnG}>Отмена</button>
           </div>
@@ -289,7 +289,7 @@ function SupplySupplierInvoicesPanel({
                             invoice={invoice} total={total} approve={approveInvoice} btnGr={btnGr} btnG={btnG} />}
                           {process.env.REACT_APP_SUPPLIER_PAYMENTS_ENABLED !== 'true' && canPay&&(invoice.status==='Утверждён'||invoice.status==='Частично оплачен')&&owe>0&&<SubmitButton onClick={()=>payInvoice(invoice, total, paidAmount, owe)} style={{...btnO,padding:'4px 8px',fontSize:'11px'}}>💰 Зафиксировать оплату</SubmitButton>}
                           {canPay && <SupplierPaymentButton document={invoice} documentKind="invoice" companyContext={companyContext} user={user} onSuccess={loadAll} style={btnO} />}
-                          {canPay&&<button aria-label="Удалить счёт" onClick={()=>deleteInvoice(invoice)} style={{...btnR,padding:'4px 8px'}}><Trash2 size={11}/></button>}
+                          {canPay&&<button  title="Удалить счёт" aria-label="Удалить счёт" onClick={()=>deleteInvoice(invoice)} style={{...btnR,padding:'4px 8px'}}><Trash2 size={11}/></button>}
                         </div>
                       </div>
                     </div>

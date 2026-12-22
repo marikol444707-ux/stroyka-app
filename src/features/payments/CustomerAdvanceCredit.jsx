@@ -114,7 +114,7 @@ export default function CustomerAdvanceCredit({ project, payments, acts, user, r
         <label style={{display:'block',marginBottom:10}}><input type="checkbox" checked={!!form.checked}
           onChange={e=>setForm({...form,checked:e.target.checked})}/> Сверены платёж, договор, процент и КС-3</label>
       </>}
-      <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
+      <div style={{alignItems:'center',display:'flex',flexWrap:'wrap',gap:8}}>
         <button type="button" style={btn} disabled={!basis||!receipt||!rate||rate>10000||(!!result&&!form.checked)} onClick={send}>
           {busy?'Проверяем…':result?(reverse?'Подтвердить отмену':'Подтвердить зачёт'):(reverse?'Рассчитать отмену':'Рассчитать зачёт')}
         </button>

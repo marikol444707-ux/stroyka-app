@@ -26,7 +26,7 @@ export default function ProjectMaterialInspectionTab({
   const rows = selectQualityJournalRows(materialInspections, project);
 
   const modeControls = (
-    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '10px' }}>
+    <div style={{alignItems:'center', display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
       <button onClick={() => setJournalDiagnosticMode('all')} style={{ ...btnG, fontSize: '12px', padding: '6px 10px', backgroundColor: journalDiagnosticMode === 'all' ? C.accent : C.bg, color: journalDiagnosticMode === 'all' ? 'white' : C.text }}>
         Все записи: {rows.length}
       </button>

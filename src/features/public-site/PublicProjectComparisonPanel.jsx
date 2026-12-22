@@ -22,7 +22,7 @@ export const PublicProjectComparisonPanel = ({ items, selectedCode, onSelect, on
         <article className={selectedCode === item.code ? 'selected' : ''} key={item.code}>
           <div className="public-project-comparison-title">
             <span>{item.code}</span>
-            <button type="button" onClick={() => onRemove(item.code)} aria-label={`Убрать ${item.code} из сравнения`}>
+            <button  title={`Убрать ${item.code} из сравнения`} type="button" onClick={() => onRemove(item.code)} aria-label={`Убрать ${item.code} из сравнения`}>
               <X size={16} />
             </button>
           </div>

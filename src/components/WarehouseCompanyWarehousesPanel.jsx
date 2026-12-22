@@ -34,13 +34,13 @@ export default function WarehouseCompanyWarehousesPanel({
 
       {showForm && (
         <div style={{...card,padding:'20px',marginBottom:'16px'}}>
-          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
+          <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
             <input placeholder="Название склада *" value={newWarehouse.name} onChange={event => setNewWarehouse({...newWarehouse,name:event.target.value})} style={{...inp,marginBottom:0}}/>
             <input placeholder="Город" value={newWarehouse.city} onChange={event => setNewWarehouse({...newWarehouse,city:event.target.value})} style={{...inp,marginBottom:0}}/>
             <input placeholder="Адрес" value={newWarehouse.address} onChange={event => setNewWarehouse({...newWarehouse,address:event.target.value})} style={{...inp,marginBottom:0,gridColumn:'span 2'}}/>
             <textarea placeholder="Заметки" value={newWarehouse.notes} onChange={event => setNewWarehouse({...newWarehouse,notes:event.target.value})} style={{...inp,marginBottom:0,gridColumn:'span 2',height:'60px',resize:'vertical'}}/>
           </div>
-          <div style={{display:'flex',gap:'8px',marginTop:'12px'}}>
+          <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px',marginTop:'12px'}}>
             <SubmitButton onClick={saveWarehouse} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Добавить'}</SubmitButton>
             <button onClick={() => {setShowForm(false); setEditingItem(null);}} style={btnG}><X size={14}/>Отмена</button>
           </div>
@@ -54,9 +54,9 @@ export default function WarehouseCompanyWarehousesPanel({
             <p style={{color:C.textSec,margin:'3px 0',fontSize:'12px'}}>{(warehouse.city?warehouse.city+', ':'')+warehouse.address}</p>
             {warehouse.notes&&<p style={{color:C.textMuted,margin:'0',fontSize:'11px'}}>{warehouse.notes}</p>}
           </div>
-          <div style={{display:'flex',gap:'6px'}}>
-            <button onClick={() => {setEditingItem(warehouse);setNewWarehouse(createWarehouseForm({name:warehouse.name,city:warehouse.city,address:warehouse.address,notes:warehouse.notes}));setShowForm(true);}} style={{...btnG,padding:'5px 10px'}}><Edit2 size={11}/></button>
-            <button onClick={() => deleteWarehouse(warehouse.id)} style={{...btnR,padding:'5px 10px'}}><Trash2 size={11}/></button>
+          <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
+            <button aria-label="Редактировать" title="Редактировать" onClick={() => {setEditingItem(warehouse);setNewWarehouse(createWarehouseForm({name:warehouse.name,city:warehouse.city,address:warehouse.address,notes:warehouse.notes}));setShowForm(true);}} style={{...btnG,padding:'5px 10px'}}><Edit2 size={11}/></button>
+            <button aria-label="Удалить склад" title="Удалить склад" onClick={() => deleteWarehouse(warehouse.id)} style={{...btnR,padding:'5px 10px'}}><Trash2 size={11}/></button>
           </div>
         </div>
       ))}

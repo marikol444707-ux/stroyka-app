@@ -21,7 +21,7 @@ export default function ToolReturnModal({
         <h3 style={{color:C.text,marginBottom:'15px',fontWeight:'700'}}>{'Вернуть: '+showReturnToolModal.name}</h3>
         <p style={{color:C.textSec,fontSize:'13px',marginBottom:'15px'}}>{'От: '+showReturnToolModal.masterName}</p>
         <select value={returnToolCondition} onChange={e=>setReturnToolCondition(e.target.value)} style={inp}><option value="Исправен">Исправен</option><option value="Требует ремонта">Требует ремонта</option><option value="Сломан">Сломан</option><option value="Утерян">Утерян</option></select>
-        <div style={{display:'flex',gap:'10px'}}><SubmitButton onClick={()=>returnTool(showReturnToolModal)} style={btnGr}><Check size={14}/>Вернуть</SubmitButton><button onClick={()=>setShowReturnToolModal(null)} style={btnG}>Отмена</button></div>
+        <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'10px'}}><SubmitButton onClick={()=>returnTool(showReturnToolModal)} style={btnGr}><Check size={14}/>Вернуть</SubmitButton><button onClick={()=>setShowReturnToolModal(null)} style={btnG}>Отмена</button></div>
       </div>
     </div>
   );

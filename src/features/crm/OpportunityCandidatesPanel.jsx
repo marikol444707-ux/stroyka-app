@@ -254,7 +254,7 @@ export default function OpportunityCandidatesPanel({ API = '', C = {}, compact =
           <h3 style={{ margin: 0, color: C.text || '#101828', fontSize: compact ? 15 : 17 }}>Кандидаты заказов</h3>
           <p style={{ margin: '4px 0 0', color: C.textSec || '#667085', fontSize: 12 }}>Найденные закупки и объекты. Решение остаётся за вами.</p>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{alignItems:'center', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" onClick={() => load()} disabled={loading} style={buttonStyle}><RefreshCw size={14} />Обновить</button>
           <button type="button" onClick={() => fileInput.current?.click()} disabled={importing} style={buttonStyle}><Upload size={14} />{importing ? 'Импортирую…' : 'Импорт отчёта JEV'}</button>
           <button type="button" onClick={() => setFormOpen(value => !value)} style={{ ...buttonStyle, background: C.accent || '#f97316', color: '#fff', borderColor: C.accent || '#f97316' }}><Plus size={14} />Добавить находку</button>
@@ -272,7 +272,7 @@ export default function OpportunityCandidatesPanel({ API = '', C = {}, compact =
           <input aria-label="Срок подачи" type="date" value={draft.deadline} onChange={event => setDraft({ ...draft, deadline: event.target.value ? `${event.target.value}T23:59:59` : '' })} style={inputStyle} />
           <textarea aria-label="Описание" placeholder="Краткое описание заказа" value={draft.description} onChange={event => setDraft({ ...draft, description: event.target.value })} style={{ ...inputStyle, minHeight: 68, resize: 'vertical' }} />
           <textarea aria-label="Фрагмент источника" placeholder="Фрагмент страницы или примечание для проверки" value={draft.evidence} onChange={event => setDraft({ ...draft, evidence: event.target.value })} style={{ ...inputStyle, minHeight: 68, resize: 'vertical' }} />
-          <div style={{ display: 'flex', gap: 8, gridColumn: compact ? 'auto' : '1 / -1' }}>
+          <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: 8, gridColumn: compact ? 'auto' : '1 / -1' }}>
             <button type="submit" disabled={saving} style={{ ...buttonStyle, background: C.accent || '#f97316', color: '#fff' }}><Check size={14} />{saving ? 'Сохраняю…' : 'Сохранить'}</button>
             <button type="button" onClick={() => setFormOpen(false)} style={buttonStyle}><X size={14} />Отмена</button>
           </div>
