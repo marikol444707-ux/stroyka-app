@@ -1,3 +1,4 @@
+import { askText } from '../utils/actionDialogs';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { AssignmentLink } from '../features/notifications/AssignmentLink';
 import { markNotificationsRead } from '../utils/notificationUtils';
@@ -167,8 +168,8 @@ export default function NotificationsDropdown({
     writePrivateJson('notifications', updated);
   };
 
-  const connectVk = () => {
-    const vkId = prompt('Введите ваш ID ВКонтакте (число из vk.com/id12345):');
+  const connectVk = async () => {
+    const vkId = (await askText('Введите ваш ID ВКонтакте (число из vk.com/id12345):'));
     if (vkId && Number(vkId)) {
       fetch(API + '/vk-connect', {
         method: 'POST',

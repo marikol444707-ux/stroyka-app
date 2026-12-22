@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { Bot, Check, Plus, ShoppingCart } from 'lucide-react';
 import MaterialNormCoverageHeader from './MaterialNormCoverageHeader';
@@ -105,10 +106,10 @@ export default function MaterialNormCoveragePanel({
           </div>
           <div style={{display:'flex',gap:'6px',justifyContent:isMobile?'flex-start':'flex-end',flexWrap:'wrap'}}>
             {r.status==='Нет материала в смете'&&canEdit&&<button onClick={()=>addEstimateMaterialFromCoverage(r)} style={btnState(btnGr,false,{padding:'5px 8px',fontSize:'11px'})}><Plus size={11}/>Материал</button>}
-            {materialNormCanCreateSupply(r)&&canCreateSupply&&(materialNormSupplyRequestExists(r)?<span style={badge(C.success,C.successLight,C.successBorder)}>Заявка уже есть</span>:<button onClick={()=>createSupplyRequestFromNormCoverage(r)} style={btnState(btnO,false,{padding:'5px 8px',fontSize:'11px'})}><ShoppingCart size={11}/>Заявка</button>)}
+            {materialNormCanCreateSupply(r)&&canCreateSupply&&(materialNormSupplyRequestExists(r)?<span style={badge(C.success,C.successLight,C.successBorder)}>Заявка уже есть</span>:<SubmitButton onClick={()=>createSupplyRequestFromNormCoverage(r)} style={btnState(btnO,false,{padding:'5px 8px',fontSize:'11px'})}><ShoppingCart size={11}/>Заявка</SubmitButton>)}
             {r.status==='Нет материала в смете'&&canEdit&&<button onClick={()=>markEstimateWorkNoMaterialFromCoverage(r)} style={btnState(btnG,false,{padding:'5px 8px',fontSize:'11px'})}><Check size={11}/>Без материала</button>}
-            {r.status==='Нет материала в смете'&&canEdit&&<button onClick={()=>createMaterialNormCoverageTask(r)} style={btnState(btnB,false,{padding:'5px 8px',fontSize:'11px'})}><Bot size={11}/>Поручение</button>}
-            {r.rule&&canEdit&&<button onClick={()=>saveMaterialNormOverrideFromCoverage(r)} style={btnState(btnB,false,{padding:'5px 8px',fontSize:'11px'})}>Поправка</button>}
+            {r.status==='Нет материала в смете'&&canEdit&&<SubmitButton onClick={()=>createMaterialNormCoverageTask(r)} style={btnState(btnB,false,{padding:'5px 8px',fontSize:'11px'})}><Bot size={11}/>Поручение</SubmitButton>}
+            {r.rule&&canEdit&&<SubmitButton onClick={()=>saveMaterialNormOverrideFromCoverage(r)} style={btnState(btnB,false,{padding:'5px 8px',fontSize:'11px'})}>Поправка</SubmitButton>}
           </div>
         </div>);})}
         {hiddenCoverageRows>0&&<button type="button" onClick={()=>setMobileExpandedRenderLists(prev=>({...prev,[coverageKey]:true}))} style={{...btnB,width:'100%',justifyContent:'center',fontSize:'12px'}}>Показать ещё {hiddenCoverageRows} строк</button>}

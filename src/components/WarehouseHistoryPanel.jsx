@@ -1,3 +1,4 @@
+import { askText } from '../utils/actionDialogs';
 import React from 'react';
 import { Download, Search } from 'lucide-react';
 
@@ -35,7 +36,7 @@ export default function WarehouseHistoryPanel({
     ['project_writeoff','main_writeoff'].includes(item.sourceType) &&
     (reversed.has(item.id) ? <span> · Отменено</span> :
       <button type="button" disabled={pending} style={btnG} onClick={async()=>{
-        const reason=window.prompt('Причина отмены списания №'+item.id+' (до 40 символов)')?.trim();
+        const reason=(await askText('Причина отмены списания №'+item.id+' (до 40 символов)'))?.trim();
         if(!reason) return;
         setPending(true);
         try {

@@ -117,3 +117,9 @@ test('connection failure keeps the current draft and history open', async () => 
   expect(screen.getByRole('alert')).toHaveTextContent('Смета изменена на сервере');
   expect(fetch).toHaveBeenCalledTimes(2);
 });
+
+jest.mock('../utils/actionDialogs', () => ({
+  ...jest.requireActual('../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

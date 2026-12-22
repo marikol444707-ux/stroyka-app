@@ -1,3 +1,5 @@
+import { confirmAction } from '../../utils/actionDialogs';
+import { checkedWrite } from '../../utils/checkedWrite';
 import {
   projectSitePublicationDraft,
   projectSitePublicationPayload,
@@ -88,13 +90,13 @@ export const createProjectCrudActions = ({
 
   const addTask = async (p) => {
     if (!newTask) return;
-    await fetch(API + '/projects/' + p.id, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...p, tasks: [...(p.tasks || []), newTask]})});
+    if (!await checkedWrite(API + '/projects/' + p.id, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...p, tasks: [...(p.tasks || []), newTask]})})) return false;
     await refreshData();
     setNewTask('');
   };
 
   const removeTask = async (p, i) => {
-    await fetch(API + '/projects/' + p.id, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...p, tasks: p.tasks.filter((_, idx) => idx !== i)})});
+    if (!await checkedWrite(API + '/projects/' + p.id, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...p, tasks: p.tasks.filter((_, idx) => idx !== i)})})) return false;
     await refreshData();
   };
 
@@ -113,8 +115,8 @@ export const createProjectCrudActions = ({
   };
 
   const deleteClient = async (id) => {
-    if (window.confirm('Удалить?')) {
-      await fetch(API + '/clients/' + id, {method: 'DELETE'});
+    if ((await confirmAction('Удалить?'))) {
+      if (!await checkedWrite(API + '/clients/' + id, {method: 'DELETE'})) return false;
       await refreshData();
     }
   };

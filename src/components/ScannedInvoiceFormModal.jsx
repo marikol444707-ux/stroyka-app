@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { Check, Plus, X } from 'lucide-react';
 import { API } from '../api';
@@ -348,7 +349,7 @@ export default function ScannedInvoiceFormModal({
               {rememberingTemplate ? 'Сохраняю...' : '🧠 Запомнить исправления'}
             </button>
           )}
-          <button disabled={saveBlockers.length > 0} onClick={save} style={{...btnO,flex:isMobile?'1 1 100%':undefined,justifyContent:'center'}}><Check size={14}/>Сохранить</button>
+          <SubmitButton disabled={saveBlockers.length > 0} onClick={save} style={{...btnO,flex:isMobile?'1 1 100%':undefined,justifyContent:'center'}}><Check size={14}/>Сохранить</SubmitButton>
           <button onClick={()=>setShowScannedInvoiceForm(false)} style={{...btnG,flex:isMobile?'1 1 100%':undefined,justifyContent:'center'}}><X size={14}/>Отмена</button>
         </div>
       </div>

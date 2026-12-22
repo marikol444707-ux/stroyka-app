@@ -1,3 +1,5 @@
+import SubmitButton from '../../components/common/SubmitButton';
+import { checkedWrite } from '../../utils/checkedWrite';
 import React from 'react';
 import { AlertTriangle, Building2, Check, ClipboardList, Edit2, ExternalLink, FileText, Filter, Plus, Search, Trash2, Upload, UserCheck, Users, X } from 'lucide-react';
 import DocumentRecognitionPanel from '../../components/DocumentRecognitionPanel';
@@ -228,7 +230,7 @@ export default function CrmPage({
   };
 
   const deleteCrmDocument = async (docId) => {
-    await fetch(API + '/crm/documents/' + docId, { method: 'DELETE' });
+    if (!await checkedWrite(API + '/crm/documents/' + docId, { method: 'DELETE' })) return false;
     await loadDetails(editingItem.id);
     await reloadLeads();
   };
@@ -263,11 +265,11 @@ export default function CrmPage({
   };
 
   const closeTask = async (task) => {
-    await fetch(API + '/crm/tasks/' + task.id, {
+    if (!await checkedWrite(API + '/crm/tasks/' + task.id, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...task, status: 'Закрыта' }),
-    });
+    })) return false;
     await loadDetails(editingItem.id);
     await reloadLeads();
   };
@@ -518,8 +520,8 @@ export default function CrmPage({
               <Building2 size={12} />{lead.projectId ? 'Объект создан' : 'В объект'}
             </button>
           )}
-          {isSupplier && <button onClick={() => approveSupplier(lead)} style={{ ...btnG, padding: '6px 9px', fontSize: '11px' }}><UserCheck size={12} />Одобрить</button>}
-          {isWorker && <button onClick={() => approveWorker(lead, lead.leadType === 'Бригадир' ? 'бригадир' : (lead.leadType === 'Субподрядчик' ? 'субподрядчик' : 'мастер'))} style={{ ...btnG, padding: '6px 9px', fontSize: '11px' }}><Users size={12} />В исполнители</button>}
+          {isSupplier && <SubmitButton onClick={() => approveSupplier(lead)} style={{ ...btnG, padding: '6px 9px', fontSize: '11px' }}><UserCheck size={12} />Одобрить</SubmitButton>}
+          {isWorker && <SubmitButton onClick={() => approveWorker(lead, lead.leadType === 'Бригадир' ? 'бригадир' : (lead.leadType === 'Субподрядчик' ? 'субподрядчик' : 'мастер'))} style={{ ...btnG, padding: '6px 9px', fontSize: '11px' }}><Users size={12} />В исполнители</SubmitButton>}
           {pendingDelete === lead.id ? (
             <div role="group" aria-label="Подтверждение удаления" style={{width:'100%'}}>
               <p>Удалить заявку «{lead.name}» вместе с её задачами и записями о документах?</p>
@@ -591,7 +593,7 @@ export default function CrmPage({
             <input aria-label="Название объекта" value={objectDraft.name} onChange={event => setObjectDraft({ ...objectDraft, name: event.target.value })} style={{ ...inp, marginTop: 10, width: '100%', boxSizing: 'border-box' }} />
             {objectError && <p role="alert" style={{ color: C.danger }}>{objectError}</p>}
             <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-              <button type="button" onClick={submitObjectDraft} style={btnO}>Создать объект</button>
+              <SubmitButton type="button" onClick={submitObjectDraft} style={btnO}>Создать объект</SubmitButton>
               <button type="button" onClick={() => { setObjectDraft(null); setObjectError(''); }} style={btnG}>Отмена</button>
             </div>
           </div>
@@ -756,9 +758,9 @@ export default function CrmPage({
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '15px' }}>
             <button onClick={saveCurrentLead} disabled={saving} style={{ ...btnO, minHeight: compact ? '44px' : undefined }}><Check size={14} />{saving ? 'Сохраняем...' : (editingItem ? 'Сохранить' : 'Создать')}</button>
-            {editingItem?.id && newLead.leadType === 'Поставщик' && <button onClick={() => approveSupplier({ ...newLead, id: editingItem.id })} style={btnG}><UserCheck size={14} />Одобрить поставщика</button>}
-            {editingItem?.id && ['Мастер', 'Бригадир', 'Субподрядчик'].includes(newLead.leadType) && <button onClick={() => approveWorker({ ...newLead, id: editingItem.id }, newLead.leadType === 'Бригадир' ? 'бригадир' : (newLead.leadType === 'Субподрядчик' ? 'субподрядчик' : 'мастер'))} style={btnG}><Users size={14} />В исполнители</button>}
-            {editingItem?.id && ['Поставщик', 'Мастер', 'Бригадир', 'Субподрядчик', 'Клиент'].includes(newLead.leadType) && <button onClick={() => createInviteForLead({ ...newLead, id: editingItem.id })} style={btnG}><UserCheck size={14} />Создать приглашение</button>}
+            {editingItem?.id && newLead.leadType === 'Поставщик' && <SubmitButton onClick={() => approveSupplier({ ...newLead, id: editingItem.id })} style={btnG}><UserCheck size={14} />Одобрить поставщика</SubmitButton>}
+            {editingItem?.id && ['Мастер', 'Бригадир', 'Субподрядчик'].includes(newLead.leadType) && <SubmitButton onClick={() => approveWorker({ ...newLead, id: editingItem.id }, newLead.leadType === 'Бригадир' ? 'бригадир' : (newLead.leadType === 'Субподрядчик' ? 'субподрядчик' : 'мастер'))} style={btnG}><Users size={14} />В исполнители</SubmitButton>}
+            {editingItem?.id && ['Поставщик', 'Мастер', 'Бригадир', 'Субподрядчик', 'Клиент'].includes(newLead.leadType) && <SubmitButton onClick={() => createInviteForLead({ ...newLead, id: editingItem.id })} style={btnG}><UserCheck size={14} />Создать приглашение</SubmitButton>}
             {editingItem?.id && details.documents.length > 0 && <button onClick={() => transferDocumentsToProject({ ...newLead, id: editingItem.id })} style={btnG}><FileText size={14} />Документы в объект</button>}
           </div>
         </section>
@@ -1010,7 +1012,7 @@ function TasksPanel({ C, inp, btnG, taskForm, setTaskForm, tasks, users, createT
         <input placeholder="Задача" value={taskForm.title} onChange={e => setTaskForm({ ...taskForm, title: e.target.value })} style={field(inp)} />
         <input type="date" value={taskForm.dueDate} onChange={e => setTaskForm({ ...taskForm, dueDate: e.target.value })} style={field(inp)} />
         <input placeholder="Ответственный" value={taskForm.assignedTo} onChange={e => setTaskForm({ ...taskForm, assignedTo: e.target.value })} list="crm-task-users" style={field(inp)} />
-        <button onClick={createTask} style={{ ...btnG, justifyContent: 'center' }}><ClipboardList size={13} />Добавить</button>
+        <SubmitButton onClick={createTask} style={{ ...btnG, justifyContent: 'center' }}><ClipboardList size={13} />Добавить</SubmitButton>
         <datalist id="crm-task-users">{safeList(users).map(u => <option key={u.id || u.name} value={u.name} />)}</datalist>
       </div>
       {safeList(tasks).map(task => (

@@ -1,3 +1,4 @@
+import SubmitButton from '../../components/common/SubmitButton';
 import React from 'react';
 
 const AI_TASK_GROUP_ORDER = ['materials', 'rooms', 'estimate', 'changes', 'other'];
@@ -267,9 +268,9 @@ function StandaloneAiTaskCard({
         </div>
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           {aliasCandidate?.aliasName && aliasCandidate?.canonicalName && (
-            <button onClick={() => acceptMaterialAliasTask(task)} style={{ ...btnGr, padding: '5px 9px', fontSize: '11px' }}>
+            <SubmitButton onClick={() => acceptMaterialAliasTask(task)} style={{ ...btnGr, padding: '5px 9px', fontSize: '11px' }}>
               <Check size={11} />Привязать
-            </button>
+            </SubmitButton>
           )}
           {purchaseRow && toNum(purchaseRow.toBuy) > 0 && renderMaterialSupplyAction(project, purchaseRow)}
           {task.actionLabel && (
@@ -277,10 +278,10 @@ function StandaloneAiTaskCard({
               {payload.type === 'estimate_diff_review' ? <FileText size={11} /> : isEstimateTask ? <Calculator size={11} /> : isMaterialTask ? <Package size={11} /> : isRoomTask ? <MapPin size={11} /> : <Eye size={11} />} {task.actionLabel}
             </button>
           )}
-          {task.status === 'Новое' && <button onClick={() => updateAiTask(task.id, { status: 'Принято к исполнению' })} style={{ ...btnG, padding: '5px 9px', fontSize: '11px' }}>Принять</button>}
-          {['Новое', 'Принято к исполнению'].includes(task.status || '') && <button onClick={() => updateAiTask(task.id, { status: 'В работе' })} style={{ ...btnO, padding: '5px 9px', fontSize: '11px' }}>В работу</button>}
-          <button onClick={() => updateAiTask(task.id, { status: 'Закрыто' })} style={{ ...btnGr, padding: '5px 9px', fontSize: '11px' }}>Закрыть</button>
-          <button onClick={() => updateAiTask(task.id, { status: 'Отклонено' })} style={{ ...btnR, padding: '5px 9px', fontSize: '11px' }}>Отклонить</button>
+          {task.status === 'Новое' && <SubmitButton onClick={() => updateAiTask(task.id, { status: 'Принято к исполнению' })} style={{ ...btnG, padding: '5px 9px', fontSize: '11px' }}>Принять</SubmitButton>}
+          {['Новое', 'Принято к исполнению'].includes(task.status || '') && <SubmitButton onClick={() => updateAiTask(task.id, { status: 'В работе' })} style={{ ...btnO, padding: '5px 9px', fontSize: '11px' }}>В работу</SubmitButton>}
+          <SubmitButton onClick={() => updateAiTask(task.id, { status: 'Закрыто' })} style={{ ...btnGr, padding: '5px 9px', fontSize: '11px' }}>Закрыть</SubmitButton>
+          <SubmitButton onClick={() => updateAiTask(task.id, { status: 'Отклонено' })} style={{ ...btnR, padding: '5px 9px', fontSize: '11px' }}>Отклонить</SubmitButton>
         </div>
       </div>
       <AiTaskReportBox
@@ -398,11 +399,11 @@ function AiFindingCard({
           {finding.suggestedAction && <p style={{ color: C.text, fontSize: '12px', margin: '6px 0 0' }}><b>Что сделать:</b> {finding.suggestedAction}</p>}
         </div>
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-          {task && task.status === 'Новое' && <button onClick={() => updateAiTask(task.id, { status: 'Принято к исполнению' })} style={{ ...btnG, padding: '5px 9px', fontSize: '11px' }}>Принять</button>}
-          {task && ['Новое', 'Принято к исполнению'].includes(task.status || '') && <button onClick={() => updateAiTask(task.id, { status: 'В работе' })} style={{ ...btnO, padding: '5px 9px', fontSize: '11px' }}>В работу</button>}
-          <button onClick={() => updateAiFinding(finding.id, { status: 'Исправлено' })} style={{ ...btnGr, padding: '5px 9px', fontSize: '11px' }}>Исправлено</button>
-          <button onClick={() => updateAiFinding(finding.id, { status: 'Закрыто' })} style={{ ...btnG, padding: '5px 9px', fontSize: '11px' }}>Закрыть</button>
-          <button onClick={() => updateAiFinding(finding.id, { status: 'Отклонено' })} style={{ ...btnR, padding: '5px 9px', fontSize: '11px' }}>Отклонить</button>
+          {task && task.status === 'Новое' && <SubmitButton onClick={() => updateAiTask(task.id, { status: 'Принято к исполнению' })} style={{ ...btnG, padding: '5px 9px', fontSize: '11px' }}>Принять</SubmitButton>}
+          {task && ['Новое', 'Принято к исполнению'].includes(task.status || '') && <SubmitButton onClick={() => updateAiTask(task.id, { status: 'В работе' })} style={{ ...btnO, padding: '5px 9px', fontSize: '11px' }}>В работу</SubmitButton>}
+          <SubmitButton onClick={() => updateAiFinding(finding.id, { status: 'Исправлено' })} style={{ ...btnGr, padding: '5px 9px', fontSize: '11px' }}>Исправлено</SubmitButton>
+          <SubmitButton onClick={() => updateAiFinding(finding.id, { status: 'Закрыто' })} style={{ ...btnG, padding: '5px 9px', fontSize: '11px' }}>Закрыть</SubmitButton>
+          <SubmitButton onClick={() => updateAiFinding(finding.id, { status: 'Отклонено' })} style={{ ...btnR, padding: '5px 9px', fontSize: '11px' }}>Отклонить</SubmitButton>
         </div>
       </div>
       {task && (

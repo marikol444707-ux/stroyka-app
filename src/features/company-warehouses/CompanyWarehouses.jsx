@@ -1,3 +1,4 @@
+import SubmitButton from '../../components/common/SubmitButton';
 import React, { useState } from 'react';
 import { useLedger } from '../work-material-accounting/ledgerUi';
 import WorkSubmissionRecovery from '../work-material-accounting/WorkSubmissionRecovery';
@@ -74,9 +75,9 @@ function Directory(props) {
     {decision && <fieldset disabled={busy} className="warehouse-directory-form"><legend>{decision.action === 'archive' ? 'В архив' : 'Восстановить'}: {decision.card.name}</legend>
       <p>Карточка и история сохраняются. Архивирование карточки не изменяет остатки материалов.</p>
       <label>Основание<textarea maxLength={2000} value={decision.reason} onChange={e => setDecision({ ...decision, reason: e.target.value })} /></label>
-      <div className="ledger-actions"><button className="primary" disabled={!decision.reason.trim()} onClick={() => submit(`/warehouses/${decision.card.id}/directory`, {
+      <div className="ledger-actions"><SubmitButton className="primary" disabled={!decision.reason.trim()} onClick={() => submit(`/warehouses/${decision.card.id}/directory`, {
         action: decision.action, expectedVersion: decision.card.version, reason: decision.reason,
-      })}>{decision.action === 'archive' ? 'Подтвердить архивирование' : 'Подтвердить восстановление'}</button><button onClick={() => setDecision(null)}>Отмена</button></div>
+      })}>{decision.action === 'archive' ? 'Подтвердить архивирование' : 'Подтвердить восстановление'}</SubmitButton><button onClick={() => setDecision(null)}>Отмена</button></div>
     </fieldset>}
     <div className="ledger-actions" aria-label="Состояние складов"><button aria-pressed={!archived} onClick={() => setArchived(false)}>Действующие ({data ? data.items.filter(c => !c.archived).length + 1 : '…'})</button><button aria-pressed={archived} onClick={() => setArchived(true)}>Архив ({data ? data.items.filter(c => c.archived).length : '…'})</button></div>
     {rows.map(card => <article key={card.id} className="warehouse-directory-row"><div><h4>{card.name}</h4><p>{[card.city, card.address].filter(Boolean).join(', ') || 'Адрес пока не указан'}</p>{card.notes && <p className="warehouse-directory-notes">{card.notes}</p>}</div>

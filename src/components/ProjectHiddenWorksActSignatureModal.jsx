@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { API } from '../api';
 
@@ -150,7 +151,7 @@ export default function ProjectHiddenWorksActSignatureModal({
 
         <div style={{padding: '14px 20px', borderTop: '1.5px solid ' + C.border, backgroundColor: C.bg, display: 'flex', gap: '8px', justifyContent: 'flex-end'}}>
           <button onClick={() => setEditingAct(null)} style={btnG}>Отмена</button>
-          <button onClick={saveSignature} style={btnO}>✍️ Подписать</button>
+          <SubmitButton onClick={saveSignature} style={btnO}>✍️ Подписать</SubmitButton>
         </div>
       </div>
     </div>

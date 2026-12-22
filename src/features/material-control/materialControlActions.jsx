@@ -1,3 +1,5 @@
+import { askText } from '../../utils/actionDialogs';
+import { confirmAction } from '../../utils/actionDialogs';
 import React from 'react';
 import { aliasKey, ownedAliasesEnabled, saveOwnedAlias } from './ownedAliases';
 import {
@@ -268,8 +270,8 @@ export function createMaterialControlActions({
     if (!owner || !materialControlRowCanCreateSupply(row, toNum)) return;
     const projectName = owner.projectName;
     if (!canCreateSupplyRequestFromControl()) { alert('У вашей роли нет права создать заявку снабжения'); return; }
-    if (materialControlSupplyRequestExists(owner, row) && !window.confirm('По этой позиции уже есть активная заявка. Создать ещё одну?')) return;
-    const qtyRaw = window.prompt('Количество к заявке:', String(Number(toNum(row.toBuy).toFixed(4))));
+    if (materialControlSupplyRequestExists(owner, row) && !(await confirmAction('По этой позиции уже есть активная заявка. Создать ещё одну?'))) return;
+    const qtyRaw = (await askText('Количество к заявке:', String(Number(toNum(row.toBuy).toFixed(4)))));
     if (qtyRaw === null) return;
     const qty = toNum(qtyRaw);
     if (qty <= 0) { alert('Количество должно быть больше 0'); return; }
@@ -343,7 +345,7 @@ export function createMaterialControlActions({
       return acc;
     }, {});
     const groupNames = Object.keys(groups);
-    if (!window.confirm('Создать ' + groupNames.length + ' заявк. снабжения на ' + candidates.length + ' позиций по текущему фильтру?')) return;
+    if (!(await confirmAction('Создать ' + groupNames.length + ' заявк. снабжения на ' + candidates.length + ' позиций по текущему фильтру?'))) return;
     let createdItems = 0;
     for (const [requestPackage, groupRows] of Object.entries(groups)) {
       if (aliasesUnavailable()) {alert('Справочник изменился. Массовое создание остановлено; уже созданные заявки сохранены.'); return;}

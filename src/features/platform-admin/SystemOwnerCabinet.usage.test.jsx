@@ -242,3 +242,9 @@ describe('platform usage and client user blocking', () => {
     expect(screen.queryByRole('button', { name: 'Сбросить доступ' })).toBeNull();
   });
 });
+
+jest.mock('../../utils/actionDialogs', () => ({
+  ...jest.requireActual('../../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

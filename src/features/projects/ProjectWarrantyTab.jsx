@@ -1,3 +1,7 @@
+import SubmitButton from '../../components/common/SubmitButton';
+import { confirmAction } from '../../utils/actionDialogs';
+import { checkedWrite } from '../../utils/checkedWrite';
+import { askText } from '../../utils/actionDialogs';
 import React from 'react';
 
 export default function ProjectWarrantyTab({
@@ -31,19 +35,19 @@ export default function ProjectWarrantyTab({
   const fixedCount = defects.filter(defect => defect.status === 'Закрыт').length;
 
   const closeDefect = async (defect) => {
-    const notes = prompt('Опишите как устранили:');
+    const notes = (await askText('Опишите как устранили:'));
     if (!notes) return;
-    await fetch(API + '/warranty-defects/' + defect.id, {
+    if (!await checkedWrite(API + '/warranty-defects/' + defect.id, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: 'Закрыт', fixNotes: notes, fixedAt: new Date().toISOString().split('T')[0] }),
-    });
+    })) return false;
     await refreshData();
   };
 
   const deleteDefect = async (defect) => {
-    if (!window.confirm('Удалить дефект?')) return;
-    await fetch(API + '/warranty-defects/' + defect.id, { method: 'DELETE' });
+    if (!(await confirmAction('Удалить дефект?'))) return;
+    if (!await checkedWrite(API + '/warranty-defects/' + defect.id, { method: 'DELETE' })) return false;
     await refreshData();
   };
 
@@ -91,9 +95,9 @@ export default function ProjectWarrantyTab({
               </div>
             </div>
             <div style={{ display: 'flex', gap: '8px' }}>
-              <button
+              <SubmitButton
                 onClick={async () => {
-                  await fetch(API + '/projects/' + project.id, {
+                  if (!await checkedWrite(API + '/projects/' + project.id, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -101,14 +105,14 @@ export default function ProjectWarrantyTab({
                       warrantyEndDate: warrantyEditForm.warrantyEndDate || null,
                       warrantyContact: warrantyEditForm.warrantyContact || '',
                     }),
-                  });
+                  })) return false;
                   await refreshData();
                   setWarrantyEditForm(null);
                 }}
                 style={btnO}
               >
                 <Check size={14} />Сохранить
-              </button>
+              </SubmitButton>
               <button onClick={() => setWarrantyEditForm(null)} style={btnG}>Отмена</button>
             </div>
           </div>
@@ -138,24 +142,24 @@ export default function ProjectWarrantyTab({
             <input placeholder="Телефон для связи" value={newWarrantyDefect.reporterPhone} onChange={event => setNewWarrantyDefect({ ...newWarrantyDefect, reporterPhone: event.target.value })} style={{ ...inp, marginBottom: 0 }} />
           </div>
           <div style={{ display: 'flex', gap: '8px' }}>
-            <button
+            <SubmitButton
               onClick={async () => {
                 if (!newWarrantyDefect.description) {
                   alert('Опишите дефект');
                   return;
                 }
-                await fetch(API + '/warranty-defects', {
+                if (!await checkedWrite(API + '/warranty-defects', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ ...newWarrantyDefect, projectName: project.name, status: 'Открыт' }),
-                });
+                })) return false;
                 await refreshData();
                 setNewWarrantyDefect(null);
               }}
               style={btnO}
             >
               <Check size={14} />Сохранить
-            </button>
+            </SubmitButton>
             <button onClick={() => setNewWarrantyDefect(null)} style={btnG}>Отмена</button>
           </div>
         </div>

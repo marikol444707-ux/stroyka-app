@@ -1,3 +1,5 @@
+import SubmitButton from '../../components/common/SubmitButton';
+import { confirmAction } from '../../utils/actionDialogs';
 import {formatRub} from '../../utils/formatMoney';
 import {displayedProjectBudget} from '../../utils/projectBudgetDisplay';
 import React from 'react';
@@ -155,11 +157,11 @@ export default function ProjectsPage({ ctx }) {
             + '. Сверьте поступления без привязки к КС-3.'
           : '- ' + item.label + ' — ' + item.count).join('\n')
         : 'Открытых хвостов не найдено.';
-      const confirmed = window.confirm(
+      const confirmed = (await confirmAction(
         'Завершить и отправить объект «' + project.name + '» в архив?\n\n'
         + warningText
         + '\n\nЭто только предупреждения. Все данные останутся в системе, объект можно архивировать всё равно.'
-      );
+      ));
       if (!confirmed) return;
 
       const archiveResponse = await fetch(API + '/projects/' + project.id + '/archive', {method: 'POST'});
@@ -200,7 +202,7 @@ export default function ProjectsPage({ ctx }) {
                 <input placeholder="Литеры (например: А,Б,В)" value={newProject.liters||''} onChange={e=>setNewProject({...newProject,liters:e.target.value})} style={{...inp,marginBottom:0}}/>
                 <input aria-label="Адрес объекта" placeholder="Адрес объекта" value={newProject.address||''} onChange={e=>setNewProject({...newProject,address:e.target.value})} style={{...inp,marginBottom:0}}/>
               </div>
-              <div style={{display:'flex',gap:'10px',marginTop:'15px'}}><button onClick={saveProject} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Создать'}</button><button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={btnG}><X size={14}/>Отмена</button></div>
+              <div style={{display:'flex',gap:'10px',marginTop:'15px'}}><SubmitButton onClick={saveProject} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Создать'}</SubmitButton><button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={btnG}><X size={14}/>Отмена</button></div>
             </div>)}
             {visibleProjects((showArchive?projects.filter(projectIsClosed):estimateScope.currentProjects)).map(p=>{
               const summaryKey=[p.companyId??p.company_id??ctx.companyContext?.selectedCompanyId,p.id,summaryRole].join(':');

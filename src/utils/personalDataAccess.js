@@ -1,3 +1,4 @@
+import { askText } from './actionDialogs';
 export function looksMasked(value) {
   return /[*…•]/.test(String(value || ''));
 }
@@ -15,9 +16,9 @@ export function profileNeedsReveal(profile) {
   ].some(looksMasked);
 }
 
-export function promptPersonalDataReason() {
-  if (typeof window === 'undefined' || typeof window.prompt !== 'function') return '';
-  const reason = window.prompt('Зачем нужно показать персональные данные?');
+export async function promptPersonalDataReason() {
+  if (typeof window === 'undefined') return '';
+  const reason = (await askText('Зачем нужно показать персональные данные?'));
   const text = String(reason || '').replace(/\s+/g, ' ').trim();
   if (!text) return '';
   if (text.length < 3) {

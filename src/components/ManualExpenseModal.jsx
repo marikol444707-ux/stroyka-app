@@ -1,3 +1,5 @@
+import SubmitButton from './common/SubmitButton';
+import { checkedWrite } from '../utils/checkedWrite';
 import React from 'react';
 import { Camera, Check, FileText, Paperclip, Upload, X } from 'lucide-react';
 import { createManualExpenseForm } from '../features/payments/paymentInitialForms';
@@ -92,8 +94,11 @@ export default function ManualExpenseModal({
       : (newManualExpense.category || 'other');
     if(!selectedProjectRecord || !Number.isSafeInteger(Number(selectedProjectRecord.id)) || Number(selectedProjectRecord.id) <= 0) { alert('Выберите объект'); return; }
     if(!category) { alert('Введите статью расхода'); return; }
-    if(!newManualExpense.amount) return;
-    await fetch(API+'/expenses',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({projectId:Number(selectedProjectRecord.id),category,amount:Number(newManualExpense.amount),note:newManualExpense.note||'',date:newManualExpense.date||new Date().toISOString().split('T')[0],photoUrl:newManualExpense.photoUrl||''})});
+    if(!Number.isFinite(Number(newManualExpense.amount)) || Number(newManualExpense.amount)<=0) {
+      alert('Введите сумму расхода больше нуля.');
+      return false;
+    }
+    if (!await checkedWrite(API+'/expenses',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({projectId:Number(selectedProjectRecord.id),category,amount:Number(newManualExpense.amount),note:newManualExpense.note||'',date:newManualExpense.date||new Date().toISOString().split('T')[0],photoUrl:newManualExpense.photoUrl||''})})) return false;
     close();
     await loadAll();
     alert('Расход добавлен!');
@@ -162,7 +167,7 @@ export default function ManualExpenseModal({
           </div>
         </div>
         <div className='mobile-actions' style={{display:'flex',gap:'8px'}}>
-          <button onClick={submit} style={btnO}><Check size={14}/>Добавить</button>
+          <SubmitButton onClick={submit} style={btnO}><Check size={14}/>Добавить</SubmitButton>
           <button onClick={close} style={btnG}><X size={14}/>Отмена</button>
         </div>
       </div>

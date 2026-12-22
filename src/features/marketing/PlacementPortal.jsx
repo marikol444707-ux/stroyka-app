@@ -1,3 +1,4 @@
+import { confirmAction } from '../../utils/actionDialogs';
 import {SettlementDecision} from './Settlement';
 import Reminders from './Reminders';
 import {Audience,PanelPreferences} from './Audience';
@@ -191,8 +192,9 @@ export function ProposalList({send,owner=false,onAccepted,onOrder}){
     return ()=>{active=false;};
   },[send,owner,offset,refresh,filter]);
   async function run(path,payload,message){
-    if(lock.current || !window.confirm(message))return;
+    if(lock.current)return;
     lock.current=true;
+    if(!await confirmAction(message)){lock.current=false;return;}
     setBusy(true);
     setError('');
     setNotice('');
@@ -310,7 +312,7 @@ function Sample({director,send,id,requests,openKp}){
             name:result.supplier.name,ticket:result.ticket})}>Перейти к выбору поставщиков</button>
       </details>}
       <button type="button" disabled={busy} onClick={()=>act({action:'hide',ticket:result.ticket})}>Скрыть</button>
-      {director && <button type="button" disabled={busy} onClick={()=>window.confirm('Отключить этого партнёра для компании?') &&
+      {director && <button type="button" disabled={busy} onClick={async ()=>(await confirmAction('Отключить этого партнёра для компании?')) &&
         act({action:'mute',ticket:result.ticket})}>Отключить партнёра</button>}
       {result.complaints && <label>Причина жалобы
         <select value={category} disabled={busy} onChange={e=>setCategory(e.target.value)}>
@@ -318,16 +320,16 @@ function Sample({director,send,id,requests,openKp}){
           {Object.entries(result.complaints).map(([key,label])=><option key={key} value={key}>{label}</option>)}
         </select>
       </label>}
-      <button type="button" disabled={busy} onClick={()=>window.confirm('Приостановить показ и направить жалобу владельцу?') &&
+      <button type="button" disabled={busy} onClick={async ()=>(await confirmAction('Приостановить показ и направить жалобу владельцу?')) &&
         act({action:'complaint',ticket:result.ticket,...(category?{category}:{})})}>Пожаловаться</button>
       <button type="button" disabled={busy} onClick={()=>setResult(null)}>Закрыть макет</button></>:<>
       <p>Для сравнения учитывается одно открытие и один отклик от компании. Заявка не создаётся.</p>
       {note?<p role="status">{note}</p>:result && <p>Сейчас нет активного макета.</p>}
       {director && <details><summary>Настройки компании</summary>
         <PanelPreferences key={changes} send={send} path={sample}/>
-        <button type="button" disabled={busy} onClick={()=>window.confirm('Отключить все сторонние макеты компании?') &&
+        <button type="button" disabled={busy} onClick={async ()=>(await confirmAction('Отключить все сторонние макеты компании?')) &&
           act({action:'disable'})}>Отключить все</button>
-        <button type="button" disabled={busy} onClick={()=>window.confirm('Снять запрет компании для всех партнёров?') &&
+        <button type="button" disabled={busy} onClick={async ()=>(await confirmAction('Снять запрет компании для всех партнёров?')) &&
           act({action:'restore'})}>Разрешить всех партнёров</button>
       </details>}
       <button type="button" disabled={busy} onClick={()=>act({action:'open'})}>Посмотреть учебный макет</button>

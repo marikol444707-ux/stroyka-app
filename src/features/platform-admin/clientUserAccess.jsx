@@ -1,3 +1,5 @@
+import { askText } from '../../utils/actionDialogs';
+import { confirmAction } from '../../utils/actionDialogs';
 import { useEffect, useState } from 'react';
 
 const PLATFORM_ROLES = ['system_owner', 'platform_admin', 'platform_support', 'billing_admin'];
@@ -32,8 +34,8 @@ export async function submitClientUserAccess(sendJson, item) {
   const question = blocking
     ? `Заблокировать ${who}?\n\nЧеловек сразу выйдет из программы и не сможет войти, пока доступ не вернут. Старые ссылки сброса пароля перестанут работать.`
     : `Разблокировать ${who}?\n\nЧеловек снова сможет войти.`;
-  if (!window.confirm(question)) return {ok: false, cancelled: true};
-  const reason = window.prompt('Причина (можно оставить пустой и нажать OK):', '');
+  if (!(await confirmAction(question))) return {ok: false, cancelled: true};
+  const reason = (await askText('Причина (можно оставить пустой и нажать OK):', ''));
   if (reason === null) return {ok: false, cancelled: true};
   const response = await sendJson('/system/client-users/' + item.id + '/access', {
     method: 'POST',

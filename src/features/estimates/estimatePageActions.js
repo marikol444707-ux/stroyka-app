@@ -1,3 +1,4 @@
+import { confirmAction } from '../../utils/actionDialogs';
 import { applyConfirmedEstimateStatuses, estimateMutationPayload, estimateSaveFailure, readEstimateMutationResponse } from './estimateSaveClient';
 import { resolveEstimatePackage } from '../../utils/estimatePackage';
 import {
@@ -161,7 +162,7 @@ export function createEstimatePageActions({
   user,
   fetchFn = fetch,
   alertFn = window.alert,
-  confirmFn = window.confirm,
+  confirmFn = confirmAction,
 }) {
   const currentUser = user || {};
   const {
@@ -538,7 +539,7 @@ export function createEstimatePageActions({
       alertFn('Сначала сохраните локальные правки сметы и дождитесь подтверждения сохранения.');
       return;
     }
-    if (!confirmFn('ИИ пройдёт по позициям сметы и отметит 🔒 работы, по которым нужно подготовить АОСР. Уже отмеченные вручную останутся. Продолжить?')) return;
+    if (!(await confirmFn('ИИ пройдёт по позициям сметы и отметит 🔒 работы, по которым нужно подготовить АОСР. Уже отмеченные вручную останутся. Продолжить?'))) return;
     const operation = beginEstimateSave?.(selectedEstimate);
     try {
       const res = await fetchFn(API + '/estimates/' + selectedEstimate.id + '/ai-detect-hidden', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(estimateMutationPayload(selectedEstimate))});

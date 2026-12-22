@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { Bot, Check, FileText, ShoppingCart, X } from 'lucide-react';
 import MaterialNormSuggestionsHeader from './MaterialNormSuggestionsHeader';
@@ -108,10 +109,10 @@ export default function MaterialNormSuggestionsPanel({
                 {isPreview ? <>
                   <span style={badge(C.textMuted,C.bgGray,C.border)}>Без сохранения</span>
                 </> : <>
-                  <button onClick={()=>acceptMaterialNormSuggestion(s.id,{qtyPerUnit})} disabled={!canAcceptGlobal} title={!hasValidQty?'Укажите расход больше 0':canAcceptGlobal?'Записать в глобальный справочник компании':'Слабую норму нельзя писать глобально: примите в объект или создайте поручение'} style={btnState(btnGr,!canAcceptGlobal,{padding:'6px 9px',fontSize:'11px'})}><Check size={12}/>В справочник</button>
-                  <button onClick={()=>acceptMaterialNormSuggestionAsOverride(s.id,{qtyPerUnit})} disabled={!hasValidQty} style={btnState(btnB,!hasValidQty,{padding:'6px 9px',fontSize:'11px'})}><Check size={12}/>В объект</button>
-                  <button onClick={()=>createTaskFromMaterialNormSuggestion(s.id)} style={{...btnB,padding:'6px 9px',fontSize:'11px'}}><Bot size={12}/>Поручение</button>
-                  <button onClick={()=>rejectMaterialNormSuggestion(s.id)} style={{...btnR,padding:'6px 9px',fontSize:'11px'}}><X size={12}/></button>
+                  <SubmitButton onClick={()=>acceptMaterialNormSuggestion(s.id,{qtyPerUnit})} disabled={!canAcceptGlobal} title={!hasValidQty?'Укажите расход больше 0':canAcceptGlobal?'Записать в глобальный справочник компании':'Слабую норму нельзя писать глобально: примите в объект или создайте поручение'} style={btnState(btnGr,!canAcceptGlobal,{padding:'6px 9px',fontSize:'11px'})}><Check size={12}/>В справочник</SubmitButton>
+                  <SubmitButton onClick={()=>acceptMaterialNormSuggestionAsOverride(s.id,{qtyPerUnit})} disabled={!hasValidQty} style={btnState(btnB,!hasValidQty,{padding:'6px 9px',fontSize:'11px'})}><Check size={12}/>В объект</SubmitButton>
+                  <SubmitButton onClick={()=>createTaskFromMaterialNormSuggestion(s.id)} style={{...btnB,padding:'6px 9px',fontSize:'11px'}}><Bot size={12}/>Поручение</SubmitButton>
+                  <SubmitButton onClick={()=>rejectMaterialNormSuggestion(s.id)} style={{...btnR,padding:'6px 9px',fontSize:'11px'}}><X size={12}/></SubmitButton>
                 </>}
               </div>
             </div>

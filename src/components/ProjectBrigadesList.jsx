@@ -1,3 +1,4 @@
+import { confirmAction } from '../utils/actionDialogs';
 import {brigadeBalance, balanceMoney} from './brigadeBalance';
 import { contractsForProject } from '../features/projects/projectContractScope';
 import React, { useState } from 'react';
@@ -24,7 +25,7 @@ export default function ProjectBrigadesList({
 
   const deleteBrigade = async (event, brigadeId) => {
     event.stopPropagation();
-    if (!window.confirm('Аннулировать черновик договора?')) return;
+    if (!(await confirmAction('Аннулировать черновик договора?'))) return;
     setDeleteError('');
     try {
       const response = await fetch(API + '/brigade-contracts/' + brigadeId, {method: 'DELETE'});

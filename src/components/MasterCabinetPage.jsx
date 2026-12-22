@@ -1,3 +1,5 @@
+import { askText } from '../utils/actionDialogs';
+import SubmitButton from './common/SubmitButton';
 import { matchingPipeDiameter, normExtractDiameters } from '../utils/materialNormUtils';
 import { commandUuid } from '../utils/commandUuid';
 import WorkerProjectChat from '../features/projects/WorkerProjectChat';
@@ -586,8 +588,8 @@ export default function MasterCabinetPage(props) {
           <input placeholder="Телефон *" value={profileData.phone} onChange={e => setProfileData({ ...profileData, phone: e.target.value })} style={inp} />
           <p style={{ color: C.textSec, fontSize: '13px', lineHeight: 1.45, margin: '0 0 12px' }}>Оператор персональных данных — {pdContext.company?.fullName || pdContext.company?.name || props.companyContext?.selectedCompany?.companyName || 'пригласившая вас компания'}. Данные нужны для связи, учёта работ и оформления договора. Сейчас достаточно ФИО и телефона. Остальное можно заполнить позже в разделе «Документы».</p>
           <input placeholder="Паспорт серия и номер" value={profileData.passport} onChange={e => setProfileData({ ...profileData, passport: e.target.value })} style={inp} />
-          {profileNeedsReveal(profileData) && <button type="button" onClick={() => {
-            const reason = window.prompt('Зачем нужно показать персональные данные?');
+          {profileNeedsReveal(profileData) && <button type="button" onClick={async () => {
+            const reason = (await askText('Зачем нужно показать персональные данные?'));
             const text = String(reason || '').trim();
             if (text.length < 3) return;
             revealMasterProfile(API, user.id, {reason: text}).then((full) => setProfileData((prev) => ({...prev, ...full}))).catch((error) => alert(error.message || 'Не удалось показать данные'));
@@ -642,9 +644,9 @@ export default function MasterCabinetPage(props) {
             applyExtractedLabel="Заполнить профиль"
           />
           )}
-          <button onClick={saveProfile} style={{ ...btnO, width: '100%', padding: '13px', justifyContent: 'center', fontSize: '15px' }}>
+          <SubmitButton onClick={saveProfile} style={{ ...btnO, width: '100%', padding: '13px', justifyContent: 'center', fontSize: '15px' }}>
             ✅ Сохранить профиль
-          </button>
+          </SubmitButton>
           <button onClick={() => setShowProfileForm(false)} style={{ width: '100%', padding: '10px', marginTop: '10px', backgroundColor: 'transparent', border: '1.5px solid ' + C.border, borderRadius: '8px', cursor: 'pointer', color: C.textSec }}>
             Позже
           </button>
@@ -806,7 +808,7 @@ export default function MasterCabinetPage(props) {
       if (changeScope.current === change) setChangeError('Допработа отправлена. Обновите список.');
     }
   };
-  const buildDailyEstimateWorkRows = (items = []) => {
+  const buildDailyEstimateWorkRows = async (items = []) => {
     const project = selectedMasterProject || projects.find(projectRow => projectRow.id === Number(masterProjectId));
     const rows = [];
     const errors = [];
@@ -888,7 +890,7 @@ export default function MasterCabinetPage(props) {
         continue;
       }
       if (usedMaterials.some(material => material.overNorm) && typeof materialNormOverrunReason === 'function') {
-        const overReason = materialNormOverrunReason(project.name, item.name, usedMaterials);
+        const overReason = (await materialNormOverrunReason(project.name, item.name, usedMaterials));
         if (overReason === null) return { project, rows, total: 0, errors: ['Укажите причину перерасхода материала или снимите перерасход.'] };
         if (overReason && typeof applyMaterialOverNormReason === 'function') {
           usedMaterials = applyMaterialOverNormReason(project.name, usedMaterials, overReason);
@@ -943,7 +945,7 @@ export default function MasterCabinetPage(props) {
     const total = rows.reduce((sum, row) => sum + safeToNum(row.executionTotal), 0);
     return { project, rows, total, errors };
   };
-  const openDailyEstimateWorkReview = (items = []) => {
+  const openDailyEstimateWorkReview = async (items = []) => {
     const itemsWithDraft = items.filter(item => {
       const workKey = estimateWorkKey(item.estId, item.sectionIdx, item.itemIdx);
       const draftDisplay = estimateDraftValueRef.current[workKey] !== undefined
@@ -951,7 +953,7 @@ export default function MasterCabinetPage(props) {
         : (estimateDoneDrafts[workKey] !== undefined ? estimateDoneDrafts[workKey] : '');
       return draftDisplay !== '' && draftDisplay !== null && draftDisplay !== undefined && safeDenormalizeMeasure(draftDisplay, item.unit) > 0;
     });
-    const result = buildDailyEstimateWorkRows(itemsWithDraft);
+    const result = await buildDailyEstimateWorkRows(itemsWithDraft);
     if (result.errors.length) {
       setDailyWorkError(result.errors[0]);
       return;
@@ -1279,10 +1281,10 @@ export default function MasterCabinetPage(props) {
               markAllText="Все прочитано"
               emptyStyle={{ fontSize: '12px' }}
             />
-            <button onClick={checkinGeo} style={{ ...btnGr, padding: '8px 14px', fontSize: '12px' }}>
+            <SubmitButton pendingLabel="Определяем координаты…" onClick={checkinGeo} style={{ ...btnGr, padding: '8px 14px', fontSize: '12px' }}>
               <MapPin size={14} />
               Отметиться
-            </button>
+            </SubmitButton>
           </div>
         </div>
         <div style={{ paddingTop: 0, paddingRight: 'calc(15px + var(--safe-right))', paddingBottom: 0, paddingLeft: 'calc(15px + var(--safe-left))' }}>
@@ -1525,9 +1527,9 @@ export default function MasterCabinetPage(props) {
                         protectedPreview
                       />
                       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                        <button onClick={submitEstimateChangeDraft} disabled={changeBlocked || !selectedMasterProject?.name} style={{ ...btnO, opacity: !changeBlocked && selectedMasterProject?.name ? 1 : 0.65 }}>
+                        <SubmitButton onClick={submitEstimateChangeDraft} disabled={changeBlocked || !selectedMasterProject?.name} style={{ ...btnO, opacity: !changeBlocked && selectedMasterProject?.name ? 1 : 0.65 }}>
                           {changeSending ? 'Отправляем…' : changePhotoBusy ? 'Ждём фото…' : 'Отправить на согласование'}
-                        </button>
+                        </SubmitButton>
                         <button disabled={changePhotoBusy} onClick={() => setShowEstimateChangeForm(false)} style={btnG}>Отмена</button>
                       </div>
                     </fieldset>
@@ -1794,7 +1796,22 @@ export default function MasterCabinetPage(props) {
                                 <b style={{ fontSize: '11px', color: C.text }}>📦 Материалы к списанию</b>
                                 <span style={{ fontSize: '10px', color: C.textSec }}>{delta > 0 ? 'новый объём: ' + safeFmtMeasure(delta, item.unit) : 'сначала укажите новый объём'}</span>
                               </div>
-                              {pipeDiameter && !hasPipe && <p role="status">Нет доступной трубы Ø{pipeDiameter} мм. Запросите выдачу у прораба или согласуйте замену.</p>}
+                              {pipeDiameter && !hasPipe && <p role="status">Нет доступной трубы Ø{pipeDiameter} мм. Запросите выдачу у прораба или согласуйте замену.
+                                <button type="button" style={btnG} onClick={()=>{
+                                  const projectName=projects.find(row=>row.id===Number(masterProjectId))?.name;
+                                  if(!projectName){alert('Сначала выберите объект');return;}
+                                  if(newSupplyReq.project && newSupplyReq.project!==projectName){
+                                    alert('Сначала завершите заявку по другому объекту в разделе «Снабжение».');return;
+                                  }
+                                  const materialName='Труба Ø'+pipeDiameter+' мм';
+                                  setNewSupplyReq(prev=>{
+                                    const lines=(prev.items||[]).filter(line=>line.materialName || line.quantity);
+                                    return {...prev,project:projectName,items:lines.some(line=>line.materialName===materialName)?
+                                      lines:[...lines,{materialName,quantity:'',unit:'м',workPackage:''}]};
+                                  });
+                                  setActivePage('supply');setShowSupplyForm(true);
+                                }}>Запросить у прораба</button>
+                              </p>}
                               {suggestions.length > 0 && (
                                 <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', marginBottom: '6px' }}>
                                   {suggestions.slice(0, 6).map(suggestion => {

@@ -1,3 +1,4 @@
+import { confirmAction } from '../../utils/actionDialogs';
 import { useEffect, useRef, useState } from 'react';
 import './OrganizationParticipants.css';
 import { directoryTabs, MembershipItem, InvitationItem } from './ParticipantDirectoryItems';
@@ -92,7 +93,7 @@ export default function OrganizationParticipants({company,API,C,btnG,btnO,inp}) 
   };
   const reissueInvite = async (item) => {
     if (busy || item.status !== 'pending' || !Number.isInteger(item.linkIssueCount) || item.linkIssueCount >= 5) return;
-    if (!window.confirm('Перевыпустить ссылку приглашения №'+item.inviteId+'? Предыдущая ссылка перестанет работать.')) return;
+    if (!(await confirmAction('Перевыпустить ссылку приглашения №'+item.inviteId+'? Предыдущая ссылка перестанет работать.'))) return;
     const version = ++command.current;
     setBusy(true);setError('');setReissuedInvite(null);
     try {

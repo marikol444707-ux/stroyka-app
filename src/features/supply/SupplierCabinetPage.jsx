@@ -1,3 +1,5 @@
+import SubmitButton from '../../components/common/SubmitButton';
+import { confirmAction } from '../../utils/actionDialogs';
 import SupplierBalance from './SupplierBalance';
 import SupplierDocumentButton from '../uploads/SupplierDocumentButton';
 import SupplierContractDocuments from './SupplierContractDocuments';
@@ -310,7 +312,7 @@ export default function SupplierCabinetPage({
       return {label:status || 'Ожидает', color:C.warning, bg:C.warningLight};
     };
     const withdrawOwnOffer = async (offer, label) => {
-      if (!window.confirm(label)) return;
+      if (!(await confirmAction(label))) return;
       const res = await fetch(API + '/supplier-offers/' + offer.id, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -692,7 +694,7 @@ export default function SupplierCabinetPage({
                       <SupplierAttachmentInput onBusy={setAttachmentBusy} offerId={o.id} uploadPhoto={uploadPhoto} label="Прикрепить накладную / УПД" attached={shipmentForm.documentUrl} onUploaded={url=>setShipmentForm(current=>({...current,documentUrl:url}))}/>
                       {shipment.message && <p role="alert" style={{color:C.danger}}>{shipment.message}</p>}
                       <div style={{display:'flex',gap:'8px'}}>
-                        <button type="button" disabled={shipment.blocked} onClick={()=>sendShipment(o)} style={{...btnO,opacity:shipment.blocked ? 0.55 : 1}}><Check size={14}/>{shipmentBusy ? 'Отправляем…' : 'Отгрузить'}</button>
+                        <SubmitButton type="button" disabled={shipment.blocked} onClick={()=>sendShipment(o)} style={{...btnO,opacity:shipment.blocked ? 0.55 : 1}}><Check size={14}/>{shipmentBusy ? 'Отправляем…' : 'Отгрузить'}</SubmitButton>
                         <button onClick={()=>setShippingOfferId(null)} style={btnG}><X size={14}/>Отмена</button>
                       </div>
                     </fieldset>)}

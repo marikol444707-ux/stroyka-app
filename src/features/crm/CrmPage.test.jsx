@@ -257,3 +257,9 @@ test.each([false,true])('CRM deletion needs explicit confirmation of the selecte
   expect(deleteLead).toHaveBeenCalledWith(13);
   expect(await screen.findByText('Удаление запрещено')).toBeInTheDocument();
 });
+
+jest.mock('../../utils/actionDialogs', () => ({
+  ...jest.requireActual('../../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

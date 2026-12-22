@@ -1,3 +1,4 @@
+import { promptAction } from '../utils/actionDialogs';
 import React, { useState } from 'react';
 import {statementToday} from '../utils/print/signedStatements';
 import {journalRowMatchesProject} from '../features/work-journal/journalProjectMatch';
@@ -45,6 +46,7 @@ export default function AccountingDocumentsPanel({
   buildExecPackageContent,
   buildVATBookContent,
   suppliers,
+  staff = [],
   buildM2Content,
   buildM8Content,
   buildMaterialRequirementContent,
@@ -58,7 +60,7 @@ export default function AccountingDocumentsPanel({
   const [statement, setStatement] = useState({});
   const scope = selectedProject && [selectedProject.companyId,selectedProject.id].join('/');
   const fields = statement.scope===scope ? statement : {scope, date:statementToday()};
-  const handleDocAction = (doc, project) => {
+  const handleDocAction = async (doc, project) => {
     if (doc === 'Паспорт') showPreview(buildPassportContent(project), 'Паспорт объекта');
     if (doc === 'КС-2') showStatement('КС-2',project,fields);
     if (doc === 'КС-3') showStatement('КС-3',project,fields);
@@ -86,12 +88,23 @@ export default function AccountingDocumentsPanel({
       showPreview(buildVATBookContent(qStart.toISOString().split('T')[0], today.toISOString().split('T')[0]), 'Книга НДС — текущий квартал');
     }
     if (doc === 'М-2') {
-      const supplierName = window.prompt('Поставщик (название):', '');
-      if (!supplierName) return;
-      const receiverName = window.prompt('Кому выдаётся доверенность (ФИО):', '');
-      const receiverPassport = window.prompt('Паспорт получателя (серия, номер):', '');
-      const supplier = (suppliers || []).find(item => item.name === supplierName) || { name: supplierName };
-      showPreview(buildM2Content(supplier, [], project.name, receiverName || '', receiverPassport || ''), 'М-2 Доверенность');
+      const active = rows => (rows || []).filter(row => row.id && row.name && row.active !== false && !row.archived && !['Уволен','Отключён'].includes(row.status));
+      const partners = active(suppliers);
+      const employees = active(staff);
+      if (!partners.length || !employees.length) {
+        alert(!partners.length ? 'Сначала добавьте поставщика в справочник.' : 'Сначала добавьте сотрудника в разделе «Персонал».');
+        return;
+      }
+      const choices = items => items.map(row => ({value:String(row.id),label:[row.name,row.inn || row.role,'№'+row.id].filter(Boolean).join(' · ')}));
+      const answer = await promptAction({title:'Доверенность М-2',submitLabel:'Предпросмотр',fields:[
+        {name:'supplier',label:'Поставщик',options:choices(partners),required:true},
+        {name:'receiver',label:'Сотрудник',options:choices(employees),required:true},
+        {name:'passport',label:'Серия и номер паспорта получателя',required:true},
+      ]});
+      if (!answer) return;
+      const supplier = partners.find(row => String(row.id)===answer.supplier);
+      const employee = employees.find(row => String(row.id)===answer.receiver);
+      if (supplier && employee) showPreview(buildM2Content(supplier, [], project.name, employee.name, answer.passport.trim()), 'М-2 Доверенность');
     }
     if (doc === 'М-8') {
       const today = new Date();

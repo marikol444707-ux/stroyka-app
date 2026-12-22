@@ -392,7 +392,7 @@ export default function AccountingPage(props) {
       )}
 
       {accountingTab === 'documents' && (
-        <AccountingDocumentsPanel canSeeProfit={['директор','бухгалтер','сметчик'].includes(companyContext?.selectedCompany?.role || user?.role)}
+        <AccountingDocumentsPanel staff={staff} canSeeProfit={['директор','бухгалтер','сметчик'].includes(companyContext?.selectedCompany?.role || user?.role)}
           expByCategory={props.expByCategory}
           projectPaymentInAmount={projectPaymentInAmount}
           estimatesList={estimatesList}

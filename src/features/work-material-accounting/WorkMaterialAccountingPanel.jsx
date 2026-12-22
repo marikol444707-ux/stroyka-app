@@ -1,3 +1,4 @@
+import SubmitButton from '../../components/common/SubmitButton';
 import React, { useEffect, useRef, useState } from 'react';
 import WorkSubmissionRecovery from './WorkSubmissionRecovery';
 import { formatMoney, useLedger } from './ledgerUi';
@@ -110,7 +111,7 @@ export default function WorkMaterialAccountingPanel({ journal, API, companyConte
         <fieldset disabled={busy} style={{ border: 0, padding: 0 }}><div className="ledger-grid">
           <label>Правильное количество<input type="number" min="0" step="0.000001" value={correction.quantity} onChange={e => setCorrection({ ...correction, quantity: e.target.value })} /></label>
           <label>Причина исправления<input value={correction.reason} onChange={e => setCorrection({ ...correction, reason: e.target.value })} /></label>
-        </div><div className="ledger-actions"><button className="primary" disabled={!correction.reason.trim()} onClick={async () => { if (await submit(path + '/material-corrections', correction)) setCorrection(null); }}>Сохранить исправление</button><button onClick={() => setCorrection(null)}>Отмена</button></div></fieldset>
+        </div><div className="ledger-actions"><SubmitButton className="primary" disabled={!correction.reason.trim()} onClick={async () => { if (await submit(path + '/material-corrections', correction)) setCorrection(null); }}>Сохранить исправление</SubmitButton><button onClick={() => setCorrection(null)}>Отмена</button></div></fieldset>
       </section>}
       {data.canRecordDefect && data.entries.length > 0 && workMaterialAccountingEnabled() && <section>
         <h4>Зафиксировать испорченный материал</h4><p>Брак относится к исполнителю этой работы. Денежный штраф попадёт в акт после подтверждения ответственности и стоимости.</p>

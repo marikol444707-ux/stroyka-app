@@ -42,3 +42,9 @@ test('taxable quote requires a stated tax and confirmation of an explicit zero',
     global.fetch = originalFetch;
   }
 });
+
+jest.mock('../../utils/actionDialogs', () => ({
+  ...jest.requireActual('../../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

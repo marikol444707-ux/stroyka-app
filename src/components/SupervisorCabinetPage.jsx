@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { projectProgressReading } from '../utils/projectEconomyUtils';
 import HiddenActInternalReview from './HiddenActInternalReview';
@@ -677,7 +678,7 @@ export default function SupervisorCabinetPage(props) {
                     );
                   })()}
                   <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
+                    <SubmitButton
                       onClick={async () => {
                         if (!newSupervisorAct.description) {
                           alert('Опишите предмет осмотра');
@@ -710,7 +711,7 @@ export default function SupervisorCabinetPage(props) {
                     >
                       <Check size={14} />
                       Сохранить
-                    </button>
+                    </SubmitButton>
                     <button
                       onClick={() => {
                         setShowForm(false);

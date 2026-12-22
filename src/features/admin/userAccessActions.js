@@ -1,3 +1,4 @@
+import { confirmAction } from '../../utils/actionDialogs';
 import { createUserForm } from '../personnel/personnelInitialForms';
 import { passwordTooShort, SHORT_PASSWORD_MESSAGE } from '../auth/passwordPolicy';
 
@@ -99,7 +100,7 @@ export const createUserAccessActions = ({
       alert('Нельзя отключить себя!');
       return;
     }
-    if (!nextActive && !reason && !window.confirm('Отключить доступ пользователю? История останется в системе.')) return;
+    if (!nextActive && !reason && !(await confirmAction('Отключить доступ пользователю? История останется в системе.'))) return;
     if (nextActive) {
       await scopedFetch(API + '/users/' + u.id, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
         name: u.name,
@@ -127,7 +128,7 @@ export const createUserAccessActions = ({
   const resetUserTwoFactor = async (u) => {
     if (!u?.id) return;
     const label = `Сбросить 2FA для ${u.name || u.email}? При следующем входе пользователь настроит код заново.`;
-    if (!window.confirm(label)) return;
+    if (!(await confirmAction(label))) return;
     const res = await scopedFetch(API + '/users/' + u.id + '/2fa-reset', {method: 'POST'});
     const data = await res.json().catch(() => ({}));
     if (!res.ok || data.ok === false) {

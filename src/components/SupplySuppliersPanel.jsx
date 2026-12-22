@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import SupplierCardDetails from '../features/supply/SupplierCardDetails';
 import SupplierMergeDialog from '../features/supply/SupplierMergeDialog';
@@ -548,11 +549,11 @@ function SupplySuppliersPanel({
             createRecognizedDocumentLabel="Добавить в документы поставщика"
           />
           <div style={{display:'flex',gap:'8px',marginTop:'12px'}}>
-            <button
+            <SubmitButton
               onClick={saveSupplier}
               disabled={!editingItem?.id && !canSaveNewSupplier}
               style={{...btnO, opacity: !editingItem?.id && !canSaveNewSupplier ? 0.55 : 1, cursor: !editingItem?.id && !canSaveNewSupplier ? 'not-allowed' : btnO.cursor}}
-            ><Check size={14}/>{editingItem?'Сохранить':'Добавить'}</button>
+            ><Check size={14}/>{editingItem?'Сохранить':'Добавить'}</SubmitButton>
             <button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={btnG}><X size={14}/>Отмена</button>
           </div>
         </div>

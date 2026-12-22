@@ -1,3 +1,5 @@
+import { askText } from '../../utils/actionDialogs';
+import { confirmAction } from '../../utils/actionDialogs';
 import React from 'react';
 import { allocateWorkMaterialSources, workMaterialAccountingEnabled } from '../work-material-accounting/materialSources';
 import { buildWorkMaterialSelectionRow } from '../../utils/materialDocumentUtils';
@@ -21,8 +23,8 @@ export const createMaterialWriteoffActions = ({
   materialNameKey,
   setEstimateWorkMaterials,
   setSelectedWorks,
-  confirmFn = window.confirm,
-  promptFn = window.prompt,
+  confirmFn = confirmAction,
+  promptFn = askText,
 }) => {
   const materialWriteoffRows = (projectName, usedMaterials = []) => buildMaterialWriteoffRows({
     projectName,

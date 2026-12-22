@@ -84,6 +84,8 @@ describe('estimate work form survives failed sending', () => {
     let resolve;
     window.fetch = jest.fn(() => new Promise(done => { resolve = done; }));
     const sending = f.submit();
+    await new Promise(done=>setTimeout(done,0));
+    expect(window.fetch).toHaveBeenCalled();
     f.state.estimateDoneDrafts[key] = '3';
     f.bindings.estimateDraftValueRef.current[key] = '3';
     f.state.estimateWorkMaterials[key] = [{...material, quantity: 4}];
@@ -96,3 +98,9 @@ describe('estimate work form survives failed sending', () => {
     expect(f.bindings.estimateDraftValueRef.current[key]).toBe('3');
   });
 });
+
+jest.mock('../../utils/actionDialogs', () => ({
+  ...jest.requireActual('../../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

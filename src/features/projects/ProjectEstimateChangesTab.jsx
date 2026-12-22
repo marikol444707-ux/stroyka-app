@@ -1,3 +1,6 @@
+import { checkedWrite } from '../../utils/checkedWrite';
+import SubmitButton from '../../components/common/SubmitButton';
+import { askText } from '../../utils/actionDialogs';
 import React from 'react';
 import {financeRowMatchesProject} from '../../utils/projectEconomyUtils';
 import {hasChangePrice, signedEstimateChangeTotal as changeTotal} from '../../utils/estimateChangeUtils';
@@ -34,7 +37,7 @@ export default function ProjectEstimateChangesTab({ ctx, project }) {
 
   const projectChanges = (unexpectedWorksList || []).filter(u => financeRowMatchesProject(u, p) && u.status !== 'Аннулировано');
   const cancelApproved = async work => {
-    const reason = window.prompt('Укажите причину аннулирования допработы до 500 символов')?.trim();
+    const reason = (await askText('Укажите причину аннулирования допработы до 500 символов'))?.trim();
     if (!reason) return;
     try {
       const result = await fetch(API + '/unexpected-works/' + work.id, {
@@ -126,15 +129,20 @@ export default function ProjectEstimateChangesTab({ ctx, project }) {
               setNewUnexpected(prev=>({...prev,__aiLoading:true}));
               try {
                 // Создаём временную запись чтобы AI имел id
-                const tmpRes = await fetch(API+'/unexpected-works',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({projectName:p.name,description:newUnexpected.description,unit:newUnexpected.unit||'шт',quantity:Number(newUnexpected.quantity||0),changeType:newUnexpected.changeType,price:0,total:0,addedBy:currentUser.name||'',addedByRole:currentUser.role||'',status:'_ai_temp_'})});
+                const tmpRes = await checkedWrite(API+'/unexpected-works',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({projectName:p.name,description:newUnexpected.description,unit:newUnexpected.unit||'шт',quantity:Number(newUnexpected.quantity||0),changeType:newUnexpected.changeType,price:0,total:0,addedBy:currentUser.name||'',addedByRole:currentUser.role||'',status:'_ai_temp_'})});
+                if (!tmpRes) return;
                 const tmp = await tmpRes.json();
+                if (!tmp?.id) throw new Error('Не получен номер временной записи');
+                try {
                 const aiRes = await fetch(API+'/unexpected-works/'+tmp.id+'/ai-estimate',{method:'POST'});
                 if(!aiRes.ok){const e=await aiRes.json().catch(()=>({}));throw new Error(e.detail||'Ошибка');}
                 const d = await aiRes.json();
-                // Удаляем временную
-                await fetch(API+'/unexpected-works/'+tmp.id,{method:'DELETE'}).catch(()=>{});
                 setNewUnexpected(prev=>({...prev,price:Math.round(d.pricePerUnit),__aiLoading:false,__aiNote:d.justification}));
-              } catch(e){alert('AI: '+e.message);setNewUnexpected(prev=>({...prev,__aiLoading:false}));}
+                } finally {
+                  await checkedWrite(API+'/unexpected-works/'+tmp.id,{method:'DELETE'});
+                }
+              } catch(e){alert('AI: '+e.message);}
+              finally {setNewUnexpected(prev=>({...prev,__aiLoading:false}));}
             }} style={{...btnB,backgroundColor:'#10b981',color:'white',borderColor:'#059669',fontSize:'12px',padding:'7px 12px',opacity:newUnexpected.__aiLoading?0.6:1}}><Bot size={13}/>{newUnexpected.__aiLoading?'…':'🤖 Оценить через ИИ'}</button>
             {newUnexpected.__aiNote&&<span style={{fontSize:'11px',color:C.textSec,flex:1,fontStyle:'italic'}}>{newUnexpected.__aiNote}</span>}
           </div>}
@@ -145,7 +153,7 @@ export default function ProjectEstimateChangesTab({ ctx, project }) {
             </div>
             {(()=>{const urls=(newUnexpected.photoUrl||'').split(',').filter(Boolean);if(urls.length===0) return null;return (<div style={{display:'flex',gap:'4px',flexWrap:'wrap'}}>{urls.map((u,i)=>(<div key={i} style={{position:'relative'}}><img src={fileSrc(u)} alt='' onClick={()=>setShowPhotoModal(fileSrc(u))} style={{width:'60px',height:'60px',objectFit:'cover',borderRadius:'6px',cursor:'pointer',border:'1px solid '+C.border}}/><button type='button' onClick={(ev)=>{ev.preventDefault();ev.stopPropagation();setNewUnexpected({...newUnexpected,photoUrl:urls.filter((_,j)=>j!==i).join(',')});}} style={{position:'absolute',top:'-4px',right:'-4px',background:'rgba(220,38,38,0.9)',color:'white',border:'none',borderRadius:'50%',width:'18px',height:'18px',cursor:'pointer',fontSize:'10px',lineHeight:'1',padding:0}}>×</button></div>))}</div>);})()}
           </div>
-          <div style={{display:'flex',gap:'8px',marginTop:'10px'}}><button onClick={()=>saveUnexpectedWork(p.name)} style={btnO}><Check size={14}/>Отправить</button><button onClick={()=>setShowForm(false)} style={btnG}><X size={14}/>Отмена</button></div>
+          <div style={{display:'flex',gap:'8px',marginTop:'10px'}}><SubmitButton onClick={()=>saveUnexpectedWork(p.name)} style={btnO}><Check size={14}/>Отправить</SubmitButton><button onClick={()=>setShowForm(false)} style={btnG}><X size={14}/>Отмена</button></div>
     </div>)}
         {(()=>{const approvedAll=projectChanges.filter(u=>isApprovedEstimateChangeStatus(u.status));const ver=approvedAll.length+1;const sumDS=changeTotal(approvedAll);if(approvedAll.length===0) return null;return(<div style={{...card,padding:'12px 14px',marginBottom:'14px',backgroundColor:C.infoLight,border:'1.5px solid '+C.infoBorder,display:'flex',justifyContent:'space-between',alignItems:'center',gap:'10px',flexWrap:'wrap'}}>
           <div>
@@ -166,14 +174,14 @@ export default function ProjectEstimateChangesTab({ ctx, project }) {
           </>}
           {isLeadershipUser && currentUser.role !== 'сметчик' && <>
             {onSite && !u.siteConfirmed &&
-              <button type="button" onClick={() => approveUnexpectedWork(u, undefined, currentUser.role)} style={btnGr}>
+              <SubmitButton type="button" onClick={() => approveUnexpectedWork(u, undefined, currentUser.role)} style={btnGr}>
                 <Check size={11}/>Подтвердить на объекте
-              </button>}
+              </SubmitButton>}
             {currentUser.role === 'директор' &&
               <button type="button" onClick={e => approveUnexpectedWork(u, e.currentTarget.parentElement.querySelector('input').value, currentUser.role)} style={btnGr}>
                 <Check size={11}/>Утвердить
               </button>}
-            <button onClick={async()=>{await fetch(API+'/unexpected-works/'+u.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'Отклонено',approvedBy:currentUser.name||'',approvedAt:new Date().toISOString().split('T')[0]})});await refreshData();}} style={{...btnR,padding:'4px 8px',fontSize:'11px'}}><X size={11}/>Откл.</button>
+            <button onClick={async()=>{if (!await checkedWrite(API+'/unexpected-works/'+u.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'Отклонено',approvedBy:currentUser.name||'',approvedAt:new Date().toISOString().split('T')[0]})})) return false;await refreshData();}} style={{...btnR,padding:'4px 8px',fontSize:'11px'}}><X size={11}/>Откл.</button>
           </>}
         </>}</div></div></div>);})}</div>);})}
         {projectChanges.length===0&&<p style={{color:C.textMuted,textAlign:'center',padding:'20px'}}>Изменений к смете нет</p>}

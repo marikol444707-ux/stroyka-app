@@ -1,3 +1,7 @@
+import SubmitButton from './common/SubmitButton';
+import { checkedWrite } from '../utils/checkedWrite';
+import { askText } from '../utils/actionDialogs';
+import { confirmAction } from '../utils/actionDialogs';
 import React from 'react';
 import SupplierPaymentButton from '../features/supplier-payments/SupplierPaymentButton';
 import { Check, ChevronDown, ChevronUp, FileCheck2, Plus, Search, Trash2 } from 'lucide-react';
@@ -131,8 +135,8 @@ function SupplySupplierInvoicesPanel({
   };
 
   const payInvoice = async (invoice, total, paidAmount, owe) => {
-    if(!window.confirm('Деньги уже перечислены поставщику через банк? Программа только зафиксирует выполненную оплату.')) return;
-    const ans = prompt('Зафиксировать уже оплаченную сумму (₽). Остаток: '+formatRub(owe), String(owe));
+    if(!(await confirmAction('Деньги уже перечислены поставщику через банк? Программа только зафиксирует выполненную оплату.'))) return;
+    const ans = (await askText('Зафиксировать уже оплаченную сумму (₽). Остаток: '+formatRub(owe), String(owe)));
     if(!ans) return;
     const sum = toNum(ans);
     if(sum<=0||sum>owe){
@@ -158,7 +162,7 @@ function SupplySupplierInvoicesPanel({
       return;
     }
     if(invoice.projectName){
-      await fetch(API+'/project-payments',{
+      if (!await checkedWrite(API+'/project-payments',{
         method:'POST',
         headers:{'Content-Type':'application/json'},
         body:JSON.stringify({
@@ -169,14 +173,14 @@ function SupplySupplierInvoicesPanel({
           date:today(),
           paidBy:user.name,
         }),
-      });
+      })) return false;
     }
     await loadAll();
   };
 
   const deleteInvoice = async (invoice) => {
-    if(!window.confirm('Удалить?')) return;
-    await fetch(API+'/supplier-invoices/'+invoice.id,{method:'DELETE'});
+    if(!(await confirmAction('Удалить?'))) return;
+    if (!await checkedWrite(API+'/supplier-invoices/'+invoice.id,{method:'DELETE'})) return false;
     await loadAll();
   };
 
@@ -216,7 +220,7 @@ function SupplySupplierInvoicesPanel({
           </div>
           <textarea placeholder='Описание (за что счёт)' value={newSupplierInvoice.description} onChange={e=>setNewSupplierInvoice({...newSupplierInvoice,description:e.target.value})} style={{...inp,minHeight:'50px',marginBottom:'8px'}}/>
           <div style={{display:'flex',gap:'8px'}}>
-            <button onClick={saveInvoice} style={btnO}><Check size={14}/>Сохранить</button>
+            <SubmitButton onClick={saveInvoice} style={btnO}><Check size={14}/>Сохранить</SubmitButton>
             <button onClick={()=>setNewSupplierInvoice(null)} style={btnG}>Отмена</button>
           </div>
         </div>
@@ -283,7 +287,7 @@ function SupplySupplierInvoicesPanel({
                           {canPay&&invoice.status==='На утверждении'&&<InvoiceApproval
                             key={JSON.stringify([companyContext?.selectedCompanyId, user.id, invoice.companyId, invoice.id, invoice.supplierId, invoice.supplierName, invoice.invoiceNumber, total])}
                             invoice={invoice} total={total} approve={approveInvoice} btnGr={btnGr} btnG={btnG} />}
-                          {process.env.REACT_APP_SUPPLIER_PAYMENTS_ENABLED !== 'true' && canPay&&(invoice.status==='Утверждён'||invoice.status==='Частично оплачен')&&owe>0&&<button onClick={()=>payInvoice(invoice, total, paidAmount, owe)} style={{...btnO,padding:'4px 8px',fontSize:'11px'}}>💰 Зафиксировать оплату</button>}
+                          {process.env.REACT_APP_SUPPLIER_PAYMENTS_ENABLED !== 'true' && canPay&&(invoice.status==='Утверждён'||invoice.status==='Частично оплачен')&&owe>0&&<SubmitButton onClick={()=>payInvoice(invoice, total, paidAmount, owe)} style={{...btnO,padding:'4px 8px',fontSize:'11px'}}>💰 Зафиксировать оплату</SubmitButton>}
                           {canPay && <SupplierPaymentButton document={invoice} documentKind="invoice" companyContext={companyContext} user={user} onSuccess={loadAll} style={btnO} />}
                           {canPay&&<button aria-label="Удалить счёт" onClick={()=>deleteInvoice(invoice)} style={{...btnR,padding:'4px 8px'}}><Trash2 size={11}/></button>}
                         </div>

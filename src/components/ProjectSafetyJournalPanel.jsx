@@ -1,3 +1,4 @@
+import { askText } from '../utils/actionDialogs';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { selectRegulatoryRecords } from '../utils/regulatoryRecordScope';
 import { Bot, Check, Eye, Plus, Search, X } from 'lucide-react';
@@ -33,7 +34,7 @@ export default function ProjectSafetyJournalPanel({
   const [notice,setNotice]=useState('');
   const [updating,setUpdating]=useState(false);
   const change=async(entry,operation)=>{
-    const reason=operation==='cancel'?window.prompt('Причина аннулирования')?.trim():undefined;
+    const reason=operation==='cancel'?(await askText('Причина аннулирования'))?.trim():undefined;
     if (updating || (operation==='cancel' && !reason)) return;
     setUpdating(true);setNotice('');
     try {

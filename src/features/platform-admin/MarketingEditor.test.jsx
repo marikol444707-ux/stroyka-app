@@ -190,3 +190,9 @@ test('reuse one saved photo without importing its text',async()=>{
     expect(await screen.findByText('Убрать фон')).toBeInTheDocument();
   }finally{confirm.mockRestore();}
 });
+
+jest.mock('../../utils/actionDialogs', () => ({
+  ...jest.requireActual('../../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

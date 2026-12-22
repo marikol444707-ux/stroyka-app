@@ -63,7 +63,7 @@ async function prepareDay() {
   fireEvent.change(quantity, {target: {value: '3'}});
   fireEvent.blur(quantity);
   fireEvent.click(screen.getByRole('button', {name: 'Сформировать работы в один акт'}));
-  expect(screen.getByRole('heading', {name: 'Работы за день'})).toBeInTheDocument();
+  expect(await screen.findByRole('heading', {name: 'Работы за день'})).toBeInTheDocument();
   fireEvent.change(screen.getByPlaceholderText('Комментарий прорабу или директору'), {
     target: {value: 'Покрашено сегодня'},
   });
@@ -130,7 +130,7 @@ describe.each([['legacy', '0'], ['material accounting v2', '1']])('daily submiss
     fireEvent.click(screen.getByRole('button', {name: 'Отправить на проверку'}));
     await waitFor(() => expect(screen.getByRole('button', {name: 'Отправить на проверку'})).toBeEnabled());
     expect(putCalls()).toHaveLength(1);
-    expect(screen.getByRole('heading', {name: 'Работы за день'})).toBeInTheDocument();
+    expect(await screen.findByRole('heading', {name: 'Работы за день'})).toBeInTheDocument();
     expect(screen.getByPlaceholderText('сегодня, м2')).toHaveValue(3);
     expect(screen.getByRole('img', {name: 'Прикрепленное фото'})).toHaveAttribute('src', PHOTO);
     expect(screen.getByPlaceholderText('Комментарий прорабу или директору')).toHaveValue('Покрашено сегодня');

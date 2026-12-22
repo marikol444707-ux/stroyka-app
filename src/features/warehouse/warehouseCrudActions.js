@@ -1,3 +1,4 @@
+import { checkedWrite } from '../../utils/checkedWrite';
 import {
   buildInternalWarehouseReceiptNumber,
   buildScanDraftInvoiceNumber,
@@ -231,14 +232,13 @@ export const createWarehouseCrudActions = ({
     } catch (err) {
       console.warn('invoice material review tasks failed', err);
     }
-    notify('Накладная №'+invoiceNumber+' принята'+(reviewTasksCreated ? ' · задач ИИ-контроля: '+reviewTasksCreated : ''),'invoice');
     addActivity('Принята накладная №'+invoiceNumber);
     let refreshFailed = false;
     try { await refreshData(); } catch (_error) { refreshFailed = true; }
     setNewInvoice(prev => prev === newInvoice ? createWarehouseInvoiceForm() : prev);
     setShowForm(false);
-    alert('Накладная принята!'+(reviewTasksCreated ? '\nСоздано задач ИИ-контроля: '+reviewTasksCreated : '')
-      +(refreshFailed ? '\nНе удалось обновить список. Обновите его позже; повторно принимать накладную не нужно.' : ''));
+    if (refreshFailed) alert('Накладная принята, но список не обновился. Не принимайте её повторно.');
+    else notify('Накладная №'+invoiceNumber+' принята'+(reviewTasksCreated ? ' · задач ИИ-контроля: '+reviewTasksCreated : ''),'invoice');
     return true;
   };
 
@@ -330,7 +330,7 @@ export const createWarehouseCrudActions = ({
 
   const deleteTool = async (id) => {
     if (!(await confirmAction('Удалить?'))) return;
-    await fetch(API + '/tools/' + id, {method: 'DELETE'});
+    if (!await checkedWrite(API + '/tools/' + id, {method: 'DELETE'})) return false;
     await refreshData();
   };
 
@@ -341,8 +341,8 @@ export const createWarehouseCrudActions = ({
       return;
     }
     const updated = {...tool, status: issueType === 'В счёт зарплаты' ? 'У мастера (куплен)' : 'У мастера', location: 'У мастера', masterName, project, issueType};
-    await fetch(API + '/tools/' + tool.id, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(updated)});
-    await fetch(API + '/tool-history', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({toolId: tool.id, toolName: tool.name, action: 'Выдача', fromLocation: tool.location, toLocation: 'У мастера — ' + masterName, masterName, project, issueType, condition: 'Исправен', date: new Date().toISOString().split('T')[0], createdBy: user.name})});
+    if (!await checkedWrite(API + '/tools/' + tool.id, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(updated)})) return false;
+    if (!await checkedWrite(API + '/tool-history', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({toolId: tool.id, toolName: tool.name, action: 'Выдача', fromLocation: tool.location, toLocation: 'У мастера — ' + masterName, masterName, project, issueType, condition: 'Исправен', date: new Date().toISOString().split('T')[0], createdBy: user.name})})) return false;
     await refreshData();
     setShowIssueToolModal(null);
     setIssueToolData(createIssueToolForm());
@@ -350,8 +350,8 @@ export const createWarehouseCrudActions = ({
 
   const returnTool = async (tool) => {
     const updated = {...tool, status: returnToolCondition === 'Исправен' ? 'На складе' : 'На ремонте', location: 'Основной склад', masterName: '', project: '', issueType: ''};
-    await fetch(API + '/tools/' + tool.id, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(updated)});
-    await fetch(API + '/tool-history', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({toolId: tool.id, toolName: tool.name, action: 'Возврат', fromLocation: 'У мастера — ' + tool.masterName, toLocation: 'Основной склад', masterName: tool.masterName, project: tool.project, condition: returnToolCondition, date: new Date().toISOString().split('T')[0], createdBy: user.name})});
+    if (!await checkedWrite(API + '/tools/' + tool.id, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(updated)})) return false;
+    if (!await checkedWrite(API + '/tool-history', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({toolId: tool.id, toolName: tool.name, action: 'Возврат', fromLocation: 'У мастера — ' + tool.masterName, toLocation: 'Основной склад', masterName: tool.masterName, project: tool.project, condition: returnToolCondition, date: new Date().toISOString().split('T')[0], createdBy: user.name})})) return false;
     await refreshData();
     setShowReturnToolModal(null);
     setReturnToolCondition('Исправен');

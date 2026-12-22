@@ -1,3 +1,4 @@
+import SubmitButton from '../../components/common/SubmitButton';
 import React from 'react';
 
 export default function ProjectStagesTab({
@@ -60,7 +61,7 @@ export default function ProjectStagesTab({
             </div>
           </div>
           <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
-            <button onClick={() => saveProjectStage(project.id, project.name)} style={btnO}><Check size={14} />Сохранить</button>
+            <SubmitButton onClick={() => saveProjectStage(project.id, project.name)} style={btnO}><Check size={14} />Сохранить</SubmitButton>
             <button onClick={() => setShowForm(false)} style={btnG}><X size={14} />Отмена</button>
           </div>
         </div>

@@ -1,3 +1,6 @@
+import { askText } from '../utils/actionDialogs';
+import SubmitButton from './common/SubmitButton';
+import { confirmAction } from '../utils/actionDialogs';
 import {signedPiecework,contractorRole} from '../utils/signedPiecework';
 import ReceiptDownload from '../features/payments/ReceiptDownload';
 import RegistryExcel from './RegistryExcel';
@@ -196,7 +199,7 @@ export default function AccountingSalaryPanel({
                             <ReceiptDownload companyId={company} receipt={payment.npdReceipt}/>
                             <button
                               onClick={async () => {
-                                if (!window.confirm('Отменить выплату?')) return;
+                                if (!(await confirmAction('Отменить выплату?'))) return;
                                 const response = await fetch(API + '/salary-payments/' + payment.id, { method: 'DELETE' });
                                 if (!response.ok) {const result = await response.json().catch(() => ({})); alert(result.detail || 'Отмена выплаты не выполнена'); return;}
                                 const refreshed = await fetch(API + '/salary-payments').then(response => response.json());
@@ -216,9 +219,9 @@ export default function AccountingSalaryPanel({
                         <>
                         {required && <NpdReceipt key={key} companyId={company} upload={uploadPhoto} value={receipt}
                           onChange={value=>setReceipts(prev=>({...prev,[key]:value}))}/>}
-                        <button disabled={(required && !completeReceipt(receipt)) || !row.expectedToolState || row.net < 0 || (row.net === 0 && !row.toolHold)} onClick={() => paySalary(required ? {...row,npdReceipt:receipt} : row, monthStr)} style={{ ...btnO, padding: '3px 8px', fontSize: '10px' }}>
+                        <SubmitButton disabled={(required && !completeReceipt(receipt)) || !row.expectedToolState || row.net < 0 || (row.net === 0 && !row.toolHold)} onClick={() => paySalary(required ? {...row,npdReceipt:receipt} : row, monthStr)} style={{ ...btnO, padding: '3px 8px', fontSize: '10px' }}>
                           {row.net===0 && row.toolHold>0 ? 'Зачесть удержание' : 'Выплатить'}
-                        </button></>
+                        </SubmitButton></>
                       );
                     })()}
                   </td>
@@ -272,10 +275,10 @@ export default function AccountingSalaryPanel({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '6px' }}>
           <b style={{ color: C.text, fontSize: '13px' }}>💼 Прочие затраты по фонду оплаты</b>
           <button
-            onClick={() => {
-              const name = window.prompt('Название статьи затрат:', '');
+            onClick={async () => {
+              const name = (await askText('Название статьи затрат:', ''));
               if (!name) return;
-              const amount = window.prompt('Сумма (₽):', '0');
+              const amount = (await askText('Сумма (₽):', '0'));
               if (amount === null) return;
               const next = [...extras, { id: Date.now(), name, amount: toNum(amount) }];
               setPayrollExtra(monthStr, next);

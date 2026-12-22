@@ -1,3 +1,6 @@
+import SubmitButton from '../../components/common/SubmitButton';
+import { confirmAction } from '../../utils/actionDialogs';
+import { askText } from '../../utils/actionDialogs';
 import React from 'react';
 import { selectRegulatoryRecords, saveRegulatoryRecord } from '../../utils/regulatoryRecordScope';
 
@@ -60,7 +63,7 @@ export default function ProjectInspectionOrdersTab({
   };
 
   const closeOrder = async (order) => {
-    const response = prompt('Опишите как устранили / ответ органу:');
+    const response = (await askText('Опишите как устранили / ответ органу:'));
     if (!response) return;
     const saved = await saveRegulatoryRecord(API + '/inspection-orders/' + order.id, {
       method: 'PUT',
@@ -72,7 +75,7 @@ export default function ProjectInspectionOrdersTab({
   };
 
   const deleteOrder = async (order) => {
-    if (!window.confirm('Удалить замечание?')) return;
+    if (!(await confirmAction('Удалить замечание?'))) return;
     const saved = await saveRegulatoryRecord(API + '/inspection-orders/' + order.id, { method: 'DELETE' });
     if (!saved) return;
     await refreshData();
@@ -100,7 +103,7 @@ export default function ProjectInspectionOrdersTab({
             <input type="date" value={newInspOrder?.deadline || ''} onChange={event => setNewInspOrder({ ...(newInspOrder || {}), deadline: event.target.value })} title="Срок устранения" style={{ ...inp, marginBottom: 0, flex: 1 }} />
           </div>
           <div style={{ display: 'flex', gap: '8px' }}>
-            <button onClick={saveOrder} style={btnO}><Check size={14} />Сохранить</button>
+            <SubmitButton onClick={saveOrder} style={btnO}><Check size={14} />Сохранить</SubmitButton>
             <button onClick={() => { setShowForm(false); setNewInspOrder(null); }} style={btnG}>Отмена</button>
           </div>
         </div>

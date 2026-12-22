@@ -1,3 +1,4 @@
+import { checkedWrite } from '../utils/checkedWrite';
 import React from 'react';
 import { Eye, Plus, ScrollText, Trash2, Upload } from 'lucide-react';
 import { API } from '../api';
@@ -62,11 +63,11 @@ export default function ProjectBrigadeActPaymentPanel({
     });
     if (!url) return;
 
-    await fetch(API + '/brigade-contracts/' + selectedBrigadeContract.id, {
+    if (!await checkedWrite(API + '/brigade-contracts/' + selectedBrigadeContract.id, {
       method: 'PUT',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({...selectedBrigadeContract, actScanUrl: url}),
-    });
+    })) return false;
     setSelectedBrigadeContract(prev => ({...prev, actScanUrl: url}));
     setBrigadeContracts(prev => prev.map(contract => (
       contract.id === selectedBrigadeContract.id ? {...contract, actScanUrl: url} : contract

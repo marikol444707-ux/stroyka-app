@@ -1,3 +1,5 @@
+import SubmitButton from './common/SubmitButton';
+import { confirmAction } from '../utils/actionDialogs';
 import {companyStamp,useCompanyZone} from '../utils/moscowTime';
 import React from 'react';
 import { COMPANY_USER_ROLES, PROJECT_OBJECT_ROLES } from '../constants/roles';
@@ -20,8 +22,8 @@ function InvitationRow({invite, label, C, btnG, btnR, deleteInvite}) {
     </div>
     {!invite.revoked && !expired && <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
       <button type="button" onClick={()=>navigator.clipboard.writeText(invite.code)} style={btnG}><Copy size={13}/> Скопировать</button>
-      <button type="button" onClick={()=>{
-        if (window.confirm('Отозвать приглашение №'+invite.id+' на роль «'+label+'»? Войти по коду больше не получится.')) deleteInvite(invite.id);
+      <button type="button" onClick={async ()=>{
+        if ((await confirmAction('Отозвать приглашение №'+invite.id+' на роль «'+label+'»? Войти по коду больше не получится.'))) deleteInvite(invite.id);
       }} style={btnR}><Trash2 size={13}/> Отозвать</button>
     </div>}
   </div>;
@@ -366,13 +368,13 @@ function UsersPage({
                     <span style={{display:'block',color:C.textSec,fontSize:'11px',wordBreak:'break-all'}}>userId {candidate.userId} · {candidate.source}</span>
                     {candidate.linked && <span style={{...badge(C.success,C.successLight,C.successBorder),fontSize:'10px',marginTop:'4px'}}>уже связан</span>}
                   </div>
-                  <button onClick={()=>applyMaxBindingCandidate(candidate)} disabled={candidate.linked} style={{...btnG,padding:'5px 9px',fontSize:'11px',opacity:candidate.linked?0.55:1}}>Подставить</button>
+                  <SubmitButton onClick={()=>applyMaxBindingCandidate(candidate)} disabled={candidate.linked} style={{...btnG,padding:'5px 9px',fontSize:'11px',opacity:candidate.linked?0.55:1}}>Подставить</SubmitButton>
                 </div>
               ))}
             </div>
             <div style={{display:'flex',gap:'10px',marginTop:'15px',flexWrap:'wrap'}}>
-              <button onClick={()=>saveMaxBinding()} style={btnO}><Check size={14}/>Сохранить</button>
-              <button onClick={()=>saveMaxBinding(false)} style={btnG}><X size={14}/>Отключить</button>
+              <SubmitButton onClick={()=>saveMaxBinding()} style={btnO}><Check size={14}/>Сохранить</SubmitButton>
+              <SubmitButton onClick={()=>saveMaxBinding(false)} style={btnG}><X size={14}/>Отключить</SubmitButton>
               <button onClick={()=>setMaxBindingUser(null)} style={btnG}>Отмена</button>
             </div>
           </div>
@@ -472,7 +474,7 @@ function UsersPage({
               value={newUser.disabledReason||''} onChange={e=>setNewUser({...newUser,disabledReason:e.target.value})} style={inp}/>}
           {editingItem&&(<select value={newUser.active===false?'off':'on'} onChange={e=>setNewUser({...newUser,active:e.target.value==='on'})} style={{...inp,marginBottom:0}}><option value='on'>Аккаунт активен</option><option value='off'>Аккаунт отключён</option></select>)}
         </div>
-        <div style={{display:'flex',gap:'10px',marginTop:'15px'}}><button onClick={saveUser} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Создать'}</button><button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={btnG}><X size={14}/>Отмена</button></div>
+        <div style={{display:'flex',gap:'10px',marginTop:'15px'}}><SubmitButton onClick={saveUser} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Создать'}</SubmitButton><button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={btnG}><X size={14}/>Отмена</button></div>
       </div>)}
 
       {showInvites&&(<div style={{...card,padding:'20px',marginBottom:'20px'}}>

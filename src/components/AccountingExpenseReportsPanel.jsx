@@ -1,3 +1,6 @@
+import { confirmAction } from '../utils/actionDialogs';
+import { checkedWrite } from '../utils/checkedWrite';
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { Check, Plus, Trash2 } from 'lucide-react';
 import { API } from '../api';
@@ -56,7 +59,7 @@ export default function AccountingExpenseReportsPanel({
             <input type='date' value={newExpenseReport.dateTo} onChange={e => setNewExpenseReport({ ...newExpenseReport, dateTo: e.target.value })} title='По' style={{ ...inp, marginBottom: 0 }} />
           </div>
           <div style={{ display: 'flex', gap: '8px' }}>
-            <button
+            <SubmitButton
               onClick={async () => {
                 if (!newExpenseReport.employeeId || !newExpenseReport.projectId || !newExpenseReport.purpose || !newExpenseReport.issuedAmount) {
                   alert('Заполните: кому, объект, назначение, выдано');
@@ -64,7 +67,7 @@ export default function AccountingExpenseReportsPanel({
                 }
                 const issued = Number(newExpenseReport.issuedAmount) || 0;
                 const spent = Number(newExpenseReport.spentAmount || 0);
-                await fetch(API + '/expense-reports', {
+                if (!await checkedWrite(API + '/expense-reports', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({
@@ -77,7 +80,7 @@ export default function AccountingExpenseReportsPanel({
                     dateFrom: newExpenseReport.dateFrom,
                     dateTo: newExpenseReport.dateTo,
                   }),
-                });
+                })) return false;
                 await refreshData();
                 setNewExpenseReport(null);
               }}
@@ -85,7 +88,7 @@ export default function AccountingExpenseReportsPanel({
             >
               <Check size={14} />
               Сохранить
-            </button>
+            </SubmitButton>
             <button onClick={() => setNewExpenseReport(null)} style={btnG}>Отмена</button>
           </div>
         </div>
@@ -119,11 +122,11 @@ export default function AccountingExpenseReportsPanel({
                     <>
                       <button
                         onClick={async () => {
-                          await fetch(API + '/expense-reports/' + report.id, {
+                          if (!await checkedWrite(API + '/expense-reports/' + report.id, {
                             method: 'PUT',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ status: 'Утверждён' }),
-                          });
+                          })) return false;
                           await refreshData();
                         }}
                         style={{ ...btnG, padding: '4px 8px', fontSize: '11px' }}
@@ -132,11 +135,11 @@ export default function AccountingExpenseReportsPanel({
                       </button>
                       <button
                         onClick={async () => {
-                          await fetch(API + '/expense-reports/' + report.id, {
+                          if (!await checkedWrite(API + '/expense-reports/' + report.id, {
                             method: 'PUT',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ status: 'Отклонён' }),
-                          });
+                          })) return false;
                           await refreshData();
                         }}
                         style={{ ...btnR, padding: '4px 8px', fontSize: '11px' }}
@@ -147,8 +150,8 @@ export default function AccountingExpenseReportsPanel({
                   )}
                   <button
                     onClick={async () => {
-                      if (!window.confirm('Удалить?')) return;
-                      await fetch(API + '/expense-reports/' + report.id, { method: 'DELETE' });
+                      if (!(await confirmAction('Удалить?'))) return;
+                      if (!await checkedWrite(API + '/expense-reports/' + report.id, { method: 'DELETE' })) return false;
                       await refreshData();
                     }}
                     style={{ ...btnR, padding: '4px 8px' }}

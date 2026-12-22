@@ -1,3 +1,6 @@
+import { checkedWrite } from '../utils/checkedWrite';
+import { confirmAction } from '../utils/actionDialogs';
+import SubmitButton from './common/SubmitButton';
 import {signedPiecework} from '../utils/signedPiecework';
 import React from 'react';
 import { Check, CheckCircle, ChevronDown, ChevronUp, Edit2, Eye, FileText, Plus, Search, Trash2, X } from 'lucide-react';
@@ -153,7 +156,7 @@ export default function PersonnelPage({
   const [revealedStaff, setRevealedStaff] = React.useState({});
   const emptyStaffForm = () => ({name:'',role:'',phone:'',salary:'',project:'',payType:'оклад',email:'',password:'',systemRole:'',lastName:'',firstName:'',middleName:'',birthDate:'',citizenship:'РФ',address:'',photoUrl:'',emailWork:'',emailPersonal:'',phoneExtra:'',passportSeries:'',passportNumber:'',passportIssuedBy:'',passportIssuedDate:'',inn:'',snils:'',specialization:'',category:'',employmentType:'',hiredDate:'',firedDate:'',status:'Активен',brigade:'',bankAccount:'',bankName:'',bankBik:'',bankCorr:'',ogrnip:'',cardNumber:'',signatureUrl:'',notes:'',assignedProjects:[],assignedPackages:[]});
   const showSecrets = async (loader) => {
-    const reason = promptPersonalDataReason();
+    const reason = await promptPersonalDataReason();
     if (!reason) return null;
     try {
       return await loader(reason);
@@ -640,7 +643,7 @@ export default function PersonnelPage({
               )}
 
               <div style={{display:'flex',gap:'8px',marginTop:'14px'}}>
-                <button onClick={saveStaff} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Добавить'}</button>
+                <SubmitButton onClick={saveStaff} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Добавить'}</SubmitButton>
                 <button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={btnG}><X size={14}/>Отмена</button>
               </div>
             </div>
@@ -771,9 +774,9 @@ export default function PersonnelPage({
                                       ? <button onClick={()=>resetStaffAccessPassword(hasAccess,s)} style={{...btnG,padding:'6px 9px',fontSize:'11px'}}>🔑 Пароль</button>
                                       : suggestedAccess
                                         ? null
-                                        : <button onClick={()=>createStaffAccessFromPrompt(s)} style={{...btnB,padding:'6px 9px',fontSize:'11px'}}>🔐 Доступ</button>}
+                                        : <SubmitButton onClick={()=>createStaffAccessFromPrompt(s)} style={{...btnB,padding:'6px 9px',fontSize:'11px'}}>🔐 Доступ</SubmitButton>}
                                     <button aria-label={"Изменить сотрудника " + s.name} title="Изменить данные, email и роль" onClick={()=>openStaffEdit(s)} style={{...btnG,padding:'6px 9px',fontSize:'11px'}}><Edit2 size={11}/>Изменить</button>
-                                    <button aria-label={"Отключить сотрудника " + s.name} title="Отключить доступ, сохранить историю" onClick={()=>deleteStaff(s.id)} style={{...btnR,padding:'6px 9px',fontSize:'11px'}}><Trash2 size={11}/>Удалить</button>
+                                    <button aria-label={"Отключить сотрудника " + s.name} title="Отключить доступ, сохранить историю" onClick={()=>deleteStaff(s.id)} style={{...btnR,padding:'6px 9px',fontSize:'11px'}}><Trash2 size={11}/>Отключить</button>
                                   </div>
                                 </div>
                               )}
@@ -849,7 +852,7 @@ export default function PersonnelPage({
                               ? <div style={{display:'flex',alignItems:'center',gap:'6px',flexWrap:'wrap'}}><span style={{padding:'2px 8px',borderRadius:'10px',backgroundColor:C.successLight,color:C.success,fontSize:'11px',fontWeight:'600'}}>✅ {hasAccess.email||'есть'}</span><button onClick={()=>resetStaffAccessPassword(hasAccess,s)} style={{...btnG,padding:'3px 8px',fontSize:'11px'}}>🔑 Пароль</button></div>
                               : suggestedAccess
                                 ? <span style={{padding:'2px 8px',borderRadius:'10px',backgroundColor:C.warningLight,color:C.warning,fontSize:'11px',fontWeight:'600'}}>не связан · {suggestedAccess.email||'аккаунт'}</span>
-                                : <button onClick={()=>createStaffAccessFromPrompt(s)} style={{...btnB,padding:'3px 8px',fontSize:'11px'}}>🔐 Выдать</button>}
+                                : <SubmitButton onClick={()=>createStaffAccessFromPrompt(s)} style={{...btnB,padding:'3px 8px',fontSize:'11px'}}>🔐 Выдать</SubmitButton>}
                           </td>
                           <td style={tblC} onClick={e=>e.stopPropagation()}>
                             <div style={{display:'flex',gap:'4px'}}>
@@ -928,7 +931,7 @@ export default function PersonnelPage({
                                     />
                                     )}
                                     <div style={{display:'flex',gap:'6px'}}>
-                                      <button onClick={()=>addStaffDoc(s.id)} style={{...btnO,fontSize:'11px',padding:'4px 10px'}}><Check size={11}/>Сохранить</button>
+                                      <SubmitButton onClick={()=>addStaffDoc(s.id)} style={{...btnO,fontSize:'11px',padding:'4px 10px'}}><Check size={11}/>Сохранить</SubmitButton>
                                       <button onClick={()=>setShowStaffDocForm(false)} style={{...btnG,fontSize:'11px',padding:'4px 10px'}}><X size={11}/>Отмена</button>
                                     </div>
                                   </div>
@@ -939,8 +942,8 @@ export default function PersonnelPage({
                                     <div style={{display:'flex',gap:'4px'}}>
                                       {d.fileUrl&&<a href={fileSrc(d.fileUrl)} target='_blank' rel='noreferrer' style={{...btnB,padding:'2px 8px',fontSize:'10px',textDecoration:'none'}}>👁️</a>}
                                       <button onClick={async()=>{
-                                        if(window.confirm('Удалить документ?')){
-                                          await fetch(API+'/staff-documents/'+d.id,{method:'DELETE'});
+                                        if((await confirmAction('Удалить документ?'))){
+                                          if (!await checkedWrite(API+'/staff-documents/'+d.id,{method:'DELETE'})) return false;
                                           const data=await fetch(API+'/staff/'+s.id+'/profile').then(r=>r.json());
                                           setStaffProfile(data);
                                         }

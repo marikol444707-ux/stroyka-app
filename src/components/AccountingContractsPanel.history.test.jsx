@@ -136,3 +136,9 @@ it('legacy brigade card does not invent five percent without an act ledger',()=>
     brigadeContracts={[{id:70,brigadeName:'Тест',projectName:'Объект',status:'Подписан',doneAmount:10000}]}/>);
   expect(screen.getByText('Подтверждённое удержание').parentElement.querySelector('b').textContent).toBe(formatRub(0));
 });
+
+jest.mock('../utils/actionDialogs', () => ({
+  ...jest.requireActual('../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

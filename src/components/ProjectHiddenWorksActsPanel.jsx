@@ -1,3 +1,4 @@
+import { confirmAction } from '../utils/actionDialogs';
 import React from 'react';
 import HiddenActInternalReview from './HiddenActInternalReview';
 import { API } from '../api';
@@ -74,7 +75,7 @@ export default function ProjectHiddenWorksActsPanel({
   };
 
   const deleteAct = async (act) => {
-    if (!window.confirm('Удалить акт ' + act.actNumber + '?')) return;
+    if (!(await confirmAction('Удалить акт ' + act.actNumber + '?'))) return;
     const res = await fetch(API + '/hidden-works-acts/' + act.id, {method: 'DELETE'});
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));

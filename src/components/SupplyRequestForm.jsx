@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React, {useState} from 'react';
 import useMaterialOptions from '../features/supply/useMaterialOptions';
 import { Check, Plus, X } from 'lucide-react';
@@ -127,10 +128,10 @@ function SupplyRequestForm({
             {badAmount && <p role="alert" style={{color:C.danger}}>В строке {idx+1} укажите количество больше нуля</p>}
             {(exact ? [exact] : matches.slice(0, 6)).map(row => (
               <div key={JSON.stringify([row.materialName,row.unit,row.workPackage])}>
-                {!exact && <button type="button" style={btnG} onClick={() =>
+                {!exact && <SubmitButton type="button" style={btnG} onClick={() =>
                   updateItem(idx, {materialName:row.materialName, unit:row.unit, workPackage:row.workPackage})}>
                   {row.materialName} · {row.unit} · {row.workPackage}
-                </button>}
+                </SubmitButton>}
                 {row.planQuantity != null && <span> По смете {row.planQuantity} {row.unit} </span>}
                 {excess > 0 && <span role="alert" style={{color:C.danger}}>В заявке сверх сметы {excess} {row.unit}. </span>}
                 {row.available > 0 && <span>На складе {row.available} {row.unit} · можно запросить выдачу</span>}
