@@ -40,11 +40,11 @@ export function createQuickActionHandlers({
     },
     [QUICK_ACTION_IDS.TRANSFER_MATERIAL]: async () => {
       const visible = listVisibleProjects(projects);
+      openPage('warehouse');
       const projectName = visible.length===1 ? visible[0].name : '';
       safeFn(setNewTransfer)(createMaterialTransferForm({items:[],fromLocation:projectName}));
       safeFn(setSelectedWarehouseProject)(projectName);
       safeFn(setWarehouseTab)('objects');
-      openPage('warehouse');
       safeFn(setShowTransferForm)(true);
       closeAction();
     },
