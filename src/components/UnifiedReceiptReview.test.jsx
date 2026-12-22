@@ -44,7 +44,7 @@ test('an HTML resolve failure stays in Russian and keeps the prefilled confirm',
   expect(screen.queryByText(/Unexpected token/)).not.toBeInTheDocument();
 });
 test('actual quantity starts blank, requires confirmation and prevents duplicate posting', async()=>{
-  fetch.mockResolvedValueOnce(response(match)).mockResolvedValueOnce(response({status:'accepted'}));
+  fetch.mockResolvedValueOnce(response(match)).mockResolvedValueOnce(response({ok:true,warehouseInvoiceIds:[42]}));
   render(<UnifiedReceiptReview API="/api" scan={scan}/>);
   const qty = await screen.findByLabelText('Фактически принято: Цемент');
   const button = screen.getByText('Подтвердить фактическую приёмку');
@@ -177,7 +177,7 @@ const chooseCandidate = async (label = 'Проверить выбранную о
 
 test('ambiguous choice requires separate selection confirmation and rechecks before posting',async()=>{
   fetch.mockResolvedValueOnce(response({status:'ambiguous',candidateBatches:[candidate,{...candidate,id:22}]}))
-    .mockResolvedValueOnce(response(match)).mockResolvedValueOnce(response({status:'accepted'}));
+    .mockResolvedValueOnce(response(match)).mockResolvedValueOnce(response({ok:true,warehouseInvoiceIds:[42]}));
   render(<UnifiedReceiptReview API="/api" scan={{...scan,companyId:7}}/>);
   const options=await screen.findAllByRole('radio');
   const button=screen.getByText('Проверить выбранную отгрузку');
@@ -226,7 +226,7 @@ test('invoice selection requires new waybill upload and keeps only actual waybil
   fetch.mockResolvedValueOnce(response({url:'/invoice-original'})).mockResolvedValueOnce(response({ok:true,data:paymentScan.parsed}))
     .mockResolvedValueOnce(response({status:'source_selection',requiresWaybill:true,candidateBatches:[candidate]}))
     .mockResolvedValueOnce(response({url:'/waybill-original'})).mockResolvedValueOnce(response({ok:true,data:scan.parsed}))
-    .mockResolvedValueOnce(response(match)).mockResolvedValueOnce(response({status:'accepted'}));
+    .mockResolvedValueOnce(response(match)).mockResolvedValueOnce(response({ok:true,warehouseInvoiceIds:[42]}));
   const view=render(<Scanner onDraft={draft}/>);pick(view.container);
   await chooseCandidate('Загрузить фактическую накладную');
   await screen.findByLabelText('Оригиналы документа');
@@ -458,4 +458,58 @@ test('a warehouse without a project provides a handoff note, not an invalid task
   expect(screen.getByLabelText(/Скопируйте для бухгалтера/).value).toContain('Не хватает 2 м');
   expect(fetch).not.toHaveBeenCalled();
   sessionStorage.clear();
+});
+
+const delivery = {id:123,materialName:'Кабель',unit:'м',shippedQuantity:20};
+test.each([{}, {ok:false,detail:'Отказ склада'}, {ok:true}, {ok:true,delivery:{id:99},invoiceId:2}])(
+  'unconfirmed HTTP 200 keeps actual quantity and shortage %j', async body => {
+    const done = jest.fn();
+    fetch.mockResolvedValueOnce(response(body));
+    const draft = {companyId:5,receiverId:7,location:'Школа',delivery,originalUrls:[]};
+    const view = render(<UnifiedReceiptReview API="/api" scan={draft} onConfirmed={done}/>);
+    fireEvent.change(screen.getByLabelText('Количество Кабель'),{target:{value:'18'}});
+    fireEvent.click(screen.getByText('Подтвердить приёмку'));
+    await screen.findByText(/Сервер не подтвердил|Отказ склада/);
+    expect(done).not.toHaveBeenCalled();
+    view.unmount();
+    render(<UnifiedReceiptReview API="/api" scan={draft} onConfirmed={done}/>);
+    expect(screen.getByLabelText('Количество Кабель')).toHaveValue(18);
+    expect(screen.getByText('Не хватает 2 м')).toBeInTheDocument();
+    sessionStorage.clear();
+  });
+
+test('a confirmed full shortage needs no warehouse invoice', async () => {
+  const done = jest.fn();
+  fetch.mockResolvedValueOnce(response({ok:true,delivery:{id:123},invoiceId:null}));
+  render(<UnifiedReceiptReview API="/api" scan={{delivery,originalUrls:[]}} onConfirmed={done}/>);
+  fireEvent.change(screen.getByLabelText('Количество Кабель'),{target:{value:'0'}});
+  fireEvent.click(screen.getByText('Подтвердить приёмку'));
+  await waitFor(()=>expect(done).toHaveBeenCalledTimes(1));
+});
+
+test('matched document with no receipt for positive goods cannot complete', async () => {
+  const done = jest.fn();
+  fetch.mockResolvedValueOnce(response(match)).mockResolvedValueOnce(response({ok:true,warehouseInvoiceIds:[]}));
+  render(<UnifiedReceiptReview API="/api" scan={scan} onConfirmed={done}/>);
+  const qty = await screen.findByLabelText('Фактически принято: Цемент');
+  fireEvent.change(qty,{target:{value:'8'}});
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByText('Подтвердить фактическую приёмку'));
+  await screen.findByText(/Сервер не подтвердил/);
+  expect(qty).toHaveValue(8);
+  expect(done).not.toHaveBeenCalled();
+});
+
+test('chief engineer cannot bypass a missing match or accept a different delivery', async () => {
+  fetch.mockResolvedValueOnce(response({status:'no_match'})).mockResolvedValueOnce(response(match));
+  const view = render(<UnifiedReceiptReview API="/api" scan={{...scan,delivery}} requiredDelivery={delivery}/>);
+  await screen.findByText(/Поставка по накладной не найдена/);
+  expect(screen.queryByText('Оформить отдельный документ')).toBeNull();
+  expect(screen.queryByText('Подтвердить приёмку')).toBeNull();
+  view.unmount();
+  render(<UnifiedReceiptReview API="/api" scan={{...scan,delivery}} requiredDelivery={delivery}/>);
+  await screen.findByText(/Накладная относится к другой поставке/);
+  fireEvent.change(screen.getByLabelText('Фактически принято: Цемент'),{target:{value:'8'}});
+  fireEvent.click(screen.getByRole('checkbox'));
+  expect(screen.getByText('Подтвердить фактическую приёмку')).toBeDisabled();
 });

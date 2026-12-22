@@ -19,6 +19,7 @@ export default function ScanInvoiceModal({
   setNewInvoice,
   projects = [],
   unifiedReceipt = false,
+  requiredDelivery,
   onDocumentScanned,
   onReceiptConfirmed,
   onOpenReceipt,
@@ -381,7 +382,7 @@ export default function ScanInvoiceModal({
   return (
     <div style={{boxSizing:'border-box',paddingTop:'var(--safe-top)',paddingRight:'var(--safe-right)',paddingBottom:'var(--safe-bottom)',paddingLeft:'var(--safe-left)',position:'fixed',top:0,left:0,right:0,bottom:0,backgroundColor:'rgba(0,0,0,0.5)',zIndex:500,display:showScanInvoice?'flex':'none',alignItems:'center',justifyContent:'center'}}>
       <div className='mobile-modal' style={{...card,padding:isMobile?'16px':'20px',width:isMobile?'calc(100vw - 24px)':review?'700px':'340px',margin:isMobile?'12px':'20px',maxHeight:isMobile?'calc(100dvh - 24px)':'90vh',overflowY:'auto',boxSizing:'border-box'}}>
-        {review ? <UnifiedReceiptReview API={API} scan={review} onDifferentDocument={() => resetDocument()} onWaybillRequired={source => resetDocument({...source, requiresWaybill:true, receiptSourceScope:sourceScope, receiptSourceProjectId:review.projectId})} onConfirmed={result => { setNewInvoice(prev => ({...prev,receiptCompleted:true})); onReceiptConfirmed?.(result); }} onOpenReceipt={onOpenReceipt} onCancel={close} onNewDocument={confirmation => {
+        {review ? <UnifiedReceiptReview API={API} requiredDelivery={requiredDelivery} scan={review} onDifferentDocument={() => resetDocument()} onWaybillRequired={source => resetDocument({...source, requiresWaybill:true, receiptSourceScope:sourceScope, receiptSourceProjectId:review.projectId})} onConfirmed={result => { setNewInvoice(prev => ({...prev,receiptCompleted:true})); onReceiptConfirmed?.(result); }} onOpenReceipt={onOpenReceipt} onCancel={close} onNewDocument={confirmation => {
           const document = confirmation.receiptDocument;
           const draft = {...newInvoice, ...confirmation, ...(document ? {
             number:document.waybillNumber, date:document.waybillDate,
@@ -402,8 +403,9 @@ export default function ScanInvoiceModal({
         {scanError && <p role='alert'>{scanError}</p>}
         {newInvoice.requiresWaybill && <p role='status'>Выбрана отгрузка #{newInvoice.selectedBatchId} по счёту #{newInvoice.sourceSupplierInvoiceId}. Загрузите фактическую накладную или УПД. Счёт сохранён отдельно и не используется как подтверждение поставки.</p>}
         <b style={{color:C.text,fontSize:'15px',display:'block',marginBottom:'12px'}}>{newInvoice.manualReceiptReview ? 'Принять товар вручную' : '📷 Сканировать накладную / счёт'}</b>
+        {requiredDelivery && <p>Главный инженер принимает поставку на объект только по накладной. Загрузите оригинал для сверки.</p>}
         <label style={{display:'block',color:C.textSec,fontSize:'12px',fontWeight:700,marginBottom:'6px'}}>Куда принять</label>
-        <select aria-label="Куда принять" disabled={scanningInvoice || newInvoice.requiresWaybill} value={targetLocation || 'Основной склад'} onChange={e=>{ setLocationError(''); updateLocation(e.target.value); }} style={{width:'100%',boxSizing:'border-box',marginBottom:'12px',padding:'12px 14px',borderRadius:'12px',border:'1.5px solid '+C.border,backgroundColor:C.bg,color:C.text,fontSize:'14px'}}>
+        <select aria-label="Куда принять" disabled={scanningInvoice || !!requiredDelivery || newInvoice.requiresWaybill} value={targetLocation || 'Основной склад'} onChange={e=>{ setLocationError(''); updateLocation(e.target.value); }} style={{width:'100%',boxSizing:'border-box',marginBottom:'12px',padding:'12px 14px',borderRadius:'12px',border:'1.5px solid '+C.border,backgroundColor:C.bg,color:C.text,fontSize:'14px'}}>
           <option value='Основной склад'>📦 Основной склад</option>
           {projects.map(p=><option key={p.id || p.name} value={p.name}>🏗️ {p.name}</option>)}
         </select>

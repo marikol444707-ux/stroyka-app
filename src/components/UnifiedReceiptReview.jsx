@@ -31,7 +31,14 @@ export const receiptPayload = ({ parsed = {}, originalUrls = [], location = '', 
 const positiveId = value => Number.isSafeInteger(Number(value)) && Number(value) > 0;
 const accepted = line => Boolean(line.receivedAt || line.warehouseInvoiceId) || ['Принято', 'Проблема'].includes(line.status);
 
-export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfirmed, onOpenReceipt, onCancel, onDifferentDocument, onWaybillRequired, onOptionalScan }) {
+function requireReceipt(response, data, confirmed) {
+  if (!response.ok || data?.ok !== true || data.detail || data.error || !confirmed) {
+    const message = data?.detail || data?.error;
+    throw new Error(typeof message === 'string' && message ? message : 'Сервер не подтвердил приёмку. Проверьте поставку перед повтором.');
+  }
+}
+
+export default function UnifiedReceiptReview({ API, scan, requiredDelivery, onNewDocument, onConfirmed, onOpenReceipt, onCancel, onDifferentDocument, onWaybillRequired, onOptionalScan }) {
   const initialPayload = React.useMemo(() => receiptPayload(scan), [scan]);
   const [payload, setPayload] = React.useState(initialPayload);
   const [documentDraft, setDocumentDraft] = React.useState(initialPayload.document);
@@ -135,7 +142,8 @@ export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfi
   const remaining = lines.filter(line => !accepted(line));
   const matchedLocation = result?.matchedBatch?.project || payload.project || 'Основной склад';
   const destinationMismatch = Boolean(payload.project && result?.matchedBatch?.project && payload.project !== result.matchedBatch.project);
-  const valid = remaining.length > 0 && remaining.every(line => {
+  const wrongDelivery = requiredDelivery && !lines.some(line => String(line.id) === String(requiredDelivery.id));
+  const valid = !wrongDelivery && remaining.length > 0 && remaining.every(line => {
     const value = actual[line.id]?.receivedQuantity;
     return value !== undefined && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= Number(line.shippedQuantity);
   });
@@ -147,7 +155,9 @@ export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfi
     try {
       const response = await fetch(API + '/warehouse-receipts/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, physicalReceiptConfirmed: true, actualLines: remaining.map(line => ({ deliveryId: line.id, receivedQuantity: Number(actual[line.id].receivedQuantity), qualityStatus: actual[line.id].qualityStatus || 'Принято', qualityNotes: actual[line.id].qualityNotes || '', claimDescription: actual[line.id].claimDescription || '' })) }) });
       const data = await readApiJson(response);
-      if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Не удалось подтвердить приёмку');
+      const ids = data?.warehouseInvoiceIds;
+      const hasGoods = remaining.some(line => Number(actual[line.id].receivedQuantity) > 0);
+      requireReceipt(response, data, Array.isArray(ids) && ids.every(positiveId) && (!hasGoods || ids.length > 0));
       if (current !== generation.current) return;
       try { if (draftKey) sessionStorage.removeItem(draftKey); } catch { /* private mode */ }
       setComplete(true); onConfirmed?.(data);
@@ -166,9 +176,9 @@ export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfi
     setConfirmed(false); setSelectionConfirmed(false); setSelectedCandidate('');
     setDocumentDraft(prev => ({...prev, lines:prev.lines.map((line, i) => i === index ? {...line,[key]:value} : line)}));
   };
-  const showQuantity = Boolean(delivery) && !complete && result?.status !== 'match';
+  const showQuantity = !requiredDelivery && Boolean(delivery) && !complete && result?.status !== 'match';
   const confirmQuantity = async () => {
-    if (!delivery || submitting.current || complete) return;
+    if (!showQuantity || submitting.current) return;
     const quantity = Number(String(acceptedQty).replace(',', '.'));
     const shipped = Number(delivery.shippedQuantity ?? delivery.plannedQuantity);
     if (!Number.isFinite(quantity) || quantity < 0 || (Number.isFinite(shipped) && shipped >= 0 && quantity > shipped)) {
@@ -186,7 +196,9 @@ export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfi
         }),
       });
       const data = await readApiJson(response);
-      if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Не удалось подтвердить приёмку');
+      const matchingDelivery = String(data?.delivery?.id) === String(delivery.id);
+      requireReceipt(response, data, (!data?.delivery || matchingDelivery) &&
+        (quantity > 0 ? positiveId(data?.invoiceId) : matchingDelivery || data?.alreadyReceived === true));
       if (current !== generation.current) return;
       try { if (draftKey) sessionStorage.removeItem(draftKey); } catch { /* private mode */ }
       setComplete(true); onConfirmed?.(data);
@@ -249,6 +261,7 @@ export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfi
       <p>Поставщик: {result.matchedBatch?.documentParties?.supplier?.fullName || payload.document.supplierInn}. Покупатель: {result.matchedBatch?.documentParties?.buyer?.fullName || payload.document.buyerInn}.</p>
       <p>Место приёмки: {matchedLocation}{result.matchedBatch?.documentParties?.consignee?.deliveryAddress ? ` · ${result.matchedBatch.documentParties.consignee.deliveryAddress}` : ''}</p>
       {matchedLocation !== (payload.project || 'Основной склад') && <p role="alert">Отгрузка относится к объекту «{matchedLocation}». {destinationMismatch ? 'Выбран другой объект, приёмка заблокирована.' : 'Приход будет оформлен на склад этого объекта. Проверьте место фактической поставки.'}</p>}
+      {wrongDelivery && <p role="alert">Накладная относится к другой поставке. Выберите документ для этой поставки.</p>}
       {lines.map(line => <fieldset key={line.id} style={{marginBottom:12}}>
         <legend>{line.materialName} · {line.unit}</legend>
         {line.invoiceProgress && <p>По счёту #{line.invoiceProgress.sourceInvoiceId}: всего {line.invoiceProgress.orderedQuantity}, принято {line.invoiceProgress.acceptedQuantity}, осталось {line.invoiceProgress.remainingQuantity} {line.unit}.</p>}
@@ -274,7 +287,8 @@ export default function UnifiedReceiptReview({ API, scan, onNewDocument, onConfi
       </fieldset>
       <label><input type="checkbox" checked={selectionConfirmed} disabled={!chosenCandidate || documentChanged || busy} onChange={e=>setSelectionConfirmed(e.target.checked)}/>Подтверждаю выбранную отгрузку и связь с загруженным документом.</label>
       <button type="button" disabled={!canChoose} onClick={chooseCandidate}>{sourceChoice ? 'Загрузить фактическую накладную' : 'Проверить выбранную отгрузку'}</button>
-    </> : result?.status === 'no_match' && !paymentDocument && !payload.sourceSupplierInvoiceId && !payload.selectedBatchId ? <><p>{scan.manualEntry ? 'Заполните поставщика, позиции и количество. ИНН покупателя не обязателен. Файл можно приложить отдельно.' : 'Связанная отгрузка не найдена. Проверьте реквизиты и оригинал перед созданием отдельного документа.'}</p>{manualTotal > 0 && <p>Сумма строк: {manualTotal.toLocaleString('ru-RU', {minimumFractionDigits:2, maximumFractionDigits:2})} ₽</p>}<button type="button" disabled={!scan.manualEntry && documentDraft !== payload.document} onClick={() => onNewDocument?.({ newDocumentConfirmed: true, physicalReceiptConfirmed: Boolean(scan.manualEntry), manualQuantityConfirmed: Boolean(scan.manualEntry) && !payload.originalUrls.length, originalUrls: payload.originalUrls, receiptDocument: scan.manualEntry ? documentDraft : payload.document, totalWithVat: manualTotal || undefined, ...((scan.manualEntry ? documentDraft : payload.document).documentType === 'inventory_act' ? {inventoryOnly:true,accountingRequired:false,syncSupplierInvoice:false,selectedAction:'receive_stock_without_supplier',sourceType:'manual_main_receipt',supplierId:'',supplier:'',supplierName:'',isNewSupplier:false,newSupplierName:'',vat:'Без НДС',manualEntry:true} : {}) })}>{scan.manualEntry ? 'Подтвердить приёмку' : 'Оформить отдельный документ'}</button></> : result && <p role="alert">Требуется проверка: {result.reason || result.message || 'данных недостаточно или найдены несколько отгрузок'}. Приёмка заблокирована, оригиналы сохранены. Нажмите «Принять материал», затем «Ввести вручную»: укажите поставщика, позицию и количество. ИНН покупателя не обязателен.</p>}
+    </> : requiredDelivery && result?.status === 'no_match' ? <p role="alert">Поставка по накладной не найдена. Проверьте реквизиты или загрузите другой оригинал.</p>
+    : result?.status === 'no_match' && !paymentDocument && !payload.sourceSupplierInvoiceId && !payload.selectedBatchId ? <><p>{scan.manualEntry ? 'Заполните поставщика, позиции и количество. ИНН покупателя не обязателен. Файл можно приложить отдельно.' : 'Связанная отгрузка не найдена. Проверьте реквизиты и оригинал перед созданием отдельного документа.'}</p>{manualTotal > 0 && <p>Сумма строк: {manualTotal.toLocaleString('ru-RU', {minimumFractionDigits:2, maximumFractionDigits:2})} ₽</p>}<button type="button" disabled={!scan.manualEntry && documentDraft !== payload.document} onClick={() => onNewDocument?.({ newDocumentConfirmed: true, physicalReceiptConfirmed: Boolean(scan.manualEntry), manualQuantityConfirmed: Boolean(scan.manualEntry) && !payload.originalUrls.length, originalUrls: payload.originalUrls, receiptDocument: scan.manualEntry ? documentDraft : payload.document, totalWithVat: manualTotal || undefined, ...((scan.manualEntry ? documentDraft : payload.document).documentType === 'inventory_act' ? {inventoryOnly:true,accountingRequired:false,syncSupplierInvoice:false,selectedAction:'receive_stock_without_supplier',sourceType:'manual_main_receipt',supplierId:'',supplier:'',supplierName:'',isNewSupplier:false,newSupplierName:'',vat:'Без НДС',manualEntry:true} : {}) })}>{scan.manualEntry ? 'Подтвердить приёмку' : 'Оформить отдельный документ'}</button></> : result && <p role="alert">Требуется проверка: {result.reason || result.message || 'данных недостаточно или найдены несколько отгрузок'}. Приёмка заблокирована, оригиналы сохранены. Нажмите «Принять материал», затем «Ввести вручную»: укажите поставщика, позицию и количество. ИНН покупателя не обязателен.</p>}
     {onDifferentDocument && <button type="button" disabled={busy} onClick={onDifferentDocument}>Другой документ (сбросить черновик)</button>}
     <button type="button" disabled={busy} onClick={onCancel}>Закрыть</button>
   </section>;

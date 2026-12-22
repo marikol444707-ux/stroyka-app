@@ -723,7 +723,7 @@ export function SupplyRequestCard(props) {
               </form>
             )}
             {isMine && user?.role !== 'главный_инженер' && (request.status === 'Новая' || request.status === 'Подтверждена прорабом') && (
-              <button onClick={() => cancelSupply(request.id)} style={{ ...btnG, padding: '4px 10px', fontSize: '11px' }}>Отменить</button>
+              <SubmitButton pendingLabel="Отменяем…" onClick={() => cancelSupply(request.id)} style={{ ...btnG, padding: '4px 10px', fontSize: '11px' }}>Отменить</SubmitButton>
             )}
             {canDispatchKp && (
               <label style={{display:'inline-flex', alignItems:'center', gap:'6px', fontSize:'11px', color:C.text}}>

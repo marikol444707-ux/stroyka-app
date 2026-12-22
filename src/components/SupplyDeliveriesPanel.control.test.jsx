@@ -92,6 +92,18 @@ test('chief engineer may receive a pending site delivery only', () => {
     delivery(3), delivery(4,{project:'Объект',status:'Принято'}),
   ]})} />);
   expect(screen.getAllByRole('button',{name:'Принять'})).toHaveLength(1);
+  expect(screen.queryByText('Принять товар')).toBeNull();
+  fireEvent.click(screen.getByText('Принять'));
+  expect(screen.getByLabelText('Куда принять')).toHaveValue('Объект');
+  expect(screen.getByLabelText('Куда принять')).toBeDisabled();
+  expect(screen.queryByText('Подтвердить приёмку')).toBeNull();
+});
+
+test('accountants can review deliveries without warehouse posting actions', () => {
+  render(<SupplyDeliveriesPanel {...props({role:'бухгалтер',supplyDeliveries:[delivery(1)]})}/>);
+  expect(screen.getByText('Материал 1')).toBeInTheDocument();
+  expect(screen.queryByText('Принять товар')).toBeNull();
+  expect(screen.queryByText('Принять')).toBeNull();
 });
 
 test('finds pending returns on older receipts without granting actions for another company', () => {
