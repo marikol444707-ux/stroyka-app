@@ -58,6 +58,23 @@ class TransitPostgresTests(TestCase):
     def balances(self):
         return self.fixture.query('SELECT project,quantity FROM materials WHERE company_id=2 ORDER BY project')
 
+    def test_archived_destination_blocks_new_stock_but_preserves_transit_and_replay(self):
+        allocation = self.issue()
+        body = self.body(allocationId=allocation['id'], toProjectId=2, quantity='2')
+        first = self.post('/transfers', body)
+        before = self.balances()
+        for archived, status in [(True, 'В работе'), (False, ' Завершён '), (False, 'Закрытый')]:
+            with self.subTest(archived=archived, status=status):
+                self.fixture.query('UPDATE projects SET archived=%s,status=%s WHERE id=2 AND company_id=2',
+                                   (archived, status))
+                self.post('/transfers', dict(body, requestId=str(uuid4())), 409)
+                self.post('', self.body(rows=[dict(lotId=1, projectId=2, quantity='1')]), 409)
+                self.assertEqual(self.balances(), before)
+                self.assertEqual(self.post('/transfers', body), first)
+        received = self.receive(first['item'])
+        self.assertEqual(received['item']['status'], 'received')
+        self.assertEqual(len(received['item']['receipts']), 1)
+
     def test_stale_snapshot_cannot_downgrade_committed_transfer(self):
         allocation = self.issue()
         conn = self.fixture.get_db()

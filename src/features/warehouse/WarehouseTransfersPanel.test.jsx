@@ -38,11 +38,11 @@ async function fillReceipt() {
   fireEvent.change(screen.getByLabelText('Основание приёмки / расхождения'), { target: { value: 'Две единицы не приехали' } });
   fireEvent.click(screen.getByLabelText(/Подтверждаю фактическую приёмку/));
 }
-function expectReceiptDraft() {
+function expectReceiptDraft(confirmed = true) {
   expect(screen.getByLabelText('Ожидалось в этой приёмке')).toHaveValue('5');
   expect(screen.getByLabelText('Фактически принято')).toHaveValue('3');
   expect(screen.getByLabelText('Основание приёмки / расхождения')).toHaveValue('Две единицы не приехали');
-  expect(screen.getByLabelText(/Подтверждаю фактическую приёмку/)).toBeChecked();
+  expect(screen.getByLabelText(/Подтверждаю фактическую приёмку/).checked).toBe(confirmed);
 }
 test('receipt draft survives refresh and uses the newly loaded in-transit bound', async () => {
   render(<WarehouseTransfersPanel {...props} source={null} />);
@@ -52,8 +52,9 @@ test('receipt draft survives refresh and uses the newly loaded in-transit bound'
   fireEvent.click(screen.getByText('Обновить перемещения'));
   expectReceiptDraft();
   expect(screen.getByText('Подтвердить приёмку')).toBeDisabled();
-  await act(async () => finish(page([{ ...transfer, receivedQuantity: '8', inTransitQuantity: '2', status: 'partial' }])));
-  expectReceiptDraft();
+  await act(async () => finish(page([{ ...transfer, receivedQuantity: '8', inTransitQuantity: '2', status: 'partial',
+    receipts: [{id:91,allocationId:14,expectedQuantity:'8',quantity:'8',discrepancyQuantity:'0',reason:'До нас'}] }])));
+  expectReceiptDraft(false);
   expect(screen.getByText(/^Осталось в пути: 2 м/)).toBeInTheDocument();
   expect(screen.getByText('Подтвердить приёмку')).toBeDisabled();
 });
@@ -146,7 +147,8 @@ test('refresh after a lost receipt response retains the original command for a s
   await waitFor(() => expect(screen.getByText('Обновить перемещения')).toBeEnabled());
   expectReceiptDraft();
   expect(screen.getByText('Подтвердить приёмку')).toBeDisabled();
-  global.fetch = read;
+  global.fetch = jest.fn(async (_, options) => options.method === 'POST'
+    ? response({ok:true,requestId:JSON.parse(options.body).requestId,receiptId:41,item:withReceipt}) : page([withReceipt]));
   fireEvent.click(screen.getByText('Повторить перемещение безопасно'));
   await screen.findByText(/Перемещение сохранено/);
   expect(global.fetch.mock.calls.find(([, options]) => options?.method === 'POST')[1].body).toBe(first);
@@ -172,7 +174,7 @@ test.each(['3', '0'])('partial/short receipt quantity=%s requires physical confi
   const received = { ...transfer, receivedQuantity: quantity, inTransitQuantity: String(10 - Number(quantity)), status: 'discrepancy', receipts: [{ id: 1, quantity, expectedQuantity: '5', discrepancyQuantity: String(5 - Number(quantity)), allocationId: quantity === '0' ? null : 9, reason: 'Недостача', createdAt: '2026-09-16', createdBy: 'Иван' }] };
   let saved = false;
   global.fetch = jest.fn(async (url, options) => {
-    if (options?.method === 'POST') { saved = true; return response({ ok: true, requestId: JSON.parse(options.body).requestId, item: received }); }
+    if (options?.method === 'POST') { saved = true; return response({ ok: true, requestId: JSON.parse(options.body).requestId, receiptId: 1, item: received }); }
     return page([saved ? received : transfer]);
   });
   render(<WarehouseTransfersPanel {...props} source={null} />);
@@ -339,4 +341,73 @@ test('receipt opens inside the chosen transfer and cancel leaves other transfers
   expect(screen.queryByLabelText('Фактически принято')).not.toBeInTheDocument();
   expect(screen.getAllByRole('button', { name: 'Принять на объекте' })).toHaveLength(2);
   expect(global.fetch.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(0);
+});
+
+test.each([
+  ['Фактически принято', '2'], ['Ожидалось в этой приёмке', '6'],
+  ['Основание приёмки / расхождения', 'Пересчитали на объекте'],
+])('при изменении поля «%s» нужно заново подтвердить приёмку', async (field, value) => {
+  render(<WarehouseTransfersPanel {...props} source={null} />);
+  await fillReceipt();
+  expect(screen.getByText('Подтвердить приёмку')).toBeEnabled();
+  fireEvent.change(screen.getByLabelText(field), { target: { value } });
+  expect(screen.getByLabelText(/Подтверждаю фактическую/)).not.toBeChecked();
+  expect(screen.getByText('Подтвердить приёмку')).toBeDisabled();
+});
+
+test.each([{archived:true}, {status:'Завершён'}, {status:'Завершен'}, {status:'Архив'}, {status:'закрытый'}])(
+  'архивный объект не предлагается для новой отправки %j', async status => {
+    render(<WarehouseTransfersPanel {...props} projects={[...props.projects, {id:16,companyId:2,name:'Бывший',...status}]} />);
+    await fillDispatch();
+    expect(screen.queryByRole('option', {name:'Бывший'})).toBeNull();
+    expect(screen.getByText('Подтвердить отправку')).toBeEnabled();
+  });
+
+const receiptEvent = { id: 41, quantity: '3', expectedQuantity: '5', discrepancyQuantity: '2', allocationId: 99, reason: 'Две единицы не приехали' };
+const withReceipt = { ...transfer, receivedQuantity: '3', inTransitQuantity: '7', status: 'discrepancy', receipts:[receiptEvent] };
+test.each([
+  ['нет приёмки', {item:transfer}], ['не та приёмка', {receiptId:42}],
+  ['другая партия', {item:{...withReceipt,lotId:6}}], ['другой объект', {item:{...withReceipt,toProjectId:19}}],
+  ['есть ошибка', {error:'failed'}], ['неверное основание', {item:{...withReceipt,receipts:[{...receiptEvent,reason:'Иной акт'}]}}],
+  ['другой факт', {item:{...withReceipt,receivedQuantity:'4',inTransitQuantity:'6',
+    receipts:[{...receiptEvent,quantity:'4',discrepancyQuantity:'1'}]}}],
+])('ошибочный ответ приёмки сохраняет команду для повтора — %s', async (_, mismatch) => {
+  const submitted = [];
+  global.fetch = jest.fn(async (_, options) => {
+    if (options.method !== 'POST') return page([submitted.length > 1 ? withReceipt : transfer]);
+    submitted.push(options.body);
+    return response({ok:true,requestId:JSON.parse(options.body).requestId,receiptId:41,item:withReceipt,
+      ...(submitted.length === 1 ? mismatch : {})});
+  });
+  render(<WarehouseTransfersPanel {...props} source={null} />);
+  await fillReceipt();
+  await act(async () => { fireEvent.click(screen.getByText('Подтвердить приёмку')); });
+  expect(screen.queryByText(/Перемещение сохранено/)).toBeNull();
+  expect(props.onChanged).not.toHaveBeenCalled();
+  expectReceiptDraft();
+  fireEvent.click(screen.getByText('Повторить перемещение безопасно'));
+  await screen.findByText(/Перемещение сохранено/);
+  expect(submitted).toEqual([submitted[0], submitted[0]]);
+  expect(props.onChanged).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  {inTransitQuantity:'6'}, {receivedQuantity:'1'}, {status:'received'}, {fromProjectId:13},
+  {receipts:[{...receiptEvent,discrepancyQuantity:'1'}]},
+  {receipts:[{...receiptEvent,allocationId:null}]}, {receipts:[receiptEvent,receiptEvent]},
+  {quantity:'10.0000001'}, {inTransitQuantity:'1e1'},
+])('нельзя принять по несогласованным остаткам %j', async mismatch => {
+  global.fetch = jest.fn(async () => page([{...withReceipt,...mismatch}]));
+  await act(async () => { render(<WarehouseTransfersPanel {...props} source={null} />); });
+  expect(screen.queryByText('Принять на объекте')).toBeNull();
+  expect(screen.getByRole('alert')).toBeInTheDocument();
+});
+
+test('показывает точную недостачу и остаток в пути до отправки', async () => {
+  render(<WarehouseTransfersPanel {...props} source={null} />);
+  await fillReceipt();
+  fireEvent.change(screen.getByLabelText('Ожидалось в этой приёмке'),{target:{value:'0,3'}});
+  fireEvent.change(screen.getByLabelText('Фактически принято'),{target:{value:'0,1'}});
+  expect(screen.getByText(/Недостача в этой приёмке/)).toHaveTextContent('0,2 м');
+  expect(screen.getByText(/После приёмки в пути/)).toHaveTextContent('9,9 м');
 });

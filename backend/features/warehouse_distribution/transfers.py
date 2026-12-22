@@ -157,7 +157,7 @@ def dispatch(cur, deps, data, actor):
         return replay
     a, _ = source(cur,data.companyId,data.allocationId)
     check_transit_location(cur,data.companyId)
-    target = service.lock_projects(cur,data.companyId,[data.toProjectId])[data.toProjectId]
+    target = service.lock_projects(cur, data.companyId, [data.toProjectId], active_destination=True)[data.toProjectId]
     if data.toProjectId==a['project_id'] or data.quantity>service.remaining_entitlement(a):
         conflict('Передача превышает остаток распределения или объект совпадает')
     proof = quality.prepare_distribution_return(cur,deps,a)

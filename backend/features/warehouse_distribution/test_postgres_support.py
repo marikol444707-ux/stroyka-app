@@ -110,7 +110,7 @@ CREATE TABLE user_company_roles(id serial PRIMARY KEY, user_id integer NOT NULL 
     company_id integer NOT NULL REFERENCES companies(id), role text NOT NULL, staff_id integer,
     platform_account_id integer, assigned_projects jsonb DEFAULT '[]', assigned_packages jsonb DEFAULT '[]',
     active boolean DEFAULT TRUE, is_default boolean DEFAULT TRUE, UNIQUE(user_id,company_id,role));
-CREATE TABLE projects(id serial PRIMARY KEY, company_id integer, name text);
+CREATE TABLE projects(id serial PRIMARY KEY, company_id integer, name text, archived boolean DEFAULT false, status text);
 CREATE TABLE warehouse_invoices(id serial PRIMARY KEY, company_id integer, number text,
     supplier_name text DEFAULT 'Synthetic supplier',
     items jsonb, status text DEFAULT 'Принята', project text DEFAULT '', location text DEFAULT 'Основной склад',

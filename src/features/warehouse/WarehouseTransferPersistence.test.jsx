@@ -42,7 +42,12 @@ beforeEach(() => {
       let result = operations.get(body.requestId);
       if (!result) {
         if (Number(options.headers['X-Warehouse-Transfer-Draft-Revision']) !== server.revision) return ok({ detail: { code: 'warehouse_transfer_draft_conflict', message: 'Черновик перемещения изменён в другой вкладке' } }, 409);
-        result = { ok: true, requestId: body.requestId, item: { ...transfer, ...(path.endsWith('/receipts') ? {} : { quantity: body.quantity }) } };
+        result = path.endsWith('/receipts')
+          ? { ok:true, requestId:body.requestId, receiptId:1, item:{...transfer, receivedQuantity:body.quantity,
+              inTransitQuantity:String(10 - Number(body.quantity)), status:'discrepancy',
+              receipts:[{id:1, allocationId:51, quantity:body.quantity, expectedQuantity:body.expectedQuantity,
+                discrepancyQuantity:String(Number(body.expectedQuantity) - Number(body.quantity)), reason:body.reason}]} }
+          : {ok:true, requestId:body.requestId, item:{...transfer, quantity:body.quantity, inTransitQuantity:body.quantity, reason:body.reason}};
         operations.set(body.requestId, result);
         server = { ...server, revision: server.revision + 1, document: empty(), source: null, lastSave: null, lastOperation: { requestId: body.requestId, operationId: 70 } };
       }
