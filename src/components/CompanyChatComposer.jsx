@@ -20,7 +20,7 @@ export default function CompanyChatComposer({C, inp, btnO, companyChatMessage, s
             sendCompanyChatMessage(companyChatMessage,'');
           }
         }} style={{...inp,marginBottom:'0',resize:'none',height:'55px',flex:1,fontSize:'14px'}}/>
-        <button onClick={()=>sendCompanyChatMessage(companyChatMessage,'')} style={{...btnO,padding:'14px 22px',alignSelf:'flex-start'}}>➤</button>
+        <button aria-label="Отправить сообщение" title="Отправить сообщение" onClick={()=>sendCompanyChatMessage(companyChatMessage,'')} style={{...btnO,padding:'14px 22px',alignSelf:'flex-start'}}>➤</button>
       </div>
     </div>
   );

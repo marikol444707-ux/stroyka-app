@@ -346,7 +346,7 @@ export default function ProjectSitePublicationPage({
             <textarea placeholder="Текст публикации" value={marketingForm.body} onChange={event => setMarketingForm(prev => ({...prev, body: event.target.value}))} style={{...textarea, minHeight: '108px', gridColumn: isMobile ? 'auto' : 'span 2'}}/>
           </div>
 
-          <div style={{display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px'}}>
+          <div style={{alignItems:'center',display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px'}}>
             <button type="button" onClick={fillMarketingFromProject} style={btnG}><Globe2 size={14}/>Из объекта</button>
             <button type="button" onClick={createMarketingPublication} style={btnO}><Plus size={14}/>Создать пост</button>
           </div>

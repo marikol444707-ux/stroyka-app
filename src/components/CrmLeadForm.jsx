@@ -49,7 +49,7 @@ export default function CrmLeadForm({
           />
         </div>
       </div>
-      <div style={{display:'flex',gap:'10px',marginTop:'15px',flexWrap:'wrap'}}>
+      <div style={{alignItems:'center',display:'flex',gap:'10px',marginTop:'15px',flexWrap:'wrap'}}>
         <button onClick={onSave} style={{...btnO,flex:useCompactForm?'1 1 160px':'0 0 auto',justifyContent:'center',minHeight:useCompactForm?'44px':undefined}}><Check size={14}/>{editingItem?'Сохранить':'Добавить'}</button>
         <button onClick={onCancel} style={{...btnG,flex:useCompactForm?'1 1 140px':'0 0 auto',justifyContent:'center',minHeight:useCompactForm?'44px':undefined}}><X size={14}/>Отмена</button>
       </div>

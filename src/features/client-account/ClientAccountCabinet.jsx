@@ -135,7 +135,7 @@ function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout})
               {dashboard?.user?.name || user?.name || user?.email} · {dashboard?.user?.roleLabel || user?.role}
             </p>
           </div>
-          <div style={{display:'flex',gap:'8px',flexWrap:'wrap'}}>
+          <div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap'}}>
             <button onClick={loadDashboard} disabled={loading} style={{...btnG,display:'inline-flex',alignItems:'center',gap:'6px'}}>
               <RefreshCw size={16} /> Обновить
             </button>
@@ -198,7 +198,7 @@ function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout})
                   </div>
                   {chip(company.billingState?.label || (company.active ? 'Активна' : 'Отключена'), company.billingState?.level || (company.active ? 'success' : 'danger'))}
                 </div>
-                <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginTop:'10px'}}>
+                <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginTop:'10px'}}>
                   <div style={{...muted}}>Объекты<br/><b style={{color:C.text,fontSize:'16px'}}>{company.projectsCount}</b></div>
                   <div style={{...muted}}>Пользователи<br/><b style={{color:C.text,fontSize:'16px'}}>{company.activeUsersCount}/{company.usersCount}</b></div>
                 </div>

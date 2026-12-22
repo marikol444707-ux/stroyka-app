@@ -34,7 +34,7 @@ export default function WeatherPage({
           <button onClick={()=>setShowForm(!showForm)} style={btnO}><Plus size={14}/>Добавить запись</button>
         </div>
         {showForm&&(<div style={{...card,padding:'20px',marginBottom:'16px'}}>
-          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
+          <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
             <select value={newWeather.projectName} onChange={e=>setNewWeather({...newWeather,projectName:e.target.value})} style={{...inp,marginBottom:0}}><option value="">Выберите объект *</option>{projects.map(p=><option key={p.id} value={p.name}>{p.name}</option>)}</select>
             <input type="date" value={newWeather.date} onChange={e=>setNewWeather({...newWeather,date:e.target.value})} style={{...inp,marginBottom:0}}/>
             <select value={newWeather.condition} onChange={e=>setNewWeather({...newWeather,condition:e.target.value})} style={{...inp,marginBottom:0}}>{WEATHER_CONDITIONS.map(w=><option key={w}>{w}</option>)}</select>
@@ -42,7 +42,7 @@ export default function WeatherPage({
             <input placeholder="Скорость ветра (м/с)" type="number" step="any" inputMode="decimal" value={newWeather.windSpeed} onChange={e=>setNewWeather({...newWeather,windSpeed:e.target.value})} style={{...inp,marginBottom:0}}/>
             <input placeholder="Примечание" value={newWeather.notes} onChange={e=>setNewWeather({...newWeather,notes:e.target.value})} style={{...inp,marginBottom:0}}/>
           </div>
-          <div style={{display:'flex',gap:'8px',marginTop:'12px'}}><button onClick={()=>{saveWeather();setShowForm(false);}} style={btnO}><Check size={14}/>Сохранить</button><button onClick={()=>setShowForm(false)} style={btnG}><X size={14}/>Отмена</button></div>
+          <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px',marginTop:'12px'}}><button onClick={()=>{saveWeather();setShowForm(false);}} style={btnO}><Check size={14}/>Сохранить</button><button onClick={()=>setShowForm(false)} style={btnG}><X size={14}/>Отмена</button></div>
         </div>)}
         {projects.map(p=>{
           const pWeather=weatherLog.filter(w=>w.projectName===p.name).sort((a,b)=>b.date.localeCompare(a.date));
@@ -57,7 +57,7 @@ export default function WeatherPage({
             </div>
           </div>);
         })}
-        {weatherLog.length===0&&<div style={{...card,padding:'40px',textAlign:'center',color:C.textMuted}}><CloudSun size={48} style={{marginBottom:'15px',opacity:0.3}}/><p>Записей нет</p></div>}
+        {weatherLog.length===0&&<div style={{...card,padding:'40px',textAlign:'center',color:C.textMuted}}><CloudSun size={48} style={{marginBottom:'15px',opacity:0.3}}/><p>Погода попадёт в журнал производства работ. Нажмите «Добавить запись» и выберите объект.</p></div>}
       </div>)}
 
       {weatherTab==='jpr'&&(<div>

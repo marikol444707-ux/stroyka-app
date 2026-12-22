@@ -340,7 +340,7 @@ export default function WarehouseOperationsPanel({
             onChange={e => setNewMovement({ ...newMovement, notes: e.target.value, saveError: '' })}
             style={{ ...inp, marginTop: '10px' }}
           />
-          <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap:'wrap' }}>
+          <div style={{alignItems:'center', display: 'flex', gap: '8px', marginTop: '10px', flexWrap:'wrap' }}>
             <button disabled={!canSubmitMovement} onClick={() => submitMovement(false)}
               style={{...btnO,flex:'1 1 100%',justifyContent:'center',opacity:canSubmitMovement?1:0.55}}>
               {movementBusy ? 'Перемещаем…' : selectedMaterials.length ? `Переместить ${selectedMaterials.length} ${positionWord}` : 'Переместить материалы'}
@@ -371,7 +371,7 @@ export default function WarehouseOperationsPanel({
               <div key={index} style={{padding:'12px',borderRadius:'12px',backgroundColor:C.bgWhite,border:'1.5px solid '+C.border,display:'grid',gap:'8px'}}>
                 <b style={{color:C.text,fontSize:'13px',lineHeight:'1.35',overflowWrap:'anywhere'}}>{movement.materialName}</b>
                 <WarehouseMovementSource movement={movement} invoices={warehouseInvoices} C={C} />
-                <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',fontSize:'12px',color:C.textSec}}>
+                <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',fontSize:'12px',color:C.textSec}}>
                   <span style={{overflowWrap:'anywhere'}}><b style={{color:C.text}}>Откуда:</b> {movement.fromLocation || '—'}</span>
                   <span style={{overflowWrap:'anywhere'}}><b style={{color:C.text}}>Куда:</b> {movement.toLocation || '—'}</span>
                   <span><b style={{color:C.text}}>Кол-во:</b> {movement.quantity} {movement.unit}</span>
@@ -446,7 +446,7 @@ export default function WarehouseOperationsPanel({
         {showForm && (
           <div onChange={() => setNewTool(prev => (prev?.saveError ? { ...prev, saveError: '' } : prev))} style={{ ...card, padding: '20px', marginBottom: '15px' }}>
             <FormErrorNotice message={newTool?.saveError} onClose={() => setNewTool({ ...newTool, saveError: '' })} />
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+            <div className="grid-2-mobile-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
               <input
                 placeholder="Название *"
                 value={newTool.name}
@@ -482,7 +482,7 @@ export default function WarehouseOperationsPanel({
                 style={{ ...inp, marginBottom: 0, gridColumn: 'span 2', height: '60px', resize: 'vertical' }}
               />
             </div>
-            <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
+            <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px', marginTop: '12px' }}>
               <button onClick={saveTool} style={btnO}>
                 <Check size={14} />
                 {editingItem ? 'Сохранить' : 'Добавить'}
@@ -535,7 +535,7 @@ export default function WarehouseOperationsPanel({
                     )}
                   </td></>}
                   <td style={tblC}>
-                    <div style={{ display: 'flex', gap: '4px' }}>
+                    <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
                       {tool.status === 'На складе' && isProrab() && (
                         <button onClick={() => setShowIssueToolModal(tool)} style={{ ...btnO, padding: '4px 8px', fontSize: '11px' }}>
                           Выдать
@@ -546,7 +546,7 @@ export default function WarehouseOperationsPanel({
                           Вернуть
                         </button>
                       )}
-                      <button
+                      <button aria-label="Редактировать" title="Редактировать"
                         onClick={() => {
                           setEditingItem(tool);
                           setNewTool({ ...tool, cost: String(tool.cost) });
@@ -556,7 +556,7 @@ export default function WarehouseOperationsPanel({
                       >
                         <Edit2 size={11} />
                       </button>
-                      <button onClick={() => deleteTool(tool.id)} style={{ ...btnR, padding: '4px 8px' }}>
+                      <button aria-label="Удалить инструмент" title="Удалить инструмент" onClick={() => deleteTool(tool.id)} style={{ ...btnR, padding: '4px 8px' }}>
                         <Trash2 size={11} />
                       </button>
                     </div>
@@ -618,7 +618,7 @@ export default function WarehouseOperationsPanel({
 
         {showForm && (
           <div style={{ ...card, padding: '20px', marginBottom: '15px' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+            <div className="grid-2-mobile-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
               <select
                 value={newInventory.project}
                 onChange={e => setNewInventory({ ...newInventory, project: e.target.value })}
@@ -634,7 +634,7 @@ export default function WarehouseOperationsPanel({
                 style={{ ...inp, marginBottom: 0 }}
               />
             </div>
-            <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
+            <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px', marginTop: '12px' }}>
               <button
                 onClick={async () => {
                   if (!newInventory.project || !newInventory.date) return setInventoryError('Выберите объект и дату');
@@ -678,7 +678,7 @@ export default function WarehouseOperationsPanel({
           <div style={{ ...card, padding: '20px', marginBottom: '15px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
               <b style={{ color: C.text }}>{'Инвентаризация: ' + selectedInventory.project}</b>
-              <div style={{ display: 'flex', gap: '6px' }}>
+              <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
                 <button
                   onClick={async () => {
                     const items = await fetch(API + '/inventory/' + selectedInventory.id + '/items').then(r => r.json());
@@ -699,7 +699,7 @@ export default function WarehouseOperationsPanel({
             {materials
               .filter(material => material.project === selectedInventory.project)
               .map(material => (
-                <div
+                <div className="grid-3-mobile-1"
                   key={material.id}
                   style={{
                     display: 'grid',
@@ -752,7 +752,7 @@ export default function WarehouseOperationsPanel({
               <b style={{ color: C.text, fontSize: '13px' }}>{'Инвентаризация: ' + inv.project}</b>
               <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>{inv.date}</p>
             </div>
-            <div style={{ display: 'flex', gap: '6px' }}>
+            <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
               <button onClick={() => setSelectedInventory(inv)} style={btnG}>
                 <Edit2 size={13} />
                 Открыть

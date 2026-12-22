@@ -37,7 +37,7 @@ export default function EstimatesListToolbar({
     <>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'15px',flexWrap:'wrap',gap:'10px'}}>
         <b style={{color:C.text,fontSize:'15px',fontWeight:'700'}}>Сметы</b>
-        {canCreate && <div className="section-actions" style={{display:'flex',gap:'8px'}}>
+        {canCreate && <div className="section-actions" style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
           <button
             onClick={() => {
               setGenerateForm({...emptyGenerateEstimateForm, status: allowActiveStatus ? 'Активная' : 'Черновик'});

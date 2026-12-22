@@ -46,7 +46,7 @@ export default function ProjectStagesTab({
 
       {showForm === 'stages' && (
         <div style={{ ...card, padding: '16px', marginBottom: '16px', backgroundColor: C.bg }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+          <div className="grid-2-mobile-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
             <input placeholder="Название этапа *" value={newStage.name} onChange={e => setNewStage({ ...newStage, name: e.target.value })} style={{ ...inp, marginBottom: 0 }} />
             <select value={newStage.status} onChange={e => setNewStage({ ...newStage, status: e.target.value })} style={{ ...inp, marginBottom: 0 }}>
               {STAGE_STATUSES.map(status => <option key={status}>{status}</option>)}
@@ -59,7 +59,7 @@ export default function ProjectStagesTab({
               <input type="range" min="0" max="100" value={newStage.progress} onChange={e => setNewStage({ ...newStage, progress: Number(e.target.value) })} style={{ flex: 1, accentColor: C.accent }} />
             </div>
           </div>
-          <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+          <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px', marginTop: '10px' }}>
             <button onClick={() => saveProjectStage(project.id, project.name)} style={btnO}><Check size={14} />Сохранить</button>
             <button onClick={() => setShowForm(false)} style={btnG}><X size={14} />Отмена</button>
           </div>
@@ -88,7 +88,7 @@ export default function ProjectStagesTab({
                   <select value={stage.status} onChange={async e => { await updateStage({ ...stage, status: e.target.value }); }} style={{ fontSize: '11px', padding: '3px 6px', border: '1.5px solid ' + C.border, borderRadius: '6px', cursor: 'pointer' }}>
                     {STAGE_STATUSES.map(status => <option key={status}>{status}</option>)}
                   </select>
-                  <button onClick={() => deleteStage(stage.id)} style={{ ...btnR, padding: '4px 8px' }}><Trash2 size={11} /></button>
+                  <button aria-label="Удалить запись" title="Удалить запись" onClick={() => deleteStage(stage.id)} style={{ ...btnR, padding: '4px 8px' }}><Trash2 size={11} /></button>
                 </div>
               )}
             </div>

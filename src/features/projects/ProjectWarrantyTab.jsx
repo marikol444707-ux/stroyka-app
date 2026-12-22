@@ -90,7 +90,7 @@ export default function ProjectWarrantyTab({
                 <input type="text" placeholder="ФИО + телефон" value={warrantyEditForm.warrantyContact || ''} onChange={event => setWarrantyEditForm({ ...warrantyEditForm, warrantyContact: event.target.value })} style={{ ...inp, marginBottom: 0 }} />
               </div>
             </div>
-            <div style={{ display: 'flex', gap: '8px' }}>
+            <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
               <button
                 onClick={async () => {
                   await fetch(API + '/projects/' + project.id, {
@@ -129,7 +129,7 @@ export default function ProjectWarrantyTab({
         <div style={{ ...card, padding: '16px', marginBottom: '14px', backgroundColor: C.bg, border: '1.5px solid ' + C.warningBorder }}>
           <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '8px' }}>📝 Новый дефект</b>
           <textarea placeholder="Описание дефекта *" value={newWarrantyDefect.description} onChange={event => setNewWarrantyDefect({ ...newWarrantyDefect, description: event.target.value })} style={{ ...inp, minHeight: '60px', marginBottom: '8px' }} />
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
+          <div className="grid-2-mobile-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
             <input type="date" value={newWarrantyDefect.foundAt} onChange={event => setNewWarrantyDefect({ ...newWarrantyDefect, foundAt: event.target.value })} title="Когда обнаружено" style={{ ...inp, marginBottom: 0 }} />
             <select value={newWarrantyDefect.severity} onChange={event => setNewWarrantyDefect({ ...newWarrantyDefect, severity: event.target.value })} style={{ ...inp, marginBottom: 0 }}>
               {['Низкий', 'Средний', 'Высокий', 'Критический'].map(severity => <option key={severity}>{severity}</option>)}
@@ -137,7 +137,7 @@ export default function ProjectWarrantyTab({
             <input placeholder="ФИО кто обнаружил" value={newWarrantyDefect.reportedBy} onChange={event => setNewWarrantyDefect({ ...newWarrantyDefect, reportedBy: event.target.value })} style={{ ...inp, marginBottom: 0 }} />
             <input placeholder="Телефон для связи" value={newWarrantyDefect.reporterPhone} onChange={event => setNewWarrantyDefect({ ...newWarrantyDefect, reporterPhone: event.target.value })} style={{ ...inp, marginBottom: 0 }} />
           </div>
-          <div style={{ display: 'flex', gap: '8px' }}>
+          <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
             <button
               onClick={async () => {
                 if (!newWarrantyDefect.description) {
@@ -165,7 +165,7 @@ export default function ProjectWarrantyTab({
         <div style={{ ...card, padding: '30px', textAlign: 'center', color: C.textMuted }}>Дефектов нет — гарантийных обращений по объекту не было.</div>
       ) : (
         <div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '10px', marginBottom: '12px' }}>
+          <div className="grid-3-mobile-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '10px', marginBottom: '12px' }}>
             <div style={{ ...card, padding: '10px', backgroundColor: C.dangerLight }}><p style={{ color: C.danger, fontSize: '11px', margin: '0 0 4px' }}>Открытых</p><b style={{ color: C.danger, fontSize: '16px' }}>{openCount}</b></div>
             <div style={{ ...card, padding: '10px', backgroundColor: C.successLight }}><p style={{ color: C.success, fontSize: '11px', margin: '0 0 4px' }}>Устранено</p><b style={{ color: C.success, fontSize: '16px' }}>{fixedCount}</b></div>
             <div style={{ ...card, padding: '10px', backgroundColor: C.bg }}><p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Всего</p><b style={{ color: C.text, fontSize: '16px' }}>{defects.length}</b></div>
@@ -182,7 +182,7 @@ export default function ProjectWarrantyTab({
                 <div style={{ display: 'flex', gap: '4px', alignItems: 'flex-start' }}>
                   <span style={badge(defect.status === 'Закрыт' ? C.success : defect.severity === 'Критический' ? C.danger : C.warning, defect.status === 'Закрыт' ? C.successLight : defect.severity === 'Критический' ? C.dangerLight : C.warningLight, defect.status === 'Закрыт' ? C.successBorder : defect.severity === 'Критический' ? C.dangerBorder : C.warningBorder)}>{defect.status || 'Открыт'}</span>
                   {defect.status !== 'Закрыт' && <button onClick={() => closeDefect(defect)} style={{ ...btnGr, padding: '4px 8px', fontSize: '11px' }}>Устранено</button>}
-                  <button onClick={() => deleteDefect(defect)} style={{ ...btnR, padding: '4px 8px' }}><Trash2 size={11} /></button>
+                  <button aria-label="Удалить запись" title="Удалить запись" onClick={() => deleteDefect(defect)} style={{ ...btnR, padding: '4px 8px' }}><Trash2 size={11} /></button>
                 </div>
               </div>
             </div>

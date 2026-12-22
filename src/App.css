@@ -458,3 +458,23 @@ button { touch-action: manipulation; }
 @container (min-width: 960px) {
   .assignment-draft-fields { grid-template-columns: 1.35fr 0.9fr 0.8fr 1.2fr; }
 }
+
+.form-date { display:grid; min-width:0; gap:4px; align-content:start; font-size:12px; }
+.form-date input { min-width:0; max-width:100%; }
+@media (max-width: 768px) {
+  .grid-2-mobile-1 > *, .grid-3-mobile-1 > * { min-width:0; grid-column:auto !important; }
+  .master-cabinet-nav button span { white-space:normal !important; overflow-wrap:anywhere; }
+}
+
+.estimate-match { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.estimate-match:focus { position:static; width:auto; height:auto; clip-path:none; padding:12px; }
+
+@media (max-width: 760px) {
+  .project-stock-table { min-width:0 !important; width:100%; display:block; }
+  .project-stock-table > thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+  .project-stock-table > tbody { display:block; }
+  .project-stock-table > tbody > tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin-bottom:12px; border:1px solid #94a3b8; border-radius:10px; }
+  .project-stock-table > tbody > tr > td { min-width:0; overflow-wrap:anywhere; white-space:normal !important; font-size:12px !important; }
+  .project-stock-table > tbody > tr > td:first-child { grid-column:1/-1; }
+  .project-stock-table td[data-column]::before { content:attr(data-column); display:block; font-weight:600; margin-bottom:3px; }
+}

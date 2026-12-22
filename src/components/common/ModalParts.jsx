@@ -15,7 +15,7 @@ export function ModalHeaderActions({status, statusVariant = 'warning', onClose, 
   return (
     <div style={{display: 'flex', alignItems: 'center', gap: '10px'}}>
       {status ? <span style={statusPillStyle(C, statusVariant)}>{status}</span> : null}
-      <button onClick={onClose} style={closeButtonStyle(btnG)}>
+      <button aria-label="Закрыть" title="Закрыть" onClick={onClose} style={closeButtonStyle(btnG)}>
         <X size={14}/>
       </button>
     </div>

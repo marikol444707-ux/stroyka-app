@@ -312,7 +312,7 @@ export default function AccountingContractsPanel({
       </div>
       {showForm && (
         <div style={{ ...card, padding: '20px', marginBottom: '16px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+          <div className="grid-2-mobile-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
             <select
               value={draftContract.masterId || ''}
               onChange={event => {
@@ -378,7 +378,7 @@ export default function AccountingContractsPanel({
               </div>
             );
           })()}
-          <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
+          <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px', marginTop: '12px' }}>
             <button onClick={submitContract} style={btnO}>
               <Check size={14} />
               Создать
@@ -471,7 +471,7 @@ export default function AccountingContractsPanel({
                       Просмотр
                     </button>
                     {!isBrigade && consents.find(consent => Number(consent.userId) === Number(row.masterId)) && <span style={renderBadge(C.success, C.successLight, C.successBorder)}>ПД ✅</span>}
-                    {!isBrigade && <button onClick={() => removeContract(row.id)} style={{ ...btnR, padding: '4px 8px' }}><Trash2 size={11} /></button>}
+                    {!isBrigade && <button aria-label="Удалить договор" title="Удалить договор" onClick={() => removeContract(row.id)} style={{ ...btnR, padding: '4px 8px' }}><Trash2 size={11} /></button>}
                     {canArchiveEmptyDuplicate && <button type="button" disabled={archiveBusyId === row.id} onClick={() => archiveEmptyDuplicate(row)} style={{...btnR, padding: '4px 8px'}} aria-label={'Убрать пустой дубль № ' + row.contractNumber}>Убрать пустой дубль</button>}
                   </div>
                 </div>

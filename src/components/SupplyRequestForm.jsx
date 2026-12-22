@@ -120,7 +120,7 @@ function SupplyRequestForm({
                 {[...new Set([...UNITS, it.unit].filter(Boolean))].map(u=><option key={u}>{u}</option>)}
               </select>
               {items.length>1
-                ? <button onClick={()=>removeItem(idx)} style={{...btnR,padding:'5px 8px'}}><X size={12}/></button>
+                ? <button aria-label="Убрать из списка" title="Убрать из списка" onClick={()=>removeItem(idx)} style={{...btnR,padding:'5px 8px'}}><X size={12}/></button>
                 : <span style={{width:'30px'}}/>}
             </div>
             {badName && <p role="alert" style={{color:C.danger}}>В строке {idx+1} укажите материал</p>}
@@ -158,7 +158,7 @@ function SupplyRequestForm({
       </div>
       {options.error && <p role="status">Не удалось загрузить материалы сметы. Проверьте название и единицу вручную.</p>}
       {error && <p role="alert" style={{color:C.danger,fontSize:'12px'}}>{error}</p>}
-      <div style={{display:'flex',gap:'8px',flexWrap:'wrap'}}>
+      <div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap'}}>
         <button onClick={submitValid} disabled={pending} aria-busy={pending} style={btnO}><Check size={14}/>{pending?'Создание…':'Создать заявку'}</button>
         <button onClick={()=>setShowSupplyForm(false)} disabled={pending} style={btnG}><X size={14}/>Отмена</button>
       </div>

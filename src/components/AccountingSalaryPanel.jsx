@@ -194,7 +194,7 @@ export default function AccountingSalaryPanel({
                             <span style={{ color: C.success, fontSize: '11px', fontWeight: '700' }}>✓ {formatRub(payment.amount)}</span>
                             {payment.npdReceipt && <span>Чек НПД № {payment.npdReceipt.number} от {payment.npdReceipt.date}</span>}
                             <ReceiptDownload companyId={company} receipt={payment.npdReceipt}/>
-                            <button
+                            <button aria-label="Удалить платёж" title="Удалить платёж"
                               onClick={async () => {
                                 if (!window.confirm('Отменить выплату?')) return;
                                 const response = await fetch(API + '/salary-payments/' + payment.id, { method: 'DELETE' });
@@ -241,10 +241,10 @@ export default function AccountingSalaryPanel({
         <RegistryExcel style={btnG} title={'Зарплата ' + salaryMonth} moneyFrom={3} disabled={!stateCurrent || !allRows.length}
           columns={['Сотрудник','Должность','Вид оплаты','База, ₽','Премия, ₽','Прочие удержания, ₽','Начислено, ₽','НДФЛ, ₽','Инструмент, ₽','К выплате, ₽','В т. ч. по актам, ₽','Остаток по актам, ₽']}
           rows={() => allRows.map(r => [r.name,r.role,r.payType,r.base,r.bonus,r.deductExtra,r.accrued+r.actAmount,r.ndfl,r.toolHold,r.net,r.actAmount,r.remaining])}/>
-        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-          <button onClick={() => { const d = new Date(salaryMonth + '-01'); d.setMonth(d.getMonth() - 1); setSalaryMonth(d.toISOString().slice(0, 7)); }} style={{ ...btnG, padding: '5px 10px' }}>‹</button>
+        <div style={{flexWrap:'wrap', display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <button aria-label="Предыдущий месяц" title="Предыдущий месяц" onClick={() => { const d = new Date(salaryMonth + '-01'); d.setMonth(d.getMonth() - 1); setSalaryMonth(d.toISOString().slice(0, 7)); }} style={{ ...btnG, padding: '5px 10px' }}>‹</button>
           <input type='month' value={salaryMonth} onChange={e => setSalaryMonth(e.target.value)} style={{ ...inp, marginBottom: 0, width: 'auto', padding: '5px 8px', fontSize: '12px' }} />
-          <button onClick={() => { const d = new Date(salaryMonth + '-01'); d.setMonth(d.getMonth() + 1); setSalaryMonth(d.toISOString().slice(0, 7)); }} style={{ ...btnG, padding: '5px 10px' }}>›</button>
+          <button aria-label="Следующий месяц" title="Следующий месяц" onClick={() => { const d = new Date(salaryMonth + '-01'); d.setMonth(d.getMonth() + 1); setSalaryMonth(d.toISOString().slice(0, 7)); }} style={{ ...btnG, padding: '5px 10px' }}>›</button>
         </div>
       </div>
       <div style={{ ...card, padding: '10px 14px', marginBottom: '12px', backgroundColor: C.infoLight, border: '1.5px solid ' + C.infoBorder, fontSize: '11px', color: C.info }}>
@@ -294,7 +294,7 @@ export default function AccountingSalaryPanel({
               <span style={{ color: C.text, fontSize: '12px' }}>{extra.name}</span>
               <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                 <b style={{ color: C.warning, fontSize: '13px' }}>{formatRub(Number(extra.amount || 0))}</b>
-                <button onClick={() => { const next = extras.filter(item => item.id !== extra.id); setPayrollExtra(monthStr, next); }} style={{ ...btnR, padding: '2px 6px', fontSize: '10px' }}>
+                <button aria-label="Удалить запись" title="Удалить запись" onClick={() => { const next = extras.filter(item => item.id !== extra.id); setPayrollExtra(monthStr, next); }} style={{ ...btnR, padding: '2px 6px', fontSize: '10px' }}>
                   <Trash2 size={10} />
                 </button>
               </div>

@@ -37,7 +37,7 @@ export default function AccountingExpenseReportsPanel({
       </div>
       {newExpenseReport && (
         <div style={{ ...card, padding: '16px', marginBottom: '14px', backgroundColor: C.bg }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
+          <div className="grid-2-mobile-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
             <select value={newExpenseReport.reportType} onChange={e => setNewExpenseReport({ ...newExpenseReport, reportType: e.target.value })} style={{ ...inp, marginBottom: 0 }}>
               {['Авансовый отчёт', 'Командировочные', 'Мелкий нал', 'Бензин/такси', 'Закупка материалов'].map(type => <option key={type}>{type}</option>)}
             </select>
@@ -55,7 +55,7 @@ export default function AccountingExpenseReportsPanel({
             <input type='date' value={newExpenseReport.dateFrom} onChange={e => setNewExpenseReport({ ...newExpenseReport, dateFrom: e.target.value })} title='С' style={{ ...inp, marginBottom: 0 }} />
             <input type='date' value={newExpenseReport.dateTo} onChange={e => setNewExpenseReport({ ...newExpenseReport, dateTo: e.target.value })} title='По' style={{ ...inp, marginBottom: 0 }} />
           </div>
-          <div style={{ display: 'flex', gap: '8px' }}>
+          <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
             <button
               onClick={async () => {
                 if (!newExpenseReport.employeeId || !newExpenseReport.projectId || !newExpenseReport.purpose || !newExpenseReport.issuedAmount) {
@@ -117,7 +117,7 @@ export default function AccountingExpenseReportsPanel({
                   </span>
                   {report.status === 'На утверждении' && (
                     <>
-                      <button
+                      <button aria-label="Утвердить отчёт" title="Утвердить отчёт"
                         onClick={async () => {
                           await fetch(API + '/expense-reports/' + report.id, {
                             method: 'PUT',
@@ -130,7 +130,7 @@ export default function AccountingExpenseReportsPanel({
                       >
                         ✅
                       </button>
-                      <button
+                      <button aria-label="Отклонить" title="Отклонить"
                         onClick={async () => {
                           await fetch(API + '/expense-reports/' + report.id, {
                             method: 'PUT',
@@ -145,7 +145,7 @@ export default function AccountingExpenseReportsPanel({
                       </button>
                     </>
                   )}
-                  <button
+                  <button aria-label="Удалить запись" title="Удалить запись"
                     onClick={async () => {
                       if (!window.confirm('Удалить?')) return;
                       await fetch(API + '/expense-reports/' + report.id, { method: 'DELETE' });

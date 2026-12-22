@@ -215,7 +215,7 @@ export function ClientUserDeleteModal({users, companyId, sendJson, onClose, onDo
           style={{width: '100%', boxSizing: 'border-box', marginBottom: '12px', border: '1px solid ' + border, borderRadius: '8px', padding: '8px', font: 'inherit'}}
         />
         {error && <p style={{color: danger, fontSize: '12px', margin: '0 0 10px', whiteSpace: 'pre-wrap'}}>{error}</p>}
-        <div style={{display: 'flex', gap: '8px', justifyContent: 'flex-end'}}>
+        <div style={{alignItems:'center',flexWrap:'wrap',display: 'flex', gap: '8px', justifyContent: 'flex-end'}}>
           <button type="button" onClick={onClose} disabled={busy} style={{padding: '8px 12px'}}>Отмена</button>
           <button type="submit" disabled={!ready} style={{padding: '8px 12px', background: danger, color: '#fff', border: 'none', borderRadius: '8px', opacity: ready ? 1 : 0.55}}>
             {busy ? 'Удаляем…' : 'Удалить пользователя'}

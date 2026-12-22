@@ -1,6 +1,7 @@
 import React,{useRef,useState} from 'react';
 
 export default function StockWriteoff({API,companyId,stock,rows,refreshData,btnO,inp}) {
+  const [open,setOpen]=useState(false);
   const [id,choose]=useState('');
   const [lotId,setLot]=useState('');
   const [quantity,setQuantity]=useState('');
@@ -34,9 +35,9 @@ export default function StockWriteoff({API,companyId,stock,rows,refreshData,btnO
     } catch {setNotice('Нет подтверждения. Проверьте историю склада перед повтором.');}
     finally { pending.current=false; setBusy(false); }
   };
-  return <details style={{marginBottom:12}}>
-    <summary style={{cursor:'pointer',padding:12}}>Списание материалов</summary>
-    <form onSubmit={submit} style={{display:'grid',gap:8,maxWidth:540}}>
+  return <section style={{marginBottom:12}}>
+    <button type="button" style={{...btnO,marginBottom:8}} aria-expanded={open} disabled={busy} onClick={()=>setOpen(!open)}>Списание материалов</button>
+    <form hidden={!open} onSubmit={submit} style={{display:open?'grid':'none',gap:8,maxWidth:540}}>
       <label>Остаток для списания<select style={inp} value={id} onChange={e=>{choose(e.target.value);setLot('');setQuantity('');}}>
         <option value="">{options.length?'Выберите материал':'Нет доступных остатков'}</option>
         {options.map(r=><option value={r.id} key={r.id}>{[r.project,r.workPackage,r.name,r.quantity+' '+r.unit].filter(Boolean).join(' · ')}</option>)}
@@ -48,8 +49,9 @@ export default function StockWriteoff({API,companyId,stock,rows,refreshData,btnO
       <label>Списать количество<input type="number" inputMode="decimal" min="0.000001" step="0.000001"
         max={row?.quantity} style={inp} value={quantity} onChange={e=>setQuantity(e.target.value)}/></label>
       <label>Причина списания<input style={inp} maxLength={40} value={reason} onChange={e=>setReason(e.target.value)}/></label>
-      <button disabled={!valid || busy} type="submit" style={btnO}>Списать</button>
+      <button disabled={!valid || busy} type="submit" style={btnO}>{busy?'Сохраняем…':'Сохранить списание'}</button>
+      <button type="button" style={{...btnO,background:'#475569'}} disabled={busy} onClick={()=>{setOpen(false); choose('');setLot('');setReason('');setQuantity('');setNotice('');}}>Отмена</button>
       {notice && <p role="status">{notice}</p>}
     </form>
-  </details>;
+  </section>;
 }

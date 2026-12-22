@@ -70,7 +70,7 @@ export default function WarehouseMaterialControlOverview({
             </div>
             {(isFinanceUser||isLeadershipUser)&&<p style={{color:C.textMuted,margin:'6px 0 0',fontSize:'11px'}}>План материалов: {formatRub(s.planSum)} · Оприходовано: {formatRub(s.suppliedSum)}</p>}
           </div>
-          <div style={{display:'flex',gap:'6px',flexWrap:'wrap',justifyContent:'flex-end'}}>
+          <div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap',justifyContent:'flex-end'}}>
             <button onClick={()=>{setSelectedWarehouseProject(p.name);setWarehouseTab('objects');}} style={{...btnB,padding:'6px 10px',fontSize:'12px'}}><Eye size={13}/>Открыть</button>
             <button onClick={()=>showPreview(buildMaterialRequirementContent(p.name),'Потребность материалов — '+p.name)} style={{...btnG,padding:'6px 10px',fontSize:'12px'}}><Printer size={13}/>Печать</button>
           </div>

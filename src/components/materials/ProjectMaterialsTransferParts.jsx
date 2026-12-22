@@ -159,7 +159,7 @@ export function TransferQuantityBlock({
                 />
                 <span style={{fontSize: '12px', color: C.textSec}}>{item.unit}</span>
                 {updateTransferItems && (
-                  <button type="button" onClick={() => removeItem(item)} style={{padding: '6px 9px', border: '1px solid ' + C.border, borderRadius: '7px', backgroundColor: C.bgWhite, color: C.textSec, cursor: 'pointer'}}>
+                  <button aria-label="Убрать из списка" title="Убрать из списка" type="button" onClick={() => removeItem(item)} style={{padding: '6px 9px', border: '1px solid ' + C.border, borderRadius: '7px', backgroundColor: C.bgWhite, color: C.textSec, cursor: 'pointer'}}>
                     <X size={12}/>
                   </button>
                 )}
@@ -313,7 +313,7 @@ export function MaterialTransferForm({
   return (
     <div style={{...card, padding: '20px', marginBottom: '16px'}}>
       <h3 style={{color: C.text, marginBottom: '15px', fontWeight: '700'}}>Передача материала исполнителю</h3>
-      <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px'}}>
+      <div className="grid-2-mobile-1" style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px'}}>
         <select
           value={projectName}
           onChange={() => {}}
@@ -400,7 +400,7 @@ export function MaterialTransferForm({
           Для выдачи материала мастеру, бригадиру или субподрядчику выберите пакет работ. Потом списание в ЖПР пройдет только в этом же пакете.
         </div>
       )}
-      <div style={{display: 'flex', gap: '8px', marginTop: '12px'}}>
+      <div style={{alignItems:'center',flexWrap:'wrap',display: 'flex', gap: '8px', marginTop: '12px'}}>
         <button onClick={saveTransfer} disabled={!canSaveTransfer} style={{...btnO, opacity: canSaveTransfer ? 1 : 0.55, cursor: canSaveTransfer ? 'pointer' : 'not-allowed'}}><Check size={14}/>Передать</button>
         <button onClick={() => setShowTransferForm(false)} style={btnG}><X size={14}/>Отмена</button>
       </div>
@@ -466,9 +466,9 @@ export function TransfersTable({
                     <Check size={11}/>Подписать
                   </button>
                 )}
-                <button onClick={() => showPreview(buildM15Content(t), 'М-15 № ' + t.id)} style={{...btnB, padding: '4px 8px', marginLeft: '4px'}} title="Печать М-15 (накладная на отпуск)">🖨️</button>
+                <button aria-label="Печать М-15 (накладная на отпуск)" onClick={() => showPreview(buildM15Content(t), 'М-15 № ' + t.id)} style={{...btnB, padding: '4px 8px', marginLeft: '4px'}} title="Печать М-15 (накладная на отпуск)">🖨️</button>
                 {!t.signed ? (
-                  <button onClick={() => deleteTransfer(t)} style={{...btnR, padding: '4px 8px', marginLeft: '4px'}} title="Удалить неподписанную передачу и вернуть материал на склад">
+                  <button aria-label="Удалить неподписанную передачу и вернуть материал на склад" onClick={() => deleteTransfer(t)} style={{...btnR, padding: '4px 8px', marginLeft: '4px'}} title="Удалить неподписанную передачу и вернуть материал на склад">
                     <Trash2 size={11}/>
                   </button>
                 ) : (

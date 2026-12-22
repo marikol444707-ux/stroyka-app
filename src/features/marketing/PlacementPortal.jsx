@@ -21,9 +21,9 @@ function Calendar({info}){
   const days=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0)).getUTCDate();
   return <section aria-label="Календарь размещений" className="mp-calendar">
     <div className="mp-row">
-      <button type="button" aria-label="Предыдущий месяц" disabled={!shift} onClick={()=>setShift(shift-1)}>‹</button>
+      <button  title="Предыдущий месяц" type="button" aria-label="Предыдущий месяц" disabled={!shift} onClick={()=>setShift(shift-1)}>‹</button>
       <strong>{monthName.format(first)}</strong>
-      <button type="button" aria-label="Следующий месяц" disabled={iso(day(days+1))>info.until} onClick={()=>setShift(shift+1)}>›</button>
+      <button  title="Следующий месяц" type="button" aria-label="Следующий месяц" disabled={iso(day(days+1))>info.until} onClick={()=>setShift(shift+1)}>›</button>
     </div>
     <div className="mp-days">
       {['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=><small key={d}>{d}</small>)}

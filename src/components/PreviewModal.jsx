@@ -89,7 +89,7 @@ export default function PreviewModal({content, title, onClose, onPrint, companyR
       <div className="document-preview-modal" role="dialog" aria-modal="true" aria-label={title} style={{backgroundColor:'white',borderRadius:'16px',width:'820px',maxWidth:'95%',maxHeight:'90vh',display:'flex',flexDirection:'column',boxShadow:'0 20px 60px rgba(0,0,0,0.2)'}}>
         <div className="document-preview-header" style={{padding:'16px 24px',borderBottom:'1px solid #e5e7eb',display:'flex',justifyContent:'space-between',alignItems:'center',backgroundColor:'#f9fafb',borderRadius:'16px 16px 0 0'}}>
           <b style={{color:'#111827',fontSize:'15px'}}>{isEstimateSummary ? 'Изменения сметы' : '📄 '+title}</b>
-          <div className="document-preview-actions" style={{display:'flex',gap:'10px'}}>
+          <div className="document-preview-actions" style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'10px'}}>
             {statement && ['pdf','xlsx'].map(format=><button key={format} type="button"
               aria-label={'Скачать '+format.toUpperCase()} disabled={blocked || stale || downloading}
               onClick={()=>download(format)} style={{minWidth:56,borderRadius:8,border:'1px solid #94a3b8',

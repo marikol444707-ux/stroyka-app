@@ -79,7 +79,7 @@ export default function EstimateImportValidationBanner({
             </button>
           )}
           {canClearManualWarnings && (
-            <button onClick={()=>setImportValidationWarnings([])} style={{background:'none',border:'none',cursor:'pointer',fontSize:'16px',color:C.textSec}}>×</button>
+            <button aria-label="Закрыть" title="Закрыть" onClick={()=>setImportValidationWarnings([])} style={{background:'none',border:'none',cursor:'pointer',fontSize:'16px',color:C.textSec}}>×</button>
           )}
         </div>
       </div>

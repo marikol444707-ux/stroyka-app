@@ -28,7 +28,7 @@ export default function MasterHistoryPage({
   return (
     <div>
       <h3 style={{ color: C.text, marginBottom: '14px', fontSize: '18px', fontWeight: '700' }}>📅 История работ по дням</h3>
-      <div style={{ background: 'linear-gradient(135deg,#f97316,#ea580c)', padding: '16px 20px', borderRadius: '12px', marginBottom: '14px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+      <div className="grid-2-mobile-1" style={{ background: 'linear-gradient(135deg,#f97316,#ea580c)', padding: '16px 20px', borderRadius: '12px', marginBottom: '14px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
         <div>
           <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: '11px', margin: 0 }}>Принято всего</p>
           <b style={{ color: 'white', fontSize: '18px' }}>{formatRub(acceptedTotal)}</b>

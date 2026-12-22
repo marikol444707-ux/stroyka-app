@@ -138,7 +138,7 @@ export default function ProjectBrigadeCreateForm({
           {availableContracts.map(contract=><option key={contract.id} value={contract.id}>{contract.brigadeName} · договор №{contract.id}</option>)}
         </select>
       </label>}
-      <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px'}}>
+      <div className="grid-2-mobile-1" style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px'}}>
         <select value={newBrigadeContract.contractorType} onChange={e => setNewBrigadeContract({...newBrigadeContract, contractorType: e.target.value})} style={{...inp, marginBottom: 0}}>
           {['Своя бригада', 'Субподрядчик', 'Мастер', 'ГПХ', 'Самозанятый', 'ИП', 'ООО', 'Трудовой договор'].map(t => <option key={t}>{t}</option>)}
         </select>
@@ -155,7 +155,7 @@ export default function ProjectBrigadeCreateForm({
       </div>
       {!existingContract && !selectedStaff && <p role="status">Бригада без аккаунта. Доступ к программе не выдаётся.</p>}
       {existingContract && <p role="status">Выбран договор №{existingContract.id}. Доступ будет проверен при открытии.</p>}
-      <div style={{display: 'flex', gap: '8px', marginTop: '12px'}}>
+      <div style={{alignItems:'center',flexWrap:'wrap',display: 'flex', gap: '8px', marginTop: '12px'}}>
         <button onClick={createBrigadeContract} disabled={saving || recovery.busy || Boolean(recovery.pending) || recovery.blocked} style={btnO}><Check size={14}/>{saving ? 'Сохраняем…' : existingContract ? 'Открыть договор' : 'Создать договор'}</button>
         <button onClick={() => setShowBrigadeForm(false)} style={btnG}><X size={14}/>Отмена</button>
       </div>

@@ -100,7 +100,7 @@ export default function ActionDialogHost() {
           </label>
         ))}
         <FormErrorNotice message={error} onClose={() => setError('')} />
-        <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
+        <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px', marginTop: '12px' }}>
           <button type="button" onClick={submit} disabled={busy}>{task.submitLabel || (task.kind === 'confirm' ? 'Да' : 'Сохранить')}</button>
           <button type="button" onClick={() => close(task.kind === 'confirm' ? false : null)} disabled={busy}>Отмена</button>
         </div>

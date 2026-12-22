@@ -507,7 +507,7 @@ export default function WarehouseObjectsPanel({
         </div>
       )}
 
-      {showTransferForm && selectedWarehouseProject && (
+      {showTransferForm && (
         <div
           onClick={() => setShowTransferForm(false)}
           style={{boxSizing:'border-box',paddingTop:'var(--safe-top)',paddingRight:'var(--safe-right)',paddingBottom:'var(--safe-bottom)',paddingLeft:'var(--safe-left)', position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1600, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
@@ -515,14 +515,23 @@ export default function WarehouseObjectsPanel({
           <div onClick={event => event.stopPropagation()} onChange={() => { if (transferError) setTransferError(''); }} className="mobile-modal" style={{ ...card, padding: isMobile ? '14px' : '20px', width: isMobile ? 'calc(100vw - 24px)' : 'min(560px,92vw)', maxWidth: '720px', maxHeight: isMobile ? 'calc(100dvh - 24px)' : '90vh', overflowY: 'auto', overflowX: 'hidden', boxSizing: 'border-box' }}>
             <FormErrorNotice message={transferError} onClose={() => setTransferError('')} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-              <b style={{ color: C.text, fontSize: '16px' }}>🚚 Передать материал — {selectedWarehouseProject}</b>
-              <button onClick={() => setShowTransferForm(false)} style={{ ...btnG, padding: '4px 8px' }}>
+              <b style={{ color: C.text, fontSize: '16px' }}>🚚 Передать материал{selectedWarehouseProject?' — '+selectedWarehouseProject:''}</b>
+              <button aria-label="Закрыть" title="Закрыть" onClick={() => setShowTransferForm(false)} style={{ ...btnG, padding: '4px 8px' }}>
                 <X size={14} />
               </button>
             </div>
-            <select value={selectedWarehouseProject} onChange={() => {}} disabled style={inp}>
-              <option value={selectedWarehouseProject}>Склад объекта «{selectedWarehouseProject}»</option>
-            </select>
+            <label>Объект передачи
+              <select value={selectedWarehouseProject||''} onChange={event=>{
+                const fromLocation=event.target.value;
+                setSelectedWarehouseProject(fromLocation);
+                setNewTransfer(createMaterialTransferForm({items:[],fromLocation}));
+                setTransferMaterialSearch('');
+              }} style={inp}>
+                <option value="">Выберите объект</option>
+                {visibleWarehouseProjects.map(project=><option key={project.id} value={project.name}>{project.name}</option>)}
+              </select>
+            </label>
+            {!selectedWarehouseProject ? <p role="status">{visibleWarehouseProjects.length?'Выберите объект, чтобы увидеть остатки и получателей.':'Нет доступных объектов для передачи.'}</p> : <>
             <p style={{ fontSize: '12px', color: C.textSec, marginBottom: '6px' }}>Выберите материал:</p>
             <div style={{ position: 'relative', marginBottom: '8px' }}>
               <Search size={13} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: C.textMuted }} />
@@ -734,7 +743,7 @@ export default function WarehouseObjectsPanel({
                 </>
               );
             })()}
-            <input type='date' value={newTransfer.transferDate} onChange={event => setNewTransfer({ ...newTransfer, transferDate: event.target.value })} style={inp} />
+            <label className="form-date"><span>Дата передачи · дд.мм.гггг</span><input title="Дата передачи · ДД.ММ.ГГГГ" aria-label="Дата передачи" type='date' value={newTransfer.transferDate} onChange={event => setNewTransfer({ ...newTransfer, transferDate: event.target.value })} style={inp} /></label>
             <input placeholder='Примечание' value={newTransfer.notes} onChange={event => setNewTransfer({ ...newTransfer, notes: event.target.value })} style={inp} />
             {(transferMissingPackage || transferOverStock) && (
               <div style={{ padding: '10px 12px', backgroundColor: transferOverStock ? C.dangerLight : C.warningLight, border: '1.5px solid ' + (transferOverStock ? C.dangerBorder : C.warningBorder), borderRadius: '8px', color: transferOverStock ? C.danger : C.warning, fontSize: '12px', fontWeight: 700 }}>
@@ -743,7 +752,10 @@ export default function WarehouseObjectsPanel({
                   : 'Для выдачи мастеру, бригадиру или субподрядчику выберите пакет работ.'}
               </div>
             )}
-            <div className='mobile-actions' style={{ display: 'flex', gap: '8px' }}>
+            {!canSaveObjectTransfer && !transferMissingPackage && !transferOverStock && <p role="status">
+              {!recipient?'Выберите получателя':!selectedTransferItems.length?'Выберите материал':'Введите количество'}
+            </p>}
+            <div className='mobile-actions' style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
               <button
                 onClick={async () => {
                   if (!canSaveObjectTransfer) {
@@ -815,6 +827,7 @@ export default function WarehouseObjectsPanel({
                 Отмена
               </button>
             </div>
+            </>}
           </div>
         </div>
       )}

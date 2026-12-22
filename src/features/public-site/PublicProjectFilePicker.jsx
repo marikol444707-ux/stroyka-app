@@ -53,7 +53,7 @@ export const PublicProjectFilePicker = ({ files = [], error = '', onChoose, onRe
                   <strong>{file.name}</strong>
                   <small>{isPdf ? 'Документ проекта' : 'Изображение'} · {formatFileSize(file.size)}</small>
                 </div>
-                <button type="button" aria-label={`Удалить ${file.name}`} onClick={() => onRemove?.(index)}>
+                <button  title={`Удалить ${file.name}`} type="button" aria-label={`Удалить ${file.name}`} onClick={() => onRemove?.(index)}>
                   <Trash2 size={16} />
                 </button>
               </li>

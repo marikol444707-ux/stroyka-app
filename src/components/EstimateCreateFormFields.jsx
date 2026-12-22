@@ -17,7 +17,7 @@ export default function EstimateCreateFormFields({
     }
   }, [canActivate, newEstimate.status, setNewEstimate]);
   return (
-    <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
+    <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
       <select
         value={newEstimate.projectId}
         onChange={e=>{

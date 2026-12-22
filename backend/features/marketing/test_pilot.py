@@ -833,8 +833,9 @@ class PortalTests(unittest.TestCase):
         self.confirm()
         with patch('backend.features.marketing.partners.moment',return_value=DAY):
             self.launch()
-        with patch('backend.features.marketing.partners.moment',return_value=DAY+timedelta(hours=1)):
-            self.assertEqual(self.moderation().status_code,200)
+        # Keep cancellation, settlement and closing on the same timeline as the stop.
+        self.enterContext(patch('backend.features.marketing.partners.moment',return_value=DAY+timedelta(hours=1)))
+        self.assertEqual(self.moderation().status_code,200)
         self.revision+=1
         self.send('cancel')
         self.send('resolve')

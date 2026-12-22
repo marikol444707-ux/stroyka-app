@@ -140,7 +140,7 @@ export default function PhotoAttachmentField({
     <div style={{padding: compact ? '8px' : '10px', border: '1px solid ' + (C?.border || '#cbd5e1'), borderRadius: '8px', backgroundColor: C?.bg || 'transparent'}}>
       <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: urls.length ? '8px' : 0}}>
         <b style={{fontSize: compact ? '11px' : '12px', color: C?.text || '#0f172a'}}>{title}{urls.length ? ' (' + urls.length + ')' : ''}</b>
-        <div style={{display: 'flex', gap: '6px', flexWrap: 'wrap'}}>
+        <div style={{alignItems:'center',display: 'flex', gap: '8px', flexWrap: 'wrap'}}>
           <button type="button" disabled={busy || Boolean(failedFiles?.length)} onClick={() => galleryRef.current?.click()} style={{...baseButton, padding: compact ? '5px 8px' : '6px 10px', fontSize: compact ? '10px' : '11px', display: 'inline-flex', alignItems: 'center', gap: '5px'}}>
             <ImageIcon size={12}/>Галерея
           </button>
@@ -158,7 +158,7 @@ export default function PhotoAttachmentField({
         <p role="alert" style={{color: C?.danger || '#b91c1c', fontSize: '12px', margin: '8px 0 0'}}>{uploadError}</p>
       )}
       {!busy && failedFiles?.length > 0 && (
-        <div style={{display:'flex', gap:8, flexWrap:'wrap', marginTop:8}}>
+        <div style={{alignItems:'center',display:'flex', gap:8, flexWrap:'wrap', marginTop:8}}>
           <button type="button" style={baseButton} onClick={() => handleFiles(failedFiles)}>Повторить загрузку</button>
           <button type="button" style={baseButton} onClick={() => { onFailedFilesChange([]); setUploadError(''); }}>
             Пропустить незагруженные фото
@@ -179,7 +179,7 @@ export default function PhotoAttachmentField({
                 compact={compact}
                 C={C}
               />
-              <button type="button" disabled={busy} onClick={() => removePhoto(index)} style={{position: 'absolute', top: '-5px', right: '-5px', width: '18px', height: '18px', borderRadius: '50%', border: 'none', backgroundColor: 'rgba(220,38,38,0.95)', color: 'white', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
+              <button aria-label="Убрать из списка" title="Убрать из списка" type="button" disabled={busy} onClick={() => removePhoto(index)} style={{position: 'absolute', top: '-5px', right: '-5px', width: '18px', height: '18px', borderRadius: '50%', border: 'none', backgroundColor: 'rgba(220,38,38,0.95)', color: 'white', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
                 <X size={11}/>
               </button>
             </div>

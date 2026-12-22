@@ -49,7 +49,7 @@ export default function ProjectChecklistsTab({
             <option value="">Свой чек-лист</option>
             {Object.keys(CHECKLIST_TEMPLATES).map(template => <option key={template} value={template}>{template}</option>)}
           </select>
-          <div style={{ display: 'flex', gap: '8px' }}>
+          <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
             <button onClick={() => saveChecklist(project.id, project.name)} style={btnO}><Check size={14} />Создать</button>
             <button onClick={() => setShowForm(false)} style={btnG}><X size={14} />Отмена</button>
           </div>
@@ -97,7 +97,7 @@ export default function ProjectChecklistsTab({
                 ))}
                 <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
                   <input placeholder="Добавить пункт..." value={newChecklistItem} onChange={event => setNewChecklistItem(event.target.value)} style={{ ...inp, marginBottom: 0, flex: 1, fontSize: '12px' }} />
-                  <button
+                  <button aria-label="Добавить" title="Добавить"
                     onClick={async () => {
                       if (!newChecklistItem) return;
                       await fetch(API + '/checklist-items', {

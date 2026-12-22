@@ -227,7 +227,7 @@ function TaskReportForm({ C, btnG, btnO, inp, isMobile, submitAiTaskReport, task
           ))}
         </div>
       )}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '10px' }}>
+      <div style={{alignItems:'center', display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '10px' }}>
         {uploadFailed && (
           <div role="alert" style={{ width: '100%', color: C.danger }}>
             Не удалось прикрепить файл. Выберите его ещё раз или продолжите без него.
@@ -805,7 +805,7 @@ export default function AssignmentsPage({
               );
             })}
           </div>
-          <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
+          <div style={{alignItems:'center', display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
             <button type="button" onClick={addDraftRow} style={btnG}>
               <Plus size={14} />Еще поручение
             </button>

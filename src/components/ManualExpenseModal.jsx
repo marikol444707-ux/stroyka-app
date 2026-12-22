@@ -120,7 +120,7 @@ export default function ManualExpenseModal({
         )}
         <input placeholder='Сумма (₽) *' type='number' step='any' inputMode='decimal' value={newManualExpense.amount} onChange={e=>setNewManualExpense({...newManualExpense,amount:e.target.value})} style={inp}/>
         <input placeholder='За что / примечание' value={newManualExpense.note} onChange={e=>setNewManualExpense({...newManualExpense,note:e.target.value})} style={inp}/>
-        <input type='date' value={newManualExpense.date} onChange={e=>setNewManualExpense({...newManualExpense,date:e.target.value})} style={inp}/>
+        <label className="form-date"><span>Дата расхода · дд.мм.гггг</span><input title="Дата расхода · ДД.ММ.ГГГГ" aria-label="Дата расхода" type='date' value={newManualExpense.date} onChange={e=>setNewManualExpense({...newManualExpense,date:e.target.value})} style={inp}/></label>
         <div style={{marginBottom:'12px'}}>
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:'8px',marginBottom:'6px'}}>
             <span style={{fontSize:'12px',color:C.textSec,display:'flex',alignItems:'center',gap:'5px'}}><Paperclip size={13}/>Вложения</span>
@@ -150,18 +150,18 @@ export default function ManualExpenseModal({
                         <span style={{fontSize:'10px',color:C.text,textAlign:'center',lineHeight:1.2,wordBreak:'break-word',maxHeight:'30px',overflow:'hidden'}}>{attachmentLabel(url)}</span>
                       </div>
                     )}
-                    <button type='button' onClick={event=>{event.preventDefault();event.stopPropagation();removeAttachment(index);}} style={{position:'absolute',top:'2px',right:'2px',background:'rgba(220,38,38,0.9)',color:'white',border:'none',borderRadius:'50%',width:'20px',height:'20px',cursor:'pointer',fontSize:'12px',lineHeight:'1',padding:0}}>×</button>
+                    <button aria-label="Убрать из списка" title="Убрать из списка" type='button' onClick={event=>{event.preventDefault();event.stopPropagation();removeAttachment(index);}} style={{position:'absolute',top:'2px',right:'2px',background:'rgba(220,38,38,0.9)',color:'white',border:'none',borderRadius:'50%',width:'20px',height:'20px',cursor:'pointer',fontSize:'12px',lineHeight:'1',padding:0}}>×</button>
                   </div>
                 );
               })}
             </div>
           )}
-          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
+          <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
             <button type='button' onClick={()=>fileInputRef.current?.click()} style={{...btnG,justifyContent:'center'}}><Upload size={14}/>Файлы/PDF</button>
             <button type='button' onClick={()=>cameraInputRef.current?.click()} style={{...btnG,justifyContent:'center'}}><Camera size={14}/>Камера</button>
           </div>
         </div>
-        <div className='mobile-actions' style={{display:'flex',gap:'8px'}}>
+        <div className='mobile-actions' style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
           <button onClick={submit} style={btnO}><Check size={14}/>Добавить</button>
           <button onClick={close} style={btnG}><X size={14}/>Отмена</button>
         </div>

@@ -45,7 +45,7 @@ export default function MaterialNormSuggestionsPanel({
         materialNormSuggestionLoading={materialNormSuggestionLoading}
         generateMaterialNormSuggestions={generateMaterialNormSuggestions}
       />
-      {canEdit&&<div style={{display:'flex',gap:'8px',flexWrap:'wrap',margin:'0 0 10px'}}>
+      {canEdit&&<div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap',margin:'0 0 10px'}}>
         <button onClick={()=>createEstimateFromNormSuggestions(false)} disabled={materialNormSuggestionLoading} style={btnState(btnO,materialNormSuggestionLoading,{padding:'7px 10px',fontSize:'12px'})}><FileText size={13}/>Черновик сметы из норм</button>
         <button onClick={()=>createEstimateFromNormSuggestions(true)} disabled={materialNormSuggestionLoading} style={btnState(btnGr,materialNormSuggestionLoading,{padding:'7px 10px',fontSize:'12px'})}><ShoppingCart size={13}/>Черновик + заявка</button>
       </div>}
@@ -111,7 +111,7 @@ export default function MaterialNormSuggestionsPanel({
                   <button onClick={()=>acceptMaterialNormSuggestion(s.id,{qtyPerUnit})} disabled={!canAcceptGlobal} title={!hasValidQty?'Укажите расход больше 0':canAcceptGlobal?'Записать в глобальный справочник компании':'Слабую норму нельзя писать глобально: примите в объект или создайте поручение'} style={btnState(btnGr,!canAcceptGlobal,{padding:'6px 9px',fontSize:'11px'})}><Check size={12}/>В справочник</button>
                   <button onClick={()=>acceptMaterialNormSuggestionAsOverride(s.id,{qtyPerUnit})} disabled={!hasValidQty} style={btnState(btnB,!hasValidQty,{padding:'6px 9px',fontSize:'11px'})}><Check size={12}/>В объект</button>
                   <button onClick={()=>createTaskFromMaterialNormSuggestion(s.id)} style={{...btnB,padding:'6px 9px',fontSize:'11px'}}><Bot size={12}/>Поручение</button>
-                  <button onClick={()=>rejectMaterialNormSuggestion(s.id)} style={{...btnR,padding:'6px 9px',fontSize:'11px'}}><X size={12}/></button>
+                  <button aria-label="Отклонить" title="Отклонить" onClick={()=>rejectMaterialNormSuggestion(s.id)} style={{...btnR,padding:'6px 9px',fontSize:'11px'}}><X size={12}/></button>
                 </>}
               </div>
             </div>

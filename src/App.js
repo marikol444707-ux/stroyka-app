@@ -331,6 +331,7 @@ function App() {
       setShowChatPanel: appCoreRuntime.setShowChatPanel,
       setShowOwnExpenseForm: paymentUiState.setShowOwnExpenseForm,
       setShowTransferForm: appMainState.setShowTransferForm,
+      setNewTransfer: appMainState.setNewTransfer,
       setWarehouseTab: appMainState.setWarehouseTab,
       visibleActiveProjects,
     });

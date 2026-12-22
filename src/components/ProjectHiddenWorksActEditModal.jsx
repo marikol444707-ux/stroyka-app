@@ -153,7 +153,7 @@ export default function ProjectHiddenWorksActEditModal({
               <b style={{color: C.text, fontSize: '16px', display: 'block'}}>🔒 {act.actNumber}</b>
               <span style={{fontSize: '12px', color: C.textSec}}>Акт освидетельствования скрытых работ · {act.projectName}</span>
             </div>
-            <div style={{display: 'flex', alignItems: 'center', gap: '10px'}}>
+            <div style={{flexWrap:'wrap',display: 'flex', alignItems: 'center', gap: '10px'}}>
               <span style={{
                 padding: '4px 10px',
                 borderRadius: '12px',
@@ -165,7 +165,7 @@ export default function ProjectHiddenWorksActEditModal({
                 {allSigned ? 'Подписан' : (act.status || 'Черновик')}
               </span>
               <button onClick={openHistory} style={{...btnG, padding: '5px 10px', fontSize: '12px'}} title="История изменений">📜 История</button>
-              <button onClick={() => setEditingAct(null)} style={{...btnG, padding: '5px 10px'}}><X size={14}/></button>
+              <button aria-label="Закрыть" title="Закрыть" onClick={() => setEditingAct(null)} style={{...btnG, padding: '5px 10px'}}><X size={14}/></button>
             </div>
           </div>
 
@@ -187,7 +187,7 @@ export default function ProjectHiddenWorksActEditModal({
               <div><p style={labelStyle}>Дата работ</p><b style={{fontSize: '13px', color: C.text}}>{act.workDate || '—'}</b></div>
             </div>
 
-            <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px'}}>
+            <div className="grid-2-mobile-1" style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px'}}>
               <div>
                 <label style={labelStyle}>Город (для печати)</label>
                 <input value={act.city || ''} onChange={event => updateAct('city', event.target.value)} placeholder="напр. г. Барнаул" style={inp}/>
@@ -254,7 +254,7 @@ export default function ProjectHiddenWorksActEditModal({
                   {photos.map((url, index) => (
                     <div key={index} style={{position: 'relative'}}>
                       <img src={absoluteUrl(url)} alt="" onClick={() => setShowPhotoModal(absoluteUrl(url))} style={{width: '100%', height: '90px', borderRadius: '8px', objectFit: 'cover', cursor: 'pointer', border: '1.5px solid ' + C.border}}/>
-                      <button onClick={() => removePhoto(index)} style={{position: 'absolute', top: '2px', right: '2px', backgroundColor: 'rgba(0,0,0,0.6)', color: 'white', border: 'none', borderRadius: '50%', width: '20px', height: '20px', cursor: 'pointer', fontSize: '11px'}}>×</button>
+                      <button aria-label="Убрать из списка" title="Убрать из списка" onClick={() => removePhoto(index)} style={{position: 'absolute', top: '2px', right: '2px', backgroundColor: 'rgba(0,0,0,0.6)', color: 'white', border: 'none', borderRadius: '50%', width: '20px', height: '20px', cursor: 'pointer', fontSize: '11px'}}>×</button>
                     </div>
                   ))}
                 </div>
@@ -286,7 +286,7 @@ export default function ProjectHiddenWorksActEditModal({
                         <a href={absoluteUrl(url)} target="_blank" rel="noreferrer" style={{color: C.accent, fontSize: '12px', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '6px', flex: 1, overflow: 'hidden'}}>
                           <span>📄</span><span style={{overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'}}>{name}</span>
                         </a>
-                        <button onClick={() => removeCertificate(index)} style={{...btnR, padding: '3px 7px', fontSize: '11px'}}><X size={10}/></button>
+                        <button aria-label="Убрать из списка" title="Убрать из списка" onClick={() => removeCertificate(index)} style={{...btnR, padding: '3px 7px', fontSize: '11px'}}><X size={10}/></button>
                       </div>
                     );
                   })}
@@ -304,7 +304,7 @@ export default function ProjectHiddenWorksActEditModal({
             <button onClick={() => showPreview(buildHiddenActContent(act), 'АОСР № ' + act.actNumber)} style={btnB}>
               <Eye size={14}/>🖨️ Печать по СНиП
             </button>
-            <div style={{display: 'flex', gap: '8px', flexWrap: 'wrap'}}>
+            <div style={{alignItems:'center',display: 'flex', gap: '8px', flexWrap: 'wrap'}}>
               <button disabled={!!act.__aiLoading} onClick={fillByAI} style={{...btnB, backgroundColor: '#10b981', color: 'white', borderColor: '#059669', opacity: act.__aiLoading ? 0.6 : 1, cursor: act.__aiLoading ? 'not-allowed' : 'pointer'}}>
                 <Bot size={14}/>{act.__aiLoading ? 'AI работает…' : (act.aiFilled ? '🤖 Перезаполнить AI' : '🤖 Заполнить через AI')}
               </button>
@@ -323,7 +323,7 @@ export default function ProjectHiddenWorksActEditModal({
                 <b style={{color: C.text, fontSize: '15px', display: 'block'}}>📜 История версий</b>
                 <span style={{fontSize: '11px', color: C.textSec}}>АОСР № {act.actNumber} · {(act.__versionsList || []).length} снимков</span>
               </div>
-              <button onClick={() => setEditingAct(prev => ({...prev, __versionsOpen: false, __viewingVer: null}))} style={{...btnG, padding: '5px 10px'}}><X size={14}/></button>
+              <button aria-label="Закрыть" title="Закрыть" onClick={() => setEditingAct(prev => ({...prev, __versionsOpen: false, __viewingVer: null}))} style={{...btnG, padding: '5px 10px'}}><X size={14}/></button>
             </div>
             <div style={{flex: 1, overflowY: 'auto', display: 'flex'}}>
               <div style={{width: '320px', borderRight: '1.5px solid ' + C.border, overflowY: 'auto'}}>

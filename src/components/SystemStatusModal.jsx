@@ -41,10 +41,10 @@ function SystemStatusModal({
       <div style={{backgroundColor:C.bgWhite,border:'1.5px solid '+C.border,borderRadius:'18px',boxShadow:'0 14px 55px rgba(0,0,0,0.35)',width:'min(760px,96vw)',maxHeight:'88vh',overflowY:'auto'}}>
         <div style={{padding:'18px 20px',borderBottom:'1.5px solid '+C.border,display:'flex',justifyContent:'space-between',alignItems:'center',gap:'12px'}}>
           <div><h3 style={{margin:0,color:C.text,fontSize:'18px'}}>Статус системы</h3><p style={{margin:'4px 0 0',color:C.textSec,fontSize:'12px'}}>{systemStatus?.time||'—'}</p></div>
-          <div style={{display:'flex',gap:'8px',alignItems:'center'}}>
+          <div style={{flexWrap:'wrap',display:'flex',gap:'8px',alignItems:'center'}}>
             <span style={badge(systemStatusLoading?C.warning:(systemStatus?.ok?C.success:C.danger),systemStatusLoading?C.warningLight:(systemStatus?.ok?C.successLight:C.dangerLight),systemStatusLoading?C.warningBorder:(systemStatus?.ok?C.successBorder:C.dangerBorder))}>{systemStatusLoading?'Проверяю':(systemStatus?.ok?'OK':'Ошибка')}</span>
-            <button onClick={onRefresh} disabled={systemStatusLoading} style={{...btnG,padding:'6px 10px',opacity:systemStatusLoading?0.6:1}}><RefreshCw size={13}/></button>
-            <button onClick={onClose} style={{...btnG,padding:'6px 10px'}}><X size={14}/></button>
+            <button aria-label="Обновить данные" title="Обновить данные" onClick={onRefresh} disabled={systemStatusLoading} style={{...btnG,padding:'6px 10px',opacity:systemStatusLoading?0.6:1}}><RefreshCw size={13}/></button>
+            <button aria-label="Закрыть" title="Закрыть" onClick={onClose} style={{...btnG,padding:'6px 10px'}}><X size={14}/></button>
           </div>
         </div>
         <div style={{padding:'18px 20px'}}>

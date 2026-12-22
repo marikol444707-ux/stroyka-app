@@ -60,7 +60,13 @@ export default function EstimateSectionsEditor({
   const allSections = (selectedEstimate.sections || []).map((section, si) => ({section, si}));
   const sectionListKey = ['estimate-sections', selectedEstimate.id, 'all'].join(':');
   const sectionLimit = isMobile ? 5 : 8;
-  const limitSections = !showEstimateIssuesOnly && !mobileExpandedRenderLists[sectionListKey];
+  React.useEffect(()=>{
+    if(!estimateIssueFocusKey) return;
+    const row=document.getElementById(estimateIssueFocusKey);
+    row?.focus();
+    row?.scrollIntoView?.({block:'center'});
+  },[estimateIssueFocusKey,selectedEstimate.id]);
+  const limitSections = !estimateIssueFocusKey && !showEstimateIssuesOnly && !mobileExpandedRenderLists[sectionListKey];
   const visibleSections = limitSections ? allSections.slice(0, sectionLimit) : allSections;
   const hiddenSections = allSections.length - visibleSections.length;
 
@@ -160,7 +166,8 @@ export default function EstimateSectionsEditor({
           const listKey = ['estimate', selectedEstimate.id, si, title].join(':');
           const mobileListState = mobileExpandedRenderLists[listKey];
           const mobileVisibleLimit = mobileListState === true ? list.length : Number(mobileListState || mobileGroupLimit);
-          const groupRows = list.slice(0, mobileVisibleLimit);
+          const targetIndex=estimateIssueFocusKey ? list.findIndex(item=>estimateIssueDomId(selectedEstimate.id,si,item._idx)===estimateIssueFocusKey) : -1;
+          const groupRows = list.slice(0, Math.max(mobileVisibleLimit,targetIndex+1));
           const hiddenRows = list.length - groupRows.length;
           return (
             <div style={{marginBottom: '10px'}}>
@@ -207,7 +214,7 @@ export default function EstimateSectionsEditor({
                           </div>
                         );
                         return (
-                          <tr key={item.id || item._idx} id={rowDomId} data-estitem={item.id || item.name || item._idx} style={isIssueFocused ? {outline: '2px solid ' + C.warning, backgroundColor: C.warningLight} : undefined}>
+                          <tr key={item.id || item._idx} tabIndex={-1} id={rowDomId} data-estitem={item.id || item.name || item._idx} style={isIssueFocused ? {outline: '2px solid ' + C.warning, backgroundColor: C.warningLight} : undefined}>
                             <td style={estimateTblC}>
                               <div style={{display: 'flex', alignItems: 'center', gap: '3px'}}>
                                 {isWork && !progressOnly ? (
@@ -246,7 +253,7 @@ export default function EstimateSectionsEditor({
                             <td style={{...estimateTblC, color: isWork ? (qty > 0 && remain === 0 ? C.success : remain > 0 ? C.warning : C.textMuted) : C.textMuted, fontWeight: '600'}}>{isWork && qty > 0 ? fmtMeasure(remain, item.unit) : '—'}</td>
                             {showMoney && <td style={estimateTblC}>{item.isImported ? <div title={importMeta || ''} style={{...inpCell, backgroundColor: C.bg, whiteSpace: 'normal', lineHeight: 1.15}}><b style={{color: C.success}}>{formatRub(importedLineTotal)}</b><div style={{color: C.textMuted, fontSize: '9px', marginTop: '1px'}}>≈ {importedUnitPrice ? formatRub(importedUnitPrice) : formatRub(0)}/{qtyNorm.unit || item.unit || 'ед.'}</div></div> : <EstimateNumber disabled={progressOnly} title="Цена за единицу" value={item[priceField] || ''} onChange={value => updateItem(item._idx, priceField, value)} onBlur={persist} style={inpCell} />}</td>}
                             {showMoney && <td style={{...estimateTblC, ...stickySumStyle, backgroundColor: rowStickyBg, fontWeight: '700', color: C.success, whiteSpace: 'nowrap', fontSize: '12px'}}>{formatRub(sumOf(item))}</td>}
-                            {canDeleteEstimateRows && <td style={{...estimateTblC, ...stickyDeleteStyle, backgroundColor: rowStickyBg}}><button aria-label={`Удалить строку: ${item.name || 'позиция'}`} onClick={() => removeAt(item._idx)} style={{...btnR, padding: '3px 6px'}}><Trash2 size={11} /></button></td>}
+                            {canDeleteEstimateRows && <td style={{...estimateTblC, ...stickyDeleteStyle, backgroundColor: rowStickyBg}}><button  title={`Удалить строку: ${item.name || 'позиция'}`} aria-label={`Удалить строку: ${item.name || 'позиция'}`} onClick={() => removeAt(item._idx)} style={{...btnR, padding: '3px 6px'}}><Trash2 size={11} /></button></td>}
                           </tr>
                         );
                       })}
@@ -274,7 +281,7 @@ export default function EstimateSectionsEditor({
                 <input placeholder="Кол-во" type="text" inputMode="decimal" value={newEstimateItem.sectionId === section.id ? newEstimateItem.quantity : ''} onChange={e => /^\d*(?:[.,]\d*)?$/.test(e.target.value) && setNewEstimateItem({...newEstimateItem, sectionId: section.id, quantity: e.target.value.replace(',', '.')})} style={{...inp, marginBottom: 0, fontSize: '12px'}} />
                 <input placeholder="Цена работ" type="text" inputMode="decimal" value={newEstimateItem.sectionId === section.id ? newEstimateItem.priceWork : ''} onChange={e => /^\d*(?:[.,]\d*)?$/.test(e.target.value) && setNewEstimateItem({...newEstimateItem, sectionId: section.id, priceWork: e.target.value.replace(',', '.')})} style={{...inp, marginBottom: 0, fontSize: '12px'}} />
                 <input placeholder="Цена мат." type="text" inputMode="decimal" value={newEstimateItem.sectionId === section.id ? newEstimateItem.priceMaterial : ''} onChange={e => /^\d*(?:[.,]\d*)?$/.test(e.target.value) && setNewEstimateItem({...newEstimateItem, sectionId: section.id, priceMaterial: e.target.value.replace(',', '.')})} style={{...inp, marginBottom: 0, fontSize: '12px'}} />
-                <button disabled={toNum(newEstimateItem.quantity) <= 0 || newEstimateItem.sectionId !== section.id} onClick={() => {if (!newEstimateItem.name || newEstimateItem.sectionId !== section.id) return; const draft = {id: Date.now(), name: newEstimateItem.name, quantity: newEstimateItem.quantity, priceWork: newEstimateItem.priceWork, priceMaterial: newEstimateItem.priceMaterial}; const item = normalizeEstimateWorkingItem(draft, section.name); const sections = (selectedEstimate.sections || []).map((s, idx) => idx === si ? {...s, items: [...(s.items || []), item]} : s); const updated = {...selectedEstimate, sections}; setSelectedEstimate(updated); setEstimatesList(prev => prev.map(e => e.id === updated.id ? updated : e)); persistEstimate(updated); setNewEstimateItem({sectionId: '', itemType: 'work', name: '', unit: 'м2', quantity: '', priceWork: '', priceMaterial: '', measurementBasis: ''});}} style={{...btnO, padding: '7px 12px'}}><Plus size={13} /></button>
+                <button aria-label="Добавить" title="Добавить" disabled={toNum(newEstimateItem.quantity) <= 0 || newEstimateItem.sectionId !== section.id} onClick={() => {if (!newEstimateItem.name || newEstimateItem.sectionId !== section.id) return; const draft = {id: Date.now(), name: newEstimateItem.name, quantity: newEstimateItem.quantity, priceWork: newEstimateItem.priceWork, priceMaterial: newEstimateItem.priceMaterial}; const item = normalizeEstimateWorkingItem(draft, section.name); const sections = (selectedEstimate.sections || []).map((s, idx) => idx === si ? {...s, items: [...(s.items || []), item]} : s); const updated = {...selectedEstimate, sections}; setSelectedEstimate(updated); setEstimatesList(prev => prev.map(e => e.id === updated.id ? updated : e)); persistEstimate(updated); setNewEstimateItem({sectionId: '', itemType: 'work', name: '', unit: 'м2', quantity: '', priceWork: '', priceMaterial: '', measurementBasis: ''});}} style={{...btnO, padding: '7px 12px'}}><Plus size={13} /></button>
               </div>}
             </div>
           </div>

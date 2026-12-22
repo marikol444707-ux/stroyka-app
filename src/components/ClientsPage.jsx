@@ -66,7 +66,7 @@ export default function ClientsPage({
           </div>
         </details>
         <textarea placeholder="Заметки" value={newClient.notes||''} onChange={e=>setNewClient({...newClient,notes:e.target.value})} style={{...fieldStyle,marginTop:'10px',height:isMobile?'88px':'60px',resize:'vertical'}}/>
-        <div style={{display:'flex',gap:'10px',marginTop:'15px',flexWrap:'wrap'}}><button onClick={saveClient} style={{...btnO,flex:isMobile?'1 1 160px':'0 0 auto',justifyContent:'center',minHeight:isMobile?'44px':undefined}}><Check size={14}/>{editingItem?'Сохранить':'Создать'}</button><button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={{...btnG,flex:isMobile?'1 1 140px':'0 0 auto',justifyContent:'center',minHeight:isMobile?'44px':undefined}}><X size={14}/>Отмена</button></div>
+        <div style={{alignItems:'center',display:'flex',gap:'10px',marginTop:'15px',flexWrap:'wrap'}}><button onClick={saveClient} style={{...btnO,flex:isMobile?'1 1 160px':'0 0 auto',justifyContent:'center',minHeight:isMobile?'44px':undefined}}><Check size={14}/>{editingItem?'Сохранить':'Создать'}</button><button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={{...btnG,flex:isMobile?'1 1 140px':'0 0 auto',justifyContent:'center',minHeight:isMobile?'44px':undefined}}><X size={14}/>Отмена</button></div>
       </div>)}
       <div style={{position:'relative',marginBottom:'12px'}}>
         <Search size={14} style={{position:'absolute',left:'10px',top:'50%',transform:'translateY(-50%)',color:C.textMuted}}/>
@@ -75,9 +75,9 @@ export default function ClientsPage({
       {filteredClients.map(c=>(<div key={c.id} style={{...card,marginBottom:'10px'}}>
         <div style={{padding:isMobile?'14px':'16px',display:'flex',justifyContent:'space-between',alignItems:isMobile?'flex-start':'center',gap:'10px',cursor:'pointer',flexWrap:isMobile?'wrap':'nowrap'}} onClick={()=>setExpandedClient(expandedClient===c.id?null:c.id)}>
           <div style={{minWidth:0,flex:'1 1 220px'}}><b style={{color:C.text,fontSize:'14px',display:'block',overflowWrap:'anywhere'}}>{c.name}</b><p style={{color:C.textSec,margin:'3px 0',fontSize:'12px',overflowWrap:'anywhere'}}>{c.phone+(c.email?' · '+c.email:'')}</p></div>
-          <div style={{display:'flex',gap:'6px',alignItems:'center',flex:'0 0 auto'}}>
-            <button onClick={e=>{e.stopPropagation();setEditingItem(c);setNewClient({...c});setShowForm(true);}} style={{...btnG,padding:isMobile?'8px 10px':'5px 10px',fontSize:'11px',minWidth:isMobile?'38px':undefined,justifyContent:'center'}}><Edit2 size={11}/></button>
-            <button onClick={e=>{e.stopPropagation();deleteClient(c.id);}} style={{...btnR,padding:isMobile?'8px 10px':'5px 10px',fontSize:'11px',minWidth:isMobile?'38px':undefined,justifyContent:'center'}}><Trash2 size={11}/></button>
+          <div style={{flexWrap:'wrap',display:'flex',gap:'8px',alignItems:'center',flex:'0 0 auto'}}>
+            <button aria-label="Редактировать" title="Редактировать" onClick={e=>{e.stopPropagation();setEditingItem(c);setNewClient({...c});setShowForm(true);}} style={{...btnG,padding:isMobile?'8px 10px':'5px 10px',fontSize:'11px',minWidth:isMobile?'38px':undefined,justifyContent:'center'}}><Edit2 size={11}/></button>
+            <button aria-label="Удалить запись" title="Удалить запись" onClick={e=>{e.stopPropagation();deleteClient(c.id);}} style={{...btnR,padding:isMobile?'8px 10px':'5px 10px',fontSize:'11px',minWidth:isMobile?'38px':undefined,justifyContent:'center'}}><Trash2 size={11}/></button>
           </div>
         </div>
         {expandedClient===c.id&&(<div style={{borderTop:'1.5px solid '+C.border,padding:'16px'}}>

@@ -247,7 +247,7 @@ export default function AccountingActsPanel({
       </div>
       {showForm && (
         <div style={{ ...card, padding: '20px', marginBottom: '16px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+          <div className="grid-2-mobile-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
             <select
               value={newAct.masterId}
               onChange={event => {
@@ -301,7 +301,7 @@ export default function AccountingActsPanel({
           <p style={{ color: C.textSec, margin: '8px 0 0', fontSize: '11px' }}>
             В акт попадут подтверждённые ЖПР выбранного подрядчика, которые ещё не включены в печатный акт за период.
           </p>
-          <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
+          <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px', marginTop: '12px' }}>
             <button onClick={createInterimAct} style={btnO}>
               <Check size={14} />
               Создать
@@ -336,11 +336,11 @@ export default function AccountingActsPanel({
                   {!isDailyAct && remaining > 0 && <span style={{ fontSize: '12px', color: C.danger, fontWeight: '700', padding: '2px 8px', borderRadius: '6px', backgroundColor: C.dangerLight }}>{'⚠️ Недоплата: ' + formatRub(remaining)}</span>}
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+              <div style={{flexWrap:'wrap', display: 'flex', gap: '8px', alignItems: 'center' }}>
                 <span style={badge(act.status === 'Оплачен' ? C.success : act.status === 'Частично оплачен' ? C.warning : C.textSec, act.status === 'Оплачен' ? C.successLight : act.status === 'Частично оплачен' ? C.warningLight : C.bgGray, act.status === 'Оплачен' ? C.successBorder : act.status === 'Частично оплачен' ? C.warningBorder : C.border)}>
                   {act.status || 'Не оплачен'}
                 </span>
-                <button onClick={() => showPreview(buildActContent(act), actLabel(act))} style={btnB}>
+                <button aria-label="Просмотреть документ" title="Просмотреть документ" onClick={() => showPreview(buildActContent(act), actLabel(act))} style={btnB}>
                   <Eye size={13} />
                 </button>
                 {isFinanceUser && !isDailyAct && (
@@ -388,7 +388,7 @@ export default function AccountingActsPanel({
                     </button>
                   )
                 )}
-                <button onClick={() => deleteInterimAct(act.id)} style={{ ...btnR, padding: '4px 8px' }}>
+                <button aria-label="Удалить акт" title="Удалить акт" onClick={() => deleteInterimAct(act.id)} style={{ ...btnR, padding: '4px 8px' }}>
                   <Trash2 size={11} />
                 </button>
               </div>

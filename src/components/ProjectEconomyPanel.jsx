@@ -17,9 +17,7 @@ export default function ProjectEconomyPanel({
   project,
   economy,
   isMobile,
-  onOpenFinance,
   onOpenJournal,
-  onOpenMaterials,
   onOpenEstimate,
   showPreview,
 }) {
@@ -76,10 +74,8 @@ export default function ProjectEconomyPanel({
             Закрытие считается по подписанным актам. Стоимость работ для исполнителей берётся из подтверждённых записей ЖПР.
           </p>
         </div>
-        <div style={{display: 'flex', gap: '8px', flexWrap: 'wrap'}}>
-          <button onClick={onOpenFinance} style={{...btnB, padding: '6px 10px', fontSize: '12px'}}>Финансы</button>
+        <div style={{alignItems:'center',display: 'flex', gap: '8px', flexWrap: 'wrap'}}>
           <button onClick={onOpenJournal} style={{...btnG, padding: '6px 10px', fontSize: '12px'}}>ЖПР</button>
-          <button onClick={onOpenMaterials} style={{...btnG, padding: '6px 10px', fontSize: '12px'}}>Материалы</button>
           <button onClick={onOpenEstimate} style={{...btnO, padding: '6px 10px', fontSize: '12px'}}>Смета</button>
           <button onClick={() => showPreview?.(buildManagementReport(), 'Управленческий отчет — ' + (project?.name || 'объект'))} style={{...btnB, padding: '6px 10px', fontSize: '12px'}}>Отчет</button>
         </div>
