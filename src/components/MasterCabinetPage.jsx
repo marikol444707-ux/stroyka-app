@@ -1,3 +1,4 @@
+import { materialPersonMatches } from '../utils/materialPersonIdentity';
 import { askText } from '../utils/actionDialogs';
 import SubmitButton from './common/SubmitButton';
 import { matchingPipeDiameter, normExtractDiameters } from '../utils/materialNormUtils';
@@ -675,13 +676,19 @@ export default function MasterCabinetPage(props) {
   const myMonth = myConfirmed.filter(work => (work.confirmedAt || work.date || '') >= monthAgo);
   const sumToday = myToday.reduce((sum, work) => sum + workExecutionTotal(work), 0);
   const sumMonth = myMonth.reduce((sum, work) => sum + workExecutionTotal(work), 0);
-  const myMaterialProjectNames = [...new Set(materialTransfers.filter(transfer => transfer.toPerson === user.name).map(transfer => transfer.projectName).filter(Boolean))];
+  const myTransfers = materialTransfers.filter(transfer => {
+    const companyId = transfer.companyId ?? transfer.company_id;
+    return transfer.status !== 'Аннулирована' &&
+      (!selectedCompanyId || companyId == null || Number(companyId) === Number(selectedCompanyId)) &&
+      materialPersonMatches(transfer.toUserId ?? transfer.to_user_id, transfer.toPerson, user.id, user.name);
+  });
+  const myMaterialProjectNames = [...new Set(myTransfers.map(transfer => transfer.projectName).filter(Boolean))];
   const openMaterialRequest = () => {
     setActivePage('supply');
     setShowSupplyForm(true);
   };
   const myMaterialBalances = myMaterialProjectNames.flatMap(projectName => personalMaterialRowsForProject(projectName, user.name, user.id));
-  const myPendingMaterialTransfers = materialTransfers.filter(transfer => transfer.toPerson === user.name && !transfer.signed);
+  const myPendingMaterialTransfers = myTransfers.filter(transfer => !transfer.signed);
   const myOpenAssignmentsCount = (aiTasks || []).filter(task => {
     if (['Закрыто', 'Отклонено', 'Отменено'].includes(task.status || '')) return false;
     const assignedRole = String(task.assignedRole || '').trim().toLowerCase();

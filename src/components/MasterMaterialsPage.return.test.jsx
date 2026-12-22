@@ -1,3 +1,4 @@
+import MasterCabinetPage from './MasterCabinetPage';
 import {fireEvent, render, screen} from '@testing-library/react';
 import MasterMaterialsPage from './MasterMaterialsPage';
 
@@ -26,3 +27,22 @@ test.each([{companyId:3,projectId:11},{companyId:2,projectId:12}])(
     expect(screen.queryByText('Вернуть остаток на склад')).toBeNull();
     expect(screen.getByRole('alert')).toHaveTextContent('компанию и объект');
   });
+
+test('the master cabinet finds renamed recipients by account and ignores namesakes and cancelled handovers',()=>{
+  const personalMaterialRowsForProject=jest.fn(()=>[]);
+  render(<MasterCabinetPage API="/api" activePage="materials" C={{}} ROLE_LABELS={{}}
+    user={{id:8,name:'Иван',role:'мастер'}} companyContext={{selectedCompanyId:2}}
+    projects={[]} estimatesList={[]} piecework={[]} workJournal={[]} pricelistItems={[]}
+    contracts={[]} brigadeContracts={[]} interimActs={[]} rooms={[]} tools={[]}
+    notifications={[]} selectedWorks={{}} personalMaterialRowsForProject={personalMaterialRowsForProject}
+    materialTransfers={[
+      {projectName:'Школа',companyId:2,toPerson:'Прежнее имя',toUserId:8,signed:true},
+      {projectName:'Школа',companyId:2,toPerson:'Прежнее имя',toUserId:8,signed:false},
+      {projectName:'Склад',companyId:2,toPerson:'Иван',toUserId:9,signed:false},
+      {projectName:'Лицей',companyId:3,toPerson:'Иван',toUserId:8,signed:false},
+      {projectName:'Парк',companyId:2,toPerson:'Иван',toUserId:8,status:'Аннулирована'},
+      {projectName:'Офис',companyId:2,toPerson:'Иван',signed:true},
+    ]}/>);
+  expect([...new Set(personalMaterialRowsForProject.mock.calls.map(args=>args[0]))]).toEqual(['Школа','Офис']);
+  expect(screen.getByText(/Не подтверждено/).parentElement).toHaveTextContent('1');
+});
