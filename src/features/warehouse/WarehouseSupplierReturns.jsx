@@ -19,9 +19,14 @@ export default function WarehouseSupplierReturns({
   refreshData,
 }) {
   const [open, setOpen] = useState(false);
-  const role = companyContext?.selectedCompany?.role || user?.role || '';
-  const companyId = Number(companyContext?.selectedCompanyId || user?.companyId || user?.company_id);
-  if (companyContext?.mode === 'all_companies' || !RETURN_ROLES.includes(role) || !(companyId > 0)) return null;
+  const role = companyContext?.selectedCompany?.role;
+  const companyId = Number(companyContext?.selectedCompanyId);
+  const member = companyContext?.selectedCompany;
+  if (companyContext?.mode !== 'company' || companyContext.loading || companyContext.error ||
+      companyContext.readOnly || user?.supportDataSession || member?.readOnly ||
+      member?.active === false || member?.companyActive === false ||
+      (member?.companyId != null && Number(member.companyId) !== companyId) ||
+      !RETURN_ROLES.includes(role) || !Number.isSafeInteger(companyId) || companyId < 1) return null;
   const mainReceipts = (invoices || []).filter(invoice => (
     Number(invoice.companyId) === companyId
     && (!invoice.status || invoice.status === 'Принята')
@@ -41,8 +46,8 @@ export default function WarehouseSupplierReturns({
         {open ? 'Скрыть возврат поставщику' : 'Возврат поставщику'}
       </button>
       {open && (
-        <div>
-          <SupplierReturnBatch key={[companyId,user?.id,role].join(':')} invoices={mainReceipts}
+        <div key={[companyId,user?.id,role].join(':')}>
+          <SupplierReturnBatch invoices={mainReceipts}
             {...{API, companyId, deliveries, suppliers, inp, btnB, refreshData}} />
           {!mainReceipts.length && !deliveries.length && (
             <p role="status" style={{ color: C.textSec, fontSize: '13px' }}>

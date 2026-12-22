@@ -1,10 +1,26 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {readResponse, validateList, warehouseRequestId} from './distributionCommands';
+import {readResponse, transferQuantity, validateList, warehouseRequestId} from './distributionCommands';
+
+const positiveId = value => Number.isSafeInteger(value) && value > 0;
+
+function matchesProjectReturn(result, body) {
+  if (result?.ok !== true || result.error || result.detail || result.requestId !== body.requestId ||
+      !Array.isArray(result.items) || result.items.length !== body.rows.length) return false;
+  validateList(result);
+  // The API appends one event per submitted allocation in input order, including replays.
+  return result.items.every((item, index) => {
+    const row = body.rows[index];
+    const event = item.returns?.[item.returns.length - 1];
+    return item.companyId === body.companyId && item.projectId === body.projectId && item.id === row.allocationId &&
+      positiveId(event?.id) && positiveId(event.movementId) && transferQuantity(String(event.quantity)) &&
+      Number(event.quantity) === Number(row.quantity);
+  });
+}
 
 export default function ProjectStockReturn({companyContext: ctx, user, ...props}) {
   const companyId = Number(ctx?.selectedCompanyId);
   const member = ctx?.companies?.find(c => Number(c.companyId) === companyId) || ctx?.selectedCompany;
-  if (!(props.enabled ?? (process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_ENABLED === 'true')) || !user?.id || !companyId ||
+  if (!(props.enabled ?? (process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_ENABLED === 'true')) || !user?.id || user.supportDataSession || !positiveId(companyId) ||
       ctx?.mode !== 'company' || ctx.loading || ctx.error || ctx.readOnly || !member || member.readOnly ||
       member.active === false || member.companyActive === false || Number(member.companyId) !== companyId ||
       !['директор','зам_директора','кладовщик','снабженец'].includes(member.role)) return null;
@@ -19,6 +35,7 @@ function ReturnForm({API, scope, companyId, projects, refreshData, btnO, btnG, c
   const [values, setValues] = useState({});
   const [query, setQuery] = useState('');
   const [pending, setPending] = useState(null);
+  const [unreadable, setUnreadable] = useState(false);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -30,13 +47,19 @@ function ReturnForm({API, scope, companyId, projects, refreshData, btnO, btnG, c
     active.current = true;
     try {
       const body = JSON.parse(sessionStorage.getItem(scope));
-      if (body?.companyId === companyId && body.requestId && Array.isArray(body.rows)) {
+      if (body !== null) {
+        if (body.companyId !== companyId || !positiveId(body.projectId) || !/^[0-9a-f-]{36}$/i.test(body.requestId) ||
+            !Array.isArray(body.rows) || !body.rows.length || body.rows.length > 50 ||
+            body.rows.some(row => !positiveId(row?.allocationId) || !transferQuantity(row.quantity)) ||
+            new Set(body.rows.map(row => row.allocationId)).size !== body.rows.length) {
+          throw new Error('Повреждены данные возврата');
+        }
         setOpen(true);
         setProject(String(body.projectId));
         setPending(body);
         setValues(Object.fromEntries(body.rows.map(row => [row.allocationId, row.quantity])));
       }
-    } catch { setMessage('Не удалось прочитать прошлую операцию. Сверьте историю склада.'); }
+    } catch { setUnreadable(true); setMessage('Не удалось прочитать прошлую операцию. Сверьте историю склада.'); }
     return () => { active.current = false; };
   }, [scope, companyId]);
 
@@ -81,7 +104,7 @@ function ReturnForm({API, scope, companyId, projects, refreshData, btnO, btnG, c
       const result = await fetch(url + '/project-returns', {method:'POST', credentials:'include',
         headers: {'Content-Type':'application/json','X-Company-Id':String(companyId),'X-Company-Mode':'company'},
         body: JSON.stringify(body)}).then(readResponse);
-      if (!result?.ok || result.requestId !== body.requestId || result.items?.length !== body.rows.length) {
+      if (!matchesProjectReturn(result, body)) {
         throw new Error('Ответ склада не подтверждён.');
       }
       sessionStorage.removeItem(scope);
@@ -90,7 +113,8 @@ function ReturnForm({API, scope, companyId, projects, refreshData, btnO, btnG, c
       setValues({});
       setRevision(v => v + 1);
       setMessage('Принято на основной склад. Позиций — ' + body.rows.length);
-      Promise.resolve(refreshData?.('warehouse')).catch(() => setMessage('Возврат проведён. Обновите список остатков.'));
+      try { await refreshData?.('warehouse'); }
+      catch { if (active.current) setMessage('Возврат проведён. Обновите список остатков.'); }
     } catch (e) {
       if (!active.current) return;
       if ([400, 404, 409, 422].includes(e.status)) {
@@ -104,8 +128,9 @@ function ReturnForm({API, scope, companyId, projects, refreshData, btnO, btnG, c
     }
   };
   return <div style={{...card, padding: 12, marginBottom: 12}}>
-    <button type="button" style={btnG} aria-expanded={open} disabled={busy || !!pending}
+    <button type="button" style={btnG} aria-expanded={open} disabled={busy || !!pending || unreadable}
       onClick={() => setOpen(!open)}>Возврат остатков с объекта</button>
+    {unreadable && <p role="alert">{message}</p>}
     {open && <div>
       <label>Объект отправления
         <select style={inp} disabled={busy || !!pending} value={project} onChange={e => {

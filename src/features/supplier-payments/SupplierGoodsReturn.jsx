@@ -1,3 +1,4 @@
+import { confirmedReturn, validReturnNote, readReturnResponse, validReturnSource } from './returnConfirmation';
 import React, { useRef, useState } from 'react';
 import { commandUuid } from '../../utils/commandUuid';
 import { formatRub } from '../../utils/formatMoney';
@@ -27,13 +28,23 @@ export function MainWarehouseReturn({invoice, ...props}) {
   </div>;
 }
 
-export default function SupplierGoodsReturn({ API, companyId, deliveryId, receiptId, lineIndex, refresh, inp, btn, submit }) {
+export default function SupplierGoodsReturn(props) {
+  const {companyId,deliveryId,receiptId,lineIndex} = props;
+  return <ReturnEditor key={[companyId,deliveryId,receiptId,lineIndex].join(':')} {...props}/>;
+}
+
+function ReturnEditor({ API, companyId, deliveryId, receiptId, lineIndex, refresh, inp, btn, submit }) {
   const [card, setCard] = useState(null);
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState('');
   const inFlight = useRef(false);
+  const active = useRef(true);
+  React.useLayoutEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
   const root = API + '/companies/' + companyId + '/supplier-returns/';
   const main = receiptId != null;
   const delivery = root + (main ? 'main/' + receiptId + '/' + lineIndex : 'delivery/' + deliveryId);
@@ -48,9 +59,7 @@ export default function SupplierGoodsReturn({ API, companyId, deliveryId, receip
       headers: {'X-Company-Id': String(companyId), 'X-Company-Mode': 'company', 'Content-Type':'application/json'},
       ...(body ? {body:JSON.stringify(body)} : {}),
     });
-    const data = await response.json();
-    if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Не удалось сверить возврат');
-    return data;
+    return readReturnResponse(response);
   }
 
   async function load(save = false) {
@@ -64,11 +73,13 @@ export default function SupplierGoodsReturn({ API, companyId, deliveryId, receip
       if (save) {
         if (!form?.confirmed || !validQuantity || !form.number.trim() || !form.date) return;
         const payload = {requestId:form.id, documentNumber:form.number.trim(), documentDate:form.date, confirmed:true};
-        if (note) {
-          await request((main ? delivery + '/' : root) + note.id + '/credit', payload);
-        } else {
-          await request(delivery, {...payload, quantity:form.quantity, expectedReturned:card.returned,
-            warehouseInvoiceId:card.warehouseInvoiceId, ...(main ? {lotId:card.lotId} : {})});
+        const confirmation = note
+          ? await request((main ? delivery + '/' : root) + note.id + '/credit', payload)
+          : await request(delivery, {...payload, quantity:form.quantity, expectedReturned:card.returned,
+              warehouseInvoiceId:card.warehouseInvoiceId, ...(main ? {lotId:card.lotId} : {})});
+        if (!active.current) return;
+        if (!confirmedReturn(confirmation, note, main)) {
+          throw new Error('Нет подтверждения операции. Сверьте возвраты перед повтором.');
         }
         saved = true;
         setResult(note ? 'Корректировка учтена. Оплаты не изменились.' :
@@ -77,6 +88,12 @@ export default function SupplierGoodsReturn({ API, companyId, deliveryId, receip
         setCard(null);
       }
       const current = await request(delivery);
+      if (!active.current) return;
+      if (!validReturnSource(current) || !Array.isArray(current.items) ||
+          current.items.some(item => !validReturnNote(item, current.canAdjust)) ||
+          (saved && current.warehouseInvoiceId !== card.warehouseInvoiceId)) {
+        throw new Error('Не удалось сверить накладную и остаток. Обновите возвраты.');
+      }
       if (main && (current?.warehouseInvoiceId !== receiptId || current?.invoiceLineIndex !== lineIndex ||
           !Number.isSafeInteger(current?.lotId) || current.lotId <= 0)) {
         throw new Error('Проверьте выбранную накладную и строку.');
@@ -87,9 +104,12 @@ export default function SupplierGoodsReturn({ API, companyId, deliveryId, receip
       setError(saved ? 'Операция проведена. Обновите список возвратов.' :
         e instanceof TypeError ? 'Нет ответа сервера. Обновите список или повторите с теми же данными.' : e.message);
     } finally {
+      if (saved && active.current) {
+        try { await refresh?.(); }
+        catch { setError('Операция проведена. Обновите данные склада и расчётов.'); }
+      }
       inFlight.current = false;
       setBusy(false);
-      if (saved) refresh?.();
     }
   }
 
@@ -112,7 +132,7 @@ export default function SupplierGoodsReturn({ API, companyId, deliveryId, receip
         if (card) { setCard(null); setForm(null); setError(''); setResult(''); }
         else load();
       }}>{card ? 'Скрыть возвраты' : 'Возврат поставщику'}</button>
-      {card && <button type="button" disabled={busy} style={btn} onClick={()=>load()}>Обновить возвраты</button>}
+      {card && <button type="button" disabled={busy || !!form} style={btn} onClick={()=>load()}>Обновить возвраты</button>}
     </div>
     {result && <p role="status">{result}</p>}
     {error && <p role="alert">{error}</p>}
@@ -126,11 +146,11 @@ export default function SupplierGoodsReturn({ API, companyId, deliveryId, receip
         <p style={{margin:'4px 0'}}>{item.adjusted ?
           'Корректировка учтена' + (item.adjustment ? ' № ' + item.adjustment : '') :
           'Ожидает корректировки. Долг по возврату не уменьшен.'}</p>
-        {!form && !item.adjusted && card.canAdjust &&
+        {!form && !item.adjusted && card.canAdjust === true &&
           <button type="button" style={btn} disabled={busy} onClick={()=>begin(item)}>Внести корректировку</button>}
         {!item.adjusted && !card.canAdjust && item.amount != null && <span>Корректировки отключены.</span>}
       </div>)}
-      {!form && card.canReturn && Number(card.available)>0 &&
+      {!form && card.canReturn === true && Number(card.available)>0 &&
         <button type="button" style={btn} disabled={busy} onClick={()=>begin(null)}>Оформить передачу поставщику</button>}
     </>}
     {form && card && <fieldset disabled={busy} style={{border:0, padding:0, margin:'8px 0', minWidth:0}}>

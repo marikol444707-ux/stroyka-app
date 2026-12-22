@@ -56,7 +56,7 @@ test('accountant confirms one return without specifying the invoice or inventing
   const button = screen.getByText('Подтвердить корректировку');
   expect(button).toBeDisabled();
   fireEvent.click(screen.getByRole('checkbox'));
-  fetch.mockRejectedValueOnce(new TypeError('network')).mockResolvedValueOnce(asJson({nonCash:true}))
+  fetch.mockRejectedValueOnce(new TypeError('network')).mockResolvedValueOnce(asJson(creditResult))
     .mockResolvedValueOnce(asJson({...card,items:[{...row,amount:'200.00',adjusted:true,adjustment:'К-1'}]}));
   fireEvent.click(button);
   await screen.findByRole('alert');
@@ -97,4 +97,86 @@ test('a response for a different receipt line cannot be used',async()=>{
   fireEvent.click(screen.getByText('Возврат поставщику'));
   await screen.findByRole('alert');
   expect(screen.queryByText('Оформить передачу поставщику')).toBeNull();
+});
+
+function enterDocument(credit=false) {
+  fireEvent.click(screen.getByText(credit?'Внести корректировку':'Оформить передачу поставщику'));
+  if (!credit) fill(/Количество/,'2');
+  fill(credit?'Номер корректировки':'Номер акта возврата',credit?'К-1':'В-1');
+  fill(credit?'Дата корректировки':'Дата передачи','2026-12-16');
+  fireEvent.click(screen.getByRole('checkbox'));
+  return screen.getByText(credit?'Подтвердить корректировку':'Подтвердить передачу');
+}
+
+test.each([{}, {id:8,nonCash:true,amount:'200.00'}, {id:0}, {id:8,ok:false}, {id:8,detail:'Отказ'}, {id:8,error:'Ошибка'}])(
+  'unconfirmed handover preserves the document and request key %j', async reply=>{
+    const refresh=await open(opened);
+    const send=enterDocument();
+    fetch.mockResolvedValueOnce(asJson(reply)).mockResolvedValueOnce(asJson({id:8})).mockResolvedValueOnce(asJson(pending));
+    fireEvent.click(send);
+    await screen.findByRole('alert');
+    expect(screen.queryByText(/Материал списан/)).toBeNull();
+    expect(screen.getByLabelText('Номер акта возврата')).toHaveValue('В-1');
+    expect(refresh).not.toHaveBeenCalled();
+    fireEvent.click(send);
+    await screen.findByText(/Ожидает корректировки/);
+    expect(fetch.mock.calls[2][1].body).toBe(fetch.mock.calls[1][1].body);
+  });
+
+const creditResult={operationId:71,kind:'credit',amount:'200.00',nonCash:true,projectPaymentId:null};
+test.each([{kind:'payment'},{amount:'199.99'},{operationId:0},{projectPaymentId:3},{nonCash:false},{ok:false}])(
+  'accounting rejects an unrelated or cash operation %j',async override=>{
+    const card={...pending,canReturn:false,canAdjust:true,items:[{...row,amount:'200.00'}]};
+    const refresh=await open(card);
+    fetch.mockResolvedValueOnce(asJson({...creditResult,...override})).mockResolvedValueOnce(asJson(card));
+    fireEvent.click(enterDocument(true));
+    await screen.findByRole('alert');
+    expect(screen.getByLabelText('Номер корректировки')).toHaveValue('К-1');
+    expect(screen.queryByText(/Корректировка учтена/)).toBeNull();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+test('main warehouse credit must confirm the selected return, then survive a failed reload',async()=>{
+  const card={...pending,invoiceLineIndex:0,lotId:4,canAdjust:true,items:[{...row,amount:'200.00'}]};
+  global.fetch=jest.fn().mockResolvedValueOnce(asJson(card)).mockResolvedValueOnce(asJson({id:9,nonCash:true,amount:'200.00'}))
+    .mockResolvedValueOnce(asJson({id:8,nonCash:true,amount:'200.00'})).mockRejectedValueOnce(new TypeError('offline'));
+  render(<SupplierGoodsReturn API="" companyId={2} receiptId={5} lineIndex={0}/>);
+  fireEvent.click(screen.getByText('Возврат поставщику'));
+  await screen.findByText(/Доступно к возврату/);
+  const send=enterDocument(true);
+  fireEvent.click(send);
+  await screen.findByRole('alert');
+  expect(screen.queryByRole('status')).toBeNull();
+  fireEvent.click(send);
+  expect(await screen.findByRole('status')).toHaveTextContent('Корректировка учтена');
+  expect(screen.queryByText('Подтвердить корректировку')).toBeNull();
+  expect(fetch.mock.calls[2][1].body).toBe(fetch.mock.calls[1][1].body);
+});
+
+test('a different company cannot inherit an open act for an identically numbered delivery',async()=>{
+  global.fetch=jest.fn().mockResolvedValueOnce(asJson(opened));
+  const view=render(<SupplierGoodsReturn API="" companyId={2} deliveryId={7}/>);
+  fireEvent.click(screen.getByText('Возврат поставщику'));
+  await screen.findByText(/Доступно к возврату/);
+  enterDocument();
+  view.rerender(<SupplierGoodsReturn API="" companyId={3} deliveryId={7}/>);
+  expect(screen.queryByText('Подтвердить передачу')).toBeNull();
+  expect(screen.queryByText(/Т-1/)).toBeNull();
+});
+
+test('пустой ответ сохраняет номер акта и показывает понятное предупреждение',async()=>{
+  await open(opened);
+  fetch.mockResolvedValueOnce({ok:true,json:async()=>{throw new SyntaxError('Unexpected end of JSON input');}});
+  fireEvent.click(enterDocument());
+  expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось прочитать ответ сервера');
+  expect(screen.getByLabelText('Номер акта возврата')).toHaveValue('В-1');
+});
+
+test('без суммы корректировки нельзя подтвердить уменьшение долга',async()=>{
+  global.fetch=jest.fn().mockResolvedValueOnce(asJson({...pending,canAdjust:true}));
+  render(<SupplierGoodsReturn API="" companyId={2} deliveryId={7}/>);
+  fireEvent.click(screen.getByText('Возврат поставщику'));
+  await screen.findByRole('alert');
+  expect(screen.queryByText('Внести корректировку')).toBeNull();
+  expect(screen.getByRole('alert')).toHaveTextContent('Не удалось сверить');
 });
