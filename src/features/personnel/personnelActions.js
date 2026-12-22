@@ -42,9 +42,8 @@ export const createPersonnelActions = ({
   setNewStaff,
   setNewStaffDoc,
   setMasterRatings,
-  setPayrollExtras,
+  saveCompanyRecord,
   setSalaryPayments,
-  setSalaryEdits,
   setShowForm,
   setShowStaffDocForm,
   setStaffProfile,
@@ -209,22 +208,10 @@ export const createPersonnelActions = ({
     writePrivateJson('masterRatings', updated);
   };
 
-  const setSalaryEdit = (month, staffId, field, value) => {
-    setSalaryEdits(prev => {
-      const next = {...prev};
-      if (!next[month]) next[month] = {};
-      if (!next[month][staffId]) next[month][staffId] = {};
-      next[month][staffId][field] = value;
-      return writePrivateJson('salaryEdits', next);
-    });
-  };
+  const setSalaryEdit = (month, staffId, field, value, revision) =>
+    saveCompanyRecord({kind:field,month,staffId,value,revision});
 
-  const setPayrollExtra = (month, list) => {
-    setPayrollExtras(prev => {
-      const next = {...prev, [month]: list};
-      return writePrivateJson('payrollExtras', next);
-    });
-  };
+  const setPayrollExtra = (month, items) => saveCompanyRecord({kind:'extras',month,items});
 
   const saveStaff = async () => {
     if (!newStaff.name && !newStaff.lastName && !newStaff.firstName) {

@@ -10,6 +10,26 @@ import { API } from '../api';
 import NpdReceipt, {isNpd, completeReceipt} from '../features/payments/NpdReceipt';
 import { formatRub } from '../utils/formatMoney';
 
+function SalaryField({value,revision,onSave,label,style,onDirty}) {
+  const [draft,setDraft]=useState(null);
+  const [busy,setBusy]=useState(false);
+  return <input aria-label={label} type="number" min="0" step="0.01" inputMode="decimal" style={style}
+    value={draft?.text ?? (value || '')} disabled={busy} placeholder="0"
+    onChange={event=>{
+      onDirty(true);
+      setDraft({text:event.target.value,revision:draft?.revision ?? revision});
+    }}
+    onKeyDown={event=>{if(event.key==='Enter') event.currentTarget.blur();}}
+    onBlur={async event=>{
+      if(!draft || busy) return;
+      if(!event.currentTarget.validity.valid) {window.alert('Введите неотрицательную сумму в рублях и копейках');return;}
+      if(Number(draft.text)===value) {setDraft(null);onDirty(false);return;}
+      setBusy(true);
+      try {if(await onSave(Number(draft.text),draft.revision)) {setDraft(null);onDirty(false);}}
+      finally {setBusy(false);}
+    }} />;
+}
+
 export default function AccountingSalaryPanel({
   companyContext = {},
   C,
@@ -41,6 +61,9 @@ export default function AccountingSalaryPanel({
 }) {
   const company = companyContext.mode === 'company' ? Number(companyContext.selectedCompanyId) : 0;
   const [receipts,setReceipts]=useState({});
+  const [drafts,setDrafts]=useState({});
+  useEffect(()=>{setDrafts({});},[company,salaryMonth]);
+  const markDraft=(id,field,dirty)=>setDrafts(prev=>({...prev,[id+field]:dirty}));
   const [toolState, setToolState] = useState(null);
   const [toolError, setToolError] = useState('');
   const [reloadTools, setReloadTools] = useState(0);
@@ -58,6 +81,7 @@ export default function AccountingSalaryPanel({
     }).catch(e => {if (active) setToolError(e.message);});
     return () => {active = false;};
   }, [company, salaryMonth, salaryPayments, reloadTools]);
+  if(salaryEdits===null) return <p role="status">Нет подтверждённых данных о премиях и удержаниях. Дождитесь загрузки или обновите страницу перед расчётом.</p>;
   const stateCurrent = toolState?.companyId === company && toolState?.month === salaryMonth;
   const monthStr = salaryMonth;
   const ledger=signedPiecework(company,staff,interimActs,piecework,monthStr);
@@ -160,25 +184,19 @@ export default function AccountingSalaryPanel({
                   <td style={tblC}>{row.salary ? formatRub(row.salary) : '—'}</td>
                   <td style={tblC}>{row.pwSum + row.actAmount > 0 ? formatRub(row.pwSum+row.actAmount) : '—'}</td>
                   <td style={tblC}>
-                    <input
-                      type='number'
-                      step='any'
-                      inputMode='decimal'
-                      value={row.bonus || ''}
-                      onChange={e => setSalaryEdit(monthStr, row.id, 'bonus', toNum(e.target.value))}
-                      placeholder='0'
+                    <SalaryField key={[company,monthStr,row.id,'bonus'].join('/')} label={'Премия · '+row.name}
+                      value={row.bonus} revision={edits[row.id]?.bonusRevision||0}
+                      onDirty={dirty=>markDraft(row.id,'bonus',dirty)}
+                      onSave={(sum,revision)=>setSalaryEdit(monthStr,row.id,'bonus',sum,revision)}
                       style={{ ...inp, marginBottom: 0, width: '80px', fontSize: '11px', padding: '3px 6px' }}
                     />
                   </td>
                   <td style={{ ...tblC, color: row.toolHold > 0 ? C.warning : undefined }}>
                     {(row.toolHold > 0 ? '-' + formatRub(row.toolHold) + ' (инстр.) ' : '')}
-                    <input
-                      type='number'
-                      step='any'
-                      inputMode='decimal'
-                      value={row.deductExtra || ''}
-                      onChange={e => setSalaryEdit(monthStr, row.id, 'deduct', toNum(e.target.value))}
-                      placeholder='0'
+                    <SalaryField key={[company,monthStr,row.id,'deduct'].join('/')} label={'Удержание · '+row.name}
+                      value={row.deductExtra} revision={edits[row.id]?.deductRevision||0}
+                      onDirty={dirty=>markDraft(row.id,'deduct',dirty)}
+                      onSave={(sum,revision)=>setSalaryEdit(monthStr,row.id,'deduct',sum,revision)}
                       style={{ ...inp, marginBottom: 0, width: '70px', fontSize: '11px', padding: '3px 6px' }}
                     />
                   </td>
@@ -219,7 +237,7 @@ export default function AccountingSalaryPanel({
                         <>
                         {required && <NpdReceipt key={key} companyId={company} upload={uploadPhoto} value={receipt}
                           onChange={value=>setReceipts(prev=>({...prev,[key]:value}))}/>}
-                        <SubmitButton disabled={(required && !completeReceipt(receipt)) || !row.expectedToolState || row.net < 0 || (row.net === 0 && !row.toolHold)} onClick={() => paySalary(required ? {...row,npdReceipt:receipt} : row, monthStr)} style={{ ...btnO, padding: '3px 8px', fontSize: '10px' }}>
+                        <SubmitButton disabled={drafts[row.id+'bonus'] || drafts[row.id+'deduct'] || (required && !completeReceipt(receipt)) || !row.expectedToolState || row.net < 0 || (row.net === 0 && !row.toolHold)} onClick={() => paySalary(required ? {...row,npdReceipt:receipt} : row, monthStr)} style={{ ...btnO, padding: '3px 8px', fontSize: '10px' }}>
                           {row.net===0 && row.toolHold>0 ? 'Зачесть удержание' : 'Выплатить'}
                         </SubmitButton></>
                       );

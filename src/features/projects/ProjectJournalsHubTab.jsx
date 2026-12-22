@@ -61,7 +61,7 @@ export default function ProjectJournalsHubTab({
       ],
     },
     { tab: 'Журнал ТБ', icon: '🛡️', label: 'Техника безопасности', hint: 'Инструктажи сотрудников · ГОСТ 12.0.004-2015', count: selectRegulatoryRecords(tbJournal, project).length },
-    { tab: 'Погода', icon: '🌤', label: 'Погода', hint: 'Метеоусловия по дням', count: (weatherLog || []).filter(row => row.projectName === project.name).length },
+    { tab: 'Погода', icon: '🌤', label: 'Погода', hint: 'Метеоусловия по дням', count: (weatherLog || []).filter(row => row.projectId ? Number(row.projectId)===Number(project.id) : row.projectName === project.name).length },
     { tab: 'Предписания', icon: '⚠️', label: 'Предписания', hint: 'От технадзора и стройконтроля', count: (prescriptionsList || []).filter(item => Number(item.projectId) === Number(project.id) || String(item.projectName || '').trim() === String(project.name || '').trim()).length },
     { tab: 'Чат', icon: '💬', label: 'Чат проекта', hint: 'Переписка по объекту', count: 0 },
   ];

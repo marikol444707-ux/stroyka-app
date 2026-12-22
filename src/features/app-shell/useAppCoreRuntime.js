@@ -1,3 +1,4 @@
+import {useCompanyRecords} from './useCompanyRecords';
 import { hiddenActNotifications } from '../notifications/hiddenActNotifications';
 import { useLeadAlerts } from '../notifications/useLeadAlerts';
 import { useMaxAlerts } from '../notifications/useMaxAlerts';
@@ -111,7 +112,7 @@ export function useAppCoreRuntime({
   } = materialNormsState;
   const {
     activePage, activeProjectTab, actPayments, allBrigadeItems, brigadeContracts, companyMessages, consentChecked, estimatesList, estimatesTab,
-    expandedProject, geoCheckins, globalSearch, initialDataLoaded, interimActs, materials,
+    expandedProject, globalSearch, initialDataLoaded, interimActs, materials,
     masterProjectId, newBrigadePayment, newPayment, notifications, profileData, projects,
     pushEnabled, selectedBrigadeContract, setAccountablePayments, setActivePage,
     setActivityLog, setActPayments, setAiFindings, setAiTasks, setAllBrigadeItems,
@@ -120,7 +121,7 @@ export function useAppCoreRuntime({
     setCompanyDocuments, setCompanyMessages, setCompanyName, setCompanyRequisites,
     setContracts, setEditingItem, setEditingPlItem, setEstimateReconciliations,
     setEstimatesList, setEstimatesPage, setExpenseReports, setExpandedClient,
-    setExpandedProject, setGeoCheckins, setGlobalSearch, setHiddenActs, setHistory,
+    setExpandedProject, setGlobalSearch, setHiddenActs, setHistory,
     setInitialDataLoaded, setInlineEditPl, setInspectionOrders, setInterimActs, setInventory, setInviteCodes,
     setInvoices, setLeads, setManualExpenses, setMasterProfile, setMasterProfiles,
     setMasterProjectId, setMaterialAliases, setMaterialInspections, setMaterialNormOverrides,
@@ -137,7 +138,7 @@ export function useAppCoreRuntime({
     setSupplierInvoices, setSupplierOffers, setSuppliers, setSupplyClaims, setSupplyDeliveries,
     setSupplyHistory, setSupplyRequests, setTbJournal, setTimesheet,
     setToolHistory, setTools, setUnexpectedWorksList, setWarehouseMain, setWarehouseMovements,
-    setWarehouses, setWarrantyDefects, setWeatherLog, setWorkJournal, setWorkJournalPage,
+    setWarehouses, setWarrantyDefects, setWorkJournal, setWorkJournalPage,
     tools, workJournal,
   } = appMainState;
 
@@ -429,12 +430,8 @@ export function useAppCoreRuntime({
       activityLog: setActivityLog,
       notifications: setNotifications,
       tbJournal: setTbJournal,
-      geoCheckins: setGeoCheckins,
       signedDocs: setSignedDocs,
       actPayments: setActPayments,
-      weatherLog: setWeatherLog,
-      salaryEdits: appMainState.setSalaryEdits,
-      payrollExtras: appMainState.setPayrollExtras,
       customRoomTypes: appMainState.setCustomRoomTypes,
     },
     user: currentUser,
@@ -449,9 +446,9 @@ export function useAppCoreRuntime({
     projects,
   });
 
+  const saveCompanyRecord=useCompanyRecords(API,currentUser,companyContext,appMainState);
   const { checkinGeo } = createGeoActions({
-    geoCheckins,
-    setGeoCheckins,
+    saveCompanyRecord, masterProjectId,
     user: currentUser,
   });
 
@@ -608,6 +605,7 @@ export function useAppCoreRuntime({
     askDirectorAgent,
     canAccess,
     checkinGeo,
+    saveCompanyRecord,
     closeNotifications,
     confirmMaterialReceipt,
     createProjectFromLead,

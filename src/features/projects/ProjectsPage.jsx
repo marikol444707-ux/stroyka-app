@@ -179,6 +179,16 @@ export default function ProjectsPage({ ctx }) {
 
   return (
 <div>
+            {['директор','прораб'].includes(summaryRole) && ctx.geoCheckins?.length>0 &&
+              <details style={{...card,padding:12,marginBottom:12}}>
+                <summary style={{cursor:'pointer'}}>Отметки мастеров · {ctx.geoCheckins.length}</summary>
+                <div style={{maxHeight:320,overflowY:'auto'}}>
+                  {ctx.geoCheckins.map(row=><p key={row.id}>
+                    <b>{row.userName}</b> · {row.projectName||'Без объекта'} · {row.imported?row.time:new Date(row.recordedAt).toLocaleString('ru-RU')}
+                    {row.imported?' (перенесено с устройства)':''} · {row.lat.toFixed(5)}, {row.lng.toFixed(5)}
+                  </p>)}
+                </div>
+              </details>}
             <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'20px',flexWrap:'wrap',gap:'10px'}}>
               <div style={{display:'flex',gap:'8px',flexWrap:'wrap'}}>
                 {!showArchive&&isLeadershipUser&&<button onClick={()=>{setShowForm(showForm===true?false:true);setEditingItem(null);setNewProject(createProjectForm());}} style={btnO}><Plus size={14}/>Новый проект</button>}

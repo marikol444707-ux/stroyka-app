@@ -268,7 +268,6 @@ export function buildAppActionGroups({
     setNewWarehouse,
     setNewWeather,
     setNewWindow,
-    setPayrollExtras,
     setPriceHints,
     setPricelistItems,
     setRejectComment,
@@ -276,7 +275,6 @@ export function buildAppActionGroups({
     setReturnToolCondition,
     setRoomDoors,
     setRoomWindows,
-    setSalaryEdits,
     setSalaryPayments,
     setSelectedPricelist,
     setSelectedWorks,
@@ -291,10 +289,10 @@ export function buildAppActionGroups({
     setTbJournal,
     setTimesheet,
     setWarehouseTab,
-    setWeatherLog
   } = appMainState;
 
   const personnelActions = createPersonnelActions({
+    saveCompanyRecord:coreRuntime.saveCompanyRecord,
     API,
     ROLE_LABELS,
     companyContext,
@@ -320,9 +318,7 @@ export function buildAppActionGroups({
     setNewStaff,
     setNewStaffDoc,
     setMasterRatings,
-    setPayrollExtras,
     setSalaryPayments,
-    setSalaryEdits,
     setShowForm,
     setShowStaffDocForm,
     setStaffProfile,
@@ -588,6 +584,7 @@ export function buildAppActionGroups({
   });
 
   const projectOperationActions = createProjectOperationActions({
+    saveCompanyRecord:coreRuntime.saveCompanyRecord,
     API,
     CHECKLIST_TEMPLATES,
     EMPTY_ESTIMATE_CHANGE,
@@ -631,7 +628,6 @@ export function buildAppActionGroups({
     setShowForm,
     setShowRoomForm,
     setTbJournal,
-    setWeatherLog,
     tbJournal,
     toNum,
     user,

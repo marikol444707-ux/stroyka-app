@@ -59,7 +59,7 @@ test('pending location requests are single flight and explain permission refusal
   let fail;
   const getCurrentPosition=jest.fn((ok,bad)=>{fail=bad;});
   Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition}});
-  const {checkinGeo}=createGeoActions({});
+  const {checkinGeo}=createGeoActions({masterProjectId:11});
   render(<SubmitButton onClick={checkinGeo} pendingLabel="Определяем координаты…">Отметиться</SubmitButton>);
   const b=screen.getByText('Отметиться');
   fireEvent.click(b);fireEvent.click(b);
