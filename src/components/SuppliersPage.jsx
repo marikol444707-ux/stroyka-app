@@ -250,7 +250,7 @@ function SuppliersPage({
                   </div>
                   <div style={{display:'flex',gap:'6px',alignItems:'center'}}>
                     <span style={badge(approvedStatus?C.success:canceledStatus?C.danger:C.warning,approvedStatus?C.successLight:canceledStatus?C.dangerLight:C.warningLight,approvedStatus?C.successBorder:canceledStatus?C.dangerBorder:C.warningBorder)}>{req.status}</span>
-                    {req.status==='Новая'&&(<><button onClick={()=>setShowOffers(showOffers===req.id?null:req.id)} style={{...btnB,padding:'4px 10px',fontSize:'11px'}}>КП</button><button onClick={()=>cancelRequest(req.id)} style={{...btnR,padding:'4px 10px',fontSize:'11px'}}>Отменить</button></>)}
+                    {req.status==='Новая'&&(<><button onClick={()=>setShowOffers(showOffers===req.id?null:req.id)} style={{...btnB,padding:'4px 10px',fontSize:'11px'}}>КП</button><SubmitButton pendingLabel="Отменяем…" onClick={()=>cancelRequest(req.id)} style={{...btnR,padding:'4px 10px',fontSize:'11px'}}>Отменить</SubmitButton></>)}
                   </div>
                 </div>
                 {showOffers===req.id&&(

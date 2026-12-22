@@ -49,6 +49,47 @@ describe('supply request leadership fallback UI', () => {
     window.prompt = originalPrompt;
   });
 
+  test('supplier directory asks before cancelling and sends the workflow action once', async () => {
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    try {
+      const {actions,refreshData} = buildActions('снабженец');
+      expect(await actions.cancelRequest(15)).toBe(false);
+      expect(global.fetch).not.toHaveBeenCalled();
+      global.fetch.mockResolvedValue(response(true,{id:15,status:'Отменена'}));
+      expect(await actions.cancelRequest(15)).toBe(true);
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(global.fetch).toHaveBeenCalledWith('/api/supply-requests/15',expect.objectContaining({
+        method:'PUT',body:JSON.stringify({action:'cancel'}),
+      }));
+      expect(refreshData).toHaveBeenCalledWith('supply');
+    } finally { confirm.mockRestore(); }
+  });
+
+  test.each([
+    ['cancelSupply',{id:15,status:'Новая'}],
+    ['cancelSupply',{id:16,status:'Отменена'}],
+    ['confirmSupplyAsProrab',{}],
+    ['approveSupplyAsDirector',{id:16,status:'Утверждена'}],
+    ['approveSupplyAsDirector',{ok:false,id:15,status:'КП запрошены'}],
+  ])('%s requires a confirmed change to the same request', async (method, body) => {
+    const {actions,refreshData,setSupplyTab,notify} = buildActions('директор');
+    global.fetch.mockResolvedValue(response(true,body));
+    expect(await actions[method](15,'Дубль')).toBe(false);
+    expect(window.alert).toHaveBeenCalled();
+    expect(refreshData).not.toHaveBeenCalled();
+    expect(setSupplyTab).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  test('confirmed cancellation survives a subsequent refresh failure', async () => {
+    const {actions,refreshData} = buildActions('директор');
+    global.fetch.mockResolvedValue(response(true,{id:15,status:'Отменена'}));
+    refreshData.mockRejectedValue(new Error('offline'));
+    expect(await actions.cancelSupply(15,'Дубль')).toBe(true);
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body).reason).toBe('Дубль');
+    expect(window.alert).toHaveBeenCalledWith(expect.stringContaining('Изменение сохранено'));
+  });
+
   test('shows the explicit director fallback wording', () => {
     const source = fs.readFileSync(
       path.resolve(
@@ -129,7 +170,7 @@ describe('supply request leadership fallback UI', () => {
   });
 
   test.each(['директор','зам_директора','главный_инженер','прораб','снабженец'])('одно подтверждение без причины замещения для %s', async role => {
-    global.fetch.mockResolvedValue(response(true,{status:'Утверждена'}));
+    global.fetch.mockResolvedValue(response(true,{id:15,status:'Утверждена'}));
     const {actions,refreshData} = buildActions(role);
     expect(await actions.confirmSupplyAsProrab(15)).toBe(true);
     expect(window.prompt).not.toHaveBeenCalled();

@@ -69,25 +69,30 @@ function SupplyDeliveriesPanel({
   const canReceiveRole = ['прораб','кладовщик','снабженец','директор','зам_директора'].includes(role);
   const mayReceive = delivery => canReceiveRole || (role === 'главный_инженер' &&
     Boolean(delivery?.project?.trim()) && delivery.project.trim() !== 'Основной склад');
+  const documentOnly = role === 'главный_инженер';
+  const openScan = delivery => {
+    if (scanContext !== delivery.id) setScanDraft({
+      location: delivery.project || delivery.projectName || 'Основной склад',
+      items: [],
+      delivery,
+    });
+    setScanContext(delivery.id);
+    setScanDelivery(delivery);
+  };
   const startReceiving = delivery => {
+    if (documentOnly) {
+      setCheckDelivery(null);
+      openScan(delivery);
+      return;
+    }
     setCheckDelivery(delivery);
     setScanDelivery(null);
-  };
-  const openOptionalScan = () => {
-    if (!checkDelivery) return;
-    if (scanContext !== checkDelivery.id) setScanDraft({
-      location: checkDelivery.project || checkDelivery.projectName || 'Основной склад',
-      items: [],
-      delivery: checkDelivery,
-    });
-    setScanContext(checkDelivery.id);
-    setScanDelivery(checkDelivery);
   };
 
   return (
     <div style={{...card,padding:'16px',marginBottom:'16px'}}>
-      <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('stroyka:open-receive-goods'))} style={{...btnB, minHeight:40, marginBottom:'12px', padding:'6px 10px', fontSize:'12px'}}>Принять товар</button>
-      {checkDelivery && mayReceive(checkDelivery) && !scanDelivery && <UnifiedReceiptReview key={JSON.stringify([companyId,user?.id,checkDelivery.id])} API={API} scan={{
+      {canReceiveRole && <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('stroyka:open-receive-goods'))} style={{...btnB, minHeight:40, marginBottom:'12px', padding:'6px 10px', fontSize:'12px'}}>Принять товар</button>}
+      {checkDelivery && canReceiveRole && !scanDelivery && <UnifiedReceiptReview key={JSON.stringify([companyId,user?.id,checkDelivery.id])} API={API} scan={{
         receiverId: user?.id,
         delivery: checkDelivery,
         parsed: {
@@ -99,12 +104,12 @@ function SupplyDeliveriesPanel({
         originalUrls: [],
         location: checkDelivery.project || checkDelivery.projectName || 'Основной склад',
         companyId,
-      }} onOptionalScan={openOptionalScan} onConfirmed={() => { setCheckDelivery(null); onReceiptConfirmed?.(); }} onCancel={() => setCheckDelivery(null)} />}
+      }} onOptionalScan={() => openScan(checkDelivery)} onConfirmed={() => { setCheckDelivery(null); onReceiptConfirmed?.(); }} onCancel={() => setCheckDelivery(null)} />}
       <ScanInvoiceModal key={`${companyId ?? user?.companyId ?? user?.company_id ?? ''}:${scanContext}`} showScanInvoice={Boolean(scanDelivery) && mayReceive(scanDelivery)} setShowScanInvoice={show => {if (!show) setScanDelivery(null);}}
         C={C} card={card} btnG={btnG} scanningInvoice={scanning} setScanningInvoice={setScanning}
         API={API} user={user} companyId={companyId} newInvoice={scanDraft} setNewInvoice={setScanDraft}
         projects={projects.length ? projects : Array.from(new Set(deliveries.map(d => d.project || d.projectName).filter(Boolean))).map(name => ({name}))}
-        unifiedReceipt onReceiptConfirmed={onReceiptConfirmed} onStandaloneReceipt={onStandaloneReceipt} onOpenReceipt={onOpenReceipt || (id => { const invoice = (invoices || []).find(row => Number(row.id) === Number(id)); if (invoice) showPreview(buildInvoiceContent(invoice), 'Накладная № ' + invoice.number); else { onReceiptConfirmed?.(); alert('Обновляем список накладных. Повторите открытие прихода.'); } })}/>
+        unifiedReceipt requiredDelivery={documentOnly ? scanDelivery : null} onReceiptConfirmed={onReceiptConfirmed} onStandaloneReceipt={onStandaloneReceipt} onOpenReceipt={onOpenReceipt || (id => { const invoice = (invoices || []).find(row => Number(row.id) === Number(id)); if (invoice) showPreview(buildInvoiceContent(invoice), 'Накладная № ' + invoice.number); else { onReceiptConfirmed?.(); alert('Обновляем список накладных. Повторите открытие прихода.'); } })}/>
 
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:'8px',flexWrap:'wrap',marginBottom:'10px'}}>
         <div>

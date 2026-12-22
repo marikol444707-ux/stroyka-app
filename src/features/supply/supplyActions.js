@@ -249,15 +249,6 @@ export const createSupplyActions = ({
     await refreshCreatedRequests();
   });
 
-  const cancelRequest = async (id) => {
-    if (!await checkedWrite(API + '/supply-requests/' + id, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: 'Отменена' }),
-    })) return false;
-    await refreshData();
-  };
-
   const createSupplyReq = () => runRequestCreation(async (markCreated) => {
     const companyId = requireSelectedCompanyForWrite();
     if (!companyId) return;
@@ -355,53 +346,39 @@ export const createSupplyActions = ({
       setPriceHints(prev => ({ ...prev, [key]: data }));
     } catch (_) {}
   };
-  const confirmSupplyAsProrab = async (id) => {
+  const updateRequest = async (id, body, expectedStatuses) => {
+    let data;
     try {
       const response = await fetch(API + '/supply-requests/' + id, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'confirm_prorab',
-          userId: currentUser.id || null,
-          userName: currentUser.name || '',
-        }),
+        body: JSON.stringify(body),
       });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || data.detail || data.error) {
-        alert(
-          data.detail
-          || data.error
-          || 'Не удалось подтвердить заявку.'
-        );
+      data = await response.json();
+      if (!response.ok || data?.ok === false || data?.detail || data?.error ||
+          String(data?.id) !== String(id) || !expectedStatuses.includes(data?.status)) {
+        const reason = data?.detail || data?.error;
+        alert(typeof reason === 'string' && reason ? reason : 'Сервер не подтвердил изменение заявки. Сверьте её статус.');
         return false;
       }
-
-      showApproved(data);
-      await refreshData('supply');
-      return true;
-    } catch (_) {
-      alert(
-        'Не удалось подтвердить заявку. '
-        + 'Проверьте соединение и повторите.'
-      );
+    } catch {
+      alert('Нет подтверждения от сервера. Проверьте статус заявки перед повтором.');
       return false;
     }
+    if (body.action !== 'cancel') showApproved(data);
+    try {
+      await refreshData('supply');
+    } catch {
+      alert('Изменение сохранено. Не удалось обновить список заявок. Обновите страницу.');
+    }
+    return true;
   };
 
-  const approveSupplyAsDirector = async (id) => {
-    const r = await fetch(API + '/supply-requests/' + id, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'approve_director', userId: currentUser.id || null, userName: currentUser.name || '' }),
-    });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok || data.detail || data.error) {
-      alert('Не удалось утвердить заявку: ' + (data.detail || data.error || r.status));
-      return;
-    }
-    showApproved(data);
-    await refreshData('supply');
-  };
+  const approveRequest = (id, action) => updateRequest(id, {
+    action, userId: currentUser.id || null, userName: currentUser.name || '',
+  }, ['Утверждена', 'КП запрошены']);
+  const confirmSupplyAsProrab = id => approveRequest(id, 'confirm_prorab');
+  const approveSupplyAsDirector = id => approveRequest(id, 'approve_director');
 
   const rejectSupply = async (id) => {
     if (!supplyRejectReason.trim()) { alert('Укажите причину отказа'); return; }
@@ -430,24 +407,8 @@ export const createSupplyActions = ({
   };
 
   const cancelSupply = async (id, reason) => {
-    if (!reason && !(await confirmAction('Отменить заявку?'))) return;
-    try {
-      const response = await fetch(API + '/supply-requests/' + id, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'cancel', reason }),
-      });
-      if (!response.ok) {
-        const result = await response.json().catch(()=>({}));
-        alert(result.detail || 'Не удалось отменить заявку');
-        return false;
-      }
-      await refreshData('supply');
-      return true;
-    } catch (_) {
-      alert('Не удалось проверить статус отмены. Обновите список заявок.');
-      return false;
-    }
+    if (!reason && !(await confirmAction('Отменить заявку?'))) return false;
+    return updateRequest(id, { action: 'cancel', reason }, ['Отменена']);
   };
 
   const loadSupplyStockCheck = async (id) => {
@@ -756,7 +717,7 @@ export const createSupplyActions = ({
     approveOffer,
     approveSupplyAsDirector,
     askSupplyAi,
-    cancelRequest,
+    cancelRequest: cancelSupply,
     cancelSupply,
     confirmSupplyAsProrab,
     createInvoiceFromOffer,
