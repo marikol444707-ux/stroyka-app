@@ -1303,6 +1303,24 @@
           "callable": "get_current_user",
           "parameter": "user",
           "roles": null
+        },
+        {
+          "callable": "wait_for_slot",
+          "parameter": "_slot",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/companies/{company_id}/supplier-returns/batch"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
         }
       ],
       "methods": [
@@ -9393,6 +9411,27 @@
       "dependencies": [
         {
           "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/system/companies/{company_id}/module-catalog"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
           "parameter": "user",
           "roles": [
             "platform_admin",
@@ -10414,6 +10453,352 @@
           "callable": "_dep",
           "parameter": "current_user",
           "roles": [
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/system/marketing/ai"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/system/marketing/ai/{operation_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/system/marketing/ai/{operation_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/system/marketing/drafts"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/system/marketing/drafts/{draft_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/system/marketing/drafts/{draft_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/system/marketing/moderation/{advertiser_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/system/marketing/partners"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/system/marketing/partners/{order_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/system/marketing/pilot"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/system/marketing/pilot/launch/{draft_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/system/marketing/pilot/report"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/system/marketing/pilot/requests"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/system/marketing/pilot/requests/{request_id}/handled"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/system/marketing/pilot/stop"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/system/marketing/proposals"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/system/marketing/proposals/{proposal_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
             "billing_admin",
             "platform_admin",
             "system_owner"
@@ -10841,6 +11226,70 @@
         "GET"
       ],
       "path": "/system/tariffs"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/system/tariffs/{company_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/system/tariffs/{company_id}/preview"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "billing_admin",
+            "platform_admin",
+            "system_owner"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/system/tariffs/{company_id}/receipts"
     },
     {
       "dependencies": [
@@ -11585,6 +12034,187 @@
         "GET"
       ],
       "path": "/users/company-context"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "директор",
+            "зам_директора"
+          ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/users/marketing-advertiser"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "директор",
+            "зам_директора"
+          ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/users/marketing-advertiser/reach"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "директор",
+            "зам_директора"
+          ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/users/marketing-advertiser/{proposal_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "директор"
+          ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/users/marketing-advertiser/{proposal_id}/decision"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "current_user",
+          "roles": [
+            "директор",
+            "зам_директора"
+          ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/users/marketing-pilot/{issue_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "директор"
+          ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/users/marketing-sample"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "user",
+          "roles": [
+            "директор",
+            "зам_директора",
+            "снабженец"
+          ]
+        },
+        {
+          "callable": "company_scoped_user",
+          "parameter": "user",
+          "roles": null
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "PUT"
+      ],
+      "path": "/users/marketing-sample"
     },
     {
       "dependencies": [

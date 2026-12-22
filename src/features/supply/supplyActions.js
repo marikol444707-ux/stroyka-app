@@ -482,7 +482,7 @@ export const createSupplyActions = ({
     setSupplyAiLoading(false);
   };
 
-  const openRequestKpModal = async (requestId) => {
+  const openRequestKpModal = async (requestId, source) => {
     setShowRequestKpModal(requestId);
     setSuggestedSuppliers(null);
     setSelectedSupplierIds([]);
@@ -493,7 +493,10 @@ export const createSupplyActions = ({
       if (!r.ok || data.error) {
         setSuggestedSuppliers({ suppliers: [], error: data.detail || data.error || 'Не удалось загрузить поставщиков' });
       } else {
-        setSuggestedSuppliers(data);
+        // A campaign can offer a shortcut. It cannot change supplier ranking or selection.
+        const linked=source?.ticket && source.companyId===selectedCompanyId &&
+          data.requestId===requestId && data.suppliers?.some(s=>s.id===source.supplierId && !s.alreadyRequested);
+        setSuggestedSuppliers(linked?{...data,marketingSource:{...source,requestId}}:data);
       }
     } catch (_) {
       setSuggestedSuppliers({ suppliers: [], error: 'Не удалось загрузить' });
@@ -501,14 +504,17 @@ export const createSupplyActions = ({
     setRequestKpLoading(false);
   };
 
-  const sendKpRequest = async (responseDueAt, supplierItems) => {
+  const sendKpRequest = async (responseDueAt, supplierItems, source) => {
     if (!showRequestKpModal || selectedSupplierIds.length === 0) { alert('Выберите хотя бы одного поставщика'); return; }
     const companyId = requireSelectedCompanyForWrite();
     if (!companyId) return;
+    if(source && (source.companyId!==companyId || source.requestId!==showRequestKpModal ||
+        !selectedSupplierIds.includes(source.supplierId)))return {error:'Обновите заявку и поставщика.'};
+    const attribution=source?{marketingSource:{ticket:source.ticket,supplierId:source.supplierId,accepted:true}}:{};
     const r = await fetch(API + '/supply-requests/' + showRequestKpModal + '/request-kp', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ supplierIds: selectedSupplierIds, aiRecommendedIds: [], companyId, ...(supplierItems ? {supplierItems} : {}), ...(typeof responseDueAt==='string' ? {responseDueAt} : {}) }),
+      headers: { 'Content-Type': 'application/json', ...(source?{'X-Company-Id':String(companyId),'X-Company-Mode':'company'}:{}) },
+      body: JSON.stringify({ ...attribution, supplierIds: selectedSupplierIds, aiRecommendedIds: [], companyId, ...(supplierItems ? {supplierItems} : {}), ...(typeof responseDueAt==='string' ? {responseDueAt} : {}) }),
     });
     const data = await r.json().catch(() => ({}));
     if (!r.ok || data.detail || data.error) {

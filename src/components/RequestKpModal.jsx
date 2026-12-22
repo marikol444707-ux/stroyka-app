@@ -21,9 +21,12 @@ export default function RequestKpModal({
 }) {
   const [responseDueAt,setResponseDueAt]=React.useState('');
   const [supplierItems,setSupplierItems]=React.useState({});
+  const [consent,setConsent]=React.useState(null);
+  const origin=suggestedSuppliers?.marketingSource;
+  const track=!!origin && origin.requestId===showRequestKpModal && selectedSupplierIds.includes(origin.supplierId);
   const [sending,setSending]=React.useState(false);
   const [sendError,setSendError]=React.useState('');
-  React.useEffect(()=>{if(showRequestKpModal) {setResponseDueAt(defaultResponseDeadline());setSupplierItems({});setSendError('');}},[showRequestKpModal]);
+  React.useEffect(()=>{if(showRequestKpModal) {setConsent(null);setResponseDueAt(defaultResponseDeadline());setSupplierItems({});setSendError('');}},[showRequestKpModal]);
   const validDeadline=Boolean(responseDueAt) && Date.parse(responseDueAt+':00+03:00')>Date.now();
   const suggestedSupplierGroups = React.useMemo(
     () => suggestedSuppliers?.suppliers || [],
@@ -130,9 +133,15 @@ export default function RequestKpModal({
               </div>
             );
           })}
+          {track && <label style={{display:'block',marginTop:12,color:C.text}}>
+            <input type="checkbox" checked={consent===origin}
+              onChange={e=>setConsent(e.target.checked?origin:null)}/>
+            Учесть запрос поставщику «{origin.name}» в статистике объявления. Площадка свяжет запрос и ответ с показом.
+            Без отметки КП отправится обычным способом.
+          </label>}
           <div style={{display:'flex',gap:'8px',marginTop:'14px',justifyContent:'flex-end'}}>
             <button onClick={()=>setShowRequestKpModal(null)} style={btnG}><X size={14}/>Отмена</button>
-            <button onClick={async()=>{setSending(true);setSendError('');try {const result=await sendKpRequest(responseDueAt+':00+03:00',Object.fromEntries(selectedSupplierIds.map(id=>[id,selectedPositions(id)])));if(result?.error)setSendError(result.error);} catch (error) {setSendError('Не удалось отправить запрос. Проверьте соединение и повторите.');} finally {setSending(false);}}} disabled={sending || selectedSupplierIds.length===0 || !validDeadline || !validPositions} style={{...btnO,opacity:selectedSupplierIds.length===0?0.5:1}}>
+            <button onClick={async()=>{setSending(true);setSendError('');try {const result=await sendKpRequest(responseDueAt+':00+03:00',Object.fromEntries(selectedSupplierIds.map(id=>[id,selectedPositions(id)])),...(track && consent===origin?[origin]:[]));if(result?.error)setSendError(result.error);} catch (error) {setSendError('Не удалось отправить запрос. Проверьте соединение и повторите.');} finally {setSending(false);}}} disabled={sending || selectedSupplierIds.length===0 || !validDeadline || !validPositions} style={{...btnO,opacity:selectedSupplierIds.length===0?0.5:1}}>
               <Check size={14}/>Отправить ({selectedSupplierIds.length})
             </button>
           </div>

@@ -43,6 +43,7 @@ class ReleaseChecks(unittest.TestCase):
                 CREATE TABLE supply_deliveries(id int PRIMARY KEY);
                 CREATE TABLE warehouse_invoices(id int PRIMARY KEY);
                 CREATE TABLE warehouse_receipt_lots(id int PRIMARY KEY);
+                CREATE TABLE suppliers(id int PRIMARY KEY);
                 CREATE TABLE supplier_invoices(id int PRIMARY KEY);
                 CREATE TABLE supplier_payment_operations(id bigint PRIMARY KEY);
                 CREATE TABLE project_documents(id serial PRIMARY KEY,company_id int,project_id int);
@@ -178,7 +179,7 @@ class ReleaseChecks(unittest.TestCase):
             self.assertTrue(checked['rollback_verified'])
             self.assertEqual(checked['duplicate_groups'], 0)
             self.assertEqual(checked['missing_numbers'], 0)
-            self.assertEqual(sorted(int(step[:4]) for step in checked['seconds']), list(range(143, 163)))
+            self.assertEqual(sorted(int(step[:4]) for step in checked['seconds']), list(range(143, 174)))
             self.assertIn('0151_site_rate_money', checked['seconds'])
             self.assertIn('0152_hidden_act_review', checked['seconds'])
             self.assertIn('0153_customer_act_payments', checked['seconds'])
@@ -191,6 +192,17 @@ class ReleaseChecks(unittest.TestCase):
             self.assertIn("0160_saby_exchange", checked["seconds"])
             self.assertIn('0161_saby_inbox', checked['seconds'])
             self.assertIn('0162_expense_rejection', checked['seconds'])
+            self.assertIn('0163_module_billing', checked['seconds'])
+            self.assertIn('0164_supplier_return_batches', checked['seconds'])
+            self.assertIn('0165_marketing_drafts', checked['seconds'])
+            self.assertIn('0166_marketing_ai', checked['seconds'])
+            self.assertIn('0167_marketing_pilot', checked['seconds'])
+            self.assertIn('0168_marketing_results', checked['seconds'])
+            self.assertIn('0169_marketing_partners', checked['seconds'])
+            self.assertIn('0170_marketing_portal', checked['seconds'])
+            self.assertIn('0171_marketing_delivery', checked['seconds'])
+            self.assertIn('0172_marketing_audience', checked['seconds'])
+            self.assertIn('0173_marketing_moderation', checked['seconds'])
             self.assertEqual(checked['api_columns'], ['company_id','owner_scope','project_id'])
             with self.db.cursor() as cur:
                 cur.execute("SELECT id,agreement_number FROM unexpected_works ORDER BY id")
@@ -203,7 +215,7 @@ class ReleaseChecks(unittest.TestCase):
             upgrade()
             with self.db.cursor() as cur:
                 cur.execute('SELECT version_num FROM alembic_version')
-                self.assertEqual(cur.fetchone()[0],'0162_expense_rejection')
+                self.assertEqual(cur.fetchone()[0],'0173_marketing_moderation')
                 cur.execute("""SELECT p.company_id,p.amount::text,k.document_id FROM project_payments p
                                 LEFT JOIN customer_act_payments k ON k.payment_id=p.id""")
                 self.assertEqual(cur.fetchall(), [(2, '71.15', None)])

@@ -1832,6 +1832,11 @@ def register_supply_request_write_module(app, deps):
             data = repair_combined_before_dispatch(cur, req, data)
             created, recipient_rows, notification_rows = _stage_rfq(
                 cur, req, effective_user, supplier_ids, data, ledger_present)
+            if 'marketingSource' in data:
+                from backend.features.marketing.delivery import attribute
+                if x_company_mode!='company' or x_company_id!=str(company_id) or _current_user.get('supportDataSession'):
+                    raise HTTPException(403,'Откройте выбранную компанию')
+                attribute(cur,company_id,effective_user,id,created,data['marketingSource'])
             selected_scope_ids = supplier_ids
             conn.commit()
             _schedule_rfq_email(background_tasks, id, company_id, notification_rows)

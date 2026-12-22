@@ -5971,6 +5971,9 @@ except ModuleNotFoundError:
         write_platform_audit,
     )
 
+from backend.features.marketing.pilot import register_pilot
+register_pilot(app, get_db, require_roles, company_scoped_user, write_platform_audit)
+
 register_platform_admin_routes(app, {
     "send_email": _send_email,
     "skip_password_reset_email": _should_skip_password_reset_email,

@@ -19,7 +19,9 @@ const dashboard = {
   user: {name: 'Владелец', roleLabel: 'Владелец клиентского аккаунта'},
   tariff: {name: 'Про', includedCompanies: 2},
   usage: {companies: 1, activeCompanies: 1, activeUsers: 1, totalUsers: 1, projects: 1, billingDocuments: 0, openFollowups: 0},
-  limitWarnings: [], companies: [], users: [], billingDocuments: [],
+  limitWarnings: [], companies: [], users: [], billingDocuments: [{id:8, number:'MOD-8',amount:20.02,
+    periodStart:'2027-01-01',periodEnd:'2027-01-31',moduleLines:[{code:'extra_projects',
+      name:'Дополнительные объекты',quantity:2,price:'10.01',amount:'20.02'}]}],
   followups: [], supportSessions: [],
 };
 
@@ -69,6 +71,7 @@ describe('ClientAccountCabinet contracts', () => {
     );
 
     expect(await screen.findByText('STK-2026-0101')).toBeInTheDocument();
+    expect(screen.getByText(/Дополнительные объекты · 2 ×/)).toBeInTheDocument();
     expect(screen.getByText('Только просмотр')).toBeInTheDocument();
     expect(screen.getByRole('link', {name: 'Открыть договор'})).toHaveAttribute(
       'href', '/tenant-files/501/content',
