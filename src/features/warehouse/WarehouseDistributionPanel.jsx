@@ -34,7 +34,7 @@ export function DistributionWorkspace({ companyContext = {}, ...props }) {
   return <CompanyDistribution key={`${props.user?.id}:${selectedCompanyId}:${editable}`} {...props} companyId={Number(selectedCompanyId)} companies={companies} editable={editable} />;
 }
 
-function CompanyDistribution({ transfersEnabled: serverTransfersEnabled, companyId, companies, editable, user, projects = [], warehouseMain = [], refreshData, C = {} }) {
+function CompanyDistribution({ transfersEnabled: serverTransfersEnabled, companyId, companies, editable, user, projects = [], refreshData, C = {} }) {
   const transfersEnabled = serverTransfersEnabled ?? (process.env.REACT_APP_WAREHOUSE_DISTRIBUTION_TRANSFERS_ENABLED === 'true');
   const [transferSource, setTransferSource] = useState(null);
   const [stockRevision, setStockRevision] = useState(0);
@@ -354,6 +354,7 @@ function CompanyDistribution({ transfersEnabled: serverTransfersEnabled, company
         <div className="wd-heading"><button type="submit" disabled={!returnValid}>Подтвердить возврат</button><button type="button" onClick={closeReturn}>Отмена</button></div>
       </fieldset>
     </form>}
-  </section><IntercompanyWarehouseTransfersPanel stockRevision={stockRevision} companyId={companyId} companies={companies} warehouseMain={warehouseMain} editable={editable} onChanged={refreshData}
+  </section><IntercompanyWarehouseTransfersPanel stockRevision={stockRevision} userId={Number(user?.id)} companyId={companyId} companies={companies} editable={editable}
+    onChanged={async () => { await load(); await refreshData?.(); }}
     style={{ '--wd-text': C.text, '--wd-muted': C.textSec || C.textMuted, '--wd-border': C.border, '--wd-surface': C.bgWhite || C.card, '--wd-accent': C.accent }} /></>;
 }
