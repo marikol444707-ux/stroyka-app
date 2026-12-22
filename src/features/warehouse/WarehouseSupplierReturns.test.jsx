@@ -101,3 +101,42 @@ test.each(['кладовщик', 'зам_директора'])('%s • N254 post
     expect(refreshData).toHaveBeenCalledTimes(1);
   } finally { global.fetch = original; uuid.mockRestore(); }
 });
+
+test.each([{selectedCompany:null},{loading:true},{readOnly:true},{error:'Нет доступа'},{selectedCompany:{role:'директор',companyId:3}},
+  {selectedCompany:{role:'директор',companyId:2,active:false}}])('block a stale or unavailable company %j', override=>{
+  render(<WarehouseSupplierReturns user={{id:1,role:'директор'}} invoices={[invoice(8)]}
+    companyContext={{mode:'company',selectedCompanyId:2,selectedCompany:{role:'директор'},...override}}/>);
+  expect(screen.queryByText('Возврат поставщику')).toBeNull();
+});
+
+test.each([{}, {items:[]}, {items:[{id:0}]}, {items:[{id:7}],ok:false}, {items:[{id:7},{id:8}]}])(
+  'the whole act needs confirmation and a failed reload does not suggest a second POST %j', async reply=>{
+    const original=global.fetch;
+    const uuid=jest.spyOn(require('../../utils/commandUuid'),'commandUuid').mockReturnValue('batch-id');
+    const refreshData=jest.fn().mockRejectedValue(new TypeError('network'));
+    const stock={...invoice(8),supplierId:9,mainReturnLines:[],stockReturnLines:[
+      {index:0,lotId:71,name:'Труба',unit:'м',available:'10',returned:'0'}]};
+    global.fetch=jest.fn().mockResolvedValueOnce({ok:true,json:async()=>reply})
+      .mockResolvedValueOnce({ok:true,json:async()=>({items:[{id:7}]})});
+    try {
+      render(<WarehouseSupplierReturns user={{id:1,role:'кладовщик'}} invoices={[stock]}
+        companyContext={{mode:'company',selectedCompanyId:2,selectedCompany:{role:'кладовщик'}}}
+        refreshData={refreshData} suppliers={[{id:9,companyId:2,name:'Наш'}]}/>);
+      fireEvent.click(screen.getByText('Возврат поставщику'));
+      fireEvent.click(screen.getByLabelText(/строка 1 · Труба/));
+      for(const [field,value] of [[/Количество до 10/,'3'],['Номер акта','А-1'],['Дата передачи','2026-12-20']]){
+        fireEvent.change(screen.getByLabelText(field),{target:{value}});
+      }
+      fireEvent.click(screen.getByLabelText(/Подтверждаю передачу/));
+      const send=screen.getByText(/Провести акт/);
+      fireEvent.click(send);
+      await screen.findByRole('alert');
+      expect(screen.queryByText(/Акт проведён/)).toBeNull();
+      expect(screen.getByLabelText('Номер акта')).toHaveValue('А-1');
+      expect(refreshData).not.toHaveBeenCalled();
+      fireEvent.click(send);
+      expect(await screen.findByRole('status')).toHaveTextContent(/Акт проведён.*Обновите/);
+      expect(screen.queryByText(/Повторите/)).toBeNull();
+      expect(fetch.mock.calls[1][1].body).toBe(fetch.mock.calls[0][1].body);
+    } finally {global.fetch=original; uuid.mockRestore();}
+  });

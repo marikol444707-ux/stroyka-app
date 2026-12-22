@@ -1,3 +1,4 @@
+import { confirmedBatch, readReturnResponse, validReturnSource } from '../supplier-payments/returnConfirmation';
 import SubmitButton from '../../components/common/SubmitButton';
 import React, { useRef, useState } from 'react';
 import { commandUuid } from '../../utils/commandUuid';
@@ -29,7 +30,7 @@ export default function SupplierReturnBatch({ API, companyId, invoices, deliveri
     label: 'Поставка № ' + d.id + ' · ' + d.materialName + ' · ' + d.project,
   })));
   const selected = lines.filter(line => chosen[line.path]);
-  const ready = selected.length > 0 && selected.length === Object.keys(chosen).length &&
+  const ready = selected.length > 0 && selected.length <= 100 && selected.length === Object.keys(chosen).length &&
     directory.some(s => String(s.id) === recipient) && selected.every(line => {
       const { quantity, card } = chosen[line.path];
       const value = Number(quantity.replace(',', '.'));
@@ -45,9 +46,7 @@ export default function SupplierReturnBatch({ API, companyId, invoices, deliveri
 
   async function request(path, body) {
     const response = await fetch(root + path, { headers, ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) });
-    const result = await response.json();
-    if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Проверьте строки возврата');
-    return result;
+    return readReturnResponse(response);
   }
 
   async function toggle(line) {
@@ -62,7 +61,8 @@ export default function SupplierReturnBatch({ API, companyId, invoices, deliveri
     setBusy(true);
     try {
       const card = line.stockOnly ? line : await request(line.path);
-      if (!line.stockOnly && !card.canReturn) throw new Error('Нет права на возврат этой строки');
+      if (!line.stockOnly && !validReturnSource(card)) throw new Error('Проверьте накладную и остаток.');
+      if (!line.stockOnly && card.canReturn !== true) throw new Error('Нет права на возврат этой строки');
       if (!line.delivery && (!card.lotId || (!line.stockOnly &&
           (card.warehouseInvoiceId !== line.receipt || card.invoiceLineIndex !== line.index)))) {
         throw new Error('Партия изменилась. Обновите склад.');
@@ -89,7 +89,8 @@ export default function SupplierReturnBatch({ API, companyId, invoices, deliveri
       const body = { rows, supplierId: Number(recipient), documentNumber: number.trim(), documentDate: date, confirmed: true };
       const signature = JSON.stringify(body);
       if (attempt.current?.signature !== signature) attempt.current = { signature, id: commandUuid() };
-      await request('batch', { ...body, requestId: attempt.current.id });
+      const result = await request('batch', { ...body, requestId: attempt.current.id });
+      if (!confirmedBatch(result, rows)) throw new Error('Подтверждены не все строки. Сверьте акт перед повтором.');
       attempt.current = null;
       setChosen({});
       setConfirmed(false);
@@ -97,7 +98,8 @@ export default function SupplierReturnBatch({ API, companyId, invoices, deliveri
       setDate('');
       setRecipient('');
       setMessage('Акт проведён. Списано строк — ' + rows.length + '. Долг и оплаты не изменились.');
-      await refreshData?.('warehouse', { afterWrite: true });
+      try { await refreshData?.('warehouse', { afterWrite: true }); }
+      catch { setMessage('Акт проведён. Обновите склад для сверки остатков.'); }
     } catch (e) {
       setError(e instanceof TypeError ? 'Нет ответа. Повторите с теми же данными для проверки акта.' : e.message);
     } finally { setBusy(false); inFlight.current = false; }
@@ -128,6 +130,7 @@ export default function SupplierReturnBatch({ API, companyId, invoices, deliveri
         </label>}
       </div>;
     })}
+    {selected.length > 100 && <p role="alert">В одном акте можно вернуть до 100 строк.</p>}
     {Object.keys(chosen).length > 0 && <>
       <div style={{ display:'flex', flexWrap:'wrap', gap:10, margin:'12px 0' }}>
         <label>Номер акта<input style={field} maxLength={80} value={number} onChange={e => { edit(); setNumber(e.target.value); }} /></label>
