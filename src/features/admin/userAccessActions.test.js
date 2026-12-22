@@ -64,3 +64,9 @@ test('disable reason goes to the selected company, never into a URL', async()=>{
    headers:expect.objectContaining({'X-Company-Id':'7','Content-Type':'application/json'}),
  }));
 });
+
+jest.mock('../../utils/actionDialogs', () => ({
+  ...jest.requireActual('../../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

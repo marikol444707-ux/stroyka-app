@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { Check, X } from 'lucide-react';
 import { UNITS } from '../constants/catalogs';
@@ -30,7 +31,7 @@ export default function MaterialNormFormPanel({
         <input placeholder="Подпись нормы" value={newMaterialNorm.label} onChange={e => setNewMaterialNorm({...newMaterialNorm, label: e.target.value})} style={{...inp, marginBottom: 0, gridColumn: isMobile ? 'auto' : 'span 2'}} />
       </div>
       <div style={{display: 'flex', gap: '8px', marginTop: '12px', flexWrap: 'wrap'}}>
-        <button onClick={saveMaterialNorm} style={btnO}><Check size={14} />{editingMaterialNormId ? 'Сохранить' : 'Добавить'}</button>
+        <SubmitButton onClick={saveMaterialNorm} style={btnO}><Check size={14} />{editingMaterialNormId ? 'Сохранить' : 'Добавить'}</SubmitButton>
         {editingMaterialNormId && <button onClick={resetMaterialNormForm} style={btnG}><X size={14} />Отмена</button>}
       </div>
     </div>

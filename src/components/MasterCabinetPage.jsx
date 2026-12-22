@@ -1,3 +1,5 @@
+import { askText } from '../utils/actionDialogs';
+import SubmitButton from './common/SubmitButton';
 import { matchingPipeDiameter, normExtractDiameters } from '../utils/materialNormUtils';
 import { commandUuid } from '../utils/commandUuid';
 import WorkerProjectChat from '../features/projects/WorkerProjectChat';
@@ -18,13 +20,10 @@ import ContractSettlementPanel from '../features/work-material-accounting/Contra
 import React from 'react';
 import { useCompanyPdContext } from '../features/pd-consent/useCompanyPdContext';
 import {
-  BarChart3,
   Briefcase,
   ClipboardList,
-  FileText,
   LogOut,
   MapPin,
-  MessageSquare,
   Package,
   Plus,
   ShoppingCart,
@@ -397,9 +396,10 @@ export default function MasterCabinetPage(props) {
   const safeDenormalizeMeasure = typeof denormalizeMeasure === 'function'
     ? denormalizeMeasure
     : (qty) => safeToNum(qty);
-  const safeFmtMeasure = typeof fmtMeasure === 'function'
+  const baseMeasure = typeof fmtMeasure === 'function'
     ? fmtMeasure
     : (qty, unit) => String(safeToNum(qty)) + ' ' + (unit || '');
+  const safeFmtMeasure = (qty,unit) => baseMeasure(qty,unit).replace(/(\d[\s ]+(?:м[²³23]?|кг|шт))(?=трубопровод)/gi,'$1 ');
   const needsThicknessParam = typeof props.workNeedsThicknessParam === 'function'
     ? props.workNeedsThicknessParam
     : () => false;
@@ -586,8 +586,8 @@ export default function MasterCabinetPage(props) {
           <input placeholder="Телефон *" value={profileData.phone} onChange={e => setProfileData({ ...profileData, phone: e.target.value })} style={inp} />
           <p style={{ color: C.textSec, fontSize: '13px', lineHeight: 1.45, margin: '0 0 12px' }}>Оператор персональных данных — {pdContext.company?.fullName || pdContext.company?.name || props.companyContext?.selectedCompany?.companyName || 'пригласившая вас компания'}. Данные нужны для связи, учёта работ и оформления договора. Сейчас достаточно ФИО и телефона. Остальное можно заполнить позже в разделе «Документы».</p>
           <input placeholder="Паспорт серия и номер" value={profileData.passport} onChange={e => setProfileData({ ...profileData, passport: e.target.value })} style={inp} />
-          {profileNeedsReveal(profileData) && <button type="button" onClick={() => {
-            const reason = window.prompt('Зачем нужно показать персональные данные?');
+          {profileNeedsReveal(profileData) && <button type="button" onClick={async () => {
+            const reason = (await askText('Зачем нужно показать персональные данные?'));
             const text = String(reason || '').trim();
             if (text.length < 3) return;
             revealMasterProfile(API, user.id, {reason: text}).then((full) => setProfileData((prev) => ({...prev, ...full}))).catch((error) => alert(error.message || 'Не удалось показать данные'));
@@ -642,9 +642,9 @@ export default function MasterCabinetPage(props) {
             applyExtractedLabel="Заполнить профиль"
           />
           )}
-          <button onClick={saveProfile} style={{ ...btnO, width: '100%', padding: '13px', justifyContent: 'center', fontSize: '15px' }}>
+          <SubmitButton onClick={saveProfile} style={{ ...btnO, width: '100%', padding: '13px', justifyContent: 'center', fontSize: '15px' }}>
             ✅ Сохранить профиль
-          </button>
+          </SubmitButton>
           <button onClick={() => setShowProfileForm(false)} style={{ width: '100%', padding: '10px', marginTop: '10px', backgroundColor: 'transparent', border: '1.5px solid ' + C.border, borderRadius: '8px', cursor: 'pointer', color: C.textSec }}>
             Позже
           </button>
@@ -806,7 +806,7 @@ export default function MasterCabinetPage(props) {
       if (changeScope.current === change) setChangeError('Допработа отправлена. Обновите список.');
     }
   };
-  const buildDailyEstimateWorkRows = (items = []) => {
+  const buildDailyEstimateWorkRows = async (items = []) => {
     const project = selectedMasterProject || projects.find(projectRow => projectRow.id === Number(masterProjectId));
     const rows = [];
     const errors = [];
@@ -888,7 +888,7 @@ export default function MasterCabinetPage(props) {
         continue;
       }
       if (usedMaterials.some(material => material.overNorm) && typeof materialNormOverrunReason === 'function') {
-        const overReason = materialNormOverrunReason(project.name, item.name, usedMaterials);
+        const overReason = (await materialNormOverrunReason(project.name, item.name, usedMaterials));
         if (overReason === null) return { project, rows, total: 0, errors: ['Укажите причину перерасхода материала или снимите перерасход.'] };
         if (overReason && typeof applyMaterialOverNormReason === 'function') {
           usedMaterials = applyMaterialOverNormReason(project.name, usedMaterials, overReason);
@@ -943,7 +943,7 @@ export default function MasterCabinetPage(props) {
     const total = rows.reduce((sum, row) => sum + safeToNum(row.executionTotal), 0);
     return { project, rows, total, errors };
   };
-  const openDailyEstimateWorkReview = (items = []) => {
+  const openDailyEstimateWorkReview = async (items = []) => {
     const itemsWithDraft = items.filter(item => {
       const workKey = estimateWorkKey(item.estId, item.sectionIdx, item.itemIdx);
       const draftDisplay = estimateDraftValueRef.current[workKey] !== undefined
@@ -951,7 +951,7 @@ export default function MasterCabinetPage(props) {
         : (estimateDoneDrafts[workKey] !== undefined ? estimateDoneDrafts[workKey] : '');
       return draftDisplay !== '' && draftDisplay !== null && draftDisplay !== undefined && safeDenormalizeMeasure(draftDisplay, item.unit) > 0;
     });
-    const result = buildDailyEstimateWorkRows(itemsWithDraft);
+    const result = await buildDailyEstimateWorkRows(itemsWithDraft);
     if (result.errors.length) {
       setDailyWorkError(result.errors[0]);
       return;
@@ -1238,7 +1238,7 @@ export default function MasterCabinetPage(props) {
               onChange={e => setDailyWorkActDraft(prev => ({ ...prev, comment: e.target.value }))}
               style={{ ...inp, minHeight: '82px', marginTop: '10px' }}
             />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap' }}>
+            <div style={{alignItems:'center', display: 'flex', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap' }}>
               <button onClick={() => setDailyWorkReview(null)} disabled={dailyWorkSubmitting} style={btnG}>Отмена</button>
               <button onClick={submitDailyEstimateWorkReview} disabled={dailyWorkSubmitting || workPhotoUploads > 0} style={{ ...btnO, minHeight:44, opacity: dailyWorkSubmitting || workPhotoUploads > 0 ? 0.7 : 1 }}>
                 {dailyWorkSubmitting ? 'Отправляем...' : (workPhotoUploads > 0 ? 'Ждём фото…' : 'Отправить на проверку')}
@@ -1255,6 +1255,20 @@ export default function MasterCabinetPage(props) {
             <p style={{ margin: 0, color: C.textSec, fontSize: '12px' }}>{user.name + ' — ' + (ROLE_LABELS[user.role] || user.role)}</p>
           </div>
           <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+            <details style={{position:'relative'}}>
+              <summary style={{cursor:'pointer',padding:'10px 4px'}}>Профиль</summary>
+              <div style={{...card,position:'absolute',right:0,minWidth:160,padding:8,zIndex:110}}>
+                {[['history','История'],['documents','Документы'],['companychat','Чат']].map(([id,label])=>
+                  <button style={{...btnG,width:'100%',marginBottom:4}} key={id} onClick={e=>{
+                    e.currentTarget.closest('details').open=false;
+                    setActivePage(id);
+                  }}>{label}</button>)}
+        <button type="button" onClick={() => handleLogout()} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', padding: '5px 7px', minWidth: 0, minHeight: '44px', border: 'none', background: 'transparent', font: 'inherit' }}>
+          <LogOut size={22} color={C.textMuted} />
+          <span style={{ fontSize: '10px', color: C.textMuted, marginTop: '2px', whiteSpace: 'nowrap' }}>Выйти</span>
+        </button>
+              </div>
+            </details>
             <NotificationsDropdown
               showNotifications={showNotifications}
               toggleNotifications={toggleNotifications}
@@ -1279,10 +1293,10 @@ export default function MasterCabinetPage(props) {
               markAllText="Все прочитано"
               emptyStyle={{ fontSize: '12px' }}
             />
-            <button onClick={checkinGeo} style={{ ...btnGr, padding: '8px 14px', fontSize: '12px' }}>
+            <SubmitButton pendingLabel="Определяем координаты…" onClick={checkinGeo} style={{ ...btnGr, padding: '8px 14px', fontSize: '12px' }}>
               <MapPin size={14} />
               Отметиться
-            </button>
+            </SubmitButton>
           </div>
         </div>
         <div style={{ paddingTop: 0, paddingRight: 'calc(15px + var(--safe-right))', paddingBottom: 0, paddingLeft: 'calc(15px + var(--safe-left))' }}>
@@ -1358,7 +1372,7 @@ export default function MasterCabinetPage(props) {
                       <b style={{ color: C.text, fontSize: '13px' }}>💸 Мои траты — {pending.length > 0 ? 'ждут возмещения' : 'все возмещены ✅'}</b>
                       {pending.length > 0 && <p style={{ color: C.warning, margin: '2px 0 0', fontSize: '12px' }}>Сумма к возмещению: <b>{formatRub(sumPendingExpenses)}</b> · {pending.length + ' шт'}</p>}
                     </div>
-                    <div style={{ display: 'flex', gap: '6px' }}>
+                    <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
                       <button onClick={() => setActivePage('myexpenses')} style={{ ...btnG, padding: '5px 10px', fontSize: '12px' }}>📜 Все траты</button>
                       <button onClick={() => setShowOwnExpenseForm(true)} style={{ ...btnO, padding: '5px 12px', fontSize: '12px' }}>
                         <Plus size={12} />
@@ -1404,7 +1418,7 @@ export default function MasterCabinetPage(props) {
                         {rejectedReqs.length > 0 && '❌ Отклонено: ' + rejectedReqs.length + '.'}
                       </p>
                     </div>
-                    <div style={{ display: 'flex', gap: '6px' }}>
+                    <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
                       <button onClick={() => setActivePage('supply')} style={{ ...btnG, padding: '5px 10px', fontSize: '12px' }}>📋 Открыть</button>
                       <button onClick={openForm} style={{ ...btnO, padding: '5px 12px', fontSize: '12px' }}>
                         <Plus size={12} />
@@ -1524,10 +1538,10 @@ export default function MasterCabinetPage(props) {
                         title="Фото основания"
                         protectedPreview
                       />
-                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                        <button onClick={submitEstimateChangeDraft} disabled={changeBlocked || !selectedMasterProject?.name} style={{ ...btnO, opacity: !changeBlocked && selectedMasterProject?.name ? 1 : 0.65 }}>
+                      <div style={{alignItems:'center', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        <SubmitButton onClick={submitEstimateChangeDraft} disabled={changeBlocked || !selectedMasterProject?.name} style={{ ...btnO, opacity: !changeBlocked && selectedMasterProject?.name ? 1 : 0.65 }}>
                           {changeSending ? 'Отправляем…' : changePhotoBusy ? 'Ждём фото…' : 'Отправить на согласование'}
-                        </button>
+                        </SubmitButton>
                         <button disabled={changePhotoBusy} onClick={() => setShowEstimateChangeForm(false)} style={btnG}>Отмена</button>
                       </div>
                     </fieldset>
@@ -1794,7 +1808,22 @@ export default function MasterCabinetPage(props) {
                                 <b style={{ fontSize: '11px', color: C.text }}>📦 Материалы к списанию</b>
                                 <span style={{ fontSize: '10px', color: C.textSec }}>{delta > 0 ? 'новый объём: ' + safeFmtMeasure(delta, item.unit) : 'сначала укажите новый объём'}</span>
                               </div>
-                              {pipeDiameter && !hasPipe && <p role="status">Нет доступной трубы Ø{pipeDiameter} мм. Запросите выдачу у прораба или согласуйте замену.</p>}
+                              {pipeDiameter && !hasPipe && <p role="status">Нет доступной трубы Ø{pipeDiameter} мм. Запросите выдачу у прораба или согласуйте замену.
+                                <button type="button" style={btnG} onClick={()=>{
+                                  const projectName=projects.find(row=>row.id===Number(masterProjectId))?.name;
+                                  if(!projectName){alert('Сначала выберите объект');return;}
+                                  if(newSupplyReq.project && newSupplyReq.project!==projectName){
+                                    alert('Сначала завершите заявку по другому объекту в разделе «Снабжение».');return;
+                                  }
+                                  const materialName='Труба Ø'+pipeDiameter+' мм';
+                                  setNewSupplyReq(prev=>{
+                                    const lines=(prev.items||[]).filter(line=>line.materialName || line.quantity);
+                                    return {...prev,project:projectName,items:lines.some(line=>line.materialName===materialName)?
+                                      lines:[...lines,{materialName,quantity:'',unit:'м',workPackage:''}]};
+                                  });
+                                  setActivePage('supply');setShowSupplyForm(true);
+                                }}>Запросить у прораба</button>
+                              </p>}
                               {suggestions.length > 0 && (
                                 <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', marginBottom: '6px' }}>
                                   {suggestions.slice(0, 6).map(suggestion => {
@@ -2328,15 +2357,12 @@ export default function MasterCabinetPage(props) {
         </div>
       </div>
 
-      <nav aria-label="Меню" className="safe-bottom-bar master-cabinet-nav" style={{ '--safe-pad-top': '10px', '--safe-pad-x': '8px', '--safe-pad-bottom': '14px', position: 'fixed', bottom: 0, left: 0, right: 0, backgroundColor: 'white', borderTop: '1.5px solid ' + C.border, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(78px, 24%), 1fr))', gap: '2px', zIndex: 100, boxShadow: '0 -4px 20px rgba(0,0,0,0.06)', overflowX: 'visible' }}>
+      <nav aria-label="Меню" className="safe-bottom-bar master-cabinet-nav" style={{ '--safe-pad-top': '10px', '--safe-pad-x': '8px', '--safe-pad-bottom': '14px', position: 'fixed', bottom: 0, left: 0, right: 0, backgroundColor: 'white', borderTop: '1.5px solid ' + C.border, display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: '2px', zIndex: 100, boxShadow: '0 -4px 20px rgba(0,0,0,0.06)', overflowX: 'visible' }}>
         {[
           { id: 'works', icon: <Briefcase size={22} />, label: 'Работы' },
           { id: 'assignments', icon: <ClipboardList size={22} />, label: 'Поруч.', badge: myOpenAssignmentsCount },
-          { id: 'history', icon: <BarChart3 size={22} />, label: 'История' },
           { id: 'materials', icon: <Package size={22} />, label: 'Склад', badge: myPendingMaterialTransfers.length },
           { id: 'supply', icon: <ShoppingCart size={22} />, label: 'Снабжение', badge: (supplyRequests || []).filter(request => (request.createdBy === user.name || request.requestedById === user.id) && request.status === 'Отклонена').length },
-          { id: 'documents', icon: <FileText size={22} />, label: 'Документы' },
-          { id: 'companychat', icon: <MessageSquare size={22} />, label: 'Чат' },
         ].map(item => (
           <button type="button" key={item.id} onClick={() => setActivePage(item.id)} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', padding: '5px 7px', borderRadius: '10px', backgroundColor: activePage === item.id ? C.accentLight : 'transparent', position: 'relative', minWidth: 0, minHeight: '44px', border: 'none', font: 'inherit' }}>
             <span style={{ color: activePage === item.id ? C.accent : C.textMuted }}>{item.icon}</span>
@@ -2344,10 +2370,6 @@ export default function MasterCabinetPage(props) {
             {item.badge > 0 && <span style={{ position: 'absolute', top: 0, right: 3, backgroundColor: C.danger, color: 'white', borderRadius: '50%', width: '16px', height: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px' }}>{item.badge}</span>}
           </button>
         ))}
-        <button type="button" onClick={() => handleLogout()} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', cursor: 'pointer', padding: '5px 7px', minWidth: 0, minHeight: '44px', border: 'none', background: 'transparent', font: 'inherit' }}>
-          <LogOut size={22} color={C.textMuted} />
-          <span style={{ fontSize: '10px', color: C.textMuted, marginTop: '2px', whiteSpace: 'nowrap' }}>Выйти</span>
-        </button>
       </nav>
     </div>
   );

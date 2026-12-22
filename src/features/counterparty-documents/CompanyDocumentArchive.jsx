@@ -75,7 +75,7 @@ function Archive({API,companyId,C,card,inp,btnG,setShowPhotoModal}) {
    <p>{decision.title}</p>
    <p>{decision.registryState.archived?'Договор снова можно будет использовать, если его срок и условия подходят к новому КП.':'Все версии останутся в истории. Для новых КП этот договор будет недоступен. Старые счета сохранятся.'}</p>
    {decisionError&&<p role="alert">{decisionError}</p>}
-   <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+   <div style={{alignItems:'center',display:'flex',gap:8,flexWrap:'wrap'}}>
     <button style={btnG} disabled={saving||!!decisionError} onClick={changeArchive}>{saving?'Сохраняем…':'Подтвердить'}</button>
     <button style={btnG} disabled={saving} onClick={()=>{setDecision(null);setDecisionError('');}}>{decisionError?'Закрыть и проверить статус':'Отмена'}</button>
    </div>
@@ -107,11 +107,11 @@ function Archive({API,companyId,C,card,inp,btnG,setShowPhotoModal}) {
    {row.fileStatus==='needs_review'&&<p>Часть вложений недоступна — требуется проверка.</p>}
    <div style={{display:'flex',flexWrap:'wrap',gap:8}}>{row.attachments.map((file,index)=><button key={file.fileId} style={btnG} onClick={()=>setShowPhotoModal(file.fileUrl)}>{row.source==='contract'&&row.addenda?.length?(row.addenda.find(a=>a.sourceFileId===file.fileId)?`Допсоглашение № ${row.addenda.find(a=>a.sourceFileId===file.fileId).number}`:'Основной договор'):row.attachments.length===1?'Открыть файл':`Открыть файл ${index+1}`}</button>)}</div>
   </article>)}
-  {data&&related&&<div style={{display:'flex',gap:8,marginTop:16}}>
+  {data&&related&&<div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:8,marginTop:16}}>
    <button style={btnG} disabled={related.offset===0} onClick={()=>setRelated(v=>({...v,offset:Math.max(0,v.offset-30)}))}>Назад</button>
    <button style={btnG} disabled={!data.hasMore} onClick={()=>setRelated(v=>({...v,offset:data.nextOffset}))}>Далее</button>
   </div>}
-  {data&&!focused&&!related&&<div style={{display:'flex',gap:8,marginTop:16}}>
+  {data&&!focused&&!related&&<div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:8,marginTop:16}}>
    <button style={btnG} disabled={offset===0} onClick={()=>setOffset(Math.max(0,offset-30))}>Назад</button>
    <button style={btnG} disabled={!data.hasMore} onClick={()=>setOffset(data.nextOffset)}>Далее</button>
   </div>}

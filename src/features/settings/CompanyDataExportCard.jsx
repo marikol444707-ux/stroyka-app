@@ -1,3 +1,4 @@
+import { confirmAction } from '../../utils/actionDialogs';
 import React, { useEffect, useRef, useState } from 'react';
 
 function companyHeaders(companyId) {
@@ -105,7 +106,7 @@ export default function CompanyDataExportCard({API, companyId, C, card, btnO, bt
   };
 
   const remove = async item => {
-    if (!companyId || busy || !window.confirm('Удалить задание и архив №'+item.id+'? Данные компании сохранятся.')) return;
+    if (!companyId || busy || !(await confirmAction('Удалить задание и архив №'+item.id+'? Данные компании сохранятся.'))) return;
     const owner=companyId;
     setBusy(true);
     setError('');

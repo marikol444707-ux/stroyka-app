@@ -217,6 +217,7 @@ export default function WarehousePage(props) {
           stock={warehouseTab==='main'?'main':'project'} {...{API,btnO,inp,refreshData}} />}
       {warehouseTab === 'objects' && (
         <WarehouseObjectsPanel
+          companyContext={companyContext}
           C={C}
           card={card}
           inp={inp}
@@ -261,6 +262,7 @@ export default function WarehousePage(props) {
 
       {warehouseTab === 'main' && (
         <WarehouseMainStockPanel
+          companyContext={companyContext}
           user={user}
           warehouseMain={warehouseMain}
           listSearch={listSearch}

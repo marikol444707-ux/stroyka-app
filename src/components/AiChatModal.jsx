@@ -11,7 +11,7 @@ export default function AiChatModal({showAiChat, isMobile, C, inp, btnO, aiMessa
           <span style={{fontSize:'20px'}}>🤖</span>
           <div><b style={{color:'white',fontSize:'14px',display:'block'}}>ИИ Помощник</b><p style={{color:'rgba(255,255,255,0.8)',fontSize:'11px',margin:0}}>СтройКа Assistant</p></div>
         </div>
-        <button onClick={()=>setShowAiChat(false)} style={{background:'none',border:'none',color:'white',cursor:'pointer',fontSize:'18px'}}>×</button>
+        <button aria-label="Закрыть" title="Закрыть" onClick={()=>setShowAiChat(false)} style={{background:'none',border:'none',color:'white',cursor:'pointer',fontSize:'18px'}}>×</button>
       </div>
       <AiChatMessagesList C={C} aiMessages={aiMessages} aiLoading={aiLoading}/>
       <div style={{padding:'10px 12px',borderTop:'1.5px solid '+C.border,backgroundColor:C.bgWhite,display:'flex',gap:'8px'}}>
@@ -21,7 +21,7 @@ export default function AiChatModal({showAiChat, isMobile, C, inp, btnO, aiMessa
             onSend(aiInput,'Ошибка соединения с ИИ. Проверьте подключение.');
           }
         }} placeholder='Задайте вопрос...' style={{...inp,marginBottom:0,flex:1,fontSize:'13px'}}/>
-        <button onClick={()=>onSend(aiInput,'Ошибка соединения с ИИ.')} style={{...btnO,padding:'8px 14px'}}>➤</button>
+        <button aria-label="Отправить сообщение" title="Отправить сообщение" onClick={()=>onSend(aiInput,'Ошибка соединения с ИИ.')} style={{...btnO,padding:'8px 14px'}}>➤</button>
       </div>
     </div>
   );

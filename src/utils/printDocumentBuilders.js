@@ -308,7 +308,7 @@ export const buildJPRDocContent = (projectOrName, context = {}) => {
     html += '<p style="color:#888;font-size:11px;text-align:center">Подтверждённых записей по проекту нет</p>';
   } else {
     Object.keys(byDate).sort().forEach((date) => {
-      const weather = weatherLog.find((item) => item.projectName === projectName && item.date === date);
+      const weather = weatherLog.find((item) => (item.projectId ? Number(item.projectId) === Number(project.id) : item.projectName === projectName) && item.date === date);
       html += '<p style="font-weight:700;margin-top:8px">' + docEsc(date) + (weather ? ' · 🌤 ' + docEsc(weather.condition) + ', ' + docEsc(weather.temperature) + '°C' : '') + '</p>';
       Object.keys(byDate[date]).forEach((masterName) => {
         html += '<p style="font-size:11px;margin:3px 0;color:#444">Исполнитель: <b>' + docEsc(masterName) + '</b></p>';

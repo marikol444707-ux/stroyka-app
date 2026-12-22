@@ -1,3 +1,4 @@
+import { confirmAction } from '../../utils/actionDialogs';
 import { confirmWorkReceipts } from '../work-material-accounting/WorkReceiptChoice';
 import { pricelistAssignments } from '../work-material-accounting/pricelistAssignments';
 import { workMaterialAccountingEnabled } from '../work-material-accounting/materialSources';
@@ -69,11 +70,11 @@ export const createWorkJournalActions = ({
     }
     return headers;
   };
-  const confirmSources = groups => {
+  const confirmSources = async groups => {
     const rows = groups.flat();
-    return !rows.length || window.confirm('При отправке работы будет списано:\n\n' + rows.map(row =>
+    return !rows.length || (await confirmAction('При отправке работы будет списано:\n\n' + rows.map(row =>
       row.name + ': ' + fmtMeasure(row.quantity, row.unit) + '\n  с мастера ' + fmtMeasure(row.personalQuantity, row.unit)
-      + ', со склада ' + fmtMeasure(row.warehouseQuantity, row.unit)).join('\n') + '\n\nОтправить работу и списать указанный расход?');
+      + ', со склада ' + fmtMeasure(row.warehouseQuantity, row.unit)).join('\n') + '\n\nОтправить работу и списать указанный расход?'));
   };
   const confirmWork = (project, groups, titles) => confirmWorkReceipts({
     API, headers:selectedCompanyHeaders(), groups, titles, project, user, transfers:materialTransfers, fallback:confirmSources,
@@ -118,7 +119,7 @@ export const createWorkJournalActions = ({
     }
     const blockMessage = materialWriteoffBlockMessage(project.name, usedMats);
     if (blockMessage) { alert(blockMessage); return; }
-    const overReason = materialNormOverrunReason(project.name, mi.name, usedMats);
+    const overReason = (await materialNormOverrunReason(project.name, mi.name, usedMats));
     if (overReason === null) return;
     usedMats = applyMaterialOverNormReason(project.name, usedMats, overReason);
     const newSections = est.sections.map((s,si)=>si===mi.sectionIdx?{...s,items:s.items.map((it,ii)=>ii===mi.itemIdx?{...it,doneQuantity:toNum(it.doneQuantity)+deltaQty}:it)}:s);
@@ -158,7 +159,7 @@ export const createWorkJournalActions = ({
       try {
         updated._workJournalMaterials[estimateItemKey] = prepareWorkMaterialGroups(project.name, [usedMats])[0];
         const groups = [updated._workJournalMaterials[estimateItemKey]];
-        if (!(materialTransfers.length ? await confirmWork(project, groups, [mi.name]) : confirmSources(groups))) return;
+        if (!(materialTransfers.length ? await confirmWork(project, groups, [mi.name]) : await confirmSources(groups))) return;
         submittedBatch = await sendWorkBatch({ API, scope: workBatchScope(companyContext, user), commands: [
           { path: '/estimates/' + est.id, method: 'PUT', payload: updated,
             drafts: [{kind:'estimate',key:workKey,done:estimateDoneDrafts?.[workKey],materials:currentWorkMaterials,params:estimateWorkParams[workKey]}] },
@@ -242,7 +243,7 @@ export const createWorkJournalActions = ({
     for (const [itemId, workData] of normalizedSelectedEntries) {
       const item = pricelistItems.find(i=>i.id===Number(itemId));
       if (!item) continue;
-      const overReason = materialNormOverrunReason(project.name, item.name, workData.materials||[]);
+      const overReason = (await materialNormOverrunReason(project.name, item.name, workData.materials||[]));
       if (overReason === null) return;
       if (overReason) overrunReasons[itemId] = overReason;
     }
@@ -254,7 +255,7 @@ export const createWorkJournalActions = ({
       catch (error) { alert(error.message); return; }
       try {
         const titles = normalizedSelectedEntries.map(([key])=>pricelistItems.find(item=>item.id===Number(key))?.name);
-        if (!(materialTransfers.length ? await confirmWork(project, preparedGroups, titles) : confirmSources(preparedGroups))) return;
+        if (!(materialTransfers.length ? await confirmWork(project, preparedGroups, titles) : await confirmSources(preparedGroups))) return;
       } catch (error) { alert(error.message); return; }
     }
     let groupIndex = 0;

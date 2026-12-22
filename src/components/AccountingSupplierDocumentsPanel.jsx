@@ -369,7 +369,7 @@ export default function AccountingSupplierDocumentsPanel({
                       Найдено {items.length} накладных: готово {readyItems.length}, нужно уточнить {reviewItems.length}. Склад и оплаты повторно не создаются.
                     </p>
                   </div>
-                  <div style={{display:'flex',gap:'8px',flexWrap:'wrap',justifyContent:'flex-end'}}>
+                  <div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap',justifyContent:'flex-end'}}>
                     <button disabled={busy || !items.length} onClick={applyBulkBackfillPreview} style={{...btnG,padding:'7px 10px',fontSize:'12px',opacity:(busy || !items.length)?0.6:1}}>
                       Применить показанные
                     </button>
@@ -511,7 +511,7 @@ export default function AccountingSupplierDocumentsPanel({
                             </p>
                           )}
                           <p style={{color:C.textSec,fontSize:'11px',margin:'0 0 10px'}}>Склад и оплаты повторно не создаются. Apply будет выполнен только по этой накладной.</p>
-                          <div style={{display:'flex',gap:'8px',flexWrap:'wrap'}}>
+                          <div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap'}}>
                             <button disabled={busy} onClick={event=>applyBackfillPreview(docBackfillPreview, event)} style={{...btnG,padding:'7px 10px',fontSize:'12px',opacity:busy?0.6:1}}>Применить только эту</button>
                             <button disabled={busy} onClick={event=>{event.stopPropagation();setBackfillPreview(null);}} style={{...btnB,padding:'7px 10px',fontSize:'12px',opacity:busy?0.6:1}}>Отмена</button>
                           </div>

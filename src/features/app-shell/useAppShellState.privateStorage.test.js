@@ -41,7 +41,7 @@ test('a second user on the same browser does not receive the first company local
   const { unmount } = renderHook(() => useAuthenticatedAppBootstrapEffect(first));
   expect(first.storageSetters.activityLog).toHaveBeenCalledWith([]);
   expect(first.storageSetters.tbJournal).toHaveBeenCalledWith([]);
-  expect(first.storageSetters.weatherLog).toHaveBeenCalledWith([{ projectName: 'Склад QA-01' }]);
+  expect(first.storageSetters.weatherLog).toHaveBeenCalledWith([]);
   expect(first.storageSetters.notifications).toHaveBeenCalledWith([{ text: 'Только QA-01' }]);
   expect(first.setCompanyName).not.toHaveBeenCalled();
   expect(JSON.stringify(first.storageSetters.weatherLog.mock.calls)).not.toContain('QA-06');
@@ -50,7 +50,7 @@ test('a second user on the same browser does not receive the first company local
 
   const second = props({ id: 11, name: 'Другой', role: 'директор' }, { userId: 11, companyId: 6, companyMode: 'company' });
   const next = renderHook(() => useAuthenticatedAppBootstrapEffect(second));
-  expect(second.storageSetters.weatherLog).toHaveBeenCalledWith([{ projectName: 'Склад QA-06' }]);
+  expect(second.storageSetters.weatherLog).toHaveBeenCalledWith([]);
   expect(JSON.stringify(second.storageSetters.notifications.mock.calls)).not.toContain('QA-01');
   expect(JSON.stringify(second.storageSetters.tbJournal.mock.calls)).not.toContain('Чужой');
   next.unmount();

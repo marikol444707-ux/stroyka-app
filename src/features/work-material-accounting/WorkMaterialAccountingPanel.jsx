@@ -1,3 +1,4 @@
+import SubmitButton from '../../components/common/SubmitButton';
 import React, { useEffect, useRef, useState } from 'react';
 import WorkSubmissionRecovery from './WorkSubmissionRecovery';
 import { formatMoney, useLedger } from './ledgerUi';
@@ -110,7 +111,7 @@ export default function WorkMaterialAccountingPanel({ journal, API, companyConte
         <fieldset disabled={busy} style={{ border: 0, padding: 0 }}><div className="ledger-grid">
           <label>Правильное количество<input type="number" min="0" step="0.000001" value={correction.quantity} onChange={e => setCorrection({ ...correction, quantity: e.target.value })} /></label>
           <label>Причина исправления<input value={correction.reason} onChange={e => setCorrection({ ...correction, reason: e.target.value })} /></label>
-        </div><div className="ledger-actions"><button className="primary" disabled={!correction.reason.trim()} onClick={async () => { if (await submit(path + '/material-corrections', correction)) setCorrection(null); }}>Сохранить исправление</button><button onClick={() => setCorrection(null)}>Отмена</button></div></fieldset>
+        </div><div className="ledger-actions"><SubmitButton className="primary" disabled={!correction.reason.trim()} onClick={async () => { if (await submit(path + '/material-corrections', correction)) setCorrection(null); }}>Сохранить исправление</SubmitButton><button onClick={() => setCorrection(null)}>Отмена</button></div></fieldset>
       </section>}
       {data.canRecordDefect && data.entries.length > 0 && workMaterialAccountingEnabled() && <section>
         <h4>Зафиксировать испорченный материал</h4><p>Брак относится к исполнителю этой работы. Денежный штраф попадёт в акт после подтверждения ответственности и стоимости.</p>
@@ -119,7 +120,7 @@ export default function WorkMaterialAccountingPanel({ journal, API, companyConte
           <div className="ledger-grid">{data.entries.map(entry => <label key={entry.id}>{entry.name} · {entryLabel(entry)} ({entry.unit})<input type="number" min="0" step="0.000001" placeholder="Количество брака" value={quantities[entry.id] || ''} onChange={e => setQuantities({ ...quantities, [entry.id]: e.target.value })} /></label>)}</div>
           <label>Фотографии брака<input type="file" multiple accept="image/*" onChange={e => upload(e.target.files)} /></label>
           {uploading && <p role="status">Загружаем фотографии…</p>}
-          <div className="ledger-actions">{photos.map((url, i) => <span key={i}><Evidence url={url} API={API} /><button aria-label={'Убрать фото ' + (i + 1)} onClick={() => setPhotos(prev => prev.filter((_, index) => index !== i))}>×</button></span>)}</div>
+          <div className="ledger-actions">{photos.map((url, i) => <span key={i}><Evidence url={url} API={API} /><button  title={'Убрать фото ' + (i + 1)} aria-label={'Убрать фото ' + (i + 1)} onClick={() => setPhotos(prev => prev.filter((_, index) => index !== i))}>×</button></span>)}</div>
           <div className="ledger-actions"><button className="primary" disabled={!reason.trim() || !photos.length} onClick={async () => {
             const items = Object.entries(quantities).filter(([, value]) => Number(value) > 0).map(([entryId, quantity]) => ({ entryId: Number(entryId), quantity }));
             await submit(path + '/material-defects', { reason, photos, items });

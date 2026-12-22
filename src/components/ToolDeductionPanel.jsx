@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React, {useEffect, useRef, useState} from 'react';
 import {API} from '../api';
 import { formatRub } from '../utils/formatMoney';
@@ -41,7 +42,7 @@ function ReviewSource({source, data, refresh, C, inp, btnB}) {
     <label>Уже удержано ранее <input aria-label={`Ранее удержано ${source.sourceKey}`} style={inp} type="number" min="0" step="0.01" value={previous} onChange={e=>setPrevious(e.target.value)}/></label>
     <label>Основание по документам <input aria-label={`Основание ${source.sourceKey}`} style={inp} maxLength={2000} value={basis} onChange={e=>setBasis(e.target.value)}/></label>
     <label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>Получатель, стоимость и прошлые удержания проверены по документам</label>
-    <button style={btnB} disabled={stale||!staffId||!projectId||!numeric(amount)||Number(amount)<=0||!numeric(previous)||Number(previous)>Number(amount)||!basis.trim()||!confirmed} onClick={save}>Подтвердить выдачу для распределения</button>
+    <SubmitButton style={btnB} disabled={stale||!staffId||!projectId||!numeric(amount)||Number(amount)<=0||!numeric(previous)||Number(previous)>Number(amount)||!basis.trim()||!confirmed} onClick={save}>Подтвердить выдачу для распределения</SubmitButton>
     {stale&&<button onClick={()=>{setState(source.expectedState);setConfirmed(false);}}>Использовать новую запись после сверки</button>}
   </fieldset>;
 }

@@ -1,3 +1,6 @@
+import SubmitButton from '../../components/common/SubmitButton';
+import { askText } from '../../utils/actionDialogs';
+import { confirmAction } from '../../utils/actionDialogs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildCompanyOnboardingResult,
@@ -507,8 +510,8 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     if (!event?.id) return;
     const amount = formatRub(Number(event.amount || 0));
     const documentNumber = event.billing_document_number || 'документ не найден';
-    if (!window.confirm('Зачислить оплату по событию провайдера?\n\nДокумент: '+documentNumber+'\nСумма: '+amount+'\nКомпания: '+(event.company_name || '—'))) return;
-    const note = window.prompt('Комментарий к ручной сверке:', 'Сумма и документ сверены биллингом') || '';
+    if (!(await confirmAction('Зачислить оплату по событию провайдера?\n\nДокумент: '+documentNumber+'\nСумма: '+amount+'\nКомпания: '+(event.company_name || '—')))) return;
+    const note = (await askText('Комментарий к ручной сверке:', 'Сумма и документ сверены биллингом')) || '';
     const response = await sendJson('/system/payment-events/'+event.id+'/confirm', {
       method:'POST',
       body:JSON.stringify({notes:note}),
@@ -567,9 +570,9 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     const companyId = clientUserMoveDrafts[clientUser.id];
     if (!companyId || String(companyId) === String(clientUser.companyId || '')) return;
     const targetCompany = companies.find(company => String(company.id) === String(companyId));
-    const reason = window.prompt('Причина переноса пользователя в другую компанию:', 'Перенос доступа между юрлицами клиента');
+    const reason = (await askText('Причина переноса пользователя в другую компанию:', 'Перенос доступа между юрлицами клиента'));
     if (!reason) return;
-    if (!window.confirm('Перенести пользователя '+(clientUser.email || clientUser.name)+' в компанию '+(targetCompany?.name || companyId)+'?\n\nДоступ к объектам будет очищен, чтобы не оставить права от старой компании.')) return;
+    if (!(await confirmAction('Перенести пользователя '+(clientUser.email || clientUser.name)+' в компанию '+(targetCompany?.name || companyId)+'?\n\nДоступ к объектам будет очищен, чтобы не оставить права от старой компании.'))) return;
     await updateClientUser(clientUser, {companyId, reason});
     setClientUserMoveDrafts(current => ({...current, [clientUser.id]: ''}));
   };
@@ -584,7 +587,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
   const resetClientUserAccess = async (clientUser) => {
     if (!clientUser?.id || resetAccessLock.current) return;
     const who = clientUser.email || clientUser.name || 'этого пользователя';
-    if (!window.confirm('Выпустить одноразовую ссылку сброса доступа для '+who+'?\n\nСтарая неиспользованная ссылка этого пользователя перестанет работать. Пароль вы не увидите и не задаёте — его придумает сам пользователь.')) return;
+    if (!(await confirmAction('Выпустить одноразовую ссылку сброса доступа для '+who+'?\n\nСтарая неиспользованная ссылка этого пользователя перестанет работать. Пароль вы не увидите и не задаёте — его придумает сам пользователь.'))) return;
     resetAccessLock.current = true;
     setResetAccessBusyId(clientUser.id);
     try {
@@ -685,12 +688,12 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     setTab('payments');
   };
   const markCompanyOverdue = async (company) => {
-    if (!window.confirm('Пометить компанию "'+(company.name || '—')+'" как просрочку? Доступ не отключится автоматически.')) return;
+    if (!(await confirmAction('Пометить компанию "'+(company.name || '—')+'" как просрочку? Доступ не отключится автоматически.'))) return;
     await sendJson('/system/companies/'+company.id, {method:'PUT', body:JSON.stringify({action:'mark_overdue'})});
     await loadAll();
   };
   const softSuspendCompany = async (company) => {
-    const reason = window.prompt('Причина мягкой заморозки:', company.billing_state?.reason || 'Не оплачен доступ');
+    const reason = (await askText('Причина мягкой заморозки:', company.billing_state?.reason || 'Не оплачен доступ'));
     if (reason === null) return;
     await sendJson('/system/companies/'+company.id, {method:'PUT', body:JSON.stringify({action:'soft_suspend', reason})});
     await loadAll();
@@ -709,7 +712,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
       restore: 'Вернуть компании «'+(company.name || '—')+'» полный доступ?',
       set_grace_days: 'Сохранить срок до отключения для «'+(company.name || '—')+'»?',
     };
-    if (!window.confirm(prompts[action] || 'Подтвердите действие')) return;
+    if (!(await confirmAction(prompts[action] || 'Подтвердите действие'))) return;
     const response = await sendJson('/system/companies/'+company.id+'/payment-access', {
       method:'POST',
       body:JSON.stringify({action, ...extra}),
@@ -959,8 +962,8 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
           <button className="system-owner-cabinet__logout" onClick={()=>{clearPrivateBrowserStorage();localStorage.removeItem('authToken');localStorage.removeItem('user');setUser(null);}} style={{...btnG,fontSize:'12px'}}>Выйти</button>
         </header>
 
-        <OwnerNavigation tabs={TABS} tab={tab} select={id => {
-          if (id !== tab && marketingDirty.current && !window.confirm('Выйти без сохранения баннера?')) return;
+        <OwnerNavigation tabs={TABS} tab={tab} select={async id => {
+          if (id !== tab && marketingDirty.current && !(await confirmAction('Выйти без сохранения баннера?'))) return;
           setSelectedId(null);
           setTab(id);
         }} />
@@ -1117,7 +1120,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                 {companyOnboarding.expiresAt ? ' · ссылка действует до '+companyOnboarding.expiresAt.replace('T',' ') : ''}.
               </p>
               <div style={{padding:'10px',backgroundColor:C.bgWhite,border:'1.5px solid '+C.border,borderRadius:'6px',fontSize:'12px',color:C.text,wordBreak:'break-all',userSelect:'all',marginBottom:'8px'}}>{companyOnboarding.inviteLink}</div>
-              <div style={{display:'flex',gap:'6px',flexWrap:'wrap'}}>
+              <div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap'}}>
                 <button onClick={()=>navigator.clipboard.writeText(companyOnboarding.inviteLink).then(()=>alert('Ссылка скопирована'))} style={{...btnO,padding:'5px 12px',fontSize:'12px'}}>📋 Скопировать ссылку директору</button>
                 <button onClick={openCreatedCompanyUsers} style={{...btnG,padding:'5px 12px',fontSize:'12px'}}>👥 Проверить регистрацию</button>
 	              <button onClick={()=>{setShowNewCompany(false);setCompanyOnboarding(null);setNewCompany(emptyCompanyForm);setClientCardRecognition(null);setCompanyPreview(null);}} style={{...btnG,padding:'5px 12px',fontSize:'12px'}}>Закрыть</button>
@@ -1165,11 +1168,11 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                     {(clientCardRecognition.warnings || []).length > 0 && (
                       <p style={{color:C.warning,fontSize:'11px',margin:'8px 0 0'}}>⚠️ {clientCardRecognition.warnings.join(' · ')}</p>
                     )}
-                    <button type='button' onClick={()=>applyClientCardFields(clientCardRecognition.fields || {})} style={{...btnG,padding:'5px 10px',fontSize:'11px',marginTop:'8px'}}>Заполнить пустые поля</button>
+                    <SubmitButton type='button' onClick={()=>applyClientCardFields(clientCardRecognition.fields || {})} style={{...btnG,padding:'5px 10px',fontSize:'11px',marginTop:'8px'}}>Заполнить пустые поля</SubmitButton>
                   </div>
                 )}
               </div>
-	              <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
+	              <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
 	                <select value={newCompany.platformAccountId} onChange={e=>setNewCompany({...newCompany,platformAccountId:e.target.value,platformAccountName:e.target.value?'':newCompany.platformAccountName})} style={{...inp,marginBottom:0,gridColumn:'span 2'}}>
 	                  <option value=''>Новый клиентский аккаунт</option>
 	                  {groupsWithLimitStatus.map(g=><option key={g.id} value={g.id}>Добавить компанию в: {g.name}</option>)}
@@ -1235,7 +1238,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                   )}
                 </div>
               )}
-              <div style={{display:'flex',gap:'8px',marginTop:'10px'}}>
+              <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px',marginTop:'10px'}}>
                 <button onClick={async()=>{
                   if (!newCompany.name) { alert('Укажите название'); return; }
                   const preview = await runCompanyPreview(newCompany, true);
@@ -1337,7 +1340,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                     {canManagePlatform && process.env.REACT_APP_PARTICIPANT_SUPPORT_ENABLED==='1' && <button type="button" aria-expanded={participantsCompanyId===c.id} onClick={()=>setParticipantsCompanyId(participantsCompanyId===c.id?null:c.id)} style={{...btnG,minHeight:44,marginTop:8}}>Участники и доступ</button>}
                     {participantsCompanyId===c.id && canManagePlatform && <OrganizationParticipants key={c.id} company={c} API={API} C={C} inp={inp} btnO={btnO} btnG={btnG}/>}
 	                  {canManagePlatform && c.id!==1 && !isSampleDemo && (
-	                    <div style={{display:'flex',gap:'6px',marginTop:'8px',flexWrap:'wrap'}}>
+	                    <div style={{alignItems:'center',display:'flex',gap:'8px',marginTop:'8px',flexWrap:'wrap'}}>
 	                      <button onClick={()=>openPricing(c)} style={{...btnG,padding:'4px 10px',fontSize:'11px'}}>{isDemo ? 'Продлить демо' : 'Настроить тариф'}</button>
 	                      {!isDemo && !isSuspended && <button onClick={()=>markCompanyOverdue(c)} style={{...btnG,padding:'4px 10px',fontSize:'11px'}}>⚠️ Просрочка</button>}
 	                      {!isSuspended && <button onClick={()=>softSuspendCompany(c)} style={{...btnR,padding:'4px 10px',fontSize:'11px'}}>⏸ Мягко заморозить</button>}
@@ -1445,7 +1448,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
               {clientInvite.companyId && inviteProjects.length===0 && <span style={{color:C.textMuted,fontSize:'12px'}}>В этой компании пока нет объектов.</span>}
             </fieldset>}
             <div style={{display:'flex',gap:'8px',marginTop:'10px',flexWrap:'wrap',alignItems:'center'}}>
-              <button onClick={createClientInvite} style={btnO}>+ Создать приглашение</button>
+              <SubmitButton onClick={createClientInvite} style={btnO}>+ Создать приглашение</SubmitButton>
               <button onClick={()=>setShowClientInvite(false)} style={btnG}>Скрыть</button>
               <span style={{color:C.textMuted,fontSize:'11px'}}>Владелец/админ аккаунта не получает ERP-права автоматически.</span>
             </div>
@@ -1582,7 +1585,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
 	                  </div>
 	                  <b style={{color:C.success,fontSize:'16px',whiteSpace:'nowrap'}}>{isCustom?'от ':''}{formatRub(Number(t.monthlyFee || 0))}</b>
 	                </div>
-	                <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'10px'}}>
+	                <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'10px'}}>
 	                  <div style={{padding:'8px',border:'1px solid '+C.border,borderRadius:'8px'}}><span style={{color:C.textMuted,fontSize:'10px',display:'block'}}>Компании</span><b style={{color:C.text,fontSize:'13px'}}>{t.includedCompanies ?? 'инд.'}</b></div>
 	                  <div style={{padding:'8px',border:'1px solid '+C.border,borderRadius:'8px'}}><span style={{color:C.textMuted,fontSize:'10px',display:'block'}}>Объекты</span><b style={{color:C.text,fontSize:'13px'}}>{t.maxProjects ?? 'инд.'}</b></div>
 	                  <div style={{padding:'8px',border:'1px solid '+C.border,borderRadius:'8px'}}><span style={{color:C.textMuted,fontSize:'10px',display:'block'}}>Пользователи</span><b style={{color:C.text,fontSize:'13px'}}>{t.maxUsers ?? 'инд.'}</b></div>
@@ -1607,7 +1610,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
               <b style={{color:C.text,fontSize:'15px',display:'block'}}>Биллинг платформы</b>
               <p style={{color:C.textSec,fontSize:'12px',margin:'3px 0 0'}}>Документы создают основание, а факт денег фиксируется отдельным платежом.</p>
             </div>
-            <div style={{display:'flex',gap:'8px',flexWrap:'wrap'}}>
+            <div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap'}}>
               <button onClick={()=>setShowNewBillingDocument(!showNewBillingDocument)} style={btnG}>+ Счет/акт</button>
               <button onClick={()=>setShowNewPayment(!showNewPayment)} style={btnO}>+ Зачислить платеж</button>
             </div>
@@ -1682,7 +1685,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                     {event.amountMatches === false && <span style={badge(C.danger,C.dangerLight,C.dangerBorder)}>сумма</span>}
                     {event.providerMatches === false && <span style={badge(C.danger,C.dangerLight,C.dangerBorder)}>провайдер</span>}
                     {event.currencyMatches === false && <span style={badge(C.danger,C.dangerLight,C.dangerBorder)}>валюта</span>}
-                    {canConfirmEvent && <button onClick={()=>confirmPaymentEvent(event)} style={{...btnO,padding:'5px 10px',fontSize:'11px'}}>Зачислить</button>}
+                    {canConfirmEvent && <SubmitButton onClick={()=>confirmPaymentEvent(event)} style={{...btnO,padding:'5px 10px',fontSize:'11px'}}>Зачислить</SubmitButton>}
                   </div>
                 </div>);
               })}
@@ -1723,7 +1726,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
               <input placeholder='Ссылка на оплату/файл' value={newBillingDocument.paymentUrl} onChange={e=>setNewBillingDocument({...newBillingDocument,paymentUrl:e.target.value})} style={{...inp,marginBottom:0}}/>
             </div>
             <input placeholder='Комментарий' value={newBillingDocument.notes} onChange={e=>setNewBillingDocument({...newBillingDocument,notes:e.target.value})} style={{...inp,marginTop:'8px'}}/>
-            <div style={{display:'flex',gap:'8px',marginTop:'8px',flexWrap:'wrap'}}>
+            <div style={{alignItems:'center',display:'flex',gap:'8px',marginTop:'8px',flexWrap:'wrap'}}>
               <button onClick={async()=>{
                 if(!newBillingDocument.companyId||!newBillingDocument.amount) { alert('Заполните компанию и сумму'); return; }
                 const response = await sendJson('/system/billing-documents',{method:'POST',body:JSON.stringify(newBillingDocument)});
@@ -1782,9 +1785,9 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                       await loadAll();
                     }} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Провайдер</button>}
                     {canUseFollowups && <button onClick={()=>openFollowupForm(companies.find(c=>String(c.id)===String(doc.company_id)) || {id:doc.company_id,name:doc.company_name,platform_account_name:doc.platform_account_name}, 'payment', doc)} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Задача</button>}
-                    {doc.status === 'draft' && <button onClick={async()=>{await sendJson('/system/billing-documents/'+doc.id,{method:'PUT',body:JSON.stringify({status:'issued'})});loadAll();}} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Выставлен</button>}
-                    {doc.status !== 'cancelled' && doc.status !== 'closed' && <button onClick={async()=>{await sendJson('/system/billing-documents/'+doc.id,{method:'PUT',body:JSON.stringify({status:'payment_expected'})});loadAll();}} style={{...btnO,padding:'5px 10px',fontSize:'11px'}}>Ждет оплату</button>}
-                    {!doc.module_lines && doc.status !== 'cancelled' && doc.status !== 'closed' && <button onClick={async()=>{await sendJson('/system/billing-documents/'+doc.id,{method:'PUT',body:JSON.stringify({status:'closed'})});loadAll();}} style={{...btnGr,padding:'5px 10px',fontSize:'11px'}}>Закрыть</button>}
+                    {doc.status === 'draft' && <SubmitButton onClick={async()=>{await sendJson('/system/billing-documents/'+doc.id,{method:'PUT',body:JSON.stringify({status:'issued'})});loadAll();}} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Выставлен</SubmitButton>}
+                    {doc.status !== 'cancelled' && doc.status !== 'closed' && <SubmitButton onClick={async()=>{await sendJson('/system/billing-documents/'+doc.id,{method:'PUT',body:JSON.stringify({status:'payment_expected'})});loadAll();}} style={{...btnO,padding:'5px 10px',fontSize:'11px'}}>Ждет оплату</SubmitButton>}
+                    {!doc.module_lines && doc.status !== 'cancelled' && doc.status !== 'closed' && <SubmitButton onClick={async()=>{await sendJson('/system/billing-documents/'+doc.id,{method:'PUT',body:JSON.stringify({status:'closed'})});loadAll();}} style={{...btnGr,padding:'5px 10px',fontSize:'11px'}}>Закрыть</SubmitButton>}
                   </div>
                 </div>
               </div>);
@@ -1797,7 +1800,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
             {paymentError && <p role='alert'>{paymentError}</p>}
             {paymentPending && <p>Сохранён платёж для повторной проверки. Его реквизиты зафиксированы до подтверждения.</p>}
             <fieldset disabled={paymentWorking || paymentPending} style={{border:0,padding:0,margin:0}}>
-            <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
+            <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
               <select aria-label='Компания платежа' value={newPayment.companyId} onChange={e=>setNewPayment({...newPayment,companyId:Number(e.target.value),clientContractId:''})} style={{...inp,marginBottom:0,gridColumn:'span 2'}}>
                 <option value=''>Компания *</option>
                 {companies.filter(c=>c.id!==1).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
@@ -1820,7 +1823,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
             </div>
             <input placeholder='Заметки' value={newPayment.notes} onChange={e=>setNewPayment({...newPayment,notes:e.target.value})} style={{...inp,marginTop:'8px'}}/>
             </fieldset>
-            <div style={{display:'flex',gap:'8px',marginTop:'8px'}}>
+            <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px',marginTop:'8px'}}>
               <button disabled={paymentWorking} onClick={async()=>{
                 if (paymentBusy.current) return;
                 if(!newPayment.companyId||!newPayment.amount) { setPaymentError('Заполните компанию и сумму'); return; }
@@ -1933,8 +1936,8 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
               <input placeholder='Ответственный' value={newFollowup.responsibleName} onChange={e=>setNewFollowup({...newFollowup,responsibleName:e.target.value})} style={{...inp,marginBottom:0}}/>
             </div>
             <textarea placeholder='Контекст / что обсудить' value={newFollowup.notes} onChange={e=>setNewFollowup({...newFollowup,notes:e.target.value})} style={{...inp,height:'58px',marginTop:'8px'}}/>
-            <div style={{display:'flex',gap:'8px',flexWrap:'wrap',marginTop:'8px'}}>
-              <button onClick={createFollowup} style={btnO}>✓ Создать задачу</button>
+            <div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap',marginTop:'8px'}}>
+              <SubmitButton onClick={createFollowup} style={btnO}>✓ Создать задачу</SubmitButton>
               <button onClick={()=>setShowNewFollowup(false)} style={btnG}>Отмена</button>
             </div>
           </div>)}
@@ -1956,15 +1959,15 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                 </div>
                 <div style={{display:'flex',gap:'6px',justifyContent:'flex-end',alignItems:'center',flexWrap:'wrap'}}>
                   <span style={badge(colors.color,colors.bg,colors.border)}>{item.statusLabel}</span>
-                  {!closed && <button onClick={()=>updateFollowup(item,{status:'contacted'})} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Связались</button>}
-                  {!closed && <button onClick={()=>updateFollowup(item,{status:'waiting'})} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Ждем</button>}
-                  {!closed && <button onClick={()=>{
-                    const result = window.prompt('Итог контакта:', item.result || '');
+                  {!closed && <SubmitButton onClick={()=>updateFollowup(item,{status:'contacted'})} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Связались</SubmitButton>}
+                  {!closed && <SubmitButton onClick={()=>updateFollowup(item,{status:'waiting'})} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Ждем</SubmitButton>}
+                  {!closed && <button onClick={async ()=>{
+                    const result = (await askText('Итог контакта:', item.result || ''));
                     if (result === null) return;
                     updateFollowup(item,{status:'done',result});
                   }} style={{...btnGr,padding:'5px 10px',fontSize:'11px'}}>Закрыть</button>}
-                  {!closed && <button onClick={()=>{
-                    const dueDate = window.prompt('Новая дата контакта (ГГГГ-ММ-ДД):', item.dueDate || new Date().toISOString().split('T')[0]);
+                  {!closed && <button onClick={async ()=>{
+                    const dueDate = (await askText('Новая дата контакта (ГГГГ-ММ-ДД):', item.dueDate || new Date().toISOString().split('T')[0]));
                     if (!dueDate) return;
                     updateFollowup(item,{dueDate,status:'open'});
                   }} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Дата</button>}
@@ -2056,7 +2059,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                 </div>
                 <div style={{display:'flex',gap:'6px',alignItems:'center',flexWrap:'wrap'}}>
                   <span style={badge(statusColor,C.bg,C.border)}>{session.status}</span>
-                  {canManagePlatform && session.status === 'active' && <button onClick={async()=>{await sendJson('/system/support-sessions/'+session.id,{method:'PUT',body:JSON.stringify({action:'close'})});loadAll();}} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Закрыть</button>}
+                  {canManagePlatform && session.status === 'active' && <SubmitButton onClick={async()=>{await sendJson('/system/support-sessions/'+session.id,{method:'PUT',body:JSON.stringify({action:'close'})});loadAll();}} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>Закрыть</SubmitButton>}
                 </div>
               </div>
             </div>);
@@ -2107,7 +2110,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
               </div>
               <div style={{display:'flex',gap:'6px',alignItems:'center',flexWrap:'wrap'}}>
                 <span style={badge(item.active?C.success:C.textMuted,item.active?C.successLight:C.bg,item.active?C.successBorder:C.border)}>{item.active?'Активен':'Отключен'}</span>
-                {item.role !== 'system_owner' && <button onClick={async()=>{await sendJson('/system/platform-users/'+item.id,{method:'PUT',body:JSON.stringify({active:!item.active})});loadAll();}} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>{item.active?'Отключить':'Включить'}</button>}
+                {item.role !== 'system_owner' && <SubmitButton onClick={async()=>{await sendJson('/system/platform-users/'+item.id,{method:'PUT',body:JSON.stringify({active:!item.active})});loadAll();}} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}>{item.active?'Отключить':'Включить'}</SubmitButton>}
               </div>
             </div>
           </div>))}

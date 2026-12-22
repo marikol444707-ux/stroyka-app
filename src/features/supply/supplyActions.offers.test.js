@@ -77,3 +77,9 @@ describe('scoped quote approval confirmation', () => {
     await expect(createSupplyActions({API:'/api'}).selectSupplierOffer(42,[0])).rejects.toThrow('Позиция уже заказана');
   });
 });
+
+jest.mock('../../utils/actionDialogs', () => ({
+  ...jest.requireActual('../../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

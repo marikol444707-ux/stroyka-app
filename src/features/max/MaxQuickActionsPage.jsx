@@ -158,7 +158,7 @@ function CompactHeader({title, subtitle, onBack, onOpenFull}) {
         <b style={{display:'block',fontSize:'18px',lineHeight:1.15,color:'#f8fafc'}}>{title}</b>
         {subtitle && <span style={{display:'block',marginTop:'4px',fontSize:'12px',color:'#94a3b8'}}>{subtitle}</span>}
       </div>
-      <button onClick={onOpenFull} style={{...compactButton(),padding:'9px 10px'}}><ExternalLink size={15}/></button>
+      <button aria-label="Открыть в новой вкладке" title="Открыть в новой вкладке" onClick={onOpenFull} style={{...compactButton(),padding:'9px 10px'}}><ExternalLink size={15}/></button>
     </div>
   );
 }
@@ -309,7 +309,7 @@ function MaxAssignmentsCompact({account, onBack, onOpenFull}) {
                   style={{...compactField,minHeight:'74px',resize:'vertical'}}
                 />
                 {attachments.length > 0 && <span style={{fontSize:'12px',color:'#86efac'}}>Вложений: {attachments.length}</span>}
-                <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
+                <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
                   <label style={{...compactButton(),cursor:'pointer'}}>
                     <Camera size={14}/>{uploadingId === task.id ? 'Загрузка' : 'Фото'}
                     <input type="file" accept="image/*,.pdf" multiple capture="environment" onChange={event => { uploadReportFiles(task, event.target.files); event.target.value = ''; }} style={{display:'none'}} />
@@ -420,7 +420,7 @@ function MaxOwnExpenseCompact({account, onBack, onOpenFull}) {
         <input value={form.amount} onChange={event => updateForm({amount:event.target.value})} placeholder="Сумма, ₽" type="number" inputMode="decimal" step="any" style={compactField}/>
         <input value={form.date} onChange={event => updateForm({date:event.target.value})} type="date" style={compactField}/>
         {photoCount > 0 && <span style={{fontSize:'12px',color:'#86efac'}}>Чеков прикреплено: {photoCount}</span>}
-        <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
+        <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
           <label style={{...compactButton(),cursor:'pointer'}}>
             <Camera size={14}/>{uploading ? 'Загрузка' : 'Чек'}
             <input type="file" accept="image/*" multiple capture="environment" onChange={event => { uploadReceipts(event.target.files); event.target.value = ''; }} style={{display:'none'}} />
@@ -431,7 +431,7 @@ function MaxOwnExpenseCompact({account, onBack, onOpenFull}) {
       <div style={{marginTop:'12px'}}>
         <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:'8px',marginBottom:'8px'}}>
           <b style={{fontSize:'14px',color:'#e5e7eb'}}>Последние</b>
-          <button onClick={loadData} disabled={loading} style={{...compactButton(),padding:'7px 9px'}}><RefreshCw size={13}/></button>
+          <button aria-label="Обновить данные" title="Обновить данные" onClick={loadData} disabled={loading} style={{...compactButton(),padding:'7px 9px'}}><RefreshCw size={13}/></button>
         </div>
         {recent.length === 0 ? <CompactNotice>{loading ? 'Загружаю...' : 'Трат пока нет.'}</CompactNotice> : (
           <div style={{display:'grid',gap:'8px'}}>
@@ -629,7 +629,7 @@ export function MaxWarehouseCompact({account, onBack, onOpenFull}) {
             {(draft.items || []).map((item, index) => (
               <div key={index} style={{border:'1px solid rgba(148,163,184,.2)',borderRadius:'9px',padding:'9px',background:'rgba(30,41,59,.72)',display:'grid',gap:'7px'}}>
                 <input value={item.name} onChange={event => updateDraftItem(index, {name:event.target.value})} placeholder="Материал" style={{...compactField,padding:'9px 10px'}}/>
-                <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:'6px'}}>
+                <div className="grid-3-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:'6px'}}>
                   <input value={item.quantity} onChange={event => updateDraftItem(index, {quantity:event.target.value})} placeholder="Кол-во" type="number" inputMode="decimal" step="any" style={{...compactField,padding:'9px 8px'}}/>
                   <input value={item.unit} onChange={event => updateDraftItem(index, {unit:event.target.value})} placeholder="Ед." style={{...compactField,padding:'9px 8px'}}/>
                   <input value={item.price} onChange={event => updateDraftItem(index, {price:event.target.value})} placeholder="Цена" type="number" inputMode="decimal" step="any" style={{...compactField,padding:'9px 8px'}}/>
@@ -639,7 +639,7 @@ export function MaxWarehouseCompact({account, onBack, onOpenFull}) {
             {!draft.items.length && <CompactNotice tone="warn">Позиции не распознаны. Откройте полную форму склада и заполните накладную вручную.</CompactNotice>}
           </div>
 
-          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
+          <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
             <label><input type="checkbox" checked={draft.physicalReceiptConfirmed === true} onChange={event=>updateDraft({physicalReceiptConfirmed:event.target.checked})}/>Количество и состояние сверены с оригиналом</label>
             <button onClick={confirmDraft} disabled={saving || !draft.items.length || draft.physicalReceiptConfirmed !== true} style={{...compactButton('primary'),opacity:(saving || !draft.items.length) ? .65 : 1}}>
               <CheckCircle2 size={15}/>{saving ? 'Провожу' : 'Подтвердить приёмку'}
@@ -900,7 +900,7 @@ export default function MaxQuickActionsPage() {
         )}
 
         {state.account && !activeAction && (
-          <section style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:'10px'}}>
+          <section className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:'10px'}}>
             {actions.map(action => {
               const Icon = iconByAction[action.id] || Plus;
               return (

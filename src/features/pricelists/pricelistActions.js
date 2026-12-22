@@ -1,3 +1,6 @@
+import { askText } from '../../utils/actionDialogs';
+import { confirmAction } from '../../utils/actionDialogs';
+import { checkedWrite } from '../../utils/checkedWrite';
 import { createPricelistForm, createPricelistItemForm } from './pricelistInitialForms';
 
 export const createPricelistActions = ({
@@ -24,8 +27,8 @@ export const createPricelistActions = ({
 }) => {
   const savePricelist = async () => {
     if (!newPricelist.name) return;
-    if (editingItem) await fetch(API + '/pricelists/' + editingItem.id, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(newPricelist)});
-    else await fetch(API + '/pricelists', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(newPricelist)});
+    if (editingItem) { if (!await checkedWrite(API + '/pricelists/' + editingItem.id, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(newPricelist)})) return false; }
+    else if (!await checkedWrite(API + '/pricelists', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(newPricelist)})) return false;
     await refreshData();
     setNewPricelist(createPricelistForm());
     setEditingItem(null);
@@ -33,8 +36,8 @@ export const createPricelistActions = ({
   };
 
   const deletePricelist = async (id) => {
-    if (window.confirm('Удалить прайс-лист?')) {
-      await fetch(API + '/pricelists/' + id, {method: 'DELETE'});
+    if ((await confirmAction('Удалить прайс-лист?'))) {
+      if (!await checkedWrite(API + '/pricelists/' + id, {method: 'DELETE'})) return false;
       await refreshData();
       if (selectedPricelist && selectedPricelist.id === id) {
         setSelectedPricelist(null);
@@ -44,17 +47,17 @@ export const createPricelistActions = ({
   };
 
   const copyPricelist = async (pl) => {
-    const name = prompt('Название копии:', 'Копия — ' + pl.name);
+    const name = (await askText('Название копии:', 'Копия — ' + pl.name));
     if (!name) return;
-    await fetch(API + '/pricelists/' + pl.id + '/copy', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name})});
+    if (!await checkedWrite(API + '/pricelists/' + pl.id + '/copy', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name})})) return false;
     await refreshData();
   };
 
   const savePlItem = async () => {
     if (!newPlItem.name || !newPlItem.price) return;
     const data = {...newPlItem, price: Number(newPlItem.price), pricelistId: selectedPricelist.id};
-    if (editingPlItem && editingPlItem.id) await fetch(API + '/pricelist-items/' + editingPlItem.id, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
-    else await fetch(API + '/pricelist-items', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
+    if (editingPlItem && editingPlItem.id) { if (!await checkedWrite(API + '/pricelist-items/' + editingPlItem.id, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)})) return false; }
+    else if (!await checkedWrite(API + '/pricelist-items', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)})) return false;
     await loadPricelistItems(selectedPricelist.id);
     setNewPlItem(createPricelistItemForm());
     setEditingPlItem(null);
@@ -75,13 +78,13 @@ export const createPricelistActions = ({
   const saveInlinePlItem = async (item) => {
     const data = inlineEditPlData.name ? inlineEditPlData : {...item, price: inlineEditPrice};
     if (!String(data.name || '').trim() || String(data.price || '').trim() === '') return;
-    await fetch(API + '/pricelist-items/' + item.id, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...item, ...data, price: Number(data.price), pricelistId: selectedPricelist.id})});
+    if (!await checkedWrite(API + '/pricelist-items/' + item.id, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...item, ...data, price: Number(data.price), pricelistId: selectedPricelist.id})})) return false;
     await loadPricelistItems(selectedPricelist.id);
     cancelInlinePlEdit();
   };
 
   const deletePlItem = async (id) => {
-    await fetch(API + '/pricelist-items/' + id, {method: 'DELETE'});
+    if (!await checkedWrite(API + '/pricelist-items/' + id, {method: 'DELETE'})) return false;
     await loadPricelistItems(selectedPricelist.id);
   };
 

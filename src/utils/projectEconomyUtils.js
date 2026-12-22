@@ -210,7 +210,7 @@ export const buildProjectEconomy = ({
 export function projectProgressReading(project, projectPlanDone) {
   const basis = project?.estimateSummary ?? projectPlanDone?.(project);
   if (basis?.source === 'confirmed' && Number.isFinite(basis.percent)) {
-    return { percent: basis.percent, label: 'По подтверждённым записям ЖПР' };
+    return { percent: basis.percent, label: 'По подтверждённым записям ЖПР (журнала производства работ)' };
   }
   if (basis?.source === 'unlinked') return { percent: null, label: 'Есть работы без связи со сметой' };
   if (basis?.source === 'conflict') return { percent: null, label: 'Уточните активную смету' };

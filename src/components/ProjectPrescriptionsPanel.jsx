@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { Check, Plus, X } from 'lucide-react';
 import { API } from '../api';
@@ -97,10 +98,10 @@ export default function ProjectPrescriptionsPanel({
               style={{...inp, marginBottom: 0}}
             />
           </div>
-          <div style={{display: 'flex', gap: '8px', marginTop: '10px'}}>
-            <button onClick={() => savePrescription(projectName)} style={btnO}>
+          <div style={{alignItems:'center',flexWrap:'wrap',display: 'flex', gap: '8px', marginTop: '10px'}}>
+            <SubmitButton onClick={() => savePrescription(projectName)} style={btnO}>
               <Check size={14}/>Выдать
-            </button>
+            </SubmitButton>
             <button onClick={() => setShowForm(false)} style={btnG}>
               <X size={14}/>Отмена
             </button>

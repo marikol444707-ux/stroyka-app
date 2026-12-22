@@ -1,3 +1,6 @@
+import SubmitButton from './common/SubmitButton';
+import { checkedWrite } from '../utils/checkedWrite';
+import { confirmAction } from '../utils/actionDialogs';
 import ControlOriginals from './ControlOriginals';
 import React, { useState } from 'react';
 import { Check, Eye, Plus, Trash2, Upload, X } from 'lucide-react';
@@ -183,9 +186,9 @@ export default function ProjectDocumentsRegistryPanel({
   const confirmSigned = async (doc, selected=[]) => {
     const ks = isCustomerKsAct(doc);
     if (ks && (user?.role !== 'директор' || !doc.scanUrl ||
-      !window.confirm('Вы проверили загруженный экземпляр «' + doc.docType + ' № ' + (doc.number || doc.id) +
+      !(await confirmAction('Вы проверили загруженный экземпляр «' + doc.docType + ' № ' + (doc.number || doc.id) +
         '» на '+rubles(doc.amount)+(isKs3(doc)?' и выбранные КС-2 ('+selected.length+')':'')+
-        ' и подтверждаете наличие обеих подписей?'))) return;
+        ' и подтверждаете наличие обеих подписей?')))) return;
     const response = await fetch(API + '/project-documents/' + doc.id, {
       method:'PUT',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({signStatus:'Подписан',
@@ -202,8 +205,8 @@ export default function ProjectDocumentsRegistryPanel({
   };
 
   const deleteDocument = async (docId) => {
-    if (!window.confirm('Удалить документ?')) return;
-    await fetch(API + '/project-documents/' + docId, {method: 'DELETE'});
+    if (!(await confirmAction('Удалить документ?'))) return;
+    if (!await checkedWrite(API + '/project-documents/' + docId, {method: 'DELETE'})) return false;
     await loadAll();
   };
 
@@ -255,7 +258,7 @@ export default function ProjectDocumentsRegistryPanel({
       {!readOnly && showDocForm && (
         <div style={{...card, padding: '18px', marginBottom: '14px'}}>
           {newProjectDoc.revisesDocumentId&&<div style={{padding:'10px 12px',borderRadius:'10px',backgroundColor:C.accentLight,border:'1.5px solid '+C.accentBorder,color:C.text,fontSize:'12px',marginBottom:'12px'}}>Создаётся новая версия договора. Предыдущая подписанная версия останется в истории без изменений.</div>}
-          <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px'}}>
+          <div className="grid-2-mobile-1" style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px'}}>
             <select value={newProjectDoc.side} onChange={e => setNewProjectDoc({...newProjectDoc, side: e.target.value,
               signStatus:isCustomerKsAct({...newProjectDoc,side:e.target.value})?'На подписи':newProjectDoc.signStatus,
               basisContractDocumentId:e.target.value==='customer'?newProjectDoc.basisContractDocumentId:null})} style={{...inp, marginBottom: 0}}>
@@ -327,8 +330,8 @@ export default function ProjectDocumentsRegistryPanel({
             onApplyProjectDocument={patch => setNewProjectDoc(prev => ({ ...prev, ...patch }))}
           />
           {docError && <p role="alert" style={{color: C.danger, fontSize: '12px'}}>{docError}</p>}
-          <div style={{display: 'flex', gap: '8px', marginTop: '12px'}}>
-            <button onClick={saveDocument} style={btnO}><Check size={14}/>Сохранить</button>
+          <div style={{alignItems:'center',flexWrap:'wrap',display: 'flex', gap: '8px', marginTop: '12px'}}>
+            <SubmitButton onClick={saveDocument} style={btnO}><Check size={14}/>Сохранить</SubmitButton>
             <button onClick={cancelNewDocument} style={btnG}><X size={14}/>Отмена</button>
           </div>
         </div>
@@ -351,7 +354,7 @@ export default function ProjectDocumentsRegistryPanel({
               {group.label} <span style={{color: C.textMuted, fontWeight: '400', fontSize: '12px'}}>({docs.length})</span>
             </b>
             {docs.length === 0 ? (
-              <p style={{color: C.textMuted, fontSize: '12px', margin: 0}}>Документов пока нет.</p>
+              <p style={{color: C.textMuted, fontSize: '12px', margin: 0}}>Документов пока нет. Для первой записи нажмите «Добавить документ».</p>
             ) : docs.map(doc => {
               const signed = doc.signStatus === 'Подписан' && doc.scanUrl;
 
@@ -387,18 +390,18 @@ export default function ProjectDocumentsRegistryPanel({
                       <input type="file" style={{display: 'none'}} onChange={e => uploadExistingScan(doc, e.target.files[0])}/>
                     </label>
                   )}
-                  {!readOnly&&doc.partySnapshot&&isCustomerContract(doc)&&<button type="button" onClick={()=>createNextVersion(doc)} style={{...btnG,padding:'4px 8px',fontSize:'11px'}}>Новая версия</button>}
+                  {!readOnly&&doc.partySnapshot&&isCustomerContract(doc)&&<SubmitButton type="button" onClick={()=>createNextVersion(doc)} style={{...btnG,padding:'4px 8px',fontSize:'11px'}}>Новая версия</SubmitButton>}
                   {!readOnly&&doc.scanUrl&&!doc.partySnapshot&&doc.signStatus!=='Подписан'&&(
                     isCustomerKsAct(doc)&&user?.role!=='директор'
                       ? <span style={{fontSize:'12px'}}>Ожидает проверки директора</span>
                       : isKs3(doc) ? <Ks3Review key={doc.id+':'+doc.scanUrl} doc={doc} documents={docs}
                           confirmSigned={confirmSigned} fileSrc={fileSrc} btnO={btnO} C={C}/>
-                      : <button type="button" onClick={()=>confirmSigned(doc)} style={{...btnO,padding:'5px 9px',fontSize:'12px'}}>
+                      : <SubmitButton type="button" onClick={()=>confirmSigned(doc)} style={{...btnO,padding:'5px 9px',fontSize:'12px'}}>
                           {isCustomerKsAct(doc)?'Подтвердить обе подписи':'Подтвердить подпись'}
-                        </button>)}
+                        </SubmitButton>)}
                   {isCustomerKsAct(doc)&&doc.partySnapshot?.bothSignaturesVerified&&
                     <span style={{fontSize:'12px'}}>Обе подписи проверил директор · {doc.partySnapshot.frozenBy?.name}</span>}
-                  {!readOnly&&!doc.partySnapshot&&<button onClick={() => deleteDocument(doc.id)} style={{...btnR, padding: '4px 8px'}}><Trash2 size={11}/></button>}
+                  {!readOnly&&!doc.partySnapshot&&<button aria-label="Удалить запись" title="Удалить запись" onClick={() => deleteDocument(doc.id)} style={{...btnR, padding: '4px 8px'}}><Trash2 size={11}/></button>}
                 </div>
               );
             })}

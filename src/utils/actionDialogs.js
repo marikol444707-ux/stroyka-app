@@ -38,3 +38,12 @@ export function confirmAction(message) {
 export function promptAction(request) {
   return enqueue({ kind: 'prompt', ...request });
 }
+
+export async function askText(label, initial = '') {
+  const answer = await promptAction({
+    title: 'Уточните данные',
+    fields: [{name: 'value', label, defaultValue: String(initial ?? '')}],
+    submitLabel: 'Продолжить',
+  });
+  return answer?.value ?? null;
+}

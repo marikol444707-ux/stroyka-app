@@ -1,3 +1,6 @@
+import { checkedWrite } from '../utils/checkedWrite';
+import { confirmAction } from '../utils/actionDialogs';
+import SubmitButton from './common/SubmitButton';
 import {signedPiecework} from '../utils/signedPiecework';
 import React from 'react';
 import { Check, CheckCircle, ChevronDown, ChevronUp, Edit2, Eye, FileText, Plus, Search, Trash2, X } from 'lucide-react';
@@ -153,7 +156,7 @@ export default function PersonnelPage({
   const [revealedStaff, setRevealedStaff] = React.useState({});
   const emptyStaffForm = () => ({name:'',role:'',phone:'',salary:'',project:'',payType:'оклад',email:'',password:'',systemRole:'',lastName:'',firstName:'',middleName:'',birthDate:'',citizenship:'РФ',address:'',photoUrl:'',emailWork:'',emailPersonal:'',phoneExtra:'',passportSeries:'',passportNumber:'',passportIssuedBy:'',passportIssuedDate:'',inn:'',snils:'',specialization:'',category:'',employmentType:'',hiredDate:'',firedDate:'',status:'Активен',brigade:'',bankAccount:'',bankName:'',bankBik:'',bankCorr:'',ogrnip:'',cardNumber:'',signatureUrl:'',notes:'',assignedProjects:[],assignedPackages:[]});
   const showSecrets = async (loader) => {
-    const reason = promptPersonalDataReason();
+    const reason = await promptPersonalDataReason();
     if (!reason) return null;
     try {
       return await loader(reason);
@@ -415,7 +418,7 @@ export default function PersonnelPage({
                       </div>
                       {isOpen&&(
                         <div style={{borderTop:'1.5px solid '+C.border,padding:'14px'}}>
-                          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px',marginBottom:'15px'}}>
+                          <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px',marginBottom:'15px'}}>
                             <div style={{padding:'10px',backgroundColor:C.bg,borderRadius:'8px',border:'1.5px solid '+C.border}}>
                               <p style={{color:C.textSec,fontSize:'11px',margin:'0 0 4px'}}>Профиль</p>
                               {profile?(
@@ -573,8 +576,8 @@ export default function PersonnelPage({
                     <input placeholder='Паспорт серия' value={newStaff.passportSeries} onChange={e=>setNewStaff({...newStaff,passportSeries:e.target.value})} style={{...inp,marginBottom:0}}/>
                     <input placeholder='Паспорт номер' value={newStaff.passportNumber} onChange={e=>setNewStaff({...newStaff,passportNumber:e.target.value})} style={{...inp,marginBottom:0}}/>
                     <input placeholder='Кем выдан' value={newStaff.passportIssuedBy} onChange={e=>setNewStaff({...newStaff,passportIssuedBy:e.target.value})} style={fullWidthInput}/>
-                    <input type='date' placeholder='Дата выдачи' value={newStaff.passportIssuedDate} onChange={e=>setNewStaff({...newStaff,passportIssuedDate:e.target.value})} style={{...inp,marginBottom:0}}/>
-                    <input type='date' placeholder='Дата рождения' value={newStaff.birthDate} onChange={e=>setNewStaff({...newStaff,birthDate:e.target.value})} style={{...inp,marginBottom:0}}/>
+                    <label className="form-date"><span>Дата выдачи паспорта · дд.мм.гггг</span><input title="Дата выдачи паспорта · ДД.ММ.ГГГГ" aria-label="Дата выдачи паспорта" type='date' placeholder='Дата выдачи' value={newStaff.passportIssuedDate} onChange={e=>setNewStaff({...newStaff,passportIssuedDate:e.target.value})} style={{...inp,marginBottom:0}}/></label>
+                    <label className="form-date"><span>Дата рождения · дд.мм.гггг</span><input title="Дата рождения · ДД.ММ.ГГГГ" aria-label="Дата рождения" type='date' placeholder='Дата рождения' value={newStaff.birthDate} onChange={e=>setNewStaff({...newStaff,birthDate:e.target.value})} style={{...inp,marginBottom:0}}/></label>
                     <input placeholder='ИНН' value={newStaff.inn} onChange={e=>setNewStaff({...newStaff,inn:e.target.value})} style={{...inp,marginBottom:0}}/>
                     <input placeholder='СНИЛС' value={newStaff.snils} onChange={e=>setNewStaff({...newStaff,snils:e.target.value})} style={{...inp,marginBottom:0}}/>
                     <input placeholder='Гражданство' value={newStaff.citizenship} onChange={e=>setNewStaff({...newStaff,citizenship:e.target.value})} style={{...inp,marginBottom:0}}/>
@@ -609,8 +612,8 @@ export default function PersonnelPage({
                   <div style={formGrid2}>
                     <input placeholder='Email личный' value={newStaff.emailPersonal} onChange={e=>setNewStaff({...newStaff,emailPersonal:e.target.value})} style={{...inp,marginBottom:0}}/>
                     <input placeholder='Доп. телефон (родственник)' value={newStaff.phoneExtra} onChange={e=>setNewStaff({...newStaff,phoneExtra:e.target.value})} style={{...inp,marginBottom:0}}/>
-                    <input type='date' placeholder='Дата приёма' value={newStaff.hiredDate} onChange={e=>setNewStaff({...newStaff,hiredDate:e.target.value})} style={{...inp,marginBottom:0}}/>
-                    <input type='date' placeholder='Дата увольнения' value={newStaff.firedDate} onChange={e=>setNewStaff({...newStaff,firedDate:e.target.value})} style={{...inp,marginBottom:0}}/>
+                    <label className="form-date"><span>Дата приёма на работу · дд.мм.гггг</span><input title="Дата приёма на работу · ДД.ММ.ГГГГ" aria-label="Дата приёма на работу" type='date' placeholder='Дата приёма' value={newStaff.hiredDate} onChange={e=>setNewStaff({...newStaff,hiredDate:e.target.value})} style={{...inp,marginBottom:0}}/></label>
+                    <label className="form-date"><span>Дата увольнения · дд.мм.гггг</span><input title="Дата увольнения · ДД.ММ.ГГГГ" aria-label="Дата увольнения" type='date' placeholder='Дата увольнения' value={newStaff.firedDate} onChange={e=>setNewStaff({...newStaff,firedDate:e.target.value})} style={{...inp,marginBottom:0}}/></label>
                     <input placeholder='Бригада/Подразделение' value={newStaff.brigade} onChange={e=>setNewStaff({...newStaff,brigade:e.target.value})} style={{...inp,marginBottom:0}}/>
                     <input placeholder='Категория/разряд' value={newStaff.category} onChange={e=>setNewStaff({...newStaff,category:e.target.value})} style={{...inp,marginBottom:0}}/>
                     <textarea placeholder='Заметки' value={newStaff.notes} onChange={e=>setNewStaff({...newStaff,notes:e.target.value})} style={{...fullWidthInput,minHeight:'60px',fontFamily:'inherit'}}/>
@@ -639,8 +642,8 @@ export default function PersonnelPage({
               />
               )}
 
-              <div style={{display:'flex',gap:'8px',marginTop:'14px'}}>
-                <button onClick={saveStaff} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Добавить'}</button>
+              <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px',marginTop:'14px'}}>
+                <SubmitButton onClick={saveStaff} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Добавить'}</SubmitButton>
                 <button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={btnG}><X size={14}/>Отмена</button>
               </div>
             </div>
@@ -758,7 +761,7 @@ export default function PersonnelPage({
                                 <div style={{padding:'0 14px 12px 60px'}}>
                                   {staffProfileLoading?<p style={{color:C.textMuted,fontSize:'11px',margin:'0 0 10px'}}>Загрузка профиля...</p>:staffProfile?(
                                     <div style={{display:'grid',gap:'8px',marginBottom:'10px'}}>
-                                      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
+                                      <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
                                         <div style={{padding:'8px',backgroundColor:C.bgWhite,borderRadius:'8px',border:'1px solid '+C.border}}><p style={{margin:0,fontSize:'10px',color:C.textSec}}>Тип</p><b style={{fontSize:'11px',color:C.text}}>{s.employmentType||'не указан'}</b></div>
                                         <div style={{padding:'8px',backgroundColor:C.bgWhite,borderRadius:'8px',border:'1px solid '+C.border}}><p style={{margin:0,fontSize:'10px',color:C.textSec}}>ИНН</p><b style={{fontSize:'11px',color:C.text}}>{s.inn||'не заполнен'}</b></div>
                                         <div style={{padding:'8px',backgroundColor:C.bgWhite,borderRadius:'8px',border:'1px solid '+C.border}}><p style={{margin:0,fontSize:'10px',color:C.textSec}}>Договоры</p><b style={{fontSize:'11px',color:C.text}}>{staffProfile.contracts.length}</b></div>
@@ -766,14 +769,14 @@ export default function PersonnelPage({
                                       </div>
                                     </div>
                                   ):<p style={{color:C.textMuted,fontSize:'11px',margin:'0 0 10px'}}>Не удалось загрузить профиль</p>}
-                                  <div style={{display:'flex',gap:'6px',flexWrap:'wrap'}} onClick={e=>e.stopPropagation()}>
+                                  <div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap'}} onClick={e=>e.stopPropagation()}>
                                     {hasAccess
                                       ? <button onClick={()=>resetStaffAccessPassword(hasAccess,s)} style={{...btnG,padding:'6px 9px',fontSize:'11px'}}>🔑 Пароль</button>
                                       : suggestedAccess
                                         ? null
-                                        : <button onClick={()=>createStaffAccessFromPrompt(s)} style={{...btnB,padding:'6px 9px',fontSize:'11px'}}>🔐 Доступ</button>}
+                                        : <SubmitButton onClick={()=>createStaffAccessFromPrompt(s)} style={{...btnB,padding:'6px 9px',fontSize:'11px'}}>🔐 Доступ</SubmitButton>}
                                     <button aria-label={"Изменить сотрудника " + s.name} title="Изменить данные, email и роль" onClick={()=>openStaffEdit(s)} style={{...btnG,padding:'6px 9px',fontSize:'11px'}}><Edit2 size={11}/>Изменить</button>
-                                    <button aria-label={"Отключить сотрудника " + s.name} title="Отключить доступ, сохранить историю" onClick={()=>deleteStaff(s.id)} style={{...btnR,padding:'6px 9px',fontSize:'11px'}}><Trash2 size={11}/>Удалить</button>
+                                    <button aria-label={"Отключить сотрудника " + s.name} title="Отключить доступ, сохранить историю" onClick={()=>deleteStaff(s.id)} style={{...btnR,padding:'6px 9px',fontSize:'11px'}}><Trash2 size={11}/>Отключить</button>
                                   </div>
                                 </div>
                               )}
@@ -849,10 +852,10 @@ export default function PersonnelPage({
                               ? <div style={{display:'flex',alignItems:'center',gap:'6px',flexWrap:'wrap'}}><span style={{padding:'2px 8px',borderRadius:'10px',backgroundColor:C.successLight,color:C.success,fontSize:'11px',fontWeight:'600'}}>✅ {hasAccess.email||'есть'}</span><button onClick={()=>resetStaffAccessPassword(hasAccess,s)} style={{...btnG,padding:'3px 8px',fontSize:'11px'}}>🔑 Пароль</button></div>
                               : suggestedAccess
                                 ? <span style={{padding:'2px 8px',borderRadius:'10px',backgroundColor:C.warningLight,color:C.warning,fontSize:'11px',fontWeight:'600'}}>не связан · {suggestedAccess.email||'аккаунт'}</span>
-                                : <button onClick={()=>createStaffAccessFromPrompt(s)} style={{...btnB,padding:'3px 8px',fontSize:'11px'}}>🔐 Выдать</button>}
+                                : <SubmitButton onClick={()=>createStaffAccessFromPrompt(s)} style={{...btnB,padding:'3px 8px',fontSize:'11px'}}>🔐 Выдать</SubmitButton>}
                           </td>
                           <td style={tblC} onClick={e=>e.stopPropagation()}>
-                            <div style={{display:'flex',gap:'4px'}}>
+                            <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
                               <button aria-label={"Изменить сотрудника " + s.name} title="Изменить данные, email и роль" onClick={()=>openStaffEdit(s)} style={{...btnG,padding:'3px 7px'}}><Edit2 size={11}/></button>
                               <button aria-label={"Отключить сотрудника " + s.name} title="Отключить доступ, сохранить историю" onClick={()=>deleteStaff(s.id)} style={{...btnR,padding:'3px 7px'}}><Trash2 size={11}/></button>
                             </div>
@@ -904,8 +907,8 @@ export default function PersonnelPage({
                                     </div>
                                     <div style={staffDocumentFileGrid}>
                                       <input type='file' accept='image/*,.pdf' onChange={async e=>{if(e.target.files[0]){const url=await uploadPhoto(e.target.files[0],{projectName:s.project,context:'staff-documents'});setNewStaffDoc({...newStaffDoc,fileUrl:url});}}} style={{fontSize:'11px'}}/>
-                                      <input type='date' value={newStaffDoc.signedAt} onChange={e=>setNewStaffDoc({...newStaffDoc,signedAt:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
-                                      <input type='date' placeholder='Истекает' value={newStaffDoc.expiresAt} onChange={e=>setNewStaffDoc({...newStaffDoc,expiresAt:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
+                                      <label className="form-date"><span>Дата подписания · дд.мм.гггг</span><input title="Дата подписания · ДД.ММ.ГГГГ" aria-label="Дата подписания" type='date' value={newStaffDoc.signedAt} onChange={e=>setNewStaffDoc({...newStaffDoc,signedAt:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}/></label>
+                                      <label className="form-date"><span>Действует до · дд.мм.гггг</span><input title="Действует до · ДД.ММ.ГГГГ" aria-label="Действует до" type='date' placeholder='Истекает' value={newStaffDoc.expiresAt} onChange={e=>setNewStaffDoc({...newStaffDoc,expiresAt:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}/></label>
                                     </div>
                                     {pdContext.aiEnabled === false ? (
                                       <p style={{color:C.textSec,fontSize:'12px',margin:'8px 0'}}>Распознавание документов выключено. Включить ИИ может директор в разделе «Настройки».</p>
@@ -927,8 +930,8 @@ export default function PersonnelPage({
                                       applyExtractedLabel="Заполнить документ"
                                     />
                                     )}
-                                    <div style={{display:'flex',gap:'6px'}}>
-                                      <button onClick={()=>addStaffDoc(s.id)} style={{...btnO,fontSize:'11px',padding:'4px 10px'}}><Check size={11}/>Сохранить</button>
+                                    <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
+                                      <SubmitButton onClick={()=>addStaffDoc(s.id)} style={{...btnO,fontSize:'11px',padding:'4px 10px'}}><Check size={11}/>Сохранить</SubmitButton>
                                       <button onClick={()=>setShowStaffDocForm(false)} style={{...btnG,fontSize:'11px',padding:'4px 10px'}}><X size={11}/>Отмена</button>
                                     </div>
                                   </div>
@@ -938,9 +941,9 @@ export default function PersonnelPage({
                                     <div style={{flex:1}}><b>{d.docType}</b> · {d.title}{d.signedAt?' · подписан '+d.signedAt:''}{d.expiresAt?' · истекает '+d.expiresAt:''}</div>
                                     <div style={{display:'flex',gap:'4px'}}>
                                       {d.fileUrl&&<a href={fileSrc(d.fileUrl)} target='_blank' rel='noreferrer' style={{...btnB,padding:'2px 8px',fontSize:'10px',textDecoration:'none'}}>👁️</a>}
-                                      <button onClick={async()=>{
-                                        if(window.confirm('Удалить документ?')){
-                                          await fetch(API+'/staff-documents/'+d.id,{method:'DELETE'});
+                                      <button aria-label="Удалить акт" title="Удалить акт" onClick={async()=>{
+                                        if((await confirmAction('Удалить документ?'))){
+                                          if (!await checkedWrite(API+'/staff-documents/'+d.id,{method:'DELETE'})) return false;
                                           const data=await fetch(API+'/staff/'+s.id+'/profile').then(r=>r.json());
                                           setStaffProfile(data);
                                         }

@@ -1,4 +1,4 @@
-import {fireEvent, render, waitFor} from '@testing-library/react';
+import {act,fireEvent, render, waitFor} from '@testing-library/react';
 
 import ProjectDocumentsRegistryPanel from './ProjectDocumentsRegistryPanel';
 
@@ -224,7 +224,7 @@ test('only director can verify both signatures on the displayed KS file',async()
     rerender(ui('зам_директора'));
     expect(queryByRole('button',button)).toBeNull();
     rerender(ui('директор'));
-    fireEvent.click(getByRole('button',button));
+    await act(async()=>{fireEvent.click(getByRole('button',button));});
     expect(writes).not.toHaveBeenCalled();
     fireEvent.click(getByRole('button',button));
     await waitFor(()=>expect(props.loadAll).toHaveBeenCalled());
@@ -277,12 +277,12 @@ test('record the current period in kopecks, including a decimal comma',async()=>
     const doc={...buildProps().newProjectDoc,docType:'Акт КС-3',basisContractDocumentId:27,amount:'300,001'};
     const props=buildProps({newProjectDoc:doc});
     const {getByRole,getByLabelText,rerender}=render(<ProjectDocumentsRegistryPanel {...props}/>);
-    fireEvent.click(getByRole('button',{name:/Сохранить/i}));
+    await act(async()=>{fireEvent.click(getByRole('button',{name:/Сохранить/i}));});
     expect(global.fetch).not.toHaveBeenCalled();
     fireEvent.change(getByLabelText('Сумма за отчётный период, ₽'),{target:{value:'300,05'}});
     expect(props.setNewProjectDoc).toHaveBeenCalledWith({...doc,amount:'300,05'});
     rerender(<ProjectDocumentsRegistryPanel {...props} newProjectDoc={{...doc,amount:'300,05'}}/>);
-    fireEvent.click(getByRole('button',{name:/Сохранить/i}));
+    await act(async()=>{fireEvent.click(getByRole('button',{name:/Сохранить/i}));});
     await waitFor(()=>expect(props.loadAll).toHaveBeenCalled());
     expect(JSON.parse(global.fetch.mock.calls[0][1].body).amount).toBe('300.05');
   } finally {global.fetch=prior;}
@@ -312,3 +312,9 @@ test('site control can read a technical draft without file or deletion actions',
   expect(getByText(/Схема № 42/)).toBeInTheDocument();
   expect(container.querySelector('input,button,select')).toBeNull();
 });
+
+jest.mock('../utils/actionDialogs', () => ({
+  ...jest.requireActual('../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

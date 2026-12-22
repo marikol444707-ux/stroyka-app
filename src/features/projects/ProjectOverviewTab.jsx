@@ -1,3 +1,4 @@
+import { checkedWrite } from '../../utils/checkedWrite';
 import React, { useState } from 'react';
 import { journalRowMatchesProject } from '../work-journal/journalProjectMatch';
 import { contractsForProject } from './projectContractScope';
@@ -28,6 +29,7 @@ export default function ProjectOverviewTab({
   project,
   total,
 }) {
+  const [showEmpty, setShowEmpty] = useState(false);
   const [journalError, setJournalError] = useState(null);
   const {
     API,
@@ -111,7 +113,10 @@ export default function ProjectOverviewTab({
           gap: isMobile ? '8px' : '12px',
           marginBottom: '16px',
         }}>
-          {EXPENSE_CATEGORIES.map(c => (
+          {EXPENSE_CATEGORIES.some(c => !Number(cat[c.id])) && <label style={{gridColumn:'1/-1',fontSize:13}}>
+            <input type="checkbox" checked={showEmpty} onChange={event=>setShowEmpty(event.target.checked)} /> Показать пустые статьи
+          </label>}
+          {EXPENSE_CATEGORIES.filter(c=>showEmpty || Number(cat[c.id])).map(c => (
             <div key={c.id} style={{ padding: '12px', backgroundColor: C.bg, borderRadius: '10px', border: '1.5px solid ' + C.border }}>
               <p style={{ margin: '0 0 4px', fontSize: '11px', color: C.textSec }}>{c.label}</p>
               <b style={{ fontSize: '14px', color: c.color }}>{formatRub((cat[c.id] || 0))}</b>
@@ -234,7 +239,7 @@ export default function ProjectOverviewTab({
         )}
       </div>
 
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
+      <div style={{alignItems:'center', display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
         <button onClick={() => showPreview(buildPassportContent(p), 'Паспорт объекта — ' + p.name)} style={btnB}><FileText size={14} />Паспорт</button>
         {['директор','бухгалтер','сметчик'].includes(summaryRole) && <>
         <button onClick={() => showStatement('КС-2',p)} style={btnG}><FileText size={14} />КС-2</button>
@@ -358,7 +363,7 @@ export default function ProjectOverviewTab({
               out = raw || 'Ошибка ответа ИИ';
             }
             try {
-              if (financialSummary) await fetch(API + '/project-ai-summary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectName: p.name, payloadHash: currentHash, summary: out }) });
+              if (financialSummary) { if (!await checkedWrite(API + '/project-ai-summary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectName: p.name, payloadHash: currentHash, summary: out }) })) return false; }
             } catch {}
             setProjectAiSummaries(prev => ({ ...prev, [summaryKey]: { exists: true, payloadHash: currentHash, summary: out, updatedAt: new Date().toISOString(), loading: false } }));
           } catch {

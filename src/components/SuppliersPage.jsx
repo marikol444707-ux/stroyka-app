@@ -1,3 +1,5 @@
+import { checkedWrite } from '../utils/checkedWrite';
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import SupplierDocumentButton from '../features/uploads/SupplierDocumentButton';
 import CommercialComparison from './supply/CommercialComparison';
@@ -122,7 +124,7 @@ function SuppliersPage({
 
           {showForm&&(
             <div style={{...card,padding:'20px',marginBottom:'16px'}}>
-              <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
+              <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
                 <input placeholder="Название *" value={newSupplier.name} onChange={e=>setNewSupplier({...newSupplier,name:e.target.value})} style={{...inp,marginBottom:0}}/>
                 <input placeholder="Телефон" value={newSupplier.phone} onChange={e=>setNewSupplier({...newSupplier,phone:e.target.value})} style={{...inp,marginBottom:0}}/>
                 <input placeholder="Email" value={newSupplier.email} onChange={e=>setNewSupplier({...newSupplier,email:e.target.value})} style={{...inp,marginBottom:0}}/>
@@ -130,8 +132,8 @@ function SuppliersPage({
                 <input placeholder="Специализация" value={newSupplier.specialization} onChange={e=>setNewSupplier({...newSupplier,specialization:e.target.value})} style={{...inp,marginBottom:0}}/>
                 <select value={newSupplier.status} onChange={e=>setNewSupplier({...newSupplier,status:e.target.value})} style={{...inp,marginBottom:0}}>{['Активный','Неактивный','Заблокирован'].map(s=><option key={s}>{s}</option>)}</select>
               </div>
-              <div style={{display:'flex',gap:'8px',marginTop:'12px'}}>
-                <button onClick={saveSupplier} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Добавить'}</button>
+              <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px',marginTop:'12px'}}>
+                <SubmitButton onClick={saveSupplier} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Добавить'}</SubmitButton>
                 <button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={btnG}><X size={14}/>Отмена</button>
               </div>
             </div>
@@ -159,13 +161,13 @@ function SuppliersPage({
                         <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{s.phone+(s.email?' · '+s.email:'')+(s.specialization?' · '+s.specialization:'')}</p>
                         <div style={{display:'flex',gap:'4px',marginTop:'4px'}}>
                           {[1,2,3,4,5].map(star=>(
-                            <span key={star} style={{color:star<=s.rating?'#f59e0b':'#d1d5db',fontSize:'14px',cursor:'pointer'}} onClick={async()=>{await fetch(API+'/suppliers/'+s.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...s,rating:star})});await loadAll();}}>★</span>
+                            <span key={star} style={{color:star<=s.rating?'#f59e0b':'#d1d5db',fontSize:'14px',cursor:'pointer'}} onClick={async()=>{if (!await checkedWrite(API+'/suppliers/'+s.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...s,rating:star})})) return false;await loadAll();}}>★</span>
                           ))}
                         </div>
                       </div>
-                      <div style={{display:'flex',gap:'6px'}}>
-                        <button onClick={()=>{setEditingItem(s);setNewSupplier(createSupplierForm(s));setShowForm(true);}} style={{...btnG,padding:'5px 10px'}}><Edit2 size={11}/></button>
-                        <button onClick={()=>deleteSupplier(s.id)} style={{...btnR,padding:'5px 10px'}}><Trash2 size={11}/></button>
+                      <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
+                        <button aria-label="Редактировать" title="Редактировать" onClick={()=>{setEditingItem(s);setNewSupplier(createSupplierForm(s));setShowForm(true);}} style={{...btnG,padding:'5px 10px'}}><Edit2 size={11}/></button>
+                        <button aria-label="Удалить запись" title="Удалить запись" onClick={()=>deleteSupplier(s.id)} style={{...btnR,padding:'5px 10px'}}><Trash2 size={11}/></button>
                       </div>
                     </div>
                   </div>
@@ -174,7 +176,7 @@ function SuppliersPage({
             );
           })}
 
-          {supplierGroups.length===0&&<p style={{color:C.textMuted,textAlign:'center',padding:'30px'}}>Поставщиков нет</p>}
+          {supplierGroups.length===0&&<p style={{color:C.textMuted,textAlign:'center',padding:'30px'}}>Поставщиков нет. Нажмите «Добавить вручную» или «Пригласить по ссылке».</p>}
         </div>
       )}
 
@@ -200,7 +202,7 @@ function SuppliersPage({
                   </select>
                   <input placeholder="Кол-во *" type="number" step="any" inputMode="decimal" value={item.quantity} onChange={e=>{const items=[...newRequest.items];items[idx]={...items[idx],quantity:e.target.value};setNewRequest({...newRequest,items});}} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
                   <select value={item.unit} onChange={e=>{const items=[...newRequest.items];items[idx]={...items[idx],unit:e.target.value};setNewRequest({...newRequest,items});}} style={{...inp,marginBottom:0,fontSize:'12px'}}>{units.map(u=><option key={u}>{u}</option>)}</select>
-                  <button onClick={()=>setNewRequest({...newRequest,items:newRequest.items.filter((_,i)=>i!==idx)})} style={{...btnR,padding:'5px 8px'}}><X size={12}/></button>
+                  <button aria-label="Убрать из списка" title="Убрать из списка" onClick={()=>setNewRequest({...newRequest,items:newRequest.items.filter((_,i)=>i!==idx)})} style={{...btnR,padding:'5px 8px'}}><X size={12}/></button>
                 </div>
               ))}
               <button onClick={()=>setNewRequest({...newRequest,items:[...newRequest.items,{materialName:'',quantity:'',unit:'шт',workPackage:supplierRequestDefaultPackage}]})} style={{...btnG,fontSize:'12px',marginBottom:'12px'}}><Plus size={13}/>Строка</button>
@@ -225,7 +227,7 @@ function SuppliersPage({
                 )}
               </>}
               {requestError && <p role="alert" style={{color:C.danger,fontSize:'12px'}}>{requestError}</p>}
-              <div style={{display:'flex',gap:'8px',marginTop:'12px'}}>
+              <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px',marginTop:'12px'}}>
                 <button onClick={submitRequest} disabled={requestPending} aria-busy={requestPending} style={btnO}><Check size={14}/>{requestPending?'Создание…':'Создать заявку'}</button>
                 <button onClick={()=>setShowForm(false)} disabled={requestPending} style={btnG}><X size={14}/>Отмена</button>
               </div>
@@ -254,12 +256,12 @@ function SuppliersPage({
                 {showOffers===req.id&&(
                   <div style={{borderTop:'1.5px solid '+C.border,paddingTop:'12px',marginTop:'10px'}}>
                     <b style={{color:C.text,fontSize:'12px',display:'block',marginBottom:'10px'}}>Добавить КП:</b>
-                    <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:'8px',marginBottom:'10px'}}>
+                    <div className="grid-3-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:'8px',marginBottom:'10px'}}>
                       <select value={newOffer.supplierId} onChange={e=>setNewOffer({...newOffer,supplierId:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}><option value="">Поставщик</option>{supplierGroups.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select>
                       <input placeholder="Цена за ед. *" type="number" step="any" inputMode="decimal" value={newOffer.pricePerUnit} onChange={e=>setNewOffer({...newOffer,pricePerUnit:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
                       <input placeholder="Срок поставки (дней) *" type="number" step="any" inputMode="decimal" value={newOffer.deliveryDays} onChange={e=>setNewOffer({...newOffer,deliveryDays:e.target.value})} style={{...inp,marginBottom:0,fontSize:'12px'}}/>
                     </div>
-                    <button onClick={()=>saveOffer(req.id)} style={{...btnO,fontSize:'12px',padding:'6px 14px',marginBottom:'12px'}}><Plus size={12}/>Добавить КП</button>
+                    <SubmitButton onClick={()=>saveOffer(req.id)} style={{...btnO,fontSize:'12px',padding:'6px 14px',marginBottom:'12px'}}><Plus size={12}/>Добавить КП</SubmitButton>
                     {supplierOffers.filter(o=>o.requestId===req.id).map(o=>{
                       const supplierName=offerPartyName(o,suppliers);
                       const hasPrice = Number(o.pricePerUnit||0) > 0;
@@ -271,7 +273,7 @@ function SuppliersPage({
                               ? <p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>{'Цена: '+formatRub(Number(o.pricePerUnit||0)) + '/ед · Итого: '+formatRub(Number(o.totalPrice||0))+(o.deliveryDays?' · '+o.deliveryDays+' дней':'')+(o.notes?' · '+o.notes:'')}</p>
                               : <p style={{color:C.textMuted,margin:'2px 0',fontSize:'11px',fontStyle:'italic'}}>⏳ Ждём ответ поставщика</p>}
                           </div>
-                          {o.status==='Ожидает'&&isLeadershipUser&&hasPrice&&<button onClick={()=>approveOffer(o)} style={{...btnGr,padding:'4px 10px',fontSize:'11px'}}><Check size={11}/>Утвердить</button>}
+                          {o.status==='Ожидает'&&isLeadershipUser&&hasPrice&&<SubmitButton onClick={()=>approveOffer(o)} style={{...btnGr,padding:'4px 10px',fontSize:'11px'}}><Check size={11}/>Утвердить</SubmitButton>}
                           {o.status==='Утверждено'&&<span style={badge(C.success,C.successLight,C.successBorder)}>✅ Утверждено</span>}
                         </div>
                       );
@@ -371,7 +373,7 @@ function SuppliersPage({
                             <span style={badge(stC,stBg,stBd)}>{o.status||'—'}</span>
                             {o.status==='Получено' && isLeadershipUser && (<>
                               <button onClick={()=>selectSupplierOffer(o.id)} style={{...btnGr,padding:'3px 8px',fontSize:'11px'}}><Check size={11}/>Выбрать</button>
-                              <button onClick={()=>rejectSupplierOffer(o.id)} style={{...btnR,padding:'3px 8px',fontSize:'11px'}}><X size={11}/></button>
+                              <SubmitButton aria-label="Отклонить" title="Отклонить" onClick={()=>rejectSupplierOffer(o.id)} style={{...btnR,padding:'3px 8px',fontSize:'11px'}}><X size={11}/></SubmitButton>
                             </>)}
                             {o.status==='Ожидает ответа' && isLeadershipUser && (
                               <button onClick={()=>withdrawSupplierOffer(o.id,'Отозвать запрос КП у поставщика?')} style={{...btnG,padding:'3px 8px',fontSize:'11px'}}><X size={11}/>Отозвать</button>

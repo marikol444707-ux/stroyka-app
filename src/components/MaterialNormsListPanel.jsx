@@ -84,8 +84,8 @@ export default function MaterialNormsListPanel({
               <div><span style={{color: C.textMuted, fontSize: '10px', textTransform: 'uppercase'}}>Слой</span><p style={{color: C.textSec, margin: '2px 0 0', fontSize: '12px'}}>{rule.thicknessBaseMm ? ('база ' + rule.thicknessBaseMm + ' мм' + (rule.defaultThicknessMm ? ' · типовой ' + rule.defaultThicknessMm + ' мм' : '')) : 'не учитывается'}</p></div>
             </div>
             <div style={{display: 'flex', gap: '6px', justifyContent: isMobile ? 'flex-start' : 'flex-end', flexWrap: 'wrap'}}>
-              <button disabled={!n.id || !canEdit} onClick={() => editMaterialNorm(n)} style={btnState(btnG, !n.id || !canEdit, {minWidth:44,minHeight:44,justifyContent:'center',padding: '6px'})} title={n.id ? 'Редактировать' : 'Редактирование доступно только для сохранённой нормы'}><Edit2 size={16} /></button>
-              {canEdit && n.id && <button onClick={() => disableMaterialNorm(n.id)} style={{...btnR,minWidth:44,minHeight:44,justifyContent:'center',padding:'6px'}} title="Отключить норму"><Trash2 size={16} /></button>}
+              <button aria-label={n.id ? 'Редактировать' : 'Редактирование доступно только для сохранённой нормы'} disabled={!n.id || !canEdit} onClick={() => editMaterialNorm(n)} style={btnState(btnG, !n.id || !canEdit, {minWidth:44,minHeight:44,justifyContent:'center',padding: '6px'})} title={n.id ? 'Редактировать' : 'Редактирование доступно только для сохранённой нормы'}><Edit2 size={16} /></button>
+              {canEdit && n.id && <button aria-label="Отключить норму" onClick={() => disableMaterialNorm(n.id)} style={{...btnR,minWidth:44,minHeight:44,justifyContent:'center',padding:'6px'}} title="Отключить норму"><Trash2 size={16} /></button>}
             </div>
           </div>
         );

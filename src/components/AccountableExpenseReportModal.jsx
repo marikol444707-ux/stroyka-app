@@ -84,7 +84,7 @@ export default function AccountableExpenseReportModal({
                 <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(80px,1fr))',gap:'6px',marginBottom:'8px'}}>
                   {urls.map((u,i)=>(<div key={i} style={{position:'relative'}}>
                     <img src={fileSrc(u)} alt='' style={{width:'100%',height:'80px',objectFit:'cover',borderRadius:'6px',border:'1px solid '+C.border}}/>
-                    <button type='button' onClick={(ev)=>{ev.preventDefault();ev.stopPropagation();const rem=urls.filter((_,j)=>j!==i).join(',');setNewExpense(prev=>({...prev,photoUrl:rem}));}} style={{position:'absolute',top:'2px',right:'2px',background:'rgba(220,38,38,0.9)',color:'white',border:'none',borderRadius:'50%',width:'20px',height:'20px',cursor:'pointer',fontSize:'12px',lineHeight:'1',padding:0}}>×</button>
+                    <button aria-label="Убрать из списка" title="Убрать из списка" type='button' onClick={(ev)=>{ev.preventDefault();ev.stopPropagation();const rem=urls.filter((_,j)=>j!==i).join(',');setNewExpense(prev=>({...prev,photoUrl:rem}));}} style={{position:'absolute',top:'2px',right:'2px',background:'rgba(220,38,38,0.9)',color:'white',border:'none',borderRadius:'50%',width:'20px',height:'20px',cursor:'pointer',fontSize:'12px',lineHeight:'1',padding:0}}>×</button>
                   </div>))}
                 </div>
                 <div style={{padding:'8px',backgroundColor:C.bg,borderRadius:'6px',textAlign:'center',fontSize:'11px',color:C.accent,fontWeight:'600'}}>+ Добавить ещё фото ({urls.length} загружено)</div>
@@ -92,7 +92,7 @@ export default function AccountableExpenseReportModal({
             })()}
           </label>
         </div>
-        <div className='mobile-actions' style={{display:'flex',gap:'8px'}}>
+        <div className='mobile-actions' style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
           <button disabled={expenseSubmitting} onClick={submit} style={btnO}><Check size={14}/>Отправить</button>
           <button disabled={expenseSubmitting} onClick={reset} style={btnG}><X size={14}/>Отмена</button>
         </div>

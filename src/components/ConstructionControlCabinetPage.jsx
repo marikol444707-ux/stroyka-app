@@ -247,7 +247,7 @@ export default function ConstructionControlCabinetPage({
                     style={{ ...inp, display: 'block', width: '100%', minHeight: '80px', marginTop: '6px' }}
                   />
                 </label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                <div className="grid-2-mobile-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                   <label>
                     Важность
                     <select aria-label="Важность" value={priority} onChange={(event) => setPriority(event.target.value)} style={{ ...inp, display: 'block', width: '100%' }}>

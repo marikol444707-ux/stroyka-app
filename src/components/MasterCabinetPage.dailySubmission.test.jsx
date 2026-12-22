@@ -63,7 +63,7 @@ async function prepareDay() {
   fireEvent.change(quantity, {target: {value: '3'}});
   fireEvent.blur(quantity);
   fireEvent.click(screen.getByRole('button', {name: 'Сформировать работы в один акт'}));
-  expect(screen.getByRole('heading', {name: 'Работы за день'})).toBeInTheDocument();
+  expect(await screen.findByRole('heading', {name: 'Работы за день'})).toBeInTheDocument();
   fireEvent.change(screen.getByPlaceholderText('Комментарий прорабу или директору'), {
     target: {value: 'Покрашено сегодня'},
   });
@@ -130,7 +130,7 @@ describe.each([['legacy', '0'], ['material accounting v2', '1']])('daily submiss
     fireEvent.click(screen.getByRole('button', {name: 'Отправить на проверку'}));
     await waitFor(() => expect(screen.getByRole('button', {name: 'Отправить на проверку'})).toBeEnabled());
     expect(putCalls()).toHaveLength(1);
-    expect(screen.getByRole('heading', {name: 'Работы за день'})).toBeInTheDocument();
+    expect(await screen.findByRole('heading', {name: 'Работы за день'})).toBeInTheDocument();
     expect(screen.getByPlaceholderText('сегодня, м2')).toHaveValue(3);
     expect(screen.getByRole('img', {name: 'Прикрепленное фото'})).toHaveAttribute('src', PHOTO);
     expect(screen.getByPlaceholderText('Комментарий прорабу или директору')).toHaveValue('Покрашено сегодня');
@@ -206,14 +206,17 @@ test('keeps an existing contracted estimate row visible after list normalization
   expect(screen.getByPlaceholderText('сегодня, м2')).toBeInTheDocument();
 });
 
-test('all navigation fits in two rows on a phone without horizontal scrolling',()=>{
+test('four main links on a phone, secondary actions and logout in the profile',()=>{
  const width=window.innerWidth;
  try{
   window.innerWidth=390; renderCabinet();
   const nav=screen.getByRole('navigation',{name:'Меню'});
   expect(nav.style.display).toBe('grid');
   expect(nav.style.overflowX).not.toBe('auto');
-  expect(nav.textContent).toMatch(/Документы.*Чат.*Выйти/);
+  expect(nav.querySelectorAll('button')).toHaveLength(4);
+  expect(nav.textContent).toMatch(/Работы.*Поруч.*Склад.*Снабжение/);
+  expect(nav.textContent).not.toMatch(/Выйти/);
+  expect(screen.getByText('Профиль').closest('details').textContent).toMatch(/История.*Документы.*Чат.*Выйти/);
   expect(nav.textContent).not.toMatch(/Кабель/);
  }finally{window.innerWidth=width;}
 });

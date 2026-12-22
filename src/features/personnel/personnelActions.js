@@ -1,3 +1,4 @@
+import { checkedWrite } from '../../utils/checkedWrite';
 import { emptyStaffForm } from '../../utils/staffUtils';
 import {
   createContractForm,
@@ -41,9 +42,8 @@ export const createPersonnelActions = ({
   setNewStaff,
   setNewStaffDoc,
   setMasterRatings,
-  setPayrollExtras,
+  saveCompanyRecord,
   setSalaryPayments,
-  setSalaryEdits,
   setShowForm,
   setShowStaffDocForm,
   setStaffProfile,
@@ -158,11 +158,11 @@ export const createPersonnelActions = ({
 
   const addStaffDoc = async (staffId) => {
     if (!newStaffDoc.title) return alert('Укажите название документа');
-    await fetch(API + '/staff/' + staffId + '/documents', {
+    if (!await checkedWrite(API + '/staff/' + staffId + '/documents', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({...newStaffDoc, createdBy: user?.name || ''}),
-    });
+    })) return false;
     const data = await fetch(API + '/staff/' + staffId + '/profile').then(r => r.json());
     setStaffProfile(data);
     setNewStaffDoc(createStaffDocumentForm());
@@ -175,7 +175,7 @@ export const createPersonnelActions = ({
       alert('Нечего выплачивать (сумма на руки 0)');
       return;
     }
-    if (!window.confirm('Записать выплату ' + formatRub(net) + ' → ' + row.name + ' за ' + monthStr + '?')) return;
+    if (!(await confirmAction('Записать выплату ' + formatRub(net) + ' → ' + row.name + ' за ' + monthStr + '?'))) return;
     if (!row.expectedToolState) { alert('Сначала загрузите и сверьте удержания за инструмент для этого месяца'); return false; }
     let recorded = false;
     try {
@@ -208,22 +208,10 @@ export const createPersonnelActions = ({
     writePrivateJson('masterRatings', updated);
   };
 
-  const setSalaryEdit = (month, staffId, field, value) => {
-    setSalaryEdits(prev => {
-      const next = {...prev};
-      if (!next[month]) next[month] = {};
-      if (!next[month][staffId]) next[month][staffId] = {};
-      next[month][staffId][field] = value;
-      return writePrivateJson('salaryEdits', next);
-    });
-  };
+  const setSalaryEdit = (month, staffId, field, value, revision) =>
+    saveCompanyRecord({kind:field,month,staffId,value,revision});
 
-  const setPayrollExtra = (month, list) => {
-    setPayrollExtras(prev => {
-      const next = {...prev, [month]: list};
-      return writePrivateJson('payrollExtras', next);
-    });
-  };
+  const setPayrollExtra = (month, items) => saveCompanyRecord({kind:'extras',month,items});
 
   const saveStaff = async () => {
     if (!newStaff.name && !newStaff.lastName && !newStaff.firstName) {
@@ -361,30 +349,30 @@ export const createPersonnelActions = ({
 
   const addPiecework = async () => {
     if (!newPiecework.staffId || !newPiecework.description || !newPiecework.quantity || !newPiecework.pricePerUnit) return;
-    await fetch(API + '/piecework', {
+    if (!await checkedWrite(API + '/piecework', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({...newPiecework, total: Number(newPiecework.quantity) * Number(newPiecework.pricePerUnit), date: new Date().toISOString().split('T')[0]}),
-    });
+    })) return false;
     await refreshData();
     setNewPiecework(createPieceworkForm());
   };
 
   const deletePiecework = async (id) => {
     if (!(await confirmAction('Удалить?'))) return;
-    await fetch(API + '/piecework/' + id, {method: 'DELETE'});
+    if (!await checkedWrite(API + '/piecework/' + id, {method: 'DELETE'})) return false;
     await refreshData();
   };
 
   const deleteContract = async (id) => {
     if (!(await confirmAction('Удалить?'))) return;
-    await fetch(API + '/contracts/' + id, {method: 'DELETE'});
+    if (!await checkedWrite(API + '/contracts/' + id, {method: 'DELETE'})) return false;
     await refreshData();
   };
 
   const deleteInterimAct = async (id) => {
     if (!(await confirmAction('Удалить?'))) return;
-    await fetch(API + '/interim-acts/' + id, {method: 'DELETE'});
+    if (!await checkedWrite(API + '/interim-acts/' + id, {method: 'DELETE'})) return false;
     await refreshData();
   };
 
@@ -419,7 +407,7 @@ export const createPersonnelActions = ({
       masterName: performer.fullName || newContract.masterName,
       contractType: newContract.contractType || performer.contractType || 'ГПХ',
     };
-    await fetch(API + '/contracts', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)});
+    if (!await checkedWrite(API + '/contracts', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)})) return false;
     await refreshData();
     setNewContract(createContractForm());
     setShowForm(false);

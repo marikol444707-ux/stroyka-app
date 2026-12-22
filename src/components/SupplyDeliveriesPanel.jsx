@@ -86,6 +86,7 @@ function SupplyDeliveriesPanel({
 
   return (
     <div style={{...card,padding:'16px',marginBottom:'16px'}}>
+      <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('stroyka:open-receive-goods'))} style={{...btnB, minHeight:40, marginBottom:'12px', padding:'6px 10px', fontSize:'12px'}}>Принять товар</button>
       {checkDelivery && mayReceive(checkDelivery) && !scanDelivery && <UnifiedReceiptReview key={JSON.stringify([companyId,user?.id,checkDelivery.id])} API={API} scan={{
         receiverId: user?.id,
         delivery: checkDelivery,
@@ -197,7 +198,6 @@ function SupplyDeliveriesPanel({
           )}
         </div>
       )}
-      <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('stroyka:open-receive-goods'))} style={{...btnB, minHeight:40, marginTop:'10px', padding:'6px 10px', fontSize:'12px'}}>Принять товар</button>
     </div>
   );
 }

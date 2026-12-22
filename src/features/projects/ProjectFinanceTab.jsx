@@ -63,7 +63,7 @@ export default function ProjectFinanceTab({
 
   return (
     <div>
-      <div style={{display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12}}>
+      <div style={{alignItems:'center',display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12}}>
         <button onClick={() => setView('finance')} style={{...btnG, opacity: view === 'finance' ? 1 : 0.68}}>Финансы</button>
         <button onClick={() => setView('events')} style={{...btnG, opacity: view === 'events' ? 1 : 0.68}}>События объекта</button>
       </div>

@@ -1,21 +1,21 @@
+import { canReadWarehousePrices } from '../utils/accessUtils';
 import React from 'react';
-import { Download, Plus, Search, Trash2 } from 'lucide-react';
+import { Download, Plus, Search } from 'lucide-react';
 import { formatRub } from '../utils/formatMoney';
 
 export default function WarehouseMainStockPanel({
   user,
+  companyContext,
   warehouseMain,
   listSearch,
   setListSearch,
   matchSearch,
   openReceiveInvoice,
   exportToExcel,
-  deleteMainMaterial,
   C,
   inp,
   btnO,
   btnG,
-  btnR,
   tbl,
   tblH,
   tblC,
@@ -23,7 +23,7 @@ export default function WarehouseMainStockPanel({
   isMobile,
 }) {
   const [visibleRows, setVisibleRows] = React.useState(60);
-  const showMoney = user?.role !== 'кладовщик';
+  const showMoney = canReadWarehousePrices(companyContext?.selectedCompany?.role || user?.role);
   const canDeleteMainMaterial = user?.role === 'директор';
   const touchCompact = typeof window !== 'undefined'
     && (window.visualViewport?.width || window.innerWidth || 0) < 1100
@@ -47,7 +47,7 @@ export default function WarehouseMainStockPanel({
 
   return (
     <div style={{width:'100%',maxWidth:'100%',minWidth:0,overflowX:'hidden'}}>
-      <div style={{
+      <div style={{alignItems:'center',
         display:'flex',
         gap:'8px',
         margin:'0 auto 15px',
@@ -70,7 +70,7 @@ export default function WarehouseMainStockPanel({
       </div>
       {user?.role && !canDeleteMainMaterial && (
         <div style={{margin:'-6px 0 12px',color:C.textMuted,fontSize:'11px'}}>
-          Удаление остатков основного склада доступно только директору. Для исправления количества используйте приход, перемещение или списание.
+          Остатки нельзя удалять напрямую. Для исправления количества используйте приход, перемещение или списание.
         </div>
       )}
 
@@ -93,9 +93,7 @@ export default function WarehouseMainStockPanel({
                     <b style={{display:'block',color:C.text,fontSize:'14px',lineHeight:1.25,overflowWrap:'anywhere'}}>{material.name}</b>
                     <span style={{color:C.textSec,fontSize:'12px'}}>{material.category || 'Без категории'}</span>
                   </div>
-                  {canDeleteMainMaterial && (
-                    <button onClick={() => deleteMainMaterial(material.id)} style={{...btnR,padding:'7px 9px',flex:'0 0 auto'}}><Trash2 size={13}/></button>
-                  )}
+
                 </div>
                 <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:'8px'}}>
                   <div>
@@ -126,7 +124,7 @@ export default function WarehouseMainStockPanel({
             <th style={tblH}>Кол-во</th>
             {showMoney && <><th style={tblH}>Цена</th>
             <th style={tblH}>Сумма</th></>}
-            <th style={tblH}></th>
+
           </tr>
         </thead>
         <tbody>
@@ -140,11 +138,6 @@ export default function WarehouseMainStockPanel({
               <td style={tblC}>{material.quantity+' '+material.unit}</td>
               {showMoney && <><td style={tblC}>{formatRub(material.price)}</td>
               <td style={{...tblC,fontWeight:'600'}}>{formatRub((material.price*material.quantity))}</td></>}
-              <td style={tblC}>
-                {canDeleteMainMaterial && (
-                  <button onClick={() => deleteMainMaterial(material.id)} style={{...btnR,padding:'3px 7px'}}><Trash2 size={11}/></button>
-                )}
-              </td>
             </tr>
           ))}
         </tbody>

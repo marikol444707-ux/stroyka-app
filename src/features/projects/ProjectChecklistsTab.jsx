@@ -1,3 +1,5 @@
+import { checkedWrite } from '../../utils/checkedWrite';
+import SubmitButton from '../../components/common/SubmitButton';
 import React from 'react';
 
 export default function ProjectChecklistsTab({
@@ -49,8 +51,8 @@ export default function ProjectChecklistsTab({
             <option value="">Свой чек-лист</option>
             {Object.keys(CHECKLIST_TEMPLATES).map(template => <option key={template} value={template}>{template}</option>)}
           </select>
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button onClick={() => saveChecklist(project.id, project.name)} style={btnO}><Check size={14} />Создать</button>
+          <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
+            <SubmitButton onClick={() => saveChecklist(project.id, project.name)} style={btnO}><Check size={14} />Создать</SubmitButton>
             <button onClick={() => setShowForm(false)} style={btnG}><X size={14} />Отмена</button>
           </div>
         </div>
@@ -97,14 +99,14 @@ export default function ProjectChecklistsTab({
                 ))}
                 <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
                   <input placeholder="Добавить пункт..." value={newChecklistItem} onChange={event => setNewChecklistItem(event.target.value)} style={{ ...inp, marginBottom: 0, flex: 1, fontSize: '12px' }} />
-                  <button
+                  <button aria-label="Добавить" title="Добавить"
                     onClick={async () => {
                       if (!newChecklistItem) return;
-                      await fetch(API + '/checklist-items', {
+                      if (!await checkedWrite(API + '/checklist-items', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ checklistId: checklist.id, name: newChecklistItem, checked: false, orderNum: items.length }),
-                      });
+                      })) return false;
                       await loadChecklistItems(checklist.id);
                       setNewChecklistItem('');
                     }}

@@ -362,7 +362,7 @@ export default function DashboardPage({
                 {realProg !== null && <div style={{height:'6px',background:'rgba(148,163,184,.16)',borderRadius:'999px',overflow:'hidden',margin:'10px 0'}}>
                   <div style={{height:'100%',borderRadius:'999px',background:'linear-gradient(90deg,#f97316,#22c55e)',width:`${realProg}%`}}/>
                 </div>}
-                <div style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:'8px'}}>
+                <div className="grid-3-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:'8px'}}>
                   {showMoney && <><div style={{background:'rgba(30,41,59,.6)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'12px',padding:'10px'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Бюджет</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{formatRub(displayedProjectBudget(p,estimatesList))}</div></div>
                   <div style={{background:'rgba(30,41,59,.6)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'12px',padding:'10px'}} title={'Работы: '+formatRub(bs.works) + '\nМатериалы: '+formatRub(bs.materials)+(bs.unexpected>0?'\nДоп.соглашения: '+formatRub(bs.unexpected):'')}><div style={{color:'#94a3b8',fontSize:'11px'}}>Расходы</div><div style={{fontWeight:'700',color:'#86efac',fontSize:'13px',marginTop:'3px'}}>{formatRub(bs.total)}</div></div></>}
                   <div style={{background:'rgba(30,41,59,.6)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'12px',padding:'10px'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Срок</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{p.deadline||'—'}</div></div>
@@ -382,7 +382,7 @@ export default function DashboardPage({
           <DashboardRisksPanel risks={risks} setShowReimburseModal={safeSetShowReimburseModal} setActivePage={safeSetActivePage} setWarehouseTab={safeSetWarehouseTab} openProject={({projectId, tab, tabGroup}) => { safeSetExpandedProject(projectId); if (typeof setActiveProjectTab === 'function') setActiveProjectTab(tab); if (typeof setActiveTabGroup === 'function') setActiveTabGroup(tabGroup); }}/>
           {!showDashboardExtra&&isMobile&&(
             <button type="button" onClick={()=>safeSetMobileExpandedRenderLists(prev=>({...prev,[dashboardExtraKey]:true}))} style={{...btnO,width:'100%',justifyContent:'center',padding:'12px 14px'}}>
-              Загрузить рабочие панели
+              Показать ещё
             </button>
           )}
           {showDashboardExtra&&<DashboardProductionSummaryPanel workJournal={workJournalList} workDocDate={getWorkDocDate} normalizeDocDate={formatDocDate} dailyReportDate={dailyReportDate} setDailyReportDate={safeSetDailyReportDate} user={user} showMoney={subscriptionRole !== 'главный_инженер'} showPreview={previewDocument} buildDailyObjectReportContent={buildDailyObjectReport} setActivePage={safeSetActivePage} setAccountingTab={safeSetAccountingTab}/>}

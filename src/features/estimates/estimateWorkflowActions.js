@@ -1,3 +1,4 @@
+import { confirmAction } from '../../utils/actionDialogs';
 import { applyConfirmedEstimateStatuses, estimateMutationPayload, estimateSaveFailure, readEstimateMutationResponse } from './estimateSaveClient';
 import { captureEstimateSelection, isEstimateSelectionCurrent } from './useEstimateSelection';
 import {
@@ -49,7 +50,7 @@ export const createEstimateWorkflowActions = ({
   queueEstimateNormReviewTask = async () => {},
   fetchFn = fetch,
   alertFn = window.alert,
-  confirmFn = window.confirm,
+  confirmFn = confirmAction,
 }) => {
   const mergeEstimateDetail = (estimate, fullRaw) => {
     const normalized = normalizeEstimateList([fullRaw])[0] || fullRaw;
@@ -186,7 +187,7 @@ export const createEstimateWorkflowActions = ({
     }
     try {
       const label = row => (row.name || 'Смета № '+row.id) + (row.version ? ' (версия '+row.version+')' : '');
-      if (!options.silent && !confirmFn('Создать черновик сверки «'+label(baseEst)+'» и «'+label(nextEst)+'»?')) return null;
+      if (!options.silent && !(await confirmFn('Создать черновик сверки «'+label(baseEst)+'» и «'+label(nextEst)+'»?'))) return null;
       const res = await fetchFn(API+'/estimate-reconciliations',{method:'POST',headers:apiAuthHeaders({'Content-Type':'application/json'}),body:JSON.stringify({baseEstimateId:baseEst.id,nextEstimateId:nextEst.id,notes:options.notes||''})});
       const data = await res.json().catch(()=>({}));
       if (!res.ok) throw new Error(data.detail || 'Не удалось создать сверку');
@@ -205,7 +206,7 @@ export const createEstimateWorkflowActions = ({
 
   const approveEstimateReconciliation = async (rec) => {
     if (!rec?.id) return;
-    if (!confirmFn('Утвердить сверку смет № '+rec.id+'? После этого она будет считаться подписанным документом в реестре.')) return;
+    if (!(await confirmFn('Утвердить сверку смет № '+rec.id+'? После этого она будет считаться подписанным документом в реестре.'))) return;
     const res = await fetchFn(API+'/estimate-reconciliations/'+rec.id,{method:'PUT',headers:apiAuthHeaders({'Content-Type':'application/json'}),body:JSON.stringify({status:'Утверждена'})});
     const data = await res.json().catch(()=>({}));
     if (!res.ok) { alertFn(data.detail || 'Не удалось утвердить сверку'); return; }
@@ -290,7 +291,7 @@ export const createEstimateWorkflowActions = ({
     if (!project || !est || !rows?.length) return;
     const signedTotal = signedEstimateChangeTotal(rows);
     const msg = 'Создать новую активную версию сметы "' + (est.name || '') + '" и включить изменений: ' + rows.length + ' на ' + (signedTotal > 0 ? '+' : '') + formatRub(signedTotal) + archiveEstimateNotice;
-    if (!confirmFn(msg)) return;
+    if (!(await confirmFn(msg))) return;
     const token = captureEstimateSelection(estimateSelectionRef, estimateSelectionRef?.current.id);
     const res = await fetchFn(API + '/estimates/' + est.id + '/include-changes', {
       method: 'POST',
@@ -405,8 +406,8 @@ export const createEstimateWorkflowActions = ({
   const deleteEstimateRemote = async (est) => {
     if (!est?.id) return false;
     const title = est.name || 'смету';
-    if (!confirmFn('Удалить смету "' + title + '" безвозвратно? Если смета уже связана с ЖПР, АОСР, договорными позициями или материалами, сервер не даст удалить ее, чтобы не потерять историю объекта.')) return false;
     const token = captureEstimateSelection(estimateSelectionRef, estimateSelectionRef?.current.id);
+    if (!(await confirmFn('Удалить смету "' + title + '" безвозвратно? Если смета уже связана с ЖПР, АОСР, договорными позициями или материалами, сервер не даст удалить ее, чтобы не потерять историю объекта.'))) return false;
     let res;
     try {
       res = await fetchFn(API + '/estimates/' + est.id + '?hard=true&expectedRevision=' + encodeURIComponent(estimateMutationPayload(est).expectedRevision), {method: 'DELETE'});

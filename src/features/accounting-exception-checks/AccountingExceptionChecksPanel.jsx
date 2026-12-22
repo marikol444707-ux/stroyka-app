@@ -1,3 +1,4 @@
+import { confirmAction } from '../../utils/actionDialogs';
 import React from 'react';
 import {
   AlertTriangle,
@@ -134,10 +135,10 @@ export default function AccountingExceptionChecksPanel({
     const isCurrentCompany = () => (
       selectedCompanyIdRef.current === preview.companyId
     );
-    const confirmed = window.confirm(
+    const confirmed = (await confirmAction(
       `Исправить ${preview.repairCount} записей? Точные связи будут восстановлены, ссылки на отсутствующие документы — удалены. Суммы, оплаты и складские остатки не изменятся.`,
-    );
-    if (!confirmed) return;
+    ));
+    if (!confirmed || !isCurrentCompany()) return;
 
     setRepairing(true);
     setRepairMessage(null);

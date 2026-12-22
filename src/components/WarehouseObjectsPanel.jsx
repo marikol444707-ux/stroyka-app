@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import {
   ArrowLeft,
@@ -5,7 +6,6 @@ import {
   ChevronRight,
   Download,
   Search,
-  Trash2,
   Truck,
   X,
 } from 'lucide-react';
@@ -13,6 +13,7 @@ import { API } from '../api';
 import { createMaterialTransferForm } from '../features/warehouse/warehouseInitialForms';
 import { uniqueStoredProjectForName } from '../features/estimates/projectEstimateOwnership';
 import { isInvoiceLineIndex } from '../utils/warehouseInvoiceSource';
+import { canReadWarehousePrices } from '../utils/accessUtils';
 import { formatRub } from '../utils/formatMoney';
 import FormErrorNotice from './common/FormErrorNotice';
 
@@ -24,7 +25,6 @@ export default function WarehouseObjectsPanel({
   btnB,
   btnG,
   btnGr,
-  btnR,
   tbl,
   tblH,
   tblC,
@@ -38,12 +38,12 @@ export default function WarehouseObjectsPanel({
   loadMaterialsPage,
   isLeadership,
   user,
+  companyContext,
   setMaterialTransfers,
   setNewTransfer,
   setShowTransferForm,
   exportToExcel,
   renderMaterialReconciliationPanel,
-  deleteMaterial,
   showTransferForm,
   newTransfer,
   supplyRequests,
@@ -65,7 +65,7 @@ export default function WarehouseObjectsPanel({
   const useCompactRows = isMobile || (typeof window !== 'undefined' && window.innerWidth <= 1100);
   const currentUser = user || {};
   const isLeadershipUser = typeof isLeadership === 'function' ? isLeadership() : Boolean(isLeadership);
-  const showMoney = !['кладовщик', 'прораб'].includes(user?.role);
+  const showMoney = canReadWarehousePrices(companyContext?.selectedCompany?.role || user?.role);
   const canDeleteProjectMaterial = currentUser.role === 'директор';
   const materialsByProject = React.useMemo(() => {
     const grouped = new Map();
@@ -378,7 +378,7 @@ export default function WarehouseObjectsPanel({
           </div>
           {user?.role && !canDeleteProjectMaterial && (
             <div style={{margin:'-4px 0 12px',color:C.textMuted,fontSize:'11px'}}>
-              Удаление остатков объекта доступно только директору. Для корректировки используйте накладную, перемещение, выдачу или списание.
+              Остатки нельзя удалять напрямую. Для корректировки используйте накладную, перемещение, выдачу или списание.
             </div>
           )}
           {renderMaterialReconciliationPanel(selectedMaterialControlProject, { limit: 25, title: '📊 Контроль материалов объекта' })}
@@ -413,11 +413,7 @@ export default function WarehouseObjectsPanel({
                         )}
                         <span style={{ display: 'block', color: C.textSec, fontSize: '12px', marginTop: '3px' }}>{material.category || 'Без категории'}</span>
                       </div>
-                      {canDeleteProjectMaterial && (
-                        <button onClick={() => deleteMaterial(material.id)} style={{ ...btnR, flex: '0 0 auto', padding: '8px 10px' }}>
-                          <Trash2 size={13} />
-                        </button>
-                      )}
+
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: '8px' }}>
                       <div>
@@ -448,7 +444,7 @@ export default function WarehouseObjectsPanel({
                     <th style={tblH}>Кол-во</th>
                     {showMoney && <><th style={tblH}>Цена</th>
                     <th style={tblH}>Сумма</th></>}
-                    <th style={tblH}></th>
+
                   </tr>
                 </thead>
                 <tbody>
@@ -467,13 +463,6 @@ export default function WarehouseObjectsPanel({
                       <td style={tblC}>{material.quantity + ' ' + material.unit}</td>
                       {showMoney && <><td style={tblC}>{formatRub(Number(material.price || 0))}</td>
                       <td style={{ ...tblC, fontWeight: '600' }}>{formatRub((Number(material.price || 0) * Number(material.quantity || 0)))}</td></>}
-                      <td style={tblC}>
-                        {canDeleteProjectMaterial && (
-                          <button onClick={() => deleteMaterial(material.id)} style={{ ...btnR, padding: '3px 7px' }}>
-                            <Trash2 size={11} />
-                          </button>
-                        )}
-                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -507,7 +496,7 @@ export default function WarehouseObjectsPanel({
         </div>
       )}
 
-      {showTransferForm && selectedWarehouseProject && (
+      {showTransferForm && (
         <div
           onClick={() => setShowTransferForm(false)}
           style={{boxSizing:'border-box',paddingTop:'var(--safe-top)',paddingRight:'var(--safe-right)',paddingBottom:'var(--safe-bottom)',paddingLeft:'var(--safe-left)', position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1600, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
@@ -515,14 +504,23 @@ export default function WarehouseObjectsPanel({
           <div onClick={event => event.stopPropagation()} onChange={() => { if (transferError) setTransferError(''); }} className="mobile-modal" style={{ ...card, padding: isMobile ? '14px' : '20px', width: isMobile ? 'calc(100vw - 24px)' : 'min(560px,92vw)', maxWidth: '720px', maxHeight: isMobile ? 'calc(100dvh - 24px)' : '90vh', overflowY: 'auto', overflowX: 'hidden', boxSizing: 'border-box' }}>
             <FormErrorNotice message={transferError} onClose={() => setTransferError('')} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-              <b style={{ color: C.text, fontSize: '16px' }}>🚚 Передать материал — {selectedWarehouseProject}</b>
-              <button onClick={() => setShowTransferForm(false)} style={{ ...btnG, padding: '4px 8px' }}>
+              <b style={{ color: C.text, fontSize: '16px' }}>🚚 Передать материал{selectedWarehouseProject?' — '+selectedWarehouseProject:''}</b>
+              <button aria-label="Закрыть" title="Закрыть" onClick={() => setShowTransferForm(false)} style={{ ...btnG, padding: '4px 8px' }}>
                 <X size={14} />
               </button>
             </div>
-            <select value={selectedWarehouseProject} onChange={() => {}} disabled style={inp}>
-              <option value={selectedWarehouseProject}>Склад объекта «{selectedWarehouseProject}»</option>
-            </select>
+            <label>Объект передачи
+              <select value={selectedWarehouseProject||''} onChange={event=>{
+                const fromLocation=event.target.value;
+                setSelectedWarehouseProject(fromLocation);
+                setNewTransfer(createMaterialTransferForm({items:[],fromLocation}));
+                setTransferMaterialSearch('');
+              }} style={inp}>
+                <option value="">Выберите объект</option>
+                {visibleWarehouseProjects.map(project=><option key={project.id} value={project.name}>{project.name}</option>)}
+              </select>
+            </label>
+            {!selectedWarehouseProject ? <p role="status">{visibleWarehouseProjects.length?'Выберите объект, чтобы увидеть остатки и получателей.':'Нет доступных объектов для передачи.'}</p> : <>
             <p style={{ fontSize: '12px', color: C.textSec, marginBottom: '6px' }}>Выберите материал:</p>
             <div style={{ position: 'relative', marginBottom: '8px' }}>
               <Search size={13} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: C.textMuted }} />
@@ -600,15 +598,15 @@ export default function WarehouseObjectsPanel({
                           </div>
                           <input placeholder='Кол-во *' type='number' step='any' inputMode='decimal' value={item.quantity} onChange={event => updateTransferItems(selectedTransferItems.map(row => transferItemKey(row) === transferItemKey(item) ? { ...row, quantity: event.target.value } : row))} style={{ ...inp, marginBottom: 0, width: isMobile ? '100%' : '120px' }} />
                           <span style={{ fontSize: '12px', color: C.textSec }}>{item.unit}</span>
-                          <button type='button' aria-label={`Удалить ${item.materialName}${transferSourceLabel(item)}`} onClick={() => updateTransferItems(selectedTransferItems.filter(row => transferItemKey(row) !== transferItemKey(item)))} style={{ ...btnG, padding: '6px 9px', justifySelf: 'start' }}><X size={12}/> Удалить</button>
+                          <SubmitButton type='button' aria-label={`Удалить ${item.materialName}${transferSourceLabel(item)}`} onClick={() => updateTransferItems(selectedTransferItems.filter(row => transferItemKey(row) !== transferItemKey(item)))} style={{ ...btnG, padding: '6px 9px', justifySelf: 'start' }}><X size={12}/> Удалить</SubmitButton>
                         </div>
                         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '6px', fontSize: '11px', color: over ? C.danger : C.textSec }}>
                           <span>Остаток: {stockQty} {item.unit}</span>
                           {over ? <>
                             <strong role="alert">Не хватает {Number((qty - stockQty).toFixed(8))} {item.unit}. Доступно {available} {item.unit}</strong>
-                            {available > 0 && <button type="button" style={btnG} onClick={() =>
+                            {available > 0 && <SubmitButton type="button" style={btnG} onClick={() =>
                               updateTransferItems(selectedTransferItems.map(row => row === item ? { ...row, quantity: String(available) } : row))
-                            }>Указать {available} {item.unit}</button>}
+                            }>Указать {available} {item.unit}</SubmitButton>}
                           </> : <span>Останется после всех строк: {Number((stockQty - qty).toFixed(8))} {item.unit}</span>}
                         </div>
                       </div>
@@ -632,10 +630,10 @@ export default function WarehouseObjectsPanel({
                       <div key={transferItemKey(item)} style={{ padding: '10px 12px', backgroundColor: C.infoLight, border: '1.5px solid ' + C.infoBorder, borderRadius: '8px', marginBottom: '10px', fontSize: '12px' }}>
                         📐 <b style={{ color: C.text }}>{item.materialName}: заявка была на {matchedRequest.quantity} {matchedRequest.unit}</b>, склад в {item.unit}. Это ≈ <b style={{ color: C.accent }}>{conversion.qty.toFixed(2)} {item.unit}</b>.
                         <p style={{ margin: '4px 0 6px', color: C.textSec, fontSize: '11px' }}>{conversion.note}</p>
-                        <button onClick={() => updateTransferItems(selectedTransferItems.map(row => transferItemKey(row) === transferItemKey(item) ? { ...row, quantity: Number(conversion.qty.toFixed(3)) } : row))} style={{ ...btnGr, padding: '4px 10px', fontSize: '11px' }}>
+                        <SubmitButton onClick={() => updateTransferItems(selectedTransferItems.map(row => transferItemKey(row) === transferItemKey(item) ? { ...row, quantity: Number(conversion.qty.toFixed(3)) } : row))} style={{ ...btnGr, padding: '4px 10px', fontSize: '11px' }}>
                           <Check size={11} />
                           Подставить {conversion.qty.toFixed(2)} {item.unit}
-                        </button>
+                        </SubmitButton>
                       </div>
                     );
                   }
@@ -734,7 +732,7 @@ export default function WarehouseObjectsPanel({
                 </>
               );
             })()}
-            <input type='date' value={newTransfer.transferDate} onChange={event => setNewTransfer({ ...newTransfer, transferDate: event.target.value })} style={inp} />
+            <label className="form-date"><span>Дата передачи · дд.мм.гггг</span><input title="Дата передачи · ДД.ММ.ГГГГ" aria-label="Дата передачи" type='date' value={newTransfer.transferDate} onChange={event => setNewTransfer({ ...newTransfer, transferDate: event.target.value })} style={inp} /></label>
             <input placeholder='Примечание' value={newTransfer.notes} onChange={event => setNewTransfer({ ...newTransfer, notes: event.target.value })} style={inp} />
             {(transferMissingPackage || transferOverStock) && (
               <div style={{ padding: '10px 12px', backgroundColor: transferOverStock ? C.dangerLight : C.warningLight, border: '1.5px solid ' + (transferOverStock ? C.dangerBorder : C.warningBorder), borderRadius: '8px', color: transferOverStock ? C.danger : C.warning, fontSize: '12px', fontWeight: 700 }}>
@@ -743,7 +741,10 @@ export default function WarehouseObjectsPanel({
                   : 'Для выдачи мастеру, бригадиру или субподрядчику выберите пакет работ.'}
               </div>
             )}
-            <div className='mobile-actions' style={{ display: 'flex', gap: '8px' }}>
+            {!canSaveObjectTransfer && !transferMissingPackage && !transferOverStock && <p role="status">
+              {!recipient?'Выберите получателя':!selectedTransferItems.length?'Выберите материал':'Введите количество'}
+            </p>}
+            <div className='mobile-actions' style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
               <button
                 onClick={async () => {
                   if (!canSaveObjectTransfer) {
@@ -815,6 +816,7 @@ export default function WarehouseObjectsPanel({
                 Отмена
               </button>
             </div>
+            </>}
           </div>
         </div>
       )}

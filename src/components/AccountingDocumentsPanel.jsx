@@ -1,3 +1,4 @@
+import { promptAction } from '../utils/actionDialogs';
 import React, { useState } from 'react';
 import {statementToday} from '../utils/print/signedStatements';
 import {journalRowMatchesProject} from '../features/work-journal/journalProjectMatch';
@@ -10,7 +11,12 @@ import { isDirectObjectExpense, projectPaymentCostBesideDirectExpenses } from '.
 import { formatRub } from '../utils/formatMoney';
 import { actLabel, isDailyReport } from '../utils/actSettlement';
 
-const DOC_BUTTONS = ['Паспорт', 'КС-2', 'КС-3', 'ЖПР', 'М-29', 'АОСК', 'КС-11', 'КС-14', 'ИГД', '📦 Пакет', '📋 НДС', 'М-2', 'М-8', '📦 Потребность', '🔥 Свар', '🧱 Бет', '⚙️ Монт', '🛡 АКЗ', '❄️ Изол', '⛓ Свай'];
+const DOC_GROUPS = [
+  ['Объект и приёмка', [['Паспорт','Паспорт объекта'],['КС-2','Выполненные работы'],['КС-3','Стоимость работ'],['КС-11','Приёмка объекта'],['КС-14','Приёмочная комиссия']]],
+  ['Материалы и учёт', [['М-29','Расход материалов'],['М-2','Доверенность'],['М-8','Лимитно-заборная карта'],['📦 Потребность','Потребность в материалах'],['📋 НДС','Книга НДС']]],
+  ['Исполнительные документы', [['ЖПР','Журнал производства работ'],['АОСК','Ответственные конструкции'],['ИГД','Исполнительная геодезия'],['📦 Пакет','Комплект исполнительной документации']]],
+  ['Журналы работ', [['🔥 Свар','Сварочные работы'],['🧱 Бет','Бетонные работы'],['⚙️ Монт','Монтаж'],['🛡 АКЗ','Антикоррозионная защита'],['❄️ Изол','Изоляция'],['⛓ Свай','Свайные работы']]],
+];
 
 export default function AccountingDocumentsPanel({
   C,
@@ -45,6 +51,7 @@ export default function AccountingDocumentsPanel({
   buildExecPackageContent,
   buildVATBookContent,
   suppliers,
+  staff = [],
   buildM2Content,
   buildM8Content,
   buildMaterialRequirementContent,
@@ -57,8 +64,13 @@ export default function AccountingDocumentsPanel({
 
   const [statement, setStatement] = useState({});
   const scope = selectedProject && [selectedProject.companyId,selectedProject.id].join('/');
+  const currentScope = React.useRef(null);
+  React.useLayoutEffect(()=>{
+    currentScope.current=scope;
+    return ()=>{currentScope.current=null;};
+  },[scope]);
   const fields = statement.scope===scope ? statement : {scope, date:statementToday()};
-  const handleDocAction = (doc, project) => {
+  const handleDocAction = async (doc, project) => {
     if (doc === 'Паспорт') showPreview(buildPassportContent(project), 'Паспорт объекта');
     if (doc === 'КС-2') showStatement('КС-2',project,fields);
     if (doc === 'КС-3') showStatement('КС-3',project,fields);
@@ -86,12 +98,25 @@ export default function AccountingDocumentsPanel({
       showPreview(buildVATBookContent(qStart.toISOString().split('T')[0], today.toISOString().split('T')[0]), 'Книга НДС — текущий квартал');
     }
     if (doc === 'М-2') {
-      const supplierName = window.prompt('Поставщик (название):', '');
-      if (!supplierName) return;
-      const receiverName = window.prompt('Кому выдаётся доверенность (ФИО):', '');
-      const receiverPassport = window.prompt('Паспорт получателя (серия, номер):', '');
-      const supplier = (suppliers || []).find(item => item.name === supplierName) || { name: supplierName };
-      showPreview(buildM2Content(supplier, [], project.name, receiverName || '', receiverPassport || ''), 'М-2 Доверенность');
+      const ownerId=Number(project.companyId);
+      const active = rows => (rows || []).filter(row => ownerId>0 && Number(row.companyId ?? row.company_id)===ownerId &&
+        row.id && row.name && row.active !== false && !row.archived && !['Уволен','Отключён'].includes(row.status));
+      const partners = active(suppliers);
+      const employees = active(staff);
+      if (!partners.length || !employees.length) {
+        alert(!partners.length ? 'Сначала добавьте поставщика в справочник.' : 'Сначала добавьте сотрудника в разделе «Персонал».');
+        return;
+      }
+      const choices = items => items.map(row => ({value:String(row.id),label:[row.name,row.inn || row.role,'№'+row.id].filter(Boolean).join(' · ')}));
+      const answer = await promptAction({title:'Доверенность М-2',submitLabel:'Предпросмотр',fields:[
+        {name:'supplier',label:'Поставщик',options:choices(partners),required:true},
+        {name:'receiver',label:'Сотрудник',options:choices(employees),required:true},
+        {name:'passport',label:'Серия и номер паспорта получателя',required:true},
+      ]});
+      if (!answer || currentScope.current!==scope) return;
+      const supplier = partners.find(row => String(row.id)===answer.supplier);
+      const employee = employees.find(row => String(row.id)===answer.receiver);
+      if (supplier && employee) showPreview(buildM2Content(supplier, [], project.name, employee.name, answer.passport.trim()), 'М-2 Доверенность');
     }
     if (doc === 'М-8') {
       const today = new Date();
@@ -191,24 +216,20 @@ export default function AccountingDocumentsPanel({
             </label>)}
           </div>
           <p>Для внутренней сверки по ставкам исполнителей за тот же период</p>
-          <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+          <div style={{alignItems:'center',display:'flex',gap:8,flexWrap:'wrap'}}>
             <button style={btnO} onClick={()=>showStatement('КС-2',selectedProject,fields,'performer')}>Детализация по исполнителям</button>
             <button style={btnO} onClick={()=>showStatement('КС-3',selectedProject,fields,'performer')}>Итоги по актам исполнителей</button>
           </div>
         </details>}
-        <div style={{ display: 'flex', gap: '8px', marginBottom: '15px', flexWrap: 'wrap' }}>
-          {DOC_BUTTONS.filter(doc=>canSeeProfit || !['КС-2','КС-3'].includes(doc)).map(doc => (
-            <button
-              key={doc}
-              onClick={() => handleDocAction(doc, selectedProject)}
-              style={{ ...btnB, fontSize: '12px', padding: '7px 14px' }}
-            >
-              <FileText size={13} />
-              {doc}
-            </button>
-          ))}
-        </div>
-
+        {DOC_GROUPS.map(([category,docs])=><details key={category} style={{...card,marginBottom:8,padding:12}}>
+          <summary style={{cursor:'pointer',fontWeight:600}}>{category}</summary>
+          <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:8,marginTop:10}}>
+            {docs.filter(([doc])=>canSeeProfit || !['КС-2','КС-3'].includes(doc)).map(([doc,label])=>
+              <button key={doc} onClick={()=>handleDocAction(doc,selectedProject)} style={{...btnB,fontSize:12}}>
+                <FileText size={13}/><span>{doc}</span> · {label}
+              </button>)}
+          </div>
+        </details>)}
         {journalError?.project === selectedProject && <p role="alert" style={{ color: C.warning }}>{journalError.message}</p>}
 
         <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: C.bg, border: '1.5px solid ' + C.border }}>
@@ -322,7 +343,7 @@ export default function AccountingDocumentsPanel({
                 <p>{isDailyReport(act) && act.status !== 'Аннулирован' ? 'Для проверки объёма. Оплата по отдельному акту.' : act.status}</p>
                 <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>{formatRub((act.totalAmount || 0)) + ' · ' + act.periodStart + ' — ' + act.periodEnd}</p>
               </div>
-              <button aria-label={actLabel(act) + ' №' + act.id} onClick={() => showPreview(buildActContent(act), actLabel(act))} style={btnB}>
+              <button  title={actLabel(act) + ' №' + act.id} aria-label={actLabel(act) + ' №' + act.id} onClick={() => showPreview(buildActContent(act), actLabel(act))} style={btnB}>
                 <Eye size={13} />
               </button>
             </div>
@@ -334,17 +355,13 @@ export default function AccountingDocumentsPanel({
 
   return (
     <div>
-      <div style={{ display: 'flex', gap: '8px', marginBottom: '15px', flexWrap: 'wrap' }}>
-        {(projects || []).map(project => (
-          <button
-            key={project.id}
-            onClick={() => setAccountingDocProject(project.name)}
-            style={{ ...(accountingDocProject === project.name ? btnO : btnG), fontSize: '12px', padding: '6px 12px' }}
-          >
-            {project.name}
-          </button>
-        ))}
-      </div>
+      <label style={{display:'grid',gap:6,marginBottom:12}}>Объект для документов
+        <select value={accountingDocProject||''} onChange={event=>setAccountingDocProject(event.target.value)}
+          style={{padding:10,borderRadius:8,maxWidth:'100%'}}>
+          <option value="">Выберите объект</option>
+          {(projects||[]).map(project=><option key={project.id} value={project.name}>{project.name}</option>)}
+        </select>
+      </label>
       {accountingDocProject ? renderSelectedProject() : <p style={{ color: C.textMuted, textAlign: 'center', padding: '30px' }}>Выберите проект</p>}
     </div>
   );

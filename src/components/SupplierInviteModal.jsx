@@ -26,7 +26,7 @@ export default function SupplierInviteModal({
       <div onClick={e=>e.stopPropagation()} style={{...card,padding:'20px',width:'min(560px,100%)',maxHeight:'85vh',overflowY:'auto'}}>
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'14px'}}>
           <b style={{color:C.text,fontSize:'16px'}}>🔗 Пригласить поставщика по ссылке</b>
-          <button onClick={()=>setShowSupplierInviteModal(false)} style={{...btnG,padding:'4px 8px'}}><X size={14}/></button>
+          <button aria-label="Закрыть" title="Закрыть" onClick={()=>setShowSupplierInviteModal(false)} style={{...btnG,padding:'4px 8px'}}><X size={14}/></button>
         </div>
         {!generatedInviteLink && (
           <SupplierInviteForm

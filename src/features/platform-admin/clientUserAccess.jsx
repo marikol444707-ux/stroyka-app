@@ -1,3 +1,5 @@
+import { askText } from '../../utils/actionDialogs';
+import { confirmAction } from '../../utils/actionDialogs';
 import { useEffect, useState } from 'react';
 
 const PLATFORM_ROLES = ['system_owner', 'platform_admin', 'platform_support', 'billing_admin'];
@@ -32,8 +34,8 @@ export async function submitClientUserAccess(sendJson, item) {
   const question = blocking
     ? `Заблокировать ${who}?\n\nЧеловек сразу выйдет из программы и не сможет войти, пока доступ не вернут. Старые ссылки сброса пароля перестанут работать.`
     : `Разблокировать ${who}?\n\nЧеловек снова сможет войти.`;
-  if (!window.confirm(question)) return {ok: false, cancelled: true};
-  const reason = window.prompt('Причина (можно оставить пустой и нажать OK):', '');
+  if (!(await confirmAction(question))) return {ok: false, cancelled: true};
+  const reason = (await askText('Причина (можно оставить пустой и нажать OK):', ''));
   if (reason === null) return {ok: false, cancelled: true};
   const response = await sendJson('/system/client-users/' + item.id + '/access', {
     method: 'POST',
@@ -215,7 +217,7 @@ export function ClientUserDeleteModal({users, companyId, sendJson, onClose, onDo
           style={{width: '100%', boxSizing: 'border-box', marginBottom: '12px', border: '1px solid ' + border, borderRadius: '8px', padding: '8px', font: 'inherit'}}
         />
         {error && <p style={{color: danger, fontSize: '12px', margin: '0 0 10px', whiteSpace: 'pre-wrap'}}>{error}</p>}
-        <div style={{display: 'flex', gap: '8px', justifyContent: 'flex-end'}}>
+        <div style={{alignItems:'center',flexWrap:'wrap',display: 'flex', gap: '8px', justifyContent: 'flex-end'}}>
           <button type="button" onClick={onClose} disabled={busy} style={{padding: '8px 12px'}}>Отмена</button>
           <button type="submit" disabled={!ready} style={{padding: '8px 12px', background: danger, color: '#fff', border: 'none', borderRadius: '8px', opacity: ready ? 1 : 0.55}}>
             {busy ? 'Удаляем…' : 'Удалить пользователя'}

@@ -1,3 +1,4 @@
+import SubmitButton from '../../components/common/SubmitButton';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {createLegacyLineReviewClient} from './legacyLineReviewClient';
 const tax=value=>/^\d{1,12}(?:\.\d{1,2})?$/.test(value)?`${value.split('.')[0]}.${(value.split('.')[1]||'').padEnd(2,'0')}`:null;
@@ -65,7 +66,7 @@ function Review({API,userId,companyId,invoiceId,disabled,onBlocked,onSuccess}){
     <p>Сверьте количества и суммы с оригиналом. НДС укажите для каждой строки; если НДС нет, введите 0.</p>
     <label>Основание сверки<textarea maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label>
     <label className="supplier-original-review-check"><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/>Количество, цены, суммы и НДС каждой позиции сверены с оригиналом</label>
-    <button type="button" disabled={!ready} onClick={submit}>Подтвердить состав счёта</button>
+    <SubmitButton type="button" disabled={!ready} onClick={submit}>Подтвердить состав счёта</SubmitButton>
     <button type="button" onClick={()=>{setDraft(null);setChecked(false);}}>Закрыть сверку</button>
    </fieldset>}
  </section>;

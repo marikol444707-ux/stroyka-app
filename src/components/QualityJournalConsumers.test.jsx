@@ -96,7 +96,8 @@ test('overview shows guard failure and does not open a preview; retry clears the
 test('accounting JPR passes the resolved project object unchanged', () => {
   const accountingProps = makeAccountingProps(jest.fn(() => 'HTML'));
   render(<AccountingDocumentsPanel {...accountingProps} />);
-  fireEvent.click(screen.getByRole('button', { name: 'ЖПР' }));
+  fireEvent.click(screen.getByText('Исполнительные документы'));
+  fireEvent.click(screen.getByRole('button', { name: /ЖПР.*Журнал производства работ/ }));
   expect(accountingProps.buildJPRContent).toHaveBeenCalledWith(project);
   expect(accountingProps.showPreview).toHaveBeenCalledWith('HTML', 'ЖПР');
 });
@@ -104,10 +105,11 @@ test('accounting JPR passes the resolved project object unchanged', () => {
 test('accounting shows guard failure without opening preview; retry clears the message', () => {
   const accountingProps = makeAccountingProps(jest.fn().mockImplementationOnce(() => { throw new Error('Область журнала не подтверждена'); }).mockReturnValue('HTML'));
   render(<AccountingDocumentsPanel {...accountingProps} />);
-  fireEvent.click(screen.getByRole('button', { name: 'ЖПР' }));
+  fireEvent.click(screen.getByText('Исполнительные документы'));
+  fireEvent.click(screen.getByRole('button', { name: /ЖПР.*Журнал производства работ/ }));
   expect(screen.getByRole('alert')).toHaveTextContent('Область журнала не подтверждена');
   expect(accountingProps.showPreview).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'ЖПР' }));
+  fireEvent.click(screen.getByRole('button', { name: /ЖПР.*Журнал производства работ/ }));
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(accountingProps.showPreview).toHaveBeenCalledTimes(1);
 });

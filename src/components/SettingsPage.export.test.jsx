@@ -82,3 +82,9 @@ test('зам может проверить MAX без разрешения на 
  fireEvent.click(screen.getByText('Проверить отправки'));
  expect(await screen.findByText('Отправить повторно')).toBeEnabled();
 });
+
+jest.mock('../utils/actionDialogs', () => ({
+  ...jest.requireActual('../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

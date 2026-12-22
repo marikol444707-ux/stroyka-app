@@ -1,3 +1,4 @@
+import SubmitButton from '../../components/common/SubmitButton';
 import React, { useRef, useState } from 'react';
 import { commandUuid } from '../../utils/commandUuid';
 
@@ -135,7 +136,7 @@ export default function SupplierReturnBatch({ API, companyId, invoices, deliveri
       <label style={{ display:'block', marginBottom:10 }}><input type="checkbox" checked={confirmed}
         disabled={!ready || !number.trim() || !date} onChange={e => setConfirmed(e.target.checked)} />
         Подтверждаю передачу выбранному поставщику. Списать только со склада, без изменения долга.</label>
-      <button type="button" style={btnB} disabled={!confirmed || !ready} onClick={save}>Провести акт · строк {selected.length}</button>
+      <SubmitButton type="button" style={btnB} disabled={!confirmed || !ready} onClick={save}>Провести акт · строк {selected.length}</SubmitButton>
     </>}
     {error && <p role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}

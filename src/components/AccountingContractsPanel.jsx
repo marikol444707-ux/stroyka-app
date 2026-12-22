@@ -1,3 +1,5 @@
+import SubmitButton from './common/SubmitButton';
+import { confirmAction } from '../utils/actionDialogs';
 import { actRetention, actToolDeduction } from '../utils/actSettlement';
 import {brigadeBalance, balanceMoney} from './brigadeBalance';
 import React, { useState } from 'react';
@@ -142,7 +144,7 @@ export default function AccountingContractsPanel({
     });
   };
   const archiveEmptyDuplicate = async row => {
-    if (!window.confirm('Убрать пустой дубль из действующих договоров? Запись останется в истории.')) return;
+    if (!(await confirmAction('Убрать пустой дубль из действующих договоров? Запись останется в истории.'))) return;
     setArchiveError('');
     setArchiveNotice('');
     setArchiveBusyId(row.id);
@@ -312,7 +314,7 @@ export default function AccountingContractsPanel({
       </div>
       {showForm && (
         <div style={{ ...card, padding: '20px', marginBottom: '16px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+          <div className="grid-2-mobile-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
             <select
               value={draftContract.masterId || ''}
               onChange={event => {
@@ -378,11 +380,11 @@ export default function AccountingContractsPanel({
               </div>
             );
           })()}
-          <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
-            <button onClick={submitContract} style={btnO}>
+          <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px', marginTop: '12px' }}>
+            <SubmitButton onClick={submitContract} style={btnO}>
               <Check size={14} />
               Создать
-            </button>
+            </SubmitButton>
             <button onClick={() => toggleForm(false)} style={btnG}>
               <X size={14} />
               Отмена
@@ -471,7 +473,7 @@ export default function AccountingContractsPanel({
                       Просмотр
                     </button>
                     {!isBrigade && consents.find(consent => Number(consent.userId) === Number(row.masterId)) && <span style={renderBadge(C.success, C.successLight, C.successBorder)}>ПД ✅</span>}
-                    {!isBrigade && <button onClick={() => removeContract(row.id)} style={{ ...btnR, padding: '4px 8px' }}><Trash2 size={11} /></button>}
+                    {!isBrigade && <button aria-label="Удалить договор" title="Удалить договор" onClick={() => removeContract(row.id)} style={{ ...btnR, padding: '4px 8px' }}><Trash2 size={11} /></button>}
                     {canArchiveEmptyDuplicate && <button type="button" disabled={archiveBusyId === row.id} onClick={() => archiveEmptyDuplicate(row)} style={{...btnR, padding: '4px 8px'}} aria-label={'Убрать пустой дубль № ' + row.contractNumber}>Убрать пустой дубль</button>}
                   </div>
                 </div>

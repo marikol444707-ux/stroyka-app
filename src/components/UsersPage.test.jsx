@@ -78,7 +78,7 @@ test.each(['снабженец', 'кладовщик'])('invitation of %s requir
   expect(createInvite).toHaveBeenCalledWith({projectId:'', projectIds:[7], assignedPackages:[]});
 });
 
-test('invitation shows author, dates and confirms revocation, expired codes cannot be copied', () => {
+test('invitation shows author, dates and confirms revocation, expired codes cannot be copied', async () => {
   const remove=jest.fn();
   const confirm=jest.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
   try {
@@ -97,9 +97,9 @@ test('invitation shows author, dates and confirms revocation, expired codes cann
     expect(screen.getByText(/Срок истёк/)).toBeInTheDocument();
     expect(screen.getAllByRole('button',{name:/Скопировать/})).toHaveLength(1);
     const button=screen.getByRole('button',{name:/Отозвать/});
-    fireEvent.click(button);
+    await act(async()=>{fireEvent.click(button);});
     expect(remove).not.toHaveBeenCalled();
-    fireEvent.click(button);
+    await act(async()=>{fireEvent.click(button);});
     expect(remove).toHaveBeenCalledWith(7);
   } finally { confirm.mockRestore(); }
 });
@@ -193,3 +193,9 @@ test('a pending deactivation blocks both the employee list and the seat shortcut
   expect(row).toBeEnabled();
   expect(seat).toBeEnabled();
 });
+
+jest.mock('../utils/actionDialogs', () => ({
+  ...jest.requireActual('../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

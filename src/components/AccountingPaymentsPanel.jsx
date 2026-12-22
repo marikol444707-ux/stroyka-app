@@ -223,7 +223,7 @@ export default function AccountingPaymentsPanel({
         <b style={{ color: C.text, fontSize: '15px', fontWeight: '700' }}>💸 Платежи по объектам</b>
         <RegistryExcel csv style={btnG} title="Платежи" moneyFrom={6} disabled={!visibleProjects.length}
           columns={['Компания','Объект','Дата','Операция','Номер записи','Назначение','Поступило, ₽','В расходах объекта, ₽','Долг, ₽']} rows={paymentRows}/>
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+        <div style={{alignItems:'center', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
             onClick={() => setShowIncomingPaymentForm(true)}
             style={btnO}

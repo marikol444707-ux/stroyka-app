@@ -64,7 +64,7 @@ export default function ProjectChatTab({
           onKeyDown={event => event.key === 'Enter' && sendProjectChatMessage(project.name, projectChatMessage, '')}
           style={{ ...inp, marginBottom: 0, flex: 1 }}
         />
-        <button
+        <button aria-label="Отправить сообщение" title="Отправить сообщение"
           onClick={() => {
             if (!feed.loaded) loadProjectChat(project.name);
             sendProjectChatMessage(project.name, projectChatMessage, '');

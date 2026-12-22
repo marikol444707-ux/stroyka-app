@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { API } from '../api';
 
@@ -102,11 +103,11 @@ export default function ProjectHiddenWorksActSignatureModal({
             <b style={{color: C.text, fontSize: '15px', display: 'block'}}>🔒 {act.actNumber}</b>
             <span style={{fontSize: '11px', color: C.textSec}}>Акт освидетельствования скрытых работ</span>
           </div>
-          <button onClick={() => setEditingAct(null)} style={{...btnG, padding: '5px 10px'}}>✕</button>
+          <button aria-label="Закрыть" title="Закрыть" onClick={() => setEditingAct(null)} style={{...btnG, padding: '5px 10px'}}>✕</button>
         </div>
 
         <div style={{flex: 1, overflowY: 'auto', padding: '18px 20px'}}>
-          <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px', padding: '12px', backgroundColor: C.bg, borderRadius: '10px', border: '1.5px solid ' + C.border}}>
+          <div className="grid-2-mobile-1" style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px', padding: '12px', backgroundColor: C.bg, borderRadius: '10px', border: '1.5px solid ' + C.border}}>
             <div><p style={labelStyle(C)}>Работа</p><b style={valueStyle(C)}>{act.workName}</b></div>
             <div><p style={labelStyle(C)}>Объём</p><b style={valueStyle(C)}>{Number(act.quantity || 0).toLocaleString('ru-RU') + ' ' + (act.unit || '')}</b></div>
             <div><p style={labelStyle(C)}>Бригада</p><b style={valueStyle(C)}>{act.brigade || '—'}</b></div>
@@ -135,7 +136,7 @@ export default function ProjectHiddenWorksActSignatureModal({
 
           <div style={{marginTop: '14px', padding: '10px', backgroundColor: C.bg, borderRadius: '8px', border: '1.5px solid ' + C.border, fontSize: '11px'}}>
             <b style={{color: C.text, fontSize: '12px'}}>Подписи 4 сторон:</b>
-            <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '8px'}}>
+            <div className="grid-2-mobile-1" style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '8px'}}>
               {SIGNATURES.map(signature => (
                 <div key={signature.field}>
                   <span style={{color: act[signature.field] ? C.success : C.textMuted}}>
@@ -148,9 +149,9 @@ export default function ProjectHiddenWorksActSignatureModal({
           </div>
         </div>
 
-        <div style={{padding: '14px 20px', borderTop: '1.5px solid ' + C.border, backgroundColor: C.bg, display: 'flex', gap: '8px', justifyContent: 'flex-end'}}>
+        <div style={{alignItems:'center',flexWrap:'wrap',padding: '14px 20px', borderTop: '1.5px solid ' + C.border, backgroundColor: C.bg, display: 'flex', gap: '8px', justifyContent: 'flex-end'}}>
           <button onClick={() => setEditingAct(null)} style={btnG}>Отмена</button>
-          <button onClick={saveSignature} style={btnO}>✍️ Подписать</button>
+          <SubmitButton onClick={saveSignature} style={btnO}>✍️ Подписать</SubmitButton>
         </div>
       </div>
     </div>

@@ -39,3 +39,9 @@ test('emergency stop is independent of unsaved or ineligible draft',async()=>{
     await screen.findByText('Все тестовые показы остановлены.');
   }finally{confirm.mockRestore();}
 });
+
+jest.mock('../../utils/actionDialogs', () => ({
+  ...jest.requireActual('../../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

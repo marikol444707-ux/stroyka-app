@@ -48,7 +48,7 @@ export function WorkReceiptChoice({lines, finish}) {
       {!!sources.length && <b>Распределено {display(selections[i].sum / 1e6)} из {display(row.personalQuantity)} {row.unit}</b>}
     </section>)}
     {!valid && <p role="alert">Проверьте итог по работе и остаток каждой партии по всем работам.</p>}
-    <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
+    <div style={{alignItems:'center',display:'flex',flexWrap:'wrap',gap:8}}>
       <button type="button" style={{...button,background:valid?'#14584c':'#667385',color:'white'}}
         disabled={!valid} onClick={()=>finish(selections)}>Отправить и списать</button>
       <button type="button" style={button} onClick={()=>finish(null)}>Отмена</button>

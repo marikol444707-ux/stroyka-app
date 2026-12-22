@@ -73,7 +73,7 @@ export default function EstimateDuplicateWorkSummaryPanel({
           {showEstimateWorkSummary ? 'Свернуть' : 'Показать все'}
         </button>
       </div>
-      <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', marginTop: '10px'}}>
+      <div className="grid-2-mobile-1" style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', marginTop: '10px'}}>
         <button
           type="button"
           disabled={!workDuplicateGroups.length}

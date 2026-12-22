@@ -1,3 +1,6 @@
+import SubmitButton from './common/SubmitButton';
+import { confirmAction } from '../utils/actionDialogs';
+import { askText } from '../utils/actionDialogs';
 import React from 'react';
 import SupplierPaymentButton from '../features/supplier-payments/SupplierPaymentButton';
 import AccountingDocumentAttachment from './AccountingDocumentAttachment';
@@ -276,7 +279,7 @@ export default function AccountingIncomingDocumentsPanel({
     const linkedSupplierInvoice = getLinkedSupplierInvoice(row);
     let comment = row.invoice.accountingComment || '';
     if (status === 'Нужно уточнение' || status === 'Отклонена') {
-      const answer = window.prompt(status === 'Отклонена' ? 'Причина отклонения' : 'Что уточнить?', comment);
+      const answer = (await askText(status === 'Отклонена' ? 'Причина отклонения' : 'Что уточнить?', comment));
       if (answer === null) return;
       comment = answer;
     }
@@ -293,8 +296,8 @@ export default function AccountingIncomingDocumentsPanel({
       await updateAccounting(row, { accountingStatus: 'Оплачена' });
       return;
     }
-    if (!window.confirm('Деньги уже перечислены поставщику через банк? Программа только зафиксирует выполненную оплату.')) return;
-    const answer = window.prompt('Уже оплаченная сумма', String(Math.round(defaultAmount * 100) / 100));
+    if (!(await confirmAction('Деньги уже перечислены поставщику через банк? Программа только зафиксирует выполненную оплату.'))) return;
+    const answer = (await askText('Уже оплаченная сумма', String(Math.round(defaultAmount * 100) / 100)));
     if (!answer) return;
     const paymentAmount = parseMoney(answer);
     if (paymentAmount <= 0 || paymentAmount > defaultAmount + 0.01) {
@@ -574,13 +577,13 @@ export default function AccountingIncomingDocumentsPanel({
           <button disabled={disabled} onClick={() => markStatus(row, 'Нужно уточнение')} style={{ ...btnG, padding: '6px 10px', fontSize: '11px' }}><MessageSquare size={12} />Уточнить</button>
         )}
         {process.env.REACT_APP_SUPPLIER_PAYMENTS_ENABLED !== 'true' && (row.status === 'К оплате' || row.status === 'Частично оплачена') && row.debt > 0 && (
-          <button title={paymentBlockedTitle} disabled={disabled || paymentBlocked} onClick={() => payInvoice(row)} style={{ ...btnO, padding: '6px 10px', fontSize: '11px' }}><CreditCard size={12} />Зафиксировать оплату</button>
+          <SubmitButton title={paymentBlockedTitle} disabled={disabled || paymentBlocked} onClick={() => payInvoice(row)} style={{ ...btnO, padding: '6px 10px', fontSize: '11px' }}><CreditCard size={12} />Зафиксировать оплату</SubmitButton>
         )}
         {row.invoice.receiptAccepted === false && <span style={{ color: C.warning, fontSize: '12px' }}>Не принято на склад: {row.invoice.receiptQualityStatus}. Оформлена претензия поставщику.</span>}
         {row.invoice.settlementInvoiceId && <span style={{ color: C.textMuted, fontSize: '12px' }}>Оплата учитывается по счёту № {linkedSupplierInvoice?.invoiceNumber || row.invoice.settlementInvoiceId}. Накладная не создаёт отдельного долга.</span>}
         <SupplierPaymentButton document={row.invoice.settlementInvoiceId ? { ...row.invoice, id: row.invoice.settlementInvoiceId } : row.invoice} documentKind={row.invoice.settlementInvoiceId ? "invoice" : "warehouse"} companyContext={companyContext} user={user} onSuccess={refreshData} disabled={disabled || paymentBlocked} style={btnO} />
         {!row.invoice.settlementInvoiceId && row.status !== 'Оплачена' && row.status !== 'Отклонена' && (
-          <button disabled={disabled} onClick={() => markStatus(row, 'Отклонена')} style={{ ...btnR, padding: '6px 10px', fontSize: '11px' }}><XCircle size={12} /></button>
+          <button aria-label="Отклонить документ" title="Отклонить документ" disabled={disabled} onClick={() => markStatus(row, 'Отклонена')} style={{ ...btnR, padding: '6px 10px', fontSize: '11px' }}><XCircle size={12} /></button>
         )}
       </div>
     );

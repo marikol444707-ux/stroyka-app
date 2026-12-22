@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { projectProgressReading } from '../utils/projectEconomyUtils';
 import HiddenActInternalReview from './HiddenActInternalReview';
@@ -266,7 +267,7 @@ export default function SupervisorCabinetPage(props) {
               );
             })()}
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
+            <div className="grid-2-mobile-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
               <div style={{ ...card, padding: '16px' }}>
                 <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '10px' }}>📋 Чек-листы</b>
                 {checklists
@@ -300,7 +301,7 @@ export default function SupervisorCabinetPage(props) {
                               (prescription.deadline ? ` · до ${prescription.deadline}` : '')}
                           </p>
                         </div>
-                        <button
+                        <button aria-label="Распечатать предписание"
                           onClick={() => showPreview(buildPrescriptionContent(prescription), 'Предписание')}
                           style={{ ...btnB, padding: '4px 8px', fontSize: '11px' }}
                           title="Распечатать предписание"
@@ -334,7 +335,7 @@ export default function SupervisorCabinetPage(props) {
             <div id="supervisor-remarks" style={{ ...card, padding: '20px', marginBottom: '16px' }}>
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>⚠️ Выдать предписание</b>
               <textarea id="pres_desc_tn" placeholder="Описание нарушения *" style={{ ...inp, height: '80px' }} />
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+              <div className="grid-2-mobile-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <select id="pres_priority_tn" style={{ ...inp, marginBottom: 0 }}>
                   <option value="Критичное">🔴 Критичное</option>
                   <option value="Важное">🟡 Важное</option>
@@ -395,7 +396,7 @@ export default function SupervisorCabinetPage(props) {
                               border: `1px solid ${C.border}`,
                             }}
                           />
-                          <button
+                          <button aria-label="Убрать из списка" title="Убрать из списка"
                             type="button"
                             onClick={(ev) => {
                               ev.preventDefault();
@@ -646,7 +647,7 @@ export default function SupervisorCabinetPage(props) {
                                 border: `1px solid ${C.border}`,
                               }}
                             />
-                            <button
+                            <button aria-label="Убрать из списка" title="Убрать из списка"
                               type="button"
                               onClick={(ev) => {
                                 ev.preventDefault();
@@ -676,8 +677,8 @@ export default function SupervisorCabinetPage(props) {
                       </div>
                     );
                   })()}
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
+                  <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
+                    <SubmitButton
                       onClick={async () => {
                         if (!newSupervisorAct.description) {
                           alert('Опишите предмет осмотра');
@@ -710,7 +711,7 @@ export default function SupervisorCabinetPage(props) {
                     >
                       <Check size={14} />
                       Сохранить
-                    </button>
+                    </SubmitButton>
                     <button
                       onClick={() => {
                         setShowForm(false);

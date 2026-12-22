@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { X } from 'lucide-react';
 
@@ -81,9 +82,9 @@ export default function PricelistFromEstimateModal({
         </select>
         <label style={{color:C.textSec,fontSize:'12px',display:'block',marginBottom:'4px'}}>{'Коэффициент: ×'+fromEstimateForm.coefficient}</label>
         <input type='range' min='0.5' max='3' step='0.1' value={fromEstimateForm.coefficient} onChange={e=>setFromEstimateForm({...fromEstimateForm,coefficient:Number(e.target.value)})} style={{width:'100%',marginBottom:'10px',accentColor:C.accent}}/>
-        <div style={{display:'flex',gap:'8px',justifyContent:'flex-end',marginTop:'8px'}}>
+        <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px',justifyContent:'flex-end',marginTop:'8px'}}>
           <button onClick={()=>setShowFromEstimate(false)} disabled={creatingFromEstimate} style={btnG}><X size={14}/>Отмена</button>
-          <button disabled={creatingFromEstimate||!fromEstimateForm.estimateId} onClick={createPricelist} style={btnO}>{creatingFromEstimate?'⏳ Создаю...':'✨ Создать'}</button>
+          <SubmitButton disabled={creatingFromEstimate||!fromEstimateForm.estimateId} onClick={createPricelist} style={btnO}>{creatingFromEstimate?'⏳ Создаю...':'✨ Создать'}</SubmitButton>
         </div>
       </div>
     </div>

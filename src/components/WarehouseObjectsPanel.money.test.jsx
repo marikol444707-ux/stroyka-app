@@ -2,12 +2,17 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import WarehouseObjectsPanel from './WarehouseObjectsPanel';
 
-test('foreman materials by object hide the monetary sum', () => {
+test.each([
+  ['прораб', undefined],
+  ['главный_инженер', undefined],
+  ['директор', 'прораб'],
+])('materials by object hide money for account %s with membership %s', (role, selectedRole) => {
   render(
     <WarehouseObjectsPanel
       C={{ text: '#111', textSec: '#666', textMuted: '#999' }}
       card={{}}
-      user={{ role: 'прораб' }}
+      user={{ role }}
+      companyContext={{ selectedCompany: { role: selectedRole } }}
       projects={[{ id: 1, companyId: 2, name: 'QA · Штукатурка' }]}
       visibleActiveProjects={rows => rows}
       materials={[{ id: 3, project: 'QA · Штукатурка', name: 'Гипс', quantity: 1, price: 200 }]}

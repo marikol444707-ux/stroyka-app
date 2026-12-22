@@ -156,7 +156,7 @@ function MasterCableRow({ confirmed, blocked, API, C, btnB, btnO, buildCableJour
                 </span>
               </div>
 
-              <fieldset disabled={blocked || mutation.busy} aria-busy={mutation.busy} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+              <fieldset className="grid-2-mobile-1" disabled={blocked || mutation.busy} aria-busy={mutation.busy} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', border: 0, padding: 0, margin: 0, minWidth: 0 }}>
                 <input placeholder="Место: комната, трасса, щит" value={item.installationLocation || ''} onChange={(e) => updateCable(item.id, 'installationLocation', e.target.value)} style={{ ...C.inp, marginBottom: 0 }} />
                 <select value={item.installationMethod || ''} onChange={(e) => updateCable(item.id, 'installationMethod', e.target.value)} style={{ ...C.inp, marginBottom: 0 }}>
                   <option value="">Способ прокладки</option>
@@ -180,7 +180,7 @@ function MasterCableRow({ confirmed, blocked, API, C, btnB, btnO, buildCableJour
               {mutation.busy && <div role="status" style={{ color: C.textSec }}>Сохранение…</div>}
               {saved && !mutation.busy && <div role="status" style={{ color: C.success }}>Запись сохранена</div>}
 
-              <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
+              <div style={{alignItems:'center', display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
                 <button disabled={blocked || mutation.busy} onClick={() => saveCable(item)} style={btnO}>
                   <Check size={14} />
                   Сохранить монтаж

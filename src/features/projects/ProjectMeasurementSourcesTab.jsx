@@ -1,3 +1,4 @@
+import SubmitButton from '../../components/common/SubmitButton';
 import React from 'react';
 import { recordMatchesProject } from '../../utils/roomMeasurementUtils';
 
@@ -163,8 +164,8 @@ export default function ProjectMeasurementSourcesTab({ ctx, project }) {
             />
           </div>
           <textarea placeholder="Комментарий: откуда взяты объёмы, что нужно проверить, какие помещения создать" value={newMeasurementDoc.notes} onChange={e => setNewMeasurementDoc({ ...newMeasurementDoc, notes: e.target.value })} style={{ ...inp, minHeight: '70px', resize: 'vertical', marginTop: '8px' }} />
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <button onClick={saveMeasurement} style={btnO}><Check size={14} />Сохранить</button>
+          <div style={{alignItems:'center', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <SubmitButton onClick={saveMeasurement} style={btnO}><Check size={14} />Сохранить</SubmitButton>
             <button onClick={() => setShowMeasurementForm(false)} style={btnG}><X size={14} />Отмена</button>
           </div>
         </div>
@@ -217,10 +218,10 @@ export default function ProjectMeasurementSourcesTab({ ctx, project }) {
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                 {doc.fileUrl && <a href={fileSrc(doc.fileUrl)} target="_blank" rel="noreferrer" style={{ ...btnB, padding: '5px 9px', fontSize: '11px', textDecoration: 'none' }}><Eye size={11} />Файл</a>}
                 {canEditMeasurements && <button disabled={measurementDraftLoadingId === doc.id} onClick={() => generateRoomDrafts(doc)} style={{ ...btnB, padding: '5px 9px', fontSize: '11px', opacity: measurementDraftLoadingId === doc.id ? 0.7 : 1 }}><Bot size={11} />{measurementDraftLoadingId === doc.id ? 'Разбираю...' : 'ИИ разобрать'}</button>}
-                {canEditMeasurements && doc.status !== 'На проверке' && <button onClick={() => updateMeasurement(doc, { status: 'На проверке' })} style={{ ...btnG, padding: '5px 9px', fontSize: '11px' }}>На проверку</button>}
-                {canEditMeasurements && doc.status !== 'Принято' && <button onClick={() => updateMeasurement(doc, { status: 'Принято' })} style={{ ...btnGr, padding: '5px 9px', fontSize: '11px' }}>Принять</button>}
-                {canEditMeasurements && doc.status !== 'Отклонено' && <button onClick={() => updateMeasurement(doc, { status: 'Отклонено' })} style={{ ...btnR, padding: '5px 9px', fontSize: '11px' }}>Отклонить</button>}
-                {canEditMeasurements && <button onClick={() => deleteMeasurement(doc)} style={{ ...btnR, padding: '5px 9px', fontSize: '11px' }}><Trash2 size={11} /></button>}
+                {canEditMeasurements && doc.status !== 'На проверке' && <SubmitButton onClick={() => updateMeasurement(doc, { status: 'На проверке' })} style={{ ...btnG, padding: '5px 9px', fontSize: '11px' }}>На проверку</SubmitButton>}
+                {canEditMeasurements && doc.status !== 'Принято' && <SubmitButton onClick={() => updateMeasurement(doc, { status: 'Принято' })} style={{ ...btnGr, padding: '5px 9px', fontSize: '11px' }}>Принять</SubmitButton>}
+                {canEditMeasurements && doc.status !== 'Отклонено' && <SubmitButton onClick={() => updateMeasurement(doc, { status: 'Отклонено' })} style={{ ...btnR, padding: '5px 9px', fontSize: '11px' }}>Отклонить</SubmitButton>}
+                {canEditMeasurements && <button aria-label="Удалить запись" title="Удалить запись" onClick={() => deleteMeasurement(doc)} style={{ ...btnR, padding: '5px 9px', fontSize: '11px' }}><Trash2 size={11} /></button>}
               </div>
             </div>
             {docDrafts.length > 0 && (
@@ -251,8 +252,8 @@ export default function ProjectMeasurementSourcesTab({ ctx, project }) {
                           </div>
                           {canEditMeasurements && (
                             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                              {!accepted && !rejected && <button onClick={() => acceptRoomDraft(draft)} style={{ ...btnGr, padding: '5px 9px', fontSize: '11px' }}><Check size={11} />В помещения</button>}
-                              {!accepted && !rejected && <button onClick={() => rejectRoomDraft(draft)} style={{ ...btnR, padding: '5px 9px', fontSize: '11px' }}><X size={11} />Отклонить</button>}
+                              {!accepted && !rejected && <SubmitButton onClick={() => acceptRoomDraft(draft)} style={{ ...btnGr, padding: '5px 9px', fontSize: '11px' }}><Check size={11} />В помещения</SubmitButton>}
+                              {!accepted && !rejected && <SubmitButton onClick={() => rejectRoomDraft(draft)} style={{ ...btnR, padding: '5px 9px', fontSize: '11px' }}><X size={11} />Отклонить</SubmitButton>}
                               {accepted && <button onClick={() => setActiveProjectTab('Помещения')} style={{ ...btnG, padding: '5px 9px', fontSize: '11px' }}>Открыть</button>}
                             </div>
                           )}

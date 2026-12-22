@@ -15,20 +15,21 @@ afterEach(() => {
   document.querySelector('[data-stroyka-inline-dialog]')?.remove();
 });
 
-test('alert and confirm stay on the page until the user closes them', () => {
+test('positive and failed operations are visually and semantically distinct', () => {
   installInlineDialogs();
   window.alert('Смета сохранена');
-  const alertBox = document.querySelector('[role="alert"]');
-  expect(alertBox.textContent).toContain('Смета сохранена');
-  alertBox.querySelector('button').click();
+  window.alert('Не удалось сохранить смету');
+  const success = document.querySelector('[role="status"]');
+  const error = document.querySelector('[role="alert"]');
+  expect(success.textContent).toContain('Смета сохранена');
+  expect(error.textContent).toContain('Не удалось');
+  expect(success.style.backgroundColor).not.toBe(error.style.backgroundColor);
+  expect(window.confirm).toBe(nativeConfirm);
+  error.querySelector('button').click();
   expect(document.querySelector('[role="alert"]')).toBeNull();
-  expect(window.confirm('Удалить строку?')).toBe(false);
-  const confirmBox = document.querySelector('[role="alertdialog"]');
-  expect(confirmBox.textContent).toContain('Нажмите ещё раз');
-  expect(window.confirm('Удалить строку?')).toBe(true);
 });
 
-test('notices expire after five seconds, closed confirmations cannot be replayed', () => {
+test('notices expire after five seconds', () => {
   jest.useFakeTimers();
   try {
     installInlineDialogs();
@@ -37,13 +38,6 @@ test('notices expire after five seconds, closed confirmations cannot be replayed
     expect(host.style.pointerEvents).toBe('none');
     expect(host.style.bottom).not.toBe('16px');
     jest.advanceTimersByTime(5000);
-    expect(document.querySelector('[role=alert]')).toBeNull();
-    expect(window.confirm('Отключить?')).toBe(false);
-    document.querySelector('[role=alertdialog] button').click();
-    expect(window.confirm('Отключить?')).toBe(false);
-    jest.advanceTimersByTime(5000);
-    expect(window.confirm('Отключить?')).toBe(false);
-    expect(window.confirm('Отключить?')).toBe(true);
-    expect(document.querySelector('[role=alertdialog]')).toBeNull();
+    expect(document.querySelector('[data-stroyka-inline-dialog]')).toBeNull();
   } finally { jest.useRealTimers(); }
 });

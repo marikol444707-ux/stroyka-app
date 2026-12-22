@@ -75,7 +75,7 @@ export default function MasterDocumentsPage({
       <h3 style={{ color: C.text, marginBottom: '20px', fontSize: '18px', fontWeight: '700' }}>Мои документы</h3>
       <div style={{ ...card, padding: '20px', marginBottom: '15px' }}>
         <h4 style={{ color: C.text, marginBottom: '10px', fontSize: '14px', fontWeight: '600' }}>📋 Согласие на обработку ПД</h4>
-        <div style={{ display: 'flex', gap: '8px', marginBottom: '10px', flexWrap: 'wrap' }}>
+        <div style={{alignItems:'center', display: 'flex', gap: '8px', marginBottom: '10px', flexWrap: 'wrap' }}>
           <button onClick={() => {
             const open = (full) => showPreview(PD_CONSENT_TEXT({
               fullName: full?.fullName || user.name,
@@ -219,7 +219,7 @@ export default function MasterDocumentsPage({
                   {rest > 0 && <p style={{ color: C.danger, margin: '1px 0', fontSize: '12px', fontWeight: '600' }}>{'Остаток: ' + formatRub(rest)}</p>}
                   </>}
                 </div>
-                <button onClick={() => showPreview(buildActContent(act), actLabel(act))} style={btnB}>
+                <button aria-label="Просмотреть документ" title="Просмотреть документ" onClick={() => showPreview(buildActContent(act), actLabel(act))} style={btnB}>
                   <Eye size={14} />
                 </button>
               </div>
@@ -251,7 +251,7 @@ export default function MasterDocumentsPage({
                   {act.signedSubcontractor ? 'Подписано исполнителем' : 'Нужна подпись исполнителя'}
                 </span>
               </div>
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              <div style={{alignItems:'center', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 <button onClick={() => setEditingHiddenAct(act)} style={{ ...btnB, padding: '6px 10px', fontSize: '12px' }}>
                   <CheckCircle size={13} />
                   Подписать

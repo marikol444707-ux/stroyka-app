@@ -1,3 +1,6 @@
+import SubmitButton from './common/SubmitButton';
+import { confirmAction } from '../utils/actionDialogs';
+import { checkedWrite } from '../utils/checkedWrite';
 import React from 'react';
 import { API } from '../api';
 
@@ -16,16 +19,16 @@ export default function ProjectBrigadeBulkPricePanel({
   const updateItems = async (items) => {
     setBrigadeContractItems(items);
     for (const item of items) {
-      await fetch(API + '/brigade-contract-items/' + item.id, {
+      if (!await checkedWrite(API + '/brigade-contract-items/' + item.id, {
         method: 'PUT',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(item),
-      });
+      })) return false;
     }
   };
 
   const applyCoefficient = async () => {
-    if (!window.confirm('Применить коэффициент ' + brigadeCoef + ' ко всем позициям?')) return;
+    if (!(await confirmAction('Применить коэффициент ' + brigadeCoef + ' ко всем позициям?'))) return;
 
     const updated = brigadeContractItems.map(item => ({
       ...item,
@@ -36,7 +39,7 @@ export default function ProjectBrigadeBulkPricePanel({
   };
 
   const resetPrices = async () => {
-    if (!window.confirm('Сбросить все цены бригаде в 0?')) return;
+    if (!(await confirmAction('Сбросить все цены бригаде в 0?'))) return;
 
     const updated = brigadeContractItems.map(item => ({...item, priceBrigade: 0}));
     await updateItems(updated);
@@ -57,7 +60,7 @@ export default function ProjectBrigadeBulkPricePanel({
         max="1"
       />
       <span style={{fontSize: '12px', color: C.textSec}}>({Math.round(brigadeCoef * 100)}% от сметы)</span>
-      <button onClick={applyCoefficient} style={{...btnO, padding: '6px 14px', fontSize: '12px'}}>Применить ко всем</button>
+      <SubmitButton onClick={applyCoefficient} style={{...btnO, padding: '6px 14px', fontSize: '12px'}}>Применить ко всем</SubmitButton>
       <button onClick={resetPrices} style={{...btnG, padding: '6px 14px', fontSize: '12px'}}>Сбросить цены</button>
     </div>
   );

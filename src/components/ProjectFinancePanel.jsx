@@ -1,3 +1,6 @@
+import SubmitButton from './common/SubmitButton';
+import { askText } from '../utils/actionDialogs';
+import { confirmAction } from '../utils/actionDialogs';
 import {portfolioTotals,expenseBasis} from '../utils/projectEconomyUtils';
 import React, { useState } from 'react';
 import { FileText, Image, Paperclip, Plus } from 'lucide-react';
@@ -175,9 +178,9 @@ export default function ProjectFinancePanel({
 
   const updateOwnExpenseStatus = async (expense, status) => {
     const expenseId = expense.id;
-    if (status === 'Возмещено' && !window.confirm('Подтвердить возмещение ' + formatRub(expense.amount) + ' сотруднику «' + (expense.employeeName || '—') + '»?')) return;
+    if (status === 'Возмещено' && !(await confirmAction('Подтвердить возмещение ' + formatRub(expense.amount) + ' сотруднику «' + (expense.employeeName || '—') + '»?'))) return;
     const reason = status === 'Отклонено'
-      ? window.prompt('Почему отклоняете трату? Сотрудник увидит объяснение.', '') : undefined;
+      ? (await askText('Почему отклоняете трату? Сотрудник увидит объяснение.', '')) : undefined;
     if (reason === null) return;
     if (reason !== undefined && (!reason.trim() || reason.trim().length > 1000)) {
       window.alert('Укажите причину отклонения до 1000 символов');
@@ -198,7 +201,7 @@ export default function ProjectFinancePanel({
 
   return (
     <div>
-      <div style={{display: 'flex', gap: '8px', marginBottom: '12px', flexWrap: 'wrap'}}>
+      <div style={{alignItems:'center',display: 'flex', gap: '8px', marginBottom: '12px', flexWrap: 'wrap'}}>
         <button
           onClick={() => {
             setCustomerPaymentForm({ amount: '', date: today(), note: '' });
@@ -285,7 +288,7 @@ export default function ProjectFinancePanel({
           {customerPaymentError && (
             <p style={{color: C.danger, fontSize: '12px', margin: '8px 0 0'}}>{customerPaymentError}</p>
           )}
-          <div style={{display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap'}}>
+          <div style={{alignItems:'center',display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap'}}>
             <button onClick={addCustomerPayment} disabled={customerPaymentBusy} style={{...btnO, opacity: customerPaymentBusy ? 0.65 : 1}}>
               {customerPaymentBusy ? 'Сохраняем...' : 'Сохранить оплату'}
             </button>
@@ -308,7 +311,7 @@ export default function ProjectFinancePanel({
           <b style={{color: C.text, fontSize: '14px'}}>💰 Баланс объекта</b>
           <span style={{fontSize: '12px', color: C.accent}}>{showBalanceDetails ? '▲ Свернуть' : '▼ Подробнее'}</span>
         </div>
-        <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px'}}>
+        <div className="grid-2-mobile-1" style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px'}}>
           <div style={{padding: '10px', backgroundColor: C.bgWhite, borderRadius: '8px'}}>
             <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>Получено от заказчика</p>
             <b style={{color: C.success, fontSize: '15px'}}>{formatRub(received)}</b>
@@ -364,14 +367,14 @@ export default function ProjectFinancePanel({
       {showBalanceDetails && (
         <div style={{...card, padding: '16px', marginBottom: '12px'}}>
           <b style={{color: C.text, fontSize: '14px', display: 'block', marginBottom: '10px'}}>📊 Расходы по категориям</b><small>{expenseBasis}</small>
-          <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px'}}>
+          <div className="grid-2-mobile-1" style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px'}}>
             {activeCategories.map(c => (
               <div key={c.id} style={{padding: '10px', backgroundColor: C.bg, borderRadius: '8px', border: '1.5px solid ' + C.border}}>
                 <p style={{margin: '0 0 2px', fontSize: '11px', color: C.textSec}}>{c.label}</p>
                 <b style={{fontSize: '14px', color: c.color}}>{formatRub(Number(c.value || 0))}</b>
               </div>
             ))}
-            {activeCategories.length === 0 && <p style={{color: C.textMuted, fontSize: '12px', gridColumn: 'span 2', textAlign: 'center', padding: '10px'}}>Расходов пока нет</p>}
+            {activeCategories.length === 0 && <p style={{color: C.textMuted, fontSize: '12px', gridColumn: 'span 2', textAlign: 'center', padding: '10px'}}>Расходов пока нет. Добавьте первый расход в разделе «Бухгалтерия».</p>}
           </div>
         </div>
       )}
@@ -430,12 +433,12 @@ export default function ProjectFinancePanel({
                   <b style={{fontSize: '13px', color: C.text}}>{e.employeeName}</b>
                   <p style={{color: C.textSec, margin: '2px 0', fontSize: '12px'}}>{e.description}</p>
                 </div>
-                <div style={{display: 'flex', flexWrap: 'wrap',  gap: '6px', alignItems: 'center'}}>
+                <div style={{display: 'flex', flexWrap: 'wrap',  gap: '8px', alignItems: 'center'}}>
                   <b style={{color: C.accent, fontSize: '13px'}}>{formatRub(Number(e.amount))}</b>
-                  {urls.length === 1 && <button onClick={() => setShowPhotoModal(fileSrc(urls[0]))} style={{...btnG, padding: '3px 8px', fontSize: '11px'}}>📷</button>}
+                  {urls.length === 1 && <button aria-label="Посмотреть фото" title="Посмотреть фото" onClick={() => setShowPhotoModal(fileSrc(urls[0]))} style={{...btnG, padding: '3px 8px', fontSize: '11px'}}>📷</button>}
                   {urls.length > 1 && <button onClick={() => setShowPhotoModal(fileSrc(urls[0]))} style={{...btnG, padding: '3px 8px', fontSize: '11px'}}>📷 {urls.length}</button>}
-                  <button onClick={() => updateOwnExpenseStatus(e, 'Возмещено')} style={{...btnO, padding: '3px 8px', fontSize: '11px'}}>Возместить</button>
-                  <button onClick={() => updateOwnExpenseStatus(e, 'Отклонено')} style={{...btnR, padding: '3px 8px', fontSize: '11px'}}>Отклонить</button>
+                  <SubmitButton onClick={() => updateOwnExpenseStatus(e, 'Возмещено')} style={{...btnO, padding: '3px 8px', fontSize: '11px'}}>Возместить</SubmitButton>
+                  <SubmitButton onClick={() => updateOwnExpenseStatus(e, 'Отклонено')} style={{...btnR, padding: '3px 8px', fontSize: '11px'}}>Отклонить</SubmitButton>
                 </div>
               </div>
             );

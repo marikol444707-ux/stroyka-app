@@ -1,3 +1,5 @@
+import { checkedWrite } from '../utils/checkedWrite';
+import { confirmAction } from '../utils/actionDialogs';
 import React, {useRef, useState} from 'react';
 import { Check, Eye, Plus, Trash2, Upload, X } from 'lucide-react';
 import { API } from '../api';
@@ -84,8 +86,8 @@ export default function ProjectLettersPanel({
   };
 
   const deleteLetter = async (letterId) => {
-    if (!window.confirm('Удалить письмо?')) return;
-    await fetch(API + '/project-letters/' + letterId, {method: 'DELETE'});
+    if (!(await confirmAction('Удалить письмо?'))) return;
+    if (!await checkedWrite(API + '/project-letters/' + letterId, {method: 'DELETE'})) return false;
     await loadAll();
   };
 
@@ -123,7 +125,7 @@ export default function ProjectLettersPanel({
 
       {showLetterForm && (
         <div style={{...card, padding: '18px', marginBottom: '14px'}}>
-          <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px'}}>
+          <div className="grid-2-mobile-1" style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px'}}>
             <select value={newLetter.side} onChange={e => setNewLetter({...newLetter, side: e.target.value,
               ...(e.target.value==='customer'?{direction:'outgoing'}:{})})} style={{...inp, marginBottom: 0}}>
               <option value="customer">С заказчиком</option>
@@ -146,7 +148,7 @@ export default function ProjectLettersPanel({
             </label>
             {newLetter.fileUrl && <a href={fileSrc(newLetter.fileUrl)} target="_blank" rel="noreferrer" style={{fontSize: '12px', color: C.accent}}>посмотреть</a>}
           </div>
-          <div style={{display: 'flex', gap: '8px', marginTop: '12px'}}>
+          <div style={{alignItems:'center',flexWrap:'wrap',display: 'flex', gap: '8px', marginTop: '12px'}}>
             <button onClick={saveLetter} disabled={savingLetter} style={btnO}><Check size={14}/>{savingLetter?'Отправка…':newLetter.side==='customer'&&newLetter.direction==='outgoing'?'Отправить заказчику':'Сохранить'}</button>
             <button onClick={() => setShowLetterForm(false)} style={btnG}><X size={14}/>Отмена</button>
           </div>
@@ -190,7 +192,7 @@ export default function ProjectLettersPanel({
                     <textarea value={correctionReason} maxLength={2000} onChange={event=>setCorrectionReason(event.target.value)}
                       style={{...inp,display:'block',width:'100%',boxSizing:'border-box',marginTop:6,minHeight:70}}/>
                   </label>
-                  <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+                  <div style={{alignItems:'center',display:'flex',gap:8,flexWrap:'wrap'}}>
                     <button type="button" style={btnO} disabled={correctionReason.trim().length<3}
                       onClick={()=>requestCorrection(letter.id)}>Отправить заказчику</button>
                     <button type="button" style={btnG} onClick={()=>{setCorrectionLetterId(null);setCorrectionReason('');setCorrectionError('');}}>Отмена</button>
@@ -208,7 +210,7 @@ export default function ProjectLettersPanel({
                   <button type="button" onClick={()=>{setCorrectionLetterId(letter.id);setCorrectionReason('');setCorrectionError('');}}
                     style={{...btnG,padding:'4px 8px',fontSize:11}}>Запросить исправление</button>}
                 {!letter.correctionRequestedAt && !letter.replacesLetterId && !letter.publishedAt &&
-                  <button aria-label="Удалить письмо" onClick={() => deleteLetter(letter.id)} style={{...btnR, padding: '4px 8px'}}>
+                  <button  title="Удалить письмо" aria-label="Удалить письмо" onClick={() => deleteLetter(letter.id)} style={{...btnR, padding: '4px 8px'}}>
                     <Trash2 size={11}/>
                   </button>}
               </div>

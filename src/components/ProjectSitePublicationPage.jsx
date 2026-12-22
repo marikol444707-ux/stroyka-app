@@ -1,3 +1,5 @@
+import SubmitButton from './common/SubmitButton';
+import { checkedWrite } from '../utils/checkedWrite';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Globe2, Image, Megaphone, Plus, Radio, RefreshCw, Save, Send } from 'lucide-react';
 import { isProjectSitePublicationReady } from '../utils/projectSitePublicationUtils';
@@ -113,7 +115,7 @@ export default function ProjectSitePublicationPage({
       alert('Укажите MAX chatId канала');
       return;
     }
-    await fetch(API + '/messenger-channels', {
+    if (!await checkedWrite(API + '/messenger-channels', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({
@@ -125,7 +127,7 @@ export default function ProjectSitePublicationPage({
         campaignCode: channelForm.campaignCode || '',
         enabled: true,
       }),
-    });
+    })) return false;
     setChannelForm({ chatId: '', title: '', campaignCode: '' });
     await loadMarketing();
   };
@@ -136,7 +138,7 @@ export default function ProjectSitePublicationPage({
       return;
     }
     const channelIds = marketingForm.targetMax && marketingForm.channelId ? [Number(marketingForm.channelId)] : [];
-    await fetch(API + '/marketing-publications', {
+    if (!await checkedWrite(API + '/marketing-publications', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({
@@ -149,7 +151,7 @@ export default function ProjectSitePublicationPage({
         channelIds,
         utmCampaign: marketingForm.utmCampaign,
       }),
-    });
+    })) return false;
     setMarketingForm(prev => ({ ...prev, title: '', body: '', publicationUrl: '' }));
     await loadMarketing();
   };
@@ -306,7 +308,7 @@ export default function ProjectSitePublicationPage({
             </div>
 
             <div style={{display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '14px', alignItems: 'center'}}>
-              <button type="button" onClick={() => saveProjectSitePublication(selectedProject)} style={btnO}><Save size={14}/>Сохранить публикацию</button>
+              <SubmitButton type="button" onClick={() => saveProjectSitePublication(selectedProject)} style={btnO}><Save size={14}/>Сохранить публикацию</SubmitButton>
               <span style={{fontSize: '12px', color: C.textSec}}><Check size={13} style={{verticalAlign: '-2px'}}/> AI-фото пока сохраняем как подготовленную версию. Реальную обработку подключим отдельным шагом.</span>
             </div>
           </div>
@@ -346,9 +348,9 @@ export default function ProjectSitePublicationPage({
             <textarea placeholder="Текст публикации" value={marketingForm.body} onChange={event => setMarketingForm(prev => ({...prev, body: event.target.value}))} style={{...textarea, minHeight: '108px', gridColumn: isMobile ? 'auto' : 'span 2'}}/>
           </div>
 
-          <div style={{display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px'}}>
+          <div style={{alignItems:'center',display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px'}}>
             <button type="button" onClick={fillMarketingFromProject} style={btnG}><Globe2 size={14}/>Из объекта</button>
-            <button type="button" onClick={createMarketingPublication} style={btnO}><Plus size={14}/>Создать пост</button>
+            <SubmitButton type="button" onClick={createMarketingPublication} style={btnO}><Plus size={14}/>Создать пост</SubmitButton>
           </div>
 
           <div style={{display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '14px'}}>
@@ -376,7 +378,7 @@ export default function ProjectSitePublicationPage({
             <input placeholder="MAX chatId" value={channelForm.chatId} onChange={event => setChannelForm(prev => ({...prev, chatId: event.target.value}))} style={field}/>
             <input placeholder="Название канала" value={channelForm.title} onChange={event => setChannelForm(prev => ({...prev, title: event.target.value}))} style={field}/>
             <input placeholder="Кампания по умолчанию" value={channelForm.campaignCode} onChange={event => setChannelForm(prev => ({...prev, campaignCode: event.target.value}))} style={field}/>
-            <button type="button" onClick={createMarketingChannel} style={btnO}><Plus size={14}/>Добавить канал</button>
+            <SubmitButton type="button" onClick={createMarketingChannel} style={btnO}><Plus size={14}/>Добавить канал</SubmitButton>
           </div>
           <div style={{display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '12px'}}>
             {marketingChannels.length === 0 && <span style={{fontSize: '12px', color: C.textMuted}}>Маркетинговые MAX-каналы не привязаны.</span>}

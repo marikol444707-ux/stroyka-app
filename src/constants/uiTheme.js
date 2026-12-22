@@ -32,11 +32,16 @@ export const C = {
 };
 
 export const inp = {width:'100%',padding:'10px 12px',marginBottom:'10px',border:'1.5px solid '+C.border,borderRadius:'8px',boxSizing:'border-box',fontSize:'14px',outline:'none',backgroundColor:C.bgWhite,color:C.text,transition:'border-color 0.2s'};
-export const btnO = {padding:'9px 18px',background:'linear-gradient(135deg,#f97316,#ea580c)',color:'white',border:'none',borderRadius:'8px',cursor:'pointer',fontSize:'13px',fontWeight:'600',display:'inline-flex',alignItems:'center',gap:'6px'};
-export const btnG = {padding:'7px 14px',backgroundColor:C.bgGray,color:C.textSec,border:'1.5px solid '+C.border,borderRadius:'8px',cursor:'pointer',fontSize:'13px',display:'inline-flex',alignItems:'center',gap:'6px'};
-export const btnR = {padding:'7px 14px',backgroundColor:C.danger,color:'white',border:'1.5px solid '+C.danger,borderRadius:'8px',cursor:'pointer',fontSize:'13px',fontWeight:'600',display:'inline-flex',alignItems:'center',gap:'6px'};
-export const btnGr = {padding:'7px 14px',backgroundColor:C.success,color:'white',border:'1.5px solid '+C.success,borderRadius:'8px',cursor:'pointer',fontSize:'13px',fontWeight:'600',display:'inline-flex',alignItems:'center',gap:'6px'};
-export const btnB = {padding:'7px 14px',backgroundColor:C.info,color:'white',border:'1.5px solid '+C.info,borderRadius:'8px',cursor:'pointer',fontSize:'13px',fontWeight:'600',display:'inline-flex',alignItems:'center',gap:'6px'};
+const actionStyle = {
+  boxSizing:'border-box', display:'inline-flex', alignItems:'center', justifyContent:'center',
+  minHeight:'40px', lineHeight:1.35, padding:'8px 14px', borderRadius:'8px', gap:'8px',
+  cursor:'pointer', fontSize:'13px', fontWeight:'600', textAlign:'center', whiteSpace:'normal',
+};
+export const btnO = {...actionStyle,background:'linear-gradient(135deg,#f97316,#ea580c)',color:'white',border:'1.5px solid transparent'};
+export const btnG = {...actionStyle,backgroundColor:C.bgGray,color:C.textSec,border:'1.5px solid '+C.border};
+export const btnR = {...actionStyle,backgroundColor:C.danger,color:'white',border:'1.5px solid '+C.danger};
+export const btnGr = {...actionStyle,backgroundColor:C.success,color:'white',border:'1.5px solid '+C.success};
+export const btnB = {...actionStyle,backgroundColor:C.info,color:'white',border:'1.5px solid '+C.info};
 export const btnDisabledReadable = {background:'none',backgroundColor:'#334155',color:'#f8fafc',border:'1.5px solid #64748b',cursor:'not-allowed',opacity:1};
 export const btnState = (base, disabled=false, overrides={}) => ({...base,...overrides,...(disabled?btnDisabledReadable:{})});
 export const card = {backgroundColor:C.bgWhite,borderRadius:'12px',border:'1.5px solid '+C.border,overflow:'hidden'};

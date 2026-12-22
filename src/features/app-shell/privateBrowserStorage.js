@@ -19,17 +19,14 @@ export const LEGACY_PRIVATE_STORAGE_KEYS = [
   'companyName',
 ];
 
-export const SERVER_PRIVATE_KEYS = ['activityLog', 'tbJournal', 'auditLog'];
+export const RECORD_KEYS = ['weatherLog','geoCheckins','salaryEdits','payrollExtras'];
+export const SERVER_PRIVATE_KEYS = [...RECORD_KEYS, 'activityLog', 'tbJournal', 'auditLog'];
 
 export const CLIENT_PRIVATE_KEYS = [
   'masterRatings',
   'notifications',
-  'geoCheckins',
   'signedDocs',
   'actPayments',
-  'weatherLog',
-  'salaryEdits',
-  'payrollExtras',
   'customRoomTypes',
 ];
 
@@ -79,7 +76,7 @@ export const privateScopeFromStorage = (storage = defaultStorage()) => {
 export const privateStorageKey = (baseKey, scope) => {
   const userId = Number(scope?.userId);
   if (!Number.isInteger(userId) || userId <= 0) return null;
-  if (!CLIENT_PRIVATE_KEYS.includes(baseKey)) return null;
+  if (!CLIENT_PRIVATE_KEYS.includes(baseKey) && !RECORD_KEYS.includes(baseKey)) return null;
   const companyId = Number(scope?.companyId);
   const companyPart = Number.isInteger(companyId) && companyId > 0
     ? String(companyId)
@@ -88,6 +85,7 @@ export const privateStorageKey = (baseKey, scope) => {
 };
 
 export const readPrivateJson = (baseKey, scope, fallback, storage = defaultStorage()) => {
+  if (RECORD_KEYS.includes(baseKey)) return fallback;
   const key = privateStorageKey(baseKey, scope);
   if (!key || !storage) return fallback;
   try {
@@ -100,7 +98,7 @@ export const readPrivateJson = (baseKey, scope, fallback, storage = defaultStora
 };
 
 export const writePrivateJson = (baseKey, value, scope = null, storage = defaultStorage()) => {
-  if (!storage) return value;
+  if (!storage || RECORD_KEYS.includes(baseKey)) return value;
   const resolved = scope?.userId ? scope : privateScopeFromStorage(storage);
   const key = privateStorageKey(baseKey, resolved);
   if (!key) return value;
@@ -124,6 +122,8 @@ export const clearPrivateBrowserStorage = (storage = defaultStorage()) => {
   const userId = privateScopeFromStorage(storage).userId;
   const userPattern = userId ? new RegExp(`^stroyka\\.private\\.v1\\.[^.]+\\.${userId}\\.`) : null;
   storageKeys(storage).forEach((key) => {
+    // Pending migrations must survive logout, including ambiguous legacy data.
+    if (RECORD_KEYS.includes(key.split('.').pop())) return;
     if (LEGACY_PRIVATE_STORAGE_KEYS.includes(key) || (userPattern && userPattern.test(key))) {
       storage.removeItem(key);
     }

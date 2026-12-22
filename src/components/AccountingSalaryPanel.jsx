@@ -1,3 +1,6 @@
+import { askText } from '../utils/actionDialogs';
+import SubmitButton from './common/SubmitButton';
+import { confirmAction } from '../utils/actionDialogs';
 import {signedPiecework,contractorRole} from '../utils/signedPiecework';
 import ReceiptDownload from '../features/payments/ReceiptDownload';
 import RegistryExcel from './RegistryExcel';
@@ -6,6 +9,26 @@ import { Plus, Search, Trash2 } from 'lucide-react';
 import { API } from '../api';
 import NpdReceipt, {isNpd, completeReceipt} from '../features/payments/NpdReceipt';
 import { formatRub } from '../utils/formatMoney';
+
+function SalaryField({value,revision,onSave,label,style,onDirty}) {
+  const [draft,setDraft]=useState(null);
+  const [busy,setBusy]=useState(false);
+  return <input aria-label={label} type="number" min="0" step="0.01" inputMode="decimal" style={style}
+    value={draft?.text ?? (value || '')} disabled={busy} placeholder="0"
+    onChange={event=>{
+      onDirty(true);
+      setDraft({text:event.target.value,revision:draft?.revision ?? revision});
+    }}
+    onKeyDown={event=>{if(event.key==='Enter') event.currentTarget.blur();}}
+    onBlur={async event=>{
+      if(!draft || busy) return;
+      if(!event.currentTarget.validity.valid) {window.alert('Введите неотрицательную сумму в рублях и копейках');return;}
+      if(Number(draft.text)===value) {setDraft(null);onDirty(false);return;}
+      setBusy(true);
+      try {if(await onSave(Number(draft.text),draft.revision)) {setDraft(null);onDirty(false);}}
+      finally {setBusy(false);}
+    }} />;
+}
 
 export default function AccountingSalaryPanel({
   companyContext = {},
@@ -38,6 +61,9 @@ export default function AccountingSalaryPanel({
 }) {
   const company = companyContext.mode === 'company' ? Number(companyContext.selectedCompanyId) : 0;
   const [receipts,setReceipts]=useState({});
+  const [drafts,setDrafts]=useState({});
+  useEffect(()=>{setDrafts({});},[company,salaryMonth]);
+  const markDraft=(id,field,dirty)=>setDrafts(prev=>({...prev,[id+field]:dirty}));
   const [toolState, setToolState] = useState(null);
   const [toolError, setToolError] = useState('');
   const [reloadTools, setReloadTools] = useState(0);
@@ -55,6 +81,7 @@ export default function AccountingSalaryPanel({
     }).catch(e => {if (active) setToolError(e.message);});
     return () => {active = false;};
   }, [company, salaryMonth, salaryPayments, reloadTools]);
+  if(salaryEdits===null) return <p role="status">Нет подтверждённых данных о премиях и удержаниях. Дождитесь загрузки или обновите страницу перед расчётом.</p>;
   const stateCurrent = toolState?.companyId === company && toolState?.month === salaryMonth;
   const monthStr = salaryMonth;
   const ledger=signedPiecework(company,staff,interimActs,piecework,monthStr);
@@ -157,25 +184,19 @@ export default function AccountingSalaryPanel({
                   <td style={tblC}>{row.salary ? formatRub(row.salary) : '—'}</td>
                   <td style={tblC}>{row.pwSum + row.actAmount > 0 ? formatRub(row.pwSum+row.actAmount) : '—'}</td>
                   <td style={tblC}>
-                    <input
-                      type='number'
-                      step='any'
-                      inputMode='decimal'
-                      value={row.bonus || ''}
-                      onChange={e => setSalaryEdit(monthStr, row.id, 'bonus', toNum(e.target.value))}
-                      placeholder='0'
+                    <SalaryField key={[company,monthStr,row.id,'bonus'].join('/')} label={'Премия · '+row.name}
+                      value={row.bonus} revision={edits[row.id]?.bonusRevision||0}
+                      onDirty={dirty=>markDraft(row.id,'bonus',dirty)}
+                      onSave={(sum,revision)=>setSalaryEdit(monthStr,row.id,'bonus',sum,revision)}
                       style={{ ...inp, marginBottom: 0, width: '80px', fontSize: '11px', padding: '3px 6px' }}
                     />
                   </td>
                   <td style={{ ...tblC, color: row.toolHold > 0 ? C.warning : undefined }}>
                     {(row.toolHold > 0 ? '-' + formatRub(row.toolHold) + ' (инстр.) ' : '')}
-                    <input
-                      type='number'
-                      step='any'
-                      inputMode='decimal'
-                      value={row.deductExtra || ''}
-                      onChange={e => setSalaryEdit(monthStr, row.id, 'deduct', toNum(e.target.value))}
-                      placeholder='0'
+                    <SalaryField key={[company,monthStr,row.id,'deduct'].join('/')} label={'Удержание · '+row.name}
+                      value={row.deductExtra} revision={edits[row.id]?.deductRevision||0}
+                      onDirty={dirty=>markDraft(row.id,'deduct',dirty)}
+                      onSave={(sum,revision)=>setSalaryEdit(monthStr,row.id,'deduct',sum,revision)}
                       style={{ ...inp, marginBottom: 0, width: '70px', fontSize: '11px', padding: '3px 6px' }}
                     />
                   </td>
@@ -194,9 +215,9 @@ export default function AccountingSalaryPanel({
                             <span style={{ color: C.success, fontSize: '11px', fontWeight: '700' }}>✓ {formatRub(payment.amount)}</span>
                             {payment.npdReceipt && <span>Чек НПД № {payment.npdReceipt.number} от {payment.npdReceipt.date}</span>}
                             <ReceiptDownload companyId={company} receipt={payment.npdReceipt}/>
-                            <button
+                            <button aria-label="Удалить платёж" title="Удалить платёж"
                               onClick={async () => {
-                                if (!window.confirm('Отменить выплату?')) return;
+                                if (!(await confirmAction('Отменить выплату?'))) return;
                                 const response = await fetch(API + '/salary-payments/' + payment.id, { method: 'DELETE' });
                                 if (!response.ok) {const result = await response.json().catch(() => ({})); alert(result.detail || 'Отмена выплаты не выполнена'); return;}
                                 const refreshed = await fetch(API + '/salary-payments').then(response => response.json());
@@ -216,9 +237,9 @@ export default function AccountingSalaryPanel({
                         <>
                         {required && <NpdReceipt key={key} companyId={company} upload={uploadPhoto} value={receipt}
                           onChange={value=>setReceipts(prev=>({...prev,[key]:value}))}/>}
-                        <button disabled={(required && !completeReceipt(receipt)) || !row.expectedToolState || row.net < 0 || (row.net === 0 && !row.toolHold)} onClick={() => paySalary(required ? {...row,npdReceipt:receipt} : row, monthStr)} style={{ ...btnO, padding: '3px 8px', fontSize: '10px' }}>
+                        <SubmitButton disabled={drafts[row.id+'bonus'] || drafts[row.id+'deduct'] || (required && !completeReceipt(receipt)) || !row.expectedToolState || row.net < 0 || (row.net === 0 && !row.toolHold)} onClick={() => paySalary(required ? {...row,npdReceipt:receipt} : row, monthStr)} style={{ ...btnO, padding: '3px 8px', fontSize: '10px' }}>
                           {row.net===0 && row.toolHold>0 ? 'Зачесть удержание' : 'Выплатить'}
-                        </button></>
+                        </SubmitButton></>
                       );
                     })()}
                   </td>
@@ -241,10 +262,10 @@ export default function AccountingSalaryPanel({
         <RegistryExcel style={btnG} title={'Зарплата ' + salaryMonth} moneyFrom={3} disabled={!stateCurrent || !allRows.length}
           columns={['Сотрудник','Должность','Вид оплаты','База, ₽','Премия, ₽','Прочие удержания, ₽','Начислено, ₽','НДФЛ, ₽','Инструмент, ₽','К выплате, ₽','В т. ч. по актам, ₽','Остаток по актам, ₽']}
           rows={() => allRows.map(r => [r.name,r.role,r.payType,r.base,r.bonus,r.deductExtra,r.accrued+r.actAmount,r.ndfl,r.toolHold,r.net,r.actAmount,r.remaining])}/>
-        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-          <button onClick={() => { const d = new Date(salaryMonth + '-01'); d.setMonth(d.getMonth() - 1); setSalaryMonth(d.toISOString().slice(0, 7)); }} style={{ ...btnG, padding: '5px 10px' }}>‹</button>
+        <div style={{flexWrap:'wrap', display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <button aria-label="Предыдущий месяц" title="Предыдущий месяц" onClick={() => { const d = new Date(salaryMonth + '-01'); d.setMonth(d.getMonth() - 1); setSalaryMonth(d.toISOString().slice(0, 7)); }} style={{ ...btnG, padding: '5px 10px' }}>‹</button>
           <input type='month' value={salaryMonth} onChange={e => setSalaryMonth(e.target.value)} style={{ ...inp, marginBottom: 0, width: 'auto', padding: '5px 8px', fontSize: '12px' }} />
-          <button onClick={() => { const d = new Date(salaryMonth + '-01'); d.setMonth(d.getMonth() + 1); setSalaryMonth(d.toISOString().slice(0, 7)); }} style={{ ...btnG, padding: '5px 10px' }}>›</button>
+          <button aria-label="Следующий месяц" title="Следующий месяц" onClick={() => { const d = new Date(salaryMonth + '-01'); d.setMonth(d.getMonth() + 1); setSalaryMonth(d.toISOString().slice(0, 7)); }} style={{ ...btnG, padding: '5px 10px' }}>›</button>
         </div>
       </div>
       <div style={{ ...card, padding: '10px 14px', marginBottom: '12px', backgroundColor: C.infoLight, border: '1.5px solid ' + C.infoBorder, fontSize: '11px', color: C.info }}>
@@ -272,10 +293,10 @@ export default function AccountingSalaryPanel({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '6px' }}>
           <b style={{ color: C.text, fontSize: '13px' }}>💼 Прочие затраты по фонду оплаты</b>
           <button
-            onClick={() => {
-              const name = window.prompt('Название статьи затрат:', '');
+            onClick={async () => {
+              const name = (await askText('Название статьи затрат:', ''));
               if (!name) return;
-              const amount = window.prompt('Сумма (₽):', '0');
+              const amount = (await askText('Сумма (₽):', '0'));
               if (amount === null) return;
               const next = [...extras, { id: Date.now(), name, amount: toNum(amount) }];
               setPayrollExtra(monthStr, next);
@@ -294,7 +315,7 @@ export default function AccountingSalaryPanel({
               <span style={{ color: C.text, fontSize: '12px' }}>{extra.name}</span>
               <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                 <b style={{ color: C.warning, fontSize: '13px' }}>{formatRub(Number(extra.amount || 0))}</b>
-                <button onClick={() => { const next = extras.filter(item => item.id !== extra.id); setPayrollExtra(monthStr, next); }} style={{ ...btnR, padding: '2px 6px', fontSize: '10px' }}>
+                <button aria-label="Удалить запись" title="Удалить запись" onClick={() => { const next = extras.filter(item => item.id !== extra.id); setPayrollExtra(monthStr, next); }} style={{ ...btnR, padding: '2px 6px', fontSize: '10px' }}>
                   <Trash2 size={10} />
                 </button>
               </div>

@@ -146,3 +146,9 @@ describe('createWorkJournalActions hidden-work photo rule', () => {
     }));
   });
 });
+
+jest.mock('../../utils/actionDialogs', () => ({
+  ...jest.requireActual('../../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

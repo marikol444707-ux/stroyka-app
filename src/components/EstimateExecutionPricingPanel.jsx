@@ -1,3 +1,4 @@
+import { confirmAction } from '../utils/actionDialogs';
 import React from 'react';
 import { C, btnG, btnO, card, inp } from '../constants/uiTheme';
 
@@ -23,7 +24,7 @@ export default function EstimateExecutionPricingPanel({
       <button type="button" onClick={() => fillSelectedEstimateExecutionPrices(false)} disabled={!priceStats.emptyRows} style={{...btnO, justifyContent: 'center', opacity: priceStats.emptyRows ? 1 : 0.55}}>
         Заполнить пустые
       </button>
-      <button type="button" onClick={() => window.confirm('Перезаписать внутренние цены по всем строкам работ этой сметы?') && fillSelectedEstimateExecutionPrices(true)} disabled={!priceStats.workRows} style={{...btnG, justifyContent: 'center', opacity: priceStats.workRows ? 1 : 0.55}}>
+      <button type="button" onClick={async () => (await confirmAction('Перезаписать внутренние цены по всем строкам работ этой сметы?')) && fillSelectedEstimateExecutionPrices(true)} disabled={!priceStats.workRows} style={{...btnG, justifyContent: 'center', opacity: priceStats.workRows ? 1 : 0.55}}>
         Пересчитать все
       </button>
     </div>

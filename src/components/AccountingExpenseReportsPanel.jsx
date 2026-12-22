@@ -1,3 +1,6 @@
+import { confirmAction } from '../utils/actionDialogs';
+import { checkedWrite } from '../utils/checkedWrite';
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { Check, Plus, Trash2 } from 'lucide-react';
 import { API } from '../api';
@@ -37,7 +40,7 @@ export default function AccountingExpenseReportsPanel({
       </div>
       {newExpenseReport && (
         <div style={{ ...card, padding: '16px', marginBottom: '14px', backgroundColor: C.bg }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
+          <div className="grid-2-mobile-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
             <select value={newExpenseReport.reportType} onChange={e => setNewExpenseReport({ ...newExpenseReport, reportType: e.target.value })} style={{ ...inp, marginBottom: 0 }}>
               {['Авансовый отчёт', 'Командировочные', 'Мелкий нал', 'Бензин/такси', 'Закупка материалов'].map(type => <option key={type}>{type}</option>)}
             </select>
@@ -55,8 +58,8 @@ export default function AccountingExpenseReportsPanel({
             <input type='date' value={newExpenseReport.dateFrom} onChange={e => setNewExpenseReport({ ...newExpenseReport, dateFrom: e.target.value })} title='С' style={{ ...inp, marginBottom: 0 }} />
             <input type='date' value={newExpenseReport.dateTo} onChange={e => setNewExpenseReport({ ...newExpenseReport, dateTo: e.target.value })} title='По' style={{ ...inp, marginBottom: 0 }} />
           </div>
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button
+          <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
+            <SubmitButton
               onClick={async () => {
                 if (!newExpenseReport.employeeId || !newExpenseReport.projectId || !newExpenseReport.purpose || !newExpenseReport.issuedAmount) {
                   alert('Заполните: кому, объект, назначение, выдано');
@@ -64,7 +67,7 @@ export default function AccountingExpenseReportsPanel({
                 }
                 const issued = Number(newExpenseReport.issuedAmount) || 0;
                 const spent = Number(newExpenseReport.spentAmount || 0);
-                await fetch(API + '/expense-reports', {
+                if (!await checkedWrite(API + '/expense-reports', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({
@@ -77,7 +80,7 @@ export default function AccountingExpenseReportsPanel({
                     dateFrom: newExpenseReport.dateFrom,
                     dateTo: newExpenseReport.dateTo,
                   }),
-                });
+                })) return false;
                 await refreshData();
                 setNewExpenseReport(null);
               }}
@@ -85,7 +88,7 @@ export default function AccountingExpenseReportsPanel({
             >
               <Check size={14} />
               Сохранить
-            </button>
+            </SubmitButton>
             <button onClick={() => setNewExpenseReport(null)} style={btnG}>Отмена</button>
           </div>
         </div>
@@ -117,26 +120,26 @@ export default function AccountingExpenseReportsPanel({
                   </span>
                   {report.status === 'На утверждении' && (
                     <>
-                      <button
+                      <button aria-label="Утвердить отчёт" title="Утвердить отчёт"
                         onClick={async () => {
-                          await fetch(API + '/expense-reports/' + report.id, {
+                          if (!await checkedWrite(API + '/expense-reports/' + report.id, {
                             method: 'PUT',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ status: 'Утверждён' }),
-                          });
+                          })) return false;
                           await refreshData();
                         }}
                         style={{ ...btnG, padding: '4px 8px', fontSize: '11px' }}
                       >
                         ✅
                       </button>
-                      <button
+                      <button aria-label="Отклонить" title="Отклонить"
                         onClick={async () => {
-                          await fetch(API + '/expense-reports/' + report.id, {
+                          if (!await checkedWrite(API + '/expense-reports/' + report.id, {
                             method: 'PUT',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ status: 'Отклонён' }),
-                          });
+                          })) return false;
                           await refreshData();
                         }}
                         style={{ ...btnR, padding: '4px 8px', fontSize: '11px' }}
@@ -145,10 +148,10 @@ export default function AccountingExpenseReportsPanel({
                       </button>
                     </>
                   )}
-                  <button
+                  <button aria-label="Удалить акт" title="Удалить акт"
                     onClick={async () => {
-                      if (!window.confirm('Удалить?')) return;
-                      await fetch(API + '/expense-reports/' + report.id, { method: 'DELETE' });
+                      if (!(await confirmAction('Удалить?'))) return;
+                      if (!await checkedWrite(API + '/expense-reports/' + report.id, { method: 'DELETE' })) return false;
                       await refreshData();
                     }}
                     style={{ ...btnR, padding: '4px 8px' }}

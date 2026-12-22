@@ -26,3 +26,25 @@ test('confirmed deduction reduces net by exactly its amount and stale month resp
   fireEvent.click(screen.getByRole('button',{name:'Выплатить',exact:true}));
   expect(pay).toHaveBeenCalledWith(expect.objectContaining({net:7700,accrued:10000,ndfl:1300,toolHold:1000,expectedToolState:'new'}),'2026-11');
 });
+
+test('непроверенные премии не превращаются в нули',()=>{
+  render(<AccountingSalaryPanel {...props} salaryMonth="2026-12" salaryEdits={null}/>);
+  expect(screen.queryByText('Выплатить')).not.toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('премиях и удержаниях');
+});
+
+test('конфликт премии сохраняет сумму для сверки и не допускает выплату по старым данным',async()=>{
+  const save=jest.fn().mockResolvedValue(false);
+  global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>({companyId:4,month:'2026-12',rows:[{staffId:100,amount:0,state:'new'}]})});
+  render(<AccountingSalaryPanel {...props} salaryMonth="2026-12" companyContext={{mode:'company',selectedCompanyId:4}}
+    salaryEdits={{'2026-12':{100:{bonus:135,bonusRevision:2}}}} setSalaryEdit={save}/>);
+  const pay=screen.getByRole('button',{name:'Выплатить'});
+  await waitFor(()=>expect(pay).toBeEnabled());
+  const input=screen.getByLabelText('Премия · Иван');
+  fireEvent.change(input,{target:{value:'123.45'}});
+  expect(pay).toBeDisabled();
+  await act(async()=>fireEvent.blur(input));
+  expect(save).toHaveBeenCalledWith('2026-12',100,'bonus',123.45,2);
+  expect(input).toHaveValue(123.45);
+  expect(pay).toBeDisabled();
+});

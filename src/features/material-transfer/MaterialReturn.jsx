@@ -65,7 +65,7 @@ export default function MaterialReturn({row, action, button, submit}) {
           style={{display:'block', width:'100%', boxSizing:'border-box', fontSize:16, padding:8, marginTop:4}}/>
       </label>)}
       {!!parts.length && !valid && <p role="alert">Проверьте количество по каждой партии и общий остаток.</p>}
-      <div style={{display:'flex', flexWrap:'wrap', gap:6}}>
+      <div style={{alignItems:'center',display:'flex', flexWrap:'wrap', gap:6}}>
         <button type="button" disabled={!valid} style={submit} onClick={()=>run(true)}>
           {valid ? 'Подтвердить возврат ' + format(total) + ' ' + row.unit : 'Подтвердить возврат'}</button>
         <button type="button" onClick={close} style={button}>Отмена</button>

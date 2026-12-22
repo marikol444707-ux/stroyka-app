@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { Check } from 'lucide-react';
 import FormErrorNotice from './common/FormErrorNotice';
@@ -23,9 +24,9 @@ export default function BrigadePaymentModal({
         <p style={{color:C.textSec,fontSize:'13px',marginBottom:'15px'}}>{selectedBrigadeContract.brigadeName}</p>
         <FormErrorNotice message={newBrigadePayment.saveError} onClose={() => setNewBrigadePayment({...newBrigadePayment, saveError: ''})} />
         <input placeholder="Сумма (₽) *" type="number" step="any" inputMode="decimal" value={newBrigadePayment.amount} onChange={e=>setNewBrigadePayment({...newBrigadePayment,amount:e.target.value,saveError:''})} style={inp}/>
-        <input type="date" value={newBrigadePayment.paidDate} onChange={e=>setNewBrigadePayment({...newBrigadePayment,paidDate:e.target.value})} style={inp}/>
+        <label className="form-date"><span>Дата платежа · дд.мм.гггг</span><input title="Дата платежа · ДД.ММ.ГГГГ" aria-label="Дата платежа" type="date" value={newBrigadePayment.paidDate} onChange={e=>setNewBrigadePayment({...newBrigadePayment,paidDate:e.target.value})} style={inp}/></label>
         <input placeholder="Примечание (за что / как)" value={newBrigadePayment.note} onChange={e=>setNewBrigadePayment({...newBrigadePayment,note:e.target.value})} style={inp}/>
-        <div style={{display:'flex',gap:'10px'}}><button onClick={saveBrigadePayment} style={btnO}><Check size={14}/>Записать</button><button onClick={()=>setShowBrigadePayModal(false)} style={btnG}>Отмена</button></div>
+        <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'10px'}}><SubmitButton onClick={saveBrigadePayment} style={btnO}><Check size={14}/>Записать</SubmitButton><button onClick={()=>setShowBrigadePayModal(false)} style={btnG}>Отмена</button></div>
       </div>
     </div>
   );

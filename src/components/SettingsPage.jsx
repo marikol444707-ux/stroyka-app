@@ -101,20 +101,12 @@ export default function SettingsPage({
     .filter(([key])=>!String(companyRequisites?.[key] || '').trim()).map(([,label])=>label);
   return (
     <div>
-      {user?.role === 'директор' && (
-        <CompanyDataExportCard API={API} companyId={companyId} C={C} card={card} btnO={btnO} btnG={btnG} />
-      )}
-      {canManageArchive && (!user.supportDataSession || canManageMaxSupport) && (
-        <MaxDeliveryReview key={[companyId,user.id,user.supportDataSession?.id].join('/')}
-          API={API} companyId={companyId} C={C} card={card} btnO={btnO} btnG={btnG}
-          readOnly={Boolean(user.supportDataSession && user.supportDataSession.accessMode !== 'write')} />
-      )}
       <SettingsTabsNav settingsTab={settingsTab} setSettingsTab={setSettingsTab} btnO={btnO} btnG={btnG} canManageSitePricing={canManageSitePricing} canManageArchive={canManageArchive}/>
 
       {settingsTab==='requisites'&&(<div>
         <div style={{...card,padding:'24px',marginBottom:'20px'}}>
           <h3 style={{color:C.text,marginBottom:'20px',fontWeight:'700',fontSize:'16px'}}>🏢 Реквизиты организации</h3>
-          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'12px'}}>
+          <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'12px'}}>
             <label>Часовой пояс компании
               <select style={inp} value={companyReqForm.timeZone || 'Europe/Moscow'}
                 onChange={e=>setCompanyReqForm({...companyReqForm,timeZone:e.target.value})}>
@@ -135,7 +127,7 @@ export default function SettingsPage({
           </div>
           <div style={{borderTop:'1.5px solid '+C.border,marginTop:'20px',paddingTop:'20px'}}>
             <b style={{color:C.text,fontSize:'14px',display:'block',marginBottom:'12px'}}>Руководство</b>
-            <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'12px'}}>
+            <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'12px'}}>
               <input placeholder="ФИО директора" value={companyReqForm.directorName} onChange={e=>setCompanyReqForm({...companyReqForm,directorName:e.target.value})} style={{...inp,marginBottom:0}}/>
               <input placeholder="Должность" value={companyReqForm.directorPosition} onChange={e=>setCompanyReqForm({...companyReqForm,directorPosition:e.target.value})} style={{...inp,marginBottom:0}}/>
               <input placeholder="Действует на основании" value={companyReqForm.basis} onChange={e=>setCompanyReqForm({...companyReqForm,basis:e.target.value})} style={{...inp,marginBottom:0,gridColumn:'span 2'}}/>
@@ -143,7 +135,7 @@ export default function SettingsPage({
           </div>
           <div style={{borderTop:'1.5px solid '+C.border,marginTop:'20px',paddingTop:'20px'}}>
             <b style={{color:C.text,fontSize:'14px',display:'block',marginBottom:'12px'}}>Банковские реквизиты</b>
-            <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'12px'}}>
+            <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'12px'}}>
               <input placeholder="Банк" value={companyReqForm.bankName} onChange={e=>setCompanyReqForm({...companyReqForm,bankName:e.target.value})} style={{...inp,marginBottom:0,gridColumn:'span 2'}}/>
               <input placeholder="БИК" value={companyReqForm.bik} onChange={e=>setCompanyReqForm({...companyReqForm,bik:e.target.value})} style={{...inp,marginBottom:0}}/>
               <input placeholder="Расчётный счёт" value={companyReqForm.rs} onChange={e=>setCompanyReqForm({...companyReqForm,rs:e.target.value})} style={{...inp,marginBottom:0}}/>
@@ -163,6 +155,14 @@ export default function SettingsPage({
         </div>)}
       </div>)}
 
+      {user?.role === 'директор' && (
+        <CompanyDataExportCard API={API} companyId={companyId} C={C} card={card} btnO={btnO} btnG={btnG} />
+      )}
+      {canManageArchive && (!user.supportDataSession || canManageMaxSupport) && (
+        <MaxDeliveryReview key={[companyId,user.id,user.supportDataSession?.id].join('/')}
+          API={API} companyId={companyId} C={C} card={card} btnO={btnO} btnG={btnG}
+          readOnly={Boolean(user.supportDataSession && user.supportDataSession.accessMode !== 'write')} />
+      )}
       {settingsTab==='documents'&&(<div>
         {user?.role==='директор'&&(
           <ClientContractsReadOnlyPanel API={API} C={C} card={card} btnG={btnG}/>
@@ -174,14 +174,14 @@ export default function SettingsPage({
         {!companyId&&<p role="status">Выберите компанию, чтобы открыть её юридические документы.</p>}
         {documentError&&<p role="alert" style={{color:C.danger || C.text}}>{documentError}</p>}
         {companyId&&showForm&&(<div style={{...card,padding:'20px',marginBottom:'16px'}}>
-          <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
+          <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
             <input placeholder="Название документа *" value={newCompanyDoc.name} onChange={e=>setNewCompanyDoc({...newCompanyDoc,name:e.target.value})} style={{...inp,marginBottom:0}}/>
             <select value={newCompanyDoc.docType} onChange={e=>setNewCompanyDoc({...newCompanyDoc,docType:e.target.value})} style={{...inp,marginBottom:0}}>{COMPANY_DOC_TYPES.map(t=><option key={t}>{t}</option>)}</select>
             <input type="date" placeholder="Срок действия" value={newCompanyDoc.expiresAt} onChange={e=>setNewCompanyDoc({...newCompanyDoc,expiresAt:e.target.value})} style={{...inp,marginBottom:0}}/>
             <label style={{cursor:'pointer',backgroundColor:C.infoLight,padding:'10px',borderRadius:'8px',fontSize:'13px',color:C.info,border:'1.5px solid '+C.infoBorder,display:'flex',alignItems:'center',gap:'8px'}}><Upload size={14}/>Загрузить файл<input type="file" accept="image/*,application/pdf" style={{display:'none'}} disabled={documentBusy} onChange={uploadDocument} /></label>
           </div>
           {newCompanyDoc.fileUrl&&<p style={{color:C.success,fontSize:'12px',marginTop:'8px'}}>✅ Файл загружен</p>}
-          <div style={{display:'flex',gap:'8px',marginTop:'12px'}}><button disabled={documentBusy || !newCompanyDoc.name.trim() || !newCompanyDoc.fileUrl} onClick={()=>changeDocument('/company-documents',{method:'POST',body:JSON.stringify({...newCompanyDoc,companyId})})} style={btnO}><Check size={14}/>Сохранить</button><button onClick={()=>setShowForm(false)} style={btnG}><X size={14}/>Отмена</button></div>
+          <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px',marginTop:'12px'}}><button disabled={documentBusy || !newCompanyDoc.name.trim() || !newCompanyDoc.fileUrl} onClick={()=>changeDocument('/company-documents',{method:'POST',body:JSON.stringify({...newCompanyDoc,companyId})})} style={btnO}><Check size={14}/>Сохранить</button><button onClick={()=>setShowForm(false)} style={btnG}><X size={14}/>Отмена</button></div>
         </div>)}
         {COMPANY_DOC_TYPES.map(docType=>{
           const docs=visibleDocuments.filter(d=>d.docType===docType);
@@ -192,7 +192,7 @@ export default function SettingsPage({
               <div><b style={{color:C.text,fontSize:'13px'}}>{doc.name}</b><p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{doc.uploadedBy+(doc.expiresAt?' · до '+doc.expiresAt:'')}</p></div>
               <div style={{display:'flex',gap:'6px'}}>
                 {doc.fileUrl&&<button onClick={()=>setShowPhotoModal(doc.fileUrl)} style={btnB}><Eye size={13}/>Открыть</button>}
-                <button disabled={documentBusy} onClick={()=>changeDocument('/company-documents/'+doc.id,{method:'DELETE'})} style={{...btnR,padding:'5px 8px'}}><Trash2 size={11}/></button>
+                <button aria-label="Удалить запись" title="Удалить запись" disabled={documentBusy} onClick={()=>changeDocument('/company-documents/'+doc.id,{method:'DELETE'})} style={{...btnR,padding:'5px 8px'}}><Trash2 size={11}/></button>
               </div>
             </div>))}
           </div>);

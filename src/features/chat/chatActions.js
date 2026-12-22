@@ -1,3 +1,4 @@
+import { checkedWrite } from '../../utils/checkedWrite';
 export const createChatActions = ({
   API,
   canUseCompanyChat,
@@ -90,7 +91,7 @@ export const createChatActions = ({
   const sendProjectChatMessage = async (projectName, text, photoUrl) => {
     if (!text && !photoUrl) return;
     try {
-      await fetch(API + '/project-chat', {
+      if (!await checkedWrite(API + '/project-chat', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({
@@ -101,7 +102,7 @@ export const createChatActions = ({
           text,
           photoUrl,
         }),
-      });
+      })) return false;
       await loadProjectChat(projectName);
     } catch (e) {}
     setProjectChatMessage('');

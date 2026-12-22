@@ -1,3 +1,4 @@
+import SubmitButton from '../common/SubmitButton';
 import React from 'react';
 import { API } from '../../api';
 import { MainWarehouseReturn } from '../../features/supplier-payments/SupplierGoodsReturn';
@@ -221,7 +222,7 @@ export function WarehouseInvoiceForm({
       </FormErrorNotice>
       <div style={formGridStyle}>
         <input placeholder={inventoryOnly ? 'Номер документа (необязательно)' : 'Номер накладной *'} value={newInvoice.number} onChange={event => setNewInvoice({...newInvoice, number: event.target.value})} style={{...inp,marginBottom:0,width:'100%',minWidth:0,boxSizing:'border-box'}}/>
-        <input type="date" value={newInvoice.date} onChange={event => setNewInvoice({...newInvoice, date: event.target.value})} style={{...inp,marginBottom:0,width:'100%',minWidth:0,boxSizing:'border-box'}}/>
+        <label className="form-date"><span>Дата накладной · дд.мм.гггг</span><input title="Дата накладной · ДД.ММ.ГГГГ" aria-label="Дата накладной" type="date" value={newInvoice.date} onChange={event => setNewInvoice({...newInvoice, date: event.target.value})} style={{...inp,marginBottom:0,width:'100%',minWidth:0,boxSizing:'border-box'}}/></label>
         {isMainWarehouse && canReceiveWithoutSupplier && (
           <label style={{gridColumn:spanAll,display:'flex',gap:'10px',alignItems:'flex-start',padding:'12px',border:'1.5px solid '+(inventoryOnly?C.successBorder:C.border),backgroundColor:inventoryOnly?C.successLight:C.bg,borderRadius:'8px',cursor:'pointer'}}>
             <input type="checkbox" checked={inventoryOnly} onChange={event => setInventoryOnly(event.target.checked)} style={{accentColor:C.success,marginTop:'2px'}}/>
@@ -336,7 +337,7 @@ export function WarehouseInvoiceForm({
                   <option key={work.value} value={work.value}>{work.label}</option>
                 ))}
               </select>
-              <button onClick={() => removeItem(idx)} style={{...btnR,padding:'5px 8px'}}><X size={12}/></button>
+              <button aria-label="Убрать из списка" title="Убрать из списка" onClick={() => removeItem(idx)} style={{...btnR,padding:'5px 8px'}}><X size={12}/></button>
             </>
           )}
           <ReceiptDifference item={item} index={idx} onChange={setItem} style={compactInput}/>
@@ -404,8 +405,8 @@ export function WarehouseInvoiceForm({
         )}
       </div></>}
 
-      <div style={{display:'flex',gap:'8px',flexWrap:'wrap'}}>
-        <button onClick={saveInvoiceNew} style={{...btnO, ...(isMobile ? {flex:'1 1 100%',justifyContent:'center'} : {})}}><Check size={14}/>Сохранить и оприходовать</button>
+      <div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap'}}>
+        <SubmitButton onClick={saveInvoiceNew} style={{...btnO, ...(isMobile ? {flex:'1 1 100%',justifyContent:'center'} : {})}}><Check size={14}/>Сохранить и оприходовать</SubmitButton>
         <button onClick={() => setShowForm(false)} style={{...btnG, ...(isMobile ? {flex:'1 1 100%',justifyContent:'center'} : {})}}><X size={14}/>Отмена</button>
       </div>
     </div>
@@ -556,15 +557,15 @@ export function WarehouseInvoiceCard({
         </div>
         <div style={{display:'flex',gap:'6px',alignItems:'center',flexWrap:'wrap',width:isMobile?'100%':undefined,justifyContent:isMobile?'space-between':'flex-start'}}>
           {user?.role !== 'кладовщик' && <><b style={{color:C.success,fontSize:'14px'}}>{formatRub((inv.totalWithVat||inv.totalBase||0))}</b></>}
-          <div style={{display:'flex',gap:'6px',flexWrap:'wrap',justifyContent:isMobile?'flex-end':'flex-start'}}>
+          <div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap',justifyContent:isMobile?'flex-end':'flex-start'}}>
             {onPrepareTransfer && projectName && items.length > 0 && (
               <button disabled={inv.receiptAccepted === false} onClick={onPrepareTransfer} style={{...btnG,padding:'6px 9px'}} title="Подготовить выдачу по материалам этой накладной">
                 <Truck size={13}/>
                 В выдачу
               </button>
             )}
-            <button onClick={() => showPreview(buildInvoiceContent(inv),'Накладная № '+inv.number)} style={btnB} title="Печать"><Eye size={13}/></button>
-            <button onClick={() => setShowQRModal({title:'QR накладной №'+inv.number,data:window.location.origin+'/?invoice='+inv.id})} style={btnG} title="QR-код накладной — отсканировав, можно быстро открыть на телефоне на стройке"><QrCode size={13}/></button>
+            <button aria-label="Печать" onClick={() => showPreview(buildInvoiceContent(inv),'Накладная № '+inv.number)} style={btnB} title="Печать"><Eye size={13}/></button>
+            <button aria-label="QR-код накладной — отсканировав, можно быстро открыть на телефоне на стройке" onClick={() => setShowQRModal({title:'QR накладной №'+inv.number,data:window.location.origin+'/?invoice='+inv.id})} style={btnG} title="QR-код накладной — отсканировав, можно быстро открыть на телефоне на стройке"><QrCode size={13}/></button>
           </div>
         </div>
       </div>
@@ -598,7 +599,7 @@ export function WarehouseInvoiceCard({
                     {ctrl.workRefs?.length > 0 && <p style={{color:C.accent,fontSize:'11px',margin:'2px 0 0'}}>Работы: {ctrl.workRefs.slice(0,2).join('; ')}{ctrl.workRefs.length > 2 ? '…' : ''}</p>}
                     {ctrl.isCompositeWorkMaterial && <p style={{color:C.info,fontSize:'11px',margin:'2px 0 0',fontWeight:700}}>Комплектация укрупненной работы</p>}
                     {item.parentWorkName && !(ctrl.workRefs||[]).includes(item.parentWorkName) && <p style={{color:C.accent,fontSize:'11px',margin:'2px 0 0'}}>Комплектация: {item.parentWorkName}</p>}
-                    <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginTop:'10px',fontSize:'12px'}}>
+                    <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginTop:'10px',fontSize:'12px'}}>
                       <span style={{color:C.textSec}}>Кол-во<br/><b style={{color:C.text}}>{item.quantity || 0} {item.unit || ''}</b></span>
                       {user?.role !== 'кладовщик' && <><span style={{color:C.textSec}}>Сумма<br/><b style={{color:C.success}}>{formatRub(rowSum)}</b></span></>}
                       <span style={{color:C.textSec}}>План<br/><b style={{color:C.text}}>{ctrl.planText || '—'}</b></span>
@@ -607,7 +608,7 @@ export function WarehouseInvoiceCard({
                       {user?.role !== 'кладовщик' && <><span style={{color:C.textSec}}>Цена<br/><b style={{color:ctrl.priceOverText && ctrl.priceOverText !== '—' ? C.warning : C.text}}>{ctrl.invoicePriceText||'—'}</b></span></>}
                     </div>
                     {projectName && (
-                      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginTop:'10px',padding:'10px',borderRadius:'10px',border:'1px solid '+(fact?C.infoBorder:C.border),backgroundColor:fact?C.infoLight:C.bgWhite,fontSize:'12px'}}>
+                      <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginTop:'10px',padding:'10px',borderRadius:'10px',border:'1px solid '+(fact?C.infoBorder:C.border),backgroundColor:fact?C.infoLight:C.bgWhite,fontSize:'12px'}}>
                         <span style={{color:C.textSec}}>Пришло по накладной<br/><b style={{color:C.text}}>{formatMeasure(invoiceBalance.received, invoiceBalance.unit)}</b></span>
                         <span style={{color:C.textSec}}>Выдано из накладной<br/><b style={{color:invoiceBalance.issued>0?C.info:C.textMuted}}>{formatInvoiceBalance(invoiceBalance, 'issued')}</b></span>
                         <span style={{color:C.textSec}}>Осталось по накладной<br/><b style={{color:invoiceBalance.remaining>0?C.success:C.textMuted}}>{formatInvoiceBalance(invoiceBalance, 'remaining')}</b></span>

@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { Check } from 'lucide-react';
 import { formatRub } from '../utils/formatMoney';
@@ -53,8 +54,8 @@ export default function ConfirmWorkAcceptanceModal({
           <p style={{color:C.text,fontSize:'12px',margin:0}}>К оплате мастеру: <b style={{color:C.success,fontSize:'16px'}}>{formatRub(newTotal)}</b></p>
         </div>
         <textarea placeholder='Комментарий (необязательно)' value={confirmComment} onChange={ev=>setConfirmComment(ev.target.value)} style={{...inp,height:'60px',resize:'vertical',marginBottom:'12px'}}/>
-        <div style={{display:'flex',gap:'8px'}}>
-          <button onClick={()=>confirmJ(e,accepted,confirmComment)} disabled={diff<0||accepted<=0} style={{...btnO,opacity:(diff<0||accepted<=0)?0.5:1,flex:1,justifyContent:'center'}}><Check size={14}/>Принять и подтвердить</button>
+        <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
+          <SubmitButton onClick={()=>confirmJ(e,accepted,confirmComment)} disabled={diff<0||accepted<=0} style={{...btnO,opacity:(diff<0||accepted<=0)?0.5:1,flex:1,justifyContent:'center'}}><Check size={14}/>Принять и подтвердить</SubmitButton>
           <button onClick={()=>{setConfirmingEntry(null);setConfirmAcceptedQty('');setConfirmComment('');}} style={btnG}>Отмена</button>
         </div>
         <p style={{color:C.textMuted,fontSize:'11px',margin:'10px 0 0',lineHeight:1.4}}>Подтверждение фиксирует принятый объём. Оплата оформляется отдельным актом; фактический расход материалов учитывается при сдаче работы.</p>

@@ -25,7 +25,7 @@ export default function MyParticipantTickets({API,companyId,C,btnG}) {
     <button type="button" onClick={()=>setOpened(v=>!v)} aria-expanded={opened} style={{...btnG,minHeight:44}}>Мои обращения</button>
     {opened&&<>
       {error?<p role="alert">{error}</p>:!data?<p role="status">Загружаю…</p>:data.items.length===0?<p>У вас пока нет обращений в этой организации.</p>:<ul style={{paddingLeft:20}}>{data.items.map(item=><li key={item.id} style={{margin:'12px 0',overflowWrap:'anywhere'}}><strong>№{item.id} · {statuses[item.status]}</strong><p>{item.reason}</p>{item.result&&<p>Результат: {item.result}</p>}</li>)}</ul>}
-      <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+      <div style={{alignItems:'center',display:'flex',gap:8,flexWrap:'wrap'}}>
         <button type="button" onClick={()=>setRetry(n=>n+1)} style={{...btnG,minHeight:44}}>Обновить обращения</button>
         <button type="button" disabled={offset===0} onClick={()=>setOffset(n=>Math.max(0,n-25))} style={{...btnG,minHeight:44}}>Назад</button>
         <button type="button" disabled={!data?.hasMore} onClick={()=>setOffset(n=>n+25)} style={{...btnG,minHeight:44}}>Далее</button>

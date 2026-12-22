@@ -85,7 +85,7 @@ export default function AccountingIncomingPaymentForm({ C, card, inp, btnO, btnG
       {ready && !scopedProjects.length && <p role="status">Нет доступных объектов с подтверждённой компанией.</p>}
       {scopedProjects.some(item => !unique(item)) && <p role="status">Объекты с одинаковыми названиями или повторяющимися ID требуют уточнения. Сохранение для них недоступно.</p>}
       {error && <p role="alert" style={{ color: C.danger }}>{error}</p>}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '10px' }}>
+      <div style={{alignItems:'center', display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '10px' }}>
         <button type="submit" disabled={!ready} style={btnO}>{busy ? 'Сохраняем...' : 'Сохранить поступление'}</button>
         <button type="button" onClick={onClose} style={btnG}>Отмена</button>
       </div>

@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React, {useState} from 'react';
 import useMaterialOptions from '../features/supply/useMaterialOptions';
 import { Check, Plus, X } from 'lucide-react';
@@ -120,17 +121,17 @@ function SupplyRequestForm({
                 {[...new Set([...UNITS, it.unit].filter(Boolean))].map(u=><option key={u}>{u}</option>)}
               </select>
               {items.length>1
-                ? <button onClick={()=>removeItem(idx)} style={{...btnR,padding:'5px 8px'}}><X size={12}/></button>
+                ? <button aria-label="Убрать из списка" title="Убрать из списка" onClick={()=>removeItem(idx)} style={{...btnR,padding:'5px 8px'}}><X size={12}/></button>
                 : <span style={{width:'30px'}}/>}
             </div>
             {badName && <p role="alert" style={{color:C.danger}}>В строке {idx+1} укажите материал</p>}
             {badAmount && <p role="alert" style={{color:C.danger}}>В строке {idx+1} укажите количество больше нуля</p>}
             {(exact ? [exact] : matches.slice(0, 6)).map(row => (
               <div key={JSON.stringify([row.materialName,row.unit,row.workPackage])}>
-                {!exact && <button type="button" style={btnG} onClick={() =>
+                {!exact && <SubmitButton type="button" style={btnG} onClick={() =>
                   updateItem(idx, {materialName:row.materialName, unit:row.unit, workPackage:row.workPackage})}>
                   {row.materialName} · {row.unit} · {row.workPackage}
-                </button>}
+                </SubmitButton>}
                 {row.planQuantity != null && <span> По смете {row.planQuantity} {row.unit} </span>}
                 {excess > 0 && <span role="alert" style={{color:C.danger}}>В заявке сверх сметы {excess} {row.unit}. </span>}
                 {row.available > 0 && <span>На складе {row.available} {row.unit} · можно запросить выдачу</span>}
@@ -158,7 +159,7 @@ function SupplyRequestForm({
       </div>
       {options.error && <p role="status">Не удалось загрузить материалы сметы. Проверьте название и единицу вручную.</p>}
       {error && <p role="alert" style={{color:C.danger,fontSize:'12px'}}>{error}</p>}
-      <div style={{display:'flex',gap:'8px',flexWrap:'wrap'}}>
+      <div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap'}}>
         <button onClick={submitValid} disabled={pending} aria-busy={pending} style={btnO}><Check size={14}/>{pending?'Создание…':'Создать заявку'}</button>
         <button onClick={()=>setShowSupplyForm(false)} disabled={pending} style={btnG}><X size={14}/>Отмена</button>
       </div>

@@ -1,3 +1,4 @@
+import { askText } from '../utils/actionDialogs';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { selectRegulatoryRecords } from '../utils/regulatoryRecordScope';
 import { Bot, Check, Eye, Plus, Search, X } from 'lucide-react';
@@ -33,7 +34,7 @@ export default function ProjectSafetyJournalPanel({
   const [notice,setNotice]=useState('');
   const [updating,setUpdating]=useState(false);
   const change=async(entry,operation)=>{
-    const reason=operation==='cancel'?window.prompt('Причина аннулирования')?.trim():undefined;
+    const reason=operation==='cancel'?(await askText('Причина аннулирования'))?.trim():undefined;
     if (updating || (operation==='cancel' && !reason)) return;
     setUpdating(true);setNotice('');
     try {
@@ -202,7 +203,7 @@ export default function ProjectSafetyJournalPanel({
               }}
               style={{...inp, marginBottom: 0, flex: 1}}
             />
-            <button onClick={() => addParticipant(false)} style={btnO}>
+            <button aria-label="Добавить" title="Добавить" onClick={() => addParticipant(false)} style={btnO}>
               <Plus size={14}/>
             </button>
           </div>
@@ -220,7 +221,7 @@ export default function ProjectSafetyJournalPanel({
           {(newTbEntry.participants || []).map((participant, index) => (
             <div key={index} style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 10px', backgroundColor: C.bg, borderRadius: '6px', marginBottom: '4px', border: '1px solid ' + C.border}}>
               <span style={{fontSize: '12px'}}>{participant}</span>
-              <button
+              <button aria-label="Убрать из списка" title="Убрать из списка"
                 onClick={() => setNewTbEntry({...newTbEntry, participants: (newTbEntry.participants || []).filter((_, idx) => idx !== index)})}
                 style={{...btnR, padding: '2px 6px'}}
               >
@@ -229,7 +230,7 @@ export default function ProjectSafetyJournalPanel({
             </div>
           ))}
 
-          <div style={{display: 'flex', gap: '8px', marginTop: '10px'}}>
+          <div style={{alignItems:'center',flexWrap:'wrap',display: 'flex', gap: '8px', marginTop: '10px'}}>
             <button onClick={saveEntry} disabled={saving} style={btnO}>
               <Check size={14}/>Сохранить
             </button>

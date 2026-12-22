@@ -75,7 +75,7 @@ export default function EstimateImportView({
               Итоги не совпадают. В файле {money(totals.declaredTotal)}, по строкам {money(totals.parsedTotal)}.
               Расхождение {money(totals.difference)}. Перед активацией сверьте черновик с оригиналом.
             </p>}
-            <div style={{display: 'flex', gap: '8px'}}>
+            <div style={{alignItems:'center',flexWrap:'wrap',display: 'flex', gap: '8px'}}>
               <button type="button" onClick={onConfirmImport} style={{padding: '8px 12px'}}>
                 {totals?.totalMismatch || totals?.requiresReview ? 'Сохранить черновик' : 'Сохранить импорт'}
               </button>

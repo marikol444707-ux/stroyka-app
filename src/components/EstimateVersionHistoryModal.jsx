@@ -1,3 +1,4 @@
+import { confirmAction } from '../utils/actionDialogs';
 import EstimateSaveNotice from './EstimateSaveNotice';
 import { estimateMutationPayload, estimateSaveFailure, readEstimateMutationResponse } from '../features/estimates/estimateSaveClient';
 import { captureEstimateSelection, isEstimateSelectionCurrent } from '../features/estimates/useEstimateSelection';
@@ -34,9 +35,9 @@ export default function EstimateVersionHistoryModal({
   if (!showVersionHistory || !selectedEstimate) return null;
 
   const restoreVersion = async (v) => {
-    if(!window.confirm('Восстановить эту версию? Текущие данные будут сохранены как новая запись в истории.')) return;
-    const operation = beginEstimateSave(selectedEstimate);
     const token = captureEstimateSelection(estimateSelectionRef, selectedEstimate.id);
+    if(!(await confirmAction('Восстановить эту версию? Текущие данные будут сохранены как новая запись в истории.'))) return;
+    const operation = beginEstimateSave(selectedEstimate);
     try {
       const ver=await fetch(API+'/estimate-version/'+v.id).then(r=>r.json());
       if (!operation.isCurrent() || !isEstimateSelectionCurrent(estimateSelectionRef, token)) return;
@@ -104,7 +105,7 @@ export default function EstimateVersionHistoryModal({
       <div onClick={e=>e.stopPropagation()} className='mobile-modal' style={{...card,padding:'20px',width:'520px',margin:'20px',maxHeight:'85vh',overflowY:'auto'}}>
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'14px'}}>
           <b style={{color:C.text,fontSize:'15px'}}>📜 История версий: {selectedEstimate.name}</b>
-          <button onClick={()=>setShowVersionHistory(false)} style={{background:'none',border:'none',cursor:'pointer',fontSize:'18px',color:C.textSec}}>×</button>
+          <button aria-label="Закрыть" title="Закрыть" onClick={()=>setShowVersionHistory(false)} style={{background:'none',border:'none',cursor:'pointer',fontSize:'18px',color:C.textSec}}>×</button>
         </div>
         <EstimateSaveNotice state={estimateSaveState} />
         {estimateVersions.length===0?(<p style={{color:C.textMuted,fontSize:'13px',padding:'20px',textAlign:'center'}}>История пуста. Снимки сохраняются автоматически при сохранении изменений сметы.</p>):(

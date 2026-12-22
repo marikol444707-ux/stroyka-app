@@ -30,10 +30,11 @@ test('issue requires the matching advertiser, confirmation and one request per c
   expect(button).toBeDisabled();
   fireEvent.change(buyer,{target:{value:'concrete'}});
   window.confirm.mockReturnValueOnce(false);
-  fireEvent.click(button);
+  await act(async()=>{fireEvent.click(button);});
   expect(send).toHaveBeenCalledTimes(1);
   fireEvent.click(button);
   fireEvent.click(button);
+  await act(async()=>{});
   expect(send).toHaveBeenCalledTimes(2);
   expect(JSON.parse(send.mock.calls[1][1].body)).toMatchObject({action:'issue',partner:'concrete',price:'15000,01',version:3});
   await act(async()=>finish(ok(row)));
@@ -47,7 +48,7 @@ test('blocked launch, cancelled refund and a rejected payment do not report succ
   fireEvent.change(screen.getByLabelText('Номер операции'),{target:{value:'N1'}});
   fireEvent.change(screen.getByLabelText('Сумма, ₽'),{target:{value:'0,50'}});
   window.confirm.mockReturnValueOnce(false);
-  fireEvent.click(screen.getByText('Подтвердить возврат'));
+  await act(async()=>{fireEvent.click(screen.getByText('Подтвердить возврат'));});
   expect(send).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByText('Учесть поступление'));
   expect(await screen.findByRole('alert')).toHaveTextContent('Номер уже учтён');
@@ -100,7 +101,7 @@ test('owner suspends just the chosen advertiser, including confirmation and revi
   expect(pause).toBeDisabled();
   fireEvent.change(screen.getByLabelText('Причина решения по ДемоБетон'),{target:{value:'Проверка жалобы'}});
   window.confirm.mockReturnValueOnce(false);
-  fireEvent.click(pause);
+  await act(async()=>{fireEvent.click(pause);});
   expect(send).toHaveBeenCalledTimes(1);
   fireEvent.click(pause);
   fireEvent.click(pause);
@@ -163,3 +164,9 @@ test('a changed basis disables closing and accepted terms print on the act',asyn
   const closed={...offer,date:'2026-12-23',acceptedAt:'2026-12-23T10:00:00Z'};
   expect(documentText({...finished,state:{...finished.state,closed}},'Акт')).toContain('Сумма согласована директором рекламодателя');
 });
+
+jest.mock('../../utils/actionDialogs', () => ({
+  ...jest.requireActual('../../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

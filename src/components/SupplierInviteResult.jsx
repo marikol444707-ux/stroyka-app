@@ -12,7 +12,7 @@ export default function SupplierInviteResult({C, btnO, btnG, generatedInviteLink
         </div>
         <p style={{margin:'8px 0 0',fontSize:'11px',color:C.textSec}}>Код: <b>{generatedInviteLink.code}</b> · Истекает: {generatedInviteLink.expiresAt?new Date(generatedInviteLink.expiresAt).toLocaleDateString('ru-RU'):'через 14 дней'}</p>
       </div>
-      <div style={{display:'flex',gap:'8px'}}>
+      <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
         <button onClick={()=>{navigator.clipboard.writeText(generatedInviteLink.link).then(()=>{alert('Ссылка скопирована в буфер обмена');}).catch(()=>{alert('Скопируйте вручную');});}} style={btnO}><Copy size={14}/>Скопировать ссылку</button>
         <button onClick={()=>{setGeneratedInviteLink(null);}} style={btnG}>Создать ещё одну</button>
         <button onClick={()=>{setShowSupplierInviteModal(false);setGeneratedInviteLink(null);}} style={btnG}>Закрыть</button>

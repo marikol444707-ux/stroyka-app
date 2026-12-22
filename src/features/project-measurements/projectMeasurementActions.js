@@ -1,3 +1,5 @@
+import { confirmAction } from '../../utils/actionDialogs';
+import { checkedWrite } from '../../utils/checkedWrite';
 import { createMeasurementDocForm } from './projectMeasurementInitialForms';
 
 const alertMessage = (message) => {
@@ -5,12 +7,6 @@ const alertMessage = (message) => {
     window.alert(message);
   }
 };
-
-const confirmMessage = (message) => (
-  typeof window !== 'undefined' && typeof window.confirm === 'function'
-    ? window.confirm(message)
-    : false
-);
 
 export function createProjectMeasurementActions({
   API,
@@ -36,7 +32,7 @@ export function createProjectMeasurementActions({
       alertMessage('Укажите название или загрузите файл/фото');
       return;
     }
-    await fetch(API + '/project-measurements', {
+    if (!await checkedWrite(API + '/project-measurements', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({
@@ -46,24 +42,24 @@ export function createProjectMeasurementActions({
         roomsCreated: Number(newMeasurementDoc.roomsCreated || 0),
         uploadedBy: user.name,
       }),
-    });
+    })) return false;
     setNewMeasurementDoc(createMeasurementDocForm());
     setShowMeasurementForm(false);
     await refreshData();
   };
 
   const updateMeasurement = async (doc, patch) => {
-    await fetch(API + '/project-measurements/' + doc.id, {
+    if (!await checkedWrite(API + '/project-measurements/' + doc.id, {
       method: 'PUT',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(patch),
-    });
+    })) return false;
     await refreshData();
   };
 
   const deleteMeasurement = async (doc) => {
-    if (!confirmMessage('Удалить исходник «' + (doc.title || doc.docType || 'обмер') + '»?')) return;
-    await fetch(API + '/project-measurements/' + doc.id, {method: 'DELETE'});
+    if (!(await confirmAction('Удалить исходник «' + (doc.title || doc.docType || 'обмер') + '»?'))) return;
+    if (!await checkedWrite(API + '/project-measurements/' + doc.id, {method: 'DELETE'})) return false;
     await refreshData();
   };
 
@@ -85,16 +81,16 @@ export function createProjectMeasurementActions({
   };
 
   const acceptRoomDraft = async (draft) => {
-    await fetch(API + '/measurement-room-drafts/' + draft.id + '/accept', {method: 'POST'});
+    if (!await checkedWrite(API + '/measurement-room-drafts/' + draft.id + '/accept', {method: 'POST'})) return false;
     await refreshData();
   };
 
   const rejectRoomDraft = async (draft) => {
-    await fetch(API + '/measurement-room-drafts/' + draft.id, {
+    if (!await checkedWrite(API + '/measurement-room-drafts/' + draft.id, {
       method: 'PUT',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({status: 'Отклонено'}),
-    });
+    })) return false;
     await refreshData();
   };
 

@@ -134,7 +134,7 @@ export default function WorkAssignmentStatusPanel({
       </button>
 
       {rowsExpanded && <div>
-        <div role="group" aria-label="Фильтр работ" style={{display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px'}}>
+        <div role="group" aria-label="Фильтр работ" style={{alignItems:'center',display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px'}}>
           <button type="button" aria-pressed={activeView === 'assigned'} onClick={() => {setView('assigned'); setPendingRemovalId(null); setActionError('');}} style={activeView === 'assigned' ? {...btnG, borderColor: C.successBorder, color: C.success} : btnG}>Выдано ({stats.assignedRows})</button>
           <button type="button" aria-pressed={activeView === 'unassigned'} onClick={() => {setView('unassigned'); setPendingRemovalId(null); setActionError('');}} style={activeView === 'unassigned' ? {...btnG, borderColor: C.warningBorder, color: C.warning} : btnG}>Не выдано ({stats.unassignedRows})</button>
         </div>

@@ -146,7 +146,7 @@ export default function ProjectBudgetAdjustmentPanel({
             ))}
           </div>
           <p style={{color:C.textSec,fontSize:'11px',margin:'9px 0'}}>Будет записано одно неизменяемое событие по сверке № {preview.reconciliationId}. Отменить его редактированием истории нельзя.</p>
-          <div style={{display:'flex',gap:'7px',flexWrap:'wrap'}}>
+          <div style={{alignItems:'center',display:'flex',gap:'8px',flexWrap:'wrap'}}>
             <button disabled={approving} onClick={approve} style={{...btnGr,padding:'7px 11px',fontSize:'12px'}}><CheckCircle2 size={14}/>{approving?'Применение…':'Подтвердить изменение бюджета'}</button>
             <button disabled={approving} onClick={()=>setPreview(null)} style={{...btnG,padding:'7px 11px',fontSize:'12px'}}><X size={14}/>Отмена</button>
           </div>

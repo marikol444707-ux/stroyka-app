@@ -151,7 +151,7 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
     setGeneratedInviteLink,
     setGenerating,
     setGeneratingPricelist,
-    setMaterialTransfers,
+    setNewTransfer,
     setNewAccountable,
     setNewExpense,
     setNewInvoice,
@@ -588,7 +588,7 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
           setWarehouseTab={setWarehouseTab}
           navigateTo={navigateTo}
           API={API}
-          setMaterialTransfers={setMaterialTransfers}
+          setNewTransfer={setNewTransfer}
           setShowTransferForm={setShowTransferForm}
           setSelectedWarehouseProject={setSelectedWarehouseProject}
           setAddExpenseProject={setAddExpenseProject}

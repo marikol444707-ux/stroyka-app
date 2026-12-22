@@ -92,7 +92,7 @@ export default function RegisterPage({
           <div style={{ marginTop: '12px', padding: '14px', backgroundColor: C.bg, border: '1.5px solid ' + C.border, borderRadius: '10px' }}>
             <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '10px' }}>📋 Данные компании (можно заполнить позже в кабинете)</b>
             <input placeholder="Название компании *" value={regSupplierData.companyName} onChange={(e) => setRegSupplierData({ ...regSupplierData, companyName: e.target.value })} style={inp} />
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+            <div className="grid-2-mobile-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
               <input placeholder="ИНН" value={regSupplierData.inn} onChange={(e) => setRegSupplierData({ ...regSupplierData, inn: e.target.value })} style={{ ...inp, marginBottom: '8px' }} />
               <input placeholder="КПП" value={regSupplierData.kpp} onChange={(e) => setRegSupplierData({ ...regSupplierData, kpp: e.target.value })} style={{ ...inp, marginBottom: '8px' }} />
             </div>
@@ -100,7 +100,7 @@ export default function RegisterPage({
             <input placeholder="Юридический адрес" value={regSupplierData.legalAddress} onChange={(e) => setRegSupplierData({ ...regSupplierData, legalAddress: e.target.value })} style={inp} />
             <input placeholder="Телефон" value={regSupplierData.phone} onChange={(e) => setRegSupplierData({ ...regSupplierData, phone: e.target.value })} style={inp} />
             <input placeholder="Банк" value={regSupplierData.bank} onChange={(e) => setRegSupplierData({ ...regSupplierData, bank: e.target.value })} style={inp} />
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '8px' }}>
+            <div className="grid-2-mobile-1" style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '8px' }}>
               <input placeholder="БИК" value={regSupplierData.bik} onChange={(e) => setRegSupplierData({ ...regSupplierData, bik: e.target.value })} style={{ ...inp, marginBottom: '8px' }} />
               <input placeholder="Расчётный счёт" value={regSupplierData.account} onChange={(e) => setRegSupplierData({ ...regSupplierData, account: e.target.value })} style={{ ...inp, marginBottom: '8px' }} />
             </div>

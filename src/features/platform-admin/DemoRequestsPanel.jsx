@@ -1,3 +1,5 @@
+import SubmitButton from '../../components/common/SubmitButton';
+import { confirmAction } from '../../utils/actionDialogs';
 import { useState } from 'react';
 
 import { buildCompanyOnboardingResult } from './companyOnboarding';
@@ -85,9 +87,9 @@ export default function DemoRequestsPanel({
 
   const toggleSample = async () => {
     if (sample) {
-      const accepted = window.confirm(
+      const accepted = (await confirmAction(
         'Пересоздать учебную демо-компанию? Будут удалены только её примеры. Клиентские компании не изменятся.',
-      );
+      ));
       if (!accepted) return;
     }
     setBusy(true);
@@ -205,10 +207,10 @@ export default function DemoRequestsPanel({
           <div style={{ display: 'flex', gap: '6px', marginTop: '8px', flexWrap: 'wrap' }}>
             <button type="button" onClick={() => openDraft(request)} style={{ ...btnO, padding: '4px 10px', fontSize: '11px' }}>Создать компанию</button>
             {request.status === 'Новая' && (
-              <button type="button" onClick={async () => { await sendJson('/demo-requests/' + request.id, { method: 'PUT', body: JSON.stringify({ status: 'Обработана' }) }); if (onReload) onReload(); }} style={{ ...btnGr, padding: '4px 10px', fontSize: '11px' }}>✓ Обработана</button>
+              <SubmitButton type="button" onClick={async () => { await sendJson('/demo-requests/' + request.id, { method: 'PUT', body: JSON.stringify({ status: 'Обработана' }) }); if (onReload) onReload(); }} style={{ ...btnGr, padding: '4px 10px', fontSize: '11px' }}>✓ Обработана</SubmitButton>
             )}
             {request.status === 'Новая' && (
-              <button type="button" onClick={async () => { await sendJson('/demo-requests/' + request.id, { method: 'PUT', body: JSON.stringify({ status: 'Отклонена' }) }); if (onReload) onReload(); }} style={{ ...btnR, padding: '4px 10px', fontSize: '11px' }}>✕ Отклонить</button>
+              <SubmitButton type="button" onClick={async () => { await sendJson('/demo-requests/' + request.id, { method: 'PUT', body: JSON.stringify({ status: 'Отклонена' }) }); if (onReload) onReload(); }} style={{ ...btnR, padding: '4px 10px', fontSize: '11px' }}>✕ Отклонить</SubmitButton>
             )}
           </div>
           {draftRequestId === request.id && (

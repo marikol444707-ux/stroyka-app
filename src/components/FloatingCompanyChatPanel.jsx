@@ -53,7 +53,7 @@ export default function FloatingCompanyChatPanel({
       <div style={{position:'fixed',bottom:`calc(${isMobile?'72px':'70px'} + var(--safe-bottom))`,left:isMobile?'max(12px, var(--safe-left))':undefined,right:'max(12px, var(--safe-right))',width:isMobile?'auto':'340px',maxWidth:'calc(100vw - var(--safe-left) - var(--safe-right) - 24px)',maxHeight:'calc(100dvh - var(--safe-top) - var(--safe-bottom) - 96px)',height:isMobile?'min(70dvh, 520px, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 96px))':'460px',backgroundColor:'#0f172a',borderRadius:'16px',zIndex:400,display:'flex',flexDirection:'column',boxShadow:'0 8px 32px rgba(0,0,0,0.5)',border:'1px solid rgba(148,163,184,0.18)',boxSizing:'border-box',overflow:'hidden'}}>
         <div style={{padding:'16px',borderBottom:'1px solid rgba(148,163,184,0.18)',display:'flex',justifyContent:'space-between',alignItems:'center'}}>
           <b style={{color:'#f8fafc',fontSize:'16px'}}>💬 Чат</b>
-          <button type="button" aria-label="Закрыть чат" onClick={closeChat} style={{minWidth:44,minHeight:44,background:'none',border:'none',cursor:'pointer',color:'#94a3b8'}}><X size={20}/></button>
+          <button  title="Закрыть чат" type="button" aria-label="Закрыть чат" onClick={closeChat} style={{minWidth:44,minHeight:44,background:'none',border:'none',cursor:'pointer',color:'#94a3b8'}}><X size={20}/></button>
         </div>
         <div style={{flex:1,overflowY:'auto',padding:'12px',display:'flex',flexDirection:'column',gap:'8px'}}>
           {messages.slice(-20).map((msg,i)=>(
@@ -68,7 +68,7 @@ export default function FloatingCompanyChatPanel({
           ))}
           {messages.length===0&&<div style={{textAlign:'center',color:'#94a3b8',padding:'30px',fontSize:'14px'}}>Нет сообщений</div>}
         </div>
-        <div style={{padding:'12px',borderTop:'1px solid rgba(148,163,184,0.18)',display:'flex',gap:'8px',minWidth:0}}>
+        <div style={{alignItems:'center',flexWrap:'wrap',padding:'12px',borderTop:'1px solid rgba(148,163,184,0.18)',display:'flex',gap:'8px',minWidth:0}}>
           <button type="button" aria-label="Прикрепить фото" title="Прикрепить фото"
             onClick={()=>photoInput.current?.click()}
             style={{minWidth:44,minHeight:44,background:'#1e293b',border:'1px solid #475569',borderRadius:10,cursor:'pointer'}}>
@@ -82,7 +82,7 @@ export default function FloatingCompanyChatPanel({
             if (url) await sendMessage('[Фото]',url);
           }}/>
           <input placeholder="Сообщение..." value={companyChatInput||''} onChange={e=>updateInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&companyChatInput?.trim()){e.preventDefault();send();}}} style={{flex:1,minWidth:0,padding:'10px 14px',backgroundColor:'rgba(30,41,59,0.8)',border:'1px solid rgba(148,163,184,0.18)',borderRadius:'12px',color:'#f8fafc',fontSize:'13px',outline:'none'}}/>
-          <button type="button" aria-label="Отправить сообщение" onClick={send} style={{minWidth:44,minHeight:44,padding:'10px 16px',backgroundColor:'#ea580c',border:'none',borderRadius:'12px',color:'white',cursor:'pointer'}}><MessageSquare size={16}/></button>
+          <button  title="Отправить сообщение" type="button" aria-label="Отправить сообщение" onClick={send} style={{minWidth:44,minHeight:44,padding:'10px 16px',backgroundColor:'#ea580c',border:'none',borderRadius:'12px',color:'white',cursor:'pointer'}}><MessageSquare size={16}/></button>
         </div>
       </div>
     </>

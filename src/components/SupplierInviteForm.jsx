@@ -34,7 +34,7 @@ export default function SupplierInviteForm({C, inp, btnO, btnG, supplierInviteFo
       </select>
       <label style={{fontSize:'12px',color:C.textSec,display:'block',marginBottom:'4px'}}>Срок действия ссылки (дней)</label>
       <input type='number' value={supplierInviteForm.expiresInDays} onChange={e=>setSupplierInviteForm({...supplierInviteForm,expiresInDays:Number(e.target.value)})} style={inp}/>
-      <div style={{display:'flex',gap:'8px',marginTop:'12px'}}>
+      <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px',marginTop:'12px'}}>
         <button type="button" disabled={busy} onClick={create} style={{...btnO,minHeight:44}}><Check size={14}/>{busy?'Создаю…':'Создать ссылку'}</button>
         <button onClick={()=>setShowSupplierInviteModal(false)} style={btnG}><X size={14}/>Отмена</button>
       </div>

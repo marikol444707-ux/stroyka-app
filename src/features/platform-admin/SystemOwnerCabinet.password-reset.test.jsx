@@ -1,4 +1,4 @@
-import {fireEvent, render, screen} from '@testing-library/react';
+import {act, fireEvent, render, screen} from '@testing-library/react';
 
 import SystemOwnerCabinet from './SystemOwnerCabinet';
 
@@ -107,7 +107,7 @@ describe('SystemOwnerCabinet client access reset', () => {
 
   test('asks for confirmation, then shows the one-time link, its expiry and copy', async () => {
     await openUsers();
-    fireEvent.click(screen.getByRole('button', {name: 'Сбросить доступ'}));
+    await act(async()=>{fireEvent.click(screen.getByRole('button', {name: 'Сбросить доступ'}));});
     expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('anna@client.test'));
     expect(window.confirm.mock.calls[0][0]).toContain('Пароль вы не увидите');
     const post = global.fetch.mock.calls.find(([, options]) => options && options.method === 'POST' && String(options.body || '').includes('{}'));
@@ -122,7 +122,7 @@ describe('SystemOwnerCabinet client access reset', () => {
   test('does not issue a link when confirmation is cancelled', async () => {
     window.confirm = jest.fn(() => false);
     await openUsers();
-    fireEvent.click(screen.getByRole('button', {name: 'Сбросить доступ'}));
+    await act(async()=>{fireEvent.click(screen.getByRole('button', {name: 'Сбросить доступ'}));});
     expect(global.fetch.mock.calls.some(([url]) => String(url).includes('/password-reset-link'))).toBe(false);
     expect(screen.queryByText(resetLink)).not.toBeInTheDocument();
   });
@@ -134,3 +134,9 @@ describe('SystemOwnerCabinet client access reset', () => {
     expect(screen.queryByRole('button', {name: 'Сбросить доступ'})).not.toBeInTheDocument();
   });
 });
+
+jest.mock('../../utils/actionDialogs', () => ({
+  ...jest.requireActual('../../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

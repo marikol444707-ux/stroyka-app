@@ -137,3 +137,9 @@ describe('supply request leadership fallback UI', () => {
     expect(refreshData).toHaveBeenCalled();
   });
 });
+
+jest.mock('../../utils/actionDialogs', () => ({
+  ...jest.requireActual('../../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

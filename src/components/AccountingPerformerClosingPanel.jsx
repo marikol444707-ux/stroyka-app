@@ -449,7 +449,7 @@ export default function AccountingPerformerClosingPanel({
           <b style={{ color: C.text, fontSize: '15px' }}>📘 Закрытие исполнителей</b>
           <p style={{ color: C.textSec, margin: '3px 0 0', fontSize: '12px' }}>Подтвержденные работы ЖПР → акт/реестр бухгалтерии → авансы, удержания, остаток к выплате.</p>
         </div>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        <div style={{alignItems:'center', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
             onClick={saveAllClosingActs}
             disabled={savingKey || actGroups.every(group => existingActFor(group.staffId, group.performerName, group.project, group.workPackage))}
@@ -476,7 +476,7 @@ export default function AccountingPerformerClosingPanel({
 
       <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: C.bg }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: '10px' }}>
-          <input type="month" value={month} onChange={event => { setMonth(event.target.value); setActionError(''); }} style={{ ...inp, marginBottom: 0 }} />
+          <label className="form-date">Месяц закрытия · мм.гггг<input type="month" value={month} onChange={event => { setMonth(event.target.value); setActionError(''); }} style={{ ...inp, marginBottom: 0 }} /></label>
           <select value={projectFilter} onChange={event => setProjectFilter(event.target.value)} style={{ ...inp, marginBottom: 0 }}>
             <option value="">Все объекты</option>
             {projectNames.map(name => <option key={name} value={name}>{name}</option>)}
@@ -536,7 +536,7 @@ export default function AccountingPerformerClosingPanel({
                 <div><p style={{ color: C.textMuted, margin: 0, fontSize: '10px' }}>Авансы</p><b style={{ color: C.warning }}>{money(group.advances)}</b></div>
                 <div><p>Инструмент: {money(group.toolDeductions)}</p><p style={{ color: C.textMuted, margin: 0, fontSize: '10px' }}>Удержание</p><b style={{ color: C.warning }}>{money(group.retention)}</b></div>
                 <div><p style={{ color: C.textMuted, margin: 0, fontSize: '10px' }}>Выплачено / остаток</p><b style={{ color: C.info }}>{money(group.paid)} / {money(group.payable)}</b></div>
-                <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                   <button
                     onClick={event => {
                       event.stopPropagation();

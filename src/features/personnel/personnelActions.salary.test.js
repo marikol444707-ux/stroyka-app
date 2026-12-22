@@ -62,3 +62,5 @@ test('lost salary response has no automatic retry or success notification',async
   const setter=jest.fn();expect(await salaryActions(setter).paySalary(salaryRow,'2026-07')).toBe(false);
   expect(fetch).toHaveBeenCalledTimes(1);expect(setter).not.toHaveBeenCalled();expect(alert).toHaveBeenCalledWith(expect.stringContaining('Ответ о выплате не получен'));
 });
+
+jest.mock('../../utils/actionDialogs',()=>({confirmAction: message=>global.confirm(message)}));

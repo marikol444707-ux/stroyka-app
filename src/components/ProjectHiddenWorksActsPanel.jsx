@@ -1,3 +1,4 @@
+import { confirmAction } from '../utils/actionDialogs';
 import React from 'react';
 import HiddenActInternalReview from './HiddenActInternalReview';
 import { API } from '../api';
@@ -74,7 +75,7 @@ export default function ProjectHiddenWorksActsPanel({
   };
 
   const deleteAct = async (act) => {
-    if (!window.confirm('Удалить акт ' + act.actNumber + '?')) return;
+    if (!(await confirmAction('Удалить акт ' + act.actNumber + '?'))) return;
     const res = await fetch(API + '/hidden-works-acts/' + act.id, {method: 'DELETE'});
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
@@ -160,11 +161,11 @@ export default function ProjectHiddenWorksActsPanel({
                         userRole={userRole} setHiddenActs={setHiddenActs} C={C} />
                     </td>
                     <td style={tblC} onClick={event => event.stopPropagation()}>
-                      <div style={{display: 'flex', gap: '4px'}}>
-                        <button onClick={() => setEditingAct(act)} title="Открыть карточку" style={{...btnB, padding: '3px 7px'}}>✏️</button>
-                        <button onClick={() => showPreview(buildHiddenActContent(act), 'АОСР № ' + act.actNumber)} title="Печать по СНиП" style={{...btnG, padding: '3px 7px'}}>🖨️</button>
+                      <div style={{alignItems:'center',flexWrap:'wrap',display: 'flex', gap: '8px'}}>
+                        <button aria-label="Открыть карточку" onClick={() => setEditingAct(act)} title="Открыть карточку" style={{...btnB, padding: '3px 7px'}}>✏️</button>
+                        <button aria-label="Печать по СНиП" onClick={() => showPreview(buildHiddenActContent(act), 'АОСР № ' + act.actNumber)} title="Печать по СНиП" style={{...btnG, padding: '3px 7px'}}>🖨️</button>
                         {showDelete && (
-                          <button onClick={() => deleteAct(act)} title="Удалить" style={{...btnR, padding: '3px 7px'}}>🗑️</button>
+                          <button aria-label="Удалить" onClick={() => deleteAct(act)} title="Удалить" style={{...btnR, padding: '3px 7px'}}>🗑️</button>
                         )}
                       </div>
                     </td>

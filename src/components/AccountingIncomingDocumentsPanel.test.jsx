@@ -276,3 +276,9 @@ test('archived invoices stay available, never inferred from an ambiguous site na
  expect(groups.get('unassigned').invoices).toEqual(bills.slice(2));
  expect(groups.get('project-1').invoices).toEqual(bills.slice(0,1));
 });
+
+jest.mock('../utils/actionDialogs', () => ({
+  ...jest.requireActual('../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));
