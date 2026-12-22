@@ -59,6 +59,11 @@ export default function AccountingDocumentsPanel({
 
   const [statement, setStatement] = useState({});
   const scope = selectedProject && [selectedProject.companyId,selectedProject.id].join('/');
+  const currentScope = React.useRef(null);
+  React.useLayoutEffect(()=>{
+    currentScope.current=scope;
+    return ()=>{currentScope.current=null;};
+  },[scope]);
   const fields = statement.scope===scope ? statement : {scope, date:statementToday()};
   const handleDocAction = async (doc, project) => {
     if (doc === 'Паспорт') showPreview(buildPassportContent(project), 'Паспорт объекта');
@@ -88,7 +93,9 @@ export default function AccountingDocumentsPanel({
       showPreview(buildVATBookContent(qStart.toISOString().split('T')[0], today.toISOString().split('T')[0]), 'Книга НДС — текущий квартал');
     }
     if (doc === 'М-2') {
-      const active = rows => (rows || []).filter(row => row.id && row.name && row.active !== false && !row.archived && !['Уволен','Отключён'].includes(row.status));
+      const ownerId=Number(project.companyId);
+      const active = rows => (rows || []).filter(row => ownerId>0 && Number(row.companyId ?? row.company_id)===ownerId &&
+        row.id && row.name && row.active !== false && !row.archived && !['Уволен','Отключён'].includes(row.status));
       const partners = active(suppliers);
       const employees = active(staff);
       if (!partners.length || !employees.length) {
@@ -101,7 +108,7 @@ export default function AccountingDocumentsPanel({
         {name:'receiver',label:'Сотрудник',options:choices(employees),required:true},
         {name:'passport',label:'Серия и номер паспорта получателя',required:true},
       ]});
-      if (!answer) return;
+      if (!answer || currentScope.current!==scope) return;
       const supplier = partners.find(row => String(row.id)===answer.supplier);
       const employee = employees.find(row => String(row.id)===answer.receiver);
       if (supplier && employee) showPreview(buildM2Content(supplier, [], project.name, employee.name, answer.passport.trim()), 'М-2 Доверенность');
