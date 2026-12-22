@@ -207,3 +207,16 @@ test('return adjustment changes the debt and keeps the original invoice and actu
   expect(screen.queryByText(/Долг поставщикам/)).toBeNull();
   expect(screen.getByText(/переплата 200,00/)).toBeInTheDocument();
 });
+
+test('the project payment register nets a cancelled brigade instalment', () => {
+  const payment = { id: 30, companyId: 2, projectId: 10, projectName: 'Жилой комплекс',
+    note: 'Оплата бригаде Монтаж', amount: 50.25, workPackage: 'Электрика' };
+  render(<CompanyGroups extra={{ supplierInvoices: [], projectPaymentInAmount: () => 0,
+    projectPayments: [payment, {...payment, id: 31}, {...payment, id: 32, amount: -50.25,
+      note: 'Сторно платежа #30: Оплата бригаде Монтаж', reversedBrigadePaymentId: 30}] }} />);
+  const group = screen.getByRole('button', { name: /Строй А/ });
+  expect(group).toHaveTextContent('Поступило: 0,00 ₽ · Оплачено: 50,25 ₽');
+  fireEvent.click(group);
+  expect(screen.getByText(/Сторно платежа #30/).parentElement).toHaveTextContent('-50,25 ₽');
+  expect(screen.getByText(/Сторно платежа #30/)).toHaveTextContent('Электрика');
+});

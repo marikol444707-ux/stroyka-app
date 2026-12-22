@@ -430,6 +430,74 @@ class MaterialSettlementPostgresTests(unittest.TestCase):
         self.api("director", "POST", self.contract_path + "/acts", payload, expected=409)
         self.assertEqual(self.snapshot(), before)
 
+    def legacy_contract(self, quantity=1, rate='100.50', lines=1):
+        contract = self.sql("""INSERT INTO brigade_contracts(company_id,project_id,project_name,work_package,
+            brigade_name,contractor_type,contractor_id,status,total_amount,act_scan_url,settlement_version)
+            SELECT company_id,project_id,project_name,'Электрика',brigade_name,contractor_type,contractor_id,
+                   status,100.50,%s,1 FROM brigade_contracts WHERE id=%s RETURNING id""",
+            (self.registered_signature_file(), self.contract_id))[0][0]
+        for _ in range(lines):
+            self.sql("""INSERT INTO brigade_contract_items(contract_id,description,unit,quantity,done_quantity,
+                      price_brigade,work_package) VALUES (%s,'Synthetic legacy','м',1,%s,%s,'Электрика')""",
+                     (contract, quantity, rate))
+        return contract
+
+    def legacy_payment(self, contract, amount, expected=200):
+        return self.api("director", "POST", "/brigade-payments", {
+            "contractId": contract, "paidDate": "2026-12-22", "amount": amount,
+        }, expected=expected)
+
+    def test_equal_instalments_on_signed_act_both_reach_project_report(self):
+        act, _ = self.create_act()
+        self.sign_act(act["id"])
+        ids = set()
+        for remaining in ("10.00", "5.00"):
+            payload = self.payment_payload(act["id"], "5.00", expectedRemainingAmount=remaining)
+            paid = self.api("director", "POST", "/brigade-payments", payload)
+            ids.add(paid["projectPaymentId"])
+        rows = self.api("director", "GET", "/project-payments")
+        self.assertEqual({row["id"] for row in rows}, ids)
+        self.assertEqual(sum(row["amount"] for row in rows), 10)
+        self.assertFalse(any(row["id"] in ids for row in self.api("stranger", "GET", "/project-payments")))
+
+    def test_legacy_payment_and_reversal_keep_package_and_exact_pair(self):
+        contract = self.legacy_contract()
+        payments = [self.legacy_payment(contract, "50.25") for _ in range(2)]
+        for idx, pay in enumerate(payments):
+            result = self.api("director", "DELETE", "/brigade-payments/" + str(pay["id"]))
+            rows = self.api("director", "GET", "/project-payments")
+            self.assertEqual(len(rows), 3 + idx)
+            self.assertTrue(all(row["workPackage"] == "Электрика" for row in rows))
+            undo = next(row for row in rows if row["id"] == result["projectPaymentReversalId"])
+            self.assertEqual(undo["reversedBrigadePaymentId"], pay["projectPaymentId"])
+            self.assertEqual(sum(row["amount"] for row in rows), 50.25 * (1-idx))
+            self.api("director", "DELETE", "/project-payments/" + str(undo["id"]), expected=409)
+
+    def test_legacy_payment_cannot_be_cancelled_only_on_project_side(self):
+        pay = self.legacy_payment(self.legacy_contract(), "50.25")
+        before = self.snapshot()
+        self.api("director", "DELETE", "/project-payments/" + str(pay["projectPaymentId"]), expected=409)
+        self.assertEqual(before, self.snapshot())
+
+    def test_mismatched_mirror_does_not_reverse_another_amount_or_project(self):
+        pay = self.legacy_payment(self.legacy_contract(), "50.25")
+        cases = [(99, self.f["project"], "Электрика"), (50.25, "Other object", "Электрика"),
+                 (50.25, self.f["project"], "Вода")]
+        for amount, project, package in cases:
+            self.sql("UPDATE project_payments SET amount=%s,project_name=%s,work_package=%s WHERE id=%s",
+                     (amount, project, package, pay["projectPaymentId"]))
+            before = self.snapshot()
+            self.api("director", "DELETE", "/brigade-payments/" + str(pay["id"]), expected=409)
+            self.assertEqual(before, self.snapshot())
+
+    def test_legacy_limit_matches_contract_with_rounding_per_work(self):
+        for quantity, total, excess in [(0.5, "1.02", "1.03"), (0.3, "0.60", "0.61")]:
+            contract = self.legacy_contract(quantity, "1.01", 2)
+            row = next(r for r in self.api("director", "GET", "/brigade-contracts") if r["id"] == contract)
+            self.assertEqual(Decimal(str(row["doneAmount"])), Decimal(total))
+            self.legacy_payment(contract, excess, expected=400)
+            self.legacy_payment(contract, total)
+
     def test_project_payment_reversal_cannot_bypass_canonical_contract_payment_ledger(self):
         self.confirm_defect()
         act, _ = self.create_act()

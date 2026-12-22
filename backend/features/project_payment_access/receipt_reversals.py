@@ -14,6 +14,16 @@ def payout_label(note):
 
 
 def receipt_reversals(rows):
+    return _pairs(rows, lambda note: not payout_label(note))
+
+
+def brigade_reversals(rows):
+    # Legacy cancellation removes the brigade row. Only pair the two surviving
+    # project entries when the entire generated reference and scope agree.
+    return _pairs(rows, lambda note: note.startswith("Оплата бригаде "))
+
+
+def _pairs(rows, accepts_original):
     """Pair already authorized rows without changing the ledger or assigning an act.
 
     The exact generated reference includes the original primary key and full
@@ -27,7 +37,7 @@ def receipt_reversals(rows):
             continue
         scope = (row["company_id"], row["project_name"], row.get("work_package") or "")
         amount, note = row.get("amount") or 0, row.get("note") or ""
-        if amount > 0 and not payout_label(note):
+        if amount > 0 and accepts_original(note):
             receipts[scope, amount, reversal_note(row["id"], note)] = row["id"]
         elif amount < 0 and note.startswith("Сторно платежа #"):
             cancellations.setdefault((scope, -amount, note), []).append(row["id"])
@@ -55,5 +65,7 @@ def reject_nested_reversal(cur, company, project, package, payment, amount, note
                          CASE WHEN COALESCE(note,'')='' THEN '' ELSE ': ' || note END = %s""",
                 (company, project, package, payment, -amount, note))
     original = cur.fetchone()
+    if original and (original["note"] or "").startswith("Оплата бригаде "):
+        raise HTTPException(409, 'Сторно выплаты бригаде нельзя отменить повторно')
     if original and not payout_label(original["note"]):
         raise HTTPException(409, 'Сторно поступления нельзя отменить повторно. Внесите новое поступление.')

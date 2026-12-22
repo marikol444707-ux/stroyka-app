@@ -1,5 +1,6 @@
 import React from 'react';
 import { isSupplierLedgerPayment, projectPaymentSignedAmountValue } from '../../utils/projectPaymentUtils';
+import { financeRowMatchesProject } from '../../utils/projectEconomyUtils';
 import { formatRub } from '../../utils/formatMoney';
 
 export default function ProjectScheduleTab({
@@ -18,7 +19,7 @@ export default function ProjectScheduleTab({
   workJournal,
 }) {
   const stages = projectStages.filter(stage => stage.projectName === project.name && stage.startDate && stage.endDate);
-  const projectPaymentRows = projectPayments.filter(payment => payment.projectName === project.name);
+  const projectPaymentRows = projectPayments.filter(payment => financeRowMatchesProject(payment, project));
 
   const renderGantt = () => {
     if (stages.length === 0) {
@@ -87,9 +88,8 @@ export default function ProjectScheduleTab({
                   )}
                   <span style={{ fontSize: '11px', color: C.textMuted, marginLeft: '8px' }}>{payment.date}</span>
                 </div>
-                <b style={{ fontSize: '12px', color: ledger && signed < 0 ? C.danger : C.success }}>{ledger
-                  ? (signed >= 0 ? '+' : '') + formatRub(signed)
-                  : '+' + formatRub(Number(payment.amount))}</b>
+                <b style={{ fontSize: '12px', color: signed < 0 ? C.danger : C.success }}>
+                  {(signed >= 0 ? '+' : '') + formatRub(signed)}</b>
               </div>
               );
             })}

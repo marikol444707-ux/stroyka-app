@@ -9,11 +9,12 @@ deps; child-row and amount guards come from this feature's service.
 """
 
 import datetime as dt
-import math
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional
 
 from fastapi import Depends, Header, HTTPException
+
+from ..money import amount_column
 
 try:
     from backend.features.brigade_access.service import (
@@ -139,9 +140,12 @@ def register_brigade_payments_module(app, deps):
             if not (contract["actScanUrl"] or "").strip():
                 raise HTTPException(status_code=400, detail="Оплата заблокирована: загрузите скан подписанного акта")
             amount = require_positive_brigade_amount(data.get("amount"))
-            cur.execute("""SELECT
-                                  COALESCE((SELECT SUM(CASE WHEN COALESCE(quantity,0)>0 THEN GREATEST(0, LEAST(COALESCE(done_quantity,0), COALESCE(quantity,0))) * COALESCE(price_brigade,0) ELSE 0 END)
-                                              FROM brigade_contract_items WHERE contract_id=%s),0) AS done_amount,
+            # Match the contract register and the printed act: round each line before summing.
+            rate = amount_column('bci', 'price_brigade', cur)
+            cur.execute(f"""SELECT
+                                  COALESCE((SELECT SUM(round(GREATEST(0,LEAST(COALESCE(bci.done_quantity,0),
+                                      COALESCE(bci.quantity,0)))::numeric * COALESCE({rate},0),2))
+                                      FROM brigade_contract_items bci WHERE bci.contract_id=%s),0) AS done_amount,
                                   COALESCE((SELECT SUM(COALESCE(amount,0))
                                              FROM brigade_payments
                                              WHERE contract_id=%s AND company_id=%s
@@ -172,9 +176,10 @@ def register_brigade_payments_module(app, deps):
             new_id = cur.fetchone()[0]
             payment_note = "Оплата бригаде " + contract["brigadeName"]
             cur.execute("""INSERT INTO project_payments
-                               (company_id,project_name,amount,note,date,added_by)
-                           VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
-                        (company_id, project_name, amount, payment_note, paid_date, paid_by))
+                               (company_id,project_name,work_package,amount,note,date,added_by)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                        (company_id, project_name, contract.get("workPackage") or "Основная",
+                         amount, payment_note, paid_date, paid_by))
             project_payment_id = cur.fetchone()[0]
             cur.execute("""UPDATE brigade_payments
                            SET project_payment_id=%s
@@ -220,7 +225,7 @@ def register_brigade_payments_module(app, deps):
             company_id = int(contract["companyId"])
             if contract.get('settlementVersion') == 2:
                 raise HTTPException(409, 'Платёж по акту нельзя удалить. Возврат требует отдельной денежной корректировки')
-            cur.execute("""SELECT paid_by,company_id,project_payment_id
+            cur.execute("""SELECT paid_by,company_id,project_payment_id,amount
                            FROM brigade_payments
                            WHERE id=%s AND contract_id=%s
                            FOR UPDATE""", (id, contract["id"]))
@@ -254,17 +259,17 @@ def register_brigade_payments_module(app, deps):
                             (linked_project_payment_id, company_id))
                 if cur.fetchone():
                     raise HTTPException(409, 'Платёж связан с журналом оплат поставщика. Используйте сторно исходной операции.')
-            if project_payment[3] is None:
-                raise HTTPException(
-                    status_code=409,
-                    detail="В денежной проводке не указана сумма. Нужна ручная сверка.",
-                )
-            project_payment_amount = float(project_payment[3])
-            if not math.isfinite(project_payment_amount):
-                raise HTTPException(
-                    status_code=409,
-                    detail="В денежной проводке найдена некорректная сумма. Нужна ручная сверка.",
-                )
+            project_payment_amount = Decimal(str(project_payment[3] or 0))
+            recorded = Decimal(str(row_get(payment, "amount", 3) or 0))
+            if (not project_payment_amount.is_finite() or not recorded.is_finite()
+                    or recorded <= 0 or recorded != project_payment_amount
+                    or (project_payment[1] or "").strip() != contract["projectName"].strip()
+                    or (project_payment[2] and project_payment[2] != contract.get("workPackage"))):
+                raise HTTPException(409, "Сумма, объект или пакет работ расходятся с выплатой бригаде. Нужна сверка.")
+            cur.execute("""SELECT id FROM brigade_payments
+                           WHERE project_payment_id=%s AND id<>%s LIMIT 1""", (linked_project_payment_id, id))
+            if cur.fetchone():
+                raise HTTPException(409, "С одной проводкой связано несколько выплат. Нужна сверка.")
             cur.execute(
                 "DELETE FROM brigade_payments WHERE id=%s AND contract_id=%s AND company_id=%s",
                 (id, contract["id"], company_id),
@@ -275,9 +280,11 @@ def register_brigade_payments_module(app, deps):
             reversal_note = "Сторно платежа #" + str(project_payment[0]) + ": " + payment_note
             cur.execute("""SELECT id FROM project_payments
                            WHERE company_id=%s AND project_name=%s
+                             AND COALESCE(work_package,'')=%s AND id>%s
                              AND amount=%s AND COALESCE(note,'')=%s
                            ORDER BY id DESC LIMIT 1""",
-                        (company_id, reversal_project_name, -project_payment_amount, reversal_note))
+                        (company_id, reversal_project_name, project_payment[2] or "", project_payment[0],
+                         -project_payment_amount, reversal_note))
             existing_reversal = cur.fetchone()
             if existing_reversal:
                 project_payment_reversal_id = existing_reversal[0]

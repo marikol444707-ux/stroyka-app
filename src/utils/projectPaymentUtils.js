@@ -1,9 +1,12 @@
 import { formatRub } from './formatMoney';
 export const isSupplierLedgerPayment = payment => payment?.sourceKind === 'supplier_payment_ledger';
 
+export const isBrigadeReversal = payment => Number.isSafeInteger(payment?.reversedBrigadePaymentId)
+  && payment.reversedBrigadePaymentId > 0 && Number(payment.amount) < 0;
+
 export const projectPaymentSignedAmountValue = (payment) => {
   const amount = Number(payment?.amount || 0);
-  if (isSupplierLedgerPayment(payment)) return -amount;
+  if (isSupplierLedgerPayment(payment) || isBrigadeReversal(payment)) return -amount;
   const note = String(payment?.note || '').trim().toLowerCase();
   const outgoing = (
     amount < 0
@@ -23,14 +26,14 @@ const isLinkedReceipt = payment => [payment?.customerActDocumentId, payment?.rev
   .some(id => Number.isSafeInteger(id) && id > 0);
 
 export const projectPaymentIncomingAmount = payment => {
-  if (isSupplierLedgerPayment(payment)) return 0;
+  if (isSupplierLedgerPayment(payment) || isBrigadeReversal(payment)) return 0;
   if (isLinkedReceipt(payment)) return Number(payment.amount || 0);
   return Math.max(0, projectPaymentSignedAmountValue(payment));
 };
 
 // Ledger reversals reduce supplier expense; they are not customer receipts.
 export const projectPaymentOutgoingAmount = payment => {
-  if (isSupplierLedgerPayment(payment)) return Number(payment.amount || 0);
+  if (isSupplierLedgerPayment(payment) || isBrigadeReversal(payment)) return Number(payment.amount || 0);
   if (isLinkedReceipt(payment)) return 0;
   return Math.max(0, -projectPaymentSignedAmountValue(payment));
 };

@@ -121,6 +121,19 @@ class ProjectPaymentRoutesTest(unittest.TestCase):
         payout=dict(receipt,note='Оплата бригаде')
         self.assertEqual(receipt_reversals([payout,dict(undo,note='Сторно платежа #12: Оплата бригаде')]),{})
 
+    def test_brigade_reversal_needs_one_exact_verified_original_in_same_scope(self):
+        from .receipt_reversals import brigade_reversals
+        payment = dict(id=30, company_id=2, project_name="Школа", work_package="Вода",
+                       verified_owner=True, amount=50, note="Оплата бригаде Монтаж")
+        undo = dict(payment, id=31, amount=-50, note="Сторно платежа #30: Оплата бригаде Монтаж")
+        self.assertEqual(brigade_reversals([payment, undo]), {30: 31})
+        self.assertEqual(brigade_reversals([payment, undo, dict(undo, id=32)]), {})
+        for changes in (dict(company_id=3), dict(project_name="Другой"), dict(work_package=""),
+                        dict(verified_owner=False), dict(operation_id=7), dict(ks_id=4), dict(expense_id=5),
+                        dict(note="Сторно платежа #30: Оплата бригаде Сварка"), dict(amount=-49), dict(id=29)):
+            with self.subTest(changes=changes):
+                self.assertEqual(brigade_reversals([payment, dict(undo, **changes)]), {})
+
     def test_deputy_does_not_get_unclassified_performer_payments(self):
         rows = [dict(id=1,company_id=3,amount=-20,note='Оплата бригаде'),
                 dict(id=2,company_id=3,amount=-21,note='Произвольная заметка',npd_receipt={}),

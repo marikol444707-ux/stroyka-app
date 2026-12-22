@@ -6,7 +6,7 @@ import { ChevronDown, ChevronUp, DollarSign, Plus, Search } from 'lucide-react';
 import AccountingIncomingPaymentForm from './AccountingIncomingPaymentForm';
 import SupplierPaymentDeadline from '../features/supply/SupplierPaymentDeadline';
 import { createAccountingProjectResolver } from '../utils/accountingProjectIdentity';
-import { isSupplierLedgerPayment, projectPaymentObjectCost, projectPaymentOutgoingAmount } from '../utils/projectPaymentUtils';
+import { isBrigadeReversal, isSupplierLedgerPayment, projectPaymentObjectCost, projectPaymentOutgoingAmount } from '../utils/projectPaymentUtils';
 import { formatRub } from '../utils/formatMoney';
 import { supplierInvoiceSettlement } from '../utils/supplierInvoiceSettlement';
 
@@ -204,7 +204,7 @@ export default function AccountingPaymentsPanel({
       [companyLabel, projectName, row.date || row.invoiceDate || row.periodEnd, kind, row.id, note, incoming, outgoing, debt];
     return [
       ...group.incoming.map(p => line(p, p._amountIn < 0 ? 'Сторно поступления' : 'Поступление', p.note, p._amountIn)),
-      ...group.projectOut.map(p => line(p, 'Выплата', (p.note||'')+receiptLabel(p), null, p._amountOut)),
+      ...group.projectOut.map(p => line(p, isBrigadeReversal(p) ? 'Сторно выплаты бригаде' : 'Выплата', (p.note||'')+receiptLabel(p), null, p._amountOut)),
       ...(group.manualExp || []).map(p => line(p, 'Прямой расход', p.note || p.category, null, p.amount)),
       ...group.accountable.map(p => line(p, 'Под отчёт', p.givenTo, null, p.amount)),
       ...group.supplierInv.map(p => line(p, 'Счёт поставщика', p.supplierName, null, null, supplierInvoiceSettlement(p).debt)),

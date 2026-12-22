@@ -1,7 +1,7 @@
 import {signedPiecework} from '../utils/signedPiecework';
 import {portfolioTotals,expenseBasis} from '../utils/projectEconomyUtils';
 import React from 'react';
-import { isSupplierLedgerPayment, projectPaymentObjectCost, projectPaymentOutgoingAmount } from '../utils/projectPaymentUtils';
+import { isBrigadeReversal, isSupplierLedgerPayment, projectPaymentObjectCost, projectPaymentOutgoingAmount } from '../utils/projectPaymentUtils';
 import {
   ACCOUNTING_INVOICE_STATUSES,
   accountingStatusGroupLabels,
@@ -38,7 +38,7 @@ export default function AccountingSummaryPanel({
     const note = String(payment?.note || '').trim().toLowerCase();
     const amount = projectPaymentOutgoingAmount(payment);
     if (isSupplierLedgerPayment(payment) || note.startsWith('оплата счёта')) acc.suppliers += amount;
-    else if (note.startsWith('оплата бригаде') || note.startsWith('выплата исполнителю')) acc.brigades += amount;
+    else if (isBrigadeReversal(payment) || note.startsWith('оплата бригаде') || note.startsWith('выплата исполнителю')) acc.brigades += amount;
     else if (note.startsWith('возмещение')) acc.reimbursements += amount;
     else acc.other += amount;
     return acc;

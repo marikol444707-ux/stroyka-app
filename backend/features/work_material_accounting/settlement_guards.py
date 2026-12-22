@@ -40,8 +40,13 @@ def require_legacy_interim(cur, act_id):
 
 
 def require_legacy_project_payment(cur, payment_id):
-    cur.execute('''SELECT 1 FROM brigade_payments p JOIN brigade_contracts c
+    cur.execute('''SELECT c.settlement_version FROM brigade_payments p LEFT JOIN brigade_contracts c
         ON c.id=p.contract_id AND c.company_id=p.company_id
-        WHERE p.project_payment_id=%s AND c.settlement_version=2 LIMIT 1''', (payment_id,))
-    if cur.fetchone():
+        WHERE p.project_payment_id=%s LIMIT 1''', (payment_id,))
+    link = cur.fetchone()
+    if not link:
+        return
+    version = link['settlement_version'] if isinstance(link, dict) else link[0]
+    if version == 2:
         raise HTTPException(409, 'Этот платёж связан с актом договора. Возврат требует отдельной денежной корректировки')
+    raise HTTPException(409, 'Отмените выплату в договоре бригады, чтобы одновременно обновить долг и расходы объекта')

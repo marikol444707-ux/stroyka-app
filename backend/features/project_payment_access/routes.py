@@ -12,7 +12,7 @@ from typing import Optional
 from ..input_validation import number
 from ..customer_contract_parties import advances
 from .receipt_reversals import (
-    receipt_reversals, reject_cancelled_duplicate, reject_nested_reversal, reversal_note,
+    brigade_reversals, receipt_reversals, reject_cancelled_duplicate, reject_nested_reversal, reversal_note,
 )
 import psycopg2.extras
 from fastapi import Depends, Header, HTTPException
@@ -119,6 +119,11 @@ def register_project_payments_module(app, deps):
             ledger_identity = "ledger.id," if ledger_exists else ""
             # Separate confirmed tool refunds remain separate even with equal date/amount/note.
             ledger_identity += "tool_event.id," if tool_exists else ""
+            # Each brigade posting has its own id, even after its legacy link
+            # is removed on reversal. Preserve candidate pairs before matching.
+            ledger_identity += ("CASE WHEN bp.id IS NOT NULL OR starts_with(pp.note, 'Оплата бригаде ') "
+                                "OR (starts_with(pp.note, 'Сторно платежа #') AND "
+                                "strpos(pp.note, ': Оплата бригаде ') > 0) THEN pp.id END,")
             ks_ready = schema.get("ks_ready", False)
             ks_join = ("LEFT JOIN customer_act_payments kap ON kap.payment_id=pp.id "
                        "AND kap.company_id=pp.company_id") if ks_ready else ""
@@ -153,6 +158,8 @@ def register_project_payments_module(app, deps):
                                     {tool_event} AS tool_event_id,
                                     {reimbursement_columns},{ks_columns},to_jsonb(pp)->'npd_receipt' AS npd_receipt
                                 FROM project_payments pp
+                                LEFT JOIN brigade_payments bp ON bp.project_payment_id=pp.id
+                                    AND bp.company_id=pp.company_id
                                 {ledger_join}
                                 {tool_join}
                                 {ks_join}
@@ -188,13 +195,15 @@ def register_project_payments_module(app, deps):
             cancelled = {row["ks_cancelled_id"] for row in rows
                          if row.get("ks_cancelled_id") and row.get("company_id") in deputies}
             reversals = receipt_reversals(rows)
+            brigade_pairs = brigade_reversals(rows)
+            brigade_originals = {rev: original for original, rev in brigade_pairs.items()}
             originals = {rev: original for original, rev in reversals.items()}
             for row in rows:
                 if row.get("id") in cancelled:
                     continue
                 # An act can have a free-form note. Never infer a safe expense from its text.
                 if row.get('company_id') in deputies and row.get('operation_id') is None:
-                    if row.get('id') in reversals or row.get('npd_receipt') or (float(row.get('amount') or 0) < 0 and not
+                    if row.get('id') in brigade_pairs or row.get('id') in reversals or row.get('npd_receipt') or (float(row.get('amount') or 0) < 0 and not
                             (row.get('expense_id') or row.get('own_expense_id'))):
                         continue
                 if row.get('operation_id') is not None:
@@ -222,6 +231,8 @@ def register_project_payments_module(app, deps):
                 visible.append(row)
             credits=advances.visible_entries(cur,visible) if ks_ready and advances.installed(cur) else {}
             return [{
+                **({"reversedBrigadePaymentId": brigade_originals[row["id"]]}
+                   if row.get("id") in brigade_originals else {}),
                 **({"customerReceiptReversalId":reversals[row["id"]]} if row.get("id") in reversals else {}),
                 **({"reversedCustomerReceiptId":originals[row["id"]]} if row.get("id") in originals else {}),
                 **({"advanceCredits":credits[(row.get("company_id"),row.get("id"))]}
