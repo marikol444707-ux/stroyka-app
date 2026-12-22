@@ -30,7 +30,8 @@ beforeEach(()=>{
    const body=JSON.parse(options.body);commands.push(options);let result=operations.get(body.requestId);
    if(!result){
     if(Number(options.headers['X-Warehouse-Return-Draft-Revision'])!==server.revision)return ok({detail:{code:'warehouse_return_draft_conflict',message:'Черновик возврата изменён в другой вкладке'}},409);
-    result={ok:true,requestId:body.requestId,operationId:20,item:{...allocation,returnedQuantity:body.quantity}};operations.set(body.requestId,result);
+    result={ok:true,requestId:body.requestId,operationId:20,item:{...allocation,returnedQuantity:body.quantity,
+      returns:[{id:2,movementId:51,quantity:body.quantity,reason:body.reason}]}};operations.set(body.requestId,result);
     server={...server,revision:server.revision+1,document:empty(),source:null,lastSave:null,lastOperation:{requestId:body.requestId,operationId:20}};
    }
    if(loseReturn){loseReturn=false;throw Error('Ответ возврата потерян');}
@@ -62,7 +63,13 @@ test('two editors preserve local return input on conflict without automatic over
  const n=writes.length;await act(async()=>new Promise(r=>setTimeout(r,500)));
  expect(writes).toHaveLength(n);expect(within(b.container).getByLabelText('Количество возврата')).toHaveValue('1.');
 });
-async function valid(){await fill();fireEvent.change(screen.getByLabelText('Количество возврата'),{target:{value:'1'}});}
+async function valid(){
+ await fill();
+ fireEvent.change(screen.getByLabelText('Количество возврата'),{target:{value:'1'}});
+ const confirmation=screen.getByLabelText(/Подтверждаю фактический возврат/);
+ expect(confirmation).not.toBeChecked();
+ fireEvent.click(confirmation);
+}
 const submit=()=>fireEvent.click(screen.getByRole('button',{name:'Подтвердить возврат',exact:true}));
 test('lost return response retries the exact command and revision once',async()=>{
  render(<DistributionWorkspace {...props}/>);await valid();loseReturn=true;submit();

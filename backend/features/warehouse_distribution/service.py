@@ -71,13 +71,21 @@ def lock_sources(cur, company_id, lot_ids, *, validate=True):
     return lots, receipts
 
 
-def lock_projects(cur, company_id, project_ids):
+def lock_projects(cur, company_id, project_ids, *, active_destination=False):
     ids = sorted(set(project_ids))
-    cur.execute('''SELECT id,name FROM projects WHERE company_id=%s AND id=ANY(%s)
+    # Existing transfers can still be received or replayed after the project closes.
+    fields = 'id,name,archived,status' if active_destination else 'id,name'
+    cur.execute(f'''SELECT {fields} FROM projects WHERE company_id=%s AND id=ANY(%s)
         ORDER BY id FOR UPDATE''', (company_id, ids))
-    projects = {r['id']: r['name'] for r in cur.fetchall()}
-    if len(projects) != len(ids):
+    rows = cur.fetchall()
+    if len(rows) != len(ids):
         raise HTTPException(404, 'Объект не найден в выбранной компании')
+    if active_destination:
+        for row in rows:
+            status = (row['status'] or '').strip().lower().replace('ё', 'е')
+            if row['archived'] or status in ('завершен', 'архив', 'закрыт', 'закрытый'):
+                conflict('Объект назначения закрыт или в архиве. Выберите действующий объект.')
+    projects = {r['id']: r['name'] for r in rows}
     for name in projects.values():
         if not name or name != name.strip() or name == MAIN:
             conflict('Неоднозначное имя объекта')
@@ -262,7 +270,7 @@ def issue(cur, deps, data, actor):
         owned_quality.verify_distribution_replay(cur, deps, operation_id, data.companyId, replay)
         return replay
     lots, receipts = lock_sources(cur, data.companyId, [r.lotId for r in data.rows])
-    projects = lock_projects(cur, data.companyId, [r.projectId for r in data.rows])
+    projects = lock_projects(cur, data.companyId, [r.projectId for r in data.rows], active_destination=True)
     recipients = company_recipients(cur, data.companyId) if any(r.recipientId for r in data.rows) else {}
     totals = {}
     for row in data.rows:

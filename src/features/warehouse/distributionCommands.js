@@ -71,10 +71,31 @@ function validatePagination(data, ids, beforeId = null) {
     throw new Error('Сервер вернул неизвестный формат пагинации. Обновите данные.');
   }
 }
+function matchesIssue(items, payload) {
+  if (!Array.isArray(items) || !items.length || items.length !== payload.rows.length ||
+      new Set(items.map(item => item?.id)).size !== items.length ||
+      new Set(items.map(item => item?.movementId)).size !== items.length) return false;
+  return items.every((item,index) => {
+    const row = payload.rows[index];
+    return positiveId(item?.id) && positiveId(item.movementId) && item.companyId === payload.companyId &&
+      item.lotId === row.lotId && item.projectId === row.projectId && item.reason === payload.reason &&
+      (item.recipientId ?? null) === (row.recipientId ?? null) &&
+      quantityUnits(item.quantity) === quantityUnits(row.quantity) &&
+      quantityUnits(item.netQuantity) === quantityUnits(row.quantity) && quantityUnits(item.returnedQuantity) === 0;
+  });
+}
+
+function matchesReturn(item, {path,payload}) {
+  const event = Array.isArray(item?.returns) && item.returns[item.returns.length - 1];
+  return positiveId(item?.id) && path === '/warehouse-distributions/' + item.id + '/returns' &&
+    item.companyId === payload.companyId && positiveId(event?.id) && positiveId(event.movementId) &&
+    event.reason === payload.reason && quantityUnits(event.quantity) === quantityUnits(payload.quantity);
+}
+
 export function validateCommandResult(data, command) {
-  const valid = data?.ok === true && data.requestId === command.id
-    && (command.path.endsWith('/returns') ? Number.isInteger(data.item?.id) : Array.isArray(data.items)
-      && data.items.length === command.payload.rows.length && data.items.every(item => Number.isInteger(item?.id)));
+  const valid = data?.ok === true && !data.error && !data.detail && positiveId(data.operationId) &&
+    data.requestId === command.id && (command.path.endsWith('/returns')
+      ? matchesReturn(data.item, command) : matchesIssue(data.items, command.payload));
   if (!valid) throw new Error('Результат операции не подтверждён сервером. Повторите тот же запрос.');
 }
 
@@ -108,34 +129,71 @@ export function saveTransferCommand(companyId, command, userId) {
 export function clearTransferCommand(companyId, id, userId) {
   if (readTransferCommand(companyId, userId)?.id === id) sessionStorage.removeItem(transferKey(companyId, userId));
 }
+export function activeDestination(project, companyId) {
+  const status = String(project.status || '').trim().toLowerCase().replace(/ё/g, 'е');
+  return Number(project.companyId ?? project.company_id) === companyId && positiveId(Number(project.id)) &&
+    !project.archived && !['завершен', 'архив', 'закрыт', 'закрытый'].includes(status);
+}
+
+// Warehouse quantities have at most six fractional digits. Keep sums in integer millionths.
+export const quantityUnits = value => {
+  if (!['number', 'string'].includes(typeof value) || !/^\d+(\.\d{1,6})?$/.test(String(value))) return null;
+  const [whole, fraction = ''] = String(value).split('.');
+  const units = Number(whole) * 1000000 + Number(fraction.padEnd(6, '0'));
+  return Number.isSafeInteger(units) ? units : null;
+};
+
+function balancedTransfer(item) {
+  const valid = value => ['number', 'string'].includes(typeof value) && transferQuantity(String(value), true);
+  if (![item.quantity, item.receivedQuantity, item.inTransitQuantity].every(valid)) return false;
+  const shipped = quantityUnits(item.quantity);
+  let received = 0, lastId = 0, shortage = false;
+  for (const receipt of item.receipts) {
+    if (!positiveId(receipt?.id) || receipt.id <= lastId || typeof receipt.reason !== 'string' ||
+        ![receipt.quantity, receipt.expectedQuantity, receipt.discrepancyQuantity].every(valid)) return false;
+    lastId = receipt.id;
+    const actual = quantityUnits(receipt.quantity);
+    const expected = quantityUnits(receipt.expectedQuantity);
+    if (!expected || expected > shipped - received || actual > expected ||
+        quantityUnits(receipt.discrepancyQuantity) !== expected - actual ||
+        (actual ? !positiveId(receipt.allocationId) : receipt.allocationId !== null)) return false;
+    shortage = shortage || expected > actual;
+    received += actual;
+  }
+  const remaining = shipped - received;
+  const status = !remaining ? 'received' : shortage ? 'discrepancy' : received ? 'partial' : 'in_transit';
+  return shipped > 0 && received === quantityUnits(item.receivedQuantity) &&
+    remaining === quantityUnits(item.inTransitQuantity) && item.status === status;
+}
+
 export function validateTransfer(item, companyId) {
-  const quantity = value => ['number', 'string'].includes(typeof value) && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0;
-  if (!item || item.companyId !== companyId
+  if (!item || item.companyId !== companyId || item.fromProjectId === item.toProjectId
       || !['id', 'sourceAllocationId', 'fromProjectId', 'toProjectId', 'warehouseInvoiceId', 'lotId'].every(key => positiveId(item[key]))
       || !['fromProjectName', 'toProjectName', 'materialName', 'unit', 'reason'].every(key => typeof item[key] === 'string')
-      || !['quantity', 'receivedQuantity', 'inTransitQuantity'].every(key => quantity(item[key]))
-      || !['in_transit', 'partial', 'received', 'discrepancy'].includes(item.status)
-      || !Array.isArray(item.receipts) || item.receipts.some(r => !r || !positiveId(r.id)
-        || !['quantity', 'expectedQuantity', 'discrepancyQuantity'].every(key => quantity(r[key]))
-        || Number(r.expectedQuantity) <= 0 || Number(r.quantity) > Number(r.expectedQuantity)
-        || (r.allocationId !== null && !positiveId(r.allocationId)) || typeof r.reason !== 'string')) {
-    throw new Error('Сервер вернул неизвестный формат перемещений. Обновите данные.');
+      || !Array.isArray(item.receipts) || !balancedTransfer(item)) {
+    throw new Error('Не удалось сверить перемещение и остаток в пути. Обновите данные.');
   }
   return item;
 }
 export function validateTransferPage(data, companyId, beforeId = null) {
-  if (!data || !Array.isArray(data.items) || !('nextCursor' in data)) throw new Error('Неизвестный формат списка перемещений.');
+  if (!data || data.ok === false || data.error || data.detail || !Array.isArray(data.items) || !('nextCursor' in data)) throw new Error('Неизвестный формат списка перемещений.');
   data.items.forEach(item => validateTransfer(item, companyId));
   validatePagination(data, data.items.map(item => item.id), beforeId);
   return data;
 }
 export function validateTransferResult(data, command) {
-  const item = validateTransfer(data?.item, command.payload.companyId);
-  const receipt = command.path !== transferPath;
-  if (data.ok !== true || data.requestId !== command.id
-      || (receipt ? item.id !== Number(command.path.split('/')[3])
-        : item.sourceAllocationId !== command.payload.allocationId || item.toProjectId !== command.payload.toProjectId
-          || Number(item.quantity) !== Number(command.payload.quantity))) {
+  const {payload, path, source} = command;
+  const item = validateTransfer(data?.item, payload.companyId);
+  const event = item.receipts[item.receipts.length - 1];
+  const matches = path === transferPath
+    ? item.sourceAllocationId === payload.allocationId && item.toProjectId === payload.toProjectId &&
+      item.status === 'in_transit' && data.receiptId == null && item.reason === payload.reason &&
+      quantityUnits(item.quantity) === quantityUnits(payload.quantity)
+    : path === transferPath + '/' + item.id + '/receipts' && event && event.id === data.receiptId &&
+      event.reason === payload.reason && quantityUnits(event.quantity) === quantityUnits(payload.quantity) &&
+      quantityUnits(event.expectedQuantity) === quantityUnits(payload.expectedQuantity);
+  if (data.ok !== true || data.error || data.detail || data.requestId !== command.id || !matches ||
+      (source && Object.keys(source).some(key => source[key] !== item[key]))) {
     throw new Error('Результат перемещения не подтверждён. Повторите тот же запрос.');
   }
   return item;

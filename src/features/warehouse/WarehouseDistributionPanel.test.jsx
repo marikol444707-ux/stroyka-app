@@ -45,7 +45,19 @@ test('an open transfer receipt blocks competing warehouse operations until cance
 });
 beforeAll(() => { Object.defineProperty(global, 'crypto', { configurable: true, value: require('crypto').webcrypto }); });
 afterAll(() => { Object.defineProperty(global, 'crypto', { configurable: true, value: oldCrypto }); });
-beforeEach(() => { sessionStorage.clear(); global.fetch = jest.fn(async (url, options) => ({ ok: true, json: async () => options?.method === 'POST' ? { ok: true, requestId: JSON.parse(options.body).requestId, items: JSON.parse(options.body).rows?.map((row, i) => ({ ...records[0], id: 8 + i })) || records, item: records[0] } : { items: url.includes('/sources') ? sources : records } })); });
+beforeEach(() => {
+  sessionStorage.clear();
+  global.fetch = jest.fn(async (url, options) => ({ ok:true, json:async () => {
+    if (options?.method !== 'POST') return { items:url.includes('/sources') ? sources : records };
+    const body = JSON.parse(options.body);
+    const result = {ok:true,requestId:body.requestId,operationId:40};
+    return body.rows ? {...result,items:body.rows.map((row,i) => ({
+      ...records[0],...row,id:8+i,companyId:body.companyId,reason:body.reason,
+      movementId:50+i,netQuantity:row.quantity,returnedQuantity:'0',
+    }))} : {...result,item:{...records[0],companyId:body.companyId,
+      returns:[{id:2,movementId:51,quantity:body.quantity,reason:body.reason}]}};
+  }}));
+});
 afterEach(() => { global.fetch = oldFetch; });
 
 test('feature is invisible and does not fetch when flag is disabled', () => {
@@ -579,4 +591,39 @@ test('выбранный получатель сохраняется вмест�
   await waitFor(() => expect(global.fetch.mock.calls.some(call => call[1]?.method === 'POST')).toBe(true));
   const [, options] = global.fetch.mock.calls.find(call => call[1]?.method === 'POST');
   expect(JSON.parse(options.body).rows[0]).toMatchObject({projectId: 11, recipientId: 4});
+});
+
+test('архив доступен в истории, но исключён из новой выдачи', async () => {
+  render(<DistributionWorkspace {...props} projects={[...props.projects, {id:16,companyId:2,name:'Архивный',archived:true}]} />);
+  await fillBatch();
+  expect(screen.getByLabelText('Объект 1').textContent).not.toContain('Архивный');
+  expect(screen.getByLabelText('История: объект').textContent).toContain('Архивный');
+});
+
+test('режим поддержки не предлагает выдачу или возврат', async () => {
+  render(<DistributionWorkspace {...props} user={{id:7,supportDataSession:true}} />);
+  await screen.findByText(/Осталось по распределению: 15 м/);
+  expect(screen.queryByText('Оформить возврат')).toBeNull();
+  expect(screen.queryByText('Распределить одним пакетом')).toBeNull();
+});
+
+test.each([['Количество возврата','2'],['Основание возврата','Другое основание']])(
+  'возврат нужно подтвердить повторно после изменения поля %s', async (field,value) => {
+    render(<DistributionWorkspace {...props} />);
+    fireEvent.click(await screen.findByText('Оформить возврат'));
+    fireEvent.change(screen.getByLabelText('Количество возврата'),{target:{value:'3'}});
+    fireEvent.change(screen.getByLabelText('Основание возврата'),{target:{value:'Остаток'}});
+    const check = screen.getByLabelText(/Подтверждаю фактический возврат/);
+    fireEvent.click(check);
+    expect(screen.getByText('Подтвердить возврат')).toBeEnabled();
+    fireEvent.change(screen.getByLabelText(field),{target:{value}});
+    expect(check).not.toBeChecked();
+    expect(screen.getByText('Подтвердить возврат')).toBeDisabled();
+  });
+
+test('не показывает распределения из ответа другой компании', async () => {
+  global.fetch = jest.fn(async () => ({ok:true,json:async () => ({items:[{...records[0],companyId:3}]})}));
+  render(<DistributionWorkspace {...props} readOnly />);
+  await screen.findByText(/не соответствует выбранной компании/);
+  expect(screen.queryByText(/Осталось по распределению/)).toBeNull();
 });

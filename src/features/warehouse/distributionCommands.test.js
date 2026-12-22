@@ -81,7 +81,7 @@ test('unknown or mismatched success is not a receipt', () => {
   for (const data of [null, {}, { ok: false }, { ok: true, requestId: 'different', items: [{ id: 1 }] }, { ok: true, requestId: value.id, items: [] }]) {
     expect(() => validateCommandResult(data, value)).toThrow();
   }
-  expect(() => validateCommandResult({ ok: true, requestId: value.id, items: [{ id: 1 }] }, value)).not.toThrow();
+  expect(() => validateCommandResult({ ok: true, requestId: value.id, operationId:40, items: [issued] }, value)).not.toThrow();
   expect(() => validateList({ items: [null] })).toThrow();
 });
 
@@ -99,3 +99,30 @@ test('legacy pending operation without owner blocks new writes rather than guess
   expect(()=>pendingCommand(2,102)).toThrow();
   expect(pendingCommand(2)).not.toBeNull();
 });
+
+const issued = {id:1,companyId:2,lotId:1,projectId:2,quantity:'1',netQuantity:'1',returnedQuantity:'0',
+  movementId:37,reason:'Проверка',materialName:'Кабель',unit:'м',returns:[]};
+test.each([{companyId:3},{id:0},{movementId:null},{lotId:4},{projectId:3},{quantity:'2'},
+  {recipientId:19},{netQuantity:'0'},{reason:'Другой акт'}])('неподтверждённая выдача %j', mismatch => {
+  const cmd = command('same');
+  expect(() => validateCommandResult({ok:true,requestId:cmd.id,operationId:40,items:[{...issued,...mismatch}]},cmd)).toThrow();
+});
+
+test('каждая строка выдачи требует отдельного распределения и движения', () => {
+  const cmd = command('same');
+  cmd.payload.rows.push({...cmd.payload.rows[0]});
+  const result = {ok:true,requestId:cmd.id,operationId:40,items:[issued,{...issued,id:2,movementId:38}]};
+  expect(() => validateCommandResult(result,cmd)).not.toThrow();
+  for (const duplicate of [{id:1},{movementId:37}]) {
+    expect(() => validateCommandResult({...result,items:[issued,{...result.items[1],...duplicate}]},cmd)).toThrow();
+  }
+});
+
+test.each([{id:9},{companyId:3},{returns:[]},{returns:[{id:2,quantity:'0.3',movementId:7,reason:'Проверка'}]}])(
+  'неподтверждённый возврат %j', mismatch => {
+    const cmd = {id:'same',path:'/warehouse-distributions/1/returns',payload:{companyId:2,reason:'Проверка',quantity:'0.5'}};
+    const item = {...issued,returnedQuantity:'0.5',netQuantity:'0.5',returns:[{id:2,quantity:'0.50',movementId:7,reason:'Проверка'}]};
+    const result = {ok:true,requestId:cmd.id,operationId:40,item};
+    expect(() => validateCommandResult(result,cmd)).not.toThrow();
+    expect(() => validateCommandResult({...result,item:{...item,...mismatch}},cmd)).toThrow();
+  });

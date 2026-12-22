@@ -1,7 +1,7 @@
 import { moscowTime } from '../../utils/moscowTime';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { API } from '../../api';
-import { warehouseRequestId, pendingCommand, saveCommand, clearCommand, readResponse, validateList, validateCommandResult } from './distributionCommands';
+import { activeDestination, quantityUnits, warehouseRequestId, pendingCommand, saveCommand, clearCommand, readResponse, validateList, validateCommandResult } from './distributionCommands';
 import useWarehouseBatchDraft from './useWarehouseBatchDraft';
 import useWarehouseReturnDraft from './useWarehouseReturnDraft';
 import WarehouseTransfersPanel from './WarehouseTransfersPanel';
@@ -13,10 +13,6 @@ const unverifiedSource = source => ({ ...source, availabilityUnknown: true });
 const writers = ['директор', 'зам_директора', 'кладовщик', 'снабженец'];
 const readers = [...writers, 'бухгалтер'];
 const validQuantity = value => /^\d+(\.\d{1,6})?$/.test(value) && Number(value) > 0 && Number(value) < 100000000;
-const quantityUnits = value => {
-  const [whole, fraction = ''] = String(value).split('.');
-  return /^\d+$/.test(whole) && /^\d{0,6}$/.test(fraction) ? Number(whole) * 1000000 + Number(fraction.padEnd(6, '0')) : null;
-};
 const formatUnits = value => String(value / 1000000);
 const countLabel = (count, one, few, many) => {
   const lastTwo = count % 100;
@@ -34,7 +30,7 @@ export function DistributionWorkspace({ companyContext = {}, ...props }) {
   if (error || mode !== 'company' || !selectedCompanyId) return <p>Выберите одну компанию для просмотра распределений.</p>;
   const membership = companies.find(c => Number(c.companyId) === Number(selectedCompanyId));
   if (!membership || membership.active === false || membership.companyActive === false || !readers.includes(membership.role)) return null;
-  const editable = !props.readOnly && !companyContext.readOnly && !membership.readOnly && writers.includes(membership.role);
+  const editable = !props.user?.supportDataSession && !props.readOnly && !companyContext.readOnly && !membership.readOnly && writers.includes(membership.role);
   return <CompanyDistribution key={`${props.user?.id}:${selectedCompanyId}:${editable}`} {...props} companyId={Number(selectedCompanyId)} companies={companies} editable={editable} />;
 }
 
@@ -74,7 +70,7 @@ function CompanyDistribution({ transfersEnabled: serverTransfersEnabled, company
   const inFlight = useRef({ history: false, sources: false });
   const denied = useRef(false);
   const headers = { 'X-Company-Id': String(companyId), 'X-Company-Mode': 'company' };
-  const ownProjects = projects.filter(p => Number(p.companyId ?? p.company_id) === companyId && p.status !== 'Закрыт');
+  const ownProjects = projects.filter(p => activeDestination(p, companyId));
   const denyAccess = useCallback(() => {
     denied.current = true;
     setError('Доступ к складским операциям отозван. Обновите данные после проверки прав.');
@@ -107,6 +103,9 @@ function CompanyDistribution({ transfersEnabled: serverTransfersEnabled, company
       const data = await fetch(`${API}/warehouse-distributions${source ? '/sources' : ''}?${query}`, options)
         .then(readResponse).then(value => validateList(value, source, beforeId));
       if (!active.current || current !== generation.current[kind]) return;
+      if (data.items.some(row => row.companyId != null && row.companyId !== companyId)) {
+        throw new Error('Ответ склада не соответствует выбранной компании. Обновите данные.');
+      }
       if (source) setRecipients(Array.isArray(data.recipients) ? data.recipients : []);
       setItems(previous => beforeId ? [...previous, ...data.items] : data.items);
       // A selected lot can outlive the search page. Always retain its newest
@@ -348,9 +347,9 @@ function CompanyDistribution({ transfersEnabled: serverTransfersEnabled, company
       <fieldset disabled={returnBlocked}><legend>Возврат: {returnSource.projectName} · {returnSource.materialName}</legend>
         {returnUnavailable && <p role="status">Черновик возврата сохранён в открытой форме. Остаток пока не подтверждён: обновите историю распределений или очистите её фильтры.</p>}
         <p>Максимум по распределению: {returnSource.netQuantity} {returnSource.unit}. Сервер также проверит фактический остаток объекта.</p>
-        <label>Количество возврата<input autoFocus inputMode="decimal" maxLength={100} value={returnQuantity} onChange={e => setReturnQuantity(e.target.value.replace(',', '.'))} /></label>
+        <label>Количество возврата<input autoFocus inputMode="decimal" maxLength={100} value={returnQuantity} onChange={e => { setConfirmed(false); setReturnQuantity(e.target.value.replace(',', '.')); }} /></label>
         {returnSource && validQuantity(returnQuantity) && Number(returnQuantity) > Number(returnSource.netQuantity) && <p role="alert">Нельзя вернуть больше, чем выдано: {returnSource.netQuantity}</p>}
-        <label>Основание возврата<textarea maxLength={1000} value={returnReason} onChange={e => setReturnReason(e.target.value)} /></label>
+        <label>Основание возврата<textarea maxLength={1000} value={returnReason} onChange={e => { setConfirmed(false); setReturnReason(e.target.value); }} /></label>
         <label className="wd-confirm"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Подтверждаю фактический возврат на общий склад и его отнесение к этому распределению. Физическая принадлежность конкретной партии системой не устанавливается.</label>
         <div className="wd-heading"><button type="submit" disabled={!returnValid}>Подтвердить возврат</button><button type="button" onClick={closeReturn}>Отмена</button></div>
       </fieldset>

@@ -1,7 +1,7 @@
 import { moscowTime } from '../../utils/moscowTime';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { API } from '../../api';
-import { readResponse, transferPath, transferQuantity, readTransferCommand, saveTransferCommand, clearTransferCommand, validateTransferPage, validateTransferResult } from './distributionCommands';
+import { activeDestination, quantityUnits, readResponse, transferPath, transferQuantity, readTransferCommand, saveTransferCommand, clearTransferCommand, validateTransferPage, validateTransferResult } from './distributionCommands';
 import useWarehouseTransferDraft, { emptyTransferDraft } from './useWarehouseTransferDraft';
 import './WarehouseTransfersPanel.css';
 
@@ -10,6 +10,19 @@ export default function WarehouseTransfersPanel(props) {
   return <Transfers key={`${props.userId}:${props.companyId}:${Boolean(props.editable && !props.readOnly)}`} {...props} editable={Boolean(props.editable && !props.readOnly)} />;
 }
 const statusLabels = { in_transit: 'В пути', partial: 'Частично принято', received: 'Принято', discrepancy: 'Есть расхождение' };
+const formatUnits = value => (value / 1000000).toLocaleString('ru-RU', {maximumFractionDigits:6});
+const receiptVersion = item => [item.id, item.receipts.length, item.inTransitQuantity].join(':');
+function movementSource(item, receipt) {
+  const identity = {fromProjectId: receipt ? item.fromProjectId : item.projectId};
+  if (item.lotId != null) identity.lotId = item.lotId;
+  if (item.warehouseInvoiceId != null) identity.warehouseInvoiceId = item.warehouseInvoiceId;
+  if (receipt) {
+    identity.toProjectId = item.toProjectId;
+    identity.sourceAllocationId = item.sourceAllocationId;
+  }
+  return identity;
+}
+
 function Transfers({ companyId, userId, editable, source, sourceUnavailable = false, projects = [], blocked = false, onClose, onChanged, onDenied, onPendingChange, onRestoreSource }) {
   const [items, setItems] = useState([]);
   const [cursor, setCursor] = useState(null);
@@ -59,7 +72,10 @@ function Transfers({ companyId, userId, editable, source, sourceUnavailable = fa
     setDocument(emptyTransferDraft()); setReceiving(null); setRestoredSource(null); setConfirmed(false);
     callbacks.current.onClose?.();
   };
-  const changeField = (key, value) => setDocument(previous => ({ ...previous, [key]: value }));
+  const changeField = (key, value) => {
+    setConfirmed(false);
+    setDocument(previous => ({ ...previous, [key]: value }));
+  };
   const load = useCallback(async (beforeId = null) => {
     if (deniedRef.current || (beforeId && fetching.current)) return;
     const current = ++generation.current;
@@ -106,7 +122,8 @@ function Transfers({ companyId, userId, editable, source, sourceUnavailable = fa
       if (!existing && !window.crypto?.randomUUID) throw new Error('Для перемещения откройте платформу по HTTPS в современном браузере.');
       const draftRevision = existing ? existing.draftRevision : await draft.flush();
       if (!active.current || deniedRef.current) return;
-      command = existing || { id: window.crypto.randomUUID(), path, payload, signature, draftRevision };
+      command = existing || { id: window.crypto.randomUUID(), path, payload, signature, draftRevision,
+        source: movementSource(path === transferPath ? dispatchSource : currentReceipt, path !== transferPath) };
       try { saveTransferCommand(companyId, command, userId); }
       catch (_) { setStorageError('Не удалось сохранить запрос перемещения. Отправка заблокирована.'); return; }
       setPending(command);
@@ -139,9 +156,9 @@ function Transfers({ companyId, userId, editable, source, sourceUnavailable = fa
   const dispatchSource = document.kind === 'dispatch' ? (source?.id === document.allocationId ? source : restoredSource) : null;
   // Keep the same keyed form mounted through reloads, empty searches and read
   // failures. Its old snapshot is only a draft; only a fresh list enables submit.
-  const receiptInList = receiving && items.some(item => item.id === receiving.id);
-  const visibleItems = receiving && !receiptInList ? [receiving, ...items] : items;
-  const receiptUnavailable = Boolean(receiving && (!receiptInList || error || loading));
+  const currentReceipt = receiving && items.find(item => item.id === receiving.id);
+  const visibleItems = receiving && !currentReceipt ? [receiving, ...items] : items;
+  const receiptUnavailable = Boolean(receiving && (!currentReceipt || error || loading));
   return <section className="warehouse-transfers" aria-label="Перемещения между объектами">
     <div className="wd-heading"><h4>Перемещения между объектами</h4><button type="button" disabled={loading || busy || denied} onClick={() => load()}>Обновить перемещения</button></div>
     <p>Отправка и приёмка — два этапа. Непринятое остаётся в пути и не считается потерей. Расхождение фиксируется отдельно; новый долг поставщику не возникает.</p>
@@ -176,7 +193,7 @@ function Transfers({ companyId, userId, editable, source, sourceUnavailable = fa
       <strong>В пути: {item.inTransitQuantity} {item.unit}</strong><p>{statusLabels[item.status]} · {item.reason} · {moscowTime(item.createdAt)} · {item.createdBy}</p>
       {item.receipts.length > 0 && <details><summary>Приёмки и расхождения ({item.receipts.length})</summary><ul>{item.receipts.map(receipt => <li key={receipt.id}>Ожидалось {receipt.expectedQuantity} · принято {receipt.quantity} · расхождение {receipt.discrepancyQuantity} {item.unit} · {receipt.reason} · {moscowTime(receipt.createdAt)} · {receipt.createdBy}</li>)}</ul></details>}
       {editable && Number(item.inTransitQuantity) > 0 && <button type="button" disabled={disabled || Boolean(receiving || dispatchSource) || !draft.readyToSubmit} onClick={() => { onClose?.(); setReceiving(item); setDocument({ ...emptyTransferDraft(), kind: 'receipt', transferId: item.id }); setConfirmed(false); }}>Принять на объекте</button>}
-      {editable && receiving?.id === item.id && !denied && <ReceiptForm key={item.id} item={item} companyId={companyId} document={document} changeField={changeField} closeDisabled={closeDisabled} confirmed={confirmed} setConfirmed={setConfirmed} canSubmit={draft.readyToSubmit} disabled={disabled} unavailable={receiptUnavailable} onClose={closeForm} onSubmit={payload => submit(`${transferPath}/${item.id}/receipts`, payload)} />}
+      {editable && receiving?.id === item.id && !denied && <ReceiptForm key={item.id} item={item} companyId={companyId} document={document} changeField={changeField} closeDisabled={closeDisabled} confirmed={confirmed === receiptVersion(item)} setConfirmed={checked => setConfirmed(checked && receiptVersion(item))} canSubmit={draft.readyToSubmit} disabled={disabled} unavailable={receiptUnavailable} onClose={closeForm} onSubmit={payload => submit(`${transferPath}/${item.id}/receipts`, payload)} />}
     </article>)}</div>
     {cursor !== null && <button type="button" disabled={busy || loading || denied} onClick={() => load(cursor)}>Загрузить ещё перемещения</button>}
   </section>;
@@ -184,13 +201,17 @@ function Transfers({ companyId, userId, editable, source, sourceUnavailable = fa
 
 function DispatchForm({ source, projects, companyId, document, changeField, canSubmit, closeDisabled, disabled, unavailable, onClose, onSubmit }) {
   const { toProjectId, quantity, reason } = document;
-  const destinations = projects.filter(p => Number(p.companyId ?? p.company_id) === companyId && Number(p.id) !== Number(source.projectId) && p.status !== 'Закрыт');
-  const valid = canSubmit && !unavailable && destinations.some(p => Number(p.id) === Number(toProjectId)) && transferQuantity(quantity) && Number(quantity) <= Number(source.netQuantity) && reason.trim();
+  const destinations = projects.filter(p => activeDestination(p, companyId) && Number(p.id) !== Number(source.projectId));
+  const availableTarget = destinations.some(p => Number(p.id) === Number(toProjectId));
+  const valid = canSubmit && !unavailable && availableTarget && transferQuantity(quantity) && Number(quantity) <= Number(source.netQuantity) && reason.trim();
   return <form onSubmit={e => { e.preventDefault(); if (valid && !disabled) onSubmit({ companyId, allocationId: source.id, toProjectId: Number(toProjectId), quantity, reason: reason.trim() }); }}>
     <fieldset disabled={disabled}><legend>Отправка: {source.projectName} · {source.materialName}</legend>
       {unavailable && <p role="status">Черновик отправки сохранён в открытой форме. Остаток пока не подтверждён: обновите историю распределений или очистите её фильтры.</p>}
       <p>Распределение #{source.id}. Максимум: {source.netQuantity} {source.unit}; сервер проверит остаток объекта.</p>
-      <label>Объект назначения<select autoFocus value={toProjectId ?? ''} onChange={e => changeField('toProjectId', e.target.value ? Number(e.target.value) : null)}><option value="">Выберите объект</option>{destinations.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+      <label>Объект назначения<select autoFocus value={toProjectId ?? ''} onChange={e => changeField('toProjectId', e.target.value ? Number(e.target.value) : null)}><option value="">Выберите объект</option>
+        {toProjectId && !availableTarget && <option value={toProjectId} disabled>Объект недоступен</option>}
+        {destinations.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+      {toProjectId && !availableTarget && <p role="alert">Выберите действующий объект назначения.</p>}
       <label>Количество отправки<input inputMode="decimal" value={quantity} onChange={e => changeField('quantity', e.target.value.replace(',', '.'))} /></label>
       <label>Основание отправки<textarea maxLength={1000} value={reason} onChange={e => changeField('reason', e.target.value)} /></label>
       <div className="wd-heading"><button disabled={!valid}>Подтвердить отправку</button></div>
@@ -200,15 +221,23 @@ function DispatchForm({ source, projects, companyId, document, changeField, canS
 }
 function ReceiptForm({ item, companyId, document, changeField, confirmed, setConfirmed, canSubmit, closeDisabled, disabled, unavailable, onClose, onSubmit }) {
   const { quantity, expectedQuantity, reason } = document;
-  const valid = canSubmit && !unavailable && transferQuantity(quantity, true) && transferQuantity(expectedQuantity) && Number(quantity) <= Number(expectedQuantity)
-    && Number(expectedQuantity) <= Number(item.inTransitQuantity) && reason.trim() && confirmed;
+  const amountsValid = transferQuantity(quantity, true) && transferQuantity(expectedQuantity) &&
+    Number(quantity) <= Number(expectedQuantity) && Number(expectedQuantity) <= Number(item.inTransitQuantity);
+  const review = amountsValid && !unavailable && !disabled;
+  const valid = canSubmit && review && reason.trim() && confirmed;
   return <form onSubmit={e => { e.preventDefault(); if (valid && !disabled) onSubmit({ companyId, quantity, expectedQuantity, reason: reason.trim() }); }}>
     <fieldset disabled={disabled}><legend>Приёмка #{item.id}: {item.toProjectName} · {item.materialName}</legend>
       <p>Осталось в пути: {item.inTransitQuantity} {item.unit}. При недостаче укажите фактически принятое, включая 0. Ожидаемое — только для этой приёмки.</p>
       <label>Ожидалось в этой приёмке<input autoFocus inputMode="decimal" value={expectedQuantity} onChange={e => changeField('expectedQuantity', e.target.value.replace(',', '.'))} /></label>
       <label>Фактически принято<input inputMode="decimal" value={quantity} onChange={e => changeField('quantity', e.target.value.replace(',', '.'))} /></label>
       <label>Основание приёмки / расхождения<textarea maxLength={1000} value={reason} onChange={e => changeField('reason', e.target.value)} /></label>
-      <label className="wd-confirm"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Подтверждаю фактическую приёмку на объекте и указанное расхождение, включая отсутствие поступления при количестве 0.</label>
+      {!unavailable && quantity && expectedQuantity && !amountsValid &&
+        <p role="alert">Укажите до 6 знаков после запятой. Ожидаемое количество должно быть больше нуля и не превышать остаток в пути. Фактически можно принять от нуля до ожидаемого количества.</p>}
+      {review && <div aria-live="polite">
+        <p>Недостача в этой приёмке — {formatUnits(quantityUnits(expectedQuantity) - quantityUnits(quantity))} {item.unit}</p>
+        <p>После приёмки в пути — {formatUnits(quantityUnits(item.inTransitQuantity) - quantityUnits(quantity))} {item.unit}</p>
+      </div>}
+      <label className="wd-confirm"><input type="checkbox" checked={confirmed} disabled={!review || !reason.trim()} onChange={e => setConfirmed(e.target.checked)} />Подтверждаю фактическую приёмку на объекте и указанное расхождение, включая отсутствие поступления при количестве 0.</label>
       <div className="wd-heading"><button disabled={!valid}>Подтвердить приёмку</button></div>
     </fieldset>
     <button type="button" disabled={closeDisabled} onClick={onClose}>Отменить приёмку</button>

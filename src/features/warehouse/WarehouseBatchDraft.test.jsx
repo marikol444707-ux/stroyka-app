@@ -95,7 +95,9 @@ test('safe retry of a return must not clear an unrelated batch draft', async () 
   await screen.findByText(/Ответ потерян/);
   const firstBody = global.fetch.mock.calls.find(([, options]) => options?.method === 'POST')[1].body;
   global.fetch = jest.fn((url, options) => options?.method === 'POST'
-    ? Promise.resolve(ok({ ok: true, requestId: JSON.parse(options.body).requestId, item: allocation })) : read(url, options));
+    ? Promise.resolve(ok({ ok: true, requestId: JSON.parse(options.body).requestId, operationId:21,
+      item:{...allocation,companyId:2,returnedQuantity:'1',netQuantity:'4',
+        returns:[{id:25,movementId:31,quantity:'1',reason:'Вернуть лишнее'}]} })) : read(url, options));
   fireEvent.click(screen.getByText('Повторить неподтверждённую операцию'));
   await screen.findByText(/Операция сохранена/);
   await waitFor(() => expect(screen.getByRole('button', { name: 'Обновить', exact: true })).toBeEnabled());
@@ -155,7 +157,8 @@ test.each([false, true])('successful batch retry=%s clears only the completed dr
     if (options?.method !== 'POST') return page([]);
     writes.push(options.body);
     if (retry && writes.length === 1) throw Error('Ответ потерян');
-    return ok({ ok: true, requestId: JSON.parse(options.body).requestId, items: [{ id: 8 }] });
+    return ok({ ok: true, requestId: JSON.parse(options.body).requestId, operationId:22,
+      items:[{id:8,companyId:2,lotId:5,projectId:11,movementId:35,quantity:'5',netQuantity:'5',returnedQuantity:'0',reason:'По заявке'}] });
   });
   fireEvent.click(screen.getByText('Распределить одним пакетом'));
   if (retry) {

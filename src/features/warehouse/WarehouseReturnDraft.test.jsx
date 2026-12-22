@@ -7,6 +7,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { DistributionWorkspace } from './WarehouseDistributionPanel';
 
 const allocation = { id: 8, lotId: 5, warehouseInvoiceId: 10, projectId: 11, projectName: 'Школа', materialName: 'Кабель', unit: 'м', quantity: '20', returnedQuantity: '5', netQuantity: '15', returns: [] };
+const returned = {...allocation,companyId:2,returnedQuantity:'15',netQuantity:'5',
+  returns:[{id:3,movementId:25,quantity:'10',reason:'Материал не потребовался'}]};
 const props = { user: { id: 4 }, companyContext: { mode: 'company', selectedCompanyId: 2, companies: [{ companyId: 2, role: 'директор' }, { companyId: 3, role: 'директор' }] }, projects: [{ id: 11, companyId: 2, name: 'Школа' }, { id: 13, companyId: 2, name: 'Сад' }] };
 const ok = data => ({ ok: true, json: async () => data });
 const page = items => ok({ items, truncated: false, nextCursor: null });
@@ -124,7 +126,7 @@ test('after refresh a return posts once to the original allocation and closes on
   await waitFor(() => expect(screen.getByText('Подтвердить возврат')).toBeEnabled());
   const read = global.fetch;
   global.fetch = jest.fn((url, options) => options?.method === 'POST'
-    ? Promise.resolve(ok({ ok: true, requestId: JSON.parse(options.body).requestId, item: { ...allocation, returnedQuantity: '15', netQuantity: '5' } })) : read(url, options));
+    ? Promise.resolve(ok({ ok: true, requestId: JSON.parse(options.body).requestId, operationId:21, item: returned })) : read(url, options));
   fireEvent.click(screen.getByText('Подтвердить возврат'));
   await screen.findByText(/Операция сохранена/);
   await waitFor(() => expect(screen.getByRole('button', { name: 'Обновить', exact: true })).toBeEnabled());
@@ -158,7 +160,7 @@ test('lost return response survives an empty refresh and repeats exactly the ori
   expectDraft();
   expect(screen.getByText('Подтвердить возврат')).toBeDisabled();
   global.fetch = jest.fn((url, options) => options?.method === 'POST'
-    ? Promise.resolve(ok({ ok: true, requestId: JSON.parse(options.body).requestId, item: allocation })) : read(url, options));
+    ? Promise.resolve(ok({ ok: true, requestId: JSON.parse(options.body).requestId, operationId:21, item: returned })) : read(url, options));
   fireEvent.click(screen.getByText('Повторить неподтверждённую операцию'));
   await screen.findByText(/Операция сохранена/);
   await waitFor(() => expect(screen.getByRole('button', { name: 'Обновить', exact: true })).toBeEnabled());

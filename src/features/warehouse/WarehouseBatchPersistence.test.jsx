@@ -33,7 +33,8 @@ beforeEach(()=>{
    const body=JSON.parse(options.body);let result=issues.get(body.requestId);
    if(!result) {
     if(Number(options.headers['X-Warehouse-Draft-Revision'])!==server.revision)return ok({detail:{code:'warehouse_draft_conflict',message:'Черновик изменён в другой вкладке'}},409);
-    result={ok:true,requestId:body.requestId,operationId:20,items:[{id:10}]};issues.set(body.requestId,result);
+    result={ok:true,requestId:body.requestId,operationId:20,items:body.rows.map((row,i)=>({
+      ...row,id:10+i,movementId:20+i,companyId:body.companyId,reason:body.reason,netQuantity:row.quantity,returnedQuantity:'0'}))};issues.set(body.requestId,result);
     server={...server,revision:server.revision+1,document:empty(),lastSave:null,lastOperation:{requestId:body.requestId,operationId:20}};
    }
    if(loseIssueReply){loseIssueReply=false;throw Error('Ответ выдачи потерян');}
