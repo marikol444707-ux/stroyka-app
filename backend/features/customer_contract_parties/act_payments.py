@@ -54,6 +54,15 @@ def verified_statement(cur, company, project, name, doc_id, expected_hash):
     return doc
 
 
+def receipt_amount(amount):
+    """Use the exact precision of project_payments before checking for a retry."""
+    value = Decimal(str(amount))
+    if (not value.is_finite() or not 0 < value < Decimal("1000000000000")
+            or value != value.quantize(Decimal("0.01"))):
+        raise HTTPException(422, "Проверьте сумму в рублях и копейках")
+    return value
+
+
 def record_receipt(cur, data, actor, company, project, name, package, amount, day, note, author, *, from_exchange=False):
     doc_id = data.get("customerActDocumentId")
     if type(doc_id) is not int or doc_id <= 0 or type(project) is not int or project <= 0:
@@ -66,10 +75,7 @@ def record_receipt(cur, data, actor, company, project, name, package, amount, da
         raise HTTPException(409, "Обновите страницу и проверьте файл в разделе обмена с 1С")
     if not installed(cur):
         raise HTTPException(409, "Связь платежей с КС пока недоступна на этой версии базы")
-    value = Decimal(str(amount))
-    if (not value.is_finite() or not 0 < value < Decimal("1000000000000")
-            or value != value.quantize(Decimal("0.01"))):
-        raise HTTPException(422, "Проверьте сумму в рублях и копейках")
+    value = receipt_amount(amount)
     # Serialize postings before computing the remaining amount. Lock the exact
     # project and act and keep a matching idempotency key even for empty notes.
     cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",
@@ -86,6 +92,10 @@ def record_receipt(cur, data, actor, company, project, name, package, amount, da
                 previous["amount"],previous["note"],previous["date"],previous["work_package"]) != (
                     doc_id,project,actor["id"],value,memo,day,package):
             raise HTTPException(409, "Эта операция уже проведена с другими реквизитами")
+        cur.execute("""SELECT 1 FROM customer_act_payments
+                       WHERE company_id=%s AND reverses_id=%s""", (company, previous["payment_id"]))
+        if cur.fetchone():
+            raise HTTPException(409, "Поступление по КС-3 отменено. Проверьте журнал перед новой оплатой.")
         return {"ok": True, "duplicate": True, "id": previous["payment_id"],
                 "companyId": company, "customerActDocumentId": doc_id}
     cur.execute("""SELECT COALESCE(SUM(pp.amount),0) AS paid FROM customer_act_payments k

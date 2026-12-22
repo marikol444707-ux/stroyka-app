@@ -36,6 +36,60 @@ class ProjectPaymentConcurrencyTests(unittest.TestCase):
         self.addCleanup(conn.close)
         return conn
 
+    def test_equal_blank_receipts_and_reversal_keep_distinct_payment_ids(self):
+        body = self.payload(note='', amount=35.25, date='2026-12-19')
+        ids = [self.api('accountant', 'POST', '/project-payments', body)['id'] for _ in range(2)]
+        self.assertNotEqual(*ids)
+        def movements():
+            return {r['id']: r for r in self.api('director', 'GET', '/project-payments')
+                    if r['id'] in ids or r.get('reversedCustomerReceiptId') in ids}
+        self.assertEqual(set(movements()), set(ids))
+        reversal = self.api('director', 'DELETE', f'/project-payments/{ids[0]}')['reversalId']
+        rows = movements()
+        self.assertEqual(set(rows), {*ids, reversal})
+        self.assertEqual(rows[reversal]['reversedCustomerReceiptId'], ids[0])
+        self.assertEqual(sum(r['amount'] for r in rows.values()), 35.25)
+
+    def test_fraction_of_kopeck_must_not_round_into_multiple_receipts(self):
+        body = self.payload(amount='100.005')
+        for _ in range(2):
+            self.api('director', 'POST', '/project-payments', body, expected=422)
+        self.assertEqual(self.sql("SELECT id FROM project_payments WHERE note=%s", (body['note'],)), [])
+
+    def employee(self):
+        # The isolated supply fixture starts before the expense ownership migration.
+        self.sql("ALTER TABLE staff ADD COLUMN IF NOT EXISTS company_scope_verified BOOLEAN DEFAULT FALSE")
+        for table in ('own_expenses', 'expenses'):
+            self.sql(f"""ALTER TABLE {table} ADD COLUMN IF NOT EXISTS company_id INTEGER,
+                         ADD COLUMN IF NOT EXISTS project_id INTEGER,
+                         ADD COLUMN IF NOT EXISTS company_scope_verified BOOLEAN DEFAULT FALSE""")
+        return self.sql("""INSERT INTO staff(company_id,name,company_scope_verified)
+                           VALUES(2,%s,true) RETURNING id""", ('Сотрудник ' + uuid4().hex,))[0][0]
+
+    def reimburse(self, staff):
+        expense = self.api('director', 'POST', '/own-expenses', dict(
+            employeeId=staff, projectId=self.fixture['projectId'], description='Проезд',
+            amount=45.25, date='2026-12-19'))
+        for _ in range(2):
+            self.api('director', 'PUT', f"/own-expenses/{expense['id']}", {'status':'Возмещено'})
+        return expense['id']
+
+    def test_separate_reimbursements_are_visible_even_when_all_labels_match(self):
+        staff = self.employee()
+        ids = [self.reimburse(staff) for _ in range(2)]
+        rows = [r for r in self.api('accountant','GET','/project-payments') if r.get('ownExpenseId') in ids]
+        self.assertEqual(sorted(r['ownExpenseId'] for r in rows), sorted(ids))
+        self.assertEqual(sum(r['amount'] for r in rows), -90.50)
+
+    def test_reimbursement_cannot_be_cancelled_only_on_the_project(self):
+        staff = self.employee()
+        expense = self.reimburse(staff)
+        (payment_id,), = self.sql("SELECT id FROM project_payments WHERE own_expense_id=%s", (expense,))
+        before = self.sql("SELECT count(*),sum(amount) FROM project_payments")
+        self.api('director','DELETE',f'/project-payments/{payment_id}',expected=409)
+        self.assertEqual(self.sql("SELECT count(*),sum(amount) FROM project_payments"), before)
+        self.assertEqual(self.sql("SELECT status FROM own_expenses WHERE id=%s",(expense,)), [('Возмещено',)])
+
     def test_concurrent_identical_requests_create_one_actual_row_and_total(self):
         payload = self.payload()
         # Pause the real INSERT so both HTTP requests overlap deterministically.

@@ -6,6 +6,7 @@ import React, { useState } from 'react';
 import { FileText, Image, Paperclip, Plus } from 'lucide-react';
 import CustomerAdvanceCredit, {appliedCents,creditsOf} from '../features/payments/CustomerAdvanceCredit';
 import { API } from '../api';
+import { commandUuid } from '../utils/commandUuid';
 import { customerPaymentBody } from '../features/payments/customerPaymentRequest';
 import { createAccountablePaymentForm, createManualExpenseForm } from '../features/payments/paymentInitialForms';
 import { financeRowMatchesProject } from '../utils/projectEconomyUtils';
@@ -54,6 +55,8 @@ export default function ProjectFinancePanel({
   });
   const [customerPaymentError, setCustomerPaymentError] = useState('');
   const [customerPaymentBusy, setCustomerPaymentBusy] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const paymentLocked = customerPaymentBusy || unconfirmed;
   const cat = expByCategory(project);
 
   const projectPays = projectPayments.filter(pay => financeRowMatchesProject(pay, project));
@@ -124,11 +127,15 @@ export default function ProjectFinancePanel({
       setCustomerPaymentError('Укажите сумму оплаты больше нуля.');
       return;
     }
+    if (!Number.isFinite(amount) || amount >= 1e12 || Number(amount.toFixed(2)) !== amount) {
+      setCustomerPaymentError('Укажите сумму с точностью до копейки. Максимум 999 999 999 999,99 ₽.');
+      return;
+    }
     if (customerPaymentForm.actId && !paymentBasis) {
       setCustomerPaymentError('Данные КС-3 изменились. Выберите актуальный экземпляр.');
       return;
     }
-    if (paymentBasis && amount > remaining(paymentBasis)) {
+    if (!unconfirmed && paymentBasis && amount > remaining(paymentBasis)) {
       setCustomerPaymentError('Сумма превышает неоплаченный остаток по выбранной КС-3.');
       return;
     }
@@ -137,8 +144,13 @@ export default function ProjectFinancePanel({
       let allocation = {};
       if (paymentBasis) {
         if (!receiptKey.current) {
-          const bytes = window.crypto.getRandomValues(new Uint8Array(16));
-          receiptKey.current = Array.from(bytes, b=>b.toString(16).padStart(2,'0')).join('');
+          // UUIDv8 is reserved for 1C. A manual retry must keep its UUIDv4.
+          try {
+            receiptKey.current = commandUuid().replace(/-/g, '');
+          } catch {
+            setCustomerPaymentError('Откройте программу по HTTPS в современном браузере.');
+            return;
+          }
         }
         allocation = {companyId:paymentBasis.companyId, customerActDocumentId:paymentBasis.id,
           customerActSnapshotHash:paymentBasis.partySnapshotHash,customerActPaymentKey:receiptKey.current};
@@ -155,22 +167,37 @@ export default function ProjectFinancePanel({
           addedBy: user.name,
         }), ...allocation}),
       });
-      let result = {};
-      try {
-        result = await response.json();
-      } catch (_e) {
-        result = {};
-      }
-      if (!response.ok) {
-        setCustomerPaymentError(result.detail || 'Не удалось добавить оплату от заказчика.');
+      const result = await response.json().catch(() => null);
+      if (!response.ok && response.status >= 400 && response.status < 500) {
+        setCustomerPaymentError(typeof result?.detail === 'string' ? result.detail : 'Не удалось добавить оплату от заказчика.');
         return;
       }
+      const companyId = Number(project?.companyId ?? project?.company_id);
+      if (!response.ok || result?.ok !== true || !Number.isSafeInteger(result.id) || result.id <= 0 ||
+          (companyId && result.companyId !== companyId) ||
+          result.customerActDocumentId !== paymentBasis?.id) {
+        throw new Error('Unconfirmed receipt');
+      }
       receiptKey.current = null;
+      setUnconfirmed(false);
       setCustomerPaymentForm({ amount: '', date: today(), note: '' });
       setShowCustomerPaymentForm(false);
-      await loadAll();
-    } catch (_e) {
-      setCustomerPaymentError('Не удалось связаться с сервером.');
+      if (result.duplicate) {
+        setCustomerPaymentError('Поступление №' + result.id + ' уже есть в журнале. Повторно деньги не учтены.');
+      }
+      try {
+        await loadAll();
+      } catch {
+        setCustomerPaymentError('Платёж №' + result.id + ' сохранён. Обновите страницу для сверки журнала.');
+      }
+    } catch {
+      setUnconfirmed(true);
+      setCustomerPaymentError(paymentBasis
+        ? 'Подтверждение оплаты по КС-3 не получено. Повторите сохранение с теми же данными.'
+        : 'Подтверждение не получено. Проверьте журнал перед новым вводом платежа.');
+      if (!paymentBasis) {
+        try { await loadAll(); } catch { /* Keep the warning and entered data. */ }
+      }
     } finally {
       setCustomerPaymentBusy(false);
     }
@@ -203,7 +230,10 @@ export default function ProjectFinancePanel({
     <div>
       <div style={{alignItems:'center',display: 'flex', gap: '8px', marginBottom: '12px', flexWrap: 'wrap'}}>
         <button
+          disabled={showCustomerPaymentForm || customerPaymentBusy}
           onClick={() => {
+            receiptKey.current = null;
+            setUnconfirmed(false);
             setCustomerPaymentForm({ amount: '', date: today(), note: '' });
             setCustomerPaymentError('');
             setShowCustomerPaymentForm(true);
@@ -241,13 +271,14 @@ export default function ProjectFinancePanel({
         )}
       </div>
 
+      {!showCustomerPaymentForm && customerPaymentError && <p role="status">{customerPaymentError}</p>}
       {showCustomerPaymentForm && (
         <div style={{...card, padding: '14px', marginBottom: '12px', border: '1.5px solid ' + C.accentBorder, backgroundColor: C.bgWhite}}>
           <b style={{color: C.text, fontSize: '14px', display: 'block', marginBottom: '10px'}}>Оплата от заказчика</b>
           <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: '8px'}}>
             <label style={{display:'grid',gap:4,gridColumn:'1 / -1',fontSize:12}}>
               Основание поступления
-              <select aria-label="Основание поступления" style={{...inp,margin:0}} disabled={customerPaymentBusy}
+              <select aria-label="Основание поступления" style={{...inp,margin:0}} disabled={paymentLocked}
                 value={customerPaymentForm.actId || ''} onChange={e=>{
                   const actId=e.target.value;
                   const selected=verifiedActs.find(d=>String(d.id)===actId);
@@ -268,18 +299,21 @@ export default function ProjectFinancePanel({
               min="0"
               step="0.01"
               placeholder="Сумма, ₽"
+              disabled={paymentLocked}
               value={customerPaymentForm.amount}
               onChange={e => setCustomerPaymentForm({...customerPaymentForm, amount: e.target.value})}
               style={{...inp, marginBottom: 0}}
             />
             <input
               type="date"
+              disabled={paymentLocked}
               value={customerPaymentForm.date}
               onChange={e => setCustomerPaymentForm({...customerPaymentForm, date: e.target.value})}
               style={{...inp, marginBottom: 0}}
             />
             <input
               placeholder="Договор, счёт или комментарий"
+              disabled={paymentLocked}
               value={customerPaymentForm.note}
               onChange={e => setCustomerPaymentForm({...customerPaymentForm, note: e.target.value})}
               style={{...inp, marginBottom: 0}}
@@ -289,12 +323,13 @@ export default function ProjectFinancePanel({
             <p style={{color: C.danger, fontSize: '12px', margin: '8px 0 0'}}>{customerPaymentError}</p>
           )}
           <div style={{alignItems:'center',display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap'}}>
-            <button onClick={addCustomerPayment} disabled={customerPaymentBusy} style={{...btnO, opacity: customerPaymentBusy ? 0.65 : 1}}>
+            <button onClick={addCustomerPayment} disabled={customerPaymentBusy || (unconfirmed && !paymentBasis)} style={{...btnO, opacity: customerPaymentBusy ? 0.65 : 1}}>
               {customerPaymentBusy ? 'Сохраняем...' : 'Сохранить оплату'}
             </button>
             <button
               onClick={() => {
                 setShowCustomerPaymentForm(false);
+                setUnconfirmed(false);
                 setCustomerPaymentError('');
               }}
               disabled={customerPaymentBusy}

@@ -313,6 +313,8 @@ class CustomerExtraWorksTests(unittest.TestCase):
         again=self.api(director,"DELETE",f"/project-payments/{first['id']}")
         self.assertEqual(again["reversalId"],reversal["reversalId"])
         self.api(director,"DELETE",f"/project-payments/{reversal['reversalId']}",expected=409)
+        # Retrying the original command must not acknowledge cancelled cash.
+        self.api(accountant,"POST","/project-payments",payload,expected=409)
         deputy_rows = self.api(f["users"]["зам_директора"], "GET", "/project-payments")
         self.assertEqual([(r["id"], r["amount"]) for r in deputy_rows
                           if r.get("customerActDocumentId") == act], [(second["id"], 200)])
