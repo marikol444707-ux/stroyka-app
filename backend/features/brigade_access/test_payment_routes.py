@@ -114,9 +114,9 @@ def build(cursor, scope=("bc.company_id=%s", [3]), contract=None, resolve_error=
 class BrigadePaymentRoutesTest(unittest.TestCase):
     def deletion_cursor(self, **kwargs):
         return FakeCursor(fetchone_results=[
-            (7,), ('Тест', 3, 22),
+            (7,), ('Тест', 3, 22, 300),
             (22, 'Объект', '', 300, 'Оплата поставщику', '2026-09-18', 'Тест'),
-            None, (44,),
+            None, None, (44,),
         ], **kwargs)
 
     def delete(self, app):

@@ -80,3 +80,14 @@ test('cancelling an unallocated customer receipt reduces income without creating
   expect(signed(reversal)).toBe(-80.05);
   expect(outgoing({...reversal,reversedCustomerReceiptId:undefined})).toBe(80.05);
 });
+
+test('only an identified brigade reversal reduces spending and never increases receipts', () => {
+  const item = { id: 21, amount: -50.25, note: 'Сторно платежа #20: Оплата бригаде Монтаж' };
+  const linked = { ...item, reversedBrigadePaymentId: 20 };
+  expect(signed(linked)).toBe(50.25);
+  expect(incoming(linked)).toBe(0);
+  expect(outgoing(linked)).toBe(-50.25);
+  expect(projectPaymentObjectCost(linked, [])).toBe(-50.25);
+  expect(outgoing(item)).toBe(50.25);
+  expect(outgoing({ ...item, reversedBrigadePaymentId: 0 })).toBe(50.25);
+});

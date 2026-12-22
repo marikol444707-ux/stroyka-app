@@ -77,3 +77,14 @@ test('the accounting summary names the performer basis separately from customer 
   expect(screen.getByText('По актам исполнителей').parentElement.querySelector('b')).toHaveTextContent('45,00 ₽');
   expect(screen.getByText('Поступило от заказчиков').parentElement.querySelector('b')).toHaveTextContent('300,10 ₽');
 });
+
+test('reversing one of two equal brigade payments reduces expense without customer income', () => {
+  const payment = { id: 8, note: 'Оплата бригаде Монтаж', amount: 50.25 };
+  const undo = { id: 10, amount: -50.25, note: 'Сторно платежа #8: Оплата бригаде Монтаж', reversedBrigadePaymentId: 8 };
+  render(<AccountingSummaryPanel C={{}} card={{}} projects={[]} invoices={[]}
+    projectPaymentInAmount={projectPaymentIncomingAmount} projectPayments={[payment, {...payment, id: 9}, undo]} />);
+  const value = label => screen.getByText(label).parentElement.querySelector('b');
+  expect(value('Поступило от заказчиков')).toHaveTextContent(/^0,00 ₽$/);
+  expect(value('Оплачено бригадам')).toHaveTextContent(/^50,25 ₽$/);
+  expect(value('Платежи по журналу')).toHaveTextContent(/^50,25 ₽$/);
+});
