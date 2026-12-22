@@ -196,6 +196,39 @@ class MaterialSettlementPostgresTests(unittest.TestCase):
                  self.payment_payload(act["id"], amount="0.01"), expected=400)
         self.assertEqual(self.snapshot(), before)
 
+    def test_second_partial_payment_from_stale_balance_must_be_reviewed(self):
+        self.confirm_defect()
+        act, _ = self.create_act()
+        self.sign_act(act["id"])
+        first = self.payment_payload(act["id"], "2.01", expectedRemainingAmount="6.00")
+        stale = self.payment_payload(act["id"], "2.01", expectedRemainingAmount="6.00")
+        receipt = self.api("director", "POST", "/brigade-payments", first)
+        before = self.snapshot()
+        self.api("director", "POST", "/brigade-payments", stale, expected=409)
+        self.assertEqual(self.api("director", "POST", "/brigade-payments", first), receipt)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.preview()["acts"][0]["remainingAmount"], 3.99)
+        final = self.payment_payload(act["id"], "3.99", expectedRemainingAmount="3.99")
+        self.api("director", "POST", "/brigade-payments", final)
+        self.assertEqual(self.preview()["acts"][0]["remainingAmount"], 0)
+        for table in ("brigade_payments", "project_payments"):
+            self.assertEqual(self.sql("SELECT COUNT(*),SUM(amount) FROM " + table), [(2, Decimal("6"))])
+
+    def test_receipts_identify_act_signature_and_payment_on_replay(self):
+        act, payload = self.create_act()
+        self.assertEqual(act["requestId"], payload["requestId"])
+        path = self.contract_path + "/acts/" + str(act["id"]) + "/signature"
+        signature = {"requestId": str(uuid4()), "scanUrl": self.registered_signature_file()}
+        for _ in range(2):
+            signed = self.api("director", "POST", path, signature)
+            self.assertEqual(signed["requestId"], signature["requestId"])
+        pay = self.payment_payload(act["id"], "3.21")
+        for _ in range(2):
+            receipt = self.api("director", "POST", "/brigade-payments", pay)
+            for key in ("contractId", "actId", "paidDate", "requestId"):
+                self.assertEqual(receipt[key], pay[key])
+            self.assertEqual(Decimal(str(receipt["amount"])), Decimal("3.21"))
+
     def test_unallocated_fine_carries_to_next_act_without_negative_net_or_double_deduction(self):
         self.confirm_defect(personal=0.5, warehouse=0.5)
         preview = self.preview()

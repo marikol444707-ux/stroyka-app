@@ -245,7 +245,10 @@ def pay(conn, contract, actor, data):
     with conn.cursor(cursor_factory=RealDictCursor) as cur:
         op_id, replay = runtime.begin_operation(cur, actor, data.get('requestId'), 'contract-act-payment', data)
         if replay is not None:
-            return replay
+            # Older receipts predate these fields. begin_operation already matched
+            # the full immutable payload, including date and amount, for this actor.
+            return {**replay, 'requestId': data['requestId'], 'contractId': contract['id'],
+                    'amount': money(data['amount'], zero=False), 'paidDate': data['paidDate']}
         act_id = identifier(data.get('actId'), 'акт для оплаты')
         act = next((row for row in acts(cur, contract) if row['id'] == act_id), None)
         if not act:
@@ -254,6 +257,9 @@ def pay(conn, contract, actor, data):
             raise HTTPException(400, 'Загрузите подписанный акт перед оплатой')
         owned_document_url(cur, act['scanUrl'], contract['companyId'], contract['projectId'], require_upload=True)
         amount = money(data.get('amount'), zero=False)
+        if ('expectedRemainingAmount' in data
+                and money(data['expectedRemainingAmount']) != act['remainingAmount']):
+            raise HTTPException(409, 'Остаток к оплате изменился. Обновите расчёт и сверьте выплаты по акту')
         if amount > act['remainingAmount']:
             raise HTTPException(400, 'Сумма превышает остаток к оплате по акту после штрафов')
         try:
@@ -274,6 +280,7 @@ def pay(conn, contract, actor, data):
         cur.execute('''INSERT INTO work_contract_act_payments(payment_id,act_id,company_id,operation_id)
             VALUES(%s,%s,%s,%s)''', (payment_id, act_id, contract['companyId'], op_id))
         result = {'ok': True, 'id': payment_id, 'companyId': contract['companyId'], 'actId': act_id,
-                  'projectPaymentId': project_payment_id}
+                  'projectPaymentId': project_payment_id, 'contractId': contract['id'],
+                  'amount': amount, 'paidDate': paid_date.isoformat(), 'requestId': data['requestId']}
         runtime.finish_operation(cur, op_id, result)
         return result

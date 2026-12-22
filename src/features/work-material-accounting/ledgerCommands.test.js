@@ -24,7 +24,11 @@ function confirmation(url, options) {
   if (url.endsWith('material-corrections')) return { ...base, correctionId: 8, entryId: 22, quantity: 0.5 };
   if (url.endsWith('material-defects')) return { ...base, id: 33, status: 'pending', items: [{ entryId: 22, quantity: 0.5 }] };
   if (url.endsWith('decisions')) return { ...base, id: 33, decisionId: 44, status: 'confirmed', amount: 5 };
-  return { ok: true, id: 123 };
+  const act = { ...base, id: 55, companyId: 4, contractId: 4 };
+  if (url.endsWith('signature')) return { ...act, scanUrl: '/uploads/synthetic-signed.jpg' };
+  if (url.endsWith('acts')) return { ...act, totalAmount: 10, fineAmount: 4, netAmount: 6,
+    snapshot: { works: [{ id: 11 }], periodFrom: '2026-09-18', periodTo: '2026-09-18' } };
+  return { ...act, id: 88, projectPaymentId: 99, actId: 55, amount: 6, paidDate: '2026-09-18' };
 }
 
 const success = result => ({ ok: true, status: 200, json: async () => result });
@@ -95,7 +99,7 @@ test('a lost payment reply resumes with the original id and the server fake reco
     const payload = JSON.parse(options.body);
     let receipt = payments.get(payload.requestId);
     if (!receipt) {
-      receipt = { ok: true, id: 88, projectPaymentId: 99, actId: payload.actId };
+      receipt = confirmation(url, options);
       payments.set(payload.requestId, receipt);
       debitAmounts.push(payload.amount);
     }
@@ -120,6 +124,10 @@ test('a lost payment reply resumes with the original id and the server fake reco
 });
 
 test.each([
+  [3, { snapshot: {} }], [3, { totalAmount: 11 }], [3, { fineAmount: 0 }], [3, { netAmount: 10 }],
+  [4, { id: 56 }], [4, { scanUrl: '/uploads/other.pdf' }], [4, { contractId: 8 }],
+  [5, { requestId: 'stale' }], [5, { companyId: 1 }], [5, { actId: 1 }], [5, { amount: 5.99 }],
+  [5, { paidDate: '2026-09-17' }], [5, { projectPaymentId: null }], [5, { contractId: 1 }],
   [0, { entryId: 23 }], [0, { quantity: 0.25 }], [0, { correctionId: 0 }], [0, { requestId: 'stale' }],
   [1, { journalId: 12 }], [1, { items: [] }], [1, { items: [{ entryId: 22, quantity: 1 }] }],
   [2, { id: 99 }], [2, { decisionId: null }], [2, { status: 'disputed' }], [2, { amount: 0 }],

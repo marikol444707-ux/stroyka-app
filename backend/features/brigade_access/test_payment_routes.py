@@ -191,6 +191,28 @@ class BrigadePaymentRoutesTest(unittest.TestCase):
         self.assertTrue(connection.rolled_back)
         self.assertFalse(connection.committed)
 
+    def test_no_extra_kopeck_above_legacy_balance_even_after_full_payment(self):
+        for paid, amount in [('50', '50.01'), ('100', '0.01')]:
+            with self.subTest(paid=paid):
+                cursor = FakeCursor(fetchone_results=[None, None, {"done_amount": 100, "paid_amount": paid}, (11,), (22,)])
+                app, connection = build(cursor)
+                with self.assertRaises(HTTPException) as ctx:
+                    app.routes[("POST", "/brigade-payments")](
+                        {"contractId": 7, "amount": amount}, x_company_id="3", x_company_mode="company", _current_user={})
+                self.assertEqual(ctx.exception.status_code, 400)
+                self.assertTrue(connection.rolled_back)
+                self.assertFalse(any(sql.startswith('INSERT') for sql, _ in cursor.calls))
+
+    def test_act_payment_cannot_fall_back_to_legacy_contract(self):
+        cursor = FakeCursor(fetchone_results=[None, None, {"done_amount": 100, "paid_amount": 0}, (11,), (22,)])
+        app, connection = build(cursor)
+        with self.assertRaises(HTTPException) as ctx:
+            app.routes[("POST", "/brigade-payments")](
+                {"contractId": 7, "actId": 10, "amount": 50}, x_company_id="3", x_company_mode="company", _current_user={})
+        self.assertEqual(ctx.exception.status_code, 409)
+        self.assertTrue(connection.rolled_back)
+        self.assertFalse(any(sql.startswith('INSERT') for sql, _ in cursor.calls))
+
     def test_successful_payment_mirrors_into_project_payments(self):
         amounts = {"done_amount": 500, "paid_amount": 0}
         cursor = FakeCursor(fetchone_results=[None, None, amounts, (11,), (22,)])

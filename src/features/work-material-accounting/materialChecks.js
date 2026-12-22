@@ -12,7 +12,8 @@ function scaled(value, places) {
 }
 
 export const units = value => scaled(value, 6);
-export const validPrice = value => scaled(value, 2) > 0;
+export const kopecks = value => scaled(value, 2);
+export const validPrice = value => kopecks(value) > 0;
 export const displayQuantity = value => (value / 1e6).toLocaleString('ru-RU', { maximumFractionDigits: 6 });
 export function remaining(entry) {
   const used = units(entry.quantity);
@@ -49,9 +50,33 @@ export function defectLines(quantities, entries) {
 }
 
 const positiveId = value => Number.isSafeInteger(value) && value > 0;
+function confirmedSettlement(match, payload, result) {
+  if (!positiveId(result.id) || result.companyId !== payload.expectedCompanyId
+      || result.requestId !== payload.requestId) return false;
+  if (!match) {
+    return result.contractId === payload.contractId && result.actId === payload.actId
+      && positiveId(result.projectPaymentId) && result.paidDate === payload.paidDate
+      && validPrice(result.amount) && kopecks(result.amount) === kopecks(payload.amount);
+  }
+  if (result.contractId !== Number(match[1])) return false;
+  if (match[2]) return result.id === Number(match[2]) && result.scanUrl === payload.scanUrl;
+  const { snapshot } = result;
+  const gross = kopecks(result.totalAmount);
+  const fine = kopecks(result.fineAmount);
+  if (!Array.isArray(snapshot?.works) || !Array.isArray(payload.workJournalIds)) return false;
+  const ids = new Set(snapshot.works.map(work => work?.id));
+  return gross > 0 && fine !== null && gross === kopecks(payload.expectedGrossAmount)
+    && fine === kopecks(payload.expectedFineAmount) && kopecks(result.netAmount) === gross - fine
+    && snapshot?.periodFrom === payload.periodFrom && snapshot?.periodTo === payload.periodTo
+    && snapshot.works.length === payload.workJournalIds.length
+    && ids.size === snapshot.works.length && payload.workJournalIds.every(id => ids.has(id));
+}
+
 export function confirmedPosting({ path, payload }, result) {
   if (path === '/work-journal') return positiveId(result?.id);
   if (result?.ok !== true) return false;
+  const act = path.match(/^\/brigade-contracts\/(\d+)\/acts(?:\/(\d+)\/signature)?$/);
+  if (act || path === '/brigade-payments') return confirmedSettlement(act, payload, result);
   const match = path.match(/^\/work-journal\/(\d+)\/material-(corrections|defects)(?:\/(\d+)\/decisions)?$/);
   if (!match) return true;
   if (result.journalId !== Number(match[1]) || result.requestId !== payload.requestId) return false;
