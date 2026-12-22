@@ -211,7 +211,8 @@ export const createPersonnelActions = ({
   const setSalaryEdit = (month, staffId, field, value, revision) =>
     saveCompanyRecord({kind:field,month,staffId,value,revision});
 
-  const setPayrollExtra = (month, items) => saveCompanyRecord({kind:'extras',month,items});
+  const setPayrollExtra = (month, items, revision) =>
+    saveCompanyRecord({kind:'extras',month,items,revision});
 
   const saveStaff = async () => {
     if (!newStaff.name && !newStaff.lastName && !newStaff.firstName) {

@@ -676,6 +676,10 @@ export default function MasterCabinetPage(props) {
   const sumToday = myToday.reduce((sum, work) => sum + workExecutionTotal(work), 0);
   const sumMonth = myMonth.reduce((sum, work) => sum + workExecutionTotal(work), 0);
   const myMaterialProjectNames = [...new Set(materialTransfers.filter(transfer => transfer.toPerson === user.name).map(transfer => transfer.projectName).filter(Boolean))];
+  const openMaterialRequest = () => {
+    setActivePage('supply');
+    setShowSupplyForm(true);
+  };
   const myMaterialBalances = myMaterialProjectNames.flatMap(projectName => personalMaterialRowsForProject(projectName, user.name, user.id));
   const myPendingMaterialTransfers = materialTransfers.filter(transfer => transfer.toPerson === user.name && !transfer.signed);
   const myOpenAssignmentsCount = (aiTasks || []).filter(task => {
@@ -1389,10 +1393,6 @@ export default function MasterCabinetPage(props) {
               const pendingReqs = myReqs.filter(request => request.status === 'Новая' || request.status === 'Подтверждена прорабом');
               const approvedReqs = myReqs.filter(request => request.status === 'Утверждена');
               const rejectedReqs = myReqs.filter(request => request.status === 'Отклонена');
-              const openForm = () => {
-                setActivePage('supply');
-                setShowSupplyForm(true);
-              };
               if (myReqs.length === 0) {
                 return (
                   <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: C.infoLight, border: '1.5px solid ' + C.infoBorder, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
@@ -1400,7 +1400,7 @@ export default function MasterCabinetPage(props) {
                       <b style={{ color: C.info, fontSize: '13px' }}>🛒 Не хватает материала?</b>
                       <p style={{ color: C.textSec, fontSize: '11px', margin: '2px 0 0' }}>Создайте заявку — её увидит прораб и директор</p>
                     </div>
-                    <button onClick={openForm} style={btnO}>
+                    <button onClick={openMaterialRequest} style={btnO}>
                       <Plus size={14} />
                       Заявка на материал
                     </button>
@@ -1420,7 +1420,7 @@ export default function MasterCabinetPage(props) {
                     </div>
                     <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
                       <button onClick={() => setActivePage('supply')} style={{ ...btnG, padding: '5px 10px', fontSize: '12px' }}>📋 Открыть</button>
-                      <button onClick={openForm} style={{ ...btnO, padding: '5px 12px', fontSize: '12px' }}>
+                      <button onClick={openMaterialRequest} style={{ ...btnO, padding: '5px 12px', fontSize: '12px' }}>
                         <Plus size={12} />
                         Заявка
                       </button>
@@ -2183,6 +2183,7 @@ export default function MasterCabinetPage(props) {
 
         {activePage === 'materials' && (
           <MasterMaterialsPage
+            onRequestMaterial={openMaterialRequest}
             API={API}
             companyContext={props.companyContext}
             user={user}

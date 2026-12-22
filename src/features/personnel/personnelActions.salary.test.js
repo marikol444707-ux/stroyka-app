@@ -64,3 +64,12 @@ test('lost salary response has no automatic retry or success notification',async
 });
 
 jest.mock('../../utils/actionDialogs',()=>({confirmAction: message=>global.confirm(message)}));
+
+test('extras submit the revision captured by the dialog, including an initially empty month', async () => {
+  const saveCompanyRecord = jest.fn().mockResolvedValue(true);
+  const {setPayrollExtra} = createPersonnelActions({saveCompanyRecord, ROLE_LABELS: {}});
+  for (const revision of [0, 3]) {
+    expect(await setPayrollExtra('2026-12', [], revision)).toBe(true);
+    expect(saveCompanyRecord).toHaveBeenLastCalledWith({kind: 'extras', month: '2026-12', items: [], revision});
+  }
+});

@@ -107,3 +107,21 @@ test.each(['weather','geo'])('existing %s rows never turn a new entry into an up
   expect(JSON.parse(global.fetch.mock.calls[1][1].body)).toMatchObject({revision:0,companyId:2,kind});
   expect(setter.mock.calls.at(-1)[0]).toHaveLength(2);
 });
+
+test('refresh cannot attach the newest revision to an older payroll list', async () => {
+  const state={setSalaryEdits:jest.fn(),setPayrollExtras:jest.fn(),setWeatherLog:jest.fn(),setGeoCheckins:jest.fn()};
+  const row={companyId:2,kind:'extras',month,items:[],revision:3};
+  const items=[{id:10,name:'Обучение',amount:1200}];
+  const response=data=>({ok:true,json:async()=>data});
+  global.fetch=jest.fn().mockResolvedValueOnce(response([row]))
+    .mockResolvedValueOnce(response([{...row,items,revision:4}]))
+    .mockResolvedValueOnce({ok:false,status:409,json:async()=>({detail:'Конфликт'})});
+  const {result}=renderHook(()=>useCompanyRecords('/api',user,{mode:'company',selectedCompanyId:2},state));
+  await waitFor(()=>expect(state.setPayrollExtras).toHaveBeenLastCalledWith({[month]:{items:[],revision:3}}));
+  const snapshot=state.setPayrollExtras.mock.calls.at(-1)[0][month];
+  await act(async()=>window.dispatchEvent(new Event('focus')));
+  expect(state.setPayrollExtras).toHaveBeenLastCalledWith({[month]:{items,revision:4}});
+  expect(await result.current({kind:'extras',month,...snapshot})).toBe(false);
+  expect(JSON.parse(fetch.mock.calls[2][1].body).revision).toBe(3);
+  expect(state.setPayrollExtras).toHaveBeenLastCalledWith({[month]:{items,revision:4}});
+});

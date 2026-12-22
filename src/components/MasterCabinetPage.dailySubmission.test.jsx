@@ -315,3 +315,12 @@ describe('master extra work with an unstable connection', () => {
     expect(JSON.parse(requests()[0][1].body).requestId).toMatch(/^[a-f0-9-]{36}$/);
   });
 });
+
+test('с пустого склада мастер открывает форму заявки без отправки', () => {
+  const setActivePage = jest.fn();
+  const setShowSupplyForm = jest.fn();
+  renderCabinet([], [], {activePage: 'materials', setActivePage, setShowSupplyForm});
+  fireEvent.click(screen.getByRole('button', {name: 'Запросить у прораба'}));
+  expect(setActivePage).toHaveBeenCalledWith('supply');
+  expect(setShowSupplyForm).toHaveBeenCalledWith(true);
+});
