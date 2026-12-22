@@ -1,3 +1,5 @@
+import { askText } from '../../utils/actionDialogs';
+import { confirmAction } from '../../utils/actionDialogs';
 import { fmtMeasure, toNum } from '../../utils/measureUtils';
 import { materialTitleForNormRule } from '../../utils/materialNormUtils';
 
@@ -16,15 +18,15 @@ export const createMaterialNormCoverageActions = ({
   setSelectedEstimate,
   fetchFn = fetch,
   alertFn = window.alert,
-  confirmFn = window.confirm,
-  promptFn = window.prompt,
+  confirmFn = confirmAction,
+  promptFn = askText,
 }) => {
   const saveMaterialNormOverrideFromCoverage = async (row) => {
     if (!canEditMaterialNorms() || !row?.projectName || !row?.rule) return;
-    const nextQty = promptFn(
+    const nextQty = (await promptFn(
       'Расход для этого объекта/сметы ('+(row.rule.materialUnit||row.materialUnit||'')+' / '+(row.rule.workUnit||row.workUnit||'')+'):',
       String(row.qtyPerUnit || row.rule.qtyPerUnit || ''),
-    );
+    ));
     if (nextQty === null) return;
     const qty = toNum(nextQty);
     if (qty <= 0) { alertFn('Расход должен быть больше 0'); return; }
@@ -82,11 +84,11 @@ export const createMaterialNormCoverageActions = ({
   const addEstimateMaterialFromCoverage = async (row) => {
     if (!row?.rule || row.status!=='Нет материала в смете') return;
     const defaultName = row.materialName || materialTitleForNormRule(row.rule);
-    const name = promptFn('Название материала для добавления в раздел сметы:', defaultName);
+    const name = (await promptFn('Название материала для добавления в раздел сметы:', defaultName));
     if (name === null) return;
     const cleanName = name.trim();
     if (!cleanName) { alertFn('Название материала не может быть пустым'); return; }
-    const qtyRaw = promptFn('Количество материала:', String(row.requiredQty || ''));
+    const qtyRaw = (await promptFn('Количество материала:', String(row.requiredQty || '')));
     if (qtyRaw === null) return;
     const qty = toNum(qtyRaw);
     if (qty <= 0) { alertFn('Количество должно быть больше 0'); return; }
@@ -117,7 +119,7 @@ export const createMaterialNormCoverageActions = ({
     if (!row?.rule || row.status!=='Нет материала в смете') return;
     const ruleKey = String(row.rule.ruleKey || row.rule.id || '');
     if (!ruleKey) return;
-    if (!confirmFn('Пометить эту работу как не требующую материала по норме «'+(row.materialName||materialTitleForNormRule(row.rule))+'»?')) return;
+    if (!(await confirmFn('Пометить эту работу как не требующую материала по норме «'+(row.materialName||materialTitleForNormRule(row.rule))+'»?'))) return;
     await updateEstimateFromNormCoverage(row, (section)=>{
       const items = (section.items||[]).map((it,idx)=>{
         if (idx!==Number(row.itemIdx)) return it;

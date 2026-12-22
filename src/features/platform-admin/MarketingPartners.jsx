@@ -1,3 +1,4 @@
+import { confirmAction } from '../../utils/actionDialogs';
 import {SettlementForm,asInput} from '../marketing/Settlement';
 import AdvertiserModeration from './AdvertiserModeration';
 import {Outcome} from '../marketing/Outcome';
@@ -175,9 +176,10 @@ export default function MarketingPartners({sendJson,head,locked}){
     const blocked=!item.blocked;
     const question=blocked?'Приостановить все размещения '+item.name+' и сбросить согласования показов?':
       'Снять блокировку '+item.name+'? Для запуска потребуется отдельное согласование.';
-    if(pending.current || !window.confirm(question))return;
+    if(pending.current)return;
     const n=seq.current;
     pending.current=true;
+    if(!await confirmAction(question) || n!==seq.current){pending.current=false;return;}
     setBusy(true);
     setNotice('');
     setError('');
@@ -199,9 +201,10 @@ export default function MarketingPartners({sendJson,head,locked}){
   }
 
   async function submit(action,data,question,row){
-    if(pending.current || !window.confirm(question)) return;
+    if(pending.current)return;
     const n=seq.current;
     pending.current=true;
+    if(!await confirmAction(question) || n!==seq.current){pending.current=false;return;}
     setBusy(true);
     setError('');
     setNotice('');

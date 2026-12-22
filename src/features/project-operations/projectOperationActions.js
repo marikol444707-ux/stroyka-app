@@ -1,3 +1,5 @@
+import { checkedWrite } from '../../utils/checkedWrite';
+import { confirmAction } from '../../utils/actionDialogs';
 import {
   createChecklistForm,
   createDoorForm,
@@ -85,7 +87,7 @@ export function createProjectOperationActions({
     };
     let createdRoomId = null;
     if (editingItem) {
-      await fetch(API + '/rooms/' + editingItem.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+      if (!await checkedWrite(API + '/rooms/' + editingItem.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })) return false;
       createdRoomId = editingItem.id;
     } else {
       if (roomType && !baseRoomTypes.includes(roomType)) {
@@ -93,16 +95,25 @@ export function createProjectOperationActions({
         setCustomRoomTypes(updated);
         writePrivateJson('customRoomTypes', updated);
       }
-      const res = await fetch(API + '/rooms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+      const res = await checkedWrite(API + '/rooms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+      if (!res) return false;
       const created = await res.json().catch(() => ({}));
       createdRoomId = created?.id || null;
+      if (!createdRoomId) { alert('Сервер не вернул номер помещения. Проверьте список.'); return false; }
       if (createdRoomId) {
         const windowRows = draftRoomWindows.filter(w => Number(w.width || 0) > 0 && Number(w.height || 0) > 0);
         const doorRows = draftRoomDoors.filter(d => Number(d.width || 0) > 0 && Number(d.height || 0) > 0);
-        await Promise.all([
-          ...windowRows.map(w => fetch(API + '/room-windows', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...w, roomId: Number(createdRoomId) }) })),
-          ...doorRows.map(d => fetch(API + '/room-doors', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...d, roomId: Number(createdRoomId) }) })),
+        const saved = await Promise.all([
+          ...windowRows.map(w => checkedWrite(API + '/room-windows', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...w, roomId: Number(createdRoomId) }) })),
+          ...doorRows.map(d => checkedWrite(API + '/room-doors', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...d, roomId: Number(createdRoomId) }) })),
         ]);
+        if (saved.some(result => !result)) {
+          await refreshData();
+          setDraftRoomWindows(windowRows.filter((_, i) => !saved[i]));
+          setDraftRoomDoors(doorRows.filter((_, i) => !saved[i + windowRows.length]));
+          alert('Помещение создано. Не все проёмы сохранены. Проверьте их в созданном помещении.');
+          return false;
+        }
       }
     }
     await refreshData();
@@ -115,77 +126,78 @@ export function createProjectOperationActions({
   };
 
   const deleteRoom = async (id) => {
-    if (window.confirm('Удалить?')) {
-      await fetch(API + '/rooms/' + id, { method: 'DELETE' });
+    if ((await confirmAction('Удалить?'))) {
+      if (!await checkedWrite(API + '/rooms/' + id, { method: 'DELETE' })) return false;
       await refreshData();
     }
   };
 
-  const saveWindow = async (roomId) => {
-    if (!newWindow.width || !newWindow.height) return;
-    try {
-      await fetch(API + '/room-windows', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...newWindow, roomId: Number(roomId) }) });
-      const rwin = await fetch(API + '/room-windows').then(r => r.json()).catch(() => []);
-      setRoomWindows(Array.isArray(rwin) ? rwin : []);
-    } catch (e) {
-      const win = { ...newWindow, id: Date.now(), room_id: Number(roomId) };
-      setRoomWindows(prev => [...prev, win]);
+  const saveOpening = async (kind, record, setRows, editing) => {
+    if (!(Number(record.width) > 0 && Number(record.height) > 0)) {
+      alert('Укажите ширину и высоту больше нуля.');
+      return false;
     }
-    setNewWindow(createWindowForm({ name: 'Окно ' + (roomWindows.filter(w => w.room_id === roomId).length + 2) }));
+    const path = API + '/room-' + kind;
+    if (!await checkedWrite(path + (editing ? '/' + record.id : ''), {
+      method: editing ? 'PUT' : 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(record),
+    })) return false;
+    try {
+      const result = await fetch(path);
+      const rows = result.ok && await result.json();
+      if (!Array.isArray(rows)) throw new Error();
+      setRows(rows);
+    } catch {
+      alert('Запись сохранена, но список не обновился. Обновите страницу, не добавляйте запись повторно.');
+    }
+    return true;
   };
 
-  const updateWindow = async (win) => {
-    try {
-      await fetch(API + '/room-windows/' + win.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(win) });
-      const rwin = await fetch(API + '/room-windows').then(r => r.json()).catch(() => []);
-      setRoomWindows(Array.isArray(rwin) ? rwin : []);
-    } catch (e) {}
+  const saveWindow = async roomId => {
+    if (!await saveOpening('windows', {...newWindow,roomId:Number(roomId)}, setRoomWindows, false)) return false;
+    setNewWindow(createWindowForm({name: 'Окно ' + (roomWindows.filter(item => item.room_id === roomId).length + 2)}));
+    return true;
+  };
+
+  const updateWindow = async record => {
+    if (!await saveOpening('windows', record, setRoomWindows, true)) return false;
     setEditingWindow(null);
+    return true;
   };
 
-  const deleteWindow = async (id) => {
-    try {
-      await fetch(API + '/room-windows/' + id, { method: 'DELETE' });
-      setRoomWindows(prev => prev.filter(w => w.id !== id));
-    } catch (e) { setRoomWindows(prev => prev.filter(w => w.id !== id)); }
+  const deleteWindow = async id => {
+    if (!await confirmAction('Удалить окно из помещения?')) return false;
+    if (!await checkedWrite(API + '/room-windows/' + id, {method:'DELETE'})) return false;
+    setRoomWindows(rows => rows.filter(item => item.id !== id));
+    return true;
   };
 
-  const saveDoor = async (roomId) => {
-    if (!newDoor.width || !newDoor.height) return;
-    try {
-      await fetch(API + '/room-doors', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...newDoor, roomId: Number(roomId) }) });
-      const rdoor = await fetch(API + '/room-doors').then(r => r.json()).catch(() => []);
-      setRoomDoors(Array.isArray(rdoor) ? rdoor : []);
-    } catch (e) {
-      const door = { ...newDoor, id: Date.now(), room_id: Number(roomId) };
-      setRoomDoors(prev => [...prev, door]);
-    }
-    setNewDoor(createDoorForm({ name: 'Дверь ' + (roomDoors.filter(d => d.room_id === roomId).length + 2) }));
+  const saveDoor = async roomId => {
+    if (!await saveOpening('doors', {...newDoor,roomId:Number(roomId)}, setRoomDoors, false)) return false;
+    setNewDoor(createDoorForm({name: 'Дверь ' + (roomDoors.filter(item => item.room_id === roomId).length + 2)}));
+    return true;
   };
 
-  const updateDoor = async (door) => {
-    try {
-      await fetch(API + '/room-doors/' + door.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(door) });
-      const rdoor = await fetch(API + '/room-doors').then(r => r.json()).catch(() => []);
-      setRoomDoors(Array.isArray(rdoor) ? rdoor : []);
-    } catch (e) {}
+  const updateDoor = async record => {
+    if (!await saveOpening('doors', record, setRoomDoors, true)) return false;
     setEditingDoor(null);
+    return true;
   };
 
-  const deleteDoor = async (id) => {
-    try {
-      await fetch(API + '/room-doors/' + id, { method: 'DELETE' });
-      setRoomDoors(prev => prev.filter(d => d.id !== id));
-    } catch (e) { setRoomDoors(prev => prev.filter(d => d.id !== id)); }
+  const deleteDoor = async id => {
+    if (!await confirmAction('Удалить дверь из помещения?')) return false;
+    if (!await checkedWrite(API + '/room-doors/' + id, {method:'DELETE'})) return false;
+    setRoomDoors(rows => rows.filter(item => item.id !== id));
+    return true;
   };
 
   const saveWeather = () => {
-    if (!newWeather.projectName || !newWeather.date) return;
+    if (!newWeather.projectName || !newWeather.date) { alert('Выберите объект и дату.'); return false; }
     const entry = { ...newWeather, id: Date.now(), createdBy: user.name, temperature: Number(newWeather.temperature || 0), windSpeed: Number(newWeather.windSpeed || 0) };
     const updated = [...weatherLog, entry];
     setWeatherLog(updated);
     writePrivateJson('weatherLog', updated);
     setNewWeather(createWeatherForm());
+    return true;
   };
 
   const saveTbEntry = async (data, { onError } = {}) => {
@@ -224,8 +236,8 @@ export function createProjectOperationActions({
 
   const saveWarehouse = async () => {
     if (!newWarehouse.name) return;
-    if (editingItem) await fetch(API + '/warehouses/' + editingItem.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newWarehouse) });
-    else await fetch(API + '/warehouses', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newWarehouse) });
+    if (editingItem) { if (!await checkedWrite(API + '/warehouses/' + editingItem.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newWarehouse) })) return false; }
+    else if (!await checkedWrite(API + '/warehouses', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newWarehouse) })) return false;
     await refreshData();
     setNewWarehouse(createWarehouseForm());
     setEditingItem(null);
@@ -233,8 +245,8 @@ export function createProjectOperationActions({
   };
 
   const deleteWarehouse = async (id) => {
-    if (window.confirm('Удалить склад?')) {
-      await fetch(API + '/warehouses/' + id, { method: 'DELETE' });
+    if ((await confirmAction('Удалить склад?'))) {
+      if (!await checkedWrite(API + '/warehouses/' + id, { method: 'DELETE' })) return false;
       await refreshData();
     }
   };
@@ -254,19 +266,19 @@ export function createProjectOperationActions({
 
   const saveProjectStage = async (projectId, projectName) => {
     if (!newStage.name) return;
-    await fetch(API + '/project-stages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...newStage, projectId, projectName, progress: Number(newStage.progress) || 0 }) });
+    if (!await checkedWrite(API + '/project-stages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...newStage, projectId, projectName, progress: Number(newStage.progress) || 0 }) })) return false;
     await refreshData();
     setNewStage(createProjectStageForm());
   };
 
   const updateStage = async (stage) => {
-    await fetch(API + '/project-stages/' + stage.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(stage) });
+    if (!await checkedWrite(API + '/project-stages/' + stage.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(stage) })) return false;
     await refreshData();
   };
 
   const deleteStage = async (id) => {
-    if (window.confirm('Удалить?')) {
-      await fetch(API + '/project-stages/' + id, { method: 'DELETE' });
+    if ((await confirmAction('Удалить?'))) {
+      if (!await checkedWrite(API + '/project-stages/' + id, { method: 'DELETE' })) return false;
       await refreshData();
     }
   };
@@ -278,7 +290,7 @@ export function createProjectOperationActions({
     if (newChecklist.template && CHECKLIST_TEMPLATES[newChecklist.template]) {
       const items = CHECKLIST_TEMPLATES[newChecklist.template];
       for (let i = 0; i < items.length; i++) {
-        await fetch(API + '/checklist-items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ checklistId: cl.id, name: items[i], checked: false, orderNum: i }) });
+        if (!await checkedWrite(API + '/checklist-items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ checklistId: cl.id, name: items[i], checked: false, orderNum: i }) })) return false;
       }
     }
     await refreshData();
@@ -286,13 +298,13 @@ export function createProjectOperationActions({
   };
 
   const toggleChecklistItem = async (item) => {
-    await fetch(API + '/checklist-items/' + item.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ checked: !item.checked, checkedBy: !item.checked ? user.name : '', checkedAt: !item.checked ? new Date().toISOString().split('T')[0] : '' }) });
+    if (!await checkedWrite(API + '/checklist-items/' + item.id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ checked: !item.checked, checkedBy: !item.checked ? user.name : '', checkedAt: !item.checked ? new Date().toISOString().split('T')[0] : '' }) })) return false;
     await loadChecklistItems(item.checklistId);
   };
 
   const savePrescription = async (projectName) => {
     if (!newPrescription.violation) return;
-    await fetch(API + '/prescriptions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...newPrescription, projectName, issuedBy: user.name, issuedByRole: user.role }) });
+    if (!await checkedWrite(API + '/prescriptions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...newPrescription, projectName, issuedBy: user.name, issuedByRole: user.role }) })) return false;
     await refreshData();
     setNewPrescription(createPrescriptionForm());
   };

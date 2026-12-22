@@ -1,3 +1,5 @@
+import { checkedWrite } from '../utils/checkedWrite';
+import SubmitButton from './common/SubmitButton';
 import RegistryExcel from './RegistryExcel';
 import { actRemaining, actAdvance, actRetention, actToolDeduction, isDailyReport, actLabel, actRegistryRow } from '../utils/actSettlement';
 import {brigadeBalance, balanceMoney} from './brigadeBalance';
@@ -302,10 +304,10 @@ export default function AccountingActsPanel({
             В акт попадут подтверждённые ЖПР выбранного подрядчика, которые ещё не включены в печатный акт за период.
           </p>
           <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
-            <button onClick={createInterimAct} style={btnO}>
+            <SubmitButton onClick={createInterimAct} style={btnO}>
               <Check size={14} />
               Создать
-            </button>
+            </SubmitButton>
             <button onClick={() => setShowForm(false)} style={btnG}>
               <X size={14} />
               Отмена
@@ -359,11 +361,11 @@ export default function AccountingActsPanel({
                           if (!file) return;
                           const url = await uploadPhoto(file, { projectName: act.projectName || act.project, context: 'interim-acts' });
                           if (!url) return;
-                          await fetch(API + '/interim-acts/' + act.id, {
+                          if (!await checkedWrite(API + '/interim-acts/' + act.id, {
                             method: 'PUT',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ scanUrl: url }),
-                          });
+                          })) return false;
                           await refreshData();
                         }}
                       />

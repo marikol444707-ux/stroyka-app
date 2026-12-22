@@ -1,3 +1,6 @@
+import SubmitButton from './common/SubmitButton';
+import { askText } from '../utils/actionDialogs';
+import { confirmAction } from '../utils/actionDialogs';
 import {portfolioTotals,expenseBasis} from '../utils/projectEconomyUtils';
 import React, { useState } from 'react';
 import { FileText, Image, Paperclip, Plus } from 'lucide-react';
@@ -175,9 +178,9 @@ export default function ProjectFinancePanel({
 
   const updateOwnExpenseStatus = async (expense, status) => {
     const expenseId = expense.id;
-    if (status === 'Возмещено' && !window.confirm('Подтвердить возмещение ' + formatRub(expense.amount) + ' сотруднику «' + (expense.employeeName || '—') + '»?')) return;
+    if (status === 'Возмещено' && !(await confirmAction('Подтвердить возмещение ' + formatRub(expense.amount) + ' сотруднику «' + (expense.employeeName || '—') + '»?'))) return;
     const reason = status === 'Отклонено'
-      ? window.prompt('Почему отклоняете трату? Сотрудник увидит объяснение.', '') : undefined;
+      ? (await askText('Почему отклоняете трату? Сотрудник увидит объяснение.', '')) : undefined;
     if (reason === null) return;
     if (reason !== undefined && (!reason.trim() || reason.trim().length > 1000)) {
       window.alert('Укажите причину отклонения до 1000 символов');
@@ -434,8 +437,8 @@ export default function ProjectFinancePanel({
                   <b style={{color: C.accent, fontSize: '13px'}}>{formatRub(Number(e.amount))}</b>
                   {urls.length === 1 && <button onClick={() => setShowPhotoModal(fileSrc(urls[0]))} style={{...btnG, padding: '3px 8px', fontSize: '11px'}}>📷</button>}
                   {urls.length > 1 && <button onClick={() => setShowPhotoModal(fileSrc(urls[0]))} style={{...btnG, padding: '3px 8px', fontSize: '11px'}}>📷 {urls.length}</button>}
-                  <button onClick={() => updateOwnExpenseStatus(e, 'Возмещено')} style={{...btnO, padding: '3px 8px', fontSize: '11px'}}>Возместить</button>
-                  <button onClick={() => updateOwnExpenseStatus(e, 'Отклонено')} style={{...btnR, padding: '3px 8px', fontSize: '11px'}}>Отклонить</button>
+                  <SubmitButton onClick={() => updateOwnExpenseStatus(e, 'Возмещено')} style={{...btnO, padding: '3px 8px', fontSize: '11px'}}>Возместить</SubmitButton>
+                  <SubmitButton onClick={() => updateOwnExpenseStatus(e, 'Отклонено')} style={{...btnR, padding: '3px 8px', fontSize: '11px'}}>Отклонить</SubmitButton>
                 </div>
               </div>
             );

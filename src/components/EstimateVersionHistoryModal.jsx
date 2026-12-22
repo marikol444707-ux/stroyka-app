@@ -1,3 +1,4 @@
+import { confirmAction } from '../utils/actionDialogs';
 import EstimateSaveNotice from './EstimateSaveNotice';
 import { estimateMutationPayload, estimateSaveFailure, readEstimateMutationResponse } from '../features/estimates/estimateSaveClient';
 import { captureEstimateSelection, isEstimateSelectionCurrent } from '../features/estimates/useEstimateSelection';
@@ -34,9 +35,9 @@ export default function EstimateVersionHistoryModal({
   if (!showVersionHistory || !selectedEstimate) return null;
 
   const restoreVersion = async (v) => {
-    if(!window.confirm('Восстановить эту версию? Текущие данные будут сохранены как новая запись в истории.')) return;
-    const operation = beginEstimateSave(selectedEstimate);
     const token = captureEstimateSelection(estimateSelectionRef, selectedEstimate.id);
+    if(!(await confirmAction('Восстановить эту версию? Текущие данные будут сохранены как новая запись в истории.'))) return;
+    const operation = beginEstimateSave(selectedEstimate);
     try {
       const ver=await fetch(API+'/estimate-version/'+v.id).then(r=>r.json());
       if (!operation.isCurrent() || !isEstimateSelectionCurrent(estimateSelectionRef, token)) return;

@@ -1,3 +1,5 @@
+import { checkedWrite } from '../../utils/checkedWrite';
+import { confirmAction } from '../../utils/actionDialogs';
 import { emptySupplierForm, hasSupplierLegalIdentity, normalizeSupplierPayload } from '../../utils/supplierUtils';
 import { supplyNotificationSummary } from '../../utils/supplyNotificationUtils';
 import { createRequestForm, createSupplierOfferForm } from './supplyInitialForms';
@@ -153,7 +155,7 @@ export const createSupplyActions = ({
   const deleteSupplier = async (supplier) => {
     const companyId = requireSelectedCompanyForWrite();
     if (!companyId || !supplier?.id) return;
-    if (!window.confirm('Деактивировать поставщика в каталоге этой компании? История документов сохранится.')) return;
+    if (!(await confirmAction('Деактивировать поставщика в каталоге этой компании? История документов сохранится.'))) return;
     const res = await fetch(API + '/suppliers/' + supplier.id, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ companyId, relationshipVersion: supplier.relationshipVersion, status: 'Неактивный' }),
@@ -248,11 +250,11 @@ export const createSupplyActions = ({
   });
 
   const cancelRequest = async (id) => {
-    await fetch(API + '/supply-requests/' + id, {
+    if (!await checkedWrite(API + '/supply-requests/' + id, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: 'Отменена' }),
-    });
+    })) return false;
     await refreshData();
   };
 
@@ -428,7 +430,7 @@ export const createSupplyActions = ({
   };
 
   const cancelSupply = async (id, reason) => {
-    if (!reason && !window.confirm('Отменить заявку?')) return;
+    if (!reason && !(await confirmAction('Отменить заявку?'))) return;
     try {
       const response = await fetch(API + '/supply-requests/' + id, {
         method: 'PUT',
@@ -528,7 +530,7 @@ export const createSupplyActions = ({
   };
 
   const selectSupplierOffer = async (offerId, itemPositions) => {
-    if (!itemPositions && !window.confirm('Выбрать это КП? Остальные КП по этой заявке будут отклонены.')) return false;
+    if (!itemPositions && !(await confirmAction('Выбрать это КП? Остальные КП по этой заявке будут отклонены.'))) return false;
     const unconfirmed = 'Сервер не подтвердил выбор КП. Обновите заявку и проверьте статус перед повтором.';
     const fail = reason => {
       if (itemPositions) throw new Error(reason);
@@ -558,17 +560,17 @@ export const createSupplyActions = ({
   };
 
   const rejectSupplierOffer = async (offerId) => {
-    if (!window.confirm('Отклонить это КП?')) return;
-    await fetch(API + '/supplier-offers/' + offerId, {
+    if (!(await confirmAction('Отклонить это КП?'))) return;
+    if (!await checkedWrite(API + '/supplier-offers/' + offerId, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'reject' }),
-    });
+    })) return false;
     await refreshData();
   };
 
   const withdrawSupplierOffer = async (offerId, label = 'Отозвать КП?') => {
-    if (!window.confirm(label)) return;
+    if (!(await confirmAction(label))) return;
     const r = await fetch(API + '/supplier-offers/' + offerId, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -603,7 +605,7 @@ export const createSupplyActions = ({
       return;
     }
     if (!draft && options.vatIncluded === true && vat && Number(vat) === 0 &&
-        !window.confirm('В КП указан НДС. Подтверждаете нулевую сумму НДС в счёте?')) return;
+        !(await confirmAction('В КП указан НДС. Подтверждаете нулевую сумму НДС в счёте?'))) return;
     if (!draft && options.vatIncluded === false && Number(vat) > 0) {
       alert('КП без НДС. Сверьте сумму налога со счётом.');
       return;
@@ -719,7 +721,7 @@ export const createSupplyActions = ({
       return;
     }
     const req = supplyRequests.find(r => r.id === requestId);
-    await fetch(API + '/supplier-offers', {
+    if (!await checkedWrite(API + '/supplier-offers', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -730,7 +732,7 @@ export const createSupplyActions = ({
         deliveryDays: Number(newOffer.deliveryDays),
         notes: newOffer.notes,
       }),
-    });
+    })) return false;
     await refreshData();
     setNewOffer(createSupplierOfferForm());
   };

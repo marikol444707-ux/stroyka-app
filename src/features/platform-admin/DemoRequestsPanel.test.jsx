@@ -99,3 +99,9 @@ test('access link is shown for a demo user and is not a password', async () => {
   await waitFor(() => expect(screen.getByText('https://stroyka.example/reset?token=once')).toBeTruthy());
   expect(sendJson).toHaveBeenCalledWith('/system/demo-company/users/3/access-link', { method: 'POST' });
 });
+
+jest.mock('../../utils/actionDialogs', () => ({
+  ...jest.requireActual('../../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

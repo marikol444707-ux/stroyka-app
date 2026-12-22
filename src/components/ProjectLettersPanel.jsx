@@ -1,3 +1,5 @@
+import { checkedWrite } from '../utils/checkedWrite';
+import { confirmAction } from '../utils/actionDialogs';
 import React, {useRef, useState} from 'react';
 import { Check, Eye, Plus, Trash2, Upload, X } from 'lucide-react';
 import { API } from '../api';
@@ -84,8 +86,8 @@ export default function ProjectLettersPanel({
   };
 
   const deleteLetter = async (letterId) => {
-    if (!window.confirm('Удалить письмо?')) return;
-    await fetch(API + '/project-letters/' + letterId, {method: 'DELETE'});
+    if (!(await confirmAction('Удалить письмо?'))) return;
+    if (!await checkedWrite(API + '/project-letters/' + letterId, {method: 'DELETE'})) return false;
     await loadAll();
   };
 

@@ -1,3 +1,4 @@
+import { askText } from '../../utils/actionDialogs';
 import {companyStamp,useCompanyZone} from '../../utils/moscowTime';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 
@@ -72,8 +73,8 @@ export default function SupplierTeam({API,context,C={},mode='team',onChanged}) {
    {!managers.length&&<p>Менеджеров пока нет. Создайте приглашение, чтобы добавить первого.</p>}
    {managers.map(m=><article className="supplier-order" key={m.id}>
     <h3>{m.name}</h3><p>{m.email} · {m.active&&m.userActive?'Активен':'Отключён'} · Заказчиков: {data.customers.filter(c=>c.memberId===m.id).length}</p>
-    <button type="button" disabled={busy||!m.userActive} onClick={()=>{
-     const reason=m.active?window.prompt('Причина отключения менеджера. Его заказчики останутся у руководителя до нового назначения.',''):'';
+    <button type="button" disabled={busy||!m.userActive} onClick={async ()=>{
+     const reason=m.active?(await askText('Причина отключения менеджера. Его заказчики останутся у руководителя до нового назначения.','')):'';
      if(reason===null)return;
      command({action:'member_active',memberId:m.id,version:m.version,active:!m.active,reason});
     }}>{m.active?'Отключить менеджера':'Включить менеджера'}</button>

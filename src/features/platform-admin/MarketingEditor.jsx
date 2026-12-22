@@ -1,3 +1,4 @@
+import { confirmAction } from '../../utils/actionDialogs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sections } from './sectionCatalog';
 import MarketingPartners from './MarketingPartners';
@@ -124,8 +125,8 @@ export default function MarketingEditor({sendJson, dirtyRef, pilot=false}) {
     setDirty(true);
     setMessage('');
   }
-  function canLeave() {
-    return !dirty || window.confirm('Отменить несохранённые изменения?');
+  async function canLeave() {
+    return !dirty || (await confirmAction('Отменить несохранённые изменения?'));
   }
   function accept(item) {
     setSession(n=>n+1);
@@ -138,8 +139,8 @@ export default function MarketingEditor({sendJson, dirtyRef, pilot=false}) {
     setMessage('');
     setError('');
   }
-  function open(id, version) {
-    if (!canLeave()) return;
+  async function open(id, version) {
+    if (!await canLeave()) return;
     run(async()=>{
       const response = await sendJson(root+'/'+id+(version ? '?version='+version : ''));
       if (!response.ok) throw new Error('Не удалось открыть черновик. Обновите список.');
@@ -167,7 +168,7 @@ export default function MarketingEditor({sendJson, dirtyRef, pilot=false}) {
         if(source.topic!==data.topic || !data.advertiser.trim() || source.advertiser!==data.advertiser)
           throw new Error('Используйте материалы того же рекламодателя.');
       }
-      if(window.confirm('Права на использование подтверждены? Будет заменено только выбранное изображение.'))
+      if((await confirmAction('Права на использование подтверждены? Будет заменено только выбранное изображение.')))
         change({[kind]:source[kind]});
     });
   }
@@ -206,7 +207,7 @@ export default function MarketingEditor({sendJson, dirtyRef, pilot=false}) {
   return <section className="mk-editor" aria-label="Маркетинг">
     <div className="mk-row">
       <div><h2>Маркетинг</h2><p>{pilot?'Тестовые показы только в учебных компаниях.':'Личные черновики. Показ клиентам отключён.'}</p></div>
-      <button type="button" disabled={busy} onClick={()=>{if(canLeave())accept(null);}}>＋ Новый баннер</button>
+      <button type="button" disabled={busy} onClick={async ()=>{if(await canLeave())accept(null);}}>＋ Новый баннер</button>
     </div>
     <div className="mk-actions">
       <label>Мои баннеры

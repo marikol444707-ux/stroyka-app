@@ -223,6 +223,7 @@ describe('AccountingExceptionChecksPanel', () => {
     fireEvent.click(await screen.findByRole('button', {
       name: 'Исправить безопасно (7)',
     }));
+    await waitFor(()=>expect(resolveApply).toEqual(expect.any(Function)));
     view.rerender(
       <AccountingExceptionChecksPanel
         API=""
@@ -296,3 +297,9 @@ describe('AccountingExceptionChecksPanel', () => {
     )).toBeInTheDocument();
   });
 });
+
+jest.mock('../../utils/actionDialogs', () => ({
+  ...jest.requireActual('../../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

@@ -100,3 +100,9 @@ describe('Утверждение и долг по объекту',()=>{
   expect(screen.getByText('2 499,75 ₽')).toBeInTheDocument();
  });
 });
+
+jest.mock('../utils/actionDialogs', () => ({
+  ...jest.requireActual('../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

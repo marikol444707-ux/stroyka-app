@@ -10,6 +10,7 @@ const showInlineNotice = (message, role, onClose) => {
   const box = document.createElement('div');
   box.setAttribute('role', role);
   box.style.cssText = 'pointer-events:auto;box-sizing:border-box;max-height:28vh;overflow:auto;overflow-wrap:anywhere;background:#1e293b;color:#fff;padding:12px 14px;border-radius:10px;font:14px/1.4 sans-serif;display:flex;gap:12px;align-items:flex-start;';
+  box.style.backgroundColor = role === 'status' ? '#166534' : '#991b1b';
   const text = document.createElement('div');
   text.textContent = message;
   text.style.whiteSpace = 'pre-wrap';
@@ -36,20 +37,10 @@ const showInlineNotice = (message, role, onClose) => {
 export function installInlineDialogs() {
   if (typeof window === 'undefined' || window.__stroykaInlineDialogs) return;
   window.__stroykaInlineDialogs = true;
-  let armedConfirm = null;
   window.alert = message => {
-    showInlineNotice(String(message ?? ''), 'alert');
-  };
-  window.confirm = message => {
     const text = String(message ?? '');
-    if (armedConfirm?.text === text) {
-      armedConfirm.dismiss();
-      return true;
-    }
-    armedConfirm?.dismiss();
-    const dismiss = showInlineNotice(text + '\nНажмите ещё раз, чтобы подтвердить.', 'alertdialog',
-      () => { armedConfirm = null; });
-    if (dismiss) armedConfirm = {text, dismiss};
-    return false;
+    const success = /добавлен|сохран[её]н|создан|принят|отправлен|выполнен|успешно|обновл[её]н|удал[её]н/i.test(text)
+      && !/ошиб|не |отказ|невозможно|проверьте|нет |сбой/i.test(text);
+    showInlineNotice(text, success ? 'status' : 'alert');
   };
 }

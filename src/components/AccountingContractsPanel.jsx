@@ -1,3 +1,5 @@
+import SubmitButton from './common/SubmitButton';
+import { confirmAction } from '../utils/actionDialogs';
 import { actRetention, actToolDeduction } from '../utils/actSettlement';
 import {brigadeBalance, balanceMoney} from './brigadeBalance';
 import React, { useState } from 'react';
@@ -142,7 +144,7 @@ export default function AccountingContractsPanel({
     });
   };
   const archiveEmptyDuplicate = async row => {
-    if (!window.confirm('Убрать пустой дубль из действующих договоров? Запись останется в истории.')) return;
+    if (!(await confirmAction('Убрать пустой дубль из действующих договоров? Запись останется в истории.'))) return;
     setArchiveError('');
     setArchiveNotice('');
     setArchiveBusyId(row.id);
@@ -379,10 +381,10 @@ export default function AccountingContractsPanel({
             );
           })()}
           <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
-            <button onClick={submitContract} style={btnO}>
+            <SubmitButton onClick={submitContract} style={btnO}>
               <Check size={14} />
               Создать
-            </button>
+            </SubmitButton>
             <button onClick={() => toggleForm(false)} style={btnG}>
               <X size={14} />
               Отмена

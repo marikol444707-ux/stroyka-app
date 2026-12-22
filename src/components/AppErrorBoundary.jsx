@@ -1,3 +1,4 @@
+import { checkedWrite } from '../utils/checkedWrite';
 import React from 'react';
 import { API, sendClientError } from '../api';
 import { clearPrivateBrowserStorage } from '../features/app-shell/privateBrowserStorage';
@@ -62,7 +63,7 @@ export default class AppErrorBoundary extends React.Component {
       localStorage.removeItem('user');
     } catch (_error) {}
     try {
-      await fetch(API + '/logout', { method: 'POST', credentials: 'include' });
+      await checkedWrite(API + '/logout', { method: 'POST', credentials: 'include' });
     } catch (_error) {}
     try { window.location.reload(); } catch (_error) {}
   };

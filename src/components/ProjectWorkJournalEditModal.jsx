@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { Bot, Check, Eye } from 'lucide-react';
 import { hiddenActForJournalWork } from '../utils/hiddenActUtils';
@@ -166,7 +167,7 @@ export default function ProjectWorkJournalEditModal({
               <div style={{display: 'flex', gap: '4px'}}>
                 <input value={journal.weather || ''} onChange={event => updateJournal('weather', event.target.value)} placeholder="напр. +12°C, без осадков, ветер 3 м/с" style={{...inp, marginBottom: 0, flex: 1}}/>
                 {todayWeather && (
-                  <button onClick={() => updateJournal('weather', (todayWeather.condition || '') + ', ' + (todayWeather.temperature || '') + '°C, ветер ' + (todayWeather.windSpeed || '') + ' м/с')} title="Подтянуть из журнала погоды" style={smallIconButtonStyle(btnG)}>📡</button>
+                  <SubmitButton onClick={() => updateJournal('weather', (todayWeather.condition || '') + ', ' + (todayWeather.temperature || '') + '°C, ветер ' + (todayWeather.windSpeed || '') + ' м/с')} title="Подтянуть из журнала погоды" style={smallIconButtonStyle(btnG)}>📡</SubmitButton>
                 )}
               </div>
             </div>
@@ -257,9 +258,9 @@ export default function ProjectWorkJournalEditModal({
               <Bot size={14}/>{journal.__aiLoading ? 'AI работает…' : (journal.aiFilled ? '🤖 Перезаполнить AI' : '🤖 Заполнить через AI')}
             </button>
             <button onClick={() => setEditingJournal(null)} style={btnG}>Отмена</button>
-            <button onClick={saveJournal} style={btnO}>
+            <SubmitButton onClick={saveJournal} style={btnO}>
               <Check size={14}/>Сохранить
-            </button>
+            </SubmitButton>
           </div>
         </div>
       </div>

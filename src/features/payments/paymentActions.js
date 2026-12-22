@@ -1,3 +1,4 @@
+import { checkedWrite } from '../../utils/checkedWrite';
 import { privateScopeFromStorage, readPrivateJson, writePrivateJson } from '../app-shell/privateBrowserStorage';
 import { createActPaymentForm, createBrigadePaymentForm } from './paymentInitialForms';
 import { confirmAction } from '../../utils/actionDialogs';
@@ -104,7 +105,7 @@ export const createPaymentActions = ({
 
   const deleteBrigadePayment = async (id) => {
     if (!(await confirmAction('Удалить эту оплату?'))) return;
-    await fetch(API + '/brigade-payments/' + id, {method:'DELETE'});
+    if (!await checkedWrite(API + '/brigade-payments/' + id, {method:'DELETE'})) return false;
     if (selectedBrigadeContract) {
       const pays = await fetch(API + '/brigade-payments?contract_id=' + selectedBrigadeContract.id).then(r => r.json());
       setBrigadePayments(Array.isArray(pays) ? pays : []);

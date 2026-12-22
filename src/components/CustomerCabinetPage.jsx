@@ -1,3 +1,5 @@
+import SubmitButton from './common/SubmitButton';
+import { confirmAction } from '../utils/actionDialogs';
 import React from 'react';
 import WorkJournalPhotos from './WorkJournalPhotos';
 import { customerProject, customerProjectRecord, customerRemark } from '../features/customer-cabinet/projectSelection';
@@ -381,7 +383,7 @@ export default function CustomerCabinetPage(props) {
                             <div style={{ display: 'flex', gap: '6px' }}>
                               <button
                                 onClick={async () => {
-                                  if (!window.confirm(`Согласовать изменение «${row.description}» на ${formatRub(row.total || 0)}?`)) return;
+                                  if (!(await confirmAction(`Согласовать изменение «${row.description}» на ${formatRub(row.total || 0)}?`))) return;
                                   await commands.run('/unexpected-works/' + row.id + '/customer-decision', {
                                     method: 'POST',
                                     body: { decision: 'approve', revision: row.revision },
@@ -395,7 +397,7 @@ export default function CustomerCabinetPage(props) {
                               </button>
                               <button
                                 onClick={async () => {
-                                  if (!window.confirm(`Отказать в выполнении «${row.description}»?`)) return;
+                                  if (!(await confirmAction(`Отказать в выполнении «${row.description}»?`))) return;
                                   await commands.run('/unexpected-works/' + row.id + '/customer-decision', {
                                     method: 'POST',
                                     body: { decision: 'reject', revision: row.revision },
@@ -602,7 +604,7 @@ export default function CustomerCabinetPage(props) {
             <div style={{ ...card, padding: '20px', marginBottom: '16px' }}>
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>⚠️ Мои замечания подрядчику</b>
               <textarea id="client_remark" placeholder="Опишите замечание..." style={{ ...inp, height: '70px' }} />
-              <button
+              <SubmitButton
                 onClick={async () => {
                   const text = document.getElementById('client_remark').value;
                   if (!text.trim()) return;
@@ -628,7 +630,7 @@ export default function CustomerCabinetPage(props) {
               >
                 <Plus size={14} />
                 Отправить
-              </button>
+              </SubmitButton>
               <div style={{ marginTop: '12px' }}>
                 {(prescriptionsList || [])
                   .filter((prescription) => customerRemark(prescription, myProject, user))

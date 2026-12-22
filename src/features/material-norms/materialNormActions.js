@@ -1,3 +1,5 @@
+import { askText } from '../../utils/actionDialogs';
+import { confirmAction } from '../../utils/actionDialogs';
 import { fmtMeasure, toNum } from '../../utils/measureUtils';
 import {
   EMPTY_MATERIAL_NORM_FORM,
@@ -59,8 +61,8 @@ export const createMaterialNormActions = ({
   navigateTo,
   fetchFn = fetch,
   alertFn = window.alert,
-  confirmFn = window.confirm,
-  promptFn = window.prompt,
+  confirmFn = confirmAction,
+  promptFn = askText,
 }) => {
   const materialNormSupplyRequestExists = (row) => materialNormSupplyRequestExistsForRow({
     row,
@@ -74,14 +76,14 @@ export const createMaterialNormActions = ({
   const createSupplyRequestFromNormCoverage = async (row) => {
     if (!materialNormCanCreateSupply(row)) return;
     if (!canCreateSupplyRequestFromNorm()) { alertFn('У вашей роли нет права создать заявку снабжения'); return; }
-    if (materialNormSupplyRequestExists(row) && !confirmFn('По этой строке нормы уже есть активная заявка. Создать ещё одну?')) return;
+    if (materialNormSupplyRequestExists(row) && !(await confirmFn('По этой строке нормы уже есть активная заявка. Создать ещё одну?'))) return;
     const defaultName = row.materialName || materialTitleForNormRule(row.rule);
-    const name = promptFn('Материал для заявки снабжения:', defaultName);
+    const name = (await promptFn('Материал для заявки снабжения:', defaultName));
     if (name === null) return;
     const cleanName = name.trim();
     if (!cleanName) { alertFn('Название материала не может быть пустым'); return; }
     const defaultQty = toNum(row.shortageQty || row.requiredQty);
-    const qtyRaw = promptFn('Количество к заявке:', String(defaultQty || ''));
+    const qtyRaw = (await promptFn('Количество к заявке:', String(defaultQty || '')));
     if (qtyRaw === null) return;
     const qty = toNum(qtyRaw);
     if (qty <= 0) { alertFn('Количество должно быть больше 0'); return; }
@@ -108,7 +110,7 @@ export const createMaterialNormActions = ({
       alertFn(candidates.length ? 'По всем недостающим материалам уже есть активные заявки' : 'Нет строк для заявки');
       return;
     }
-    if (!confirmFn('Создать одну пакетную заявку снабжения по '+fresh.length+' незаявленным строкам?')) return;
+    if (!(await confirmFn('Создать одну пакетную заявку снабжения по '+fresh.length+' незаявленным строкам?'))) return;
     const payloads = buildBatchMaterialNormSupplyRequestPayloads({
       rows: fresh,
       user,
@@ -193,7 +195,7 @@ export const createMaterialNormActions = ({
 
   const disableMaterialNorm = async (id) => {
     if (!canEditMaterialNorms() || !id) return;
-    if (!confirmFn('Отключить норму? Она пропадёт из расчётов, но история останется.')) return;
+    if (!(await confirmFn('Отключить норму? Она пропадёт из расчётов, но история останется.'))) return;
     const res = await fetchFn(API+'/material-norms/'+id,{method:'DELETE'});
     if (!res.ok) {
       alertFn('Не удалось отключить норму');
@@ -213,12 +215,12 @@ export const createMaterialNormActions = ({
     let projectName = opts.projectName || '';
     const defaultProjectName = materialNormCoverageProject || visibleActiveProjects(projects||[])[0]?.name || '';
     if (dryRun && !projectName) {
-      projectName = promptFn('Объект для безопасного предпросмотра норм:', defaultProjectName);
+      projectName = (await promptFn('Объект для безопасного предпросмотра норм:', defaultProjectName));
       if (projectName === null) return;
       projectName = projectName.trim();
     }
     if (!dryRun && !projectName) {
-      projectName = promptFn('Объект для AI-проверки норм (пусто — все объекты):', defaultProjectName);
+      projectName = (await promptFn('Объект для AI-проверки норм (пусто — все объекты):', defaultProjectName));
       if (projectName === null) return;
       projectName = projectName.trim();
     }
@@ -282,7 +284,7 @@ export const createMaterialNormActions = ({
     if (!canEditMaterialNorms() || !id) return;
     const request = buildMaterialNormAcceptRequest(options);
     if (!request) return;
-    if (!confirmFn('Принять предложение и записать норму в справочник?')) return;
+    if (!(await confirmFn('Принять предложение и записать норму в справочник?'))) return;
     const res = await fetchFn(API+'/material-norm-suggestions/'+id+'/accept',{method:'POST',...request});
     const data = await res.json().catch(()=>({}));
     if (!res.ok) {
@@ -296,7 +298,7 @@ export const createMaterialNormActions = ({
     if (!canEditMaterialNorms() || !id) return;
     const request = buildMaterialNormAcceptRequest(options);
     if (!request) return;
-    if (!confirmFn('Принять как поправку объекта? Базовая норма компании не изменится.')) return;
+    if (!(await confirmFn('Принять как поправку объекта? Базовая норма компании не изменится.'))) return;
     const res = await fetchFn(API+'/material-norm-suggestions/'+id+'/accept-override',{method:'POST',...request});
     const data = await res.json().catch(()=>({}));
     if (!res.ok) {
@@ -310,7 +312,7 @@ export const createMaterialNormActions = ({
   const createEstimateFromNormSuggestions = async (withSupplyRequest=false) => {
     if (!canEditMaterialNorms()) return;
     const defaultProjectName = materialNormCoverageProject || visibleActiveProjects(projects||[])[0]?.name || '';
-    let projectName = promptFn('Для какого объекта сформировать черновик материалов по нормам?', defaultProjectName);
+    let projectName = (await promptFn('Для какого объекта сформировать черновик материалов по нормам?', defaultProjectName));
     if (projectName === null) return;
     projectName = projectName.trim();
     if (!projectName) return;

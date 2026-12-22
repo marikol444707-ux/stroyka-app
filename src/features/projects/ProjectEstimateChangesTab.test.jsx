@@ -56,3 +56,9 @@ test('аннулирование соглашения с причиной дос
     global.fetch = prevFetch;
   }
 });
+
+jest.mock('../../utils/actionDialogs', () => ({
+  ...jest.requireActual('../../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

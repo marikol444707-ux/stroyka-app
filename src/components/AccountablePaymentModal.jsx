@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { createAccountablePaymentForm } from '../features/payments/paymentInitialForms';
@@ -96,7 +97,7 @@ export default function AccountablePaymentModal({
         <input placeholder='Назначение' value={newAccountable.purpose} onChange={e=>setNewAccountable({...newAccountable,purpose:e.target.value})} style={inp}/>
         <input type='date' value={newAccountable.date} onChange={e=>setNewAccountable({...newAccountable,date:e.target.value})} style={inp}/>
         <div className='mobile-actions' style={{display:'flex',gap:'8px'}}>
-          <button onClick={submit} style={btnO}><Check size={14}/>Выдать</button>
+          <SubmitButton onClick={submit} style={btnO}><Check size={14}/>Выдать</SubmitButton>
           <button onClick={reset} style={btnG}><X size={14}/>Отмена</button>
         </div>
         </fieldset>

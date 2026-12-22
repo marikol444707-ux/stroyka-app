@@ -1,3 +1,5 @@
+import { askText } from '../utils/actionDialogs';
+import { confirmAction } from '../utils/actionDialogs';
 import React from 'react';
 import ExpenseReceiptPhoto from './ExpenseReceiptPhoto';
 import { X } from 'lucide-react';
@@ -68,12 +70,12 @@ export default function ReimburseModal({
       setSaving(false);
     }
   };
-  const approveExpense = expense => {
-    if (!window.confirm('Подтвердить возмещение ' + formatRub(expense.amount) + ' сотруднику «' + (expense.employeeName || '—') + '»?')) return;
+  const approveExpense = async expense => {
+    if (!(await confirmAction('Подтвердить возмещение ' + formatRub(expense.amount) + ' сотруднику «' + (expense.employeeName || '—') + '»?'))) return;
     return changeExpenseStatus(expense, 'Возмещено');
   };
   const rejectExpense = async expense => {
-    const reason = window.prompt('Почему отклоняете трату? Сотрудник увидит объяснение.', '');
+    const reason = (await askText('Почему отклоняете трату? Сотрудник увидит объяснение.', ''));
     if (reason === null) return;
     if (!reason.trim() || reason.trim().length > 1000) {
       setError('Укажите причину отклонения до 1000 символов');

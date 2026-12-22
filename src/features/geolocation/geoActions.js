@@ -10,7 +10,8 @@ export const createGeoActions = ({
       alert('Геолокация не поддерживается');
       return;
     }
-    navigator.geolocation.getCurrentPosition((pos) => {
+    return new Promise((resolve,reject) => navigator.geolocation.getCurrentPosition(async (pos) => {
+      try {
       const checkin = {
         id: Date.now(),
         userId: user.id,
@@ -23,8 +24,13 @@ export const createGeoActions = ({
       const updated = [...geoCheckins, checkin];
       setGeoCheckins(updated);
       writePrivateJson('geoCheckins', updated);
-      alert('Отметка зафиксирована: ' + new Date().toLocaleTimeString('ru-RU'));
-    }, () => alert('Не удалось получить геолокацию'));
+      alert('Отметка сохранена: ' + new Date().toLocaleTimeString('ru-RU'));
+      resolve(true);
+      } catch (error) { reject(error); }
+    }, error => {
+      alert(error.code===1?'Разрешите геолокацию в браузере.':error.code===3?'Время ожидания истекло. Повторите попытку.':'Не удалось определить координаты.');
+      resolve(false);
+    }, {timeout:15000, maximumAge:0}));
   };
 
   return {

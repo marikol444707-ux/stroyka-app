@@ -1,3 +1,4 @@
+import { confirmAction } from '../utils/actionDialogs';
 import React from 'react';
 
 export default function EstimateChatModal({
@@ -23,7 +24,7 @@ export default function EstimateChatModal({
   const chatBusy = estimateChatHistoryLoading || estimateChatLoading;
 
   const clearChat = async () => {
-    if (window.confirm('Очистить историю чата?')) {
+    if ((await confirmAction('Очистить историю чата?'))) {
       await clearEstimateChatHistory();
     }
   };

@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React, { useState } from 'react';
 import MaterialReturn from '../features/material-transfer/MaterialReturn';
 import { Check } from 'lucide-react';
@@ -103,7 +104,7 @@ export default function MasterMaterialsPage({
                         {t.workPackage ? <span style={{color:C.textSec}}> · 📁 {t.workPackage}</span> : null}
                         {t.fromLocation ? <span style={{color:C.textSec}}> · {t.fromLocation}</span> : null}
                       </span>
-                      <button onClick={()=>confirmMaterialReceipt(t.id)} style={{...btnGr,padding:'3px 8px',fontSize:'11px'}}><Check size={11}/>Подтвердить</button>
+                      <SubmitButton onClick={()=>confirmMaterialReceipt(t.id)} style={{...btnGr,padding:'3px 8px',fontSize:'11px'}}><Check size={11}/>Подтвердить</SubmitButton>
                     </div>
                   ))}
                 </div>

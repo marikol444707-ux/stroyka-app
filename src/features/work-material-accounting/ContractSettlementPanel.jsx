@@ -1,3 +1,4 @@
+import SubmitButton from '../../components/common/SubmitButton';
 import React, { useEffect, useState } from 'react';
 import { API } from '../../api';
 import WorkSubmissionRecovery from './WorkSubmissionRecovery';
@@ -46,7 +47,7 @@ function SavedAct({ act, contract, projectId, submit, busy, canManage, showPrevi
       <fieldset disabled={busy} style={{ border: 0, padding: 0 }}><div className="ledger-grid">
         <label>Сумма оплаты, ₽<input type="number" step="0.01" min="0.01" max={act.remainingAmount} value={amount} onChange={e => setPayment({...payment, amount:e.target.value})} /></label>
         <label>Дата оплаты<input type="date" value={paidDate} onChange={e => setPayment({...payment, paidDate:e.target.value})} /></label>
-      </div><button className="primary" disabled={!amount || !paidDate} onClick={() => submit('/brigade-payments', { contractId: contract.id, actId: act.id, amount, paidDate })}>Сохранить оплату</button></fieldset>
+      </div><SubmitButton className="primary" disabled={!amount || !paidDate} onClick={() => submit('/brigade-payments', { contractId: contract.id, actId: act.id, amount, paidDate })}>Сохранить оплату</SubmitButton></fieldset>
     </details>}
     {act.scanUrl && Number(act.netAmount) === 0 && <p>Сумма работ полностью зачтена штрафом. Денежная оплата не требуется.</p>}
   </article>;

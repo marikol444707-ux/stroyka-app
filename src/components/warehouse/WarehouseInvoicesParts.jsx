@@ -1,3 +1,4 @@
+import SubmitButton from '../common/SubmitButton';
 import React from 'react';
 import { API } from '../../api';
 import { MainWarehouseReturn } from '../../features/supplier-payments/SupplierGoodsReturn';
@@ -405,7 +406,7 @@ export function WarehouseInvoiceForm({
       </div></>}
 
       <div style={{display:'flex',gap:'8px',flexWrap:'wrap'}}>
-        <button onClick={saveInvoiceNew} style={{...btnO, ...(isMobile ? {flex:'1 1 100%',justifyContent:'center'} : {})}}><Check size={14}/>Сохранить и оприходовать</button>
+        <SubmitButton onClick={saveInvoiceNew} style={{...btnO, ...(isMobile ? {flex:'1 1 100%',justifyContent:'center'} : {})}}><Check size={14}/>Сохранить и оприходовать</SubmitButton>
         <button onClick={() => setShowForm(false)} style={{...btnG, ...(isMobile ? {flex:'1 1 100%',justifyContent:'center'} : {})}}><X size={14}/>Отмена</button>
       </div>
     </div>

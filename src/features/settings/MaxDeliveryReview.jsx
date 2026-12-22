@@ -1,3 +1,4 @@
+import { confirmAction } from '../../utils/actionDialogs';
 import { moscowTime, useCompanyZone } from '../../utils/moscowTime';
 import React, { useState } from 'react';
 
@@ -13,9 +14,9 @@ export default function MaxDeliveryReview({ API, companyId, readOnly, C, card, b
   async function review(item, decision) {
     if (busy) return;
     const retry = decision === 'retry';
-    if (item && !window.confirm(retry
+    if (item && !(await confirmAction(retry
       ? 'Вы проверили чат MAX и убедились, что сообщение №' + item.id + ' не получено? Повтор может создать дубль.'
-      : 'Вы проверили чат MAX и видите доставленное сообщение №' + item.id + '? Повторной отправки не будет.')) return;
+      : 'Вы проверили чат MAX и видите доставленное сообщение №' + item.id + '? Повторной отправки не будет.'))) return;
     setError('');
     setNotice('');
     setBusy(true);

@@ -57,3 +57,9 @@ test('customer decision sends only the displayed revision, not editable prices o
   expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ decision: 'approve', revision: 'revision-1' });
   window.confirm.mockRestore();
 });
+
+jest.mock('../../utils/actionDialogs', () => ({
+  ...jest.requireActual('../../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

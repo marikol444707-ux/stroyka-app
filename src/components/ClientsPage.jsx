@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { Check, Edit2, Plus, Search, Trash2, X } from 'lucide-react';
 import { createClientForm } from '../features/projects/projectInitialForms';
@@ -66,7 +67,7 @@ export default function ClientsPage({
           </div>
         </details>
         <textarea placeholder="Заметки" value={newClient.notes||''} onChange={e=>setNewClient({...newClient,notes:e.target.value})} style={{...fieldStyle,marginTop:'10px',height:isMobile?'88px':'60px',resize:'vertical'}}/>
-        <div style={{display:'flex',gap:'10px',marginTop:'15px',flexWrap:'wrap'}}><button onClick={saveClient} style={{...btnO,flex:isMobile?'1 1 160px':'0 0 auto',justifyContent:'center',minHeight:isMobile?'44px':undefined}}><Check size={14}/>{editingItem?'Сохранить':'Создать'}</button><button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={{...btnG,flex:isMobile?'1 1 140px':'0 0 auto',justifyContent:'center',minHeight:isMobile?'44px':undefined}}><X size={14}/>Отмена</button></div>
+        <div style={{display:'flex',gap:'10px',marginTop:'15px',flexWrap:'wrap'}}><SubmitButton onClick={saveClient} style={{...btnO,flex:isMobile?'1 1 160px':'0 0 auto',justifyContent:'center',minHeight:isMobile?'44px':undefined}}><Check size={14}/>{editingItem?'Сохранить':'Создать'}</SubmitButton><button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={{...btnG,flex:isMobile?'1 1 140px':'0 0 auto',justifyContent:'center',minHeight:isMobile?'44px':undefined}}><X size={14}/>Отмена</button></div>
       </div>)}
       <div style={{position:'relative',marginBottom:'12px'}}>
         <Search size={14} style={{position:'absolute',left:'10px',top:'50%',transform:'translateY(-50%)',color:C.textMuted}}/>

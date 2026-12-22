@@ -1,3 +1,4 @@
+import { confirmAction } from '../../utils/actionDialogs';
 import {useEffect, useRef, useState} from 'react';
 
 import MarketingResults from './MarketingResults';
@@ -67,8 +68,8 @@ export default function MarketingPilot({sendJson, head, locked}) {
       <h3>Тестовые показы</h3>
       <div className="mk-actions">
         <button type="button" disabled={busy} onClick={()=>{setError('');setRefresh(n=>n+1);}}>Обновить показы</button>
-        <button type="button" className="mk-stop" disabled={busy} onClick={()=>{
-          if (window.confirm('Остановить все тестовые показы платформы, включая запланированные?'))
+        <button type="button" className="mk-stop" disabled={busy} onClick={async ()=>{
+          if ((await confirmAction('Остановить все тестовые показы платформы, включая запланированные?')))
             run('/stop',{stopAll:true},'Все тестовые показы остановлены.');
         }}>Остановить все показы</button>
       </div>

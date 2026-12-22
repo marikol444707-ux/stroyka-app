@@ -1,3 +1,4 @@
+import { checkedWrite } from '../../utils/checkedWrite';
 import React, { useState } from 'react';
 import { journalRowMatchesProject } from '../work-journal/journalProjectMatch';
 import { contractsForProject } from './projectContractScope';
@@ -358,7 +359,7 @@ export default function ProjectOverviewTab({
               out = raw || 'Ошибка ответа ИИ';
             }
             try {
-              if (financialSummary) await fetch(API + '/project-ai-summary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectName: p.name, payloadHash: currentHash, summary: out }) });
+              if (financialSummary) { if (!await checkedWrite(API + '/project-ai-summary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectName: p.name, payloadHash: currentHash, summary: out }) })) return false; }
             } catch {}
             setProjectAiSummaries(prev => ({ ...prev, [summaryKey]: { exists: true, payloadHash: currentHash, summary: out, updatedAt: new Date().toISOString(), loading: false } }));
           } catch {

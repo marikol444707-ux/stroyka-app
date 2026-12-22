@@ -1,3 +1,5 @@
+import SubmitButton from '../../components/common/SubmitButton';
+import { askText } from '../../utils/actionDialogs';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -145,7 +147,7 @@ function ProjectLaunchPanel({
   };
 
   const rejectDraft = async draft => {
-    const reason = window.prompt('Причина отклонения черновика запуска', 'Неактуальный черновик');
+    const reason = (await askText('Причина отклонения черновика запуска', 'Неактуальный черновик'));
     if (reason === null) return;
     setError('');
     try {
@@ -250,9 +252,9 @@ function ProjectLaunchPanel({
             <b style={{color:C.text,fontSize:'15px'}}>Создать черновик запуска</b>
             <p style={{margin:'4px 0 0',color:C.textSec,fontSize:'12px'}}>Берем текущий объект и выбранный договор/документ. Применения в объект пока нет.</p>
           </div>
-          <button type="button" onClick={createDraft} disabled={creating} style={{...btnO,padding:'9px 13px',fontSize:'12px',opacity:creating?0.65:1}}>
+          <SubmitButton type="button" onClick={createDraft} disabled={creating} style={{...btnO,padding:'9px 13px',fontSize:'12px',opacity:creating?0.65:1}}>
             <ClipboardCheck size={14}/>{creating ? 'Создаю' : 'Создать черновик'}
-          </button>
+          </SubmitButton>
         </div>
 
         <select
@@ -305,9 +307,9 @@ function ProjectLaunchPanel({
                       )}
                     </div>
                     {!rejected && (
-                      <button type="button" onClick={() => rejectDraft(draft)} style={{...btnR,padding:'6px 10px',fontSize:'11px'}}>
+                      <SubmitButton type="button" onClick={() => rejectDraft(draft)} style={{...btnR,padding:'6px 10px',fontSize:'11px'}}>
                         <XCircle size={13}/>Отклонить
-                      </button>
+                      </SubmitButton>
                     )}
                   </div>
                 </div>

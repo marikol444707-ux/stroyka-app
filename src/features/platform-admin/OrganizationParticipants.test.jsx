@@ -130,3 +130,9 @@ test('reissue of a master invitation assigns an object from this company',async(
   const post=fetch.mock.calls.find(([,options])=>options&&options.method==='POST');
   expect(JSON.parse(post[1].body)).toEqual({expectedCount:1,projectIds:[7]});
 });
+
+jest.mock('../../utils/actionDialogs', () => ({
+  ...jest.requireActual('../../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

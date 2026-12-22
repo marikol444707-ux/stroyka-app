@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { X } from 'lucide-react';
 
@@ -20,7 +21,7 @@ export default function RejectEntryModal({
         <h3 style={{color:C.text,marginBottom:'15px',fontWeight:'700'}}>Причина отклонения</h3>
         <textarea placeholder="Укажите причину..." value={rejectComment} onChange={e=>setRejectComment(e.target.value)} style={{...inp,height:'100px',resize:'vertical'}}/>
         <div style={{display:'flex',gap:'10px'}}>
-          <button onClick={()=>rejectJ(rejectingEntry,rejectComment)} style={btnR}><X size={14}/>Отклонить</button>
+          <SubmitButton onClick={()=>rejectJ(rejectingEntry,rejectComment)} style={btnR}><X size={14}/>Отклонить</SubmitButton>
           <button onClick={()=>{setRejectingEntry(null);setRejectComment('');}} style={btnG}>Отмена</button>
         </div>
       </div>

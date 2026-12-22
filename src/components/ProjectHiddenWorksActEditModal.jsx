@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { Bot, Camera, Check, Eye, Image as ImageIcon, Upload, X } from 'lucide-react';
 import { API } from '../api';
@@ -309,7 +310,7 @@ export default function ProjectHiddenWorksActEditModal({
                 <Bot size={14}/>{act.__aiLoading ? 'AI работает…' : (act.aiFilled ? '🤖 Перезаполнить AI' : '🤖 Заполнить через AI')}
               </button>
               <button onClick={() => setEditingAct(null)} style={btnG}>Отмена</button>
-              <button onClick={saveAct} style={btnO}><Check size={14}/>Сохранить</button>
+              <SubmitButton onClick={saveAct} style={btnO}><Check size={14}/>Сохранить</SubmitButton>
             </div>
           </div>
         </div>

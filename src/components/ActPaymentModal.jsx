@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import { actRemaining, actAdvance, actRetention, actToolDeduction } from '../utils/actSettlement';
 import NpdReceipt, {completeReceipt,isNpd} from '../features/payments/NpdReceipt';
 import React from 'react';
@@ -44,7 +45,7 @@ export default function ActPaymentModal({
         <label><input type="checkbox" checked={!!receipt} disabled={isNpd(showPayActModal)}
           onChange={event=>setReceipt(event.target.checked?{}:null)}/> Самозанятый · приложить чек НПД</label>
         {receipt && <NpdReceipt companyId={companyId || showPayActModal.companyId} upload={upload} value={receipt} onChange={setReceipt}/>}
-        <div style={{display:'flex',gap:'10px'}}><button disabled={!!receipt && !completeReceipt(receipt)} onClick={()=>saveActPayment(showPayActModal.id,receipt || undefined)} style={btnO}><Check size={14}/>Записать</button><button onClick={()=>setShowPayActModal(null)} style={btnG}>Отмена</button></div>
+        <div style={{display:'flex',gap:'10px'}}><SubmitButton disabled={!!receipt && !completeReceipt(receipt)} onClick={()=>saveActPayment(showPayActModal.id,receipt || undefined)} style={btnO}><Check size={14}/>Записать</SubmitButton><button onClick={()=>setShowPayActModal(null)} style={btnG}>Отмена</button></div>
         <div style={{marginTop:'15px',borderTop:'1.5px solid '+C.border,paddingTop:'12px'}}>
           <b style={{color:C.text,fontSize:'13px'}}>История оплат:</b>
           {payments.map(p=>(<div key={p.id} style={{display:'flex',justifyContent:'space-between',padding:'5px 0',borderBottom:'1px solid '+C.border,fontSize:'12px'}}><span style={{color:C.textSec}}>{p.date+' · '+p.paymentType+' · '+p.paidBy}</span><b style={{color:C.success}}>{formatRub(p.amount)}</b></div>))}

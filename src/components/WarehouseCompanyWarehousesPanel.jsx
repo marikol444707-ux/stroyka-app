@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { Check, Edit2, Plus, Trash2, X } from 'lucide-react';
 import { createWarehouseForm } from '../features/warehouse/warehouseInitialForms';
@@ -40,7 +41,7 @@ export default function WarehouseCompanyWarehousesPanel({
             <textarea placeholder="Заметки" value={newWarehouse.notes} onChange={event => setNewWarehouse({...newWarehouse,notes:event.target.value})} style={{...inp,marginBottom:0,gridColumn:'span 2',height:'60px',resize:'vertical'}}/>
           </div>
           <div style={{display:'flex',gap:'8px',marginTop:'12px'}}>
-            <button onClick={saveWarehouse} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Добавить'}</button>
+            <SubmitButton onClick={saveWarehouse} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Добавить'}</SubmitButton>
             <button onClick={() => {setShowForm(false); setEditingItem(null);}} style={btnG}><X size={14}/>Отмена</button>
           </div>
         </div>

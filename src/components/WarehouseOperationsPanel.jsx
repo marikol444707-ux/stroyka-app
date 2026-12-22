@@ -1,3 +1,5 @@
+import { checkedWrite } from '../utils/checkedWrite';
+import SubmitButton from './common/SubmitButton';
 import { warehouseStamp, useCompanyZone } from '../utils/moscowTime';
 import React from 'react';
 import { Check, Edit2, Eye, Plus, Trash2, X } from 'lucide-react';
@@ -483,10 +485,10 @@ export default function WarehouseOperationsPanel({
               />
             </div>
             <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
-              <button onClick={saveTool} style={btnO}>
+              <SubmitButton onClick={saveTool} style={btnO}>
                 <Check size={14} />
                 {editingItem ? 'Сохранить' : 'Добавить'}
-              </button>
+              </SubmitButton>
               <button onClick={() => { setShowForm(false); setEditingItem(null); }} style={btnG}>
                 <X size={14} />
                 Отмена
@@ -723,7 +725,7 @@ export default function WarehouseOperationsPanel({
                     defaultValue={material.quantity}
                     onBlur={async e => {
                       const actual = Number(e.target.value);
-                      await fetch(API + '/inventory/' + selectedInventory.id + '/items', {
+                      if (!await checkedWrite(API + '/inventory/' + selectedInventory.id + '/items', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -734,7 +736,7 @@ export default function WarehouseOperationsPanel({
                           difference: actual - material.quantity,
                           price: material.price,
                         }),
-                      });
+                      })) return false;
                     }}
                     style={{ ...inp, marginBottom: 0, fontSize: '12px' }}
                   />

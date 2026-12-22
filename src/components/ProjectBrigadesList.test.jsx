@@ -67,3 +67,9 @@ it('sums each contract debt without offsetting another contract advance', () => 
   ]} />);
   expect(screen.getByText('Остаток').parentElement).toHaveTextContent('1 000,00 ₽');
 });
+
+jest.mock('../utils/actionDialogs', () => ({
+  ...jest.requireActual('../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

@@ -1,3 +1,4 @@
+import { confirmAction } from '../../utils/actionDialogs';
 import {useState} from 'react';
 
 function Select({label,choices,empty,value,change}){
@@ -56,7 +57,7 @@ export function PanelPreferences({send,path}){
     setInfo({...info,preferences:{...pref,...values}});
   }
   async function sync(save){
-    if(busy || (save && !window.confirm('Применить настройки просмотра для всей компании?')))return;
+    if(busy || (save && !(await confirmAction('Применить настройки просмотра для всей компании?'))))return;
     setBusy(true);
     setMessage('');
     try{
@@ -75,7 +76,7 @@ export function PanelPreferences({send,path}){
   async function unmute(item){
     const question=item.advertiser?'Снять ограничение для '+item.name+'? Другие запреты сохранятся.':
       'Снять общий запрет? Отдельно отключённые партнёры останутся отключёнными.';
-    if(busy || !window.confirm(question))return;
+    if(busy || !(await confirmAction(question)))return;
     setBusy(true);
     setMessage('');
     try{

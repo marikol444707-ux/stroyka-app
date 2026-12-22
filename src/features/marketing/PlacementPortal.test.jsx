@@ -56,7 +56,7 @@ test('calendar includes leap day, prevents occupied range and submits only the a
   expect(button).toBeDisabled();
   fill('Начало размещения','2028-02-03');
   window.confirm.mockReturnValueOnce(false);
-  fireEvent.click(button);
+  await act(async()=>{fireEvent.click(button);});
   expect(global.fetch).toHaveBeenCalledTimes(1);
   fireEvent.click(button);
   fireEvent.click(button);
@@ -312,3 +312,9 @@ test.each([true,false])('director decision on an ended placement during a block,
   expect(path).toContain('/xyz/decision');
   expect(JSON.parse(opts.body)).toEqual({revision:8,settlement:true,confirmed:true,accept,reason});
 });
+
+jest.mock('../../utils/actionDialogs', () => ({
+  ...jest.requireActual('../../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));

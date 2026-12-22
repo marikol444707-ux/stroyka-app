@@ -1,3 +1,4 @@
+import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { AssignmentLink } from '../features/notifications/AssignmentLink';
 import {API as DEFAULT_API} from '../api';
@@ -242,13 +243,13 @@ function TaskReportForm({ C, btnG, btnO, inp, isMobile, submitAiTaskReport, task
         >
           <Paperclip size={14} />{uploading ? 'Загрузка' : 'Фото/файл'}
         </button>
-        <button
+        <SubmitButton
           onClick={sendReport}
           disabled={!canSend}
           style={{ ...btnO, minHeight: isMobile ? '40px' : undefined, opacity: canSend ? 1 : 0.65 }}
         >
           <Send size={14} />{sending ? 'Отправка' : 'Отправить отчет'}
-        </button>
+        </SubmitButton>
       </div>
     </div>
   );
@@ -809,9 +810,9 @@ export default function AssignmentsPage({
             <button type="button" onClick={addDraftRow} style={btnG}>
               <Plus size={14} />Еще поручение
             </button>
-            <button onClick={createTask} disabled={!canSubmitDraft} style={{ ...btnO, opacity: !canSubmitDraft ? 0.65 : 1 }}>
+            <SubmitButton onClick={createTask} disabled={!canSubmitDraft} style={{ ...btnO, opacity: !canSubmitDraft ? 0.65 : 1 }}>
               <Plus size={14} />{creating ? 'Создание' : validDraftRows.length > 1 ? 'Создать ' + validDraftRows.length : 'Создать'}
-            </button>
+            </SubmitButton>
             <button onClick={() => setShowCreate(false)} style={btnG}>Отмена</button>
           </div>
         </fieldset>

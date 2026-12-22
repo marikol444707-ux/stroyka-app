@@ -1,3 +1,4 @@
+import { checkedWrite } from '../utils/checkedWrite';
 import { brigadeAmounts } from '../utils/print/actAmounts';
 import React, { useState } from 'react';
 import { Trash2 } from 'lucide-react';
@@ -32,11 +33,11 @@ export default function ProjectBrigadeCalculationTable({
     const updated = {...item, quantity};
 
     setBrigadeContractItems(prev => prev.map((it, i) => i === index ? updated : it));
-    await fetch(API + '/brigade-contract-items/' + item.id, {
+    if (!await checkedWrite(API + '/brigade-contract-items/' + item.id, {
       method: 'PUT',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({...updated, quantity}),
-    });
+    })) return false;
   };
 
   // Ручная цена бригаде/мастеру по конкретной строке — сохраняется поверх коэффициента
@@ -44,11 +45,11 @@ export default function ProjectBrigadeCalculationTable({
     const priceBrigade = toNum(rawValue);
     const updated = {...item, priceBrigade};
     setBrigadeContractItems(prev => prev.map((it, i) => i === index ? updated : it));
-    await fetch(API + '/brigade-contract-items/' + item.id, {
+    if (!await checkedWrite(API + '/brigade-contract-items/' + item.id, {
       method: 'PUT',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(updated),
-    });
+    })) return false;
   };
 
   const deleteItem = async (item) => {

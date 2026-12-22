@@ -133,7 +133,7 @@ describe('ReimburseModal reimbursement and receipt regressions', () => {
       ? pending : Promise.resolve({ok: true, json: async () => ({ok: true})}));
     const {loadAll} = renderProjectExpense();
     const approve = screen.getByRole('button', {name: 'Возместить'});
-    fireEvent.click(approve);
+    await act(async()=>{fireEvent.click(approve);});
     const disabledWhilePending = approve.disabled;
     fireEvent.click(approve);
     const putCountWhilePending = global.fetch.mock.calls.filter(([, options]) => options.method === 'PUT').length;
@@ -168,3 +168,9 @@ describe('ReimburseModal reimbursement and receipt regressions', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:receipt-two');
   });
 });
+
+jest.mock('../utils/actionDialogs', () => ({
+  ...jest.requireActual('../utils/actionDialogs'),
+  confirmAction: (...args) => globalThis.confirm(...args),
+  askText: (...args) => globalThis.prompt(...args),
+}));
