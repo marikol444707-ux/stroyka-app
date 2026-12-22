@@ -1,3 +1,5 @@
+import { confirmedPosting } from './materialChecks';
+
 const prefix = 'stroyka:work-material-batch:v2:';
 const inFlight = new Set();
 const commandPath = /^\/(supply-claims\/[1-9][0-9]*\/case|supply-request-templates(?:\/[1-9][0-9]*\/archive)?|warehouses(?:\/[1-9][0-9]*)?\/directory|inventory(?:\/[1-9][0-9]*)?\/reconciliation|work-journal(?:\/[1-9][0-9]*\/(?:acceptance|resubmit|material-corrections|material-defects(?:\/[1-9][0-9]*\/decisions)?))?|tools\/[1-9][0-9]*\/(?:custody|incidents\/[1-9][0-9]*\/decisions)|estimates\/[1-9][0-9]*|brigade-contracts\/[1-9][0-9]*\/acts(?:\/[1-9][0-9]*\/signature)?|brigade-payments)$/;
@@ -87,7 +89,7 @@ async function execute({ API, scope, fetchFn = window.fetch, fresh = false }) {
         }
         throw new Error(result?.detail?.message || (typeof result?.detail === 'string' ? result.detail : 'Не удалось подтвердить отправку работы.'));
       }
-      if (command.path === '/work-journal' ? !Number.isSafeInteger(result?.id) : result?.ok !== true) {
+      if (!confirmedPosting(command, result)) {
         throw new Error('Сервер вернул неизвестный ответ. Повторите сохранённую отправку.');
       }
       batch.next += 1;

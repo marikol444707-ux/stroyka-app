@@ -32,6 +32,7 @@ def register_material_accounting(app, deps):
                     result = records.report(cur, journal_id, project['companyId'])
                     result['canCorrect'] = actor['role'] in DIRECTORS
                     result['canRecordDefect'] = actor['role'] in REVIEWERS
+                    result['canDisputeDefect'] = actor['role'] in (*REVIEWERS, *WORKERS)
                     result['canConfirmDefect'] = actor['role'] in DIRECTORS
                     conn.commit()
                     return result
@@ -41,14 +42,15 @@ def register_material_accounting(app, deps):
                     {'journalId': journal_id, 'defectId': defect_id, 'data': data})
                 if replay is not None:
                     conn.commit()
-                    return replay
+                    return {**replay, 'requestId': data['requestId'], 'journalId': journal_id}
                 if action == 'material-correction':
-                    result = corrections.correct(cur, owner, project, actor, op_id, data, deps['personal_balance'])
+                    result = corrections.correct(cur, owner, project, actor, op_id, data, deps['personal_balance'],
+                                                 material_key=deps['material_key'], norm_unit=deps['norm_unit'])
                 elif action == 'material-defect':
                     result = defects.create(cur, owner, actor, op_id, data)
                 else:
                     result = defects.decide(cur, owner, actor, op_id, defect_id, data)
-                result = {'ok': True, **result}
+                result = {'ok': True, **result, 'requestId': data['requestId'], 'journalId': journal_id}
                 runtime.finish_operation(cur, op_id, result)
                 conn.commit()
                 return result

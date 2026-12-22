@@ -62,6 +62,7 @@ export function useLedger({ API, path, companyContext, user, onChanged, onRecove
     await reload(); assertActive();
     await onChanged?.(); assertActive();
     await onRecovered?.(batch); assertActive();
+    setError('');
   };
   const submit = async (commandPath, payload) => {
     if (busy || active.current !== scope || !scope.alive) return false;

@@ -9,7 +9,7 @@ from .quantities import quantity
 from . import records, receipt_sources
 
 
-def correct(cur, owner, project, actor, operation_id, data, personal_balance):
+def correct(cur, owner, project, actor, operation_id, data, personal_balance, *, material_key, norm_unit):
     reason = data.get('reason')
     if not isinstance(reason, str) or not reason.strip() or len(reason) > 4000:
         raise HTTPException(400, 'Укажите причину исправления расхода')
@@ -36,11 +36,19 @@ def correct(cur, owner, project, actor, operation_id, data, personal_balance):
             raise HTTPException(400, 'Недостаточно подтверждённого материала у исполнителя')
         receipt_sources.check_increase(cur, project, owner['actor_id'], entry, balance, delta)
     if entry['source'] == 'warehouse':
-        cur.execute('''SELECT quantity FROM materials WHERE id=%s AND company_id=%s AND project=%s FOR UPDATE''',
+        cur.execute('''SELECT name,unit,work_package,quantity FROM materials
+                       WHERE id=%s AND company_id=%s AND project=%s FOR UPDATE''',
                     (entry['warehouse_material_id'], owner['company_id'], project['name']))
         stock = cur.fetchone()
         if not stock:
             raise HTTPException(409, 'Исходный складской остаток изменился. Требуется сверка')
+        # A stock card can be edited in place. Check its current identity against
+        # the immutable posting, not just its id or today's alias for the entry.
+        key = material_key(cur, project['name'], stock['name'], stock['unit'], company_id=owner['company_id'])
+        if (list(key) != entry['identity_snapshot'].get('key')
+                or norm_unit(stock['unit']) != entry['unit']
+                or (stock['work_package'] or 'Основная') != entry['work_package']):
+            raise HTTPException(409, 'Материал, единица или пакет работ изменились. Сверьте складскую карточку')
         available = quantity(stock['quantity'], zero=True)
         if available < delta:
             raise HTTPException(400, 'Недостаточно материала на складе объекта')
