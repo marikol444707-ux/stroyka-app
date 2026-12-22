@@ -124,6 +124,9 @@ def register_project_payments_module(app, deps):
             ledger_identity += ("CASE WHEN bp.id IS NOT NULL OR starts_with(pp.note, 'Оплата бригаде ') "
                                 "OR (starts_with(pp.note, 'Сторно платежа #') AND "
                                 "strpos(pp.note, ': Оплата бригаде ') > 0) THEN pp.id END,")
+            # A blank memo deliberately bypasses the POST duplicate check.
+            ledger_identity += ("CASE WHEN pp.company_scope_verified AND pp.company_id IS NOT NULL "
+                                "AND pp.amount>0 AND COALESCE(pp.note,'')='' THEN pp.id END,")
             ks_ready = schema.get("ks_ready", False)
             ks_join = ("LEFT JOIN customer_act_payments kap ON kap.payment_id=pp.id "
                        "AND kap.company_id=pp.company_id") if ks_ready else ""
@@ -139,6 +142,7 @@ def register_project_payments_module(app, deps):
                               "NULL::bigint AS reverses_id,NULL::integer AS payer_company_id")
             if schema.get("own_expense_link") and schema.get("expense_link"):
                 reimbursement_columns = "pp.own_expense_id,pp.expense_id"
+                ledger_identity += "pp.own_expense_id,pp.expense_id,"
             else:
                 reimbursement_columns = "NULL::integer AS own_expense_id,NULL::integer AS expense_id"
             cur.execute(f"""SELECT id,company_id,project_name,amount,note,date,added_by,
@@ -326,6 +330,8 @@ def register_project_payments_module(app, deps):
                                         amount, pay_date, note, added_by)
                 conn.commit()
                 return result
+            from ..customer_contract_parties.act_payments import receipt_amount
+            amount = receipt_amount(amount)
             if note:
                 # Serialize the existing duplicate check and INSERT within the
                 # authorized company; release automatically on commit/rollback.
@@ -412,6 +418,8 @@ def register_project_payments_module(app, deps):
             require_project_access(actor, project_name)
             if not has_package_access(actor, work_package or "Основная"):
                 raise HTTPException(status_code=403, detail="Нет доступа к пакету платежа")
+            if row.get('own_expense_id') or row.get('expense_id'):
+                raise HTTPException(409, "Платёж связан с расходом. Для отмены нужна сверка с возмещением сотруднику.")
             if deps.get('require_legacy_project_payment'):
                 deps['require_legacy_project_payment'](cur, id)
             cur.execute("SELECT to_regclass('public.tool_deduction_events') IS NOT NULL AS tool_exists")

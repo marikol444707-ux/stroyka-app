@@ -46,7 +46,7 @@ function renderPanel(documents=[],payments=[],projectFields={}) {
 }
 
 test('balance keeps this company payment and save sends the object id with the comment', async () => {
-  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true, id: 5 }) });
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true, id: 5, companyId: 7 }) });
   renderPanel();
   expect(screen.getByText('12,00 ₽')).toBeTruthy();
   expect(screen.queryByText('99,00 ₽')).toBeNull();
@@ -71,11 +71,37 @@ test('balance keeps this company payment and save sends the object id with the c
   }));
 });
 
+test('a fraction of a kopeck is not posted or silently rounded', () => {
+  global.fetch = jest.fn();
+  renderPanel();
+  fireEvent.click(screen.getByRole('button', {name: /Оплата от заказчика/}));
+  fireEvent.change(screen.getByPlaceholderText('Сумма, ₽'), {target:{value:'100.005'}});
+  fireEvent.click(screen.getByRole('button', {name:'Сохранить оплату'}));
+  expect(global.fetch).not.toHaveBeenCalled();
+  expect(screen.getByText(/точностью до копейки/)).toBeInTheDocument();
+});
+
+test.each([ {ok:true}, {ok:true,id:22,companyId:9}, null ])(
+  'unconfirmed cash requires checking the journal before a new submission (%j)', async result => {
+  global.fetch = jest.fn().mockResolvedValue({ok:true, json:async()=>result});
+  renderPanel();
+  fireEvent.click(screen.getByRole('button', {name: /Оплата от заказчика/}));
+  const amount = screen.getByPlaceholderText('Сумма, ₽');
+  fireEvent.change(amount, {target:{value:'40.25'}});
+  fireEvent.click(screen.getByRole('button', {name:'Сохранить оплату'}));
+  expect(await screen.findByText(/проверьте журнал/i)).toBeInTheDocument();
+  expect(amount).toHaveValue(40.25);
+  expect(screen.getByRole('button',{name:'Сохранить оплату'})).toBeDisabled();
+});
+
 test('act payment sends the approved original, not another project or unconfirmed scan',async()=>{
   const prior=global.fetch, previousCrypto=Object.getOwnPropertyDescriptor(window,'crypto');
-  if (!window.crypto?.getRandomValues) Object.defineProperty(window,'crypto',{
-    value:{getRandomValues:arr=>arr.fill(27)},configurable:true});
-  global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>({ok:true,id:93})});
+  // The old random bytes could produce a UUIDv8 reserved for 1C.
+  Object.defineProperty(window,'crypto',{
+    value:{getRandomValues:arr=>arr.fill(0x88)},configurable:true});
+  global.fetch=jest.fn()
+    .mockResolvedValueOnce({ok:true,json:async()=>({ok:true,id:93,companyId:7,customerActDocumentId:6})})
+    .mockResolvedValueOnce({ok:true,json:async()=>({ok:true,id:93,companyId:7,customerActDocumentId:5,duplicate:true})});
   try {
     const file='/tenant-files/23/content';
     const act={id:5,side:'customer',companyId:7,projectId:17,docType:'Акт КС-3',number:'Д-5',
@@ -96,7 +122,12 @@ test('act payment sends the approved original, not another project or unconfirme
     await waitFor(()=>expect(global.fetch).toHaveBeenCalledTimes(1));
     expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toMatchObject({
       projectId:17,companyId:7,amount:100,customerActDocumentId:5,customerActSnapshotHash:act.partySnapshotHash,
-      customerActPaymentKey:expect.stringMatching(/^[0-9a-f]{32}$/)});
+      customerActPaymentKey:expect.stringMatching(/^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/)});
+    expect(await screen.findByText(/подтверждение/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button',{name:'Сохранить оплату'}));
+    await waitFor(()=>expect(screen.queryByPlaceholderText('Сумма, ₽')).toBeNull());
+    expect(global.fetch.mock.calls[1][1].body).toBe(global.fetch.mock.calls[0][1].body);
+    expect(screen.getByText(/Поступление №93 уже есть в журнале/)).toBeInTheDocument();
   } finally {
     global.fetch=prior;
     if (previousCrypto) Object.defineProperty(window,'crypto',previousCrypto);
@@ -134,7 +165,7 @@ test('two KS-3 certificates stay separate from a general receipt and performer a
     {...unlinked,projectId:23},{...unlinked,companyId:3},
     {...unlinked,sourceKind:'supplier_payment_ledger'},
     {...unlinked,amount:-150},{...unlinked,amount:175,note:'Оплата бригаде'},
-  ],{signedActSummary:{count:1,total:45}});
+  ].map((payment,index)=>({...payment,id:index+3})),{signedActSummary:{count:1,total:45}});
   const report=screen.getByRole('region',{name:'Расчёты по КС-3'});
   expect(report).toHaveTextContent('Сумма подтверждённых КС-3 — 300,10 ₽');
   expect(report).toHaveTextContent('Остаток по подтверждённым КС-3 — 80,05 ₽');
