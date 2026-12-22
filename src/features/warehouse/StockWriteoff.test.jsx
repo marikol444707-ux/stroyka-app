@@ -24,3 +24,22 @@ test('tracked stock requires a receipt lot',()=>{
  fireEvent.change(screen.getByLabelText('Остаток для списания'),{target:{value:'5'}});
  expect(screen.getByLabelText('Приходная партия')).toBeInTheDocument();
 });
+
+test.each([{}, {ok:false,detail:'Отказ'}, {remaining:1}, {historyId:3,remaining:null}, {historyId:3,remaining:2}])(
+  'unconfirmed writeoff keeps the draft and never reports success %j', async result=>{
+    const old=global.fetch, refreshData=jest.fn();
+    global.fetch=jest.fn(async()=>({ok:true,json:async()=>result}));
+    try {
+      render(<StockWriteoff API="/api" companyId={2} stock="project" rows={[{id:5,companyId:2,name:'Кабель',quantity:3,unit:'м'}]} refreshData={refreshData}/>);
+      fireEvent.click(screen.getByText('Списание материалов'));
+      fireEvent.change(screen.getByLabelText('Остаток для списания'),{target:{value:'5'}});
+      fireEvent.change(screen.getByLabelText('Списать количество'),{target:{value:'2'}});
+      fireEvent.change(screen.getByLabelText('Причина списания'),{target:{value:'Брак'}});
+      fireEvent.click(screen.getByText('Сохранить списание'));
+      await screen.findByRole('status');
+      expect(screen.queryByText(/Списано/)).toBeNull();
+      expect(screen.getByLabelText('Списать количество')).toHaveValue(2);
+      expect(screen.getByLabelText('Причина списания')).toHaveValue('Брак');
+      expect(refreshData).not.toHaveBeenCalled();
+    } finally {global.fetch=old;}
+  });

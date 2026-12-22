@@ -131,10 +131,7 @@ export default function ProjectMaterialsTab({ ctx, project, projectJournalDiagno
           <p style={{color:C.textSec,fontSize:'11px',margin:'3px 0 0'}}>Только принятые и перемещённые материалы, которые уже числятся на объекте.</p>
         </div>
         {(isLeadershipUser||currentUser.role==='прораб'||currentUser.role==='кладовщик')&&(
-          <button onClick={async()=>{
-            const res=await fetch(API+'/material-transfers?project_name='+encodeURIComponent(p.name));
-            const data=await res.json();
-            setMaterialTransfers(Array.isArray(data)?data:[]);
+          <button onClick={()=>{
             setNewTransfer(createMaterialTransferForm({ fromLocation: p.name }));
             setShowTransferForm(!showTransferForm);
           }} style={btnO}><Plus size={14}/>Передать материал</button>
@@ -150,6 +147,8 @@ export default function ProjectMaterialsTab({ ctx, project, projectJournalDiagno
       />
 
       <ProjectMaterialsTransferPanel
+        refreshData={ctx.refreshData}
+        companyContext={ctx.companyContext}
         projectName={p.name}
         projectId={p.id}
         companyId={p.companyId ?? p.company_id ?? ctx.companyContext?.selectedCompanyId}

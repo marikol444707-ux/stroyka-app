@@ -419,6 +419,7 @@ export function TransfersTable({
   btnR,
   fmtQty,
   personMaterialBalance,
+  busy, canSign, canCancel,
   signTransfer,
   deleteTransfer,
   showPreview,
@@ -461,18 +462,18 @@ export function TransfersTable({
                 {t.signed&&!t.issuePartySnapshot&&<><br/><span style={{color:C.warning,fontSize:'10px'}}>Историческая запись</span></>}
               </td>
               <td style={tblC}>
-                {!t.signed && (
-                  <button onClick={() => signTransfer(t.id)} style={{...btnO, padding: '4px 10px', fontSize: '11px'}}>
+                {canSign(t) && (
+                  <button disabled={busy} onClick={() => signTransfer(t)} style={{...btnO, padding: '4px 10px', fontSize: '11px'}}>
                     <Check size={11}/>Подписать
                   </button>
                 )}
                 <button aria-label="Печать М-15 (накладная на отпуск)" onClick={() => showPreview(buildM15Content(t), 'М-15 № ' + t.id)} style={{...btnB, padding: '4px 8px', marginLeft: '4px'}} title="Печать М-15 (накладная на отпуск)">🖨️</button>
-                {!t.signed ? (
-                  <button aria-label="Удалить неподписанную передачу и вернуть материал на склад" onClick={() => deleteTransfer(t)} style={{...btnR, padding: '4px 8px', marginLeft: '4px'}} title="Удалить неподписанную передачу и вернуть материал на склад">
+                {canCancel(t) ? (
+                  <button disabled={busy} aria-label="Удалить неподписанную передачу и вернуть материал на склад" onClick={() => deleteTransfer(t)} style={{...btnR, padding: '4px 8px', marginLeft: '4px'}} title="Удалить неподписанную передачу и вернуть материал на склад">
                     <Trash2 size={11}/>
                   </button>
                 ) : (
-                  <span style={{marginLeft: '6px', color: C.textMuted, fontSize: '10px'}} title="Подписанную передачу нельзя удалить, нужен возврат">закрыто</span>
+                  t.signed && <span style={{marginLeft: '6px', color: C.textMuted, fontSize: '10px'}} title="Подписанную передачу нельзя удалить, нужен возврат">закрыто</span>
                 )}
               </td>
             </tr>

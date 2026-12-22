@@ -1,3 +1,4 @@
+import * as dialogs from '../utils/actionDialogs';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import ProjectMaterialsTransferPanel from './ProjectMaterialsTransferPanel';
 import { TransferRecipientSelect } from './materials/ProjectMaterialsTransferParts';
@@ -103,4 +104,75 @@ test('two receipts require a choice before posting a transfer',()=>{
   expect(button).toBeDisabled();
   fireEvent.change(screen.getByLabelText('Накладная на материал «Смесь»'),{target:{value:'26'}});
   expect(button).toBeEnabled();
+});
+
+const pendingTransfer={...transfers[0],signed:false,projectId:11,companyId:2,fromLocation:'Объект'};
+const setupPending = (overrides={}) => {
+  const update=jest.fn(), refresh=jest.fn(), stock=jest.fn();
+  const view=renderPanel({projectId:11,companyId:2,materialTransfers:[pendingTransfer],
+    user:{id:41,name:'Иван Петров',role:'мастер'},setMaterialTransfers:update,
+    setMaterials:stock, refreshData:refresh,...overrides});
+  return {update,refresh,stock,view};
+};
+const originalFetch=global.fetch;
+afterEach(()=>{ global.fetch=originalFetch; jest.restoreAllMocks(); });
+
+test('same name does not authorize another account to sign or cancel',()=>{
+  setupPending({user:{id:42,name:'Иван Петров',role:'мастер'}});
+  expect(screen.queryByText('Подписать')).toBeNull();
+  expect(screen.queryByLabelText(/Удалить неподписанную/)).toBeNull();
+});
+
+test.each([{ok:false},{ok:true,error:'Отказ'},{}])('signing needs explicit confirmation %j',async result=>{
+  global.fetch=jest.fn(async()=>({ok:true,json:async()=>result}));
+  const {update}=setupPending();
+  const sign=screen.getByText('Подписать');
+  fireEvent.click(sign);
+  fireEvent.click(sign);
+  await screen.findByRole('alert');
+  expect(update).not.toHaveBeenCalled();
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+});
+
+test('one confirmed signature updates the exact transfer only',async()=>{
+  global.fetch=jest.fn(async()=>({ok:true,json:async()=>({ok:true})}));
+  const {update}=setupPending();
+  fireEvent.click(screen.getByText('Подписать'));
+  await waitFor(()=>expect(update).toHaveBeenCalledTimes(1));
+  const other={...pendingTransfer,companyId:3};
+  expect(update.mock.calls[0][0]([pendingTransfer,other]).map(t=>t.signed)).toEqual([true,false]);
+});
+
+test('cancellation asks once and reloads actual stock instead of crediting every same-name row',async()=>{
+  global.fetch=jest.fn(async()=>({ok:true,json:async()=>({ok:true})}));
+  const confirm=jest.spyOn(dialogs,'confirmAction').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  const {update,stock,refresh}=setupPending({user:{id:19,role:'кладовщик'}});
+  expect(screen.queryByText('Подписать')).toBeNull();
+  const cancel=screen.getByLabelText(/Удалить неподписанную/);
+  fireEvent.click(cancel);
+  await waitFor(()=>expect(cancel).toBeEnabled());
+  expect(global.fetch).not.toHaveBeenCalled();
+  fireEvent.click(cancel);
+  fireEvent.click(cancel);
+  await waitFor(()=>expect(refresh).toHaveBeenCalledTimes(1));
+  expect(confirm).toHaveBeenCalledTimes(2);
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+  expect(global.fetch.mock.calls[0][1].method).toBe('DELETE');
+  expect(global.fetch.mock.calls[0][1].headers['X-Company-Id']).toBe('2');
+  expect(stock).not.toHaveBeenCalled();
+  expect(update.mock.calls[0][0]([pendingTransfer,{...pendingTransfer,id:4}]).map(t=>t.id)).toEqual([4]);
+});
+
+test('an incomplete issue response blocks a second POST until the journal has been checked', async()=>{
+  global.fetch=jest.fn(async()=>({ok:true,status:200,json:async()=>({ok:true})}));
+  const {updates}=setupIssue([source]);
+  const send=screen.getByRole('button',{name:'Передать'});
+  fireEvent.click(send);
+  const check=await screen.findByLabelText(/Сверил журнал/);
+  expect(send).toBeDisabled();
+  expect(updates).not.toHaveBeenCalled();
+  fireEvent.click(send);
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+  fireEvent.click(check);
+  expect(send).toBeEnabled();
 });

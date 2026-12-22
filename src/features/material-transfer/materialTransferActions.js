@@ -10,7 +10,7 @@ export const createMaterialTransferActions = ({
     try {
       const result = await fetch(API + '/material-transfers/' + transferId + '/sign', {method: 'PUT'});
       const data = await result.json().catch(() => ({}));
-      if (!result.ok || data.ok !== true) {
+      if (!result.ok || data.ok !== true || data.detail || data.error) {
         alertFn(data.detail || data.error || 'Сервер не подтвердил получение материала.');
         return false;
       }
@@ -29,7 +29,7 @@ export const createMaterialTransferActions = ({
       response = await fetch(API + '/material-transfers/return', {
         method: 'POST', headers: {'Content-Type':'application/json'},
         body: JSON.stringify({
-          ...command, projectName:row.project, materialName:row.name, unit:row.unit,
+          projectId:row.projectId, ...command, projectName:row.project, materialName:row.name, unit:row.unit,
           workPackage:row.workPackage || '', date:new Date().toISOString().split('T')[0],
         }),
       });
@@ -37,7 +37,16 @@ export const createMaterialTransferActions = ({
     } catch {
       throw new Error('Ответ не получен. Сверьте историю и остаток перед повтором.');
     }
-    if (!response.ok || !(preview ? Array.isArray(data?.sources) : data?.ok === true)) {
+    const validId = id => Number.isSafeInteger(id) && id > 0;
+    const confirmed = preview
+      ? Array.isArray(data?.sources) && validId(data.companyId) && validId(data.projectId) &&
+        (row.companyId == null || Number(row.companyId) === data.companyId) &&
+        (row.projectId == null || Number(row.projectId) === data.projectId) && data.returned != null
+      : data?.ok === true && Array.isArray(data.historyIds) &&
+        data.historyIds.length === (command.returnSources?.length || 1) &&
+        data.historyIds.every(validId) && new Set(data.historyIds).size === data.historyIds.length &&
+        (data.id == null || data.id === data.historyIds[0]);
+    if (!response.ok || !confirmed || data.ok === false || data.detail || data.error) {
       throw new Error(data?.detail || 'Сервер не подтвердил операцию. Обновите остатки.');
     }
     if (preview) return data;

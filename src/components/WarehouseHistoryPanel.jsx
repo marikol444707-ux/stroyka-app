@@ -1,3 +1,4 @@
+import {confirmedWriteoff} from '../features/warehouse/writeoffConfirmation';
 import { askText } from '../utils/actionDialogs';
 import React from 'react';
 import { Download, Search } from 'lucide-react';
@@ -30,24 +31,53 @@ export default function WarehouseHistoryPanel({
   const [pending,setPending]=React.useState(false);
   const [message,setMessage]=React.useState('');
   const companyId=companyContext?.selectedCompanyId;
-  const reversed=new Set((history||[]).filter(h=>h.sourceType?.endsWith('_writeoff_reversal')).map(h=>h.sourceId));
-  const undo = item => companyContext?.mode==='company' && companyId &&
-    ['директор','кладовщик'].includes(companyContext?.selectedCompany?.role || user?.role) &&
+  const role=companyContext?.selectedCompany?.role || user?.role;
+  const writable=companyContext?.mode==='company' && Number(companyId)>0 &&
+    !companyContext.loading && !companyContext.readOnly && !companyContext.error &&
+    ['директор','кладовщик'].includes(role);
+  const scope=React.useRef(null);
+  const [confirmed,setConfirmed]=React.useState([]);
+  React.useLayoutEffect(()=>{
+    scope.current={busy:false};
+    setPending(false);
+    setMessage('');
+    setConfirmed([]);
+    return ()=>{scope.current=null;};
+  },[companyId,user?.id,role,writable]);
+  const reversed=new Set((history||[]).filter(h=>h.sourceType?.endsWith('_writeoff_reversal') &&
+    Number(h.companyId)===Number(companyId)).map(h=>h.sourceId));
+  const undo = item => writable && Number(item.companyId)===Number(companyId) &&
     ['project_writeoff','main_writeoff'].includes(item.sourceType) &&
-    (reversed.has(item.id) ? <span> · Отменено</span> :
+    (reversed.has(item.id) || confirmed.includes(item.id) ? <span> · Отменено</span> :
       <button type="button" disabled={pending} style={btnG} onClick={async()=>{
-        const reason=(await askText('Причина отмены списания №'+item.id+' (до 40 символов)'))?.trim();
-        if(!reason) return;
+        const operation=scope.current;
+        if(!operation || operation.busy) return;
+        operation.busy=true;
         setPending(true);
+        setMessage('');
         try {
+          const reason=(await askText('Причина отмены списания №'+item.id+' (до 40 символов)'))?.trim();
+          if(!reason || scope.current!==operation) return;
+          if(reason.length>40){setMessage('Сократите причину отмены до 40 символов.');return;}
           const res=await fetch(API+'/warehouse-main/writeoff',{method:'POST',headers:{'Content-Type':'application/json','X-Company-Id':String(companyId),'X-Company-Mode':'company'},
             body:JSON.stringify({reverseId:item.id,reason})});
           const result=await res.json();
-          if(!res.ok){setMessage(typeof result.detail==='string'?result.detail:'Не удалось отменить списание');return;}
-          setMessage('Списание отменено. Запись №'+result.historyId);
-          await refreshData();
-        } catch {setMessage('Обновите историю и проверьте результат операции.');}
-        finally {setPending(false);}
+          if(scope.current!==operation) return;
+          if(!res.ok || !confirmedWriteoff(result) || result.historyId===Number(item.id)){
+            setMessage(typeof result?.detail==='string'?result.detail:'Нет подтверждения отмены. Проверьте историю склада.');
+            return;
+          }
+          const success='Списание отменено. Запись №'+result.historyId+'.';
+          setConfirmed(prev=>[...prev,item.id]);
+          setMessage(success);
+          try { await refreshData(); }
+          catch { if(scope.current===operation) setMessage(success+' Обновите историю склада.'); }
+        } catch {
+          if(scope.current===operation) setMessage('Обновите историю и проверьте результат операции.');
+        } finally {
+          operation.busy=false;
+          if(scope.current===operation) setPending(false);
+        }
       }}>Отменить списание</button>);
 
   const [visibleRows, setVisibleRows] = React.useState(isMobile ? 40 : 100);
