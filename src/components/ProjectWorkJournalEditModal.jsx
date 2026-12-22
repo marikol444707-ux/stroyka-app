@@ -34,7 +34,7 @@ export default function ProjectWorkJournalEditModal({
   if (!journal) return null;
 
   const updateJournal = (key, value) => setEditingJournal({...journal, [key]: value});
-  const todayWeather = weatherLog.find(item => item.projectName === journal.project && item.date === journal.date);
+  const todayWeather = weatherLog.find(item => (item.projectId ? Number(item.projectId) === Number(journal.projectId) : item.projectName === journal.project) && item.date === journal.date);
   const prorabNames = users
     .filter(user => ['прораб', 'главный_инженер', 'зам_директора'].includes(user.role))
     .map(user => user.name)

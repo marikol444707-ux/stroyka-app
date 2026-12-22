@@ -54,10 +54,9 @@ export function createProjectOperationActions({
   setShowForm,
   setShowRoomForm,
   setTbJournal,
-  setWeatherLog,
+  saveCompanyRecord,
   toNum,
   user,
-  weatherLog,
 }) {
   const saveRoom = async () => {
     if (!newRoom.name || !newRoom.project) return;
@@ -180,12 +179,13 @@ export function createProjectOperationActions({
   };
 
   const saveWeather = () => {
-    if (!newWeather.projectName || !newWeather.date) return;
-    const entry = { ...newWeather, id: Date.now(), createdBy: user.name, temperature: Number(newWeather.temperature || 0), windSpeed: Number(newWeather.windSpeed || 0) };
-    const updated = [...weatherLog, entry];
-    setWeatherLog(updated);
-    writePrivateJson('weatherLog', updated);
-    setNewWeather(createWeatherForm());
+    if (!newWeather.projectName || !newWeather.date) return false;
+    return (async()=>{
+      const saved=await saveCompanyRecord({...newWeather,kind:'weather',
+        temperature:Number(newWeather.temperature||0),windSpeed:Number(newWeather.windSpeed||0)});
+      if(saved) setNewWeather(createWeatherForm());
+      return saved;
+    })();
   };
 
   const saveTbEntry = async (data, { onError } = {}) => {

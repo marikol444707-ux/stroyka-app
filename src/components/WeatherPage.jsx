@@ -24,6 +24,7 @@ export default function WeatherPage({
   weatherTab,
   workJournal,
 }) {
+  const [saving,setSaving]=React.useState(false);
   return (
     <div>
       <WeatherTabsNav weatherTab={weatherTab} setWeatherTab={setWeatherTab} btnO={btnO} btnG={btnG}/>
@@ -35,17 +36,23 @@ export default function WeatherPage({
         </div>
         {showForm&&(<div style={{...card,padding:'20px',marginBottom:'16px'}}>
           <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
-            <select value={newWeather.projectName} onChange={e=>setNewWeather({...newWeather,projectName:e.target.value})} style={{...inp,marginBottom:0}}><option value="">Выберите объект *</option>{projects.map(p=><option key={p.id} value={p.name}>{p.name}</option>)}</select>
+            <select aria-label="Объект" value={newWeather.projectId||''} onChange={e=>{
+              const project=projects.find(row=>String(row.id)===e.target.value);
+              setNewWeather({...newWeather,projectName:project?.name||'',projectId:project?.id||null});
+            }} style={{...inp,marginBottom:0}}>
+              <option value="">Выберите объект *</option>
+              {projects.map(p=><option key={p.id} value={p.id}>{p.name}{projects.some(other=>other.id!==p.id&&other.name===p.name)?' · №'+p.id:''}</option>)}
+            </select>
             <input type="date" value={newWeather.date} onChange={e=>setNewWeather({...newWeather,date:e.target.value})} style={{...inp,marginBottom:0}}/>
             <select value={newWeather.condition} onChange={e=>setNewWeather({...newWeather,condition:e.target.value})} style={{...inp,marginBottom:0}}>{WEATHER_CONDITIONS.map(w=><option key={w}>{w}</option>)}</select>
             <input placeholder="Температура (°C)" type="number" step="any" inputMode="decimal" value={newWeather.temperature} onChange={e=>setNewWeather({...newWeather,temperature:e.target.value})} style={{...inp,marginBottom:0}}/>
             <input placeholder="Скорость ветра (м/с)" type="number" step="any" inputMode="decimal" value={newWeather.windSpeed} onChange={e=>setNewWeather({...newWeather,windSpeed:e.target.value})} style={{...inp,marginBottom:0}}/>
             <input placeholder="Примечание" value={newWeather.notes} onChange={e=>setNewWeather({...newWeather,notes:e.target.value})} style={{...inp,marginBottom:0}}/>
           </div>
-          <div style={{display:'flex',gap:'8px',marginTop:'12px'}}><button onClick={()=>{saveWeather();setShowForm(false);}} style={btnO}><Check size={14}/>Сохранить</button><button onClick={()=>setShowForm(false)} style={btnG}><X size={14}/>Отмена</button></div>
+          <div style={{display:'flex',gap:'8px',marginTop:'12px'}}><button disabled={saving || !newWeather.date || !newWeather.projectName} onClick={async()=>{setSaving(true);try{if(await saveWeather())setShowForm(false);}finally{setSaving(false);}}} style={btnO}><Check size={14}/>Сохранить</button><button onClick={()=>setShowForm(false)} style={btnG}><X size={14}/>Отмена</button></div>
         </div>)}
         {projects.map(p=>{
-          const pWeather=weatherLog.filter(w=>w.projectName===p.name).sort((a,b)=>b.date.localeCompare(a.date));
+          const pWeather=weatherLog.filter(w=>w.projectId?Number(w.projectId)===Number(p.id):w.projectName===p.name).sort((a,b)=>b.date.localeCompare(a.date));
           if(pWeather.length===0) return null;
           return(<div key={p.id} style={{...card,marginBottom:'12px'}}>
             <div style={{padding:'12px 16px',backgroundColor:C.bg,borderBottom:'1.5px solid '+C.border}}><b style={{color:C.text,fontSize:'13px'}}>{'📍 '+p.name}</b></div>

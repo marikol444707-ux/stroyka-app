@@ -176,7 +176,7 @@ export default function ProjectWorkJournalPanel({
       </div>
 
       {Object.keys(groupedByDate).sort().reverse().map(date => {
-        const weather = weatherLog.find(item => item.projectName === projectName && item.date === date);
+        const weather = weatherLog.find(item => (item.projectId ? Number(item.projectId) === Number(project.id) : item.projectName === projectName) && item.date === date);
         return (
           <div key={date} style={{marginBottom: '16px'}}>
             <div style={{display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px'}}>

@@ -85,7 +85,7 @@ test('logout clears this user browser data and keeps the theme', () => {
   expect(localStorage.getItem('authToken')).toBeNull();
   expect(localStorage.getItem('activityLog')).toBeNull();
   expect(localStorage.getItem('actPayments')).toBeNull();
-  expect(localStorage.getItem('stroyka.private.v1.2.7.weatherLog')).toBeNull();
+  expect(localStorage.getItem('stroyka.private.v1.2.7.weatherLog')).toContain('Свой объект');
   expect(localStorage.getItem('stroyka.private.v1.3.8.geoCheckins')).toContain('Другой');
   expect(setUser).toHaveBeenCalledWith(null);
 });

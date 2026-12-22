@@ -20,16 +20,16 @@ describe('private browser storage', () => {
     localStorage.setItem('weatherLog', JSON.stringify([{ projectName: 'Чужой объект из общего ключа' }]));
     localStorage.setItem('activityLog', JSON.stringify([{ action: 'Чужое действие', user: 'Директор QA-02' }]));
     selectCompany(7, 2);
-    writePrivateJson('weatherLog', [{ projectName: 'Объект компании 2' }]);
+    writePrivateJson('notifications', [{ projectName: 'Объект компании 2' }]);
     localStorage.setItem('user', JSON.stringify(user(8)));
     localStorage.setItem('stroyka.companyContext.v1.8', JSON.stringify({ mode: 'company', companyId: 3 }));
-    writePrivateJson('weatherLog', [{ projectName: 'Объект компании 3' }]);
+    writePrivateJson('notifications', [{ projectName: 'Объект компании 3' }]);
 
     selectCompany(7, 2);
-    expect(readPrivateJson('weatherLog', { userId: 7, companyId: 2, companyMode: 'company' }, [])).toEqual([
+    expect(readPrivateJson('notifications', { userId: 7, companyId: 2, companyMode: 'company' }, [])).toEqual([
       { projectName: 'Объект компании 2' },
     ]);
-    expect(readPrivateJson('weatherLog', { userId: 8, companyId: 3, companyMode: 'company' }, [])).toEqual([
+    expect(readPrivateJson('notifications', { userId: 8, companyId: 3, companyMode: 'company' }, [])).toEqual([
       { projectName: 'Объект компании 3' },
     ]);
     expect(readPrivateJson('activityLog', { userId: 7, companyId: 2, companyMode: 'company' }, [])).toEqual([]);

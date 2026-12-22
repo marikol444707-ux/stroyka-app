@@ -7,7 +7,7 @@ export default function ProjectWeatherTab({
   weatherLog,
 }) {
   const rows = (weatherLog || [])
-    .filter(row => row.projectName === project.name)
+    .filter(row => row.projectId ? Number(row.projectId)===Number(project.id) : row.projectName === project.name)
     .slice()
     .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 

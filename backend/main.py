@@ -3532,6 +3532,13 @@ project_record_scope = RecordScope(
 )
 
 try:
+    from backend.features.company_records.routes import register_company_records
+except ModuleNotFoundError:
+    from features.company_records.routes import register_company_records
+
+register_company_records(app, project_record_scope, get_current_user)
+
+try:
     from backend.features.customer_cabinet.extra_works import register_customer_extra_works
     from backend.features.customer_cabinet.payments import register_customer_payments
     from backend.features.customer_cabinet.hidden_acts import register_customer_hidden_acts
