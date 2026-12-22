@@ -1,6 +1,6 @@
+import { canReadWarehousePrices } from '../utils/accessUtils';
 import React from 'react';
 import { Download, Plus, Search, Trash2 } from 'lucide-react';
-import { canReadWarehousePrices } from '../utils/accessUtils';
 import { formatRub } from '../utils/formatMoney';
 
 export default function WarehouseMainStockPanel({
