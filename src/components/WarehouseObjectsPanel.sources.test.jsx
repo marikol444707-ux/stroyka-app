@@ -9,15 +9,15 @@ beforeEach(() => { global.fetch = jest.fn(fetchRecipients); });
 afterEach(() => { global.fetch = originalFetch; });
 const stock = { id: 7, companyId: 2, name: 'Кабель', project: 'Школа', workPackage: 'Электрика', unit: 'м', quantity: 3 };
 const source = (invoiceLineIndex, quantity = '1') => ({ materialName: 'Кабель', workPackage: 'Электрика', unit: 'м', quantity, invoiceId: 5, invoiceLineIndex });
-function Editor({ initialItems, stockQuantity = 3 }) {
+function Editor({ initialItems, stockQuantity = 3, context, onUpdate = () => {} }) {
   const [form, setForm] = React.useState({ items: initialItems, invoiceId: 5, invoiceLineIndex: 2, toPerson: 'Иван', toPersonRole: 'мастер', toUserId: '', transferDate: '2026-09-16', notes: '' });
-  return <><WarehouseObjectsPanel C={{}} card={{}} inp={{}} selectedWarehouseProject="Школа"
+  return <><WarehouseObjectsPanel C={{}} card={{}} inp={{}} selectedWarehouseProject="Школа" companyContext={context}
     projects={[{ id: 1, companyId: 2, name: 'Школа' }]} visibleActiveProjects={v => v}
     materials={[{ ...stock, quantity: stockQuantity }]} user={{ role: 'кладовщик', name: 'Тест' }}
     renderMaterialReconciliationPanel={() => null}
     newTransfer={form} setNewTransfer={setForm} showTransferForm setShowTransferForm={() => {}}
     supplyRequests={[]} staff={[{ id: 1, name: 'Иван', role: 'мастер', project: 'Школа' }]}
-    setMaterialTransfers={() => {}} setMaterials={() => {}} notify={() => {}} />
+    setMaterialTransfers={onUpdate} setMaterials={onUpdate} notify={() => {}} />
     <output data-testid="editor-state">{JSON.stringify(form.items)}</output></>;
 }
 const rows = () => JSON.parse(screen.getByTestId('editor-state').textContent);
@@ -75,4 +75,78 @@ test('valid separate rows submit original identities; ordinary row never inherit
       return [body.invoiceId, body.invoiceLineIndex];
     })).toEqual([[5, 2], [5, 5], [null, null]]);
   } finally { global.fetch = previousFetch; }
+});
+
+async function openBatch() {
+  render(<Editor initialItems={[source(2), source(5)]} />);
+  await screen.findByRole('option', {name:/Иван/});
+  fireEvent.change(screen.getByLabelText('Кому передать'), {target:{value:'21'}});
+  global.fetch.mockClear();
+  return screen.getByRole('button',{name:'Передать'});
+}
+
+const saved = id => ({ok:true,status:200,json:async()=>({ok:true,id})});
+const sentLines = () => global.fetch.mock.calls.map(([,options])=>JSON.parse(options.body).invoiceLineIndex);
+
+test('retry after a partial refusal sends only the outstanding invoice line',async()=>{
+  const send = await openBatch();
+  global.fetch.mockResolvedValueOnce(saved(34))
+    .mockResolvedValueOnce({ok:false,status:409,json:async()=>({detail:'Партия изменилась'})})
+    .mockResolvedValueOnce(saved(35));
+  fireEvent.click(send);
+  await screen.findByText(/Партия изменилась/);
+  expect(rows().map(item=>item.invoiceLineIndex)).toEqual([5]);
+  expect(global.fetch.mock.calls[0][1].headers['X-Company-Id']).toBe('2');
+  fireEvent.click(send);
+  await waitFor(()=>expect(sentLines()).toEqual([2,5,5]));
+});
+
+test('warehouse transfer locks the form during both writes and blocks a second click',async()=>{
+  const send = await openBatch();
+  let resolveFirst;
+  global.fetch.mockImplementationOnce(()=>new Promise(resolve=>{resolveFirst=resolve;})).mockResolvedValue(saved(35));
+  fireEvent.click(send);
+  fireEvent.click(send);
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText('Кому передать')).toBeDisabled();
+  expect(screen.getByRole('button',{name:'Отмена'})).toBeDisabled();
+  resolveFirst(saved(34));
+  await waitFor(()=>expect(sentLines()).toEqual([2,5]));
+  await waitFor(()=>expect(rows()).toEqual([]));
+  expect(screen.getByRole('button',{name:'Отмена'})).toBeEnabled();
+});
+
+test.each(['missing id','offline','invalid json'])('no blind retry after an uncertain transfer (%s)',async mode=>{
+  const send = await openBatch();
+  global.fetch.mockResolvedValueOnce(saved(34)).mockImplementationOnce(async()=>{
+    if(mode==='offline') throw Error('offline');
+    return {ok:true,status:200,json:async()=>{
+      if(mode==='invalid json') throw Error('invalid');
+      return {ok:true};
+    }};
+  });
+  fireEvent.click(send);
+  const check = await screen.findByLabelText(/Сверил журнал/);
+  expect(rows().map(item=>item.invoiceLineIndex)).toEqual([5]);
+  expect(send).toBeDisabled();
+  fireEvent.click(send);
+  expect(sentLines()).toEqual([2,5]);
+  fireEvent.click(check);
+  expect(send).toBeEnabled();
+});
+
+test('changing company stops the batch before the next write and suppresses a stale response',async()=>{
+  const props = {initialItems:[source(2),source(5)],onUpdate:jest.fn()};
+  const view = render(<Editor {...props} context={{mode:'company',selectedCompanyId:2}}/>);
+  await screen.findByRole('option',{name:/Иван/});
+  fireEvent.change(screen.getByLabelText('Кому передать'),{target:{value:'21'}});
+  global.fetch.mockClear();
+  let resolveFirst;
+  global.fetch.mockImplementationOnce(()=>new Promise(resolve=>{resolveFirst=resolve;}));
+  fireEvent.click(screen.getByRole('button',{name:'Передать'}));
+  view.rerender(<Editor {...props} context={{mode:'company',selectedCompanyId:9}}/>);
+  resolveFirst(saved(34));
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Передать'})).toBeDisabled());
+  expect(sentLines()).toEqual([2]);
+  expect(props.onUpdate).not.toHaveBeenCalled();
 });

@@ -1,3 +1,4 @@
+import useAsyncSubmit from '../hooks/useAsyncSubmit';
 import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import {
@@ -88,14 +89,29 @@ export default function WarehouseObjectsPanel({
     return uniqueStoredProjectForName(visibleWarehouseProjects, selectedWarehouseProject);
   }, [selectedWarehouseProject, visibleWarehouseProjects]);
   const projectId = selectedMaterialControlProject?.id;
-  const recipientScope = showTransferForm && projectId
+  const transferCompany = Number(selectedMaterialControlProject?.companyId);
+  const writableCompany = transferCompany > 0 && (!companyContext || (
+    companyContext.mode === 'company' && Number(companyContext.selectedCompanyId) === transferCompany &&
+    !companyContext.loading && !companyContext.readOnly && !companyContext.error
+  ));
+  const recipientScope = showTransferForm && projectId && writableCompany
     ? JSON.stringify([selectedMaterialControlProject.companyId, projectId, user?.id, user?.role]) : '';
+  const activeTransfer = React.useRef(null);
+  const [uncertain, setUncertain] = React.useState(false);
+  React.useLayoutEffect(() => {
+    activeTransfer.current = {scope: recipientScope};
+    setTransferError('');
+    setUncertain(false);
+    return () => { activeTransfer.current = null; };
+  }, [recipientScope]);
   const [recipientList, setRecipientList] = React.useState(null);
   React.useEffect(() => {
     setRecipientList(null);
     if (!recipientScope) return undefined;
     let active = true;
-    fetch(API + '/material-transfers/recipients?project_id=' + encodeURIComponent(projectId))
+    fetch(API + '/material-transfers/recipients?project_id=' + encodeURIComponent(projectId), {
+      headers: {'X-Company-Id': String(transferCompany), 'X-Company-Mode':'company'},
+    })
       .then(async response => {
         const rows = await response.json();
         if (!response.ok || !Array.isArray(rows)) throw new Error('recipients');
@@ -105,7 +121,7 @@ export default function WarehouseObjectsPanel({
         if (active) setRecipientList({scope: recipientScope, rows: [], failed: true});
       });
     return () => { active = false; };
-  }, [recipientScope, projectId]);
+  }, [recipientScope, projectId, transferCompany]);
   const loaded = recipientList?.scope === recipientScope;
   const recipients = loaded ? recipientList.rows : [];
   const recipient = recipients.find(row => String(row.userId) === String(newTransfer?.toUserId)
@@ -122,8 +138,9 @@ export default function WarehouseObjectsPanel({
     return summaries;
   }, [projectMaterials, visibleWarehouseProjects]);
   const transferSourceMaterials = React.useMemo(
-    () => projectMaterials(selectedWarehouseProject),
-    [projectMaterials, selectedWarehouseProject],
+    () => projectMaterials(selectedWarehouseProject).filter(material =>
+      Number(material.companyId ?? material.company_id) === transferCompany),
+    [projectMaterials, selectedWarehouseProject, transferCompany],
   );
   const toNum = value => {
     const parsed = Number(String(value ?? '').replace(',', '.').replace(/\s+/g, ''));
@@ -218,11 +235,60 @@ export default function WarehouseObjectsPanel({
   const transferNeedsPackage = ['мастер', 'бригадир', 'субподрядчик'].includes((newTransfer.toPersonRole || '').toLowerCase());
   const transferMissingPackage = transferNeedsPackage && selectedTransferItems.some(item => !(item.workPackage || '').trim());
   const transferOverStock = selectedTransferItems.some(overStockForItem);
-  const canSaveObjectTransfer = selectedTransferItems.length > 0 &&
+  const canSaveObjectTransfer = !!recipientScope && !uncertain && selectedTransferItems.length > 0 &&
     selectedTransferItems.every(item => toNum(item.quantity) > 0) &&
     !!recipient &&
     !transferMissingPackage &&
     !transferOverStock;
+  const {submit: sendTransfer, pending: sending, error: submissionError} = useAsyncSubmit(async () => {
+    if (!canSaveObjectTransfer) return;
+    setTransferError('');
+    const batch = activeTransfer.current;
+    const current = () => batch?.scope === recipientScope && activeTransfer.current === batch;
+    for (const [index, item] of selectedTransferItems.entries()) {
+      if (!current()) return;
+      const data = {
+        ...newTransfer, items: undefined, ...item, quantity:toNum(item.quantity), companyId:transferCompany,
+        projectId, toUserId: recipient.userId, toPerson: recipient.name, toPersonRole: recipient.role,
+        fromLocation: selectedWarehouseProject, projectName: selectedWarehouseProject,
+        createdBy: currentUser.name || '',
+      };
+      let response, saved;
+      try {
+        response = await fetch(API + '/material-transfers', {
+          method: 'POST',
+          headers: {'Content-Type':'application/json','X-Company-Id':String(transferCompany),'X-Company-Mode':'company'},
+          body: JSON.stringify(data),
+        });
+        saved = await response.json();
+      } catch {
+        // An interrupted response may follow a committed transfer.
+      }
+      if (!current()) return;
+      if (!response?.ok || saved?.ok !== true || saved.error || saved.detail ||
+          !Number.isSafeInteger(saved.id) || saved.id < 1) {
+        const refused = [400, 401, 403, 404, 409, 422].includes(response?.status);
+        const reason = saved?.detail || saved?.error;
+        const progress = index ? 'Уже передано позиций: ' + index + '. ' : '';
+        setUncertain(!refused);
+        setTransferError(progress + '«' + item.materialName + '». ' +
+          (typeof reason === 'string' && reason ? reason : 'Нет подтверждения передачи.') +
+          (refused ? '' : ' Проверьте историю склада перед повтором.'));
+        return;
+      }
+      // Commit each confirmed line locally before attempting the next one.
+      const stock = stockForTransferItem(item);
+      setMaterialTransfers(prev => [{...data, id:saved.id, companyId:transferCompany, signed:false}, ...prev]);
+      setMaterials(prev => prev.map(material => (
+        material.id === stock.id && Number(material.companyId ?? material.company_id) === transferCompany &&
+        material.project === selectedWarehouseProject && transferStockKey(material) === transferStockKey(item)
+      ) ? {...material, quantity:toNum(material.quantity) - toNum(item.quantity)} : material));
+      updateTransferItems(selectedTransferItems.slice(index + 1));
+    }
+    setShowTransferForm(false);
+    setNewTransfer(createMaterialTransferForm({items:[],fromLocation:selectedWarehouseProject}));
+    notify('Передано материалов: ' + selectedTransferItems.length + ' → ' + newTransfer.toPerson, 'material');
+  });
   React.useEffect(() => {
     setVisibleObjectRows(useCompactRows ? 60 : 180);
   }, [useCompactRows, selectedWarehouseProject]);
@@ -327,10 +393,7 @@ export default function WarehouseObjectsPanel({
           <div style={{ display: 'flex', gap: '8px', marginBottom: '15px', flexWrap: 'wrap' }}>
             {(isLeadershipUser || currentUser.role === 'прораб' || currentUser.role === 'кладовщик') && (
               <button
-                onClick={async () => {
-                  const response = await fetch(API + '/material-transfers?project_name=' + encodeURIComponent(selectedWarehouseProject));
-                  const data = await response.json();
-                  setMaterialTransfers(Array.isArray(data) ? data : []);
+                onClick={() => {
                   setNewTransfer(createMaterialTransferForm({
                     items: [],
                     fromLocation: selectedWarehouseProject,
@@ -498,11 +561,11 @@ export default function WarehouseObjectsPanel({
 
       {showTransferForm && (
         <div
-          onClick={() => setShowTransferForm(false)}
+          onClick={() => { if (!sending) setShowTransferForm(false); }}
           style={{boxSizing:'border-box',paddingTop:'var(--safe-top)',paddingRight:'var(--safe-right)',paddingBottom:'var(--safe-bottom)',paddingLeft:'var(--safe-left)', position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1600, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
         >
           <div onClick={event => event.stopPropagation()} onChange={() => { if (transferError) setTransferError(''); }} className="mobile-modal" style={{ ...card, padding: isMobile ? '14px' : '20px', width: isMobile ? 'calc(100vw - 24px)' : 'min(560px,92vw)', maxWidth: '720px', maxHeight: isMobile ? 'calc(100dvh - 24px)' : '90vh', overflowY: 'auto', overflowX: 'hidden', boxSizing: 'border-box' }}>
-            <FormErrorNotice message={transferError} onClose={() => setTransferError('')} />
+            <fieldset disabled={sending} style={{border:0,padding:0,margin:0,minWidth:0}}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
               <b style={{ color: C.text, fontSize: '16px' }}>🚚 Передать материал{selectedWarehouseProject?' — '+selectedWarehouseProject:''}</b>
               <button aria-label="Закрыть" title="Закрыть" onClick={() => setShowTransferForm(false)} style={{ ...btnG, padding: '4px 8px' }}>
@@ -741,75 +804,20 @@ export default function WarehouseObjectsPanel({
                   : 'Для выдачи мастеру, бригадиру или субподрядчику выберите пакет работ.'}
               </div>
             )}
-            {!canSaveObjectTransfer && !transferMissingPackage && !transferOverStock && <p role="status">
+            <FormErrorNotice message={transferError || submissionError} onClose={() => setTransferError('')} />
+            {uncertain && <label style={{display:'block',marginBottom:10}}>
+              <input type="checkbox" checked={false} onChange={()=>setUncertain(false)} />
+              Сверил журнал, передача не проведена
+            </label>}
+            {!writableCompany && <p role="status">Для передачи выберите компанию этого объекта.</p>}
+            {writableCompany && !uncertain && !canSaveObjectTransfer && !transferMissingPackage && !transferOverStock && <p role="status">
               {!recipient?'Выберите получателя':!selectedTransferItems.length?'Выберите материал':'Введите количество'}
             </p>}
             <div className='mobile-actions' style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
-              <button
-                onClick={async () => {
-                  if (!canSaveObjectTransfer) {
-                    setTransferError(transferOverStock
-                      ? 'Нельзя выдать больше остатка на складе объекта.'
-                      : transferMissingPackage
-                        ? 'Для выдачи исполнителю выберите пакет работ.'
-                        : 'Заполните: материал, количество, кому');
-                    return;
-                  }
-                  const savedRows = [];
-                  for (const item of selectedTransferItems) {
-                    const data = {
-                      ...newTransfer,
-                      projectId, toUserId: recipient.userId, toPerson: recipient.name, toPersonRole: recipient.role,
-                      items: undefined,
-                      materialName: item.materialName,
-                      quantity: item.quantity,
-                      unit: item.unit,
-                      workPackage: item.workPackage,
-                      invoiceId: item.invoiceId || null,
-                      invoiceLineKey: item.invoiceLineKey || '',
-                      invoiceLineIndex: item.invoiceLineIndex ?? null,
-                      invoiceNumber: item.invoiceNumber || '',
-                      fromLocation: selectedWarehouseProject,
-                      projectName: selectedWarehouseProject,
-                      createdBy: currentUser.name || ''
-                    };
-                    const response = await fetch(API + '/material-transfers', {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify(data),
-                    });
-                    const saved = await response.json();
-                    if (!response.ok || !saved.ok) {
-                      if (savedRows.length > 0) {
-                        setMaterialTransfers(prev => [...savedRows.map(row => ({ ...row.data, id: row.id, signed: false })).reverse(), ...prev]);
-                        setMaterials(prev => savedRows.reduce((acc, row) => acc.map(material => (
-                          material.name === row.data.materialName &&
-                          material.project === selectedWarehouseProject &&
-                          (material.workPackage || material.work_package || '') === (row.data.workPackage || '') &&
-                          (material.unit || 'шт') === (row.data.unit || 'шт')
-                        ) ? { ...material, quantity: Number(material.quantity || 0) - Number(row.data.quantity || 0) } : material), prev));
-                      }
-                      setTransferError('Ошибка по позиции «' + item.materialName + '»: ' + (saved.detail || saved.error || 'не удалось списать со склада'));
-                      return;
-                    }
-                    savedRows.push({ id: saved.id, data });
-                  }
-                  setMaterialTransfers(prev => [...savedRows.map(row => ({ ...row.data, id: row.id, signed: false })).reverse(), ...prev]);
-                  setMaterials(prev => savedRows.reduce((acc, row) => acc.map(material => (
-                    material.name === row.data.materialName &&
-                    material.project === selectedWarehouseProject &&
-                    (material.workPackage || material.work_package || '') === (row.data.workPackage || '') &&
-                    (material.unit || 'шт') === (row.data.unit || 'шт')
-                  ) ? { ...material, quantity: Number(material.quantity || 0) - Number(row.data.quantity || 0) } : material), prev));
-                  setShowTransferForm(false);
-                  setNewTransfer(createMaterialTransferForm({ items: [], fromLocation: selectedWarehouseProject }));
-                  notify('Передано материалов: ' + savedRows.length + ' → ' + newTransfer.toPerson, 'material');
-                }}
-                disabled={!canSaveObjectTransfer}
-                style={{ ...btnO, opacity: canSaveObjectTransfer ? 1 : 0.55, cursor: canSaveObjectTransfer ? 'pointer' : 'not-allowed' }}
-              >
+              <button type="button" onClick={sendTransfer} disabled={sending || !canSaveObjectTransfer}
+                style={{ ...btnO, opacity: canSaveObjectTransfer ? 1 : 0.55, cursor: canSaveObjectTransfer ? 'pointer' : 'not-allowed' }}>
                 <Check size={14} />
-                Передать
+                {sending ? 'Передаём…' : 'Передать'}
               </button>
               <button onClick={() => setShowTransferForm(false)} style={btnG}>
                 <X size={14} />
@@ -817,6 +825,7 @@ export default function WarehouseObjectsPanel({
               </button>
             </div>
             </>}
+            </fieldset>
           </div>
         </div>
       )}

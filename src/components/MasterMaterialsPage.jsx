@@ -24,6 +24,7 @@ export default function MasterMaterialsPage({
   onChanged,
   onRequestMaterial,
 }) {
+  const returnCompany = companyContext?.selectedCompanyId ?? companyContext?.companyId;
   const [tool, setTool] = useState(null);
   return (
     <div>
@@ -60,6 +61,10 @@ export default function MasterMaterialsPage({
           </div>
         )}
         {myMaterialBalances.map(b=>{
+          const owners = new Set([returnCompany, b.companyId, ...(b.transfers || []).map(t=>t.companyId)].filter(Boolean).map(Number));
+          const projects = new Set([b.projectId, ...(b.transfers || []).map(t=>t.projectId)].filter(Boolean).map(Number));
+          const [companyId] = owners;
+          const [projectId] = projects;
           const remaining = toNum(b.quantity);
           const pct = b.received>0 ? Math.min(100, Math.round((b.used/b.received)*100)) : 0;
           const remColor = remaining<=0 && b.received>0 ? C.danger : remaining<b.received*0.2 ? C.warning : C.success;
@@ -92,9 +97,10 @@ export default function MasterMaterialsPage({
               <div style={{height:'6px',backgroundColor:C.bg,borderRadius:'4px',overflow:'hidden',marginBottom:'8px'}}>
                 <div style={{width:pct+'%',height:'100%',backgroundColor:pct>=100?C.danger:pct>=80?C.warning:C.success}}/>
               </div>
-              {remaining>0 && (
-                <MaterialReturn key={[companyContext?.companyId, user?.id, b.project, b.workPackage, b.name, b.unit].join('|')}
-                  row={b} action={returnMaterialToProject} button={btnG} submit={btnGr}/>
+              {remaining>0 && (owners.size>1 || projects.size>1
+                ? <p role="alert">Выберите одну компанию и объект для возврата.</p>
+                : <MaterialReturn key={[companyId, user?.id, projectId, b.project, b.workPackage, b.name, b.unit].join('|')}
+                    row={{...b, companyId, projectId}} action={returnMaterialToProject} button={btnG} submit={btnGr}/>
               )}
               {(b.pendingTransfers||[]).length>0 && (
                 <div style={{padding:'8px',backgroundColor:C.warningLight,border:'1px solid '+C.warningBorder,borderRadius:'6px',marginTop:'6px'}}>

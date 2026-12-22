@@ -1,3 +1,4 @@
+import {confirmedWriteoff} from './writeoffConfirmation';
 import React,{useRef,useState} from 'react';
 
 export default function StockWriteoff({API,companyId,stock,rows,refreshData,btnO,inp}) {
@@ -25,11 +26,14 @@ export default function StockWriteoff({API,companyId,stock,rows,refreshData,btnO
         headers:{'Content-Type':'application/json','X-Company-Id':String(companyId),'X-Company-Mode':'company'},
         body:JSON.stringify({stock,...(lot?{lotId:lot.id}:{}),id:row.id,expected:row.quantity,reason:reason.trim(),quantity:Number(quantity)})});
       const data=await response.json();
-      if (!response.ok) {
-        setNotice(typeof data.detail==='string'?data.detail:'Списание отклонено');
+      const expected = Number(row.quantity) - Number(quantity);
+      const confirmed = confirmedWriteoff(data) &&
+        Math.abs(data.remaining - expected) <= Number.EPSILON * Math.max(1, Number(row.quantity));
+      if (!response.ok || !confirmed) {
+        setNotice(typeof data?.detail==='string'?data.detail:'Нет подтверждения. Проверьте историю склада перед повтором.');
         return;
       }
-      choose(''); setReason(''); setQuantity('');
+      choose(''); setLot(''); setReason(''); setQuantity('');
       setNotice('Списано. Остаток '+data.remaining+' '+row.unit+' · запись №'+data.historyId);
       try { await refreshData(); } catch {setNotice('Списано. Обновите остатки перед следующей операцией.');}
     } catch {setNotice('Нет подтверждения. Проверьте историю склада перед повтором.');}
@@ -38,6 +42,7 @@ export default function StockWriteoff({API,companyId,stock,rows,refreshData,btnO
   return <section style={{marginBottom:12}}>
     <button type="button" style={{...btnO,marginBottom:8}} aria-expanded={open} disabled={busy} onClick={()=>setOpen(!open)}>Списание материалов</button>
     <form hidden={!open} onSubmit={submit} style={{display:open?'grid':'none',gap:8,maxWidth:540}}>
+      <fieldset disabled={busy} style={{display:'grid',gap:8,padding:0,margin:0,border:0,minWidth:0}}>
       <label>Остаток для списания<select style={inp} value={id} onChange={e=>{choose(e.target.value);setLot('');setQuantity('');}}>
         <option value="">{options.length?'Выберите материал':'Нет доступных остатков'}</option>
         {options.map(r=><option value={r.id} key={r.id}>{[r.project,r.workPackage,r.name,r.quantity+' '+r.unit].filter(Boolean).join(' · ')}</option>)}
@@ -51,6 +56,7 @@ export default function StockWriteoff({API,companyId,stock,rows,refreshData,btnO
       <label>Причина списания<input style={inp} maxLength={40} value={reason} onChange={e=>setReason(e.target.value)}/></label>
       <button disabled={!valid || busy} type="submit" style={btnO}>{busy?'Сохраняем…':'Сохранить списание'}</button>
       <button type="button" style={{...btnO,background:'#475569'}} disabled={busy} onClick={()=>{setOpen(false); choose('');setLot('');setReason('');setQuantity('');setNotice('');}}>Отмена</button>
+      </fieldset>
       {notice && <p role="status">{notice}</p>}
     </form>
   </section>;

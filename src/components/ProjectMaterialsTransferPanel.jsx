@@ -1,3 +1,4 @@
+import { confirmAction } from '../utils/actionDialogs';
 import React from 'react';
 import { API } from '../api';
 import { materialPersonMatches, materialRecipientUserId, materialReturnMatchesPerson } from '../utils/materialPersonIdentity';
@@ -30,6 +31,8 @@ export default function ProjectMaterialsTransferPanel({
   projectName,
   projectId,
   companyId,
+  companyContext,
+  refreshData,
   invoices = [],
   showTransferForm,
   setShowTransferForm,
@@ -200,7 +203,22 @@ export default function ProjectMaterialsTransferPanel({
   const [busy, setBusy] = React.useState(false);
   const saving = React.useRef(false);
   const [remote, setRemote] = React.useState(null);
-  const scope = JSON.stringify([companyId, projectId, sourceProject, user?.id]);
+  const role = companyContext?.selectedCompany?.role || user?.role;
+  const writable = Number(companyId) > 0 && Number(projectId) > 0 && (!companyContext || (
+    companyContext.mode === 'company' && Number(companyContext.selectedCompanyId) === Number(companyId) &&
+    !companyContext.loading && !companyContext.error && !companyContext.readOnly
+  ));
+  const scope = JSON.stringify([companyId, projectId, sourceProject, user?.id, role, writable]);
+  const active = React.useRef(null);
+  const [actionError, setActionError] = React.useState('');
+  const [checkHistory, setCheckHistory] = React.useState(false);
+  React.useLayoutEffect(() => {
+    active.current = {};
+    setCheckHistory(false);
+    setActionError('');
+    return () => { active.current = null; };
+  }, [scope]);
+  const companyHeaders = {'X-Company-Id': String(companyId), 'X-Company-Mode':'company'};
   // The mobile project view can open before the warehouse data is loaded.
   React.useEffect(() => {
     if (!showTransferForm || !companyId || !projectId || invoices.length) return;
@@ -232,7 +250,7 @@ export default function ProjectMaterialsTransferPanel({
     const receipt = choices.length === 1 ? choices[0] : choices.find(r => String(r.id) === picked[key]);
     return {key, choices, receipt, item};
   });
-  const canSaveTransfer = !busy && !loadingInvoices && options.every(o => !o.choices.length || o.receipt) &&
+  const canSaveTransfer = writable && !checkHistory && !busy && !loadingInvoices && options.every(o => !o.choices.length || o.receipt) &&
     selectedTransferItems.length > 0 &&
     selectedTransferItems.every(item => transferItemQty(item) > 0) &&
     !!newTransfer.toPerson &&
@@ -296,9 +314,12 @@ export default function ProjectMaterialsTransferPanel({
     if (saving.current) return;
     saving.current = true;
     setBusy(true);
+    const operation = active.current;
+    setActionError('');
     const savedTransfers = [];
     try {
       for (const {item, receipt} of options) {
+        if (active.current !== operation) return;
         const data = {
           ...newTransfer,
           items: undefined,
@@ -307,7 +328,7 @@ export default function ProjectMaterialsTransferPanel({
           invoiceLineIndex: receipt ? 0 : undefined,
           invoice_id: undefined, invoice_line_index: undefined,
           materialName: item.materialName,
-          quantity: item.quantity,
+          quantity: transferItemQty(item),
           unit: item.unit,
           workPackage: item.workPackage,
           projectName,
@@ -316,12 +337,15 @@ export default function ProjectMaterialsTransferPanel({
         };
         const res = await fetch(API + '/material-transfers', {
           method: 'POST',
-          headers: {'Content-Type': 'application/json'},
+          headers: {...companyHeaders, 'Content-Type': 'application/json'},
           body: JSON.stringify(data),
         });
         const saved = await res.json();
-        if (!res.ok || !saved.ok || !saved.id) {
-          alert('Не удалось передать «' + item.materialName + '». ' + (saved.detail || saved.error || 'Проверьте остаток и документ.'));
+        if (active.current !== operation) return;
+        if (!res.ok || saved?.ok !== true || saved.error || saved.detail || !Number.isSafeInteger(saved.id) || saved.id < 1) {
+          setCheckHistory(![400,401,403,404,409,422].includes(res.status));
+          setActionError('Нет подтверждения передачи «' + item.materialName + '». ' +
+            (typeof saved?.detail === 'string' ? saved.detail : 'Проверьте журнал выдачи.'));
           return;
         }
         savedTransfers.push({id: saved.id, data});
@@ -330,9 +354,12 @@ export default function ProjectMaterialsTransferPanel({
       setShowTransferForm(false);
       setPicked({});
     } catch {
-      alert('Ответ сервера не получен. Перед повтором обновите журнал выдачи.');
+      if (active.current === operation) {
+        setCheckHistory(true);
+        setActionError('Ответ сервера не получен. Перед повтором обновите журнал выдачи.');
+      }
     } finally {
-      if (savedTransfers.length) {
+      if (active.current === operation && savedTransfers.length) {
         setMaterialTransfers(prev => [...savedTransfers.map(row => ({...row.data, id: row.id, signed: false})).reverse(), ...prev]);
         setMaterials(prev => savedTransfers.reduce((acc, row) => acc.map(m => stockMatches(m, row.data)
           ? {...m, quantity: toNum(m.quantity) - toNum(row.data.quantity)} : m), prev));
@@ -343,31 +370,49 @@ export default function ProjectMaterialsTransferPanel({
     }
   };
 
-  const signTransfer = async (transferId) => {
-    const res = await fetch(API + '/material-transfers/' + transferId + '/sign', {method: 'PUT'});
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      alert('Ошибка: ' + (data.detail || data.error || 'не удалось подписать передачу'));
-      return;
+  const actionable = t => writable && !t.signed && sameOwner(t) &&
+    Number(t.companyId ?? t.company_id) === Number(companyId) && t.projectName === projectName;
+  const canSign = t => actionable(t) &&
+    materialPersonMatches(t.toUserId ?? t.to_user_id, t.toPerson, user?.id, user?.name);
+  const canCancel = t => actionable(t) &&
+    ['директор','зам_директора','кладовщик','снабженец','прораб'].includes(role);
+  const updateTransfer = async (transfer, signing) => {
+    if (saving.current || !(signing ? canSign(transfer) : canCancel(transfer))) return;
+    const operation = active.current;
+    saving.current = true;
+    setBusy(true);
+    setActionError('');
+    try {
+      if (!signing && !await confirmAction('Отменить передачу №' + transfer.id + ' и вернуть на склад «' +
+          transfer.materialName + '», ' + fmtQty(transfer.quantity,transfer.unit) + '?')) return;
+      if (active.current !== operation) return;
+      const response = await fetch(API + '/material-transfers/' + transfer.id + (signing ? '/sign' : ''), {
+        method: signing ? 'PUT' : 'DELETE', headers:companyHeaders,
+      });
+      const result = await response.json();
+      if (active.current !== operation) return;
+      if (!response.ok || result?.ok !== true || result.error || result.detail) {
+        setActionError(typeof result?.detail === 'string' ? result.detail : 'Нет подтверждения. Сверьте журнал выдачи.');
+        return;
+      }
+      const matches = t => t.id === transfer.id && actionable(t);
+      if (signing) {
+        const signedAt = new Date().toISOString();
+        setMaterialTransfers(prev => prev.map(t => matches(t) ? {...t, signed:true, signedAt} : t));
+      } else {
+        setMaterialTransfers(prev => prev.filter(t => !matches(t)));
+        // A repeated cancellation also returns ok. Only the server knows whether stock changed.
+        try { await refreshData(); }
+        catch {
+          if (active.current === operation) setActionError('Передача отменена. Обновите склад для сверки остатков.');
+        }
+      }
+    } catch {
+      if (active.current === operation) setActionError('Ответ не получен. Сверьте журнал выдачи перед повтором.');
+    } finally {
+      saving.current = false;
+      setBusy(false);
     }
-    setMaterialTransfers(prev => prev.map(mt => mt.id === transferId ? {...mt, signed: true, signedAt: new Date().toISOString()} : mt));
-  };
-
-  const deleteTransfer = async (transfer) => {
-    if (!transfer || transfer.signed) return;
-    const res = await fetch(API + '/material-transfers/' + transfer.id, {method: 'DELETE'});
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.ok) {
-      alert('Ошибка: ' + (data.detail || data.error || 'не удалось удалить передачу'));
-      return;
-    }
-    setMaterialTransfers(prev => prev.filter(mt => mt.id !== transfer.id));
-    const qty = Number(transfer.quantity || 0);
-    setMaterials(prev => prev.map(m => (
-      m.name === transfer.materialName &&
-      m.project === (transfer.fromLocation || projectName) &&
-      (m.workPackage || m.work_package || '') === (transfer.workPackage || '')
-    ) ? {...m, quantity: Number(m.quantity || 0) + qty} : m));
   };
 
   return (
@@ -389,6 +434,7 @@ export default function ProjectMaterialsTransferPanel({
         </label>
       ))}
       {showTransferForm && (
+        <fieldset disabled={busy} style={{padding:0,margin:0,minWidth:0,border:0}}>
         <MaterialTransferForm
           projectName={projectName}
           C={C}
@@ -422,8 +468,14 @@ export default function ProjectMaterialsTransferPanel({
           saveTransfer={saveTransfer}
           setShowTransferForm={setShowTransferForm}
         />
+        </fieldset>
       )}
 
+      {actionError && <p role="alert">{actionError}</p>}
+      {showTransferForm && checkHistory && <label>
+        <input type="checkbox" checked={false} onChange={()=>{setCheckHistory(false); setActionError('');}}/>
+        Сверил журнал, передача не проведена
+      </label>}
       <TransfersTable
         transfers={transfers}
         C={C}
@@ -435,8 +487,11 @@ export default function ProjectMaterialsTransferPanel({
         btnR={btnR}
         fmtQty={fmtQty}
         personMaterialBalance={personMaterialBalance}
-        signTransfer={signTransfer}
-        deleteTransfer={deleteTransfer}
+        busy={busy}
+        canSign={canSign}
+        canCancel={canCancel}
+        signTransfer={t => updateTransfer(t,true)}
+        deleteTransfer={t => updateTransfer(t,false)}
         showPreview={showPreview}
         buildM15Content={buildM15Content}
       />
