@@ -1,3 +1,4 @@
+import { financeRowMatchesProject } from '../utils/projectEconomyUtils';
 import React from 'react';
 import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
 import { formatRub } from '../utils/formatMoney';
@@ -22,6 +23,7 @@ export default function ProjectScheduleSummaryPanel({
   card,
   project,
   stages = [],
+  showFinance = false,
   workJournal = [],
   planDone = {plan: 0, done: 0},
   progress = 0,
@@ -35,8 +37,7 @@ export default function ProjectScheduleSummaryPanel({
   if (!project) return null;
 
   const today = parseDate(new Date().toISOString());
-  const projectName = project.name || '';
-  const projectStages = (stages || []).filter(stage => stage.projectName === projectName);
+  const projectStages = (stages || []).filter(stage => financeRowMatchesProject(stage, project));
   const datedStages = projectStages.filter(stage => parseDate(stage.startDate) && parseDate(stage.endDate));
   const doneStages = projectStages.filter(stage => stage.status === 'Завершён').length;
   const activeStages = projectStages.filter(stage => stage.status === 'В работе').length;
@@ -66,7 +67,7 @@ export default function ProjectScheduleSummaryPanel({
     .map(workDate)
     .filter(Boolean)
     .sort((a, b) => b.getTime() - a.getTime())[0];
-  const projectInvoices = (supplierInvoices || []).filter(invoice => (invoice.projectName || invoice.project) === projectName);
+  const projectInvoices = (supplierInvoices || []).filter(invoice => financeRowMatchesProject(invoice, project));
   const pendingInvoices = projectInvoices.filter(invoice => ['На утверждении', 'Утверждён', 'Частично оплачен', ''].includes(invoice.status || '')).length;
   const materialNeedRows = (materialSummary?.toBuyRows || []).length;
   const materialMismatchRows = (materialSummary?.mismatchRows || []).length + (materialSummary?.stockMismatchRows || []).length;
@@ -92,7 +93,7 @@ export default function ProjectScheduleSummaryPanel({
       if (workStatus(work) === 'Подтверждено') current.confirmed += 1;
       else if (workStatus(work) === 'Отклонено') current.rejected += 1;
       else current.pending += 1;
-      current.amount += workAmount(work);
+      if (showFinance) current.amount += workAmount(work);
       current.lastMs = Math.max(current.lastMs, workDateMs(work));
       grouped.set(key, current);
     });
@@ -216,7 +217,7 @@ export default function ProjectScheduleSummaryPanel({
       </div>
 
       <div style={{display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '10px'}}>
-        {metric('Смета / закрыто', fmtMoney(planDone.done || 0), C.success, 'план: ' + fmtMoney(planDone.plan || 0))}
+        {showFinance && metric('Смета / закрыто', fmtMoney(planDone.done || 0), C.success, 'план: ' + fmtMoney(planDone.plan || 0))}
         <div style={{padding: '12px', borderRadius: '10px', backgroundColor: risks.length ? C.warningLight : C.successLight, border: '1.5px solid ' + (risks.length ? C.warningBorder : C.successBorder)}}>
           <p style={{margin: '0 0 6px', color: C.textSec, fontSize: '11px'}}>Что требует внимания</p>
           <b style={{display: 'block', color: risks.length ? C.warning : C.success, fontSize: '13px', lineHeight: 1.35}}>

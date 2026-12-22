@@ -1,13 +1,14 @@
 import React from 'react';
 import { SOURCE_COLUMNS, getSourceCell, getStageStatusTone } from './directorMapRules';
 
-export default function DirectorMapLinksTable({ items }) {
+export default function DirectorMapLinksTable({ items, showFinance }) {
+  const columns = SOURCE_COLUMNS.filter(column => showFinance || column.id !== 'payments');
   return (
     <section className="dm-section dm-links-table">
       <div className="dm-section-head">
         <div>
           <h2>Цепочка связей</h2>
-          <p>Модуль показывает будущие связи, но в песочнице ничего не проводит.</p>
+          <p>Здесь видно, какие записи связаны с этапами объекта.</p>
         </div>
       </div>
       <div className="dm-table-wrap">
@@ -15,7 +16,7 @@ export default function DirectorMapLinksTable({ items }) {
           <thead>
             <tr>
               <th>Этап</th>
-              {SOURCE_COLUMNS.map(column => <th key={column.id}>{column.label}</th>)}
+              {columns.map(column => <th key={column.id}>{column.label}</th>)}
               <th>Решение</th>
             </tr>
           </thead>
@@ -26,7 +27,7 @@ export default function DirectorMapLinksTable({ items }) {
                   <b>{item.title}</b>
                   <span className={`dm-pill dm-tone-${getStageStatusTone(item)}`}>{item.status}</span>
                 </td>
-                {SOURCE_COLUMNS.map(column => {
+                {columns.map(column => {
                   const cell = getSourceCell(item.sourceRefs[column.id], item);
                   return (
                     <td key={column.id} data-label={column.label}>

@@ -99,12 +99,8 @@ def register_project_payments_module(app, deps):
             schema = cur.fetchone()
             ledger_exists = schema['ledger_exists']
             mixed_exists = schema.get('mixed_exists', False)
-            if ledger_exists:
-                where[0], params = project_payment_visibility_filter(
-                    effective_company_actors(current_user, company_context), finance_roles,
-                    ledger_exists=True)
-                if project_name:
-                    params.append(project_name)
+            # This internal view uses the same non-customer memberships with
+            # or without the supplier ledger. Ledger access is checked below.
             ledger_join = ("LEFT JOIN supplier_payment_operations ledger ON ledger.project_payment_id=pp.id "
                            "AND ledger.company_id=pp.company_id") if ledger_exists else ""
             tool_exists = schema.get('tool_exists', False)

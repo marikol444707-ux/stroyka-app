@@ -74,7 +74,7 @@ class FakeConnection:
         self.closed = True
 
 
-def build(cursor, visibility=("pp.company_id=%s", [3]), resolve_actor=None, role="директор"):
+def build(cursor, visibility=("pp.company_id=%s", [3]), resolve_actor=None, role="директор", actors=None):
     app = FakeApp()
     connection = FakeConnection(cursor)
 
@@ -89,7 +89,7 @@ def build(cursor, visibility=("pp.company_id=%s", [3]), resolve_actor=None, role
         "platform_staff_roles": ("system_owner",),
         "client_account_roles": ("account_owner",),
         "resolve_work_company_context": lambda cur, user, project, mode, **kw: {"mode": "company", "companyId": 3},
-        "effective_company_actors": lambda user, ctx: [{"companyId": 3, "role": role, "name": "Тест"}],
+        "effective_company_actors": lambda user, ctx: actors or [{"companyId": 3, "role": role, "name": "Тест"}],
         "resolve_project_payment_actor": resolve_actor or (
             lambda cur, user, project, pkg, **kw: (3, {"name": "Тест"})
         ),
@@ -104,6 +104,19 @@ def build(cursor, visibility=("pp.company_id=%s", [3]), resolve_actor=None, role
 
 
 class ProjectPaymentRoutesTest(unittest.TestCase):
+    def test_internal_payment_view_keeps_finance_memberships_when_ledger_is_enabled(self):
+        finance = {"companyId": 3, "role": "директор"}
+        customer = {"companyId": 4, "role": "заказчик", "assignedProjects": ["Объект"]}
+        for enabled in (False, True):
+            with self.subTest(ledger=enabled):
+                cursor = FakeCursor(ledger_exists=enabled)
+                app, connection, _ = build(cursor, actors=[finance, customer])
+                app.routes[("GET", "/project-payments")](
+                    project_name="Объект", x_company_id=None, x_company_mode="all_companies",
+                    current_user={"id": 7})
+                self.assertEqual(cursor.calls[-1][1], (3, 3, 3, "Объект"))
+                self.assertTrue(connection.rolled_back)
+
     def test_unlinked_reversal_requires_exact_origin_and_excludes_other_ledgers(self):
         from .receipt_reversals import receipt_reversals
         receipt=dict(id=12,company_id=2,project_name='Лицей',work_package='Вода',

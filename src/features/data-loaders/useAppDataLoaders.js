@@ -274,6 +274,9 @@ export const useAppDataLoaders = (ctx) => {
       ]),
       ...(page === 'dashboard' ? [['/expenses',setManualExpenses]] : []),
       ...(page === 'projects' ? [['/project-payments',setProjectPayments]] : []),
+      // A direct visit to Projects must not depend on first opening Accounting.
+      ...(page === 'projects' && roleFlags().canSeeSupplierInvoices
+        ? [['/supplier-invoices', setSupplierInvoices]] : []),
       ...(page === 'accounting' ? [
         ['/brigade-contract-items-all',setAllBrigadeItems],
         [pagedPath('/work-journal',{limit:WORK_JOURNAL_PAGE_LIMIT}),rows=>{

@@ -145,7 +145,8 @@ export function createProjectDashboardRuntime({
     isFinanceRole,
   });
 
-  const directorMapContractForProject = (project) => buildDirectorMapContract({
+  const directorMapContractForProject = (project, showFinance = false) => buildDirectorMapContract({
+    showFinance,
     project,
     stages: projectStages,
     estimates: activeEstimatesForProject(project, 'Заказчик').map(estimate => ({

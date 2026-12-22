@@ -906,3 +906,27 @@ test.each(['projects', 'dashboard', 'accounting'])('N253 • %s opens with full 
     expect(screen.getByText('Прибыль').parentElement).toHaveTextContent('122 311,30 ₽');
   }
 });
+
+test.each([
+  ['директор', true, true, true],
+  ['зам_директора', true, true, true],
+  ['бухгалтер', true, true, true],
+  ['прораб', false, true, false],
+  ['заказчик', false, false, false],
+  ['директор', true, false, false],
+])('direct project entry loads invoice balances only for finance with invoice access (%s, %s, %s)',
+  async (role, isFinanceRole, canSeeSupplierInvoices, allowed) => {
+    const invoice = {id: 5, companyId: 2, projectId: 11, effectiveAmount: 220.75, paidAmount: 150};
+    const setSupplierInvoices = jest.fn();
+    global.fetch = jest.fn(async url => ({ok: true, headers: snapshotHeaders,
+      json: async () => url === '/api/supplier-invoices' ? [invoice] : []}));
+    const {result} = renderHook(() => useJournalHarness({...company(2), selectedCompany: {companyId: 2, role}}, {
+      user: {id: 1, role, projectId: 11, companyId: 2}, activePage: 'projects', setSupplierInvoices,
+      customerProjects: [{id: 11, companyId: 2, name: 'Школа'}],
+      roleFlagsForUser: () => ({role, isFinanceRole, canSeeSupplierInvoices, canSeeProjectDocs: true}),
+    }));
+    await act(async () => { await result.current.refreshData('projects'); });
+    const calls = global.fetch.mock.calls.filter(([url]) => url === '/api/supplier-invoices');
+    expect(calls).toHaveLength(allowed ? 1 : 0);
+    if (allowed) expect(setSupplierInvoices).toHaveBeenLastCalledWith([invoice]);
+  });

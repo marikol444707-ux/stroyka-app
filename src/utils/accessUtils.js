@@ -43,6 +43,21 @@ export const isLeadershipUser = (user) => ['директор', 'зам_дире�
 
 export const isFinanceUser = (user) => ['директор', 'зам_директора', 'бухгалтер'].includes(user?.role || '');
 
+// A combined read view can contain memberships with different roles.
+export function canReadProjectFinance(project, context) {
+  const companyId = Number(project?.companyId ?? project?.company_id);
+  if (!Number.isSafeInteger(companyId) || companyId <= 0 || !context || context.loading || context.error) return false;
+  const matches = member => Number(member?.companyId) === companyId;
+  let member;
+  if (context.mode === 'company' && Number(context.selectedCompanyId) === companyId) {
+    member = context.selectedCompany;
+  } else if (context.mode === 'all_companies' && Array.isArray(context.companies)) {
+    const memberships = context.companies.filter(matches);
+    if (memberships.length === 1) member = memberships[0];
+  }
+  return matches(member) && member.active !== false && member.companyActive !== false && isFinanceUser(member);
+}
+
 export const isProrabUser = (user) => ['директор', 'зам_директора', 'прораб', 'главный_инженер'].includes(user?.role || '');
 
 export const canEditMaterialNormsForUser = (user) => ['директор', 'зам_директора', 'прораб', 'главный_инженер', 'сметчик'].includes(user?.role || '');
