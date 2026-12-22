@@ -76,3 +76,40 @@ test('personnel password is typed into a password field and a server error stays
   const body = JSON.parse(global.fetch.mock.calls[0][1].body);
   expect(body.password).toBe('visible-secret');
 });
+
+test('two synchronous clicks submit once and a failed save can be retried', async () => {
+  render(<ActionDialogHost />);
+  let resolveSave;
+  const onSubmit = jest.fn().mockImplementationOnce(() => new Promise(resolve => { resolveSave = resolve; }))
+    .mockResolvedValue(null);
+  let pending;
+  await act(async () => { pending = promptAction({
+    title: 'Затраты', fields: [{name:'amount',label:'Сумма',defaultValue:'15'}], onSubmit,
+  }); });
+  const button = screen.getByText('Сохранить');
+  act(() => { button.click(); button.click(); });
+  expect(onSubmit).toHaveBeenCalledTimes(1);
+  expect(button).toBeDisabled();
+  expect(screen.getByLabelText('Сумма')).toBeDisabled();
+  await act(async () => { resolveSave('Проверьте сумму'); });
+  expect(screen.getByRole('alert')).toHaveTextContent('Проверьте сумму');
+  expect(screen.getByLabelText('Сумма')).toHaveValue('15');
+  await act(async () => { button.click(); });
+  await expect(pending).resolves.toEqual({amount:'15'});
+  expect(onSubmit).toHaveBeenCalledTimes(2);
+});
+
+test('a repeated click cannot confirm the next queued operation', async () => {
+  render(<ActionDialogHost />);
+  let first, second;
+  await act(async () => {
+    first = confirmAction('Отменить первую заявку?');
+    second = confirmAction('Отменить вторую заявку?');
+  });
+  const yes = screen.getByText('Да');
+  act(() => { yes.click(); yes.click(); });
+  await expect(first).resolves.toBe(true);
+  expect(screen.getByRole('alertdialog')).toHaveTextContent('Отменить вторую заявку?');
+  fireEvent.click(screen.getByText('Отмена'));
+  await expect(second).resolves.toBe(false);
+});

@@ -10,9 +10,12 @@ export default function ActionDialogHost() {
   const [error, setError] = React.useState('');
   const [busy, setBusy] = React.useState(false);
 
+  // A second click can arrive before React renders the disabled button or the next task.
+  const available = React.useRef(null);
   React.useEffect(() => {
     const api = {
       open(next) {
+        available.current = next;
         const initial = {};
         (next.fields || []).forEach(field => { initial[field.name] = field.defaultValue ?? ''; });
         setValues(initial);
@@ -28,7 +31,8 @@ export default function ActionDialogHost() {
   if (!task) return null;
 
   const close = (result) => {
-    if (busy) return;
+    if (available.current !== task) return;
+    available.current = null;
     setValues({});
     setTask(null);
     setError('');
@@ -36,10 +40,9 @@ export default function ActionDialogHost() {
   };
 
   const submit = async () => {
+    if (available.current !== task) return;
     if (task.kind === 'confirm') {
-      setValues({});
-      setTask(null);
-      finishActionDialog(true);
+      close(true);
       return;
     }
     const missing = (task.fields || []).find(field => field.required && !String(fieldValue(field, values)).trim());
@@ -47,16 +50,19 @@ export default function ActionDialogHost() {
       setError(`Заполните поле «${missing.label}»`);
       return;
     }
+    available.current = null;
     if (typeof task.onSubmit === 'function') {
       setBusy(true);
       try {
         const failure = await task.onSubmit(values);
         if (failure) {
+          available.current = task;
           setError(String(failure));
           setBusy(false);
           return;
         }
       } catch (submitError) {
+        available.current = task;
         setError(submitError?.message || 'Не удалось выполнить действие');
         setBusy(false);
         return;
@@ -66,7 +72,7 @@ export default function ActionDialogHost() {
     setValues({});
     setTask(null);
     setError('');
-    finishActionDialog(task.kind === 'confirm' ? true : values);
+    finishActionDialog(values);
   };
 
   const title = task.title || (task.kind === 'confirm' ? 'Подтверждение' : 'Ввод');
@@ -88,12 +94,13 @@ export default function ActionDialogHost() {
         {(task.fields || []).map(field => (
           <label key={field.name} style={{ display: 'block', marginBottom: '10px', fontSize: '13px' }}>
             {field.label}
-            {field.options ? <select aria-label={field.label} required={field.required} value={fieldValue(field, values)}
+            {field.options ? <select disabled={busy} aria-label={field.label} required={field.required} value={fieldValue(field, values)}
               onChange={event=>{const next=event.target.value;setValues(prev=>({...prev,[field.name]:next}));setError('');}}
               style={{display:'block',width:'100%',padding:8}}>
               <option value="">Выберите из списка</option>
               {field.options.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}
             </select> : <input
+              disabled={busy}
               aria-label={field.label}
               type={field.type || 'text'}
               autoComplete={field.autoComplete || (field.type === 'password' ? 'new-password' : 'off')}
