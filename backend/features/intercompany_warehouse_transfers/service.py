@@ -36,6 +36,9 @@ def _quantity(value):
         raise ValueError("Укажите положительное количество")
     if not parsed.is_finite() or parsed <= 0 or parsed >= Decimal("100000000"):
         raise ValueError("Укажите положительное количество")
+    # Same precision as NUMERIC(18,6). Rounding would change the amount on replay.
+    if parsed.as_tuple().exponent < -6:
+        raise ValueError("Укажите количество с точностью до шести знаков после запятой")
     return parsed
 
 
@@ -235,7 +238,7 @@ def _insert_movement(cur, company_id, material, quantity, unit, from_location, t
     return int(cur.fetchone()["id"])
 
 
-def decide(cur, actor, company_id, transfer_id, action, reason=""):
+def decide(cur, actor, company_id, transfer_id, action, data):
     cur.execute(SELECT + " WHERE t.id=%s AND (t.source_company_id=%s OR t.destination_company_id=%s) FOR UPDATE OF t",
                 (transfer_id, company_id, company_id))
     row = cur.fetchone()
@@ -249,11 +252,17 @@ def decide(cur, actor, company_id, transfer_id, action, reason=""):
     target_status = {"accept": "accepted", "reject": "rejected", "cancel": "cancelled"}.get(action)
     if not target_status:
         raise ValueError("Неизвестное действие")
+    if action == "accept":
+        # Legacy clients send {} or just a reason for full acceptance.
+        if set(data) - {"reason", "quantity"}:
+            raise ValueError("Неизвестные параметры приёмки. Проверьте количество")
+        if "quantity" in data and _quantity(data["quantity"]) != item["quantity"]:
+            raise ValueError("Количество не совпадает. Между компаниями можно принять только всю партию")
     if item["status"] == target_status:
         return side_view(item, company_id)
     if item["status"] != "pending":
         raise ValueError("По перемещению уже принято окончательное решение")
-    decision_reason = str(reason or "").strip()[:1000]
+    decision_reason = str(data.get("reason") or "").strip()[:1000]
     if action in ("reject", "cancel") and not decision_reason:
         raise ValueError("Укажите причину")
     source_movement_id = destination_movement_id = None

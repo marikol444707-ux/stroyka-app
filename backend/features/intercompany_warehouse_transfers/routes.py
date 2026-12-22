@@ -73,7 +73,7 @@ def register_intercompany_warehouse_transfers(app, deps):
     def decision(action, transfer_id, data, company, mode, user):
         return transaction(user, company, mode,
             lambda cur, actor: service.decide(cur, actor, actor["companyId"], transfer_id, action,
-                                              (data or {}).get("reason") or ""), write=True)
+                                              data or {}), write=True)
 
     @app.post("/intercompany-warehouse-transfers/{transfer_id}/accept")
     def accept(transfer_id: int, data: Optional[dict] = None,

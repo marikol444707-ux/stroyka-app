@@ -124,6 +124,42 @@ class IntercompanyWarehouseTransferPostgresTests(unittest.TestCase):
             (created["id"],)), [(2, "межфирменная передача: списание"),
                                 (3, "межфирменная передача: приход")])
 
+    def test_accept_requires_exact_quantity_and_does_not_round_or_post_partial_stock(self):
+        material = self.sql("SELECT name FROM warehouse_main WHERE id=%s", (self.source_stock_id,))[0][0]
+        transfer = self.create(self.payload(quantity="4.25"))
+        path = f"/intercompany-warehouse-transfers/{transfer['id']}/accept"
+        for body in ({"quantity": "3"}, {"receivedQuantity": "2"}, {"quantity": None},
+                     {"quantity": "4.2500001"}, {"quantity": "5"}):
+            self.api("stranger", "POST", path, body, expected=409, **self.headers(3))
+        self.assertEqual(self.balances(material), [(2, 10)])
+        self.assertEqual(self.sql("SELECT status FROM intercompany_warehouse_transfers WHERE id=%s",
+                                  (transfer["id"],)), [("pending",)])
+        accepted = self.api("stranger", "POST", path, {"quantity": "4.250000"}, **self.headers(3))
+        self.assertEqual(accepted["status"], "accepted")
+        self.api("stranger", "POST", path, {"quantity": "3"}, expected=409, **self.headers(3))
+        self.assertEqual(self.balances(material), [(2, 5.75), (3, 4.25)])
+
+    @patch.dict(os.environ, {"WAREHOUSE_DISTRIBUTION_ENABLED": "1"})
+    def test_retry_after_acceptance_matches_the_receipt_and_available_lots(self):
+        payload = self.payload(quantity="1.25")
+        created = self.create(payload)
+        self.assertEqual(created["document"]["sourceReceipt"]["lotId"], self.source_lot_id)
+        accepted = self.api("stranger", "POST", f"/intercompany-warehouse-transfers/{created['id']}/accept",
+                            {"quantity": "1.25"}, **self.headers(3))
+        replay = self.create(payload)
+        self.assertEqual((replay["id"], replay["requestId"], replay["status"]),
+                         (created["id"], payload["requestId"], "accepted"))
+        self.assertGreater(replay["movementId"], 0)
+        self.assertNotIn("receiptId", replay)
+        self.assertNotIn("requestId", accepted)
+        self.assertGreater(accepted["movementId"], 0)
+        self.assertGreater(accepted["receiptId"], 0)
+        for actor, company, invoice, expected in (("director", 2, self.source_receipt_id, "8.75"),
+                                                  ("stranger", 3, accepted["receiptId"], "1.25")):
+            sources = self.api(actor, "GET", "/warehouse-distributions/sources", **self.headers(company))
+            self.assertEqual([lot["availableQuantity"] for lot in sources["items"]
+                              if lot["warehouseInvoiceId"] == invoice], [expected])
+
     def test_rejection_and_cancel_leave_both_stocks_unchanged(self):
         material = self.sql("SELECT name FROM warehouse_main WHERE id=%s", (self.source_stock_id,))[0][0]
         rejected = self.create()
