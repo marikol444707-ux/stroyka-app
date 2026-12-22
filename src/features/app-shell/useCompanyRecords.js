@@ -86,12 +86,15 @@ export function partitionRecords(rows,companyId) {
         fields[row.kind+'Revision']=row.revision;
         break;
       }
-      case 'extras': extras[row.month]=row.items; break;
+      case 'extras':
+        // A dialog replaces the whole list. Keep the revision of the list the user actually saw.
+        extras[row.month]={items:row.items,revision:row.revision};
+        break;
       case 'weather': weatherLog.push(row); break;
       case 'geo': geo.push(row); break;
       default: throw Error('Неизвестный журнал');
     }
-    if (['bonus','deduct','extras'].includes(row.kind)) versions[recordKey(row)]=row.revision;
+    if (['bonus','deduct'].includes(row.kind)) versions[recordKey(row)]=row.revision;
   }
   return {salary,extras,weatherLog,geo,versions};
 }

@@ -1,6 +1,5 @@
-import { askText } from '../utils/actionDialogs';
 import SubmitButton from './common/SubmitButton';
-import { confirmAction } from '../utils/actionDialogs';
+import { confirmAction, promptAction } from '../utils/actionDialogs';
 import {signedPiecework,contractorRole} from '../utils/signedPiecework';
 import ReceiptDownload from '../features/payments/ReceiptDownload';
 import RegistryExcel from './RegistryExcel';
@@ -53,7 +52,6 @@ export default function AccountingSalaryPanel({
   staff,
   matchSearch,
   setSalaryEdit,
-  toNum,
   salaryPayments,
   setSalaryPayments,
   paySalary, uploadPhoto,
@@ -86,7 +84,32 @@ export default function AccountingSalaryPanel({
   const monthStr = salaryMonth;
   const ledger=signedPiecework(company,staff,interimActs,piecework,monthStr);
   const edits = (salaryEdits || {})[monthStr] || {};
-  const extras = (payrollExtras || {})[monthStr] || [];
+  const {items: extras = [], revision: extrasRevision = 0} = payrollExtras?.[monthStr] || {};
+  const addExtra = () => promptAction({
+    title: 'Прочие затраты по ФОТ · ' + monthStr,
+    fields: [
+      {name: 'name', label: 'Статья затрат', required: true},
+      {name: 'amount', label: 'Сумма, ₽', required: true},
+    ],
+    onSubmit: async values => {
+      const name = values.name.trim();
+      const raw = values.amount.trim();
+      if (name.length > 240) return 'Сократите название статьи до 240 символов.';
+      const amount = Number(raw.replace(/\s/g, '').replace(',', '.'));
+      if (!/^(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[.,]\d{1,2})?$/.test(raw)
+          || amount <= 0 || amount > 1e12) {
+        return 'Введите сумму больше нуля с точностью до копеек, например 1 250,50.';
+      }
+      const next = [...extras, {id: Date.now(), name, amount}];
+      if (!await setPayrollExtra(monthStr, next, extrasRevision)) {
+        return 'Сохранение не подтверждено. Сверьте список за месяц перед повторным вводом.';
+      }
+    },
+  });
+  const removeExtra = async extra => {
+    if (!await confirmAction('Удалить статью «' + extra.name + '» на ' + formatRub(extra.amount) + '?')) return;
+    await setPayrollExtra(monthStr, extras.filter(item => item.id !== extra.id), extrasRevision);
+  };
   const normalizePayType = value => {
     const text = String(value || '').trim().toLowerCase();
     if (['сдельно', 'сдельная', 'сдельщик', 'subcontract', 'piecework'].includes(text)) return 'piecework';
@@ -292,20 +315,10 @@ export default function AccountingSalaryPanel({
       <div style={{ ...card, padding: '14px', marginTop: '14px', backgroundColor: C.bg }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '6px' }}>
           <b style={{ color: C.text, fontSize: '13px' }}>💼 Прочие затраты по фонду оплаты</b>
-          <button
-            onClick={async () => {
-              const name = (await askText('Название статьи затрат:', ''));
-              if (!name) return;
-              const amount = (await askText('Сумма (₽):', '0'));
-              if (amount === null) return;
-              const next = [...extras, { id: Date.now(), name, amount: toNum(amount) }];
-              setPayrollExtra(monthStr, next);
-            }}
-            style={btnO}
-          >
+          <SubmitButton onClick={addExtra} pendingLabel="Ввод затрат…" style={btnO}>
             <Plus size={14} />
             Добавить
-          </button>
+          </SubmitButton>
         </div>
         {extras.length === 0 ? (
           <p style={{ color: C.textMuted, fontSize: '12px' }}>Например: материальная помощь, отпускные, командировочные, корпоратив, обучение, спецодежда…</p>
@@ -315,9 +328,10 @@ export default function AccountingSalaryPanel({
               <span style={{ color: C.text, fontSize: '12px' }}>{extra.name}</span>
               <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                 <b style={{ color: C.warning, fontSize: '13px' }}>{formatRub(Number(extra.amount || 0))}</b>
-                <button aria-label="Удалить запись" title="Удалить запись" onClick={() => { const next = extras.filter(item => item.id !== extra.id); setPayrollExtra(monthStr, next); }} style={{ ...btnR, padding: '2px 6px', fontSize: '10px' }}>
+                <SubmitButton aria-label={'Удалить статью «' + extra.name + '»'} title="Удалить статью"
+                  onClick={() => removeExtra(extra)} style={{ ...btnR, padding: '2px 6px', fontSize: '10px' }}>
                   <Trash2 size={10} />
-                </button>
+                </SubmitButton>
               </div>
             </div>
           ))

@@ -22,6 +22,7 @@ export default function MasterMaterialsPage({
   companyContext,
   user,
   onChanged,
+  onRequestMaterial,
 }) {
   const [tool, setTool] = useState(null);
   return (
@@ -54,7 +55,8 @@ export default function MasterMaterialsPage({
         <b style={{color:C.text,fontSize:'14px',display:'block',marginBottom:'10px'}}>📦 Материалы, выданные мне</b>
         {myMaterialBalances.length===0 && (
           <div style={{...card,padding:'20px',textAlign:'center',color:C.textMuted,fontSize:'13px'}}>
-            Материалы пока не передавались.<br/>Заявку на материал можно сделать во вкладке «🛒 Снабжение».
+            <p style={{margin: '0 0 10px'}}>Материалы пока не передавались.</p>
+            <button type="button" style={btnGr} onClick={onRequestMaterial}>Запросить у прораба</button>
           </div>
         )}
         {myMaterialBalances.map(b=>{
