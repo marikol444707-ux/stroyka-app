@@ -91,7 +91,7 @@ export function partitionRecords(rows,companyId) {
       case 'geo': geo.push(row); break;
       default: throw Error('Неизвестный журнал');
     }
-    versions[recordKey(row)]=row.revision;
+    if (['bonus','deduct','extras'].includes(row.kind)) versions[recordKey(row)]=row.revision;
   }
   return {salary,extras,weatherLog,geo,versions};
 }

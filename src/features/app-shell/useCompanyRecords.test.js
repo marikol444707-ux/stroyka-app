@@ -91,3 +91,19 @@ test('coordinates are only saved upon deliberate action with project selected',a
     else delete navigator.geolocation;
   }
 });
+
+test.each(['weather','geo'])('existing %s rows never turn a new entry into an update',async kind=>{
+  const state={setSalaryEdits:jest.fn(),setPayrollExtras:jest.fn(),setWeatherLog:jest.fn(),setGeoCheckins:jest.fn()};
+  const rows=[{kind,id:10,companyId:2,revision:1,date:'2026-12-21'}];
+  const mock=data=>({ok:true,json:async()=>data});
+  global.fetch=jest.fn().mockResolvedValueOnce(mock(rows))
+    .mockResolvedValueOnce(mock({companyId:2,id:11,revision:1}))
+    .mockResolvedValueOnce(mock([...rows,{kind,id:11,companyId:2,revision:1}]));
+  const {result}=renderHook(()=>useCompanyRecords('/api',{id:7,role:kind==='geo'?'мастер':'директор'},
+    {mode:'company',selectedCompanyId:2},state));
+  const setter=kind==='geo'?state.setGeoCheckins:state.setWeatherLog;
+  await waitFor(()=>expect(setter).toHaveBeenLastCalledWith(rows));
+  expect(await result.current({kind,date:'2026-12-22',sourceId:11})).toBe(true);
+  expect(JSON.parse(global.fetch.mock.calls[1][1].body)).toMatchObject({revision:0,companyId:2,kind});
+  expect(setter.mock.calls.at(-1)[0]).toHaveLength(2);
+});
