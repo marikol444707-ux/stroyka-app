@@ -136,11 +136,9 @@ class CompanyBoundaries(unittest.TestCase):
                 if role in ("director", "foreman"):
                     self.assertIn("QA_STOCK_22", context)
 
-    def test_cash_journal_is_serialized_and_tied_to_verified_expenses(self):
-        from concurrent.futures import ThreadPoolExecutor
+    def prepare_accountable_payments(self):
         from importlib import import_module
         from types import SimpleNamespace
-        from uuid import uuid4
         from contextlib import closing
         f = self.fixture
         for role in ('бухгалтер','зам_директора'):
@@ -150,10 +148,48 @@ class CompanyBoundaries(unittest.TestCase):
             self.sql('ALTER TABLE '+table+' ADD COLUMN IF NOT EXISTS company_id int, '
                      'ADD COLUMN IF NOT EXISTS company_scope_verified bool DEFAULT false, ADD COLUMN IF NOT EXISTS project_id int')
         self.sql(import_module('migrations.versions.0114_performer_advances').SCHEMA_SQL)
+        if self.sql("SELECT to_regclass('company_cash_events')")[0][0]:
+            return
         migration = import_module('migrations.versions.0159_company_cash')
         with closing(self.main.get_db()) as conn, conn, conn.cursor() as cur:
             with patch.object(migration, 'op', SimpleNamespace(execute=cur.execute)):
                 migration.upgrade()
+
+    def test_card_expense_reports_use_locked_balance_and_verified_deputy_scope(self):
+        from concurrent.futures import ThreadPoolExecutor
+        self.prepare_accountable_payments()
+        staff = self.sql("""INSERT INTO staff(name,company_id,company_scope_verified)
+            VALUES('Получатель на карту',2,true) RETURNING id""")[0][0]
+        headers = {'X-Company-Id': '2', 'X-Company-Mode': 'company'}
+        project = self.fixture['projectId']
+        payment = self.api('director', 'POST', '/accountable-payments', dict(
+            amount=1500.45, projectId=project, givenToId=staff, paymentKind='expense',
+            paymentMethod='Перевод на карту'), **headers)['id']
+        path = '/accountable-expenses'
+        def post(amount):
+            return dict(paymentId=payment, amount=amount, description='Доставка')
+        self.api('бухгалтер', 'POST', path, post(1200.35), **headers)
+        self.api('бухгалтер', 'POST', path, post(300.11), expected=409, **headers)
+        def spend_last_part(role):
+            token = self.main.create_auth_token(self.fixture['users'][role], two_factor_passed=True)
+            return self.client.post(path, json=post(300.10), headers={
+                **headers, 'Authorization': 'Bearer ' + token}).status_code
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sorted(pool.map(spend_last_part, ['director', 'бухгалтер'])), [200, 409])
+        self.assertEqual(self.sql("SELECT spent_amount::text, revision FROM accountable_payments WHERE id=%s",
+                                  (payment,)), [('1500.45', 2)])
+        for role in ('бухгалтер', 'зам_директора'):
+            rows = self.api(role, 'GET', path + '?payment_id=' + str(payment), **headers)
+            self.assertEqual(sorted(r['amount'] for r in rows), [300.10, 1200.35])
+        self.api('foreman', 'GET', path, expected=403, **headers)
+        self.api('stranger', 'GET', path + '?payment_id=' + str(payment), expected=404,
+                 **{**headers, 'X-Company-Id': '3'})
+
+    def test_cash_journal_is_serialized_and_tied_to_verified_expenses(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from uuid import uuid4
+        self.prepare_accountable_payments()
+        f = self.fixture
         worker, foreign = [self.sql("""INSERT INTO staff(name,company_id,company_scope_verified)
             VALUES('Одинаковое имя',%s,true) RETURNING id""",(co,))[0][0] for co in (2,3)]
         accountant = 'бухгалтер'
@@ -195,6 +231,8 @@ class CompanyBoundaries(unittest.TestCase):
         pid=next(r['paymentId'] for r in sent if 'paymentId' in r)
         send(dict(cmd,commandId=str(uuid4())),409)
         api(accountant,'POST','/accountable-expenses',dict(paymentId=pid,amount=200.02,description='Материал'))
+        visible=api('зам_директора','GET','/accountable-expenses')
+        self.assertEqual([r['amount'] for r in visible if r['paymentId']==pid],[200.02])
         send(intent('return','600.04',paymentId=pid,received=True),409)
         send(intent('return','600.03',paymentId=pid),422)
         send(intent('return','600.03',paymentId=pid,received=True))
