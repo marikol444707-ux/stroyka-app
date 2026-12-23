@@ -218,7 +218,7 @@ class AccountablePaymentsRoutesTest(unittest.TestCase):
 
     def test_expense_create_inherits_locked_verified_parent_ownership(self):
         app, connection, cursor = build([
-            {"row": {"id": 4, "company_id": 4, "project_id": 19, "project_name": "Точный объект", "payment_kind": "expense"}},
+            {"row": {"id": 4, "company_id": 4, "project_id": 19, "project_name": "Точный объект", "payment_kind": "expense", "unreported": 300}},
             {"rows": [{"id": 19, "name": "Точный объект"}]},
             {"row": {"id": 9}},
             {"rowcount": 1},

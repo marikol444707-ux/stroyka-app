@@ -143,7 +143,8 @@ def register_accountable_payments_module(app, deps):
         if _positive_int(payment_id) is None:
             raise HTTPException(status_code=400, detail="paymentId required")
         cur.execute(
-            """SELECT id,company_id,project_id,project_name,payment_kind
+            """SELECT id,company_id,project_id,project_name,payment_kind,
+                      amount-COALESCE(spent_amount,0) AS unreported
                  FROM public.accountable_payments
                 WHERE id=%s AND company_id=%s
                   AND company_scope_verified IS TRUE"""
@@ -160,6 +161,7 @@ def register_accountable_payments_module(app, deps):
             "companyId": _positive_int(_row_value(row, "company_id", 1)),
             "projectId": _positive_int(_row_value(row, "project_id", 2)),
             "projectName": str(_row_value(row, "project_name", 3) or "").strip(),
+            "unreported": _row_value(row, "unreported", 5),
         }
         if (
             result["id"] is None
@@ -311,10 +313,18 @@ def register_accountable_payments_module(app, deps):
                 parent = verified_payment(cur, actor["companyId"], payment_id)
                 payment_clause = " AND payment_id=%s AND project_id=%s"
                 params.extend((parent["id"], parent["projectId"]))
+            # The report does not store a payment kind. Only its verified parent can
+            # establish visibility for a deputy, including on an unfiltered list.
+            if actor.get("role") == "зам_директора":
+                payment_clause += """ AND EXISTS (
+                    SELECT 1 FROM public.accountable_payments p
+                    WHERE p.id=e.payment_id AND p.company_id=e.company_id AND p.project_id=e.project_id
+                      AND p.company_scope_verified IS TRUE AND p.payment_kind='expense'
+                )"""
             cur.execute(
                 """SELECT id,payment_id,project_name,project_id,description,
                           amount,photo_url,date,added_by
-                     FROM public.accountable_expenses
+                     FROM public.accountable_expenses e
                     WHERE company_id=%s
                       AND company_scope_verified IS TRUE"""
                 + payment_clause
@@ -334,7 +344,6 @@ def register_accountable_payments_module(app, deps):
                     "addedBy": _row_value(row, "added_by", 8) or "",
                 }
                 for row in (cur.fetchall() or [])
-                if actor.get("role") != "зам_директора" or _row_value(row, "payment_kind", 13) == "expense"
             ]
         finally:
             cur.close()
@@ -368,6 +377,10 @@ def register_accountable_payments_module(app, deps):
             if amount is None:
                 raise HTTPException(status_code=400, detail="amount must be positive")
             value = advances.money(amount)
+            # Card issues have no cash event. Check the locked issue balance for
+            # every payment, then subtract any recorded cash returns below.
+            if parent["unreported"] is None or value > parent["unreported"]:
+                raise HTTPException(409, 'Сумма отчёта превышает остаток по выдаче. Проверьте уже внесённые расходы.')
             if cash_enabled:
                 due = cash_book.outstanding(cur, actor["companyId"], parent["id"])
                 if due is not None and value > due:
@@ -390,7 +403,7 @@ def register_accountable_payments_module(app, deps):
                 raise HTTPException(status_code=409, detail="Авансовый расход не создан")
             cur.execute(
                 """UPDATE public.accountable_payments
-                      SET spent_amount=spent_amount+%s,revision=revision+1
+                      SET spent_amount=COALESCE(spent_amount,0)+%s,revision=revision+1
                     WHERE id=%s AND company_id=%s AND project_id=%s
                       AND company_scope_verified IS TRUE""",
                 (amount, parent["id"], actor["companyId"], project["id"]),
