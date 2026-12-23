@@ -1,4 +1,7 @@
 import React from 'react';
+import { createOwnExpenseForm } from '../features/payments/paymentInitialForms';
+import { readRubleInput } from '../utils/paymentMoney';
+import { formatRub } from '../utils/formatMoney';
 import ExpenseReceiptPhoto from './ExpenseReceiptPhoto';
 import { Check, X } from 'lucide-react';
 
@@ -20,70 +23,135 @@ export default function OwnExpenseFormModal({
   loadAll,
   notify,
   showInfo = false,
-  validationAlert = false,
 }) {
-  const submittingRef = React.useRef(false);
-  const [submitting, setSubmitting] = React.useState(false);
+  const inFlight = React.useRef(false);
+  const [pending, setPending] = React.useState('');
+  const [uncertain, setUncertain] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const descriptionRef = React.useRef(null);
+  const amountRef = React.useRef(null);
   const receiptGalleryInputRef = React.useRef(null);
   const receiptCameraInputRef = React.useRef(null);
   if (!showOwnExpenseForm) return null;
 
+  const amount = readRubleInput(newOwnExpense.amount);
+  const locked = Boolean(pending) || uncertain;
+  const update = changes => {
+    setError('');
+    setNewOwnExpense(prev => ({...prev, ...changes}));
+  };
+
   const reset = () => {
+    setUncertain(false);
+    setError('');
     setShowOwnExpenseForm(false);
-    setNewOwnExpense({projectId:'',projectName:'',category:'other',description:'',amount:'',photoUrl:'',date:''});
+    setNewOwnExpense(createOwnExpenseForm());
   };
 
   const submit = async () => {
-    if (submittingRef.current) return;
-    if(!newOwnExpense.description||!newOwnExpense.amount) {
-      if (validationAlert) alert('Заполните: описание и сумму');
+    if (inFlight.current || locked) return;
+    const description = newOwnExpense.description.trim();
+    if (!description) {
+      setError('Укажите, за что потрачены деньги.');
+      descriptionRef.current.focus();
       return;
     }
-    submittingRef.current = true;
-    setSubmitting(true);
+    if (!(amount > 0)) {
+      setError('Введите сумму больше нуля, например 1 250,50 ₽. После запятой можно указать до двух цифр.');
+      amountRef.current.focus();
+      return;
+    }
+    const payload = {
+      category: newOwnExpense.category || 'other', description, amount,
+      photoUrl: newOwnExpense.photoUrl || '', date: newOwnExpense.date || '',
+    };
+    if (newOwnExpense.projectId) payload.projectId = Number(newOwnExpense.projectId);
+
+    inFlight.current = true;
+    setError('');
+    setPending('Отправляем…');
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    let result;
     try {
-    const payload={category:newOwnExpense.category||'other',description:newOwnExpense.description,amount:Number(newOwnExpense.amount),photoUrl:newOwnExpense.photoUrl||'',date:newOwnExpense.date||''};
-    if(newOwnExpense.projectId) payload.projectId=Number(newOwnExpense.projectId);
-    let response;
-    try {
-      response = await fetch(API+'/own-expenses',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-    } catch (_error) {
-      alert('Не удалось отправить трату. Проверьте соединение и повторите попытку.');
+      const response = await fetch(API + '/own-expenses', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload), signal: controller.signal,
+      });
+      result = await response.json().catch(() => null);
+      if (!response.redirected && response.status >= 400 && response.status < 500 && response.status !== 408) {
+        const detail = result?.detail || result?.error;
+        setError(typeof detail === 'string' ? detail : 'Трата отклонена. Проверьте данные и повторите отправку.');
+        return;
+      }
+      if (!response.ok || response.redirected || result?.ok !== true || !Number.isSafeInteger(result.id) || result.id <= 0) {
+        throw new Error('Unconfirmed expense');
+      }
+    } catch {
+      // The server may already have committed this expense. Never blindly retry it.
+      setUncertain(true);
+      setError('Нет подтверждения от сервера. Проверьте «Мои траты» по сумме и дате, чтобы не создать дубль.');
       return;
-    }
-    if (!response.ok) {
-      const error = await response.json().catch(()=>({}));
-      alert(error.detail || error.error || 'Не удалось отправить трату. Повторите попытку.');
-      return;
-    }
-    setNewOwnExpense({projectId:'',projectName:'',category:'other',description:'',amount:'',photoUrl:'',date:''});
-    setShowOwnExpenseForm(false);
-    await loadAll();
-    if (notify) notify('Трата отправлена на возмещение','myexpense');
-    alert('Отправлено на возмещение!');
     } finally {
-      submittingRef.current = false;
-      setSubmitting(false);
+      clearTimeout(timeout);
+      inFlight.current = false;
+      setPending('');
+    }
+    reset();
+    if (notify) notify('Трата отправлена на возмещение','myexpense');
+    const saved = 'Трата №' + result.id + ' сохранена на сумму ' + formatRub(amount) + '.';
+    alert(saved + ' Отправлено на возмещение.');
+    try {
+      await loadAll();
+    } catch {
+      alert(saved + ' Список не обновился. Обновите страницу.');
     }
   };
 
-  const appendReceiptPhotos = async (event) => {
-    if(event.target.files&&event.target.files.length>0){
-      const newCsv = await appendPhotos(newOwnExpense.photoUrl, event.target.files,{projectName:newOwnExpense.projectName,context:'own-expenses'});
-      setNewOwnExpense(prev=>({...prev,photoUrl:newCsv}));
-      event.target.value='';
+  const appendReceiptPhotos = async event => {
+    const input = event.target;
+    if (inFlight.current || locked || !input.files?.length) return;
+    inFlight.current = true;
+    setPending('Загружаем чек…');
+    setError('');
+    try {
+      const photoUrl = await appendPhotos(newOwnExpense.photoUrl, input.files, {
+        projectScoped: Boolean(newOwnExpense.projectId),
+        projectId: newOwnExpense.projectId, projectName: newOwnExpense.projectName,
+        context: 'own-expenses', surfaceError: true,
+      });
+      setNewOwnExpense(prev => ({...prev, photoUrl}));
+    } catch (failure) {
+      if (failure?.partialValue) {
+        setNewOwnExpense(prev => ({...prev, photoUrl: failure.partialValue}));
+      }
+      setError(failure?.message || 'Не удалось загрузить чек. Выберите фото ещё раз.');
+    } finally {
+      input.value = '';
+      inFlight.current = false;
+      setPending('');
     }
   };
 
   return (
     <div style={{boxSizing:'border-box',paddingTop:'var(--safe-top)',paddingRight:'var(--safe-right)',paddingBottom:'var(--safe-bottom)',paddingLeft:'var(--safe-left)',position:'fixed',top:0,left:0,right:0,bottom:0,backgroundColor:'rgba(0,0,0,0.5)',zIndex:500,display:'flex',alignItems:'center',justifyContent:'center'}}>
-      <div className='mobile-modal' style={{...card,padding:'20px',width:'340px',margin:'20px',maxHeight:'90vh',overflowY:'auto'}}>
+      <div role="dialog" aria-modal="true" aria-label="Потратил свои деньги" className='mobile-modal'
+        style={{...card,padding:'20px',display:'flex',flexDirection:'column',overflowY:'auto'}}>
+        <fieldset disabled={locked} style={{padding:0,margin:0,border:0,minWidth:0,minHeight:0,overflowY:'auto'}}>
         <b style={{color:C.text,fontSize:'15px',display:'block',marginBottom:'12px'}}>💸 Потратил свои деньги</b>
-        <select value={newOwnExpense.projectId||''} onChange={e=>{const project=projectOptions.find(item=>String(item.id)===e.target.value);setNewOwnExpense({...newOwnExpense,projectId:e.target.value,projectName:project?.name||''});}} style={inp}><option value=''>Без объекта / личная трата</option>{projectOptions.map(proj=><option key={proj.id} value={proj.id}>{proj.name}</option>)}</select>
-        <select value={newOwnExpense.category||'other'} onChange={e=>setNewOwnExpense({...newOwnExpense,category:e.target.value})} style={inp}><option value=''>Категория затрат *</option>{expenseCategories.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select>
-        <input placeholder='За что потрачено *' value={newOwnExpense.description} onChange={e=>setNewOwnExpense({...newOwnExpense,description:e.target.value})} style={inp}/>
-        <input placeholder='Сумма (₽) *' type='number' step='any' inputMode='decimal' value={newOwnExpense.amount} onChange={e=>setNewOwnExpense({...newOwnExpense,amount:e.target.value})} style={inp}/>
-        <label className="form-date"><span>Дата расхода · дд.мм.гггг</span><input title="Дата расхода · ДД.ММ.ГГГГ" aria-label="Дата расхода" type='date' value={newOwnExpense.date} onChange={e=>setNewOwnExpense({...newOwnExpense,date:e.target.value})} style={inp}/></label>
+        <select value={newOwnExpense.projectId||''} onChange={e=>{const project=projectOptions.find(item=>String(item.id)===e.target.value);update({projectId:e.target.value,projectName:project?.name||''});}} style={inp}><option value=''>Без объекта / личная трата</option>{projectOptions.map(proj=><option key={proj.id} value={proj.id}>{proj.name}</option>)}</select>
+        <select value={newOwnExpense.category||'other'} onChange={e=>update({category:e.target.value})} style={inp}><option value=''>Категория затрат *</option>{expenseCategories.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select>
+        <label className="form-date">
+          <span>За что потрачено *</span>
+          <input ref={descriptionRef} placeholder="За что потрачено *" value={newOwnExpense.description}
+            onChange={e => update({description: e.target.value})} style={inp}/>
+        </label>
+        <label className="form-date">
+          <span>Сумма (₽) *</span>
+          <input ref={amountRef} placeholder="Сумма (₽) *" type="text" inputMode="decimal" value={newOwnExpense.amount}
+            onChange={e => update({amount: e.target.value})} style={inp}/>
+        </label>
+        <label className="form-date"><span>Дата расхода · дд.мм.гггг</span><input title="Дата расхода · ДД.ММ.ГГГГ" aria-label="Дата расхода" type='date' value={newOwnExpense.date} onChange={e=>update({date:e.target.value})} style={inp}/></label>
         <div style={{marginBottom:'12px'}}>
           <span style={{fontSize:'12px',color:C.textSec,display:'block',marginBottom:'6px'}}>📷 Фото чеков (можно несколько):</span>
           <div>
@@ -110,9 +178,14 @@ export default function OwnExpenseFormModal({
         {showInfo&&(<div style={{padding:'10px',backgroundColor:C.infoLight,border:'1.5px solid '+C.infoBorder,borderRadius:'8px',marginBottom:'10px',fontSize:'12px',color:C.text}}>
           ℹ️ После отправки трата попадёт бухгалтеру/директору на возмещение.
         </div>)}
+        </fieldset>
+        <div style={{flexShrink:0,paddingTop:'8px',color:C.text,fontSize:'14px'}}>
+          {amount > 0 && <div style={{marginBottom:6}}>Сумма траты — <b>{formatRub(amount)}</b></div>}
+          {error && <div role="alert" style={{marginBottom:8,overflowWrap:'anywhere',fontWeight:600}}>{error}</div>}
+        </div>
         <div className='mobile-actions' style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
-          <button onClick={submit} disabled={submitting} style={btnO}><Check size={14}/>Отправить</button>
-          <button onClick={reset} style={btnG}><X size={14}/>Отмена</button>
+          <button type="button" onClick={submit} disabled={locked} style={btnO}><Check size={14}/>{pending || 'Отправить'}</button>
+          <button type="button" onClick={reset} disabled={Boolean(pending)} style={btnG}><X size={14}/>{uncertain ? 'Закрыть' : 'Отмена'}</button>
         </div>
       </div>
     </div>
