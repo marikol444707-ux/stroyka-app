@@ -1375,12 +1375,22 @@ export default function MasterCabinetPage(props) {
                   </div>
                 );
               }
+              const rejected = myExp.filter(expense => expense.status === 'Отклонено');
+              const allReimbursed = myExp.every(expense => expense.status === 'Возмещено');
+              const heading = pending.length ? 'ждут возмещения' : rejected.length ? 'есть отклонённые траты'
+                : allReimbursed ? 'все возмещены ✅' : 'проверьте статус';
               return (
-                <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: pending.length > 0 ? C.warningLight : C.successLight, border: '1.5px solid ' + (pending.length > 0 ? C.warningBorder : C.successBorder) }}>
+                <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: allReimbursed ? C.successLight : C.warningLight, border: '1.5px solid ' + (allReimbursed ? C.successBorder : C.warningBorder) }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '8px' }}>
                     <div>
-                      <b style={{ color: C.text, fontSize: '13px' }}>💸 Мои траты — {pending.length > 0 ? 'ждут возмещения' : 'все возмещены ✅'}</b>
+                      <b style={{ color: C.text, fontSize: '13px' }}>💸 Мои траты — {heading}</b>
                       {pending.length > 0 && <p style={{ color: C.warning, margin: '2px 0 0', fontSize: '12px' }}>Сумма к возмещению: <b>{formatRub(sumPendingExpenses)}</b> · {pending.length + ' шт'}</p>}
+                      {rejected.length > 0 && (
+                        <p style={{ color: C.danger, margin: '4px 0 0', fontSize: '12px' }}>
+                          Отклонено {rejected.length} на сумму {formatRub(rejected.reduce((sum, e) => sum + Number(e.amount || 0), 0))}.
+                          {' '}Причина в разделе «Все траты».
+                        </p>
+                      )}
                     </div>
                     <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
                       <button onClick={() => setActivePage('myexpenses')} style={{ ...btnG, padding: '5px 10px', fontSize: '12px' }}>📜 Все траты</button>
