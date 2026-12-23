@@ -176,6 +176,10 @@ def register_warehouse_invoices_list_module(app, deps):
             actor = by_company.get(invoice_result["companyId"], current_user)
             if actor.get("role") in ("кладовщик", "прораб"):
                 invoice_result = receipt_quantities(invoice_result)
+                if actor.get("role") == "прораб":
+                    # Retain the original server-assigned indices after package filtering.
+                    for projected, source in zip(invoice_result["items"], items):
+                        projected["invoiceLineIndex"] = source["invoiceLineIndex"]
             eligible = [dict(index=item["invoiceLineIndex"],name=item.get("name"),unit=item.get("unit"),
                              pending=return_lines[(r[33],r[0],item["invoiceLineIndex"])])
                         for item in items if (r[33],r[0],item["invoiceLineIndex"]) in return_lines]
