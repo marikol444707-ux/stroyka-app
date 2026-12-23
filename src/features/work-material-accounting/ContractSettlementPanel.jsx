@@ -26,9 +26,9 @@ function SavedAct({ act, contract, projectId, submit, busy, canManage, canPay, s
   const cents = kopecks(normalizedAmount);
   const valid = cents > 0 && balance !== null && cents <= balance;
   useEffect(() => {
-    setPayment(previous => acknowledgedPayment(acknowledged, contract.id, act.id, rubleInputText(previous.amount), previous.paidDate)
+    setPayment(previous => acknowledgedPayment(acknowledged, contract.id, act.id, rubleInputText(previous.amount), previous.paidDate, act.remainingAmount)
       ? { ...previous, amount: '', open: false } : previous);
-  }, [acknowledged, contract.id, act.id]);
+  }, [acknowledged, contract.id, act.id, act.remainingAmount]);
   const [uploading, setUploading] = useState(false);
   const upload = async file => {
     if (!file) return;
