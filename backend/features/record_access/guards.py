@@ -109,7 +109,8 @@ def _resolve_project_payment_actor(
                 status_code=409,
                 detail="Источник платежа не привязан к компании, а название объекта встречается в нескольких компаниях",
             )
-    require_project_access(actor, project_name)
+    # Access checks and the ledger both use the exact company-scoped database name.
+    require_project_access(actor, stored_name)
     if not has_package_access(actor, work_package or "Основная"):
         raise HTTPException(status_code=403, detail="Нет доступа к пакету платежа")
     actor = dict(actor)

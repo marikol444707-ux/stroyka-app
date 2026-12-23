@@ -60,6 +60,10 @@ export default function ProjectFinancePanel({
   const cat = expByCategory(project);
 
   const projectPays = projectPayments.filter(pay => financeRowMatchesProject(pay, project));
+  const enteredAmount = parseAmount(customerPaymentForm.amount);
+  const similarReceipt = showCustomerPaymentForm && customerPaymentForm.date && enteredAmount > 0 &&
+    projectPays.some(pay => pay.date === customerPaymentForm.date && !pay.customerReceiptReversalId &&
+      projectPaymentInAmount(pay) === enteredAmount);
   const received = projectPays.reduce((sum, pay) => sum + projectPaymentInAmount(pay), 0);
   const inAccountable = accountablePayments
     .filter(ac => financeRowMatchesProject(ac, project))
@@ -121,7 +125,7 @@ export default function ProjectFinancePanel({
     sum + Math.max(0, Math.round(remaining(doc) * 100)), 0);
   const receiptKey = React.useRef(null);
   const addCustomerPayment = async () => {
-    const amount = parseAmount(customerPaymentForm.amount);
+    const amount = enteredAmount;
     setCustomerPaymentError('');
     if (!amount || amount <= 0) {
       setCustomerPaymentError('Укажите сумму оплаты больше нуля.');
@@ -168,6 +172,10 @@ export default function ProjectFinancePanel({
         }), ...allocation}),
       });
       const result = await response.json().catch(() => null);
+      if (response.status === 403 && result?.detail === 'Нет доступа к объекту') {
+        setCustomerPaymentError('Нет доступа к объекту. Сервер отклонил эту попытку. Проверьте выбранную компанию и откройте объект заново.');
+        return;
+      }
       if (!response.ok && response.status >= 400 && response.status < 500) {
         setCustomerPaymentError(typeof result?.detail === 'string' ? result.detail : 'Не удалось добавить оплату от заказчика.');
         return;
@@ -319,8 +327,13 @@ export default function ProjectFinancePanel({
               style={{...inp, marginBottom: 0}}
             />
           </div>
+          {similarReceipt && (
+            <p role="status" style={{color: C.text, fontSize: '13px', margin: '8px 0 0'}}>
+              За эту дату уже есть поступление на {formatRub(enteredAmount)}. Перед сохранением сверьте запись в разделе «Движение денег по объекту».
+            </p>
+          )}
           {customerPaymentError && (
-            <p style={{color: C.danger, fontSize: '12px', margin: '8px 0 0'}}>{customerPaymentError}</p>
+            <p role="alert" style={{color: C.danger, fontSize: '12px', margin: '8px 0 0'}}>{customerPaymentError}</p>
           )}
           <div style={{alignItems:'center',display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap'}}>
             <button onClick={addCustomerPayment} disabled={customerPaymentBusy || (unconfirmed && !paymentBasis)} style={{...btnO, opacity: customerPaymentBusy ? 0.65 : 1}}>

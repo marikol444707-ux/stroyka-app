@@ -87,6 +87,27 @@ class AdvanceTests(unittest.TestCase):
         data=self.api(self.director,'GET',f'/projects/{self.project}/closure-check')
         return sum(Decimal(r['amount']) for r in data['warnings'] if r['code']=='customerKs')
 
+    def test_director_receipt_uses_stored_project_name_for_access_and_replay(self):
+        for name in (' Объект оплаты ', 'Другой объект\u00a0'):
+            with self.subTest(name=name):
+                project_id = self.sql(
+                    "INSERT INTO projects(name,company_id,status,budget) VALUES(%s,2,'В работе',150) RETURNING id",
+                    (name,),
+                )[0][0]
+                body = dict(projectName=name, projectId=project_id, amount=12500.75, date='2026-12-16', note='Аванс')
+                path = '/project-payments'
+                self.api(self.director, 'POST', path, dict(body, projectName=self.name), expected=409)
+                saved = self.api(self.director, 'POST', path, body)
+                replay = self.api(self.director, 'POST', path, dict(body, projectName=name.strip()))
+                self.assertTrue(replay['duplicate'])
+                self.assertEqual(replay['id'], saved['id'])
+                self.assertEqual(self.sql(
+                    "SELECT id,amount FROM project_payments WHERE company_id=2 AND project_name=%s", (name,)
+                ), [(saved['id'], 12500.75)])
+                rows = self.api(self.director, 'GET', path)
+                self.assertTrue(any(r['id'] == saved['id'] and r['projectName'] == name for r in rows))
+                self.api(self.director, 'DELETE', f"{path}/{saved['id']}")
+
     def test_split_no_cash_and_reversal(self):
         before=self.remaining()
         payment=self.receive(50)
