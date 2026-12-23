@@ -389,7 +389,7 @@ export default function DashboardPage({
           {showDashboardExtra&&<DashboardActivityPanel auditLog={auditLogList}/>}
         </div>
       </div>
-      <div style={{height:'100px'}}/>
+      {!isMobile && <div style={{height:'100px'}}/>}
     </div>
   );
 }
