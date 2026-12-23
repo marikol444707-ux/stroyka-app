@@ -338,37 +338,38 @@ export default function DashboardPage({
         role={subscriptionRole}
         onOpenChat={()=>safeSetShowChatPanel(true)}
       />
-      <DashboardStatsGrid showMoney={showMoney} dashboardProjects={dashboardProjects} budgetTotal={dashboardBudgetTotal} avgProg={avgProg} progressLabel={progressLabel} totalDone={totalDone} totalExpenses={typeof projectBudgetSpent==='function' ? totalDone : dashboardAccountingExpenses} setActivePage={safeSetActivePage} navigateTo={safeNavigateTo} setAccountingTab={safeSetAccountingTab}/>
+      <DashboardStatsGrid isMobile={isMobile} showMoney={showMoney} dashboardProjects={dashboardProjects} budgetTotal={dashboardBudgetTotal} avgProg={avgProg} progressLabel={progressLabel} totalDone={totalDone} totalExpenses={typeof projectBudgetSpent==='function' ? totalDone : dashboardAccountingExpenses} setActivePage={safeSetActivePage} navigateTo={safeNavigateTo} setAccountingTab={safeSetAccountingTab}/>
       <PlacementPortal API={API} user={user} companyContext={companyContext}
         requests={supplyRequestsList} openKp={actions.openRequestKpModal}/>
       <PilotOffer API={API} user={user} companyContext={companyContext}/>
       {showDashboardExtra&&<DashboardDirectorAiPanel API={API} sabyCompanyId={sabyCompanyId} projects={projectsList} isLeadership={isLeadershipUser} latestDailyBriefState={latestDailyBriefState} directorSkillCards={directorSkillCards} dailyReportDate={dailyReportDate} setDailyReportDate={safeSetDailyReportDate} canUseDirectorAgent={canUseDirectorAgent} directorAgentLoading={directorAgentLoading} askDirectorAgent={safeAskDirectorAgent} directorAgentQuestion={directorAgentQuestion} setDirectorAgentQuestion={safeSetDirectorAgentQuestion} isMobile={isMobile} directorAgentAnswer={directorAgentAnswer} directorAgentError={directorAgentError} directorAgentSteps={directorAgentSteps}/>}
       {showDashboardExtra&&<DashboardSupplyPanel showSupplyDashboard={showSupplyDashboard} user={user} openSupplyDashboard={openSupplyDashboard} supplyPendingRequests={supplyPendingRequests} supplyOffersToReview={supplyOffersToReview} supplyInvoicesToPay={supplyInvoicesToPay} supplyInvoiceDebt={supplyInvoiceDebt}/>}
-      <div style={{display:'grid',gridTemplateColumns:isMobile?'1fr':'1.3fr 0.7fr',gap:'16px'}}>
-        <div style={{background:'rgba(17,24,39,.88)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'22px',padding:'20px',backdropFilter:'blur(24px)'}}>
-          <h2 style={{margin:'0 0 16px',fontSize:'18px',color:'#f8fafc'}}>Ключевые объекты</h2>
+      <div style={{display:'grid',gridTemplateColumns:isMobile?'minmax(0,1fr)':'1.3fr 0.7fr',gap:isMobile?'10px':'16px'}}>
+        <div style={{background:'rgba(17,24,39,.88)',border:'1px solid rgba(148,163,184,.18)',borderRadius:isMobile?'14px':'22px',padding:isMobile?'12px':'20px',minWidth:0,backdropFilter:isMobile?'none':'blur(24px)'}}>
+          <h2 style={{margin:isMobile?'0 0 10px':'0 0 16px',fontSize:isMobile?'16px':'18px',color:'#f8fafc'}}>Ключевые объекты</h2>
           {dashboardProjects.slice(0,dashboardProjectPreviewLimit).map((p,index)=>{
             const bs = dashboardBudgetSpentById.get(String(p.id)) || dashboardBudgetSpentByName.get(p.name) || {works:0,materials:0,unexpected:0,total:0};
             const profit = typeof projectBudgetSpent === 'function' && ['директор','бухгалтер','сметчик'].includes(subscriptionRole)
               ? projectProfit(p, bs.total) : null;
             const { percent: realProg, label } = readings[index];
             return (
-              <div key={p.id} onClick={()=>{safeSetExpandedProject(p.id);safeNavigateTo('projects');}} style={{padding:'16px',borderRadius:'18px',background:'rgba(30,41,59,.62)',border:'1px solid rgba(148,163,184,.18)',marginBottom:'10px',cursor:'pointer'}}>
-                <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'12px'}}>
-                  <div><div style={{fontWeight:'800',fontSize:'15px',color:'#f8fafc'}}>{p.name}</div><div style={{color:'#94a3b8',fontSize:'12px',marginTop:'3px'}}>{p.client||'Без заказчика'} · {p.status}</div></div>
+              <div key={p.id} onClick={()=>{safeSetExpandedProject(p.id);safeNavigateTo('projects');}} className="dashboard-project-preview" style={{padding:isMobile?'10px':'16px',borderRadius:isMobile?'10px':'18px',minWidth:0,background:'rgba(30,41,59,.62)',border:'1px solid rgba(148,163,184,.18)',marginBottom:isMobile?'8px':'10px',cursor:'pointer'}}>
+                <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:isMobile?'8px':'12px'}}>
+                  <div style={{minWidth:0,overflowWrap:'anywhere'}}><div style={{fontWeight:'800',fontSize:isMobile?'14px':'15px',color:'#f8fafc'}}>{p.name}</div><div style={{color:'#94a3b8',fontSize:'12px',marginTop:'3px'}}>{p.client||'Без заказчика'} · {p.status}</div></div>
                   <span style={{display:'inline-flex',borderRadius:'999px',padding:'4px 10px',fontSize:'11px',fontWeight:'700',background:'rgba(234,88,12,.14)',color:'#fdba74',border:'1px solid rgba(234,88,12,.32)',whiteSpace:'nowrap'}}>{realProg === null ? '—' : realProg + '%'}</span>
                 </div>
                 <div style={{fontSize:12,color:'#cbd5e1',marginTop:6}}>{label}</div>
-                {realProg !== null && <div style={{height:'6px',background:'rgba(148,163,184,.16)',borderRadius:'999px',overflow:'hidden',margin:'10px 0'}}>
+                {realProg !== null && <div style={{height:'6px',background:'rgba(148,163,184,.16)',borderRadius:'999px',overflow:'hidden',margin:isMobile?'7px 0':'10px 0'}}>
                   <div style={{height:'100%',borderRadius:'999px',background:'linear-gradient(90deg,#f97316,#22c55e)',width:`${realProg}%`}}/>
                 </div>}
-                <div className="grid-3-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:'8px'}}>
-                  {showMoney && <><div style={{background:'rgba(30,41,59,.6)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'12px',padding:'10px'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Бюджет</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{formatRub(displayedProjectBudget(p,estimatesList))}</div></div>
-                  <div style={{background:'rgba(30,41,59,.6)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'12px',padding:'10px'}} title={'Работы: '+formatRub(bs.works) + '\nМатериалы: '+formatRub(bs.materials)+(bs.unexpected>0?'\nДоп.соглашения: '+formatRub(bs.unexpected):'')}><div style={{color:'#94a3b8',fontSize:'11px'}}>Расходы</div><div style={{fontWeight:'700',color:'#86efac',fontSize:'13px',marginTop:'3px'}}>{formatRub(bs.total)}</div></div></>}
-                  <div style={{background:'rgba(30,41,59,.6)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'12px',padding:'10px'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Срок</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{p.deadline||'—'}</div></div>
+                <div className="dashboard-project-metrics" style={{display:'grid',gridTemplateColumns:isMobile?(showMoney?'repeat(2,minmax(0,1fr))':'minmax(0,1fr)'):'repeat(3,minmax(0,1fr))',gap:isMobile?'8px 12px':'8px',marginTop:isMobile?'8px':0}}>
+                  {showMoney && <><div style={{background:isMobile?'none':'rgba(30,41,59,.6)',border:isMobile?'none':'1px solid rgba(148,163,184,.18)',borderRadius:isMobile?0:'12px',padding:isMobile?0:'10px',minWidth:0,overflowWrap:'anywhere'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Бюджет</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{formatRub(displayedProjectBudget(p,estimatesList))}</div></div>
+                  <div style={{background:isMobile?'none':'rgba(30,41,59,.6)',border:isMobile?'none':'1px solid rgba(148,163,184,.18)',borderRadius:isMobile?0:'12px',padding:isMobile?0:'10px',minWidth:0,overflowWrap:'anywhere'}} title={'Работы: '+formatRub(bs.works) + '\nМатериалы: '+formatRub(bs.materials)+(bs.unexpected>0?'\nДоп.соглашения: '+formatRub(bs.unexpected):'')}><div style={{color:'#94a3b8',fontSize:'11px'}}>Расходы</div><div style={{fontWeight:'700',color:'#86efac',fontSize:'13px',marginTop:'3px'}}>{formatRub(bs.total)}</div></div></>}
+                  <div style={{background:isMobile?'none':'rgba(30,41,59,.6)',border:isMobile?'none':'1px solid rgba(148,163,184,.18)',borderRadius:isMobile?0:'12px',padding:isMobile?0:'10px',minWidth:0,overflowWrap:'anywhere'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Срок</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{p.deadline||'—'}</div></div>
+                  {isMobile && profit !== null && <div style={{minWidth:0,overflowWrap:'anywhere'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Прибыль</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{formatRub(profit)}</div></div>}
                 </div>
-                {profit !== null && <div style={{marginTop:8,fontSize:13}}>Прибыль · {formatRub(profit)}</div>}
-                <div style={{marginTop:'10px',padding:'8px 12px',borderRadius:'12px',background:'rgba(234,88,12,.12)',border:'1px solid rgba(234,88,12,.24)',color:'#fed7aa',fontSize:'12px',fontWeight:'700'}}>{realProg<40?'⚠️ AI: низкий темп':realProg>80?'✅ AI: близко к сдаче':'🔵 AI: темп в норме'}</div>
+                {!isMobile && profit !== null && <div style={{marginTop:8,fontSize:13}}>Прибыль · {formatRub(profit)}</div>}
+                {realProg !== null && <div style={{marginTop:isMobile?'8px':'10px',padding:isMobile?'5px 8px':'8px 12px',borderRadius:isMobile?'8px':'12px',background:'rgba(234,88,12,.12)',border:'1px solid rgba(234,88,12,.24)',color:'#fed7aa',fontSize:'12px',fontWeight:'700'}}>{realProg<40?'⚠️ AI: низкий темп':realProg>80?'✅ AI: близко к сдаче':'🔵 AI: темп в норме'}</div>}
               </div>
             );
           })}
@@ -378,8 +379,8 @@ export default function DashboardPage({
             </button>
           )}
         </div>
-        <div style={{display:'flex',flexDirection:'column',gap:'16px'}}>
-          <DashboardRisksPanel risks={risks} setShowReimburseModal={safeSetShowReimburseModal} setActivePage={safeSetActivePage} setWarehouseTab={safeSetWarehouseTab} openProject={({projectId, tab, tabGroup}) => { safeSetExpandedProject(projectId); if (typeof setActiveProjectTab === 'function') setActiveProjectTab(tab); if (typeof setActiveTabGroup === 'function') setActiveTabGroup(tabGroup); }}/>
+        <div style={{display:'flex',flexDirection:'column',gap:isMobile?'10px':'16px',minWidth:0}}>
+          <DashboardRisksPanel isMobile={isMobile} risks={risks} setShowReimburseModal={safeSetShowReimburseModal} setActivePage={safeSetActivePage} setWarehouseTab={safeSetWarehouseTab} openProject={({projectId, tab, tabGroup}) => { safeSetExpandedProject(projectId); if (typeof setActiveProjectTab === 'function') setActiveProjectTab(tab); if (typeof setActiveTabGroup === 'function') setActiveTabGroup(tabGroup); }}/>
           {!showDashboardExtra&&isMobile&&(
             <button type="button" onClick={()=>safeSetMobileExpandedRenderLists(prev=>({...prev,[dashboardExtraKey]:true}))} style={{...btnO,width:'100%',justifyContent:'center',padding:'12px 14px'}}>
               Показать ещё
@@ -389,7 +390,7 @@ export default function DashboardPage({
           {showDashboardExtra&&<DashboardActivityPanel auditLog={auditLogList}/>}
         </div>
       </div>
-      <div style={{height:'100px'}}/>
+      {!isMobile && <div style={{height:'100px'}}/>}
     </div>
   );
 }

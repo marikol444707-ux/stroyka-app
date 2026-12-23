@@ -89,8 +89,25 @@ export default function AppAuthenticatedShell({
 }) {
   const theme = C || DEFAULT_C;
   const safePreviewProps = previewProps || {};
+  const shellRef = React.useRef(null);
+  React.useLayoutEffect(() => {
+    if (!isMobile || !shellRef.current) return undefined;
+    const shell = shellRef.current;
+    const nav = shell.querySelector('.mobile-bottom-nav');
+    if (!nav) return undefined;
+    const measure = () => shell.style.setProperty('--app-mobile-nav-height', `${nav.getBoundingClientRect().height}px`);
+    measure();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    observer?.observe(nav, {box:'border-box'});
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+      shell.style.removeProperty('--app-mobile-nav-height');
+    };
+  }, [isMobile]);
   return (
-    <div className="app-authenticated-shell" style={{display:'flex',height:'100dvh',backgroundColor:theme.bg,position:'relative',overflow:'hidden'}}>
+    <div ref={shellRef} className={`app-authenticated-shell${isMobile ? ' app-authenticated-shell--mobile' : ''}`} style={{backgroundColor:theme.bg}}>
       {safePreviewProps.content && (
         <PreviewModal
           companyRequisites={companyRequisites}
@@ -109,7 +126,7 @@ export default function AppAuthenticatedShell({
 
       <AppSidebar {...(sidebarProps || {})} />
 
-      <div style={{flex:1,display:'flex',flexDirection:'column',overflow:'hidden',width:'100%',minWidth:0,marginLeft:isMobile?0:'240px'}}>
+      <div className="app-authenticated-main" style={{marginLeft:isMobile?0:'240px'}}>
         <AppHeaderBar {...(headerProps || {})} />
         <PaymentReadOnlyBanner companyContext={(headerProps || {}).companyContext} />
         <SupportDataAccessNotice
@@ -119,7 +136,7 @@ export default function AppAuthenticatedShell({
         />
         <DemoDataBanner companyContext={(headerProps || {}).companyContext} />
         <MaxAppReturnBar {...(maxAppReturnProps || {})} isMobile={isMobile} insetTop={activePage==='dashboard'} />
-        <div className="app-scroll-content" style={{flex:1,overflowY:'auto',backgroundColor:activePage==='dashboard'?'#0b1120':theme.bg,paddingTop:activePage==='dashboard'?0:(isMobile?'16px':'24px'),paddingRight:`calc(${activePage==='dashboard'?'0px':(isMobile?'16px':'24px')} + var(--safe-right))`,paddingBottom:activePage==='dashboard'?(isMobile?'calc(76px + var(--safe-bottom))':'0px'):`calc(${isMobile?'92px':'24px'} + var(--safe-bottom))`,paddingLeft:`calc(${activePage==='dashboard'?'0px':(isMobile?'16px':'24px')} + var(--safe-left))`,scrollPaddingBottom:isMobile?(activePage==='dashboard'?'calc(76px + var(--safe-bottom))':'calc(92px + var(--safe-bottom))'):undefined}}>
+        <div className="app-scroll-content" style={{backgroundColor:activePage==='dashboard'?'#0b1120':theme.bg,paddingTop:activePage==='dashboard'?0:(isMobile?'16px':'24px'),paddingRight:`calc(${activePage==='dashboard'?'0px':(isMobile?'16px':'24px')} + var(--safe-right))`,paddingBottom:activePage==='dashboard'?'0px':(isMobile?'16px':'calc(24px + var(--safe-bottom))'),paddingLeft:`calc(${activePage==='dashboard'?'0px':(isMobile?'16px':'24px')} + var(--safe-left))`,scrollPaddingBottom:isMobile?'16px':undefined}}>
           <React.Suspense fallback={pageFallback}>
             {activePage === 'dashboard' && <DashboardPage {...(dashboardProps || {})} />}
             {activePage === 'projects' && canOpenProjects && <ProjectsPage ctx={projectsPageContext} />}
@@ -131,9 +148,9 @@ export default function AppAuthenticatedShell({
             <AppSecondaryPages {...(appSecondaryPagesProps || {})} />
           </React.Suspense>
         </div>
+        {/* Navigation owns its height outside the only scrolling content region. */}
+        <MobileBottomNav {...(mobileBottomNavProps || {})} />
       </div>
-
-      <MobileBottomNav {...(mobileBottomNavProps || {})} />
       <WorkAssignmentModal {...(workAssignmentProps || {})} />
       <AppWorkflowModals {...(appWorkflowModalsProps || {})} />
       <AppOverlayLayer {...(overlayProps || {})} />

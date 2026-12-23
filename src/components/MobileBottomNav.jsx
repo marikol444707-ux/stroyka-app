@@ -22,7 +22,7 @@ export default function MobileBottomNav({activePage, isMobile, unreadMessagesCou
     openPage(pageId);
   };
   return (
-    <div className="mobile-bottom-nav safe-bottom-bar" style={{'--safe-pad-top':'6px','--safe-pad-bottom':'8px','--safe-pad-x':'0px',position:'fixed',bottom:0,left:0,right:0,backgroundColor:activePage==='dashboard'?'rgba(15,23,42,0.95)':'white',borderTop:activePage==='dashboard'?'1px solid rgba(148,163,184,0.18)':'1.5px solid #e5e7eb',display:isMobile?'flex':'none',justifyContent:'space-around',zIndex:200,boxShadow:'0 -4px 20px rgba(0,0,0,0.06)'}}>
+    <nav aria-label="Нижнее меню" className="mobile-bottom-nav safe-bottom-bar" style={{'--safe-pad-top':'6px','--safe-pad-bottom':'8px','--safe-pad-x':'0px',backgroundColor:activePage==='dashboard'?'#0f172a':'white',borderTop:activePage==='dashboard'?'1px solid rgba(148,163,184,0.18)':'1.5px solid #e5e7eb',display:isMobile?'flex':'none',justifyContent:'space-around',zIndex:200,boxShadow:'0 -4px 20px rgba(0,0,0,0.06)'}}>
       {visibleItems.map(item=>(
         <button type="button" key={item.id} onClick={()=>{
           if(item.id==='more'){
@@ -45,6 +45,6 @@ export default function MobileBottomNav({activePage, isMobile, unreadMessagesCou
           <span style={{fontSize:'11px',color:activePage===item.id?(activePage==='dashboard'?'#fb923c':'#c2410c'):activePage==='dashboard'?'#cbd5e1':'#475569',fontWeight:activePage===item.id?'700':'400',marginTop:'2px'}}>{item.label}</span>
         </button>
       ))}
-    </div>
+    </nav>
   );
 }
