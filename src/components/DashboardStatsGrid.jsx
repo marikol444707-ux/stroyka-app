@@ -41,7 +41,7 @@ export default function DashboardStatsGrid({
               style={{'--stat-color':k.color,'--stat-bg':k.bg,'--stat-border':k.border}}
               onClick={()=>{goToPage(k.page);if(k.tab)changeAccountingTab(k.tab);}}>
               <span className="dashboard-stats__label">{k.label}</span>
-              <span className={`dashboard-stats__value${money ? ' dashboard-stats__value--money' : ''}`}>{k.value}</span>
+              <span className={`dashboard-stats__value${money ? ' dashboard-stats__value--money' : ''}`}>{money ? k.value.replace(/ ₽$/, '\u00a0₽') : k.value}</span>
               {sub && <span className="dashboard-stats__sub">{sub}</span>}
             </button>
           );
