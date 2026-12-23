@@ -32,3 +32,11 @@ export function companyStamp(value,zone='Europe/Moscow') {
   const stamp=moscowTime(value,false,zone).replace(/^(\d{2}\.\d{2}\.\d{4}) /,'$1, ');
   return stamp.includes(' ') ? stamp + (zone==='Europe/Moscow' ? ' МСК' : ' '+zone) : stamp;
 }
+
+export function businessDate(value = new Date(), zone = 'Europe/Moscow') {
+  if (!value) return '';
+  const text = value instanceof Date ? value.toISOString() : String(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+  const stamp = moscowTime(text, false, zone);
+  return /^\d{2}\.\d{2}\.\d{4}/.test(stamp) ? stamp.slice(0, 10).split('.').reverse().join('-') : '';
+}

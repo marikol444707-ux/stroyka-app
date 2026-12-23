@@ -174,9 +174,9 @@ class InvoiceLineCreationPostgresTests(unittest.TestCase):
 
     def test_optin_float_header_and_nonzero_vat_fail_before_any_writes(self):
         before = self.finances()
-        for change in ({'amount': 200.0}, {'vatAmount': '1.00'}):
+        for change, status in (({'amount': 200.0}, 409), ({'vatAmount': '1.00'}, 400)):
             with self.subTest(change=change):
-                self.create({**self.payload, **change}, expected=409)
+                self.create({**self.payload, **change}, expected=status)
                 self.assertEqual(self.finances(), before)
 
     def test_optin_strict_source_mismatch_is_409_without_invoice_or_event(self):

@@ -100,6 +100,12 @@ class CompanyAiFlagTests(unittest.TestCase):
         self.assertTrue(migrated["autoMigrated"])
         self.assertEqual(migrated["hint"], "")
 
+    def test_local_assignments_do_not_enable_ai_generation(self):
+        for path in ("/ai-tasks", "/ai-tasks/12", "/ai-tasks/12/reports", "/ai-tasks/12/close", "/ai-tasks/12/accept"):
+            self.assertFalse(is_company_ai_path(path))
+        for path in ("/ai-tasks/12/ai-chat", "/ai-tasks/generate", "/ai-control", "/scan-invoice"):
+            self.assertTrue(is_company_ai_path(path))
+
     def test_model_routes_are_recognized_and_ordinary_pages_are_not(self):
         self.assertFalse(is_company_ai_path("/company/ai-feature"))
         self.assertFalse(is_company_ai_path("/company/ai-feature/?v=1"))

@@ -106,3 +106,12 @@ test('late merge response after changing company cannot refresh or reopen the ol
     expect(p.loadAll).not.toHaveBeenCalled();
   } finally {global.fetch=original;}
 });
+
+test.each(['прораб','кладовщик'])('%s does not see procurement money even with cached documents', role => {
+  const invoices=[{id:42,supplierId:12,companyId:2,number:'TEST42',date:'2026-10-02',totalWithVat:60000}];
+  const supplierInvoices=[{id:88,supplierId:12,companyId:2,invoiceNumber:'INV88',amount:60000,status:'Оплачен'}];
+  render(<SupplySuppliersPanel {...props()} user={{role}} suppliers={[primary]} invoices={invoices} supplierInvoices={supplierInvoices}/>);
+  fireEvent.click(screen.getByText('Основной'));
+  expect(document.body).toHaveTextContent('TEST42');
+  expect(document.body).not.toHaveTextContent(/60\s*000|Оплачен/);
+});

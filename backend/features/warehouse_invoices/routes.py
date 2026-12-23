@@ -174,7 +174,7 @@ def register_warehouse_invoices_list_module(app, deps):
             if r[0] in settlement_ids:
                 invoice_result.update(settlement_ids[r[0]])
             actor = by_company.get(invoice_result["companyId"], current_user)
-            if actor.get("role") == "кладовщик":
+            if actor.get("role") in ("кладовщик", "прораб"):
                 invoice_result = receipt_quantities(invoice_result)
             eligible = [dict(index=item["invoiceLineIndex"],name=item.get("name"),unit=item.get("unit"),
                              pending=return_lines[(r[33],r[0],item["invoiceLineIndex"])])

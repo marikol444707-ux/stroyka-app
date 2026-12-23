@@ -706,7 +706,8 @@ def register_estimate_write_module(app, deps):
         except ModuleNotFoundError:
             from features.estimates.manual_rows import validated_sections
         import json as j
-        from datetime import date as _date
+        from datetime import datetime, timezone
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
         conn.autocommit = False
         _current_user, estimate_scope = _resolve_estimate_mutation_actor(
             conn,
@@ -989,7 +990,15 @@ def register_estimate_write_module(app, deps):
              id,estimate_scope["companyId"],expected_revision))
         saved_revision = cur.fetchone()[0]
 
-        today = _date.today().isoformat()
+        # Default only new journal rows to the business date in the owning company.
+        cur.execute("SELECT to_jsonb(c)->>'display_timezone' FROM companies c WHERE id=%s",
+                    (estimate_scope["companyId"],))
+        zone_name = (cur.fetchone() or [None])[0] or "Europe/Moscow"
+        try:
+            zone = ZoneInfo(zone_name)
+        except (ValueError, ZoneInfoNotFoundError):
+            zone = ZoneInfo("Europe/Moscow")
+        today = datetime.now(timezone.utc).astimezone(zone).date().isoformat()
         journal_added = 0
         acts_added = 0
         auto_journal_status = "На проверке"

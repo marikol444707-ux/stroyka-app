@@ -362,17 +362,19 @@ export default function ProjectFinancePanel({
             <b style={{color: C.success, fontSize: '15px'}}>{formatRub(received)}</b>
           </div>
           <div style={{padding: '10px', backgroundColor: C.bgWhite, borderRadius: '8px'}}>
-            <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>Все расходы</p>
+            <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>{user?.role === 'зам_директора' ? 'Расходы без выплат исполнителям' : 'Все расходы'}</p>
             <b style={{color: C.danger, fontSize: '15px'}}>{formatRub(total)}</b>
           </div>
           <div style={{padding: '10px', backgroundColor: C.bgWhite, borderRadius: '8px'}}>
             <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>Выдано сотрудникам за вычетом отчётов</p>
             <b style={{color: C.warning, fontSize: '15px'}}>{formatRub(inAccountable)}</b>
           </div>
-          <div style={{padding: '10px', backgroundColor: C.bgWhite, borderRadius: '8px'}}>
+          {user?.role !== 'зам_директора' && (
+            <div style={{padding: '10px', backgroundColor: C.bgWhite, borderRadius: '8px'}}>
             <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>По актам исполнителей</p>
             <b style={{color: C.text, fontSize: '15px'}}>{project.signedActSummary ? formatRub(project.signedActSummary.total) : 'Нужна сверка'}</b>
           </div>
+          )}
           {showProfit && (
             <div style={{padding: '10px', backgroundColor: profit >= 0 ? C.successLight : C.dangerLight, borderRadius: '8px', border: '1.5px solid ' + (profit >= 0 ? C.successBorder : C.dangerBorder)}}>
               <p style={{color: C.textSec, fontSize: '11px', margin: '0 0 2px'}}>Прибыль</p>

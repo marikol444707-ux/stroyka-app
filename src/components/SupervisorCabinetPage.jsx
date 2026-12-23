@@ -1,3 +1,4 @@
+import { businessDate, useCompanyZone, companyStamp } from '../utils/moscowTime';
 import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { projectProgressReading } from '../utils/projectEconomyUtils';
@@ -16,6 +17,7 @@ import { qualityJournalScopeKey } from '../utils/qualityJournalScope';
 
 
 export default function SupervisorCabinetPage(props) {
+  const businessZone = useCompanyZone();
   const {
     user,
     companyContext,
@@ -183,9 +185,9 @@ export default function SupervisorCabinetPage(props) {
                 return Date.now() - date.getTime() < 30 * 24 * 3600 * 1000;
               });
               if (confirmedJournal.length === 0) return null;
-              const today = new Date().toISOString().split('T')[0];
+              const today = businessDate(new Date(), businessZone);
               const todayList = confirmedJournal.filter(
-                (entry) => (entry.confirmedAt || entry.date || '').split('T')[0] === today
+                (entry) => businessDate(entry.confirmedAt || entry.date, businessZone) === today
               );
               return (
                 <div style={{ ...card, padding: '16px', marginBottom: '16px' }}>
@@ -253,7 +255,7 @@ export default function SupervisorCabinetPage(props) {
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <b style={{ fontSize: '12px', color: C.text, display: 'block' }}>{entry.description}</b>
                             <p style={{ color: C.textSec, margin: '2px 0 0', fontSize: '11px' }}>
-                              {(entry.masterName || entry.master_name || '—') + ' · ' + (entry.confirmedAt || entry.date || '—')}
+                              {(entry.masterName || entry.master_name || '—') + ' · ' + (companyStamp(entry.confirmedAt || entry.date, businessZone))}
                             </p>
                           </div>
                           <div style={{ textAlign: 'right', flexShrink: 0 }}>
@@ -345,7 +347,7 @@ export default function SupervisorCabinetPage(props) {
                   type="date"
                   id="pres_date_tn"
                   style={{ ...inp, marginBottom: 0 }}
-                  defaultValue={new Date().toISOString().split('T')[0]}
+                  defaultValue={businessDate(new Date(), businessZone)}
                 />
               </div>
               <div style={{ marginTop: '10px' }}>
@@ -697,7 +699,7 @@ export default function SupervisorCabinetPage(props) {
                             issuedBy: user.name,
                             issuedByRole: 'Технадзор',
                             photoUrl: supervisorActPhoto,
-                            date: newSupervisorAct.date || new Date().toISOString().split('T')[0],
+                            date: newSupervisorAct.date || businessDate(new Date(), businessZone),
                           }),
                         });
                         if (!saved) return;

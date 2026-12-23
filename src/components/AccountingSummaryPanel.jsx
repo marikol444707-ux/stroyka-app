@@ -94,7 +94,7 @@ export default function AccountingSummaryPanel({
   const cards = [
     { label: 'Активных проектов', value: activeProjectsCount + ' из ' + (projects || []).length, color: C.accent },
     { label: 'Общий бюджет', value: formatRub(totalBudget), color: C.text },
-    ...(expByCategory && isLeadership ? [{label:'По актам исполнителей', value: totals.closed===null ? 'Нужна сверка' : formatRub(totals.closed),color:C.success}] : []),
+    ...(expByCategory && isLeadership && canSeeProfit ? [{label:'По актам исполнителей', value: totals.closed===null ? 'Нужна сверка' : formatRub(totals.closed),color:C.success}] : []),
     { label: 'Поступило от заказчиков', value: formatRub(totalPayIn), color: C.success },
     { label: 'Оплачено поставщикам', value: formatRub(visibleSupplierPaid), color: C.warning },
     ...(canSeeProfit ? [{ label: 'Оплачено бригадам', value: formatRub(visibleBrigadePaid), color: C.warning }] : []),
@@ -108,7 +108,7 @@ export default function AccountingSummaryPanel({
       {label:'Остаток по авансовым отчётам',value:formatRub(reportBalance),color:C.textSec},
     ] : []),
     { label: 'Выдано через подотчёт', value: formatRub(totalAccountable), color: C.warning },
-    ...(isLeadership || showCompanyResult ? [{ label: 'Всего расходов', value: formatRub(totalExpenses), color: C.danger }] : []),
+    ...(isLeadership || showCompanyResult ? [{ label: isLeadership && !canSeeProfit ? 'Доступные расходы' : 'Всего расходов', value: formatRub(totalExpenses), color: C.danger }] : []),
     ...((isLeadership && canSeeProfit) || (showCompanyResult && canSeeProfit) ? [{ label: 'Чистая прибыль', value: netProfit===null ? 'Нужна сверка актов' : formatRub(netProfit), color: netProfit >= 0 ? C.success : C.danger }] : []),
     ...(canSeeProfit ? [{ label: 'Зарплата-сделка (начислено)', value: formatRub(totalPiecework), color: C.textSec }] : []),
   ];

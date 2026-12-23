@@ -136,3 +136,12 @@ test('a repeated journal id cannot inflate accepted progress', () => {
     .toMatchObject({ source: 'unlinked', done: null, percent: null });
   expect(customerProgress(project, estimates, [row, { ...row, companyId: 7 }, { ...row, id: 9 }]).done).toBe(600);
 });
+
+test('accepted work reaches 100% without counting materials twice or rounding up partial completion', () => {
+  const rows = [{ ...estimates[0], sections: [{ name: 'Монтаж', items: [
+    { name:'Монтаж', type:'work', quantity:10, priceWork:3000 },
+    { name:'Радиатор', type:'material', quantity:10, priceMaterial:9000 },
+  ] }] }];
+  expect(customerProgress(project, rows, [{ ...entry, quantity:10 }])).toMatchObject({plan:120000, done:30000, percent:100});
+  expect(customerProgress(project, rows, [{ ...entry, quantity:9.99 }]).percent).toBe(99);
+});

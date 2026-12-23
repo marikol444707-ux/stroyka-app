@@ -137,6 +137,7 @@ function SupplySuppliersPanel({
     setSourceFilter('all');
   }, [catalogCompanyId]);
   const [collapsedCategories, setCollapsedCategories] = React.useState(() => new Set());
+  const showSupplierMoney = !['прораб', 'кладовщик'].includes(user?.role);
   const canEditSuppliers = ['директор','зам_директора','кладовщик','снабженец','бухгалтер'].includes(user?.role || '');
   const canInviteSuppliers = ['директор','зам_директора'].includes(user?.role || '');
   const canSaveNewSupplier = Boolean(newSupplier?.name?.trim()) && hasSupplierLegalIdentity(newSupplier);
@@ -319,13 +320,13 @@ function SupplySuppliersPanel({
         type: 'Складская накладная',
         title: '№ ' + (invoice.number || invoice.id || 'без номера'),
         date: invoice.date || invoice.createdAt,
-        details: (invoice.project || invoice.location || 'без объекта') + ' · ' + formatMoney(invoice.totalWithVat || invoiceItemsTotal(invoice)),
+        details: !showSupplierMoney ? (invoice.project || invoice.location || 'без объекта') : (invoice.project || invoice.location || 'без объекта') + ' · ' + formatMoney(invoice.totalWithVat || invoiceItemsTotal(invoice)),
       })),
       ...linkedSupplierInvoices.map(invoice => ({
         type: 'Счёт поставщика',
         title: '№ ' + (invoice.invoiceNumber || invoice.id || 'без номера'),
         date: invoice.invoiceDate || invoice.createdAt,
-        details: (invoice.projectName || 'без объекта') + ' · ' + formatMoney(invoice.amount || invoice.totalAmount) + ' · ' + (invoice.status || 'статус не указан'),
+        details: !showSupplierMoney ? (invoice.projectName || 'без объекта') : (invoice.projectName || 'без объекта') + ' · ' + formatMoney(invoice.amount || invoice.totalAmount) + ' · ' + (invoice.status || 'статус не указан'),
       })),
       ...linkedDeliveries.map(delivery => ({
         type: 'Поставка',
@@ -345,7 +346,7 @@ function SupplySuppliersPanel({
       catalog: linkedCatalog,
       materials,
       recent,
-      total: warehouseTotal + supplierInvoiceTotal + deliveriesTotal,
+      total: showSupplierMoney ? warehouseTotal + supplierInvoiceTotal + deliveriesTotal : 0,
       lastDate: allDates.length ? allDates[allDates.length - 1] : '',
       searchText: [
         ...materials,
@@ -355,7 +356,7 @@ function SupplySuppliersPanel({
         ...linkedCatalog.map(item => item.materialName),
       ].join(' '),
     };
-  }, [invoices, supplierInvoices, supplyDeliveries, supplierOffers, supplierCatalog]);
+  }, [invoices, supplierInvoices, supplyDeliveries, supplierOffers, supplierCatalog, showSupplierMoney]);
 
   const supplierStatsById = React.useMemo(() => {
     const statsById = new Map();
