@@ -134,6 +134,17 @@ class ProjectPaymentRoutesTest(unittest.TestCase):
         payout=dict(receipt,note='Оплата бригаде')
         self.assertEqual(receipt_reversals([payout,dict(undo,note='Сторно платежа #12: Оплата бригаде')]),{})
 
+    def test_act_reversal_needs_both_visible_payments_in_the_same_scope(self):
+        from .receipt_reversals import act_receipt_reversals
+        first = dict(id=19, company_id=2, ks_project_id=12, ks_id=13, work_package='Сети', amount=52)
+        undo = dict(first, id=22, ks_cancelled_id=19, amount=-52)
+        self.assertEqual(act_receipt_reversals([undo, first]), {19: 22})
+        self.assertEqual(act_receipt_reversals([undo]), {})
+        for changes in (dict(company_id=8), dict(ks_id=9), dict(ks_project_id=4), dict(work_package=''),
+                        dict(ks_cancelled_id=3), dict(amount=-50), dict(ks_project_id=None)):
+            with self.subTest(changes=changes):
+                self.assertEqual(act_receipt_reversals([first, dict(undo, **changes)]), {})
+
     def test_brigade_reversal_needs_one_exact_verified_original_in_same_scope(self):
         from .receipt_reversals import brigade_reversals
         payment = dict(id=30, company_id=2, project_name="Школа", work_package="Вода",

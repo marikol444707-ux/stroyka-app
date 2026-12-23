@@ -13,6 +13,19 @@ def payout_label(note):
         "оплата исполнителю", "сторно платежа #"))
 
 
+def act_receipt_reversals(rows):
+    """Use the stored KS link only when both sides are in this actor's result."""
+    def key(row, payment_id):
+        return (row["company_id"], row["ks_project_id"], row["ks_id"],
+                row.get("work_package") or "", payment_id)
+
+    linked = [r for r in rows if r.get("company_id") and r.get("ks_id") and r.get("ks_project_id")]
+    receipts = {key(r, r["id"]): r["amount"] for r in linked
+                if not r.get("ks_cancelled_id") and r["amount"] > 0}
+    return {r["ks_cancelled_id"]: r["id"] for r in linked if r.get("ks_cancelled_id")
+            and receipts.get(key(r, r["ks_cancelled_id"])) == -r["amount"]}
+
+
 def receipt_reversals(rows):
     return _pairs(rows, lambda note: not payout_label(note))
 

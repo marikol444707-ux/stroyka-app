@@ -7,7 +7,7 @@ import { FileText, Image, Paperclip, Plus } from 'lucide-react';
 import CustomerAdvanceCredit, {appliedCents,creditsOf} from '../features/payments/CustomerAdvanceCredit';
 import { API } from '../api';
 import { commandUuid } from '../utils/commandUuid';
-import { customerPaymentBody } from '../features/payments/customerPaymentRequest';
+import { confirmedCustomerPayment, customerPaymentBody } from '../features/payments/customerPaymentRequest';
 import { createAccountablePaymentForm, createManualExpenseForm } from '../features/payments/paymentInitialForms';
 import { financeRowMatchesProject } from '../utils/projectEconomyUtils';
 import { accountableBalance, formatRub } from '../utils/formatMoney';
@@ -181,9 +181,7 @@ export default function ProjectFinancePanel({
         return;
       }
       const companyId = Number(project?.companyId ?? project?.company_id);
-      if (!response.ok || result?.ok !== true || !Number.isSafeInteger(result.id) || result.id <= 0 ||
-          (companyId && result.companyId !== companyId) ||
-          result.customerActDocumentId !== paymentBasis?.id) {
+      if (!response.ok || !confirmedCustomerPayment(result, companyId, paymentBasis?.id)) {
         throw new Error('Unconfirmed receipt');
       }
       receiptKey.current = null;
