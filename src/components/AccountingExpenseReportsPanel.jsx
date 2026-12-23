@@ -1,3 +1,4 @@
+import { readRubleInput } from '../utils/paymentMoney';
 import { confirmAction } from '../utils/actionDialogs';
 import { checkedWrite } from '../utils/checkedWrite';
 import SubmitButton from './common/SubmitButton';
@@ -53,20 +54,24 @@ export default function AccountingExpenseReportsPanel({
               {(projects || []).map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
             </select>
             <input placeholder='Назначение *' value={newExpenseReport.purpose} onChange={e => setNewExpenseReport({ ...newExpenseReport, purpose: e.target.value })} style={{ ...inp, marginBottom: 0 }} />
-            <input placeholder='Выдано (₽) *' type='number' step='any' inputMode='decimal' value={newExpenseReport.issuedAmount} onChange={e => setNewExpenseReport({ ...newExpenseReport, issuedAmount: e.target.value })} style={{ ...inp, marginBottom: 0 }} />
-            <input placeholder='Потрачено (₽)' type='number' step='any' inputMode='decimal' value={newExpenseReport.spentAmount} onChange={e => setNewExpenseReport({ ...newExpenseReport, spentAmount: e.target.value })} style={{ ...inp, marginBottom: 0 }} />
+            <input placeholder='Выдано (₽) *' type='text' inputMode='decimal' value={newExpenseReport.issuedAmount} onChange={e => setNewExpenseReport({ ...newExpenseReport, issuedAmount: e.target.value })} style={{ ...inp, marginBottom: 0 }} />
+            <input placeholder='Потрачено (₽)' type='text' inputMode='decimal' value={newExpenseReport.spentAmount} onChange={e => setNewExpenseReport({ ...newExpenseReport, spentAmount: e.target.value })} style={{ ...inp, marginBottom: 0 }} />
             <input type='date' value={newExpenseReport.dateFrom} onChange={e => setNewExpenseReport({ ...newExpenseReport, dateFrom: e.target.value })} title='С' style={{ ...inp, marginBottom: 0 }} />
             <input type='date' value={newExpenseReport.dateTo} onChange={e => setNewExpenseReport({ ...newExpenseReport, dateTo: e.target.value })} title='По' style={{ ...inp, marginBottom: 0 }} />
           </div>
           <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
             <SubmitButton
               onClick={async () => {
-                if (!newExpenseReport.employeeId || !newExpenseReport.projectId || !newExpenseReport.purpose || !newExpenseReport.issuedAmount) {
+                if (!newExpenseReport.employeeId || !newExpenseReport.projectId || !newExpenseReport.purpose.trim() || !newExpenseReport.issuedAmount) {
                   alert('Заполните: кому, объект, назначение, выдано');
                   return;
                 }
-                const issued = Number(newExpenseReport.issuedAmount) || 0;
-                const spent = Number(newExpenseReport.spentAmount || 0);
+                const issued = readRubleInput(newExpenseReport.issuedAmount);
+                const spent = readRubleInput(newExpenseReport.spentAmount || 0);
+                if (!(issued > 0) || spent === null) {
+                  alert('Проверьте суммы выдачи и расхода. Укажите рубли и до двух цифр копеек.');
+                  return false;
+                }
                 if (!await checkedWrite(API + '/expense-reports', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },

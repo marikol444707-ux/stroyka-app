@@ -130,6 +130,18 @@ class OwnExpensesRoutesTest(unittest.TestCase):
         ]:
             self.assertIn(key, app.routes)
 
+    def test_personal_list_identifies_the_authenticated_user_not_the_staff_number(self):
+        for role, expected in (("мастер", 42), ("директор", None)):
+            with self.subTest(role=role):
+                sets = [[{"id": 23, "name": "Другое ФИО"}]] if expected else []
+                sets.append([{"id": 9, "employee_id": 23, "employee_name": "Другое ФИО", "company_id": 7}])
+                app, _ = build(FakeCursor(result_sets=sets), role=role)
+                rows = app.routes[("GET", "/own-expenses")](
+                    project_id=None, employee_id=None, x_company_id="7", x_company_mode="company",
+                    current_user={"id": 42, "email": "master@example.test"},
+                )
+                self.assertEqual(rows[0].get("personalUserId"), expected)
+
     def test_worker_list_uses_verified_company_and_exact_staff_id(self):
         cursor = FakeCursor(result_sets=[
             [{"id": 23, "name": "Мастер"}],
@@ -204,6 +216,20 @@ class OwnExpensesRoutesTest(unittest.TestCase):
                 current_user={"id": 42, "email": "foreman@example.test"},
             )
         self.assertEqual(error.exception.status_code, 409)
+
+    def test_duplicate_email_requires_review_before_recording_a_personal_expense(self):
+        cursor = FakeCursor(result_sets=[[{"id": 23, "name": "А"}, {"id": 24, "name": "Б"}]])
+        app, connection = build(cursor, role="директор")
+        with self.assertRaises(HTTPException) as error:
+            app.routes[("POST", "/own-expenses")](
+                {"description": "обед", "amount": 300},
+                x_company_id="7", x_company_mode="company",
+                current_user={"id": 42, "email": "director@example.test"},
+            )
+        self.assertEqual(error.exception.status_code, 409)
+        self.assertIn("нескольких сотрудников", error.exception.detail)
+        self.assertFalse(connection.committed)
+        self.assertFalse(any("INSERT INTO" in sql for sql, _ in cursor.calls))
 
     def test_reviewer_list_is_company_scoped(self):
         cursor = FakeCursor(result_sets=[[]])

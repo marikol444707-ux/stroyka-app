@@ -23,9 +23,11 @@ export default function OwnExpenseFormModal({
   loadAll,
   notify,
   showInfo = false,
+  canLinkStaff = false,
 }) {
   const inFlight = React.useRef(false);
   const [pending, setPending] = React.useState('');
+  const [staffLink, setStaffLink] = React.useState('');
   const [uncertain, setUncertain] = React.useState(false);
   const [error, setError] = React.useState('');
   const descriptionRef = React.useRef(null);
@@ -42,10 +44,32 @@ export default function OwnExpenseFormModal({
   };
 
   const reset = () => {
+    setStaffLink('');
     setUncertain(false);
     setError('');
     setShowOwnExpenseForm(false);
     setNewOwnExpense(createOwnExpenseForm());
+  };
+
+  const linkStaff = async () => {
+    if (!canLinkStaff || staffLink !== 'required' || inFlight.current || locked) return;
+    inFlight.current = true;
+    setPending('Связываем карточку…');
+    setError('');
+    try {
+      const response = await fetch(API + '/staff/current-user-link', {method: 'POST'});
+      const data = await response.json();
+      if (!response.ok || response.redirected || data?.ok !== true || !(data.staffId > 0)) {
+        setError(typeof data?.detail === 'string' ? data.detail : 'Проверьте карточку в разделе «Персонал».');
+        return;
+      }
+      setStaffLink('linked');
+    } catch {
+      setError('Связь не подтверждена. Проверьте раздел «Персонал».');
+    } finally {
+      inFlight.current = false;
+      setPending('');
+    }
   };
 
   const submit = async () => {
@@ -69,6 +93,7 @@ export default function OwnExpenseFormModal({
 
     inFlight.current = true;
     setError('');
+    setStaffLink('');
     setPending('Отправляем…');
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 30000);
@@ -81,6 +106,13 @@ export default function OwnExpenseFormModal({
       result = await response.json().catch(() => null);
       if (!response.redirected && response.status >= 400 && response.status < 500 && response.status !== 408) {
         const detail = result?.detail || result?.error;
+        if (response.status === 409 && detail === 'Сотрудник текущего пользователя не определён однозначно') {
+          if (canLinkStaff) setStaffLink('required');
+          setError(canLinkStaff
+            ? 'Не удалось определить вашу карточку сотрудника. При привязке по почте программа создаст карточку, если её ещё нет.'
+            : 'Попросите директора проверить привязку вашей карточки сотрудника в разделе «Персонал».');
+          return;
+        }
         setError(typeof detail === 'string' ? detail : 'Трата отклонена. Проверьте данные и повторите отправку.');
         return;
       }
@@ -181,7 +213,11 @@ export default function OwnExpenseFormModal({
         </fieldset>
         <div style={{flexShrink:0,paddingTop:'8px',color:C.text,fontSize:'14px'}}>
           {amount > 0 && <div style={{marginBottom:6}}>Сумма траты — <b>{formatRub(amount)}</b></div>}
+          {staffLink === 'linked' && <div role="status">Аккаунт связан с карточкой. Проверьте сумму и нажмите «Отправить».</div>}
           {error && <div role="alert" style={{marginBottom:8,overflowWrap:'anywhere',fontWeight:600}}>{error}</div>}
+          {canLinkStaff && staffLink === 'required' && (
+            <button type="button" onClick={linkStaff} disabled={locked} style={btnG}>Связать с карточкой сотрудника</button>
+          )}
         </div>
         <div className='mobile-actions' style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
           <button type="button" onClick={submit} disabled={locked} style={btnO}><Check size={14}/>{pending || 'Отправить'}</button>

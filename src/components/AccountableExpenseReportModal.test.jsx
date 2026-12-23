@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import AccountableExpenseReportModal from './AccountableExpenseReportModal';
 
@@ -74,7 +74,7 @@ test('refused expense retains the receipt and does not report success or refresh
 });
 
 test('late expense result cannot reset a reopened draft for the same payment',async()=>{
-  const {act}=require('@testing-library/react');let finish;
+  let finish;
   global.fetch=jest.fn().mockReturnValue(new Promise(resolve=>{finish=resolve;}));
   const props=draftProps();const {rerender}=render(<AccountableExpenseReportModal {...props}/>);
   fireEvent.click(screen.getByRole('button',{name:/Отправить/}));
@@ -85,4 +85,23 @@ test('late expense result cannot reset a reopened draft for the same payment',as
   expect(screen.getByPlaceholderText('За что потрачено *')).toHaveValue('Новый чек');
   expect(props.setNewExpense).not.toHaveBeenCalled();expect(props.setReportingPayment).not.toHaveBeenCalled();
   expect(props.loadAll).not.toHaveBeenCalled();expect(props.setExpenseSubmitting).not.toHaveBeenCalled();
+});
+
+test('reports invalid amounts and waits for receipt uploads before submitting decimal rubles',async()=>{
+  const props=draftProps();
+  global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>({ok:true})});
+  let finish;
+  props.appendPhotos.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
+  const form=amount=><AccountableExpenseReportModal {...props} newExpense={{...props.newExpense,amount}}/>;
+  const {container,rerender}=render(form(''));
+  const send=screen.getByRole('button',{name:/Отправить/});
+  fireEvent.click(send);
+  expect(screen.getByRole('alert')).toHaveTextContent(/сумм/i);
+  expect(global.fetch).not.toHaveBeenCalled();
+  rerender(form('300,25'));
+  fireEvent.change(container.querySelector('input[type=file]'),{target:{files:[new File(['a'],'photo.png')]}});
+  expect(send).toBeDisabled();
+  await act(async()=>finish('receipt.jpg,photo.png'));
+  await act(async()=>fireEvent.click(send));
+  expect(JSON.parse(global.fetch.mock.calls[0][1].body).amount).toBe(300.25);
 });

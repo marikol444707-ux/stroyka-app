@@ -1,3 +1,4 @@
+import { readRubleInput } from '../../utils/paymentMoney';
 import { checkedWrite } from '../../utils/checkedWrite';
 import { privateScopeFromStorage, readPrivateJson, writePrivateJson } from '../app-shell/privateBrowserStorage';
 import { createActPaymentForm, createBrigadePaymentForm } from './paymentInitialForms';
@@ -20,14 +21,13 @@ export const createPaymentActions = ({
   setSelectedBrigadeContract,
   setShowBrigadePayModal,
   setShowPayActModal,
-  toNum,
   user,
 }) => {
   const saveActPayment = async (actId, npdReceipt) => {
     if (!newPayment.amount || !newPayment.date) { setNewPayment(prev => ({...prev, saveError: 'Заполните сумму и дату'})); return; }
     const act = interimActs.find(a => a.id === actId);
     if (!act) return;
-    const amount = Number(newPayment.amount);
+    const amount = readRubleInput(newPayment.amount);
     if (!Number.isFinite(amount) || amount <= 0) { setNewPayment(prev => ({...prev, saveError: 'Введите сумму оплаты больше нуля'})); return; }
     const paymentNote = 'Оплата акта #' + actId + ' · ' + (act.masterName || act.brigadeName || act.performerName || 'исполнитель') + (newPayment.notes ? ' · ' + newPayment.notes : '');
     const paymentScope = privateScopeFromStorage();
@@ -78,7 +78,7 @@ export const createPaymentActions = ({
 
   const saveBrigadePayment = async () => {
     if (!selectedBrigadeContract) return;
-    const sum = toNum(newBrigadePayment.amount);
+    const sum = readRubleInput(newBrigadePayment.amount);
     if (sum <= 0) { setNewBrigadePayment(prev => ({...prev, saveError: 'Введите сумму оплаты'})); return; }
     const payRes = await fetch(API + '/brigade-payments', {
       method:'POST',

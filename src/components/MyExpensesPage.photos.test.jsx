@@ -9,7 +9,7 @@ function renderExpense(photoUrl) {
     C={{}} EXPENSE_CATEGORIES={[{id: 'other', label: 'Прочее'}]}
     user={{id: 9, name: 'Мастер', role: 'мастер'}}
     ownExpenses={[{
-      id: 31, employeeId: 9, employeeName: 'Мастер', category: 'other',
+      id: 31, personalUserId: 9, employeeId: 90, employeeName: 'Мастер', category: 'other',
       description: 'Бензин', amount: 500, status: 'Ожидает', photoUrl,
     }]}
     fileSrc={value => 'https://api.test' + value}
@@ -72,4 +72,19 @@ describe('MyExpensesPage protected receipt photos', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:receipt-one');
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:receipt-two');
   });
+});
+
+test('shows personal rows despite a different display name and ignores collisions between user and staff IDs', () => {
+  render(<MyExpensesPage C={{}} EXPENSE_CATEGORIES={[]}
+    user={{id: 9, name: 'Фамилия', role: 'директор', companyId: 5}}
+    companyContext={{selectedCompanyId: 6, selectedCompany: {role: 'прораб'}}}
+    ownExpenses={[
+      {id: 1, companyId: 6, personalUserId: 9, employeeId: 93, employeeName: 'Имя в персонале', description: 'Доставка', status: 'Ожидает', amount: 25},
+      {id: 3, companyId: 5, personalUserId: 9, employeeName: 'Другая компания', amount: 10},
+      {id: 2, companyId: 6, personalUserId: 11, employeeId: 9, employeeName: 'Фамилия', status: 'Ожидает', amount: 99},
+    ]}/>);
+  fireEvent.click(screen.getByRole('button', {name: /Имя в персонале/}));
+  expect(screen.getByText('Доставка')).toBeInTheDocument();
+  expect(screen.queryByText(/Фамилия/)).toBeNull();
+  expect(screen.queryByText(/Другая компания/)).toBeNull();
 });

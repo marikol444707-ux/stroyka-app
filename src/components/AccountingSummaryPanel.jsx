@@ -7,7 +7,7 @@ import {
   accountingStatusGroupLabels,
   buildAccountingInvoiceRows,
 } from '../utils/accountingInvoices';
-import { formatRub } from '../utils/formatMoney';
+import { accountableOutflow, formatRub } from '../utils/formatMoney';
 
 export default function AccountingSummaryPanel({
   canSeeProfit=true,
@@ -56,7 +56,7 @@ export default function AccountingSummaryPanel({
     Number(r.companyId)===Number(selectedCompanyId) && ['На утверждении','Утверждён'].includes(r.status));
   const issuedReports = reports.reduce((s,r)=>s+Number(r.issuedAmount||0),0);
   const reportBalance = reports.reduce((s,r)=>s+Number(r.balance||0),0);
-  const totalAccountable = (accountablePayments || []).reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+  const totalAccountable = (accountablePayments || []).reduce((sum, payment) => sum + accountableOutflow(payment), 0);
   const totalSuppliers = (supplierInvoices || []).reduce((sum, invoice) => sum + Number(invoice.paidAmount || 0), 0);
   const totalBrigades = (brigadeContracts || []).reduce((sum, contract) => sum + Number(contract.paidAmount || 0), 0);
   const ledger = signedPiecework(selectedCompanyId,staff,interimActs,piecework);

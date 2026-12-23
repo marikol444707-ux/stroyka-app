@@ -1,6 +1,6 @@
 import React from 'react';
 import {render,screen,fireEvent,waitFor} from '@testing-library/react';
-import {MaxWarehouseCompact} from './MaxQuickActionsPage';
+import {MaxOwnExpenseCompact,MaxWarehouseCompact} from './MaxQuickActionsPage';
 
 jest.mock('../../components/ScanInvoiceModal',()=>function Review(props){
  if(!props.showScanInvoice)return null;
@@ -52,4 +52,32 @@ test('MAX director can confirm reviewed own-stock act without inventing supplier
  fireEvent.click(screen.getByRole('button',{name:/Подтвердить приёмку/}));
  await waitFor(()=>expect(fetch).toHaveBeenCalledTimes(2));
  expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual(expect.objectContaining({inventoryOnly:true,physicalReceiptConfirmed:true,supplierName:'',receiptDocument:{documentType:'inventory_act'},syncSupplierInvoice:false}));
+});
+
+test('MAX personal expense keeps decimal commas and refuses an ambiguous amount', async()=>{
+ render(<MaxOwnExpenseCompact account={{employeeRole:'прораб',employeeName:'Мастер',companyId:2}}/>);
+ await screen.findByRole('option',{name:'Объект'});
+ fireEvent.change(screen.getByPlaceholderText('За что потрачено'),{target:{value:'Доставка'}});
+ const amount=screen.getByPlaceholderText('Сумма, ₽');
+ fireEvent.change(amount,{target:{value:'10 20'}});
+ fireEvent.click(screen.getByText('Отправить'));
+ expect(fetch).toHaveBeenCalledTimes(2);
+ fetch.mockResolvedValueOnce(response({ok:true,id:3}));
+ fireEvent.change(amount,{target:{value:'1 500,25'}});
+ fireEvent.click(screen.getByText('Отправить'));
+ await screen.findByText('Трата отправлена на возмещение');
+ expect(fetch.mock.calls[2][0]).toMatch(/own-expenses$/);
+ expect(JSON.parse(fetch.mock.calls[2][1].body)).toMatchObject({amount:1500.25,description:'Доставка'});
+});
+
+test('MAX keeps the expense draft when the server does not confirm the record', async()=>{
+ render(<MaxOwnExpenseCompact account={{employeeRole:'прораб',employeeName:'Мастер',companyId:2}}/>);
+ await screen.findByRole('option',{name:'Объект'});
+ fireEvent.change(screen.getByPlaceholderText('За что потрачено'),{target:{value:'Доставка'}});
+ fireEvent.change(screen.getByPlaceholderText('Сумма, ₽'),{target:{value:'150,25'}});
+ fetch.mockResolvedValueOnce(response({}));
+ fireEvent.click(screen.getByText('Отправить'));
+ await screen.findByText(/Сохранение не подтверждено/);
+ expect(screen.getByPlaceholderText('Сумма, ₽')).toHaveValue('150,25');
+ expect(screen.queryByText('Трата отправлена на возмещение')).toBeNull();
 });

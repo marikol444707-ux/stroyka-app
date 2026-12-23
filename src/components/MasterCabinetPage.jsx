@@ -38,7 +38,7 @@ import MasterHistoryPage from './MasterHistoryPage';
 import MasterMaterialsPage from './MasterMaterialsPage';
 import MasterSupplyPage from './MasterSupplyPage';
 import MasterWorkJournalPhotoField from './MasterWorkJournalPhotoField';
-import MyExpensesPage from './MyExpensesPage';
+import MyExpensesPage, { personalExpenses } from './MyExpensesPage';
 import NotificationsDropdown from './NotificationsDropdown';
 import OwnExpenseFormModal from './OwnExpenseFormModal';
 import PhotoAttachmentField from './PhotoAttachmentField';
@@ -1358,7 +1358,7 @@ export default function MasterCabinetPage(props) {
             </div>
 
             {(() => {
-              const myExp = (ownExpenses || []).filter(expense => expense.employeeName === user.name || expense.employeeId === user.id);
+              const myExp = personalExpenses(ownExpenses, user, selectedCompanyId || undefined);
               const pending = myExp.filter(expense => expense.status === 'Ожидает');
               const sumPendingExpenses = pending.reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
               if (myExp.length === 0) {
@@ -2230,6 +2230,7 @@ export default function MasterCabinetPage(props) {
 
         {activePage === 'myexpenses' && (
           <MyExpensesPage
+            companyContext={props.companyContext}
             C={C}
             EXPENSE_CATEGORIES={EXPENSE_CATEGORIES}
             accountablePayments={accountablePayments}

@@ -1,3 +1,4 @@
+import { readRubleInput, rubleInputText } from '../utils/paymentMoney';
 import React, { useEffect, useRef, useState } from 'react';
 import { API } from '../api';
 import { actRetention, actRemaining } from '../utils/actSettlement';
@@ -23,7 +24,7 @@ function RetentionRow({ savedAct, refreshData, C, inp, btnB, btnG }) {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const stale = revision !== savedAct.retentionRevision;
   const editable = (!Number(savedAct.paidAmount) || savedAct.retentionRevision === 0) && !Number(savedAct.retentionReleased);
-  const valid = value => value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0;
+  const releaseValue = readRubleInput(releaseAmount);
 
   const change = async release => {
     if (flight.current || stale) return;
@@ -33,7 +34,7 @@ function RetentionRow({ savedAct, refreshData, C, inp, btnB, btnG }) {
       const response = await fetch(`${API}/interim-acts/${savedAct.id}/${release ? 'retention-release' : 'retention'}`, {
         method: release ? 'POST' : 'PUT',
         headers: { 'Content-Type': 'application/json', 'X-Company-Id': String(savedAct.companyId), 'X-Company-Mode': 'company' },
-        body: JSON.stringify({ amount: release ? releaseAmount : amount, basis: release ? releaseBasis : basis,
+        body: JSON.stringify({ amount: rubleInputText(release ? releaseAmount : amount), basis: release ? releaseBasis : basis,
           confirmed: release ? releaseConfirmed : confirmed, expectedRevision: revision }),
       });
       const result = await response.json().catch(() => ({}));
@@ -61,16 +62,16 @@ function RetentionRow({ savedAct, refreshData, C, inp, btnB, btnG }) {
     {notice && <p role="status">{notice}</p>}
     {stale && <p role="alert">Данные акта изменились. Сверьте удержание и остаток. Ваши значения сохранены; автоматического повтора нет.</p>}
     {editable ? <div>
-      <label>Сумма удержания <input aria-label={`Удержание ${savedAct.id}`} type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} style={inp}/></label>
+      <label>Сумма удержания <input aria-label={`Удержание ${savedAct.id}`} type="text" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} style={inp}/></label>
       <label>Основание по договору <input aria-label={`Основание удержания ${savedAct.id}`} maxLength={1000} value={basis} onChange={e => setBasis(e.target.value)} style={inp}/></label>
       <label><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)}/>Подтверждаю сумму удержания по договору</label>
-      <button style={btnB} disabled={stale || !confirmed || !basis.trim() || !valid(amount)} onClick={() => change(false)}>Сохранить удержание</button>
+      <button style={btnB} disabled={stale || !confirmed || !basis.trim() || readRubleInput(amount) === null} onClick={() => change(false)}>Сохранить удержание</button>
     </div> : <p>Исходная сумма защищена после оплаты или освобождения удержания.</p>}
     {actRetention(savedAct) > 0 && <div>
-      <label>Сумма к освобождению <input aria-label={`Освобождение ${savedAct.id}`} type="number" min="0.01" step="0.01" value={releaseAmount} onChange={e => setReleaseAmount(e.target.value)} style={inp}/></label>
+      <label>Сумма к освобождению <input aria-label={`Освобождение ${savedAct.id}`} type="text" inputMode="decimal" value={releaseAmount} onChange={e => setReleaseAmount(e.target.value)} style={inp}/></label>
       <label>Основание освобождения <input aria-label={`Основание освобождения ${savedAct.id}`} maxLength={1000} value={releaseBasis} onChange={e => setReleaseBasis(e.target.value)} style={inp}/></label>
       <label><input type="checkbox" checked={releaseConfirmed} onChange={e => setReleaseConfirmed(e.target.checked)}/>Условия договора для освобождения суммы проверены</label>
-      <button style={btnB} disabled={stale || !releaseConfirmed || !releaseBasis.trim() || !valid(releaseAmount) || Number(releaseAmount) <= 0 || Number(releaseAmount) > actRetention(savedAct)} onClick={() => change(true)}>Подтвердить освобождение удержания</button>
+      <button style={btnB} disabled={stale || !releaseConfirmed || !releaseBasis.trim() || !(releaseValue > 0) || releaseValue > actRetention(savedAct)} onClick={() => change(true)}>Подтвердить освобождение удержания</button>
       <p>Это разрешает последующую оплату. Денежная выплата создаётся отдельно при записи фактической оплаты акта.</p>
     </div>}
     <button style={btnG} onClick={async () => { try { await refreshData?.(); } catch { if (mounted.current) setError('Не удалось обновить данные'); } }}>Обновить данные удержания</button>

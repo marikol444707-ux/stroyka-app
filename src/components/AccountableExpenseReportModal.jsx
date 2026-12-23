@@ -1,3 +1,4 @@
+import { readRubleInput } from '../utils/paymentMoney';
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { createAccountableExpenseForm } from '../features/payments/paymentInitialForms';
@@ -22,12 +23,14 @@ export default function AccountableExpenseReportModal({
   loadAll,
 }) {
   const [error, setError] = useState('');
+  const [uploading, setUploading] = useState(false);
   const flight = useRef(false);
   const session = useRef(0);
   const identity = reportingPayment ? `${reportingPayment.companyId}:${reportingPayment.id}` : null;
   useEffect(() => {
     session.current += 1;
     flight.current = false;
+    setUploading(false);
     setExpenseSubmitting(false);
     setError('');
     return () => { session.current += 1; };
@@ -40,12 +43,16 @@ export default function AccountableExpenseReportModal({
   };
 
   const submit = async () => {
-    if(!newExpense.description||!newExpense.amount||expenseSubmitting||flight.current) return;
+    if (expenseSubmitting || uploading || flight.current) return;
+    const description = newExpense.description.trim();
+    const amount = readRubleInput(newExpense.amount);
+    if (!description) return setError('Укажите, за что потрачены деньги.');
+    if (!(amount > 0)) return setError('Введите сумму расхода больше нуля с точностью до копеек.');
     flight.current=true;setExpenseSubmitting(true);setError('');
     const startedSession = session.current;
     const current = () => session.current === startedSession;
     try {
-      const response=await fetch(API+'/accountable-expenses',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paymentId:reportingPayment.id,description:newExpense.description,amount:Number(newExpense.amount),photoUrl:newExpense.photoUrl||'',date:new Date().toISOString().split('T')[0]})});
+      const response=await fetch(API+'/accountable-expenses',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paymentId:reportingPayment.id,description,amount,photoUrl:newExpense.photoUrl||'',date:new Date().toISOString().split('T')[0]})});
       const result=await response.json().catch(()=>({}));
       if(!response.ok || !result.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Отчёт не подтверждён. Проверьте список перед повтором.');
       if (!current()) return;
@@ -64,18 +71,33 @@ export default function AccountableExpenseReportModal({
         <b style={{color:C.text,fontSize:'15px',display:'block',marginBottom:'12px'}}>💵 Отчёт о трате</b>
         <p style={{color:C.textSec,fontSize:'12px',margin:'0 0 12px'}}>{'Выдано: '+formatRub(Number(reportingPayment.amount)) + ' · Остаток: '+formatRub(accountableBalance(reportingPayment))}</p>
         <p style={{color:C.textSec,fontSize:'12px',margin:'0 0 12px'}}>{'Объект: '+reportingPayment.projectName}</p>
-        <fieldset disabled={expenseSubmitting} style={{border:0,padding:0,margin:0}}>
+        {reportingPayment.givenTo && <p>Получатель — {reportingPayment.givenTo} · выдача №{reportingPayment.id}</p>}
+        <fieldset disabled={expenseSubmitting || uploading} style={{border:0,padding:0,margin:0}}>
         <select value={newExpense.category||'accountable'} onChange={e=>setNewExpense({...newExpense,category:e.target.value})} style={inp}><option value=''>Категория затрат</option>{expenseCategories.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select>
         <input placeholder='За что потрачено *' value={newExpense.description} onChange={e=>setNewExpense({...newExpense,description:e.target.value})} style={inp}/>
-        <input placeholder='Сумма (₽) *' type='number' step='any' inputMode='decimal' value={newExpense.amount} onChange={e=>setNewExpense({...newExpense,amount:e.target.value})} style={inp}/>
+        <input placeholder='Сумма (₽) *' type='text' inputMode='decimal' value={newExpense.amount} onChange={e=>setNewExpense({...newExpense,amount:e.target.value})} style={inp}/>
         <div style={{marginBottom:'12px'}}>
           <span style={{fontSize:'12px',color:C.textSec,display:'block',marginBottom:'6px'}}>📷 Фото чеков (можно несколько):</span>
           <label style={{cursor:'pointer'}}>
             <input type='file' accept='image/*' multiple style={{display:'none'}} onChange={async e=>{
-              if(e.target.files&&e.target.files.length>0){
-                const newCsv = await appendPhotos(newExpense.photoUrl, e.target.files,{projectName:reportingPayment.projectName,context:'accountable-expenses'});
-                setNewExpense(prev=>({...prev,photoUrl:newCsv}));
-                e.target.value='';
+              const input = e.target;
+              if (!input.files?.length || flight.current || uploading) return;
+              const started = session.current;
+              setUploading(true);
+              setError('');
+              try {
+                const photoUrl = await appendPhotos(newExpense.photoUrl, input.files, {
+                  projectId: reportingPayment.projectId, projectName: reportingPayment.projectName,
+                  context: 'accountable-expenses', surfaceError: true,
+                });
+                if (started === session.current) setNewExpense(prev => ({...prev,photoUrl}));
+              } catch (failure) {
+                if (started !== session.current) return;
+                if (failure?.partialValue) setNewExpense(prev => ({...prev,photoUrl:failure.partialValue}));
+                setError(failure?.message || 'Не удалось загрузить чек.');
+              } finally {
+                input.value = '';
+                if (started === session.current) setUploading(false);
               }
             }}/>
             {(()=>{const urls=(newExpense.photoUrl||'').split(',').filter(Boolean);
@@ -93,8 +115,8 @@ export default function AccountableExpenseReportModal({
           </label>
         </div>
         <div className='mobile-actions' style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
-          <button disabled={expenseSubmitting} onClick={submit} style={btnO}><Check size={14}/>Отправить</button>
-          <button disabled={expenseSubmitting} onClick={reset} style={btnG}><X size={14}/>Отмена</button>
+          <button disabled={expenseSubmitting || uploading} onClick={submit} style={btnO}><Check size={14}/>{uploading ? 'Загружаем чек…' : 'Отправить'}</button>
+          <button disabled={expenseSubmitting || uploading} onClick={reset} style={btnG}><X size={14}/>Отмена</button>
         </div>
         </fieldset>
       </div>

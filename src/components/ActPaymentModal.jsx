@@ -35,7 +35,7 @@ export default function ActPaymentModal({
         <p>Удержано за инструмент: {formatRub(actToolDeduction(showPayActModal))}</p>
         <FormErrorNotice message={newPayment.saveError} onClose={() => setNewPayment({...newPayment, saveError: ''})} />
         <div className="grid-2-mobile-1" onChange={() => setNewPayment(prev => (prev?.saveError ? { ...prev, saveError: '' } : prev))} style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px'}}>
-          <input placeholder="Сумма *" type="number" step="any" inputMode="decimal" value={newPayment.amount} onChange={e=>setNewPayment({...newPayment,amount:e.target.value,saveError:''})} style={{...inp,marginBottom:0}}/>
+          <input placeholder="Сумма *" type="text" inputMode="decimal" value={newPayment.amount} onChange={e=>setNewPayment({...newPayment,amount:e.target.value,saveError:''})} style={{...inp,marginBottom:0}}/>
           <select value={newPayment.paymentType} onChange={e=>setNewPayment({...newPayment,paymentType:e.target.value})} style={{...inp,marginBottom:0}}>{paymentTypes.map(t=><option key={t} value={t}>{t}</option>)}</select>
           <select value={newPayment.paidBy} onChange={e=>setNewPayment({...newPayment,paidBy:e.target.value})} style={{...inp,marginBottom:0}}><option value="">Кто выплатил</option>{financeUsers.map(u=><option key={u.id} value={u.name}>{u.name+' ('+roleLabels[u.role]+')'}</option>)}<option value="__manual__">Ввести вручную</option></select>
           <label className="form-date"><span>Дата платежа · дд.мм.гггг</span><input title="Дата платежа · ДД.ММ.ГГГГ" aria-label="Дата платежа" type="date" value={newPayment.date} onChange={e=>setNewPayment({...newPayment,date:e.target.value})} style={{...inp,marginBottom:0}}/></label>

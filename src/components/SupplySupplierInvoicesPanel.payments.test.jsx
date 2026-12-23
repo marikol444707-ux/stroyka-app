@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import SupplySupplierInvoicesPanel from './SupplySupplierInvoicesPanel';
 jest.mock('../features/supplier-payments/SupplierPaymentDialog',()=>props=><div role="dialog">Счёт {props.documentId}</div>);
 const base={C:{},card:{},inp:{},btnO:{},btnG:{},btnGr:{},btnR:{},badge:()=>({}),
@@ -106,3 +106,17 @@ jest.mock('../utils/actionDialogs', () => ({
   confirmAction: (...args) => globalThis.confirm(...args),
   askText: (...args) => globalThis.prompt(...args),
 }));
+
+it('records invoice and VAT amounts with decimal commas without losing kopecks',async()=>{
+ const originalFetch=global.fetch;
+ try {
+  global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>({ok:true,id:14})});
+  const close=jest.fn();
+  render(<SupplySupplierInvoicesPanel {...base} setNewSupplierInvoice={close}
+    newSupplierInvoice={{supplierId:5,supplierName:'Тест',invoiceNumber:'14',date:'2026-12-23',amount:'1 250,25',vatAmount:'208,38',description:''}}/>);
+  expect(screen.getByPlaceholderText(/Сумма с НДС/)).toHaveValue('1 250,25');
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Сохранить'}));});
+  expect(close).toHaveBeenCalledWith(null);
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({amount:1250.25,vatAmount:208.38});
+ } finally {global.fetch=originalFetch;}
+});
