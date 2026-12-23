@@ -121,6 +121,7 @@ export default function AppSecondaryPages({ activePage, ui, constants, state, ac
 
       {activePage === 'myexpenses' && (
         <MyExpensesPage
+          companyContext={companyContext}
           C={C}
           EXPENSE_CATEGORIES={EXPENSE_CATEGORIES}
           accountablePayments={accountablePayments}

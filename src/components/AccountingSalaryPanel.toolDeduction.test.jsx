@@ -42,11 +42,11 @@ test('конфликт премии сохраняет сумму для све�
   const pay=screen.getByRole('button',{name:'Выплатить'});
   await waitFor(()=>expect(pay).toBeEnabled());
   const input=screen.getByLabelText('Премия · Иван');
-  fireEvent.change(input,{target:{value:'123.45'}});
+  fireEvent.change(input,{target:{value:'123,45'}});
   expect(pay).toBeDisabled();
   await act(async()=>fireEvent.blur(input));
   expect(save).toHaveBeenCalledWith('2026-12',100,'bonus',123.45,2);
-  expect(input).toHaveValue(123.45);
+  expect(input).toHaveValue('123,45');
   expect(pay).toBeDisabled();
 });
 

@@ -143,6 +143,7 @@ export default function AppBackofficePages({ activePage, ui, constants, state, a
     setShowPhotoModal,
     setShowPiecework,
     setShowReimburseModal,
+    setReportingPayment,
     setShowStaffDocForm,
     setStaffExpandedSections,
     setStaffProfile,
@@ -193,6 +194,7 @@ export default function AppBackofficePages({ activePage, ui, constants, state, a
           user={user}
           refreshData={refreshData}
           setShowReimburseModal={setShowReimburseModal}
+          setReportingPayment={setReportingPayment}
           interimActs={interimActs}
           expandedProject={expandedProject}
           setExpandedProject={setExpandedProject}

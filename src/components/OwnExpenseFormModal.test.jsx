@@ -5,11 +5,12 @@ import OwnExpenseFormModal from './OwnExpenseFormModal';
 import { createOwnExpenseForm } from '../features/payments/paymentInitialForms';
 
 
-function Harness({setShowOwnExpenseForm = jest.fn(), loadAll = jest.fn(), notify = jest.fn(), appendPhotos, fileSrc = value => value}) {
+function Harness({canLinkStaff = false, setShowOwnExpenseForm = jest.fn(), loadAll = jest.fn(), notify = jest.fn(), appendPhotos, fileSrc = value => value}) {
   const [form, setForm] = React.useState(createOwnExpenseForm());
   return (
     <OwnExpenseFormModal
       showOwnExpenseForm
+      canLinkStaff={canLinkStaff}
       setShowOwnExpenseForm={setShowOwnExpenseForm}
       C={{text: '#111', textSec: '#666', textMuted: '#888', border: '#ddd', bg: '#fff', accent: '#f60'}}
       card={{}}
@@ -110,6 +111,32 @@ describe('OwnExpenseFormModal ownership payload', () => {
     await waitFor(() => expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/№31 сохранена.*Список не обновился/)));
     expect(close).toHaveBeenCalledWith(false);
     expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])('only offers an explicit staff link to personnel managers (%s)', async canLinkStaff => {
+    const close = jest.fn();
+    const detail = 'Сотрудник текущего пользователя не определён однозначно';
+    global.fetch.mockResolvedValueOnce({ok: false, status: 409, json: async () => ({detail})})
+      .mockResolvedValueOnce({ok: true, json: async () => ({ok: true, staffId: 91})});
+    render(<Harness canLinkStaff={canLinkStaff} setShowOwnExpenseForm={close}/>);
+    enter('За что потрачено *', 'Доставка');
+    enter('Сумма (₽) *', '700,25');
+    send();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/карточк/i);
+    const link = screen.queryByRole('button', {name: /Связать/});
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    if (!canLinkStaff) {
+      expect(link).toBeNull();
+      return;
+    }
+    await act(async () => { fireEvent.click(link); });
+    expect(global.fetch.mock.calls[1]).toEqual(['/staff/current-user-link', {method: 'POST'}]);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(screen.getByPlaceholderText('Сумма (₽) *')).toHaveValue('700,25');
+    expect(screen.getByRole('status')).toHaveTextContent(/связан/i);
+    send();
+    await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+    expect(global.fetch).toHaveBeenCalledTimes(3);
   });
 
   it('submits an exact project ID and no client-authored employee identity', async () => {

@@ -212,7 +212,12 @@ def register_own_expenses_module(app, deps):
             (actor["companyId"], email, email),
         )
         rows = list(cur.fetchall() or [])
-        if len(rows) != 1:
+        if len(rows) > 1:
+            raise HTTPException(
+                status_code=409,
+                detail="У нескольких сотрудников указана ваша почта. Директору нужно проверить карточки в разделе «Персонал».",
+            )
+        if not rows:
             raise HTTPException(
                 status_code=409,
                 detail="Сотрудник текущего пользователя не определён однозначно",
@@ -651,6 +656,8 @@ def register_own_expenses_module(app, deps):
                     "rejectionReason": _row_value(row, "rejection_reason", 13) or "",
                     "category": _row_value(row, "category", 9) or "other",
                     "employeeId": _row_value(row, "employee_id", 10),
+                    # Only the personal query above is restricted to this account's staff card.
+                    "personalUserId": None if role in own_expense_review_roles else _positive_int(current_user.get("id")),
                 }
                 for row in (cur.fetchall() or [])
             ]

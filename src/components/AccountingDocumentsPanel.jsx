@@ -8,7 +8,7 @@ import { sameStoredProjectOwner, uniqueStoredProjectForName } from '../features/
 import { contractsForProject } from '../features/projects/projectContractScope';
 import { expenseBasis, financeRowMatchesProject, portfolioTotals } from '../utils/projectEconomyUtils';
 import { isDirectObjectExpense, projectPaymentCostBesideDirectExpenses } from '../utils/projectPaymentUtils';
-import { formatRub } from '../utils/formatMoney';
+import { accountableOutflow, formatRub } from '../utils/formatMoney';
 import { actLabel, isDailyReport } from '../utils/actSettlement';
 
 const DOC_GROUPS = [
@@ -145,7 +145,7 @@ export default function AccountingDocumentsPanel({
     const directRows = (manualExpenses || [])
       .filter(expense => onThisObject(expense) && isDirectObjectExpense(expense));
     const directExp = directRows.reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
-    const accExp = (accountablePayments || []).filter(onThisObject).reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+    const accExp = (accountablePayments || []).filter(onThisObject).reduce((sum, payment) => sum + accountableOutflow(payment), 0);
     const supExp = (supplierInvoices || []).filter(onThisObject).reduce((sum, invoice) => sum + Number(invoice.paidAmount || 0), 0);
     const brigExp = contractsForProject(brigadeContracts, selectedProject).reduce((sum, contract) => sum + Number(contract.paidAmount || 0), 0);
     const paymentJournalOut = (projectPayments || [])

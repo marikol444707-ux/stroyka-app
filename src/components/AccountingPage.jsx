@@ -50,6 +50,7 @@ export default function AccountingPage(props) {
     user,
     refreshData,
     setShowReimburseModal,
+    setReportingPayment,
     interimActs,
     expandedProject,
     setExpandedProject,
@@ -264,6 +265,7 @@ export default function AccountingPage(props) {
           user={user}
           refreshData={refreshData}
           setShowReimburseModal={setShowReimburseModal}
+          setReportingPayment={setReportingPayment}
           ownExpenses={ownExpenses}
           manualExpenses={manualExpenses}
           projectPayments={projectPayments}

@@ -25,7 +25,13 @@ export const roundKopecks = (value) => {
   return Math.sign(number) * Math.round((Math.abs(number) + Number.EPSILON * Math.abs(number)) * 100) / 100;
 };
 
+const cents = value => Math.round(Number(value || 0) * 100);
+
+// A receipt explains the issue, only a physical return reduces the cash outflow.
+export function accountableOutflow(payment) {
+  return (cents(payment.amount) - cents(payment.returnedAmount)) / 100;
+}
+
 export function accountableBalance(payment) {
-  const cents = value => Math.round(Number(value || 0) * 100);
   return (cents(payment.amount) - cents(payment.spentAmount) - cents(payment.returnedAmount)) / 100;
 }
