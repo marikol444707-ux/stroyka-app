@@ -177,3 +177,33 @@ test('two KS-3 certificates stay separate from a general receipt and performer a
   expect(screen.getByText('Получено от заказчика').parentElement).not.toHaveTextContent('актам');
   expect(screen.getByText('По актам исполнителей').parentElement).toHaveTextContent('45,00 ₽');
 });
+
+test('warns about a matching receipt without blocking another, and explains a denied attempt', async () => {
+  global.fetch = jest.fn().mockResolvedValue({
+    ok: false, status: 403, json: async () => ({detail: 'Нет доступа к объекту'}),
+  });
+  const row = {companyId: 7, projectName: ' Школа ', amount: 12500.75, date: '2026-12-16'};
+  renderPanel([], [
+    {...row, id: 3, note: 'Первое поступление'},
+    {...row, id: 4, amount: 100, customerReceiptReversalId: 5},
+    {...row, id: 5, amount: -100, reversedCustomerReceiptId: 4},
+    {...row, id: 6, amount: 100, companyId: 3},
+    {...row, id: 7, amount: 100, projectName: 'Другой объект'},
+    {...row, id: 8, amount: 100, sourceKind: 'supplier_payment_ledger'},
+  ]);
+  fireEvent.click(screen.getByRole('button', {name: /Оплата от заказчика/}));
+  const amount = screen.getByPlaceholderText('Сумма, ₽');
+  const date = screen.getByDisplayValue(/\d{4}-\d{2}-\d{2}/);
+  fireEvent.change(date, {target: {value: row.date}});
+  fireEvent.change(amount, {target: {value: '100'}});
+  expect(screen.queryByText(/уже есть поступление/)).toBeNull();
+  fireEvent.change(amount, {target: {value: '12500.75'}});
+  expect(screen.getByText(/уже есть поступление/)).toHaveTextContent('Движение денег по объекту');
+  fireEvent.change(date, {target: {value: '2026-12-17'}});
+  expect(screen.queryByText(/уже есть поступление/)).toBeNull();
+  fireEvent.change(date, {target: {value: row.date}});
+  fireEvent.click(screen.getByRole('button', {name: 'Сохранить оплату'}));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Сервер отклонил эту попытку');
+  expect(amount).toHaveValue(12500.75);
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+});
