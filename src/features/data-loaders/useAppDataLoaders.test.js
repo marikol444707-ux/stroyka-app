@@ -930,3 +930,26 @@ test.each([
     expect(calls).toHaveLength(allowed ? 1 : 0);
     if (allowed) expect(setSupplierInvoices).toHaveBeenLastCalledWith([invoice]);
   });
+
+test.each([
+  ['прораб', true], ['главный_инженер', true], ['сметчик', false], ['мастер', false],
+])('project entry loads permitted delivery and waybill data without a supply page visit (%s)', async (role, allowed) => {
+  const setSupplyDeliveries = jest.fn(), setInvoices = jest.fn();
+  const rows = [{id: 14, companyId: 2, project: 'Школа'}];
+  global.fetch = jest.fn(async url => ({ok: true, headers: snapshotHeaders,
+    json: async () => ['/api/supply-deliveries', '/api/warehouse-invoices'].includes(url) ? rows : []}));
+  const {result} = renderHook(() => useJournalHarness({...company(2), selectedCompany: {companyId: 2, role}}, {
+    user: {id: 2, role}, activePage: 'projects', setSupplyDeliveries, setInvoices,
+    roleFlagsForUser: () => ({role, isFinanceRole: false, isWarehouseRole: allowed, canViewSupply: allowed, canSeeProjectDocs: true}),
+  }));
+  await act(async () => { await result.current.refreshData('projects'); });
+  const paths = global.fetch.mock.calls.map(([url]) => url);
+  expect(paths.includes('/api/supply-deliveries')).toBe(allowed);
+  expect(paths.includes('/api/warehouse-invoices')).toBe(allowed);
+  expect(paths).not.toContain('/api/supplier-invoices');
+  expect(paths).not.toContain('/api/project-payments');
+  if (allowed) {
+    expect(setSupplyDeliveries).toHaveBeenLastCalledWith(rows);
+    expect(setInvoices).toHaveBeenLastCalledWith(rows);
+  }
+});
