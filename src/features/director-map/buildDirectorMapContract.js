@@ -1,11 +1,14 @@
+import { hasProblem, receiptShortage } from '../../utils/deliveryReceipt';
+import { deliverySteps, inspectionClosed, warehouseSteps } from './supplySteps';
 import { formatRub, roundKopecks } from '../../utils/formatMoney';
 import { financeRowMatchesProject } from '../../utils/projectEconomyUtils';
 import { projectPaymentIncomingAmount } from '../../utils/projectPaymentUtils';
 import { supplierInvoiceSettlement } from '../../utils/supplierInvoiceSettlement';
 const FINISHED_STATUSES = new Set(['Завершен', 'Завершён', 'Закрыт', 'Подписан']);
 const REJECTED_STATUSES = new Set(['Отклонено', 'Аннулировано', 'Удалено', 'Отменено']);
+const CANCELLED_REQUESTS = new Set(['Отклонена', 'Отменена', 'Отменена с откатом']);
+const ACT_SIGNATURES = ['signedCustomer', 'signedSupervisor', 'signedContractor', 'signedSubcontractor'];
 const PENDING_WORK_STATUSES = new Set(['', 'На проверке', 'Автоматически из сметы']);
-const SUPPLY_PIPELINE_STATUSES = new Set(['Новая', 'Подтверждена прорабом', 'Утверждена', 'КП запрошены']);
 
 const norm = value => String(value || '').toLowerCase().replace(/ё/g, 'е').replace(/[.,;:()«»"']/g, ' ').replace(/\s+/g, ' ').trim();
 const toNumber = value => Number.isFinite(Number(value)) ? Number(value) : 0;
@@ -112,50 +115,54 @@ function materialIssueRows(materialSummary, workPackage) {
     materialSummary?.usedOverControlRows,
   ].filter(Array.isArray);
   const rows = issueLists.flat();
-  if (!workPackage || workPackage === 'Основная') return rows;
-  return rows.filter(row => !rowPackage(row) || rowPackage(row) === workPackage);
+  return rows.filter(row => !rowPackage(row) || packageMatches(row, workPackage));
+}
+
+const billDelivery = bill => bill.supplyDeliveryId ?? bill.supply_delivery_id;
+
+function billPackages(bill) {
+  const items = Array.isArray(bill.items) ? bill.items : [];
+  return items.length ? items.map(item => rowPackage(item) || rowPackage(bill) || 'Основная')
+    : [rowPackage(bill) || 'Основная'];
+}
+
+function billsForStage(bills, deliveries, workPackage) {
+  const deliveryIds = new Set(deliveries.filter(row => row.id).map(row => String(row.id)));
+  return bills.filter(bill => {
+    const linked = billDelivery(bill);
+    if (linked) return deliveryIds.has(String(linked));
+    return billPackages(bill).includes(workPackage);
+  });
 }
 
 function buildSupplyChain({ showFinance, workPackage, materialIssues, requests, deliveries, invoices, warehouseInvoices, inspections, materials, works }) {
-  if (!materialIssues.length && !requests.length && !deliveries.length && !invoices.length) return [];
-  const issue = materialIssues[0] || {};
-  const request = requests[0] || {};
-  const delivery = deliveries[0] || {};
-  const invoice = invoices[0] || {};
-  const warehouseInvoice = warehouseInvoices[0] || {};
-  const inspection = inspections[0] || {};
-  const stock = materials.reduce((sum, row) => sum + toNumber(row.quantity), 0);
-  const plannedQty = toNumber(delivery.plannedQuantity || delivery.planned_quantity || request.quantity || issue.toBuy || issue.shortage);
-  const shippedQty = toNumber(delivery.shippedQuantity || delivery.shipped_quantity);
-  const receivedQty = toNumber(delivery.receivedQuantity || delivery.received_quantity);
-  const shortageQty = toNumber(delivery.shortageQuantity || delivery.shortage_quantity || issue.toBuy || issue.shortage);
-  const unit = delivery.unit || request.unit || issue.unit || materials[0]?.unit || '';
-  const moneyStatus = showFinance && invoiceDebt(invoice) > 0 ? 'warning' : 'info';
-  const qualityDone = inspection.inspected || inspection.status === 'Закрыта' || inspection.status === 'Принята';
-
+  if (![materialIssues, requests, deliveries, invoices, warehouseInvoices, inspections, materials].some(rows => rows.length)) return [];
+  const hasOffer = [...invoices, ...deliveries].some(row => row.offerId || row.offer_id);
+  const moneyStatus = showFinance && invoices.some(invoice => invoiceDebt(invoice) > 0) ? 'warning' : 'info';
   return [
     { step: 'need', title: 'Потребность', status: materialIssues.length ? 'danger' : 'info', value: materialIssues.length ? `нужно проверить ${workPackage}` : 'по текущему этапу' },
-    { step: 'request', title: 'Заявка', status: requests.length ? 'ok' : 'warning', value: requests.length ? `заявка ${request.status || 'есть'}` : 'заявки нет' },
-    { step: 'offer', title: 'КП', status: invoice.offerId || invoice.offer_id ? 'ok' : 'info', value: invoice.offerId || invoice.offer_id ? 'КП связано' : 'КП не видно' },
-    { step: 'invoice', title: 'Счет', status: moneyStatus, value: invoices.length ? (invoice.status || 'счет есть') : 'счета нет' },
-    { step: 'shipment', title: 'Отгрузка', status: shortageQty > 0 ? 'danger' : (deliveries.length ? 'ok' : 'info'), value: deliveries.length ? `${shippedQty || plannedQty || 0} ${unit}`.trim() : 'нет данных' },
-    { step: 'acceptance', title: 'Приемка', status: shortageQty > 0 ? 'danger' : (receivedQty ? 'ok' : 'info'), value: shortageQty > 0 ? `недостача ${shortageQty} ${unit}`.trim() : `${receivedQty || 0} ${unit}`.trim() },
-    { step: 'primary_document', title: 'Накладная', status: warehouseInvoices.length ? 'ok' : 'warning', value: warehouseInvoice.number ? `№ ${warehouseInvoice.number}` : (warehouseInvoices.length ? 'есть' : 'не связана') },
-    { step: 'quality_control', title: 'Входной контроль', status: qualityDone ? 'ok' : 'warning', value: qualityDone ? 'проверен' : 'не закрыт' },
-    { step: 'warehouse', title: 'Склад', status: stock > 0 ? 'info' : 'warning', value: stock > 0 ? `${stock} ${unit || materials[0]?.unit || ''}`.trim() : 'остатка нет' },
+    { step: 'request', title: 'Заявка', status: requests.length ? 'ok' : 'info',
+      value: requests.length > 1 ? `заявок ${requests.length}` : requests.length ? `заявка ${requests[0].status || 'есть'}` : 'нет связи' },
+    { step: 'offer', title: 'КП', status: hasOffer ? 'ok' : 'info', value: hasOffer ? 'КП связано' : 'КП не видно' },
+    { step: 'invoice', title: 'Счет', status: moneyStatus,
+      value: invoices.length > 1 ? `счетов ${invoices.length}` : invoices.length ? (invoices[0].status || 'счет есть') : 'нет данных' },
+    ...deliverySteps(deliveries),
+    ...warehouseSteps(warehouseInvoices, inspections, materials),
     { step: 'work_journal', title: 'ЖПР', status: works.length ? 'info' : 'warning', value: works.length ? `${works.length} записей` : 'факта нет' },
   ];
 }
 
 function buildSignals({ pendingWorks, worksWithoutRoom, materialIssues, deliveries, invoices, hiddenActs, inspections }) {
   const signals = [];
-  const deliveryShortage = deliveries.find(row => toNumber(row.shortageQuantity || row.shortage_quantity) > 0 || (toNumber(row.plannedQuantity || row.planned_quantity) > 0 && toNumber(row.receivedQuantity || row.received_quantity) < toNumber(row.plannedQuantity || row.planned_quantity)));
-  if (materialIssues.length || deliveryShortage) {
+  const shortage = deliveries.some(row => receiptShortage(row) > 0);
+  const problem = deliveries.some(hasProblem);
+  if (materialIssues.length || problem) {
     signals.push({
       type: 'material',
       severity: 'red',
-      title: deliveryShortage ? 'Поставка принята не полностью' : 'Есть материальный риск',
-      explanation: deliveryShortage ? 'План поставки больше фактически принятого объема.' : 'Контроль материалов показывает строки на проверку или докупку.',
+      title: shortage ? 'Поставка принята не полностью' : problem ? 'Приёмка с замечаниями' : 'Есть материальный риск',
+      explanation: shortage ? 'Принято меньше, чем отгружено.' : problem ? 'Проверьте результат приёмки и качество товара.'
+        : 'Контроль материалов показывает строки на проверку или докупку.',
       nextAction: { type: 'open_source', label: 'Открыть материалы', enabledInSandbox: false },
     });
   }
@@ -177,7 +184,8 @@ function buildSignals({ pendingWorks, worksWithoutRoom, materialIssues, deliveri
       nextAction: { type: 'review_link', label: 'Проверить связь', enabledInSandbox: false },
     });
   }
-  const openActs = hiddenActs.filter(row => !FINISHED_STATUSES.has(row.status || '') || !row.signedCustomer || !row.signedSupervisor);
+  const openActs = hiddenActs.filter(row => !FINISHED_STATUSES.has(row.status || '')
+    || ACT_SIGNATURES.some(key => !String(row[key] || '').trim()));
   if (openActs.length) {
     signals.push({
       type: 'document',
@@ -187,7 +195,7 @@ function buildSignals({ pendingWorks, worksWithoutRoom, materialIssues, deliveri
       nextAction: { type: 'open_source', label: 'Открыть АОСР', enabledInSandbox: false },
     });
   }
-  const pendingInspections = inspections.filter(row => !row.inspected && row.status !== 'Закрыта');
+  const pendingInspections = inspections.filter(row => !inspectionClosed(row));
   if (pendingInspections.length) {
     signals.push({
       type: 'document',
@@ -268,7 +276,7 @@ export function buildDirectorMapContract({
   const projectName = project.name || '';
   const projectStages = projectRows(stages, project);
   const workRows = projectRows(workJournal, project).filter(row => !REJECTED_STATUSES.has(row.status || ''));
-  const supplyRows = projectRows(supplyRequests, project).filter(row => !REJECTED_STATUSES.has(row.status || ''));
+  const supplyRows = projectRows(supplyRequests, project).filter(row => !REJECTED_STATUSES.has(row.status) && !CANCELLED_REQUESTS.has(row.status));
   const deliveryRows = projectRows(supplyDeliveries, project).filter(row => !REJECTED_STATUSES.has(row.status || ''));
   const invoiceRows = projectRows(supplierInvoices, project).filter(row => !REJECTED_STATUSES.has(row.status || ''));
   const warehouseInvoiceRows = projectRows(warehouseInvoices, project).filter(row => !REJECTED_STATUSES.has(row.status || ''));
@@ -279,7 +287,8 @@ export function buildDirectorMapContract({
   const estimatePackages = unique(estimates.map(estimatePackageName));
   const sourceStages = projectStages.length ? projectStages : fallbackStagesFromPackages({
     project,
-    packages: estimatePackages,
+    packages: [...estimatePackages, ...warehouseInvoiceRows.filter(row => !billDelivery(row)).flatMap(billPackages),
+      ...[...materialRows, ...inspectionRows, ...actRows, ...invoiceRows].map(rowPackage)],
     workRows,
     supplyRows: [...supplyRows, ...deliveryRows],
   });
@@ -292,11 +301,11 @@ export function buildDirectorMapContract({
     const confirmedWorks = works.filter(row => row.status === 'Подтверждено');
     const pendingWorks = works.filter(row => PENDING_WORK_STATUSES.has(row.status || ''));
     const worksWithoutRoom = works.filter(row => !(row.roomName || row.room_name || row.zone || '').trim());
-    const requests = rowsForPackage(supplyRows, workPackage, title).filter(row => SUPPLY_PIPELINE_STATUSES.has(row.status || 'Новая'));
+    const requests = rowsForPackage(supplyRows, workPackage, title);
     const deliveries = rowsForPackage(deliveryRows, workPackage, title);
     const linkedInvoices = invoiceRows.filter(row => packageMatches(row, workPackage));
     const invoices = showFinance ? linkedInvoices : [];
-    const warehouseRows = rowsForPackage(warehouseInvoiceRows, workPackage, title);
+    const warehouseRows = billsForStage(warehouseInvoiceRows, deliveries, workPackage);
     const inspections = rowsForPackage(inspectionRows, workPackage, title);
     const acts = rowsForPackage(actRows, workPackage, title);
     const nodeMaterials = rowsForPackage(materialRows, workPackage, title);

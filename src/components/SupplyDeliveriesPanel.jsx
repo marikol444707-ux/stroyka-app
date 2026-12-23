@@ -4,10 +4,8 @@ import { API } from '../api';
 import SupplierGoodsReturn from '../features/supplier-payments/SupplierGoodsReturn';
 import ScanInvoiceModal from './ScanInvoiceModal';
 import UnifiedReceiptReview from './UnifiedReceiptReview';
+import { hasProblem, hasReceipt, receiptShortage } from '../utils/deliveryReceipt';
 
-const hasReceipt = delivery => Boolean(delivery.receivedAt) || ['Принято', 'Проблема'].includes(delivery.status);
-const hasProblem = delivery => delivery.status === 'Проблема'
-  || (hasReceipt(delivery) && ['Брак', 'Несоответствие', 'Недостача', 'Частично'].includes(delivery.qualityStatus));
 const unresolved = claim => ['Открыта', 'В работе'].includes(claim?.status);
 
 function SupplyDeliveriesPanel({
@@ -134,6 +132,7 @@ function SupplyDeliveriesPanel({
       {visibleDeliveries.map(delivery=>{
         const problem = hasProblem(delivery);
         const done = hasReceipt(delivery);
+        const shortage = receiptShortage(delivery);
         const stC = problem?C.danger:done?C.success:C.info;
         const stBg = problem?C.dangerLight:done?C.successLight:C.infoLight;
         const stBd = problem?C.dangerBorder:done?C.successBorder:C.infoBorder;
@@ -149,7 +148,7 @@ function SupplyDeliveriesPanel({
                 <p style={{color:C.textSec,margin:'3px 0',fontSize:'12px'}}>{delivery.shippedQuantity || delivery.plannedQuantity} {delivery.unit} · 🏗 {delivery.project || '—'} · {delivery.supplierName || 'Поставщик'}</p>
                 {done && <p style={{color:C.textSec,margin:'3px 0',fontSize:'12px'}}>
                   {delivery.receivedQuantity == null ? 'Принятое количество не указано' : `Принято: ${delivery.receivedQuantity} ${delivery.unit}`}
-                  {Number(delivery.shortageQuantity) > 0 ? ` · Недостача: ${delivery.shortageQuantity} ${delivery.unit}` : ''}
+                  {shortage > 0 ? ` · Недостача: ${shortage} ${delivery.unit}` : ''}
                 </p>}
                 {done && delivery.qualityStatus === 'Брак' && <p style={{color:C.danger,fontSize:'12px'}}>Брак — в доступный остаток не включён.</p>}
                 <p style={{color:C.textMuted,margin:0,fontSize:'11px'}}>ТТН/накладная: {delivery.waybillNumber || '—'}{delivery.vehicleNumber?' · авто '+delivery.vehicleNumber:''}{delivery.driverName?' · '+delivery.driverName:''}</p>

@@ -117,3 +117,10 @@ test('finds pending returns on older receipts without granting actions for anoth
   expect(screen.getByText('Материал 10')).toBeInTheDocument();
   expect(screen.getAllByText('Возврат поставщику')).toHaveLength(1);
 });
+
+test('a confirmed partial delivery without a saved shortage uses the quantity shipped, not the plan', () => {
+  render(<SupplyDeliveriesPanel {...props({ supplyDeliveries: [
+    delivery(8, {status: 'Принято', plannedQuantity: 20, shippedQuantity: 12, receivedQuantity: 10}),
+  ] })} />);
+  expect(screen.getByText('Принято: 10 шт · Недостача: 2 шт')).toBeInTheDocument();
+});

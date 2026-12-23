@@ -18,6 +18,7 @@ const stepIcons = {
 export default function DirectorMapSupplyChain({ item }) {
   const chain = item?.supplyChain || [];
   if (!chain.length) return null;
+  const needsReview = chain.some(step => ['danger', 'warning'].includes(getSupplyStepTone(step.status)));
 
   return (
     <section className="dm-section dm-supply-chain">
@@ -26,7 +27,7 @@ export default function DirectorMapSupplyChain({ item }) {
           <h2>Цепочка поставки по выбранному этапу</h2>
           <p>{item.workPackage} · {item.zone}</p>
         </div>
-        <span className="dm-pill dm-tone-danger">поставка в фокусе</span>
+        {needsReview && <span className="dm-pill dm-tone-warning">есть замечания</span>}
       </div>
 
       <div className="dm-chain-grid">
