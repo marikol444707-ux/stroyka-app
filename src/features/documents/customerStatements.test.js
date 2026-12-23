@@ -86,6 +86,8 @@ test('signed brigade and interim acts can share a number but never the same work
     const internal=await open(kind,{},'performer');
     expect(internal).toContain('160,00 ₽');
     expect(internal).toContain('Акт бригады № 4');
+    expect(internal).toContain('Стоимость работ по актам до удержаний');
+    expect(internal).not.toContain('ВСЕГО к оплате');
     expect(internal).not.toContain('549,40');
   }
   for(const basis of ['customer','performer']){

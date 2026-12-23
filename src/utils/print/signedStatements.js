@@ -127,7 +127,9 @@ export function signedStatement(kind, project, context, settings={}) {
     }
     html+='</table><table><tr><td>Итого по разделу</td><td>'+amount(subtotal)+'</td></tr></table>';
   });
-  const label='Стоимость работ по актам до удержаний';
+  const label=acts.some(a=>a.sourceType==='brigade_contract')
+    ? 'Стоимость работ по актам до удержаний '
+    : (kind==='КС-2'?'ВСЕГО к оплате: ':'ИТОГО выполнено работ:');
   html+='<table><tr><td><b>'+label+'</b></td><td><b>'+amount(total)+'</b></td></tr></table>';
   return html+'<p>Сдал — '+text(sender)+'</p><p>Принял — '+text(receiver)+'</p></section>';
 }
