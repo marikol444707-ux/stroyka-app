@@ -3,6 +3,7 @@
 from ..warehouse_history.clock import movement_timestamp
 from ..warehouse_history.movements import insert_movement
 from .performer import journal_staff_id_sql
+from .assigned_estimate import assigned_estimate
 from ..money import amount_column, cents
 from .service import mask_journal_submission
 from decimal import Decimal
@@ -319,6 +320,16 @@ def register_work_journal_write_module(app, deps):
             journal_estimate_item_key = w.estimateItemKey
             if str(journal_estimate_item_key or "").startswith("pricelist:"):
                 journal_estimate_item_key = ""
+            contract_item_id = w.contractItemId
+            assigned_item = None
+            if user_role in WORKER_EXECUTION_ROLES:
+                assigned_item = _worker_contract_item_for_work(
+                    cur, _current_user, w.project, journal_description, contract_item_id,
+                    work_package, journal_estimate_item_key,
+                )
+                journal_estimate_id, journal_estimate_item_key = assigned_estimate(
+                    cur, journal_project, assigned_item, journal_estimate_id, journal_estimate_item_key,
+                )
             if journal_estimate_id:
                 journal_estimate = resolve_estimate_parent(cur, _current_user, journal_estimate_id)
                 require_work_journal_parent_owner(journal_estimate, journal_project, "Смета")
@@ -329,7 +340,7 @@ def register_work_journal_write_module(app, deps):
                     work_package=work_package,
                     estimate_item_key=journal_estimate_item_key,
                     section_name=w.sectionName,
-                    item_name=w.description,
+                    item_name="" if journal_estimate_item_key else w.description,
                 )
                 journal_section_name = estimate_work_item.get("sectionName") or journal_section_name
                 journal_description = estimate_work_item.get("name") or journal_description
@@ -381,17 +392,7 @@ def register_work_journal_write_module(app, deps):
 
             import json as _json
             materials_json = _json.dumps(work_material_service.public_items(used) if use_material_v2 else used, ensure_ascii=False) if used else None
-            contract_item_id = w.contractItemId
             if user_role in WORKER_EXECUTION_ROLES:
-                assigned_item = _worker_contract_item_for_work(
-                    cur,
-                    _current_user,
-                    w.project,
-                    journal_description,
-                    contract_item_id,
-                    journal_work_package,
-                    journal_estimate_item_key,
-                )
                 _validate_contract_item_capacity(assigned_item, w.quantity)
                 contract_item_id = assigned_item.get("id")
                 execution_price = _float_or_zero(assigned_item.get("price_brigade"))
@@ -441,7 +442,9 @@ def register_work_journal_write_module(app, deps):
                          w.comment,w.photoUrl,materials_json,
                          journal_estimate_id,journal_section_name,w.responsibleItr,w.weather,w.timeStart,w.timeEnd,
                          journal_hidden_work,w.qualityStatus,w.normatives,w.projectDocs,
-                         journal_work_package,journal_room_id,journal_room_name,w.surface,w.estimateItemName or journal_description,journal_estimate_item_key,
+                         journal_work_package,journal_room_id,journal_room_name,w.surface,
+                         journal_description if assigned_item else (w.estimateItemName or journal_description),
+                         journal_estimate_item_key,
                          contract_item_id,customer_price,customer_total,execution_price,execution_total,execution_mode,
                          journal_project["id"]))
             row = cur.fetchone()

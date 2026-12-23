@@ -447,6 +447,41 @@ class MaterialSettlementPostgresTests(unittest.TestCase):
             "contractId": contract, "paidDate": "2026-12-22", "amount": amount,
         }, expected=expected)
 
+    def test_project_and_director_count_signed_brigade_work_once_at_gross(self):
+        from psycopg2.extras import RealDictCursor
+        from ..projects.summary import attach_signed_totals
+        from ..director_agent.read_tools import build_director_agent_tools, execute_director_agent_read_query
+
+        def card():
+            project = {"id": self.f["projectId"], "companyId": 2}
+            db = self.main.get_db()
+            try:
+                with db, db.cursor(cursor_factory=RealDictCursor) as cur:
+                    attach_signed_totals(cur, [project], {2: {"role": "директор"}},
+                                         {"mode": "company", "companyId": 2})
+            finally:
+                db.close()
+            return project["signedActSummary"]
+
+        self.confirm_defect()
+        act, _ = self.create_act()
+        self.assertEqual(card(), {"count": 0, "total": 0})
+        self.sign_act(act["id"])
+        self.assertEqual(card(), {"count": 1, "total": 10})
+        for remaining in ("6.00", "3.00"):
+            self.api("director", "POST", "/brigade-payments", self.payment_payload(
+                act["id"], "3.00", expectedRemainingAmount=remaining))
+            self.assertEqual(card(), {"count": 1, "total": 10})
+        self.sql("""INSERT INTO interim_acts(company_id,project,status,source_type,total_amount)
+                    VALUES(2,%s,'Подписан','daily_work',10),(2,%s,'Подписан','',15.11),
+                          (3,%s,'Подписан','',1000)""", (self.f["project"],) * 3)
+        self.assertEqual(card(), {"count": 2, "total": 25.11})
+        tools = build_director_agent_tools(lambda sql, params=(): execute_director_agent_read_query(
+            sql, params, connection_factory=self.main.get_db))
+        args = {"view": "signed_acts", "project": self.f["project"]}
+        row, = tools["finances"]["fn"](args, [2])
+        self.assertEqual((row["count"], row["total"]), (2, Decimal("25.11")))
+
     def test_equal_instalments_on_signed_act_both_reach_project_report(self):
         act, _ = self.create_act()
         self.sign_act(act["id"])

@@ -1,5 +1,8 @@
 """Contractual lines needed to prepare a statement without opening the estimate."""
 import json
+from collections import Counter
+
+from ..estimate_access.journal_keys import statement_keys
 
 from ..customer_cabinet.estimates import ITEM_FIELDS
 from ..work_journal.service import work_journal_project_join_sql
@@ -36,16 +39,22 @@ def signed_line_keys(cur, company_id, project_id):
 
 
 def statement_sections(sections, estimate_id, keys):
+    # Do not expose a second line to accounting when an alias is ambiguous.
+    matches = {}
+    counts = Counter()
+    for si, section in enumerate(sections):
+        for ii, item in enumerate(section.get('items') or []):
+            parents = [int(v) for v in item.get('statementParents', '').split(',') if v]
+            matched = {(owner, value) for owner in [estimate_id, *parents]
+                       for value in statement_keys(owner, si, ii, item) if (owner, value) in keys}
+            matches[si, ii] = matched
+            counts.update(matched)
     result = []
     for si, section in enumerate(sections):
         items = []
         for ii, item in enumerate(section.get('items') or []):
             position = f'{estimate_id}:{si}:{ii}'
-            parents = [int(v) for v in item.get('statementParents', '').split(',') if v]
-            if (None, position) in keys or any(
-                (owner, str(v)) in keys for owner in [estimate_id, *parents]
-                for v in (f'{owner}:{si}:{ii}', item.get('id'), item.get('workKey')) if v is not None
-            ):
+            if (None, position) in keys or any(counts[key] == 1 for key in matches[si, ii]):
                 items.append({k: v for k, v in item.items() if k in ITEM_FIELDS
                               and isinstance(v, (str, int, float, bool))})
             else:

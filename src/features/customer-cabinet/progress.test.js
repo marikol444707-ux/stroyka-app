@@ -7,6 +7,15 @@ test('progress uses confirmed quantities, not estimate done or internal spending
   const result = customerProgress(project, estimates, [entry, { ...entry, status: 'На проверке', quantity: 7 }, { ...entry, companyId: 9 }]);
   expect(result).toMatchObject({ percent: 30, plan: 1000, done: 300, source: 'confirmed' });
 });
+test.each(['estimateItemKey', 'estimate_item_key'])('assignment key %s links confirmed partial work without matching by name', field => {
+  const row = {...estimates[0].sections[0].items[0], [field]: 'issued-1'};
+  const single = [{...estimates[0], sections:[{name:'Works',items:[row]}]}];
+  const work = {...entry, estimateId:7, estimateItemKey:'issued-1'};
+  expect(customerProgress(project, single, [work])).toMatchObject({source:'confirmed', done:300});
+  expect(customerProgress(project, single, [{...work, estimateId:8}]).source).toBe('unlinked');
+  single[0].sections[0].items.push({...row, [field]:'issued-2', workKey:'issued-1'});
+  expect(customerProgress(project, single, [work]).source).toBe('unlinked');
+});
 test('completion cannot exceed the planned quantity', () => {
   expect(customerProgress(project, estimates, [{ ...entry, quantity: 30 }]).percent).toBe(100);
 });

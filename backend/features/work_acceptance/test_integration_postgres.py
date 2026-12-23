@@ -174,19 +174,42 @@ class WorkAcceptanceIntegrationPostgresTests(unittest.TestCase):
             "customerPricePerUnit": 999, "customerTotal": 1998, "executionPricePerUnit": 999,
         }
         submitted = self.api("other_worker", "POST", "/work-journal", payload)
+        self.assertEqual((submitted["estimate_id"], submitted["estimate_item_key"]), (estimate_id, key))
         journal_id = submitted["id"]
         replay = self.api("other_worker", "POST", "/work-journal", payload)
         self.assertEqual(replay["id"], journal_id)
         for response in (submitted, replay):
-            for key in ("customer_price_per_unit", "customer_total", "customer_price_per_unit_money",
-                        "customer_total_money", "customerPricePerUnit", "customerTotal"):
-                self.assertFalse(response.get(key), key)
+            for field in ("customer_price_per_unit", "customer_total", "customer_price_per_unit_money",
+                          "customer_total_money", "customerPricePerUnit", "customerTotal"):
+                self.assertFalse(response.get(field), field)
         self.assertEqual(self.sql("SELECT status,execution_total FROM work_journal WHERE id=%s",
                                   (journal_id,)), [("На проверке", 120)])
         self.review(journal_id)
         accepted = self.api("other_worker", "GET", f"/brigade-contract-items/{contract_id}")[0]
         self.assertEqual(accepted["doneQuantity"], 2)
         self.assertEqual(accepted["status"], "В работе")
+        raw = self.sql("SELECT sections_json FROM estimates WHERE id=%s", (estimate_id,))[0][0]
+        updated = json.loads(raw) if isinstance(raw, str) else raw
+        self.assertEqual(updated[0]["items"][0]["doneQuantity"], 2)
+        for changed in ({"estimateId": estimate_id, "estimateItemKey": key + "-unselected"},
+                        {"estimateId": estimate_id + 100000}, {"estimateItemKey": "unrelated"}):
+            self.api("other_worker", "POST", "/work-journal", dict(
+                payload, requestId=str(uuid4()), date="2026-10-12", **changed), expected=409)
+        # A stable key cannot silently move onto a different row or coexist
+        # with a matching alias on a neighbour.
+        for change in ({"workKey": key}, {"estimateItemKey": key}):
+            ambiguous = json.loads(json.dumps(updated))
+            ambiguous[0]["items"][1].update(change)
+            self.sql("UPDATE estimates SET sections_json=%s WHERE id=%s", (json.dumps(ambiguous), estimate_id))
+            self.api("other_worker", "POST", "/work-journal", dict(
+                payload, requestId=str(uuid4()), date="2026-10-12"), expected=409)
+        updated[0]["items"].reverse()
+        self.sql("UPDATE estimates SET sections_json=%s WHERE id=%s", (json.dumps(updated), estimate_id))
+        self.api("other_worker", "POST", "/work-journal", dict(
+            payload, requestId=str(uuid4()), date="2026-10-12"), expected=409)
+        self.sql("UPDATE estimates SET sections_json=%s WHERE id=%s", (raw, estimate_id))
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM work_journal WHERE contract_item_id=%s",
+                                  (item["id"],)), [(1,)])
 
         def visible(actor):
             return next(row for row in self.api(actor, "GET", "/work-journal") if row["id"] == journal_id)

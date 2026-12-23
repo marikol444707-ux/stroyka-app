@@ -36,7 +36,7 @@ const stableEstimates = (field, key) => [{ ...estimates[0], sections: [{ name: '
   { ...estimates[0].sections[0].items[1] },
 ] }] }];
 
-test.each(['id', 'workKey'])('confirmed master work prices exact item.%s within its estimate', field => {
+test.each(['id', 'workKey', 'estimateItemKey', 'estimate_item_key'])('confirmed master work prices exact item.%s within its estimate', field => {
   const result = customerActRows(project, stableEstimates(field, 'master-work-1'), [
     { ...entry, estimateId: 7, estimateItemKey: 'master-work-1' },
   ], []);
@@ -44,7 +44,7 @@ test.each(['id', 'workKey'])('confirmed master work prices exact item.%s within 
   expect(result.sourceItems[0]).toMatchObject({ quantity: 0.25, pricePerUnit: 200, total: 50 });
 });
 
-test.each(['id', 'workKey'])('stable item.%s cannot be priced without the exact estimateId', field => {
+test.each(['id', 'workKey', 'estimateItemKey', 'estimate_item_key'])('stable item.%s cannot be priced without the exact estimateId', field => {
   for (const estimateId of [undefined, null, '', 0, 8]) {
     expect(() => customerActRows(project, stableEstimates(field, 'master-work-1'), [
       { ...entry, estimateId, estimateItemKey: 'master-work-1' },
@@ -52,7 +52,7 @@ test.each(['id', 'workKey'])('stable item.%s cannot be priced without the exact 
   }
 });
 
-test.each(['id', 'workKey'])('repeated item.%s in one estimate cannot produce an act', field => {
+test.each(['id', 'workKey', 'estimateItemKey', 'estimate_item_key'])('repeated item.%s in one estimate cannot produce an act', field => {
   const ambiguous = stableEstimates(field, 'master-work-1');
   ambiguous[0].sections[0].items[1][field] = 'master-work-1';
   expect(() => customerActRows(project, ambiguous, [

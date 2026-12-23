@@ -11,7 +11,7 @@ export function createJournalLineLinks() {
       positions.set(position, String(estimateId));
       const parents = String(item.statementParents || '').split(',').filter(id => /^[1-9][0-9]*$/.test(id));
       for (const owner of [estimateId, ...parents]) {
-        for (const value of [`${owner}:${sectionIndex}:${itemIndex}`, item.id, item.workKey]) {
+        for (const value of [`${owner}:${sectionIndex}:${itemIndex}`, item.id, item.workKey, item.estimateItemKey, item.estimate_item_key]) {
           if (value === null || value === undefined || String(value) === '') continue;
           const key = aliasKey(owner, value);
           aliases.set(key, aliases.has(key) && aliases.get(key) !== position ? null : position);

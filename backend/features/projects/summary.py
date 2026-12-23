@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from ..estimates.calculations import _estimate_item_total_for_summary, _estimate_item_type_backend
 from ..work_journal.service import work_journal_project_join_sql
+from ..estimate_access.journal_keys import statement_keys
 
 SUMMARY_ROLES = {'директор', 'зам_директора', 'бухгалтер', 'главный_инженер', 'сметчик', 'заказчик', 'технадзор', 'стройконтроль'}
 CENT = Decimal('0.01')
@@ -37,10 +38,8 @@ def summarize(project, estimates, entries, fetch=None):
                 lines[position] = (qty, total)
                 parents = [int(v) for v in item.get('statementParents', '').split(',') if v] if fetch else []
                 for owner in [eid, *parents]:
-                    for key in (f'{owner}:{si}:{index}', item.get('workKey'), item.get('id')):
-                        if key is None or key == '':
-                            continue
-                        alias = (owner, str(key))
+                    for key in statement_keys(owner, si, index, item):
+                        alias = (owner, key)
                         aliases[alias] = position if aliases.get(alias, position) == position else None
     if plan <= 0:
         return None
@@ -120,21 +119,25 @@ def attach_signed_totals(cur, projects, actors, context):
     visible = {p['id']: p for p in projects if p['companyId'] == cid}
     if not visible:
         return
-    from ..money import amount_column
-    total = amount_column('interim_acts', 'total_amount', cur)
+    from .signed_acts import signed_act_rows
+
+    def fetch(sql, params):
+        cur.execute(sql, params)
+        return cur.fetchall()
+
+    rows, params = signed_act_rows(fetch, cid)
     cur.execute(f"""
         WITH unique_names AS (
             SELECT btrim(name) AS name, min(id) AS id
               FROM projects WHERE company_id=%s AND btrim(name)<>''
              GROUP BY btrim(name) HAVING count(*)=1
         )
-        SELECT p.id, count(interim_acts.id) AS number, coalesce(sum({total}),0) AS closed,
-               count(interim_acts.id) FILTER (WHERE interim_acts.total_amount IS NULL) AS missing
+        SELECT p.id, count(a.id) AS number, coalesce(sum(a.amount),0) AS closed,
+               count(a.id) FILTER (WHERE a.amount IS NULL) AS missing
           FROM unique_names p
-          LEFT JOIN interim_acts ON interim_acts.company_id=%s AND btrim(interim_acts.project)=p.name
-           AND interim_acts.status IN ('Подписан','Оплачен','Частично оплачен','Оплачен частично')
+          LEFT JOIN ({rows}) a ON a.project=p.name AND (a.project_id IS NULL OR a.project_id=p.id)
          WHERE p.id=ANY(%s)
-         GROUP BY p.id""", (cid, cid, list(visible)))
+         GROUP BY p.id""", (cid, *params, list(visible)))
     for p in visible.values():
         p['signedActSummary'] = None
     for row in cur.fetchall():
