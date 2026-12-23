@@ -19,3 +19,9 @@ export function readRubleInput(value) {
   const cents = paymentKopecks(grouped ? raw.replace(/[ \u00a0\u202f]/g, '') : raw);
   return cents === null ? null : cents / 100;
 }
+
+// Some ledger endpoints require decimal strings, including an explicit zero.
+export function rubleInputText(value) {
+  const amount = readRubleInput(value);
+  return amount === null ? null : String(amount);
+}

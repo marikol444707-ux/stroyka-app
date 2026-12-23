@@ -8,7 +8,7 @@ const response=result=>({ok:true,json:async()=>result});
 const open=async()=>{fireEvent.click(screen.getByText('Обновить выдачи инструмента'));await screen.findByLabelText('Сумма удержания 1');};
 const fill=()=>{
  fireEvent.change(screen.getByLabelText('Акт удержания 1'),{target:{value:'10'}});
- fireEvent.change(screen.getByLabelText('Сумма удержания 1'),{target:{value:'600'}});
+ fireEvent.change(screen.getByLabelText('Сумма удержания 1'),{target:{value:'600,25'}});
  fireEvent.change(screen.getByLabelText('Основание распределения 1'),{target:{value:'Документы проверены'}});
  fireEvent.click(screen.getByLabelText('Подтверждаю распределение по выбранному акту или месяцу'));
 };
@@ -20,10 +20,10 @@ test('one request; conflict keeps draft and does not refresh or retry',async()=>
  const refreshData=jest.fn();render(<ToolDeductionPanel {...props} refreshData={refreshData}/>);await open();fill();
  const save=screen.getByText('Сохранить распределение');fireEvent.click(save);fireEvent.click(save);
  expect(fetch).toHaveBeenCalledTimes(2);
- expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({expectedRevision:1,actId:10,amount:'600',basis:'Документы проверены',confirmed:true});
+ expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({expectedRevision:1,actId:10,amount:'600.25',basis:'Документы проверены',confirmed:true});
  await act(async()=>finish({ok:false,status:409,json:async()=>({detail:'Распределение изменено в другой вкладке'})}));
  expect(screen.getByRole('alert')).toHaveTextContent('другой вкладке');
- expect(screen.getByLabelText('Сумма удержания 1')).toHaveValue(600);expect(refreshData).not.toHaveBeenCalled();
+ expect(screen.getByLabelText('Сумма удержания 1')).toHaveValue('600,25');expect(refreshData).not.toHaveBeenCalled();
  expect(fetch).toHaveBeenCalledTimes(2);
 });
 
@@ -39,7 +39,7 @@ test('legacy source requires exact staff, project and explicit previous deductio
  const source={sourceKey:'history:10',history_id:10,tool_id:1,name:'Дрель',cost:1000,expectedState:'before'};
  fetch.mockResolvedValueOnce(response({...data,reviewed:[],sources:[source]}));
  render(<ToolDeductionPanel {...props}/>);fireEvent.click(screen.getByText('Обновить выдачи инструмента'));
- const previous=await screen.findByLabelText('Ранее удержано history:10');expect(previous).toHaveValue(null);
+ const previous=await screen.findByLabelText('Ранее удержано history:10');expect(previous).toHaveValue('');
  const save=screen.getByText('Подтвердить выдачу для распределения');expect(save).toBeDisabled();
  fireEvent.change(screen.getByLabelText('Получатель history:10'),{target:{value:'100'}});
  fireEvent.change(screen.getByLabelText('Объект history:10'),{target:{value:'19'}});
@@ -53,7 +53,7 @@ const correctionData={...data,staff:[...data.staff,{id:102,name:'Другой с
 const fillCorrection=()=>{
  fireEvent.click(screen.getByText('Исправить первоначальную сверку'));
  fireEvent.change(screen.getByLabelText('Исправленный получатель 1'),{target:{value:'102'}});
- fireEvent.change(screen.getByLabelText('Исправленная стоимость 1'),{target:{value:'800.25'}});
+ fireEvent.change(screen.getByLabelText('Исправленная стоимость 1'),{target:{value:'800,25'}});
  fireEvent.change(screen.getByLabelText('Причина исправления 1'),{target:{value:'Исправленная накладная'}});
  fireEvent.click(screen.getByLabelText('Подтверждаю исправленные данные по документам'));
 };
@@ -66,7 +66,7 @@ test('correction conflict retains exact recipient and cost without retry or refr
  expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({expectedRevision:1,staffId:102,amount:'800.25',basis:'Исправленная накладная',confirmed:true});
  await act(async()=>finish({ok:false,status:409,json:async()=>({detail:'Данные изменены в другой вкладке'})}));
  expect(screen.getByRole('alert')).toHaveTextContent('другой вкладке');
- expect(screen.getByLabelText('Исправленный получатель 1')).toHaveValue('102');expect(screen.getByLabelText('Исправленная стоимость 1')).toHaveValue(800.25);
+ expect(screen.getByLabelText('Исправленный получатель 1')).toHaveValue('102');expect(screen.getByLabelText('Исправленная стоимость 1')).toHaveValue('800,25');
  expect(refreshData).not.toHaveBeenCalled();expect(fetch).toHaveBeenCalledTimes(2);
 });
 test('acknowledged correction reloads confirmed values and shows before/after history',async()=>{
