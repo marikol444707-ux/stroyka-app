@@ -29,7 +29,8 @@ export default function useProgressData(project, userId, refreshVersion) {
       .then(([estimates, journal]) => {
         const owner = { id: projectId, companyId };
         if (current) setState({ scope, loading: false,
-          estimates: estimates.filter(row => customerProjectRecord(row, owner) && row.status === 'Активная' && estimateKind(row) === 'Заказчик'),
+          estimates: estimates.filter(row => customerProjectRecord(row, owner) && !row.isTemplate
+            && row.status === 'Активная' && estimateKind(row) === 'Заказчик'),
           journal: journal.filter(row => customerProjectRecord(row, owner) && row.status === 'Подтверждено') });
       })
       .catch(() => { if (current) setState({ scope, loading: false, error: 'Не удалось загрузить данные прогресса. Обновите страницу.', estimates: [], journal: [] }); })

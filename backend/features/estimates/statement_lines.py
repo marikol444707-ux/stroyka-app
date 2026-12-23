@@ -46,7 +46,7 @@ def statement_sections(sections, estimate_id, keys):
                 (owner, str(v)) in keys for owner in [estimate_id, *parents]
                 for v in (f'{owner}:{si}:{ii}', item.get('id'), item.get('workKey')) if v is not None
             ):
-                items.append({k: v for k, v in item.items() if k in ITEM_FIELDS | {'workKey'}
+                items.append({k: v for k, v in item.items() if k in ITEM_FIELDS
                               and isinstance(v, (str, int, float, bool))})
             else:
                 # Keep old positional keys stable without disclosing the omitted line.

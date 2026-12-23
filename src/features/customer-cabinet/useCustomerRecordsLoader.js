@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { customerPaymentTotal } from './paymentTotal';
 import { customerProject } from './projectSelection';
 
 const resources = {
@@ -51,8 +52,11 @@ export default function useCustomerRecordsLoader(ctx) {
         if (rows.some(row => !row || Number(row.companyId) !== companyId || Number(row.projectId) !== projectId
             || (kind === 'warranty' ? Number(row.createdByUserId) !== Number(inputs.user.id)
               : (kind === 'extraWorks' || kind === 'hiddenActs') ? typeof row.revision !== 'string'
-                : kind === 'payments' ? !Number.isFinite(Number(row.amount)) || Number(row.amount) <= 0 : row.side !== 'customer'))) {
+                : kind !== 'payments' && row.side !== 'customer'))) {
           throw new Error('Сервер не подтвердил принадлежность данных. Повторите загрузку.');
+        }
+        if (kind === 'payments' && customerPaymentTotal(rows) === null) {
+          throw new Error('Не удалось сверить платежи. Обновите данные.');
         }
         if (current()) {
           inputs[setter]?.(rows);

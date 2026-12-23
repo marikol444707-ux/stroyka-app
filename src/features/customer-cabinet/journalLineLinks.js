@@ -1,3 +1,5 @@
+import { positiveId } from './projectSelection';
+
 // Keep stable row IDs scoped to the estimate. Never choose by work name.
 export function createJournalLineLinks() {
   const aliases = new Map();
@@ -26,5 +28,17 @@ export function createJournalLineLinks() {
       const estimateId = positions.get(value);
       return estimateId ? aliases.get(aliasKey(estimateId, value)) || null : null;
     },
+  };
+}
+
+// Call after filtering by project and status. Older local records may lack ids.
+export function createJournalIdCheck() {
+  const seen = new Set();
+  return entry => {
+    if (entry.id == null) return true;
+    const id = positiveId(entry.id);
+    if (!id || seen.has(id)) return false;
+    seen.add(id);
+    return true;
   };
 }

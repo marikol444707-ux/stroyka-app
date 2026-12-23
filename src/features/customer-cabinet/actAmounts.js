@@ -1,5 +1,5 @@
 import { roundKopecks } from '../../utils/formatMoney';
-import { createJournalLineLinks } from './journalLineLinks';
+import { createJournalIdCheck, createJournalLineLinks } from './journalLineLinks';
 import { estimateSectionsOf, estimateItemTotal, isEstimateWorkItem, estimatePackage } from '../../utils/estimateUtils';
 import { customerProjectRecord } from './projectSelection';
 
@@ -11,6 +11,7 @@ export function customerActRows(project, estimates = [], journal = [], offers = 
       || new Set(estimates.map(estimatePackage)).size !== estimates.length) invalid();
   const lines = new Map();
   const links = createJournalLineLinks();
+  const acceptId = createJournalIdCheck();
   for (const estimate of estimates) {
     for (const [sectionIndex, section] of estimateSectionsOf(estimate).entries()) {
       for (const [itemIndex, item] of (section.items || []).entries()) {
@@ -28,7 +29,7 @@ export function customerActRows(project, estimates = [], journal = [], offers = 
   const prior=new Set(previous);
   for (const entry of [...previous, ...journal]) {
     if (!customerProjectRecord(entry, project) || entry.status !== 'Подтверждено') continue;
-    if (!positive(entry.quantity)) invalid();
+    if (!acceptId(entry) || !positive(entry.quantity)) invalid();
     let line, key;
     if (entry.unexpectedWorkId) {
       const offer = extra.get(Number(entry.unexpectedWorkId));

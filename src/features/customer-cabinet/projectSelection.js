@@ -1,4 +1,4 @@
-const positiveId = value => (typeof value === 'number' || typeof value === 'string')
+export const positiveId = value => (typeof value === 'number' || typeof value === 'string')
   && Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
 
 // Display selection only. The API must independently enforce the same ownership.

@@ -53,3 +53,15 @@ test('late response from previous company cannot overwrite the new scope', async
   expect(result.current.state.documents.scope).toContain('7:3:');
   expect(result.current.state.documents.status).toBe('ready');
 });
+
+test.each([
+  [[{ id: 1, amount: 20 }, { id: '1', amount: 20 }]],
+  [[{ id: 1, amount: '10.005' }]],
+  [[{ id: 1, amount: true }]],
+])('an invalid payment snapshot fails independently of documents %j', async payments => {
+  const rows = payments.map(row => ({ ...row, companyId: 2, projectId: 3 }));
+  global.fetch = jest.fn(async url => ({ ok: true, json: async () => url.includes('/project-payments/') ? rows : [] }));
+  const { result } = renderHook(() => useHarness());
+  await waitFor(() => expect(result.current.state.payments?.status).toBe('error'));
+  expect(result.current.state.documents.status).toBe('ready');
+});

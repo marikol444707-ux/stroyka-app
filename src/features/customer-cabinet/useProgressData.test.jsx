@@ -34,3 +34,15 @@ test('late data for a previous object never replaces the new object', async () =
   await act(async () => { for (const resolve of pending.slice(2)) resolve({ ok: true, json: async () => [] }); });
   expect(screen.getByText('[]')).toBeTruthy();
 });
+
+test('a project template is not an active contract even if the status matches', async () => {
+  const row = { companyId: 2, projectId: 3, status: 'Активная', smetaType: 'Заказчик' };
+  global.fetch = jest.fn(async url => ({ ok: true, json: async () => url.includes('/estimates')
+    ? [{ ...row, id: 7 }, { ...row, id: 8, isTemplate: true }] : [] }));
+  function Estimates() {
+    const data = useProgressData({ id: 3, companyId: 2, name: 'Site' }, 7, 'stable');
+    return <p>{data.loading ? 'loading' : data.estimates.map(e => e.id).join(',')}</p>;
+  }
+  render(<Estimates />);
+  await screen.findByText('7');
+});
