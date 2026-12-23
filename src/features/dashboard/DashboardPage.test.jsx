@@ -1,5 +1,5 @@
 import React from 'react';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import DashboardPage from './DashboardPage';
 import { projectPaymentSignedAmountValue } from '../../utils/projectPaymentUtils';
 
@@ -89,4 +89,12 @@ test.each([
     actions={{projectPlanDone: p => ({source:'manual', percent:p.progress})}}/>);
   expect(mockStatsGrid.mock.calls[0][0]).toMatchObject({avgProg,progressLabel});
   if (items[0].progress && !items[0].estimateSummary) expect(getAllByText('Ручная оценка').length).toBeGreaterThan(0);
+});
+
+
+test('dashboard does not confuse missing progress with low progress', () => {
+  const {rerender} = render(<DashboardPage ui={{C:{},isMobile:true}} data={{initialDataLoaded:true,user:{role:'директор'},projects:[{id:1,name:'Не рассчитан',status:'В работе',estimateSummary:{source:'unlinked',percent:null}}]}} actions={{}}/>);
+  expect(screen.queryByText(/AI: низкий темп/)).toBeNull();
+  rerender(<DashboardPage ui={{C:{},isMobile:true}} data={{initialDataLoaded:true,user:{role:'директор'},projects:[{id:1,name:'Рассчитан',status:'В работе',estimateSummary:{source:'confirmed',percent:0}}]}} actions={{}}/>);
+  expect(screen.getByText(/AI: низкий темп/)).toBeInTheDocument();
 });

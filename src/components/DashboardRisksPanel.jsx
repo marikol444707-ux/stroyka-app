@@ -2,6 +2,7 @@ import React from 'react';
 
 export default function DashboardRisksPanel({
   risks,
+  isMobile=false,
   setShowReimburseModal,
   setActivePage,
   setWarehouseTab,
@@ -13,8 +14,8 @@ export default function DashboardRisksPanel({
   const changeWarehouseTab = typeof setWarehouseTab === 'function' ? setWarehouseTab : () => {};
 
   return (
-    <div style={{background:'rgba(17,24,39,.88)',border:'1px solid rgba(148,163,184,.18)',borderRadius:'22px',padding:'20px',backdropFilter:'blur(24px)'}}>
-      <h2 style={{margin:'0 0 12px',fontSize:'17px',color:'#f8fafc',display:'flex',alignItems:'center',gap:'8px'}}>⚠️ Предупреждения системы {safeRisks.length>0&&<span style={{fontSize:'12px',padding:'2px 8px',borderRadius:'10px',background:'rgba(239,68,68,.2)',color:'#fca5a5',fontWeight:'700'}}>{safeRisks.length}</span>}</h2>
+    <div style={{background:'rgba(17,24,39,.88)',border:'1px solid rgba(148,163,184,.18)',borderRadius:isMobile?'14px':'22px',padding:isMobile?'12px':'20px',backdropFilter:isMobile?'none':'blur(24px)'}}>
+      <h2 style={{margin:isMobile?'0 0 8px':'0 0 12px',fontSize:isMobile?'15px':'17px',color:'#f8fafc',display:'flex',alignItems:'center',gap:'8px'}}>⚠️ Предупреждения системы {safeRisks.length>0&&<span style={{fontSize:'12px',padding:'2px 8px',borderRadius:'10px',background:'rgba(239,68,68,.2)',color:'#fca5a5',fontWeight:'700'}}>{safeRisks.length}</span>}</h2>
       {safeRisks.length>0?safeRisks.map((r,i)=>{
         const cdng=r.severity==='danger';
         const isClickable = r.page || r.action;
@@ -23,7 +24,7 @@ export default function DashboardRisksPanel({
           if (r.projectId && typeof openProject === 'function') openProject({projectId: r.projectId, tab: r.projectTab, tabGroup: r.tabGroup});
           if (r.page) { goToPage(r.page); if (r.tab) changeWarehouseTab(r.tab); }
         };
-        return(<div key={i} onClick={isClickable?handleClick:undefined} style={{padding:'10px 12px',borderRadius:'12px',background:cdng?'rgba(239,68,68,.10)':'rgba(245,158,11,.10)',border:'1px solid '+(cdng?'rgba(239,68,68,.22)':'rgba(245,158,11,.24)'),color:cdng?'#fca5a5':'#fcd34d',fontSize:'12px',marginBottom:'8px',display:'flex',gap:'8px',alignItems:'flex-start',cursor:isClickable?'pointer':'default',transition:'transform 0.15s'}} onMouseEnter={e=>{if(isClickable) e.currentTarget.style.transform='translateX(2px)';}} onMouseLeave={e=>{e.currentTarget.style.transform='';}}>
+        return(<div key={i} onClick={isClickable?handleClick:undefined} style={{padding:isMobile?'8px':'10px 12px',borderRadius:isMobile?'8px':'12px',background:cdng?'rgba(239,68,68,.10)':'rgba(245,158,11,.10)',border:'1px solid '+(cdng?'rgba(239,68,68,.22)':'rgba(245,158,11,.24)'),color:cdng?'#fca5a5':'#fcd34d',fontSize:'12px',marginBottom:'8px',display:'flex',gap:'8px',alignItems:'flex-start',cursor:isClickable?'pointer':'default',transition:'transform 0.15s'}} onMouseEnter={e=>{if(isClickable) e.currentTarget.style.transform='translateX(2px)';}} onMouseLeave={e=>{e.currentTarget.style.transform='';}}>
           <span style={{fontSize:'14px',flexShrink:0}}>{r.icon}</span>
           <span style={{flex:1}}>{r.text}</span>
           {isClickable && <span style={{fontSize:'11px',opacity:0.6}}>→</span>}
