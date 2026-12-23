@@ -105,7 +105,6 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
     supplyRequests,
     sverkaModal,
     user,
-    users,
     staff,
     visibleActiveProjects,
   } = state;
@@ -280,6 +279,7 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
 
       {showReimburseModal && (
         <ReimburseModal
+          key={`reimburse:${receiptScope}`}
           showReimburseModal={showReimburseModal}
           setShowReimburseModal={setShowReimburseModal}
           C={C}
@@ -288,14 +288,12 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
           btnO={btnO}
           btnR={btnR}
           ownExpenses={ownExpenses}
-          users={users}
           staff={staff}
           roleLabels={roleLabels}
           expenseCategories={expenseCategories}
           fileSrc={fileSrc}
           setShowPhotoModal={setShowPhotoModal}
           API={API}
-          user={user}
           loadAll={() => refreshData('reimbursements')}
         />
       )}
@@ -529,7 +527,7 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
       )}
 
         <ScanInvoiceModal
-          key={receiptScope}
+          key={`scan:${receiptScope}`}
           companyId={companyContext?.selectedCompanyId}
           unifiedReceipt
           onReceiptConfirmed={refreshData}

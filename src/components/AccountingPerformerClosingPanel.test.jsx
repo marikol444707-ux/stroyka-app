@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import AccountingPerformerClosingPanel from './AccountingPerformerClosingPanel';
 
 function show(payments) {
@@ -114,4 +114,19 @@ test('paid short-period act settles its own journal rows once, daily reports do 
       {...act,id:2,status:'Оплачен',paidAmount:200},{...act,id:3,paidAmount:200,workJournalIds:'[8]'}]} />);
   expect(screen.getByText('Выплачено / остаток').parentElement.querySelector('b')).toHaveTextContent('200,00 ₽ / 0,00 ₽');
   expect(screen.getByText('Выплатить').closest('button')).toBeDisabled();
+});
+
+test('closing shows only the reimbursement linked to this employee, company and project', () => {
+  const work = closingWork({masterStaffId: 31, masterId: 8, projectId: 15, companyId: 2});
+  const base = {date: work.date, projectName: 'Объект', companyId: 2, projectId: 15,
+    employeeId: 31, employeeName: 'Иван', status: 'Возмещено', amount: 20};
+  render(<AccountingPerformerClosingPanel C={{}} projects={[]} staff={[]} listSearch=""
+    workJournal={[work]} ownExpenses={[
+      {...base, employeeName:'Прежнее имя', amount: 13.45}, {...base, employeeId: 8},
+      {...base, projectName:'', projectId:null}, {...base, projectId:16}, {...base, companyId:3},
+      {...base, status:'Отклонено'},
+    ]} />);
+  fireEvent.click(screen.getByText('Иван', {selector: 'b'}));
+  expect(screen.getByText(/Возмещенные траты за период/)).toHaveTextContent('13,45 ₽');
+  expect(screen.getByText('Выплачено / остаток').parentElement).toHaveTextContent('0,00 ₽ / 200,00 ₽');
 });

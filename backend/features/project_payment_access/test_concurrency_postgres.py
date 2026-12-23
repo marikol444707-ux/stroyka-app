@@ -74,6 +74,35 @@ class ProjectPaymentConcurrencyTests(unittest.TestCase):
             self.api('director', 'PUT', f"/own-expenses/{expense['id']}", {'status':'Возмещено'})
         return expense['id']
 
+    def test_rejected_receipt_cannot_be_paid_from_an_old_review_screen(self):
+        staff = self.employee()
+        expense = self.api('director', 'POST', '/own-expenses', dict(
+            employeeId=staff, projectId=self.fixture['projectId'], description='Проезд',
+            amount=700.25, date='2026-12-19'))
+        path = f"/own-expenses/{expense['id']}"
+        self.api('accountant', 'PUT', path, {'status': 'Отклонено', 'rejectionReason': 'Нет чека'})
+        self.api('director', 'PUT', path, {}, expected=400)
+        self.api('director', 'PUT', path, {'status': 'Возмещено'}, expected=409)
+        self.assertEqual(self.sql("SELECT status,rejection_reason,expense_id FROM own_expenses WHERE id=%s",
+                                  (expense['id'],)), [('Отклонено', 'Нет чека', None)])
+        for table in ('expenses', 'project_payments'):
+            self.assertEqual(self.sql(f"SELECT id FROM {table} WHERE own_expense_id=%s", (expense['id'],)), [])
+        # An explicit return to review still allows a new decision.
+        self.api('director', 'PUT', path, {'status': 'Ожидает'})
+        for _ in range(2):
+            self.api('accountant', 'PUT', path, {'status': 'Возмещено'})
+        self.assertEqual(self.sql("SELECT amount FROM project_payments WHERE own_expense_id=%s",
+                                  (expense['id'],)), [(-700.25,)])
+
+    def test_own_expense_amount_cannot_round_to_zero_or_to_an_extra_kopeck(self):
+        staff = self.employee()
+        for amount in (0.001, 15.005, 10**12):
+            with self.subTest(amount=amount):
+                self.api('director', 'POST', '/own-expenses', dict(
+                    employeeId=staff, projectId=self.fixture['projectId'], description='Проверка суммы',
+                    amount=amount, date='2026-12-19'), expected=400)
+        self.assertEqual(self.sql("SELECT id FROM own_expenses WHERE employee_id=%s", (staff,)), [])
+
     def test_separate_reimbursements_are_visible_even_when_all_labels_match(self):
         staff = self.employee()
         ids = [self.reimburse(staff) for _ in range(2)]

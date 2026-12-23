@@ -1,4 +1,4 @@
-import { canReadWarehouseDirectory, canUseOwnExpenses } from '../../utils/accessUtils';
+import { canReadWarehouseDirectory, canUseOwnExpenses, isFinanceUser } from '../../utils/accessUtils';
 import { clearPrivateBrowserStorage } from '../app-shell/privateBrowserStorage';
 import { usesStandaloneCabinet } from '../app-shell/standaloneCabinet';
 import { useCallback, useEffect, useRef } from 'react';
@@ -43,7 +43,7 @@ const RELATED_REFRESH_PAGES = {
   'project-prescriptions': ['projects', 'dashboard'],
   'project-documents': ['projects', 'documents', 'dashboard'],
   'project-letters': ['projects', 'documents', 'dashboard'],
-  reimbursements: ['accounting', 'projects', 'dashboard'],
+  reimbursements: ['myexpenses', 'accounting', 'projects', 'dashboard'],
   'manual-expenses': ['accounting', 'projects', 'dashboard'],
   'accountable-payments': ['accounting', 'projects', 'dashboard'],
   'pricelist-directory': ['pricelists', 'estimates', 'projects'],
@@ -77,6 +77,13 @@ export const useAppDataLoaders = (ctx) => {
   const journalStatuses = useRef({});
   const journalMounted = useRef(true);
   const refreshRequests = useRef(new Map());
+  // Page loaders wait for unrelated requests too. Even a completed GET may
+  // still be sitting in an older Promise.all when a reviewer makes a decision.
+  const expenseRevision = useRef(0);
+  const expenseSnapshot = () => {
+    const revision = expenseRevision.current;
+    return () => revision === expenseRevision.current && journalScope === currentJournalScope.current;
+  };
   const setJournalRows = (kind, rows) => (kind === 'inspections' ? setMaterialInspections : setCableJournal)?.(rows);
   const setJournalState = (kind, value) => setQualityJournalLoadState?.(previous => ({ ...previous, [kind]: value }));
   const loadQualityJournal = async (kind, enabled = true, preserveRows = false) => {
@@ -266,6 +273,7 @@ export const useAppDataLoaders = (ctx) => {
     if (!enabled) return;
     // Costs include priced project stock without a receipt. The warehouse
     // search page is only a slice and must never replace the financial snapshot.
+    const expensesCurrent = expenseSnapshot();
     const reads = [
       ['/materials', applyFullStock],
       ['/supply-deliveries',setSupplyDeliveries], ['/supply-history',setSupplyHistory],
@@ -287,6 +295,7 @@ export const useAppDataLoaders = (ctx) => {
     ];
     await Promise.all(reads.map(async ([path,apply])=>{
       const rows=await getApi(path);
+      if ((path === '/expenses' || path === '/project-payments') && !expensesCurrent()) return;
       apply(Array.isArray(rows) ? rows : []);
     }));
   };
@@ -434,6 +443,7 @@ export const useAppDataLoaders = (ctx) => {
   const loadMobileInitial = async () => {
     try {
       await loadMobileScopeOnce('mobile:init', async () => {
+        const expensesCurrent = expenseSnapshot();
         const {role,isLeadershipRole,isFinanceRole,isSupplyRole,canViewSupply,isInternalRole,canSeeProjectDocs} = roleFlags();
         const supplyReader = isSupplyRole || canViewSupply;
         const isWorkerRole = ['мастер','субподрядчик','бригадир'].includes(role);
@@ -485,8 +495,8 @@ export const useAppDataLoaders = (ctx) => {
         setUsers(Array.isArray(u)?u:[]);
         setSupplyRequests(Array.isArray(sr)?sr:[]);
         setAiTasks(Array.isArray(ait)?ait:[]);
-        setOwnExpenses(Array.isArray(oe)?oe:[]);
-        if (role !== 'заказчик') setProjectPayments(Array.isArray(pp)?pp:[]);
+        if (expensesCurrent()) setOwnExpenses(Array.isArray(oe)?oe:[]);
+        if (expensesCurrent() && role !== 'заказчик') setProjectPayments(Array.isArray(pp)?pp:[]);
         setWarehouseMain(Array.isArray(wm)?wm:[]);
         setWorkJournal(safeWorkJournal);
         resetWorkJournalPage(safeWorkJournal);
@@ -514,6 +524,7 @@ export const useAppDataLoaders = (ctx) => {
 
   const loadMobilePageData = async (page = activePage) => {
     if (!user) return;
+    const expensesCurrent = expenseSnapshot();
     const {role,isLeadershipRole,isFinanceRole,isWarehouseRole,isSupplyRole,canViewSupply,canSeeSupplierInvoices,isInternalRole,canSeeProjectDocs} = roleFlags();
     const supplyReader = isSupplyRole || canViewSupply;
     const isWorkerRole = ['мастер','субподрядчик','бригадир'].includes(role);
@@ -536,10 +547,10 @@ export const useAppDataLoaders = (ctx) => {
         ownExpensesRequest(role),
         isFinanceRole ? getApi('/expenses') : Promise.resolve([]),
       ]);
-      if (role !== 'заказчик') setProjectPayments(Array.isArray(payments) ? payments : []);
+      if (expensesCurrent() && role !== 'заказчик') setProjectPayments(Array.isArray(payments) ? payments : []);
       setAccountablePayments(Array.isArray(accountable) ? accountable : []);
-      setOwnExpenses(Array.isArray(own) ? own : []);
-      setManualExpenses(Array.isArray(manual) ? manual : []);
+      if (expensesCurrent()) setOwnExpenses(Array.isArray(own) ? own : []);
+      if (expensesCurrent()) setManualExpenses(Array.isArray(manual) ? manual : []);
       return;
     }
     if (page === 'project-prescriptions') {
@@ -557,18 +568,9 @@ export const useAppDataLoaders = (ctx) => {
       if (role !== 'заказчик') setProjectLetters(Array.isArray(rows) ? rows : []);
       return;
     }
-    if (page === 'reimbursements') {
-      const [own, payments] = await Promise.all([
-        ownExpensesRequest(role),
-        isFinanceRole ? getApi('/project-payments') : Promise.resolve([]),
-      ]);
-      setOwnExpenses(Array.isArray(own) ? own : []);
-      if (role !== 'заказчик') setProjectPayments(Array.isArray(payments) ? payments : []);
-      return;
-    }
     if (page === 'manual-expenses') {
       const rows = isFinanceRole ? await getApi('/expenses') : [];
-      setManualExpenses(Array.isArray(rows) ? rows : []);
+      if (expensesCurrent()) setManualExpenses(Array.isArray(rows) ? rows : []);
       return;
     }
     if (page === 'accountable-payments') {
@@ -671,8 +673,8 @@ export const useAppDataLoaders = (ctx) => {
         setInvoices(Array.isArray(bills) ? bills : []);
       }
       setPdConsents(Array.isArray(pdc)?pdc:[]);
-      if (isWorkerRole) setOwnExpenses(Array.isArray(oe)?oe:[]);
-      if (isFinanceRole) setManualExpenses(Array.isArray(me)?me:[]);
+      if (isWorkerRole && expensesCurrent()) setOwnExpenses(Array.isArray(oe)?oe:[]);
+      if (isFinanceRole && expensesCurrent()) setManualExpenses(Array.isArray(me)?me:[]);
       const safeWorkJournal = Array.isArray(wj) ? wj : [];
       setProjects(Array.isArray(p)?p:[]);
       setWorkJournal(safeWorkJournal);
@@ -837,8 +839,10 @@ export const useAppDataLoaders = (ctx) => {
         canLoadBrigadeData ? getApi('/brigade-contracts') : Promise.resolve([]),
         loadCostSources(isFinanceRole, 'accounting'),
       ]);
-      if (role !== 'заказчик') setProjectPayments(Array.isArray(pp)?pp:[]); setAccountablePayments(Array.isArray(acp)?acp:[]);
-      setOwnExpenses(Array.isArray(oe)?oe:[]); setManualExpenses(Array.isArray(me)?me:[]);
+      if (expensesCurrent() && role !== 'заказчик') setProjectPayments(Array.isArray(pp)?pp:[]);
+      setAccountablePayments(Array.isArray(acp)?acp:[]);
+      if (expensesCurrent()) setOwnExpenses(Array.isArray(oe)?oe:[]);
+      if (expensesCurrent()) setManualExpenses(Array.isArray(me)?me:[]);
       setContracts(Array.isArray(ct)?ct:[]); setInterimActs(Array.isArray(ia)?ia:[]);
       setExpenseReports(Array.isArray(expR)?expR:[]); setSupplierInvoices(Array.isArray(supI)?supI:[]);
       setInvoices(Array.isArray(winv)?winv:[]); setSuppliers(Array.isArray(sup)?sup:[]);
@@ -863,7 +867,7 @@ export const useAppDataLoaders = (ctx) => {
     });
     if (page === 'myexpenses') return loadMobileScopeOnce('mobile:myexpenses', async () => {
       const oe = await ownExpensesRequest(role);
-      setOwnExpenses(Array.isArray(oe)?oe:[]);
+      if (expensesCurrent()) setOwnExpenses(Array.isArray(oe)?oe:[]);
     });
     if (page === 'clients') return loadMobileScopeOnce('mobile:clients', async () => {
       const c = (isLeadershipRole || role === 'менеджер_crm') ? await getApi('/clients') : [];
@@ -885,8 +889,8 @@ export const useAppDataLoaders = (ctx) => {
         role === 'поставщик' ? Promise.resolve([]) : getApi(pagedPath('/work-journal', {limit: WORK_JOURNAL_PAGE_LIMIT})),
         canLoadEstimates ? getApi(estimatesLoadPath, null) : Promise.resolve(null),
       ]);
-      if (role !== 'заказчик') setProjectPayments(Array.isArray(pp)?pp:[]);
-      setManualExpenses(Array.isArray(me)?me:[]);
+      if (expensesCurrent() && role !== 'заказчик') setProjectPayments(Array.isArray(pp)?pp:[]);
+      if (expensesCurrent()) setManualExpenses(Array.isArray(me)?me:[]);
       const safeWorkJournal = Array.isArray(wj) ? wj : [];
       setWorkJournal(safeWorkJournal);
       resetWorkJournalPage(safeWorkJournal);
@@ -922,19 +926,23 @@ export const useAppDataLoaders = (ctx) => {
   }, [user, activePage, initialDataLoaded, journalScope]);
 
   const refreshData = async (page = activePage, {afterWrite=false}={}) => {
-    // Do not reuse a read started before the server committed the change.
-    if ((page==='project-list' || page==='myexpenses') && afterWrite) {
-      const key = `${journalScope}:${mobileScopeForPage(page) || page}`;
-      const path = page === 'myexpenses' ? '/own-expenses' : '/projects';
-      const pendingReads = [refreshRequests.current.get(key),mobileApiRequestsRef.current.get(path)].filter(Boolean);
+    const decision = page === 'reimbursements';
+    const expenseWrite = decision || (page === 'myexpenses' && afterWrite);
+    const refreshKey = `${journalScope}:${mobileScopeForPage(page) || page}`;
+    // A rejection deletes the associated cost. A reimbursement also writes a
+    // payment. Never join reads that started before the decision committed.
+    if (expenseWrite || (page === 'project-list' && afterWrite)) {
+      const paths = expenseWrite ? ['/own-expenses', '/expenses', '/project-payments'] : ['/projects'];
+      const pendingReads = [refreshRequests.current.get(refreshKey),
+        ...paths.map(path => mobileApiRequestsRef.current.get(path))].filter(Boolean);
       if (pendingReads.length) await Promise.allSettled(pendingReads);
+      if (journalScope !== currentJournalScope.current) return;
     }
     if (page==='supply' && afterWrite) {
       const key = `${journalScope}:${mobileScopeForPage(page) || page}`;
       const reads=[refreshRequests.current.get(key),...['/supply-requests','/supplier-offers'].map(path=>mobileApiRequestsRef.current.get(path))].filter(Boolean);
       if (reads.length) await Promise.allSettled(reads);
     }
-    const refreshKey = `${journalScope}:${mobileScopeForPage(page) || page}`;
     const pending = refreshRequests.current.get(refreshKey);
     if (pending) return pending;
     const request = (async () => {
@@ -948,13 +956,24 @@ export const useAppDataLoaders = (ctx) => {
         mobileLoadedScopesRef.current.delete('mobile:init');
         await loadMobileInitial();
       }
-      if (page === 'myexpenses' && afterWrite) {
+      if (expenseWrite) {
         if (!user || journalScope !== currentJournalScope.current) return;
-        const rows = await ownExpensesRequest(roleFlags().role, true, null);
-        if (journalScope !== currentJournalScope.current) return;
-        // A failed refresh must not replace the list with a misleading empty state.
-        if (!Array.isArray(rows)) throw new Error('Не удалось обновить список трат');
-        setOwnExpenses(rows);
+        const {role, isFinanceRole} = roleFlags();
+        const finance = isFinanceRole && isFinanceUser(companyContext.selectedCompany || user);
+        expenseRevision.current += 1;
+        const expensesCurrent = expenseSnapshot();
+        const [own, costs, payments] = await Promise.all([
+          ownExpensesRequest(role, true, null),
+          finance ? getApi('/expenses', null) : [],
+          finance ? getApi('/project-payments', null) : [],
+        ]);
+        if (!expensesCurrent()) return;
+        if (![own, costs, payments].every(Array.isArray)) {
+          throw new Error('Не удалось обновить список трат и расходы объекта');
+        }
+        setOwnExpenses(own);
+        if (finance) setManualExpenses(costs);
+        if (finance) setProjectPayments(payments);
         mobileLoadedScopesRef.current.add('mobile:myexpenses');
         return;
       }

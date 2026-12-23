@@ -2,12 +2,13 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import ReimburseModal from './ReimburseModal';
+import AppWorkflowModals from './AppWorkflowModals';
 
 
 describe('ReimburseModal ownership payload', () => {
   beforeEach(() => {
     jest.spyOn(window, 'confirm').mockReturnValue(true);
-    global.fetch = jest.fn().mockResolvedValue({ok: true});
+    global.fetch = jest.fn().mockResolvedValue({ok: true, json: async () => ({ok:true})});
   });
 
   afterEach(() => {
@@ -143,6 +144,39 @@ describe('ReimburseModal reimbursement and receipt regressions', () => {
     expect(loadAll).toHaveBeenCalledTimes(1);
   });
 
+  it('distinguishes a confirmed payout from a failed refresh, and retries only the read', async () => {
+    const {loadAll} = renderProjectExpense();
+    loadAll.mockRejectedValueOnce(new Error('offline'));
+    fireEvent.click(screen.getByRole('button', {name:'Возместить'}));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/возмещение сохранено/i);
+    expect(screen.getByRole('button', {name:'Возместить'})).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', {name:'Обновить список'}));
+    await waitFor(() => expect(loadAll).toHaveBeenCalledTimes(2));
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it.each([{ok:true, redirected:true}, {ok:true, json:async()=>({ok:false})}, {ok:false, status:502}])(
+    'asks to reconcile an unconfirmed response before another payment (%j)', async response => {
+      const {loadAll} = renderProjectExpense();
+      global.fetch.mockResolvedValueOnce(response);
+      fireEvent.click(screen.getByRole('button', {name:'Возместить'}));
+      expect(await screen.findByRole('alert')).toHaveTextContent(/нет подтверждения/i);
+      expect(screen.getByRole('button', {name:'Отклонить'})).toBeDisabled();
+      expect(loadAll).not.toHaveBeenCalled();
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('uses the exact company staff card even when a different user has its number', () => {
+    render(<ReimburseModal showReimburseModal C={{}} roleLabels={{}} expenseCategories={[]}
+      users={[{id:23, role:'директор'}]} staff={[
+        {id:23, companyId:3, role:'бухгалтер'}, {id:23, companyId:2, role:'прораб', name:'Имя после смены'},
+      ]} ownExpenses={[{id:9, companyId:2, employeeId:23, employeeName:'Иван', amount:20, status:'Ожидает'}]}/>);
+    expect(screen.getByText('прораб')).toBeInTheDocument();
+    expect(screen.queryByText('директор')).toBeNull();
+  });
+
   it('loads each protected receipt with credentials and opens its blob preview', async () => {
     global.fetch.mockResolvedValue({ok: true, blob: async () => new Blob(['receipt'], {type: 'image/png'})});
     const {container, unmount, setShowPhotoModal} = renderProjectExpense({
@@ -174,3 +208,21 @@ jest.mock('../utils/actionDialogs', () => ({
   confirmAction: (...args) => globalThis.confirm(...args),
   askText: (...args) => globalThis.prompt(...args),
 }));
+
+test('the workflow keeps only one reimbursement window across ledger updates and removes it on close', async () => {
+  const view = (showReimburseModal, ownExpenses) => <AppWorkflowModals
+    ui={{C: {}}} actions={{setScanningInvoice: jest.fn()}} constants={{roleLabels: {}, expenseCategories: []}}
+    state={{showReimburseModal, ownExpenses, user: {id: 5}, companyContext: {selectedCompanyId: 2}}}
+  />;
+  const heading = '💰 Возмещения сотрудникам';
+  const {rerender} = render(view(false, []));
+  rerender(view(true, []));
+  await screen.findByText(heading);
+  const items = [{id: 17, amount: 300, status: 'Ожидает', description: 'Доставка'}];
+  rerender(view(true, items));
+  rerender(view(true, items.slice()));
+  expect(screen.getAllByText(heading)).toHaveLength(1);
+  expect(screen.getAllByText('Доставка')).toHaveLength(1);
+  rerender(view(false, items));
+  expect(screen.queryByText(heading)).toBeNull();
+});
