@@ -14,5 +14,7 @@ export function roundedContractTotal(estimates = []) {
 
 export function customerBudgetAmount(project, roundedTotal, rawPlan) {
   const stored=Number(project?.estimateSummary?.budget ?? project?.budget);
-  return stored > 0 ? roundKopecks(stored) : roundKopecks(roundedTotal ?? rawPlan);
+  if (Number.isFinite(stored) && stored > 0) return roundKopecks(stored);
+  const plan = roundedTotal ?? rawPlan;
+  return plan == null ? null : roundKopecks(plan);
 }

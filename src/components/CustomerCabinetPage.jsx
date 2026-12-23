@@ -10,6 +10,7 @@ import { hasChangePrice } from '../utils/estimateChangeUtils';
 import { customerActRows } from '../features/customer-cabinet/actAmounts';
 import { buildCustomerActPreview } from '../features/customer-cabinet/actPreview';
 import CustomerDocuments, { recordLoadIssue } from '../features/customer-cabinet/CustomerDocuments';
+import CustomerPayments from '../features/customer-cabinet/CustomerPayments';
 import CustomerWarranty from '../features/customer-cabinet/CustomerWarranty';
 import CustomerHiddenActs from '../features/customer-cabinet/CustomerHiddenActs';
 import PreviewModal from './PreviewModal';
@@ -70,9 +71,11 @@ export default function CustomerCabinetPage(props) {
     ? { percent: null, plan: null, done: null, source: progressData.error ? 'error' : 'loading' }
     : customerProgress(myProject, progressData.estimates, confirmedJournal);
   const contractTotal = progress.plan == null ? null : roundedContractTotal(progressData.estimates);
-  const budgetShown = customerBudgetAmount(myProject, contractTotal, progress.plan);
+  const budgetShown = customerBudgetAmount(myProject, progressData.estimates.length ? contractTotal : null,
+    progress.source === 'manual' ? null : progress.plan);
   const progressUnavailable = progressData.loading ? 'Загрузка данных…'
     : progressData.error ? 'Данные временно недоступны.' : '';
+  const budgetLabel = budgetShown == null ? progressUnavailable || 'Бюджет не определён' : formatRub(budgetShown);
   let actRows = null;
   let actIssue = progressUnavailable || (myProject ? recordLoadIssue(customerRecordsLoadState, 'extraWorks', myProject, user) : 'Объект не выбран');
   if (!actIssue) {
@@ -263,7 +266,7 @@ export default function CustomerCabinetPage(props) {
               </div>
               <div style={{ ...card, padding: '16px', textAlign: 'center' }}>
                 <p style={{ color: C.textSec, fontSize: '12px', margin: '0 0 4px' }}>Бюджет</p>
-                <b style={{ color: C.text, fontSize: '16px' }}>{progressUnavailable && !Number(myProject.budget) ? progressUnavailable : formatRub(budgetShown)}</b>
+                <b style={{ color: C.text, fontSize: '16px' }}>{budgetLabel}</b>
               </div>
               <div style={{ ...card, padding: '16px', textAlign: 'center' }}>
                 <p style={{ color: C.textSec, fontSize: '12px', margin: '0 0 4px' }}>Срок сдачи</p>
@@ -659,52 +662,10 @@ export default function CustomerCabinetPage(props) {
 
             <div style={{ ...card, padding: '20px', marginBottom: '16px' }}>
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>💰 Платежи по объекту</b>
-              {(() => {
-                const issue = recordLoadIssue(customerRecordsLoadState, 'payments', myProject, user);
-                if (issue) return <p role="status">{issue}</p>;
-                const payments = (projectPayments || []).filter((row) => customerProjectRecord(row, myProject));
-                const paid = payments.reduce((sum, row) => sum + Number(row.amount || 0), 0);
-                const budget = budgetShown;
-                const remain = budget - paid;
-                return (
-                  <div>
-                    <div className="grid-3-mobile-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '8px', marginBottom: '10px' }}>
-                      <div style={{ padding: '10px', backgroundColor: C.bg, borderRadius: '8px' }}>
-                        <p style={{ color: C.textSec, fontSize: '10px', margin: '0 0 4px' }}>Бюджет</p>
-                        <b style={{ color: C.text, fontSize: '13px' }}>{formatRub((budget))}</b>
-                      </div>
-                      <div style={{ padding: '10px', backgroundColor: C.successLight, borderRadius: '8px' }}>
-                        <p style={{ color: C.success, fontSize: '10px', margin: '0 0 4px' }}>Зарегистрировано оплат</p>
-                        <b style={{ color: C.success, fontSize: '13px' }}>{formatRub((paid))}</b>
-                      </div>
-                      <div style={{ padding: '10px', backgroundColor: C.warningLight, borderRadius: '8px' }}>
-                        <p style={{ color: C.warning, fontSize: '10px', margin: '0 0 4px' }}>Разница с бюджетом</p>
-                        <b style={{ color: C.warning, fontSize: '13px' }}>{formatRub((remain))}</b>
-                      </div>
-                    </div>
-                    {payments.slice(0, 8).map((payment, idx) => (
-                      <div
-                        key={idx}
-                        style={{
-                          padding: '6px 10px',
-                          backgroundColor: C.bg,
-                          borderRadius: '6px',
-                          marginTop: '4px',
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          fontSize: '11px',
-                        }}
-                      >
-                        <span>{payment.date || ''}</span>
-                        <b style={{ color: C.success }}>{formatRub((Number(payment.amount || 0)))}</b>
-                      </div>
-                    ))}
-                    {payments.length === 0 && (
-                      <p style={{ color: C.textMuted, fontSize: '11px', textAlign: 'center', padding: '8px' }}>Платежей пока нет</p>
-                    )}
-                  </div>
-                );
-              })()}
+              <CustomerPayments key={[user.id, myProject.companyId ?? myProject.company_id, myProject.id].join(':')}
+                C={C} issue={recordLoadIssue(customerRecordsLoadState, 'payments', myProject, user)}
+                payments={(projectPayments || []).filter(row => customerProjectRecord(row, myProject))}
+                budget={budgetShown} budgetLabel={budgetLabel} />
             </div>
 
           </div>

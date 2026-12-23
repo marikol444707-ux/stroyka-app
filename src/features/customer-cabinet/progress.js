@@ -1,5 +1,7 @@
-import { createJournalLineLinks } from './journalLineLinks';
-import { estimateSectionsOf, estimateItemTotal, estimateTotal, isEstimateWorkItem, estimatePackage } from '../../utils/estimateUtils';
+import { createJournalIdCheck, createJournalLineLinks } from './journalLineLinks';
+import { estimateSectionsOf, estimateItemTotal, isEstimateWorkItem, estimatePackage } from '../../utils/estimateUtils';
+import { roundKopecks } from '../../utils/formatMoney';
+import { roundedContractTotal } from './contractTotal';
 import { customerProjectRecord } from './projectSelection';
 
 export function customerProgress(project, estimates = [], journal = []) {
@@ -12,7 +14,8 @@ export function customerProgress(project, estimates = [], journal = []) {
   }
   const lines = new Map();
   const links = createJournalLineLinks();
-  const plan = estimates.reduce((sum, estimate) => sum + estimateTotal(estimate), 0);
+  const acceptId = createJournalIdCheck();
+  const plan = roundedContractTotal(estimates);
   for (const estimate of estimates) {
     for (const [sectionIndex, section] of estimateSectionsOf(estimate).entries()) {
       for (const [itemIndex, item] of (section.items || []).entries()) {
@@ -25,7 +28,7 @@ export function customerProgress(project, estimates = [], journal = []) {
       }
     }
   }
-  if (!plan) {
+  if (plan <= 0) {
     const value = project?.progress;
     const percent = value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value))
       ? Math.max(0, Math.min(100, Number(value))) : null;
@@ -36,13 +39,14 @@ export function customerProgress(project, estimates = [], journal = []) {
     if (!customerProjectRecord(entry, project) || entry.status !== 'Подтверждено') continue;
     const line = lines.get(links.resolve(entry));
     const quantity = Number(entry.quantity);
-    if (entry.unexpectedWorkId || !line || !Number.isFinite(quantity) || quantity < 0) {
+    if (!acceptId(entry) || entry.unexpectedWorkId || !line || !Number.isFinite(quantity) || quantity < 0) {
       unmatched = true;
       continue;
     }
     line.done += quantity;
   }
   if (unmatched) return { plan, done: null, percent: null, source: 'unlinked' };
-  const done = [...lines.values()].reduce((sum, line) => sum + Math.min(line.done, line.quantity) / line.quantity * line.total, 0);
-  return { plan, done, percent: Math.round(done / plan * 100), source: 'confirmed' };
+  const done = roundKopecks([...lines.values()].reduce((sum, line) =>
+    sum + roundKopecks(Math.min(line.done, line.quantity) / line.quantity * line.total), 0));
+  return { plan, done, percent: Math.min(100, Math.round(done * 100 / plan)), source: 'confirmed' };
 }

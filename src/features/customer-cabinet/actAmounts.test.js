@@ -116,3 +116,10 @@ test('month-end carry forward isolates namesakes, legacy keys and other companie
     expect(() => totals([{...dec, ...patch}], [nov])).toThrow();
   }
 });
+
+test('an entry can contribute only once across current and earlier act periods', () => {
+  const duplicate = { ...entry, id: String(entry.id) };
+  expect(() => customerActRows(project, estimates, [entry, duplicate])).toThrow();
+  expect(() => customerActRows(project, estimates, [duplicate], [], [entry])).toThrow();
+  expect(customerActRows(project, estimates, [{ ...entry, id: 2 }], [], [entry]).sourceItems[0].total).toBe(50);
+});

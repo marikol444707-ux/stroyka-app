@@ -27,7 +27,7 @@ class CustomerEstimateTest(unittest.TestCase):
 
     def test_unexpected_nested_data_in_public_field_is_not_a_bypass(self):
         self.assertEqual(customer_estimate_sections([{'name':{'secret':2},'items':[
-            None, 'invalid', {'name':'Работа','priceWork':{'secret':1}, 'quantity':[10]}]}]),
+            None, 'invalid', {'name':'Работа','priceWork':{'secret':1}, 'workKey':{'internal':42}, 'quantity':[10]}]}]),
             [{'items':[{'name':'Работа'}]}])
         self.assertEqual(customer_estimate_sections(None),[])
 

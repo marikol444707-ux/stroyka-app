@@ -104,3 +104,26 @@ test('links only server-verified copied rows and adds the volumes once', () => {
   expect(customerProgress(project, active, [old, current])).toMatchObject({done:600, percent:60});
   expect(customerProgress(project, active, [{...old, estimateId:3}])).toMatchObject({source:'unlinked'});
 });
+
+test('each accepted line is rounded before summing, as in the act', () => {
+  const item = { name: 'Окраска', type: 'work', isImported: true, lineTotal: 100.01, quantity: 2, priceWork: 50 };
+  const pair = [{ ...estimates[0], sections: [{ name: 'Работы', items: [item, item] }] }];
+  const journal = [0, 1].map(i => ({ ...entry, id: i+1, estimateItemKey: '7:0:' + i, quantity: 1 }));
+  expect(customerProgress(project, pair, journal)).toMatchObject({ plan: 200.02, done: 100.02, percent: 50 });
+});
+
+test('a contractual discount cannot raise completion above 100%', () => {
+  const adjustment = { name: 'Скидка', type: 'adjustment', itemType: 'adjustment', isImported: true, lineTotal: -200 };
+  const source = [{ ...estimates[0], sections: [{ name: 'Works', items: [
+    estimates[0].sections[0].items[0], adjustment,
+  ] }] }];
+  expect(customerProgress(project, source, [{ ...entry, quantity: 10 }]))
+    .toMatchObject({ plan: 800, done: 1000, percent: 100 });
+});
+
+test('a repeated journal id cannot inflate accepted progress', () => {
+  const row = { ...entry, id: 8 };
+  expect(customerProgress(project, estimates, [row, { ...row, id: '8' }]))
+    .toMatchObject({ source: 'unlinked', done: null, percent: null });
+  expect(customerProgress(project, estimates, [row, { ...row, companyId: 7 }, { ...row, id: 9 }]).done).toBe(600);
+});

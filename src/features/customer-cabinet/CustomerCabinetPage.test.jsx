@@ -63,3 +63,32 @@ jest.mock('../../utils/actionDialogs', () => ({
   confirmAction: (...args) => globalThis.confirm(...args),
   askText: (...args) => globalThis.prompt(...args),
 }));
+
+const paymentProps = {
+  ...props,
+  customerRecordsLoadState: { payments: { scope: '1:2:3:', status: 'ready' } },
+  projectPayments: [{ id: 1, projectId: 3, companyId: 2, amount: 120.75, date: '2026-12-01' }],
+};
+test('payments remain visible without inventing a negative difference when the budget is unknown', () => {
+  useProgressData.mockReturnValue({ loading: false, error: 'failed', estimates: [], journal: [] });
+  const view = render(<CustomerCabinetPage {...paymentProps} />);
+  expect(screen.getAllByText('120,75 ₽').length).toBeGreaterThan(0);
+  expect(screen.queryByText('-120,75 ₽')).toBeNull();
+  view.rerender(<CustomerCabinetPage {...paymentProps} projects={[{ ...props.projects[0], budget: 191 }]} />);
+  expect(screen.getByText('70,25 ₽')).toBeTruthy();
+});
+test('all equal instalments can be reconciled with the total beyond the eighth payment', () => {
+  useProgressData.mockReturnValue({ loading: false, estimates: [], journal: [] });
+  const payments = Array.from({ length: 9 }, (_, i) => ({
+    ...paymentProps.projectPayments[0], id: i+1, date: '2026-12-0' + (i+1), amount: 20.11,
+  }));
+  render(<CustomerCabinetPage {...paymentProps} projectPayments={[...payments, { ...payments[0], companyId: 4 }]} />);
+  expect(screen.queryByText('-180,99 ₽')).toBeNull();
+  expect(screen.getByText('180,99 ₽')).toBeTruthy();
+  expect(screen.getAllByText('20,11 ₽')).toHaveLength(8);
+  fireEvent.click(screen.getByRole('button', { name: /Показать все платежи/ }));
+  expect(screen.getByText('2026-12-09')).toBeTruthy();
+  expect(screen.getAllByText('20,11 ₽')).toHaveLength(9);
+  fireEvent.click(screen.getByRole('button', { name: /Свернуть платежи/ }));
+  expect(screen.queryByText('2026-12-09')).toBeNull();
+});
