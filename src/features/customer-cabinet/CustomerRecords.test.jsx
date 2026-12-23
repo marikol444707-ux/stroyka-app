@@ -133,3 +133,27 @@ test('customer sees an addressed outgoing file as received from the company', ()
   expect(screen.getByText(/Директор/)).toBeTruthy();
   expect(screen.getByRole('link',{name:'Открыть вложение'}).getAttribute('href')).toBe('/tenant-files/51/content');
 });
+
+test.each(['failed', 'invalid', 'other-project'])('a %s photo replacement never sends the earlier photo by mistake', async mode => {
+  const ok = projectId => ({ ok: true, json: async () => ({
+    companyId: 2, projectId, contentUrl: '/tenant-files/9/content',
+  }) });
+  global.fetch = jest.fn().mockResolvedValueOnce(ok(3));
+  if (mode === 'failed') fetch.mockRejectedValueOnce(new Error('Offline'));
+  if (mode === 'other-project') fetch.mockResolvedValueOnce(ok(4));
+  fetch.mockResolvedValue({ ok: true, json: async () => ({ ok: true, id: 18 }) });
+  render(<CustomerWarranty {...base} loadState={{ warranty: ready }} />);
+  const field = screen.getByLabelText('Фотография (до 10 МБ)');
+  const choose = type => fireEvent.change(field, { target: { files: [new File(['demo'], 'photo', { type })] } });
+  fireEvent.change(screen.getByLabelText('Что нужно исправить'), { target: { value: 'Дефект' } });
+  choose('image/png');
+  await screen.findByText('Посмотреть фотографию');
+  choose(mode === 'invalid' ? 'text/plain' : 'image/png');
+  await screen.findByRole('alert');
+  expect(screen.queryByText('Посмотреть фотографию')).toBeNull();
+  expect(screen.getByText('Отправить обращение')).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Продолжить без фотографии' }));
+  fireEvent.click(screen.getByText('Отправить обращение'));
+  await screen.findByText('Обращение сохранено.');
+  expect(JSON.parse(fetch.mock.calls.at(-1)[1].body)).toMatchObject({ description: 'Дефект', photoUrl: '' });
+});

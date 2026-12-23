@@ -1,6 +1,7 @@
 import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { API } from '../api';
+import { formatQuantity } from '../utils/formatMoney';
 
 const SIGNATURES = [
   {role: 'Заказчик', field: 'signedCustomer'},
@@ -109,7 +110,7 @@ export default function ProjectHiddenWorksActSignatureModal({
         <div style={{flex: 1, overflowY: 'auto', padding: '18px 20px'}}>
           <div className="grid-2-mobile-1" style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px', padding: '12px', backgroundColor: C.bg, borderRadius: '10px', border: '1.5px solid ' + C.border}}>
             <div><p style={labelStyle(C)}>Работа</p><b style={valueStyle(C)}>{act.workName}</b></div>
-            <div><p style={labelStyle(C)}>Объём</p><b style={valueStyle(C)}>{Number(act.quantity || 0).toLocaleString('ru-RU') + ' ' + (act.unit || '')}</b></div>
+            <div><p style={labelStyle(C)}>Объём</p><b style={valueStyle(C)}>{formatQuantity(act.quantity ?? NaN) + ' ' + (act.unit || '')}</b></div>
             <div><p style={labelStyle(C)}>Бригада</p><b style={valueStyle(C)}>{act.brigade || '—'}</b></div>
             <div><p style={labelStyle(C)}>Дата</p><b style={valueStyle(C)}>{act.workDate || '—'}</b></div>
           </div>

@@ -7,6 +7,7 @@ that replaces a helper on main.py is still the one that runs. This module does
 not import backend.main.
 """
 
+from ..hidden_works.quantity import require_act_quantity
 from ..warehouse_history.clock import movement_timestamp
 from ..warehouse_history.movements import insert_movement
 from fastapi import HTTPException
@@ -1160,6 +1161,7 @@ def _sync_hidden_work_act_from_journal(cur, work_row: dict, *, exact_journal_onl
         act_id = existing.get("id") if isinstance(existing, dict) else existing[0]
         status = existing.get("status") if isinstance(existing, dict) else existing[1]
         if status not in ("Подписан", "Аннулирован"):
+            require_act_quantity(quantity)
             cur.execute("""UPDATE hidden_works_acts
                            SET project_name=%s, estimate_id=%s, work_name=%s, section_name=%s, work_package=%s,
                                brigade=%s, quantity=%s, unit=%s, price_per_unit=%s, total=%s,
@@ -1173,6 +1175,7 @@ def _sync_hidden_work_act_from_journal(cur, work_row: dict, *, exact_journal_onl
                          price_per_unit, total, work_date, materials_used, project_docs, work_journal_id, photo, act_id, company_id))
         return 0
 
+    require_act_quantity(quantity)
     cur.execute("SELECT COUNT(*) AS count FROM hidden_works_acts WHERE company_id=%s AND project_name=%s", (company_id, project_name))
     count_row = cur.fetchone()
     existing_count = count_row.get("count") if isinstance(count_row, dict) else count_row[0]

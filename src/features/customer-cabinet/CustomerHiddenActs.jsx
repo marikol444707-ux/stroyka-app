@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatQuantity } from '../../utils/formatMoney';
 import { customerProjectRecord } from './projectSelection';
 import { recordLoadIssue } from './CustomerDocuments';
 import useCustomerCommands from './useCustomerCommands';
@@ -15,7 +16,7 @@ export default function CustomerHiddenActs({ project, user, rows = [], loadState
     {issue ? <p role="status">{issue}</p> : acts.length ? acts.map(row => <article key={row.id} style={{ padding: '12px 0', borderBottom: `1px solid ${C.border}` }}>
       <b>{[row.actNumber, row.workName].filter(Boolean).join(' · ')}</b>
       {row.roomName && <p style={{overflowWrap: 'anywhere'}}>Помещение · {row.roomName}</p>}
-      <p>{[`${Number(row.quantity || 0).toLocaleString('ru-RU')} ${row.unit || ''}`, row.workDate, row.city].filter(Boolean).join(' · ')}</p>
+      <p>{[`${formatQuantity(row.quantity ?? NaN)} ${row.unit || ''}`, row.workDate, row.city].filter(Boolean).join(' · ')}</p>
       {row.sectionName && <p>{row.sectionName}</p>}
       {row.conclusion && <p>{row.conclusion}</p>}
       {row.signedCustomer || confirmed[scope + ':' + row.id + ':' + row.revision] ? <p>Подтверждено{row.signedCustomer ? ': ' + row.signedCustomer : ''}{row.signedCustomerAt ? ' · ' + row.signedCustomerAt : ''}</p>

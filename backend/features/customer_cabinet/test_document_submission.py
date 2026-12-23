@@ -97,6 +97,65 @@ class CustomerFileSubmissionTest(unittest.TestCase):
         for changes in ({'subject':'  '},{'status':'Подписан'},{'amount':100},{'companyId':99},{'fileId':True}):
             response=self.send(**changes);self.assertEqual(response.status_code,422,response.text)
 
+    def request_fix(self, letter_id):
+        self.user.update(role='директор', id=3, name='Директор')
+        try:
+            return self.client.post(f'/project-letters/{letter_id}/request-correction',
+                                    json={'reason': 'Нужна подпись'}, headers={'X-Company-Id': '12'})
+        finally:
+            self.user.update(role='заказчик', id=8, name='Заказчик')
+
+    def test_same_file_and_text_cannot_acknowledge_a_different_correction(self):
+        with self.conn.cursor() as cur:
+            cur.execute("""INSERT INTO file_ownership VALUES
+                (7,12,1,8,'customer-request','active',NULL),
+                (8,12,1,8,'customer-request','active',NULL)""")
+        first = self.send().json()['id']
+        second = self.send(fileId=7).json()['id']
+        for original in (first, second):
+            self.assertEqual(self.request_fix(original).status_code, 200)
+        saved = self.send(fileId=8, replacesLetterId=first)
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertEqual(self.send(fileId=8, replacesLetterId=first).json(), saved.json())
+        self.assertEqual(self.send(fileId=8, replacesLetterId=second).status_code, 409)
+        self.assertEqual(self.send(fileId=8).status_code, 409)
+        self.assertEqual(self.send(replacesLetterId=second).status_code, 409)
+        with self.conn.cursor() as cur:
+            cur.execute('SELECT id,corrected_by_letter_id,replaces_letter_id FROM project_letters ORDER BY id')
+            self.assertEqual(cur.fetchall(), [
+                (first, saved.json()['id'], None), (second, None, None), (saved.json()['id'], None, first),
+            ])
+
+    def test_only_the_original_sender_is_offered_a_replacement(self):
+        original = self.send().json()['id']
+        self.assertEqual(self.request_fix(original).status_code, 200)
+        for customer_id, allowed in ((8, True), (9, False)):
+            self.user.update(id=customer_id)
+            record = self.client.get('/project-letters', headers={'X-Company-Id': '12'}).json()[0]
+            self.assertEqual(record['id'], original)
+            self.assertNotIn('createdByUserId', record)
+            self.assertIs(record.get('canSubmitCorrection'), allowed)
+        self.assertEqual(self.send(fileId=3, replacesLetterId=original).status_code, 409)
+
+    def test_void_letter_cannot_receive_a_new_correction_request(self):
+        original = self.send().json()['id']
+        with self.conn.cursor() as cur:
+            cur.execute("UPDATE project_letters SET status='Аннулировано' WHERE id=%s", (original,))
+        self.assertEqual(self.request_fix(original).status_code, 409)
+
+    def test_cancelled_original_does_not_consume_a_replacement_upload(self):
+        original = self.send().json()['id']
+        self.assertEqual(self.request_fix(original).status_code, 200)
+        with self.conn.cursor() as cur:
+            cur.execute("INSERT INTO file_ownership VALUES(7,12,1,8,'customer-request','active',NULL)")
+            cur.execute("UPDATE project_letters SET status='Аннулировано' WHERE id=%s", (original,))
+        self.assertEqual(self.send(fileId=7, replacesLetterId=original).status_code, 409)
+        with self.conn.cursor() as cur:
+            cur.execute('SELECT corrected_by_letter_id FROM project_letters')
+            self.assertEqual(cur.fetchall(), [(None,)])
+            cur.execute('SELECT retained_at FROM file_ownership WHERE id=7')
+            self.assertIsNone(cur.fetchone()[0])
+
     def test_director_requests_correction_and_customer_replaces_without_overwriting_original(self):
         original=self.send().json()['id']
         self.user.update(role='директор',id=3,name='Директор')

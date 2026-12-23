@@ -34,3 +34,8 @@ test('a new supervisor approval cannot inherit the prior local confirmation',asy
   rerender(<CustomerHiddenActs {...props} rows={[{...row,revision:'r2'}]}/>);
   expect(screen.getByRole('button',{name:'Подтвердить акт'})).toBeEnabled();
 });
+
+test('the customer sees small volumes before confirming an act', () => {
+  render(<CustomerHiddenActs {...props} rows={[{ ...row, quantity: 0.000125, unit: 'т' }]} />);
+  expect(screen.getByText('0,000125 т')).toBeInTheDocument();
+});

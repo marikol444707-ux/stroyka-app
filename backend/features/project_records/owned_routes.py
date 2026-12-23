@@ -64,7 +64,7 @@ def register_owned_record_routes(app, deps):
             scope = deps['record_scope']
             with scope.transaction(_current_user, request, read_roles) as (cur, actors):
                 clauses, params = [], []
-                customer_companies = set()
+                customer_actors = {}
                 technical_companies = set()
                 controlled = set()
                 for actor in actors:
@@ -80,7 +80,7 @@ def register_owned_record_routes(app, deps):
                             where += " AND (r.doc_type IS DISTINCT FROM 'Сверка смет' OR r.sign_status='Подписан')"
                         if table == 'project_letters':
                             where += " AND r.published_at IS NOT NULL AND r.delivery_status IN ('sent','received')"
-                        customer_companies.add(int(actor.get('companyId') or actor.get('company_id')))
+                        customer_actors[int(actor.get('companyId') or actor.get('company_id'))] = actor.get('id')
                     elif role in workers:
                         where += " AND r.side='contractor'"
                         if table == 'project_documents':
@@ -114,6 +114,9 @@ def register_owned_record_routes(app, deps):
                     correction_keys = ['correctionReason','correctionRequestedAt',
                         'correctedByLetterId','replacesLetterId','deliveryStatus',
                         'publishedAt','publishedByName']
+                    if customer_actors:
+                        correction_columns += ',r.created_by_user_id'
+                        correction_keys.append('_letterAuthor')
                 cur.execute('SELECT r.id,p.name,' + columns + f',r.{actor_column},r.created_at,r.company_id,r.project_id '
                             + snapshot_columns + correction_columns + ' '
                             f'FROM {table} r JOIN projects p ON p.id=r.project_id AND p.company_id=r.company_id '
@@ -139,7 +142,13 @@ def register_owned_record_routes(app, deps):
                 for key in (*fields,actor_key):
                     if record.get(key) is None:
                         record[key] = ''
-                if record['companyId'] in customer_companies:
+                letter_author = record.pop('_letterAuthor', None)
+                if record['companyId'] in customer_actors:
+                    if table == 'project_letters' and record.get('correctionReason'):
+                        record['canSubmitCorrection'] = bool(
+                            letter_author and letter_author == customer_actors[record['companyId']]
+                            and record['direction'] == 'incoming' and record['correctionRequestedAt']
+                            and not record['correctedByLetterId'])
                     record.pop('notes',None)
                 if record['companyId'] in technical_companies:
                     _technical_document(record)

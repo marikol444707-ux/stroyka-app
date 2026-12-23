@@ -48,19 +48,22 @@ def register_customer_file_submission(app, scope, get_current_user, correction_r
             if not cur.fetchone():
                 raise HTTPException(403, 'Можно отправить только свой файл, загруженный для этого объекта')
             url = f'/tenant-files/{data.fileId}/content'
-            cur.execute('''SELECT id,subject,body,status FROM project_letters WHERE company_id=%s
+            cur.execute('''SELECT id,subject,body,status,replaces_letter_id FROM project_letters WHERE company_id=%s
                 AND project_id=%s AND created_by_user_id=%s AND file_url=%s
                 AND side='customer' AND direction='incoming' ORDER BY id LIMIT 1''',
                 (parent['companyId'], parent['id'], actor['id'], url))
             previous = cur.fetchone()
             if previous:
-                if previous[1] != data.subject or (previous[2] or '') != data.body or previous[3] == 'Аннулировано':
+                # Retrying the same upload must acknowledge only the exact original letter.
+                if (previous[1] != data.subject or (previous[2] or '') != data.body
+                        or previous[3] == 'Аннулировано' or previous[4] != data.replacesLetterId):
                     raise HTTPException(409, 'Этот файл уже отправлен. Откройте его в переписке объекта')
                 return {'ok': True, 'id': previous[0], 'companyId': parent['companyId'], 'projectId': parent['id']}
             original_id = None
             if data.replacesLetterId:
                 cur.execute('''SELECT id FROM project_letters WHERE id=%s AND company_id=%s AND project_id=%s
                     AND created_by_user_id=%s AND side='customer' AND direction='incoming'
+                    AND status IS DISTINCT FROM 'Аннулировано'
                     AND correction_requested_at IS NOT NULL AND corrected_by_letter_id IS NULL FOR UPDATE''',
                     (data.replacesLetterId, parent['companyId'], parent['id'], actor['id']))
                 original = cur.fetchone()
@@ -140,7 +143,8 @@ def register_customer_file_submission(app, scope, get_current_user, correction_r
             actor = actors[0]
             owned = scope.record(cur, actor, 'project_letters', letter_id, correction_roles)
             cur.execute('''SELECT side,direction,file_url,correction_reason,corrected_by_letter_id
-                FROM project_letters WHERE id=%s AND company_id=%s AND project_id=%s FOR UPDATE''',
+                FROM project_letters WHERE id=%s AND company_id=%s AND project_id=%s
+                AND status IS DISTINCT FROM 'Аннулировано' FOR UPDATE''',
                 (letter_id, owned[1], owned[0]))
             row = cur.fetchone()
             if not row or row[0] != 'customer' or row[1] != 'incoming' or not row[2]:

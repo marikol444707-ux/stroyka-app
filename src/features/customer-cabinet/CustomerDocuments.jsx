@@ -1,4 +1,5 @@
 import React, {useState} from 'react';
+import useCustomerCommands from './useCustomerCommands';
 import CustomerFileSubmission from './CustomerFileSubmission';
 import { customerProjectRecord } from './projectSelection';
 import { customerRecordsScope } from './useCustomerRecordsLoader';
@@ -25,7 +26,40 @@ export default function CustomerDocuments(props) {
 function DocumentLibrary({ project, user, documents = [], letters = [], loadState, refresh, fileSrc, C, card, btnG }) {
   const [kindFilter, setKindFilter] = useState('all');
   const [search, setSearch] = useState('');
-  const [replacement, setReplacement] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [success, setSuccess] = useState('');
+  const [sent, setSent] = useState(new Set());
+  const companyId = project.companyId ?? project.company_id;
+  const command = useCustomerCommands({ scope: customerRecordsScope(user, companyId, project.id), companyId, refresh });
+  const correction = draft?.correction;
+  const canReplace = row => customerProjectRecord(row, project) && row.side === 'customer'
+    && row.direction === 'incoming' && row.status !== 'Аннулировано' && row.correctionReason
+    && row.canSubmitCorrection === true && !row.correctedByLetterId && !sent.has(row.id);
+  let correctionIssue = '';
+  if (correction) {
+    correctionIssue = recordLoadIssue(loadState, 'letters', project, user);
+    if (!correctionIssue && !letters.some(row => row.id === correction.id && canReplace(row)
+        && row.correctionRequestedAt === correction.correctionRequestedAt && row.correctionReason === correction.correctionReason)) {
+      correctionIssue = 'Запрос на исправление больше не актуален. Закройте форму и проверьте переписку.';
+    }
+  }
+  function startDraft(original) {
+    if (draft || command.blocked) return;
+    setSuccess('');
+    setDraft({ correction: original });
+  }
+  function submit(body) {
+    if (correctionIssue) return;
+    return command.run('/project-letters/customer-files', {
+      method: 'POST', body,
+      onSuccess: () => {
+        if (correction) setSent(previous => new Set(previous).add(correction.id));
+        setDraft(null);
+        setSuccess(correction ? 'Исправленная версия отправлена. Старый файл сохранён в истории.'
+          : 'Файл отправлен. Он доступен в переписке объекта.');
+      },
+    });
+  }
   const query = search.trim().toLocaleLowerCase('ru-RU');
   const renderRows = (kind, rows) => {
     const issue = recordLoadIssue(loadState, kind, project, user);
@@ -55,9 +89,12 @@ function DocumentLibrary({ project, user, documents = [], letters = [], loadStat
       {kind === 'letters' && row.replacesLetterId && <p style={{fontWeight:700,color:C.textSec}}>Исправленная версия</p>}
       {kind === 'letters' && row.correctionReason && <div style={{padding:12,margin:'8px 0',border:`1px solid ${C.warning || C.border}`,borderRadius:8}}>
         <b>Нужно исправить: {row.correctionReason}</b>
-        {row.correctedByLetterId
+        {row.correctedByLetterId || sent.has(row.id)
           ? <p style={{margin:'6px 0 0'}}>Исправленная версия отправлена</p>
-          : <button type="button" style={{...btnG,marginTop:8}} onClick={()=>setReplacement(row)}>Загрузить исправленный файл</button>}
+          : canReplace(row) ? <button type="button" style={{...btnG,marginTop:8}}
+            disabled={Boolean(draft) || command.blocked} onClick={() => startDraft(row)}>Загрузить исправленный файл</button>
+          : <p>{row.canSubmitCorrection === false ? 'Исправление может отправить автор исходного письма.'
+            : 'Обновите документы, чтобы проверить возможность исправления.'}</p>}
       </div>}
       {kind === 'letters' && row.body && <p style={{ whiteSpace: 'pre-wrap' }}>{row.body}</p>}
       {row.scanUrl || row.fileUrl ? <CustomerAttachment value={row.scanUrl || row.fileUrl} fileSrc={fileSrc} color={C.primary || C.text} /> : kind === 'documents' && <p>Файл документа ещё не опубликован.</p>}
@@ -65,8 +102,11 @@ function DocumentLibrary({ project, user, documents = [], letters = [], loadStat
   };
   return <section style={{ ...card, padding: 20, marginBottom: 16 }} aria-label="Документы и письма">
     <h3 style={{ marginTop: 0 }}>Документы и письма</h3>
-    <CustomerFileSubmission project={project} user={user} refresh={refresh} C={C} btnG={btnG}
-      correction={replacement} onCorrectionClosed={()=>setReplacement(null)}/>
+    {draft ? <CustomerFileSubmission project={project} C={C} btnG={btnG} correction={correction}
+      correctionIssue={correctionIssue} blocked={command.blocked} onSubmit={submit} onClose={() => setDraft(null)}/>
+      : <button type="button" style={btnG} disabled={command.blocked} onClick={() => startDraft(null)}>Отправить файл</button>}
+    {command.error && <p role="alert">{command.error}</p>}
+    {success && <p role="status">{success}</p>}
     <button type="button" style={btnG} onClick={() => refresh().catch(() => {})}>Обновить документы</button>
     <div role="group" aria-label="Вид документов" style={{display:'flex',gap:8,flexWrap:'wrap',margin:'16px 0'}}>
       {[['all','Все документы'],['contracts','Договоры'],['letters','Письма']].map(([value,label]) =>

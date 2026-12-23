@@ -64,6 +64,18 @@ class CustomerHiddenActTests(unittest.TestCase):
     def rows(self):
         return self.api(self.customer,'GET','/hidden-works-acts/customer-visible')
 
+    def test_manual_draft_never_silently_changes_the_journal_volume(self):
+        f = self.fixture
+        for quantity, expected in ((0.000125, 422), (0.00001, 422), (0.0001, 200), (1.2345, 200)):
+            with self.subTest(quantity=quantity):
+                journal = self.sql("""INSERT INTO work_journal(company_id,project_id,project,status,description,
+                        quantity,unit,work_package,date) VALUES(2,%s,%s,'Подтверждено','Крепёж',%s,'т',%s,'2026-12-17')
+                        RETURNING id""", (f['projectId'], f['project'], quantity, f['workPackage']))[0][0]
+                self.api(f['users']['director'], 'POST', '/hidden-works-acts',
+                         dict(projectId=f['projectId'], workJournalId=journal), expected=expected)
+                stored = self.sql('SELECT quantity::float8 FROM hidden_works_acts WHERE work_journal_id=%s', (journal,))
+                self.assertEqual(stored, [(quantity,)] if expected == 200 else [])
+
     def test_room_is_specific_to_reviewed_journal_and_changes_require_new_release(self):
         first, second = seed_act(self), seed_act(self)
         def set_room(act, name):

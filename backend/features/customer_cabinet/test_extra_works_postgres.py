@@ -332,6 +332,43 @@ class CustomerExtraWorksTests(unittest.TestCase):
         self.assertEqual(self.sql("SELECT count(*) FROM customer_act_payments WHERE document_id IN (%s,%s)",
                                   (first_id,other_id)),[(0,)])
 
+    def test_customer_corrects_one_of_two_identical_project_letters(self):
+        import base64
+        image = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=')
+        project = self.fixture['projectId']
+        customer = self.customer
+        director = self.fixture['users']['director']
+        token = self.main.create_auth_token(customer, two_factor_passed=True)
+        headers = {'Authorization': 'Bearer ' + token, 'X-Company-Id': '2', 'X-Company-Mode': 'company'}
+
+        def attachment():
+            response = self.client.post('/upload-photo', headers=headers,
+                data={'projectId': str(project), 'context': 'customer-request'},
+                files={'file': ('plan.png', image, 'image/png')})
+            self.assertEqual(response.status_code, 200, response.text)
+            return dict(projectId=project, fileId=int(response.json()['contentUrl'].split('/')[2]),
+                        subject='План', body='Согласование')
+
+        path = '/project-letters/customer-files'
+        first, second = [self.api(customer, 'POST', path, attachment())['id'] for _ in range(2)]
+        for original in (first, second):
+            self.api(director, 'POST', f'/project-letters/{original}/request-correction',
+                     {'reason': 'Нужна подпись'})
+        revised = dict(attachment(), replacesLetterId=first)
+        saved = self.api(customer, 'POST', path, revised)
+        self.assertEqual(self.api(customer, 'POST', path, revised), saved)
+        self.api(customer, 'POST', path, dict(revised, replacesLetterId=second), expected=409)
+        letters = {row['id']: row for row in self.api(customer, 'GET', '/project-letters')}
+        self.assertEqual(letters[first]['correctedByLetterId'], saved['id'])
+        self.assertEqual(letters[saved['id']]['replacesLetterId'], first)
+        self.assertFalse(letters[first]['canSubmitCorrection'])
+        self.assertTrue(letters[second]['canSubmitCorrection'])
+        self.assertIsNone(letters[second]['correctedByLetterId'])
+        for key in (first, second, saved['id']):
+            self.assertNotIn('_letterAuthor', letters[key])
+            original = self.client.get(letters[key]['fileUrl'], headers=headers)
+            self.assertEqual((original.status_code, original.content), (200, image))
+
     def test_project_closure_preserves_signed_originals_and_ks_balance(self):
         from .test_archive_flow import verify_archive
         self.prepare_customer_contracts()
