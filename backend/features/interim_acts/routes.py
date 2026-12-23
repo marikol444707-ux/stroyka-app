@@ -79,7 +79,8 @@ def register_interim_acts_module(app, deps):
     @app.get("/interim-acts")
     def get_interim_acts(_current_user: dict = Depends(require_roles(*contract_roles)),
         x_company_id: Optional[str] = Header(default=None, alias='X-Company-Id'),
-        x_company_mode: Optional[str] = Header(default=None, alias='X-Company-Mode')):
+        x_company_mode: Optional[str] = Header(default=None, alias='X-Company-Mode'),
+        statement_project_id: Optional[int] = None):
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
@@ -88,6 +89,27 @@ def register_interim_acts_module(app, deps):
                 raise HTTPException(403, 'Нет доступа к расчётам с исполнителями')
         except BaseException:
             cur.close(); conn.close(); raise
+        if statement_project_id is not None:
+            # Statement sources must never enter the editable or payable list.
+            from ..projects.signed_acts import statement_acts
+            try:
+                if _current_user.get('role') not in ('директор', 'сметчик', 'бухгалтер'):
+                    raise HTTPException(403, 'Нет доступа к формированию КС')
+                cur.execute("""SELECT p.name, EXISTS (
+                    SELECT 1 FROM projects x WHERE x.company_id=p.company_id AND x.id<>p.id
+                      AND btrim(x.name)=btrim(p.name)) AS ambiguous
+                    FROM projects p WHERE p.company_id=%s AND p.id=%s""", (company_id, statement_project_id))
+                project = cur.fetchone()
+                if not project:
+                    raise HTTPException(404, 'Объект не найден')
+                require_project_access(_current_user, project['name'])
+                if project['ambiguous'] or not (project['name'] or '').strip():
+                    raise HTTPException(409, 'Уточните объект для сверки актов')
+                records = statement_acts(cur, company_id, statement_project_id)
+                return [r for r in records if has_package_access(_current_user, r['workPackage'])]
+            finally:
+                cur.close()
+                conn.close()
         allowed_projects = visible_project_names(_current_user)
         if allowed_projects is not None and not allowed_projects:
             conn.close()

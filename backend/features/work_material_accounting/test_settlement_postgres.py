@@ -482,6 +482,31 @@ class MaterialSettlementPostgresTests(unittest.TestCase):
         row, = tools["finances"]["fn"](args, [2])
         self.assertEqual((row["count"], row["total"]), (2, Decimal("25.11")))
 
+    def test_statement_preview_scopes_both_registers_and_omits_unsigned_work(self):
+        path = "/interim-acts?statement_project_id=" + str(self.f["projectId"])
+        act, _ = self.create_act()
+        self.assertEqual(self.api("director", "GET", path), [])
+        self.sign_act(act["id"])
+        row, = self.api("director", "GET", path)
+        self.assertEqual((row["sourceType"], row["id"], row["totalAmount"]),
+                         ("brigade_contract", act["id"], 10))
+        self.assertEqual((row["companyId"], row["projectId"]), (2, self.f["projectId"]))
+        self.assertEqual(row["workJournalIds"], [self.journal_id])
+        self.assertEqual((row["periodStart"], row["periodEnd"]), ("2026-09-18", "2026-09-18"))
+        self.assertTrue({"scanUrl", "masterName", "snapshot", "remainingAmount"}.isdisjoint(row))
+        self.api("worker", "GET", path, expected=403)
+        self.api("foreman", "GET", path, expected=403)
+        self.api("stranger", "GET", path, expected=404)
+        self.sql("""INSERT INTO interim_acts(company_id,project,status,source_type,total_amount)
+                    VALUES(2,%s,'Подписан','daily_work',10),(2,%s,'Оплачен','',20),
+                          (3,%s,'Подписан','',1000)""", (self.f["project"],) * 3)
+        rows = self.api("director", "GET", path)
+        self.assertEqual(sorted(r["totalAmount"] for r in rows), [10, 20])
+        duplicate = self.sql("INSERT INTO projects(company_id,name) VALUES(2,%s) RETURNING id",
+                             (" "+self.f["project"]+" ",))[0][0]
+        self.addCleanup(self.sql, "DELETE FROM projects WHERE company_id=2 AND id=%s", (duplicate,))
+        self.api("director", "GET", path, expected=409)
+
     def test_equal_instalments_on_signed_act_both_reach_project_report(self):
         act, _ = self.create_act()
         self.sign_act(act["id"])

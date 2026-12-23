@@ -15,7 +15,7 @@ const journal=[1,2,3].map(id=>({...owner,id,estimateId:8,estimateItemKey:'work-1
 const acts=journal.map(({id})=>({id:3+id,companyId:2,project:project.name,totalAmount:80,status:'Оплачен',
   periodStart:'2026-12-0'+id,periodEnd:'2026-12-0'+id,workJournalIds:[id]}));
 const source={
-  '/interim-acts':[...acts,{...acts[0],id:1,sourceType:'daily_work'},{...acts[0],id:2,status:'Аннулирован'},
+  '/interim-acts?statement_project_id=10':[...acts,{...acts[0],id:1,sourceType:'daily_work'},{...acts[0],id:2,status:'Аннулирован'},
     {...acts[0],id:3,companyId:9}],
   '/work-journal?project_id=10':journal, '/unexpected-works':[], '/estimates?summary=true':estimates, '/estimates?ids=8':estimates,
 };
@@ -62,8 +62,8 @@ test.each([
   {'/work-journal?project_id=10':[{...journal[0],companyId:9},...journal.slice(1)]},
   {'/work-journal?project_id=10':[{...journal[0],status:'На проверке'},...journal.slice(1)]},
   {'/work-journal?project_id=10':[{...journal[0],estimateItemKey:'unknown'},...journal.slice(1)]},
-  {'/interim-acts':[...acts,{...acts[0],id:99}]},
-  {'/interim-acts':[{...acts[0],workJournalIds:'[1,1]'}]},
+  {'/interim-acts?statement_project_id=10':[...acts,{...acts[0],id:99}]},
+  {'/interim-acts?statement_project_id=10':[{...acts[0],workJournalIds:'[1,1]'}]},
   {'/estimates?ids=8':null},
   {'/estimates?ids=8':[{...estimates[0],revision:4}]},
   {'/estimates?ids=8':[{...estimates[0],projectId:88}]},
@@ -75,6 +75,25 @@ test.each([
   expect(html).toMatch(/role="alert"/);
   expect(html).not.toMatch(/signed-statement|240,00|824,10|80,00/);
 });
+test('signed brigade and interim acts can share a number but never the same work', async ()=>{
+  const key='/interim-acts?statement_project_id=10';
+  const brigade={...acts[1],id:acts[0].id,sourceType:'brigade_contract',projectId:10};
+  const {open}=setup({[key]:[acts[0],brigade]});
+  for (const kind of ['КС-2','КС-3']) {
+    const customer=await open(kind);
+    expect(customer).toContain('549,40 ₽');
+    expect(customer).not.toMatch(/160,00|80,00|40,00|Акт бригады №/);
+    const internal=await open(kind,{},'performer');
+    expect(internal).toContain('160,00 ₽');
+    expect(internal).toContain('Акт бригады № 4');
+    expect(internal).not.toContain('549,40');
+  }
+  for(const basis of ['customer','performer']){
+    const overlap=setup({[key]:[acts[0],{...brigade,workJournalIds:[1]}]});
+    expect(await overlap.open('КС-2',{},basis)).toContain('role="alert"');
+  }
+});
+
 test('customer extra included only once performed and approved, no zero-price fallback',async ()=>{
   const extra={...owner,id:11,quantity:2,total:4000,price:2000,description:'Стяжка',unit:'м2',status:'Утверждено отдельной допработой'};
   const alt={'/unexpected-works':[extra]};
