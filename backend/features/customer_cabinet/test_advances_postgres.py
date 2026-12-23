@@ -108,6 +108,21 @@ class AdvanceTests(unittest.TestCase):
                 self.assertTrue(any(r['id'] == saved['id'] and r['projectName'] == name for r in rows))
                 self.api(self.director, 'DELETE', f"{path}/{saved['id']}")
 
+    def test_payment_for_exact_id_uses_selected_company_even_with_stale_name_cache(self):
+        path = '/project-payments'
+        body = dict(self.common, date='2026-12-16', amount=30, note='Проверка по ID')
+        other_id = self.sql("INSERT INTO projects(company_id,name) VALUES(3,%s) RETURNING id",
+                            ('Другой объект для проверки ID',))[0][0]
+        # Simulate the independent request-local list missing the actual project.
+        with patch.object(self.main, '_project_names_cache', wraps=self.main._project_names_cache) as cache:
+            cache.get.return_value = {2: frozenset()}
+            self.api(self.director, 'POST', path, dict(body, projectId=other_id), expected=404)
+            self.api(self.director, 'POST', path, dict(body, projectName='Другой'), expected=409)
+            self.api(self.customer, 'POST', path, body, expected=403)
+            saved = self.api(self.director, 'POST', path, body)
+        self.assertEqual(self.sql("SELECT company_id,project_name FROM project_payments WHERE id=%s",
+                                  (saved['id'],)), [(2, self.name)])
+
     def test_invoice_comment_is_incoming_replayable_and_available_for_credit(self):
         path = '/project-payments'
         cert = self.statement(200)

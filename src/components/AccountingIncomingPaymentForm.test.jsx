@@ -63,7 +63,7 @@ test('server rejection keeps form open and preserves entered amount', async () =
   render(<AccountingIncomingPaymentForm {...defaults} />);
   submit();
   expect(await screen.findByRole('alert')).toHaveTextContent('Компания недоступна');
-  expect(screen.getByLabelText('Сумма, ₽')).toHaveValue(1200);
+  expect(screen.getByLabelText('Сумма, ₽')).toHaveValue('1200');
   expect(defaults.onClose).not.toHaveBeenCalled();
 });
 
@@ -98,10 +98,10 @@ test('switching company resets form and exposes only the new company project', a
   render(<Switchable />);
   fireEvent.change(screen.getByLabelText('Сумма, ₽'), { target: { value: '777' } });
   fireEvent.change(screen.getByLabelText('Компания поступления'), { target: { value: '3' } });
-  expect(screen.getByLabelText('Сумма, ₽')).toHaveValue(null);
+  expect(screen.getByLabelText('Сумма, ₽')).toHaveValue('');
   expect(screen.queryByRole('option', { name: /#10/ })).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Объект поступления'), { target: { value: '20' } });
-  fireEvent.change(screen.getByLabelText('Сумма, ₽'), { target: { value: '500' } });
+  fireEvent.change(screen.getByLabelText('Сумма, ₽'), { target: { value: '500,00 ₽' } });
   fireEvent.click(screen.getByRole('button', { name: 'Сохранить поступление' }));
   await waitFor(() => expect(defaults.onClose).toHaveBeenCalled());
   expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toMatchObject({ companyId: 3, projectId: 20, amount: 500 });
@@ -119,7 +119,7 @@ test.each([
   render(<AccountingIncomingPaymentForm {...defaults} />);
   submit();
   expect(await screen.findByRole('alert')).toHaveTextContent(/Проверьте список поступлений/);
-  expect(screen.getByLabelText('Сумма, ₽')).toHaveValue(1200);
+  expect(screen.getByLabelText('Сумма, ₽')).toHaveValue('1200');
   expect(screen.getByRole('button', {name:'Сохранить поступление'})).toBeDisabled();
   fireEvent.submit(screen.getByRole('form'));
   expect(global.fetch).toHaveBeenCalledTimes(1);

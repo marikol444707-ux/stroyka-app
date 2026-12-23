@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { readRubleInput } from '../utils/paymentMoney';
 import { API } from '../api';
 import { confirmedCustomerPayment } from '../features/payments/customerPaymentRequest';
 
@@ -36,10 +37,10 @@ export default function AccountingIncomingPaymentForm({ C, card, inp, btnO, btnG
     event.preventDefault();
     if (submitting.current || locked) return;
     const project = scopedProjects.find(item => String(item.id) === form.projectId && unique(item));
-    const amount = Number(form.amount);
+    const amount = readRubleInput(form.amount);
     if (!ready || !project) { setError('Выберите доступную компанию и однозначный объект.'); return; }
-    if (!Number.isFinite(amount) || amount <= 0) { setError('Укажите сумму поступления больше нуля.'); return; }
-    if (amount >= 1e12 || Number(amount.toFixed(2)) !== amount) {
+    if (!form.amount || amount === 0) { setError('Укажите сумму поступления больше нуля.'); return; }
+    if (amount === null) {
       setError('Укажите сумму с точностью до копейки. Максимум 999 999 999 999,99 ₽.');
       return;
     }
@@ -101,7 +102,7 @@ export default function AccountingIncomingPaymentForm({ C, card, inp, btnO, btnG
             </option>)}
           </select>
         </label>
-        <label>Сумма, ₽<input type="number" min="0.01" step="0.01" value={form.amount} onChange={event => update('amount', event.target.value)} style={{ ...inp, width: '100%', boxSizing: 'border-box' }} /></label>
+        <label>Сумма, ₽<input type="text" inputMode="decimal" value={form.amount} onChange={event => update('amount', event.target.value)} style={{ ...inp, width: '100%', boxSizing: 'border-box' }} /></label>
         <label>Дата поступления<input type="date" value={form.date} onChange={event => update('date', event.target.value)} style={{ ...inp, width: '100%', boxSizing: 'border-box' }} /></label>
         <label>Договор, счёт или комментарий<input value={form.note} onChange={event => update('note', event.target.value)} style={{ ...inp, width: '100%', boxSizing: 'border-box' }} /></label>
       </div>
