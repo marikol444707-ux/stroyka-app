@@ -220,3 +220,20 @@ test('the project payment register nets a cancelled brigade instalment', () => {
   expect(screen.getByText(/Сторно платежа #30/).parentElement).toHaveTextContent('-50,25 ₽');
   expect(screen.getByText(/Сторно платежа #30/)).toHaveTextContent('Электрика');
 });
+
+test('cash returned reduces outgoing once and the report action keeps the exact issue', () => {
+  const setReportingPayment = jest.fn();
+  const issue = {id: 55, companyId: 2, projectId: 10, projectName: 'Жилой комплекс', paymentKind: 'expense',
+    givenTo: 'Иван', amount: 250.50, returnedAmount: 150.25, spentAmount: 20};
+  render(<CompanyGroups extra={{
+    companyContext: {mode:'company', selectedCompanyId:2, selectedCompany:{role:'бухгалтер'}},
+    accountablePayments: [issue, {...issue, id:56, amount:100, returnedAmount:100,spentAmount:0}],
+    setReportingPayment,
+  }}/>);
+  const group = screen.getByRole('button', {name: /Жилой комплекс.*100,25/});
+  fireEvent.click(group);
+  fireEvent.click(screen.getByText(/Подотчётные/));
+  fireEvent.click(screen.getByRole('button',{name:/Внести отчёт/}));
+  expect(setReportingPayment).toHaveBeenCalledWith(issue);
+  expect(screen.getByText(/Остаток 80,25/)).toBeInTheDocument();
+});

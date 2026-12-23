@@ -47,10 +47,10 @@ describe('AccountingExpenseReportsPanel ownership payload', () => {
       target: {value: 'Материалы'},
     });
     fireEvent.change(screen.getByPlaceholderText('Выдано (₽) *'), {
-      target: {value: '1000'},
+      target: {value: '1 000,50'},
     });
     fireEvent.change(screen.getByPlaceholderText('Потрачено (₽)'), {
-      target: {value: '300'},
+      target: {value: '300,25'},
     });
     fireEvent.click(screen.getByRole('button', {name: /Сохранить/}));
 
@@ -60,8 +60,8 @@ describe('AccountingExpenseReportsPanel ownership payload', () => {
     expect(body).toEqual(expect.objectContaining({
       projectId: 19,
       employeeId: 100,
-      issuedAmount: 1000,
-      spentAmount: 300,
+      issuedAmount: 1000.50,
+      spentAmount: 300.25,
     }));
     expect(body).not.toHaveProperty('projectName');
     expect(body).not.toHaveProperty('employeeName');

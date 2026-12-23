@@ -1,3 +1,4 @@
+import { readRubleInput } from '../utils/paymentMoney';
 import SubmitButton from './common/SubmitButton';
 import { confirmAction, promptAction } from '../utils/actionDialogs';
 import {signedPiecework,contractorRole} from '../utils/signedPiecework';
@@ -12,7 +13,7 @@ import { formatRub } from '../utils/formatMoney';
 function SalaryField({value,revision,onSave,label,style,onDirty}) {
   const [draft,setDraft]=useState(null);
   const [busy,setBusy]=useState(false);
-  return <input aria-label={label} type="number" min="0" step="0.01" inputMode="decimal" style={style}
+  return <input aria-label={label} type="text" inputMode="decimal" style={style}
     value={draft?.text ?? (value || '')} disabled={busy} placeholder="0"
     onChange={event=>{
       onDirty(true);
@@ -21,10 +22,11 @@ function SalaryField({value,revision,onSave,label,style,onDirty}) {
     onKeyDown={event=>{if(event.key==='Enter') event.currentTarget.blur();}}
     onBlur={async event=>{
       if(!draft || busy) return;
-      if(!event.currentTarget.validity.valid) {window.alert('Введите неотрицательную сумму в рублях и копейках');return;}
-      if(Number(draft.text)===value) {setDraft(null);onDirty(false);return;}
+      const amount = readRubleInput(draft.text || 0);
+      if(amount === null) {window.alert('Введите неотрицательную сумму в рублях и копейках');return;}
+      if(amount===value) {setDraft(null);onDirty(false);return;}
       setBusy(true);
-      try {if(await onSave(Number(draft.text),draft.revision)) {setDraft(null);onDirty(false);}}
+      try {if(await onSave(amount,draft.revision)) {setDraft(null);onDirty(false);}}
       finally {setBusy(false);}
     }} />;
 }

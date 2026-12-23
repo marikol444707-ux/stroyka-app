@@ -28,7 +28,7 @@ test.each(['0', '-1', '6.01', '1.001', '1e0'])('rejects invalid payment %s befor
 
 test('sends the displayed balance with a partial payment and previews the remaining debt', async () => {
   render(<ContractSettlementPanel {...props} />);
-  change(/Сумма оплаты/, '2.01');
+  change(/Сумма оплаты/, '2,01');
   change(/Дата оплаты/, '2026-12-22');
   expect(screen.getByText(/После оплаты/)).toHaveTextContent('3.99');
   fireEvent.click(save());
@@ -51,7 +51,7 @@ test('a new contract does not inherit the previous period or draft amount', () =
   change(/Сумма оплаты/, '2.01');
   view.rerender(<ContractSettlementPanel {...props} contract={{ id: 6 }} />);
   expect(screen.getByLabelText(/Работы с даты/)).toHaveValue('');
-  expect(screen.getByLabelText(/Сумма оплаты/)).toHaveValue(6);
+  expect(screen.getByLabelText(/Сумма оплаты/)).toHaveValue('6');
 });
 
 test('does not present a full-period calculation under a partial or reversed period', () => {

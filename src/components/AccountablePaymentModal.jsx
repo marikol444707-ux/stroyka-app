@@ -1,3 +1,4 @@
+import { readRubleInput } from '../utils/paymentMoney';
 import SubmitButton from './common/SubmitButton';
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, X } from 'lucide-react';
@@ -38,9 +39,10 @@ export default function AccountablePaymentModal({
     Number(person?.id) > 0
     && ['прораб','мастер','снабженец','кладовщик'].includes(person.role)
   ));
-  const selectedProject = projectOptions.find(project => (
-    Number(project.id) === Number(newAccountable.projectId)
-  )) || projectOptions.filter(project => project.name === newAccountable.projectName)[0] || null;
+  const matches = projectOptions.filter(project => newAccountable.projectId
+    ? Number(project.id) === Number(newAccountable.projectId)
+    : project.name === newAccountable.projectName);
+  const selectedProject = matches.length === 1 ? matches[0] : null;
   const selectedStaff = staffOptions.find(person => (
     Number(person.id) === Number(newAccountable.givenToId)
   )) || null;
@@ -51,7 +53,12 @@ export default function AccountablePaymentModal({
   };
 
   const submit = async () => {
-    if(!selectedProject||!selectedStaff||!newAccountable.amount||flight.current) return;
+    if (flight.current) return;
+    if (!selectedProject) return setError('Выберите объект из списка.');
+    if (!selectedStaff) return setError('Выберите сотрудника, которому выдаёте деньги.');
+    if (!newAccountable.paymentKind) return setError('Выберите тип выдачи.');
+    const amount = readRubleInput(newAccountable.amount);
+    if (!(amount > 0)) return setError('Введите сумму больше нуля с точностью до копеек.');
     if (!['Перевод на карту','Корпоративная карта'].includes(newAccountable.paymentMethod)) {
       setError('Выберите способ перевода. Наличные выдаёт бухгалтер в разделе «Касса».');
       return;
@@ -62,7 +69,7 @@ export default function AccountablePaymentModal({
     try {
       const response = await fetch(API+'/accountable-payments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
         projectId:Number(selectedProject.id), givenToId:Number(selectedStaff.id),
-        amount:Number(newAccountable.amount), paymentMethod:newAccountable.paymentMethod,
+        amount, paymentMethod:newAccountable.paymentMethod,
         paymentKind:newAccountable.paymentKind, purpose:newAccountable.purpose, date:newAccountable.date,
       })});
       const result = await response.json().catch(() => ({}));
@@ -91,7 +98,7 @@ export default function AccountablePaymentModal({
         {newAccountable.projectName&&selectedProject?<p style={{color:C.textSec,fontSize:'12px',margin:'0 0 12px'}}>{'Объект: '+selectedProject.name}</p>:<select value={newAccountable.projectId||''} onChange={e=>{const project=projectOptions.find(item=>String(item.id)===e.target.value);setNewAccountable({...newAccountable,projectId:project?Number(project.id):'',projectName:project?.name||''});}} style={inp}><option value=''>Выберите проект *</option>{projectOptions.map(pr=><option key={pr.id} value={pr.id}>{pr.name}</option>)}</select>}
         <select value={newAccountable.givenToId||''} onChange={e=>{const person=staffOptions.find(item=>String(item.id)===e.target.value);setNewAccountable({...newAccountable,givenToId:person?Number(person.id):'',givenTo:person?.name||''});}} style={inp}><option value=''>Кому выдать *</option>{staffOptions.map(person=><option key={person.id} value={person.id}>{person.name}</option>)}</select>
         <div className='mobile-two-cols' style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
-          <input placeholder='Сумма *' type='number' step='any' inputMode='decimal' value={newAccountable.amount} onChange={e=>setNewAccountable({...newAccountable,amount:e.target.value})} style={{...inp,marginBottom:0}}/>
+          <input placeholder='Сумма *' type='text' inputMode='decimal' value={newAccountable.amount} onChange={e=>setNewAccountable({...newAccountable,amount:e.target.value})} style={{...inp,marginBottom:0}}/>
           <select value={newAccountable.paymentMethod} onChange={e=>setNewAccountable({...newAccountable,paymentMethod:e.target.value})} style={{...inp,marginBottom:0}}><option value=''>Способ перевода</option>{['Перевод на карту','Корпоративная карта'].map(m=><option key={m}>{m}</option>)}</select>
         </div>
         <input placeholder='Назначение' value={newAccountable.purpose} onChange={e=>setNewAccountable({...newAccountable,purpose:e.target.value})} style={inp}/>

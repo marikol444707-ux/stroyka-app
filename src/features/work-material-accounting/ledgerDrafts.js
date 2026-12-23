@@ -12,8 +12,11 @@ export function pruneDefectDraft(batch, path, draft) {
   return next;
 }
 
-export function acknowledgedPayment(batch, contractId, actId, amount, paidDate) {
+export function acknowledgedPayment(batch, contractId, actId, amount, paidDate, remainingAmount) {
   return completed(batch).some(command => command.path === '/brigade-payments'
     && command.payload.contractId === contractId && command.payload.actId === actId
+    // After a partial payment, the next instalment can have the same date and amount.
+    && (remainingAmount == null || command.payload.expectedRemainingAmount == null
+      || Number(command.payload.expectedRemainingAmount) === Number(remainingAmount))
     && String(command.payload.amount) === String(amount) && command.payload.paidDate === paidDate);
 }

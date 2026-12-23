@@ -1,3 +1,4 @@
+import { readRubleInput } from '../utils/paymentMoney';
 import SubmitButton from './common/SubmitButton';
 import { checkedWrite } from '../utils/checkedWrite';
 import { askText } from '../utils/actionDialogs';
@@ -69,7 +70,6 @@ function SupplySupplierInvoicesPanel({
   companyContext,
   matchSearch,
   loadAll,
-  toNum,
 }) {
   const today = () => new Date().toISOString().split('T')[0];
 
@@ -100,6 +100,12 @@ function SupplySupplierInvoicesPanel({
       alert('Заполните: поставщик, № счёта, сумма');
       return;
     }
+    const amount = readRubleInput(newSupplierInvoice.amount);
+    const vatAmount = readRubleInput(newSupplierInvoice.vatAmount || 0);
+    if (!(amount > 0) || vatAmount === null || vatAmount > amount) {
+      alert('Проверьте сумму счёта и НДС. Укажите рубли с точностью до копейки.');
+      return;
+    }
     const res = await fetch(API+'/supplier-invoices',{
       method:'POST',
       headers:{'Content-Type':'application/json'},
@@ -107,8 +113,8 @@ function SupplySupplierInvoicesPanel({
         ...newSupplierInvoice,
         projectName:'',
         workPackage:'',
-        amount:Number(newSupplierInvoice.amount)||0,
-        vatAmount:Number(newSupplierInvoice.vatAmount||0),
+        amount,
+        vatAmount,
         status:'На утверждении',
       }),
     });
@@ -138,12 +144,12 @@ function SupplySupplierInvoicesPanel({
     if(!(await confirmAction('Деньги уже перечислены поставщику через банк? Программа только зафиксирует выполненную оплату.'))) return;
     const ans = (await askText('Зафиксировать уже оплаченную сумму (₽). Остаток: '+formatRub(owe), String(owe)));
     if(!ans) return;
-    const sum = toNum(ans);
-    if(sum<=0||sum>owe){
-      alert('Сумма должна быть от 1 до '+formatRub(owe));
+    const sum = readRubleInput(ans);
+    if(!(sum>0)||sum>owe){
+      alert('Сумма должна быть от 0,01 ₽ до '+formatRub(owe));
       return;
     }
-    const newPaid = paidAmount + sum;
+    const newPaid = (Math.round(paidAmount*100) + Math.round(sum*100)) / 100;
     const newStatus = newPaid >= total ? 'Оплачен' : 'Частично оплачен';
     const payRes = await fetch(API+'/supplier-invoices/'+invoice.id,{
       method:'PUT',
@@ -215,8 +221,8 @@ function SupplySupplierInvoicesPanel({
             </select>
             <input placeholder='№ счёта *' value={newSupplierInvoice.invoiceNumber} onChange={e=>setNewSupplierInvoice({...newSupplierInvoice,invoiceNumber:e.target.value})} style={{...inp,marginBottom:0}}/>
             <label className="form-date"><span>Дата счёта · дд.мм.гггг</span><input title="Дата счёта · ДД.ММ.ГГГГ" aria-label="Дата счёта" type='date' value={newSupplierInvoice.invoiceDate} onChange={e=>setNewSupplierInvoice({...newSupplierInvoice,invoiceDate:e.target.value})} style={{...inp,marginBottom:0}}/></label>
-            <input placeholder='Сумма с НДС (₽) *' type='number' step='any' inputMode='decimal' value={newSupplierInvoice.amount} onChange={e=>setNewSupplierInvoice({...newSupplierInvoice,amount:e.target.value})} style={{...inp,marginBottom:0}}/>
-            <input placeholder='В т.ч. НДС (₽)' type='number' step='any' inputMode='decimal' value={newSupplierInvoice.vatAmount} onChange={e=>setNewSupplierInvoice({...newSupplierInvoice,vatAmount:e.target.value})} style={{...inp,marginBottom:0}}/>
+            <input placeholder='Сумма с НДС (₽) *' type='text' inputMode='decimal' value={newSupplierInvoice.amount} onChange={e=>setNewSupplierInvoice({...newSupplierInvoice,amount:e.target.value})} style={{...inp,marginBottom:0}}/>
+            <input placeholder='В т.ч. НДС (₽)' type='text' inputMode='decimal' value={newSupplierInvoice.vatAmount} onChange={e=>setNewSupplierInvoice({...newSupplierInvoice,vatAmount:e.target.value})} style={{...inp,marginBottom:0}}/>
           </div>
           <textarea placeholder='Описание (за что счёт)' value={newSupplierInvoice.description} onChange={e=>setNewSupplierInvoice({...newSupplierInvoice,description:e.target.value})} style={{...inp,minHeight:'50px',marginBottom:'8px'}}/>
           <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
@@ -263,7 +269,7 @@ function SupplySupplierInvoicesPanel({
                 {list.map(invoice=>{
                   const total = Number(invoice.effectiveAmount ?? invoice.amount ?? 0);
                   const paidAmount = Number(invoice.paidAmount||0);
-                  const owe = Math.max(0,total-paidAmount);
+                  const owe = Math.max(0, Math.round(total*100)-Math.round(paidAmount*100))/100;
                   const requisitesLabel = invoicePaymentRequisitesLabel(invoice);
                   return (
                     <div key={invoice.id} style={{padding:'12px 14px',borderBottom:'1px solid '+C.border,borderLeft:'3px solid '+(invoice.status==='Оплачен'?C.success:owe>0&&paidAmount>0?C.warning:invoice.status==='Утверждён'?C.accent:C.warning),marginLeft:'10px'}}>

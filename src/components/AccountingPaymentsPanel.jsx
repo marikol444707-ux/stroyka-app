@@ -7,7 +7,7 @@ import AccountingIncomingPaymentForm from './AccountingIncomingPaymentForm';
 import SupplierPaymentDeadline from '../features/supply/SupplierPaymentDeadline';
 import { createAccountingProjectResolver } from '../utils/accountingProjectIdentity';
 import { isBrigadeReversal, isSupplierLedgerPayment, projectPaymentObjectCost, projectPaymentOutgoingAmount } from '../utils/projectPaymentUtils';
-import { formatRub } from '../utils/formatMoney';
+import { accountableBalance, accountableOutflow, formatRub } from '../utils/formatMoney';
 import { supplierInvoiceSettlement } from '../utils/supplierInvoiceSettlement';
 
 export default function AccountingPaymentsPanel({
@@ -26,6 +26,7 @@ export default function AccountingPaymentsPanel({
   user,
   refreshData,
   setShowReimburseModal,
+  setReportingPayment,
   ownExpenses,
   manualExpenses,
   projectPayments,
@@ -149,7 +150,7 @@ export default function AccountingPaymentsPanel({
       };
     }
     allMovesByProject[projectName].accountable.push(payment);
-    allMovesByProject[projectName].totalOut += Number(payment.amount || 0);
+    allMovesByProject[projectName].totalOut += accountableOutflow(payment);
   });
   (supplierInvoices || []).forEach(invoice => {
     if (invoice.accountingRequired === false) return;
@@ -206,7 +207,9 @@ export default function AccountingPaymentsPanel({
       ...group.incoming.map(p => line(p, p._amountIn < 0 ? 'Сторно поступления' : 'Поступление', p.note, p._amountIn)),
       ...group.projectOut.map(p => line(p, isBrigadeReversal(p) ? 'Сторно выплаты бригаде' : 'Выплата', (p.note||'')+receiptLabel(p), null, p._amountOut)),
       ...(group.manualExp || []).map(p => line(p, 'Прямой расход', p.note || p.category, null, p.amount)),
-      ...group.accountable.map(p => line(p, 'Под отчёт', p.givenTo, null, p.amount)),
+      ...group.accountable.map(p => line(p, p.paymentKind === 'salary_advance' ? 'Зарплатный аванс' : 'Под отчёт',
+        p.givenTo + (p.returnedAmount > 0 ? ' · выдано ' + formatRub(p.amount) + ' · возврат ' + formatRub(p.returnedAmount) : ''),
+        null, accountableOutflow(p))),
       ...group.supplierInv.map(p => line(p, 'Счёт поставщика', p.supplierName, null, null, supplierInvoiceSettlement(p).debt)),
       ...group.actsPaid.map(p => line(p, 'Акт', p.masterName, null, null, actRemaining(p))),
     ];
@@ -454,9 +457,21 @@ export default function AccountingPaymentsPanel({
                           💵 Подотчётные ({group.accountable.length})
                         </summary>
                         {group.accountable.map(payment => (
-                          <div key={payment.id} style={{ padding: '4px 10px', color: C.textSec, display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed ' + C.border }}>
+                          <div key={payment.id} style={{ padding: '4px 10px', color: C.textSec, display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', borderBottom: '1px dashed ' + C.border }}>
                             <span>{(payment.givenTo || '—') + ' · ' + (payment.date || '') + (payment.purpose ? ' · ' + payment.purpose : '')}</span>
-                            <b style={{ color: C.warning }}>{formatRub(Number(payment.amount || 0))}</b>
+                            <div>
+                              <b style={{ color: C.warning }}>{formatRub(accountableOutflow(payment))}</b>
+                              {payment.returnedAmount > 0 && <div>Выдано {formatRub(payment.amount)} · возврат {formatRub(payment.returnedAmount)}</div>}
+                              {payment.paymentKind === 'salary_advance' && <div>Зарплатный аванс</div>}
+                              {payment.paymentKind === 'expense' && <>
+                                <div>Остаток {formatRub(accountableBalance(payment))}</div>
+                                {setReportingPayment && companyContext.mode === 'company' &&
+                                  Number(payment.companyId) === Number(companyContext.selectedCompanyId) &&
+                                  ['директор','зам_директора','бухгалтер'].includes(companyContext.selectedCompany?.role || user?.role) &&
+                                  payment.id > 0 && accountableBalance(payment) > 0 &&
+                                  <button type="button" style={btnG} onClick={() => setReportingPayment(payment)}>Внести отчёт</button>}
+                              </>}
+                            </div>
                           </div>
                         ))}
                       </details>

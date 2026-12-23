@@ -1,3 +1,4 @@
+import { readRubleInput } from '../../utils/paymentMoney';
 import React from 'react';
 import { ArrowLeft, Bot, Camera, CheckCircle2, ClipboardList, CloudSun, CreditCard, ExternalLink, FileText, FolderKanban, LogIn, MessageSquare, Package, Plus, ReceiptText, RefreshCw, Send, Truck } from 'lucide-react';
 import { API } from '../../api';
@@ -325,7 +326,7 @@ function MaxAssignmentsCompact({account, onBack, onOpenFull}) {
   );
 }
 
-function MaxOwnExpenseCompact({account, onBack, onOpenFull}) {
+export function MaxOwnExpenseCompact({account, onBack, onOpenFull}) {
   const [projects, setProjects] = React.useState([]);
   const [recent, setRecent] = React.useState([]);
   const [form, setForm] = React.useState({projectId:'',projectName:'',category:'other',description:'',amount:'',date:'',photoUrl:''});
@@ -380,17 +381,23 @@ function MaxOwnExpenseCompact({account, onBack, onOpenFull}) {
   const submit = async () => {
     setMessage('');
     setError('');
-    if (!form.description.trim() || !Number(form.amount)) {
-      setError('Укажите описание и сумму');
+    if (uploading || saving) return;
+    const amount = readRubleInput(form.amount);
+    if (!form.description.trim() || !(amount > 0)) {
+      setError('Укажите описание и сумму больше нуля с точностью до копейки');
       return;
     }
     setSaving(true);
     try {
       const {projectName: _projectName, ...payload} = form;
-      await jsonFetch('/own-expenses', {
+      const saved = await jsonFetch('/own-expenses', {
         method:'POST',
-        body:JSON.stringify({...payload,projectId:form.projectId?Number(form.projectId):undefined,amount:Number(form.amount)}),
+        body:JSON.stringify({...payload,projectId:form.projectId?Number(form.projectId):undefined,amount}),
       });
+      if (saved?.ok !== true || !Number.isSafeInteger(saved.id) || saved.id <= 0) {
+        setError('Сохранение не подтверждено. Перед повтором сверьте список трат.');
+        return;
+      }
       setForm({projectId:'',projectName:'',category:'other',description:'',amount:'',date:'',photoUrl:''});
       setMessage('Трата отправлена на возмещение');
       await loadData();
@@ -417,15 +424,15 @@ function MaxOwnExpenseCompact({account, onBack, onOpenFull}) {
           {EXPENSE_CATEGORIES.map(category => <option key={category.id} value={category.id}>{category.label}</option>)}
         </select>
         <input value={form.description} onChange={event => updateForm({description:event.target.value})} placeholder="За что потрачено" style={compactField}/>
-        <input value={form.amount} onChange={event => updateForm({amount:event.target.value})} placeholder="Сумма, ₽" type="number" inputMode="decimal" step="any" style={compactField}/>
+        <input value={form.amount} onChange={event => updateForm({amount:event.target.value})} placeholder="Сумма, ₽" type="text" inputMode="decimal" style={compactField}/>
         <input value={form.date} onChange={event => updateForm({date:event.target.value})} type="date" style={compactField}/>
         {photoCount > 0 && <span style={{fontSize:'12px',color:'#86efac'}}>Чеков прикреплено: {photoCount}</span>}
         <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
           <label style={{...compactButton(),cursor:'pointer'}}>
             <Camera size={14}/>{uploading ? 'Загрузка' : 'Чек'}
-            <input type="file" accept="image/*" multiple capture="environment" onChange={event => { uploadReceipts(event.target.files); event.target.value = ''; }} style={{display:'none'}} />
+            <input disabled={saving || uploading} type="file" accept="image/*" multiple capture="environment" onChange={event => { uploadReceipts(event.target.files); event.target.value = ''; }} style={{display:'none'}} />
           </label>
-          <button onClick={submit} disabled={saving} style={{...compactButton('primary'),opacity:saving ? .7 : 1}}><Send size={14}/>{saving ? 'Отправка' : 'Отправить'}</button>
+          <button onClick={submit} disabled={saving || uploading} style={{...compactButton('primary'),opacity:saving ? .7 : 1}}><Send size={14}/>{uploading ? 'Загрузка чека…' : saving ? 'Отправка' : 'Отправить'}</button>
         </div>
       </div>
       <div style={{marginTop:'12px'}}>

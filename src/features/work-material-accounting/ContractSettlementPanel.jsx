@@ -1,3 +1,4 @@
+import { rubleInputText } from '../../utils/paymentMoney';
 import SubmitButton from '../../components/common/SubmitButton';
 import React, { useEffect, useState } from 'react';
 import { API } from '../../api';
@@ -21,12 +22,13 @@ function SavedAct({ act, contract, projectId, submit, busy, canManage, canPay, s
   const [payment, setPayment] = useState({ amount: String(act.remainingAmount), paidDate: new Date().toLocaleDateString('en-CA'), open: false });
   const { amount, paidDate } = payment;
   const balance = kopecks(act.remainingAmount);
-  const cents = kopecks(amount);
+  const normalizedAmount = rubleInputText(amount);
+  const cents = kopecks(normalizedAmount);
   const valid = cents > 0 && balance !== null && cents <= balance;
   useEffect(() => {
-    setPayment(previous => acknowledgedPayment(acknowledged, contract.id, act.id, previous.amount, previous.paidDate)
+    setPayment(previous => acknowledgedPayment(acknowledged, contract.id, act.id, rubleInputText(previous.amount), previous.paidDate, act.remainingAmount)
       ? { ...previous, amount: '', open: false } : previous);
-  }, [acknowledged, contract.id, act.id]);
+  }, [acknowledged, contract.id, act.id, act.remainingAmount]);
   const [uploading, setUploading] = useState(false);
   const upload = async file => {
     if (!file) return;
@@ -49,13 +51,13 @@ function SavedAct({ act, contract, projectId, submit, busy, canManage, canPay, s
     {uploading && <p role="status">Сохраняем подписанный акт…</p>}
     {canPay && act.scanUrl && balance > 0 && <details open={payment.open} onToggle={event => { const open = event.currentTarget.open; setPayment(previous => ({...previous, open})); }} style={{ marginTop: 12 }}><summary>Записать оплату</summary>
       <fieldset disabled={busy} style={{ border: 0, padding: 0 }}><div className="ledger-grid">
-        <label>Сумма оплаты, ₽<input type="number" step="0.01" min="0.01" max={act.remainingAmount} value={amount} onChange={e => setPayment({...payment, amount:e.target.value})} /></label>
+        <label>Сумма оплаты, ₽<input type="text" inputMode="decimal" value={amount} onChange={e => setPayment({...payment, amount:e.target.value})} /></label>
         <label>Дата оплаты<input type="date" value={paidDate} onChange={e => setPayment({...payment, paidDate:e.target.value})} /></label>
       </div>
       {valid && <p>После оплаты останется {formatMoney((balance - cents) / 100)}</p>}
       {amount && !valid && <p role="alert">Укажите сумму от 0,01 ₽ до {formatMoney(act.remainingAmount)} с точностью до копейки.</p>}
       <SubmitButton className="primary" disabled={!valid || !paidDate} onClick={() => submit('/brigade-payments', {
-        contractId: contract.id, actId: act.id, amount, paidDate, expectedRemainingAmount: String(act.remainingAmount),
+        contractId: contract.id, actId: act.id, amount: normalizedAmount, paidDate, expectedRemainingAmount: String(act.remainingAmount),
       })}>Сохранить оплату</SubmitButton></fieldset>
     </details>}
     {act.scanUrl && Number(act.netAmount) === 0 && <p>Сумма работ полностью зачтена штрафом. Денежная оплата не требуется.</p>}

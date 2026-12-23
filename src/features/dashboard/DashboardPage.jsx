@@ -17,7 +17,7 @@ import PilotOffer from './PilotOffer';
 import PlacementPortal from '../marketing/PlacementPortal';
 import { projectPaymentObjectCost } from '../../utils/projectPaymentUtils';
 import { displayedProjectBudget } from '../../utils/projectBudgetDisplay';
-import { formatRub } from '../../utils/formatMoney';
+import { accountableOutflow, formatRub } from '../../utils/formatMoney';
 
 export default function DashboardPage({
   actions = {},
@@ -292,7 +292,7 @@ export default function DashboardPage({
   const dashboardDirectExpenses = manualExpensesList
     .filter(expense=>!expense.ownExpenseId&&expense.source!=='own_expense')
     .reduce((sum,expense)=>sum+Number(expense.amount||0),0);
-  const dashboardAccountableExpenses = accountablePaymentsList.reduce((sum,payment)=>sum+Number(payment.amount||0),0);
+  const dashboardAccountableExpenses = accountablePaymentsList.reduce((sum,payment)=>sum+accountableOutflow(payment),0);
   const dashboardAccountingExpenses = dashboardJournalExpenses + dashboardDirectExpenses + dashboardAccountableExpenses;
   const dashboardProjectPreviewLimit = isMobile ? 3 : 5;
   const openSupplyDashboard = (tab) => {

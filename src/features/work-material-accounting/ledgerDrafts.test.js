@@ -90,3 +90,9 @@ test('an identical payload sent to a different endpoint cannot acknowledge payme
   const command = { ...payment(), path: '/brigade-contracts/4/acts' };
   expect(acknowledgedPayment({ next: 1, commands: [command] }, 4, 55, '6.00', '2026-09-18')).toBe(false);
 });
+
+test('recovering the first half leaves an equal remaining balance available for the next payment', () => {
+  const batch = { next: 1, commands: [payment({amount: '3', expectedRemainingAmount: '6.00'})] };
+  expect(acknowledgedPayment(batch, 4, 55, '3', '2026-09-18', 3)).toBe(false);
+  expect(acknowledgedPayment(batch, 4, 55, '3', '2026-09-18', 6)).toBe(true);
+});

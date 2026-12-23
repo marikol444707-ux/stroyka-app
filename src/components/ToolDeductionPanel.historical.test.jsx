@@ -18,7 +18,7 @@ afterEach(()=>jest.restoreAllMocks());
 test('opening requires explicit previously refunded amount including zero and sends no cash command',async()=>{
  fetch.mockResolvedValueOnce(response(data)).mockResolvedValueOnce(response({ok:true,id:1,revision:2})).mockResolvedValueOnce(response({...data,reviewed:[{...ready,historicalRefund:{...ready.historicalRefund,previouslyRefunded:0,remaining:600}}]}));
  const refreshData=jest.fn();render(<ToolDeductionPanel {...props} refreshData={refreshData}/>);await open();
- const amount=screen.getByLabelText('Ранее возвращено вне реестра 1');expect(amount).toHaveValue(null);
+ const amount=screen.getByLabelText('Ранее возвращено вне реестра 1');expect(amount).toHaveValue('');
  fireEvent.change(screen.getByLabelText('Основание сверки возвратов 1'),{target:{value:'Все документы проверены'}});
  fireEvent.click(screen.getByLabelText('Прежние возвраты проверены по документам, включая отсутствие возвратов'));
  const save=screen.getByText('Подтвердить прежние возвраты');expect(save).toBeDisabled();
@@ -39,7 +39,7 @@ test('historical refund conflict retains input with one request and no success o
  expect(fetch).toHaveBeenCalledTimes(2);expect(fetch.mock.calls[1][0]).toMatch(/\/historical-refunds$/);
  expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({expectedRevision:2,amount:'200',basis:'Расписка сотрудника',confirmed:true});
  await act(async()=>finish({ok:false,status:409,json:async()=>({detail:'Другая вкладка изменила остаток'})}));
- expect(screen.getByRole('alert')).toHaveTextContent('Другая вкладка');expect(screen.getByLabelText('Возврат старого удержания 1')).toHaveValue(200);
+ expect(screen.getByRole('alert')).toHaveTextContent('Другая вкладка');expect(screen.getByLabelText('Возврат старого удержания 1')).toHaveValue('200');
  expect(screen.queryByRole('status')).not.toBeInTheDocument();expect(refreshData).not.toHaveBeenCalled();expect(fetch).toHaveBeenCalledTimes(2);
 });
 
@@ -76,5 +76,5 @@ test('late historical refund after unmount cannot replace a reopened draft',asyn
  fetch.mockResolvedValueOnce(response({...data,reviewed:[ready]}));render(<ToolDeductionPanel {...props} refreshData={refreshData}/>);await open();
  fireEvent.change(screen.getByLabelText('Возврат старого удержания 1'),{target:{value:'125'}});
  await act(async()=>finish(response({ok:true,id:1,revision:3,projectPaymentId:51})));
- expect(screen.getByLabelText('Возврат старого удержания 1')).toHaveValue(125);expect(refreshData).not.toHaveBeenCalled();expect(screen.queryByRole('status')).not.toBeInTheDocument();
+ expect(screen.getByLabelText('Возврат старого удержания 1')).toHaveValue('125');expect(refreshData).not.toHaveBeenCalled();expect(screen.queryByRole('status')).not.toBeInTheDocument();
 });

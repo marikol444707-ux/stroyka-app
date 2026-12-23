@@ -553,6 +553,8 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
 
       {showOwnExpenseForm && (
         <OwnExpenseFormModal
+          key={receiptScope}
+          canLinkStaff={['директор','зам_директора'].includes(companyContext?.selectedCompany?.role || user?.role)}
           showOwnExpenseForm={showOwnExpenseForm}
           setShowOwnExpenseForm={setShowOwnExpenseForm}
           C={C}

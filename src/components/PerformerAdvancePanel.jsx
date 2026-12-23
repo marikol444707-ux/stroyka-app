@@ -1,3 +1,4 @@
+import { readRubleInput } from '../utils/paymentMoney';
 import React, { useEffect, useRef, useState } from 'react';
 import { API } from '../api';
 import { actRemaining } from '../utils/actSettlement';
@@ -17,6 +18,7 @@ function AdvanceRow({ payment, acts, refreshData, C, inp, btnB, btnG }) {
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const stale = revision !== payment.revision;
+  const allocation = readRubleInput(amount);
   const used = (payment.allocations || []).reduce((sum, row) => sum + Number(row.amount), 0);
   const eligible = (acts || []).filter(act => Number(act.masterId) === Number(payment.givenToId)
     && Number(act.companyId) === Number(payment.companyId) && act.project === payment.projectName
@@ -69,9 +71,9 @@ function AdvanceRow({ payment, acts, refreshData, C, inp, btnB, btnG }) {
         <option value="">Выберите сохранённый акт пакета</option>
         {eligible.map(act => <option key={act.id} value={act.id}>№{act.id} · {act.workPackage || 'Основная'} · {act.periodStart} — {act.periodEnd} · остаток {money(actRemaining(act))}</option>)}
       </select>
-      <input aria-label={`Сумма зачёта ${payment.id}`} type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} style={inp} />
-      <button style={btnB} disabled={!actId || amount === '' || !Number.isFinite(Number(amount)) || Number(amount) < 0 || stale}
-        onClick={() => change('allocations', { actId: Number(actId), amount: Number(amount) })}>Сохранить сумму зачёта</button>
+      <input aria-label={`Сумма зачёта ${payment.id}`} type="text" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} style={inp} />
+      <button style={btnB} disabled={!actId || allocation === null || stale}
+        onClick={() => change('allocations', { actId: Number(actId), amount: allocation })}>Сохранить сумму зачёта</button>
       <p>Указывается полная сумма зачёта этой выдачи в выбранный акт. Ноль отменяет зачёт до денежной оплаты. Новая выплата не создаётся.</p>
       {!eligible.length && <p>Сначала сохраните акт нужного пакета. Оплаченные акты и расчёты по договорам с учётом материалов здесь не распределяются.</p>}
     </div>}

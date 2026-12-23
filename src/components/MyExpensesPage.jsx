@@ -3,6 +3,14 @@ import ExpenseReceiptPhoto from './ExpenseReceiptPhoto';
 import { ChevronDown, ChevronRight, FileText, Plus } from 'lucide-react';
 import { accountableBalance, formatRub } from '../utils/formatMoney';
 
+// User and staff identifiers are from different tables. The API resolves the
+// employee in the selected company before marking a personal list.
+export function personalExpenses(rows, user, companyId = user?.companyId) {
+  return (rows || []).filter(row => Number(user?.id) > 0 &&
+    Number(row.personalUserId) === Number(user.id) &&
+    (!companyId || Number(row.companyId) === Number(companyId)));
+}
+
 export default function MyExpensesPage({
   C,
   EXPENSE_CATEGORIES,
@@ -12,6 +20,7 @@ export default function MyExpensesPage({
   fileSrc,
   ownExpenses,
   projectOptions = [],
+  companyContext,
   setReportingPayment,
   setShowOwnExpenseForm,
   setShowPhotoModal,
@@ -22,8 +31,8 @@ export default function MyExpensesPage({
   const [employeeFilter, setEmployeeFilter] = useState('');
   const [openEmployeeGroups, setOpenEmployeeGroups] = useState({});
   const reviewerRoles = ['директор','зам_директора','бухгалтер'];
-  const canReviewAll = reviewerRoles.includes(currentUser.role);
-  const baseExp = canReviewAll ? (ownExpenses||[]) : (ownExpenses||[]).filter(e=>e.employeeName===currentUser.name||e.employeeId===currentUser.id);
+  const canReviewAll = reviewerRoles.includes(companyContext?.selectedCompany?.role || currentUser.role);
+  const baseExp = canReviewAll ? (ownExpenses||[]) : personalExpenses(ownExpenses, currentUser, companyContext?.selectedCompanyId);
   const projectNames = useMemo(() => {
     const names = new Set((projectOptions||[]).map(p=>p.name).filter(Boolean));
     (ownExpenses||[]).forEach(e=>{ if(e.projectName) names.add(e.projectName); });
