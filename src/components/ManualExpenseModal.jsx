@@ -1,4 +1,6 @@
 import SubmitButton from './common/SubmitButton';
+import { readRubleInput } from '../utils/paymentMoney';
+import { formatRub } from '../utils/formatMoney';
 import { checkedWrite } from '../utils/checkedWrite';
 import React from 'react';
 import { Camera, Check, FileText, Paperclip, Upload, X } from 'lucide-react';
@@ -28,6 +30,11 @@ export default function ManualExpenseModal({
   const cameraInputRef = React.useRef(null);
   if (!addExpenseProject) return null;
 
+  const amount = readRubleInput(newManualExpense.amount);
+  const updateField = field => event => {
+    const value = event.target.value;
+    setNewManualExpense(previous => ({...previous, [field]: value}));
+  };
   const isProjectPicker = addExpenseProject === '__choose__';
   const projectOptions = typeof visibleActiveProjects === 'function'
     ? visibleActiveProjects(projects || [])
@@ -94,11 +101,13 @@ export default function ManualExpenseModal({
       : (newManualExpense.category || 'other');
     if(!selectedProjectRecord || !Number.isSafeInteger(Number(selectedProjectRecord.id)) || Number(selectedProjectRecord.id) <= 0) { alert('Выберите объект'); return; }
     if(!category) { alert('Введите статью расхода'); return; }
-    if(!Number.isFinite(Number(newManualExpense.amount)) || Number(newManualExpense.amount)<=0) {
-      alert('Введите сумму расхода больше нуля.');
+    if (amount === null || amount <= 0) {
+      alert(amount === null && String(newManualExpense.amount || '').trim()
+        ? 'Проверьте сумму расхода. Пример ввода — 12 500,50 ₽.'
+        : 'Введите сумму расхода больше нуля в поле «Сумма расхода».');
       return false;
     }
-    if (!await checkedWrite(API+'/expenses',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({projectId:Number(selectedProjectRecord.id),category,amount:Number(newManualExpense.amount),note:newManualExpense.note||'',date:newManualExpense.date||new Date().toISOString().split('T')[0],photoUrl:newManualExpense.photoUrl||''})})) return false;
+    if (!await checkedWrite(API+'/expenses',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({projectId:Number(selectedProjectRecord.id),category,amount,note:newManualExpense.note||'',date:newManualExpense.date||new Date().toISOString().split('T')[0],photoUrl:newManualExpense.photoUrl||''})})) return false;
     close();
     await loadAll();
     alert('Расход добавлен!');
@@ -116,16 +125,25 @@ export default function ManualExpenseModal({
         ) : (
           <p style={{color:C.textSec,fontSize:'12px',margin:'0 0 12px'}}>{'Проект: '+addExpenseProject}</p>
         )}
-        <select value={newManualExpense.category} onChange={e=>setNewManualExpense({...newManualExpense,category:e.target.value})} style={inp}>
+        <select value={newManualExpense.category} onChange={updateField('category')} style={inp}>
           {allowedCategories.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}
           <option value='__custom__'>Своя статья / вручную</option>
         </select>
         {newManualExpense.category === '__custom__' && (
-          <input placeholder='Статья расхода *' value={newManualExpense.customCategory || ''} onChange={e=>setNewManualExpense({...newManualExpense,customCategory:e.target.value})} style={inp}/>
+          <label style={{display:'block',color:C.textSec,fontSize:'13px'}}>Статья расхода *
+            <input placeholder='Статья расхода *' value={newManualExpense.customCategory || ''} onChange={updateField('customCategory')} style={inp}/>
+          </label>
         )}
-        <input placeholder='Сумма (₽) *' type='number' step='any' inputMode='decimal' value={newManualExpense.amount} onChange={e=>setNewManualExpense({...newManualExpense,amount:e.target.value})} style={inp}/>
-        <input placeholder='За что / примечание' value={newManualExpense.note} onChange={e=>setNewManualExpense({...newManualExpense,note:e.target.value})} style={inp}/>
-        <label className="form-date"><span>Дата расхода · дд.мм.гггг</span><input title="Дата расхода · ДД.ММ.ГГГГ" aria-label="Дата расхода" type='date' value={newManualExpense.date} onChange={e=>setNewManualExpense({...newManualExpense,date:e.target.value})} style={inp}/></label>
+        <label style={{display:'block',color:C.text,fontSize:'13px'}}>Сумма расхода, ₽ *
+          <input placeholder='Сумма (₽) *' type='text' inputMode='decimal' value={newManualExpense.amount} onChange={updateField('amount')} style={inp}/>
+        </label>
+        {newManualExpense.amount && <div role="status" style={{fontSize:'13px',marginBottom:'10px',color:amount > 0 ? C.textSec : C.danger}}>
+          {amount > 0 ? 'Будет записано ' + formatRub(amount) : 'Введите положительную сумму, например 12 500,50'}
+        </div>}
+        <label style={{display:'block',color:C.textSec,fontSize:'13px'}}>За что заплатили
+          <input placeholder='За что / примечание' value={newManualExpense.note} onChange={updateField('note')} style={inp}/>
+        </label>
+        <label className="form-date"><span>Дата расхода · дд.мм.гггг</span><input title="Дата расхода · ДД.ММ.ГГГГ" aria-label="Дата расхода" type='date' value={newManualExpense.date} onChange={updateField('date')} style={inp}/></label>
         <div style={{marginBottom:'12px'}}>
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:'8px',marginBottom:'6px'}}>
             <span style={{fontSize:'12px',color:C.textSec,display:'flex',alignItems:'center',gap:'5px'}}><Paperclip size={13}/>Вложения</span>

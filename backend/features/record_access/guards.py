@@ -78,9 +78,9 @@ def _resolve_project_payment_actor(
     if (actor.get("role") or "") not in FINANCE_ROLES:
         raise HTTPException(status_code=403, detail="Роль в выбранной компании не позволяет менять платежи")
     try:
-        from backend.features.project_access.service import resolve_project_parent
+        from backend.features.project_access.service import require_project_parent_access, resolve_project_parent
     except ModuleNotFoundError:
-        from features.project_access.service import resolve_project_parent
+        from features.project_access.service import require_project_parent_access, resolve_project_parent
     normalized_project_id = None
     if project_id not in (None, ""):
         normalized_project_id = _positive_int_or_none(project_id)
@@ -109,8 +109,12 @@ def _resolve_project_payment_actor(
                 status_code=409,
                 detail="Источник платежа не привязан к компании, а название объекта встречается в нескольких компаниях",
             )
-    # Access checks and the ledger both use the exact company-scoped database name.
-    require_project_access(actor, stored_name)
+    if normalized_project_id:
+        # Authorize the exact parent read by ID in this transaction. A second
+        # connection's name list may not include a newly created or renamed project.
+        require_project_parent_access(cur, actor, parent, FINANCE_ROLES)
+    else:
+        require_project_access(actor, stored_name)
     if not has_package_access(actor, work_package or "Основная"):
         raise HTTPException(status_code=403, detail="Нет доступа к пакету платежа")
     actor = dict(actor)

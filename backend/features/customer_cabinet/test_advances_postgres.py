@@ -108,6 +108,68 @@ class AdvanceTests(unittest.TestCase):
                 self.assertTrue(any(r['id'] == saved['id'] and r['projectName'] == name for r in rows))
                 self.api(self.director, 'DELETE', f"{path}/{saved['id']}")
 
+    def test_payment_for_exact_id_uses_selected_company_even_with_stale_name_cache(self):
+        path = '/project-payments'
+        body = dict(self.common, date='2026-12-16', amount=30, note='Проверка по ID')
+        other_id = self.sql("INSERT INTO projects(company_id,name) VALUES(3,%s) RETURNING id",
+                            ('Другой объект для проверки ID',))[0][0]
+        # Simulate the independent request-local list missing the actual project.
+        with patch.object(self.main, '_project_names_cache', wraps=self.main._project_names_cache) as cache:
+            cache.get.return_value = {2: frozenset()}
+            self.api(self.director, 'POST', path, dict(body, projectId=other_id), expected=404)
+            self.api(self.director, 'POST', path, dict(body, projectName='Другой'), expected=409)
+            self.api(self.customer, 'POST', path, body, expected=403)
+            saved = self.api(self.director, 'POST', path, body)
+        self.assertEqual(self.sql("SELECT company_id,project_name FROM project_payments WHERE id=%s",
+                                  (saved['id'],)), [(2, self.name)])
+
+    def test_invoice_comment_is_incoming_replayable_and_available_for_credit(self):
+        path = '/project-payments'
+        cert = self.statement(200)
+        for note in ('Оплата счёта №42', '  ОПЛАТА СЧЕТА 43', 'Возмещение затрат заказчиком'):
+            with self.subTest(note=note):
+                body = dict(self.common, date='2026-12-16', amount=32.75, note=note)
+                self.api(self.customer, 'POST', path, body, expected=403)
+                payment = self.api(self.director, 'POST', path, body)['id']
+                replay = self.api(self.director, 'POST', path, body)
+                self.assertEqual((replay['id'], replay['duplicate']), (payment, True))
+                public = {p['id']: p for p in self.api(self.customer, 'GET', path+'/customer-visible')}
+                self.assertIn(payment, public)
+                self.assertNotIn('note', public[payment])
+                self.assertEqual(public[payment]['amount'], 32.75)
+                self.assertEqual(self.post(self.intent(payment, cert))['available'], '32.75')
+                self.api(self.director, 'DELETE', f'{path}/{payment}')
+                self.api(self.director, 'POST', path, body, expected=409)
+                self.assertNotIn(payment, {p['id'] for p in self.api(self.customer, 'GET', path+'/customer-visible')})
+
+    def test_legacy_payout_is_neither_a_receipt_nor_a_reason_to_recreate_cash(self):
+        path = '/project-payments'
+        note = 'Оплата счёта по накладной 523'
+        day = '2026-12-16'
+        old_id = self.sql("""INSERT INTO project_payments
+            (company_id,project_name,amount,note,date,added_by,company_scope_verified)
+            VALUES(2,%s,25,%s,%s,%s,TRUE) RETURNING id""",
+            (self.name, note, day, self.director['name']))[0][0]
+        before = self.money()
+        body = dict(self.common, date=day, amount=25, note=note)
+        self.api(self.director, 'POST', path, body, expected=409)
+        self.assertEqual(self.money(), before)
+        self.assertNotIn(old_id, {r['id'] for r in self.api(self.customer, 'GET', path+'/customer-visible')})
+
+    def test_act_reversal_only_marks_the_cancelled_receipt_even_for_equal_amounts(self):
+        cert = self.statement(200)
+        first = self.receive(50, cert)
+        second = self.receive(50, cert)
+        reversal = self.api(self.director, 'DELETE', f'/project-payments/{first}')['reversalId']
+        for user in (self.director, self.accountant):
+            rows = {r['id']: r for r in self.api(user, 'GET', '/project-payments')}
+            self.assertEqual(rows[first].get('customerReceiptReversalId'), reversal)
+            self.assertEqual(rows[reversal].get('reversedCustomerReceiptId'), first)
+            self.assertNotIn('customerReceiptReversalId', rows[second])
+            self.assertEqual(sum(rows[k]['amount'] for k in (first, second, reversal)), 50)
+        deputy = self.api(self.users['зам_директора'], 'GET', '/project-payments')
+        self.assertEqual({r['id'] for r in deputy} & {first, second, reversal}, {second})
+
     def test_split_no_cash_and_reversal(self):
         before=self.remaining()
         payment=self.receive(50)

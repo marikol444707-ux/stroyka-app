@@ -53,7 +53,7 @@ test('balance keeps this company payment and save sends the object id with the c
   expect(screen.queryByText('111,00 ₽')).toBeNull();
 
   fireEvent.click(screen.getByRole('button', { name: /Оплата от заказчика/ }));
-  fireEvent.change(screen.getByPlaceholderText('Сумма, ₽'), { target: { value: '500000' } });
+  fireEvent.change(screen.getByPlaceholderText('Сумма, ₽'), { target: { value: '500 000,00 ₽' } });
   fireEvent.change(screen.getByPlaceholderText('Договор, счёт или комментарий'), { target: { value: '12' } });
   fireEvent.change(screen.getByDisplayValue(/\d{4}-\d{2}-\d{2}/), { target: { value: '2026-12-07' } });
   fireEvent.click(screen.getByRole('button', { name: 'Сохранить оплату' }));
@@ -90,7 +90,7 @@ test.each([ {ok:true}, {ok:true,id:22,companyId:9}, null ])(
   fireEvent.change(amount, {target:{value:'40.25'}});
   fireEvent.click(screen.getByRole('button', {name:'Сохранить оплату'}));
   expect(await screen.findByText(/проверьте журнал/i)).toBeInTheDocument();
-  expect(amount).toHaveValue(40.25);
+  expect(amount).toHaveValue('40.25');
   expect(screen.getByRole('button',{name:'Сохранить оплату'})).toBeDisabled();
 });
 
@@ -204,6 +204,6 @@ test('warns about a matching receipt without blocking another, and explains a de
   fireEvent.change(date, {target: {value: row.date}});
   fireEvent.click(screen.getByRole('button', {name: 'Сохранить оплату'}));
   expect(await screen.findByRole('alert')).toHaveTextContent('Сервер отклонил эту попытку');
-  expect(amount).toHaveValue(12500.75);
+  expect(amount).toHaveValue('12500.75');
   expect(global.fetch).toHaveBeenCalledTimes(1);
 });

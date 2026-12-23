@@ -5,9 +5,10 @@ import {portfolioTotals,expenseBasis} from '../utils/projectEconomyUtils';
 import React, { useState } from 'react';
 import { FileText, Image, Paperclip, Plus } from 'lucide-react';
 import CustomerAdvanceCredit, {appliedCents,creditsOf} from '../features/payments/CustomerAdvanceCredit';
+import { readRubleInput } from '../utils/paymentMoney';
 import { API } from '../api';
 import { commandUuid } from '../utils/commandUuid';
-import { customerPaymentBody } from '../features/payments/customerPaymentRequest';
+import { confirmedCustomerPayment, customerPaymentBody } from '../features/payments/customerPaymentRequest';
 import { createAccountablePaymentForm, createManualExpenseForm } from '../features/payments/paymentInitialForms';
 import { financeRowMatchesProject } from '../utils/projectEconomyUtils';
 import { accountableBalance, formatRub } from '../utils/formatMoney';
@@ -46,7 +47,6 @@ export default function ProjectFinancePanel({
   canAddExpense,
 }) {
   const today = () => new Date().toISOString().split('T')[0];
-  const parseAmount = value => Number(String(value || '').replace(/\s+/g, '').replace(',', '.'));
   const [showCustomerPaymentForm, setShowCustomerPaymentForm] = useState(false);
   const [customerPaymentForm, setCustomerPaymentForm] = useState({
     amount: '',
@@ -60,7 +60,7 @@ export default function ProjectFinancePanel({
   const cat = expByCategory(project);
 
   const projectPays = projectPayments.filter(pay => financeRowMatchesProject(pay, project));
-  const enteredAmount = parseAmount(customerPaymentForm.amount);
+  const enteredAmount = readRubleInput(customerPaymentForm.amount);
   const similarReceipt = showCustomerPaymentForm && customerPaymentForm.date && enteredAmount > 0 &&
     projectPays.some(pay => pay.date === customerPaymentForm.date && !pay.customerReceiptReversalId &&
       projectPaymentInAmount(pay) === enteredAmount);
@@ -127,11 +127,11 @@ export default function ProjectFinancePanel({
   const addCustomerPayment = async () => {
     const amount = enteredAmount;
     setCustomerPaymentError('');
-    if (!amount || amount <= 0) {
+    if (!customerPaymentForm.amount || amount === 0) {
       setCustomerPaymentError('Укажите сумму оплаты больше нуля.');
       return;
     }
-    if (!Number.isFinite(amount) || amount >= 1e12 || Number(amount.toFixed(2)) !== amount) {
+    if (amount === null) {
       setCustomerPaymentError('Укажите сумму с точностью до копейки. Максимум 999 999 999 999,99 ₽.');
       return;
     }
@@ -181,9 +181,7 @@ export default function ProjectFinancePanel({
         return;
       }
       const companyId = Number(project?.companyId ?? project?.company_id);
-      if (!response.ok || result?.ok !== true || !Number.isSafeInteger(result.id) || result.id <= 0 ||
-          (companyId && result.companyId !== companyId) ||
-          result.customerActDocumentId !== paymentBasis?.id) {
+      if (!response.ok || !confirmedCustomerPayment(result, companyId, paymentBasis?.id)) {
         throw new Error('Unconfirmed receipt');
       }
       receiptKey.current = null;
@@ -303,9 +301,8 @@ export default function ProjectFinancePanel({
               {paymentBasis && <span>Включены КС-2 {paymentBasis.partySnapshot.includedKs2.map(d=>'№ '+(d.number||d.documentId)).join(', ')} · КС-3 за период {Number(paymentBasis.amount).toLocaleString('ru-RU')} ₽ · осталось {remaining(paymentBasis).toLocaleString('ru-RU')} ₽</span>}
             </label>
             <input
-              type="number"
-              min="0"
-              step="0.01"
+              type="text"
+              inputMode="decimal"
               placeholder="Сумма, ₽"
               disabled={paymentLocked}
               value={customerPaymentForm.amount}

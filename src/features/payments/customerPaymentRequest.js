@@ -15,3 +15,7 @@ export const customerPaymentBody = ({ project, projectName, amount, note, date, 
   if (projectId) body.projectId = projectId;
   return body;
 };
+
+export const confirmedCustomerPayment = (result, companyId, actId) =>
+  result?.ok === true && Number.isSafeInteger(result.id) && result.id > 0 &&
+  (!companyId || result.companyId === companyId) && result.customerActDocumentId === actId;

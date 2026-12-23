@@ -59,6 +59,42 @@ describe('ManualExpenseModal ownership payload', () => {
     expect(request.body).not.toContain('Клиентская подмена');
   });
 
+  it.each(['70050,25', '70 050,25', '70\u00a0050,25 ₽', '70\u202f050.25'])(
+    'отправляет расход в рублях без потери копеек для %s', async amount => {
+      render(<Harness />);
+      fireEvent.change(screen.getByPlaceholderText('Сумма (₽) *'), {target:{value:amount}});
+      fireEvent.click(screen.getByRole('button', {name:/Добавить/}));
+      await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+      expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toMatchObject({amount:70050.25, projectId:41});
+    });
+
+  it.each(['', '0', '-50', '12 34', '15,123', '1e3', '100.00.05'])(
+    'не проводит некорректный расход %s', async amount => {
+      render(<Harness />);
+      fireEvent.change(screen.getByPlaceholderText('Сумма (₽) *'), {target:{value:amount}});
+      fireEvent.click(screen.getByRole('button', {name:/Добавить/}));
+      await waitFor(() => expect(window.alert).toHaveBeenCalledTimes(1));
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+  it.each([['70050', 70050], ['70 050,25 ₽', 70050.25]])(
+    'сохраняет сумму %s при ручной статье и смене даты последним шагом', async (input, amount) => {
+      render(<Harness />);
+      fireEvent.change(screen.getByRole('combobox'), {target:{value:'__custom__'}});
+      fireEvent.change(screen.getByPlaceholderText('За что / примечание'), {target:{value:'Перевозка груза'}});
+      const field = screen.getByLabelText('Сумма расхода, ₽ *');
+      fireEvent.change(field, {target:{value:input}});
+      fireEvent.change(screen.getByLabelText('Статья расхода *'), {target:{value:'Доставка'}});
+      fireEvent.change(screen.getByLabelText('Дата расхода'), {target:{value:'2026-12-10'}});
+      expect(field).toHaveValue(input);
+      expect(screen.getByRole('status')).toHaveTextContent('Будет записано 70 050');
+      fireEvent.click(screen.getByRole('button', {name:/Добавить/}));
+      await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+      expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toMatchObject({
+        projectId:41, category:'Доставка', note:'Перевозка груза', amount, date:'2026-12-10',
+      });
+    });
+
   it('uses the object card id when two objects share the displayed name', async () => {
     function Pinned() {
       const [form, setForm] = React.useState(createManualExpenseForm({ projectId: 42, projectName: 'Объект' }));

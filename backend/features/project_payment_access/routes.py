@@ -12,7 +12,7 @@ from typing import Optional
 from ..input_validation import number
 from ..customer_contract_parties import advances
 from .receipt_reversals import (
-    brigade_reversals, receipt_reversals, reject_cancelled_duplicate, reject_nested_reversal, reversal_note,
+    act_receipt_reversals, brigade_reversals, payout_label, receipt_reversals, reject_cancelled_duplicate, reject_nested_reversal, reversal_note,
 )
 import psycopg2.extras
 from fastapi import Depends, Header, HTTPException
@@ -197,7 +197,6 @@ def register_project_payments_module(app, deps):
             reversals = receipt_reversals(rows)
             brigade_pairs = brigade_reversals(rows)
             brigade_originals = {rev: original for original, rev in brigade_pairs.items()}
-            originals = {rev: original for original, rev in reversals.items()}
             for row in rows:
                 if row.get("id") in cancelled:
                     continue
@@ -229,6 +228,8 @@ def register_project_payments_module(app, deps):
                             raise
                         continue
                 visible.append(row)
+            reversals.update(act_receipt_reversals(visible))
+            originals = {rev: original for original, rev in reversals.items()}
             credits=advances.visible_entries(cur,visible) if ks_ready and advances.installed(cur) else {}
             return [{
                 **({"reversedBrigadePaymentId": brigade_originals[row["id"]]}
@@ -333,14 +334,23 @@ def register_project_payments_module(app, deps):
                 # authorized company; release automatically on commit/rollback.
                 cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
                             (f"project-payments:{company_id}",))
-                cur.execute("""SELECT id FROM project_payments
-                               WHERE company_id=%s AND project_name=%s
-                                 AND COALESCE(work_package,'')=%s AND amount=%s
-                                 AND COALESCE(note,'')=%s AND date IS NOT DISTINCT FROM %s
-                                 AND COALESCE(added_by,'')=%s
-                               ORDER BY id DESC LIMIT 1""",
-                            (company_id, project_name, work_package, amount, note, pay_date, added_by))
-                existing = cur.fetchone()
+                def matching_payment(memo):
+                    cur.execute("""SELECT id FROM project_payments
+                                   WHERE company_id=%s AND project_name=%s
+                                     AND COALESCE(work_package,'')=%s AND amount=%s
+                                     AND COALESCE(note,'')=%s AND date IS NOT DISTINCT FROM %s
+                                     AND COALESCE(added_by,'')=%s
+                                   ORDER BY id DESC LIMIT 1""",
+                                (company_id, project_name, work_package, amount, memo, pay_date, added_by))
+                    return cur.fetchone()
+
+                # Legacy payouts also have positive amounts. Never let a free-form
+                # receipt memo classify new money as an expense or replay old cash.
+                if payout_label(note):
+                    if matching_payment(note):
+                        raise HTTPException(409, "Есть старая операция с такими данными. Сверьте её в журнале перед вводом поступления.")
+                    note = f"Поступление от заказчика · {note}"
+                existing = matching_payment(note)
                 if existing:
                     reject_cancelled_duplicate(cur, company_id, project_name, work_package, existing["id"], amount, note)
                     return {"id": existing.get("id"), "companyId": company_id, "ok": True, "duplicate": True}
