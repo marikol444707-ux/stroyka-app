@@ -165,20 +165,40 @@ class WorkAcceptanceIntegrationPostgresTests(unittest.TestCase):
         repeated = self.api("director", "POST", f"/estimates/{estimate_id}/work-assignment", payload)
         self.assertEqual(repeated["contractId"], contract_id)
         self.assertEqual(len(self.api("other_worker", "GET", f"/brigade-contract-items/{contract_id}")), 1)
-        submitted = self.api("other_worker", "POST", "/work-journal", {
+        payload = {
             "masterId": worker["id"], "masterName": worker["name"],
             "project": self.f["project"], "workPackage": self.f["workPackage"],
             "description": item["name"], "unit": item["unit"], "quantity": 2,
             "date": "2026-10-11", "contractItemId": item["id"], "materialsUsed": [],
             "materialAccountingVersion": 2, "requestId": str(uuid4()),
-        })
+            "customerPricePerUnit": 999, "customerTotal": 1998, "executionPricePerUnit": 999,
+        }
+        submitted = self.api("other_worker", "POST", "/work-journal", payload)
         journal_id = submitted["id"]
+        replay = self.api("other_worker", "POST", "/work-journal", payload)
+        self.assertEqual(replay["id"], journal_id)
+        for response in (submitted, replay):
+            for key in ("customer_price_per_unit", "customer_total", "customer_price_per_unit_money",
+                        "customer_total_money", "customerPricePerUnit", "customerTotal"):
+                self.assertFalse(response.get(key), key)
         self.assertEqual(self.sql("SELECT status,execution_total FROM work_journal WHERE id=%s",
                                   (journal_id,)), [("На проверке", 120)])
         self.review(journal_id)
         accepted = self.api("other_worker", "GET", f"/brigade-contract-items/{contract_id}")[0]
         self.assertEqual(accepted["doneQuantity"], 2)
         self.assertEqual(accepted["status"], "В работе")
+
+        def visible(actor):
+            return next(row for row in self.api(actor, "GET", "/work-journal") if row["id"] == journal_id)
+
+        director = visible("director")
+        self.assertEqual((director["customerPricePerUnit"], director["customerTotal"]), (100, 200))
+        self.assertEqual((director["executionPricePerUnit"], director["executionTotal"]), (60, 120))
+        for actor in ("other_worker", "foreman"):
+            row = visible(actor)
+            self.assertFalse(row.get("customerPricePerUnit"))
+            self.assertFalse(row.get("customerTotal"))
+            self.assertEqual(row["total"], 120)
 
     def test_split_keeps_submitted_price_snapshot_after_contract_price_changes(self):
         self.sql("""UPDATE work_journal SET customer_price_per_unit=30,customer_total=30

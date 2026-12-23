@@ -5,6 +5,7 @@ from fastapi import HTTPException
 from pathlib import Path
 
 from backend.features.work_journal.service import (
+    mask_journal_submission,
     mask_work_journal_money,
     require_work_journal_parent_owner,
     resolve_work_journal_create_scope,
@@ -157,6 +158,22 @@ class WorkJournalCreateScopeTests(unittest.TestCase):
         self.assertIn("p.name = ANY(%s)", sql)
         self.assertIn("wj.status='Подтверждено'", sql)
         self.assertEqual(params, [4, 4, ["Лицей"]])
+
+    def test_journal_submission_and_replay_hide_customer_prices_in_both_schemas(self):
+        row = dict(id=19, customer_price_per_unit=150, customer_total=300, customerPricePerUnit=150,
+                   customerTotal=300, customer_price_per_unit_money=150, customer_total_money=300,
+                   execution_price_per_unit=90, execution_total=180)
+        roles = ("мастер", "субподрядчик", "бригадир")
+        for role in (*roles, "прораб"):
+            result = mask_journal_submission(row, role, roles)
+            self.assertEqual(result["execution_total"], 180)
+            for key in row:
+                if key.startswith("customer"):
+                    self.assertFalse(result.get(key))
+                    if role == "прораб":
+                        self.assertNotIn(key, result)
+        self.assertEqual(row["customer_total_money"], 300)
+        self.assertEqual(mask_journal_submission(row, "директор", roles), row)
 
     def test_money_mask_uses_row_company_actor_role(self):
         row = {

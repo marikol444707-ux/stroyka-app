@@ -262,6 +262,20 @@ def work_journal_visibility_filter(
     return "(" + " OR ".join(clauses) + ")", params, visible_actors
 
 
+def mask_journal_submission(row, role, worker_roles):
+    # INSERT RETURNING * also includes generated exact-money columns on newer databases.
+    result = dict(row)
+    if role in worker_roles or role == "прораб":
+        for key in ("customer_price_per_unit", "customer_total", "customer_price_per_unit_money",
+                    "customer_total_money", "customerPricePerUnit", "customerTotal"):
+            if key in result:
+                if role == "прораб":
+                    result.pop(key)
+                else:
+                    result[key] = 0
+    return result
+
+
 def mask_work_journal_money(row, actor, worker_roles):
     item = dict(row or {})
     role = str((actor or {}).get("role") or "")
