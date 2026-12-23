@@ -8,8 +8,8 @@ along as closures; shared services arrive through deps.
 """
 
 import hmac
-import math
 from collections.abc import Mapping
+from decimal import Decimal
 from typing import Optional
 
 import psycopg2.extras
@@ -57,9 +57,13 @@ def register_own_expenses_module(app, deps):
     def _positive_amount(value):
         if type(value) not in (int, float):
             return None
-        if not math.isfinite(value) or value <= 0:
+        # Both the receipt and its accounting mirror use NUMERIC(14, 2).
+        if not 0 < value < 10**12:
             return None
-        return value
+        amount = Decimal(str(value))
+        if amount != amount.quantize(Decimal("0.01")):
+            return None
+        return amount
 
     def _row_value(row, key, index):
         if isinstance(row, Mapping):
@@ -700,7 +704,7 @@ def register_own_expenses_module(app, deps):
             if len(description) > 10000:
                 raise HTTPException(status_code=400, detail="Описание траты слишком длинное")
             if amount is None:
-                raise HTTPException(status_code=400, detail="Сумма траты должна быть больше нуля")
+                raise HTTPException(status_code=400, detail="Укажите сумму от 0,01 до 999 999 999 999,99 ₽ с точностью до копейки")
             date_value = data.get("date") or None
             category = str(data.get("category") or "other").strip()[:100] or "other"
             if not project:
@@ -769,7 +773,7 @@ def register_own_expenses_module(app, deps):
         if not description:
             raise HTTPException(status_code=400, detail="Укажите описание траты")
         if amount is None:
-            raise HTTPException(status_code=400, detail="Сумма траты должна быть больше нуля")
+            raise HTTPException(status_code=400, detail="Укажите сумму от 0,01 до 999 999 999 999,99 ₽ с точностью до копейки")
 
         conn = get_db()
         conn.autocommit = False
@@ -905,7 +909,7 @@ def register_own_expenses_module(app, deps):
             actor = _review_actor(
                 cur, current_user, "update", x_company_id, x_company_mode
             )
-            status = data.get("status", "Ожидает")
+            status = data.get("status")
             reason = data.get("rejectionReason", "") if status == "Отклонено" else ""
             if not isinstance(reason, str) or len(reason.strip()) > 1000 or chr(0) in reason:
                 raise HTTPException(400, "Причина отклонения должна быть текстом до 1000 символов")
@@ -917,6 +921,10 @@ def register_own_expenses_module(app, deps):
                     raise HTTPException(409, "Возмещение уже проведено. Изменять его статус без сторно нельзя")
                 conn.commit()
                 return {"ok": True}
+            # A second reviewer may still have the pending row open. Check the
+            # locked server state before creating a payment or restoring its cost.
+            if expense["status"] == "Отклонено" and status == "Возмещено":
+                raise HTTPException(409, "Трату уже отклонили. Обновите список перед возмещением.")
             if status == "Возмещено" and expense["projectId"] is not None:
                 # Locking the expense serializes retries; payment and status commit together.
                 # The mirror expense is the object cost. The payment stores its id

@@ -41,7 +41,8 @@ async function statementSources(project, basis, signal, role) {
   };
   const customer=basis==='customer';
   const [interimActs,workJournal,customerEstimates,offers]=await Promise.all([
-    read('/interim-acts'),read('/work-journal?project_id='+Number(project.id)),
+    read('/interim-acts?statement_project_id='+Number(project.id)),
+    read('/work-journal?project_id='+Number(project.id)),
     customer?estimates():[], customer?read('/unexpected-works'):[],
   ]);
   return {basis,interimActs,workJournal,customerEstimates,offers};

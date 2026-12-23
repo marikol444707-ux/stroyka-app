@@ -36,6 +36,24 @@ class StatementLineageTests(unittest.TestCase):
         self.assertEqual(visible[0]["items"][0]["statementParents"], "1")
         self.assertFalse(visible[1]["items"])
 
+    @patch.object(summary, "_estimate_item_type_backend", lambda item, section: item.get("itemType"))
+    def test_issued_estimate_key_prices_only_the_exact_item_and_owner(self):
+        for field in ("estimateItemKey", "estimate_item_key"):
+            line = dict(self.item, **{field: "issued-row"})
+            sections = [{"name": "A", "items": [line, dict(self.item, id="w2")]}]
+            entry = dict(estimate_id=3, line_key="issued-row", quantity=2)
+            def progress(row):
+                est = dict(estimate_id=3, package="A", sections=json.dumps(sections))
+                return summarize({}, [est], [row])
+            self.assertEqual(progress(entry)["done"], 160)
+            self.assertEqual(progress(dict(entry, estimate_id=4))["source"], "unlinked")
+            visible = statement_sections(sections, 3, {(3, "issued-row")})
+            self.assertEqual(visible[0]["items"][0][field], "issued-row")
+            self.assertEqual(visible[0]["items"][1], {"type": "note"})
+            sections[0]["items"][1]["workKey"] = "issued-row"
+            self.assertEqual(progress(entry)["source"], "unlinked")
+            self.assertFalse(statement_sections(sections, 3, {(3, "issued-row")})[0]["items"])
+
     def test_no_discovery_by_name_or_by_input_tags(self):
         for change in (dict(priceWork=99), dict(id="w3"), dict(unit="т"), dict(quantity=15), dict(name="B")):
             mutated = deepcopy(self.current)

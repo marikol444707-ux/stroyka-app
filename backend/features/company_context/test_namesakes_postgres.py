@@ -251,6 +251,9 @@ class NamesakeProjects(unittest.TestCase):
             card = project(actor)
             self.assertEqual(card['estimateSummary']['budget'], 2581705.23)
             self.assertEqual(card.get('signedActSummary'), {'count': 2, 'total': 400.63})
+            source = self.api(actor, 'GET', f'/interim-acts?statement_project_id={pk}')
+            self.assertEqual(sorted(r['totalAmount'] for r in source), [143.95, 256.68])
+            self.assertTrue(all(r['sourceType']=='interim' and r['projectId']==pk for r in source))
         from ..director_agent.read_tools import build_director_agent_tools, execute_director_agent_read_query
         tools = build_director_agent_tools(lambda sql, params=(): execute_director_agent_read_query(
             sql, params, connection_factory=self.main.get_db))

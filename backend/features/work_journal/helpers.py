@@ -591,9 +591,12 @@ def _worker_contract_item_for_work(
             detail="Для закрытия работы выберите точную договорную позицию",
         )
 
-    base_sql = """SELECT bci.id, bci.contract_id, bci.description, bci.unit, bci.quantity,
-                         bci.price_brigade, bci.done_quantity, bc.project_name, bc.brigade_name,
-                         COALESCE(bci.work_package,'')
+    base_sql = f"""SELECT bci.id, bci.contract_id, bci.description, bci.unit, bci.quantity,
+                         {amount_column("bci", "price_brigade", cur)} AS price_brigade,
+                         bci.done_quantity, bc.project_name, bc.brigade_name,
+                         COALESCE(bci.work_package,'') AS work_package,
+                         {amount_column("bci", "price_smeta", cur)} AS price_smeta,
+                         to_jsonb(bci)->>'source_type' AS issued_source
                   FROM brigade_contract_items bci
                   JOIN brigade_contracts bc ON bc.id=bci.contract_id
                   WHERE bc.company_id=%s
@@ -608,8 +611,10 @@ def _worker_contract_item_for_work(
     else:
         base_sql += " AND COALESCE(bci.estimate_item_key,'')=%s"
         params.append((estimate_item_key or "").strip())
-    cur.execute(base_sql, tuple(params))
+    cur.execute(base_sql + " LIMIT 2", tuple(params))
     row = cur.fetchone()
+    if row and not contract_item_id and cur.fetchone():
+        raise HTTPException(409, "Найдено несколько назначений. Выберите конкретную позицию договора.")
     if not row:
         raise HTTPException(
             status_code=403,
@@ -626,6 +631,8 @@ def _worker_contract_item_for_work(
         "project_name": row[7],
         "brigade_name": row[8],
         "work_package": row[9],
+        "price_smeta": row[10],
+        "issued_source": row[11],
     }
 
 

@@ -489,10 +489,11 @@ test('a saved own expense needs a fresh read even if the previous list is still 
   const loadedScopes = new Set();
   let finishOldRead;
   const setOwnExpenses = setter();
-  global.fetch = jest.fn()
+  const list = jest.fn()
     .mockImplementationOnce(() => new Promise(resolve => { finishOldRead = resolve; }))
     .mockResolvedValueOnce({ok: true, json: async () => [{id: 42}]})
     .mockResolvedValueOnce({ok: false, status: 503});
+  global.fetch = jest.fn(url => url.endsWith('/own-expenses') ? list() : Promise.resolve({ok: true, json: async () => []}));
   const {result} = renderOwnExpenseLoader(setOwnExpenses, {current: loadedScopes});
   await act(async () => {
     const read = result.current.refreshData('myexpenses');
@@ -500,7 +501,7 @@ test('a saved own expense needs a fresh read even if the previous list is still 
     finishOldRead({ok: true, json: async () => []});
     await Promise.all([read, refreshed]);
   });
-  expect(global.fetch).toHaveBeenCalledTimes(2);
+  expect(list).toHaveBeenCalledTimes(2);
   expect(setOwnExpenses).toHaveBeenLastCalledWith([{id: 42}]);
   await expect(result.current.refreshData('myexpenses', {afterWrite: true})).rejects.toThrow();
   expect(setOwnExpenses).toHaveBeenLastCalledWith([{id: 42}]);
@@ -510,7 +511,8 @@ test('a saved own expense needs a fresh read even if the previous list is still 
 test('does not apply the post-save list after changing companies', async () => {
   let finish;
   const setOwnExpenses = setter();
-  global.fetch = jest.fn(() => new Promise(resolve => { finish = resolve; }));
+  global.fetch = jest.fn(url => url.endsWith('/own-expenses') ? new Promise(resolve => { finish = resolve; })
+    : Promise.resolve({ok: true, json: async () => []}));
   const {result, rerender} = renderOwnExpenseLoader(setOwnExpenses);
   const request = result.current.refreshData('myexpenses', {afterWrite: true});
   rerender({id: 3});
@@ -1001,4 +1003,98 @@ test.each([
     expect(setSupplyDeliveries).toHaveBeenLastCalledWith(rows);
     expect(setInvoices).toHaveBeenLastCalledWith(rows);
   }
+});
+
+function renderReviewLoader(role = 'бухгалтер') {
+  const effects = {setOwnExpenses: setter(), setManualExpenses: setter(), setProjectPayments: setter()};
+  const common = {
+    ...effects, setAccountablePayments: setter(), activePage: 'accounting', API: '/api', initialDataLoaded: false,
+    canAccessRole: () => false, mobileApiRequestsRef: {current: new Map()},
+    mobileLoadedScopesRef: {current: new Set()}, mobileScopeForPage: page => 'mobile:' + page,
+    user: {id: 71, role}, roleFlagsForUser: () => ({role, isFinanceRole: role === 'бухгалтер'}),
+  };
+  const hook = renderHook(({id}) => useAppDataLoaders({...common, companyContext: {
+    ...company(id), selectedCompany: {companyId: id, role},
+  }}), {initialProps: {id: 2}});
+  return {...effects, ...hook};
+}
+
+const paidRow = {id: 9, companyId: 2, amount: 900.25, status: 'Возмещено'};
+const currentLedger = {
+  '/api/own-expenses': [paidRow, {id: 7, companyId: 2, amount: 700.25, status: 'Отклонено'}],
+  '/api/expenses': [{id: 2, companyId: 2, ownExpenseId: 9, amount: 900.25}],
+  '/api/project-payments': [{id: 1, companyId: 2, ownExpenseId: 9, amount: -900.25}],
+};
+
+test('rejection removes the old project cost from the already open accounting summary', async () => {
+  global.fetch = jest.fn(async url => ({ok: true, json: async () => currentLedger[url]}));
+  const {result, setOwnExpenses, setManualExpenses, setProjectPayments} = renderReviewLoader();
+  await act(async () => { await result.current.refreshData('reimbursements', {afterWrite: true}); });
+  expect(setOwnExpenses).toHaveBeenLastCalledWith(currentLedger['/api/own-expenses']);
+  expect(setManualExpenses).toHaveBeenLastCalledWith(currentLedger['/api/expenses']);
+  expect(setProjectPayments).toHaveBeenLastCalledWith(currentLedger['/api/project-payments']);
+});
+
+test.each(['/api/own-expenses','/api/expenses','/api/project-payments'])(
+  'a failed %s after reimbursement cannot replace the previous snapshot with empty totals', async failed => {
+    global.fetch = jest.fn(async url => url === failed ? {ok: false, status: 503} : {ok: true, json: async () => currentLedger[url]});
+    const {result, setOwnExpenses, setManualExpenses, setProjectPayments} = renderReviewLoader();
+    await expect(result.current.refreshData('reimbursements', {afterWrite: true})).rejects.toThrow();
+    for (const apply of [setOwnExpenses, setManualExpenses, setProjectPayments]) expect(apply).not.toHaveBeenCalled();
+  },
+);
+
+test('switching companies discards a late reimbursement response, including payments and project costs', async () => {
+  let finish;
+  global.fetch = jest.fn(url => url === '/api/own-expenses' ? new Promise(resolve => {finish = resolve;})
+    : Promise.resolve({ok: true, json: async () => currentLedger[url]}));
+  const {result, rerender, setOwnExpenses, setManualExpenses, setProjectPayments} = renderReviewLoader();
+  const refresh = result.current.refreshData('reimbursements', {afterWrite: true});
+  rerender({id: 3});
+  await act(async () => {
+    finish({ok: true, json: async () => currentLedger['/api/own-expenses']});
+    await refresh;
+  });
+  for (const apply of [setOwnExpenses, setManualExpenses, setProjectPayments]) expect(apply).not.toHaveBeenCalled();
+});
+
+test('a late cost read started before rejection cannot restore the removed expense', async () => {
+  let finish;
+  global.fetch = jest.fn().mockImplementationOnce(() => new Promise(resolve => {finish = resolve;}))
+    .mockImplementation(async url => ({ok: true, json: async () => currentLedger[url]}));
+  const {result, setManualExpenses} = renderReviewLoader();
+  const before = result.current.refreshData('manual-expenses');
+  const review = result.current.refreshData('reimbursements', {afterWrite: true});
+  await act(async () => {
+    finish({ok: true, json: async () => [{ownExpenseId: 7, amount: 700.25}]});
+    await Promise.all([before, review]);
+  });
+  expect(setManualExpenses).toHaveBeenLastCalledWith(currentLedger['/api/expenses']);
+});
+
+test.each(['прораб','бухгалтер'])('a new receipt updates the project cost only for finance roles (%s)', async role => {
+  global.fetch = jest.fn(async url => ({ok: true, json: async () => currentLedger[url]}));
+  const {result, setManualExpenses} = renderReviewLoader(role);
+  await act(async () => { await result.current.refreshData('myexpenses', {afterWrite: true}); });
+  if (role === 'бухгалтер') expect(setManualExpenses).toHaveBeenCalledWith(currentLedger['/api/expenses']);
+  else expect(global.fetch.mock.calls.map(([url]) => url)).toEqual(['/api/own-expenses']);
+});
+
+test('a project page waiting for unrelated data cannot overwrite the post-decision snapshot', async () => {
+  let finish;
+  let early = true;
+  global.fetch = jest.fn(url => url === '/api/accountable-payments' ?
+    new Promise(resolve => {finish = resolve;}) : Promise.resolve({ok: true, json: async () => early ? [] : currentLedger[url]}));
+  const {result, setOwnExpenses, setManualExpenses, setProjectPayments} = renderReviewLoader();
+  const loading = result.current.refreshData('project-finance');
+  await act(async () => { await Promise.resolve(); });
+  early = false;
+  await act(async () => {
+    await result.current.refreshData('reimbursements', {afterWrite: true});
+    finish({ok: true, json: async () => []});
+    await loading;
+  });
+  expect(setOwnExpenses).toHaveBeenLastCalledWith(currentLedger['/api/own-expenses']);
+  expect(setManualExpenses).toHaveBeenLastCalledWith(currentLedger['/api/expenses']);
+  expect(setProjectPayments).toHaveBeenLastCalledWith(currentLedger['/api/project-payments']);
 });

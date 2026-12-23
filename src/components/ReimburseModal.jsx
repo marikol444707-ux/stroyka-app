@@ -14,57 +14,81 @@ export default function ReimburseModal({
   btnO,
   btnR,
   ownExpenses,
-  users,
   staff,
   roleLabels,
   expenseCategories,
   fileSrc,
   setShowPhotoModal,
   API,
-  user,
   loadAll,
 }) {
   const pendingRef = React.useRef(false);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState('');
+  const [needsRefresh, setNeedsRefresh] = React.useState(false);
+  const locked = saving || needsRefresh;
   if (!showReimburseModal) return null;
 
   const pending = (ownExpenses||[]).filter(e=>e.status==='Ожидает');
   const byEmp = new Map();
   pending.forEach(e=>{
-    const key = e.employeeId||e.employeeName||'—';
-    if (!byEmp.has(key)) byEmp.set(key, {name:e.employeeName||'—', empId:e.employeeId, items:[], total:0});
+    const key = e.employeeId ? `${e.companyId}:${e.employeeId}` : `expense:${e.id}`;
+    if (!byEmp.has(key)) byEmp.set(key, {name:e.employeeName||'—', empId:e.employeeId, companyId:e.companyId, items:[], total:0});
     const g = byEmp.get(key);
     g.items.push(e);
     g.total += Number(e.amount||0);
   });
 
   const roleOf = (g) => {
-    const u = users.find(x=>x.id===g.empId) || users.find(x=>x.name===g.name);
-    if (u) return u.role;
-    const s = staff.find(x=>x.name===g.name);
-    return s?.role || '';
+    const person = (staff || []).find(item => Number(g.empId) > 0 && Number(item.id) === Number(g.empId)
+      && Number(item.companyId) === Number(g.companyId));
+    return person?.accessRole || person?.role || '';
   };
   const priority = (r)=> r==='директор'?0 : r==='зам_директора'?1 : r==='бухгалтер'?2 : r==='прораб'?3 : 4;
   const groups = Array.from(byEmp.values()).sort((a,b)=>priority(roleOf(a))-priority(roleOf(b)));
   const grandTotal = pending.reduce((s,e)=>s+Number(e.amount||0),0);
 
-  const changeExpenseStatus = async (expense, status, rejectionReason) => {
+  const refreshList = async () => {
     if (pendingRef.current) return;
     pendingRef.current = true;
     setSaving(true);
+    try {
+      await loadAll();
+      setNeedsRefresh(false);
+      setError('');
+    } catch {
+      setError('Не удалось обновить траты и расходы объекта. Проверьте соединение и обновите список.');
+    } finally {
+      pendingRef.current = false;
+      setSaving(false);
+    }
+  };
+
+  const changeExpenseStatus = async (expense, status, rejectionReason) => {
+    if (pendingRef.current || needsRefresh) return;
+    pendingRef.current = true;
+    setSaving(true);
     setError('');
+    let confirmed = false;
     try {
       const response = await fetch(API+'/own-expenses/'+expense.id, {
         method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status, rejectionReason}),
       });
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        throw new Error(body.detail?.message || (typeof body.detail === 'string' ? body.detail : 'Не удалось изменить статус траты'));
+      const body = await response.json().catch(() => null);
+      if (!response.redirected && response.status >= 400 && response.status < 500 && response.status !== 408) {
+        setError(body?.detail?.message || (typeof body?.detail === 'string' ? body.detail : 'Не удалось изменить статус траты'));
+        setNeedsRefresh(response.status === 409 || response.status === 404);
+        return;
       }
+      confirmed = response.ok && !response.redirected && body?.ok === true;
+      if (!confirmed) throw new Error('Unconfirmed review');
       await loadAll();
-    } catch (failure) {
-      setError(failure.message || 'Не удалось изменить статус траты');
+    } catch {
+      const saved = status === 'Возмещено' ? 'Возмещение сохранено.' : 'Трата отклонена.';
+      setNeedsRefresh(true);
+      setError(confirmed
+        ? saved + ' Список и суммы не обновились. Обновите список.'
+        : 'Нет подтверждения от сервера. Обновите список и проверьте статус траты перед повтором.');
     } finally {
       pendingRef.current = false;
       setSaving(false);
@@ -85,13 +109,14 @@ export default function ReimburseModal({
   };
 
   return (
-    <div onClick={()=>setShowReimburseModal(false)} style={{position:'fixed',top:0,left:0,right:0,bottom:0,backgroundColor:'rgba(0,0,0,0.55)',zIndex:1700,display:'flex',alignItems:'center',justifyContent:'center',boxSizing:'border-box',paddingTop:'max(20px, var(--safe-top))',paddingRight:'max(20px, var(--safe-right))',paddingBottom:'max(20px, var(--safe-bottom))',paddingLeft:'max(20px, var(--safe-left))'}}>
+    <div onClick={()=>{if (!saving) setShowReimburseModal(false);}} style={{position:'fixed',top:0,left:0,right:0,bottom:0,backgroundColor:'rgba(0,0,0,0.55)',zIndex:1700,display:'flex',alignItems:'center',justifyContent:'center',boxSizing:'border-box',paddingTop:'max(20px, var(--safe-top))',paddingRight:'max(20px, var(--safe-right))',paddingBottom:'max(20px, var(--safe-bottom))',paddingLeft:'max(20px, var(--safe-left))'}}>
       <div onClick={e=>e.stopPropagation()} style={{...card,padding:'20px',width:'min(560px,100%)',maxHeight:'85vh',overflowY:'auto'}}>
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'14px'}}>
           <b style={{color:C.text,fontSize:'16px'}}>💰 Возмещения сотрудникам</b>
-          <button aria-label="Закрыть" title="Закрыть" onClick={()=>setShowReimburseModal(false)} style={{...btnG,padding:'4px 10px'}}><X size={14}/></button>
+          <button disabled={saving} aria-label="Закрыть" title="Закрыть" onClick={()=>{if (!saving) setShowReimburseModal(false);}} style={{...btnG,padding:'4px 10px'}}><X size={14}/></button>
         </div>
         {error && <p role="alert" style={{color:C.danger}}>{error}</p>}
+        {needsRefresh && <button type="button" disabled={saving} onClick={refreshList} style={btnG}>Обновить список</button>}
         {pending.length===0 ? (
           <p style={{color:C.textMuted,textAlign:'center',padding:'20px',fontSize:'13px'}}>Нет трат на возмещении</p>
         ) : (<>
@@ -120,8 +145,8 @@ export default function ReimburseModal({
                     </div>
                     <div style={{textAlign:'right',display:'flex',flexWrap:'wrap',gap:'8px',alignItems:'center'}}>
                       <b style={{color:C.warning,fontSize:'13px'}}>{formatRub(Number(e.amount||0))}</b>
-                      <button disabled={saving} onClick={()=>approveExpense(e)} style={{...btnO,padding:'3px 10px',fontSize:'11px'}}>Возместить</button>
-                      <button disabled={saving} onClick={()=>rejectExpense(e)} style={{...btnR,padding:'3px 10px',fontSize:'11px'}}>Отклонить</button>
+                      <button disabled={locked} onClick={()=>approveExpense(e)} style={{...btnO,padding:'3px 10px',fontSize:'11px'}}>Возместить</button>
+                      <button disabled={locked} onClick={()=>rejectExpense(e)} style={{...btnR,padding:'3px 10px',fontSize:'11px'}}>Отклонить</button>
                     </div>
                   </div>
                 ))}

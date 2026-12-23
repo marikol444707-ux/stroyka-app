@@ -75,6 +75,24 @@ class WorkMaterialAccountingPostgresTests(unittest.TestCase):
         payload.update(overrides)
         return payload
 
+    def test_quantity_edit_uses_saved_customer_and_worker_prices_with_exact_cents(self):
+        self.sql("UPDATE brigade_contract_items SET price_smeta=31.03, price_brigade=10.01 WHERE id=%s",
+                 (self.contract_item,))
+        journal, payload = self.create_consumption(1, 0)
+        self.sql("UPDATE brigade_contract_items SET price_smeta=50, price_brigade=40 WHERE id=%s",
+                 (self.contract_item,))
+        self.api("worker", "PUT", "/work-journal/" + str(journal["id"]), {"quantity": 1.5})
+        row = next(item for item in self.api("director", "GET", "/work-journal")
+                   if item["id"] == journal["id"])
+        self.assertEqual((row["executionPricePerUnit"], row["executionTotal"]), (10.01, 15.02))
+        self.assertEqual((row["customerPricePerUnit"], row["customerTotal"]), (31.03, 46.55))
+        self.assertEqual(row["total"], 15.02)
+        self.assertEqual(self.balance()["used"], 1)
+        replay = self.api("worker", "POST", "/work-journal", payload)
+        self.assertEqual(replay["id"], journal["id"])
+        self.assertFalse(replay.get("customer_total"))
+        self.assertEqual(self.balance()["used"], 1)
+
     def stock_quantity(self):
         return self.sql("SELECT quantity FROM materials WHERE id=%s", (self.stock_id,))[0][0]
 

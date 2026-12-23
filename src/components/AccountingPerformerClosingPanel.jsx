@@ -40,17 +40,15 @@ const isContractorLike = staffRow => {
   return ['суб', 'подряд', 'ип', 'ооо', 'самозан', 'бригад'].some(key => raw.includes(key));
 };
 
-const matchByPerson = (payment, performer) => {
-  const id = Number(performer.staffId || performer.masterId || 0);
-  if (payment.givenToId !== undefined && payment.givenToId !== null) {
-    const recipientId = Number(payment.givenToId);
-    return Number.isSafeInteger(recipientId) && recipientId > 0 && recipientId === id;
-  }
-  const name = personKey(performer.performerName);
-  return (
-    (id && [payment.recipientId, payment.employeeId, payment.staffId, payment.masterId, payment.userId].some(value => Number(value) === id)) ||
-    [payment.recipientName, payment.employeeName, payment.masterName, payment.givenTo, payment.name].some(value => personKey(value) === name)
-  );
+// Account IDs and staff IDs may coincide. A name or an unassigned expense
+// cannot establish which employee and project this settlement belongs to.
+const reimbursementMatches = (expense, group) => {
+  const staffId = Number(expense.employeeId);
+  const companyId = Number(expense.companyId);
+  const projectId = Number(expense.projectId);
+  if (![staffId, companyId, projectId].every(id => Number.isSafeInteger(id) && id > 0)) return false;
+  return group.rows.every(row => Number(row.masterStaffId) === staffId
+    && Number(row.companyId) === companyId && Number(row.projectId) === projectId);
 };
 
 const paymentSignedAmount = payment => Number(payment?.amount || 0);
@@ -187,6 +185,9 @@ export default function AccountingPerformerClosingPanel({
         const qty = toNumber(work.quantity);
         return {
           id: work.id,
+          companyId: work.companyId,
+          projectId: work.projectId,
+          masterStaffId: work.masterStaffId,
           date: dateOnly(work.confirmedAt || work.date),
           project: safeText(work.project) || 'Без объекта',
           performerName: safeText(work.masterName || work.master_name || staffRow.name) || 'Без исполнителя',
@@ -239,7 +240,6 @@ export default function AccountingPerformerClosingPanel({
       byKey[key].customer += row.customerTotal;
     });
     Object.values(byKey).forEach(group => {
-      const performer = { performerName: group.performerName, staffId: group.staffId };
       const matchingActs = (interimActs || []).filter(act => coversClosingRows(act, group, periodStart, periodEnd)
         && Number(act.masterId) === Number(group.staffId) && group.staffId > 0
         && safeText(act.project) === group.project
@@ -247,9 +247,8 @@ export default function AccountingPerformerClosingPanel({
       const advances = matchingActs.reduce((sum, act) => sum + toNumber(act.advanceAmount), 0);
       const reimbursements = (ownExpenses || [])
         .filter(expense => monthOf(expense.date || expense.createdAt) === month)
-        .filter(expense => (expense.projectName || expense.project || group.project) === group.project)
         .filter(expense => safeText(expense.status) === 'Возмещено')
-        .filter(expense => matchByPerson(expense, performer))
+        .filter(expense => reimbursementMatches(expense, group))
         .reduce((sum, expense) => sum + toNumber(expense.amount), 0);
       const paid = matchingActs.length ? matchingActs.reduce((sum, act) => sum + toNumber(act.paidAmount), 0) : (projectPayments || [])
         .reduce((sum, payment) => sum + performerPaymentAmount(payment, group, month), 0);

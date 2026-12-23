@@ -333,14 +333,15 @@ class _DirectorAgentReadToolset:
                 scope = ' AND btrim(project)=%s'
                 params.append(project)
             if view == 'signed_acts':
-                # One row per project, with all money calculated by PostgreSQL.
-                return self.query(f"""SELECT project, count(*) AS count,
-                         sum(round(total_amount::numeric,2)) AS total,
-                         count(*) FILTER (WHERE total_amount IS NULL) AS missing,
-                         (array_agg(id ORDER BY id DESC))[1:10] AS numbers
-                    FROM interim_acts WHERE company_id = ANY(%s)
-                      AND status IN ('Подписан','Оплачен','Частично оплачен','Оплачен частично')
-                      {scope} GROUP BY project ORDER BY project""", tuple(params))
+                from ..projects.signed_acts import signed_act_rows
+                rows, binds = signed_act_rows(self.query, company_ids[0])
+                # The two registers have separate numbering. Do not mix their IDs.
+                return self.query(f"""SELECT project, count(*) AS count, sum(amount) AS total,
+                         count(*) FILTER (WHERE amount IS NULL) AS missing,
+                         CASE WHEN NOT bool_or(brigade)
+                              THEN (array_agg(id ORDER BY id DESC))[1:10] END AS numbers
+                    FROM ({rows}) signed WHERE true {scope}
+                    GROUP BY project ORDER BY project""", (*binds, *params[1:]))
             return self.query(f"""SELECT project, count(*) AS confirmed,
                           sum(round(execution_total::numeric,2)) AS execution
                      FROM work_journal WHERE company_id = ANY(%s)

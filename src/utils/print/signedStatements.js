@@ -17,6 +17,9 @@ export const statementToday = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'E
 const amount = value => formatRub(value/100);
 const error = message => '<p role="alert">'+docEsc(message)+'</p>';
 
+// The two registers assign numbers independently.
+const reference = act => (act.sourceType==='brigade_contract'?'Акт бригады № ':'Акт № ')+Number(act.id);
+
 function workIds(act) {
   let ids = act.workJournalIds ?? act.work_journal_ids;
   if (typeof ids === 'string') {
@@ -38,7 +41,7 @@ function actBreakdown(act, journal, total) {
     const price=paymentKopecks(work.executionPricePerUnit ?? work.execution_price_per_unit);
     const qty=Number(work.quantity);
     if (sum===null || price===null || !(qty>0) || lineCents(qty,price/100)!==sum) return null;
-    lines.push({id:act.id,name:work.description || 'Работы по акту',unit:actUnit(work.unit),qty,price,sum,
+    lines.push({id:reference(act),name:work.description || 'Работы по акту',unit:actUnit(work.unit),qty,price,sum,
       outside:Boolean(work.unexpectedWorkId || work.unexpected_work_id)});
   }
   if (new Set(ids).size!==ids.length || !lines.length || lines.reduce((n,line)=>n+line.sum,0)!==total) return null;
@@ -63,7 +66,7 @@ export function signedStatement(kind, project, context, settings={}) {
   const start=from || acts.map(a=>day(a.periodStart ?? a.period_start)).filter(Boolean).sort()[0];
   const end=to || acts.map(a=>day(a.periodEnd ?? a.period_end)).filter(Boolean).sort().pop();
   if (context.basis==='customer') {
-    if (new Set(allActs.map(a=>Number(a.id))).size!==allActs.length || allActs.some(a=>{
+    if (new Set(allActs.map(reference)).size!==allActs.length || allActs.some(a=>{
       const first=day(a.periodStart ?? a.period_start), last=day(a.periodEnd ?? a.period_end);
       return !Number.isSafeInteger(Number(a.id)) || Number(a.id)<=0 || !first || !last || first>last;
     })) return error('Проверьте номера и периоды подписанных актов.');
@@ -71,18 +74,23 @@ export function signedStatement(kind, project, context, settings={}) {
   }
   const journal=new Map((workJournal || []).filter(belongs).map(w=>[Number(w.id),w]));
   const sections=[[],[],[]];
-  const seen=new Set();
+  const seen=new Set(), includedWork=new Set();
   let total=0;
   for (const act of acts) {
     const id=Number(act.id);
-    if (!Number.isSafeInteger(id) || id<=0 || seen.has(id)) return error('Проверьте номера и дубли актов.');
-    seen.add(id);
+    const ref=reference(act);
+    if (!Number.isSafeInteger(id) || id<=0 || seen.has(ref)) return error('Проверьте номера и дубли актов.');
+    seen.add(ref);
+    for(const workId of workIds(act)) {
+      if(includedWork.has(workId)) return error('Работа № '+workId+' повторяется в актах. Проверьте документы.');
+      includedWork.add(workId);
+    }
     const sum=paymentKopecks(act.totalAmount ?? act.total_amount);
     if (sum===null || !Number.isSafeInteger(total+sum)) return error('Не удалось подтвердить сумму акта № '+id+'.');
     total+=sum;
     const lines=actBreakdown(act,journal,sum);
     if (lines) lines.forEach(line=>sections[line.outside?1:0].push(line));
-    else sections[2].push({id,name:'По подписанному акту № '+id,sum});
+    else sections[2].push({id:ref,sum});
   }
   const number=String(settings.number || '').trim();
   const contract=settings.contract || project.contractNumber || project.contract_number;
@@ -101,7 +109,7 @@ export function signedStatement(kind, project, context, settings={}) {
   html+='<p>Объект — '+text(project.name)+' · Договор — '+text(contract)+'</p>'
     +'<p>Период с '+text(actDate(start))+' по '+text(actDate(end))+'</p>'
     +'<p>Компания — '+text(contractor)+'</p><p>Расценки исполнителей. Для внутренней сверки.</p>'
-    +'<p>Основание — подписанные акты № '+[...seen].join(', ')+'.</p>';
+    +'<p>Основание — '+[...seen].join(', ')+'.</p>';
   const names=['Раздел 1. Работы по смете','Раздел 2. Работы вне сметы','Акты без сверенной детализации'];
   sections.forEach((rows,i)=>{
     if (!rows.length) return;
@@ -109,17 +117,19 @@ export function signedStatement(kind, project, context, settings={}) {
     html+='<h3>'+names[i]+'</h3>';
     if (i===2) html+='<p>Требуется сверка строк журнала. Учтены только итоговые суммы актов.</p>';
     if (kind==='КС-2' && i!==2) {
-      html+='<table><tr><th>Акт №</th><th>Работа</th><th>Ед.</th><th>Объём</th><th>Цена</th><th>Сумма</th></tr>';
-      for(const row of rows) html+='<tr><td>'+Number(row.id)+'</td><td>'+text(row.name)+'</td><td>'+text(row.unit)+'</td><td>'+actQuantity(row.qty)+'</td><td>'+amount(row.price)+'</td><td>'+amount(row.sum)+'</td></tr>';
+      html+='<table><tr><th>Акт</th><th>Работа</th><th>Ед.</th><th>Объём</th><th>Цена</th><th>Сумма</th></tr>';
+      for(const row of rows) html+='<tr><td>'+text(row.id)+'</td><td>'+text(row.name)+'</td><td>'+text(row.unit)+'</td><td>'+actQuantity(row.qty)+'</td><td>'+amount(row.price)+'</td><td>'+amount(row.sum)+'</td></tr>';
     } else {
       const byAct=new Map();
       rows.forEach(r=>byAct.set(r.id,(byAct.get(r.id)||0)+r.sum));
       html+='<table><tr><th>Акт</th><th>Сумма</th></tr>';
-      for(const [id,sum] of byAct) html+='<tr><td>Акт № '+Number(id)+'</td><td>'+amount(sum)+'</td></tr>';
+      for(const [id,sum] of byAct) html+='<tr><td>'+text(id)+'</td><td>'+amount(sum)+'</td></tr>';
     }
     html+='</table><table><tr><td>Итого по разделу</td><td>'+amount(subtotal)+'</td></tr></table>';
   });
-  const label=kind==='КС-2'?'ВСЕГО к оплате: ':'ИТОГО выполнено работ:';
+  const label=acts.some(a=>a.sourceType==='brigade_contract')
+    ? 'Стоимость работ по актам до удержаний '
+    : (kind==='КС-2'?'ВСЕГО к оплате: ':'ИТОГО выполнено работ:');
   html+='<table><tr><td><b>'+label+'</b></td><td><b>'+amount(total)+'</b></td></tr></table>';
   return html+'<p>Сдал — '+text(sender)+'</p><p>Принял — '+text(receiver)+'</p></section>';
 }

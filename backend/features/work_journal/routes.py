@@ -3,13 +3,20 @@
 from ..warehouse_history.clock import movement_timestamp
 from ..warehouse_history.movements import insert_movement
 from .performer import journal_staff_id_sql
-from ..money import amount_column
+from .assigned_estimate import assigned_estimate
+from ..money import amount_column, cents
+from .service import mask_journal_submission
+from decimal import Decimal
 from typing import Optional
 
 import psycopg2
 import psycopg2.extras
 from ..input_validation import internal_error
 from fastapi import APIRouter, Depends, Header, HTTPException
+
+
+def _work_amount(quantity, price):
+    return cents(Decimal(str(quantity or 0)) * cents(price or 0))
 
 
 def register_work_journal_read_module(app, deps):
@@ -282,7 +289,7 @@ def register_work_journal_write_module(app, deps):
                 material_operation_id, replay = work_material_runtime.begin_operation(
                     cur, _current_user, w.requestId, "work", w.model_dump())
                 if replay is not None:
-                    return replay
+                    return mask_journal_submission(replay, user_role, WORKER_EXECUTION_ROLES)
             work_package = (w.workPackage or "Основная").strip() or "Основная"
             if (user_role in PACKAGE_LIMIT_ROLES and user_role not in WORKER_EXECUTION_ROLES
                     and not has_work_execution_package_access(_current_user, w.project, work_package)):
@@ -313,6 +320,16 @@ def register_work_journal_write_module(app, deps):
             journal_estimate_item_key = w.estimateItemKey
             if str(journal_estimate_item_key or "").startswith("pricelist:"):
                 journal_estimate_item_key = ""
+            contract_item_id = w.contractItemId
+            assigned_item = None
+            if user_role in WORKER_EXECUTION_ROLES:
+                assigned_item = _worker_contract_item_for_work(
+                    cur, _current_user, w.project, journal_description, contract_item_id,
+                    work_package, journal_estimate_item_key,
+                )
+                journal_estimate_id, journal_estimate_item_key = assigned_estimate(
+                    cur, journal_project, assigned_item, journal_estimate_id, journal_estimate_item_key,
+                )
             if journal_estimate_id:
                 journal_estimate = resolve_estimate_parent(cur, _current_user, journal_estimate_id)
                 require_work_journal_parent_owner(journal_estimate, journal_project, "Смета")
@@ -323,7 +340,7 @@ def register_work_journal_write_module(app, deps):
                     work_package=work_package,
                     estimate_item_key=journal_estimate_item_key,
                     section_name=w.sectionName,
-                    item_name=w.description,
+                    item_name="" if journal_estimate_item_key else w.description,
                 )
                 journal_section_name = estimate_work_item.get("sectionName") or journal_section_name
                 journal_description = estimate_work_item.get("name") or journal_description
@@ -375,26 +392,17 @@ def register_work_journal_write_module(app, deps):
 
             import json as _json
             materials_json = _json.dumps(work_material_service.public_items(used) if use_material_v2 else used, ensure_ascii=False) if used else None
-            contract_item_id = w.contractItemId
             if user_role in WORKER_EXECUTION_ROLES:
-                assigned_item = _worker_contract_item_for_work(
-                    cur,
-                    _current_user,
-                    w.project,
-                    journal_description,
-                    contract_item_id,
-                    journal_work_package,
-                    journal_estimate_item_key,
-                )
                 _validate_contract_item_capacity(assigned_item, w.quantity)
                 contract_item_id = assigned_item.get("id")
                 execution_price = _float_or_zero(assigned_item.get("price_brigade"))
                 if execution_price <= 0:
                     raise HTTPException(status_code=400, detail="Для работы не задана цена исполнителя в договорной позиции")
                 execution_mode = "brigade_contract"
-                execution_total = float(w.quantity or 0) * execution_price
-                customer_price = 0
-                customer_total = 0
+                # Preserve both rates from the assigned line, never the worker's request.
+                execution_total = _work_amount(w.quantity, execution_price)
+                customer_price = cents(assigned_item.get("price_smeta") or 0)
+                customer_total = _work_amount(w.quantity, customer_price)
             else:
                 if user_role in FINANCE_ROLES:
                     execution_price = float(w.executionPricePerUnit or 0)
@@ -434,14 +442,18 @@ def register_work_journal_write_module(app, deps):
                          w.comment,w.photoUrl,materials_json,
                          journal_estimate_id,journal_section_name,w.responsibleItr,w.weather,w.timeStart,w.timeEnd,
                          journal_hidden_work,w.qualityStatus,w.normatives,w.projectDocs,
-                         journal_work_package,journal_room_id,journal_room_name,w.surface,w.estimateItemName or journal_description,journal_estimate_item_key,
+                         journal_work_package,journal_room_id,journal_room_name,w.surface,
+                         journal_description if assigned_item else (w.estimateItemName or journal_description),
+                         journal_estimate_item_key,
                          contract_item_id,customer_price,customer_total,execution_price,execution_total,execution_mode,
                          journal_project["id"]))
             row = cur.fetchone()
             if use_material_v2:
                 work_material_service.post(cur, journal_project, _current_user, row['id'], material_operation_id, used, w.date)
                 row['material_accounting_version'] = 2
-                work_material_runtime.finish_operation(cur, material_operation_id, dict(row))
+            response = mask_journal_submission(row, user_role, WORKER_EXECUTION_ROLES)
+            if use_material_v2:
+                work_material_runtime.finish_operation(cur, material_operation_id, response)
             _recalculate_contract_item_done_from_work_journal(cur, contract_item_id)
             _sync_room_work_from_journal(cur, row)
             _sync_hidden_work_act_from_journal(cur, row)
@@ -456,7 +468,7 @@ def register_work_journal_write_module(app, deps):
                 w.project,
             )
             _run_project_ai_control_safely(w.project, "work_journal:create", journal_company_id, journal_project["id"])
-            return dict(row)
+            return response
         except HTTPException:
             conn.rollback()
             raise
@@ -506,7 +518,7 @@ def register_work_journal_write_module(app, deps):
         cur.execute("""SELECT company_id,project, project_id, master_id, master_name, room_id, room_name, description,
                               estimate_item_key, work_package, status, quantity, unit, date, materials_used, material_accounting_version,
                               contract_item_id, estimate_id, section_name, estimate_item_name,
-                              hidden_work, photo_url
+                              hidden_work, photo_url, execution_price_per_unit, customer_price_per_unit
     				                   FROM work_journal WHERE id=%s AND company_id=%s FOR UPDATE""",
                     (id, owner_row.get("company_id")))
         project_row = cur.fetchone()
@@ -679,8 +691,15 @@ def register_work_journal_write_module(app, deps):
             target_material_package = data.get("workPackage", project_row.get("work_package") if project_row else "")
             new_materials = _force_work_material_package(new_materials, target_material_package or "")
         if contract_item_id and contract_item and "quantity" in data:
-            contract_price = _float_or_zero(contract_item.get("price_brigade") if isinstance(contract_item, dict) else contract_item[3])
-            contract_total = round(new_qty * contract_price, 2)
+            # Editing a pending quantity must not reprice it after a contract amendment.
+            current_rate = contract_item.get("price_brigade") if isinstance(contract_item, dict) else contract_item[3]
+            saved_rate = project_row.get("execution_price_per_unit") or current_rate
+            contract_price = cents(data.get("executionPricePerUnit", saved_rate) or 0)
+            contract_total = _work_amount(new_qty, contract_price)
+            customer_rate = data.get("customerPricePerUnit", project_row.get("customer_price_per_unit"))
+            if "customerTotal" not in data and (customer_rate or "customerPricePerUnit" in data):
+                sets.append("customer_total=%s")
+                vals.append(_work_amount(new_qty, customer_rate))
             if "pricePerUnit" not in data:
                 sets.append("price_per_unit=%s")
                 vals.append(contract_price)

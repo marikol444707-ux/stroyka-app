@@ -39,16 +39,17 @@ class ProjectionTests(unittest.TestCase):
             self.assertEqual(statement_sections(sections, 8, keys), [{'items': []}, {'items': []}])
 
     def test_statement_lookup_binds_both_company_and_project_and_only_signed_ids(self):
-        from unittest.mock import Mock
+        from unittest.mock import MagicMock, patch
         from .statement_lines import signed_line_keys
-        cur = Mock()
-        cur.fetchall.side_effect = [[('[1, "3"]',), (None,), ('bad',), ('{"id":7}',)],
-                                     [(8, 'work-1'), (8, 'work-2'), (8, None)]]
-        self.assertEqual(signed_line_keys(cur, 2, 10), {(8, 'work-1'), (8, 'work-2')})
-        first, second = cur.execute.call_args_list
-        self.assertEqual(first.args[1], (2, 10))
-        self.assertEqual(second.args[1], (2, 10, [1, 3]))
-        cur.reset_mock()
-        cur.fetchall.side_effect = [[('[]',)]]
-        self.assertEqual(signed_line_keys(cur, 2, 10), set())
-        cur.execute.assert_called_once()
+        cur = MagicMock()
+        reader = cur.connection.cursor.return_value.__enter__.return_value
+        cur.fetchall.return_value = [(8, 'work-1'), (8, 'work-2'), (8, None)]
+        with patch(__package__ + '.statement_lines.statement_acts') as load:
+            load.return_value = [{'workJournalIds': [1, '3', 'bad']}, {'workJournalIds': []}]
+            self.assertEqual(signed_line_keys(cur, 2, 10), {(8, 'work-1'), (8, 'work-2')})
+            load.assert_called_once_with(reader, 2, 10)
+            self.assertEqual(cur.execute.call_args.args[1], (2, 10, [1, 3]))
+            cur.reset_mock()
+            load.return_value = []
+            self.assertEqual(signed_line_keys(cur, 2, 10), set())
+            cur.execute.assert_not_called()
