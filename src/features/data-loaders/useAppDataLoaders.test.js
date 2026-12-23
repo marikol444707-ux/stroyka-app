@@ -472,6 +472,55 @@ test('own-expense refresh updates only its list and invalidates dependent screen
   expect(loadedScopes.has('mobile:supply')).toBe(true);
 });
 
+function renderOwnExpenseLoader(setOwnExpenses, mobileLoadedScopesRef = {current: new Set()}) {
+  const context = new Proxy({
+    companyContext: company(2), activePage: 'myexpenses', API: '/api', initialDataLoaded: false, canAccessRole: () => false,
+    materialNormSearch: '', mobileApiRequestsRef: {current: new Map()}, mobileLoadedScopesRef,
+    mobileScopeForPage: page => 'mobile:' + page, roleFlagsForUser: () => ({role: 'директор', isFinanceRole: true}),
+    ROLES: {}, setOwnExpenses, user: {id: 1, role: 'директор'},
+  }, {get: (target, key) => key in target ? target[key] : String(key).startsWith('set') ? setter() : undefined});
+  return renderHook(({id}) => {
+    context.companyContext = company(id);
+    return useAppDataLoaders(context);
+  }, {initialProps: {id: 2}});
+}
+
+test('a saved own expense needs a fresh read even if the previous list is still loading', async () => {
+  const loadedScopes = new Set();
+  let finishOldRead;
+  const setOwnExpenses = setter();
+  global.fetch = jest.fn()
+    .mockImplementationOnce(() => new Promise(resolve => { finishOldRead = resolve; }))
+    .mockResolvedValueOnce({ok: true, json: async () => [{id: 42}]})
+    .mockResolvedValueOnce({ok: false, status: 503});
+  const {result} = renderOwnExpenseLoader(setOwnExpenses, {current: loadedScopes});
+  await act(async () => {
+    const read = result.current.refreshData('myexpenses');
+    const refreshed = result.current.refreshData('myexpenses', {afterWrite: true});
+    finishOldRead({ok: true, json: async () => []});
+    await Promise.all([read, refreshed]);
+  });
+  expect(global.fetch).toHaveBeenCalledTimes(2);
+  expect(setOwnExpenses).toHaveBeenLastCalledWith([{id: 42}]);
+  await expect(result.current.refreshData('myexpenses', {afterWrite: true})).rejects.toThrow();
+  expect(setOwnExpenses).toHaveBeenLastCalledWith([{id: 42}]);
+  expect(loadedScopes.has('mobile:myexpenses')).toBe(false);
+});
+
+test('does not apply the post-save list after changing companies', async () => {
+  let finish;
+  const setOwnExpenses = setter();
+  global.fetch = jest.fn(() => new Promise(resolve => { finish = resolve; }));
+  const {result, rerender} = renderOwnExpenseLoader(setOwnExpenses);
+  const request = result.current.refreshData('myexpenses', {afterWrite: true});
+  rerender({id: 3});
+  await act(async () => {
+    finish({ok: true, json: async () => [{id: 42, companyId: 2}]});
+    await request;
+  });
+  expect(setOwnExpenses).not.toHaveBeenCalledWith([{id: 42, companyId: 2}]);
+});
+
 test('project document mutation refreshes only the document registry', async () => {
   const setProjectDocuments = setter();
   global.fetch = jest.fn(async url => ({ok: true, json: async () => [{id: url}]}));

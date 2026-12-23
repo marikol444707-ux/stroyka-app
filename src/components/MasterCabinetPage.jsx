@@ -1170,7 +1170,6 @@ export default function MasterCabinetPage(props) {
         loadAll={loadAll}
         notify={notify}
         showInfo
-        validationAlert
       />
       {dailyWorkReview && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 1200, backgroundColor: 'rgba(15,23,42,.62)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxSizing:'border-box',paddingTop:'max(14px, var(--safe-top))',paddingRight:'max(14px, var(--safe-right))',paddingBottom:'max(14px, var(--safe-bottom))',paddingLeft:'max(14px, var(--safe-left))' }}>

@@ -290,10 +290,10 @@ export const useAppDataLoaders = (ctx) => {
       apply(Array.isArray(rows) ? rows : []);
     }));
   };
-  const ownExpensesRequest = (role, enabled = true) => {
+  const ownExpensesRequest = (role, enabled = true, fallback = []) => {
     const membershipRole = companyContext?.selectedCompany?.role;
     const actorRole = membershipRole || role || user?.role || '';
-    return enabled && canUseOwnExpenses(actorRole) ? getApi('/own-expenses') : Promise.resolve([]);
+    return enabled && canUseOwnExpenses(actorRole) ? getApi('/own-expenses', fallback) : Promise.resolve([]);
   };
   const apiAuthHeaders = (headers={}) => {
     return headers;
@@ -923,9 +923,10 @@ export const useAppDataLoaders = (ctx) => {
 
   const refreshData = async (page = activePage, {afterWrite=false}={}) => {
     // Do not reuse a read started before the server committed the change.
-    if (page==='project-list' && afterWrite) {
+    if ((page==='project-list' || page==='myexpenses') && afterWrite) {
       const key = `${journalScope}:${mobileScopeForPage(page) || page}`;
-      const pendingReads = [refreshRequests.current.get(key),mobileApiRequestsRef.current.get('/projects')].filter(Boolean);
+      const path = page === 'myexpenses' ? '/own-expenses' : '/projects';
+      const pendingReads = [refreshRequests.current.get(key),mobileApiRequestsRef.current.get(path)].filter(Boolean);
       if (pendingReads.length) await Promise.allSettled(pendingReads);
     }
     if (page==='supply' && afterWrite) {
@@ -946,6 +947,16 @@ export const useAppDataLoaders = (ctx) => {
       if (page === 'dashboard') {
         mobileLoadedScopesRef.current.delete('mobile:init');
         await loadMobileInitial();
+      }
+      if (page === 'myexpenses' && afterWrite) {
+        if (!user || journalScope !== currentJournalScope.current) return;
+        const rows = await ownExpensesRequest(roleFlags().role, true, null);
+        if (journalScope !== currentJournalScope.current) return;
+        // A failed refresh must not replace the list with a misleading empty state.
+        if (!Array.isArray(rows)) throw new Error('Не удалось обновить список трат');
+        setOwnExpenses(rows);
+        mobileLoadedScopesRef.current.add('mobile:myexpenses');
+        return;
       }
       await loadMobilePageData(page);
     })().finally(() => refreshRequests.current.delete(refreshKey));

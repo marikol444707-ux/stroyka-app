@@ -570,7 +570,7 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
           fileSrc={fileSrc}
           API={API}
           user={user}
-          loadAll={() => refreshData('myexpenses')}
+          loadAll={() => refreshData('myexpenses', {afterWrite: true})}
         />
       )}
 
