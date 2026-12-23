@@ -92,3 +92,13 @@ test('all equal instalments can be reconciled with the total beyond the eighth p
   fireEvent.click(screen.getByRole('button', { name: /Свернуть платежи/ }));
   expect(screen.queryByText('2026-12-09')).toBeNull();
 });
+
+test('a warranty draft resets when the active company changes with snake-case project fields', () => {
+  useProgressData.mockReturnValue({ loading: false, estimates: [], journal: [] });
+  const cabin = companyId => <CustomerCabinetPage {...props}
+    user={{ ...props.user, companyId }} projects={[{ id: 3, name: 'Лицей', company_id: companyId }]} />;
+  const view = render(cabin(2));
+  fireEvent.change(screen.getByLabelText('Что нужно исправить'), { target: { value: 'Первый объект' } });
+  view.rerender(cabin(4));
+  expect(screen.getByLabelText('Что нужно исправить')).toHaveValue('');
+});

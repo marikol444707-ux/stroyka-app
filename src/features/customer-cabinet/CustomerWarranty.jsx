@@ -25,7 +25,10 @@ export default function CustomerWarranty({ project, user, records = [], loadStat
     if (!file || upload.current.busy) return;
     const owner = upload.current;
     setUploadError('');
+    setPhoto('');
+    setSuccess('');
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
+      if (fileInput.current) fileInput.current.value = '';
       setUploadError('Выберите фотографию JPG, PNG или WebP размером до 10 МБ.');
       return;
     }
@@ -44,7 +47,7 @@ export default function CustomerWarranty({ project, user, records = [], loadStat
           || !/^\/tenant-files\/[1-9]\d*\/content$/.test(result.contentUrl || '')) throw new Error('Upload not confirmed');
       if (owner.active) setPhoto(result.contentUrl);
     } catch (_) {
-      if (owner.active) setUploadError('Не удалось загрузить фотографию. Текст обращения сохранён; выберите файл ещё раз.');
+      if (owner.active) setUploadError('Не удалось загрузить фотографию. Выберите файл ещё раз или продолжите без фотографии.');
     } finally {
       clearTimeout(timer); owner.busy = false;
       if (owner.active) { setUploading(false); if (fileInput.current) fileInput.current.value = ''; }
@@ -58,7 +61,7 @@ export default function CustomerWarranty({ project, user, records = [], loadStat
     {project.warrantyEndDate && <p>Гарантия до {project.warrantyEndDate}</p>}
     {project.warrantyContact && <p>Контакт подрядчика: {project.warrantyContact}</p>}
     <form onSubmit={async event => {
-      event.preventDefault(); if (blocked || upload.current.busy || !description.trim()) return;
+      event.preventDefault(); if (blocked || upload.current.busy || uploadError || !description.trim()) return;
       setSuccess('');
       await command.run('/warranty-defects', { method: 'POST', body: {
         projectId: project.id, description: description.trim(), foundAt: foundAt || null, reporterPhone: phone, photoUrl: photo,
@@ -81,10 +84,14 @@ export default function CustomerWarranty({ project, user, records = [], loadStat
       {uploading && <p role="status">Загрузка фотографии…</p>}
       {photo && <p><CustomerAttachment value={photo} fileSrc={fileSrc} label="Посмотреть фотографию" />{' '}
         <button type="button" style={btnG} disabled={blocked} onClick={() => setPhoto('')}>Убрать из обращения</button></p>}
-      {(uploadError || command.error) && <p role="alert" style={{ color: C.danger }}>{command.error || uploadError}</p>}
+      {uploadError && <div>
+        <p role="alert" style={{ color: C.danger }}>{uploadError}</p>
+        <button type="button" style={btnG} disabled={blocked} onClick={() => setUploadError('')}>Продолжить без фотографии</button>
+      </div>}
+      {command.error && <p role="alert" style={{ color: C.danger }}>{command.error}</p>}
       {success && <p role="status">{success}</p>}
-      <button type="submit" disabled={blocked || !description.trim()}
-        style={{ ...btnB, opacity: blocked || !description.trim() ? 0.55 : 1 }}>Отправить обращение</button>
+      <button type="submit" disabled={blocked || Boolean(uploadError) || !description.trim()}
+        style={{ ...btnB, opacity: blocked || uploadError || !description.trim() ? 0.55 : 1 }}>Отправить обращение</button>
     </form>
     <h4>Мои обращения</h4>
     <button type="button" style={btnG} onClick={() => refresh().catch(() => {})}>Обновить обращения</button>

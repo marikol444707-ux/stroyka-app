@@ -5,6 +5,7 @@ from ..input_validation import internal_error
 from fastapi import APIRouter, Depends, HTTPException, Request
 import psycopg2
 from . import review
+from .quantity import require_act_quantity
 
 def register_hidden_works_module(app, deps):
     FINANCE_ROLES = deps['FINANCE_ROLES']
@@ -189,6 +190,7 @@ def register_hidden_works_module(app, deps):
                         (company, journal_id))
             if cur.fetchone():
                 raise HTTPException(409, "Для этой записи АОСР уже создан. Обновите список")
+            require_act_quantity(row[2])
             number = f"АОСР-Ж-{journal_id}"
             cur.execute("""INSERT INTO hidden_works_acts
                     (company_id,project_name,estimate_id,act_number,work_name,section_name,brigade,

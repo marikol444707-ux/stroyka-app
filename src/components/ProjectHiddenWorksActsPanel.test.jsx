@@ -35,3 +35,11 @@ test('the act editor omits unavailable price fields including zero placeholders'
   expect(container.textContent).toContain('Монтаж');
   expect(container.textContent).not.toMatch(/Цена за ед\.|₽/);
 });
+
+test('editor and signature display the same four-decimal volume as the act', () => {
+  const Editor = require('./ProjectHiddenWorksActEditModal').default;
+  const Signature = require('./ProjectHiddenWorksActSignatureModal').default;
+  const act = { id: 11, workName: 'Крепёж', quantity: 0.0001, unit: 'т' };
+  render(<><Editor act={act} C={{}}/><Signature act={act} C={{}} mode="supervisor"/></>);
+  expect(screen.getAllByText('0,0001 т')).toHaveLength(2);
+});

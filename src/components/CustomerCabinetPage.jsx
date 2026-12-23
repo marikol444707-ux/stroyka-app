@@ -600,7 +600,7 @@ export default function CustomerCabinetPage(props) {
             <div id="customer-documents">
             <CustomerDocuments project={myProject} user={user} documents={projectDocuments} letters={projectLetters}
               loadState={customerRecordsLoadState} refresh={refreshData} fileSrc={fileSrc} C={C} card={card} btnG={btnG} />
-            <CustomerWarranty key={`${user.id}:${myProject.companyId}:${myProject.id}`} project={myProject} user={user}
+            <CustomerWarranty key={`${user.id}:${myProject.companyId ?? myProject.company_id}:${myProject.id}`} project={myProject} user={user}
               records={warrantyDefects} loadState={customerRecordsLoadState} refresh={refreshData} fileSrc={fileSrc}
               C={C} card={card} inp={inp} btnB={btnB} btnG={btnG} />
             </div>
