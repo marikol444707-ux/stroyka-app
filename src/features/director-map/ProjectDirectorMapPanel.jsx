@@ -35,6 +35,12 @@ export default function ProjectDirectorMapPanel({
   onOpenStages,
   sandbox = true,
 }) {
+  const showFinance = contract.showFinance === true || (sandbox && contract === directorMapMockContract);
+  return <DirectorMapView key={showFinance ? 'finance' : 'operations'} showFinance={showFinance}
+    contract={contract} sandbox={sandbox} onAction={onAction} onOpenStages={onOpenStages} />;
+}
+
+function DirectorMapView({ contract, showFinance, sandbox, onAction, onOpenStages }) {
   const viewModel = useMemo(() => adaptDirectorMapContract(contract), [contract]);
   const [activeFilter, setActiveFilter] = useState('all');
   const [selectedId, setSelectedId] = useState(viewModel.items[1]?.id || viewModel.items[0]?.id || '');
@@ -73,7 +79,7 @@ export default function ProjectDirectorMapPanel({
               Настроить этапы
             </button>
           ) : null}
-          {DIRECTOR_MAP_FILTERS.map(filter => {
+          {DIRECTOR_MAP_FILTERS.filter(filter => showFinance || filter.id !== 'money').map(filter => {
             const Icon = filterIcons[filter.id] || ShieldCheck;
             return (
               <button
@@ -91,7 +97,7 @@ export default function ProjectDirectorMapPanel({
         </div>
       </header>
 
-      <DirectorMapSummary summary={viewModel.summary} />
+      <DirectorMapSummary showFinance={showFinance} summary={viewModel.summary} />
 
       <div className="dm-main-grid">
         <DirectorMapTimeline
@@ -100,11 +106,11 @@ export default function ProjectDirectorMapPanel({
           selectedId={selectedItem?.id}
           onSelect={setSelectedId}
         />
-        <DirectorMapStageCard item={selectedItem} onAction={onAction} />
+        <DirectorMapStageCard showFinance={showFinance} item={selectedItem} onAction={onAction} />
       </div>
 
       <DirectorMapSupplyChain item={selectedItem} />
-      <DirectorMapLinksTable items={viewModel.items} />
+      <DirectorMapLinksTable showFinance={showFinance} items={viewModel.items} />
 
       <footer className="dm-guardrail">
         <ShieldCheck size={16} aria-hidden="true" />

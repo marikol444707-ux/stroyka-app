@@ -1,4 +1,7 @@
-import { formatRub } from '../../utils/formatMoney';
+import { formatRub, roundKopecks } from '../../utils/formatMoney';
+import { financeRowMatchesProject } from '../../utils/projectEconomyUtils';
+import { projectPaymentIncomingAmount } from '../../utils/projectPaymentUtils';
+import { supplierInvoiceSettlement } from '../../utils/supplierInvoiceSettlement';
 const FINISHED_STATUSES = new Set(['Завершен', 'Завершён', 'Закрыт', 'Подписан']);
 const REJECTED_STATUSES = new Set(['Отклонено', 'Аннулировано', 'Удалено', 'Отменено']);
 const PENDING_WORK_STATUSES = new Set(['', 'На проверке', 'Автоматически из сметы']);
@@ -11,10 +14,22 @@ const rowProject = row => row?.projectName || row?.project_name || row?.project 
 const rowPackage = row => String(row?.workPackage || row?.work_package || row?.package || '').trim();
 
 function projectRows(list = [], project = {}) {
-  const name = project.name || '';
-  const id = Number(project.id || 0);
-  return (list || []).filter(row => rowProject(row) === name || (id && Number(row?.projectId || row?.project_id) === id));
+  return (list || []).filter(row => row && financeRowMatchesProject(
+    row.projectName ? row : { ...row, projectName: rowProject(row) }, project));
 }
+
+function invoiceDebt(row) {
+  return supplierInvoiceSettlement({
+    ...row, totalAmount: row.totalAmount ?? row.total_amount,
+    paidAmount: row.paidAmount ?? row.paid_amount,
+    effectiveAmount: row.effectiveAmount ?? row.effective_amount,
+    accountingRequired: row.accountingRequired ?? row.accounting_required,
+    remainingAmount: row.remainingAmount ?? row.remaining_amount,
+  }).debt;
+}
+
+const totalReceipts = rows => roundKopecks(rows.reduce((sum, row) => sum + projectPaymentIncomingAmount(row), 0));
+const totalDebt = rows => roundKopecks(rows.reduce((sum, row) => sum + invoiceDebt(row), 0));
 
 function packageMatches(row, workPackage) {
   const pkg = String(workPackage || '').trim();
@@ -85,7 +100,7 @@ function estimatePackageName(estimate) {
 function rowsForPackage(rows, workPackage, title = '') {
   const direct = rows.filter(row => packageMatches(row, workPackage));
   if (direct.length) return direct;
-  return rows.filter(row => textMatches(row, title));
+  return rows.filter(row => !rowPackage(row) && textMatches(row, title));
 }
 
 function materialIssueRows(materialSummary, workPackage) {
@@ -101,7 +116,7 @@ function materialIssueRows(materialSummary, workPackage) {
   return rows.filter(row => !rowPackage(row) || rowPackage(row) === workPackage);
 }
 
-function buildSupplyChain({ workPackage, materialIssues, requests, deliveries, invoices, warehouseInvoices, inspections, materials, works }) {
+function buildSupplyChain({ showFinance, workPackage, materialIssues, requests, deliveries, invoices, warehouseInvoices, inspections, materials, works }) {
   if (!materialIssues.length && !requests.length && !deliveries.length && !invoices.length) return [];
   const issue = materialIssues[0] || {};
   const request = requests[0] || {};
@@ -115,7 +130,7 @@ function buildSupplyChain({ workPackage, materialIssues, requests, deliveries, i
   const receivedQty = toNumber(delivery.receivedQuantity || delivery.received_quantity);
   const shortageQty = toNumber(delivery.shortageQuantity || delivery.shortage_quantity || issue.toBuy || issue.shortage);
   const unit = delivery.unit || request.unit || issue.unit || materials[0]?.unit || '';
-  const moneyStatus = toNumber(invoice.amount || invoice.totalAmount) > toNumber(invoice.paidAmount || invoice.paid_amount) ? 'warning' : 'info';
+  const moneyStatus = showFinance && invoiceDebt(invoice) > 0 ? 'warning' : 'info';
   const qualityDone = inspection.inspected || inspection.status === 'Закрыта' || inspection.status === 'Принята';
 
   return [
@@ -182,13 +197,13 @@ function buildSignals({ pendingWorks, worksWithoutRoom, materialIssues, deliveri
       nextAction: { type: 'open_source', label: 'Открыть входной контроль', enabledInSandbox: false },
     });
   }
-  const payableInvoices = invoices.filter(row => !FINISHED_STATUSES.has(row.status || '') || toNumber(row.amount || row.totalAmount) > toNumber(row.paidAmount || row.paid_amount));
+  const payableInvoices = invoices.filter(row => invoiceDebt(row) > 0);
   if (payableInvoices.length) {
     signals.push({
       type: 'money',
       severity: 'yellow',
       title: `Счета/обязательства: ${payableInvoices.length}`,
-      explanation: 'Счет виден как обязательство, факт денег считается только из project_payments.',
+      explanation: 'Остаток к оплате учитывает платежи и корректировки счёта.',
       nextAction: { type: 'open_source', label: 'Открыть финансы', enabledInSandbox: false },
     });
   }
@@ -223,6 +238,7 @@ function fallbackStagesFromPackages({ project, packages, workRows, supplyRows })
 
 export function buildDirectorMapContract({
   project,
+  showFinance = false,
   stages = [],
   estimates = [],
   workJournal = [],
@@ -258,7 +274,7 @@ export function buildDirectorMapContract({
   const warehouseInvoiceRows = projectRows(warehouseInvoices, project).filter(row => !REJECTED_STATUSES.has(row.status || ''));
   const inspectionRows = projectRows(materialInspections, project).filter(row => !REJECTED_STATUSES.has(row.status || ''));
   const actRows = projectRows(hiddenActs, project).filter(row => !REJECTED_STATUSES.has(row.status || ''));
-  const paymentRows = projectRows(projectPayments, project);
+  const paymentRows = projectRows(showFinance ? projectPayments : [], project);
   const materialRows = projectRows(materials, project);
   const estimatePackages = unique(estimates.map(estimatePackageName));
   const sourceStages = projectStages.length ? projectStages : fallbackStagesFromPackages({
@@ -278,22 +294,19 @@ export function buildDirectorMapContract({
     const worksWithoutRoom = works.filter(row => !(row.roomName || row.room_name || row.zone || '').trim());
     const requests = rowsForPackage(supplyRows, workPackage, title).filter(row => SUPPLY_PIPELINE_STATUSES.has(row.status || 'Новая'));
     const deliveries = rowsForPackage(deliveryRows, workPackage, title);
-    const invoices = rowsForPackage(invoiceRows, workPackage, title);
+    const linkedInvoices = invoiceRows.filter(row => packageMatches(row, workPackage));
+    const invoices = showFinance ? linkedInvoices : [];
     const warehouseRows = rowsForPackage(warehouseInvoiceRows, workPackage, title);
     const inspections = rowsForPackage(inspectionRows, workPackage, title);
     const acts = rowsForPackage(actRows, workPackage, title);
     const nodeMaterials = rowsForPackage(materialRows, workPackage, title);
-    const payments = rowsForPackage(paymentRows, workPackage, title);
+    const payments = paymentRows.filter(row => packageMatches(row, workPackage));
     const issues = materialIssueRows(materialSummary, workPackage);
     const plannedProgress = toNumber(stage.progress || stage.plannedProgress || project.progress || 0);
     const factFromWorks = works.length ? Math.round((confirmedWorks.length / works.length) * 100) : 0;
     const factProgress = Math.max(factFromWorks, toNumber(stage.progress || 0));
-    const moneyFact = payments.reduce((sum, row) => sum + toNumber(row.amount), 0);
-    const moneyObligations = invoices.reduce((sum, row) => {
-      const amount = toNumber(row.amount || row.totalAmount);
-      const paid = toNumber(row.paidAmount || row.paid_amount);
-      return sum + Math.max(0, amount - paid);
-    }, 0);
+    const moneyFact = totalReceipts(payments);
+    const moneyObligations = totalDebt(invoices);
     const signals = buildSignals({ pendingWorks, worksWithoutRoom, materialIssues: issues, deliveries, invoices, hiddenActs: acts, inspections });
     const hasReview = signals.length || pendingWorks.length || worksWithoutRoom.length;
 
@@ -312,7 +325,7 @@ export function buildDirectorMapContract({
       factProgress,
       reviewState: hasReview ? 'needs_review' : 'ok',
       money: {
-        plan: toNumber(stage.budget || 0),
+        plan: showFinance ? toNumber(stage.budget || 0) : 0,
         fact: moneyFact,
         obligations: moneyObligations,
         factSourceRule: 'project_payments_only',
@@ -325,7 +338,7 @@ export function buildDirectorMapContract({
         supply: statusForRows([...requests, ...deliveries], deliveries.length ? `поставок: ${deliveries.length}` : `заявок: ${requests.length}`),
         warehouse: statusForRows([...warehouseRows, ...nodeMaterials], nodeMaterials.length ? `остатков: ${nodeMaterials.length}` : `накладных: ${warehouseRows.length}`),
         documents: statusForRows([...acts, ...inspections], acts.length ? `АОСР: ${acts.length}` : `контроль: ${inspections.length}`),
-        payments: statusForRows([...payments, ...invoices], moneyFact ? `${formatRub(moneyFact)} факт` : `обязательства: ${formatRub(moneyObligations)}`),
+        payments: statusForRows([...payments, ...invoices], moneyFact ? `поступило ${formatRub(moneyFact)}` : `обязательства: ${formatRub(moneyObligations)}`),
       },
       signals,
       supplyChain: buildSupplyChain({
@@ -333,7 +346,8 @@ export function buildDirectorMapContract({
         materialIssues: issues,
         requests,
         deliveries,
-        invoices,
+        showFinance,
+        invoices: linkedInvoices,
         warehouseInvoices: warehouseRows,
         inspections,
         materials: nodeMaterials,
@@ -343,12 +357,8 @@ export function buildDirectorMapContract({
   });
 
   const allSignals = items.flatMap(item => item.signals || []);
-  const moneyFact = paymentRows.reduce((sum, row) => sum + toNumber(row.amount), 0);
-  const moneyObligations = invoiceRows.reduce((sum, row) => {
-    const amount = toNumber(row.amount || row.totalAmount);
-    const paid = toNumber(row.paidAmount || row.paid_amount);
-    return sum + Math.max(0, amount - paid);
-  }, 0);
+  const moneyFact = totalReceipts(paymentRows);
+  const moneyObligations = showFinance ? totalDebt(invoiceRows) : 0;
   const plannedProgress = items.length ? Math.round(items.reduce((sum, item) => sum + toNumber(item.plannedProgress), 0) / items.length) : toNumber(project.progress);
   const factProgress = Number.isFinite(Number(projectProgress))
     ? Math.round(Number(projectProgress))
@@ -357,6 +367,7 @@ export function buildDirectorMapContract({
   return {
     contractVersion: 'director-map.v1',
     mode: 'read_only',
+    showFinance,
     integrationPolicy: {
       readOnly: true,
       writesToAccounting: false,

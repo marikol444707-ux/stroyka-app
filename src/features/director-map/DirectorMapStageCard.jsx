@@ -25,7 +25,7 @@ function ActionButton({ icon: Icon, children, disabled, onClick }) {
   );
 }
 
-export default function DirectorMapStageCard({ item, onAction }) {
+export default function DirectorMapStageCard({ item, onAction, showFinance }) {
   if (!item) return null;
   const disabled = getDefaultActionDisabled(onAction);
   const handleAction = action => {
@@ -53,8 +53,8 @@ export default function DirectorMapStageCard({ item, onAction }) {
           <DetailCell label="Зона" value={item.zone} />
           <DetailCell label="Ответственный" value={item.responsible} />
           <DetailCell label="Факт" value={`${item.factProgress}% из ${item.plannedProgress}%`} />
-          <DetailCell label="План денег" value={`${formatMoneyShort(item.money.plan)} ₽`} />
-          <DetailCell label="Факт денег" value={`${formatMoneyShort(item.money.fact)} ₽`} />
+          {showFinance && <DetailCell label="План денег" value={`${formatMoneyShort(item.money.plan)} ₽`} />}
+          {showFinance && <DetailCell label="Поступило за пакет работ" value={`${formatMoneyShort(item.money.fact)} ₽`} />}
         </div>
 
         <div className="dm-signal-list">

@@ -14,12 +14,13 @@ export default function ProjectScheduleTab({
   projectPlanDone,
   projectRealProgress,
   projectStages,
+  showFinance = false,
   setActiveProjectTab,
   supplierInvoices,
   workJournal,
 }) {
-  const stages = projectStages.filter(stage => stage.projectName === project.name && stage.startDate && stage.endDate);
-  const projectPaymentRows = projectPayments.filter(payment => financeRowMatchesProject(payment, project));
+  const stages = projectStages.filter(stage => financeRowMatchesProject(stage, project) && stage.startDate && stage.endDate);
+  const projectPaymentRows = showFinance ? projectPayments.filter(payment => financeRowMatchesProject(payment, project)) : [];
 
   const renderGantt = () => {
     if (stages.length === 0) {
@@ -107,7 +108,8 @@ export default function ProjectScheduleTab({
         project={project}
         stages={projectStages}
         workJournal={workJournal}
-        planDone={projectPlanDone(project)}
+        showFinance={showFinance}
+        planDone={showFinance ? projectPlanDone(project) : undefined}
         progress={projectRealProgress(project)}
         materialSummary={materialControlSummaryForProject(project)}
         supplierInvoices={supplierInvoices}

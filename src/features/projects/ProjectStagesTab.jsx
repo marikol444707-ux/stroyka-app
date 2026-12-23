@@ -1,3 +1,4 @@
+import { financeRowMatchesProject } from '../../utils/projectEconomyUtils';
 import SubmitButton from '../../components/common/SubmitButton';
 import React from 'react';
 
@@ -25,7 +26,7 @@ export default function ProjectStagesTab({
   updateStage,
   deleteStage,
 }) {
-  const stages = projectStages.filter(stage => stage.projectName === project.name);
+  const stages = projectStages.filter(stage => financeRowMatchesProject(stage, project));
   const statusColors = {
     'Не начат': [C.textSec, C.bgGray, C.border],
     'В работе': [C.info, C.infoLight, C.infoBorder],

@@ -1,3 +1,4 @@
+import { canReadProjectFinance } from '../../utils/accessUtils';
 import SubmitButton from '../../components/common/SubmitButton';
 import { confirmAction } from '../../utils/actionDialogs';
 import {formatRub} from '../../utils/formatMoney';
@@ -138,7 +139,7 @@ export default function ProjectsPage({ ctx }) {
   const isLeadershipUser = typeof isLeadership === 'function' ? isLeadership() : Boolean(isLeadership);
   const summaryRole=ctx.companyContext?.selectedCompany?.role || currentRole;
   const restrictFinance=['прораб','главный_инженер'].includes(summaryRole);
-  const isFinanceUser = !restrictFinance && (typeof isFinanceRole === 'function' ? isFinanceRole() : Boolean(isFinanceRole));
+  const hasFinanceRole = !restrictFinance && (typeof isFinanceRole === 'function' ? isFinanceRole() : Boolean(isFinanceRole));
   const canArchiveProjects = summaryRole === 'директор' && !ctx.companyContext?.selectedCompany?.readOnly;
   const estimateScope = estimateProjectScope(projects);
   const estimatesOf = p => visibleEstimatesForCurrentUser(estimatesList)
@@ -215,6 +216,7 @@ export default function ProjectsPage({ ctx }) {
               <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'10px',marginTop:'15px'}}><SubmitButton onClick={saveProject} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Создать'}</SubmitButton><button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={btnG}><X size={14}/>Отмена</button></div>
             </div>)}
             {visibleProjects((showArchive?projects.filter(projectIsClosed):estimateScope.currentProjects)).map(p=>{
+              const isFinanceUser = hasFinanceRole && canReadProjectFinance(p, ctx.companyContext);
               const summaryKey=[p.companyId??p.company_id??ctx.companyContext?.selectedCompanyId,p.id,summaryRole].join(':');
               const displayProject={...p,budget:displayedProjectBudget(p,estimatesList)};
               const _bs=projectBudgetSpent(p);const total=_bs.total;
@@ -353,6 +355,7 @@ export default function ProjectsPage({ ctx }) {
 
                     {activeProjectTab==='График'&&(
                       <ProjectScheduleTab
+                        showFinance={isFinanceUser}
                         C={C}
                         ProjectScheduleSummaryPanel={ProjectScheduleSummaryPanel}
                         card={card}
@@ -372,7 +375,8 @@ export default function ProjectsPage({ ctx }) {
                     {DIRECTOR_MAP_FEATURE_ENABLED&&activeProjectTab==='Карта руководителя'&&(
                       <ProjectDirectorMapPanel
                         sandbox={false}
-                        contract={directorMapContractForProject(p)}
+                        key={summaryKey + ':' + isFinanceUser}
+                        contract={directorMapContractForProject(p, isFinanceUser)}
                         onOpenStages={()=>setActiveProjectTab('Этапы')}
                         onAction={({ item, action }) => {
                           const targetTab = directorMapActionTarget({ item, action });
