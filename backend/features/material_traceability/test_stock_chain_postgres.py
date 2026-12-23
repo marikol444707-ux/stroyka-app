@@ -351,7 +351,9 @@ class StockChainPostgresTests(unittest.TestCase):
         visible = next(r for r in self.api('foreman', 'GET', '/warehouse-invoices') if r['id'] == rid)
         self.assertEqual([r['invoiceLineIndex'] for r in visible['items']], [1,2])
         self.assertEqual([r['name'] for r in visible['items']], ['Visible first', 'Visible second'])
-        self.assertEqual(visible['totalWithVat'], 11)
+        self.assertFalse({'totalBase', 'totalVat', 'totalWithVat', 'paidAmount'} & visible.keys())
+        for line in visible['items']:
+            self.assertFalse({'price', 'pricePerUnit', 'total', 'totalBase'} & line.keys())
         self.assertEqual(self.sql('SELECT * FROM warehouse_invoices WHERE id=%s', (rid,)), before)
         self.sql("""INSERT INTO materials(company_id,name,unit,quantity,project,work_package)
             VALUES(2,'Visible second','шт',2,%s,'Основная')""", (self.f['project'],))

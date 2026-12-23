@@ -16,6 +16,18 @@ _OFFER_MUTATION_PATH = re.compile(
 
 def is_owned_supplier_profile_mutation(cur, user, method, path):
     """A supplier's public profile does not consume a customer's subscription."""
+    if user.get('role') == 'поставщик':
+        verb = str(method).upper()
+        if verb == 'POST' and re.fullmatch(r'/supplier-catalog/?', str(path)):
+            # Catalog entries belong to the seller. The handler also validates
+            # the supplied supplierId against the current user's supplier IDs.
+            cur.execute('SELECT 1 FROM suppliers WHERE user_id=%s LIMIT 1', (user.get('id'),))
+            return bool(cur.fetchone())
+        item = re.fullmatch(r'/supplier-catalog/([1-9][0-9]*)/?', str(path))
+        if item and verb in ('PUT', 'DELETE'):
+            cur.execute('SELECT 1 FROM supplier_catalog c JOIN suppliers s ON s.id=c.supplier_id '
+                        'WHERE c.id=%s AND s.user_id=%s', (int(item.group(1)), user.get('id')))
+            return bool(cur.fetchone())
     if user.get('role') == 'поставщик' and str(method).upper() == 'POST':
         if re.fullmatch(r'/supplier/invite-redemptions/?', str(path)):
             # A cabinet owner accepts an invitation without joining the buyer's staff.

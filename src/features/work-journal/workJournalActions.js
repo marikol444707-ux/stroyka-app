@@ -1,3 +1,4 @@
+import { businessDate } from '../../utils/moscowTime';
 import { confirmAction } from '../../utils/actionDialogs';
 import { confirmWorkReceipts } from '../work-material-accounting/WorkReceiptChoice';
 import { pricelistAssignments } from '../work-material-accounting/pricelistAssignments';
@@ -270,7 +271,7 @@ export const createWorkJournalActions = ({
       const total = workQty*ppu;
       const reason = overrunReasons[itemId] || '';
       const usedMats=(preparedGroups ? preparedGroups[groupIndex++] : workData.materials||[]).filter(m=>m.name&&toNum(m.quantity)>0).map(m=>{const over=toNum(m.normQuantity)>0&&toNum(m.quantity)>toNum(m.normQuantity)*1.1;return {...m,name:m.name,quantity:toNum(m.quantity),unit:m.unit||'шт',workPackage:m.workPackage||'Прайс',normQuantity:toNum(m.normQuantity),normSource:m.normSource||'',normRuleId:m.normRuleId||m.ruleId||'',normThicknessMm:m.normThicknessMm||m.thicknessMm||'',autoNorm:!!m.autoNorm,overNorm:over,overNormReason:over?reason:''};});
-      const workPayload = {contractItemId:contractLine?.id || null,masterId:user.id,masterName:user.name,project:project.name,projectId:Number(project.id)>0?Number(project.id):null,description:item.name,unit:item.unit,quantity:workQty,pricePerUnit:ppu,total,customerPricePerUnit:ppu,customerTotal:total,executionPricePerUnit:ppu,executionTotal:total,executionPriceMode:'pricelist',date:now.toISOString().split('T')[0],comment:workData.comment||'',photoUrl:workData.photoUrl||'',materialsUsed:usedMats,workPackage:'Прайс',roomId:workData.roomId?Number(workData.roomId):null,roomName:workData.roomName||'',surface:workData.surface||'Стены',estimateItemName:item.name};
+      const workPayload = {contractItemId:contractLine?.id || null,masterId:user.id,masterName:user.name,project:project.name,projectId:Number(project.id)>0?Number(project.id):null,description:item.name,unit:item.unit,quantity:workQty,pricePerUnit:ppu,total,customerPricePerUnit:ppu,customerTotal:total,executionPricePerUnit:ppu,executionTotal:total,executionPriceMode:'pricelist',date:businessDate(now, companyContext?.selectedCompany?.timeZone),comment:workData.comment||'',photoUrl:workData.photoUrl||'',materialsUsed:usedMats,workPackage:'Прайс',roomId:workData.roomId?Number(workData.roomId):null,roomName:workData.roomName||'',surface:workData.surface||'Стены',estimateItemName:item.name};
       if (workMaterialAccountingEnabled()) { commands.push({ path: '/work-journal', method: 'POST', payload: workPayload, drafts:[{kind:'pricelist',key:itemId,selection:selectedWorks[itemId]}] }); continue; }
       const wjRes = await fetch(API+'/work-journal', {method:'POST', headers:selectedCompanyHeaders(), body:JSON.stringify(workPayload)});
       if(!wjRes.ok){const er=await wjRes.json().catch(()=>({}));alert('Не удалось отправить работу: '+(er.detail||'ошибка'));return;}
@@ -312,7 +313,7 @@ export const createWorkJournalActions = ({
     const body = {
       status:'Подтверждено',
       confirmedBy:user.name,
-      confirmedAt:new Date().toISOString().split('T')[0],
+      confirmedAt:businessDate(new Date(), companyContext?.selectedCompany?.timeZone),
       quantity: accepted,
     };
     if (typeof isFinanceRole === 'function' ? isFinanceRole() : Boolean(isFinanceRole)) {

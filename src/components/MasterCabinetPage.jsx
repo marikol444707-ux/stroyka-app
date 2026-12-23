@@ -1,3 +1,4 @@
+import { businessDate, useCompanyZone } from '../utils/moscowTime';
 import { materialPersonMatches } from '../utils/materialPersonIdentity';
 import { askText } from '../utils/actionDialogs';
 import SubmitButton from './common/SubmitButton';
@@ -168,6 +169,7 @@ const emptyExtraWork = {
 };
 
 export default function MasterCabinetPage(props) {
+  const businessZone = useCompanyZone();
   const pdContext = useCompanyPdContext(props.API);
   const [showProjectPicker, setShowProjectPicker] = React.useState(false);
   const [acceptanceJournal, setAcceptanceJournal] = React.useState(null);
@@ -190,7 +192,7 @@ export default function MasterCabinetPage(props) {
   }, []);
   const selectedCompanyId = props.companyContext?.selectedCompanyId || '';
   const [dailyWorkActDraft, setDailyWorkActDraft] = React.useState({
-    date: new Date().toISOString().split('T')[0],
+    date: businessDate(new Date(), businessZone),
     comment: '',
     photoUrl: '',
   });
@@ -670,8 +672,8 @@ export default function MasterCabinetPage(props) {
   const sumConfirmed = myConfirmed.reduce((sum, work) => sum + workExecutionTotal(work), 0);
   const sumPending = myPending.reduce((sum, work) => sum + workExecutionTotal(work), 0);
   const sumRejected = myRejected.reduce((sum, work) => sum + workExecutionTotal(work), 0);
-  const today = new Date().toISOString().split('T')[0];
-  const monthAgo = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString().split('T')[0];
+  const today = businessDate(new Date(), businessZone);
+  const monthAgo = businessDate(new Date(Date.now() - 30 * 24 * 3600 * 1000), businessZone);
   const myToday = myConfirmed.filter(work => (work.confirmedAt || work.date || '').split('T')[0] === today);
   const myMonth = myConfirmed.filter(work => (work.confirmedAt || work.date || '') >= monthAgo);
   const sumToday = myToday.reduce((sum, work) => sum + workExecutionTotal(work), 0);
@@ -974,7 +976,7 @@ export default function MasterCabinetPage(props) {
     setDailyWorkError('');
     setDailyWorkActDraft(prev => ({
       ...prev,
-      date: prev.date || new Date().toISOString().split('T')[0],
+      date: prev.date || businessDate(new Date(), businessZone),
       comment: prev.comment || '',
       photoUrl: prev.photoUrl || '',
     }));
@@ -987,7 +989,7 @@ export default function MasterCabinetPage(props) {
   };
   const submitDailyEstimateWorkReview = async () => {
     if (!dailyWorkReview?.rows?.length) return;
-    const workDate = dailyWorkActDraft.date || new Date().toISOString().split('T')[0];
+    const workDate = dailyWorkActDraft.date || businessDate(new Date(), businessZone);
     const groupComment = String(dailyWorkActDraft.comment || '').trim();
     const groupPhotoUrl = dailyWorkActDraft.photoUrl || '';
     const hiddenWorkWithoutPhoto = dailyWorkReview.rows.find(row => (
@@ -1124,7 +1126,7 @@ export default function MasterCabinetPage(props) {
       setActiveEstimateMaterialKey(prev => submittedKeys.includes(prev) ? '' : prev);
       }
       setDailyWorkReview(null);
-      setDailyWorkActDraft({ date: new Date().toISOString().split('T')[0], comment: '', photoUrl: '' });
+      setDailyWorkActDraft({ date: businessDate(new Date(), businessZone), comment: '', photoUrl: '' });
       if (typeof refreshData === 'function') await refreshData();
       if (workMaterialAccountingEnabled()) clearWorkBatch(workBatchScope(props.companyContext, user));
       const sent = 'Работы отправлены на проверку.';

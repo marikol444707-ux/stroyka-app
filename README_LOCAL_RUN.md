@@ -155,3 +155,15 @@ This check fails if `/site/pricing`, `/site/projects`, `/site/leads`, or `/site-
 - Root `.env` is also ignored by Git.
 - Python dependencies are pinned in `requirements.txt`.
 - Database schema changes are currently embedded in `backend/main.py`; moving them to Alembic is the next reliability step.
+
+### Empty local company database
+
+Before starting the web server or registering staff in a new local database, run the following from the repository root with the local DB configuration above. Replace `stroyka` with the exact DB_NAME from backend/.env. Keep the server stopped during setup. These steps install the CRM, work assignment and accounting schemas before new users can create operational records.
+
+```bash
+python -c 'from backend import main'
+python -m alembic upgrade head
+python scripts/prepare-fresh-company-db.py --empty-database stroyka
+```
+
+For an existing database, use the separate reviewed ownership and lineage migration plans. This initializer refuses business records and does not backfill them.

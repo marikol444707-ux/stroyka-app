@@ -48,5 +48,9 @@ export function customerProgress(project, estimates = [], journal = []) {
   if (unmatched) return { plan, done: null, percent: null, source: 'unlinked' };
   const done = roundKopecks([...lines.values()].reduce((sum, line) =>
     sum + roundKopecks(Math.min(line.done, line.quantity) / line.quantity * line.total), 0));
-  return { plan, done, percent: Math.min(100, Math.round(done * 100 / plan)), source: 'confirmed' };
+  const works = [...lines.values()];
+  const workPlan = roundKopecks(works.reduce((sum, line) => sum + roundKopecks(line.total), 0));
+  const complete = works.every(line => line.done >= line.quantity);
+  const percent = workPlan > 0 ? (complete ? 100 : Math.min(99, Math.round(done * 100 / workPlan))) : null;
+  return { plan, done, percent, source: 'confirmed' };
 }

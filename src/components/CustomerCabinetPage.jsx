@@ -1,3 +1,4 @@
+import { businessDate, useCompanyZone, companyStamp } from '../utils/moscowTime';
 import SubmitButton from './common/SubmitButton';
 import { confirmAction } from '../utils/actionDialogs';
 import React from 'react';
@@ -20,6 +21,7 @@ import { formatQuantity, formatRub } from '../utils/formatMoney';
 import { customerBudgetAmount, roundedContractTotal } from '../features/customer-cabinet/contractTotal';
 
 export default function CustomerCabinetPage(props) {
+  const businessZone = useCompanyZone();
   const {
     user,
     projects,
@@ -158,9 +160,9 @@ export default function CustomerCabinetPage(props) {
                 return Date.now() - date.getTime() < 30 * 24 * 3600 * 1000;
               });
               if (confirmedJournal.length === 0) return null;
-              const today = new Date().toISOString().split('T')[0];
+              const today = businessDate(new Date(), businessZone);
               const todayList = confirmedJournal.filter(
-                (entry) => (entry.confirmedAt || entry.date || '').split('T')[0] === today
+                (entry) => businessDate(entry.confirmedAt || entry.date, businessZone) === today
               );
               return (
                 <div style={{ ...card, padding: '16px', marginBottom: '16px' }}>
@@ -228,7 +230,7 @@ export default function CustomerCabinetPage(props) {
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <b style={{ fontSize: '12px', color: C.text, display: 'block' }}>{entry.description}</b>
                             <p style={{ color: C.textSec, margin: '2px 0 0', fontSize: '11px' }}>
-                              {entry.confirmedAt || entry.date || '—'}
+                              {companyStamp(entry.confirmedAt || entry.date, businessZone)}
                             </p>
                           </div>
                           <div style={{ textAlign: 'right', flexShrink: 0 }}>
@@ -475,7 +477,7 @@ export default function CustomerCabinetPage(props) {
                     </p>
                     <div className="grid-2-mobile-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '10px' }}>
                       <div style={{ padding: '10px', backgroundColor: C.bg, borderRadius: '8px' }}>
-                        <p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Работы по смете</p>
+                        <p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Смета с материалами</p>
                         <b style={{ color: C.text, fontSize: '14px' }}>{planDone.plan === null ? 'Нет точного расчёта' : formatRub(contractTotal)}</b>
                       </div>
                       <div style={{ padding: '10px', backgroundColor: C.successLight, borderRadius: '8px' }}>

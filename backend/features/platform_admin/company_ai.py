@@ -28,7 +28,6 @@ _AI_PREFIXES = (
     "/ai-chat",
     "/ai-control",
     "/ai-findings",
-    "/ai-tasks",
     "/ai-generate-estimate",
     "/ai-generate-pricelist",
     "/director-agent",
@@ -60,6 +59,10 @@ def is_company_ai_path(path):
     # The settings route must report "disabled" and allow a director to manage it.
     # It still authenticates the caller and checks the exact company and consent.
     if normalized == "/company/ai-feature":
+        return False
+    # These routes manage assignments and reports locally, without calling a model.
+    import re
+    if re.fullmatch(r"/ai-tasks(?:/[0-9]+(?:/(?:accept|reports|close))?)?", normalized):
         return False
     if any(normalized == prefix or normalized.startswith(prefix + "/") for prefix in _AI_PREFIXES):
         return True

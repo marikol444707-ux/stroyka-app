@@ -45,6 +45,8 @@ def summarize(project, estimates, entries, fetch=None):
         return None
     result = {'source': 'confirmed', 'plan': float(plan), 'budget': float(stored if stored > 0 else plan),
               'done': None, 'percent': None}
+    # Contract budget includes supplies. Only priced work can be accepted in the journal.
+    work_plan = sum((total for _, total in lines.values()), Decimal(0))
     done_by_line = defaultdict(Decimal)
     for row in entries:
         key = str(row['line_key'] or '')
@@ -56,7 +58,11 @@ def summarize(project, estimates, entries, fetch=None):
         done_by_line[position] += qty
     done = sum((min(done_by_line[key], qty) * total / qty).quantize(CENT, rounding=ROUND_HALF_UP)
                for key, (qty, total) in lines.items())
-    return dict(result, done=float(done), percent=min(100, int((done * 100 / plan).quantize(Decimal(1), rounding=ROUND_HALF_UP))))
+    percent = None
+    if work_plan:
+        complete = all(done_by_line[key] >= qty for key, (qty, _) in lines.items())
+        percent = 100 if complete else min(99, int((done * 100 / work_plan).quantize(Decimal(1), rounding=ROUND_HALF_UP)))
+    return dict(result, done=float(done), percent=percent)
 
 
 def attach_summaries(cur, projects, actors):
@@ -114,7 +120,7 @@ def attach_signed_totals(cur, projects, actors, context):
     if (context or {}).get('mode') != 'company':
         return
     cid = context.get('companyId') or context.get('company_id')
-    if actors.get(cid, {}).get('role') not in {'директор', 'зам_директора', 'бухгалтер'}:
+    if actors.get(cid, {}).get('role') not in {'директор', 'бухгалтер'}:
         return
     visible = {p['id']: p for p in projects if p['companyId'] == cid}
     if not visible:

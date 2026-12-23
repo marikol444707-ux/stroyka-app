@@ -736,7 +736,7 @@ def register_crm_module(app, deps):
                    SET project_id=%s, stage=%s, review_status=%s, notes=%s
                  WHERE id=%s AND company_id=%s AND project_id IS NOT DISTINCT FROM %s
             """, (
-                project["id"], data.get("stage") or "Договор", data.get("reviewStatus") or "Передан в объект", notes,
+                project["id"], data.get("stage") or "Передан в объект", data.get("reviewStatus") or "Передан в объект", notes,
                 lead_id, owner["companyId"], owner["projectId"],
             ))
             if cur.rowcount == 0:

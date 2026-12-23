@@ -56,7 +56,7 @@ export default function MaterialReturn({row, action, button, submit}) {
     {card && <fieldset disabled={busy} style={{padding:0, border:0, margin:0, minWidth:0}}>
       <legend>Можно вернуть всего до {format(card.available)} {row.unit}</legend>
       {card.sources.length > 1 && <p>Укажите количество по каждой накладной. Остальные поля оставьте пустыми.</p>}
-      {!card.sources.length && <p>Источник выдачи не подтверждён. Возврат пополнит общий остаток без привязки к накладной.</p>}
+      {!card.sources.length && <p>Не удалось подтвердить партию для возврата. Материал вернётся в общий остаток без привязки к накладной. Для возврата по конкретной партии отмените операцию и сверьте документы со складом.</p>}
       {sources.map(s => <label key={s.invoiceId} style={{display:'block', margin:'8px 0', overflowWrap:'anywhere'}}>
         {s.invoiceId ? <><b>Накладная № {s.number || s.invoiceId}</b> · {s.supplier} {s.date?.split('-').reverse().join('.')} · ID {s.invoiceId}</> : 'Общий остаток'}
         {' · до ' + format(s.available) + ' ' + row.unit}

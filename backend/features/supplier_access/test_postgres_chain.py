@@ -245,6 +245,8 @@ class PostgresSupplyChainTests(unittest.TestCase):
         from ..warehouse_invoices.routes import receipt_quantities
         public = next(r for r in self.api("foreman", "GET", "/warehouse-invoices")
                       if r["id"] == accepted["invoiceId"])
+        self.assertFalse({"total", "price", "estimateControl"} & set(public["items"][0]))
+        self.assertEqual(self.api("foreman", "GET", "/supplier-invoices"), [])
         view = receipt_quantities(public)
         self.assertEqual((view["companyId"],view["projectId"],view["supplyDeliveryId"]), (2,f["projectId"],did))
         self.assertTrue(view["items"][0]["outsideEstimate"])

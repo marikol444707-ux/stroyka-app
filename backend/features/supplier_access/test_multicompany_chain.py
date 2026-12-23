@@ -60,6 +60,20 @@ class MultiCompanyChainTest(unittest.TestCase):
         self.api(actor, 'PUT', path, {'action': 'select'})
         return request_id, offer['id']
 
+    def test_external_supplier_manages_only_own_catalog(self):
+        path = '/supplier-catalog'
+        data = dict(supplierId=self.fixture['supplierId'], materialName='Test radiator', unit='шт', price=6050)
+        self.api('stranger_supplier', 'POST', path, data, expected=403)
+        key = self.api('supplier', 'POST', path, data)['id']
+        item = f'{path}/{key}'
+        self.api('stranger_supplier', 'PUT', item, data, expected=403)
+        self.api('stranger_supplier', 'DELETE', item, expected=403)
+        self.api('supplier', 'PUT', item, dict(data, price=6100))
+        rows = self.api('supplier', 'GET', path)
+        self.assertEqual(next(row['price'] for row in rows if row['id'] == key), 6100)
+        self.api('supplier', 'DELETE', item)
+        self.assertNotIn(key, [row['id'] for row in self.api('supplier', 'GET', path)])
+
     def test_supply_history_reads_and_creation_require_company_membership(self):
         project = self.seed_second_customer()
         body = {'companyId': 3, 'project': project, 'supplierId': self.fixture['supplierId'],
