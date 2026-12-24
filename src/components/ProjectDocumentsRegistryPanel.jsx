@@ -2,7 +2,7 @@ import SubmitButton from './common/SubmitButton';
 import { checkedWrite } from '../utils/checkedWrite';
 import { confirmAction } from '../utils/actionDialogs';
 import ControlOriginals from './ControlOriginals';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, Eye, Plus, Trash2, Upload, X } from 'lucide-react';
 import { API } from '../api';
 import DocumentRecognitionPanel from './DocumentRecognitionPanel';
@@ -65,7 +65,7 @@ export default function ProjectDocumentsRegistryPanel({
   projectName,
   projectCustomerName = '',
   projectDocuments = [],
-  companyId, relatedDocuments = [], workJournal = [],
+  companyId, relatedDocuments = [], workJournal: _pagedJournal = [],
   newProjectDoc,
   setNewProjectDoc,
   showDocForm,
@@ -98,8 +98,35 @@ export default function ProjectDocumentsRegistryPanel({
   const customerContracts = projectDocuments
     .filter(doc => belongs(doc) && isCustomerContract(doc) && doc.partySnapshot)
     .sort((left, right) => Number(right.contractVersion || 1) - Number(left.contractVersion || 1) || Number(right.id) - Number(left.id));
-  const remainingWorks = remainingJournalRows(workJournal, projectDocuments, {id: projectId, companyId, name: projectName});
+  const [projectJournal, setProjectJournal] = useState([]);
+  const [journalReady, setJournalReady] = useState(false);
   const selectedVolumes = Array.isArray(newProjectDoc.journalVolumes) ? newProjectDoc.journalVolumes : [];
+  const remainingWorks = remainingJournalRows(projectJournal, projectDocuments, {id: projectId, companyId, name: projectName});
+  useEffect(() => {
+    if (!showDocForm || newProjectDoc.docType !== 'Акт КС-2' || newProjectDoc.side !== 'customer' || !projectId) {
+      setJournalReady(false);
+      return undefined;
+    }
+    let cancelled = false;
+    setJournalReady(false);
+    fetch(API + '/work-journal?project_id=' + Number(projectId) + '&status=' + encodeURIComponent('Подтверждено'))
+      .then(async response => {
+        const rows = await response.json().catch(() => null);
+        if (!response.ok || !Array.isArray(rows)) throw new Error('journal');
+        if (!cancelled) {
+          setProjectJournal(rows);
+          setJournalReady(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setProjectJournal([]);
+          setJournalReady(true);
+          setDocError('Не удалось загрузить полный журнал объекта для выбора объёма КС-2');
+        }
+      });
+    return () => { cancelled = true; };
+  }, [showDocForm, newProjectDoc.docType, newProjectDoc.side, projectId]);
 
   const saveDocument = async () => {
     if (readOnly) return;
@@ -125,9 +152,23 @@ export default function ProjectDocumentsRegistryPanel({
         setDocError('Сначала сохраните файл КС. Затем директор проверит подписи обеих сторон.');
         return;
       }
-      if (newProjectDoc.docType === 'Акт КС-2' && !selectedVolumes.length) {
-        setDocError('Выберите оставшийся принятый объём для КС-2');
-        return;
+      if (newProjectDoc.docType === 'Акт КС-2') {
+        if (!journalReady) {
+          setDocError('Дождитесь загрузки полного журнала объекта');
+          return;
+        }
+        if (!selectedVolumes.length) {
+          setDocError('Выберите оставшийся принятый объём для КС-2');
+          return;
+        }
+        for (const item of selectedVolumes) {
+          const row = remainingWorks.find(work => Number(work.id) === Number(item.journalId));
+          const quantity = Number(String(item.quantity ?? '').replace(',', '.'));
+          if (!row || !(quantity > 0) || quantity - row.remainingQuantity > 1e-9) {
+            setDocError('Укажите объём больше нуля и не больше доступного остатка');
+            return;
+          }
+        }
       }
     }
     setDocError('');
@@ -135,8 +176,15 @@ export default function ProjectDocumentsRegistryPanel({
     const response = await fetch(API + '/project-documents', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({...newProjectDoc, projectId, projectName, uploadedBy: user.name,
-        ...(isCustomerKsAct(newProjectDoc)?{amount:String(newProjectDoc.amount).replace(/\s/g,'').replace(',','.')}:{} )}),
+      body: JSON.stringify((({journalVolumes, ...doc}) => ({
+        ...doc, projectId, projectName, uploadedBy: user.name,
+        ...(isCustomerKsAct(newProjectDoc)?{amount:String(newProjectDoc.amount).replace(/\s/g,'').replace(',','.')}:{}),
+        ...(newProjectDoc.docType==='Акт КС-2' && newProjectDoc.side==='customer' && selectedVolumes.length
+          ? {journalVolumes: selectedVolumes.map(item => ({
+            journalId: Number(item.journalId),
+            quantity: String(item.quantity).replace(',', '.'),
+          }))} : {}),
+      }))(newProjectDoc)),
     });
     let result = {};
     try { result = await response.json(); } catch (_) {}
@@ -268,7 +316,8 @@ export default function ProjectDocumentsRegistryPanel({
           <div className="grid-2-mobile-1" style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px'}}>
             <select value={newProjectDoc.side} onChange={e => setNewProjectDoc({...newProjectDoc, side: e.target.value,
               signStatus:isCustomerKsAct({...newProjectDoc,side:e.target.value})?'На подписи':newProjectDoc.signStatus,
-              basisContractDocumentId:e.target.value==='customer'?newProjectDoc.basisContractDocumentId:null})} style={{...inp, marginBottom: 0}}>
+              basisContractDocumentId:e.target.value==='customer'?newProjectDoc.basisContractDocumentId:null,
+              journalVolumes: undefined})} style={{...inp, marginBottom: 0}}>
               <option value="customer">📁 С заказчиком</option>
               <option value="contractor">📁 С мастерами/бригадой</option>
             </select>
@@ -276,7 +325,8 @@ export default function ProjectDocumentsRegistryPanel({
               const docType=e.target.value;
               const ks=['Акт КС-2','Акт КС-3'].includes(docType) && newProjectDoc.side==='customer';
               setNewProjectDoc({...newProjectDoc,docType,signStatus:ks?'На подписи':newProjectDoc.signStatus,
-                basisContractDocumentId:ks?(newProjectDoc.basisContractDocumentId || (customerContracts.length===1?customerContracts[0].id:null)):null});
+                basisContractDocumentId:ks?(newProjectDoc.basisContractDocumentId || (customerContracts.length===1?customerContracts[0].id:null)):null,
+                journalVolumes: docType==='Акт КС-2' && newProjectDoc.side==='customer' ? newProjectDoc.journalVolumes : undefined});
             }} style={{...inp, marginBottom: 0}}>
               {DOC_TYPES.filter(t => showAmounts || !isCustomerKsAct({side:newProjectDoc.side,docType:t}))
                 .map(t => <option key={t}>{t}</option>)}
@@ -307,22 +357,29 @@ export default function ProjectDocumentsRegistryPanel({
             {showAmounts && newProjectDoc.docType==='Акт КС-2' && newProjectDoc.side==='customer' &&
               <fieldset style={{gridColumn:'span 2',border:'1px solid '+C.border,borderRadius:8,padding:10,fontSize:12}}>
                 <legend>Ранее включённые и доступные объёмы</legend>
-                {!remainingWorks.length && <p style={{margin:0}}>Нет свободного принятого объёма. Отмена черновика КС-2 освобождает объём.</p>}
+                {!journalReady && <p style={{margin:0}}>Загружается полный журнал объекта…</p>}
+                {journalReady && !remainingWorks.length && <p style={{margin:0}}>Нет свободного принятого объёма. Отмена черновика КС-2 освобождает объём.</p>}
                 {remainingWorks.map(row => {
                   const picked = selectedVolumes.find(item => Number(item.journalId)===Number(row.id));
-                  return <label key={row.id} style={{display:'flex',gap:8,alignItems:'center',marginTop:6}}>
-                    <input type="checkbox" checked={Boolean(picked)} onChange={e => {
-                      const next = e.target.checked
-                        ? [...selectedVolumes.filter(item => Number(item.journalId)!==Number(row.id)),
-                          {journalId:Number(row.id), quantity:row.remainingQuantity}]
-                        : selectedVolumes.filter(item => Number(item.journalId)!==Number(row.id));
-                      setNewProjectDoc({...newProjectDoc, journalVolumes: next});
-                    }}/>
-                    {(row.description || row.estimateItemName || ('Работа № '+row.id))
-                      + ' · принято ' + row.acceptedQuantity + ' ' + (row.unit || '')
-                      + ' · уже в КС-2 ' + row.occupiedQuantity
-                      + ' · доступно ' + row.remainingQuantity}
-                  </label>;
+                  return <div key={row.id} style={{display:'flex',gap:8,alignItems:'center',marginTop:6,flexWrap:'wrap'}}>
+                    <label style={{display:'inline-flex',gap:6,alignItems:'center'}}>
+                      <input type="checkbox" checked={Boolean(picked)} onChange={e => {
+                        const next = e.target.checked
+                          ? [...selectedVolumes.filter(item => Number(item.journalId)!==Number(row.id)),
+                            {journalId:Number(row.id), quantity:row.remainingQuantity}]
+                          : selectedVolumes.filter(item => Number(item.journalId)!==Number(row.id));
+                        setNewProjectDoc({...newProjectDoc, journalVolumes: next});
+                      }}/>
+                      {(row.description || row.estimateItemName || ('Работа № '+row.id))
+                        + ' · принято ' + row.acceptedQuantity + ' ' + (row.unit || '')
+                        + ' · уже в КС-2 ' + row.occupiedQuantity
+                        + ' · доступно ' + row.remainingQuantity}
+                    </label>
+                    {picked && <input aria-label={'Объём работы № '+row.id} inputMode="decimal"
+                      value={picked.quantity} style={{...inp, width:90, margin:0}}
+                      onChange={e => setNewProjectDoc({...newProjectDoc, journalVolumes: selectedVolumes.map(item =>
+                        Number(item.journalId)===Number(row.id) ? {...item, quantity: e.target.value} : item)})}/>}
+                  </div>;
                 })}
               </fieldset>}
             {showAmounts && isCustomerKsAct(newProjectDoc) && <label style={{gridColumn:'span 2',fontSize:13}}>

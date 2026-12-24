@@ -1,4 +1,4 @@
-import { remainingJournalRows, unusedConfirmedKs2 } from './ks2Volumes';
+import { groupUnusedKs2ByContract, remainingJournalRows, unusedConfirmedKs2 } from './ks2Volumes';
 
 const project = { id: 17, companyId: 3, name: 'Лицей' };
 
@@ -31,4 +31,17 @@ test('KS-3 uses unused confirmed KS-2 without adding their amounts twice', () =>
     partySnapshot: { includedKs2: [{ documentId: 1 }] },
   }];
   expect(unusedConfirmedKs2(documents, project).map(doc => doc.amount)).toEqual([400]);
+});
+
+test('KS-3 preview keeps unused KS-2 on one exact contract version', () => {
+  const ks2 = (id, amount, contractId, version, number) => ({
+    id, amount, companyId: 3, projectId: 17, side: 'customer', docType: 'Акт КС-2', signStatus: 'Подписан',
+    basisContractDocumentId: contractId, partySnapshotHash: 'h' + id,
+    partySnapshot: { bothSignaturesVerified: true, frozenBy: { role: 'директор' },
+      contractBasis: { documentId: contractId, version, number } },
+  });
+  const documents = [ks2(1, 600, 40, 1, '15'), ks2(2, 400, 41, 2, '16')];
+  expect(groupUnusedKs2ByContract(documents, project).map(group => group.map(doc => doc.amount)))
+    .toEqual([[600], [400]]);
+  expect(unusedConfirmedKs2(documents, project, '15').map(doc => doc.amount)).toEqual([600]);
 });

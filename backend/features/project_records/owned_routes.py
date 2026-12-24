@@ -249,13 +249,14 @@ def register_owned_record_routes(app, deps):
                     if is_customer_contract(side, document_type):
                         freeze_customer_contract_if_ready(cur, record_id, actor)
                     elif is_customer_work_act(side, document_type):
-                        if str(document_type).casefold() == 'акт кс-2' and 'journalVolumes' in data:
+                        volumes = data.get('journalVolumes')
+                        if str(document_type).casefold() == 'акт кс-2' and volumes:
                             occupy_ks2_volumes(cur, {
                                 'id': record_id, 'company_id': parent['companyId'],
                                 'project_id': parent['id'], 'project_name': parent['name'],
                                 'doc_type': document_type,
-                            }, data.get('journalVolumes'))
-                        elif 'journalVolumes' in data:
+                            }, volumes)
+                        elif volumes:
                             raise HTTPException(409, 'Объёмы журнала можно закрепить только за КС-2')
                         freeze_customer_act_if_ready(cur, record_id, actor, confirmation=data)
             return {'ok':True,'id':record_id}
@@ -305,14 +306,15 @@ def register_owned_record_routes(app, deps):
                     if is_customer_contract(side, document_type):
                         freeze_customer_contract_if_ready(cur, id, actors[0])
                     elif is_customer_work_act(side, document_type):
-                        if str(document_type).casefold() == 'акт кс-2' and 'journalVolumes' in data:
+                        volumes = data.get('journalVolumes')
+                        if str(document_type).casefold() == 'акт кс-2' and volumes:
                             cur.execute('''SELECT company_id,project_id,project_name,doc_type
                                 FROM project_documents WHERE id=%s''', (id,))
                             current = cur.fetchone()
                             current = current if isinstance(current, dict) else dict(zip(
                                 ('company_id','project_id','project_name','doc_type'), current))
-                            occupy_ks2_volumes(cur, {**current, 'id': id}, data.get('journalVolumes'))
-                        elif 'journalVolumes' in data:
+                            occupy_ks2_volumes(cur, {**current, 'id': id}, volumes)
+                        elif volumes:
                             raise HTTPException(409, 'Объёмы журнала можно закрепить только за КС-2')
                         freeze_customer_act_if_ready(cur, id, actors[0], confirmation=data)
                 return {'ok':True}

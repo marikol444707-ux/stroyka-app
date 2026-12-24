@@ -50,10 +50,45 @@ export function confirmedCustomerKs2(documents = [], project) {
     && doc.partySnapshot?.frozenBy?.role === 'директор' && doc.partySnapshotHash);
 }
 
-export function unusedConfirmedKs2(documents = [], project) {
+export function contractBasisKey(doc) {
+  const basis = doc?.partySnapshot?.contractBasis || {};
+  const documentId = Number(doc?.basisContractDocumentId || basis.documentId || 0);
+  const version = Number(basis.version || doc?.contractVersion || 0);
+  return documentId > 0 ? documentId + ':' + version : '';
+}
+
+export function unusedConfirmedKs2(documents = [], project, contract = '') {
   const used = new Set((documents || []).flatMap(doc =>
     sameProjectRecord(doc, project) && doc.docType === 'Акт КС-3'
       ? (doc.partySnapshot?.includedKs2 || []).map(item => Number(item.documentId))
       : []));
-  return confirmedCustomerKs2(documents, project).filter(doc => !used.has(Number(doc.id)));
+  const needle = String(contract || '').trim();
+  return confirmedCustomerKs2(documents, project).filter(doc => {
+    if (used.has(Number(doc.id))) return false;
+    if (!needle) return true;
+    const basis = doc.partySnapshot?.contractBasis || {};
+    return String(basis.number || '') === needle
+      || String(doc.basisContractDocumentId || basis.documentId || '') === needle;
+  });
+}
+
+export function groupUnusedKs2ByContract(documents = [], project, contract = '') {
+  const groups = new Map();
+  for (const doc of unusedConfirmedKs2(documents, project, contract)) {
+    const key = contractBasisKey(doc);
+    if (!key) continue;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(doc);
+  }
+  return [...groups.values()];
+}
+
+export function occupiedJournalSlice(row, occupiedQuantity) {
+  const accepted = Number(row?.quantity || 0);
+  const used = Math.min(accepted, Math.max(0, Number(occupiedQuantity) || 0));
+  const remaining = Number((accepted - used).toFixed(6));
+  return {
+    previous: used > 0 ? {...row, quantity: used} : null,
+    current: remaining > 0 ? {...row, quantity: remaining} : null,
+  };
 }

@@ -108,3 +108,17 @@ class CustomerKsVolumesPostgresTest(unittest.TestCase):
         self.assertEqual(again["remainingOnAct"], 60)
         self.assertEqual(self.sql("SELECT count(*) FROM customer_act_payments WHERE document_id=%s",
                                   (first_doc["id"],)), [(0,)])
+
+    def test_empty_journal_volumes_do_not_block_ks3_and_nonempty_rows_still_do(self):
+        basis = self.contract()
+        created = self.api(self.director, "POST", "/project-documents", dict(
+            projectId=self.project, side="customer", docType="Акт КС-3", number="3-F",
+            docDate="2026-12-16", counterparty="ООО Заказчик", amount=100, signStatus="На подписи",
+            scanUrl=self.scan("ks3-empty-volumes"), basisContractDocumentId=basis,
+            journalVolumes=[]))
+        self.assertTrue(created["id"])
+        self.api(self.director, "POST", "/project-documents", dict(
+            projectId=self.project, side="customer", docType="Акт КС-3", number="3-G",
+            docDate="2026-12-16", counterparty="ООО Заказчик", amount=100, signStatus="На подписи",
+            scanUrl=self.scan("ks3-filled-volumes"), basisContractDocumentId=basis,
+            journalVolumes=[{"journalId": self.journal, "quantity": "5"}]), expected=409)
