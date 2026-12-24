@@ -40,7 +40,7 @@ def register_accountable_payments_module(app, deps):
         str(role or "").strip() for role in (deps.get("finance_roles") or ())
     }
 
-    def selected_actor(cur, current_user, action_mode, x_company_id, x_company_mode):
+    def selected_actor(cur, current_user, action_mode, x_company_id, x_company_mode, *, personal=False):
         context = resolve_work_company_context(
             cur,
             current_user,
@@ -62,7 +62,7 @@ def register_accountable_payments_module(app, deps):
         actors = [
             dict(actor or {})
             for actor in effective_company_actors(current_user, context)
-            if str((actor or {}).get("role") or "").strip() in finance_roles
+            if str((actor or {}).get("role") or "").strip() in ({"прораб"} if personal else finance_roles)
         ]
         if not actors:
             raise HTTPException(
@@ -349,6 +349,55 @@ def register_accountable_payments_module(app, deps):
             cur.close()
             conn.close()
 
+    def post_expense(cur, actor, parent, data):
+        project = exact_project(
+            cur,
+            actor["companyId"],
+            project_id=parent["projectId"],
+            lock=True,
+        )
+        if project["name"] != parent["projectName"]:
+            raise HTTPException(status_code=409, detail="Объект подотчётной выдачи изменился")
+        amount = _positive_amount((data or {}).get("amount"))
+        if amount is None:
+            raise HTTPException(status_code=400, detail="amount must be positive")
+        value = advances.money(amount)
+        # Card issues have no cash event. Check the locked issue balance for
+        # every payment, then subtract any recorded cash returns below.
+        if parent["unreported"] is None or value > parent["unreported"]:
+            raise HTTPException(409, 'Сумма отчёта превышает остаток по выдаче. Проверьте уже внесённые расходы.')
+        if cash_enabled:
+            due = cash_book.outstanding(cur, actor["companyId"], parent["id"])
+            if due is not None and value > due:
+                raise HTTPException(409, 'Расход превышает остаток после возврата в кассу')
+        cur.execute(
+            """INSERT INTO public.accountable_expenses
+                   (payment_id,company_id,project_id,company_scope_verified,
+                    project_name,description,amount,photo_url,date,added_by)
+                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                 RETURNING id""",
+            (
+                parent["id"], actor["companyId"], project["id"], True,
+                project["name"], (data or {}).get("description") or "",
+                amount, (data or {}).get("photoUrl") or "",
+                (data or {}).get("date") or None, actor_name(actor),
+            ),
+        )
+        row = cur.fetchone()
+        if _positive_int(_row_value(row, "id", 0)) is None:
+            raise HTTPException(status_code=409, detail="Авансовый расход не создан")
+        expense_id = _row_value(row, "id", 0)
+        cur.execute(
+            """UPDATE public.accountable_payments
+                  SET spent_amount=COALESCE(spent_amount,0)+%s,revision=revision+1
+                WHERE id=%s AND company_id=%s AND project_id=%s
+                  AND company_scope_verified IS TRUE""",
+            (amount, parent["id"], actor["companyId"], project["id"]),
+        )
+        if cur.rowcount != 1:
+            raise HTTPException(status_code=409, detail="Подотчётная выдача изменилась")
+        return expense_id
+
     @app.post("/accountable-expenses")
     def create_accountable_expense(
         data: dict,
@@ -365,51 +414,12 @@ def register_accountable_payments_module(app, deps):
             parent = verified_payment(
                 cur, actor["companyId"], (data or {}).get("paymentId"), lock=True
             )
-            project = exact_project(
-                cur,
-                actor["companyId"],
-                project_id=parent["projectId"],
-                lock=True,
-            )
-            if project["name"] != parent["projectName"]:
-                raise HTTPException(status_code=409, detail="Объект подотчётной выдачи изменился")
-            amount = _positive_amount((data or {}).get("amount"))
-            if amount is None:
-                raise HTTPException(status_code=400, detail="amount must be positive")
-            value = advances.money(amount)
-            # Card issues have no cash event. Check the locked issue balance for
-            # every payment, then subtract any recorded cash returns below.
-            if parent["unreported"] is None or value > parent["unreported"]:
-                raise HTTPException(409, 'Сумма отчёта превышает остаток по выдаче. Проверьте уже внесённые расходы.')
-            if cash_enabled:
-                due = cash_book.outstanding(cur, actor["companyId"], parent["id"])
-                if due is not None and value > due:
-                    raise HTTPException(409, 'Расход превышает остаток после возврата в кассу')
-            cur.execute(
-                """INSERT INTO public.accountable_expenses
-                       (payment_id,company_id,project_id,company_scope_verified,
-                        project_name,description,amount,photo_url,date,added_by)
-                     VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                     RETURNING id""",
-                (
-                    parent["id"], actor["companyId"], project["id"], True,
-                    project["name"], (data or {}).get("description") or "",
-                    amount, (data or {}).get("photoUrl") or "",
-                    (data or {}).get("date") or None, actor_name(actor),
-                ),
-            )
-            row = cur.fetchone()
-            if _positive_int(_row_value(row, "id", 0)) is None:
-                raise HTTPException(status_code=409, detail="Авансовый расход не создан")
-            cur.execute(
-                """UPDATE public.accountable_payments
-                      SET spent_amount=COALESCE(spent_amount,0)+%s,revision=revision+1
-                    WHERE id=%s AND company_id=%s AND project_id=%s
-                      AND company_scope_verified IS TRUE""",
-                (amount, parent["id"], actor["companyId"], project["id"]),
-            )
-            if cur.rowcount != 1:
-                raise HTTPException(status_code=409, detail="Подотчётная выдача изменилась")
+            if deps.get("receipt_project_access"):
+                cur.execute("""SELECT id FROM accountable_receipt_reviews WHERE company_id=%s
+                               AND payment_id=%s AND state='pending'""", (actor["companyId"], parent["id"]))
+                if cur.fetchone():
+                    raise HTTPException(409, "Сначала проверьте чек сотрудника в разделе «Мои траты»")
+            post_expense(cur, actor, parent, data)
             conn.commit()
             return {"ok": True}
         except BaseException:
@@ -459,3 +469,7 @@ def register_accountable_payments_module(app, deps):
 
     if cash_enabled:
         cash_book.register(app,deps,selected_actor,exact_project,exact_staff,verified_payment)
+
+    if deps.get("receipt_project_access"):
+        from . import receipts
+        receipts.register(app, deps, selected_actor, verified_payment, post_expense)

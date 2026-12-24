@@ -1708,6 +1708,20 @@ def init_db():
          WHERE bp.id=candidate_pairs.brigade_payment_id
            AND candidate_pairs.project_candidates=1
            AND candidate_pairs.brigade_candidates=1;
+        CREATE TABLE IF NOT EXISTS accountable_receipt_reviews (
+            id BIGSERIAL PRIMARY KEY,
+            company_id INTEGER NOT NULL, project_id INTEGER NOT NULL,
+            payment_id INTEGER NOT NULL, staff_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
+            amount NUMERIC(14,2) NOT NULL CHECK (amount > 0),
+            description TEXT NOT NULL, photo_url TEXT NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','approved','returned')),
+            reviewed_by INTEGER, reviewed_at TIMESTAMPTZ, reason TEXT, expense_id INTEGER
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_pending_accountable_receipt
+        ON accountable_receipt_reviews(company_id,payment_id) WHERE state='pending';
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_accountable_receipt_expense
+        ON accountable_receipt_reviews(company_id,expense_id) WHERE expense_id IS NOT NULL;
         CREATE TABLE IF NOT EXISTS accountable_payments (
             id SERIAL PRIMARY KEY,
             project_name VARCHAR(255),
