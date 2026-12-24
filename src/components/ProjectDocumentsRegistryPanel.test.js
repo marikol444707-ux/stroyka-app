@@ -169,6 +169,30 @@ describe('ProjectDocumentsRegistryPanel', () => {
     }));
   });
 
+  it('does not save KS-2 without the remaining accepted volume', () => {
+    const props=buildProps({newProjectDoc:{...buildProps().newProjectDoc,
+      docType:'Акт КС-2',signStatus:'На подписи',basisContractDocumentId:40,amount:'100.05',
+    }});
+    global.fetch=jest.fn();
+    const {getByRole}=render(<ProjectDocumentsRegistryPanel {...props}/>);
+    fireEvent.click(getByRole('button',{name:/Сохранить/i}));
+    expect(getByRole('alert')).toHaveTextContent('оставшийся принятый объём');
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('shows remaining accepted volume after an earlier KS-2 occupied part of the journal row', () => {
+    const props=buildProps({
+      companyId:3,
+      workJournal:[{id:8,companyId:3,projectId:17,status:'Подтверждено',quantity:25,unit:'м',description:'Кладка'}],
+      projectDocuments:[{id:44,companyId:3,projectId:17,side:'customer',docType:'Акт КС-2',
+        signStatus:'На подписи',ks2Volumes:[{journalId:8,quantity:'20'}]}],
+      newProjectDoc:{...buildProps().newProjectDoc,docType:'Акт КС-2',signStatus:'На подписи',
+        basisContractDocumentId:40,amount:'50'},
+    });
+    const {getByText}=render(<ProjectDocumentsRegistryPanel {...props}/>);
+    expect(getByText(/принято 25 м · уже в КС-2 20 · доступно 5/)).toBeInTheDocument();
+  });
+
   it('does not save a customer KS act without a contract basis', () => {
     const props=buildProps({newProjectDoc:{...buildProps().newProjectDoc,
       docType:'Акт КС-2',signStatus:'Не подписан',

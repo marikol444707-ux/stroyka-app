@@ -1,4 +1,5 @@
 import {customerActRows} from '../../features/customer-cabinet/actAmounts';
+import {remainingJournalRows, unusedConfirmedKs2} from '../../features/documents/ks2Volumes';
 import {customerProjectRecord} from '../../features/customer-cabinet/projectSelection';
 import {docEsc} from '../documentFormatUtils';
 import {companyOrganizationLine} from '../printDocumentShared';
@@ -17,7 +18,7 @@ const sections=[
 // Signed contractor acts determine eligibility and period only. Their rates,
 // amounts and payees must never become values in a customer document.
 export function customerStatement(kind,project,context,settings,selection) {
-  const {workJournal,customerEstimates,offers,companyRequisites,companyName}=context;
+  const {workJournal,customerEstimates,offers,companyRequisites,companyName,projectDocuments}=context;
   const {acts,allActs,start,end,workIds}=selection;
   const selected=new Set(acts);
   const links=new Map();
@@ -26,6 +27,24 @@ export function customerStatement(kind,project,context,settings,selection) {
     if(!customerProjectRecord(row,project)) continue;
     if(journal.has(Number(row.id))) return warn('В журнале повторяются номера работ. Проверьте журнал.');
     journal.set(Number(row.id),row);
+  }
+  const remaining=remainingJournalRows(workJournal,projectDocuments,project);
+  const remainingById=new Map(remaining.map(row=>[Number(row.id),row]));
+  const occupied=Array.isArray(projectDocuments) && projectDocuments.some(doc=>
+    (doc.ks2Volumes||[]).length && doc.docType==='Акт КС-2' && doc.signStatus!=='Аннулирован');
+  if(kind==='КС-3') {
+    const pending=unusedConfirmedKs2(projectDocuments,project);
+    if(pending.length) {
+      const total=pending.reduce((sum,doc)=>sum+Math.round(Number(doc.amount||0)*100),0);
+      if(!total) return warn('Проверьте суммы подтверждённых КС-2 перед формированием КС-3.');
+      return '<section class="signed-statement"><h2>КС-3 № '+text(settings.number)+'</h2>'
+        +'<h3>Справка о стоимости выполненных работ</h3>'
+        +'<p>Объект — '+text(project.name)+'</p>'
+        +'<p>Подтверждённые КС-2, ещё не включённые в КС-3:</p><table><tr><th>КС-2</th><th>Сумма</th></tr>'
+        +pending.map(doc=>'<tr><td>№ '+text(doc.number||doc.id)+'</td><td>'+formatRub(doc.amount)+'</td></tr>').join('')
+        +'</table><table><tr><td><b>Стоимость выполненных работ</b></td><td><b>'+formatRub(total/100)+'</b></td></tr></table>'
+        +'<p>Сумма КС-3 равна сумме этих актов и повторно с ними не складывается.</p></section>';
+    }
   }
   const rows=[],previous=[];
   for(const act of allActs) {
@@ -36,7 +55,8 @@ export function customerStatement(kind,project,context,settings,selection) {
       links.set(id,act.id);
       const work=journal.get(id);
       if(!work || work.status!=='Подтверждено') return warn('Проверьте подтверждение работы № '+id+' по акту № '+act.id+'.');
-      if(selected.has(act)) rows.push(work);
+      const current=occupied ? remainingById.get(id) : work;
+      if(selected.has(act) && current) rows.push(current);
       else if((act.periodEnd ?? act.period_end)<start) previous.push(work);
     }
   }

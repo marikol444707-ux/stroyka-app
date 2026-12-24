@@ -40,12 +40,14 @@ async function statementSources(project, basis, signal, role) {
     return details;
   };
   const customer=basis==='customer';
-  const [interimActs,workJournal,customerEstimates,offers]=await Promise.all([
+  const [interimActs,workJournal,customerEstimates,offers,projectDocuments]=await Promise.all([
     read('/interim-acts?statement_project_id='+Number(project.id)),
     read('/work-journal?project_id='+Number(project.id)),
     customer?estimates():[], customer?read('/unexpected-works'):[],
+    customer?read('/project-documents'):[],
   ]);
-  return {basis,interimActs,workJournal,customerEstimates,offers};
+  return {basis,interimActs,workJournal,customerEstimates,offers,
+    projectDocuments:(projectDocuments||[]).filter(row=>customerProjectRecord(row,project))};
 }
 
 export function createStatementPreview({user,companyContext,companyRequisites,companyName,projects,showPreview}) {

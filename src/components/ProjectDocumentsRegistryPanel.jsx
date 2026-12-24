@@ -7,6 +7,7 @@ import { Check, Eye, Plus, Trash2, Upload, X } from 'lucide-react';
 import { API } from '../api';
 import DocumentRecognitionPanel from './DocumentRecognitionPanel';
 import { createProjectDocumentForm } from '../features/documents/projectDocumentInitialForms';
+import { remainingJournalRows } from '../features/documents/ks2Volumes';
 
 const DOC_TYPES = ['Договор', 'Акт КС-2', 'Акт КС-3', 'АОСР', 'Доп.соглашение', 'Акт выполненных работ', 'Журнал', 'Счёт', 'Письмо', 'Другое'];
 const SIGN_STATUSES = ['Не подписан', 'На подписи', 'Подписан'];
@@ -64,7 +65,7 @@ export default function ProjectDocumentsRegistryPanel({
   projectName,
   projectCustomerName = '',
   projectDocuments = [],
-  companyId, relatedDocuments = [],
+  companyId, relatedDocuments = [], workJournal = [],
   newProjectDoc,
   setNewProjectDoc,
   showDocForm,
@@ -97,6 +98,8 @@ export default function ProjectDocumentsRegistryPanel({
   const customerContracts = projectDocuments
     .filter(doc => belongs(doc) && isCustomerContract(doc) && doc.partySnapshot)
     .sort((left, right) => Number(right.contractVersion || 1) - Number(left.contractVersion || 1) || Number(right.id) - Number(left.id));
+  const remainingWorks = remainingJournalRows(workJournal, projectDocuments, {id: projectId, companyId, name: projectName});
+  const selectedVolumes = Array.isArray(newProjectDoc.journalVolumes) ? newProjectDoc.journalVolumes : [];
 
   const saveDocument = async () => {
     if (readOnly) return;
@@ -120,6 +123,10 @@ export default function ProjectDocumentsRegistryPanel({
       }
       if (newProjectDoc.signStatus === 'Подписан') {
         setDocError('Сначала сохраните файл КС. Затем директор проверит подписи обеих сторон.');
+        return;
+      }
+      if (newProjectDoc.docType === 'Акт КС-2' && !selectedVolumes.length) {
+        setDocError('Выберите оставшийся принятый объём для КС-2');
         return;
       }
     }
@@ -297,6 +304,27 @@ export default function ProjectDocumentsRegistryPanel({
                 </span>
               </label>
             )}
+            {showAmounts && newProjectDoc.docType==='Акт КС-2' && newProjectDoc.side==='customer' &&
+              <fieldset style={{gridColumn:'span 2',border:'1px solid '+C.border,borderRadius:8,padding:10,fontSize:12}}>
+                <legend>Ранее включённые и доступные объёмы</legend>
+                {!remainingWorks.length && <p style={{margin:0}}>Нет свободного принятого объёма. Отмена черновика КС-2 освобождает объём.</p>}
+                {remainingWorks.map(row => {
+                  const picked = selectedVolumes.find(item => Number(item.journalId)===Number(row.id));
+                  return <label key={row.id} style={{display:'flex',gap:8,alignItems:'center',marginTop:6}}>
+                    <input type="checkbox" checked={Boolean(picked)} onChange={e => {
+                      const next = e.target.checked
+                        ? [...selectedVolumes.filter(item => Number(item.journalId)!==Number(row.id)),
+                          {journalId:Number(row.id), quantity:row.remainingQuantity}]
+                        : selectedVolumes.filter(item => Number(item.journalId)!==Number(row.id));
+                      setNewProjectDoc({...newProjectDoc, journalVolumes: next});
+                    }}/>
+                    {(row.description || row.estimateItemName || ('Работа № '+row.id))
+                      + ' · принято ' + row.acceptedQuantity + ' ' + (row.unit || '')
+                      + ' · уже в КС-2 ' + row.occupiedQuantity
+                      + ' · доступно ' + row.remainingQuantity}
+                  </label>;
+                })}
+              </fieldset>}
             {showAmounts && isCustomerKsAct(newProjectDoc) && <label style={{gridColumn:'span 2',fontSize:13}}>
               Сумма за отчётный период, ₽
               <input aria-label="Сумма за отчётный период, ₽" inputMode="decimal" placeholder="0,00"
@@ -364,6 +392,8 @@ export default function ProjectDocumentsRegistryPanel({
                     <b style={{fontSize: '12px', color: C.text}}>{doc.docType}{doc.number ? ' № ' + doc.number : ''}{doc.contractVersion ? ' · версия ' + doc.contractVersion : ''}</b>
                     <p style={{color: C.textSec, margin: '2px 0', fontSize: '11px'}}>{[doc.docDate, doc.counterparty, doc.notes].filter(Boolean).join(' · ') || '—'}</p>
                     {showAmounts&&isCustomerKsAct(doc)&&doc.amount!=null&&<p style={{fontSize:12,margin:'4px 0'}}>За период {rubles(doc.amount)}</p>}
+                    {showAmounts&&doc.docType==='Акт КС-2'&&(doc.ks2Volumes||[]).length>0&&
+                      <p style={{fontSize:12,margin:'4px 0'}}>Включены объёмы журнала {doc.ks2Volumes.map(row=>'№ '+row.journalId+' · '+row.quantity).join(', ')}</p>}
                     {showAmounts&&isKs3(doc)&&doc.partySnapshot?.includedKs2?.length>0&&
                       <p style={{fontSize:12,margin:'4px 0'}}>Включены КС-2 {doc.partySnapshot.includedKs2.map(d=>'№ '+(d.number||d.documentId)+' на '+rubles(d.amount)).join(', ')}</p>}
                     {doc.partySnapshot&&<p style={{color:C.success,margin:'3px 0 0',fontSize:'10px',fontWeight:700}}>{doc.partySnapshot.documentKind==='customerWorkAct'?'Стороны и договор-основание зафиксированы':'Реквизиты сторон зафиксированы'}</p>}
