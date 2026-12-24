@@ -384,4 +384,3 @@ class RetentionPostgresTests(unittest.TestCase):
             conn.close()
         released = self.client.post('/interim-acts', json=payload)
         self.assertEqual(released.status_code, 200, released.text)
-
