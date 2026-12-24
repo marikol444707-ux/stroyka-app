@@ -21,7 +21,7 @@ def _unique(sections):
     return keys
 
 
-def resolve_parents(fetch, company, project, estimate, sections):
+def resolve_parents(fetch, company, project, estimate, sections, *, progress=False):
     """Follow only persisted, unambiguous approval edges. Uploaded parent IDs are never trusted."""
     active = {}
     changes = set()
@@ -54,6 +54,7 @@ def resolve_parents(fetch, company, project, estimate, sections):
            AND old.status='Архив' AND NOT COALESCE(old.is_template,false)
            AND old.smeta_type=current_row.smeta_type AND old.work_package=current_row.work_package
     """, (company, project, estimate, company, project, estimate, company, project))
+    approvals = set()
     edges = defaultdict(dict)
     for row in history:
         child, parent, amendment, raw = ((row[k] for k in ("child", "parent", "amendment", "previous_sections"))
@@ -63,8 +64,10 @@ def resolve_parents(fetch, company, project, estimate, sections):
         # by the persisted chain, with uniqueness and terms checked at each hop.
         if child != estimate or str(amendment) in changes:
             edges[child][parent] = raw
+            approvals.add((child, parent, str(amendment)))
     current = estimate
     initial = _unique(sections)
+    version_items = {pos: item for pos, _, item in _rows(sections)}
     while active and len(edges[current]) == 1:
         old, raw = next(iter(edges[current].items()))
         if old >= current:
@@ -78,11 +81,22 @@ def resolve_parents(fetch, company, project, estimate, sections):
         for pos, (name, item) in list(active.items()):
             original = older.get(pos)
             aliases = [str(item[k]) for k in ("id", "workKey") if item.get(k)]
-            if (not original or name != original[0] or _terms(original[1]) != _terms(item)
+            newer = version_items[pos]
+            before = _terms(original[1]) if original else {}
+            after = _terms(newer)
+            # Only progress can follow a confirmed quantity amendment. Never
+            # relax the separate payment/statement lineage rules.
+            if (progress and (current, old, str(newer.get("sourceUnexpectedWorkId"))) in approvals
+                    and newer.get("changeType") in ("Дополнительный объём к строке сметы", "Исключение объёма")):
+                for field in ("quantity", "sourceUnexpectedWorkId", "changeType"):
+                    before.pop(field, None)
+                    after.pop(field, None)
+            if (not original or name != original[0] or before != after
                     or any(initial[k] != 1 or counts[k] != 1 for k in aliases)):
                 del active[pos]
                 continue
             item["statementParents"] = (item.get("statementParents", "") + "," + str(old)).strip(",")
+        version_items = {pos: pair[1] for pos, pair in older.items()}
         current = old
 
 

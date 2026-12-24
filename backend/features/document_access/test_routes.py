@@ -275,6 +275,17 @@ class DocumentAccessRouteTests(unittest.TestCase):
 
                 self.assertEqual(raised.exception.status_code, 404)
 
+    def test_legal_and_lead_files_follow_their_parent_role_rules(self):
+        for context in ("company-documents", "public-site-lead-quarantine"):
+            for path in ("/tenant-files/{file_id}", "/tenant-files/{file_id}/content"):
+                with self.subTest(context=context, path=path), TemporaryDirectory() as folder:
+                    connection = FakeConnection(dict(id=31,company_id=4,project_id=None,context=context,
+                        file_url="/uploads/private.pdf",storage_key="",uploaded_by_id=8))
+                    app,*_ = self._register(connection, folder)
+                    with self.assertRaises(HTTPException) as err:
+                        app.routes[("GET", path)](31, current_user={"id":9,"role":"прораб"})
+                    self.assertEqual(err.exception.status_code,403)
+
     def test_npd_file_is_private_even_for_a_foreman_in_the_same_company(self):
         with TemporaryDirectory() as upload_dir:
             connection = FakeConnection(dict(id=31,company_id=4,project_id=None,context='npd',

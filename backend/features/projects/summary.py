@@ -24,7 +24,7 @@ def summarize(project, estimates, entries, fetch=None):
         sections = json.loads(estimate['sections'] or '[]')
         if fetch:
             from ..estimates.statement_lineage import resolve_parents
-            resolve_parents(fetch, estimate.get('company_id'), estimate.get('project_id'), eid, sections)
+            resolve_parents(fetch, estimate.get('company_id'), estimate.get('project_id'), eid, sections, progress=True)
         for si, section in enumerate(sections):
             for index, item in enumerate(section.get('items') or []):
                 total = Decimal(str(_estimate_item_total_for_summary(item))).quantize(CENT, rounding=ROUND_HALF_UP)

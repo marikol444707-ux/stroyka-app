@@ -1101,19 +1101,18 @@ def register_estimate_changes_module(app, deps):
                     str(value or "").lower().replace("ё", "е"),
                 ).strip()
 
-            def find_item(section_name, item_name):
-                section_key = normalize(section_name)
-                item_key = normalize(item_name)
-                fallback = None
-                for section in sections:
-                    section_matches = normalize(section.get("name")) == section_key if section_key else True
-                    for item in section.get("items") or []:
-                        if normalize(item.get("name")) != item_key:
-                            continue
-                        if section_matches:
-                            return section, item
-                        fallback = fallback or (section, item)
-                return fallback
+            def find_item(section_name, item_name, change):
+                candidates = [(section, item) for section in sections
+                              if not section_name or normalize(section.get("name")) == normalize(section_name)
+                              for item in section.get("items") or []
+                              if normalize(item.get("name")) == normalize(item_name)]
+                if len(candidates) > 1:
+                    candidates = [(section, item) for section, item in candidates
+                                  if _number(item.get("quantity")) == _number(change.get("base_quantity"))
+                                  and (not change.get("unit") or item.get("unit") == change["unit"])]
+                    if len(candidates) != 1:
+                        raise HTTPException(409, "Не удалось однозначно определить строку сметы")
+                return candidates[0] if candidates else None
 
             def changes_section():
                 for section in sections:
@@ -1148,7 +1147,11 @@ def register_estimate_changes_module(app, deps):
                         raise HTTPException(409, f"Допработа № {change_id} без подтверждённой цены или суммы. Сверьте соглашение до включения в смету.")
                 section_name = change.get("section_name")
                 item_name = change.get("estimate_item_name")
-                target = find_item(section_name, item_name or description) if item_name or description else None
+                target = None
+                if change_type in ("Дополнительный объём к строке сметы", "Исключение объёма"):
+                    target = find_item(section_name, item_name or description, change)
+                    if not target:
+                        raise HTTPException(409, "Строка сметы не найдена")
                 if change_type in ("Дополнительный объём к строке сметы", "Исключение объёма") and target:
                     _section, item = target
                     old_quantity = _number(item.get("quantity"))

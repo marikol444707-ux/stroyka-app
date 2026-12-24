@@ -32,8 +32,16 @@ export const createDataLoadActions = ({
   };
 
   const loadPricelistItems = async (plId) => {
-    const items = await fetch(API + '/pricelists/' + plId + '/items').then(r => r.json());
-    setPricelistItems(items);
+    setPricelistItems([]);
+    if (!Number.isSafeInteger(Number(plId)) || Number(plId) <= 0) return;
+    try {
+      const response = await fetch(API + '/pricelists/' + plId + '/items');
+      if (!response.ok) return;
+      const items = await response.json();
+      if (Array.isArray(items)) setPricelistItems(items);
+    } catch {
+      // Keep the selection empty if the directory is unavailable.
+    }
   };
 
   const loadProjectChat = async (projectName) => {

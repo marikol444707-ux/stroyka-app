@@ -34,3 +34,17 @@ describe('project chat cache', () => {
     expect(saved[0]['Лицей']).toBeUndefined();
   });
 });
+
+test('clearing a project never fetches null or stores a price directory error as rows', async () => {
+  const old = global.fetch;
+  const setPricelistItems = jest.fn();
+  const {loadPricelistItems} = createDataLoadActions({API:'',setPricelistItems});
+  try {
+    global.fetch = jest.fn().mockResolvedValueOnce({ok:false}).mockResolvedValueOnce({ok:true,json:async()=>({detail:'error'})});
+    await loadPricelistItems(null);
+    expect(global.fetch).not.toHaveBeenCalled();
+    await loadPricelistItems(4);
+    await loadPricelistItems(5);
+    expect(setPricelistItems.mock.calls).toEqual([[[]],[[]],[[]]]);
+  } finally { global.fetch = old; }
+});

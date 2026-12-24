@@ -83,7 +83,7 @@ class FakeCursor:
                 "project_name": "Alpha",
                 "name": "Смета",
                 "version": "1.0",
-                "sections_json": json.dumps([]),
+                "sections_json": json.dumps(getattr(self, "sections", [])),
                 "smeta_type": "Заказчик",
                 "work_package": "Основная",
                 "status": self.estimate_status,
@@ -234,6 +234,25 @@ class EstimateChangeIncludeRouteTests(unittest.TestCase):
             x_company_mode=company_mode,
             current_user={"id": 9, "name": "Глобальный директор", "role": "директор"},
         )
+
+    def test_duplicate_names_require_unambiguous_base_volume(self):
+        for first in (10, 5):
+            cursor = FakeCursor()
+            cursor.sections = [{"name":"Основная", "items":[
+                dict(name="Монтаж", quantity=q, unit="м2", priceWork=100) for q in (first,5)]}]
+            cursor.changes[0].update(change_type="Дополнительный объём к строке сметы",
+                                     estimate_item_name="Монтаж", base_quantity=5, new_required_quantity=7)
+            app = self._register(FakeConnection(cursor))
+            def apply():
+                return self._call(app, "/estimates/{id}/include-changes", {"changeIds":[21], "expectedRevision":1})
+            if first == 5:
+                with self.assertRaises(HTTPException) as err:
+                    apply()
+                self.assertEqual(err.exception.status_code, 409)
+            else:
+                apply()
+                params = next(args for sql,args in cursor.calls if sql.startswith("INSERT INTO estimates"))
+                self.assertEqual([r["quantity"] for r in json.loads(params[5])[0]["items"]], [10,7])
 
     def test_include_creates_owned_estimate_and_updates_only_owned_changes(self):
         cursor = FakeCursor()

@@ -54,7 +54,7 @@ export function createProjectMeasurementActions({
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(patch),
     })) return false;
-    await refreshData();
+    await refreshData('project-measurements', {afterWrite:true});
   };
 
   const deleteMeasurement = async (doc) => {

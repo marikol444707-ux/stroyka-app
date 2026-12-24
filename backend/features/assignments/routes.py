@@ -526,6 +526,8 @@ def register_assignments_module(app, deps):
             task, owner = load_task(cur, task_id, actor, for_update=True)
             if owner["scope"] == "company":
                 require_open_prescription_step(task)
+                if task.get("status") in ("Закрыто", "Отменено", "Отклонено", "Исправлено"):
+                    raise HTTPException(409, "Поручение завершено")
                 if not task.get("systemGenerated") and next_task_status != "На проверке":
                     raise HTTPException(422, "Отчёт можно отправить только на проверку")
             owner_sql, owner_params = task_owner_filter(owner)

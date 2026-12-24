@@ -40,6 +40,7 @@ const RELATED_REFRESH_PAGES = {
   pricelists: ['estimates', 'projects'],
   'project-list': ['projects', 'estimates', 'assignments', 'dashboard'],
   'project-finance': ['accounting', 'projects', 'dashboard'],
+  'project-measurements': ['projects', 'dashboard'],
   'project-prescriptions': ['projects', 'dashboard'],
   'project-documents': ['projects', 'documents', 'dashboard'],
   'project-letters': ['projects', 'documents', 'dashboard'],
@@ -553,6 +554,11 @@ export const useAppDataLoaders = (ctx) => {
       if (expensesCurrent()) setManualExpenses(Array.isArray(manual) ? manual : []);
       return;
     }
+    if (page === 'project-measurements') {
+      const rows = canSeeProjectDocs ? await getApi('/project-measurements') : [];
+      if (Array.isArray(rows)) setProjectMeasurements(rows);
+      return;
+    }
     if (page === 'project-prescriptions') {
       const rows = canSeeProjectDocs ? await getApi('/prescriptions') : [];
       setPrescriptionsList(Array.isArray(rows) ? rows : []);
@@ -624,7 +630,7 @@ export const useAppDataLoaders = (ctx) => {
       // need the same operational records without loading the finance lists.
       const loadReceipts = !isFinanceRole && isWarehouseRole && supplyReader && canSeeProjectDocs;
       const loadProjectStock = !isFinanceRole && (loadWorkMaterials || isWarehouseRole);
-      const [p,wj,mt,ro,rw,rwin,rdoor,ps,pcl,pres,uw,est,er,bc,abi,hwa,mij,cbj,sva,inspO,warD,pdocs,plet,pmeas,mdrafts,s,u,ct,ia,pw,mp,m,mn,mno,h,tb,pdc,oe,me,deliveries,bills] = await Promise.all([
+      const [p,wj,mt,ro,rw,rwin,rdoor,ps,pcl,pres,uw,est,er,bc,abi,hwa,mij,cbj,sva,inspO,warD,pdocs,plet,pmeas,mdrafts,s,u,ct,ia,pw,mp,m,mn,mno,h,tb,pdc,oe,me,deliveries,bills,,priceRows] = await Promise.all([
         role === 'поставщик' ? Promise.resolve([]) : getApi('/projects'),
         role === 'поставщик' ? Promise.resolve([]) : getApi(pagedPath('/work-journal', {limit: WORK_JOURNAL_PAGE_LIMIT})),
         (isWarehouseRole || ['мастер','субподрядчик','бригадир'].includes(role)) ? getApi('/material-transfers') : Promise.resolve([]),
@@ -667,7 +673,9 @@ export const useAppDataLoaders = (ctx) => {
         loadReceipts ? getApi('/supply-deliveries') : null,
         loadReceipts ? getApi('/warehouse-invoices') : null,
         loadCostSources(isFinanceRole, 'projects'),
+        isInternalRole && !isWorkerRole ? getApi('/pricelists', null) : null,
       ]);
+      if (Array.isArray(priceRows)) setPricelists(priceRows);
       if (loadReceipts) {
         setSupplyDeliveries(Array.isArray(deliveries) ? deliveries : []);
         setInvoices(Array.isArray(bills) ? bills : []);
@@ -931,6 +939,11 @@ export const useAppDataLoaders = (ctx) => {
     const refreshKey = `${journalScope}:${mobileScopeForPage(page) || page}`;
     // A rejection deletes the associated cost. A reimbursement also writes a
     // payment. Never join reads that started before the decision committed.
+    if (page === 'project-measurements' && afterWrite) {
+      const reads = [refreshRequests.current.get(refreshKey), mobileApiRequestsRef.current.get('/project-measurements')].filter(Boolean);
+      if (reads.length) await Promise.allSettled(reads);
+      if (journalScope !== currentJournalScope.current) return;
+    }
     if (expenseWrite || (page === 'project-list' && afterWrite)) {
       const paths = expenseWrite ? ['/own-expenses', '/expenses', '/project-payments'] : ['/projects'];
       const pendingReads = [refreshRequests.current.get(refreshKey),
