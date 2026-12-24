@@ -6,7 +6,7 @@ down_revision = "0175_fresh_runtime_schema"
 branch_labels = None
 depends_on = None
 
-# rollback-compatible: additive unique index and archive of duplicate active rows
+# rollback-compatible: additive unique index, folder normalization and archive of duplicate active rows
 
 APPLY_SQL = """
 DO $$
@@ -21,13 +21,18 @@ BEGIN
     ) THEN
         RETURN;
     END IF;
+    UPDATE estimates
+       SET smeta_type = COALESCE(NULLIF(BTRIM(COALESCE(smeta_type, '')), ''), 'Заказчик'),
+           work_package = COALESCE(NULLIF(BTRIM(COALESCE(work_package, '')), ''), 'Основная')
+     WHERE smeta_type IS DISTINCT FROM COALESCE(NULLIF(BTRIM(COALESCE(smeta_type, '')), ''), 'Заказчик')
+        OR work_package IS DISTINCT FROM COALESCE(NULLIF(BTRIM(COALESCE(work_package, '')), ''), 'Основная');
     WITH ranked AS (
         SELECT id,
                ROW_NUMBER() OVER (
                    PARTITION BY company_id,
                                 project_id,
-                                COALESCE(smeta_type, 'Заказчик'),
-                                COALESCE(NULLIF(work_package, ''), 'Основная')
+                                COALESCE(NULLIF(BTRIM(COALESCE(smeta_type, '')), ''), 'Заказчик'),
+                                COALESCE(NULLIF(BTRIM(COALESCE(work_package, '')), ''), 'Основная')
                    ORDER BY id DESC
                ) AS rn
           FROM estimates
@@ -42,12 +47,13 @@ BEGIN
      WHERE current_row.id = ranked.id
        AND ranked.rn > 1
        AND current_row.status = 'Активная';
+    DROP INDEX IF EXISTS uq_estimates_one_active_group;
     CREATE UNIQUE INDEX IF NOT EXISTS uq_estimates_one_active_group
         ON estimates (
             company_id,
             project_id,
-            (COALESCE(smeta_type, 'Заказчик')),
-            (COALESCE(NULLIF(work_package, ''), 'Основная'))
+            (COALESCE(NULLIF(BTRIM(COALESCE(smeta_type, '')), ''), 'Заказчик')),
+            (COALESCE(NULLIF(BTRIM(COALESCE(work_package, '')), ''), 'Основная'))
         )
         WHERE status = 'Активная'
           AND company_id IS NOT NULL

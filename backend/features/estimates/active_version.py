@@ -1,8 +1,10 @@
 """Keep one current approved estimate version per company, object and folder.
 
 A folder is the existing estimate group: customer/materials type plus work
-package. Historical estimate rows stay addressable by id, so journal, acts and
-KS documents keep their original links after a newer version is approved.
+package. Empty, NULL and whitespace-only package or type values collapse to the
+same defaults used by the rest of the estimate screens. Historical estimate
+rows stay addressable by id, so journal, acts and KS documents keep their
+original links after a newer version is approved.
 """
 
 ACTIVE_STATUS = "Активная"
@@ -11,14 +13,25 @@ DEFAULT_TYPE = "Заказчик"
 DEFAULT_PACKAGE = "Основная"
 UNIQUE_INDEX_NAME = "uq_estimates_one_active_group"
 
-REPAIR_DUPLICATE_ACTIVE_SQL = """
+FOLDER_TYPE_SQL = "COALESCE(NULLIF(BTRIM(COALESCE(smeta_type, '')), ''), 'Заказчик')"
+FOLDER_PACKAGE_SQL = "COALESCE(NULLIF(BTRIM(COALESCE(work_package, '')), ''), 'Основная')"
+
+NORMALIZE_FOLDER_SQL = f"""
+UPDATE estimates
+   SET smeta_type = {FOLDER_TYPE_SQL},
+       work_package = {FOLDER_PACKAGE_SQL}
+ WHERE smeta_type IS DISTINCT FROM {FOLDER_TYPE_SQL}
+    OR work_package IS DISTINCT FROM {FOLDER_PACKAGE_SQL}
+"""
+
+REPAIR_DUPLICATE_ACTIVE_SQL = f"""
 WITH ranked AS (
     SELECT id,
            ROW_NUMBER() OVER (
                PARTITION BY company_id,
                             project_id,
-                            COALESCE(smeta_type, 'Заказчик'),
-                            COALESCE(NULLIF(work_package, ''), 'Основная')
+                            {FOLDER_TYPE_SQL},
+                            {FOLDER_PACKAGE_SQL}
                ORDER BY id DESC
            ) AS rn
       FROM estimates
@@ -35,13 +48,15 @@ UPDATE estimates AS current_row
    AND current_row.status = 'Активная'
 """
 
-CREATE_UNIQUE_INDEX_SQL = """
+DROP_UNIQUE_INDEX_SQL = "DROP INDEX IF EXISTS uq_estimates_one_active_group"
+
+CREATE_UNIQUE_INDEX_SQL = f"""
 CREATE UNIQUE INDEX IF NOT EXISTS uq_estimates_one_active_group
     ON estimates (
         company_id,
         project_id,
-        (COALESCE(smeta_type, 'Заказчик')),
-        (COALESCE(NULLIF(work_package, ''), 'Основная'))
+        ({FOLDER_TYPE_SQL}),
+        ({FOLDER_PACKAGE_SQL})
     )
     WHERE status = 'Активная'
       AND company_id IS NOT NULL
@@ -49,7 +64,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_estimates_one_active_group
       AND COALESCE(is_template, FALSE) = FALSE
 """
 
-APPLY_ONE_ACTIVE_SQL = REPAIR_DUPLICATE_ACTIVE_SQL + ";\n" + CREATE_UNIQUE_INDEX_SQL
+APPLY_ONE_ACTIVE_SQL = (
+    NORMALIZE_FOLDER_SQL
+    + ";\n"
+    + REPAIR_DUPLICATE_ACTIVE_SQL
+    + ";\n"
+    + DROP_UNIQUE_INDEX_SQL
+    + ";\n"
+    + CREATE_UNIQUE_INDEX_SQL
+)
 
 
 def _positive_int(value):
@@ -68,10 +91,24 @@ def _row_values(row):
     return row[0], row[1], row[2]
 
 
+def _row_owner(row):
+    if row is None:
+        return None, None
+    if isinstance(row, dict):
+        return row.get("company_id"), row.get("project_id")
+    return row[0], row[1]
+
+
+def normalize_smeta_type(value):
+    return str(value or "").strip() or DEFAULT_TYPE
+
+
+def normalize_work_package(value):
+    return str(value or "").strip() or DEFAULT_PACKAGE
+
+
 def estimate_folder(smeta_type, work_package):
-    folder_type = str(smeta_type or DEFAULT_TYPE).strip() or DEFAULT_TYPE
-    folder_package = str(work_package or DEFAULT_PACKAGE).strip() or DEFAULT_PACKAGE
-    return folder_type, folder_package
+    return normalize_smeta_type(smeta_type), normalize_work_package(work_package)
 
 
 def lock_estimate_folder(cur, company_id, project_id):
@@ -81,6 +118,21 @@ def lock_estimate_folder(cur, company_id, project_id):
         return False
     cur.execute("SELECT pg_advisory_xact_lock(%s, %s)", (company_id, project_id))
     return True
+
+
+def lock_estimate_project(cur, estimate_id):
+    """Take the project advisory lock before any estimate row lock."""
+    estimate_id = _positive_int(estimate_id)
+    if not estimate_id:
+        return None
+    cur.execute(
+        "SELECT company_id, project_id FROM estimates WHERE id=%s",
+        (estimate_id,),
+    )
+    company_id, project_id = _row_owner(cur.fetchone())
+    if not lock_estimate_folder(cur, company_id, project_id):
+        return None
+    return _positive_int(company_id), _positive_int(project_id)
 
 
 def supersede_other_active_estimates(
@@ -110,8 +162,8 @@ def supersede_other_active_estimates(
                SET status='Архив'
              WHERE company_id=%s
                AND project_id=%s
-               AND COALESCE(smeta_type,'Заказчик')=%s
-               AND COALESCE(NULLIF(work_package,''),'Основная')=%s
+               AND {FOLDER_TYPE_SQL}=%s
+               AND {FOLDER_PACKAGE_SQL}=%s
                AND status='Активная'
                AND NOT COALESCE(is_template, FALSE)
                {keep_sql}
@@ -154,7 +206,11 @@ def apply_one_active_estimate_schema(cur):
                 RETURN;
             END IF;
             """
+        + NORMALIZE_FOLDER_SQL
+        + ";\n"
         + REPAIR_DUPLICATE_ACTIVE_SQL
+        + ";\n"
+        + DROP_UNIQUE_INDEX_SQL
         + ";\n"
         + CREATE_UNIQUE_INDEX_SQL
         + ";\n"

@@ -53,6 +53,7 @@ class OneActiveEstimateMigrationTests(unittest.TestCase):
         joined = "\n".join(executed)
         self.assertGreaterEqual(joined.count("CREATE UNIQUE INDEX IF NOT EXISTS"), 2)
         self.assertIn(UNIQUE_INDEX_NAME, joined)
+        self.assertIn("BTRIM", joined)
         self.assertIn("SET status = 'Архив'", joined)
         self.assertIn("company_id", joined)
         self.assertNotIn("DROP TABLE", joined)

@@ -57,6 +57,24 @@ test('аннулирование соглашения с причиной дос
   }
 });
 
+test('две текущие сметы разных пакетов остаются видимыми без допработ', () => {
+  const estimates = [
+    {id: 21, name: 'Смета каркаса', version: '1.2', workPackage: 'Каркас', status: 'Активная'},
+    {id: 22, name: 'Смета отделки', version: '2.0', workPackage: 'Отделка', status: 'Активная'},
+  ];
+  const ctx = {
+    user:{role:'директор'}, isLeadership:true, activeProjectTab:'Изменения к смете', C:{},
+    Plus: () => null, fmtMeasure:String, isApprovedEstimateChangeStatus: () => false,
+    includableEstimateChanges: () => [], estimateReconciliationsForProject: () => [],
+    ESTIMATE_CHANGE_VISIBLE_STATUSES:[], unexpectedWorksList: [],
+    activeEstimatesForProject: () => estimates,
+    estimatePackage: estimate => estimate.workPackage,
+  };
+  render(<ProjectEstimateChangesTab project={{name:'Участок'}} ctx={ctx}/>);
+  expect(screen.getByText(/текущие согласованные сметы по пакетам/)).toBeInTheDocument();
+  expect(screen.getByText(/Смета каркаса · Каркас · v1.2; Смета отделки · Отделка · v2.0/)).toBeInTheDocument();
+});
+
 jest.mock('../../utils/actionDialogs', () => ({
   ...jest.requireActual('../../utils/actionDialogs'),
   confirmAction: (...args) => globalThis.confirm(...args),

@@ -5,10 +5,18 @@ from typing import Optional
 
 try:
     from backend.features.estimates.activation import can_activate_estimate
-    from backend.features.estimates.active_version import supersede_other_active_estimates
+    from backend.features.estimates.active_version import (
+        normalize_smeta_type,
+        normalize_work_package,
+        supersede_other_active_estimates,
+    )
 except ModuleNotFoundError:
     from features.estimates.activation import can_activate_estimate
-    from features.estimates.active_version import supersede_other_active_estimates
+    from features.estimates.active_version import (
+        normalize_smeta_type,
+        normalize_work_package,
+        supersede_other_active_estimates,
+    )
 
 def register_estimate_generation_module(app, deps):
     LEADERSHIP_ROLES = deps["LEADERSHIP_ROLES"]
@@ -45,9 +53,9 @@ def register_estimate_generation_module(app, deps):
         pricelist_id = data.get("pricelistId")
         name_hint = (data.get("name") or "Сгенерированная смета").strip()
         area = data.get("area")
-        smeta_type = data.get("smetaType") or "Заказчик"
+        smeta_type = normalize_smeta_type(data.get("smetaType") or data.get("smeta_type"))
         status = data.get("status") or "Активная"
-        work_package = (data.get("workPackage") or data.get("work_package") or "Основная").strip() or "Основная"
+        work_package = normalize_work_package(data.get("workPackage") or data.get("work_package"))
         version = data.get("version") or "1.0"
         if not description:
             raise HTTPException(status_code=400, detail="Опишите объект — поле обязательно")
@@ -213,9 +221,10 @@ def register_estimate_generation_module(app, deps):
 
         final_name = (parsed.get("name") or name_hint or "Сгенерированная смета")
         conn.autocommit = False
+        affected_estimates = []
         try:
             if status == "Активная" and project_id:
-                supersede_other_active_estimates(
+                affected_estimates = supersede_other_active_estimates(
                     cur,
                     company_id=company_id,
                     project_id=int(project_id),
@@ -244,6 +253,6 @@ def register_estimate_generation_module(app, deps):
             cur.close(); conn.close()
         _run_project_ai_control_safely(project_name, "estimate:ai-generate", company_id, project_id)
 
-        return {"ok": True, "id": new_id, "revision": 1, "name": final_name, "projectId": project_id, "projectName": project_name, "version": version, "sections": sections, "smetaType": smeta_type, "workPackage": work_package, "status": status}
+        return {"ok": True, "id": new_id, "revision": 1, "name": final_name, "projectId": project_id, "projectName": project_name, "version": version, "sections": sections, "smetaType": smeta_type, "workPackage": work_package, "status": status, "affectedEstimates": affected_estimates}
 
     app.include_router(router)

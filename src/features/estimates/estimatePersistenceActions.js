@@ -1,4 +1,4 @@
-import { estimateMutationPayload, estimateSaveFailure, readEstimateMutationResponse } from './estimateSaveClient';
+import { applyConfirmedEstimateStatuses, estimateMutationPayload, estimateSaveFailure, readEstimateMutationResponse } from './estimateSaveClient';
 
 export async function persistEstimateAction({
   API,
@@ -43,7 +43,11 @@ export async function persistEstimateAction({
   if (!isCurrent()) return {ok: true, stale: true, revision: data.revision, isCurrent};
   const saved = {...est, sections: data.sections ?? est.sections, revision: data.revision};
   operation.finish({status: 'saved', revision: data.revision, estimate: saved});
-  setEstimatesList?.(prev => prev.map(item => item.id === est.id ? saved : item));
+  setEstimatesList?.(prev => applyConfirmedEstimateStatuses(
+    prev.map(item => item.id === est.id ? saved : item),
+    prev,
+    data.affectedEstimates || [],
+  ));
   acknowledged = saved;
   if (progressOnly) return {ok: true, revision: data.revision, estimate: saved, isCurrent};
   const nextEstimates = estimateListWithUpdatedEstimate ? estimateListWithUpdatedEstimate(saved) : estimatesList;
