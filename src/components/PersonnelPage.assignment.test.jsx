@@ -57,3 +57,59 @@ test('a reduced staff record has no company assignment summary',()=>{
   const {summary}=openCard({companyId:undefined,accessUserId:undefined});
   expect(summary).toBeNull();
 });
+
+function admissionForm(draft, extra={}) {
+  const setEditingItem=jest.fn();
+  const saveStaff=jest.fn();
+  const {setNewStaff}=openCard({emailWork:'work@stand.invalid'}, {
+    showForm:true, ROLE_LABELS:{прораб:'Прораб',мастер:'Мастер'}, staffExpandedSections:{access:true}, newStaff:draft,
+    projects:[{id:4,name:'Север'},{id:5,name:'Юг'}], estimatesList:[],
+    saveStaff,setEditingItem, ...extra,
+  });
+  const submit=screen.getAllByRole('button',{name:'Добавить'}).slice(-1)[0];
+  return {setNewStaff,setEditingItem,saveStaff,submit};
+}
+
+test.each([true,false])('email collision offers a scoped card and never copies login input, mobile=%s',isMobile=>{
+  const {setNewStaff,setEditingItem,saveStaff,submit}=admissionForm({
+    email:' WORK@stand.invalid ',name:'Другое имя',password:'draft-only',systemRole:'прораб',
+    assignedProjects:['Другой объект']
+  },{isMobile});
+  expect(submit).toBeDisabled();
+  const panel=screen.getByLabelText('Найденные карточки');
+  expect(within(panel).getAllByRole('button')).toHaveLength(1);
+  expect(setEditingItem).not.toHaveBeenCalled();
+  fireEvent.click(within(panel).getByRole('button',{name:/Открыть №7/}));
+  expect(setEditingItem).toHaveBeenCalledWith(expect.objectContaining({id:7,companyId:12}));
+  expect(setNewStaff).toHaveBeenCalledWith(expect.objectContaining({
+    id:7,password:'',assignedProjects:['Север','Юг'],systemRole:'мастер'
+  }));
+  expect(saveStaff).not.toHaveBeenCalled();
+});
+
+test('name alone does not prevent onboarding a different person',()=>{
+  const {submit,setEditingItem}=admissionForm({name:'тестовый  сотрудник',email:'new@stand.invalid'});
+  expect(screen.getByText(/сотрудник с таким именем/)).toBeInTheDocument();
+  expect(submit).toBeEnabled();
+  expect(setEditingItem).not.toHaveBeenCalled();
+});
+
+test('a prepared card without a login opens without inheriting draft role or password',()=>{
+  const {setNewStaff,submit}=admissionForm({email:'ready@stand.invalid',systemRole:'прораб'},{
+    staff:[{...staff,accessUserId:null,emailPersonal:'READY@stand.invalid',project:'Север'}]
+  });
+  expect(submit).toBeDisabled();
+  fireEvent.click(screen.getByRole('button',{name:/Открыть №7/}));
+  expect(setNewStaff).toHaveBeenCalledWith(expect.objectContaining({
+    id:7,systemRole:'',password:'',assignedProjects:['Север'],email:'READY@stand.invalid'
+  }));
+});
+
+test('selected projects can be extended while editing the existing record',()=>{
+  const {setNewStaff}=admissionForm({
+    ...staff,email:'work@stand.invalid',systemRole:'прораб',assignedProjects:['Север']
+  },{editingItem:staff});
+  expect(screen.queryByLabelText('Найденные карточки')).toBeNull();
+  fireEvent.click(screen.getByRole('checkbox',{name:'Юг'}));
+  expect(setNewStaff).toHaveBeenCalledWith(expect.objectContaining({id:7,assignedProjects:['Север','Юг']}));
+});
