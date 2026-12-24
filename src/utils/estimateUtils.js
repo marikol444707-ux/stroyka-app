@@ -726,7 +726,7 @@ export const applyEstimateActivationState = (list, activated) => {
   return rows.map(estimate => {
     if (!estimate || estimate.id === activated.id) return estimate;
     if (estimate.status === 'Активная' && !isGlobalEstimateTemplate(estimate) && sameEstimateGroup(estimate, activated)) {
-      return { ...estimate, status: 'Черновик' };
+      return { ...estimate, status: 'Архив' };
     }
     return estimate;
   });

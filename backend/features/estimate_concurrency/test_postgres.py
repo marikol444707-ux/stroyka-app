@@ -22,6 +22,7 @@ from unittest.mock import patch
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException
 from backend.features.estimates.activation import can_activate_estimate
+from backend.features.estimates.active_version import supersede_other_active_estimates
 from backend.features.estimates.row_deletion import foreman_removed_estimate_rows
 from fastapi.testclient import TestClient
 import psycopg2
@@ -84,7 +85,17 @@ class EstimateConcurrencyPostgresTests(unittest.TestCase):
             ); CREATE TABLE audit_log (
                 user_id int, user_name text, user_role text, action text, entity_type text, entity_id int,
                 description text, project_name text, owner_scope text, company_id int, project_id int
-            ); CREATE TABLE estimate_versions (
+            ); CREATE UNIQUE INDEX uq_estimates_one_active_group
+                ON estimates (
+                    company_id, project_id,
+                    (COALESCE(smeta_type, 'Заказчик')),
+                    (COALESCE(NULLIF(work_package, ''), 'Основная'))
+                )
+                WHERE status = 'Активная'
+                  AND company_id IS NOT NULL
+                  AND project_id IS NOT NULL
+                  AND COALESCE(is_template, FALSE) = FALSE;
+            CREATE TABLE estimate_versions (
                 id SERIAL PRIMARY KEY, estimate_id INTEGER NOT NULL,
                 version_label TEXT, sections_json TEXT, total NUMERIC, comment TEXT, created_by TEXT
             ); CREATE TABLE unexpected_works (
@@ -153,6 +164,7 @@ class EstimateConcurrencyPostgresTests(unittest.TestCase):
             'ESTIMATE_WRITE_ROLES': ('директор','прораб','главный_инженер','сметчик'), 'WORKER_EXECUTION_ROLES': (),
             'PACKAGE_LIMIT_ROLES': (), 'LEADERSHIP_ROLES': ('директор',),
             'can_activate_estimate': can_activate_estimate,
+            'supersede_other_active_estimates': supersede_other_active_estimates,
             'foreman_removed_estimate_rows': foreman_removed_estimate_rows,
             'work_material_runtime': SimpleNamespace(enabled=lambda: False),
             'handoff_estimate_activation_transition': lambda **kwargs: None,
@@ -646,9 +658,9 @@ class EstimateConcurrencyPostgresTests(unittest.TestCase):
         self.assertEqual(result['revision'], 3)
         self.assertEqual(sorted(result['affectedEstimates'], key=lambda item: item['id']),
                          [{'id': 7, 'revision': 3, 'previousRevision': 2, 'status': 'Активная'},
-                          {'id': 9, 'revision': 2, 'previousRevision': 1, 'status': 'Черновик'}])
+                          {'id': 9, 'revision': 2, 'previousRevision': 1, 'status': 'Архив'}])
         self.assertEqual(self.sql('SELECT id,status,revision FROM estimates WHERE id IN (9,10) ORDER BY id'),
-                         [(9, 'Черновик', 2), (10, 'Активная', 1)])
+                         [(9, 'Архив', 2), (10, 'Активная', 1)])
         with self.assertRaises(HTTPException) as caught:
             self.put(estimate_id=9, expected=1)
         self.assertEqual(caught.exception.status_code, 409)
@@ -681,9 +693,34 @@ class EstimateConcurrencyPostgresTests(unittest.TestCase):
             x_company_id='1', x_company_mode='company',
             current_user={'id': 10, 'companyId': 1, 'role': 'директор'})
         self.assertEqual(result['affectedEstimates'],
-                         [{'id': 7, 'revision': 3, 'previousRevision': 2, 'status': 'Черновик'}])
+                         [{'id': 7, 'revision': 3, 'previousRevision': 2, 'status': 'Архив'}])
         self.assertEqual(self.sql('SELECT revision,status FROM estimates WHERE id=8'), [(2, 'Активная')])
         self.assertEqual(self.sql('SELECT revision,status FROM estimates WHERE id=%s', (result['id'],)), [(1, 'Активная')])
+        self.assertEqual(self.sql("SELECT count(*) FROM estimates WHERE company_id=1 AND project_id=11 AND status='Активная'"), [(1,)])
+
+    def test_concurrent_activations_leave_one_current_approved_estimate(self):
+        self.sql("UPDATE estimates SET project_id=11,project_name='School',status='Активная' WHERE id=7")
+        self.sql("INSERT INTO estimates(id,company_id,project_id,project_name,name,status) VALUES (9,1,11,'School','next-a','Черновик'),(10,1,11,'School','next-b','Черновик')")
+        barrier = threading.Barrier(2)
+        results = []
+
+        def activate(estimate_id):
+            barrier.wait()
+            try:
+                results.append(self.routes['update_estimate_status'](
+                    estimate_id, {'expectedRevision': 1, 'status': 'Активная'}, BackgroundTasks(),
+                    x_company_id='1', x_company_mode='company',
+                    current_user={'id': 10, 'companyId': 1, 'role': 'директор'}))
+            except Exception as error:
+                results.append(error)
+
+        workers = [threading.Thread(target=activate, args=(estimate_id,)) for estimate_id in (9, 10)]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join()
+        self.assertEqual(self.sql("SELECT count(*) FROM estimates WHERE company_id=1 AND project_id=11 AND status='Активная'"), [(1,)])
+        self.assertEqual(sum(1 for item in results if isinstance(item, dict) and item.get('ok')), 2)
 
     def test_hidden_detection_rejects_concurrent_save_after_inference_started(self):
         sections = [{'name': 'Section', 'items': [{'name': 'Cable', 'itemType': 'work'}]}]

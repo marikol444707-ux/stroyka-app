@@ -1,7 +1,9 @@
 try:
     from backend.features.estimate_concurrency.service import require_estimate_revision
+    from backend.features.estimates.active_version import supersede_other_active_estimates
 except ModuleNotFoundError:
     from features.estimate_concurrency.service import require_estimate_revision
+    from features.estimates.active_version import supersede_other_active_estimates
 
 import copy
 import hashlib
@@ -1209,13 +1211,12 @@ def register_estimate_changes_module(app, deps):
                 next_version = version + "+1"
             new_version = str(payload.get("version") or next_version)
             new_name = str(payload.get("name") or name + " — ред. " + new_version)
-            cur.execute(
-                """UPDATE estimates SET status='Архив'
-                     WHERE company_id=%s AND project_id=%s
-                       AND COALESCE(smeta_type,'Заказчик')=%s
-                       AND COALESCE(NULLIF(work_package,''),'Основная')=%s
-                       AND status='Активная'""",
-                (company_id, project_id, smeta_type, work_package),
+            supersede_other_active_estimates(
+                cur,
+                company_id=company_id,
+                project_id=project_id,
+                smeta_type=smeta_type,
+                work_package=work_package,
             )
             cur.execute(
                 """INSERT INTO estimates

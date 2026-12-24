@@ -1,0 +1,69 @@
+"""Keep one current approved estimate version per company object folder."""
+from alembic import op
+
+revision = "0176_one_active_estimate"
+down_revision = "0175_fresh_runtime_schema"
+branch_labels = None
+depends_on = None
+
+# rollback-compatible: additive unique index and archive of duplicate active rows
+
+APPLY_SQL = """
+DO $$
+BEGIN
+    IF to_regclass('public.estimates') IS NULL THEN
+        RETURN;
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+         WHERE table_schema='public' AND table_name='estimates'
+           AND column_name='company_id'
+    ) THEN
+        RETURN;
+    END IF;
+    WITH ranked AS (
+        SELECT id,
+               ROW_NUMBER() OVER (
+                   PARTITION BY company_id,
+                                project_id,
+                                COALESCE(smeta_type, 'Заказчик'),
+                                COALESCE(NULLIF(work_package, ''), 'Основная')
+                   ORDER BY id DESC
+               ) AS rn
+          FROM estimates
+         WHERE status = 'Активная'
+           AND company_id IS NOT NULL
+           AND project_id IS NOT NULL
+           AND NOT COALESCE(is_template, FALSE)
+    )
+    UPDATE estimates AS current_row
+       SET status = 'Архив'
+      FROM ranked
+     WHERE current_row.id = ranked.id
+       AND ranked.rn > 1
+       AND current_row.status = 'Активная';
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_estimates_one_active_group
+        ON estimates (
+            company_id,
+            project_id,
+            (COALESCE(smeta_type, 'Заказчик')),
+            (COALESCE(NULLIF(work_package, ''), 'Основная'))
+        )
+        WHERE status = 'Активная'
+          AND company_id IS NOT NULL
+          AND project_id IS NOT NULL
+          AND COALESCE(is_template, FALSE) = FALSE;
+END $$;
+"""
+
+
+def upgrade():
+    op.execute("SET LOCAL lock_timeout = '5s'")
+    op.execute("SET LOCAL statement_timeout = '60s'")
+    op.execute(APPLY_SQL)
+
+
+def downgrade():
+    # Previous application versions can keep the additive index. Duplicate
+    # active rows archived by upgrade stay archived so history is preserved.
+    pass

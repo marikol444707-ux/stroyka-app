@@ -2946,4 +2946,9 @@ def init_db():
         ensure_runtime_schema(ensure_cur, allow_budget_conversion=False)
     finally:
         ensure_cur.close()
+    try:
+        from backend.features.estimates.active_version import apply_one_active_estimate_schema
+    except ModuleNotFoundError:
+        from features.estimates.active_version import apply_one_active_estimate_schema
+    apply_one_active_estimate_schema(cur)
     conn.close()

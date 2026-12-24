@@ -86,9 +86,9 @@ describe('EstimateSelectedToolbar', () => {
     expect(screen.queryByRole('button', {name: 'Excel'})).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', {name: 'Ещё'}));
-    fireEvent.click(screen.getByRole('button', {name: 'Снять активность'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Снять согласование'}));
     expect(setEstimateStatusRemote).toHaveBeenCalledWith(selectedEstimate, 'Черновик');
-    expect(screen.queryByRole('button', {name: 'Снять активность'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Снять согласование'})).not.toBeInTheDocument();
   });
 
   it('lets an estimator activate an estimate without leadership actions', () => {
@@ -123,7 +123,7 @@ describe('EstimateSelectedToolbar', () => {
     );
     expect(screen.queryByRole('button', {name: 'Назначить работы'})).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', {name: 'Ещё'}));
-    expect(screen.getByRole('button', {name: 'Активной'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Согласовать'})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Добавить в шаблоны'})).not.toBeInTheDocument();
   });
 });

@@ -9,9 +9,11 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 
 try:
     from backend.features.estimates.activation import can_activate_estimate
+    from backend.features.estimates.active_version import supersede_other_active_estimates
     from backend.features.estimates.row_deletion import foreman_removed_estimate_rows
 except ModuleNotFoundError:
     from features.estimates.activation import can_activate_estimate
+    from features.estimates.active_version import supersede_other_active_estimates
     from features.estimates.row_deletion import foreman_removed_estimate_rows
 
 def register_estimate_hidden_detection_module(app, deps):
@@ -596,8 +598,9 @@ def register_estimate_write_module(app, deps):
         try:
             affected_estimates = []
             if status == "Активная" and project_id:
+                cur.execute("SELECT pg_advisory_xact_lock(%s, %s)", (company_id, project_id))
                 cur.execute("""UPDATE estimates
-                               SET status='Черновик'
+                               SET status='Архив'
                                WHERE company_id=%s
                                  AND project_id=%s
                                  AND COALESCE(smeta_type,'Заказчик')=%s
@@ -605,7 +608,7 @@ def register_estimate_write_module(app, deps):
                                  AND status='Активная' RETURNING id, revision, revision - 1 AS previous_revision""",
                             (company_id, project_id, smeta_type, work_package))
                 affected_estimates = [{"id": row["id"], "revision": row["revision"],
-                                       "previousRevision": row["previous_revision"], "status": "Черновик"}
+                                       "previousRevision": row["previous_revision"], "status": "Архив"}
                                       for row in cur.fetchall()]
             sections, _ = _normalize_estimate_adjustment_rows(validated_sections(data.get("sections", [])))
             cur.execute("""INSERT INTO estimates
@@ -624,8 +627,17 @@ def register_estimate_write_module(app, deps):
                 )
             supply_refresh = {"scanned": 0, "updated": 0, "pending": status == "Активная" and bool(project_name)}
             conn.commit()
-        except BaseException:
+        except BaseException as error:
             conn.rollback()
+            try:
+                from backend.features.estimates.active_version import is_active_estimate_conflict
+            except ModuleNotFoundError:
+                from features.estimates.active_version import is_active_estimate_conflict
+            if is_active_estimate_conflict(error):
+                raise HTTPException(
+                    status_code=409,
+                    detail="У объекта уже есть текущая согласованная версия этой сметы",
+                ) from error
             raise
         finally:
             cur.close()
@@ -982,6 +994,26 @@ def register_estimate_write_module(app, deps):
                         new_done = 0
                     if new_done > old_q:
                         it["doneQuantity"] = old_q
+
+        if new_status == "Активная" and (
+            prev_status != "Активная"
+            or new_smeta_type != (prev[4] or "Заказчик")
+            or new_work_package != current_work_package
+        ):
+            if not estimate_scope.get("projectId"):
+                cur.close(); conn.rollback(); conn.close()
+                raise HTTPException(
+                    status_code=409,
+                    detail="Объект сметы не определён; активация остановлена",
+                )
+            supersede_other_active_estimates(
+                cur,
+                company_id=estimate_scope["companyId"],
+                project_id=estimate_scope.get("projectId"),
+                smeta_type=new_smeta_type,
+                work_package=new_work_package,
+                keep_id=id,
+            )
 
         cur.execute("""UPDATE estimates
                           SET name=%s,version=%s,sections_json=%s,smeta_type=%s,work_package=%s,status=%s
@@ -1408,8 +1440,9 @@ def register_estimate_write_module(app, deps):
                     status_code=409,
                     detail="Объект сметы не определён; активация остановлена",
                 )
+            cur.execute("SELECT pg_advisory_xact_lock(%s, %s)", (estimate["companyId"], project_id))
             cur.execute("""UPDATE estimates
-                           SET status='Черновик'
+                           SET status='Архив'
                            WHERE id<>%s
                              AND company_id=%s
                              AND project_id=%s
@@ -1417,7 +1450,7 @@ def register_estimate_write_module(app, deps):
                              AND COALESCE(NULLIF(work_package,''),'Основная')=%s
                              AND status='Активная' RETURNING id, revision, revision - 1""",
                         (id, estimate["companyId"], project_id, smeta_type, work_package))
-            affected_estimates = [{"id": row[0], "revision": row[1], "previousRevision": row[2], "status": "Черновик"}
+            affected_estimates = [{"id": row[0], "revision": row[1], "previousRevision": row[2], "status": "Архив"}
                                   for row in cur.fetchall()]
         cur.execute("UPDATE estimates SET status=%s,name=COALESCE(%s,name) WHERE id=%s AND company_id=%s RETURNING revision",
                     (status, name, id, estimate["companyId"]))
@@ -1439,7 +1472,21 @@ def register_estimate_write_module(app, deps):
                 project_id=project_id,
                 created_by=actor.get("name") or current_user.get("name") or "",
             )
-        conn.commit()
+        try:
+            conn.commit()
+        except BaseException as error:
+            conn.rollback()
+            try:
+                from backend.features.estimates.active_version import is_active_estimate_conflict
+            except ModuleNotFoundError:
+                from features.estimates.active_version import is_active_estimate_conflict
+            cur.close(); conn.close()
+            if is_active_estimate_conflict(error):
+                raise HTTPException(
+                    status_code=409,
+                    detail="У объекта уже есть текущая согласованная версия этой сметы",
+                ) from error
+            raise
         cur.close(); conn.close()
         if metadata_only:
             if name is not None:

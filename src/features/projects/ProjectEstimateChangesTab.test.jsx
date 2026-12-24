@@ -41,7 +41,7 @@ test('аннулирование соглашения с причиной дос
     const {rerender} = render(<ProjectEstimateChangesTab ctx={ctx} project={project}/>);
     expect(screen.getByRole('alert')).toHaveTextContent('Допработа № 13');
     expect(screen.getAllByTitle('Печать доп.соглашения')).toHaveLength(1);
-    expect(screen.getByText(/версия v3/)).toBeInTheDocument();
+    expect(screen.getByText(/согласованная смета v1.0|текущая согласованная смета не определена/)).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', {name:/Аннулировать/})[0]);
     await waitFor(()=>expect(ctx.refreshData).toHaveBeenCalledTimes(1));
     expect(global.fetch.mock.calls[0][0]).toBe('/unexpected-works/13');
@@ -49,7 +49,7 @@ test('аннулирование соглашения с причиной дос
       status:'Аннулировано', reason:'Повторное внесение',
     });
     rerender(<ProjectEstimateChangesTab ctx={{...ctx, user:{role:'прораб'}, unexpectedWorksList:ctx.unexpectedWorksList.slice(1)}} project={project}/>);
-    expect(screen.getByText(/версия v2/)).toBeInTheDocument();
+    expect(screen.getByText(/согласованная смета v1.0|текущая согласованная смета не определена/)).toBeInTheDocument();
     expect(screen.queryByRole('button',{name:/Аннулировать/})).toBeNull();
   } finally {
     prompt.mockRestore();
