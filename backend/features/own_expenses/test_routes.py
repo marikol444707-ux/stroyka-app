@@ -398,6 +398,7 @@ class OwnExpensesRoutesTest(unittest.TestCase):
             }],
             [{"id": 41, "name": "Анатолий фасад остров мира"}],
             [],
+            [],
             [{"id": 33}],
         ])
         app, connection = build(cursor, role="директор")

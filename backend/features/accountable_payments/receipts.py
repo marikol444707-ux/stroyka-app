@@ -83,8 +83,14 @@ def register(app, deps, selected_actor, verified_payment, post_expense):
                           WHERE p.company_id=%s AND p.given_to_id=%s AND p.company_scope_verified IS TRUE
                             AND p.payment_kind='expense' ORDER BY p.id DESC""",
                         (actor['id'], sid, actor['companyId'], sid))
+            from decimal import Decimal
+            def remaining(row):
+                issued = Decimal(str(row['amount'] or 0))
+                spent = Decimal(str(row['spentAmount'] or 0))
+                returned = Decimal(str(row['returnedAmount'] or 0))
+                return issued - spent - returned
             return [row for row in cur.fetchall() if access(actor, row['projectName'])
-                    and row['amount'] > (row['spentAmount'] or 0) + row['returnedAmount']]
+                    and remaining(row) > 0]
 
     @app.post('/accountable-payments/mine/{pid}/receipts')
     def submit(pid: int, data: dict, current_user: dict = user,
@@ -158,7 +164,7 @@ def register(app, deps, selected_actor, verified_payment, post_expense):
                     raise HTTPException(409, 'Изменился объект или получатель')
                 check_photos(cur, co, parent['projectId'], report['user_id'], report['photo_url'])
                 expense = post_expense(cur, actor, parent, dict(
-                    amount=float(report['amount']), description=report['description'],
+                    amount=report['amount'], description=report['description'],
                     photoUrl=report['photo_url'], date=report['created_at'].date().isoformat()))
             elif state != 'returned' or not 0 < len(reason) <= 1000:
                 raise HTTPException(400, 'Укажите причину возврата')

@@ -49,6 +49,16 @@ SELECT (
     )
     AND EXISTS (
         SELECT 1 FROM information_schema.columns
+         WHERE table_schema='public' AND table_name='own_expenses'
+           AND column_name='linked_expense_id'
+    )
+    AND EXISTS (
+        SELECT 1 FROM information_schema.columns
+         WHERE table_schema='public' AND table_name='own_expenses'
+           AND column_name='linked_warehouse_invoice_id'
+    )
+    AND EXISTS (
+        SELECT 1 FROM information_schema.columns
          WHERE table_schema='public' AND table_name='expenses'
            AND column_name='company_id'
     )
@@ -170,6 +180,8 @@ WITH candidates AS (
        AND NULLIF(BTRIM(COALESCE(direct.added_by,'')),'') IS NOT NULL
        AND BTRIM(direct.added_by)=BTRIM(COALESCE(oe.employee_name,''))
      WHERE pp.own_expense_id IS NOT NULL
+       AND oe.linked_expense_id IS NULL
+       AND oe.linked_warehouse_invoice_id IS NULL
        AND (%s::int IS NULL OR pp.id=%s)
        AND (
            pp.expense_id IS NULL

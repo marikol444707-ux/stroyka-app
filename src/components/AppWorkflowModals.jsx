@@ -44,6 +44,7 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
   const {
     companyContext,
     invoices,
+    manualExpenses,
     activeEstimateFromList,
     addExpenseProject,
     aiInput,
@@ -288,6 +289,8 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
           btnO={btnO}
           btnR={btnR}
           ownExpenses={ownExpenses}
+          manualExpenses={manualExpenses}
+          warehouseInvoices={invoices}
           staff={staff}
           roleLabels={roleLabels}
           expenseCategories={expenseCategories}

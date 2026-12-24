@@ -24,10 +24,22 @@ try:
         reimbursement_payment_note,
         retarget_reimbursement_payment,
     )
+    from backend.features.own_expenses.cost_link import (
+        exact_direct_expense,
+        exact_warehouse_invoice,
+        requested_links,
+        store_cost_link,
+    )
 except ModuleNotFoundError:
     from features.own_expenses.reimbursement_link import (
         reimbursement_payment_note,
         retarget_reimbursement_payment,
+    )
+    from features.own_expenses.cost_link import (
+        exact_direct_expense,
+        exact_warehouse_invoice,
+        requested_links,
+        store_cost_link,
     )
 
 
@@ -309,12 +321,79 @@ def register_own_expenses_module(app, deps):
         )
         return expense_id
 
+    def _apply_requested_cost_link(cur, actor, expense, data, *, allow_request):
+        linked_expense_id, linked_invoice_id = requested_links(data)
+        if not allow_request:
+            if linked_expense_id is not None or linked_invoice_id is not None:
+                raise HTTPException(
+                    403,
+                    "Связать чек с исходной записью может директор, заместитель или бухгалтер",
+                )
+            linked_expense_id = expense.get("linkedExpenseId")
+            linked_invoice_id = expense.get("linkedWarehouseInvoiceId")
+        elif linked_expense_id is None and linked_invoice_id is None:
+            linked_expense_id = expense.get("linkedExpenseId")
+            linked_invoice_id = expense.get("linkedWarehouseInvoiceId")
+        if linked_expense_id is None and linked_invoice_id is None:
+            return None, None
+        project = None
+        if expense.get("projectId") is not None:
+            project = {
+                "id": expense["projectId"],
+                "name": expense.get("projectName") or "",
+            }
+        if linked_expense_id is not None:
+            exact_direct_expense(
+                cur,
+                actor["companyId"],
+                linked_expense_id,
+                expense.get("projectId"),
+                expense["amount"],
+                expense.get("id"),
+            )
+        else:
+            exact_warehouse_invoice(
+                cur,
+                actor["companyId"],
+                linked_invoice_id,
+                project,
+                expense["amount"],
+                expense.get("id"),
+            )
+        store_cost_link(
+            cur,
+            company_id=actor["companyId"],
+            own_expense_id=expense["id"],
+            linked_expense_id=linked_expense_id,
+            linked_warehouse_invoice_id=linked_invoice_id,
+        )
+        expense["linkedExpenseId"] = linked_expense_id
+        expense["linkedWarehouseInvoiceId"] = linked_invoice_id
+        expense["expenseId"] = linked_expense_id
+        return linked_expense_id, linked_invoice_id
+
+    def _existing_reimbursement_payment(cur, company_id, own_expense_id):
+        cur.execute(
+            """SELECT id FROM public.project_payments
+                WHERE own_expense_id=%s AND company_id=%s
+                ORDER BY id LIMIT 2
+                FOR UPDATE""",
+            (own_expense_id, company_id),
+        )
+        rows = list(cur.fetchall() or [])
+        if len(rows) > 1:
+            raise HTTPException(409, "Возмещение этой траты неоднозначно")
+        if not rows:
+            return None
+        return _positive_int(_row_value(rows[0], "id", 0))
+
     def _verified_own_expense(cur, company_id, own_expense_id, *, lock=False):
         if _positive_int(own_expense_id) is None:
             raise HTTPException(status_code=400, detail="ownExpenseId invalid")
         cur.execute(
             """SELECT id,company_id,project_id,project_name,employee_id,
-                      employee_name,description,amount,date,photo_url,status
+                      employee_name,description,amount,date,photo_url,status,
+                      expense_id,linked_expense_id,linked_warehouse_invoice_id
                  FROM public.own_expenses
                 WHERE id=%s AND company_id=%s
                   AND company_scope_verified IS TRUE"""
@@ -334,6 +413,11 @@ def register_own_expenses_module(app, deps):
             "date": _row_value(row, "date", 8),
             "photoUrl": str(_row_value(row, "photo_url", 9) or ""),
             "status": str(_row_value(row, "status", 10) or "Ожидает"),
+            "expenseId": _positive_int(_row_value(row, "expense_id", 11)),
+            "linkedExpenseId": _positive_int(_row_value(row, "linked_expense_id", 12)),
+            "linkedWarehouseInvoiceId": _positive_int(
+                _row_value(row, "linked_warehouse_invoice_id", 13)
+            ),
         }
         if result["id"] is None:
             raise HTTPException(status_code=404, detail="Трата не найдена")
@@ -635,7 +719,8 @@ def register_own_expenses_module(app, deps):
 
             cur.execute(
                 """SELECT id,project_name,employee_name,description,amount,
-                          photo_url,date,status,approved_by,category,employee_id,company_id,project_id,rejection_reason
+                          photo_url,date,status,approved_by,category,employee_id,company_id,project_id,rejection_reason,
+                          expense_id,linked_expense_id,linked_warehouse_invoice_id
                      FROM public.own_expenses
                     WHERE """
                 + " AND ".join(where)
@@ -660,6 +745,9 @@ def register_own_expenses_module(app, deps):
                     "rejectionReason": _row_value(row, "rejection_reason", 13) or "",
                     "category": _row_value(row, "category", 9) or "other",
                     "employeeId": _row_value(row, "employee_id", 10),
+                    "expenseId": _row_value(row, "expense_id", 14),
+                    "linkedExpenseId": _row_value(row, "linked_expense_id", 15),
+                    "linkedWarehouseInvoiceId": _row_value(row, "linked_warehouse_invoice_id", 16),
                     # Only the personal query above is restricted to this account's staff card.
                     "personalUserId": None if role in own_expense_review_roles else _positive_int(current_user.get("id")),
                 }
@@ -736,17 +824,33 @@ def register_own_expenses_module(app, deps):
             own_expense_id = _positive_int(_row_value(cur.fetchone(), "id", 0))
             if own_expense_id is None:
                 raise HTTPException(status_code=409, detail="Личная трата не создана")
-            expense_id = _sync_verified_finance_mirror(
+            created = {
+                "id": own_expense_id,
+                "projectId": project["id"] if project else None,
+                "projectName": project["name"] if project else "",
+                "amount": amount,
+            }
+            linked_expense_id, linked_invoice_id = _apply_requested_cost_link(
                 cur,
-                company_id=actor["companyId"],
-                project=project,
-                own_expense_id=own_expense_id,
-                description=description,
-                amount=amount,
-                date_value=date_value,
-                employee_name=staff["name"],
-                photo_url=photo_url,
+                actor,
+                created,
+                data,
+                allow_request=str(actor.get("role") or "").strip() in finance_roles,
             )
+            if linked_expense_id is not None or linked_invoice_id is not None:
+                expense_id = linked_expense_id
+            else:
+                expense_id = _sync_verified_finance_mirror(
+                    cur,
+                    company_id=actor["companyId"],
+                    project=project,
+                    own_expense_id=own_expense_id,
+                    description=description,
+                    amount=amount,
+                    date_value=date_value,
+                    employee_name=staff["name"],
+                    photo_url=photo_url,
+                )
             conn.commit()
             return {"ok": True, "id": own_expense_id, "expenseId": expense_id}
         except BaseException:
@@ -925,33 +1029,44 @@ def register_own_expenses_module(app, deps):
             # locked server state before creating a payment or restoring its cost.
             if expense["status"] == "Отклонено" and status == "Возмещено":
                 raise HTTPException(409, "Трату уже отклонили. Обновите список перед возмещением.")
+            linked_expense_id, linked_invoice_id = _apply_requested_cost_link(
+                cur, actor, expense, data, allow_request=True
+            )
+            linked = linked_expense_id is not None or linked_invoice_id is not None
             if status == "Возмещено" and expense["projectId"] is not None:
                 # Locking the expense serializes retries; payment and status commit together.
-                # The mirror expense is the object cost. The payment stores its id
-                # so later totals can treat the payout as debt settlement.
+                # The posted cost stays on the original expense or warehouse receipt.
+                # The payment stores that id so later totals treat the payout as debt settlement.
                 project = _exact_project(cur, actor["companyId"], expense["projectId"], lock=True)
-                mirror_expense_id = _sync_verified_finance_mirror(
-                    cur,
-                    company_id=actor["companyId"],
-                    project=project,
-                    own_expense_id=id,
-                    description=expense["description"],
-                    amount=expense["amount"],
-                    date_value=expense["date"],
-                    employee_name=expense["employeeName"],
-                    photo_url=expense["photoUrl"],
+                existing_payment_id = _existing_reimbursement_payment(
+                    cur, actor["companyId"], id
                 )
-                cur.execute("""INSERT INTO project_payments
-                    (company_id,project_name,amount,note,date,added_by,work_package,
-                     own_expense_id,expense_id)
-                    VALUES (%s,%s,%s,%s,CURRENT_DATE,%s,'',%s,%s)
-                    RETURNING id""",
-                    (actor["companyId"], project["name"], -expense["amount"],
-                     reimbursement_payment_note(expense["description"], expense["employeeName"]),
-                     _actor_name(actor), id, mirror_expense_id))
-                retarget_reimbursement_payment(
-                    cur, _positive_int(_row_value(cur.fetchone(), "id", 0))
-                )
+                if existing_payment_id is None:
+                    if linked:
+                        settled_expense_id = linked_expense_id
+                    else:
+                        settled_expense_id = _sync_verified_finance_mirror(
+                            cur,
+                            company_id=actor["companyId"],
+                            project=project,
+                            own_expense_id=id,
+                            description=expense["description"],
+                            amount=expense["amount"],
+                            date_value=expense["date"],
+                            employee_name=expense["employeeName"],
+                            photo_url=expense["photoUrl"],
+                        )
+                    cur.execute("""INSERT INTO project_payments
+                        (company_id,project_name,amount,note,date,added_by,work_package,
+                         own_expense_id,expense_id)
+                        VALUES (%s,%s,%s,%s,CURRENT_DATE,%s,'',%s,%s)
+                        RETURNING id""",
+                        (actor["companyId"], project["name"], -expense["amount"],
+                         reimbursement_payment_note(expense["description"], expense["employeeName"]),
+                         _actor_name(actor), id, settled_expense_id))
+                    payment_id = _positive_int(_row_value(cur.fetchone(), "id", 0))
+                    if not linked:
+                        retarget_reimbursement_payment(cur, payment_id)
             cur.execute(
                 """UPDATE public.own_expenses
                       SET status=%s,approved_by=%s,rejection_reason=%s
@@ -968,12 +1083,13 @@ def register_own_expenses_module(app, deps):
                 )
                 cur.execute(
                     """UPDATE public.own_expenses
-                          SET expense_id=NULL
+                          SET expense_id=NULL,linked_expense_id=NULL,
+                              linked_warehouse_invoice_id=NULL
                         WHERE id=%s AND company_id=%s
                           AND company_scope_verified IS TRUE""",
                     (id, actor["companyId"]),
                 )
-            elif not (status == "Возмещено" and expense["projectId"] is not None):
+            elif not linked and not (status == "Возмещено" and expense["projectId"] is not None):
                 project = (
                     {"id": expense["projectId"], "name": expense["projectName"]}
                     if expense["projectId"] is not None
