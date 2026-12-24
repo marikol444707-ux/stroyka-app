@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import AccountableReceipts from './AccountableReceipts';
 import ExpenseReceiptPhoto from './ExpenseReceiptPhoto';
 import { ChevronDown, ChevronRight, FileText, Plus } from 'lucide-react';
 import { accountableBalance, formatRub } from '../utils/formatMoney';
@@ -14,6 +15,7 @@ export function personalExpenses(rows, user, companyId = user?.companyId) {
 export default function MyExpensesPage({
   C,
   EXPENSE_CATEGORIES,
+  API,
   accountablePayments,
   btnO,
   card,
@@ -52,7 +54,10 @@ export default function MyExpensesPage({
   const sumP=pending.reduce((s,e)=>s+Number(e.amount||0),0);
   const sumA=approved.reduce((s,e)=>s+Number(e.amount||0),0);
   const sumR=rejected.reduce((s,e)=>s+Number(e.amount||0),0);
-  const myAcc=(accountablePayments||[]).filter(a=>a.paymentKind!=='salary_advance'&&a.givenTo===currentUser.name&&accountableBalance(a)>0);
+  const staffId = Number(companyContext?.selectedCompany?.staffId || currentUser.staffId);
+  const myAcc = canReviewAll && staffId > 0 ? (accountablePayments || []).filter(row =>
+    Number(row.givenToId) === staffId && Number(row.companyId) === Number(companyContext?.selectedCompanyId) &&
+    row.paymentKind !== 'salary_advance' && accountableBalance(row) > 0) : [];
   const sortExpenseRows = (items) => [...items].sort((a,b)=>{
     const dateA = String(a.date || a.createdAt || '');
     const dateB = String(b.date || b.createdAt || '');
@@ -105,6 +110,10 @@ export default function MyExpensesPage({
           <button disabled={a.paymentKind!=='expense'} onClick={()=>setReportingPayment(a)} style={btnO}><FileText size={14}/>Отчитаться</button>
         </div>);})}
       </div>)}
+      {API !== undefined && (canReviewAll || (companyContext?.selectedCompany?.role || currentUser.role) === 'прораб') &&
+        <AccountableReceipts key={String(companyContext?.selectedCompanyId)+'/'+currentUser.id+'/'+canReviewAll}
+          API={API} reviewer={canReviewAll} setReportingPayment={setReportingPayment}
+          fileSrc={fileSrc} onOpen={setShowPhotoModal} card={card} btnO={btnO} C={C}/>}
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:'12px',marginBottom:'18px'}}>
         <div style={{...card,padding:'14px',backgroundColor:C.warningLight,border:'1.5px solid '+C.warningBorder}}><p style={{color:C.warning,fontSize:'11px',margin:'0 0 4px'}}>⏳ Ожидают возмещения</p><b style={{color:C.warning,fontSize:'18px'}}>{formatRub(sumP)}</b><p style={{color:C.textSec,fontSize:'11px',margin:'2px 0 0'}}>{pending.length+' шт'}</p></div>
         <div style={{...card,padding:'14px',backgroundColor:C.successLight,border:'1.5px solid '+C.successBorder}}><p style={{color:C.success,fontSize:'11px',margin:'0 0 4px'}}>✅ Возмещено</p><b style={{color:C.success,fontSize:'18px'}}>{formatRub(sumA)}</b><p style={{color:C.textSec,fontSize:'11px',margin:'2px 0 0'}}>{approved.length+' шт'}</p></div>

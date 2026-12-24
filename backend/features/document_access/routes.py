@@ -151,6 +151,10 @@ def register_document_access_module(app, deps):
             client_account_roles=client_account_roles,
         )
         context = row.get("context")
+        if context == "accountable-expenses" and actor.get("role") not in deps.get("finance_roles", ()):
+            owner_id = _positive_int(row.get("uploaded_by_id"))
+            if not owner_id or owner_id != _positive_int(actor.get("id")):
+                raise HTTPException(403, "Нет доступа к чеку другого сотрудника")
         if context == "company-documents" and actor.get("role") not in deps.get("finance_roles", ()):
             raise HTTPException(403, "Нет доступа к документам выбранной компании")
         if context == "public-site-lead-quarantine" and actor.get("role") not in (*deps.get("leadership_roles", ()), "менеджер_crm"):

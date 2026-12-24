@@ -276,7 +276,7 @@ class DocumentAccessRouteTests(unittest.TestCase):
                 self.assertEqual(raised.exception.status_code, 404)
 
     def test_legal_and_lead_files_follow_their_parent_role_rules(self):
-        for context in ("company-documents", "public-site-lead-quarantine"):
+        for context in ("company-documents", "public-site-lead-quarantine", "accountable-expenses"):
             for path in ("/tenant-files/{file_id}", "/tenant-files/{file_id}/content"):
                 with self.subTest(context=context, path=path), TemporaryDirectory() as folder:
                     connection = FakeConnection(dict(id=31,company_id=4,project_id=None,context=context,
