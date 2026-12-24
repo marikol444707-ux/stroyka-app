@@ -81,7 +81,9 @@ def _sanitize_worker_estimate_sections(sections, allowed_items=None, estimate_id
         "priceBase", "costIndex", "price", "estimatedCost", "resourceCost", "executionPricePerUnit",
         "internalPricePerUnit", "masterPricePerUnit", "contractorPricePerUnit",
         "executorPricePerUnit", "executionPriceMode", "executionCoefficient",
-        "masterCoefficient", "contractorCoefficient",
+        "masterCoefficient", "contractorCoefficient", "priceBrigade",
+        "purchasePrice", "supplierPrice", "priceSupplier",
+        "margin", "profit", "marginPercent",
     )
     allowed_by_key = set()
     allowed_by_name = set()
