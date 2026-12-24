@@ -3,6 +3,7 @@ import { confirmAction } from '../utils/actionDialogs';
 import SubmitButton from './common/SubmitButton';
 import {signedPiecework} from '../utils/signedPiecework';
 import React from 'react';
+import StaffAssignmentSummary, { staffAssignment } from '../features/personnel/StaffAssignmentSummary';
 import { Check, CheckCircle, ChevronDown, ChevronUp, Edit2, Eye, FileText, Plus, Search, Trash2, X } from 'lucide-react';
 import DocumentRecognitionPanel from './DocumentRecognitionPanel';
 import { canEditTimesheet } from '../features/personnel/personnelActions';
@@ -245,8 +246,7 @@ export default function PersonnelPage({
   };
   const normalizeAccessList = (value) => Array.isArray(value) ? value.filter(Boolean) : [];
   const staffWorkScope = (s) => {
-    const access = findUserForStaff(s);
-    const packages = normalizeAccessList(access?.assignedPackages || access?.assigned_packages || s.assignedPackages || s.assigned_packages);
+    const packages = staffAssignment(s).packages ?? normalizeAccessList(s.assignedPackages || s.assigned_packages);
     return packages[0] || s.specialization || s.category || s.brigade || s.project || 'Без специализации';
   };
   const staffSectionsForGroup = (group) => {
@@ -262,21 +262,23 @@ export default function PersonnelPage({
       .map(([label, rows]) => ({ key: label, label, rows: rows.slice().sort(compareStaffRows) }));
   };
   const openStaffEdit = (s) => {
-    const access = findUserForStaff(s);
-    const accessProject = access?.projectName || access?.project_name || s.project || '';
-    const assignedProjects = normalizeAccessList(access?.assignedProjects || access?.assigned_projects || s.assignedProjects || s.assigned_projects);
-    const assignedPackages = normalizeAccessList(access?.assignedPackages || access?.assigned_packages || s.assignedPackages || s.assigned_packages);
+    const assignment = staffAssignment(s);
+    const access = assignment.linked ? findUserForStaff(s) : null;
+    const accessProject = s.project || '';
+    const email = (assignment.linked && s.accessEmail) || access?.email || s.emailWork || s.email || '';
+    const assignedProjects = assignment.projects ?? normalizeAccessList(s.assignedProjects || s.assigned_projects);
+    const assignedPackages = assignment.packages ?? normalizeAccessList(s.assignedPackages || s.assigned_packages);
     setEditingItem(s);
     setNewStaff({
       ...emptyStaffForm(),
       ...s,
       salary: String(s.salary || ''),
-      project: s.project || accessProject,
-      email: access?.email || s.emailWork || s.email || s.emailPersonal || '',
-      emailWork: access?.email || s.emailWork || s.email || '',
+      project: accessProject,
+      email: email || s.emailPersonal || '',
+      emailWork: email,
       password: '',
-      systemRole: access?.role || s.systemRole || '',
-      assignedProjects: assignedProjects.length ? assignedProjects : (accessProject ? [accessProject] : []),
+      systemRole: assignment.role || s.systemRole || '',
+      assignedProjects: assignment.linked || assignedProjects.length ? assignedProjects : (accessProject ? [accessProject] : []),
       assignedPackages
     });
     setStaffExpandedSections(prev => ({...prev, access: true}));
@@ -301,6 +303,8 @@ export default function PersonnelPage({
   const staffDocumentFormGrid = {display:'grid',gridTemplateColumns:isMobile?'1fr':'1fr 1fr',gap:'6px',marginBottom:'6px'};
   const staffDocumentFileGrid = {display:'grid',gridTemplateColumns:isMobile?'1fr':'1fr 1fr 1fr',gap:'6px',marginBottom:'6px'};
   const searchedStaff = staff
+    .filter(s => !s.companyId || companyContext?.mode !== 'company' || !companyContext.selectedCompanyId
+      || Number(s.companyId) === Number(companyContext.selectedCompanyId))
     .filter(s=>matchSearch(
       listSearch,
       s.name,
@@ -308,6 +312,8 @@ export default function PersonnelPage({
       s.project,
       s.specialization,
       s.systemRole,
+      staffAssignment(s).role,
+      ...(staffAssignment(s).projects || []),
       s.category,
       s.employmentType,
       s.brigade,
@@ -532,6 +538,11 @@ export default function PersonnelPage({
                     <input type='email' placeholder='Email для входа' value={newStaff.email} onChange={e=>setNewStaff({...newStaff,email:e.target.value,emailWork:e.target.value})} style={{...inp,marginBottom:0}}/>
                     <input type="password" autoComplete="new-password" placeholder={editingItem ? 'Новый пароль (оставьте пустым, если не меняем)' : 'Пароль'} value={newStaff.password} onChange={e=>setNewStaff({...newStaff,password:e.target.value})} style={fullWidthInput}/>
                   </div>
+                  {newStaff.systemRole && newStaff.project && !(newStaff.assignedProjects || []).includes(newStaff.project) && (
+                    <p role="status" style={{fontSize:12,color:C.textSec}}>
+                      При сохранении основной объект «{newStaff.project}» войдёт в назначения сотрудника.
+                    </p>
+                  )}
                   {accessProjectRoles.includes(newStaff.systemRole)&&(()=>{const ap=newStaff.assignedProjects||[];return(
                     <div style={{marginTop:'10px',padding:'10px',backgroundColor:C.bg,borderRadius:'8px',border:'1px solid '+C.border}}>
                       <b style={{fontSize:'11px',color:C.text,display:'block',marginBottom:'6px'}}>📍 Назначить объекты (приказ директора)</b>
@@ -759,6 +770,7 @@ export default function PersonnelPage({
                               </div>
                               {isExp&&(
                                 <div style={{padding:'0 14px 12px 60px'}}>
+                                  <StaffAssignmentSummary row={s} companyContext={companyContext} C={C}/>
                                   {staffProfileLoading?<p style={{color:C.textMuted,fontSize:'11px',margin:'0 0 10px'}}>Загрузка профиля...</p>:staffProfile?(
                                     <div style={{display:'grid',gap:'8px',marginBottom:'10px'}}>
                                       <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
@@ -864,6 +876,7 @@ export default function PersonnelPage({
                         {isExp&&(
                           <tr>
                             <td colSpan='8' style={{padding:'14px 18px',backgroundColor:C.bg,borderBottom:'1.5px solid '+C.border}}>
+                              <StaffAssignmentSummary row={s} companyContext={companyContext} C={C}/>
                               {staffProfileLoading?<p style={{color:C.textMuted,fontSize:'12px'}}>⏳ Загрузка профиля...</p>:staffProfile?(
                                 <div>
                                   <div style={staffProfileGrid}>
