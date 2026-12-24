@@ -65,7 +65,7 @@ def require_tool(cur, tool_id, actor, deps):
                     (tool_id, actor['companyId'], actor['id']))
         if not cur.fetchone():
             raise HTTPException(404, 'Инструмент не найден')
-    return dict(tool)
+    return refresh_warehouse(cur, dict(tool))
 
 
 def warehouses(cur, company_id):
@@ -97,6 +97,26 @@ def warehouse_location(cur, data, company_id, *, required=False):
     if not match:
         raise HTTPException(404, 'Склад не найден в выбранной компании')
     return match['id'], match['name']
+
+
+def current_warehouse(tool):
+    warehouse_id = tool.get('custody_warehouse_id')
+    location = tool.get('location') or 'Основной склад'
+    if warehouse_id:
+        return warehouse_id, location
+    if location in ('', 'Основной склад'):
+        return None, 'Основной склад'
+    return None, location
+
+
+def refresh_warehouse(cur, tool):
+    warehouse_id = tool.get('custody_warehouse_id')
+    if not warehouse_id:
+        return tool
+    match = next((card for card in warehouses(cur, tool['company_id']) if card['id'] == warehouse_id), None)
+    if match:
+        tool = {**tool, 'location': match['name']}
+    return tool
 
 
 def choices(cur, actor, deps):

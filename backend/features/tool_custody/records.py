@@ -8,8 +8,8 @@ def response(tool):
             'status': tool['status'], 'location': tool['location'], 'project': tool['project'],
             'projectId': tool['project_id'], 'companyId': tool['company_id'],
             'masterId': tool['master_id'], 'masterName': tool['master_name'],
-            'contractId': tool.get('custody_contract_id'), 'cost': tool['cost'],
-            'notes': tool['notes'], 'version': tool.get('custody_version', 0)}
+            'contractId': tool.get('custody_contract_id'), 'warehouseId': tool.get('custody_warehouse_id'),
+            'cost': tool['cost'], 'notes': tool['notes'], 'version': tool.get('custody_version', 0)}
 
 
 def incidents(cur, tool_id, company_id, holder_id=None, project_ids=None):

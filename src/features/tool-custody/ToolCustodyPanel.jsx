@@ -33,6 +33,9 @@ function CustodyContent({ toolId, API, companyContext, user, C, onChanged }) {
     ...(warehouseId && (action === 'return' || action === 'repair' || action === 'recover' || (action === 'transfer' && data.tool.status === 'На складе')) ? { warehouseId: Number(warehouseId) } : {}),
   });
   const tool = data?.tool;
+  useEffect(() => {
+    if (tool) setWarehouseId(tool.warehouseId ? String(tool.warehouseId) : '');
+  }, [tool]);
   const warehouses = data?.choices?.warehouses || [];
   const needsHolder = tool && (tool.status === 'На складе' || tool.status === 'У мастера' || (data.needsReconciliation && data.canDecide && reconciledStatus === 'У мастера'));
   return <>
@@ -67,7 +70,7 @@ function CustodyContent({ toolId, API, companyContext, user, C, onChanged }) {
             {data.needsReconciliation && data.canDecide && <button className="primary" disabled={!reason.trim() || (reconciledStatus === 'У мастера' && (!projectId || !recipientId))} onClick={() => move('reconcile')}>Уточнить прежнюю запись</button>}
             {tool.status === 'На складе' && <button className="primary" disabled={!projectId || !recipientId || !reason.trim() || !operated} onClick={() => move('issue')}>Выдать инструмент</button>}
             {tool.status === 'У мастера' && !data.needsReconciliation && <button disabled={!projectId || !recipientId || !reason.trim()} onClick={() => move('transfer')}>Переместить инструмент</button>}
-            {tool.status === 'На складе' && warehouses.length > 0 && <button disabled={!warehouseId || !reason.trim()} onClick={() => move('transfer')}>Переместить на склад</button>}
+            {tool.status === 'На складе' && warehouses.length > 0 && <button disabled={!reason.trim() || String(warehouseId || '') === String(tool.warehouseId || '')} onClick={() => move('transfer')}>Переместить на склад</button>}
             {['На складе', 'У мастера'].includes(tool.status) && !data.needsReconciliation && <button disabled={!reason.trim()} onClick={() => move('send_repair')}>Передать в ремонт</button>}
             {tool.status === 'У мастера' && !data.needsReconciliation && <button className="primary" disabled={condition !== 'good' && !reason.trim()} onClick={() => move('return')}>Оформить возврат</button>}
             {tool.status === 'На ремонте' && <button className="primary" disabled={!reason.trim()} onClick={() => move('repair')}>Завершить ремонт</button>}

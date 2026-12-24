@@ -6,6 +6,7 @@ ACTIONS = (
     'transfer', 'send_repair',
 )
 CONSTRAINT = 'tool_custody_events_action_check'
+SCHEMA_LOCK = 714071
 _IDENT = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 
 
@@ -18,7 +19,18 @@ def _value(row, key, index=0):
 
 
 def ensure_tool_custody_schema(cur):
-    """Allow transfer and send-to-repair events on catalogs that already have 0029."""
+    """Allow transfer/repair events and persist warehouse identity at startup."""
+    cur.execute("SELECT pg_advisory_lock(%s)", (SCHEMA_LOCK,))
+    try:
+        _ensure_tool_custody_schema_locked(cur)
+    finally:
+        cur.execute("SELECT pg_advisory_unlock(%s)", (SCHEMA_LOCK,))
+
+
+def _ensure_tool_custody_schema_locked(cur):
+    cur.execute("SELECT to_regclass('public.tools') AS present")
+    if _value(cur.fetchone(), 'present'):
+        cur.execute('ALTER TABLE tools ADD COLUMN IF NOT EXISTS custody_warehouse_id INTEGER')
     cur.execute("SELECT to_regclass('public.tool_custody_events') AS present")
     if not _value(cur.fetchone(), 'present'):
         return
@@ -41,7 +53,8 @@ def ensure_tool_custody_schema(cur):
         name = current[0]
         if not _IDENT.match(name or ''):
             raise RuntimeError('Unexpected tool custody action constraint name')
-        cur.execute('ALTER TABLE tool_custody_events DROP CONSTRAINT ' + name)
+        cur.execute('ALTER TABLE tool_custody_events DROP CONSTRAINT IF EXISTS ' + name)
+    cur.execute('ALTER TABLE tool_custody_events DROP CONSTRAINT IF EXISTS ' + CONSTRAINT)
     checks = ','.join("'" + action + "'" for action in ACTIONS)
     cur.execute(
         'ALTER TABLE tool_custody_events ADD CONSTRAINT ' + CONSTRAINT

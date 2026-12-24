@@ -282,6 +282,32 @@ test('issued tool can be transferred to another holder with basis and date', asy
   });
 });
 
+test('warehouse transfer can return a catalog tool to the default main warehouse', async () => {
+  const posts = [];
+  const stored = custodyView({
+    tool: { ...baseTool, location: 'Склад А', warehouseId: 41, version: 2 },
+    expectedState: 'tool-state-warehouse',
+    choices: { ...choices, warehouses: [{ id: 41, name: 'Склад А' }, { id: 42, name: 'Склад Б' }] },
+  });
+  global.fetch = jest.fn(async (url, options = {}) => {
+    if (options.method === 'POST') {
+      posts.push({ url, payload: JSON.parse(options.body) });
+      return response({ ok: true, toolId: 5, eventId: 105, incidentId: null });
+    }
+    return response(stored);
+  });
+  render(<ToolCustodyPanel {...panelProps()} />);
+  await waitFor(() => expect(screen.getByLabelText('Склад')).toHaveValue('41'));
+  fireEvent.change(screen.getByLabelText('Склад'), { target: { value: '' } });
+  fireEvent.change(screen.getByLabelText('Причина / примечание'), { target: { value: 'Возврат на основной склад' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Переместить на склад' }));
+  await waitFor(() => expect(posts).toHaveLength(1));
+  expect(posts[0].payload).toMatchObject({
+    action: 'transfer', expectedState: 'tool-state-warehouse', reason: 'Возврат на основной склад',
+  });
+  expect(posts[0].payload.warehouseId).toBeUndefined();
+});
+
 test('a prior holder can read and dispute their incident but receives no custody controls', async () => {
   const posts = [];
   const incident = { id: 81, kind: 'lost', reason: 'Утерян при перевозке', holderId: 21,

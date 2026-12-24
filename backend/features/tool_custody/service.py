@@ -21,7 +21,7 @@ def command(cur, tool, actor, operation_id, data, deps, recipient=None):
     holder_id, holder_name = tool['master_id'], tool['master_name'] or ''
     project_id, project_name = tool['project_id'], tool['project'] or ''
     contract_id = tool.get('custody_contract_id')
-    warehouse_id, warehouse_name = None, tool['location'] or 'Основной склад'
+    warehouse_id, warehouse_name = access.current_warehouse(tool)
     assigned = action == 'issue' or (action == 'reconcile' and status == 'У мастера')
     holder_transfer = action == 'transfer' and tool['status'] == 'У мастера'
     warehouse_transfer = action == 'transfer' and tool['status'] == 'На складе'
@@ -52,8 +52,9 @@ def command(cur, tool, actor, operation_id, data, deps, recipient=None):
     if action == 'repair':
         warehouse_id, warehouse_name = access.warehouse_location(cur, data, actor['companyId'])
     if warehouse_transfer:
-        warehouse_id, warehouse_name = access.warehouse_location(cur, data, actor['companyId'], required=True)
-        if warehouse_name == (tool['location'] or ''):
+        warehouse_id, warehouse_name = access.warehouse_location(cur, data, actor['companyId'])
+        current_id, current_name = access.current_warehouse(tool)
+        if warehouse_id == current_id and warehouse_name == current_name:
             raise HTTPException(409, 'Укажите другой склад для перемещения')
         holder_id, holder_name, project_id, project_name, contract_id = None, '', None, '', None
     if action == 'send_repair' and tool['status'] == 'У мастера':
@@ -68,12 +69,15 @@ def command(cur, tool, actor, operation_id, data, deps, recipient=None):
         location = 'Ремонт' if status == 'На ремонте' else warehouse_name
     stored_project = project_name if assigned else ''
     stored_project_id = project_id if assigned else None
+    stored_warehouse_id = None if assigned or status in ('На ремонте', 'Утерян') else warehouse_id
     cur.execute('''UPDATE tools SET status=%s,location=%s,project=%s,project_id=%s,owner_scope=%s,
-        master_id=%s,master_name=%s,issue_type=%s,custody_contract_id=%s,custody_version=custody_version+1
+        master_id=%s,master_name=%s,issue_type=%s,custody_contract_id=%s,custody_warehouse_id=%s,
+        custody_version=custody_version+1
         WHERE id=%s AND company_id=%s RETURNING *''',
         (status, location, stored_project, stored_project_id,
          'project' if assigned else 'company', holder_id if assigned else None, holder_name if assigned else '',
-         'Временно' if assigned else '', contract_id if assigned else None, tool['id'], actor['companyId']))
+         'Временно' if assigned else '', contract_id if assigned else None, stored_warehouse_id,
+         tool['id'], actor['companyId']))
     updated = dict(cur.fetchone())
     event_project = project_id if assigned or action in ('return', 'send_repair') else stored_project_id
     event_holder = holder_id if assigned or action in ('return', 'send_repair') else None

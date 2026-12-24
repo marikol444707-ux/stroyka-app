@@ -100,6 +100,35 @@ class ToolCustodyLifecyclePostgresTests(ToolCustodyPostgresSupport, unittest.Tes
             "issue", recipientId=self.f["users"]["worker"]["id"], projectId=self.f["projectId"],
             contractId=self.contract_id, reason=""), expected=400)
 
+    def prepare_warehouses(self):
+        self.sql("""CREATE TABLE IF NOT EXISTS warehouses (
+            id SERIAL PRIMARY KEY, name VARCHAR(255), company_id INTEGER, archived BOOLEAN DEFAULT FALSE)""")
+        self.sql("ALTER TABLE warehouses ADD COLUMN IF NOT EXISTS company_id INTEGER")
+        self.sql("ALTER TABLE warehouses ADD COLUMN IF NOT EXISTS archived BOOLEAN DEFAULT FALSE")
+        first = self.sql("INSERT INTO warehouses(name,company_id,archived) VALUES('Склад А',2,FALSE) RETURNING id")[0][0]
+        second = self.sql("INSERT INTO warehouses(name,company_id,archived) VALUES('Склад Б',2,FALSE) RETURNING id")[0][0]
+        self.addCleanup(self.sql, "DELETE FROM warehouses WHERE id IN (%s,%s)", (first, second))
+        return first, second
+
+    def test_warehouse_transfer_keeps_identity_and_can_return_to_main_stock(self):
+        first, second = self.prepare_warehouses()
+        moved = self.tool_command("transfer", warehouseId=first, reason="Перенос на склад А")
+        view = self.custody_view()
+        self.assertEqual(view["tool"]["warehouseId"], first)
+        self.assertEqual(view["tool"]["location"], "Склад А")
+        self.assertEqual(view["history"][0]["id"], moved["eventId"])
+        self.sql("UPDATE warehouses SET name=%s WHERE id=%s", ("Склад А новый", first))
+        renamed = self.custody_view()
+        self.assertEqual(renamed["tool"]["location"], "Склад А новый")
+        self.assert_rejected_unchanged("director", "POST", self.custody_path, self.tool_command_payload(
+            "transfer", warehouseId=first, reason="Тот же склад после переименования"))
+        self.tool_command("transfer", warehouseId=second, reason="Перенос на склад Б")
+        self.assertEqual(self.custody_view()["tool"]["warehouseId"], second)
+        self.tool_command("transfer", reason="Возврат на основной склад")
+        back = self.custody_view()["tool"]
+        self.assertIsNone(back["warehouseId"])
+        self.assertEqual(back["location"], "Основной склад")
+
 
 if __name__ == "__main__":
     unittest.main()
