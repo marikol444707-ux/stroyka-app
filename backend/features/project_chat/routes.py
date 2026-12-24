@@ -39,7 +39,7 @@ def register_project_chat_module(app, deps):
             cur.execute(
                 "SELECT id,project_name,author_id,author_name,author_role,text,photo_url,created_at "
                 "FROM project_chat WHERE project_name=%s AND company_id=%s "
-                "ORDER BY created_at ASC LIMIT 200",
+                "ORDER BY created_at DESC NULLS LAST, id DESC LIMIT 200",
                 (project["name"], project["companyId"]),
             )
             rows = cur.fetchall()
@@ -47,7 +47,7 @@ def register_project_chat_module(app, deps):
             cur.close()
             conn.close()
         return [{"id": r[0], "projectName": r[1], "authorId": r[2], "authorName": r[3],
-                 "authorRole": r[4], "text": r[5], "photoUrl": r[6], "createdAt": str(r[7])} for r in rows]
+                 "authorRole": r[4], "text": r[5], "photoUrl": r[6], "createdAt": str(r[7])} for r in reversed(rows)]
 
     @app.post("/project-chat")
     def create_project_chat(
