@@ -82,7 +82,8 @@ export default function ProjectMaterialInspectionEditModal({
           />
         </div>
 
-        <fieldset disabled={mutation.busy} aria-busy={mutation.busy} style={{ ...modalBodyStyle(), border: 0, margin: 0, minWidth: 0 }}>
+        <div style={{ ...modalBodyStyle(), minHeight: 0, overscrollBehavior: 'contain' }}>
+        <fieldset disabled={mutation.busy} aria-busy={mutation.busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <AiNotice show={inspection.aiFilled} noticeStyle={aiNotice} iconStyle={aiNoticeIcon} textStyle={aiNoticeText}>
             <b>Поле «Нормативы» подсказано AI.</b> Проверь и сохрани — при правке метка снимется.
           </AiNotice>
@@ -155,10 +156,11 @@ export default function ProjectMaterialInspectionEditModal({
             <label htmlFor="mi-checked" style={checkboxLabelStyle(C)}>Входной контроль завершён — материал можно выдавать на работы</label>
           </div>
         </fieldset>
+        </div>
 
         {mutation.error && <div role="alert" style={{ color: C.danger, padding: '10px 24px' }}>{mutation.error}</div>}
         {mutation.busy && <div role="status" style={{ color: C.textSec, padding: '10px 24px' }}>Обработка запроса…</div>}
-        <div style={modalFooterStyle(C)}>
+        <div style={{ ...modalFooterStyle(C), flexShrink: 0 }}>
           {mutation.printDirty && <span style={{ color: C.textSec }}>Сохраните изменения перед печатью и откройте запись заново.</span>}
           <button disabled={mutation.busy || mutation.printDirty} onClick={() => mutation.print(buildMaterialInspectionContent, showPreview, 'Запись входного контроля')} style={btnB}>
             <Eye size={14}/>🖨️ Печать

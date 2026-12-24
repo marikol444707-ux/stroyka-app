@@ -480,6 +480,8 @@ def register_crm_module(app, deps):
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             owner = create_owner(cur, current_user, x_company_id, x_company_mode)
+            if _text(data.get("stage"), 80).strip() == "Передан в объект":
+                raise HTTPException(409, "Сначала создайте объект из заявки")
             cur.execute("""
                 INSERT INTO crm_leads (
                     company_id,name,phone,email,source,budget,notes,stage,created_by,created_at,photo_url,
@@ -1065,6 +1067,10 @@ def register_crm_module(app, deps):
                     ("Создан из CRM-заявки #" + str(lead_id) + "\n\n" + (lead.get("notes") or ""))[:4000],
                 ))
                 supplier = cur.fetchone()
+                cur.execute("""INSERT INTO company_supplier_links
+                    (company_id, supplier_id, platform_account_id, source_type, source_detail, profile)
+                    VALUES (%s,%s,%s,'crm_supplier',%s,'{}'::jsonb)""",
+                    (owner["companyId"], supplier["id"], company_platform_account_id(cur, owner["companyId"]), str(lead_id)))
                 if supplier_remember_alias:
                     supplier_remember_alias(cur, supplier["id"], supplier_payload, "crm_supplier")
             cur.execute("""
@@ -1122,10 +1128,10 @@ def register_crm_module(app, deps):
             if not staff:
                 cur.execute("""
                     INSERT INTO staff (
-                        company_id,name,role,phone,salary,project,pay_type,email_personal,address,
+                        company_id,company_scope_verified,name,role,phone,salary,project,pay_type,email_personal,address,
                         inn,specialization,category,employment_type,status,bank_account,bank_name,
                         bank_bik,bank_corr,notes
-                    ) VALUES (%s,%s,%s,%s,0,%s,'сдельная',%s,%s,%s,%s,%s,%s,'На проверке',%s,%s,%s,%s,%s)
+                    ) VALUES (%s,TRUE,%s,%s,%s,0,%s,'сдельная',%s,%s,%s,%s,%s,%s,'На проверке',%s,%s,%s,%s,%s)
                     RETURNING *
                 """, (
                     owner["companyId"], lead["name"], role, lead["phone"], worker_project_name,
@@ -1211,7 +1217,20 @@ def register_crm_module(app, deps):
                 owner["companyId"],
                 [project_name, *assigned_projects],
             )
-            supplier_id = supplier_id_for_lead(cur, lead, data) if role == "поставщик" else None
+            supplier_id = None
+            if role == "поставщик":
+                from ..invite_codes.supplier_relationship import unclaimed_supplier
+                if current_user.get("role") not in leadership_roles or not platform_account_id:
+                    raise HTTPException(403, "Приглашение поставщика создаёт руководство компании")
+                cur.execute("""SELECT supplier_id FROM company_supplier_links
+                    WHERE company_id=%s AND platform_account_id=%s AND source_type='crm_supplier'
+                      AND source_detail=%s AND status='Активный' FOR UPDATE""",
+                    (owner["companyId"], platform_account_id, str(lead_id)))
+                links = cur.fetchall()
+                if len(links) != 1:
+                    raise HTTPException(409, "Проверьте привязку поставщика в каталоге компании")
+                supplier_id = links[0]["supplier_id"]
+                unclaimed_supplier(cur, supplier_id, owner["companyId"], platform_account_id)
             expires_in_days = data.get("expiresInDays", 14)
             if type(expires_in_days) is not int or not 1 <= expires_in_days <= 90:
                 raise HTTPException(422, "Срок приглашения должен быть от 1 до 90 дней")
@@ -1232,6 +1251,10 @@ def register_crm_module(app, deps):
                 owner["companyId"], platform_account_id,
             ))
             invite = dict(cur.fetchone())
+            if supplier_id:
+                cur.execute("""INSERT INTO supplier_invite_companies
+                    (invite_id,company_id,platform_account_id,created_by_user_id) VALUES (%s,%s,%s,%s)""",
+                    (invite["id"], owner["companyId"], platform_account_id, current_user["id"]))
             cur.execute("""
                 UPDATE crm_leads
                    SET review_status=%s,

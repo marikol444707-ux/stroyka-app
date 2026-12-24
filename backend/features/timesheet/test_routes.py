@@ -103,6 +103,7 @@ def build(effects=(), context=None, actors=None, audit_calls=None):
         "get_current_user": lambda: {"id": 1, "name": "Тест", "role": "подмена"},
         "resolve_work_company_context": resolve_context,
         "effective_company_actors": lambda _user, _context: selected_actors,
+        "user_project_names": lambda actor: actor.get("assignedProjects", []),
         "staff_view_roles": VIEW_ROLES,
         "staff_manage_roles": MANAGE_ROLES,
         "log_audit": lambda *args, **kwargs: audits.append((args, kwargs)),
@@ -276,6 +277,15 @@ class TimesheetRoutesTest(unittest.TestCase):
         self.assertEqual(cursor.calls, [])
         self.assertEqual(connection.commits, 0)
 
+    def test_foreman_cannot_toggle_another_project_in_same_company(self):
+        app, _, cursor, audits = build(
+            effects=[{"row": {"id": 101, "name": "Анна", "project": "Б"}}],
+            actors=[{"companyId": 10, "role": "прораб", "assignedProjects": ["А"]}])
+        with self.assertRaises(HTTPException) as err:
+            call(app.routes[("POST", "/timesheet")], TimesheetModel(staffId=101, day="9"))
+        self.assertEqual(err.exception.status_code, 404)
+        self.assertFalse(audits)
+
     def test_foreman_membership_can_toggle_inside_company(self):
         app, _conn, cursor, audits = build(
             effects=[
@@ -283,7 +293,7 @@ class TimesheetRoutesTest(unittest.TestCase):
                 {"row": None},
                 {"rowcount": 1},
             ],
-            actors=[{"companyId": 10, "role": "прораб", "name": "Прораб"}],
+            actors=[{"companyId": 10, "role": "прораб", "name": "Прораб", "assignedProjects": ["Объект А"]}],
         )
         call(
             app.routes[("POST", "/timesheet")],
@@ -485,7 +495,8 @@ class TimesheetCompanyIsolationTest(unittest.TestCase):
             "get_current_user": lambda: self.user,
             "resolve_work_company_context": resolve,
             "effective_company_actors": effective_company_actors,
-            "staff_view_roles": VIEW_ROLES,
+            "user_project_names": lambda actor: actor.get("assignedProjects", []),
+        "staff_view_roles": VIEW_ROLES,
             "staff_manage_roles": MANAGE_ROLES,
             "log_audit": lambda *args, **kwargs: self.audits.append((args, kwargs)),
         })

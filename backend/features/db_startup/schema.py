@@ -2574,6 +2574,7 @@ def init_db():
             created_at TIMESTAMP DEFAULT NOW()
         );
         ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS photo_url TEXT;
+        ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS priority TEXT;
         CREATE TABLE IF NOT EXISTS cable_journal (
             id SERIAL PRIMARY KEY,
             project_name VARCHAR(255),

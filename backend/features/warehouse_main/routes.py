@@ -1,7 +1,8 @@
 """Routes moved verbatim from backend/main.py."""
 
 from fastapi import APIRouter, Depends, HTTPException, Header
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, StringConstraints
+from typing import Annotated
 from typing import Optional
 import psycopg2
 
@@ -23,11 +24,11 @@ def register_warehouse_main_module(app, deps):
     router = APIRouter()
 
     class WarehouseMainModel(BaseModel):
-        name: str
-        unit: str = "шт"
-        quantity: float = 0
-        price: float = 0
-        minQuantity: float = 0
+        name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+        unit: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] = "шт"
+        quantity: float = Field(default=0, ge=0, allow_inf_nan=False)
+        price: float = Field(default=0, ge=0, allow_inf_nan=False)
+        minQuantity: float = Field(default=0, ge=0, allow_inf_nan=False)
         category: str = ""
 
     @router.get("/warehouse-main")

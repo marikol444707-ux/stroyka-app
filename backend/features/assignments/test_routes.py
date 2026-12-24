@@ -222,6 +222,17 @@ class AssignmentTenantRouteTests(unittest.TestCase):
         self.assertIn("a.task_id=r.task_id", attachment_sql)
         self.assertIn("a.owner_scope=r.owner_scope", attachment_sql)
 
+    def test_closed_assignment_rejects_late_report(self):
+        task = dict(id=20, ownerScope="company", companyId=4, projectId=10, projectName="Объект A",
+                    assignedRole="мастер", assignedTo="", createdBy="Директор", systemGenerated=False, status="Закрыто")
+        cursor = FakeCursor([task, [{"id":10, "company_id":4, "name":"Объект A"}], task])
+        app, _ = self.build_app(cursor)
+        with self.assertRaises(HTTPException) as err:
+            app.routes[("POST", "/ai-tasks/{task_id}/reports")](
+                20, {"text": "Повтор"}, "4", "company", {"role": "директор", "name":"Директор"})
+        self.assertEqual(err.exception.status_code, 409)
+        self.assertFalse(any("INSERT INTO ai_task_reports" in sql for sql, _ in cursor.calls))
+
     def test_report_and_attachment_writes_copy_verified_task_owner(self):
         task = {
             "id": 20, "ownerScope": "company", "companyId": 4, "projectId": 10,
