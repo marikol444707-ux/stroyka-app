@@ -337,3 +337,51 @@ class RetentionPostgresTests(unittest.TestCase):
         self.assertEqual(daily[0][0], '[43]')
         self.assertNotIn('42', daily[0][0])
 
+    def test_cancelled_paid_act_keeps_journal_claim_until_payment_is_reversed(self):
+        from backend.core.shared import _row_get
+        from backend.features.interim_acts.work_claims import other_act_holding_journal
+        from backend.features.work_journal import helpers
+        payload = self._prepare_claim_journal()
+        created = self.client.post('/interim-acts', json=payload)
+        self.assertEqual(created.status_code, 200, created.text)
+        act_id = created.json()['id']
+        self.sql("UPDATE interim_acts SET status='Аннулирован', paid_amount=10 WHERE id=%s", (act_id,))
+        blocked = self.client.post('/interim-acts', json=payload)
+        self.assertEqual(blocked.status_code, 400, blocked.text)
+        self.assertIn('уже включены', blocked.json()['detail'])
+        conn = self.connect()
+        try:
+            with conn.cursor() as cur:
+                self.assertIsNotNone(other_act_holding_journal(cur, 4, 42))
+        finally:
+            conn.close()
+        helpers.bind_main_dependencies(
+            DAILY_WORK_ACT_SOURCE_TYPE='daily_work',
+            INTERIM_ACT_LOCKED_STATUSES={'Подписан', 'Оплачен', 'Частично оплачен', 'Оплачен частично'},
+            _row_get=_row_get,
+            _positive_int_or_none=lambda value: int(value) if value not in (None, '', 0, '0') else None,
+        )
+        conn = self.connect()
+        conn.autocommit = False
+        try:
+            with conn.cursor() as cur:
+                helpers._sync_daily_interim_act_group(
+                    cur, project='Object', company_id=4, master_id=100, master_name='Same name',
+                    work_package='Finish', work_date='2026-07-30')
+            conn.commit()
+        finally:
+            conn.close()
+        daily = self.sql("""SELECT work_journal_ids FROM interim_acts
+                            WHERE source_type='daily_work' AND COALESCE(status,'')<>'Аннулирован'""")
+        self.assertEqual(len(daily), 1)
+        self.assertEqual(daily[0][0], '[43]')
+        self.sql("UPDATE interim_acts SET paid_amount=0 WHERE id=%s", (act_id,))
+        conn = self.connect()
+        try:
+            with conn.cursor() as cur:
+                self.assertIsNone(other_act_holding_journal(cur, 4, 42))
+        finally:
+            conn.close()
+        released = self.client.post('/interim-acts', json=payload)
+        self.assertEqual(released.status_code, 200, released.text)
+

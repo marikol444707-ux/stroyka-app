@@ -10,6 +10,9 @@ JOURNAL_LINK_MATCH = """EXISTS (
     ) AS linked(work_id)
     WHERE linked.work_id = {id_expr}
 )"""
+# Cancelled unpaid drafts release the journal row. Paid cancellation without
+# reversal keeps the accepted volume claimed.
+ACT_HOLDS_JOURNAL = "(COALESCE({alias}.status,'') <> 'Аннулирован' OR COALESCE({alias}.paid_amount,0) > 0)"
 
 
 def journal_ids(raw):
@@ -33,10 +36,10 @@ def lock_act_writers(cur):
 
 
 def other_act_holding_journal(cur, company_id, work_id, exclude_act_id=None):
-    """Any non-cancelled act in the company that already lists this journal row."""
+    """Any act in the company that still holds this journal row."""
     cur.execute("""SELECT a.id FROM interim_acts a
                    WHERE a.company_id=%s
-                     AND COALESCE(a.status,'') <> 'Аннулирован'
+                     AND """ + ACT_HOLDS_JOURNAL.format(alias="a") + """
                      AND a.id IS DISTINCT FROM %s
                      AND """ + JOURNAL_LINK_MATCH.format(alias="a", id_expr="%s") + """
                    LIMIT 1""", (company_id, exclude_act_id, str(int(work_id))))
@@ -54,7 +57,7 @@ def require_available_work(cur, company_id, raw_ids, act_id=None, daily_source="
     # A cancellation without reversal must not make paid work available again.
     cur.execute("""SELECT a.id FROM interim_acts a
                    WHERE a.company_id=%s AND a.id IS DISTINCT FROM %s
-                     AND (COALESCE(a.status,'') <> 'Аннулирован' OR a.paid_amount > 0)
+                     AND """ + ACT_HOLDS_JOURNAL.format(alias="a") + """
                      AND COALESCE(a.source_type,'') <> %s
                      AND EXISTS (
                          SELECT 1 FROM jsonb_array_elements_text(

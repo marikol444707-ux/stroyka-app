@@ -2,7 +2,7 @@
 import json
 from decimal import Decimal
 
-from ..interim_acts.work_claims import JOURNAL_LINK_MATCH, lock_act_writers
+from ..interim_acts.work_claims import ACT_HOLDS_JOURNAL, JOURNAL_LINK_MATCH, lock_act_writers
 from .records import photos
 
 
@@ -23,7 +23,7 @@ def sync_daily(cur, work, project, locked_statuses):
         " AND w.date=%s AND w.status='Подтверждено' AND w.master_id=%s"
         " AND (w.room_id IS NOT NULL OR COALESCE(w.room_name,'')<>'')"
         " AND NOT EXISTS(SELECT 1 FROM interim_acts a WHERE a.company_id=w.company_id"
-        " AND a.status<>'Аннулирован' AND a.id<>%s AND "
+        " AND " + ACT_HOLDS_JOURNAL.format(alias='a') + " AND a.id<>%s AND "
         + JOURNAL_LINK_MATCH.format(alias='a', id_expr='w.id::text')
         + ") ORDER BY w.id",
         (scope[0], scope[1], scope[2], scope[3], scope[5], draft_id))

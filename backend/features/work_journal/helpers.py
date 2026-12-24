@@ -1243,6 +1243,8 @@ def _require_work_journal_stock_actor(cur, actors, allowed_roles, require_member
     actor = require_project_write_actor(actors, allowed_roles)
     if work_material_runtime.enabled() or require_membership:
         work_material_access.lock_actor(cur, actor)
+    # Same order as interim-act writers: ledger lock before stock tables.
+    lock_act_writers(cur)
     try:
         from backend.features.material_traceability.guards import lock_distribution_compatible_stock
     except ModuleNotFoundError:

@@ -2,7 +2,7 @@ import unittest
 
 from fastapi import HTTPException
 
-from .work_claims import JOURNAL_LINK_MATCH, journal_ids, lock_act_writers, other_act_holding_journal
+from .work_claims import ACT_HOLDS_JOURNAL, JOURNAL_LINK_MATCH, journal_ids, lock_act_writers, other_act_holding_journal
 
 
 class FakeCursor:
@@ -36,6 +36,8 @@ class WorkClaimTests(unittest.TestCase):
         self.assertEqual(params, (4, 7, "42"))
         self.assertIn("company_id=%s", sql)
         self.assertIn("Аннулирован", sql)
+        self.assertIn("paid_amount", sql)
+        self.assertIn("paid_amount", ACT_HOLDS_JOURNAL)
 
     def test_daily_and_payable_writers_share_the_same_advisory_lock(self):
         cursor = FakeCursor()
