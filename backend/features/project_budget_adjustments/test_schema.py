@@ -83,6 +83,13 @@ class FakeCursor:
     def fetchone(self):
         return self.current
 
+    def fetchall(self):
+        if isinstance(self.current, list):
+            return list(self.current)
+        if self.current is None:
+            return []
+        return [self.current]
+
     def close(self):
         self.closed = True
 
@@ -287,6 +294,7 @@ class BudgetAdjustmentSchemaRunnerTests(unittest.TestCase):
         connection = FakeConnection((
             empty_catalog(), safe_conversion(),
             empty_catalog(), safe_conversion(),
+            [],
             ready_catalog(),
         ))
 

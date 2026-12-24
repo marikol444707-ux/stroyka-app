@@ -6,6 +6,7 @@ import json
 import re
 
 import psycopg2.extras
+from psycopg2 import sql
 
 
 PLAN_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -708,6 +709,148 @@ def _table_exists(cur, name):
     return _cursor_value(cur.fetchone(), "rel") is not None
 
 
+def _fetchall(cur):
+    fetchall = getattr(cur, "fetchall", None)
+    if callable(fetchall):
+        return list(fetchall() or [])
+    row = cur.fetchone()
+    return [] if row is None else [row]
+
+
+def _row_dict(row, keys):
+    if isinstance(row, dict):
+        return {key: row.get(key) for key in keys}
+    return {key: row[index] for index, key in enumerate(keys)}
+
+
+def _load_budget_generated_columns(cur):
+    cur.execute(
+        """
+        SELECT
+          generated.attname AS column_name,
+          format_type(generated.atttypid, generated.atttypmod) AS column_type,
+          pg_get_expr(def.adbin, def.adrelid) AS generation_expr,
+          generated.attgenerated AS generated_kind
+        FROM pg_attribute generated
+        JOIN pg_attrdef def
+          ON def.adrelid = generated.attrelid
+         AND def.adnum = generated.attnum
+        WHERE generated.attrelid = 'public.projects'::regclass
+          AND generated.attgenerated <> ''
+          AND NOT generated.attisdropped
+          AND EXISTS (
+            SELECT 1
+              FROM pg_depend dep
+              JOIN pg_attribute source
+                ON source.attrelid = generated.attrelid
+               AND source.attnum = dep.refobjsubid
+             WHERE dep.objid = def.oid
+               AND dep.refobjid = generated.attrelid
+               AND source.attname = 'budget'
+               AND NOT source.attisdropped
+          )
+        ORDER BY generated.attnum
+        """
+    )
+    columns = []
+    for raw in _fetchall(cur):
+        item = _row_dict(
+            raw,
+            ("column_name", "column_type", "generation_expr", "generated_kind"),
+        )
+        if item["column_name"] and item["generation_expr"]:
+            columns.append(item)
+    return columns
+
+
+def _budget_generated_column_blockers(cur, columns):
+    blockers = []
+    for column in columns:
+        cur.execute(
+            """
+            SELECT DISTINCT dependent.relname AS object_name,
+                            dependent.relkind AS object_kind
+              FROM pg_depend dep
+              JOIN pg_class dependent ON dependent.oid = dep.objid
+              JOIN pg_attribute source
+                ON source.attrelid = dep.refobjid
+               AND source.attnum = dep.refobjsubid
+             WHERE dep.refobjid = 'public.projects'::regclass
+               AND source.attname = %s
+               AND dependent.relkind IN ('v', 'm')
+            """,
+            (column["column_name"],),
+        )
+        for raw in _fetchall(cur):
+            item = _row_dict(raw, ("object_name", "object_kind"))
+            blockers.append(
+                "budget_generated_dependency:{kind}:{name}".format(
+                    kind=item["object_kind"],
+                    name=item["object_name"],
+                )
+            )
+        cur.execute(
+            """
+            SELECT indexname AS index_name, indexdef AS index_def
+              FROM pg_indexes
+             WHERE schemaname='public'
+               AND tablename='projects'
+               AND indexdef ILIKE %s
+             ORDER BY indexname
+            """,
+            ("%{}%".format(column["column_name"]),),
+        )
+        column["indexes"] = [
+            _row_dict(raw, ("index_name", "index_def"))
+            for raw in _fetchall(cur)
+        ]
+    return blockers
+
+
+def _drop_budget_generated_columns(cur):
+    columns = _load_budget_generated_columns(cur)
+    blockers = _budget_generated_column_blockers(cur, columns)
+    if blockers:
+        raise SchemaMigrationError(
+            "schema_catalog_blocked:"
+            + json.dumps(blockers, ensure_ascii=False)
+        )
+    for column in columns:
+        cur.execute(
+            sql.SQL("ALTER TABLE public.projects DROP COLUMN {}").format(
+                sql.Identifier(column["column_name"])
+            )
+        )
+    return columns
+
+
+def _restore_budget_generated_columns(cur, columns):
+    for column in columns:
+        stored = "STORED" if column.get("generated_kind") == "s" else ""
+        cur.execute(
+            sql.SQL(
+                "ALTER TABLE public.projects ADD COLUMN {} {} "
+                "GENERATED ALWAYS AS ({}) " + stored
+            ).format(
+                sql.Identifier(column["column_name"]),
+                sql.SQL(column["column_type"]),
+                sql.SQL(column["generation_expr"]),
+            )
+        )
+        for index in column.get("indexes") or []:
+            if index.get("index_def"):
+                cur.execute(index["index_def"])
+
+
+def _execute_schema_change(cur, change):
+    restored = []
+    if change["name"] == "alter_project_budget_numeric":
+        restored = _drop_budget_generated_columns(cur)
+    cur.execute(change["sql"])
+    if restored:
+        _restore_budget_generated_columns(cur, restored)
+
+
 def ensure_runtime_schema(cur, *, allow_budget_conversion=False):
     """Create missing E6 objects when the catalog can accept them.
 
@@ -755,7 +898,7 @@ def ensure_runtime_schema(cur, *, allow_budget_conversion=False):
             )
 
     for change in plan["changes"]:
-        cur.execute(change["sql"])
+        _execute_schema_change(cur, change)
 
     after = build_schema_plan(_load_catalog(cur))
     if not after["schemaReady"]:
@@ -824,7 +967,7 @@ def run_schema_migration(
 
         writes_attempted = 0
         for change in before["changes"]:
-            cur.execute(change["sql"])
+            _execute_schema_change(cur, change)
             writes_attempted += 1
 
         after = build_schema_plan(_load_catalog(cur))
