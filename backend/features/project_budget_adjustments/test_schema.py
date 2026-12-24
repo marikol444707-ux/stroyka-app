@@ -6,6 +6,7 @@ from backend.features.project_budget_adjustments.schema import (
     PLAN_SHA256_RE,
     SchemaMigrationError,
     build_schema_plan,
+    ensure_runtime_schema,
     run_schema_migration,
     schema_plan_sha256,
 )
@@ -317,6 +318,33 @@ class BudgetAdjustmentSchemaRunnerTests(unittest.TestCase):
         self.assertTrue(repeat["schemaReady"])
         self.assertEqual(repeat["changeCount"], 0)
         self.assertEqual(repeat["writesAttempted"], 0)
+
+
+class _PrerequisiteCursor:
+    def __init__(self, existing):
+        self.existing = set(existing)
+        self.calls = []
+        self._row = None
+
+    def execute(self, sql, params=None):
+        self.calls.append((" ".join(sql.split()), params))
+        if "to_regclass" in sql:
+            name = str((params or ("",))[0]).split(".", 1)[-1]
+            self._row = {"rel": name if name in self.existing else None}
+
+    def fetchone(self):
+        return self._row
+
+
+class BudgetAdjustmentRuntimeEnsureTests(unittest.TestCase):
+    def test_missing_prerequisites_skip_without_ddl(self):
+        cursor = _PrerequisiteCursor({"projects"})
+        report = ensure_runtime_schema(cursor, allow_budget_conversion=True)
+        self.assertEqual(report["skipped"], "prerequisites_missing")
+        self.assertFalse(any(
+            call[0].startswith("CREATE TABLE") or call[0].startswith("ALTER TABLE")
+            for call in cursor.calls
+        ))
 
 
 if __name__ == "__main__":

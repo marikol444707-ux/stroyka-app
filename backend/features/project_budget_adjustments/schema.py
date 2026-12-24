@@ -686,6 +686,89 @@ def _current_plan(cur):
     return build_schema_plan(catalog, conversion_audit)
 
 
+RUNTIME_PREREQUISITES = (
+    "projects",
+    "estimates",
+    "estimate_reconciliations",
+    "users",
+    "user_company_roles",
+)
+
+
+def _cursor_value(row, key, index=0):
+    if row is None:
+        return None
+    if isinstance(row, dict):
+        return row.get(key)
+    return row[index]
+
+
+def _table_exists(cur, name):
+    cur.execute("SELECT to_regclass(%s) AS rel", (f"public.{name}",))
+    return _cursor_value(cur.fetchone(), "rel") is not None
+
+
+def ensure_runtime_schema(cur, *, allow_budget_conversion=False):
+    """Create missing E6 objects when the catalog can accept them.
+
+    Startup may install the receipt table only after projects.budget is already
+    exact NUMERIC(14,2). Float-to-numeric conversion stays on the guarded
+    migration / Alembic path so startup never rewrites stored budgets.
+    """
+    if not all(_table_exists(cur, name) for name in RUNTIME_PREREQUISITES):
+        return {"schemaReady": False, "skipped": "prerequisites_missing"}
+    cur.execute(
+        """SELECT 1
+             FROM information_schema.columns
+            WHERE table_schema='public'
+              AND table_name='projects'
+              AND column_name='budget'"""
+    )
+    if cur.fetchone() is None:
+        return {"schemaReady": False, "skipped": "prerequisites_missing"}
+
+    plan = _current_plan(cur)
+    if plan["schemaReady"]:
+        return plan
+    if not plan["budgetColumnExact"] and not allow_budget_conversion:
+        return {
+            "schemaReady": False,
+            "skipped": "budget_conversion_deferred",
+            "blockers": plan["blockers"],
+            "changes": [change["name"] for change in plan["changes"]],
+        }
+    if not plan["readyForApply"]:
+        raise SchemaMigrationError(
+            "schema_catalog_blocked:"
+            + json.dumps(plan["blockers"], ensure_ascii=False)
+        )
+
+    if not plan["budgetColumnExact"]:
+        cur.execute("LOCK TABLE public.projects IN ACCESS EXCLUSIVE MODE")
+        plan = _current_plan(cur)
+        if plan["schemaReady"]:
+            return plan
+        if not plan["readyForApply"]:
+            raise SchemaMigrationError(
+                "schema_catalog_blocked:"
+                + json.dumps(plan["blockers"], ensure_ascii=False)
+            )
+
+    for change in plan["changes"]:
+        cur.execute(change["sql"])
+
+    after = build_schema_plan(_load_catalog(cur))
+    if not after["schemaReady"]:
+        raise SchemaMigrationError(
+            "schema_postcheck_failed:"
+            + json.dumps({
+                "blockers": after["blockers"],
+                "changes": [change["name"] for change in after["changes"]],
+            }, sort_keys=True)
+        )
+    return after
+
+
 def run_schema_migration(
     get_db,
     *,
