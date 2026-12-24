@@ -155,7 +155,10 @@ class SupplierResponsePostgresTests(unittest.TestCase):
         duplicate = self.client.request('PUT', path, json={'action': 'select'}, headers={
             'Authorization': 'Bearer ' + self.main.create_auth_token(self.fixture['users']['director'], two_factor_passed=True),
         })
-        self.assertIn(duplicate.status_code, (400, 409))
+        self.assertEqual(duplicate.status_code, 200, duplicate.text)
+        self.assertEqual(duplicate.json()['id'], offer['id'])
+        self.assertEqual(duplicate.json()['status'], 'Утверждено')
+        self.assertTrue(duplicate.json().get('idempotent'))
         self.assertEqual(self.sql("SELECT status FROM supplier_offers WHERE id=%s", (offer['id'],)), [('Утверждено',)])
         self.assertEqual(self.sql(
             "SELECT COUNT(*) FROM supplier_offer_events WHERE offer_id=%s AND event_type='selected'",

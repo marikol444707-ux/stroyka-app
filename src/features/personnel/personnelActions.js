@@ -12,6 +12,7 @@ import {
   resolveContractPerformer as resolveContractPerformerRow,
 } from '../../utils/performerUtils';
 import { formatRub, roundKopecks } from '../../utils/formatMoney';
+import { settlementClaimedWorkIds } from '../../utils/actedWorkJournal';
 import { confirmAction, promptAction } from '../../utils/actionDialogs';
 
 export const canEditTimesheet = (companyContext) => companyContext?.mode !== 'all_companies';
@@ -417,16 +418,6 @@ export const createPersonnelActions = ({
   const createInterimAct = async () => {
     const allPeriod = Boolean(newAct.allPeriod);
     if (!newAct.masterId || !newAct.project || (!allPeriod && (!newAct.periodStart || !newAct.periodEnd))) return;
-    const parseActWorkIds = (value) => {
-      if (Array.isArray(value)) return value.map(Number).filter(Boolean);
-      if (!value) return [];
-      try {
-        const parsed = JSON.parse(value);
-        return Array.isArray(parsed) ? parsed.map(Number).filter(Boolean) : [];
-      } catch {
-        return String(value).split(',').map(id => Number(id.trim())).filter(Boolean);
-      }
-    };
     const inActPeriod = (d) => {
       if (!d) return false;
       const day = String(d).split('T')[0];
@@ -434,12 +425,7 @@ export const createPersonnelActions = ({
     };
     const workDate = work => String(work.confirmedAt || work.date || '').split('T')[0];
     const selectedPackage = String(newAct.workPackage || '').trim();
-    const alreadyActedWorkIds = new Set(
-      (interimActs || [])
-        .filter(act => String(act.status || '') !== 'Аннулирован')
-        .filter(act => String(act.sourceType || act.source_type || '') !== 'daily_work')
-        .flatMap(act => parseActWorkIds(act.workJournalIds ?? act.work_journal_ids))
-    );
+    const alreadyActedWorkIds = settlementClaimedWorkIds(interimActs);
     const workAmount = (work) => Number(work.executionTotal ?? work.execution_total ?? work.total ?? 0);
     const mw = workJournal.filter(j => (
       Number('masterStaffId' in j ? j.masterStaffId : (j.masterId ?? j.master_id)) === Number(newAct.masterId)
@@ -485,7 +471,7 @@ export const createPersonnelActions = ({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.detail || data.error) {
-        alert('Не удалось создать акт по разделу ' + packageName + ': ' + (data.detail || data.error || res.status));
+        alert('Не удалось создать акт по разделу ' + packageName + ': ' + (data.detail || data.error || 'акт не создан'));
         return;
       }
       createdCount += 1;

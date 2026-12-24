@@ -434,6 +434,58 @@ export const estimateItemTotal = (it) => {
   if (!it?.isImported && [it?.quantity, it?.priceWork, it?.priceMaterial].some(v => toNum(v) < 0)) return 0;
   return roundKopecks(stored || estimateItemWorkSum(it) + estimateItemMaterialSum(it));
 };
+const ESTIMATE_INTERNAL_UNIT_FIELDS = [
+  'executionPricePerUnit', 'internalPricePerUnit', 'masterPricePerUnit',
+  'contractorPricePerUnit', 'executorPricePerUnit', 'priceBrigade',
+];
+const ESTIMATE_INTERNAL_COEFFICIENT_FIELDS = [
+  'executionCoefficient', 'internalCoefficient', 'masterCoefficient',
+  'contractorCoefficient', 'executorCoefficient',
+];
+const ESTIMATE_INTERNAL_COST_FIELDS = ['purchasePrice', 'supplierPrice', 'priceSupplier'];
+const estimateItemCustomerUnitPrice = (it = {}) => {
+  const qty = toNum(it.quantity);
+  if (qty > 0) {
+    const total = estimateItemTotal(it);
+    if (total > 0) return total / qty;
+  }
+  return toNum(it.pricePerUnit || it.price) || (toNum(it.priceWork) + toNum(it.priceMaterial));
+};
+export const estimateItemInternalUnitPrice = (it = {}) => {
+  for (const field of ESTIMATE_INTERNAL_UNIT_FIELDS) {
+    const value = toNum(it[field]);
+    if (value > 0) return value;
+  }
+  const type = normalizeEstimateItemType(it, it?.sectionName || it?.section || '');
+  if (!['material', 'equipment', 'transport', 'note', 'adjustment'].includes(type)) {
+    const customer = estimateItemCustomerUnitPrice(it);
+    if (customer > 0) {
+      for (const field of ESTIMATE_INTERNAL_COEFFICIENT_FIELDS) {
+        const coeff = toNum(it[field]);
+        if (coeff > 0) return customer * coeff;
+      }
+    }
+  }
+  if (['material', 'equipment', 'transport'].includes(type)) {
+    for (const field of ESTIMATE_INTERNAL_COST_FIELDS) {
+      const value = toNum(it[field]);
+      if (value > 0) return value;
+    }
+  }
+  return 0;
+};
+export const estimateItemInternalTotal = (it = {}) => {
+  const type = normalizeEstimateItemType(it, it?.sectionName || it?.section || '');
+  if (type === 'note' || type === 'adjustment') return 0;
+  const qty = toNum(it.quantity);
+  const unit = estimateItemInternalUnitPrice(it);
+  if (qty < 0 || unit < 0) return 0;
+  return roundKopecks(qty * unit);
+};
+export const estimateInternalTotal = (estimate = {}) => roundKopecks(
+  (estimate.sections || []).flatMap(section => section.items || [])
+    .reduce((sum, item) => sum + estimateItemInternalTotal(item), 0),
+);
 export const estimateWorkGroupNameKey = (name='') => estimateTextKey(name);
 export const buildEstimateWorkSummary = (estimate={}) => {
   const groupsByKey = new Map();

@@ -1,6 +1,8 @@
 import {
   canActivateEstimateForContext,
   canManageEstimateForContext,
+  canSeeEstimateContractMoney,
+  canSeeEstimateInternalMoney,
   estimateRoleForContext,
 } from './estimateAccess';
 
@@ -54,5 +56,25 @@ describe('estimate company access', () => {
     expect(canActivateEstimateForContext(user, companyContext)).toBe(true);
     expect(canActivateEstimateForContext(user, { mode: 'all_companies' })).toBe(false);
     expect(canActivateEstimateForContext({ role: 'прораб' }, null)).toBe(false);
+  });
+
+  it('hides contractual and internal money from operational roles', () => {
+    for (const role of ['прораб', 'снабженец', 'кладовщик', 'мастер', 'бригадир', 'субподрядчик', 'технадзор', 'стройконтроль']) {
+      expect(canSeeEstimateContractMoney(role)).toBe(false);
+      expect(canSeeEstimateInternalMoney(role)).toBe(false);
+    }
+  });
+
+  it('lets estimate authors see contractual and internal indicators separately', () => {
+    for (const role of ['директор', 'зам_директора', 'сметчик']) {
+      expect(canSeeEstimateContractMoney(role)).toBe(true);
+      expect(canSeeEstimateInternalMoney(role)).toBe(true);
+    }
+    expect(canSeeEstimateContractMoney('заказчик')).toBe(true);
+    expect(canSeeEstimateInternalMoney('заказчик')).toBe(false);
+    expect(canSeeEstimateContractMoney('главный_инженер')).toBe(true);
+    expect(canSeeEstimateInternalMoney('главный_инженер')).toBe(false);
+    expect(canSeeEstimateContractMoney('бухгалтер')).toBe(true);
+    expect(canSeeEstimateInternalMoney('бухгалтер')).toBe(false);
   });
 });

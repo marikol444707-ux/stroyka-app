@@ -9,6 +9,7 @@ import { API } from '../api';
 import PerformerAdvancePanel from './PerformerAdvancePanel';
 import { isSupplierLedgerPayment } from '../utils/projectPaymentUtils';
 import { formatRub } from '../utils/formatMoney';
+import { journalActClaims, journalActLabel, readActWriteError, settlementClaimedWorkIds } from '../utils/actedWorkJournal';
 import FormErrorNotice from './common/FormErrorNotice';
 import { confirmAction, promptAction } from '../utils/actionDialogs';
 
@@ -314,11 +315,25 @@ export default function AccountingPerformerClosingPanel({
     });
   };
 
+  const claimedWorkIds = useMemo(() => settlementClaimedWorkIds(interimActs), [interimActs]);
+  const journalClaims = useMemo(() => journalActClaims(interimActs), [interimActs]);
+  const unactedGroupPayload = (actGroup, existingAct) => {
+    const existingIds = new Set(actWorkIds(existingAct));
+    const workJournalIds = (actGroup?.workJournalIds || []).map(Number).filter(id => (
+      id && (!claimedWorkIds.has(id) || existingIds.has(id))
+    ));
+    const rows = (groups.find(group => group.key === actGroup?.key)?.rows || [])
+      .filter(row => workJournalIds.includes(Number(row.id)));
+    const totalAmount = Math.round(rows.reduce((sum, row) => sum + toNumber(row.executionTotal), 0) * 100) / 100;
+    return { workJournalIds, totalAmount };
+  };
+
   const saveClosingAct = async actGroup => {
     if (!actGroup || !actGroup.project || !periodStart || !periodEnd || savingKey) return;
     const existingAct = existingActFor(actGroup.staffId, actGroup.performerName, actGroup.project, actGroup.workPackage);
+    const payload = unactedGroupPayload(actGroup, existingAct);
     if (existingAct) {
-      const missingIds = missingActWorkIds(existingAct, actGroup);
+      const missingIds = missingActWorkIds(existingAct, { workJournalIds: payload.workJournalIds });
       if (!missingIds.length) {
         setActionError('Акт за этот месяц уже зафиксирован во вкладке «Акты».');
         return;
@@ -333,17 +348,21 @@ export default function AccountingPerformerClosingPanel({
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            totalAmount: Math.round(actGroup.accrued * 100) / 100,
-            workJournalIds: actGroup.workJournalIds || [],
+            totalAmount: payload.totalAmount,
+            workJournalIds: payload.workJournalIds,
           }),
         });
-        if (!response.ok) throw new Error(await response.text());
+        if (!response.ok) throw new Error(await readActWriteError(response, 'Не удалось дополнить акт'));
         await refreshData?.();
       } catch (error) {
         setActionError('Не удалось дополнить акт: ' + (error?.message || error));
       } finally {
         setSavingKey('');
       }
+      return;
+    }
+    if (!payload.workJournalIds.length) {
+      setActionError('Все подтверждённые работы этой группы уже включены в акт.');
       return;
     }
     setSavingKey(actGroup.key);
@@ -363,13 +382,13 @@ export default function AccountingPerformerClosingPanel({
           workPackage: actGroup.workPackage || 'Основная',
           periodStart,
           periodEnd,
-          totalAmount: Math.round(actGroup.accrued * 100) / 100,
+          totalAmount: payload.totalAmount,
           paidAmount: 0,
           contractId: contract ? contract.id : null,
-          workJournalIds: actGroup.workJournalIds || [],
+          workJournalIds: payload.workJournalIds,
         }),
       });
-      if (!response.ok) throw new Error(await response.text());
+      if (!response.ok) throw new Error(await readActWriteError(response, 'Не удалось зафиксировать акт'));
       await refreshData?.();
     } catch (error) {
       setActionError('Не удалось зафиксировать акт: ' + (error?.message || error));
@@ -381,7 +400,9 @@ export default function AccountingPerformerClosingPanel({
   const saveAllClosingActs = async () => {
     const unsaved = actGroups.filter(group => {
       const act = existingActFor(group.staffId, group.performerName, group.project, group.workPackage);
-      return !act || (canAmendAct(act) && missingActWorkIds(act, group).length > 0);
+      const payload = unactedGroupPayload(group, act);
+      if (!act) return payload.workJournalIds.length > 0;
+      return canAmendAct(act) && missingActWorkIds(act, { workJournalIds: payload.workJournalIds }).length > 0;
     });
     for (const group of unsaved) {
       await saveClosingAct(group);
@@ -598,7 +619,14 @@ export default function AccountingPerformerClosingPanel({
                           <tr key={row.id}>
                             <td style={tblC}>{row.date || '—'}</td>
                             <td style={tblC}>{row.roomName}</td>
-                            <td style={tblC}>{row.description}</td>
+                            <td style={tblC}>
+                              {row.description}
+                              {journalClaims.get(Number(row.id)) && (
+                                <span style={{ display: 'block', color: C.accent, fontSize: '10px', fontWeight: 700 }}>
+                                  {journalActLabel(journalClaims.get(Number(row.id)))}
+                                </span>
+                              )}
+                            </td>
                             <td style={tblC}>{row.quantity + ' ' + row.unit}</td>
                             <td style={tblC}>{money(row.unitPrice)}</td>
                             <td style={{ ...tblC, color: C.success, fontWeight: 700 }}>{money(row.executionTotal)}</td>

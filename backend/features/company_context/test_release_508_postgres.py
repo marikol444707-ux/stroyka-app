@@ -205,7 +205,7 @@ class ReleaseChecks(unittest.TestCase):
             self.assertIn('0173_marketing_moderation', checked['seconds'])
             self.assertIn('0174_company_records', checked['seconds'])
             self.assertIn('0175_fresh_runtime_schema', checked['seconds'])
-            self.assertIn('0176_customer_ks2_volumes', checked['seconds'])
+            self.assertIn('0176_staff_assignment_history', checked['seconds'])
             self.assertEqual(checked['api_columns'], ['company_id','owner_scope','project_id'])
             with self.db.cursor() as cur:
                 cur.execute("SELECT id,agreement_number FROM unexpected_works ORDER BY id")
@@ -218,7 +218,7 @@ class ReleaseChecks(unittest.TestCase):
             upgrade()
             with self.db.cursor() as cur:
                 cur.execute('SELECT version_num FROM alembic_version')
-                self.assertEqual(cur.fetchone()[0],'0176_customer_ks2_volumes')
+                self.assertEqual(cur.fetchone()[0],'0176_staff_assignment_history')
                 cur.execute("SELECT count(*) FROM company_records WHERE company_id IS NULL")
                 self.assertEqual(cur.fetchone()[0], 0)
                 cur.execute("""SELECT p.company_id,p.amount::text,k.document_id FROM project_payments p

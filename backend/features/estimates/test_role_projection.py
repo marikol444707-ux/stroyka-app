@@ -13,6 +13,39 @@ class ProjectionTests(unittest.TestCase):
         self.assertNotIn("private", str(project_sections("прораб", data)))
         self.assertEqual(project_sections("директор", data), data)
 
+    def test_limited_roles_receive_neither_contract_nor_internal_money(self):
+        from .calculations import project_sections
+        data = [{"name": "Отделка", "items": [
+            {"name": "Work", "type": "work", "quantity": 2, "priceWork": 500,
+             "lineTotal": 1000, "executionPricePerUnit": 200, "internalPricePerUnit": 180,
+             "priceBrigade": 150, "margin": 300},
+            {"name": "Material", "type": "material", "quantity": 4, "priceMaterial": 80,
+             "purchasePrice": 30, "supplierPrice": 25},
+        ]}]
+        money_keys = (
+            "priceWork", "priceMaterial", "lineTotal", "executionPricePerUnit",
+            "internalPricePerUnit", "priceBrigade", "margin", "purchasePrice", "supplierPrice",
+        )
+        for role in ("прораб", "снабженец", "кладовщик", "технадзор", "стройконтроль", "менеджер_crm"):
+            result = project_sections(role, data)
+            blob = str(result)
+            for key in money_keys:
+                self.assertNotIn(key, blob)
+            self.assertNotIn("500", blob)
+            self.assertNotIn("200", blob)
+            if role in ("снабженец", "кладовщик"):
+                names = [item["name"] for section in result for item in section["items"]]
+                self.assertEqual(names, ["Material"])
+            else:
+                names = [item["name"] for section in result for item in section["items"]]
+                self.assertEqual(names, ["Work", "Material"])
+        director = project_sections("директор", data)[0]["items"][0]
+        self.assertEqual(director["priceWork"], 500)
+        self.assertEqual(director["executionPricePerUnit"], 200)
+        estimator = project_sections("сметчик", data)[0]["items"][0]
+        self.assertEqual(estimator["priceWork"], 500)
+        self.assertEqual(estimator["executionPricePerUnit"], 200)
+
     def test_author_from_session(self):
         from ..work_journal.service import confirmation_fields
         result = confirmation_fields({"status": "Подтверждено", "confirmedBy": "Other", "confirmedAt": "invalid"},

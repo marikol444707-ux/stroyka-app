@@ -23,3 +23,13 @@ class WorkerEstimateSectionTests(unittest.TestCase):
         self.assertEqual([item["name"] for item in items], ["Кладка", "Штукатурка"])
         self.assertEqual(items[0]["estimateItemKey"], "51:1:1")
         self.assertEqual(items[1]["estimateItemKey"], "own-key")
+        self.assertEqual(items[0]["priceWork"], 0)
+
+    def test_worker_projection_zeros_contract_and_internal_money(self):
+        sections = [{"name": "Работы", "items": [{
+            "name": "Кладка", "type": "work", "quantity": 2, "priceWork": 500,
+            "executionPricePerUnit": 200, "priceBrigade": 150, "purchasePrice": 30, "margin": 90,
+        }]}]
+        item = _sanitize_worker_estimate_sections(sections, allowed_items=None, estimate_id=7)[0]["items"][0]
+        for key in ("priceWork", "executionPricePerUnit", "priceBrigade", "purchasePrice", "margin"):
+            self.assertEqual(item[key], 0)

@@ -216,6 +216,7 @@ jobs:
           export PATH="$(pg_config --bindir):$PATH"
           python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips \
             backend.features.supplier_offers.test_response_postgres.SupplierResponsePostgresTests \
+            backend.features.supplier_offers.test_selection_postgres.OfferSelectionPostgresTests \
             backend.features.messenger.test_supplier_dispatch_postgres.SupplierDispatchPostgresTests \
             backend.features.supplier_access.test_comparison_chain_postgres.ComparisonChainPostgresTests \
             backend.features.supplier_offers.test_offer_mutation_ledger_postgres.OfferMutationLedgerTests \

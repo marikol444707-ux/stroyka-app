@@ -3,6 +3,8 @@ import React, { useState } from 'react';
 import { journalRowMatchesProject } from '../work-journal/journalProjectMatch';
 import { contractsForProject } from './projectContractScope';
 import { formatRub } from '../../utils/formatMoney';
+import ProjectTeamPanel from './ProjectTeamPanel';
+import { canViewProjectTeam } from '../../utils/projectTeamUtils';
 
 export function contractGroups(contracts) {
   return {signed: contracts.filter(c=>c.status==='Подписан'), drafts: contracts.filter(c=>c.status==='Черновик')};
@@ -103,9 +105,21 @@ export default function ProjectOverviewTab({
   const _bs = budgetSpent || {};
   const isFinanceUser = showContractTotals && (typeof isFinanceRole === 'function' ? isFinanceRole() : Boolean(isFinanceRole));
   const isLeadershipUser = typeof isLeadership === 'function' ? isLeadership() : Boolean(isLeadership);
+  const teamCompanyId = Number(p.companyId ?? p.company_id ?? ctx.companyContext?.selectedCompanyId) || 0;
 
   return (
     <div>
+      <ProjectTeamPanel
+        C={C}
+        card={card}
+        btnG={btnG}
+        isMobile={isMobile}
+        project={p}
+        staff={ctx.staff}
+        companyId={teamCompanyId}
+        staffAvailable={canViewProjectTeam(summaryRole)}
+      />
+
       {isFinanceUser && (
         <div style={{
           display: 'grid',

@@ -452,10 +452,11 @@ export function OffersBlock({
           </div>
           <div style={{ display: 'flex', gap: '4px', alignItems: 'center', flexWrap: 'wrap' }}>
             <span style={badge(stC, stBg, stBd)}>{o.status}</span>
+            {isWin && <p style={{ color: C.success, margin: '4px 0 0', fontSize: '12px' }}>Заказ поставщику уже создан</p>}
             {o.status === 'Получено' && canChooseOffer && !compact && (
               <>
                 {o.requestedItemsJson ? <OfferLineSelection supplierName={offerPartyName(o, suppliers)} offer={o} offers={activeOffers} onSelect={selectSupplierOffer} C={C} buttonStyle={btnGr}/>
-                  : <button onClick={() => selectSupplierOffer(o.id)} style={{ ...btnGr, padding: '3px 8px', fontSize: '11px' }}><Check size={11} />Выбрать</button>}
+                  : <SubmitButton pendingLabel="Выбираем…" onClick={() => selectSupplierOffer(o.id)} style={{ ...btnGr, padding: '3px 8px', fontSize: '11px' }}><Check size={11} />Выбрать</SubmitButton>}
                 <SubmitButton aria-label="Отклонить" title="Отклонить" onClick={() => rejectSupplierOffer(o.id)} style={{ ...btnR, padding: '3px 8px', fontSize: '11px' }}><X size={11} /></SubmitButton>
               </>
             )}

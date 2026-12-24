@@ -357,7 +357,8 @@ export function buildAppRenderContext({
     showPreview,
     staff,
     toNum,
-    user
+    user,
+    companyContext,
   });
 
   const appShellUi = {
