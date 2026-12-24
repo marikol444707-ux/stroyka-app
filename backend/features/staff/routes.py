@@ -27,6 +27,10 @@ try:
         clean_reason,
     )
     from backend.features.personal_data.records import mask_staff_row, plain_merged, reveal_staff_row, staff_write_values
+    from backend.features.staff.assignment_history import (
+        current_staff_assignment_names,
+        remember_removed_project_assignments,
+    )
 except ModuleNotFoundError:
     from auth import hash_password, _revoke_user_sessions
     from features.personal_data.masking import (
@@ -35,6 +39,10 @@ except ModuleNotFoundError:
         clean_reason,
     )
     from features.personal_data.records import mask_staff_row, plain_merged, reveal_staff_row, staff_write_values
+    from features.staff.assignment_history import (
+        current_staff_assignment_names,
+        remember_removed_project_assignments,
+    )
 
 
 class StaffModel(BaseModel):
@@ -223,7 +231,8 @@ def register_staff_module(app, deps):
         employment_type as "employmentType", hired_date as "hiredDate", fired_date as "firedDate",
         status, brigade, bank_account as "bankAccount", bank_name as "bankName",
         bank_bik as "bankBik", bank_corr as "bankCorr", ogrnip, card_number as "cardNumber",
-        signature_url as "signatureUrl", notes"""
+        signature_url as "signatureUrl", notes,
+        assigned_project_history as "assignedProjectHistory" """
 
     SENSITIVE_STAFF_FIELDS = {
         "salary", "birthDate", "citizenship", "address", "emailPersonal", "phoneExtra",
@@ -411,6 +420,9 @@ def register_staff_module(app, deps):
                 status_code=409,
                 detail="Аккаунт уже связан с другой карточкой сотрудника",
             )
+        previous_assignments = current_staff_assignment_names(
+            cur, company_id, staff_id, project_name
+        )
         cur.execute(
             """UPDATE public.user_company_roles
                   SET active=FALSE,updated_at=NOW()
@@ -435,6 +447,13 @@ def register_staff_module(app, deps):
                 json.dumps(assigned_projects),
                 json.dumps(assigned_packages),
             ),
+        )
+        remember_removed_project_assignments(
+            cur,
+            company_id,
+            staff_id,
+            previous_assignments,
+            assigned_projects,
         )
         return {
             "id": user_id,
@@ -483,14 +502,17 @@ def register_staff_module(app, deps):
                     "SELECT 1 FROM public.user_company_roles membership "
                     "WHERE membership.company_id = public.staff.company_id "
                     "AND membership.staff_id = public.staff.id "
-                    "AND COALESCE(membership.active, TRUE) = TRUE "
                     "AND EXISTS ("
                     "SELECT 1 FROM jsonb_array_elements_text("
                     "COALESCE(membership.assigned_projects, '[]'::jsonb)"
                     ") assigned(name) WHERE assigned.name = ANY(%s)"
-                    ")))"
+                    ")) OR EXISTS ("
+                    "SELECT 1 FROM jsonb_array_elements_text("
+                    "COALESCE(assigned_project_history, '[]'::jsonb)"
+                    ") history(name) WHERE history.name = ANY(%s)"
+                    "))"
                 )
-                params.extend([projects, projects])
+                params.extend([projects, projects, projects])
             cur.execute(
                 "SELECT " + staff_columns(cur) + " FROM public.staff WHERE "
                 + " AND ".join(where) + " ORDER BY id",
@@ -575,6 +597,9 @@ def register_staff_module(app, deps):
             for k in list(d.keys()):
                 if d[k] is None:
                     d[k] = ""
+            d["assignedProjectHistory"] = safe_project_list(
+                d.get("assignedProjectHistory") or []
+            )
             result.append(d)
         return result
 
@@ -859,6 +884,9 @@ def register_staff_module(app, deps):
             company_id = actor["companyId"]
             project = _exact_project(cur, company_id, s.project)
             existing = _exact_staff(cur, company_id, id, lock="update", columns=staff_columns(cur))
+            previous_assignments = current_staff_assignment_names(
+                cur, company_id, id, existing.get("project") or ""
+            )
             values = list(_staff_tuple(s, existing))
             if actor.get("role") == "зам_директора":
                 if s.salary:
@@ -880,6 +908,20 @@ def register_staff_module(app, deps):
             access = _sync_staff_access(cur, s, company_id, id, project, actor)
             if access is None:
                 _link_staff_card_by_email(cur, company_id, id, s)
+            current_assignments = (
+                access.get("assignedProjects")
+                if access
+                else current_staff_assignment_names(
+                    cur, company_id, id, project["name"]
+                )
+            )
+            remember_removed_project_assignments(
+                cur,
+                company_id,
+                id,
+                previous_assignments,
+                current_assignments or [project["name"]],
+            )
             conn.commit()
             _notice_staff_password(access, actor)
             log_audit(

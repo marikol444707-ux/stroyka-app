@@ -24,6 +24,10 @@ const listField = (row, ...keys) => {
   return [];
 };
 
+export const STAFF_VIEW_ROLES = ['директор', 'зам_директора', 'бухгалтер', 'прораб', 'главный_инженер'];
+
+export const canViewProjectTeam = (role) => STAFF_VIEW_ROLES.includes(role);
+
 export const staffCompanyId = (row) => positiveId(row?.companyId ?? row?.company_id);
 
 export const projectCompanyId = (project) => positiveId(project?.companyId ?? project?.company_id);
@@ -34,10 +38,19 @@ export const staffHasActiveCompanyBinding = (row) => {
   return true;
 };
 
-export const staffAssignedProjectNames = (row = {}) => uniqueNames([
+export const staffCurrentProjectNames = (row = {}) => uniqueNames([
   row.project,
   ...listField(row, 'accessAssignedProjects', 'access_assigned_projects'),
+]);
+
+export const staffHistoricalProjectNames = (row = {}) => uniqueNames([
+  ...listField(row, 'assignedProjectHistory', 'assigned_project_history'),
   ...listField(row, 'lastAssignedProjects', 'last_assigned_projects'),
+]);
+
+export const staffAssignedProjectNames = (row = {}) => uniqueNames([
+  ...staffCurrentProjectNames(row),
+  ...staffHistoricalProjectNames(row),
 ]);
 
 export const staffAssignedToProject = (row, project) => {
@@ -46,11 +59,23 @@ export const staffAssignedToProject = (row, project) => {
   return staffAssignedProjectNames(row).includes(projectName);
 };
 
+export const staffCurrentlyAssignedToProject = (row, project) => {
+  const projectName = String(project?.name || '').trim();
+  if (!projectName) return false;
+  return staffCurrentProjectNames(row).includes(projectName);
+};
+
 export const staffIsArchivedMember = (row = {}) => {
   const status = String(row.status || '').trim();
   if (INACTIVE_STAFF_STATUSES.has(status)) return true;
   if (row.accessActive === false || row.access_active === false) return true;
   return Boolean(String(row.firedDate || row.fired_date || '').trim());
+};
+
+export const staffIsArchivedOnProject = (row, project) => {
+  if (!staffAssignedToProject(row, project)) return false;
+  if (staffIsArchivedMember(row)) return true;
+  return !staffCurrentlyAssignedToProject(row, project);
 };
 
 export const staffDisplayName = (row = {}) => {
@@ -92,7 +117,7 @@ export const projectTeamFromStaff = ({ staff = [], project, companyId } = {}) =>
     if (!staffAssignedToProject(row, project)) return;
     const member = toTeamMember(row);
     if (!member.name && !member.id) return;
-    if (staffIsArchivedMember(row)) archive.push(member);
+    if (staffIsArchivedOnProject(row, project)) archive.push(member);
     else active.push(member);
   });
   const byName = (left, right) => String(left.name || '').localeCompare(String(right.name || ''), 'ru');

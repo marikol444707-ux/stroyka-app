@@ -377,7 +377,9 @@ class StaffRoutesTest(unittest.TestCase):
         self.assertIn("company_id=%s", sql)
         self.assertIn("project = ANY(%s)", sql)
         self.assertIn("membership.assigned_projects", sql)
-        self.assertEqual(params, (4, ["Объект"], ["Объект"]))
+        self.assertIn("assigned_project_history", sql)
+        self.assertNotIn("COALESCE(membership.active, TRUE) = TRUE", sql)
+        self.assertEqual(params, (4, ["Объект"], ["Объект"], ["Объект"]))
 
     def test_create_derives_verified_company_and_project(self):
         app, conn, cursor = build([
@@ -412,16 +414,18 @@ class StaffRoutesTest(unittest.TestCase):
         )
         self.assertTrue(result["ok"])
         lookup_sql, lookup_params = cursor.calls[1]
-        update_sql, update_params = cursor.calls[2]
+        update_sql, update_params = next(
+            call for call in cursor.calls if call[0].startswith("UPDATE staff SET name=")
+        )
         self.assertIn("company_id=%s", lookup_sql)
         self.assertIn("company_scope_verified IS TRUE", lookup_sql)
         self.assertIn("FOR UPDATE", lookup_sql)
         self.assertEqual(lookup_params, (5, 4))
         self.assertIn("company_id=%s", update_sql)
         self.assertIn("company_scope_verified IS TRUE", update_sql)
-        self.assertEqual(update_params[-2:], (5, 4))
         self.assertIn("passport_series", lookup_sql)
         self.assertIn("bank_account", lookup_sql)
+        self.assertEqual(update_params[-2:], (5, 4))
         self.assertEqual(conn.commits, 1)
 
     def test_update_keeps_stored_inn_and_bank_when_form_sends_masks(self):
@@ -445,7 +449,9 @@ class StaffRoutesTest(unittest.TestCase):
                 passportSeries="45 **", passportNumber="****12",
             ),
         )
-        _update_sql, update_params = cursor.calls[2]
+        _update_sql, update_params = next(
+            call for call in cursor.calls if call[0].startswith("UPDATE staff SET name=")
+        )
         self.assertIn("770708389312", update_params)
         self.assertIn("40802810000000001234", update_params)
         self.assertIn("4510", update_params)
@@ -531,7 +537,7 @@ class StaffRoutesTest(unittest.TestCase):
         app, conn, cursor = build([
             {"row": {"id": 7}},
             {"rows": [{"id": 41, "company_id": 5, "email": "shared@example.test"}]},
-            {"row": None}, {"row": None}, {"rowcount": 1}, {"rowcount": 1},
+            {"row": None}, {"row": None}, {"row": None}, {"rowcount": 1}, {"rowcount": 1},
         ])
         created = call(app.routes[("POST", "/staff")], StaffModel(
             name="Новый", role="мастер", email="shared@example.test", systemRole="мастер"))
@@ -543,6 +549,7 @@ class StaffRoutesTest(unittest.TestCase):
         app, conn, cursor = build([
             {"row": {"id": 7}},
             {"rows": [{"id": 42, "company_id": 4, "shared": True}]},
+            {"row": None},
             {"row": None},
             {"row": None},
             {"rowcount": 1},
@@ -743,6 +750,71 @@ class StaffRoutesTest(unittest.TestCase):
         self.assertEqual(lookup_params, (8, 4))
         self.assertEqual(delete_params, (8, 5))
         self.assertEqual(conn.commits, 1)
+
+    def test_update_flow_records_removed_project_for_object_archive(self):
+        app, conn, cursor = build([
+            {"rows": [{"id": 22, "name": "Сад"}]},
+            {"row": {"id": 5, "project": "Школа", "name": "Мастер"}},
+            {"row": {"assigned_projects": ["Школа"]}},
+            {"rowcount": 1},
+            {"rows": [{"name": "Сад"}]},
+            {"rows": [{"id": 42, "company_id": 4, "email": "master@example.test", "role": "мастер", "shared": False}]},
+            {"rows": []},
+            {"rowcount": 1},
+            {"row": None},
+            {"row": None},
+            {"row": {"assigned_projects": ["Школа"]}},
+            {"rowcount": 1},
+            {"rowcount": 1},
+            {"rowcount": 1},
+            {"rowcount": 1},
+        ])
+        result = call(
+            app.routes[("PUT", "/staff/{id}")],
+            id=5,
+            s=StaffModel(
+                name="Мастер", role="мастер", project="Сад",
+                email="master@example.test", systemRole="мастер",
+                assignedProjects=["Сад"],
+            ),
+        )
+        self.assertTrue(result["ok"])
+        history_sql, history_params = next(
+            call for call in cursor.calls
+            if call[0].startswith("UPDATE public.staff") and "assigned_project_history" in call[0]
+        )
+        self.assertIn("UPDATE public.staff", history_sql)
+        self.assertIn("Школа", history_params[0])
+        self.assertEqual(history_params[1:], (5, 4))
+        self.assertEqual(conn.commits, 1)
+
+        listed, _listed_conn, _listed_cursor = build([
+            {"rows": [{
+                "id": 5, "name": "Мастер", "project": "Сад", "status": "Активен",
+                "assignedProjectHistory": ["Школа"],
+            }]},
+            {"rows": [{
+                "staff_id": 5, "accessUserId": 42, "accessEmail": "master@example.test",
+                "accessRole": "мастер", "accessAssignedProjects": ["Сад"],
+                "accessAssignedPackages": [], "accessActive": True,
+            }]},
+        ])
+        row = call(listed.routes[("GET", "/staff")])[0]
+        self.assertEqual(row["project"], "Сад")
+        self.assertEqual(row["assignedProjectHistory"], ["Школа"])
+        self.assertEqual(row["accessAssignedProjects"], ["Сад"])
+
+    def test_foreman_scope_includes_inactive_secondary_and_history(self):
+        app, _conn, cursor = build(
+            [{"rows": []}],
+            actors=[{"companyId": 4, "role": "прораб", "name": "Прораб"}],
+        )
+        call(app.routes[("GET", "/staff")], user={"role": "прораб"})
+        sql, params = cursor.calls[0]
+        self.assertIn("assigned_project_history", sql)
+        self.assertIn("membership.assigned_projects", sql)
+        self.assertNotIn("AND COALESCE(membership.active, TRUE) = TRUE", sql)
+        self.assertEqual(params[-1], ["Объект"])
 
     def test_aggregate_mode_is_rejected_before_query(self):
         app, _conn, cursor = build(context={"mode": "all_companies"})

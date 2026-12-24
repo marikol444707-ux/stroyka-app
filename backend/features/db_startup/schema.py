@@ -1035,6 +1035,7 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_work_journal_company_project_id
             ON work_journal(company_id, project_id);
         ALTER TABLE staff ADD COLUMN IF NOT EXISTS company_id INT;
+        ALTER TABLE staff ADD COLUMN IF NOT EXISTS assigned_project_history JSONB NOT NULL DEFAULT '[]'::jsonb;
         ALTER TABLE staff ADD COLUMN IF NOT EXISTS telegram_id VARCHAR(100);
         ALTER TABLE staff ADD COLUMN IF NOT EXISTS telegram_chat_id VARCHAR(100);
         ALTER TABLE interim_acts ADD COLUMN IF NOT EXISTS company_id INT;

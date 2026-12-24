@@ -61,6 +61,15 @@ test('archive members stay in a separate collapsed list', () => {
   expect(within(screen.getByTestId('project-team-active')).queryByText('Уволенный сотрудник')).toBeNull();
 });
 
+test.each(['сметчик', 'стройконтроль', 'технадзор'])('overview hides the team panel for %s without staff access', (role) => {
+  render(<ProjectOverviewTab project={project} ctx={overviewCtx({
+    companyContext: { selectedCompanyId: 2, selectedCompany: { role } },
+    staff: [],
+  })} />);
+  expect(screen.queryByRole('region', { name: 'Команда объекта' })).toBeNull();
+  expect(screen.queryByText('На объект пока никто не назначен.')).toBeNull();
+});
+
 test('overview desktop and mobile keep company isolation and skip name-based role binding', () => {
   const { rerender } = render(<ProjectOverviewTab project={project} ctx={overviewCtx()} />);
   expect(screen.getByRole('region', { name: 'Команда объекта' })).toBeInTheDocument();

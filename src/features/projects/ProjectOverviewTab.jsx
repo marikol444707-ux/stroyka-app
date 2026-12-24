@@ -4,6 +4,7 @@ import { journalRowMatchesProject } from '../work-journal/journalProjectMatch';
 import { contractsForProject } from './projectContractScope';
 import { formatRub } from '../../utils/formatMoney';
 import ProjectTeamPanel from './ProjectTeamPanel';
+import { canViewProjectTeam } from '../../utils/projectTeamUtils';
 
 export function contractGroups(contracts) {
   return {signed: contracts.filter(c=>c.status==='Подписан'), drafts: contracts.filter(c=>c.status==='Черновик')};
@@ -116,6 +117,7 @@ export default function ProjectOverviewTab({
         project={p}
         staff={ctx.staff}
         companyId={teamCompanyId}
+        staffAvailable={canViewProjectTeam(summaryRole)}
       />
 
       {isFinanceUser && (

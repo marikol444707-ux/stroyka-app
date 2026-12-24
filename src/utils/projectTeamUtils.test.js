@@ -59,6 +59,22 @@ test('archive keeps dismissed and unbound members apart from the active team', (
   });
 });
 
+test('moved employee stays in the old object archive and joins the new object team', () => {
+  const moved = {
+    id: 8, companyId: 2, name: 'Переведённый мастер', role: 'мастер', project: 'Сад', status: 'Активен',
+    accessUserId: 48, accessRole: 'мастер', accessActive: true,
+    accessAssignedProjects: ['Сад'], assignedProjectHistory: ['Школа'],
+  };
+  const school = projectTeamFromStaff({ staff: [moved], project, companyId: 2 });
+  const garden = projectTeamFromStaff({
+    staff: [moved], project: { id: 12, companyId: 2, name: 'Сад' }, companyId: 2,
+  });
+  expect(school.active).toEqual([]);
+  expect(school.archive.map(row => row.id)).toEqual([8]);
+  expect(garden.active.map(row => row.id)).toEqual([8]);
+  expect(garden.archive).toEqual([]);
+});
+
 test('same name does not copy a foreign company role or membership', () => {
   const team = projectTeamFromStaff({ staff, project, companyId: 2 });
   const namesake = team.active.find(row => row.id === 3);

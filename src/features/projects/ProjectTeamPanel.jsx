@@ -42,9 +42,12 @@ export default function ProjectTeamPanel({
   project,
   staff = [],
   companyId,
+  staffAvailable = true,
 }) {
   const [archiveOpen, setArchiveOpen] = useState(false);
   const team = projectTeamFromStaff({ staff, project, companyId });
+
+  if (!staffAvailable) return null;
 
   return (
     <section
