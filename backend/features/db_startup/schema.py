@@ -1,12 +1,15 @@
 """Startup schema moved verbatim from backend/main.py.
 
 main.py still calls init_db() while the process is starting, then
-ensure_agent_jobs_schema(get_db). The SQL text is unchanged.
+ensure_agent_jobs_schema(get_db). Fresh catalogs also receive the verified
+expense-owner columns and, when projects.budget is already exact numeric, the
+budget-adjustment receipt schema.
 """
 
 import json
 import time
 
+import psycopg2.extras
 from psycopg2.errors import DeadlockDetected, LockNotAvailable
 
 try:
@@ -189,7 +192,7 @@ def init_db():
             name VARCHAR(255),
             client VARCHAR(255),
             status VARCHAR(100),
-            budget FLOAT DEFAULT 0,
+            budget NUMERIC(14,2) DEFAULT 0,
             deadline VARCHAR(50),
             progress INT DEFAULT 0,
             tasks TEXT[] DEFAULT '{}',
@@ -1770,6 +1773,9 @@ def init_db():
             date VARCHAR(50),
             added_by VARCHAR(255),
             photo_url TEXT,
+            company_id INT,
+            project_id INT,
+            company_scope_verified BOOLEAN NOT NULL DEFAULT FALSE,
             created_at TIMESTAMP DEFAULT NOW()
         );
         ALTER TABLE own_expenses ADD COLUMN IF NOT EXISTS category VARCHAR(100);
@@ -1780,6 +1786,9 @@ def init_db():
         ALTER TABLE expenses ADD COLUMN IF NOT EXISTS own_expense_id INT;
         ALTER TABLE expenses ADD COLUMN IF NOT EXISTS source VARCHAR(100);
         ALTER TABLE expenses ADD COLUMN IF NOT EXISTS photo_url TEXT;
+        ALTER TABLE expenses ADD COLUMN IF NOT EXISTS company_id INT;
+        ALTER TABLE expenses ADD COLUMN IF NOT EXISTS project_id INT;
+        ALTER TABLE expenses ADD COLUMN IF NOT EXISTS company_scope_verified BOOLEAN NOT NULL DEFAULT FALSE;
         CREATE UNIQUE INDEX IF NOT EXISTS idx_expenses_own_expense_id ON expenses(own_expense_id) WHERE own_expense_id IS NOT NULL;
         CREATE TABLE IF NOT EXISTS unexpected_works (
             id SERIAL PRIMARY KEY,
@@ -2915,4 +2924,26 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_supply_requests_company_id ON supply_requests (company_id);
         """
     )
+    try:
+        from backend.features.accounting_exception_checks.schema_contract import (
+            ensure_accounting_ownership_schema,
+        )
+        from backend.features.project_budget_adjustments.schema import (
+            ensure_runtime_schema,
+        )
+    except ModuleNotFoundError:
+        from features.accounting_exception_checks.schema_contract import (
+            ensure_accounting_ownership_schema,
+        )
+        from features.project_budget_adjustments.schema import (
+            ensure_runtime_schema,
+        )
+    ensure_cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+    try:
+        ensure_accounting_ownership_schema(ensure_cur)
+        # Existing float budgets stay untouched here; Alembic converts them
+        # only after the lossless audit. New catalogs already use NUMERIC.
+        ensure_runtime_schema(ensure_cur, allow_budget_conversion=False)
+    finally:
+        ensure_cur.close()
     conn.close()
