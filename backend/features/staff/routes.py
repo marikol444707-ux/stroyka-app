@@ -27,6 +27,10 @@ try:
         clean_reason,
     )
     from backend.features.personal_data.records import mask_staff_row, plain_merged, reveal_staff_row, staff_write_values
+    from backend.features.staff.assignment_history import (
+        current_staff_assignment_names,
+        remember_removed_project_assignments,
+    )
 except ModuleNotFoundError:
     from auth import hash_password, _revoke_user_sessions
     from features.personal_data.masking import (
@@ -35,6 +39,10 @@ except ModuleNotFoundError:
         clean_reason,
     )
     from features.personal_data.records import mask_staff_row, plain_merged, reveal_staff_row, staff_write_values
+    from features.staff.assignment_history import (
+        current_staff_assignment_names,
+        remember_removed_project_assignments,
+    )
 
 
 class StaffModel(BaseModel):
@@ -223,7 +231,8 @@ def register_staff_module(app, deps):
         employment_type as "employmentType", hired_date as "hiredDate", fired_date as "firedDate",
         status, brigade, bank_account as "bankAccount", bank_name as "bankName",
         bank_bik as "bankBik", bank_corr as "bankCorr", ogrnip, card_number as "cardNumber",
-        signature_url as "signatureUrl", notes"""
+        signature_url as "signatureUrl", notes,
+        assigned_project_history as "assignedProjectHistory" """
 
     SENSITIVE_STAFF_FIELDS = {
         "salary", "birthDate", "citizenship", "address", "emailPersonal", "phoneExtra",
@@ -428,6 +437,9 @@ def register_staff_module(app, deps):
                 status_code=409,
                 detail="Аккаунт уже связан с другой карточкой сотрудника",
             )
+        previous_assignments = current_staff_assignment_names(
+            cur, company_id, staff_id, project_name
+        )
         cur.execute(
             """UPDATE public.user_company_roles
                   SET active=FALSE,updated_at=NOW()
@@ -452,6 +464,13 @@ def register_staff_module(app, deps):
                 json.dumps(assigned_projects),
                 json.dumps(assigned_packages),
             ),
+        )
+        remember_removed_project_assignments(
+            cur,
+            company_id,
+            staff_id,
+            previous_assignments,
+            assigned_projects,
         )
         return {
             "id": user_id,
@@ -494,8 +513,23 @@ def register_staff_module(app, deps):
                 projects = user_project_names(actor)
                 if not projects:
                     return []
-                where.append("project = ANY(%s)")
-                params.append(projects)
+                where.append(
+                    "("
+                    "project = ANY(%s) OR EXISTS ("
+                    "SELECT 1 FROM public.user_company_roles membership "
+                    "WHERE membership.company_id = public.staff.company_id "
+                    "AND membership.staff_id = public.staff.id "
+                    "AND EXISTS ("
+                    "SELECT 1 FROM jsonb_array_elements_text("
+                    "COALESCE(membership.assigned_projects, '[]'::jsonb)"
+                    ") assigned(name) WHERE assigned.name = ANY(%s)"
+                    ")) OR EXISTS ("
+                    "SELECT 1 FROM jsonb_array_elements_text("
+                    "COALESCE(assigned_project_history, '[]'::jsonb)"
+                    ") history(name) WHERE history.name = ANY(%s)"
+                    "))"
+                )
+                params.extend([projects, projects, projects])
             cur.execute(
                 "SELECT " + staff_columns(cur) + " FROM public.staff WHERE "
                 + " AND ".join(where) + " ORDER BY id",
@@ -503,44 +537,63 @@ def register_staff_module(app, deps):
             )
             rows = cur.fetchall()
             access_by_staff = {}
-            if role in staff_full_view_roles:
+            if role in staff_view_roles:
                 cur.execute(
-                    """SELECT membership.staff_id,
+                    """SELECT DISTINCT ON (membership.staff_id)
+                              membership.staff_id,
                               account.id AS "accessUserId",
                               account.email AS "accessEmail",
                               membership.role AS "accessRole",
                               membership.assigned_projects AS "accessAssignedProjects",
-                              membership.assigned_packages AS "accessAssignedPackages"
+                              membership.assigned_packages AS "accessAssignedPackages",
+                              (COALESCE(membership.active,TRUE)=TRUE
+                               AND COALESCE(account.active,TRUE)=TRUE) AS "accessActive"
                          FROM public.user_company_roles membership
                          JOIN public.users account ON account.id=membership.user_id
                         WHERE membership.company_id=%s
                           AND membership.staff_id IS NOT NULL
-                          AND COALESCE(membership.active,TRUE)=TRUE
-                          AND COALESCE(account.active,TRUE)=TRUE
-                        ORDER BY membership.staff_id""",
+                        ORDER BY membership.staff_id,
+                                 (COALESCE(membership.active,TRUE)=TRUE
+                                  AND COALESCE(account.active,TRUE)=TRUE) DESC,
+                                 membership.id DESC""",
                     (company_id,),
                 )
                 for access_row in cur.fetchall():
                     staff_id = _positive_int(_row_value(access_row, "staff_id", 0))
                     if staff_id is None:
                         continue
-                    access_by_staff[staff_id] = {
-                        "accessUserId": _positive_int(
-                            _row_value(access_row, "accessUserId", 1)
-                        ),
-                        "accessEmail": str(
-                            _row_value(access_row, "accessEmail", 2) or ""
-                        ).strip(),
-                        "accessRole": str(
-                            _row_value(access_row, "accessRole", 3) or ""
-                        ).strip(),
-                        "accessAssignedProjects": safe_project_list(
-                            _row_value(access_row, "accessAssignedProjects", 4) or []
-                        ),
-                        "accessAssignedPackages": safe_project_list(
-                            _row_value(access_row, "accessAssignedPackages", 5) or []
-                        ),
-                    }
+                    raw_active = _row_value(access_row, "accessActive", 6)
+                    access_active = True if raw_active is None else bool(raw_active)
+                    assigned_projects = safe_project_list(
+                        _row_value(access_row, "accessAssignedProjects", 4) or []
+                    )
+                    assigned_packages = safe_project_list(
+                        _row_value(access_row, "accessAssignedPackages", 5) or []
+                    )
+                    access_role = str(
+                        _row_value(access_row, "accessRole", 3) or ""
+                    ).strip()
+                    if access_active:
+                        access_by_staff[staff_id] = {
+                            "accessActive": True,
+                            "accessUserId": _positive_int(
+                                _row_value(access_row, "accessUserId", 1)
+                            ),
+                            "accessRole": access_role,
+                            "accessAssignedProjects": assigned_projects,
+                            "accessAssignedPackages": assigned_packages,
+                        }
+                        if role in staff_full_view_roles:
+                            access_by_staff[staff_id]["accessEmail"] = str(
+                                _row_value(access_row, "accessEmail", 2) or ""
+                            ).strip()
+                    else:
+                        access_by_staff[staff_id] = {
+                            "accessActive": False,
+                            "lastAccessRole": access_role,
+                            "lastAssignedProjects": assigned_projects,
+                            "lastAssignedPackages": assigned_packages,
+                        }
         result = []
         for r in rows:
             d = dict(r)
@@ -549,9 +602,9 @@ def register_staff_module(app, deps):
                 d = _sanitize_staff_for_project_roles(d)
             elif role in staff_full_view_roles:
                 d = mask_staff_row(d)
-                d["companyId"] = company_id
             else:
                 d = _sanitize_staff_for_project_roles(d)
+            d["companyId"] = company_id
             if role in ("зам_директора", "главный_инженер"):
                 d.pop("salary", None)
             if role == "главный_инженер":
@@ -561,6 +614,9 @@ def register_staff_module(app, deps):
             for k in list(d.keys()):
                 if d[k] is None:
                     d[k] = ""
+            d["assignedProjectHistory"] = safe_project_list(
+                d.get("assignedProjectHistory") or []
+            )
             result.append(d)
         return result
 
@@ -845,6 +901,9 @@ def register_staff_module(app, deps):
             company_id = actor["companyId"]
             project = _exact_project(cur, company_id, s.project)
             existing = _exact_staff(cur, company_id, id, lock="update", columns=staff_columns(cur))
+            previous_assignments = current_staff_assignment_names(
+                cur, company_id, id, existing.get("project") or ""
+            )
             values = list(_staff_tuple(s, existing))
             if actor.get("role") == "зам_директора":
                 if s.salary:
@@ -866,6 +925,20 @@ def register_staff_module(app, deps):
             access = _sync_staff_access(cur, s, company_id, id, project, actor)
             if access is None:
                 _link_staff_card_by_email(cur, company_id, id, s)
+            current_assignments = (
+                access.get("assignedProjects")
+                if access
+                else current_staff_assignment_names(
+                    cur, company_id, id, project["name"]
+                )
+            )
+            remember_removed_project_assignments(
+                cur,
+                company_id,
+                id,
+                previous_assignments,
+                current_assignments or [project["name"]],
+            )
             conn.commit()
             _notice_staff_password(access, actor)
             log_audit(

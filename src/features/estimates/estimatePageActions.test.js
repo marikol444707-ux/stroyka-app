@@ -32,6 +32,51 @@ describe('estimate preview HTML', () => {
     expect(preview.querySelector('[onerror], [onclick], [onload]')).toBeNull();
     expect(preview.querySelector('a[href^="javascript:"]')).toBeNull();
   });
+
+  test('keeps contractual and internal preview totals in separate rows', () => {
+    const html = buildEstimatePreviewHtml({
+      estimate: {
+        name: 'Смета',
+        sections: [{name: 'Отделка', items: [{name: 'Штукатурка', unit: 'м2', quantity: 10, priceWork: 500, executionPricePerUnit: 200}]}],
+      },
+      estimateItemMaterialSum: () => 0,
+      estimateItemTotal: () => 5000,
+      estimateItemInternalUnitPrice: () => 200,
+      estimateItemInternalTotal: () => 2000,
+      estimateInternalTotal: () => 2000,
+      estimateItemTypeMeta: () => ({label: 'Работа'}),
+      normalizeEstimateItemType: () => 'work',
+      estimateMeasurementBasisMeta: () => ({label: 'Смета'}),
+      estimateMeasurementBasisOf: () => 'estimate',
+      showContractMoney: true,
+      showInternalMoney: true,
+    });
+    expect(html).toContain('Сумма дог.');
+    expect(html).toContain('Сумма внутр.');
+    expect(html).toContain('Договорная стоимость:');
+    expect(html).toContain('Внутренняя стоимость:');
+    expect(html).not.toContain('ИТОГО:');
+  });
+
+  test('omits money columns from a restricted role preview', () => {
+    const html = buildEstimatePreviewHtml({
+      estimate: {
+        name: 'Смета',
+        sections: [{name: 'Отделка', items: [{name: 'Штукатурка', unit: 'м2', quantity: 10, priceWork: 500, executionPricePerUnit: 200}]}],
+      },
+      estimateItemMaterialSum: () => 0,
+      estimateItemTotal: () => 5000,
+      estimateItemTypeMeta: () => ({label: 'Работа'}),
+      normalizeEstimateItemType: () => 'work',
+      estimateMeasurementBasisMeta: () => ({label: 'Смета'}),
+      estimateMeasurementBasisOf: () => 'estimate',
+      showContractMoney: false,
+      showInternalMoney: false,
+    });
+    expect(html).not.toContain('Цена работ');
+    expect(html).not.toContain('Цена внутр.');
+    expect(html).not.toContain('Договорная стоимость:');
+  });
 });
 
 describe('hidden works detection result', () => {

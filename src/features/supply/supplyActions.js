@@ -54,6 +54,7 @@ export const createSupplyActions = ({
   user,
   companyContext = {},
   supplyRequestCreationRef = { current: false },
+  offerSelectionRef = { current: new Map() },
 }) => {
   const currentUser = user || {};
   const canDispatch = ['директор', 'зам_директора', 'снабженец'].includes(companyContext?.selectedCompany?.role || currentUser.role);
@@ -490,34 +491,44 @@ export const createSupplyActions = ({
     await refreshData('supply');
   };
 
-  const selectSupplierOffer = async (offerId, itemPositions) => {
-    if (!itemPositions && !(await confirmAction('Выбрать это КП? Остальные КП по этой заявке будут отклонены.'))) return false;
-    const unconfirmed = 'Сервер не подтвердил выбор КП. Обновите заявку и проверьте статус перед повтором.';
-    const fail = reason => {
-      if (itemPositions) throw new Error(reason);
-      alert('Не удалось утвердить КП: ' + reason);
-      return false;
-    };
-    let response;
+  const selectSupplierOffer = async (offerId, itemPositions, options = {}) => {
+    const pending = offerSelectionRef.current.get(offerId);
+    if (pending) return pending;
+    const run = (async () => {
+      if (!itemPositions && !options.skipConfirm && !(await confirmAction('Выбрать это КП? Остальные КП по этой заявке будут отклонены.'))) return false;
+      const unconfirmed = 'Сервер не подтвердил выбор КП. Обновите заявку и проверьте статус перед повтором.';
+      const fail = reason => {
+        if (itemPositions) throw new Error(reason);
+        alert('Не удалось утвердить КП: ' + reason);
+        return false;
+      };
+      let response;
+      try {
+        response = await fetch(API + '/supplier-offers/' + offerId, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'select', ...(itemPositions ? {itemPositions} : {}) }),
+        });
+      } catch (_) {
+        return fail(unconfirmed);
+      }
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || data?.detail || data?.error) {
+        return fail(data?.detail || data?.error || String(response.status));
+      }
+      if (Number(data?.id) !== Number(offerId) || data?.status !== 'Утверждено') {
+        return fail(unconfirmed);
+      }
+      notify(data?.idempotent ? 'Заказ по этому КП уже создан' : 'КП утверждено', 'supply');
+      await refreshData();
+      return true;
+    })();
+    offerSelectionRef.current.set(offerId, run);
     try {
-      response = await fetch(API + '/supplier-offers/' + offerId, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'select', ...(itemPositions ? {itemPositions} : {}) }),
-      });
-    } catch (_) {
-      return fail(unconfirmed);
+      return await run;
+    } finally {
+      if (offerSelectionRef.current.get(offerId) === run) offerSelectionRef.current.delete(offerId);
     }
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || data?.detail || data?.error) {
-      return fail(data?.detail || data?.error || String(response.status));
-    }
-    if (Number(data?.id) !== Number(offerId) || data?.status !== 'Утверждено') {
-      return fail(unconfirmed);
-    }
-    notify('КП утверждено', 'supply');
-    await refreshData();
-    return true;
   };
 
   const rejectSupplierOffer = async (offerId) => {
@@ -698,20 +709,7 @@ export const createSupplyActions = ({
     setNewOffer(createSupplierOfferForm());
   };
 
-  const approveOffer = async (offer) => {
-    const r = await fetch(API + '/supplier-offers/' + offer.id, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'select' }),
-    });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok || data.detail || data.error) {
-      alert('Не удалось утвердить КП: ' + (data.detail || data.error || r.status));
-      return;
-    }
-    notify('КП утверждено', 'supply');
-    await refreshData();
-  };
+  const approveOffer = async (offer) => selectSupplierOffer(offer.id, undefined, { skipConfirm: true });
 
   return {
     approveOffer,

@@ -174,7 +174,10 @@ class WorkAcceptanceBoundaryPostgresTests(unittest.TestCase):
                     deadline = time.monotonic() + 3
                     while time.monotonic() < deadline:
                         waiting = self.sql("""SELECT count(*) FROM pg_stat_activity WHERE datname=current_database()
-                            AND wait_event_type='Lock' AND query LIKE 'LOCK TABLE materials, warehouse_main, projects%%'""")[0][0]
+                            AND (
+                                (wait_event_type='Lock' AND query LIKE 'LOCK TABLE materials, warehouse_main, projects%%')
+                                OR (wait_event='advisory' AND query LIKE '%%pg_advisory_xact_lock(721014)%%')
+                            )""")[0][0]
                         if waiting or second.done():
                             break
                         time.sleep(0.02)

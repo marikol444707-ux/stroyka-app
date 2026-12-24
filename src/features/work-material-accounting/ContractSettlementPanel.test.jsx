@@ -45,6 +45,21 @@ test('a user allowed to create acts without payment rights cannot enter payments
   expect(screen.getByText(/Сформировать акт/)).toBeInTheDocument();
 });
 
+test('preview lists only unacted accepted works and saved acts keep their journal rows', () => {
+  useLedger.mockReturnValue({
+    data: {
+      ...data,
+      eligibleWorks: [{ id: 21, description: 'Новая работа', room_name: 'Кухня', quantity: 2, unit: 'м2', execution_total: 10 }],
+      acts: [{ ...act, snapshot: { periodFrom: '2026-12-01', periodTo: '2026-12-22', works: [{ id: 11 }, { id: 12 }] } }],
+    },
+    submit,
+  });
+  render(<ContractSettlementPanel {...props} />);
+  expect(screen.getByText(/ещё не включены в акт/)).toBeInTheDocument();
+  expect(screen.getByText(/Работы: 1/)).toBeInTheDocument();
+  expect(screen.getByText(/работ: 2/)).toBeInTheDocument();
+});
+
 test('a new contract does not inherit the previous period or draft amount', () => {
   const view = render(<ContractSettlementPanel {...props} />);
   change(/Работы с даты/, '2026-12-22');

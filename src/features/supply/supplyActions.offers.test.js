@@ -58,6 +58,31 @@ describe('selectSupplierOffer', () => {
     expect(deps.refreshData).toHaveBeenCalledTimes(1);
     expect(window.alert).not.toHaveBeenCalled();
   });
+
+  it('treats a repeated approval as the already created order', async () => {
+    global.fetch.mockResolvedValue({ ok: true, status: 200, json: async () => ({ id: 42, status: 'Утверждено', idempotent: true }) });
+    const deps = { API: '/api', notify: jest.fn(), refreshData: jest.fn() };
+
+    await expect(createSupplyActions(deps).selectSupplierOffer(42)).resolves.toBe(true);
+
+    expect(deps.notify).toHaveBeenCalledWith('Заказ по этому КП уже создан', 'supply');
+    expect(window.alert).not.toHaveBeenCalled();
+  });
+
+  it('sends one select while the first choice is still in flight', async () => {
+    let finish;
+    global.fetch.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    const deps = { API: '/api', notify: jest.fn(), refreshData: jest.fn(), offerSelectionRef: { current: new Map() } };
+    const actions = createSupplyActions(deps);
+    const first = actions.selectSupplierOffer(42);
+    const second = actions.selectSupplierOffer(42);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    finish({ ok: true, status: 200, json: async () => ({ id: 42, status: 'Утверждено' }) });
+    await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
+    expect(deps.refreshData).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('scoped quote approval confirmation', () => {
