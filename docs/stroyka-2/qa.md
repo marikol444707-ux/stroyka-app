@@ -26,7 +26,7 @@
 | [QA-14](https://github.com/marikol444707-ux/stroyka-app/issues/612#issuecomment-8022430830) | P2 | [F013](functions-001-044.md#f013) | После сохранения обмеров обновить зависимые значения без ручной перезагрузки |
 | [QA-15](https://github.com/marikol444707-ux/stroyka-app/issues/612#issuecomment-8025438289) | P1 | [F030](functions-001-044.md#f030) | На коммерческом объекте мастер сдаёт 3,25 с фото. Сверить раздельно 391,95 и 489,94 для исполнителя и заказчика |
 | [QA-16](https://github.com/marikol444707-ux/stroyka-app/issues/612#issuecomment-8026013709) | P1 | [F005](functions-001-044.md#f005) | Сообщение №201 видно в чате, история доступна |
-| [QA-17](https://github.com/marikol444707-ux/stroyka-app/issues/612#issuecomment-8028139626) | P2 | [F076](functions-045-087.md#f076) | Сотрудник видит свою выдачу 800,05 на карту в «Моих тратах». Два проверенных чека 300,03 и 500,02 закрывают остаток |
+| [QA-17](https://github.com/marikol444707-ux/stroyka-app/issues/612#issuecomment-8028139626) | P2 | [F077](functions-045-087.md#f077) | Сотрудник видит свою выдачу 800,05 на карту в «Моих тратах». Два проверенных чека 300,03 и 500,02 закрывают остаток |
 
 ## Сверка исходных замечаний
 
