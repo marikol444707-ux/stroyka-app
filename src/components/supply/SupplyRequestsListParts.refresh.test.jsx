@@ -64,6 +64,8 @@ it('shows the person who actually approved the quote', async () => {
   ]}));
   render(<OffersBlock {...props} supplierOffers={[{...offer, status: 'Утверждено'}]} />);
   expect(await screen.findByText('Утвердил: Ирина Снабженец, снабженец')).toBeInTheDocument();
+  expect(screen.getByText('Заказ поставщику уже создан')).toBeInTheDocument();
+  expect(screen.queryByRole('button', {name: 'Выбрать'})).not.toBeInTheDocument();
 });
 
 it('keeps comparison discoverable and explains the missing response', () => {
