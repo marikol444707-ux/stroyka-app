@@ -172,7 +172,10 @@ class StaffRoutesTest(unittest.TestCase):
         access_sql, access_params = cursor.calls[1]
         self.assertIn("FROM public.user_company_roles", access_sql)
         self.assertIn("membership.staff_id IS NOT NULL", access_sql)
+        self.assertIn("membership.company_id=%s", access_sql)
         self.assertEqual(access_params, (4,))
+        self.assertEqual(result[0]["companyId"], 4)
+        self.assertTrue(result[0]["accessActive"])
 
     def test_chief_engineer_list_omits_salary_and_payment_type(self):
         app, _conn, _cursor = build([
@@ -183,6 +186,52 @@ class StaffRoutesTest(unittest.TestCase):
         self.assertEqual(result[0]["name"], "Инженер")
         self.assertNotIn("salary", result[0])
         self.assertNotIn("payType", result[0])
+        self.assertEqual(result[0]["companyId"], 4)
+
+    def test_inactive_membership_keeps_last_object_assignment_without_active_role(self):
+        app, _conn, cursor = build([
+            {"rows": [{"id": 8, "name": "Уволенный", "project": "Объект", "status": "Уволен"}]},
+            {"rows": [{
+                "staff_id": 8,
+                "accessUserId": 77,
+                "accessEmail": "fired@example.test",
+                "accessRole": "мастер",
+                "accessAssignedProjects": ["Объект"],
+                "accessAssignedPackages": ["Кровля"],
+                "accessActive": False,
+            }]},
+        ])
+        row = call(app.routes[("GET", "/staff")])[0]
+        self.assertFalse(row["accessActive"])
+        self.assertEqual(row["lastAccessRole"], "мастер")
+        self.assertEqual(row["lastAssignedProjects"], ["Объект"])
+        self.assertEqual(row["lastAssignedPackages"], ["Кровля"])
+        self.assertNotIn("accessUserId", row)
+        self.assertNotIn("accessRole", row)
+        self.assertNotIn("accessEmail", row)
+        access_sql, access_params = cursor.calls[1]
+        self.assertIn("membership.company_id=%s", access_sql)
+        self.assertEqual(access_params, (4,))
+
+    def test_foreman_sees_assignment_role_without_account_email(self):
+        app, _conn, _cursor = build([
+            {"rows": [{"id": 5, "name": "Мастер", "project": "Объект"}]},
+            {"rows": [{
+                "staff_id": 5,
+                "accessUserId": 42,
+                "accessEmail": "hidden@example.test",
+                "accessRole": "мастер",
+                "accessAssignedProjects": ["Объект"],
+                "accessAssignedPackages": ["Отделка"],
+                "accessActive": True,
+            }]},
+        ], actors=[{"companyId": 4, "role": "прораб", "name": "Прораб"}])
+        row = call(app.routes[("GET", "/staff")], user={"role": "прораб"})[0]
+        self.assertEqual(row["accessUserId"], 42)
+        self.assertEqual(row["accessRole"], "мастер")
+        self.assertEqual(row["accessAssignedPackages"], ["Отделка"])
+        self.assertNotIn("accessEmail", row)
+        self.assertEqual(row["companyId"], 4)
 
     def test_current_user_link_creates_director_staff_and_links_exact_membership(self):
         actor = {
@@ -327,7 +376,8 @@ class StaffRoutesTest(unittest.TestCase):
         sql, params = cursor.calls[0]
         self.assertIn("company_id=%s", sql)
         self.assertIn("project = ANY(%s)", sql)
-        self.assertEqual(params, (4, ["Объект"]))
+        self.assertIn("membership.assigned_projects", sql)
+        self.assertEqual(params, (4, ["Объект"], ["Объект"]))
 
     def test_create_derives_verified_company_and_project(self):
         app, conn, cursor = build([
