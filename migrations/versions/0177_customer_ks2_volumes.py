@@ -1,8 +1,8 @@
 """Occupy accepted journal volume on customer KS-2 drafts and signed copies."""
 from alembic import op
 
-revision = "0176_customer_ks2_volumes"
-down_revision = "0175_fresh_runtime_schema"
+revision = "0177_customer_ks2_volumes"
+down_revision = "0176_staff_assignment_history"
 branch_labels = None
 depends_on = None
 

@@ -23,7 +23,7 @@ class CustomerKsVolumesPostgresTest(unittest.TestCase):
     def setUp(self):
         from ..customer_cabinet.test_extra_works_postgres import CustomerExtraWorksTests
         CustomerExtraWorksTests.prepare_customer_contracts(self)
-        migration = import_module("migrations.versions.0176_customer_ks2_volumes")
+        migration = import_module("migrations.versions.0177_customer_ks2_volumes")
         if not self.sql("SELECT to_regclass('public.customer_ks2_volumes')")[0][0]:
             with patch.object(migration.op, "execute", self.sql):
                 migration.upgrade()
@@ -122,3 +122,42 @@ class CustomerKsVolumesPostgresTest(unittest.TestCase):
             docDate="2026-12-16", counterparty="ООО Заказчик", amount=100, signStatus="На подписи",
             scanUrl=self.scan("ks3-filled-volumes"), basisContractDocumentId=basis,
             journalVolumes=[{"journalId": self.journal, "quantity": "5"}]), expected=409)
+
+    def test_type_change_and_explicit_clear_release_ks2_reservation(self):
+        basis = self.contract()
+        first, _ = self.draft_ks2("2-H", "20", basis)
+        self.api(self.director, "POST", "/project-documents", dict(
+            projectId=self.project, side="customer", docType="Акт КС-2", number="2-I",
+            docDate="2026-12-16", counterparty="ООО Заказчик", amount=100, signStatus="На подписи",
+            scanUrl=self.scan("ks2-full-blocked"), basisContractDocumentId=basis,
+            journalVolumes=[{"journalId": self.journal, "quantity": "25"}]), expected=409)
+        self.api(self.director, "PUT", f"/project-documents/{first['id']}", dict(notes="Частичная правка без объёмов"))
+        self.assertEqual(self.sql("SELECT count(*) FROM customer_ks2_volumes WHERE ks2_id=%s",
+                                  (first["id"],))[0][0], 1)
+        self.api(self.director, "POST", "/project-documents", dict(
+            projectId=self.project, side="customer", docType="Акт КС-2", number="2-J",
+            docDate="2026-12-16", counterparty="ООО Заказчик", amount=100, signStatus="На подписи",
+            scanUrl=self.scan("ks2-still-blocked"), basisContractDocumentId=basis,
+            journalVolumes=[{"journalId": self.journal, "quantity": "25"}]), expected=409)
+        self.api(self.director, "PUT", f"/project-documents/{first['id']}", dict(docType="Прочее"))
+        self.assertEqual(self.sql("SELECT count(*) FROM customer_ks2_volumes WHERE ks2_id=%s",
+                                  (first["id"],))[0][0], 0)
+        full, _ = self.draft_ks2("2-K", "25", basis)
+        self.assertEqual(self.sql("SELECT quantity FROM customer_ks2_volumes WHERE ks2_id=%s",
+                                  (full["id"],))[0][0], 25)
+        self.api(self.director, "DELETE", f"/project-documents/{full['id']}")
+        held, _ = self.draft_ks2("2-L", "20", basis)
+        self.api(self.director, "PUT", f"/project-documents/{held['id']}", dict(journalVolumes=[]))
+        self.assertEqual(self.sql("SELECT count(*) FROM customer_ks2_volumes WHERE ks2_id=%s",
+                                  (held["id"],))[0][0], 0)
+        again, _ = self.draft_ks2("2-M", "25", basis)
+        self.assertEqual(self.sql("SELECT quantity FROM customer_ks2_volumes WHERE ks2_id=%s",
+                                  (again["id"],))[0][0], 25)
+        self.api(self.director, "DELETE", f"/project-documents/{again['id']}")
+        sided, _ = self.draft_ks2("2-N", "20", basis)
+        self.api(self.director, "PUT", f"/project-documents/{sided['id']}", dict(side="contractor"))
+        self.assertEqual(self.sql("SELECT count(*) FROM customer_ks2_volumes WHERE ks2_id=%s",
+                                  (sided["id"],))[0][0], 0)
+        last, _ = self.draft_ks2("2-O", "25", basis)
+        self.assertEqual(self.sql("SELECT quantity FROM customer_ks2_volumes WHERE ks2_id=%s",
+                                  (last["id"],))[0][0], 25)
