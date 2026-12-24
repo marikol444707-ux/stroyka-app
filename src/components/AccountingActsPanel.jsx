@@ -18,6 +18,7 @@ import {
 import { API } from '../api';
 import ContractSettlementPanel from '../features/work-material-accounting/ContractSettlementPanel';
 import { formatRub } from '../utils/formatMoney';
+import { journalActClaims, journalActLabel } from '../utils/actedWorkJournal';
 import FormErrorNotice from './common/FormErrorNotice';
 
 export default function AccountingActsPanel({
@@ -66,6 +67,7 @@ export default function AccountingActsPanel({
   const [actionError, setActionError] = React.useState('');
   const isFinanceUser = typeof isFinanceRole === 'function' ? isFinanceRole() : Boolean(isFinanceRole);
   const filteredInterimActs = (interimActs || []).filter(act => matchSearch(listSearch, act.masterName, act.project));
+  const journalClaims = journalActClaims(interimActs);
   const workPayTotal = (work) => Number(work.executionTotal ?? work.execution_total ?? 0);
   const parseActWorkIds = (act) => {
     const raw = act?.workJournalIds ?? act?.work_journal_ids ?? [];
@@ -215,6 +217,11 @@ export default function AccountingActsPanel({
                                       <div style={{ flex: 1, minWidth: 0 }}>
                                         <span style={{ color: C.text }}>{work.description}</span>
                                         {work._kind === 'estimate_change' && <span style={{ marginLeft: '4px', color: C.warning, fontSize: '10px' }}>🆕 непредв.</span>}
+                                        {work._kind === 'journal' && journalClaims.get(Number(work.id)) && (
+                                          <span style={{ marginLeft: '4px', color: C.accent, fontSize: '10px', fontWeight: 700 }}>
+                                            {journalActLabel(journalClaims.get(Number(work.id)))}
+                                          </span>
+                                        )}
                                         <span style={{ color: C.textMuted, marginLeft: '4px' }}>{fmtMeasure(work.quantity, work.unit)}</span>
                                       </div>
                                       <b style={{ color: C.text, whiteSpace: 'nowrap' }}>{formatRub(work._kind === 'journal' ? workPayTotal(work) : Number(work.total || 0))}</b>

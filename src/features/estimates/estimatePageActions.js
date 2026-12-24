@@ -3,11 +3,16 @@ import { applyConfirmedEstimateStatuses, estimateMutationPayload, estimateSaveFa
 import { resolveEstimatePackage } from '../../utils/estimatePackage';
 import {
   activeEstimateFromList,
+  estimateInternalTotal,
+  estimateItemInternalTotal,
+  estimateItemInternalUnitPrice,
   normalizeImportedEstimateItem,
 } from '../../utils/estimateUtils';
+
 import { createEstimateChatActions } from './estimateChatActions';
 import { createEstimateVersionActions } from './estimateVersionActions';
 import { formatRub } from '../../utils/formatMoney';
+import { canSeeEstimateContractMoney, canSeeEstimateInternalMoney, estimateRoleForContext } from './estimateAccess';
 
 export const ESTIMATE_IMPORT_MAX_BYTES = 15 * 1024 * 1024;
 
@@ -26,20 +31,37 @@ export const buildEstimatePreviewHtml = ({
   estimate,
   estimateItemMaterialSum,
   estimateItemTotal,
+  estimateItemInternalUnitPrice,
+  estimateItemInternalTotal,
+  estimateInternalTotal,
   estimateItemTypeMeta,
   normalizeEstimateItemType,
   estimateMeasurementBasisMeta,
   estimateMeasurementBasisOf,
+  showContractMoney = true,
+  showInternalMoney = false,
 }) => {
   const sections = Array.isArray(estimate?.sections) ? estimate.sections : [];
-  const total = sections
-    .flatMap(section => section.items || [])
-    .reduce((sum, item) => sum + estimateItemTotal(item), 0);
+  const items = sections.flatMap(section => section.items || []);
+  const total = items.reduce((sum, item) => sum + estimateItemTotal(item), 0);
+  const internalTotal = typeof estimateInternalTotal === 'function' ? estimateInternalTotal(estimate) : 0;
+  const moneyHeaders = (showContractMoney ? '<th>Цена работ</th><th>Материалы</th><th>Сумма дог.</th>' : '')
+    + (showInternalMoney ? '<th>Цена внутр.</th><th>Сумма внутр.</th>' : '');
+  const colSpan = 6 + (showContractMoney ? 3 : 0) + (showInternalMoney ? 2 : 0);
   const rows = sections.flatMap(section => [
-    `<tr><td colspan="9"><b>${escapeHtmlText(section.name)}</b></td></tr>`,
+    `<tr><td colspan="${colSpan}"><b>${escapeHtmlText(section.name)}</b></td></tr>`,
     ...(section.items || []).map((item, index) => {
       const type = estimateItemTypeMeta(normalizeEstimateItemType(item, section.name));
       const basis = estimateMeasurementBasisMeta(estimateMeasurementBasisOf(item, section.name));
+      const contractCells = showContractMoney
+        ? `<td>${Number(item.priceWork || 0).toLocaleString()}</td>`
+          + `<td>${Math.round(estimateItemMaterialSum(item)).toLocaleString()}</td>`
+          + `<td>${Math.round(estimateItemTotal(item)).toLocaleString()}</td>`
+        : '';
+      const internalCells = showInternalMoney
+        ? `<td>${Number(estimateItemInternalUnitPrice?.(item) || 0).toLocaleString()}</td>`
+          + `<td>${Math.round(estimateItemInternalTotal?.(item) || 0).toLocaleString()}</td>`
+        : '';
       return '<tr>'
         + `<td>${index + 1}</td>`
         + `<td>${escapeHtmlText(type.label)}</td>`
@@ -47,16 +69,18 @@ export const buildEstimatePreviewHtml = ({
         + `<td>${escapeHtmlText(item.name)}</td>`
         + `<td>${escapeHtmlText(item.unit)}</td>`
         + `<td>${escapeHtmlText(item.quantity)}</td>`
-        + `<td>${Number(item.priceWork || 0).toLocaleString()}</td>`
-        + `<td>${Math.round(estimateItemMaterialSum(item)).toLocaleString()}</td>`
-        + `<td>${Math.round(estimateItemTotal(item)).toLocaleString()}</td>`
+        + contractCells
+        + internalCells
         + '</tr>';
     }),
   ]).join('');
+  const totals = (showContractMoney ? `<tr><td colspan="${colSpan - 1}"><b>Договорная стоимость:</b></td><td><b>${formatRub(total)}</b></td></tr>` : '')
+    + (showInternalMoney ? `<tr><td colspan="${colSpan - 1}"><b>Внутренняя стоимость:</b></td><td><b>${formatRub(internalTotal)}</b></td></tr>` : '');
   return `<h2>${escapeHtmlText(estimate?.name)}</h2>`
-    + '<table><tr><th>N</th><th>Тип</th><th>Основание</th><th>Наименование</th><th>Ед.</th><th>Кол-во</th><th>Цена работ</th><th>Материалы</th><th>Сумма</th></tr>'
+    + `<table><tr><th>N</th><th>Тип</th><th>Основание</th><th>Наименование</th><th>Ед.</th><th>Кол-во</th>${moneyHeaders}</tr>`
     + rows
-    + `<tr><td colspan="8"><b>ИТОГО:</b></td><td><b>${formatRub(total)}</b></td></tr></table>`;
+    + totals
+    + '</table>';
 };
 
 export const estimateHiddenWorksResultMessage = (data) => {
@@ -160,6 +184,7 @@ export function createEstimatePageActions({
   staff,
   toNum,
   user,
+  companyContext,
   fetchFn = fetch,
   alertFn = window.alert,
   confirmFn = confirmAction,
@@ -556,16 +581,23 @@ export function createEstimatePageActions({
     }
   };
 
+  const estimatePreviewRole = () => estimateRoleForContext(currentUser, companyContext);
   const handlePreviewSelectedEstimate = () => {
     if (!selectedEstimate) return;
+    const previewRole = estimatePreviewRole();
     const html = buildEstimatePreviewHtml({
       estimate: selectedEstimate,
       estimateItemMaterialSum,
       estimateItemTotal,
+      estimateItemInternalUnitPrice,
+      estimateItemInternalTotal,
+      estimateInternalTotal,
       estimateItemTypeMeta,
       normalizeEstimateItemType,
       estimateMeasurementBasisMeta,
       estimateMeasurementBasisOf,
+      showContractMoney: canSeeEstimateContractMoney(previewRole),
+      showInternalMoney: canSeeEstimateInternalMoney(previewRole),
     });
     showPreview(html, 'Смета');
   };
@@ -577,7 +609,22 @@ export function createEstimatePageActions({
 
   const handleExportSelectedEstimate = () => {
     if (!selectedEstimate) return;
-    exportToExcel((selectedEstimate.sections || []).flatMap(s => (s.items || []).map(i => ({Раздел: s.name, Тип: estimateItemTypeMeta(normalizeEstimateItemType(i, s.name)).label, Основание: estimateMeasurementBasisMeta(estimateMeasurementBasisOf(i, s.name)).label, Наименование: i.name, Единица: i.unit, Количество: i.quantity, 'Цена работ': i.priceWork, 'Цена мат.': i.priceMaterial, Сумма: estimateItemTotal(i)}))), selectedEstimate.name);
+    const previewRole = estimatePreviewRole();
+    const showContractMoney = canSeeEstimateContractMoney(previewRole);
+    const showInternalMoney = canSeeEstimateInternalMoney(previewRole);
+    exportToExcel((selectedEstimate.sections || []).flatMap(s => (s.items || []).map(i => {
+      const row = {Раздел: s.name, Тип: estimateItemTypeMeta(normalizeEstimateItemType(i, s.name)).label, Основание: estimateMeasurementBasisMeta(estimateMeasurementBasisOf(i, s.name)).label, Наименование: i.name, Единица: i.unit, Количество: i.quantity};
+      if (showContractMoney) {
+        row['Цена работ'] = i.priceWork;
+        row['Цена мат.'] = i.priceMaterial;
+        row['Сумма дог.'] = estimateItemTotal(i);
+      }
+      if (showInternalMoney) {
+        row['Цена внутр.'] = estimateItemInternalUnitPrice(i);
+        row['Сумма внутр.'] = estimateItemInternalTotal(i);
+      }
+      return row;
+    })), selectedEstimate.name);
   };
 
   const selectedEstimateExecutionPriceStats = () => {
@@ -588,7 +635,7 @@ export function createEstimatePageActions({
       (section.items || []).forEach(item => {
         if (!isEstimateWorkItem(item, section.name)) return;
         workRows += 1;
-        if (toNum(item.executionPricePerUnit || item.internalPricePerUnit || item.masterPricePerUnit) > 0) pricedRows += 1;
+        if (estimateItemInternalUnitPrice(item) > 0) pricedRows += 1;
       });
     });
     return {workRows, pricedRows, emptyRows: Math.max(0, workRows - pricedRows)};
@@ -610,7 +657,7 @@ export function createEstimatePageActions({
       ...section,
       items: (section.items || []).map(item => {
         if (!isEstimateWorkItem(item, section.name)) return item;
-        const hasPrice = toNum(item.executionPricePerUnit || item.internalPricePerUnit || item.masterPricePerUnit) > 0;
+        const hasPrice = estimateItemInternalUnitPrice(item) > 0;
         if (hasPrice && !overwrite) return item;
         const customerUnitPrice = estimateWorkCustomerUnitPrice(item, section.name);
         if (customerUnitPrice <= 0) return item;

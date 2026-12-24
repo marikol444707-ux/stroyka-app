@@ -12,12 +12,12 @@ from backend.features.estimates.active_version import UNIQUE_INDEX_NAME
 
 
 ROOT = Path(__file__).resolve().parents[3]
-MIGRATION_PATH = ROOT / "migrations" / "versions" / "0176_one_active_estimate.py"
+MIGRATION_PATH = ROOT / "migrations" / "versions" / "0177_one_active_estimate.py"
 
 
 def _load_migration(fake_op):
     spec = importlib.util.spec_from_file_location(
-        "migration_0176_one_active_estimate",
+        "migration_0177_one_active_estimate",
         MIGRATION_PATH,
     )
     module = importlib.util.module_from_spec(spec)
@@ -33,9 +33,9 @@ class OneActiveEstimateMigrationTests(unittest.TestCase):
         config = Config(str(ROOT / "alembic.ini"))
         config.set_main_option("script_location", str(ROOT / "migrations"))
         graph = ScriptDirectory.from_config(config)
-        self.assertEqual(graph.get_heads(), ["0176_one_active_estimate"])
-        revision = graph.get_revision("0176_one_active_estimate")
-        self.assertEqual(revision.down_revision, "0175_fresh_runtime_schema")
+        self.assertEqual(graph.get_heads(), ["0177_one_active_estimate"])
+        revision = graph.get_revision("0177_one_active_estimate")
+        self.assertEqual(revision.down_revision, "0176_staff_assignment_history")
         self.assertLessEqual(len(revision.revision), 32)
 
     def test_upgrade_is_idempotent_and_does_not_drop_history(self):
@@ -46,7 +46,7 @@ class OneActiveEstimateMigrationTests(unittest.TestCase):
                 executed.append(str(sql))
 
         module = _load_migration(FakeOp())
-        self.assertEqual(module.revision, "0176_one_active_estimate")
+        self.assertEqual(module.revision, "0177_one_active_estimate")
         module.upgrade()
         module.upgrade()
         module.downgrade()

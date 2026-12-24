@@ -39,6 +39,23 @@ const normalizeStaffText = (value) => String(value || '')
 
 const staffTextHas = (text, words) => words.some(word => text.includes(word));
 
+const loginEmail = value => String(value || '').trim().toLowerCase();
+
+function onboardingMatches(staff, draft, companyContext) {
+  const companyId = Number(companyContext?.selectedCompanyId);
+  if (companyContext?.mode !== 'company' || !(companyId > 0)) return [];
+  const email = loginEmail(draft.email || draft.emailWork);
+  const name = normalizeStaffText(draft.name);
+  if (!email && !name) return [];
+  return staff.flatMap(row => {
+    if (Number(row.companyId) !== companyId || !(Number(row.id) > 0)) return [];
+    const sameEmail = Boolean(email) && [row.accessEmail, row.emailWork, row.emailPersonal]
+      .some(value => loginEmail(value) === email);
+    if (!sameEmail && !(name && name === normalizeStaffText(row.name))) return [];
+    return [{row, sameEmail}];
+  }).sort((a, b) => Number(b.sameEmail) - Number(a.sameEmail));
+}
+
 const getStaffGroupKey = (staffRow = {}) => {
   const text = normalizeStaffText([
     staffRow.systemRole,
@@ -346,6 +363,9 @@ export default function PersonnelPage({
   ).trim();
   const currentUserId = Number(currentUser?.id || 0);
   const currentUserEmail = String(currentUser?.email || '').trim();
+  const matches = showForm && !editingItem && personnelTab === 'staff'
+    ? onboardingMatches(staff, newStaff, companyContext) : [];
+  const emailTaken = matches.some(match => match.sameEmail);
   const currentUserStaff = currentUserId > 0
     ? staff.find(row => Number(row?.accessUserId || 0) === currentUserId)
     : null;
@@ -532,7 +552,7 @@ export default function PersonnelPage({
               </div>
               {staffExpandedSections.access&&(
                 <div style={{padding:'10px',marginBottom:'10px',backgroundColor:C.bgWhite,borderRadius:'8px',border:'1px solid '+C.border}}>
-                  <p style={{color:C.textSec,fontSize:'11px',margin:'0 0 8px'}}>Чтобы сотрудник мог входить в приложение — заполните все три поля. Если email уже есть, пароль, роль и объекты будут обновлены.</p>
+                  <p style={{color:C.textSec,fontSize:'12px',margin:'0 0 8px'}}>Укажите роль и почту для входа. Для нового аккаунта нужен пароль. Если карточка уже есть, назначьте объекты в ней.</p>
                   <div style={formGrid2}>
                     <select value={newStaff.systemRole} onChange={e=>setNewStaff({...newStaff,systemRole:e.target.value})} style={{...inp,marginBottom:0}}><option value=''>Системная роль</option>{Object.keys(ROLE_LABELS).filter(r=>!['заказчик','поставщик','system_owner'].includes(r)).map(r=><option key={r} value={r}>{ROLE_LABELS[r]}</option>)}</select>
                     <input type='email' placeholder='Email для входа' value={newStaff.email} onChange={e=>setNewStaff({...newStaff,email:e.target.value,emailWork:e.target.value})} style={{...inp,marginBottom:0}}/>
@@ -574,6 +594,21 @@ export default function PersonnelPage({
                     </div>
                   );})()}
                 </div>
+              )}
+
+              {matches.length > 0 && (
+                <section aria-label="Найденные карточки" style={{...card,padding:12,marginBottom:10}}>
+                  <b role="status">{emailTaken
+                    ? 'Эта почта уже есть в компании. Откройте нужную карточку или исправьте почту.'
+                    : 'Есть сотрудник с таким именем. Если это другой человек, продолжайте заполнение.'}</b>
+                  <p style={{fontSize:13,color:C.textSec}}>При открытии карточки несохранённые данные формы будут сброшены. Проверьте роль и объекты перед сохранением.</p>
+                  {matches.map(({row,sameEmail}) => (
+                    <button key={row.id} type="button" onClick={()=>openStaffEdit(row)}
+                      style={{...btnG,display:'block',whiteSpace:'normal',textAlign:'left',marginTop:6,width:'100%'}}>
+                      Открыть №{row.id} · {[row.name,row.role,row.project,row.status,sameEmail && 'Совпадает почта'].filter(Boolean).join(' · ')}
+                    </button>
+                  ))}
+                </section>
               )}
 
               <div onClick={()=>setStaffExpandedSections(s=>({...s,docs:!s.docs}))} style={{padding:'8px 12px',backgroundColor:C.bg,borderRadius:'8px',cursor:'pointer',marginBottom:'6px',display:'flex',justifyContent:'space-between',alignItems:'center'}}>
@@ -654,7 +689,7 @@ export default function PersonnelPage({
               )}
 
               <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px',marginTop:'14px'}}>
-                <SubmitButton onClick={saveStaff} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Добавить'}</SubmitButton>
+                <SubmitButton onClick={saveStaff} disabled={emailTaken} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Добавить'}</SubmitButton>
                 <button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={btnG}><X size={14}/>Отмена</button>
               </div>
             </div>

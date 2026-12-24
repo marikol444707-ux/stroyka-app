@@ -116,6 +116,37 @@ test('paid short-period act settles its own journal rows once, daily reports do 
   expect(screen.getByText('Выплатить').closest('button')).toBeDisabled();
 });
 
+test('already acted journal rows stay visible and are not posted into a second act', async () => {
+  const month = new Date().toISOString().slice(0, 7);
+  const work = closingWork({ id: 7, masterId: 1, workPackage: 'Основная' });
+  const extra = closingWork({ id: 8, masterId: 1, workPackage: 'Основная', executionTotal: 50 });
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+  render(<AccountingPerformerClosingPanel C={{}} card={{}} inp={{}} projects={[]} staff={[]} listSearch=""
+    workJournal={[work, extra]} interimActs={[{
+      id: 4, masterId: 1, project: 'Объект', workPackage: 'Основная', status: 'Подписан',
+      workJournalIds: [7], periodStart: month + '-01', periodEnd: month + '-01',
+    }]} />);
+  fireEvent.click(screen.getByText('Иван', { selector: 'b' }));
+  expect(screen.getByText('В акте №4')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Сохранить'));
+  await screen.findByText('Сохранить');
+  expect(global.fetch).toHaveBeenCalled();
+  const body = JSON.parse(global.fetch.mock.calls[0][1].body);
+  expect(body.workJournalIds).toEqual([8]);
+  expect(body.totalAmount).toBe(50);
+});
+
+test('backend refusal about a repeated journal claim is shown in Russian', async () => {
+  global.fetch = jest.fn().mockResolvedValue({
+    ok: false,
+    json: async () => ({ detail: 'Одна или несколько работ ЖПР уже включены в другой акт' }),
+  });
+  render(<AccountingPerformerClosingPanel C={{}} card={{}} inp={{}} projects={[]} staff={[]} listSearch=""
+    workJournal={[closingWork({ masterId: 1 })]} />);
+  fireEvent.click(screen.getByText('Сохранить'));
+  expect(await screen.findByText(/уже включены в другой акт/)).toBeInTheDocument();
+});
+
 test('closing shows only the reimbursement linked to this employee, company and project', () => {
   const work = closingWork({masterStaffId: 31, masterId: 8, projectId: 15, companyId: 2});
   const base = {date: work.date, projectName: 'Объект', companyId: 2, projectId: 15,

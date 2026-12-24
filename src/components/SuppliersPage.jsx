@@ -274,7 +274,7 @@ function SuppliersPage({
                               : <p style={{color:C.textMuted,margin:'2px 0',fontSize:'11px',fontStyle:'italic'}}>⏳ Ждём ответ поставщика</p>}
                           </div>
                           {o.status==='Ожидает'&&isLeadershipUser&&hasPrice&&<SubmitButton onClick={()=>approveOffer(o)} style={{...btnGr,padding:'4px 10px',fontSize:'11px'}}><Check size={11}/>Утвердить</SubmitButton>}
-                          {o.status==='Утверждено'&&<span style={badge(C.success,C.successLight,C.successBorder)}>✅ Утверждено</span>}
+                          {o.status==='Утверждено'&&<span style={badge(C.success,C.successLight,C.successBorder)}>✅ Заказ уже создан</span>}
                         </div>
                       );
                     })}
@@ -371,8 +371,9 @@ function SuppliersPage({
                           </div>
                           <div style={{display:'flex',gap:'4px',alignItems:'center',flexWrap:'wrap'}}>
                             <span style={badge(stC,stBg,stBd)}>{o.status||'—'}</span>
+                            {o.status==='Утверждено' && <span style={{fontSize:'11px',color:C.success}}>Заказ поставщику уже создан</span>}
                             {o.status==='Получено' && isLeadershipUser && (<>
-                              <button onClick={()=>selectSupplierOffer(o.id)} style={{...btnGr,padding:'3px 8px',fontSize:'11px'}}><Check size={11}/>Выбрать</button>
+                              <SubmitButton pendingLabel="Выбираем…" onClick={()=>selectSupplierOffer(o.id)} style={{...btnGr,padding:'3px 8px',fontSize:'11px'}}><Check size={11}/>Выбрать</SubmitButton>
                               <SubmitButton aria-label="Отклонить" title="Отклонить" onClick={()=>rejectSupplierOffer(o.id)} style={{...btnR,padding:'3px 8px',fontSize:'11px'}}><X size={11}/></SubmitButton>
                             </>)}
                             {o.status==='Ожидает ответа' && isLeadershipUser && (

@@ -1,8 +1,8 @@
 """Keep one current approved estimate version per company object folder."""
 from alembic import op
 
-revision = "0176_one_active_estimate"
-down_revision = "0175_fresh_runtime_schema"
+revision = "0177_one_active_estimate"
+down_revision = "0176_staff_assignment_history"
 branch_labels = None
 depends_on = None
 

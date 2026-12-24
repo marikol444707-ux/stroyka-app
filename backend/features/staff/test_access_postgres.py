@@ -32,6 +32,24 @@ class StaffAccessPostgresTests(unittest.TestCase):
         uid = self.sql('SELECT id FROM users WHERE email=%s', (email,))[0][0]
         return result['id'], uid, body
 
+    def test_onboarding_reuses_prepared_card_and_rolls_back_duplicate(self):
+        actor = self.fixture['users']['director']
+        email = 'prepared-card@staff.test'
+        prepared = {'name': 'Prepared employee', 'emailPersonal': email.upper()}
+        sid = self.api(actor, 'POST', '/staff', prepared)['id']
+        access = dict(prepared, email=email, emailWork=email, systemRole='прораб',
+                      assignedProjects=[self.fixture['project']], password='Fixture-access-2026')
+        self.api(actor, 'POST', '/staff', access, expected=409)
+        self.assertEqual(self.sql('SELECT id FROM users WHERE email=%s', (email,)), [])
+        self.api(actor, 'PUT', f'/staff/{sid}', access)
+        self.assertEqual(self.sql(
+            'SELECT id FROM staff WHERE company_id=2 AND lower(email_personal)=%s',
+            (email,)), [(sid,)])
+        self.assertEqual(self.sql(
+            '''SELECT staff_id, assigned_projects FROM user_company_roles
+                WHERE company_id=2 AND active AND user_id=(SELECT id FROM users WHERE email=%s)''',
+            (email,)), [(sid, [self.fixture['project']])])
+
     def test_linked_employee_email_change_keeps_identity_and_original_password(self):
         sid, uid, body = self.seed_staff()
         new_email = 'changed-' + body['email']

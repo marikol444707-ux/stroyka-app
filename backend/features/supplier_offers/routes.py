@@ -574,15 +574,29 @@ def register_supplier_offers_module(app, deps):
                 action not in ('respond', 'select', 'withdraw', 'reject')
                 and str(data.get('status') or '').strip() in ('Утверждено', 'Выбрано', 'Принято'))
             from .item_scopes import offer_scope, validate_response_items, award
+            from .selection import load_request_offers, selection_replay
             item_scope = offer_scope(cur, id)
+            if approval_requested:
+                _require_offer_choice()
+                action = 'select'
+                replay = selection_replay(
+                    load_request_offers(cur, offer_access.get('request_id'), company_id),
+                    id,
+                    data.get('itemPositions'),
+                )
+                if replay == 'replay':
+                    # Same authorized retry returns the existing order. It must
+                    # not log a second choice or reject the remaining quotes again.
+                    cur.execute(OFFERS_SELECT + " WHERE id=%s", (id,))
+                    row = dict(cur.fetchone())
+                    row['idempotent'] = True
+                    row['selectionAccepted'] = True
+                    conn.commit()
+                    return row
             if item_scope.get('awarded') and action not in ('respond',):
                 raise HTTPException(409, 'Состав утверждённого заказа зафиксирован. Изменения требуют отдельного заказа')
             if item_scope.get('requested') and 'status' in data and action not in ('respond', 'select', 'withdraw', 'reject'):
                 raise HTTPException(409, 'Используйте выбор позиций или отклонение КП')
-            if approval_requested:
-                _require_offer_choice()
-            if approval_requested:
-                action = 'select'
 
             if action == 'respond':
                 try:
