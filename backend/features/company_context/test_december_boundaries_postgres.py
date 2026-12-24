@@ -251,6 +251,87 @@ class CompanyBoundaries(unittest.TestCase):
         self.assertEqual([e['kind'] for e in history['events']],['close','return','issue','deposit','open'])
         self.assertFalse(api('stranger','GET',url+'?companyId=3')['events'])
 
+    def test_internal_transfer_keeps_company_total_and_rejects_foreign_accounts(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from uuid import uuid4
+        self.prepare_accountable_payments()
+        accountant = 'бухгалтер'
+        url = '/accountable-payments/cash'
+        headers = {'X-Company-Id':'2','X-Company-Mode':'company'}
+        def api(who, method, path, payload=None, status=200, company='2'):
+            return self.api(who, method, path, payload, expected=status,
+                            **{'X-Company-Id': company, 'X-Company-Mode': 'company'})
+        def read(who=accountant, company='2'):
+            return api(who, 'GET', url + '?companyId=' + company, company=company)
+        def post(kind, status=200, **extra):
+            row = read()
+            body = dict(companyId=2, kind=kind, revision=row['revision'], moneyRevision=row['moneyRevision'],
+                        shiftId=row['activeShiftId'], commandId=str(uuid4()), note='Перевод', **extra)
+            return api(accountant, 'POST', url, body, status), body
+        book = read()
+        if not book['activeShiftId']:
+            opening = '20000.00' if not book['revision'] else str(book['balance'])
+            api(accountant, 'POST', url, dict(companyId=2, kind='open', amount=opening, revision=book['revision'],
+                                              commandId=str(uuid4()), note='Касса'))
+            book = read()
+        bank = next(item for item in book['accounts'] if item['kind']=='bank')
+        cash = next(item for item in book['accounts'] if item['kind']=='cash')
+        if not bank['opened']:
+            post('account_opening', amount='280000.00', accountId=bank['id'])
+        before = read()
+        total_before = float(before['companyTotal'])
+        cash_before = float(before['balance'])
+        bank_before = float(next(item['balance'] for item in before['accounts'] if item['kind']=='bank'))
+        payments_before = self.sql('SELECT count(*) FROM project_payments WHERE company_id=2')[0][0]
+        posted, cmd = post('transfer', amount='50.00', fromAccountId=bank['id'], toAccountId=cash['id'])
+        self.assertEqual(float(posted['companyTotal']), total_before)
+        after = read()
+        self.assertEqual(float(after['balance']), cash_before + 50)
+        self.assertEqual(float(next(item['balance'] for item in after['accounts'] if item['kind']=='bank')), bank_before - 50)
+        self.assertEqual(float(after['companyTotal']), total_before)
+        self.assertEqual(self.sql('SELECT count(*) FROM project_payments WHERE company_id=2')[0][0], payments_before)
+        replay = api(accountant, 'POST', url, cmd)
+        self.assertEqual(replay['id'], posted['id'])
+        self.assertTrue(replay['duplicate'])
+        api(accountant, 'POST', url, dict(cmd, amount='1.00'), 409)
+        post('transfer', 422, amount='0', fromAccountId=bank['id'], toAccountId=cash['id'])
+        post('transfer', 422, amount='10.00', fromAccountId=bank['id'], toAccountId=bank['id'])
+        post('transfer', 404, amount='10.00', fromAccountId=bank['id'], toAccountId=999999)
+        api('director', 'POST', url, dict(cmd, commandId=str(uuid4()), moneyRevision=after['moneyRevision'],
+                                          revision=after['revision']), 403)
+        foreign = read('stranger', '3')
+        foreign_bank = next(item for item in foreign['accounts'] if item['kind']=='bank')
+        post('transfer', 404, amount='10.00', fromAccountId=bank['id'], toAccountId=foreign_bank['id'])
+        post('transfer', 404, amount='10.00', fromAccountId=foreign_bank['id'], toAccountId=cash['id'])
+        current = read()
+        race = dict(companyId=2, kind='transfer', amount='10.00', fromAccountId=bank['id'], toAccountId=cash['id'],
+                    revision=current['revision'], moneyRevision=current['moneyRevision'], shiftId=current['activeShiftId'],
+                    commandId=str(uuid4()), note='Гонка')
+        def send(payload):
+            token = self.main.create_auth_token(self.fixture['users'][accountant], two_factor_passed=True)
+            return self.client.post(url, json=payload, headers={**headers, 'Authorization': 'Bearer ' + token}).status_code
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sorted(pool.map(send, [race, race])), [200, 200])
+        raced = read()
+        self.assertEqual(float(raced['companyTotal']), total_before)
+        self.assertEqual(len([item for item in raced['transfers'] if item['note']=='Гонка' and not item['reversesId']]), 1)
+        leftover = float(next(item['balance'] for item in raced['accounts'] if item['kind']=='bank'))
+        drain = dict(race, amount=str(leftover + 1), commandId=str(uuid4()), note='Сверх остатка',
+                     revision=raced['revision'], moneyRevision=raced['moneyRevision'], shiftId=raced['activeShiftId'])
+        rival = dict(drain, commandId=str(uuid4()))
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sorted(pool.map(send, [drain, rival])), [409, 409])
+        self.assertEqual(float(read()['companyTotal']), total_before)
+        storno_src = next(item for item in read()['transfers'] if not item['reversed'] and not item['reversesId']
+                          and float(item['amount'])==50)
+        post('transfer_storno', transferId=storno_src['id'], amount='1')
+        restored = read()
+        self.assertEqual(float(restored['companyTotal']), total_before)
+        self.assertEqual(float(restored['balance']), cash_before + 10)
+        post('transfer_storno', 409, transferId=storno_src['id'], amount='1')
+        self.assertEqual(float(read('director')['companyTotal']), total_before)
+        api('stranger', 'GET', url+'?companyId=2', None, 403, company='3')
+
     def test_z_namesakes_and_pricelist_duplicates(self):
         f = self.fixture
         name = f["project"]

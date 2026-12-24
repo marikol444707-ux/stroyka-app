@@ -56,14 +56,20 @@ def state(cur, cid, requested=None):
         GROUP BY p.id,p.project_name,p.given_to,p.amount,p.spent_amount
         HAVING p.amount-COALESCE(p.spent_amount,0)>COALESCE(sum(e.amount) FILTER (WHERE e.kind='return'),0)
         ORDER BY p.id DESC""",(cid,))
-    return dict(companyId=cid,activeShiftId=latest['id'] if latest and not latest['closedAt'] else None,
+    book = dict(companyId=cid,activeShiftId=latest['id'] if latest and not latest['closedAt'] else None,
                 shiftId=target,shifts=shifts,events=events,unsettled=cur.fetchall(),
                 balance=last['balance'] if last else 0,revision=last['id'] if last else 0)
+    from .money_accounts import snapshot
+    book.update(snapshot(cur, cid))
+    return book
 
 
 def apply(cur, actor, body, project, staff, payment):
     cid, uid = actor['companyId'],actor['id']
     action = body.get('kind')
+    if action in ('account_opening', 'transfer', 'transfer_storno'):
+        from .money_accounts import apply_money
+        return apply_money(cur, actor, body)
     if action not in ('open','deposit','issue','return','close'):
         raise HTTPException(422, 'Выберите кассовую операцию')
     amount = money(body.get('amount'))
@@ -159,6 +165,12 @@ def register(app,deps,resolve,project,staff,payment):
         with closing(deps['get_db']()) as conn:
             conn.autocommit=False
             with conn,conn.cursor(cursor_factory=RealDictCursor) as cur:
+                actor(cur,user,company,mode,companyId,False)
+                from .money_schema import ensure_company_money_schema
+                from .money_accounts import ensure_accounts
+                ensure_company_money_schema(cur)
+                ensure_accounts(cur, companyId)
+            with conn,conn.cursor(cursor_factory=RealDictCursor) as cur:
                 cur.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
                 actor(cur,user,company,mode,companyId,False)
                 return state(cur,companyId,shiftId)
@@ -171,4 +183,6 @@ def register(app,deps,resolve,project,staff,payment):
             conn.autocommit=False
             with conn,conn.cursor(cursor_factory=RealDictCursor) as cur:
                 who=actor(cur,user,company,mode,body.get('companyId'),True)
+                from .money_schema import ensure_company_money_schema
+                ensure_company_money_schema(cur)
                 return apply(cur,who,body,project,staff,payment)

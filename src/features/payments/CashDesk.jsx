@@ -3,7 +3,8 @@ import {formatRub} from '../../utils/formatMoney';
 import {commandUuid} from '../../utils/commandUuid';
 import './CashDesk.css';
 
-const labels = {open:'Открытие',deposit:'Внесение',issue:'Выдача',return:'Возврат',close:'Закрытие'};
+const labels = {open:'Открытие',deposit:'Внесение',issue:'Выдача',return:'Возврат',close:'Закрытие',
+  transfer_in:'Перевод в кассу',transfer_out:'Перевод из кассы'};
 const buttons = {open:'Открыть смену',deposit:'Внести деньги',issue:'Выдать наличные',return:'Принять возврат',close:'Закрыть смену'};
 const when = value => new Date(value).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',dateStyle:'short',timeStyle:'short'});
 const visible = cid => item => item.id>0 && (!item.companyId || Number(item.companyId)===cid);
@@ -63,6 +64,12 @@ export default function CashDesk({API,companyId,role,projects=[],staff=[],refres
     return ()=>{running.current?.abort();running.current=null;};
   },[run]);
   const action = book?.activeShiftId ? kind : 'open';
+  const accounts = Array.isArray(book?.accounts) ? book.accounts.filter(item=>item.id>0) : [];
+  const bank = accounts.find(item=>item.kind==='bank');
+  function moneyBody(values, extra) {
+    return {...values,amount:String(values.amount||'').trim().replace(',','.'),companyId,
+      shiftId:book.activeShiftId,revision:book.revision,moneyRevision:book.moneyRevision||0,...extra};
+  }
   function submit(e) {
     e.preventDefault();
     const values = Object.fromEntries(new FormData(e.currentTarget));
@@ -74,18 +81,66 @@ export default function CashDesk({API,companyId,role,projects=[],staff=[],refres
     run(null,{...values,amount:values.amount.trim().replace(',','.'),companyId,
       kind:action,shiftId:book.activeShiftId,revision:book.revision});
   }
+  function submitOpening(e) {
+    e.preventDefault();
+    const values = Object.fromEntries(new FormData(e.currentTarget));
+    if (!bank) return;
+    run(null, moneyBody(values,{kind:'account_opening',accountId:bank.id}));
+  }
+  function submitTransfer(e) {
+    e.preventDefault();
+    const values = Object.fromEntries(new FormData(e.currentTarget));
+    const fromAccountId = Number(values.fromAccountId);
+    const toAccountId = Number(values.toAccountId);
+    if (!fromAccountId || !toAccountId) return;
+    run(null, moneyBody(values,{kind:'transfer',fromAccountId,toAccountId}));
+  }
+  function storno(transferId) {
+    run(null, moneyBody({amount:'0',note:'Сторно внутреннего перевода'},
+      {kind:'transfer_storno',transferId}));
+  }
   return <section className="finance-desk" aria-label="Касса">
     <header><h2>Касса</h2><button type="button" disabled={busy} onClick={()=>run()}>Обновить журнал</button></header>
     {error && <p role="alert">{error}</p>}
     {book && <>
       <header><strong>Сейчас в кассе {formatRub(book.balance)}</strong>
         <span>{book.activeShiftId?'Открыта смена №'+book.activeShiftId:'Смена закрыта'}</span></header>
+      {accounts.length>0 && <header>
+        <strong>Общий остаток {formatRub(book.companyTotal)}</strong>
+        <span>{accounts.map(item=>item.name+' '+formatRub(item.balance)).join(' · ')}</span>
+      </header>}
       {role==='директор' && <p>Режим контроля. Кассовые операции проводит бухгалтер.</p>}
       {book.shifts.length>0 && <label>Журнал смены по Москве
         <select value={book.shiftId} disabled={busy} onChange={e=>run(e.target.value)}>
           {book.shifts.map(s=><option key={s.id} value={s.id}>№{s.id} · {when(s.openedAt)} · {s.closedAt?'закрыта на '+formatRub(s.closing):'открыта'}</option>)}
         </select>
       </label>}
+      {role==='бухгалтер' && bank && !bank.opened &&
+        <form onSubmit={submitOpening}>
+          <fieldset disabled={busy}>
+            <label>Начальный остаток банка, ₽
+              <input name="amount" inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" required placeholder="0,00"/></label>
+            <label>Основание *<input name="note" maxLength={500} required/></label>
+            <button type="submit">Задать остаток банка</button>
+          </fieldset>
+        </form>}
+      {role==='бухгалтер' && accounts.length>1 &&
+        <form onSubmit={submitTransfer}>
+          <fieldset disabled={busy}>
+            <label>Со счёта<select name="fromAccountId" required defaultValue="">
+              <option value="">Выберите счёт</option>
+              {accounts.map(item=><option key={item.id} value={item.id}>{item.name} · {formatRub(item.balance)}</option>)}
+            </select></label>
+            <label>На счёт<select name="toAccountId" required defaultValue="">
+              <option value="">Выберите счёт</option>
+              {accounts.map(item=><option key={'to'+item.id} value={item.id}>{item.name} · {formatRub(item.balance)}</option>)}
+            </select></label>
+            <label>Сумма перевода, ₽
+              <input name="amount" inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" required placeholder="0,00"/></label>
+            <label>Основание *<input name="note" maxLength={500} required/></label>
+            <button type="submit">Перевести между счетами</button>
+          </fieldset>
+        </form>}
       {role==='бухгалтер' && book.shiftId===(book.shifts[0]?.id ?? null) &&
         <form key={action+':'+book.revision} onSubmit={submit}>
           <fieldset disabled={busy}>
@@ -111,8 +166,15 @@ export default function CashDesk({API,companyId,role,projects=[],staff=[],refres
             <button type="submit">{buttons[action]}</button>
           </fieldset>
         </form>}
+      {(book.transfers||[]).map(item=><article key={'t'+item.id}>
+        <header><b>Внутренний перевод · {formatRub(item.amount)}</b><span>Общий остаток {formatRub(item.companyTotal)}</span></header>
+        <div>{[item.fromName+' → '+item.toName, item.note, item.reversed && 'сторнирован', item.reversesId && 'сторно №'+item.reversesId].filter(Boolean).join(' · ')}</div>
+        <small>{when(item.occurredAt)} · {item.actorName} · №{item.id}</small>
+        {role==='бухгалтер' && !item.reversed && !item.reversesId &&
+          <button type="button" disabled={busy} onClick={()=>storno(item.id)}>Сторнировать перевод</button>}
+      </article>)}
       {book.events.map(e=><article key={e.id}>
-        <header><b>{labels[e.kind]} · {formatRub(e.amount)}</b><span>Остаток {formatRub(e.balance)}</span></header>
+        <header><b>{labels[e.kind] || e.kind} · {formatRub(e.amount)}</b><span>Остаток {formatRub(e.balance)}</span></header>
         <div>{[e.recipient,e.project,e.paymentId && 'Выдача №'+e.paymentId,e.paymentKind==='salary_advance' && 'Аванс по зарплате',e.note].filter(Boolean).join(' · ')}</div>
         <small>{when(e.occurredAt)} · {e.actorName} · №{e.id}</small>
       </article>)}
