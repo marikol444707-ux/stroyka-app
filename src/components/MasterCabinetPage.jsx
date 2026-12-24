@@ -7,7 +7,7 @@ import { commandUuid } from '../utils/commandUuid';
 import WorkerProjectChat from '../features/projects/WorkerProjectChat';
 import { executorAmounts, ownsJournal, recentExecutorWorks, workStatus } from '../features/master-cabinet/recentExecutorWorks';
 import { estimateMutationPayload, readEstimateMutationResponse } from '../features/estimates/estimateSaveClient';
-import { pricelistAssignments } from '../features/work-material-accounting/pricelistAssignments';
+import { pricelistAssignments, workerPriceItems } from '../features/work-material-accounting/pricelistAssignments';
 import { matchesAssignedWork } from '../features/work-assignment/matchesAssignedWork';
 import WorkSubmitButton from '../features/work-journal/WorkSubmitButton';
 import { clearSubmittedDrafts } from '../features/work-material-accounting/workDrafts';
@@ -297,7 +297,7 @@ export default function MasterCabinetPage(props) {
     personalMaterialRowsForProject,
     piecework,
     priceHints,
-    pricelistItems,
+    pricelistItems: directoryItems,
     projects,
     renderMaterialWriteoffStatus,
     renderSupplyPlanningHint,
@@ -699,7 +699,7 @@ export default function MasterCabinetPage(props) {
     if (assignedTo) return identityMatch;
     return assignedRole && assignedRole === String(user.role || '').trim().toLowerCase();
   }).length;
-  const categories = [...new Set(pricelistItems.map(item => item.category))];
+
   const myActs = interimActs.filter(act => actBelongsToMaster(act, user, workJournal));
   const userAssignedProjectNames = [
     ...(Array.isArray(user?.assignedProjects) ? user.assignedProjects : []),
@@ -714,6 +714,8 @@ export default function MasterCabinetPage(props) {
     : [];
   const masterProjectOptions = directAssignedProjectOptions.length ? directAssignedProjectOptions : parentProjectOptions;
   const selectedMasterProject = masterProjectOptions.find(project => project.id === Number(masterProjectId)) || projects.find(project => project.id === Number(masterProjectId));
+  const pricelistItems = workerPriceItems(directoryItems, brigadeContractItems, selectedMasterProject, props.companyContext?.selectedCompanyId, workMaterialAccountingEnabled());
+  const categories = [...new Set(pricelistItems.map(item => item.category))];
   const documentProject = selectedMasterProject || (masterProjectOptions.length === 1 ? masterProjectOptions[0] : null);
   const {contract: myContract, items: myContractItems} = !documentProject && masterProjectOptions.length > 1
     ? {contract: null, items: []}
@@ -1971,7 +1973,7 @@ export default function MasterCabinetPage(props) {
                                 />
                                 <span style={{ fontWeight: isSelected ? '600' : '400', fontSize: '13px', color: C.text }}>{item.name}</span>
                               </label>
-                              <span style={{ color: C.accent, fontWeight: '700', fontSize: '12px', whiteSpace: 'nowrap' }}>{formatRub(price) + '/' + item.unit}</span>
+                              <span style={{ color: C.accent, fontWeight: '700', fontSize: '12px', whiteSpace: 'nowrap' }}>{workMaterialAccountingEnabled() && !chosenLine ? (assignedLines.length === 1 ? formatRub(assignedLines[0].priceBrigade) + '/' + item.unit : 'По договору') : formatRub(price) + '/' + item.unit}</span>
                             </div>
                             {isSelected && (
                               <div style={{ paddingLeft: '30px', marginTop: '10px' }}>

@@ -1,7 +1,7 @@
 import { businessDate } from '../../utils/moscowTime';
 import { confirmAction } from '../../utils/actionDialogs';
 import { confirmWorkReceipts } from '../work-material-accounting/WorkReceiptChoice';
-import { pricelistAssignments } from '../work-material-accounting/pricelistAssignments';
+import { pricelistAssignments, workerPriceItems } from '../work-material-accounting/pricelistAssignments';
 import { workMaterialAccountingEnabled } from '../work-material-accounting/materialSources';
 import { sendWorkBatch, clearWorkBatch, workBatchScope } from '../work-material-accounting/workCommands';
 import { clearSubmittedDrafts } from '../work-material-accounting/workDrafts';
@@ -38,7 +38,7 @@ export const createWorkJournalActions = ({
   materialWriteoffBlockMessage,
   masterProjectId,
   notify,
-  pricelistItems,
+  pricelistItems: directoryItems,
   pricelists,
   projects,
   refreshData,
@@ -193,6 +193,7 @@ export const createWorkJournalActions = ({
   const addMasterWorks = async () => {
     const project = projects.find(p=>p.id===Number(masterProjectId));
     if (!project) return;
+    const pricelistItems = workerPriceItems(directoryItems, allBrigadeItems, project, companyContext?.selectedCompanyId, workMaterialAccountingEnabled());
     const pl = pricelists.find(p=>p.id===project.pricelistId);
     const coeff = pl?pl.coefficient:1.0;
     const now = new Date();
