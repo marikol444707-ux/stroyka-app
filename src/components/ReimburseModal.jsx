@@ -21,11 +21,14 @@ export default function ReimburseModal({
   setShowPhotoModal,
   API,
   loadAll,
+  manualExpenses = [],
+  warehouseInvoices = [],
 }) {
   const pendingRef = React.useRef(false);
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState('');
   const [needsRefresh, setNeedsRefresh] = React.useState(false);
+  const [links, setLinks] = React.useState({});
   const locked = saving || needsRefresh;
   if (!showReimburseModal) return null;
 
@@ -71,8 +74,12 @@ export default function ReimburseModal({
     setError('');
     let confirmed = false;
     try {
+      const link = links[expense.id] || {};
+      const payload = {status, rejectionReason};
+      if (link.linkedExpenseId) payload.linkedExpenseId = Number(link.linkedExpenseId);
+      if (link.linkedWarehouseInvoiceId) payload.linkedWarehouseInvoiceId = Number(link.linkedWarehouseInvoiceId);
       const response = await fetch(API+'/own-expenses/'+expense.id, {
-        method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status, rejectionReason}),
+        method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload),
       });
       const body = await response.json().catch(() => null);
       if (!response.redirected && response.status >= 400 && response.status < 500 && response.status !== 408) {
@@ -145,6 +152,18 @@ export default function ReimburseModal({
                     </div>
                     <div style={{textAlign:'right',display:'flex',flexWrap:'wrap',gap:'8px',alignItems:'center'}}>
                       <b style={{color:C.warning,fontSize:'13px'}}>{formatRub(Number(e.amount||0))}</b>
+                      <select aria-label={'Связь для траты '+e.id} value={links[e.id]?.linkedExpenseId || ''} onChange={event=>setLinks(prev=>({...prev,[e.id]:{linkedExpenseId:event.target.value,linkedWarehouseInvoiceId:''}}))} style={{maxWidth:180,fontSize:11}}>
+                        <option value=''>Без связи с расходом</option>
+                        {(manualExpenses||[]).filter(item => !item.ownExpenseId && item.source !== 'own_expense' && Number(item.amount)===Number(e.amount) && (!e.projectId || Number(item.projectId)===Number(e.projectId))).map(item => (
+                          <option key={item.id} value={item.id}>Расход №{item.id}</option>
+                        ))}
+                      </select>
+                      <select aria-label={'Накладная для траты '+e.id} value={links[e.id]?.linkedWarehouseInvoiceId || ''} onChange={event=>setLinks(prev=>({...prev,[e.id]:{linkedExpenseId:'',linkedWarehouseInvoiceId:event.target.value}}))} style={{maxWidth:180,fontSize:11}}>
+                        <option value=''>Без связи с накладной</option>
+                        {(warehouseInvoices||[]).filter(item => !e.projectId || Number(item.projectId||item.project_id)===Number(e.projectId)).map(item => (
+                          <option key={item.id} value={item.id}>Накладная №{item.id}</option>
+                        ))}
+                      </select>
                       <button disabled={locked} onClick={()=>approveExpense(e)} style={{...btnO,padding:'3px 10px',fontSize:'11px'}}>Возместить</button>
                       <button disabled={locked} onClick={()=>rejectExpense(e)} style={{...btnR,padding:'3px 10px',fontSize:'11px'}}>Отклонить</button>
                     </div>

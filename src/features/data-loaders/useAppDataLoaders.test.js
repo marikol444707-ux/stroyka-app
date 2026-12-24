@@ -464,7 +464,7 @@ test('own-expense refresh updates only its list and invalidates dependent screen
   loadedScopes.add('mobile:supply');
   await act(async () => { await result.current.refreshData('myexpenses'); });
 
-  expect(global.fetch.mock.calls.map(([url]) => url)).toEqual(['/api/own-expenses']);
+  expect(global.fetch.mock.calls.map(([url]) => url)).toEqual(['/api/own-expenses', '/api/accountable-payments/mine']);
   expect(setOwnExpenses).toHaveBeenCalledWith([{id: 7}]);
   expect(loadedScopes.has('mobile:accounting')).toBe(false);
   expect(loadedScopes.has('mobile:dashboard')).toBe(false);
@@ -1024,6 +1024,8 @@ const currentLedger = {
   '/api/own-expenses': [paidRow, {id: 7, companyId: 2, amount: 700.25, status: 'Отклонено'}],
   '/api/expenses': [{id: 2, companyId: 2, ownExpenseId: 9, amount: 900.25}],
   '/api/project-payments': [{id: 1, companyId: 2, ownExpenseId: 9, amount: -900.25}],
+  '/api/accountable-payments': [],
+  '/api/accountable-payments/mine': [],
 };
 
 test('rejection removes the old project cost from the already open accounting summary', async () => {
@@ -1077,7 +1079,7 @@ test.each(['прораб','бухгалтер'])('a new receipt updates the proj
   const {result, setManualExpenses} = renderReviewLoader(role);
   await act(async () => { await result.current.refreshData('myexpenses', {afterWrite: true}); });
   if (role === 'бухгалтер') expect(setManualExpenses).toHaveBeenCalledWith(currentLedger['/api/expenses']);
-  else expect(global.fetch.mock.calls.map(([url]) => url)).toEqual(['/api/own-expenses']);
+  else expect(global.fetch.mock.calls.map(([url]) => url)).toEqual(['/api/own-expenses', '/api/accountable-payments/mine']);
 });
 
 test('a project page waiting for unrelated data cannot overwrite the post-decision snapshot', async () => {

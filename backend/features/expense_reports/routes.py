@@ -1,9 +1,9 @@
 """Company-scoped expense-report routes."""
 
 import json
-import math
 from collections.abc import Mapping
 from datetime import date
+from decimal import Decimal, InvalidOperation
 from typing import Optional
 
 import psycopg2.extras
@@ -14,20 +14,28 @@ def _positive_int(value):
     return value if type(value) is int and value > 0 else None
 
 
+def _money(value, *, allow_zero=False):
+    try:
+        if isinstance(value, bool) or value is None:
+            return None
+        amount = Decimal(str(value))
+        if not amount.is_finite() or amount < 0 or amount >= Decimal("1000000000000"):
+            return None
+        if amount != amount.quantize(Decimal("0.01")):
+            return None
+        if amount == 0 and not allow_zero:
+            return None
+        return amount
+    except (InvalidOperation, ValueError):
+        return None
+
+
 def _positive_amount(value):
-    if type(value) not in (int, float):
-        return None
-    if not math.isfinite(value) or value <= 0:
-        return None
-    return value
+    return _money(value, allow_zero=False)
 
 
 def _nonnegative_amount(value):
-    if type(value) not in (int, float):
-        return None
-    if not math.isfinite(value) or value < 0:
-        return None
-    return value
+    return _money(value, allow_zero=True)
 
 
 def _row_value(row, key, index):
@@ -289,7 +297,7 @@ def register_expense_reports_module(app, deps):
             if type(items_value) is not list:
                 raise HTTPException(status_code=400, detail="items invalid")
             balance = issued - spent
-            total = spent or issued
+            total = spent if spent else issued
             cur.execute(
                 """INSERT INTO public.expense_reports
                        (company_id,project_id,company_scope_verified,employee_id,
@@ -350,11 +358,7 @@ def register_expense_reports_module(app, deps):
                     values.extend((actor_name(actor), date.today()))
             if "spentAmount" in data:
                 spent = _nonnegative_amount(data.get("spentAmount"))
-                try:
-                    issued_value = float(report["issuedAmount"])
-                except (TypeError, ValueError, OverflowError):
-                    issued_value = None
-                issued = _nonnegative_amount(issued_value)
+                issued = _nonnegative_amount(report["issuedAmount"])
                 if spent is None or issued is None:
                     raise HTTPException(status_code=400, detail="spentAmount invalid")
                 sets.extend(("spent_amount=%s", "balance=%s"))

@@ -37,6 +37,9 @@ class FakeCursor:
 
     def execute(self, sql, params=()):
         self.calls.append((" ".join(sql.split()), tuple(params)))
+        if "pg_advisory_xact_lock" in sql:
+            self._active = []
+            return
         self._active = self.result_sets.pop(0) if self.result_sets else []
 
     def fetchall(self):
@@ -398,7 +401,9 @@ class OwnExpensesRoutesTest(unittest.TestCase):
             }],
             [{"id": 41, "name": "Анатолий фасад остров мира"}],
             [],
+            [],
             [{"id": 33}],
+            [{"id": 88}],
         ])
         app, connection = build(cursor, role="директор")
         result = app.routes[("PUT", "/own-expenses/{id}")](
@@ -443,10 +448,11 @@ class OwnExpensesRoutesTest(unittest.TestCase):
                 data={"status": "Возмещено"},
                 x_company_id="7",
                 x_company_mode="company",
-                current_user={"id": 42},
-            )
+            current_user={"id": 42},
+        )
         self.assertEqual(caught.exception.status_code, 404)
-        self.assertEqual(len(cursor.calls), 1)
+        self.assertEqual(len(cursor.calls), 2)
+        self.assertIn("pg_advisory_xact_lock", cursor.calls[0][0])
         self.assertTrue(connection.rolled_back)
 
     def test_telegram_expense_redirects_warehouse_payload(self):

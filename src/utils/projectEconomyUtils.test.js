@@ -54,6 +54,37 @@ test('customer closing follows signed acts even when approved journal rows total
   expect(economy.customerPlan).toBe(2581705);
 });
 
+test('reimbursed 2000 personal expense stays one object cost after the payout', () => {
+  const categories = projectExpenseCategories({
+    project: { id: 8, companyId: 7, name: 'Школа' },
+    expenseCategories: [{ id: 'other' }],
+    manualExpenses: [
+      { id: 21, projectId: 8, companyId: 7, amount: 2000, category: 'other', source: 'own_expense', ownExpenseId: 4 },
+    ],
+    projectPayments: [{
+      companyId: 7, projectId: 8, amount: -2000, expenseId: 21, ownExpenseId: 4,
+      note: 'Возмещение «Проезд» — Мастер',
+    }],
+  });
+  expect(categories.other).toBe(2000);
+});
+
+test('warehouse-linked personal receipt is not a second material cost', () => {
+  const categories = projectExpenseCategories({
+    project: { id: 8, companyId: 7, name: 'Школа' },
+    expenseCategories: [{ id: 'other' }, { id: 'materials' }],
+    materialControlSummaryForProject: () => ({ suppliedSum: 3000 }),
+    manualExpenses: [
+      { id: 21, projectId: 8, companyId: 7, amount: 3000, category: 'other', source: 'own_expense', ownExpenseId: 4, linkedWarehouseInvoiceId: 9 },
+    ],
+    projectPayments: [{
+      companyId: 7, projectId: 8, amount: -3000, expenseId: 21, ownExpenseId: 4,
+    }],
+  });
+  expect(categories.materials).toBe(3000);
+  expect(categories.other).toBe(0);
+});
+
 test('wagon delivery linked to a direct expense is not also kept as the hidden mirror', () => {
   const categories = projectExpenseCategories({
     project: { id: 127, companyId: 2, name: 'Анатолий фасад остров мира' },

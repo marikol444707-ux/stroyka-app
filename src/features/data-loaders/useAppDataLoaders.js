@@ -874,8 +874,12 @@ export const useAppDataLoaders = (ctx) => {
       if (loadWorkMaterials) { setMaterials(Array.isArray(m)?m:[]); resetMaterialsPage(m); }
     });
     if (page === 'myexpenses') return loadMobileScopeOnce('mobile:myexpenses', async () => {
-      const oe = await ownExpensesRequest(role);
+      const [oe, accountable] = await Promise.all([
+        ownExpensesRequest(role),
+        isFinanceRole ? getApi('/accountable-payments') : getApi('/accountable-payments/mine', []),
+      ]);
       if (expensesCurrent()) setOwnExpenses(Array.isArray(oe)?oe:[]);
+      setAccountablePayments(Array.isArray(accountable) ? accountable : []);
     });
     if (page === 'clients') return loadMobileScopeOnce('mobile:clients', async () => {
       const c = (isLeadershipRole || role === 'менеджер_crm') ? await getApi('/clients') : [];
@@ -975,18 +979,23 @@ export const useAppDataLoaders = (ctx) => {
         const finance = isFinanceRole && isFinanceUser(companyContext.selectedCompany || user);
         expenseRevision.current += 1;
         const expensesCurrent = expenseSnapshot();
-        const [own, costs, payments] = await Promise.all([
+        const reloadAccountable = page === 'myexpenses';
+        const [own, costs, payments, accountable] = await Promise.all([
           ownExpensesRequest(role, true, null),
           finance ? getApi('/expenses', null) : [],
           finance ? getApi('/project-payments', null) : [],
+          reloadAccountable
+            ? (finance ? getApi('/accountable-payments', []) : getApi('/accountable-payments/mine', []))
+            : Promise.resolve(null),
         ]);
         if (!expensesCurrent()) return;
-        if (![own, costs, payments].every(Array.isArray)) {
+        if (![own, costs, payments].every(Array.isArray) || (reloadAccountable && !Array.isArray(accountable))) {
           throw new Error('Не удалось обновить список трат и расходы объекта');
         }
         setOwnExpenses(own);
         if (finance) setManualExpenses(costs);
         if (finance) setProjectPayments(payments);
+        if (reloadAccountable) setAccountablePayments(accountable);
         mobileLoadedScopesRef.current.add('mobile:myexpenses');
         return;
       }

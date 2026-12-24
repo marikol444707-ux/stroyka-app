@@ -50,13 +50,18 @@ export const isDirectObjectExpense = expense => Boolean(expense)
 // A payout is debt settlement only when its stored expense id is a direct
 // object cost. A link to the hidden own-expense mirror still counts once,
 // through the payout. Matching notes or descriptions is intentionally absent.
+export const isWarehouseLinkedOwnExpense = expense => Boolean(expense)
+  && positiveId(expense.linkedWarehouseInvoiceId ?? expense.linked_warehouse_invoice_id);
+
 export const projectPaymentSettlesDirectExpense = (payment, expenses) => {
   const expenseId = positiveId(payment?.expenseId ?? payment?.expense_id);
   if (!expenseId || isSupplierLedgerPayment(payment)) return false;
   const paymentCompany = positiveId(payment?.companyId ?? payment?.company_id);
   const paymentProject = positiveId(payment?.projectId ?? payment?.project_id);
   return (expenses || []).some(expense => {
-    if (!isDirectObjectExpense(expense) || positiveId(expense.id) !== expenseId) return false;
+    const sameExpense = positiveId(expense.id) === expenseId;
+    if (!sameExpense) return false;
+    if (!isDirectObjectExpense(expense) && !isWarehouseLinkedOwnExpense(expense)) return false;
     const expenseCompany = positiveId(expense.companyId ?? expense.company_id);
     if (paymentCompany && expenseCompany && paymentCompany !== expenseCompany) return false;
     const expenseProject = positiveId(expense.projectId ?? expense.project_id);
@@ -75,7 +80,7 @@ export const projectPaymentCostBesideDirectExpenses = (payment, countedDirectExp
   const expenseId = positiveId(payment?.expenseId ?? payment?.expense_id);
   if (!expenseId || isSupplierLedgerPayment(payment)) return projectPaymentOutgoingAmount(payment);
   const counted = (countedDirectExpenses || []).some(expense => (
-    isDirectObjectExpense(expense) && positiveId(expense.id) === expenseId
+    (isDirectObjectExpense(expense) || isWarehouseLinkedOwnExpense(expense)) && positiveId(expense.id) === expenseId
   ));
   return counted ? 0 : projectPaymentOutgoingAmount(payment);
 };

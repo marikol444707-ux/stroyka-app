@@ -10,7 +10,7 @@ class ReceiptTests(unittest.TestCase):
     def setUp(self):
         self.conn = MagicMock()
         self.cur = self.conn.cursor.return_value.__enter__.return_value
-        self.actor = dict(id=8, companyId=4, role='прораб')
+        self.actor = dict(id=8, companyId=4, role='мастер')
         app = FakeApp()
         register_accountable_payments_module(app, {
             'get_db': lambda: self.conn, 'get_current_user': lambda: None,
@@ -18,6 +18,7 @@ class ReceiptTests(unittest.TestCase):
             'effective_company_actors': lambda *a: [self.actor],
             'receipt_project_access': lambda actor, project: project == 'Объект',
             'finance_roles': ('директор','бухгалтер','зам_директора'),
+            'own_expense_roles': ('директор','бухгалтер','мастер','прораб'),
         })
         self.routes = app.routes
 

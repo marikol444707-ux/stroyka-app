@@ -1,7 +1,7 @@
 """Company-scoped accountable payment and expense routes."""
 
-import math
 from collections.abc import Mapping
+from decimal import Decimal
 from typing import Optional
 
 import psycopg2.extras
@@ -14,11 +14,21 @@ def _positive_int(value):
 
 
 def _positive_amount(value):
-    if type(value) not in (int, float):
+    try:
+        amount = advances.money(value)
+    except HTTPException:
         return None
-    if not math.isfinite(value) or value <= 0:
-        return None
-    return value
+    return amount if amount > 0 else None
+
+
+def _json_money(value):
+    return float(advances.money(value or 0))
+
+
+def _money_or_zero(value):
+    if value in (None, ""):
+        return Decimal("0.00")
+    return advances.money(value)
 
 
 def _row_value(row, key, index):
@@ -39,6 +49,11 @@ def register_accountable_payments_module(app, deps):
     finance_roles = {
         str(role or "").strip() for role in (deps.get("finance_roles") or ())
     }
+    personal_roles = {
+        str(role or "").strip()
+        for role in (deps.get("own_expense_roles") or deps.get("personal_accountable_roles") or ())
+    } or {"прораб", "мастер", "снабженец", "кладовщик", "бригадир", "субподрядчик",
+          "главный_инженер", "сметчик", "директор", "зам_директора", "бухгалтер"}
 
     def selected_actor(cur, current_user, action_mode, x_company_id, x_company_mode, *, personal=False):
         context = resolve_work_company_context(
@@ -62,7 +77,7 @@ def register_accountable_payments_module(app, deps):
         actors = [
             dict(actor or {})
             for actor in effective_company_actors(current_user, context)
-            if str((actor or {}).get("role") or "").strip() in ({"прораб"} if personal else finance_roles)
+            if str((actor or {}).get("role") or "").strip() in (personal_roles if personal else finance_roles)
         ]
         if not actors:
             raise HTTPException(
@@ -144,7 +159,8 @@ def register_accountable_payments_module(app, deps):
             raise HTTPException(status_code=400, detail="paymentId required")
         cur.execute(
             """SELECT id,company_id,project_id,project_name,payment_kind,
-                      amount-COALESCE(spent_amount,0) AS unreported
+                      amount-COALESCE(spent_amount,0) AS unreported,
+                      given_to_id,given_to,amount,spent_amount
                  FROM public.accountable_payments
                 WHERE id=%s AND company_id=%s
                   AND company_scope_verified IS TRUE"""
@@ -161,7 +177,11 @@ def register_accountable_payments_module(app, deps):
             "companyId": _positive_int(_row_value(row, "company_id", 1)),
             "projectId": _positive_int(_row_value(row, "project_id", 2)),
             "projectName": str(_row_value(row, "project_name", 3) or "").strip(),
-            "unreported": _row_value(row, "unreported", 5),
+            "unreported": _money_or_zero(_row_value(row, "unreported", 5)),
+            "givenToId": _positive_int(_row_value(row, "given_to_id", 6)),
+            "givenTo": str(_row_value(row, "given_to", 7) or "").strip(),
+            "amount": _money_or_zero(_row_value(row, "amount", 8)),
+            "spentAmount": _money_or_zero(_row_value(row, "spent_amount", 9)),
         }
         if (
             result["id"] is None
@@ -214,19 +234,19 @@ def register_accountable_payments_module(app, deps):
                     "projectName": _row_value(row, "project_name", 1) or "",
                     "projectId": _row_value(row, "project_id", 2),
                     "givenTo": _row_value(row, "given_to", 3) or "",
-                    "amount": float(_row_value(row, "amount", 4) or 0),
+                    "amount": _json_money(_row_value(row, "amount", 4)),
                     "paymentMethod": _row_value(row, "payment_method", 5) or "Наличные",
                     "purpose": _row_value(row, "purpose", 6) or "",
                     "date": str(_row_value(row, "date", 7)) if _row_value(row, "date", 7) else "",
                     "addedBy": _row_value(row, "added_by", 8) or "",
                     "status": _row_value(row, "status", 9) or "Открыт",
-                    "spentAmount": float(_row_value(row, "spent_amount", 10) or 0),
+                    "spentAmount": _json_money(_row_value(row, "spent_amount", 10)),
                     "givenToId": _row_value(row, "given_to_id", 11),
                     "companyId": _row_value(row, "company_id", 12),
                     "paymentKind": _row_value(row, "payment_kind", 13),
                     "revision": _row_value(row, "revision", 14),
                     "allocations": _row_value(row, "allocations", 15) or [],
-                    "returnedAmount": float(_row_value(row, "returned_amount", 16) or 0),
+                    "returnedAmount": _json_money(_row_value(row, "returned_amount", 16)),
                 }
                 for row in (cur.fetchall() or [])
                 if actor.get("role") != "зам_директора" or _row_value(row, "payment_kind", 13) == "expense"
@@ -338,7 +358,7 @@ def register_accountable_payments_module(app, deps):
                     "projectName": _row_value(row, "project_name", 2) or "",
                     "projectId": _row_value(row, "project_id", 3),
                     "description": _row_value(row, "description", 4) or "",
-                    "amount": float(_row_value(row, "amount", 5) or 0),
+                    "amount": _json_money(_row_value(row, "amount", 5)),
                     "photoUrl": _row_value(row, "photo_url", 6) or "",
                     "date": str(_row_value(row, "date", 7)) if _row_value(row, "date", 7) else "",
                     "addedBy": _row_value(row, "added_by", 8) or "",
@@ -362,14 +382,26 @@ def register_accountable_payments_module(app, deps):
         if amount is None:
             raise HTTPException(status_code=400, detail="amount must be positive")
         value = advances.money(amount)
+        photo_url = str((data or {}).get("photoUrl") or "").strip()
         # Card issues have no cash event. Check the locked issue balance for
         # every payment, then subtract any recorded cash returns below.
         if parent["unreported"] is None or value > parent["unreported"]:
             raise HTTPException(409, 'Сумма отчёта превышает остаток по выдаче. Проверьте уже внесённые расходы.')
         if cash_enabled:
             due = cash_book.outstanding(cur, actor["companyId"], parent["id"])
-            if due is not None and value > due:
+            if due is not None and value > advances.money(due):
                 raise HTTPException(409, 'Расход превышает остаток после возврата в кассу')
+        if photo_url:
+            cur.execute(
+                """SELECT id FROM public.accountable_expenses
+                    WHERE company_id=%s AND payment_id=%s
+                      AND company_scope_verified IS TRUE
+                      AND COALESCE(photo_url,'')=%s
+                    LIMIT 1""",
+                (actor["companyId"], parent["id"], photo_url),
+            )
+            if cur.fetchone():
+                raise HTTPException(409, 'Этот чек уже проведён по выдаче')
         cur.execute(
             """INSERT INTO public.accountable_expenses
                    (payment_id,company_id,project_id,company_scope_verified,
@@ -379,7 +411,7 @@ def register_accountable_payments_module(app, deps):
             (
                 parent["id"], actor["companyId"], project["id"], True,
                 project["name"], (data or {}).get("description") or "",
-                amount, (data or {}).get("photoUrl") or "",
+                amount, photo_url,
                 (data or {}).get("date") or None, actor_name(actor),
             ),
         )

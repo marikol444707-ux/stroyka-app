@@ -146,16 +146,20 @@ def register_expenses_module(app, deps):
             project_clause = ""
             if project_id is not None:
                 project = exact_project(cur, actor["companyId"], project_id)
-                project_clause = " AND project_id=%s"
+                project_clause = " AND e.project_id=%s"
                 params.append(project["id"])
             cur.execute(
-                """SELECT id,project,category,amount,note,date,added_by,
-                          own_expense_id,source,photo_url,company_id,project_id
-                     FROM public.expenses
-                    WHERE company_id=%s
-                      AND company_scope_verified IS TRUE"""
+                """SELECT e.id,e.project,e.category,e.amount,e.note,e.date,e.added_by,
+                          e.own_expense_id,e.source,e.photo_url,e.company_id,e.project_id,
+                          oe.linked_expense_id,oe.linked_warehouse_invoice_id
+                     FROM public.expenses e
+                     LEFT JOIN public.own_expenses oe
+                       ON oe.id=e.own_expense_id AND oe.company_id=e.company_id
+                      AND oe.company_scope_verified IS TRUE
+                    WHERE e.company_id=%s
+                      AND e.company_scope_verified IS TRUE"""
                 + project_clause
-                + " ORDER BY id DESC",
+                + " ORDER BY e.id DESC",
                 tuple(params),
             )
             return [
@@ -174,6 +178,8 @@ def register_expenses_module(app, deps):
                     "ownExpenseId": _row_value(row, "own_expense_id", 7),
                     "source": _row_value(row, "source", 8) or "",
                     "photoUrl": _row_value(row, "photo_url", 9) or "",
+                    "linkedExpenseId": _row_value(row, "linked_expense_id", 12),
+                    "linkedWarehouseInvoiceId": _row_value(row, "linked_warehouse_invoice_id", 13),
                 }
                 for row in (cur.fetchall() or [])
             ]

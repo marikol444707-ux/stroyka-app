@@ -46,15 +46,17 @@ export default function AccountableExpenseReportModal({
     if (expenseSubmitting || uploading || flight.current) return;
     const description = newExpense.description.trim();
     const amount = readRubleInput(newExpense.amount);
+    const ownAmount = readRubleInput(newExpense.ownAmount || 0) || 0;
     if (!description) return setError('Укажите, за что потрачены деньги.');
     if (!(amount > 0)) return setError('Введите сумму расхода больше нуля с точностью до копеек.');
+    if (ownAmount < 0 || ownAmount > amount) return setError('Сумма своими средствами не может превышать чек.');
     if (reportingPayment.personalReceipt && !newExpense.photoUrl) return setError('Приложите фотографию чека.');
     flight.current=true;setExpenseSubmitting(true);setError('');
     const startedSession = session.current;
     const current = () => session.current === startedSession;
     try {
       const path = reportingPayment.personalReceipt ? '/accountable-payments/mine/'+reportingPayment.id+'/receipts' : '/accountable-expenses';
-      const response=await fetch(API+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:reportingPayment.revision,paymentId:reportingPayment.id,description,amount,photoUrl:newExpense.photoUrl||'',date:new Date().toISOString().split('T')[0]})});
+      const response=await fetch(API+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:reportingPayment.revision,paymentId:reportingPayment.id,description,amount,ownAmount:reportingPayment.personalReceipt?ownAmount:0,photoUrl:newExpense.photoUrl||'',date:new Date().toISOString().split('T')[0]})});
       const result=await response.json().catch(()=>({}));
       if(!response.ok || !result.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Отчёт не подтверждён. Проверьте список перед повтором.');
       if (!current()) return;
@@ -80,6 +82,7 @@ export default function AccountableExpenseReportModal({
         <select value={newExpense.category||'accountable'} onChange={e=>setNewExpense({...newExpense,category:e.target.value})} style={inp}><option value=''>Категория затрат</option>{expenseCategories.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</select>
         <input placeholder='За что потрачено *' value={newExpense.description} onChange={e=>setNewExpense({...newExpense,description:e.target.value})} style={inp}/>
         <input placeholder='Сумма (₽) *' type='text' inputMode='decimal' value={newExpense.amount} onChange={e=>setNewExpense({...newExpense,amount:e.target.value})} style={inp}/>
+        {reportingPayment.personalReceipt && <input placeholder='Из них своими средствами (₽)' type='text' inputMode='decimal' value={newExpense.ownAmount||''} onChange={e=>setNewExpense({...newExpense,ownAmount:e.target.value})} style={inp}/>}
         <div style={{marginBottom:'12px'}}>
           <span style={{fontSize:'12px',color:C.textSec,display:'block',marginBottom:'6px'}}>📷 Фото чеков (можно несколько):</span>
           <label style={{cursor:'pointer'}}>

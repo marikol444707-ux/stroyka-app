@@ -44,6 +44,7 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
   const {
     companyContext,
     invoices,
+    manualExpenses,
     activeEstimateFromList,
     addExpenseProject,
     aiInput,
@@ -295,6 +296,8 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
           setShowPhotoModal={setShowPhotoModal}
           API={API}
           loadAll={() => refreshData('reimbursements')}
+          manualExpenses={manualExpenses}
+          warehouseInvoices={invoices}
         />
       )}
 

@@ -33,8 +33,18 @@ export default function MyExpensesPage({
   const [employeeFilter, setEmployeeFilter] = useState('');
   const [openEmployeeGroups, setOpenEmployeeGroups] = useState({});
   const reviewerRoles = ['директор','зам_директора','бухгалтер'];
-  const canReviewAll = reviewerRoles.includes(companyContext?.selectedCompany?.role || currentUser.role);
-  const baseExp = canReviewAll ? (ownExpenses||[]) : personalExpenses(ownExpenses, currentUser, companyContext?.selectedCompanyId);
+  const selectedRole = companyContext?.selectedCompany?.role || currentUser.role;
+  const canReviewAll = reviewerRoles.includes(selectedRole);
+  const companyId = companyContext?.selectedCompanyId;
+  const companyRows = (ownExpenses||[]).filter(row => !companyId || Number(row.companyId) === Number(companyId));
+  const staffId = Number(companyContext?.selectedCompany?.staffId || currentUser.staffId);
+  const ownRows = canReviewAll && staffId > 0
+    ? companyRows.filter(row => Number(row.employeeId) === staffId)
+    : personalExpenses(ownExpenses, currentUser, companyId);
+  const staffRows = canReviewAll
+    ? companyRows.filter(row => staffId > 0 ? Number(row.employeeId) !== staffId : true)
+    : [];
+  const baseExp = canReviewAll ? [...ownRows, ...staffRows] : ownRows;
   const projectNames = useMemo(() => {
     const names = new Set((projectOptions||[]).map(p=>p.name).filter(Boolean));
     (ownExpenses||[]).forEach(e=>{ if(e.projectName) names.add(e.projectName); });
@@ -54,8 +64,7 @@ export default function MyExpensesPage({
   const sumP=pending.reduce((s,e)=>s+Number(e.amount||0),0);
   const sumA=approved.reduce((s,e)=>s+Number(e.amount||0),0);
   const sumR=rejected.reduce((s,e)=>s+Number(e.amount||0),0);
-  const staffId = Number(companyContext?.selectedCompany?.staffId || currentUser.staffId);
-  const myAcc = canReviewAll && staffId > 0 ? (accountablePayments || []).filter(row =>
+  const myAcc = staffId > 0 ? (accountablePayments || []).filter(row =>
     Number(row.givenToId) === staffId && Number(row.companyId) === Number(companyContext?.selectedCompanyId) &&
     row.paymentKind !== 'salary_advance' && accountableBalance(row) > 0) : [];
   const sortExpenseRows = (items) => [...items].sort((a,b)=>{
@@ -82,7 +91,7 @@ export default function MyExpensesPage({
   return (
     <div>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'18px',flexWrap:'wrap',gap:'10px'}}>
-        <b style={{color:C.text,fontSize:'18px',fontWeight:'700'}}>{canReviewAll?'💸 Траты сотрудников на возмещении':'💸 Мои траты на возмещении'}</b>
+        <b style={{color:C.text,fontSize:'18px',fontWeight:'700'}}>{canReviewAll?'💸 Мои траты и траты сотрудников':'💸 Мои траты на возмещении'}</b>
         <button onClick={()=>setShowOwnExpenseForm(true)} style={btnO}><Plus size={14}/>Новая трата</button>
       </div>
       {canReviewAll&&(
@@ -110,7 +119,7 @@ export default function MyExpensesPage({
           <button disabled={a.paymentKind!=='expense'} onClick={()=>setReportingPayment(a)} style={btnO}><FileText size={14}/>Отчитаться</button>
         </div>);})}
       </div>)}
-      {API !== undefined && (canReviewAll || (companyContext?.selectedCompany?.role || currentUser.role) === 'прораб') &&
+      {API !== undefined &&
         <AccountableReceipts key={String(companyContext?.selectedCompanyId)+'/'+currentUser.id+'/'+canReviewAll}
           API={API} reviewer={canReviewAll} setReportingPayment={setReportingPayment}
           fileSrc={fileSrc} onOpen={setShowPhotoModal} card={card} btnO={btnO} C={C}/>}
@@ -124,8 +133,9 @@ export default function MyExpensesPage({
           ? 'Здесь видны траты сотрудников из веба и Telegram. Трата с объектом сразу попадает в расходы объекта как «Прочее», без объекта — в «Личные/без объекта».'
           : 'Здесь видны все ваши траты собственными деньгами. Трата с объектом сразу попадает в расходы объекта как «Прочее», без объекта — в «Личные/без объекта».'}
       </p>
+      {canReviewAll && ownRows.length>0 && <p style={{color:C.textSec,fontSize:'12px',margin:'0 0 8px'}}>Сначала ваши чеки, рядом — траты сотрудников выбранной компании.</p>}
       {myExp.length===0?<div style={{...card,padding:'40px',textAlign:'center',color:C.textMuted}}>Трат пока нет.<br/>Нажмите «Новая трата» чтобы зафиксировать расход.</div>:
-        ['Ожидает','Возмещено','Отклонено'].map(st=>{const items=myExp.filter(e=>e.status===st);if(items.length===0) return null;const stColor=st==='Возмещено'?C.success:st==='Отклонено'?C.danger:C.warning;const stBg=st==='Возмещено'?C.successLight:st==='Отклонено'?C.dangerLight:C.warningLight;const groups=employeeExpenseGroups(items);return(<div key={st} style={{marginBottom:'18px'}}>
+        ['Ожидает','Возмещено','Отклонено'].map(st=>{const items=myExp.filter(e=>e.status===st);if(items.length===0) return null;const stColor=st==='Возмещено'?C.success:st==='Отклонено'?C.danger:C.warning;const stBg=st==='Возмещено'?C.successLight:st==='Отклонено'?C.dangerLight:C.warningLight;const ownItems=canReviewAll&&staffId>0?items.filter(e=>Number(e.employeeId)===staffId):items;const otherItems=canReviewAll&&staffId>0?items.filter(e=>Number(e.employeeId)!==staffId):[];const groups=employeeExpenseGroups(canReviewAll&&staffId>0?ownItems:items);return(<div key={st} style={{marginBottom:'18px'}}>
           <b style={{color:stColor,fontSize:'12px',display:'block',marginBottom:'8px'}}>{st==='Ожидает'?'⏳':st==='Возмещено'?'✅':'❌'} {st} ({items.length})</b>
           {groups.map(group=>{const groupKey=st+':'+group.key;const isOpen=!!openEmployeeGroups[groupKey];return(<div key={group.key} style={{marginBottom:'8px',border:'1.5px solid '+C.border,borderRadius:'12px',overflow:'hidden',backgroundColor:C.bgWhite}}>
             <button type='button' onClick={()=>toggleEmployeeGroup(groupKey)} style={{width:'100%',border:0,background:'transparent',padding:'12px 14px',display:'flex',justifyContent:'space-between',alignItems:'center',gap:'10px',cursor:'pointer',textAlign:'left'}}>
@@ -150,6 +160,27 @@ export default function MyExpensesPage({
                   <b style={{color:stColor,fontSize:'15px',display:'block'}}>{formatRub(Number(e.amount||0))}</b>
                   {e.status==='Отклонено' && e.rejectionReason && <p style={{color:C.danger, overflowWrap:'anywhere', whiteSpace:'pre-wrap', fontSize:12}}>{e.rejectionReason}</p>}
                   {e.approvedBy&&<p style={{color:C.textMuted,fontSize:'10px',margin:'2px 0 0'}}>{e.status==='Возмещено'?'Утв.':'Откл.'} {e.approvedBy}</p>}
+                </div>
+              </div>);})}
+            </div>}
+          </div>);})}
+          {otherItems.length>0 && employeeExpenseGroups(otherItems).map(group=>{const groupKey=st+':staff:'+group.key;const isOpen=!!openEmployeeGroups[groupKey];return(<div key={'staff-'+group.key} style={{marginBottom:'8px',border:'1.5px solid '+C.border,borderRadius:'12px',overflow:'hidden',backgroundColor:C.bgWhite}}>
+            <button type='button' onClick={()=>toggleEmployeeGroup(groupKey)} style={{width:'100%',border:0,background:'transparent',padding:'12px 14px',display:'flex',justifyContent:'space-between',alignItems:'center',gap:'10px',cursor:'pointer',textAlign:'left'}}>
+              <span style={{display:'flex',alignItems:'center',gap:'8px',minWidth:0}}>
+                {isOpen?<ChevronDown size={16} color={C.textSec}/>:<ChevronRight size={16} color={C.textSec}/>}
+                <b style={{color:C.text,fontSize:'13px',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>👤 {group.name}</b>
+              </span>
+              <span style={{color:stColor,fontSize:'12px',fontWeight:'700',whiteSpace:'nowrap'}}>{group.items.length+' шт · '+formatRub(group.total)}</span>
+            </button>
+            {isOpen&&<div style={{padding:'0 12px 10px'}}>
+              {group.items.map(e=>{const cat=EXPENSE_CATEGORIES.find(c=>c.id===e.category)||{label:'Прочее',color:C.textMuted};return(<div key={e.id} style={{...card,padding:'12px',marginBottom:'6px',display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'10px',flexWrap:'wrap'}}>
+                <div style={{flex:1,minWidth:'200px'}}>
+                  <b style={{color:C.text,fontSize:'13px'}}>{e.description}</b>
+                  <p style={{color:C.textSec,margin:'4px 0',fontSize:'11px'}}>📍 {e.projectName||'Личные/без объекта'} · 📅 {e.date||e.createdAt||'—'}</p>
+                  <span style={{padding:'2px 8px',borderRadius:'8px',backgroundColor:stBg,color:cat.color,fontSize:'10px',fontWeight:'600'}}>{cat.label}</span>
+                </div>
+                <div style={{textAlign:'right'}}>
+                  <b style={{color:stColor,fontSize:'15px',display:'block'}}>{formatRub(Number(e.amount||0))}</b>
                 </div>
               </div>);})}
             </div>}

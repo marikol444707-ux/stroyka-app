@@ -1716,6 +1716,7 @@ def init_db():
             company_id INTEGER NOT NULL, project_id INTEGER NOT NULL,
             payment_id INTEGER NOT NULL, staff_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
             amount NUMERIC(14,2) NOT NULL CHECK (amount > 0),
+            own_amount NUMERIC(14,2) NOT NULL DEFAULT 0,
             description TEXT NOT NULL, photo_url TEXT NOT NULL,
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','approved','returned')),
@@ -1725,6 +1726,7 @@ def init_db():
         ON accountable_receipt_reviews(company_id,payment_id) WHERE state='pending';
         CREATE UNIQUE INDEX IF NOT EXISTS uq_accountable_receipt_expense
         ON accountable_receipt_reviews(company_id,expense_id) WHERE expense_id IS NOT NULL;
+        ALTER TABLE accountable_receipt_reviews ADD COLUMN IF NOT EXISTS own_amount NUMERIC(14,2) NOT NULL DEFAULT 0;
         CREATE TABLE IF NOT EXISTS accountable_payments (
             id SERIAL PRIMARY KEY,
             project_name VARCHAR(255),
@@ -1783,6 +1785,8 @@ def init_db():
         ALTER TABLE own_expenses ADD COLUMN IF NOT EXISTS telegram_id VARCHAR(100);
         ALTER TABLE own_expenses ADD COLUMN IF NOT EXISTS telegram_chat_id VARCHAR(100);
         ALTER TABLE own_expenses ADD COLUMN IF NOT EXISTS expense_id INT;
+        ALTER TABLE own_expenses ADD COLUMN IF NOT EXISTS linked_expense_id INT;
+        ALTER TABLE own_expenses ADD COLUMN IF NOT EXISTS linked_warehouse_invoice_id INT;
         ALTER TABLE expenses ADD COLUMN IF NOT EXISTS own_expense_id INT;
         ALTER TABLE expenses ADD COLUMN IF NOT EXISTS source VARCHAR(100);
         ALTER TABLE expenses ADD COLUMN IF NOT EXISTS photo_url TEXT;
@@ -1790,6 +1794,10 @@ def init_db():
         ALTER TABLE expenses ADD COLUMN IF NOT EXISTS project_id INT;
         ALTER TABLE expenses ADD COLUMN IF NOT EXISTS company_scope_verified BOOLEAN NOT NULL DEFAULT FALSE;
         CREATE UNIQUE INDEX IF NOT EXISTS idx_expenses_own_expense_id ON expenses(own_expense_id) WHERE own_expense_id IS NOT NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_own_expenses_linked_expense_id
+            ON own_expenses(linked_expense_id) WHERE linked_expense_id IS NOT NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_own_expenses_linked_warehouse_invoice_id
+            ON own_expenses(linked_warehouse_invoice_id) WHERE linked_warehouse_invoice_id IS NOT NULL;
         CREATE TABLE IF NOT EXISTS unexpected_works (
             id SERIAL PRIMARY KEY,
             agreement_number INT,

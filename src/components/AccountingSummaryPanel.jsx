@@ -50,7 +50,7 @@ export default function AccountingSummaryPanel({
     .filter(expense => expense.status === 'Возмещено')
     .reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
   const directObjectExpenses = (manualExpenses || [])
-    .filter(expense => !expense.ownExpenseId && expense.source !== 'own_expense')
+    .filter(expense => !expense.ownExpenseId && expense.source !== 'own_expense' && !expense.linkedWarehouseInvoiceId)
     .reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
   const reports = (expenseReports || []).filter(r=>Number(selectedCompanyId)>0 &&
     Number(r.companyId)===Number(selectedCompanyId) && ['На утверждении','Утверждён'].includes(r.status));

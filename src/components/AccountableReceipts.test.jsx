@@ -4,7 +4,7 @@ import AccountableReceipts from './AccountableReceipts';
 
 jest.mock('./ExpenseReceiptPhoto',()=>()=>null);
 const original = global.fetch;
-const payment = {id:3, projectName:'Школа', companyId:4, amount:800.05, spentAmount:300.05, revision:2};
+const payment = {id:3, projectName:'Школа', companyId:4, amount:800.05, spentAmount:300.03, revision:2};
 const reply = data => ({ok:true,json:async()=>data});
 afterEach(()=>{global.fetch=original;});
 
@@ -15,7 +15,7 @@ test('personal screen loads only personal payments and marks the receipt for rev
   fireEvent.click(await screen.findByText('Отчитаться'));
   expect(global.fetch.mock.calls).toEqual([['/accountable-payments/mine']]);
   expect(open).toHaveBeenCalledWith({...payment,personalReceipt:true});
-  expect(screen.getByText(/Остаток 500,00/)).toBeInTheDocument();
+  expect(screen.getByText(/Остаток 500,02/)).toBeInTheDocument();
 });
 
 test('pending receipt cannot be submitted twice',async()=>{

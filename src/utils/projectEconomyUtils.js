@@ -2,7 +2,7 @@ import {customerProgress} from '../features/customer-cabinet/progress';
 import {displayedProjectBudget} from './projectBudgetDisplay';
 import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
 import { roundKopecks } from './projectEstimateItemsUtils';
-import { projectPaymentSettlesDirectExpense } from './projectPaymentUtils';
+import { isWarehouseLinkedOwnExpense, projectPaymentSettlesDirectExpense } from './projectPaymentUtils';
 
 const positiveId = value => {
   const id = Number(value);
@@ -104,6 +104,7 @@ export const projectExpenseCategories = ({
   (manualExpenses || []).filter(item => postedCost(item) && financeRowMatchesProject(item, project || { name: projectName })).forEach(item => {
     const ownId = positiveId(item.ownExpenseId ?? item.own_expense_id);
     if (ownId && settledOwnExpenseIds.has(ownId)) return;
+    if (isWarehouseLinkedOwnExpense(item)) return;
     const category = String(item.category || 'other').trim() || 'other';
     result[category] = (result[category] || 0) + Number(item.amount || 0);
   });

@@ -5390,6 +5390,7 @@ register_accountable_payments_module(app, {
     "effective_company_actors": effective_company_actors,
     "require_roles": require_roles,
     "finance_roles": FINANCE_ROLES,
+    "own_expense_roles": OWN_EXPENSE_ROLES,
 })
 
 

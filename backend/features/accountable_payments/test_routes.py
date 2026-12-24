@@ -1,5 +1,7 @@
 import unittest
 
+from decimal import Decimal
+
 from fastapi import HTTPException
 
 from backend.features.accountable_payments.routes import register_accountable_payments_module
@@ -243,7 +245,7 @@ class AccountablePaymentsRoutesTest(unittest.TestCase):
         self.assertIn("company_id=%s", update_sql)
         self.assertIn("project_id=%s", update_sql)
         self.assertIn("company_scope_verified IS TRUE", update_sql)
-        self.assertEqual(update_params, (300, 4, 4, 19))
+        self.assertEqual(update_params, (Decimal("300.00"), 4, 4, 19))
         self.assertEqual(connection.commits, 1)
 
     def test_unverified_parent_is_rejected_and_rolled_back(self):

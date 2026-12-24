@@ -49,7 +49,7 @@ export default function AccountableReceipts({API, reviewer, setReportingPayment,
     {rows.map(row => <div key={row.id} style={{padding:'12px 0',borderTop:'1px solid '+C.border,marginTop:10}}>
       <b>{row.projectName} · выдача №{row.paymentId || row.id}</b>
       {reviewer ? <>
-        <p>{row.givenTo} · {formatRub(row.amount)} · {row.description}</p>
+        <p>{row.givenTo} · {formatRub(row.amount)}{row.ownAmount > 0 ? ' · своими ' + formatRub(row.ownAmount) : ''} · {row.description}</p>
         {row.photoUrl.split(',').map(url=><ExpenseReceiptPhoto key={url} url={url} fileSrc={fileSrc} onOpen={onOpen}
           style={{width:94,height:94,objectFit:'contain',cursor:'pointer'}}/>)}
         <div style={{display:'flex',gap:10,flexWrap:'wrap',marginTop:8}}>

@@ -30,6 +30,64 @@ def check_photos(cur, company, project, uid, urls):
         raise HTTPException(409, 'Чек недоступен. Загрузите его заново для этого объекта.')
 
 
+def _record_personal_share(cur, actor, parent, report, own_amount):
+    cur.execute(
+        """SELECT id FROM own_expenses
+            WHERE company_id=%s AND employee_id=%s AND photo_url=%s
+              AND company_scope_verified IS TRUE
+            LIMIT 1""",
+        (actor['companyId'], report['staff_id'], report['photo_url']),
+    )
+    if cur.fetchone():
+        raise HTTPException(409, 'Личная часть этого чека уже записана')
+    cur.execute(
+        """SELECT name FROM staff
+            WHERE id=%s AND company_id=%s AND company_scope_verified IS TRUE""",
+        (report['staff_id'], actor['companyId']),
+    )
+    staff = cur.fetchone()
+    employee_name = str((staff or {}).get('name') or parent.get('givenTo') or '').strip()
+    if not employee_name:
+        raise HTTPException(409, 'Сотрудник личной части чека не определён')
+    date_value = report['created_at'].date().isoformat()
+    description = str(report['description'] or '').strip()
+    cur.execute(
+        """INSERT INTO own_expenses
+               (company_id,project_id,company_scope_verified,project_name,
+                employee_name,employee_id,description,amount,photo_url,date,category)
+             VALUES (%s,%s,TRUE,%s,%s,%s,%s,%s,%s,%s,'other')
+             RETURNING id""",
+        (
+            actor['companyId'], parent['projectId'], parent['projectName'],
+            employee_name, report['staff_id'], description, own_amount,
+            report['photo_url'], date_value,
+        ),
+    )
+    own_expense_id = cur.fetchone()['id']
+    note = f"Моя трата: {description}".strip()
+    if employee_name:
+        note += f" · сотрудник: {employee_name}"
+    cur.execute(
+        """INSERT INTO expenses
+               (company_id,project_id,company_scope_verified,project,category,
+                amount,note,date,added_by,own_expense_id,source,photo_url)
+             VALUES (%s,%s,TRUE,%s,'other',%s,%s,%s,%s,%s,'own_expense',%s)
+             RETURNING id""",
+        (
+            actor['companyId'], parent['projectId'], parent['projectName'],
+            own_amount, note, date_value, employee_name, own_expense_id,
+            report['photo_url'],
+        ),
+    )
+    expense_id = cur.fetchone()['id']
+    cur.execute(
+        """UPDATE own_expenses SET expense_id=%s
+            WHERE id=%s AND company_id=%s AND company_scope_verified IS TRUE""",
+        (expense_id, own_expense_id, actor['companyId']),
+    )
+    return own_expense_id
+
+
 def staff_link(cur, actor):
     cur.execute("""SELECT s.id FROM user_company_roles u JOIN staff s
                      ON s.id=u.staff_id AND s.company_id=u.company_id
@@ -83,8 +141,19 @@ def register(app, deps, selected_actor, verified_payment, post_expense):
                           WHERE p.company_id=%s AND p.given_to_id=%s AND p.company_scope_verified IS TRUE
                             AND p.payment_kind='expense' ORDER BY p.id DESC""",
                         (actor['id'], sid, actor['companyId'], sid))
-            return [row for row in cur.fetchall() if access(actor, row['projectName'])
-                    and row['amount'] > (row['spentAmount'] or 0) + row['returnedAmount']]
+            visible = []
+            for row in cur.fetchall():
+                if not access(actor, row['projectName']):
+                    continue
+                issued = advances.money(row['amount'] or 0)
+                spent = advances.money(row['spentAmount'] or 0)
+                returned = advances.money(row['returnedAmount'] or 0)
+                if issued > spent + returned:
+                    row['amount'] = float(issued)
+                    row['spentAmount'] = float(spent)
+                    row['returnedAmount'] = float(returned)
+                    visible.append(row)
+            return visible
 
     @app.post('/accountable-payments/mine/{pid}/receipts')
     def submit(pid: int, data: dict, current_user: dict = user,
@@ -103,12 +172,19 @@ def register(app, deps, selected_actor, verified_payment, post_expense):
                 raise HTTPException(404, 'Выдача не найдена')
             if advances.expected_revision(data.get('revision')) != row['revision']:
                 raise HTTPException(409, 'Остаток изменился. Обновите выдачу.')
-            value = advances.money(data.get('amount'))
+            total = advances.money(data.get('amount'))
+            own_amount = advances.money(data.get('ownAmount') or 0)
+            if own_amount < 0 or own_amount > total:
+                raise HTTPException(400, 'Сумма своими средствами не может превышать чек')
+            value = total - own_amount
             description = str(data.get('description') or '').strip()
-            if not 0 < len(description) <= 1000 or not value:
+            if not 0 < len(description) <= 1000 or not total:
                 raise HTTPException(400, 'Укажите сумму и назначение расхода')
+            if value <= 0:
+                raise HTTPException(400, 'Полностью личный чек запишите в «Мои траты», без подотчёта')
             due = cash_book.outstanding(cur, co, pid)
-            if value > payment['unreported'] or (due is not None and value > due):
+            unreported = advances.money(payment['unreported'] or 0)
+            if value > unreported or (due is not None and value > advances.money(due)):
                 raise HTTPException(409, 'Сумма превышает остаток выдачи')
             urls = data.get('photoUrl')
             check_photos(cur, co, payment['projectId'], uid, urls)
@@ -119,21 +195,26 @@ def register(app, deps, selected_actor, verified_payment, post_expense):
             if cur.fetchone():
                 raise HTTPException(409, 'Отчёт уже отправлен или чек использован')
             cur.execute("""INSERT INTO accountable_receipt_reviews
-                        (company_id,project_id,payment_id,staff_id,user_id,amount,description,photo_url)
-                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-                        (co, payment['projectId'], pid, sid, uid, value, description, urls))
+                        (company_id,project_id,payment_id,staff_id,user_id,amount,own_amount,description,photo_url)
+                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                        (co, payment['projectId'], pid, sid, uid, value, own_amount, description, urls))
             return {'ok': True, 'id': cur.fetchone()['id']}
 
     @app.get('/accountable-payments/receipts')
     def pending(current_user: dict = user, cid: Optional[str] = company, scope: Optional[str] = mode):
         with session(current_user, cid, scope) as (cur, actor):
-            cur.execute("""SELECT r.id,r.amount,r.description,r.photo_url AS "photoUrl",
+            cur.execute("""SELECT r.id,r.amount,COALESCE(r.own_amount,0) AS "ownAmount",r.description,r.photo_url AS "photoUrl",
                           r.payment_id AS "paymentId",p.given_to AS "givenTo",p.project_name AS "projectName"
                           FROM accountable_receipt_reviews r JOIN accountable_payments p
                           ON p.id=r.payment_id AND p.company_id=r.company_id AND p.project_id=r.project_id
                           AND p.given_to_id=r.staff_id AND p.company_scope_verified IS TRUE
                           WHERE r.company_id=%s AND r.state='pending' ORDER BY r.id""", (actor['companyId'],))
-            return cur.fetchall()
+            rows = []
+            for row in cur.fetchall():
+                row['amount'] = float(advances.money(row['amount'] or 0))
+                row['ownAmount'] = float(advances.money(row['ownAmount'] or 0))
+                rows.append(row)
+            return rows
 
     @app.post('/accountable-payments/receipts/{rid}/review')
     def review(rid: int, data: dict, current_user: dict = user,
@@ -158,8 +239,11 @@ def register(app, deps, selected_actor, verified_payment, post_expense):
                     raise HTTPException(409, 'Изменился объект или получатель')
                 check_photos(cur, co, parent['projectId'], report['user_id'], report['photo_url'])
                 expense = post_expense(cur, actor, parent, dict(
-                    amount=float(report['amount']), description=report['description'],
+                    amount=advances.money(report['amount']), description=report['description'],
                     photoUrl=report['photo_url'], date=report['created_at'].date().isoformat()))
+                own_amount = advances.money(report.get('own_amount') or 0)
+                if own_amount > 0:
+                    _record_personal_share(cur, actor, parent, report, own_amount)
             elif state != 'returned' or not 0 < len(reason) <= 1000:
                 raise HTTPException(400, 'Укажите причину возврата')
             cur.execute("""UPDATE accountable_receipt_reviews SET state=%s,reason=%s,expense_id=%s,

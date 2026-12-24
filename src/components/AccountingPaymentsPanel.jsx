@@ -126,7 +126,7 @@ export default function AccountingPaymentsPanel({
     allMovesByProject[projectName].ownExp.push(expense);
   });
   (manualExpenses || [])
-    .filter(expense => !expense.ownExpenseId && expense.source !== 'own_expense')
+    .filter(expense => !expense.ownExpenseId && expense.source !== 'own_expense' && !expense.linkedWarehouseInvoiceId)
     .forEach(expense => {
       const projectName = projectKey(expense, expense.project);
       const group = ensureMoveGroup(projectName);

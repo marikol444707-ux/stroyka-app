@@ -115,7 +115,7 @@ class ExpensesRoutesTest(unittest.TestCase):
         )
         self.assertEqual(rows[0]["amount"], 150.5)
         sql, params = cursor.calls[-1]
-        self.assertIn("WHERE company_id=%s", sql)
+        self.assertIn("WHERE e.company_id=%s", sql)
         self.assertIn("company_scope_verified IS TRUE", sql)
         self.assertEqual(params, (7,))
         self.assertTrue(connection.closed)
@@ -136,7 +136,7 @@ class ExpensesRoutesTest(unittest.TestCase):
         expense_sql, expense_params = cursor.calls[1]
         self.assertIn("FROM public.projects", project_sql)
         self.assertEqual(project_params, (41, 7))
-        self.assertIn("AND project_id=%s", expense_sql)
+        self.assertIn("AND e.project_id=%s", expense_sql)
         self.assertEqual(expense_params, (7, 41))
 
     def test_create_stamps_server_owned_company_project_and_actor(self):
