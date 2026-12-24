@@ -694,6 +694,7 @@ RUNTIME_PREREQUISITES = (
     "users",
     "user_company_roles",
 )
+RUNTIME_SCHEMA_LOCK = 8246003
 
 
 def _cursor_value(row, key, index=0):
@@ -870,6 +871,17 @@ def ensure_runtime_schema(cur, *, allow_budget_conversion=False):
     if cur.fetchone() is None:
         return {"schemaReady": False, "skipped": "prerequisites_missing"}
 
+    # Session lock covers autocommit startup and Alembic transactions.
+    cur.execute("SELECT pg_advisory_lock(%s)", (RUNTIME_SCHEMA_LOCK,))
+    try:
+        return _ensure_runtime_schema_locked(
+            cur, allow_budget_conversion=allow_budget_conversion
+        )
+    finally:
+        cur.execute("SELECT pg_advisory_unlock(%s)", (RUNTIME_SCHEMA_LOCK,))
+
+
+def _ensure_runtime_schema_locked(cur, *, allow_budget_conversion=False):
     plan = _current_plan(cur)
     if plan["schemaReady"]:
         return plan
