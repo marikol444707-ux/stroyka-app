@@ -113,10 +113,11 @@ describe('ReimburseModal reimbursement and receipt regressions', () => {
         description: 'Доставка', amount: 2000, projectId: 41, projectName: 'Объект',
       }]}
       manualExpenses={[{id: 15, projectId: 41, project: 'Объект', amount: 2000, note: 'Доставка лесов', source: 'manual'}]}
-      warehouseInvoices={[]}
+      warehouseInvoices={[{id: 8, projectId: 41, project: 'Объект', totalWithVat: 2000, status: 'Аннулирована', number: 'СТОРНО'}]}
       fileSrc={value => value} setShowPhotoModal={jest.fn()}
       API="/api" loadAll={loadAll}
     />);
+    expect(screen.queryByText(/Приход №8/)).toBeNull();
     fireEvent.change(screen.getByLabelText('Связь для траты 9'), {target: {value: 'expense:15'}});
     fireEvent.click(screen.getByRole('button', {name: 'Возместить'}));
     await waitFor(() => expect(loadAll).toHaveBeenCalledTimes(1));

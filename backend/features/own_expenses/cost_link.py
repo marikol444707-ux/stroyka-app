@@ -124,6 +124,9 @@ def exact_warehouse_invoice(
             raise HTTPException(409, "Приход материала относится к другому объекту")
         if invoice_project_id is None and invoice_project and invoice_project != project["name"]:
             raise HTTPException(409, "Приход материала относится к другому объекту")
+    status = str(_row_value(row, "status", 4) or "").strip()
+    if status in ("Аннулирована", "Отклонено", "Отклонена"):
+        raise HTTPException(409, "Аннулированный приход материала нельзя связать с чеком")
     if not _same_amount(_row_value(row, "total_with_vat", 3), amount):
         raise HTTPException(409, "Сумма чека не совпадает с приходом материала")
     cur.execute(

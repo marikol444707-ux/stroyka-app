@@ -45,7 +45,8 @@ export default function ReimburseModal({
     !row.ownExpenseId && row.source !== 'own_expense' && sameProject(row, expense) && sameAmount(row.amount, expense.amount)
   ));
   const invoiceCandidates = (expense) => (warehouseInvoices || []).filter(row => (
-    sameProject(row, expense) && sameAmount(row.totalWithVat ?? row.total_with_vat, expense.amount)
+    !['Аннулирована', 'Отклонено', 'Отклонена'].includes(String(row.status || '').trim())
+    && sameProject(row, expense) && sameAmount(row.totalWithVat ?? row.total_with_vat, expense.amount)
   ));
 
   const pending = (ownExpenses||[]).filter(e=>e.status==='Ожидает');
