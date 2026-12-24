@@ -1906,6 +1906,11 @@ def register_platform_admin_routes(app, deps):
                        LEFT JOIN platform_accounts pa ON pa.id=c.platform_account_id
                        ORDER BY COALESCE(c.platform_account_id, c.id), c.id""")
         rows = [dict(r) for r in cur.fetchall()]
+        if _current_user.get("role") in PLATFORM_MANAGE_ROLES:
+            from .company_ai import platform_ai_switches
+            switches = platform_ai_switches(cur, [row["id"] for row in rows])
+            for company in rows:
+                company["ai_feature_state"] = switches[company["id"]]
         from .payment_access import payment_access_public
         for company in rows:
             cur.execute("""SELECT COALESCE(NULLIF(role,''),'без роли') AS role,

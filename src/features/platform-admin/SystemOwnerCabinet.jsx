@@ -36,6 +36,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
   const [demoCompany, setDemoCompany] = useState({company:null, users:[]});
   const [dashboard, setDashboard] = useState(null);
   const [companies, setCompanies] = useState([]);
+  const [companiesReady, setCompaniesReady] = useState(false);
   const [jevFeatureData, setJevFeatureData] = useState({ companies: [], enabledCompanies: 0, potentialMonthlyRevenue: '0.00' });
   const [payments, setPayments] = useState([]);
   const [billingDocuments, setBillingDocuments] = useState([]);
@@ -271,6 +272,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
       ]);
       setDashboard(d);
       setCompanies(Array.isArray(c)?c:[]);
+      setCompaniesReady(Array.isArray(c));
       setPayments(Array.isArray(p)?p:[]);
       setBillingDocuments(Array.isArray(bd)?bd:[]);
       setBillingContractOptions(Array.isArray(bc)?bc:[]);
@@ -285,7 +287,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
       setJevFeatureData(jf && Array.isArray(jf.companies) ? {...jf, contracts:Array.isArray(bc) ? bc : []} : { companies: [], enabledCompanies: 0, potentialMonthlyRevenue: '0.00' });
       setDemoCompany(demoCo && Object.prototype.hasOwnProperty.call(demoCo, 'company') ? demoCo : {company:null, users:[]});
       setLoadFailed(!d || !Array.isArray(c));
-    } catch(_) { setLoadFailed(true); }
+    } catch(_) { setLoadFailed(true); setCompaniesReady(false); }
 	  }, [auditFilters, canManageBilling, canManagePlatform, canManageTeam, canUseFollowups, canUseSupport, canViewClientUsers, clientUserFilters, fetchJson]);
 	  useEffect(()=>{ loadAll(); }, [loadAll]);
 
@@ -636,6 +638,10 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     });
   };
   const createClientInvite = async () => {
+    if (!clientInvite.role) {
+      alert('Выберите роль приглашения.');
+      return;
+    }
     if (!clientInvite.platformAccountId && !clientInvite.companyId) {
       alert('Выберите клиентский аккаунт или компанию.');
       return;
@@ -662,15 +668,26 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     setClientInvite(emptyClientInvite);
     await loadAll();
   };
-  const openCreatedCompanyUsers = () => {
-    if (!companyOnboarding?.companyId) return;
-    const filters = {
-      ...emptyClientUserFilters,
-      companyId: String(companyOnboarding.companyId),
-    };
+  const openClientUsers = (company, inviteDirector=false) => {
+    const companyId = company ? String(company.id) : '';
+    const filters = {...emptyClientUserFilters, companyId};
+    setClientUsers([]);
     setClientUserDraftFilters(filters);
     setClientUserFilters(filters);
+    setLastClientInvite(null);
+    setInviteProjects([]);
+    setClientInvite(company?.platform_account_id && Number(company.id) !== 1 && !company.is_demo
+      ? {...emptyClientInvite, platformAccountId:String(company.platform_account_id), companyId, role:inviteDirector ? 'директор' : ''}
+      : emptyClientInvite);
+    setShowClientInvite(inviteDirector);
     setTab('clientUsers');
+  };
+  const openCreatedCompanyUsers = () => {
+    const id = companyOnboarding?.companyId;
+    if (!id) return;
+    const company = companies.find(c => String(c.id) === String(id));
+    setSelectedId(company?.id ?? null);
+    openClientUsers(company || {id});
   };
   const openPricing = company => {
     setPricingCompany(company.id);
@@ -860,16 +877,28 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
     return String(url).startsWith('http') ? url : API + url;
   };
 
-  const applyTariffToForm = (plan) => {
+  const withTariff = (form, plan) => {
     const selected = tariffById[plan];
-    setNewCompany({
-      ...newCompany,
+    return {
+      ...form,
       plan,
-      trialDays: plan === 'demo' ? (selected?.trialDays || 14) : newCompany.trialDays,
+      trialDays: plan === 'demo' ? (selected?.trialDays || 14) : form.trialDays,
       monthlyFee: plan === 'demo' ? '' : (selected?.monthlyFee || ''),
       maxProjects: selected?.maxProjects || '',
       maxUsers: selected?.maxUsers || '',
-    });
+    };
+  };
+  const applyTariffToForm = plan => setNewCompany(withTariff(newCompany, plan));
+  const startCompany = company => {
+    setNewCompany(company
+      ? withTariff({...emptyCompanyForm, platformAccountId:String(company.platform_account_id)},
+          company.platform_account_plan || company.plan || 'demo')
+      : emptyCompanyForm);
+    setCompanyOnboarding(null);
+    setClientCardRecognition(null);
+    setCompanyPreview(null);
+    setShowNewCompany(true);
+    setTab('companies');
   };
 
   const applyClientCardFields = useCallback((fields={}) => {
@@ -968,19 +997,16 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
           setTab(id);
         }} />
         {loadFailed && <div role="alert" className="owner-finder">Не все данные загрузились. <button onClick={loadAll}>Повторить загрузку</button></div>}
-        {tab === 'dashboard' && <CompanyFinder companies={companies} selectedId={selectedId}
-          choose={setSelectedId} tariffById={tariffById} jev={jevFeatureData.companies}
+        {tab === 'dashboard' && <CompanyFinder companies={companies} available={companiesReady} selectedId={selectedId}
+          choose={setSelectedId} tariffById={tariffById} jev={jevFeatureData.companies} catalog={tariffs}
           actions={{
-            directory: () => setTab('companies'),
+            directory: () => { setShowNewCompany(false); setTab('companies'); },
             features: canManagePlatform && (() => setTab('features')),
+            addCompany: canManagePlatform && startCompany,
+            inviteDirector: canManagePlatform && (c => openClientUsers(c, true)),
             invoice: canManageBilling && openCompanyBillingDocument,
             task: canUseFollowups && (c => openFollowupForm(c, c.plan === 'demo' ? 'demo' : 'payment')),
-            people: canViewClientUsers && (c => {
-              const filters = {...emptyClientUserFilters, companyId:String(c.id)};
-              setClientUserFilters(filters);
-              setClientUserDraftFilters(filters);
-              setTab('clientUsers');
-            }),
+            people: canViewClientUsers && (c => openClientUsers(c)),
             history: c => {
               const filters = {...emptyAuditFilters, companyId:String(c.id)};
               setAuditFilters(filters);
@@ -988,10 +1014,14 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
               setTab('audit');
             },
           }} />}
-        {selectedId && ['companies','features'].includes(tab) && <div className="owner-actions owner-finder">
+        {selectedId && ['companies','features','clientUsers'].includes(tab) && <div className="owner-actions owner-finder">
           <b>{companies.find(c => c.id === selectedId)?.name} · ID {selectedId}</b>
           <button onClick={() => setTab('dashboard')}>К сводке клиента</button>
-          <button onClick={() => setSelectedId(null)}>Показать все компании</button>
+          <button onClick={() => {
+            setSelectedId(null);
+            if (tab === 'clientUsers') openClientUsers(null);
+            if (tab === 'companies') setShowNewCompany(false);
+          }}>Показать все компании</button>
         </div>}
 
         {/* Дашборд */}
@@ -1035,10 +1065,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
             canManage={canManagePlatform}
             currentUser={user}
             onOpenInDirectory={canViewClientUsers ? (companyId) => {
-              const filters = {...emptyClientUserFilters, companyId: String(companyId)};
-              setClientUserDraftFilters(filters);
-              setClientUserFilters(filters);
-              setTab('clientUsers');
+              openClientUsers(companies.find(c => String(c.id) === String(companyId)) || {id:companyId});
             } : undefined}
           />
         )}
@@ -1104,7 +1131,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
         {tab==='companies' && (<div>
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'14px'}}>
 	            <b style={{color:C.text,fontSize:'15px'}}>Клиентские аккаунты ({groupsWithLimitStatus.length}) / компании ({companies.length})</b>
-	            {canManagePlatform && <button onClick={()=>{setShowNewCompany(true);setCompanyOnboarding(null);setClientCardRecognition(null);setCompanyPreview(null);}} style={btnO}>+ Подключить аккаунт/компанию</button>}
+	            {canManagePlatform && <button onClick={()=>startCompany(null)} style={btnO}>+ Подключить аккаунт/компанию</button>}
 	          </div>
 	          {canManagePlatform && showNewCompany && (<div style={{...card,padding:'16px',marginBottom:'14px'}}>
 	            <b style={{color:C.text,fontSize:'14px',display:'block',marginBottom:'10px'}}>Подключить аккаунт или компанию</b>
@@ -1173,7 +1200,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                 )}
               </div>
 	              <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px'}}>
-	                <select value={newCompany.platformAccountId} onChange={e=>setNewCompany({...newCompany,platformAccountId:e.target.value,platformAccountName:e.target.value?'':newCompany.platformAccountName})} style={{...inp,marginBottom:0,gridColumn:'span 2'}}>
+	                <select aria-label="Аккаунт новой компании" value={newCompany.platformAccountId} onChange={e=>setNewCompany({...newCompany,platformAccountId:e.target.value,platformAccountName:e.target.value?'':newCompany.platformAccountName})} style={{...inp,marginBottom:0,gridColumn:'span 2'}}>
 	                  <option value=''>Новый клиентский аккаунт</option>
 	                  {groupsWithLimitStatus.map(g=><option key={g.id} value={g.id}>Добавить компанию в: {g.name}</option>)}
 	                </select>
@@ -1433,6 +1460,7 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
                 {clientInviteCompanyOptions.map(company=><option key={company.id} value={company.id}>{company.name}</option>)}
               </select>
               <select aria-label="Роль приглашения" value={clientInvite.role} onChange={e=>setClientInvite({...clientInvite,role:e.target.value,projectIds:[]})} style={{...inp,marginBottom:0}}>
+                <option value='' disabled>Выберите роль</option>
                 {Object.entries(clientUserInviteRoleLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}
               </select>
               <input placeholder='Имя / должность' value={clientInvite.name} onChange={e=>setClientInvite({...clientInvite,name:e.target.value})} style={{...inp,marginBottom:0}}/>
@@ -1475,8 +1503,16 @@ function SystemOwnerCabinet({user, setUser, C, card, btnO, btnG, btnGr, btnR, in
               <input placeholder='Поиск: имя, email, роль, компания' value={clientUserDraftFilters.search} onChange={e=>setClientUserDraftFilters({...clientUserDraftFilters,search:e.target.value})} style={{...inp,marginBottom:0}}/>
             </div>
             <div style={{display:'flex',gap:'8px',flexWrap:'wrap',marginTop:'10px',alignItems:'center'}}>
-              <button onClick={()=>setClientUserFilters(clientUserDraftFilters)} style={{...btnO,padding:'7px 12px',fontSize:'12px'}}>Показать</button>
-              <button onClick={()=>{setClientUserDraftFilters(emptyClientUserFilters);setClientUserFilters(emptyClientUserFilters);}} style={{...btnG,padding:'7px 12px',fontSize:'12px'}}>Сбросить</button>
+              <button onClick={()=>{
+                if (selectedId && String(selectedId) !== clientUserDraftFilters.companyId) {
+                  setSelectedId(null);
+                  setShowClientInvite(false);
+                  setClientInvite(emptyClientInvite);
+                  setLastClientInvite(null);
+                }
+                setClientUserFilters(clientUserDraftFilters);
+              }} style={{...btnO,padding:'7px 12px',fontSize:'12px'}}>Показать</button>
+              <button onClick={()=>{setSelectedId(null);openClientUsers(null);}} style={{...btnG,padding:'7px 12px',fontSize:'12px'}}>Сбросить</button>
               <span style={{color:C.textMuted,fontSize:'11px'}}>{hasClientUserFilters?'Показаны пользователи по фильтрам':'Показаны пользователи всех клиентских компаний'}</span>
             </div>
           </div>
