@@ -83,7 +83,7 @@ def register_owned_record_routes(app, deps):
                         where += " AND r.side='customer'"
                         if table == 'project_documents':
                             where += " AND (r.doc_type IS DISTINCT FROM 'Сверка смет' OR r.sign_status='Подписан')"
-                            where += (" AND (r.doc_type NOT IN ('Акт КС-2','Акт КС-3')"
+                            where += (" AND (COALESCE(r.doc_type,'') NOT IN ('Акт КС-2','Акт КС-3')"
                                       " OR (r.sign_status='Подписан' AND r.party_snapshot_json IS NOT NULL))")
                         if table == 'project_letters':
                             where += " AND r.published_at IS NOT NULL AND r.delivery_status IN ('sent','received')"
