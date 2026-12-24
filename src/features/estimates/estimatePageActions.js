@@ -8,6 +8,7 @@ import {
   estimateItemInternalUnitPrice,
   normalizeImportedEstimateItem,
 } from '../../utils/estimateUtils';
+
 import { createEstimateChatActions } from './estimateChatActions';
 import { createEstimateVersionActions } from './estimateVersionActions';
 import { formatRub } from '../../utils/formatMoney';
@@ -634,7 +635,7 @@ export function createEstimatePageActions({
       (section.items || []).forEach(item => {
         if (!isEstimateWorkItem(item, section.name)) return;
         workRows += 1;
-        if (toNum(item.executionPricePerUnit || item.internalPricePerUnit || item.masterPricePerUnit) > 0) pricedRows += 1;
+        if (estimateItemInternalUnitPrice(item) > 0) pricedRows += 1;
       });
     });
     return {workRows, pricedRows, emptyRows: Math.max(0, workRows - pricedRows)};
@@ -656,7 +657,7 @@ export function createEstimatePageActions({
       ...section,
       items: (section.items || []).map(item => {
         if (!isEstimateWorkItem(item, section.name)) return item;
-        const hasPrice = toNum(item.executionPricePerUnit || item.internalPricePerUnit || item.masterPricePerUnit) > 0;
+        const hasPrice = estimateItemInternalUnitPrice(item) > 0;
         if (hasPrice && !overwrite) return item;
         const customerUnitPrice = estimateWorkCustomerUnitPrice(item, section.name);
         if (customerUnitPrice <= 0) return item;

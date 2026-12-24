@@ -184,3 +184,14 @@ test('estimator sees contractual and internal totals in separate columns', () =>
   expect(screen.getAllByText(/Дог\./).length).toBeGreaterThan(0);
   expect(screen.getAllByText(/Внутр\./).length).toBeGreaterThan(0);
 });
+
+test('estimator sees a coefficient-based internal rate instead of a zero', () => {
+  render(<EstimateSectionsEditor selectedEstimate={{id:10,sections:[{name:'Отделка',items:[
+    {name:'Штукатурка',type:'work',quantity:10,unit:'м2',priceWork:500,executionCoefficient:0.4},
+  ]}]}}
+    userRole="сметчик" isMobile={false} estimateQualityRows={()=>[]} mobileExpandedRenderLists={{}}
+    setSelectedEstimate={jest.fn()} setEstimatesList={jest.fn()} persistEstimate={jest.fn()}
+    newEstimateItem={{sectionId:'', name:'', quantity:'', priceWork:'', priceMaterial:''}} setNewEstimateItem={jest.fn()}/>);
+  expect(screen.getByLabelText('Внутренняя цена: Штукатурка')).toHaveValue('200');
+  expect(screen.getAllByText(/2[\s\u00a0]?000/).length).toBeGreaterThan(0);
+});

@@ -189,6 +189,26 @@ test('internal executor totals stay independent from contractual estimate totals
   expect(estimateInternalTotal({sections:[{items:[work, {type:'material', quantity:4, priceMaterial:80, purchasePrice:30}]}]})).toBe(2120);
 });
 
+test.each([
+  'executionCoefficient',
+  'internalCoefficient',
+  'masterCoefficient',
+  'contractorCoefficient',
+  'executorCoefficient',
+])('coefficient field %s prices the internal executor rate from the contractual unit price', field => {
+  const work = {type:'work', quantity:10, priceWork:500, priceMaterial:0, [field]:0.4};
+  expect(estimateItemTotal(work)).toBe(5000);
+  expect(estimateItemInternalUnitPrice(work)).toBe(200);
+  expect(estimateItemInternalTotal(work)).toBe(2000);
+});
+
+test('a fixed executor rate wins over a coefficient and a missing rate stays zero', () => {
+  expect(estimateItemInternalTotal({
+    type:'work', quantity:10, priceWork:500, executionPricePerUnit:180, executionCoefficient:0.4,
+  })).toBe(1800);
+  expect(estimateItemInternalTotal({type:'work', quantity:10, priceWork:500})).toBe(0);
+});
+
 test('a negative group index is a cost component, never a stock deduction', () => {
   const item = normalizeEstimateWorkingItem({isImported: true, itemType: 'overhead',
     name: 'Сводный индекс — материалы', lineTotalSource: 'workbook_summary_index',
