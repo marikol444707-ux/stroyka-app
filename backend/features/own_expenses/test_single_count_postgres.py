@@ -161,10 +161,10 @@ class SingleCountPostgresTests(unittest.TestCase):
     def test_linked_warehouse_receipt_does_not_book_a_second_cost(self):
         invoice_id = self.sql(
             """INSERT INTO warehouse_invoices
-                   (company_id,project_id,project,number,total_with_vat,status)
-                 VALUES (%s,%s,%s,'FIN-01',3000,'Принято')
+                   (company_id,project,number,total_with_vat,status)
+                 VALUES (%s,%s,'FIN-01',3000,'Принято')
                  RETURNING id""",
-            (self.company_id, self.project_id, self.project_name),
+            (self.company_id, self.project_name),
         )[0][0]
         created = self.api("foreman", "POST", "/own-expenses", {
             "projectId": self.project_id,

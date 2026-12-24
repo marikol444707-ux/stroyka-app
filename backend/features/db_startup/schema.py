@@ -1975,7 +1975,6 @@ def init_db():
             created_at TIMESTAMP DEFAULT NOW()
         );
         ALTER TABLE warehouse_invoices ADD COLUMN IF NOT EXISTS company_id INT;
-        ALTER TABLE warehouse_invoices ADD COLUMN IF NOT EXISTS project_id INT;
         ALTER TABLE warehouse_invoices ADD COLUMN IF NOT EXISTS source_type VARCHAR(100);
         ALTER TABLE warehouse_invoices ADD COLUMN IF NOT EXISTS source_id INT;
         ALTER TABLE warehouse_invoices ALTER COLUMN source_id TYPE TEXT USING source_id::text;

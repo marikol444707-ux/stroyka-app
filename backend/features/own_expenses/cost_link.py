@@ -98,7 +98,16 @@ def exact_warehouse_invoice(
     cur, company_id, invoice_id, project, amount, current_own_expense_id=None
 ):
     cur.execute(
-        """SELECT id,project_id,project,total_with_vat,status
+        """SELECT EXISTS (
+               SELECT 1 FROM information_schema.columns
+                WHERE table_schema='public' AND table_name='warehouse_invoices'
+                  AND column_name='project_id'
+           ) AS ready"""
+    )
+    has_project_id = bool(_row_value(cur.fetchone(), "ready", 0))
+    project_column = "project_id" if has_project_id else "NULL::integer AS project_id"
+    cur.execute(
+        f"""SELECT id,{project_column},project,total_with_vat,status
              FROM public.warehouse_invoices
             WHERE id=%s AND company_id=%s
             FOR UPDATE""",
