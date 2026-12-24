@@ -6,6 +6,9 @@ import {
   isEstimateWorkItem,
   normalizeEstimateWorkingItem,
   estimateItemTotal,
+  estimateItemInternalTotal,
+  estimateItemInternalUnitPrice,
+  estimateInternalTotal,
 } from './estimateUtils';
 
 describe('estimate difference rows', () => {
@@ -176,6 +179,14 @@ test('an imported resource keeps its material code even if the name sounds like 
     name: 'Шпатлевка масляно-клеевая', totalMaterial: 210, lineTotal: 210};
   expect(normalizeEstimateWorkingItem(item).itemType).toBe('material');
   expect(normalizeEstimateWorkingItem({...item, quantity: -2}).itemType).toBe('adjustment');
+});
+
+test('internal executor totals stay independent from contractual estimate totals', () => {
+  const work = {type:'work', quantity:10, priceWork:500, priceMaterial:0, executionPricePerUnit:200};
+  expect(estimateItemTotal(work)).toBe(5000);
+  expect(estimateItemInternalUnitPrice(work)).toBe(200);
+  expect(estimateItemInternalTotal(work)).toBe(2000);
+  expect(estimateInternalTotal({sections:[{items:[work, {type:'material', quantity:4, priceMaterial:80, purchasePrice:30}]}]})).toBe(2120);
 });
 
 test('a negative group index is a cost component, never a stock deduction', () => {

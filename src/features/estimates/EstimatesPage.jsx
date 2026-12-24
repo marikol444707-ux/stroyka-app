@@ -2,7 +2,9 @@ import { applyConfirmedEstimateStatuses } from './estimateSaveClient';
 import EstimateSaveNotice from '../../components/EstimateSaveNotice';
 import React from 'react';
 import {estimateProjectScope} from './estimateProjectScope';
-import { canActivateEstimateForContext, canManageEstimateForContext, estimateRoleForContext } from './estimateAccess';
+import { canActivateEstimateForContext, canManageEstimateForContext, canSeeEstimateContractMoney, canSeeEstimateInternalMoney, estimateRoleForContext } from './estimateAccess';
+import EstimateExecutionPricingPanel from '../../components/EstimateExecutionPricingPanel';
+import { estimateInternalTotal } from '../../utils/estimateUtils';
 
 export default function EstimatesPage({ ctx }) {
   const [importPreview, setImportPreview] = React.useState(null);
@@ -30,10 +32,12 @@ export default function EstimatesPage({ ctx }) {
     setMaterialNormCoverageProject, setMaterialNormNotice, setMaterialNormPreviewSuggestions, setMaterialNormSearch, setMobileExpandedRenderLists, setNewEstimate, setNewEstimateItem, setNewEstimateSection,
     setNewMaterialNorm, setSelectedEstimate, setShowArchivedEstimates, setShowEstimateIssuesOnly, setShowEstimateWorkSummary, setShowForm, setShowGenerateEstimate, showArchivedEstimates,
     companyContext, showEstimateIssuesOnly, showEstimateWorkSummary, showForm, showPreview, user, visibleActiveProjects, visibleEstimatesForCurrentUser, WORK_MATERIAL_NORM_RULES,
-    WorkAssignmentStatusPanel,
+    WorkAssignmentStatusPanel, executionPriceFillPercent, setExecutionPriceFillPercent, fillSelectedEstimateExecutionPrices, selectedEstimateExecutionPriceStats,
   } = ctx;
   const effectiveUserRole = estimateRoleForContext(user, companyContext);
   const progressOnly = ['прораб', 'главный_инженер'].includes(effectiveUserRole);
+  const showContractMoney = canSeeEstimateContractMoney(effectiveUserRole);
+  const showInternalMoney = canSeeEstimateInternalMoney(effectiveUserRole);
   const visibleIssues = estimate => effectiveUserRole === 'прораб'
     ? estimateQualityRows(estimate).filter(issue => issue.status !== 'Нулевая сумма работы')
     : estimateQualityRows(estimate);
@@ -221,6 +225,15 @@ export default function EstimatesPage({ ctx }) {
                   setNewEstimateSection={setNewEstimateSection}
                   onAdd={()=>{if(!newEstimateSection.name) return;const section={id:Date.now(),name:newEstimateSection.name,items:[]};const updated={...selectedEstimate,sections:[...(selectedEstimate.sections||[]),section]};setSelectedEstimate(updated);setEstimatesList(prev=>prev.map(e=>e.id===updated.id?updated:e));setNewEstimateSection({name:''});}}
                 />}
+                {showInternalMoney && !progressOnly && EstimateExecutionPricingPanel && (
+                  <EstimateExecutionPricingPanel
+                    priceStats={typeof selectedEstimateExecutionPriceStats === 'function' ? selectedEstimateExecutionPriceStats() : {workRows: 0, pricedRows: 0, emptyRows: 0}}
+                    executionPriceFillPercent={executionPriceFillPercent}
+                    setExecutionPriceFillPercent={setExecutionPriceFillPercent}
+                    fillSelectedEstimateExecutionPrices={fillSelectedEstimateExecutionPrices}
+                    isMobile={isMobile}
+                  />
+                )}
                 <EstimateSectionsEditor
                   userRole={effectiveUserRole}
                   selectedEstimate={selectedEstimate}
@@ -238,10 +251,10 @@ export default function EstimatesPage({ ctx }) {
                   setNewEstimateItem={setNewEstimateItem}
                   estimateIssueFocusKey={estimateIssueFocusKey}
                 />
-                {effectiveUserRole !== 'прораб' && <EstimateTotalCard C={C} card={card} total={(selectedEstimate.sections||[]).flatMap(s=>s.items||[]).reduce((sum,i)=>sum+estimateItemTotal(i),0)} />}
+                {showContractMoney && <EstimateTotalCard C={C} card={card} total={(selectedEstimate.sections||[]).flatMap(s=>s.items||[]).reduce((sum,i)=>sum+estimateItemTotal(i),0)} internalTotal={showInternalMoney ? estimateInternalTotal(selectedEstimate) : undefined} />}
               </div>):(<div>
                 <EstimatesListView
-                  hideMoney={effectiveUserRole === 'прораб'}
+                  hideMoney={!showContractMoney}
                   C={C}
                   card={card}
                   badge={badge}
