@@ -148,12 +148,14 @@ class CompanyBoundaries(unittest.TestCase):
             self.sql('ALTER TABLE '+table+' ADD COLUMN IF NOT EXISTS company_id int, '
                      'ADD COLUMN IF NOT EXISTS company_scope_verified bool DEFAULT false, ADD COLUMN IF NOT EXISTS project_id int')
         self.sql(import_module('migrations.versions.0114_performer_advances').SCHEMA_SQL)
-        if self.sql("SELECT to_regclass('company_cash_events')")[0][0]:
-            return
-        migration = import_module('migrations.versions.0159_company_cash')
+        if not self.sql("SELECT to_regclass('company_cash_events')")[0][0]:
+            migration = import_module('migrations.versions.0159_company_cash')
+            with closing(self.main.get_db()) as conn, conn, conn.cursor() as cur:
+                with patch.object(migration, 'op', SimpleNamespace(execute=cur.execute)):
+                    migration.upgrade()
+        from backend.features.accountable_payments.money_schema import ensure_company_money_schema
         with closing(self.main.get_db()) as conn, conn, conn.cursor() as cur:
-            with patch.object(migration, 'op', SimpleNamespace(execute=cur.execute)):
-                migration.upgrade()
+            ensure_company_money_schema(cur)
 
     def test_card_expense_reports_use_locked_balance_and_verified_deputy_scope(self):
         from concurrent.futures import ThreadPoolExecutor
@@ -250,6 +252,148 @@ class CompanyBoundaries(unittest.TestCase):
         history=api('director','GET',url+'?companyId=2&shiftId='+str(opened['shiftId']))
         self.assertEqual([e['kind'] for e in history['events']],['close','return','issue','deposit','open'])
         self.assertFalse(api('stranger','GET',url+'?companyId=3')['events'])
+
+    def test_internal_transfer_keeps_company_total_and_rejects_foreign_accounts(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from uuid import uuid4
+        self.prepare_accountable_payments()
+        accountant = 'бухгалтер'
+        url = '/accountable-payments/cash'
+        headers = {'X-Company-Id':'2','X-Company-Mode':'company'}
+        def api(who, method, path, payload=None, status=200, company='2'):
+            return self.api(who, method, path, payload, expected=status,
+                            **{'X-Company-Id': company, 'X-Company-Mode': 'company'})
+        def read(who=accountant, company='2'):
+            return api(who, 'GET', url + '?companyId=' + company, company=company)
+        def post(kind, status=200, **extra):
+            row = read()
+            body = dict(companyId=2, kind=kind, revision=row['revision'], moneyRevision=row['moneyRevision'],
+                        shiftId=row['activeShiftId'], commandId=str(uuid4()), note='Перевод', **extra)
+            return api(accountant, 'POST', url, body, status), body
+        book = read()
+        if not book['activeShiftId']:
+            opening = '20000.00' if not book['revision'] else str(book['balance'])
+            api(accountant, 'POST', url, dict(companyId=2, kind='open', amount=opening, revision=book['revision'],
+                                              commandId=str(uuid4()), note='Касса'))
+            book = read()
+        bank = next(item for item in book['accounts'] if item['kind']=='bank')
+        cash = next(item for item in book['accounts'] if item['kind']=='cash')
+        if not bank['opened']:
+            post('account_opening', amount='280000.00', accountId=bank['id'])
+        before = read()
+        total_before = float(before['companyTotal'])
+        cash_before = float(before['balance'])
+        bank_before = float(next(item['balance'] for item in before['accounts'] if item['kind']=='bank'))
+        payments_before = self.sql('SELECT count(*) FROM project_payments WHERE company_id=2')[0][0]
+        posted, cmd = post('transfer', amount='50.00', fromAccountId=bank['id'], toAccountId=cash['id'])
+        self.assertEqual(float(posted['companyTotal']), total_before)
+        after = read()
+        self.assertEqual(float(after['balance']), cash_before + 50)
+        self.assertEqual(float(next(item['balance'] for item in after['accounts'] if item['kind']=='bank')), bank_before - 50)
+        self.assertEqual(float(after['companyTotal']), total_before)
+        self.assertEqual(self.sql('SELECT count(*) FROM project_payments WHERE company_id=2')[0][0], payments_before)
+        replay = api(accountant, 'POST', url, cmd)
+        self.assertEqual(replay['id'], posted['id'])
+        self.assertTrue(replay['duplicate'])
+        api(accountant, 'POST', url, dict(cmd, amount='1.00'), 409)
+        post('transfer', 422, amount='0', fromAccountId=bank['id'], toAccountId=cash['id'])
+        post('transfer', 422, amount='10.00', fromAccountId=bank['id'], toAccountId=bank['id'])
+        post('transfer', 404, amount='10.00', fromAccountId=bank['id'], toAccountId=999999)
+        api('director', 'POST', url, dict(cmd, commandId=str(uuid4()), moneyRevision=after['moneyRevision'],
+                                          revision=after['revision']), 403)
+        foreign = read('stranger', '3')
+        foreign_bank = next(item for item in foreign['accounts'] if item['kind']=='bank')
+        post('transfer', 404, amount='10.00', fromAccountId=bank['id'], toAccountId=foreign_bank['id'])
+        post('transfer', 404, amount='10.00', fromAccountId=foreign_bank['id'], toAccountId=cash['id'])
+        current = read()
+        race = dict(companyId=2, kind='transfer', amount='10.00', fromAccountId=bank['id'], toAccountId=cash['id'],
+                    revision=current['revision'], moneyRevision=current['moneyRevision'], shiftId=current['activeShiftId'],
+                    commandId=str(uuid4()), note='Гонка')
+        def send(payload):
+            token = self.main.create_auth_token(self.fixture['users'][accountant], two_factor_passed=True)
+            return self.client.post(url, json=payload, headers={**headers, 'Authorization': 'Bearer ' + token}).status_code
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sorted(pool.map(send, [race, race])), [200, 200])
+        raced = read()
+        self.assertEqual(float(raced['companyTotal']), total_before)
+        self.assertEqual(len([item for item in raced['transfers'] if item['note']=='Гонка' and not item['reversesId']]), 1)
+        leftover = float(next(item['balance'] for item in raced['accounts'] if item['kind']=='bank'))
+        drain = dict(race, amount=str(leftover + 1), commandId=str(uuid4()), note='Сверх остатка',
+                     revision=raced['revision'], moneyRevision=raced['moneyRevision'], shiftId=raced['activeShiftId'])
+        rival = dict(drain, commandId=str(uuid4()))
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sorted(pool.map(send, [drain, rival])), [409, 409])
+        self.assertEqual(float(read()['companyTotal']), total_before)
+        storno_src = next(item for item in read()['transfers'] if not item['reversed'] and not item['reversesId']
+                          and float(item['amount'])==50)
+        post('transfer_storno', transferId=storno_src['id'], amount='1')
+        restored = read()
+        self.assertEqual(float(restored['companyTotal']), total_before)
+        self.assertEqual(float(restored['balance']), cash_before + 10)
+        post('transfer_storno', 409, transferId=storno_src['id'], amount='1')
+        self.assertEqual(float(read('director')['companyTotal']), total_before)
+        api('stranger', 'GET', url+'?companyId=2', None, 403, company='3')
+
+    def test_cash_request_path_skips_schema_ddl_and_stores_wide_company_total(self):
+        from decimal import Decimal
+        from uuid import uuid4
+        self.prepare_accountable_payments()
+        accountant = 'бухгалтер'
+        url = '/accountable-payments/cash'
+        headers = {'X-Company-Id': '2', 'X-Company-Mode': 'company'}
+        def api(who, method, path, payload=None, status=200):
+            return self.api(who, method, path, payload, expected=status, **headers)
+        def read():
+            return api(accountant, 'GET', url + '?companyId=2')
+        self.sql('DROP EVENT TRIGGER IF EXISTS cash_request_ddl_guard')
+        self.sql('DROP FUNCTION IF EXISTS cash_request_ddl_guard()')
+        self.sql('CREATE TABLE IF NOT EXISTS cash_request_ddl_log(command TEXT NOT NULL)')
+        self.sql('TRUNCATE cash_request_ddl_log')
+        self.sql("""CREATE FUNCTION cash_request_ddl_guard() RETURNS event_trigger LANGUAGE plpgsql AS $$
+                    BEGIN
+                      INSERT INTO cash_request_ddl_log(command)
+                      SELECT command_tag FROM pg_event_trigger_ddl_commands();
+                    END $$""")
+        self.sql('CREATE EVENT TRIGGER cash_request_ddl_guard ON ddl_command_end EXECUTE FUNCTION cash_request_ddl_guard()')
+        try:
+            book = read()
+            if not book['activeShiftId']:
+                opening = '20000.00' if not book['revision'] else str(book['balance'])
+                api(accountant, 'POST', url, dict(companyId=2, kind='open', amount=opening, revision=book['revision'],
+                                                  commandId=str(uuid4()), note='Касса'))
+                book = read()
+            bank = next(item for item in book['accounts'] if item['kind']=='bank')
+            cash = next(item for item in book['accounts'] if item['kind']=='cash')
+            if not bank['opened']:
+                api(accountant, 'POST', url, dict(companyId=2, kind='account_opening', amount='280000.00',
+                    accountId=bank['id'], revision=book['revision'], moneyRevision=book['moneyRevision'],
+                    commandId=str(uuid4()), note='Банк'))
+                book = read()
+            api(accountant, 'POST', url, dict(companyId=2, kind='transfer', amount='1.00',
+                fromAccountId=bank['id'], toAccountId=cash['id'], revision=book['revision'],
+                moneyRevision=book['moneyRevision'], shiftId=book['activeShiftId'],
+                commandId=str(uuid4()), note='Без DDL'))
+            self.assertEqual(self.sql('SELECT command FROM cash_request_ddl_log'), [])
+        finally:
+            self.sql('DROP EVENT TRIGGER IF EXISTS cash_request_ddl_guard')
+            self.sql('DROP FUNCTION IF EXISTS cash_request_ddl_guard()')
+        self.assertEqual(self.sql("""SELECT numeric_precision FROM information_schema.columns
+            WHERE table_name='company_money_transfers' AND column_name='company_total'"""), [(18,)])
+        book = read()
+        last_event = self.sql('SELECT id FROM company_cash_events WHERE company_id=2 ORDER BY id DESC LIMIT 1')[0][0]
+        self.sql('UPDATE company_cash_events SET balance=%s WHERE id=%s', ('600000000000.00', last_event))
+        self.sql("""UPDATE company_money_accounts SET balance=%s, opened=TRUE
+                    WHERE company_id=2 AND kind='bank'""", ('600000000000.00',))
+        book = read()
+        posted = api(accountant, 'POST', url, dict(companyId=2, kind='transfer', amount='1.00',
+            fromAccountId=next(item['id'] for item in book['accounts'] if item['kind']=='bank'),
+            toAccountId=next(item['id'] for item in book['accounts'] if item['kind']=='cash'),
+            revision=book['revision'], moneyRevision=book['moneyRevision'], shiftId=book['activeShiftId'],
+            commandId=str(uuid4()), note='Крупный остаток'))
+        self.assertEqual(Decimal(str(posted['companyTotal'])), Decimal('1200000000000.00'))
+        stored = self.sql('SELECT company_total FROM company_money_transfers WHERE id=%s', (posted['id'],))[0][0]
+        self.assertEqual(Decimal(str(stored)), Decimal('1200000000000.00'))
+        self.assertEqual(Decimal(str(read()['companyTotal'])), Decimal('1200000000000.00'))
 
     def test_z_namesakes_and_pricelist_duplicates(self):
         f = self.fixture

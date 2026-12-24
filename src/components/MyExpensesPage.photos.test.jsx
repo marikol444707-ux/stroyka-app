@@ -74,6 +74,18 @@ describe('MyExpensesPage protected receipt photos', () => {
   });
 });
 
+test('a master sees the personal accountable issue loader on My expenses', async () => {
+  global.fetch = jest.fn().mockResolvedValue({ok: true, json: async () => ([{
+    id: 3, projectName: 'Школа', companyId: 4, amount: 800.05, spentAmount: 0, returnedAmount: 0, revision: 1,
+  }])});
+  render(<MyExpensesPage C={{}} EXPENSE_CATEGORIES={[]} API=""
+    user={{id: 9, name: 'Мастер', role: 'мастер'}}
+    companyContext={{selectedCompanyId: 4, selectedCompany: {role: 'мастер'}}}
+    ownExpenses={[]} setReportingPayment={jest.fn()} setShowOwnExpenseForm={jest.fn()}/>);
+  expect(await screen.findByText(/Выдано 800,05/)).toBeInTheDocument();
+  expect(global.fetch).toHaveBeenCalledWith('/accountable-payments/mine');
+});
+
 test('shows personal rows despite a different display name and ignores collisions between user and staff IDs', () => {
   render(<MyExpensesPage C={{}} EXPENSE_CATEGORIES={[]}
     user={{id: 9, name: 'Фамилия', role: 'директор', companyId: 5}}

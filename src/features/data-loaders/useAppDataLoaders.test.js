@@ -464,7 +464,7 @@ test('own-expense refresh updates only its list and invalidates dependent screen
   loadedScopes.add('mobile:supply');
   await act(async () => { await result.current.refreshData('myexpenses'); });
 
-  expect(global.fetch.mock.calls.map(([url]) => url)).toEqual(['/api/own-expenses']);
+  expect(global.fetch.mock.calls.map(([url]) => url)).toEqual(['/api/own-expenses', '/api/accountable-payments/mine']);
   expect(setOwnExpenses).toHaveBeenCalledWith([{id: 7}]);
   expect(loadedScopes.has('mobile:accounting')).toBe(false);
   expect(loadedScopes.has('mobile:dashboard')).toBe(false);

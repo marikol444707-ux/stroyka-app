@@ -18,6 +18,9 @@ class FakeApp:
     def post(self, path):
         return self._register("POST", path)
 
+    def delete(self, path):
+        return self._register("DELETE", path)
+
     def _register(self, method, path):
         def decorator(handler):
             self.routes[(method, path)] = handler
@@ -133,6 +136,7 @@ class AccountablePaymentsRoutesTest(unittest.TestCase):
             ("PUT", "/accountable-payments/{payment_id}/allocations"),
             ("GET", "/accountable-expenses"),
             ("POST", "/accountable-expenses"),
+            ("DELETE", "/accountable-expenses/{expense_id}"),
         })
 
     def test_payment_list_reads_only_verified_rows_in_selected_company(self):
@@ -218,9 +222,10 @@ class AccountablePaymentsRoutesTest(unittest.TestCase):
 
     def test_expense_create_inherits_locked_verified_parent_ownership(self):
         app, connection, cursor = build([
-            {"row": {"id": 4, "company_id": 4, "project_id": 19, "project_name": "Точный объект", "payment_kind": "expense", "unreported": 300}},
+            {"row": {"id": 4, "company_id": 4, "project_id": 19, "project_name": "Точный объект", "payment_kind": "expense", "amount": 300, "spent_amount": 0}},
             {"rows": [{"id": 19, "name": "Точный объект"}]},
             {"row": {"id": 9}},
+            {"row": {"spent": 300}},
             {"rowcount": 1},
         ])
         result = call(app.routes[("POST", "/accountable-expenses")], {
@@ -239,11 +244,14 @@ class AccountablePaymentsRoutesTest(unittest.TestCase):
         insert_sql, insert_params = cursor.calls[2]
         self.assertIn("company_scope_verified", insert_sql)
         self.assertEqual((insert_params[1], insert_params[2], insert_params[3]), (4, 19, True))
-        update_sql, update_params = cursor.calls[3]
+        sum_sql, sum_params = cursor.calls[3]
+        self.assertIn("SUM(amount)", sum_sql)
+        self.assertEqual(sum_params, (4, 4))
+        update_sql, update_params = cursor.calls[4]
         self.assertIn("company_id=%s", update_sql)
         self.assertIn("project_id=%s", update_sql)
         self.assertIn("company_scope_verified IS TRUE", update_sql)
-        self.assertEqual(update_params, (300, 4, 4, 19))
+        self.assertEqual(update_params[1:], (4, 4, 19))
         self.assertEqual(connection.commits, 1)
 
     def test_unverified_parent_is_rejected_and_rolled_back(self):

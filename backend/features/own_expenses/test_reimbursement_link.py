@@ -29,6 +29,8 @@ class ReimbursementLinkSqlTests(unittest.TestCase):
         self.assertIn("oe.company_id=pp.company_id", sql)
         self.assertIn("btrim(direct.added_by)=btrim(coalesce(oe.employee_name,''))", sql)
         self.assertIn("btrim(direct.date::text)=btrim(coalesce(oe.date::text,''))", sql)
+        self.assertIn("oe.linked_expense_id is null", sql)
+        self.assertIn("oe.linked_warehouse_invoice_id is null", sql)
 
     def test_apply_skips_when_columns_are_missing_and_runs_both_updates_when_ready(self):
         class Cursor:
