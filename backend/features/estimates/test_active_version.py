@@ -85,6 +85,8 @@ class ActiveEstimateVersionTests(unittest.TestCase):
         self.assertIn("CREATE UNIQUE INDEX IF NOT EXISTS uq_estimates_one_active_group", CREATE_UNIQUE_INDEX_SQL)
         self.assertIn("BTRIM", CREATE_UNIQUE_INDEX_SQL)
         self.assertIn("BTRIM", REPAIR_DUPLICATE_ACTIVE_SQL)
+        self.assertIn("smeta_type", APPLY_ONE_ACTIVE_SQL)
+        self.assertIn("is_template", APPLY_ONE_ACTIVE_SQL)
         self.assertIn("company_id", CREATE_UNIQUE_INDEX_SQL)
         self.assertIn("project_id", CREATE_UNIQUE_INDEX_SQL)
         cursor = Mock()

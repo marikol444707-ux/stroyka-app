@@ -12,6 +12,23 @@ ARCHIVE_STATUS = "Архив"
 DEFAULT_TYPE = "Заказчик"
 DEFAULT_PACKAGE = "Основная"
 UNIQUE_INDEX_NAME = "uq_estimates_one_active_group"
+REQUIRED_ESTIMATE_COLUMNS = (
+    "company_id",
+    "project_id",
+    "status",
+    "smeta_type",
+    "work_package",
+    "is_template",
+)
+REQUIRED_COLUMNS_SQL = """
+            IF (
+                SELECT count(*) FROM information_schema.columns
+                 WHERE table_schema='public' AND table_name='estimates'
+                   AND column_name IN ('company_id','project_id','status','smeta_type','work_package','is_template')
+            ) <> 6 THEN
+                RETURN;
+            END IF;
+"""
 
 FOLDER_TYPE_SQL = "COALESCE(NULLIF(BTRIM(COALESCE(smeta_type, '')), ''), 'Заказчик')"
 FOLDER_PACKAGE_SQL = "COALESCE(NULLIF(BTRIM(COALESCE(work_package, '')), ''), 'Основная')"
@@ -198,14 +215,8 @@ def apply_one_active_estimate_schema(cur):
             IF to_regclass('public.estimates') IS NULL THEN
                 RETURN;
             END IF;
-            IF NOT EXISTS (
-                SELECT 1 FROM information_schema.columns
-                 WHERE table_schema='public' AND table_name='estimates'
-                   AND column_name='company_id'
-            ) THEN
-                RETURN;
-            END IF;
             """
+        + REQUIRED_COLUMNS_SQL
         + NORMALIZE_FOLDER_SQL
         + ";\n"
         + REPAIR_DUPLICATE_ACTIVE_SQL

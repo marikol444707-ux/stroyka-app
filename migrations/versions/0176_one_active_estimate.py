@@ -14,11 +14,11 @@ BEGIN
     IF to_regclass('public.estimates') IS NULL THEN
         RETURN;
     END IF;
-    IF NOT EXISTS (
-        SELECT 1 FROM information_schema.columns
+    IF (
+        SELECT count(*) FROM information_schema.columns
          WHERE table_schema='public' AND table_name='estimates'
-           AND column_name='company_id'
-    ) THEN
+           AND column_name IN ('company_id','project_id','status','smeta_type','work_package','is_template')
+    ) <> 6 THEN
         RETURN;
     END IF;
     UPDATE estimates
