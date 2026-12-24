@@ -533,6 +533,7 @@ export function buildAppActionGroups({
   const supplyActions = createSupplyActions({
     API,
     supplyRequestCreationRef: supplyWorkflowState.supplyRequestCreationRef,
+    offerSelectionRef: supplyWorkflowState.offerSelectionRef,
     editingItem,
     getProjectWorkPackageOptions,
     newOffer,
