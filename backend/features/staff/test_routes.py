@@ -42,6 +42,9 @@ class FakeCursor:
         if 'SELECT max_projects,max_users FROM companies' in sql:
             self.current = {'row': {'max_projects':None,'max_users':None}}
             return
+        if 'SELECT id FROM public.staff' in sql and 'AND id<>%s' in sql:
+            self.current = {'row': getattr(self, 'onboarding_match', None)}
+            return
         self.current = self.effects.pop(0) if self.effects else {}
         error = self.current.get("error")
         if error is not None:
@@ -519,6 +522,20 @@ class StaffRoutesTest(unittest.TestCase):
         self.assertEqual(row["inn"], "7707******12")
         self.assertEqual(row["bankAccount"], "40802…1234")
         self.assertNotIn("4510", row["passportSeries"])
+
+    def test_create_access_rejects_existing_card_before_account_changes(self):
+        app, conn, cursor = build([{"row": {"id": 7}}])
+        cursor.onboarding_match = {"id": 5}
+        with self.assertRaises(HTTPException) as caught:
+            call(app.routes[("POST", "/staff")], StaffModel(
+                name="Сотрудник", email="  WORKER@example.test ", systemRole="мастер"))
+        self.assertEqual(caught.exception.status_code, 409)
+        self.assertEqual((conn.rollbacks, conn.commits), (1, 0))
+        query, params = cursor.calls[-1]
+        self.assertIn("company_id=%s AND company_scope_verified IS TRUE", query)
+        self.assertIn("LOWER(BTRIM(email_personal))", query)
+        self.assertEqual(params, (4, 7, "worker@example.test", "worker@example.test"))
+        self.assertFalse(any("public.users" in sql for sql, _ in cursor.calls))
 
     def test_existing_cross_company_password_change_is_rejected(self):
         app, conn, cursor = build([

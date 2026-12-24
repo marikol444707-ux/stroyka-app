@@ -283,7 +283,7 @@ def register_staff_module(app, deps):
         "технадзор", "стройконтроль", "менеджер_crm",
     )
 
-    def _sync_staff_access(cur, s: StaffModel, company_id, staff_id, exact_project, actor):
+    def _sync_staff_access(cur, s: StaffModel, company_id, staff_id, exact_project, actor, *, creating=False):
         if _positive_int(staff_id) is None:
             raise HTTPException(status_code=400, detail="Некорректная связь сотрудника")
         from ..company_limits.service import lock_company, require_user_capacity
@@ -304,6 +304,23 @@ def register_staff_module(app, deps):
             password = ensure_new_password(password)
 
         lock_company(cur, company_id)
+        # A pre-existing staff card need not have a login yet. Check under
+        # the company lock and discard the provisional insert on conflict.
+        if creating:
+            cur.execute(
+                """SELECT id FROM public.staff
+                    WHERE company_id=%s AND company_scope_verified IS TRUE
+                      AND id<>%s
+                      AND (LOWER(BTRIM(email_work))=%s
+                           OR LOWER(BTRIM(email_personal))=%s)
+                    LIMIT 1""",
+                (company_id, staff_id, email, email),
+            )
+            if cur.fetchone():
+                raise HTTPException(
+                    status_code=409,
+                    detail="В компании уже есть карточка с этой почтой. Обновите список и откройте её для назначения доступа.",
+                )
         assigned_projects = safe_project_list(s.assignedProjects or [])
         assigned_packages = safe_project_list(s.assignedPackages or [])
         project_name = exact_project["name"]
@@ -842,7 +859,7 @@ def register_staff_module(app, deps):
             new_id = _positive_int(_row_value(cur.fetchone(), "id", 0))
             if new_id is None:
                 raise HTTPException(status_code=400, detail="Не удалось создать сотрудника")
-            access = _sync_staff_access(cur, s, company_id, new_id, project, actor)
+            access = _sync_staff_access(cur, s, company_id, new_id, project, actor, creating=True)
             if access is None:
                 _link_staff_card_by_email(cur, company_id, new_id, s)
             conn.commit()
