@@ -12,7 +12,7 @@ export function registryRows(requests, offers, invoices=[], deliveries=[], now=D
     if (!grouped.has(id)) grouped.set(id,[]);
     grouped.get(id).push(offer);
   });
-  return requests.filter(request=>grouped.has(String(request.id))).map(request=>{
+  const rows=requests.filter(request=>grouped.has(String(request.id))).map(request=>{
     const quotes=grouped.get(String(request.id));
     const dates=quotes.map(q=>q.requestedAt).filter(value=>value && !Number.isNaN(new Date(value).getTime())).sort((a,b)=>new Date(a)-new Date(b));
     let items=request.itemsJson || request.items || [];
@@ -24,6 +24,17 @@ export function registryRows(requests, offers, invoices=[], deliveries=[], now=D
     const dueDates=(waiting.length?waiting:quotes).map(q=>q.responseDueAt).filter(v=>v && Number.isFinite(Date.parse(v))).sort((a,b)=>Date.parse(a)-Date.parse(b));
     return {attention:requestAttention(quotes,invoices,deliveries,now,request), responseDueAt:dueDates[0], id:request.id, company:String(request.companyId || ''), companyName:request.companyName || (request.companyId ? 'Компания №'+request.companyId : 'Заказчик не указан'), material, project:request.project || 'Объект не указан', requestedAt:dates[0], statuses, statusLabel:statuses.map(status=>registryStatusLabels[status] || status).join(' · ')};
   });
+  // Keep the select, table and CSV unambiguous even after filtering to one namesake.
+  const owners = new Map();
+  for (const row of rows) {
+    if (!row.company) continue;
+    const name=normalize(row.companyName);
+    if (!owners.has(name)) owners.set(name,new Set());
+    owners.get(name).add(row.company);
+  }
+  return rows.map(row=>({...row, customerLabel:
+    row.company && owners.get(normalize(row.companyName))?.size>1
+      ? row.companyName+' · №'+row.company : row.companyName}));
 }
 export function filterRegistryRows(rows,{query='',company='',status='',attention=''}={}) {
   const term=normalize(String(query).trim().replace(/^№\s*/,''));
@@ -37,7 +48,7 @@ function csvCell(value) {
   return '"'+safe.replace(/"/g,'""')+'"';
 }
 export function registryCsv(rows,zone) {
-  const values=[['Заявка','Заказчик','Материалы','Объект','Запрос КП получен','Состояние КП',zone && zone!=='Europe/Moscow' ? 'Ответить до ('+zone+')' : 'Ответить до (МСК)'], ...rows.map(row=>[row.id,row.companyName,row.material,row.project,registryDate(row.requestedAt,zone),row.statusLabel,responseDeadlineLabel(row.responseDueAt,zone)])];
+  const values=[['Заявка','Заказчик','Материалы','Объект','Запрос КП получен','Состояние КП',zone && zone!=='Europe/Moscow' ? 'Ответить до ('+zone+')' : 'Ответить до (МСК)'], ...rows.map(row=>[row.id,row.customerLabel || row.companyName,row.material,row.project,registryDate(row.requestedAt,zone),row.statusLabel,responseDeadlineLabel(row.responseDueAt,zone)])];
   return '\uFEFF'+values.map(row=>row.map(csvCell).join(';')).join('\r\n')+'\r\n';
 }
 export function downloadRegistryCsv(rows,zone) {

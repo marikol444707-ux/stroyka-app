@@ -7,7 +7,7 @@ import SupplierInvoiceContractChoice from './SupplierInvoiceContractChoice';
 import SupplyFileLink from './SupplyFileLink';
 import SupplierAttachmentInput from './SupplierAttachmentInput';
 import InvoiceLineTaxFields from './InvoiceLineTaxFields';
-import { supplierOrders, shipmentLimits } from './supplierOrderProjection';
+import { supplierOrders, shipmentLimits, invoiceDelivery, invoiceShipments } from './supplierOrderProjection';
 import { createShipmentForm } from './supplyInitialForms';
 import SupplierProfile from './SupplierProfile';
 import React, {useCallback, useState} from 'react';
@@ -257,11 +257,24 @@ export default function SupplierCabinetPage({
       mySupplier?._duplicateCount > 1 ? 'связанных карточек: ' + mySupplier._duplicateCount : '',
       !mySupplier && supplierOffersList.length > 0 ? 'КП получены, карточку нужно связать' : '',
     ].filter(Boolean).join(' · ');
+    const buyerLabel = row => {
+      if (!row.companyId) return null;
+      const request = (supplyRequests || []).find(r => String(r.id) === String(row.requestId)
+        && String(r.companyId) === String(row.companyId));
+      return <p style={{color:C.textSec,margin:'3px 0',fontSize:'12px'}}>
+        {request?.companyName || 'Заказчик'} · №{row.companyId}
+      </p>;
+    };
     const supplierInvoiceWarehouseId = inv => inv?.warehouseInvoiceId || inv?.warehouse_invoice_id || '';
-    const warehouseInvoiceForSupplierInvoice = inv => (invoices || []).find(row => (
-      String(row.id || '') === String(supplierInvoiceWarehouseId(inv))
-      || String(row.supplierInvoiceId || row.supplier_invoice_id || '') === String(inv?.id || '')
-    ));
+    const warehouseInvoiceForSupplierInvoice = inv => {
+      if (Array.isArray(inv.deliveryIds) && !supplierInvoiceWarehouseId(inv)) return null;
+      return (invoices || []).find(row => (
+        (!row.companyId || !inv.companyId || String(row.companyId) === String(inv.companyId))
+        && (supplierInvoiceWarehouseId(inv)
+          ? String(row.id) === String(supplierInvoiceWarehouseId(inv))
+          : inv.id && String(row.supplierInvoiceId || row.supplier_invoice_id || '') === String(inv.id))
+      ));
+    };
     const warehouseInvoiceNumberForSupplierInvoice = (inv, linkedWarehouseInvoice = null) => (
       inv?.warehouseInvoiceNumber
       || inv?.warehouse_invoice_number
@@ -282,9 +295,11 @@ export default function SupplierCabinetPage({
       || ''
     );
     const deliveryForSupplierInvoice = (inv, warehouseInvoice = null) => {
+      const linked = invoiceDelivery(inv, warehouseInvoice, myDeliveries);
       if (inv?.deliveryId || inv?.deliveryStatus || inv?.receivedQuantity) {
         return {
           id: inv.deliveryId,
+          returnedToSupplierQuantity: inv.deliveryId ? linked?.returnedToSupplierQuantity : undefined,
           status: inv.deliveryStatus || '—',
           receivedQuantity: inv.receivedQuantity || 0,
           unit: inv.deliveryUnit || '',
@@ -293,14 +308,7 @@ export default function SupplierCabinetPage({
           waybillNumber: inv.waybillNumber || '',
         };
       }
-      const invoiceOfferId = inv?.offerId || inv?.offer_id || '';
-      const invoiceRequestId = inv?.requestId || inv?.request_id || '';
-      const warehouseDeliveryId = warehouseInvoice?.supplyDeliveryId || warehouseInvoice?.supply_delivery_id || '';
-      return myDeliveries.find(delivery => (
-        (warehouseDeliveryId && String(delivery.id || '') === String(warehouseDeliveryId))
-        || (invoiceOfferId && String(delivery.offerId || delivery.offer_id || '') === String(invoiceOfferId))
-        || (invoiceRequestId && String(delivery.requestId || delivery.request_id || '') === String(invoiceRequestId))
-      ));
+      return linked;
     };
     const openClaims = myClaims.filter(c => ['Открыта','В работе'].includes(c.status)).length;
     const SUPPLIER_TABS = [{id:'requests',label:'📋 Заявки'},{id:'orders',label:'📦 Заказы'},{id:'customers',label:'🏢 Заказчики'},{id:'catalog',label:'📦 Мой каталог'},{id:'offers',label:'💰 Предложения'},{id:'deliveries',label:'🚚 Отгрузки'},{id:'documents',label:'📄 Документы'},{id:'claims',label:'⚠️ Претензии'},{id:'profile',label:'⚙️ Профиль'}, ...(teamLeader ? [{id:'team',label:'👥 Команда'}] : [])].filter(t => !managerOnly || !['profile','catalog'].includes(t.id));
@@ -758,6 +766,7 @@ export default function SupplierCabinetPage({
               <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:'8px'}}>
                 <div>
                   <b style={{fontSize:'13px',color:C.text}}>{(()=>{const r=supplyRequests.find(r=>r.id===o.requestId);if(!r) return 'Материал';const items=parseSupplyItems(r);return items.length>1?('📋 Пакет из '+items.length+' позиций'):(items[0]?.materialName||r.materialName||'Материал');})()}</b>
+                  {buyerLabel(o)}
                   {Number(o.pricePerUnit||0)>0
                     ? <p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>{Number(o.pricePerUnit||0).toLocaleString('ru-RU')+' руб/ед · '+Number(o.totalPrice||0).toLocaleString('ru-RU')+' руб'+(o.deliveryDays?' · '+o.deliveryDays+' дн.':'')}</p>
                     : <p style={{color:C.textMuted,margin:'2px 0',fontSize:'11px',fontStyle:'italic'}}>⏳ Не отправлено ещё</p>}
@@ -781,8 +790,10 @@ export default function SupplierCabinetPage({
                 <div>
                   <b style={{fontSize:'13px',color:C.text}}>{d.materialName}</b>
                   <p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{d.shippedQuantity||d.plannedQuantity} {d.unit} · 🏗 {d.project||'—'} · накл. {d.waybillNumber||'—'}</p>
+                  {buyerLabel(d)}
                   <SupplyFileLink url={d.documentUrl} fileSrc={fileSrc}>Скачать накладную / УПД</SupplyFileLink>
                   <SupplyFileLink url={d.photoUrl} fileSrc={fileSrc}>Скачать фото отгрузки</SupplyFileLink>
+                  {d.returnedToSupplierQuantity>0 && <p>Возвращено {d.returnedToSupplierQuantity} {d.unit}</p>}
                   {d.receivedBy&&<p style={{color:C.textMuted,margin:0,fontSize:'11px'}}>Принял: {d.receivedBy} · принято {d.receivedQuantity||0} {d.unit}</p>}
                   {claim&&<p style={{color:C.danger,margin:'4px 0 0',fontSize:'11px'}}>⚠️ Претензия: {claim.claimType} · {claim.status}</p>}
                 </div>
@@ -799,6 +810,7 @@ export default function SupplierCabinetPage({
               const linkedWarehouseId = supplierInvoiceWarehouseId(inv);
               const linkedWarehouseInvoice = warehouseInvoiceForSupplierInvoice(inv);
               const delivery = deliveryForSupplierInvoice(inv, linkedWarehouseInvoice);
+              const shipments = invoiceShipments(inv, myDeliveries);
               const deliveryAccepted = delivery?.status === 'Принято';
               const deliveryProblem = delivery?.status === 'Проблема';
               const warehouseInvoiceNumber = warehouseInvoiceNumberForSupplierInvoice(inv, linkedWarehouseInvoice);
@@ -811,6 +823,7 @@ export default function SupplierCabinetPage({
                     <div>
                       <b style={{fontSize:'12px',color:C.text}}>Счёт № {inv.invoiceNumber||'—'}</b>
                       <p style={{color:C.textSec,margin:'2px 0',fontSize:'11px'}}>{(inv.invoiceDate||'')+' · '+(inv.amount == null ? 'Сумма недоступна' : formatRub(Number(inv.amount))) + ' · '+(inv.projectName||'—')}</p>
+                      {buyerLabel(inv)}
                       {inv.materialName&&<p style={{color:C.textMuted,margin:'2px 0',fontSize:'11px'}}>Материал: {inv.materialName}</p>}
                       <SupplierBalance invoices={[inv]} compact />
                     </div>
@@ -819,13 +832,21 @@ export default function SupplierCabinetPage({
                   <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:'8px',marginTop:'8px'}}>
                     <div style={{padding:'8px',borderRadius:'8px',border:'1px solid '+C.border,backgroundColor:linkedWarehouseId?C.successLight:C.bgCard}}>
                       <p style={{color:linkedWarehouseId?C.success:C.textSec,margin:'0 0 3px',fontSize:'10px',fontWeight:800}}>Складская накладная</p>
-                      <b style={{color:C.text,fontSize:'12px'}}>{warehouseInvoiceNumber || (linkedWarehouseId ? 'запись #' + linkedWarehouseId : 'не связана')}</b>
+                      <b style={{color:C.text,fontSize:'12px'}}>{warehouseInvoiceNumber || (linkedWarehouseId ? 'запись #' + linkedWarehouseId : shipments.length ? 'По отдельным поставкам' : 'не связана')}</b>
                       {warehouseInvoiceDate&&<p style={{color:C.textSec,margin:'3px 0 0',fontSize:'10px'}}>Дата: {warehouseInvoiceDate}</p>}
                     </div>
                     <div style={{padding:'8px',borderRadius:'8px',border:'1px solid '+(deliveryProblem?C.dangerBorder:deliveryAccepted?C.successBorder:C.border),backgroundColor:deliveryProblem?C.dangerLight:deliveryAccepted?C.successLight:C.bgCard}}>
                       <p style={{color:deliveryProblem?C.danger:deliveryAccepted?C.success:C.textSec,margin:'0 0 3px',fontSize:'10px',fontWeight:800}}>Приёмка</p>
-                      <b style={{color:C.text,fontSize:'12px'}}>{delivery ? delivery.status : 'отгрузка не найдена'}</b>
+                      {shipments.length ? shipments.map((row,index)=>row ? (
+                        <p key={row.id} style={{color:C.text,fontSize:'12px'}}>
+                          Поставка №{row.id}{row.waybillNumber && ' · накл. '+row.waybillNumber} · {row.status}
+                          {row.receivedQuantity>0 && <> · Принято {row.receivedQuantity} {row.unit}</>}
+                          {row.returnedToSupplierQuantity>0 && <> · Возвращено {row.returnedToSupplierQuantity} {row.unit}</>}
+                        </p>
+                      ) : <p key={inv.deliveryIds[index]}>Данные поставки недоступны</p>)
+                        : <b style={{color:C.text,fontSize:'12px'}}>{delivery ? delivery.status : 'отгрузка не найдена'}</b>}
                       {delivery?.receivedQuantity>0&&<p style={{color:C.textSec,margin:'3px 0 0',fontSize:'10px'}}>Принято: {delivery.receivedQuantity} {delivery.unit}</p>}
+                      {delivery?.returnedToSupplierQuantity>0 && <p>Возвращено {delivery.returnedToSupplierQuantity} {delivery.unit}</p>}
                       {delivery?.receivedBy&&<p style={{color:C.textSec,margin:'3px 0 0',fontSize:'10px'}}>Принял: {delivery.receivedBy}</p>}
                     </div>
                   </div>

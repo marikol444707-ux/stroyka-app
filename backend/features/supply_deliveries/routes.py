@@ -25,6 +25,26 @@ def _accepted_quantity(value):
     return value
 
 
+def _supplier_return_quantities(cur, rows):
+    """Only physical quantities for already authorized deliveries, never the buyer's ledger."""
+    visible = {(r['companyId'], r['supplierId'], r['id']): r for r in rows
+               if r.get('companyId') and r.get('supplierId') and r.get('id')}
+    if not visible:
+        return
+    cur.execute("SELECT to_regclass('supplier_goods_returns') IS NOT NULL AS ready")
+    if not cur.fetchone()['ready']:
+        return
+    cur.execute("""SELECT company_id, supplier_id, delivery_id, sum(quantity) AS returned
+                     FROM supplier_goods_returns
+                    WHERE delivery_id = ANY(%s) AND company_id = ANY(%s)
+                    GROUP BY company_id, supplier_id, delivery_id""",
+                ([key[2] for key in visible], list({key[0] for key in visible})))
+    for row in cur.fetchall():
+        delivery = visible.get((row['company_id'], row['supplier_id'], row['delivery_id']))
+        if delivery is not None:
+            delivery['returnedToSupplierQuantity'] = float(row['returned'])
+
+
 def project_delivery_prices(rows, visibility_roles, default_role):
     for row in rows:
         company = int(row.get("companyId") or row.get("company_id") or 0)
@@ -112,7 +132,9 @@ def register_supply_deliveries_module(app, deps):
                 except ModuleNotFoundError:
                     from features.supplier_deal_parties.payment_deferral import enrich_delivery_deadlines
                 enrich_delivery_deadlines(cur, rows)
-            if role != 'поставщик' and visibility_roles:
+            if role == 'поставщик':
+                _supplier_return_quantities(cur, rows)
+            elif visibility_roles:
                 from ..warehouse_receipts.goods_returns import mark_returns
                 mark_returns(cur, rows, visibility_roles)
             return project_delivery_prices(rows, visibility_roles, role)

@@ -32,25 +32,55 @@ export function supplierOrders(requests,offers,deliveries,invoices) {
   }
   const lines=[...grouped].map(([id,item])=>{
    const matching=shipments.filter(d=>key(d)===id);
-   let shipped=0,received=0,inTransit=0;
+   let shipped=0,received=0,inTransit=0,returned=0;
    for(const d of matching){
     if(!['Отгружено','В пути','Доставлено','Принято','Проблема','Принято с замечаниями'].includes(d.status))review=true;
     const s=quantity(d.shippedQuantity),r=quantity(d.receivedQuantity ?? 0);
     if(s===null || r===null || r>s){review=true;continue;}
     if(r>0 && !d.receivedAt && !['Принято','Проблема','Принято с замечаниями'].includes(d.status))review=true;
     if(!d.replacementClaimId)shipped+=s;
-    if(!['Брак','Несоответствие'].includes(d.qualityStatus))received+=r;
+    // A handover is separate from the original fulfilment. It does not entitle
+    // the supplier to ship the same quantity again or imply a cash refund.
+    const accepted=['Брак','Несоответствие'].includes(d.qualityStatus) ? 0 : r;
+    const back=quantity(d.returnedToSupplierQuantity ?? 0);
+    if(back===null || back>accepted)review=true;
+    else returned+=back;
+    received+=accepted;
     if(!['Принято','Проблема','Принято с замечаниями'].includes(d.status) && !d.receivedAt)inTransit+=Math.max(0,s-r);
     if(['Проблема','Принято с замечаниями'].includes(d.status) && !d.claimResolved)review=true;
    }
    if(received>item.ordered+0.000001 || shipped>item.ordered+0.000001)review=true;
-   return {...item,materialName:item.materialName || item.name,shipped:clean(shipped),received:clean(received),inTransit:clean(inTransit),toShip:clean(Math.max(0,item.ordered-shipped)),toReceive:clean(Math.max(0,item.ordered-received))};
+   return {...item,materialName:item.materialName || item.name,shipped:clean(shipped),received:clean(received),returned:clean(returned),netReceived:clean(received-returned),inTransit:clean(inTransit),toShip:clean(Math.max(0,item.ordered-shipped)),toReceive:clean(Math.max(0,item.ordered-received))};
   });
   if(!lines.length || shipments.some(d=>!grouped.has(key(d))))review=true;
   const complete=lines.length>0 && lines.every(l=>l.toReceive<=0.000001);
-  const status=review?'Требует сверки':complete?'Принято полностью':lines.some(l=>l.received>0)?'Частично принято':lines.some(l=>l.shipped>0)?'В поставке':'Ожидает отгрузки';
+  const hasReturns=lines.some(l=>l.returned>0);
+  const fullyReturned=complete && lines.every(l=>l.netReceived===0);
+  const status=review?'Требует сверки':fullyReturned?'Возвращено полностью':hasReturns?'Частичный возврат':complete?'Принято полностью':lines.some(l=>l.received>0)?'Частично принято':lines.some(l=>l.shipped>0)?'В поставке':'Ожидает отгрузки';
   return [{id:offer.id,request,offer,lines,shipments,documents:invoices.filter(i=>linked(i,offer,request)),status,review}];
  });
+}
+
+// A quote can have several shipments. Never guess which receipt a bill refers to.
+export function invoiceDelivery(invoice,warehouse,deliveries) {
+ const ids=invoice.deliveryIds;
+ if (Array.isArray(ids) && (ids.length!==1 || (invoice.deliveryId && !same(ids[0],invoice.deliveryId)))) return null;
+ const id=invoice.deliveryId || ids?.[0] || warehouse?.supplyDeliveryId || warehouse?.supply_delivery_id;
+ const offer=invoice.offerId || invoice.offer_id;
+ const request=invoice.requestId || invoice.request_id;
+ const company=invoice.companyId || invoice.company_id;
+ const supplier=invoice.supplierId || invoice.supplier_id;
+ if (!company || !(id || offer)) return null;
+ const matches=deliveries.filter(d=>same(d.companyId ?? d.company_id,company)
+   && (!id || same(d.id,id)) && (!offer || same(d.offerId ?? d.offer_id,offer))
+   && (!request || same(d.requestId ?? d.request_id,request))
+   && (!supplier || same(d.supplierId ?? d.supplier_id,supplier)));
+ return matches.length===1 ? matches[0] : null;
+}
+
+export function invoiceShipments(invoice,deliveries) {
+ if (!Array.isArray(invoice.deliveryIds) || invoice.deliveryIds.length<2) return [];
+ return invoice.deliveryIds.map(id=>invoiceDelivery({...invoice,deliveryIds:[id],deliveryId:id},null,deliveries));
 }
 
 // The order may have changed while the shipment form was open.

@@ -10,6 +10,39 @@ from ..supply_runtime_schema import schema_ready
 from fastapi import APIRouter, Depends, Header, HTTPException
 
 
+# A single supplier invoice may cover several independently received shipments.
+# Never attach the latest receipt for the entire request to every invoice.
+_SUPPLIER_RECEIPTS = """
+    LEFT JOIN LATERAL (
+        SELECT array_agg(d.id ORDER BY d.id) AS ids
+          FROM supply_deliveries d
+         WHERE d.company_id = si.company_id AND d.supplier_id = si.supplier_id
+           AND (si.request_id IS NULL OR d.request_id = si.request_id)
+           AND (si.offer_id IS NULL OR d.offer_id = si.offer_id)
+           AND (
+                (to_jsonb(d)->>'source_supplier_invoice_id')::bigint = si.id
+                OR (to_jsonb(d)->>'source_supplier_invoice_id' IS NULL
+                    AND d.offer_id = si.offer_id
+                    AND NOT EXISTS (
+                        SELECT 1 FROM supplier_invoices other
+                         WHERE other.company_id = si.company_id AND other.offer_id = si.offer_id
+                           AND other.supplier_id = si.supplier_id AND other.id <> si.id
+                    ))
+           )
+    ) shipments ON TRUE
+    LEFT JOIN supply_deliveries sd ON cardinality(shipments.ids) = 1 AND sd.id = shipments.ids[1]
+    LEFT JOIN LATERAL (
+        SELECT w.*, count(*) OVER () AS match_count FROM warehouse_invoices w
+         WHERE w.company_id = si.company_id AND COALESCE(w.status,'Принята') <> 'Аннулирована'
+           AND (w.supplier_id IS NULL OR w.supplier_id = si.supplier_id)
+           AND (w.supplier_invoice_id IS NULL OR w.supplier_invoice_id = si.id)
+           AND (w.supply_delivery_id IS NULL OR w.supply_delivery_id = ANY(shipments.ids))
+           AND CASE WHEN si.warehouse_invoice_id IS NOT NULL THEN w.id = si.warehouse_invoice_id
+                    ELSE w.supplier_invoice_id = si.id OR w.supply_delivery_id = sd.id END
+    ) wi ON wi.match_count = 1
+"""
+
+
 def _ensure_delivery_link_fields(cur):
     if schema_ready(cur, {"warehouse_invoices": ("supply_delivery_id", "supply_request_id", "photo_urls")}):
         return
@@ -166,10 +199,11 @@ def register_supplier_invoices_module(app, deps):
             )
             where.append(supplier_scope_sql[5:] if supplier_scope_sql.startswith(" AND ") else supplier_scope_sql)
             params.extend(supplier_scope_params)
-        q = f"""
-            SELECT {cols}
-              FROM supplier_invoices si
-              {"LEFT JOIN supplier_contract_versions cv ON cv.id=si.contract_version_id AND cv.company_id=si.company_id AND cv.offer_id=si.offer_id" if contract_requisites_enabled else ""}
+        if is_supplier:
+            cols += ", shipments.ids AS delivery_ids"
+            receipt_joins = _SUPPLIER_RECEIPTS
+        else:
+            receipt_joins = """
               LEFT JOIN LATERAL (
                   SELECT d.*
                     FROM supply_deliveries d
@@ -204,6 +238,12 @@ def register_supplier_invoices_module(app, deps):
                      w.id DESC
                    LIMIT 1
               ) wi ON TRUE
+            """
+        q = f"""
+            SELECT {cols}
+              FROM supplier_invoices si
+              {"LEFT JOIN supplier_contract_versions cv ON cv.id=si.contract_version_id AND cv.company_id=si.company_id AND cv.offer_id=si.offer_id" if contract_requisites_enabled else ""}
+              {receipt_joins}
         """
         if where: q += " WHERE " + " AND ".join(where)
         q += " ORDER BY si.id DESC"
@@ -276,6 +316,7 @@ def register_supplier_invoices_module(app, deps):
                 "warehouseInvoiceItems": warehouse_items,
                 "warehouseInvoiceStatus": r.get("warehouse_invoice_status") or "",
                 "warehouseInvoiceProject": r.get("warehouse_invoice_project") or "",
+                **({"deliveryIds": r.get("delivery_ids") or []} if is_supplier else {}),
                 "deliveryId": r.get("delivery_id"),
                 "deliveryStatus": r.get("delivery_status") or "",
                 "receivedQuantity": float(r.get("delivery_received_quantity") or 0),
