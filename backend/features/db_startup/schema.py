@@ -2956,6 +2956,15 @@ def init_db():
         # Existing float budgets stay untouched here; Alembic converts them
         # only after the lossless audit. New catalogs already use NUMERIC.
         ensure_runtime_schema(ensure_cur, allow_budget_conversion=False)
+        try:
+            from backend.features.accountable_payments.money_schema import (
+                ensure_company_money_schema,
+            )
+        except ModuleNotFoundError:
+            from features.accountable_payments.money_schema import (
+                ensure_company_money_schema,
+            )
+        ensure_company_money_schema(ensure_cur)
     finally:
         ensure_cur.close()
     conn.close()
