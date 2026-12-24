@@ -67,12 +67,12 @@ def register_prescriptions_module(app, deps):
             where = ' OR '.join(clauses) or 'FALSE'
             cur.execute('SELECT r.id,p.name,r.number,r.issued_by,r.issued_by_role,r.violation,'
                         'r.deadline,r.responsible,r.status,r.photo_url,r.fix_photo_url,r.fix_notes,'
-                        'r.company_id,r.project_id,r.created_by_user_id FROM prescriptions r '
+                        "r.company_id,r.project_id,r.created_by_user_id,to_jsonb(r)->>'priority' FROM prescriptions r "
                         'JOIN projects p ON p.id=r.project_id AND p.company_id=r.company_id '
                         "WHERE COALESCE(r.status,'') <> 'Аннулировано' AND (" + where + ') ORDER BY r.id DESC', params)
             rows = cur.fetchall()
         keys = ('id','projectName','number','issuedBy','issuedByRole','violation','deadline','responsible',
-                'status','photoUrl','fixPhotoUrl','fixNotes','companyId','projectId','createdByUserId')
+                'status','photoUrl','fixPhotoUrl','fixNotes','companyId','projectId','createdByUserId','priority')
         return [dict(zip(keys, row)) for row in rows]
 
     @app.post('/prescriptions')
@@ -96,6 +96,12 @@ def register_prescriptions_module(app, deps):
                          'Открыто', photo_url,
                          parent['companyId'],parent['id'],actor['id']))
             record_id = cur.fetchone()[0]
+            priority = data.get('priority')
+            if priority and not customer:
+                if priority not in ('Критичное', 'Важное', 'Замечание'):
+                    raise HTTPException(422, 'Неизвестный приоритет предписания')
+                cur.execute("UPDATE prescriptions SET priority=%s WHERE id=%s AND company_id=%s",
+                            (priority, record_id, parent['companyId']))
             queue_prescription_assignment(
                 cur, company_id=parent['companyId'], project_id=parent['id'],
                 project_name=parent['name'], prescription_id=record_id, text=text.strip(),

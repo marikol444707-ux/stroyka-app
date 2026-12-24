@@ -18,6 +18,19 @@ import { qualityJournalScopeKey } from '../utils/qualityJournalScope';
 
 export default function SupervisorCabinetPage(props) {
   const businessZone = useCompanyZone();
+  const [reviewNotes, setReviewNotes] = React.useState({});
+  const reviewPrescription = async (id, status) => {
+    const comment = (reviewNotes[id] || '').trim();
+    if (status === 'В работе' && !comment) return alert('Укажите причину возврата');
+    try {
+      const response = await fetch(API + '/prescriptions/' + id, {
+        method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({status, comment}),
+      });
+      if (!response.ok) throw new Error((await response.json()).detail || 'Не удалось сохранить решение');
+      await props.refreshData('project-prescriptions');
+      setReviewNotes(prev => ({...prev, [id]: ''}));
+    } catch (error) { alert(error.message); }
+  };
   const {
     user,
     companyContext,
@@ -287,7 +300,7 @@ export default function SupervisorCabinetPage(props) {
               <div style={{ ...card, padding: '16px' }}>
                 <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '10px' }}>⚠️ Предписания</b>
                 {prescriptionsList
-                  .filter((prescription) => prescription.projectId === myProject.id || prescription.projectName === myProject.name)
+                  .filter((prescription) => prescription.projectId ? prescription.projectId === myProject.id : prescription.projectName === myProject.name)
                   .map((prescription) => (
                     <div key={prescription.id} style={{ padding: '8px 0', borderBottom: `1px solid ${C.border}` }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px' }}>
@@ -311,6 +324,14 @@ export default function SupervisorCabinetPage(props) {
                           🖨️
                         </button>
                       </div>
+                      {prescription.fixNotes && <p>Устранение · {prescription.fixNotes}</p>}
+                      {prescription.status === 'На проверке' && <div>
+                        <textarea aria-label="Комментарий к устранению" placeholder="Причина возврата или комментарий" maxLength={2000}
+                          value={reviewNotes[prescription.id] || ''} style={inp}
+                          onChange={e => setReviewNotes({...reviewNotes, [prescription.id]: e.target.value})}/>
+                        <SubmitButton style={btnB} onClick={() => reviewPrescription(prescription.id, 'Закрыто')}>Принять</SubmitButton>
+                        <SubmitButton style={btnG} onClick={() => reviewPrescription(prescription.id, 'В работе')}>Вернуть</SubmitButton>
+                      </div>}
                       {prescription.photoUrl && (
                         <img
                           src={fileSrc(prescription.photoUrl)}
@@ -328,7 +349,7 @@ export default function SupervisorCabinetPage(props) {
                       )}
                     </div>
                   ))}
-                {prescriptionsList.filter((prescription) => prescription.projectId === myProject.id || prescription.projectName === myProject.name).length === 0 && (
+                {prescriptionsList.filter((prescription) => prescription.projectId ? prescription.projectId === myProject.id : prescription.projectName === myProject.name).length === 0 && (
                   <p style={{ color: C.textMuted, fontSize: '12px' }}>Предписаний нет</p>
                 )}
               </div>

@@ -62,6 +62,20 @@ def register_timesheet_module(app, deps):
             if company_id and str((actor or {}).get("role") or "").strip() in allowed_roles
         }
 
+    def project_limit(actor):
+        if actor.get("role") not in ("прораб", "главный_инженер") or actor.get("role") in deps["staff_manage_roles"]:
+            return None
+        names = deps["user_project_names"](actor)
+        return [name for name in names if isinstance(name, str) and name.strip()]
+
+    def timesheet_filter(context):
+        sql, params = company_id_scope_filter(context, "s.company_id")
+        params = list(params)
+        for company, names in context["projectLimits"]:
+            sql += " AND (s.company_id<>%s OR s.project=ANY(%s))"
+            params.extend([company, names])
+        return sql, params
+
     def read_scope(cur, user, x_company_id, x_company_mode):
         context = resolve_work_company_context(
             cur,
@@ -73,6 +87,10 @@ def register_timesheet_module(app, deps):
         )
         actors = effective_company_actors(user, context)
         allowed = _allowed_company_ids(actors, view_roles)
+        context = dict(context, projectLimits=[
+            (a.get("companyId") or a.get("company_id"), names)
+            for a in actors if (names := project_limit(a)) is not None
+        ])
         mode = (context or {}).get("mode")
         if mode == "company":
             company_id = _positive_int(
@@ -189,7 +207,7 @@ def register_timesheet_module(app, deps):
             if _positive_int(staff_id) is None:
                 raise HTTPException(status_code=400, detail="Некорректный id сотрудника")
             context = read_scope(cur, current_user, x_company_id, x_company_mode)
-            scope_sql, scope_params = company_id_scope_filter(context, "s.company_id")
+            scope_sql, scope_params = timesheet_filter(context)
             cur.execute(
                 """SELECT t.day
                      FROM public.timesheet t
@@ -224,6 +242,9 @@ def register_timesheet_module(app, deps):
         try:
             actor = write_actor(cur, current_user, x_company_id, x_company_mode)
             staff = verified_staff(cur, actor["companyId"], data.staffId)
+            names = project_limit(actor)
+            if names is not None and staff["project"] not in names:
+                raise HTTPException(404, "Сотрудник не найден")
             cur.execute(
                 """SELECT t.id
                      FROM public.timesheet t
@@ -290,7 +311,7 @@ def register_timesheet_module(app, deps):
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
             context = read_scope(cur, current_user, x_company_id, x_company_mode)
-            scope_sql, scope_params = company_id_scope_filter(context, "s.company_id")
+            scope_sql, scope_params = timesheet_filter(context)
             cur.execute(
                 """SELECT t.staff_id, t.day
                      FROM public.timesheet t

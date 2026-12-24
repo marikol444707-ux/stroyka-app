@@ -150,6 +150,11 @@ def register_document_access_module(app, deps):
             platform_staff_roles=platform_staff_roles,
             client_account_roles=client_account_roles,
         )
+        context = row.get("context")
+        if context == "company-documents" and actor.get("role") not in deps.get("finance_roles", ()):
+            raise HTTPException(403, "Нет доступа к документам выбранной компании")
+        if context == "public-site-lead-quarantine" and actor.get("role") not in (*deps.get("leadership_roles", ()), "менеджер_crm"):
+            raise HTTPException(403, "Нет доступа к вложению CRM")
         if row.get("context") == "npd" and actor.get("role") not in ("директор","зам_директора","бухгалтер"):
             raise HTTPException(403, "Чеки НПД доступны только бухгалтерии и руководству")
         if row.get("context") == "worker-profile-documents":

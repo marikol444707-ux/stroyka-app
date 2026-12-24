@@ -236,6 +236,15 @@ class CrmRouteOwnershipTests(unittest.TestCase):
         self.assertEqual(response["tasks"][0]["leadId"], 10)
         self.assertTrue(connection.closed)
 
+    def test_project_stage_requires_real_conversion(self):
+        cursor = FakeCursor()
+        app, *_ = self.build_app(cursor)
+        with self.assertRaises(HTTPException) as err:
+            app.routes[("POST", "/crm/leads")](
+                {"name":"Лид", "stage":"Передан в объект"}, "4", "company", {"id":9, "role":"директор"})
+        self.assertEqual(err.exception.status_code, 409)
+        self.assertFalse(any("INSERT INTO crm_leads" in sql for sql, _ in cursor.calls))
+
     def test_create_stores_selected_company_and_server_actor(self):
         cursor = FakeCursor(fetchone_values=[{"id": 77}])
         app, connection, resolver_calls, _ = self.build_app(cursor)
@@ -488,7 +497,7 @@ class CrmRouteOwnershipTests(unittest.TestCase):
 
     def test_supplier_approval_scopes_lead_status_update(self):
         supplier = {"id": 71, "name": "Лид"}
-        cursor = FakeCursor(fetchone_values=[lead_row(), None, supplier])
+        cursor = FakeCursor(fetchone_values=[lead_row(), None, supplier, {"platform_account_id": 7}])
         app, connection, _, resource_calls = self.build_app(cursor)
 
         response = app.routes[("POST", "/crm/leads/{lead_id}/approve-supplier")](
@@ -524,7 +533,8 @@ class CrmRouteOwnershipTests(unittest.TestCase):
         self.assertIn("company_id=%s", lookup_sql)
         self.assertEqual(lookup_params[0], 4)
         insert_sql, insert_params = next(call for call in cursor.calls if call[0].startswith("INSERT INTO staff"))
-        self.assertIn("company_id,name", insert_sql)
+        self.assertIn("company_id,company_scope_verified,name", insert_sql)
+        self.assertIn("VALUES (%s,TRUE,", insert_sql)
         self.assertEqual(insert_params[0], 4)
         self.assertEqual(resource_calls[0][:2], (4, "update"))
         self.assertEqual(response["staff"]["id"], 81)

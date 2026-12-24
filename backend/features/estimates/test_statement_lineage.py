@@ -24,6 +24,16 @@ class StatementLineageTests(unittest.TestCase):
         return self.links
 
     @patch.object(summary, "_estimate_item_type_backend", lambda item, section: item.get("itemType"))
+    def test_approved_quantity_change_preserves_progress_only(self):
+        row = self.current[0]["items"][0]
+        row.update(quantity=12, changeType="Дополнительный объём к строке сметы", sourceUnexpectedWorkId=42)
+        resolve_parents(self.fetch, 2, 6, 3, self.current)
+        self.assertNotIn("statementParents", row)
+        est = dict(company_id=2, project_id=6, estimate_id=3, package="A", sections=json.dumps(self.current))
+        result = summarize({}, [est], [dict(estimate_id=1,line_key="w1",quantity=10)], self.fetch)
+        self.assertEqual(result["done"], 800)
+
+    @patch.object(summary, "_estimate_item_type_backend", lambda item, section: item.get("itemType"))
     def test_copy_maps_stable_and_position_keys_to_one_line(self):
         est = dict(company_id=2, project_id=6, estimate_id=3, package="A", sections=json.dumps(self.current))
         entries = [dict(estimate_id=1, line_key="w1", quantity=2),

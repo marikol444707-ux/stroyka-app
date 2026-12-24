@@ -678,6 +678,12 @@ def register_public_site_routes(app, deps):
                 ),
             )
             new_id = cur.fetchone()[0]
+            if partner_type and data.get("inn"):
+                inn = _public_text(data.get("inn"), 50)
+                if not inn.isascii() or not inn.isdigit() or len(inn) not in (10, 12):
+                    raise HTTPException(422, "ИНН должен содержать 10 или 12 цифр")
+                cur.execute("UPDATE crm_leads SET inn=%s WHERE id=%s AND company_id=%s",
+                            (inn, new_id, lead_owner["companyId"]))
             for upload in pending_uploads:
                 ownership_id = upload[1]
                 cur.execute("""

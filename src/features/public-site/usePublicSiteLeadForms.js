@@ -148,6 +148,7 @@ export const usePublicSiteLeadForms = ({ result, selectedLeadProject, onLeadFile
         body: JSON.stringify({
           name: partnerLead.name || partnerType.label,
           phone: partnerLead.phone,
+          inn: (partnerLead.inn || '').trim(),
           email: partnerLead.email,
           comment: [
             'Тип заявки: ' + partnerType.label,

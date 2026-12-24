@@ -5239,6 +5239,7 @@ except ModuleNotFoundError:
 
 
 register_timesheet_module(app, {
+    "user_project_names": user_project_names,
     "get_db": get_db,
     "get_current_user": get_current_user,
     "resolve_work_company_context": _resolve_work_company_context,
@@ -6178,6 +6179,7 @@ document_access_dependencies = {
     "require_project_parent_access": require_document_project_parent_access,
     "project_full_view_roles": BRIGADE_FULL_VIEW_ROLES,
     "leadership_roles": LEADERSHIP_ROLES,
+    "finance_roles": FINANCE_ROLES,
     "platform_staff_roles": PLATFORM_STAFF_ROLES,
     "client_account_roles": CLIENT_ACCOUNT_ROLES,
     "upload_dir": UPLOAD_DIR,
