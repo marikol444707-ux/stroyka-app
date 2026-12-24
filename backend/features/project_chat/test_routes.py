@@ -102,6 +102,16 @@ class ProjectChatRoutesTest(unittest.TestCase):
         self.assertIn("company_id=%s", sql)
         self.assertEqual(params, ("Объект", 7))
 
+    def test_latest_messages_include_201_and_render_in_chronological_order(self):
+        rows = [(i, "Объект", 42, "Автор", "прораб", str(i), "", "2026-12-24")
+                for i in range(201, 1, -1)]
+        cursor = FakeCursor(rows=rows)
+        app, _conn = build(cursor, [])
+        result = app.routes[("GET", "/project-chat/{project_name}")](
+            "Объект", current_user={"id": 42, "companyId": 7})
+        self.assertIn("ORDER BY created_at DESC NULLS LAST, id DESC LIMIT 200", cursor.calls[-1][0])
+        self.assertEqual([r["id"] for r in result], list(range(2, 202)))
+
     def test_foreign_project_is_rejected_before_any_query(self):
         calls = []
         cursor = FakeCursor()
