@@ -1,5 +1,3 @@
-from datetime import date
-
 from fastapi import HTTPException
 from fastapi.encoders import jsonable_encoder
 from psycopg2.extras import Json
@@ -8,7 +6,9 @@ from . import access, policy, records
 from ..work_material_accounting.quantities import money
 
 LABELS = {'issue': 'Выдача', 'return': 'Возврат', 'repair': 'Ремонт завершён',
-          'recover': 'Найден', 'write_off': 'Списание', 'archive': 'Архивирование', 'reconcile': 'Уточнение прежней записи'}
+          'recover': 'Найден', 'write_off': 'Списание', 'archive': 'Архивирование',
+          'reconcile': 'Уточнение прежней записи', 'transfer': 'Перемещение',
+          'send_repair': 'Передача в ремонт'}
 
 
 def command(cur, tool, actor, operation_id, data, deps, recipient=None):
@@ -16,43 +16,74 @@ def command(cur, tool, actor, operation_id, data, deps, recipient=None):
         raise HTTPException(409, 'Инструмент изменился. Обновите карточку перед действием')
     action, condition = data.get('action'), data.get('condition', '')
     status = policy.next_status(tool, action, condition, actor['role'], data.get('reconciledStatus'))
-    reason = policy.text(data, required=action != 'issue' and (action != 'return' or condition != 'good'))
+    reason = policy.text(data, required=policy.reason_required(action, condition))
+    operated = policy.operation_date(data)
     holder_id, holder_name = tool['master_id'], tool['master_name'] or ''
     project_id, project_name = tool['project_id'], tool['project'] or ''
     contract_id = tool.get('custody_contract_id')
+    warehouse_id, warehouse_name = None, tool['location'] or 'Основной склад'
     assigned = action == 'issue' or (action == 'reconcile' and status == 'У мастера')
+    holder_transfer = action == 'transfer' and tool['status'] == 'У мастера'
+    warehouse_transfer = action == 'transfer' and tool['status'] == 'На складе'
     if action == 'reconcile':
         cur.execute('SELECT 1 FROM tool_custody_events WHERE tool_id=%s LIMIT 1', (tool['id'],))
         if cur.fetchone():
             raise HTTPException(409, 'У инструмента уже есть проведённые операции')
         holder_id, holder_name, project_id, project_name, contract_id = None, '', None, '', None
-    if assigned:
+    if assigned or holder_transfer:
         if recipient is None:
             raise HTTPException(400, 'Выберите исполнителя')
         target = access.project(cur, data.get('projectId'), actor, deps, issue=True)
         if target['name'] not in deps['user_project_names'](recipient):
             raise HTTPException(409, 'Исполнитель не назначен на выбранный объект')
+        if holder_transfer and recipient['id'] == tool['master_id'] and target['id'] == tool['project_id']:
+            raise HTTPException(409, 'Укажите другого получателя или другой объект')
         holder_id, holder_name = recipient['id'], recipient['name']
         project_id, project_name = target['id'], target['name']
         contract_id = data.get('contractId')
         if contract_id is not None:
             access.contract(cur, contract_id, actor['companyId'], project_id, holder_id)
-    if action == 'return' and (not holder_id or not project_id):
+        assigned = True
+    if action in ('return', 'send_repair') and tool['status'] == 'У мастера' and (not holder_id or not project_id):
         raise HTTPException(409, 'У прежней выдачи не указан точный получатель или объект. Требуется сверка назначения')
     if action == 'return':
         access.project(cur, project_id, actor, deps)
-    location = 'У мастера' if assigned else ('Утерян' if status == 'Утерян' else 'Основной склад')
+        warehouse_id, warehouse_name = access.warehouse_location(cur, data, actor['companyId'])
+    if action == 'repair':
+        warehouse_id, warehouse_name = access.warehouse_location(cur, data, actor['companyId'])
+    if warehouse_transfer:
+        warehouse_id, warehouse_name = access.warehouse_location(cur, data, actor['companyId'], required=True)
+        if warehouse_name == (tool['location'] or ''):
+            raise HTTPException(409, 'Укажите другой склад для перемещения')
+        holder_id, holder_name, project_id, project_name, contract_id = None, '', None, '', None
+    if action == 'send_repair' and tool['status'] == 'У мастера':
+        access.project(cur, project_id, actor, deps)
+    location = ('У мастера' if assigned else
+                'Ремонт' if status == 'На ремонте' else
+                'Утерян' if status == 'Утерян' else
+                warehouse_name if warehouse_transfer or action in ('return', 'repair', 'recover') else
+                'Основной склад')
+    if action == 'recover':
+        warehouse_id, warehouse_name = access.warehouse_location(cur, data, actor['companyId'])
+        location = 'Ремонт' if status == 'На ремонте' else warehouse_name
+    stored_project = project_name if assigned else ''
+    stored_project_id = project_id if assigned else None
     cur.execute('''UPDATE tools SET status=%s,location=%s,project=%s,project_id=%s,owner_scope=%s,
         master_id=%s,master_name=%s,issue_type=%s,custody_contract_id=%s,custody_version=custody_version+1
         WHERE id=%s AND company_id=%s RETURNING *''',
-        (status, location, project_name if assigned else '', project_id if assigned else None,
+        (status, location, stored_project, stored_project_id,
          'project' if assigned else 'company', holder_id if assigned else None, holder_name if assigned else '',
          'Временно' if assigned else '', contract_id if assigned else None, tool['id'], actor['companyId']))
     updated = dict(cur.fetchone())
+    event_project = project_id if assigned or action in ('return', 'send_repair') else stored_project_id
+    event_holder = holder_id if assigned or action in ('return', 'send_repair') else None
+    event_contract = contract_id if assigned or action in ('return', 'send_repair') else None
+    if action == 'send_repair' and tool['status'] != 'У мастера':
+        event_project, event_holder, event_contract = None, None, None
     cur.execute('''INSERT INTO tool_custody_events(tool_id,company_id,project_id,holder_id,contract_id,
         operation_id,actor_id,actor_name,action,condition,reason,before_state,after_state)
         VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id''',
-        (tool['id'], actor['companyId'], project_id, holder_id, contract_id, operation_id, actor['id'],
+        (tool['id'], actor['companyId'], event_project, event_holder, event_contract, operation_id, actor['id'],
          actor.get('name') or '', action, condition, reason,
          Json(jsonable_encoder(records.response(tool))), Json(jsonable_encoder(records.response(updated)))))
     event_id = cur.fetchone()['id']
@@ -63,13 +94,19 @@ def command(cur, tool, actor, operation_id, data, deps, recipient=None):
             (actor['companyId'], tool['id'], event_id, project_id, holder_id, contract_id,
              condition, reason, tool['name'], holder_name))
         incident_id = cur.fetchone()['id']
+    history_holder = holder_name if assigned or action in ('return', 'send_repair') else (tool['master_name'] or '')
+    history_project = project_name if assigned or action in ('return', 'send_repair') else (tool['project'] or '')
+    history_project_id = project_id if assigned or action in ('return', 'send_repair') else None
+    history_holder_id = holder_id if assigned or action in ('return', 'send_repair') else None
+    if action == 'send_repair' and tool['status'] != 'У мастера':
+        history_holder, history_project, history_project_id, history_holder_id = '', '', None, None
     cur.execute('''INSERT INTO tool_history(tool_id,tool_name,action,from_location,to_location,master_name,
         project,issue_type,condition,date,created_by,owner_scope,company_id,project_id,master_id,custody_event_id)
         VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)''',
-        (tool['id'], tool['name'], LABELS[action], tool['location'], location, holder_name, project_name,
+        (tool['id'], tool['name'], LABELS[action], tool['location'], location, history_holder, history_project,
          'Временно', {'good': 'Исправен', 'damaged': 'Требует ремонта', 'lost': 'Утерян'}.get(condition, ''),
-         date.today().isoformat(), actor.get('name') or '', 'project' if project_id else 'company',
-         actor['companyId'], project_id, holder_id, event_id))
+         operated, actor.get('name') or '', 'project' if history_project_id else 'company',
+         actor['companyId'], history_project_id, history_holder_id, event_id))
     return {'ok': True, 'toolId': tool['id'], 'eventId': event_id, 'incidentId': incident_id}
 
 

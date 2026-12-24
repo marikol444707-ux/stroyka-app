@@ -59,6 +59,7 @@ class FreshRuntimeSchemaSourceTests(unittest.TestCase):
         self.assertIn("ALTER TABLE expenses ADD COLUMN IF NOT EXISTS project_id INT", source)
         self.assertIn("ensure_accounting_ownership_schema", source)
         self.assertIn("ensure_runtime_schema", source)
+        self.assertIn("ensure_tool_custody_schema", source)
         self.assertIn("allow_budget_conversion=False", source)
         self.assertIn("budget NUMERIC(14,2) DEFAULT 0", source)
 
