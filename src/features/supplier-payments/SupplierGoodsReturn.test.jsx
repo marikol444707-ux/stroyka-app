@@ -21,6 +21,13 @@ async function open(card) {
   return refresh;
 }
 
+test('return card shows goods movement separately from settlement',async()=>{
+  await open({...pending, items:[{...row, goodsMovement:'handed', stockReduced:true,
+    settlementStatus:'pending', settled:false}]});
+  expect(screen.getByText('Движение товара: передано поставщику, остаток уменьшен')).toBeInTheDocument();
+  expect(screen.getByText('Денежный расчёт / замена: ожидает подтверждения')).toBeInTheDocument();
+});
+
 test('physical handover needs a fresh confirmation and never sends a financial amount',async()=>{
   const refresh = await open(opened);
   fireEvent.click(screen.getByText('Оформить передачу поставщику'));

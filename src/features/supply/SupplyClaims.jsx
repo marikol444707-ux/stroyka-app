@@ -56,6 +56,14 @@ function ClaimCard({ claim, ...scope }) {
       <p>Ожидалось: {data.claim.expectedQuantity ?? '—'} · Фактически получено: {data.claim.receivedQuantity ?? '—'} · Недостача: {data.claim.shortageQuantity ?? '—'}</p>
       {data.returnRemaining !== undefined && <p>Осталось вернуть непринятого: {data.returnRemaining} {data.unit}.
         Осталось отгрузить по претензии: {data.replacementRemaining} {data.unit}.</p>}
+      {data.returnRemaining !== undefined && <>
+        <p>Движение товара: {Number(data.returnRemaining) > 0
+          ? 'ожидает передачи непринятого поставщику'
+          : 'непринятый товар передан поставщику'}</p>
+        <p>Денежный расчёт / замена: {Number(data.replacementRemaining) > 0
+          ? 'ожидает подтверждения'
+          : data.claim.status === 'Решена' || data.claim.status === 'Закрыта' ? 'заменено' : 'ожидает подтверждения'}</p>
+      </>}
       {data.claim.resolution && <p><b>Решение:</b> {data.claim.resolution}</p>}
       <h4>История разбора</h4>
       {data.history.length === 0 && <p>Сообщений пока нет.</p>}

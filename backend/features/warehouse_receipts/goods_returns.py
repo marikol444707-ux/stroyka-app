@@ -165,9 +165,12 @@ def _load(cur, row, writing, finance):
     available = max(Decimal(0), min(source_left-qty, Decimal(str(stock['quantity'] or 0)))) if stock else Decimal(0)
     if writing:
         return stock, previous, qty, available
-    items = [dict(id=v['id'], documentNumber=v['document_number'], documentDate=v['handed_on'].isoformat(),
+    from ..supplier_payments.goods_return_settlement import load_settlements, project_item
+    settlements = load_settlements(cur, row['company_id'], 'delivery', [v['id'] for v in previous])
+    items = [project_item(dict(id=v['id'], documentNumber=v['document_number'], documentDate=v['handed_on'].isoformat(),
                   quantity=str(v['quantity']), adjusted=bool(v['adjustment']),
-                  **(dict(amount=str(v['amount']),adjustment=v['adjustment']) if finance else {})) for v in previous]
+                  **(dict(amount=str(v['amount']),adjustment=v['adjustment']) if finance else {})),
+                  settlements.get(v['id']), finance) for v in previous]
     return dict(warehouseInvoiceId=row['receipt_id'], number=row['number'], unit=row['unit'],
                 available=str(available), returned=str(qty), items=items)
 
@@ -250,3 +253,13 @@ def register_goods_returns(app, deps):
     def handover(company_id:int, delivery_id:int, data:dict, request:Request, response:Response,
                  user:dict=Depends(deps['get_current_user']), _slot=Depends(stock_write_slot)):
         return run(request,response,user,company_id,delivery_id,data)
+
+    @app.post('/companies/{company_id}/supplier-returns/{return_id}/settlement')
+    def settle(company_id:int, return_id:int, data:dict, request:Request, response:Response,
+               user:dict=Depends(deps['get_current_user'])):
+        from ..supplier_payments.goods_return_settlement import apply_delivery
+        from ..supplier_payments.routes import _headers, _query
+        _headers(request, company_id)
+        _query(request, ())
+        response.headers['Cache-Control'] = 'no-store'
+        return apply_delivery(deps, user, company_id, return_id, data)
