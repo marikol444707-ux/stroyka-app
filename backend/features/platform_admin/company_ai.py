@@ -103,6 +103,25 @@ def company_ai_is_enabled(cur, company_id):
     return _enabled_value(cur.fetchone())
 
 
+def platform_ai_switches(cur, company_ids):
+    """Read only the stored company switches for the owner portfolio.
+
+    Missing schema is unknown, even if a legacy runtime keeps AI enabled.
+    Missing row on a current schema means the company switch is disabled.
+    This does not measure AI Core readiness or grant permission to change it.
+    """
+    if not company_ids:
+        return {}
+    cur.execute("SELECT to_regclass('public.platform_company_features') AS relation")
+    if not cur.fetchone()["relation"]:
+        return {cid: "unknown" for cid in company_ids}
+    cur.execute("""SELECT company_id, enabled FROM public.platform_company_features
+                   WHERE feature_code=%s AND company_id=ANY(%s)""",
+                (AI_FEATURE_CODE, list(company_ids)))
+    rows = {row["company_id"]: row["enabled"] for row in cur.fetchall()}
+    return {cid: "enabled" if rows.get(cid) else "disabled" for cid in company_ids}
+
+
 def company_ai_enabled_connection(get_db, company_id):
     """Read the switch on its own connection. A database that predates the table stays on."""
     if not company_id:

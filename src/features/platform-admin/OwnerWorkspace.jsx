@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AI_LABELS, PAGE_SIZE, accountKey, billingLabel, getPortfolio, isCommercial } from './portfolio';
 import { formatRub } from '../../utils/formatMoney';
 
 const groups = [
@@ -30,38 +31,126 @@ export function OwnerNavigation({ tabs, tab, select }) {
   </nav>;
 }
 
-export function CompanyFinder({ companies, selectedId, choose, tariffById, jev, actions }) {
+// All account information is derived from the existing company registry.
+// Role counters are home-company counters, not a report of effective memberships.
+function ClientLifecycle({company, companies, choose, catalog, actions}) {
+  const key = accountKey(company);
+  if (!isCommercial(company) || key === 'unassigned') return null;
+  const peers = companies.filter(c => isCommercial(c) && accountKey(c) === key);
+  const plan = company.platform_account_plan;
+  const tariff = catalog.find(t => t.id === plan);
+  const roleCount = (rows, role) => {
+    if (!rows.every(c => Array.isArray(c.users_by_role))) return 'нет сведений';
+    const active = rows.reduce((sum,c) => sum + c.users_by_role
+      .filter(item => item.role === role).reduce((n,item) => n + Number(item.active || 0),0),0);
+    const total = rows.reduce((sum,c) => sum + c.users_by_role
+      .filter(item => item.role === role).reduce((n,item) => n + Number(item.total || 0),0),0);
+    return active + ' активных / ' + total + ' всего';
+  };
+  const status = {active:'Активен', suspended:'Приостановлен', inactive:'Неактивен'};
+  return <section className="client-lifecycle" aria-label="Карточка клиентского аккаунта">
+    <h3>{company.platform_account_name || 'Клиентский аккаунт'} · ID {key}</h3>
+    <dl>
+      <div><dt>Тариф аккаунта</dt><dd>{tariff?.name || plan || 'Нет сведений'}</dd></div>
+      <div><dt>Состояние аккаунта</dt><dd>{status[company.platform_account_status] || 'Уточнить'}</dd></div>
+      <div><dt>Организации клиента</dt><dd>{peers.length}</dd></div>
+      <div><dt>Владельцы аккаунта</dt><dd>{roleCount(peers,'account_owner')}</dd></div>
+      <div><dt>Администраторы аккаунта</dt><dd>{roleCount(peers,'account_admin')}</dd></div>
+    </dl>
+    <small>Роли — учётные записи по основной компании, не перечень всех назначенных полномочий.</small>
+    <div className="lifecycle-companies" aria-label="Организации аккаунта">
+      {peers.map(c => <button type="button" key={c.id} aria-pressed={c.id === company.id} onClick={() => choose(c.id)}>
+        <strong>{c.name} · ID {c.id}</strong>
+        <small>{billingLabel(c)} · Директоры: {roleCount([c],'директор')}</small>
+      </button>)}
+    </div>
+    <div className="lifecycle-features">
+      <b>Возможности по тарифу аккаунта</b>
+      {Array.isArray(tariff?.features) && tariff.features.length
+        ? <ul>{tariff.features.map((item,i) => <li key={i}>{item}</li>)}</ul>
+        : <small>Нет сведений в каталоге тарифов.</small>}
+      <small>Фактическое состояние подключений — в карточке выбранной организации.</small>
+    </div>
+    <div className="owner-actions">
+      {actions.addCompany && <button type="button" onClick={() => actions.addCompany(company)}>Добавить компанию в этот аккаунт</button>}
+    </div>
+  </section>;
+}
+
+export function CompanyFinder({ companies, available=true, selectedId, choose, tariffById, jev, catalog=[], actions }) {
   const [query, setQuery] = useState('');
-  const text = query.trim().toLowerCase();
-  const matches = text ? companies.filter(c => [c.name, c.short_name, c.inn, c.platform_account_name]
-    .some(value => String(value || '').toLowerCase().includes(text)) || String(c.id) === text) : [];
+  const [account, setAccount] = useState('all');
+  const [filter, setFilter] = useState('all');
+  const [page, setPage] = useState(0);
+  const portfolio = getPortfolio(companies, {query, account, filter});
+  const canSeePortfolio = Boolean(actions.features);
+  const text = query.trim();
+  const matches = portfolio.matches;
+  const pages = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pages - 1);
+  const reset = () => { choose(null); setPage(0); };
   const c = companies.find(row => row.id === selectedId);
   const feature = jev?.find(item => String(item.companyId) === String(selectedId));
   const tariff = tariffById[c?.plan];
   const commercial = c && Number(c.id) !== 1 && !c.is_demo;
+  if (!available) return <section className="owner-finder" aria-label="Быстрый поиск клиента">
+    <small role="status">Реестр компаний пока недоступен</small>
+  </section>;
   return <section className="owner-finder" aria-label="Быстрый поиск клиента">
+    {canSeePortfolio && <>
+      <div className="portfolio-heading">
+        <h2>Клиенты платформы</h2>
+        <small>Клиентские аккаунты и организации. Системная и учебные компании исключены из итогов.</small>
+      </div>
+      <div className="portfolio-totals" aria-label="Сводка клиентов">
+        <div><small>Клиенты с компаниями</small><strong>{portfolio.totals.clients}</strong></div>
+        <div><small>Компании</small><strong>{portfolio.totals.companies}</strong></div>
+        <div><small>Требуют внимания</small><strong>{portfolio.totals.attention}</strong></div>
+        <div><small>ИИ разрешён</small><strong>{portfolio.totals.aiEnabled}</strong>
+          {portfolio.totals.aiUnknown > 0 && <small>Нет сведений · {portfolio.totals.aiUnknown}</small>}</div>
+      </div>
+      <div className="portfolio-filters">
+        <label>Клиентский аккаунт<select value={account} onChange={e => {setAccount(e.target.value); reset();}}>
+          <option value="all">Все аккаунты</option>
+          {portfolio.accounts.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
+        </select></label>
+        <label>Состояние<select value={filter} onChange={e => {setFilter(e.target.value); reset();}}>
+          <option value="all">Все компании</option><option value="attention">Требуют внимания</option>
+          <option value="ai_enabled">ИИ разрешён</option><option value="ai_off">ИИ отключён или нет сведений</option>
+        </select></label>
+      </div>
+    </>}
     <label>Найти клиента
       <input type="search" value={query} placeholder="Название, ИНН, группа или ID"
-        onChange={event => { setQuery(event.target.value); choose(null); }} />
+        onChange={event => { setQuery(event.target.value); reset(); }} />
     </label>
-    {text && <div className="owner-matches">
+    {!c && (text || canSeePortfolio) && <div className="owner-matches">
       <small role="status">{matches.length ? 'Найдено организаций · ' + matches.length : 'Компании не найдены'}</small>
-      {matches.map(item => <button key={item.id} onClick={() => { choose(item.id); setQuery(''); }}>
+      {matches.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE).map(item => <button key={item.id} onClick={() => { choose(item.id); setQuery(''); }}>
         <b>{item.name}</b> · ИНН {item.inn || 'не указан'} · ID {item.id}
-        <small>{item.platform_account_name}</small>
+        <small>{item.platform_account_name || 'Без клиентского аккаунта'} · {tariffById[item.plan]?.name || item.plan || 'Без тарифа'} · {billingLabel(item)}</small>
       </button>)}
+      {pages > 1 && <div className="owner-actions portfolio-pages">
+        <button disabled={currentPage===0} onClick={() => setPage(currentPage-1)}>Назад</button>
+        <small>{currentPage+1} из {pages}</small>
+        <button disabled={currentPage+1===pages} onClick={() => setPage(currentPage+1)}>Далее</button>
+      </div>}
     </div>}
     {c && <div className="owner-summary">
+      {canSeePortfolio && <ClientLifecycle company={c} companies={companies} choose={choose} catalog={catalog} actions={actions}/>}
+      <h3 className="lifecycle-selected">Выбранная организация</h3>
       <div className="owner-actions"><b>{c.name} · ID {c.id}</b>
         <button onClick={() => choose(null)}>Закрыть карточку</button></div>
       <small>{c.platform_account_name || 'Без группы'} · ИНН {c.inn || 'не указан'}</small>
       <dl>
         <div><dt>Тариф</dt><dd>{tariff?.name || c.plan || 'Не задан'}</dd>
           {commercial && actions.invoice && c.monthly_fee != null && <small>{formatRub(c.monthly_fee)} в месяц</small>}</div>
-        <div><dt>Доступ</dt><dd>{c.active === false ? 'Отключена' : c.billing_state?.label || 'Уточнить'}</dd>
+        <div><dt>Доступ</dt><dd>{billingLabel(c)}</dd>
           <small>{c.plan === 'demo' ? c.trial_until : c.plan_expires_at}</small></div>
         <div><dt>Пользователи</dt><dd>{c.users_active_count ?? '—'} активных</dd>
           <small>Базовый лимит · {c.max_users || 'без ограничений'}</small></div>
+        {canSeePortfolio && <div><dt>ИИ компании</dt><dd>{AI_LABELS[c.ai_feature_state] || AI_LABELS.unknown}</dd>
+          <small>Настройка компании. Изменяет директор. Подключение L-Core отдельно.</small></div>}
         {actions.features && <div><dt>Поиск заказов JEV</dt><dd>{!feature ? 'Нет сведений' : (feature.available ?? feature.enabled) ? 'Включён' : 'Отключён'}</dd>
           {commercial && feature?.invoiceManaged && <small>По сроку оплаты услуги</small>}
           {commercial && !feature?.invoiceManaged && feature?.enabled && <small>{formatRub(feature.monthlyFee)} в месяц</small>}</div>}
@@ -70,6 +159,7 @@ export function CompanyFinder({ companies, selectedId, choose, tariffById, jev, 
         <button onClick={() => actions.directory(c)}>Открыть карточку компании</button>
         {actions.features && <button onClick={() => actions.features(c)}>Управлять подключениями</button>}
         {commercial && actions.invoice && <button onClick={() => actions.invoice(c)}>Счёт за тариф</button>}
+        {commercial && accountKey(c) !== 'unassigned' && actions.inviteDirector && <button onClick={() => actions.inviteDirector(c)}>Пригласить директора</button>}
         {actions.people && <button onClick={() => actions.people(c)}>Сотрудники</button>}
         {actions.task && <button onClick={() => actions.task(c)}>Назначить задачу</button>}
         <button onClick={() => actions.history(c)}>История действий</button>
