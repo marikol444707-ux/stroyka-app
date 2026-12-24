@@ -42,6 +42,9 @@ test('support cannot issue invoices or change products from shortcuts', async ()
   await start('platform_support');
   findCompany();
   expect(screen.queryByText('Счёт за тариф')).not.toBeInTheDocument();
+  expect(screen.queryByText('Пригласить директора')).toBeNull();
+  expect(screen.queryByText('Добавить компанию в этот аккаунт')).toBeNull();
+  expect(screen.queryByLabelText('Карточка клиентского аккаунта')).toBeNull();
   expect(screen.queryByText('Управлять подключениями')).not.toBeInTheDocument();
   expect(global.fetch.mock.calls.some(([url])=>url.includes('/company-features/'))).toBe(false);
 });
@@ -61,4 +64,97 @@ test('an expired paid service does not appear enabled or show a second monthly c
   expect(screen.getByText('Отключён')).toBeInTheDocument();
   expect(screen.getByText('По сроку оплаты услуги')).toBeInTheDocument();
   expect(screen.getAllByText(/в месяц$/)).toHaveLength(1);
+});
+
+describe('client lifecycle uses existing forms', () => {
+  const fixtures = [
+    {...companies[0],name:'Клиент А — первая',platform_account_name:'Одинаковое название',
+      platform_account_plan:'pro',platform_account_status:'active',
+      users_by_role:[{role:'account_owner',active:1,total:1},{role:'директор',active:1,total:2}]},
+    {...companies[1],name:'Клиент А — вторая',platform_account_name:'Одинаковое название',
+      platform_account_plan:'pro',platform_account_status:'active',users_by_role:[]},
+    {...companies[0],id:31,inn:'100031',name:'Клиент Б — первая',platform_account_id:3,
+      platform_account_name:'Одинаковое название',platform_account_plan:'starter',
+      platform_account_status:'active',users_by_role:[]},
+    {...companies[1],id:32,inn:'100032',name:'Клиент Б — вторая',platform_account_id:3,
+      platform_account_name:'Одинаковое название',platform_account_plan:'starter'},
+  ];
+
+  async function open(role='system_owner') {
+    global.fetch = jest.fn(async url => ({
+      ok:true,json:async () => ({
+        '/system/dashboard':{},
+        '/system/companies':fixtures,
+        '/system/tariffs':[{id:'pro',name:'Компания',monthlyFee:49900,features:['Бухгалтерия']},
+          {id:'starter',name:'Старт',monthlyFee:19900,features:['Склад']}],
+        '/system/company-features/jev':{companies:[]},
+      }[url] || []),
+    }));
+    render(<SystemOwnerCabinet API="" user={{role,id:9,name:'Проверка'}} C={{}} badge={()=>({})}
+      card={{}} btnG={{}} />);
+    await screen.findByText('🏢 Активные компании');
+    findCompany();
+  }
+
+  test('shows the selected account by ID, switches companies, and opens the prefilled existing-company form', async () => {
+    await open();
+    const lifecycle=screen.getByRole('region',{name:'Карточка клиентского аккаунта'});
+    expect(within(lifecycle).getByText('Бухгалтерия')).toBeInTheDocument();
+    expect(within(lifecycle).getByText(/Клиент А — вторая/)).toBeInTheDocument();
+    expect(within(lifecycle).queryByText(/Клиент Б/)).toBeNull();
+    expect(within(lifecycle).getByText(/Директоры: 1 активных \/ 2 всего/)).toBeInTheDocument();
+    fireEvent.click(within(lifecycle).getByRole('button',{name:/Клиент А — вторая/}));
+    expect(within(lifecycle).getByRole('button',{name:/Клиент А — вторая/,pressed:true})).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Добавить компанию в этот аккаунт'));
+    expect(screen.getByLabelText('Аккаунт новой компании')).toHaveValue('2');
+    expect(screen.getByPlaceholderText(/Компания \/ юрлицо/)).toHaveValue('');
+    expect(screen.getByPlaceholderText('₽ в месяц')).toHaveValue(49900);
+    expect(screen.queryByPlaceholderText(/Клиентский аккаунт \/ группа/)).toBeNull();
+    expect(global.fetch.mock.calls.some(([,o])=>o?.method==='POST')).toBe(false);
+  });
+
+  test('opens the director invitation for the exact company, does not submit it, and switches accounts', async () => {
+    await open();
+    fireEvent.click(screen.getByText('Пригласить директора'));
+    expect(screen.getByLabelText('Аккаунт приглашения')).toHaveValue('2');
+    expect(screen.getByLabelText('Компания приглашения')).toHaveValue('21');
+    expect(screen.getByLabelText('Роль приглашения')).toHaveValue('директор');
+    expect(within(screen.getByLabelText('Компания приглашения')).queryByText(/Клиент Б/)).toBeNull();
+    fireEvent.click(screen.getByText('К сводке клиента'));
+    fireEvent.change(screen.getByRole('searchbox'),{target:{value:'100032'}});
+    fireEvent.click(screen.getByRole('button',{name:/ИНН 100032/}));
+    const lifecycle=screen.getByRole('region',{name:'Карточка клиентского аккаунта'});
+    expect(within(lifecycle).getByText('Склад')).toBeInTheDocument();
+    expect(within(lifecycle).getByText(/Директоры: нет сведений/)).toBeInTheDocument();
+    expect(within(lifecycle).queryByText(/Клиент А/)).toBeNull();
+    fireEvent.click(screen.getByText('Пригласить директора'));
+    expect(screen.getByLabelText('Аккаунт приглашения')).toHaveValue('3');
+    expect(screen.getByLabelText('Компания приглашения')).toHaveValue('32');
+    expect(global.fetch.mock.calls.some(([,o])=>o?.method==='POST')).toBe(false);
+  });
+
+  test('returning to another client through the directory leaves no previous invite or company draft visible', async () => {
+    await open();
+    fireEvent.click(screen.getByText('Пригласить директора'));
+    fireEvent.change(screen.getByPlaceholderText('Имя / должность'),{target:{value:'Директор А'}});
+    fireEvent.click(screen.getByText('К сводке клиента'));
+    fireEvent.click(screen.getByText('Добавить компанию в этот аккаунт'));
+    fireEvent.change(screen.getByPlaceholderText(/Компания \/ юрлицо/),{target:{value:'Компания А'}});
+    fireEvent.click(screen.getByText('К сводке клиента'));
+    fireEvent.change(screen.getByRole('searchbox'),{target:{value:'100032'}});
+    fireEvent.click(screen.getByRole('button',{name:/ИНН 100032/}));
+    fireEvent.click(screen.getByText('Открыть карточку компании'));
+    expect(screen.queryByDisplayValue('Компания А')).toBeNull();
+    fireEvent.click(screen.getByText('К сводке клиента'));
+    fireEvent.click(screen.getByText('Сотрудники'));
+    expect(screen.queryByDisplayValue('Директор А')).toBeNull();
+    fireEvent.click(screen.getByText('+ Пригласить'));
+    expect(screen.getByLabelText('Компания приглашения')).toHaveValue('32');
+    expect(screen.getByPlaceholderText('Имя / должность')).toHaveValue('');
+    expect(screen.getByLabelText('Роль приглашения')).toHaveValue('');
+    fireEvent.click(screen.getByText('Показать все компании'));
+    expect(screen.getByText('Показаны пользователи всех клиентских компаний')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Компания приглашения')).toBeNull();
+    expect(global.fetch.mock.calls.some(([,o])=>o?.method==='POST')).toBe(false);
+  });
 });

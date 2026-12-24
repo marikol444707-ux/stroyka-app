@@ -194,6 +194,33 @@ class AccountingOwnershipSchemaRunnerTests(unittest.TestCase):
             _CatalogCursor(*wrong_table_rows)
         ))
 
+    def test_ensure_skips_missing_tables_and_applies_existing_ones(self):
+        class Cursor:
+            def __init__(self):
+                self.calls = []
+                self._row = None
+
+            def execute(self, query, params=()):
+                compact = " ".join(str(query).split())
+                self.calls.append((compact, tuple(params or ())))
+                if "to_regclass" in compact:
+                    table = str(params[0]).split(".", 1)[-1]
+                    self._row = {"rel": "public.expenses" if table == "expenses" else None}
+                elif "information_schema.columns" in compact:
+                    table, column = params
+                    self._row = (1,) if table == "expenses" and column == "amount" else None
+
+            def fetchone(self):
+                return self._row
+
+        cursor = Cursor()
+        report = schema_contract.ensure_accounting_ownership_schema(cursor)
+        self.assertEqual(report["tables"], ["expenses"])
+        applied_sql = " ".join(sql for sql, _params in cursor.calls)
+        self.assertIn("ALTER TABLE public.expenses", applied_sql)
+        self.assertNotIn("ALTER TABLE public.staff", applied_sql)
+        self.assertNotIn("company_id=1", applied_sql)
+
     def test_dry_run_rolls_back_without_executing_schema_sql(self):
         connection = _Connection()
 

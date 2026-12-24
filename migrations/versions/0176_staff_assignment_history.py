@@ -1,13 +1,13 @@
 """Keep removed staff project assignments for the object-card archive."""
 from alembic import op
 
-revision = "0175_staff_assignment_history"
-down_revision = "0174_company_records"
+revision = "0176_staff_assignment_history"
+down_revision = "0175_fresh_runtime_schema"
 branch_labels = None
 depends_on = None
 
 SCHEMA_SQL = """
-ALTER TABLE staff
+ALTER TABLE IF EXISTS staff
     ADD COLUMN IF NOT EXISTS assigned_project_history JSONB NOT NULL DEFAULT '[]'::jsonb;
 """
 

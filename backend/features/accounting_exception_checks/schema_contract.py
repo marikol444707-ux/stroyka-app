@@ -307,6 +307,53 @@ def _apply_guard(plan, expected_change_count, expected_plan_sha256):
         raise ValueError("accounting_schema_apply_guard_invalid") from None
 
 
+def _cursor_value(row, key, index=0):
+    if row is None:
+        return None
+    if isinstance(row, dict):
+        return row.get(key)
+    return row[index]
+
+
+def _column_exists(cursor, table, column):
+    cursor.execute(
+        """SELECT 1
+             FROM information_schema.columns
+            WHERE table_schema='public'
+              AND table_name=%s
+              AND column_name=%s""",
+        (table, column),
+    )
+    return cursor.fetchone() is not None
+
+
+def _table_ready_for_ownership(cursor, item):
+    table = item["table"]
+    cursor.execute("SELECT to_regclass(%s) AS rel", (f"public.{table}",))
+    if _cursor_value(cursor.fetchone(), "rel") is None:
+        return False
+    if table == "staff":
+        return _column_exists(cursor, table, "company_id")
+    return all(_column_exists(cursor, table, field) for field in item["money"])
+
+
+def ensure_accounting_ownership_schema(cursor):
+    """Add verified-owner columns on existing accounting tables.
+
+    Fresh databases and already-migrated production catalogs stay compatible:
+    missing or stub tables are skipped, and every statement is IF NOT EXISTS /
+    guarded. Existing unverified rows keep company_scope_verified=FALSE; this
+    helper never invents a company owner.
+    """
+    applied = []
+    for item in _TABLES:
+        if not _table_ready_for_ownership(cursor, item):
+            continue
+        cursor.execute(_change_for(item)["sql"])
+        applied.append(item["table"])
+    return {"tables": applied, "schemaReady": bool(applied)}
+
+
 def run_accounting_ownership_schema(
     connection,
     *,
