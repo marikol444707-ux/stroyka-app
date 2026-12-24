@@ -1,5 +1,5 @@
 import React from 'react';
-import { Building2, RefreshCw } from 'lucide-react';
+import { Building2, RefreshCw, X } from 'lucide-react';
 import { C as DEFAULT_C } from '../../constants/uiTheme';
 
 const asCompanyId = (value) => {
@@ -16,7 +16,6 @@ export default function CompanyContextSwitcher({
   const theme = C || DEFAULT_C;
   const ctx = companyContext || {};
   const companies = Array.isArray(ctx.companies) ? ctx.companies : [];
-  if (!companies.length && !ctx.loading && !ctx.error) return null;
 
   const phoneLike = Boolean(isMobile);
   const canUseAll = Boolean(ctx.canUseAllCompanies);
@@ -25,7 +24,8 @@ export default function CompanyContextSwitcher({
     : String(ctx.selectedCompanyId || asCompanyId(ctx.selectedCompany?.companyId) || '');
   const selectedCompanyName = ctx.mode === 'all_companies'
     ? 'Все компании'
-    : (ctx.selectedCompany?.companyName || ctx.selectedCompany?.shortName || companies[0]?.companyName || 'Компания');
+    : (ctx.selectedCompany?.companyName || ctx.selectedCompany?.shortName ||
+      (currentValue ? `Компания #${currentValue}` : 'Компания'));
   const bg = dashboard ? 'rgba(30,41,59,.78)' : theme.bgGray;
   const border = dashboard ? '1px solid rgba(148,163,184,.18)' : '1.5px solid ' + theme.border;
   const color = dashboard ? '#cbd5e1' : theme.textSec;
@@ -33,7 +33,26 @@ export default function CompanyContextSwitcher({
   const selectBg = dashboard ? 'rgba(15,23,42,.82)' : theme.bgWhite;
   const disabled = ctx.loading || typeof ctx.setSelectedCompanyId !== 'function';
 
-  return (
+  const notice = ctx.selectionChanged && (
+    <div role="status" style={{
+      order: 1, flex: '1 0 100%', display: 'flex', alignItems: 'center',
+      gap: 8, color: textColor, fontSize: 13, overflowWrap: 'anywhere',
+    }}>
+      <span>
+        {!companies.length ? 'Нет доступных компаний.' : ctx.mode === 'all_companies'
+          ? 'Прежняя компания недоступна. Открыт обзор всех компаний.'
+          : `Прежний выбор недоступен. Вы работаете в «${selectedCompanyName}».`}
+      </span>
+      <button type="button" aria-label="Скрыть уведомление о смене компании"
+        onClick={ctx.dismissSelectionNotice}
+        style={{background: 'none', border: 0, color: 'inherit', cursor: 'pointer', minWidth: 44, minHeight: 44}}>
+        <X size={16} aria-hidden="true" />
+      </button>
+    </div>
+  );
+  if (!companies.length && !ctx.loading && !ctx.error) return notice || null;
+
+  const switcher = (
     <div
       className="company-context-switcher"
       style={{
@@ -89,4 +108,5 @@ export default function CompanyContextSwitcher({
       {ctx.error && <span style={{fontSize:'12px',fontWeight:800,color:'#ef4444'}}>!</span>}
     </div>
   );
+  return <>{switcher}{notice}</>;
 }
