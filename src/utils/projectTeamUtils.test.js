@@ -1,4 +1,4 @@
-import { projectTeamFromStaff, staffHasActiveCompanyBinding } from './projectTeamUtils';
+import { projectTeamFromStaff, staffAssignmentPayload, staffHasActiveCompanyBinding } from './projectTeamUtils';
 
 const project = { id: 11, companyId: 2, name: 'Школа' };
 
@@ -82,4 +82,10 @@ test('same name does not copy a foreign company role or membership', () => {
   expect(namesake.accessActive).toBe(false);
   expect(team.active.concat(team.archive).some(row => row.id === 6)).toBe(false);
   expect(staffHasActiveCompanyBinding({ name: 'Анна Прораб', accessRole: 'директор' })).toBe(false);
+});
+
+test('assignment payload adds and removes one object without duplicating names', () => {
+  const row = staff[1];
+  expect(staffAssignmentPayload(row, 'Школа', { assign: true }).assignedProjects).toEqual(['Школа', 'Сад']);
+  expect(staffAssignmentPayload(row, 'Сад', { assign: false }).assignedProjects).toEqual(['Школа']);
 });

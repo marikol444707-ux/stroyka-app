@@ -6,7 +6,8 @@ from pydantic import BaseModel, Field
 from ..auth_login.attempt_limits import account_key, clear_login_blocks
 from ..company_limits.service import require_user_capacity, user_capacity
 from .access import ADMIN_ROLES, COMPANY_ROLES, transaction, target, assignments, require_role, save_membership, string_list, audit
-from ..staff.assignment_history import remember_removed_project_assignments
+from ..staff.assignment_history import current_staff_assignment_names
+from ..staff.assignment_sync import staff_primary_project, sync_staff_card_assignments
 
 class Deactivation(BaseModel):
     reason: str = Field(default='', max_length=240)
@@ -164,13 +165,17 @@ def register_company_users(app,deps):
             if password or not active or role!=membership['role']:revoke(cur,user_id)
         elif requires_2fa(role):
             cur.execute('UPDATE users SET two_factor_required=TRUE WHERE id=%s',(user_id,))
-        save_membership(cur,user_id,company,role,names,packages,active,membership)
         staff_id = membership.get('staff_id')
+        previous_assignments = (
+            current_staff_assignment_names(
+                cur, company, staff_id, staff_primary_project(cur, company, staff_id)
+            )
+            if staff_id else []
+        )
+        save_membership(cur,user_id,company,role,names,packages,active,membership)
         if staff_id:
-            remember_removed_project_assignments(
-                cur, company, staff_id,
-                string_list(membership.get('assigned_projects')),
-                names,
+            sync_staff_card_assignments(
+                cur, company, staff_id, previous_assignments, names, project_name
             )
         action = 'access_update'
         if active != (membership.get('active') is not False):

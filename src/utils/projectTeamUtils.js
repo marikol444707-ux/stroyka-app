@@ -25,8 +25,11 @@ const listField = (row, ...keys) => {
 };
 
 export const STAFF_VIEW_ROLES = ['директор', 'зам_директора', 'бухгалтер', 'прораб', 'главный_инженер'];
+export const STAFF_MANAGE_ROLES = ['директор', 'зам_директора'];
 
 export const canViewProjectTeam = (role) => STAFF_VIEW_ROLES.includes(role);
+
+export const canManageProjectTeam = (role) => STAFF_MANAGE_ROLES.includes(role);
 
 export const staffCompanyId = (row) => positiveId(row?.companyId ?? row?.company_id);
 
@@ -42,6 +45,27 @@ export const staffCurrentProjectNames = (row = {}) => uniqueNames([
   row.project,
   ...listField(row, 'accessAssignedProjects', 'access_assigned_projects'),
 ]);
+
+export const staffAssignmentPayload = (row = {}, projectName, {assign = true} = {}) => {
+  const current = staffHasActiveCompanyBinding(row)
+    ? uniqueNames(listField(row, 'accessAssignedProjects', 'access_assigned_projects').length
+      ? listField(row, 'accessAssignedProjects', 'access_assigned_projects')
+      : [row.project])
+    : uniqueNames([row.project]);
+  const name = String(projectName || '').trim();
+  const assignedProjects = assign
+    ? uniqueNames([...current, name])
+    : current.filter(item => item !== name);
+  return {
+    assignedProjects,
+    assignedPackages: staffHasActiveCompanyBinding(row)
+      ? uniqueNames(listField(row, 'accessAssignedPackages', 'access_assigned_packages'))
+      : [],
+    systemRole: staffHasActiveCompanyBinding(row)
+      ? String(row.accessRole || row.access_role || '').trim()
+      : undefined,
+  };
+};
 
 export const staffHistoricalProjectNames = (row = {}) => uniqueNames([
   ...listField(row, 'assignedProjectHistory', 'assigned_project_history'),

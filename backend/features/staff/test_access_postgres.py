@@ -90,3 +90,105 @@ class StaffAccessPostgresTests(unittest.TestCase):
                  dict(body, email=original[0][0], password='Forbidden-password'), expected=409)
         self.assertEqual(self.sql('SELECT email,password,role FROM users WHERE id=%s', (other,)), original)
         self.assertEqual(self.sql('SELECT user_id FROM user_company_roles WHERE company_id=2 AND staff_id=%s AND active', (sid,)), [(uid,)])
+
+    def _staff_row(self, sid):
+        return next(row for row in self.api(self.fixture['users']['director'], 'GET', '/staff') if row['id'] == sid)
+
+    def test_staff_and_user_assignment_changes_stay_aligned_on_both_sides(self):
+        actor = self.fixture['users']['director']
+        garden = 'Сад двусторонней сверки'
+        self.sql("INSERT INTO projects(name,company_id,status,budget,archived) VALUES(%s,2,'В работе',1,FALSE)", (garden,))
+        email = 'sync-assign@staff.test'
+        body = {
+            'name': 'Мастер сверки', 'email': email, 'password': 'Original-password-2026',
+            'systemRole': 'прораб', 'project': self.fixture['project'],
+            'assignedProjects': [self.fixture['project']],
+        }
+        sid = self.api(actor, 'POST', '/staff', body)['id']
+        uid = self.sql('SELECT id FROM users WHERE email=%s', (email,))[0][0]
+        self.api(actor, 'PUT', f'/staff/{sid}', dict(body, password='', assignedProjects=[self.fixture['project'], garden], project=self.fixture['project']))
+        row = self._staff_row(sid)
+        self.assertEqual(sorted(row['accessAssignedProjects']), sorted([self.fixture['project'], garden]))
+        self.assertEqual(row['project'], self.fixture['project'])
+        self.api(actor, 'PUT', f'/staff/{sid}/assignments', {
+            'assignedProjects': [garden], 'systemRole': 'прораб',
+        })
+        row = self._staff_row(sid)
+        self.assertEqual(row['accessAssignedProjects'], [garden])
+        self.assertEqual(row['project'], garden)
+        self.assertIn(self.fixture['project'], row['assignedProjectHistory'])
+        membership_projects = self.sql(
+            'SELECT assigned_projects FROM user_company_roles WHERE user_id=%s AND company_id=2 AND active',
+            (uid,),
+        )[0][0]
+        self.assertEqual(membership_projects, [garden])
+        self.api(actor, 'PUT', f'/users/{uid}/assigned-projects', {
+            'assignedProjects': [garden, self.fixture['project']],
+        })
+        row = self._staff_row(sid)
+        self.assertEqual(sorted(row['accessAssignedProjects']), sorted([garden, self.fixture['project']]))
+        self.assertEqual(row['project'], garden)
+        self.api(actor, 'PUT', f'/staff/{sid}/assignments', {
+            'assignedProjects': [garden, self.fixture['project']], 'systemRole': 'прораб',
+        })
+        self.assertEqual(self.sql(
+            'SELECT assigned_projects FROM user_company_roles WHERE user_id=%s AND company_id=2 AND active',
+            (uid,),
+        )[0][0], [garden, self.fixture['project']])
+        history = self.sql('SELECT assigned_project_history FROM staff WHERE id=%s', (sid,))[0][0]
+        self.assertEqual(history.count(self.fixture['project']), 1)
+
+    def test_role_change_updates_staff_card_and_keeps_other_company_role(self):
+        actor = self.fixture['users']['director']
+        email = 'sync-role@staff.test'
+        body = {
+            'name': 'Роль сверки', 'email': email, 'password': 'Original-password-2026',
+            'systemRole': 'прораб', 'project': self.fixture['project'],
+            'assignedProjects': [self.fixture['project']],
+        }
+        sid = self.api(actor, 'POST', '/staff', body)['id']
+        uid = self.sql('SELECT id FROM users WHERE email=%s', (email,))[0][0]
+        self.sql("INSERT INTO user_company_roles(user_id,company_id,role,active) VALUES(%s,3,'прораб',TRUE)", (uid,))
+        self.api(actor, 'PUT', f'/staff/{sid}', dict(body, password='', systemRole='сметчик'))
+        self.assertEqual(self._staff_row(sid)['accessRole'], 'сметчик')
+        self.assertEqual(self.sql(
+            'SELECT role FROM user_company_roles WHERE user_id=%s AND company_id=2 AND active', (uid,)
+        ), [('сметчик',)])
+        self.assertEqual(self.sql(
+            'SELECT role FROM user_company_roles WHERE user_id=%s AND company_id=3 AND active', (uid,)
+        ), [('прораб',)])
+        self.api(actor, 'PUT', f'/users/{uid}', {
+            'name': body['name'], 'email': email, 'role': 'бухгалтер', 'password': '',
+            'assignedProjects': [self.fixture['project']],
+        })
+        self.assertEqual(self._staff_row(sid)['accessRole'], 'бухгалтер')
+        self.api(actor, 'PUT', f'/staff/{sid}/assignments', {
+            'assignedProjects': [self.fixture['project']], 'systemRole': 'прораб',
+        })
+        self.assertEqual(self._staff_row(sid)['accessRole'], 'прораб')
+        login = self.client.post('/login', json={'email': email, 'password': body['password']})
+        self.assertEqual(login.status_code, 200, login.text)
+        self.assertEqual(self.sql(
+            'SELECT role FROM user_company_roles WHERE user_id=%s AND company_id=3 AND active', (uid,)
+        ), [('прораб',)])
+
+    def test_assignment_writes_reject_foreign_company_objects_and_staff(self):
+        actor = self.fixture['users']['director']
+        email = 'sync-scope@staff.test'
+        body = {
+            'name': 'Изоляция сверки', 'email': email, 'password': 'Original-password-2026',
+            'systemRole': 'прораб', 'project': self.fixture['project'],
+            'assignedProjects': [self.fixture['project']],
+        }
+        sid = self.api(actor, 'POST', '/staff', body)['id']
+        foreign = 'Чужой объект сверки'
+        self.sql("INSERT INTO projects(name,company_id,status,budget,archived) VALUES(%s,3,'В работе',1,FALSE)", (foreign,))
+        self.api(actor, 'PUT', f'/staff/{sid}/assignments', {'assignedProjects': [foreign]}, expected=404)
+        self.api(actor, 'PUT', f'/staff/{sid}', dict(body, password='', assignedProjects=[foreign]), expected=404)
+        self.api(self.fixture['users']['accountant'], 'PUT', f'/staff/{sid}/assignments', {
+            'assignedProjects': [self.fixture['project']],
+        }, expected=403)
+        self.api(actor, 'PUT', '/staff/999999/assignments', {
+            'assignedProjects': [self.fixture['project']],
+        }, expected=404)
+        self.assertEqual(self._staff_row(sid)['accessAssignedProjects'], [self.fixture['project']])

@@ -132,6 +132,7 @@ class StaffRoutesTest(unittest.TestCase):
             ("POST", "/staff/current-user-link"),
             ("POST", "/staff"),
             ("PUT", "/staff/{id}"),
+            ("PUT", "/staff/{staff_id}/assignments"),
             ("DELETE", "/staff/{id}"),
             ("GET", "/staff/{staff_id}/profile"),
             ("POST", "/staff/{staff_id}/documents"),
