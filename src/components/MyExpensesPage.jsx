@@ -3,6 +3,7 @@ import AccountableReceipts from './AccountableReceipts';
 import ExpenseReceiptPhoto from './ExpenseReceiptPhoto';
 import { ChevronDown, ChevronRight, FileText, Plus } from 'lucide-react';
 import { accountableBalance, formatRub } from '../utils/formatMoney';
+import { canReportAccountableReceipts } from '../utils/accessUtils';
 
 // User and staff identifiers are from different tables. The API resolves the
 // employee in the selected company before marking a personal list.
@@ -33,7 +34,9 @@ export default function MyExpensesPage({
   const [employeeFilter, setEmployeeFilter] = useState('');
   const [openEmployeeGroups, setOpenEmployeeGroups] = useState({});
   const reviewerRoles = ['директор','зам_директора','бухгалтер'];
-  const canReviewAll = reviewerRoles.includes(companyContext?.selectedCompany?.role || currentUser.role);
+  const actorRole = companyContext?.selectedCompany?.role || currentUser.role;
+  const canReviewAll = reviewerRoles.includes(actorRole);
+  const canReportAccountable = canReviewAll || canReportAccountableReceipts(actorRole);
   const baseExp = canReviewAll ? (ownExpenses||[]) : personalExpenses(ownExpenses, currentUser, companyContext?.selectedCompanyId);
   const projectNames = useMemo(() => {
     const names = new Set((projectOptions||[]).map(p=>p.name).filter(Boolean));
@@ -110,7 +113,7 @@ export default function MyExpensesPage({
           <button disabled={a.paymentKind!=='expense'} onClick={()=>setReportingPayment(a)} style={btnO}><FileText size={14}/>Отчитаться</button>
         </div>);})}
       </div>)}
-      {API !== undefined && (canReviewAll || (companyContext?.selectedCompany?.role || currentUser.role) === 'прораб') &&
+      {API !== undefined && canReportAccountable &&
         <AccountableReceipts key={String(companyContext?.selectedCompanyId)+'/'+currentUser.id+'/'+canReviewAll}
           API={API} reviewer={canReviewAll} setReportingPayment={setReportingPayment}
           fileSrc={fileSrc} onOpen={setShowPhotoModal} card={card} btnO={btnO} C={C}/>}

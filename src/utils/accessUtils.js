@@ -37,6 +37,13 @@ export const OWN_EXPENSE_ROLES = [
 
 export const canUseOwnExpenses = (role) => OWN_EXPENSE_ROLES.includes(role || '');
 
+export const PERSONAL_ACCOUNTABLE_ROLES = [
+  'прораб', 'мастер', 'снабженец', 'кладовщик', 'бригадир',
+  'главный_инженер', 'сметчик', 'субподрядчик',
+];
+
+export const canReportAccountableReceipts = (role) => PERSONAL_ACCOUNTABLE_ROLES.includes(role || '');
+
 export const canAccessRole = (user, page, roles = {}) => Boolean(user) && (roles[user.role] || []).includes(page);
 
 export const isLeadershipUser = (user) => ['директор', 'зам_директора'].includes(user?.role || '');

@@ -14,6 +14,8 @@ export default function ReimburseModal({
   btnO,
   btnR,
   ownExpenses,
+  manualExpenses = [],
+  warehouseInvoices = [],
   staff,
   roleLabels,
   expenseCategories,
@@ -26,8 +28,25 @@ export default function ReimburseModal({
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState('');
   const [needsRefresh, setNeedsRefresh] = React.useState(false);
+  const [links, setLinks] = React.useState({});
   const locked = saving || needsRefresh;
   if (!showReimburseModal) return null;
+
+  const sameProject = (row, expense) => {
+    const expenseProject = Number(expense.projectId);
+    const rowProject = Number(row.projectId ?? row.project_id);
+    if (expenseProject > 0 && rowProject > 0) return expenseProject === rowProject;
+    const expenseName = String(expense.projectName || '').trim();
+    const rowName = String(row.project || row.projectName || '').trim();
+    return Boolean(expenseName) && expenseName === rowName;
+  };
+  const sameAmount = (left, right) => Math.round(Number(left || 0) * 100) === Math.round(Number(right || 0) * 100);
+  const expenseCandidates = (expense) => (manualExpenses || []).filter(row => (
+    !row.ownExpenseId && row.source !== 'own_expense' && sameProject(row, expense) && sameAmount(row.amount, expense.amount)
+  ));
+  const invoiceCandidates = (expense) => (warehouseInvoices || []).filter(row => (
+    sameProject(row, expense) && sameAmount(row.totalWithVat ?? row.total_with_vat, expense.amount)
+  ));
 
   const pending = (ownExpenses||[]).filter(e=>e.status==='Ожидает');
   const byEmp = new Map();
@@ -71,8 +90,12 @@ export default function ReimburseModal({
     setError('');
     let confirmed = false;
     try {
+      const selected = links[expense.id] || '';
+      const payload = {status, rejectionReason};
+      if (status === 'Возмещено' && selected.startsWith('expense:')) payload.linkedExpenseId = Number(selected.slice(8));
+      if (status === 'Возмещено' && selected.startsWith('invoice:')) payload.linkedWarehouseInvoiceId = Number(selected.slice(8));
       const response = await fetch(API+'/own-expenses/'+expense.id, {
-        method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status, rejectionReason}),
+        method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload),
       });
       const body = await response.json().catch(() => null);
       if (!response.redirected && response.status >= 400 && response.status < 500 && response.status !== 408) {
@@ -142,6 +165,26 @@ export default function ReimburseModal({
                       <p style={{color:C.text,margin:0,fontSize:'12px',fontWeight:'600'}}>{e.description}</p>
                       <p style={{color:C.textMuted,margin:'2px 0 0',fontSize:'11px'}}>{(e.projectName?'🏗 '+e.projectName+' · ':'')+(e.date||'')+(e.category?' · '+(expenseCategories.find(c=>c.id===e.category)?.label||e.category):'')}</p>
                       {(()=>{const urls=(e.photoUrl||'').split(',').filter(Boolean);if(urls.length===0) return null;return (<div style={{display:'flex',gap:'3px',marginTop:'4px',flexWrap:'wrap'}}>{urls.map((u,i)=>(<ExpenseReceiptPhoto key={i} url={u.trim()} fileSrc={fileSrc} onOpen={setShowPhotoModal} style={{width:'40px',height:'40px',borderRadius:'4px',objectFit:'cover',cursor:'pointer',border:'1px solid '+C.border}}/>))}</div>);})()}
+                      {(expenseCandidates(e).length > 0 || invoiceCandidates(e).length > 0) && (
+                        <label style={{display:'block',marginTop:6,fontSize:11,color:C.textSec}}>
+                          Связать с уже учтённой покупкой
+                          <select aria-label={'Связь для траты '+e.id} disabled={locked} value={links[e.id] || ''}
+                            onChange={event => setLinks(prev => ({...prev, [e.id]: event.target.value}))}
+                            style={{display:'block',width:'100%',marginTop:4}}>
+                            <option value=''>Не связывать — это отдельный расход</option>
+                            {expenseCandidates(e).map(row => (
+                              <option key={'expense-'+row.id} value={'expense:'+row.id}>
+                                Расход №{row.id} · {row.note || row.category || 'без описания'}
+                              </option>
+                            ))}
+                            {invoiceCandidates(e).map(row => (
+                              <option key={'invoice-'+row.id} value={'invoice:'+row.id}>
+                                Приход №{row.id} · {row.number || row.supplierName || 'накладная'}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
                     </div>
                     <div style={{textAlign:'right',display:'flex',flexWrap:'wrap',gap:'8px',alignItems:'center'}}>
                       <b style={{color:C.warning,fontSize:'13px'}}>{formatRub(Number(e.amount||0))}</b>

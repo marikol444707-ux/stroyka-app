@@ -103,6 +103,28 @@ describe('ReimburseModal reimbursement and receipt regressions', () => {
     prompt.mockRestore();
   });
 
+  it('sends an explicit original expense link and does not merge by amount alone', async () => {
+    const loadAll = jest.fn().mockResolvedValue(undefined);
+    render(<ReimburseModal
+      showReimburseModal setShowReimburseModal={jest.fn()}
+      C={{}} staff={[]} roleLabels={{}} expenseCategories={[]}
+      ownExpenses={[{
+        id: 9, status: 'Ожидает', employeeId: 23, employeeName: 'Мастер',
+        description: 'Доставка', amount: 2000, projectId: 41, projectName: 'Объект',
+      }]}
+      manualExpenses={[{id: 15, projectId: 41, project: 'Объект', amount: 2000, note: 'Доставка лесов', source: 'manual'}]}
+      warehouseInvoices={[]}
+      fileSrc={value => value} setShowPhotoModal={jest.fn()}
+      API="/api" loadAll={loadAll}
+    />);
+    fireEvent.change(screen.getByLabelText('Связь для траты 9'), {target: {value: 'expense:15'}});
+    fireEvent.click(screen.getByRole('button', {name: 'Возместить'}));
+    await waitFor(() => expect(loadAll).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toEqual({
+      status: 'Возмещено', linkedExpenseId: 15,
+    });
+  });
+
   it('reimburses a project expense with one PUT and leaves project payment creation to the server', async () => {
     const {loadAll} = renderProjectExpense();
     fireEvent.click(screen.getByRole('button', {name: 'Возместить'}));

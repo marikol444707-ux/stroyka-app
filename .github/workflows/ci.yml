@@ -204,6 +204,12 @@ jobs:
           python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips \
             backend.features.db_startup.test_fresh_runtime_schema_postgres
 
+      - name: Run PostgreSQL checks for accountable and personal expenses
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips \
+            backend.features.own_expenses.test_single_count_postgres.SingleCountPostgresTests
+
       - name: Run acceptance-to-act PostgreSQL chain
         run: |
           export PATH="$(pg_config --bindir):$PATH"

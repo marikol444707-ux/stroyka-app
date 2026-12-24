@@ -1783,6 +1783,12 @@ def init_db():
         ALTER TABLE own_expenses ADD COLUMN IF NOT EXISTS telegram_id VARCHAR(100);
         ALTER TABLE own_expenses ADD COLUMN IF NOT EXISTS telegram_chat_id VARCHAR(100);
         ALTER TABLE own_expenses ADD COLUMN IF NOT EXISTS expense_id INT;
+        ALTER TABLE own_expenses ADD COLUMN IF NOT EXISTS linked_expense_id INT;
+        ALTER TABLE own_expenses ADD COLUMN IF NOT EXISTS linked_warehouse_invoice_id INT;
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_own_expenses_linked_expense_id
+            ON own_expenses(linked_expense_id) WHERE linked_expense_id IS NOT NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_own_expenses_linked_warehouse_invoice_id
+            ON own_expenses(linked_warehouse_invoice_id) WHERE linked_warehouse_invoice_id IS NOT NULL;
         ALTER TABLE expenses ADD COLUMN IF NOT EXISTS own_expense_id INT;
         ALTER TABLE expenses ADD COLUMN IF NOT EXISTS source VARCHAR(100);
         ALTER TABLE expenses ADD COLUMN IF NOT EXISTS photo_url TEXT;
@@ -1969,6 +1975,7 @@ def init_db():
             created_at TIMESTAMP DEFAULT NOW()
         );
         ALTER TABLE warehouse_invoices ADD COLUMN IF NOT EXISTS company_id INT;
+        ALTER TABLE warehouse_invoices ADD COLUMN IF NOT EXISTS project_id INT;
         ALTER TABLE warehouse_invoices ADD COLUMN IF NOT EXISTS source_type VARCHAR(100);
         ALTER TABLE warehouse_invoices ADD COLUMN IF NOT EXISTS source_id INT;
         ALTER TABLE warehouse_invoices ALTER COLUMN source_id TYPE TEXT USING source_id::text;
@@ -2869,7 +2876,10 @@ def init_db():
                 'own_expense' AS source,
                 COALESCE(oe.photo_url,'') AS photo_url
             FROM own_expenses oe
-            WHERE NOT EXISTS (
+            WHERE COALESCE(oe.status,'')<>'Отклонено'
+              AND oe.linked_expense_id IS NULL
+              AND oe.linked_warehouse_invoice_id IS NULL
+              AND NOT EXISTS (
                 SELECT 1 FROM expenses e WHERE e.own_expense_id=oe.id
             )
             """,
@@ -2881,6 +2891,8 @@ def init_db():
                SET expense_id=e.id
               FROM expenses e
             WHERE e.own_expense_id=oe.id
+               AND oe.linked_expense_id IS NULL
+               AND oe.linked_warehouse_invoice_id IS NULL
                AND (oe.expense_id IS NULL OR oe.expense_id<>e.id)
             """
         )

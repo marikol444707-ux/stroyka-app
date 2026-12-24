@@ -197,6 +197,19 @@
         }
       ],
       "methods": [
+        "DELETE"
+      ],
+      "path": "/accountable-expenses/{expense_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "GET"
       ],
       "path": "/accountable-payments"

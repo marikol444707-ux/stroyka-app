@@ -2244,6 +2244,7 @@ export default function MasterCabinetPage(props) {
 
         {activePage === 'myexpenses' && (
           <MyExpensesPage
+            API={API}
             companyContext={props.companyContext}
             C={C}
             EXPENSE_CATEGORIES={EXPENSE_CATEGORIES}

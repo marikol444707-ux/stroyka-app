@@ -874,8 +874,12 @@ export const useAppDataLoaders = (ctx) => {
       if (loadWorkMaterials) { setMaterials(Array.isArray(m)?m:[]); resetMaterialsPage(m); }
     });
     if (page === 'myexpenses') return loadMobileScopeOnce('mobile:myexpenses', async () => {
-      const oe = await ownExpensesRequest(role);
+      const [oe, accountable] = await Promise.all([
+        ownExpensesRequest(role),
+        isFinanceRole ? getApi('/accountable-payments') : getApi('/accountable-payments/mine', []),
+      ]);
       if (expensesCurrent()) setOwnExpenses(Array.isArray(oe)?oe:[]);
+      setAccountablePayments(Array.isArray(accountable) ? accountable : []);
     });
     if (page === 'clients') return loadMobileScopeOnce('mobile:clients', async () => {
       const c = (isLeadershipRole || role === 'менеджер_crm') ? await getApi('/clients') : [];
