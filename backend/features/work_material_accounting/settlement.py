@@ -212,9 +212,14 @@ def create_act(cur, contract, actor, operation_id, data):
     cur.execute('''INSERT INTO work_contract_acts(act_id,company_id,contract_id,operation_id,gross_amount,fine_amount,net_amount,snapshot)
         VALUES(%s,%s,%s,%s,%s,%s,%s,%s)''', (act_id, contract['companyId'], contract['id'], operation_id,
         current['grossAmount'], current['fineAmount'], current['netAmount'], Json(jsonable_encoder(snapshot))))
-    for work in current['eligibleWorks']:
-        cur.execute('INSERT INTO work_contract_act_items(journal_id,act_id,company_id,snapshot) VALUES(%s,%s,%s,%s)',
-                    (work['id'], act_id, contract['companyId'], Json(jsonable_encoder(work))))
+    try:
+        for work in current['eligibleWorks']:
+            cur.execute('INSERT INTO work_contract_act_items(journal_id,act_id,company_id,snapshot) VALUES(%s,%s,%s,%s)',
+                        (work['id'], act_id, contract['companyId'], Json(jsonable_encoder(work))))
+    except Exception as exc:
+        if getattr(exc, 'pgcode', None) == '23505':
+            raise HTTPException(409, 'Работы изменились, уже включены в акт или относятся к другому договору и периоду')
+        raise
     for allocation in current['fineAllocations']:
         if allocation.get('source') == 'tool':
             tool_fines.allocate(cur, act_id, contract['companyId'], allocation)
