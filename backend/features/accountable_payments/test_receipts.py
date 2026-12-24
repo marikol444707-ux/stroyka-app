@@ -22,7 +22,7 @@ class ReceiptTests(unittest.TestCase):
         self.routes = app.routes
 
     def test_personal_scope_requires_single_confirmed_staff_link(self):
-        mine = self.routes['GET', '/my-accountable-payments']
+        mine = self.routes['GET', '/accountable-payments/mine']
         for values in ([], [{'id':14}, {'id':15}]):
             self.cur.fetchall.return_value = values
             self.assertEqual(mine(self.actor,'4','company'), [])
@@ -30,9 +30,9 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(self.cur.execute.call_args.args[1], (8,4))
 
     def test_no_general_ledger_or_review_for_foreman(self):
-        for method, path, args in [('GET','/accountable-receipts',()),
+        for method, path, args in [('GET','/accountable-payments/receipts',()),
                                    ('GET','/accountable-payments',('',)),
-                                   ('POST','/accountable-receipts/{rid}/review',(1,{'state':'approved'}))]:
+                                   ('POST','/accountable-payments/receipts/{rid}/review',(1,{'state':'approved'}))]:
             with self.assertRaises(HTTPException) as err:
                 handler = self.routes[method, path]
                 if path == '/accountable-payments':
@@ -45,7 +45,7 @@ class ReceiptTests(unittest.TestCase):
         rows = [dict(id=i,projectName=name,amount=100,spentAmount=0,returnedAmount=ret)
                 for i,name,ret in [(1,'Объект',0),(2,'Другой',0),(3,'Объект',100)]]
         self.cur.fetchall.side_effect = [[{'id':14}], rows]
-        self.assertEqual(self.routes['GET','/my-accountable-payments'](self.actor,'4','company'),rows[:1])
+        self.assertEqual(self.routes['GET','/accountable-payments/mine'](self.actor,'4','company'),rows[:1])
         sql, params = self.cur.execute.call_args.args
         self.assertIn('p.given_to_id=%s',sql)
         self.assertEqual(params,(8,14,4,14))
@@ -64,7 +64,7 @@ class ReceiptTests(unittest.TestCase):
         self.actor['role'] = 'бухгалтер'
         self.cur.fetchone.return_value = None
         with self.assertRaises(HTTPException) as err:
-            self.routes['POST','/accountable-receipts/{rid}/review'](3,{'state':'approved'},self.actor,'4','company')
+            self.routes['POST','/accountable-payments/receipts/{rid}/review'](3,{'state':'approved'},self.actor,'4','company')
         self.assertEqual(err.exception.status_code,409)
         self.conn.rollback.assert_called_once()
         self.conn.commit.assert_not_called()

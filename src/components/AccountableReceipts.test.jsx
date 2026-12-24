@@ -13,7 +13,7 @@ test('personal screen loads only personal payments and marks the receipt for rev
   const open=jest.fn();
   render(<AccountableReceipts API="" reviewer={false} C={{}} setReportingPayment={open}/>);
   fireEvent.click(await screen.findByText('Отчитаться'));
-  expect(global.fetch.mock.calls).toEqual([['/my-accountable-payments']]);
+  expect(global.fetch.mock.calls).toEqual([['/accountable-payments/mine']]);
   expect(open).toHaveBeenCalledWith({...payment,personalReceipt:true});
   expect(screen.getByText(/Остаток 500,00/)).toBeInTheDocument();
 });
@@ -34,7 +34,7 @@ test('finance can return with reason and the pending list refreshes',async()=>{
   fireEvent.change(screen.getByLabelText('Причина возврата'),{target:{value:'Не читается'}});
   fireEvent.click(button);
   await waitFor(()=>expect(screen.queryByText('Вернуть чек')).toBeNull());
-  expect(global.fetch).toHaveBeenCalledWith('/accountable-receipts/3/review',expect.objectContaining({
+  expect(global.fetch).toHaveBeenCalledWith('/accountable-payments/receipts/3/review',expect.objectContaining({
     body:JSON.stringify({state:'returned',reason:'Не читается'})
   }));
 });

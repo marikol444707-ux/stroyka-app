@@ -53,7 +53,7 @@ export default function AccountableExpenseReportModal({
     const startedSession = session.current;
     const current = () => session.current === startedSession;
     try {
-      const path = reportingPayment.personalReceipt ? '/my-accountable-payments/'+reportingPayment.id+'/receipts' : '/accountable-expenses';
+      const path = reportingPayment.personalReceipt ? '/accountable-payments/mine/'+reportingPayment.id+'/receipts' : '/accountable-expenses';
       const response=await fetch(API+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:reportingPayment.revision,paymentId:reportingPayment.id,description,amount,photoUrl:newExpense.photoUrl||'',date:new Date().toISOString().split('T')[0]})});
       const result=await response.json().catch(()=>({}));
       if(!response.ok || !result.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Отчёт не подтверждён. Проверьте список перед повтором.');

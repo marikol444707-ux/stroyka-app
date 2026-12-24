@@ -14,7 +14,7 @@ export default function AccountableReceipts({API, reviewer, setReportingPayment,
     window.addEventListener('accountable-receipts-changed', refresh);
     (async () => {
       try {
-        const response = await fetch(API + (reviewer ? '/accountable-receipts' : '/my-accountable-payments'));
+        const response = await fetch(API + (reviewer ? '/accountable-payments/receipts' : '/accountable-payments/mine'));
         const data = await response.json();
         if (!response.ok || !Array.isArray(data)) throw new Error('Не удалось загрузить подотчёт');
         if (live) { setRows(data); setError(''); }
@@ -29,7 +29,7 @@ export default function AccountableReceipts({API, reviewer, setReportingPayment,
     if (busy) return;
     setBusy(true);
     try {
-      const result = await fetch(API + '/accountable-receipts/' + id + '/review', {
+      const result = await fetch(API + '/accountable-payments/receipts/' + id + '/review', {
         method:'POST', headers:{'Content-Type':'application/json'},
         body:JSON.stringify({state, reason:state === 'returned' ? reasons[id] : ''})
       });

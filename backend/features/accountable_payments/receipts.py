@@ -63,7 +63,7 @@ def register(app, deps, selected_actor, verified_payment, post_expense):
         finally:
             conn.close()
 
-    @app.get('/my-accountable-payments')
+    @app.get('/accountable-payments/mine')
     def mine(current_user: dict = user, cid: Optional[str] = company, scope: Optional[str] = mode):
         with session(current_user, cid, scope, personal=True) as (cur, actor):
             sid = staff_link(cur, actor)
@@ -86,7 +86,7 @@ def register(app, deps, selected_actor, verified_payment, post_expense):
             return [row for row in cur.fetchall() if access(actor, row['projectName'])
                     and row['amount'] > (row['spentAmount'] or 0) + row['returnedAmount']]
 
-    @app.post('/my-accountable-payments/{pid}/receipts')
+    @app.post('/accountable-payments/mine/{pid}/receipts')
     def submit(pid: int, data: dict, current_user: dict = user,
                cid: Optional[str] = company, scope: Optional[str] = mode):
         with session(current_user, cid, scope, personal=True, write=True) as (cur, actor):
@@ -124,7 +124,7 @@ def register(app, deps, selected_actor, verified_payment, post_expense):
                         (co, payment['projectId'], pid, sid, uid, value, description, urls))
             return {'ok': True, 'id': cur.fetchone()['id']}
 
-    @app.get('/accountable-receipts')
+    @app.get('/accountable-payments/receipts')
     def pending(current_user: dict = user, cid: Optional[str] = company, scope: Optional[str] = mode):
         with session(current_user, cid, scope) as (cur, actor):
             cur.execute("""SELECT r.id,r.amount,r.description,r.photo_url AS "photoUrl",
@@ -135,7 +135,7 @@ def register(app, deps, selected_actor, verified_payment, post_expense):
                           WHERE r.company_id=%s AND r.state='pending' ORDER BY r.id""", (actor['companyId'],))
             return cur.fetchall()
 
-    @app.post('/accountable-receipts/{rid}/review')
+    @app.post('/accountable-payments/receipts/{rid}/review')
     def review(rid: int, data: dict, current_user: dict = user,
                cid: Optional[str] = company, scope: Optional[str] = mode):
         with session(current_user, cid, scope, write=True) as (cur, actor):
