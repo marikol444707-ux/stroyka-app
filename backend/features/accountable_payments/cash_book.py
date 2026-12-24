@@ -166,9 +166,7 @@ def register(app,deps,resolve,project,staff,payment):
             conn.autocommit=False
             with conn,conn.cursor(cursor_factory=RealDictCursor) as cur:
                 actor(cur,user,company,mode,companyId,False)
-                from .money_schema import ensure_company_money_schema
                 from .money_accounts import ensure_accounts
-                ensure_company_money_schema(cur)
                 ensure_accounts(cur, companyId)
             with conn,conn.cursor(cursor_factory=RealDictCursor) as cur:
                 cur.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
@@ -183,6 +181,4 @@ def register(app,deps,resolve,project,staff,payment):
             conn.autocommit=False
             with conn,conn.cursor(cursor_factory=RealDictCursor) as cur:
                 who=actor(cur,user,company,mode,body.get('companyId'),True)
-                from .money_schema import ensure_company_money_schema
-                ensure_company_money_schema(cur)
                 return apply(cur,who,body,project,staff,payment)

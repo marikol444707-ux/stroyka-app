@@ -15,9 +15,6 @@ CREATE TABLE IF NOT EXISTS company_money_accounts (
     UNIQUE (company_id, code),
     UNIQUE (company_id, id)
 );
-ALTER TABLE company_money_accounts ADD COLUMN IF NOT EXISTS opening_command_id UUID;
-ALTER TABLE company_money_accounts ADD COLUMN IF NOT EXISTS opening_payload_hash TEXT;
-ALTER TABLE company_money_accounts ADD COLUMN IF NOT EXISTS opening_actor_id BIGINT;
 CREATE UNIQUE INDEX IF NOT EXISTS company_money_opening_command
     ON company_money_accounts (company_id, opening_command_id)
     WHERE opening_command_id IS NOT NULL;
@@ -33,7 +30,7 @@ CREATE TABLE IF NOT EXISTS company_money_transfers (
     amount NUMERIC(14,2) NOT NULL CHECK (amount > 0),
     from_balance NUMERIC(14,2) NOT NULL CHECK (from_balance >= 0),
     to_balance NUMERIC(14,2) NOT NULL CHECK (to_balance >= 0),
-    company_total NUMERIC(14,2) NOT NULL CHECK (company_total >= 0),
+    company_total NUMERIC(18,2) NOT NULL CHECK (company_total >= 0),
     note TEXT NOT NULL,
     reverses_id BIGINT,
     cash_event_id BIGINT,
@@ -50,6 +47,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS company_money_transfer_storno_once
 CREATE INDEX IF NOT EXISTS company_money_transfers_company_id
     ON company_money_transfers (company_id, id DESC);
 """
+
+ACCOUNT_COLUMNS = (
+    ('opening_command_id', 'UUID'),
+    ('opening_payload_hash', 'TEXT'),
+    ('opening_actor_id', 'BIGINT'),
+)
 
 CASH_KIND_SQL = """
 DO $$
@@ -83,6 +86,34 @@ END $$;
 """
 
 
+def _cell(row, key, index=0):
+    if isinstance(row, dict):
+        return row[key]
+    return row[index]
+
+
+def _table_columns(cur, table):
+    cur.execute("""SELECT column_name FROM information_schema.columns
+                    WHERE table_schema = current_schema() AND table_name = %s""", (table,))
+    return {_cell(row, 'column_name') for row in cur.fetchall()}
+
+
+def _numeric_precision(cur, table, column):
+    cur.execute("""SELECT numeric_precision FROM information_schema.columns
+                    WHERE table_schema = current_schema()
+                      AND table_name = %s AND column_name = %s""", (table, column))
+    row = cur.fetchone()
+    return None if not row else _cell(row, 'numeric_precision')
+
+
 def ensure_company_money_schema(cur):
+    """Create or widen money tables. Call only from startup, never from cash requests."""
     cur.execute(SCHEMA_SQL)
+    existing = _table_columns(cur, 'company_money_accounts')
+    for name, definition in ACCOUNT_COLUMNS:
+        if name not in existing:
+            cur.execute(f'ALTER TABLE company_money_accounts ADD COLUMN {name} {definition}')
+    precision = _numeric_precision(cur, 'company_money_transfers', 'company_total')
+    if precision is not None and int(precision) < 18:
+        cur.execute('ALTER TABLE company_money_transfers ALTER COLUMN company_total TYPE NUMERIC(18,2)')
     cur.execute(CASH_KIND_SQL)

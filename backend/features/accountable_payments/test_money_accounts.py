@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 from unittest.mock import MagicMock
 
 from fastapi import HTTPException
@@ -6,6 +7,7 @@ from fastapi import HTTPException
 from backend.features.accountable_payments.money_accounts import (
     apply_money, command_key, digest_of, note_of, positive,
 )
+from backend.features.accountable_payments.money_schema import SCHEMA_SQL
 
 
 class MoneyAccountValidationTests(unittest.TestCase):
@@ -38,3 +40,16 @@ class MoneyAccountValidationTests(unittest.TestCase):
         self.assertIn(negative.exception.status_code, (400, 422))
         insert_calls = [call for call in cur.execute.call_args_list if 'INSERT INTO company_money_transfers' in str(call)]
         self.assertEqual(insert_calls, [])
+        ddl_calls = [call for call in cur.execute.call_args_list
+                     if any(token in str(call).upper() for token in ('ALTER TABLE', 'CREATE TABLE', 'CREATE UNIQUE INDEX'))]
+        self.assertEqual(ddl_calls, [])
+
+    def test_cash_request_path_does_not_run_schema_ddl(self):
+        cash_book = Path(__file__).with_name('cash_book.py').read_text(encoding='utf-8')
+        money_accounts = Path(__file__).with_name('money_accounts.py').read_text(encoding='utf-8')
+        self.assertNotIn('ensure_company_money_schema', cash_book)
+        self.assertNotIn('ensure_company_money_schema', money_accounts)
+        self.assertNotIn('ALTER TABLE', cash_book)
+        self.assertNotIn('ALTER TABLE', money_accounts)
+        self.assertIn('NUMERIC(18,2)', SCHEMA_SQL)
+        self.assertNotIn('ADD COLUMN IF NOT EXISTS', SCHEMA_SQL)

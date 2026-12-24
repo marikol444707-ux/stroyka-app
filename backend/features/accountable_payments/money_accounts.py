@@ -7,7 +7,6 @@ from uuid import UUID
 from fastapi import HTTPException
 
 from .advances import money
-from .money_schema import ensure_company_money_schema
 
 MONEY_KINDS = ('account_opening', 'transfer', 'transfer_storno')
 
@@ -311,7 +310,6 @@ def apply_storno(cur, actor, body):
 
 
 def apply_money(cur, actor, body):
-    ensure_company_money_schema(cur)
     action = body.get('kind')
     if action == 'account_opening':
         return apply_opening(cur, actor, body)
