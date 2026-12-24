@@ -18,6 +18,7 @@ from decimal import Decimal
 from .estimate_norms import load_position_norms, position_norm
 from .performer import journal_staff_id_sql
 from ..money import amount_column, cents
+from ..interim_acts.work_claims import lock_act_writers, other_act_holding_journal
 
 
 # Filled by bind_main_dependencies. The names stay so the moved bodies are unchanged.
@@ -1347,6 +1348,7 @@ def _sync_daily_interim_act_group(cur, *, project, company_id=None, master_id=No
     if not company_id or not project or not work_date or (not master_id_value and not master_name_key):
         return None
 
+    lock_act_writers(cur)
     master_filter = "master_id=%s" if master_id_value else "LOWER(TRIM(COALESCE(master_name,'')))=%s"
     master_param = master_id_value if master_id_value else master_name_key
     cur.execute(
@@ -1358,8 +1360,10 @@ def _sync_daily_interim_act_group(cur, *, project, company_id=None, master_id=No
               AND period_start=%s
               AND period_end=%s
               AND COALESCE(source_type,'')=%s
+              AND COALESCE(status,'') <> 'Аннулирован'
               AND {master_filter}
-            ORDER BY id DESC LIMIT 1""",
+            ORDER BY id DESC LIMIT 1
+            FOR UPDATE""",
         (company_id, project, package, work_date, work_date, DAILY_WORK_ACT_SOURCE_TYPE, master_param),
     )
     daily_act = cur.fetchone()
@@ -1389,16 +1393,7 @@ def _sync_daily_interim_act_group(cur, *, project, company_id=None, master_id=No
         work_id = int(_row_get(row, "id", 0) or 0)
         if not work_id:
             continue
-        cur.execute(
-            """SELECT id FROM interim_acts
-               WHERE company_id=%s
-                 AND COALESCE(status,'') <> 'Аннулирован'
-                 AND id <> COALESCE(%s,0)
-                 AND COALESCE(NULLIF(work_journal_ids,''),'[]')::jsonb ? %s
-               LIMIT 1""",
-            (company_id, daily_act_id or 0, str(work_id)),
-        )
-        if cur.fetchone():
+        if other_act_holding_journal(cur, company_id, work_id, daily_act_id or 0):
             continue
         work_ids.append(work_id)
         total_amount += cents(_row_get(row, "execution_total", 1, 0) or 0)

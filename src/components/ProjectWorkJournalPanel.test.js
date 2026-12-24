@@ -93,6 +93,18 @@ describe('ProjectWorkJournalPanel object identity', () => {
       offset: 0,
     })));
   });
+
+  it('shows that a confirmed journal volume is already included in an act', () => {
+    render(<ProjectWorkJournalPanel {...buildProps('', {
+      workJournal: [{
+        id: 91, project: 'Лицей', date: '2026-07-11', masterName: 'Мастер',
+        description: 'Штукатурка стен', quantity: 10, unit: 'м2', executionTotal: 12000,
+        status: 'Подтверждено',
+      }],
+      interimActs: [{ id: 15, status: 'Новый', workJournalIds: [91] }],
+    })} />);
+    expect(screen.getByText('В акте №15')).toBeTruthy();
+  });
 });
 
 describe('ProjectWorkJournalPanel protected photo preview', () => {

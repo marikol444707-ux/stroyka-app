@@ -8,6 +8,7 @@ import { usesWorkAcceptance } from '../features/work-acceptance/acceptance';
 import WorkMaterialAccountingPanel from '../features/work-material-accounting/WorkMaterialAccountingPanel';
 import { journalRowMatchesProject } from '../features/work-journal/journalProjectMatch';
 import { formatRub } from '../utils/formatMoney';
+import { journalActClaims, journalActLabel } from '../utils/actedWorkJournal';
 
 
 function WorkJournalPhotoPreview({url, fileSrc, onOpen, C}) {
@@ -65,6 +66,7 @@ export default function ProjectWorkJournalPanel({
   project,
   projects,
   workJournal = [],
+  interimActs = [],
   workJournalPage = {},
   loadWorkJournalPage,
   weatherLog = [],
@@ -100,6 +102,7 @@ export default function ProjectWorkJournalPanel({
   const [materialJournal, setMaterialJournal] = React.useState(null);
   const workExecutionTotal = (work) => Number(work?.executionTotal ?? work?.execution_total ?? 0);
   const workCustomerTotal = (work) => Number(work?.customerTotal ?? work?.customer_total ?? work?.total ?? 0);
+  const journalClaims = journalActClaims(interimActs);
   const projectWorks = workJournal.filter(item => journalRowMatchesProject(item, project, projects));
   const unexpectedWorks = projectWorks.filter(item => item.unexpectedWorkId);
   const unexpectedTotal = unexpectedWorks.reduce((sum, item) => sum + workExecutionTotal(item), 0);
@@ -252,6 +255,11 @@ export default function ProjectWorkJournalPanel({
                         </>
                       )}
                       {item.status === 'Подтверждено' && <span style={badge(C.success, C.successLight, C.successBorder)}>✅</span>}
+                      {journalClaims.get(Number(item.id)) && (
+                        <span style={{ color: C.accent, fontSize: '10px', fontWeight: 700 }}>
+                          {journalActLabel(journalClaims.get(Number(item.id)))}
+                        </span>
+                      )}
                       {item.status === 'На доработке' && <span style={badge(C.warning, C.warningLight, C.warningBorder)}>На доработке</span>}
                       {item.status === 'Отклонено' && <span style={badge(C.danger, C.dangerLight, C.dangerBorder)}>❌</span>}
                       {item.photoUrl && (

@@ -273,3 +273,67 @@ class RetentionPostgresTests(unittest.TestCase):
             response=self.client.post('/interim-acts/1/pay',json=dict(amount=15.02,npdReceipt=dict(receipt,fileId=file_id)))
             self.assertEqual(response.status_code,409,response.text)
         self.assertEqual(self.sql('SELECT count(*) FROM project_payments'),[(0,)])
+
+    def _prepare_claim_journal(self):
+        self.sql("""ALTER TABLE work_journal ADD COLUMN IF NOT EXISTS room_id integer,
+                                            ADD COLUMN IF NOT EXISTS room_name text,
+                                            ADD COLUMN IF NOT EXISTS execution_total numeric(14,2),
+                                            ADD COLUMN IF NOT EXISTS photo_url text,
+                                            ADD COLUMN IF NOT EXISTS master_name text;
+                    SELECT setval('interim_acts_id_seq', 5);
+                    INSERT INTO work_journal(id,company_id,master_id,master_name,project,work_package,status,date,room_id,room_name,execution_total)
+                       VALUES (42,4,100,'Same name','Object','Finish','Подтверждено','2026-07-30',1,'Room',800),
+                              (43,4,100,'Same name','Object','Finish','Подтверждено','2026-07-30',1,'Room',800)""")
+        return dict(masterId=100, masterName='Same name', project='Object', workPackage='Finish',
+                    periodStart='2026-07-01', periodEnd='2026-07-31', totalAmount=800, workJournalIds=[42])
+
+    def test_repeated_act_create_keeps_one_claim_and_cancelled_draft_releases_work(self):
+        payload = self._prepare_claim_journal()
+        first = self.client.post('/interim-acts', json=payload)
+        self.assertEqual(first.status_code, 200, first.text)
+        act_id = first.json()['id']
+        repeated = self.client.post('/interim-acts', json=payload)
+        self.assertEqual(repeated.status_code, 400, repeated.text)
+        self.assertIn('уже включены', repeated.json()['detail'])
+        self.assertEqual(self.sql("""SELECT count(*) FROM interim_acts
+            WHERE work_journal_ids LIKE %s AND COALESCE(source_type,'')<>'daily_work'
+              AND COALESCE(status,'')<>'Аннулирован'""", ('%42%',)), [(1,)])
+        self.assertEqual(self.client.put(f'/interim-acts/{act_id}', json={'status': 'Подписан'}).status_code, 200)
+        signed_retry = self.client.post('/interim-acts', json=payload)
+        self.assertEqual(signed_retry.status_code, 400, signed_retry.text)
+        self.assertIn('уже включены', signed_retry.json()['detail'])
+        self.assertEqual(self.client.delete(f'/interim-acts/{act_id}').status_code, 200)
+        released = self.client.post('/interim-acts', json=payload)
+        self.assertEqual(released.status_code, 200, released.text)
+        self.assertEqual(self.sql("""SELECT count(*) FROM interim_acts
+            WHERE work_journal_ids LIKE %s AND COALESCE(source_type,'')<>'daily_work'
+              AND COALESCE(status,'')<>'Аннулирован'""", ('%42%',)), [(1,)])
+
+    def test_daily_sync_sees_numeric_journal_ids_already_held_by_another_act(self):
+        from backend.core.shared import _row_get
+        from backend.features.work_journal import helpers
+        payload = self._prepare_claim_journal()
+        created = self.client.post('/interim-acts', json=payload)
+        self.assertEqual(created.status_code, 200, created.text)
+        helpers.bind_main_dependencies(
+            DAILY_WORK_ACT_SOURCE_TYPE='daily_work',
+            INTERIM_ACT_LOCKED_STATUSES={'Подписан', 'Оплачен', 'Частично оплачен', 'Оплачен частично'},
+            _row_get=_row_get,
+            _positive_int_or_none=lambda value: int(value) if value not in (None, '', 0, '0') else None,
+        )
+        conn = self.connect()
+        conn.autocommit = False
+        try:
+            with conn.cursor() as cur:
+                helpers._sync_daily_interim_act_group(
+                    cur, project='Object', company_id=4, master_id=100, master_name='Same name',
+                    work_package='Finish', work_date='2026-07-30')
+            conn.commit()
+        finally:
+            conn.close()
+        daily = self.sql("""SELECT work_journal_ids FROM interim_acts
+                            WHERE source_type='daily_work' AND COALESCE(status,'')<>'Аннулирован'""")
+        self.assertEqual(len(daily), 1)
+        self.assertEqual(daily[0][0], '[43]')
+        self.assertNotIn('42', daily[0][0])
+

@@ -474,6 +474,7 @@ export default function ProjectsPage({ ctx }) {
                         project={p}
                         projects={projects}
                         workJournal={workJournal}
+                        interimActs={ctx.interimActs}
                         workJournalPage={workJournalPage}
                         loadWorkJournalPage={loadWorkJournalPage}
                         weatherLog={weatherLog}
