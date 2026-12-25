@@ -98,7 +98,7 @@ def customer_releases(cur, company_id, act_ids):
 
 
 def record(cur, actor, act_id, data):
-    if set(data) - {"decision", "version", "reason"}:
+    if set(data) - {"decision", "version", "reason", "dueAt", "assigneeRole"}:
         raise HTTPException(400, "Допустимы только решение, версия и причина")
     reason = data.get("reason", "")
     if not isinstance(reason, str) or len(reason) > 1000:
