@@ -59,6 +59,8 @@ export const createPrescriptionForm = (overrides = {}) => ({
   violation: '',
   deadline: '',
   responsible: '',
+  priority: 'Замечание',
+  workJournalId: '',
   photoUrl: '',
   ...overrides,
 });
@@ -70,6 +72,8 @@ export const createInspectionOrderForm = (overrides = {}) => ({
   recommendations: '',
   date: '',
   deadline: '',
+  responsible: '',
+  priority: 'Замечание',
   ...overrides,
 });
 

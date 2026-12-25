@@ -34,6 +34,7 @@ function ProjectCardHeader({
             {project.floors>1&&<span style={{fontSize:'12px',color:C.textSec}}>{'🏢 '+project.floors+' эт.'}</span>}
             {project.liters&&<span style={{fontSize:'12px',color:C.textSec}}>{'🔤 Лит. '+project.liters}</span>}
             {project.deadline&&<span style={{fontSize:'12px',color:C.textSec}}>{'📅 '+project.deadline}</span>}
+            {project.openWarrantyCount>0&&<span style={{fontSize:'12px',color:C.warning}}>{'Гарантия: '+project.openWarrantyCount+' открытых'}</span>}
             {canSeeFinance&&<span style={{fontSize:'12px',color:C.textSec}}>{'💰 '+formatRub(total)+' / '+formatRub(project.budget||0)}</span>}
           </span>
         </span>

@@ -64,6 +64,8 @@ export default function ConstructionControlCabinetPage({
   const [priority, setPriority] = useState('Замечание');
   const [deadline, setDeadline] = useState('');
   const [photoUrl, setPhotoUrl] = useState('');
+  const [responsible, setResponsible] = useState('');
+  const [workJournalId, setWorkJournalId] = useState('');
   const [formError, setFormError] = useState('');
   const [formNotice, setFormNotice] = useState('');
   const [saving, setSaving] = useState(false);
@@ -108,7 +110,7 @@ export default function ConstructionControlCabinetPage({
     setSaving(true);
     setFormError('');
     try {
-      const res=await fetch(API+'/prescriptions/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({status,comment})});
+      const res=await fetch(API+'/prescriptions/'+id,{method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({status,comment})});
       if(!res.ok) throw new Error((await res.json()).detail||'Не удалось сохранить решение');
       await refreshRef.current?.('project-prescriptions');
       setComments(prev=>({...prev,[id]:''}));
@@ -138,6 +140,8 @@ export default function ConstructionControlCabinetPage({
           violation: text,
           priority,
           deadline,
+          responsible,
+          workJournalId: workJournalId || undefined,
           issuedBy: user?.name || '',
           issuedByRole: 'Стройконтроль',
           status: 'Открыто',
@@ -150,6 +154,8 @@ export default function ConstructionControlCabinetPage({
       }
       setViolation('');
       setPhotoUrl('');
+      setResponsible('');
+      setWorkJournalId('');
       setFormNotice('Предписание выдано');
       if (typeof refreshRef.current === 'function') await refreshRef.current('project-prescriptions');
     } catch (error) {
@@ -260,6 +266,17 @@ export default function ConstructionControlCabinetPage({
                     Срок
                     <input aria-label="Срок" type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} style={{ ...inp, display: 'block', width: '100%' }} />
                   </label>
+                  <label>
+                    Ответственный
+                    <input aria-label="Ответственный" value={responsible} onChange={(event) => setResponsible(event.target.value)} style={{ ...inp, display: 'block', width: '100%' }} />
+                  </label>
+                  <label>
+                    Работа
+                    <select aria-label="Работа" value={workJournalId} onChange={(event) => setWorkJournalId(event.target.value)} style={{ ...inp, display: 'block', width: '100%' }}>
+                      <option value="">Не связана</option>
+                      {works.map((entry) => <option key={entry.id} value={entry.id}>{entry.description || ('Работа №' + entry.id)}</option>)}
+                    </select>
+                  </label>
                 </div>
                 {typeof appendPhotos === 'function' && (
                   <label style={{ ...btnG, display: 'inline-flex', marginTop: '8px' }}>
@@ -294,19 +311,27 @@ export default function ConstructionControlCabinetPage({
                     if (typeof doPrint === 'function') doPrint(html);
                   }} style={{ ...btnG, marginTop: '6px' }}>Распечатать</button>
                   <p style={{ margin: '2px 0 0', color: colors.textSec, fontSize: '12px' }}>
-                    {[item.priority, item.status || 'Открыто', item.deadline ? 'до ' + item.deadline : ''].filter(Boolean).join(' · ')}
+                    {[item.priority, item.status || 'Открыто', item.deadline ? 'до ' + item.deadline : '', item.responsible ? 'ответственный: ' + item.responsible : ''].filter(Boolean).join(' · ')}
                   </p>
+                  {item.workJournalId && (() => {
+                    const work = works.find(entry => Number(entry.id) === Number(item.workJournalId));
+                    return work ? <p style={{ fontSize: '12px' }}>Работа: {work.description}{work.materialsUsed ? ' · материалы: ' + (Array.isArray(work.materialsUsed) ? work.materialsUsed.map(m => m.name).join(', ') : work.materialsUsed) : ''}</p> : <p>Работа №{item.workJournalId}</p>;
+                  })()}
                   {item.fixNotes && <p>{item.fixNotes}</p>}
-                  {item.fixPhotoUrl && <button onClick={()=>setShowPhotoModal?.(openFile(item.fixPhotoUrl))}>Фото устранения</button>}
+                  {item.photoUrl && typeof setShowPhotoModal === 'function' && (
+                    <button type="button" onClick={() => setShowPhotoModal(openFile(String(item.photoUrl).split(',')[0]))}>
+                      <img src={openFile(String(item.photoUrl).split(',')[0])} alt="Фото нарушения" style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 6 }} />
+                    </button>
+                  )}
+                  {item.fixPhotoUrl && <button onClick={()=>setShowPhotoModal?.(openFile(item.fixPhotoUrl))}>
+                    <img src={openFile(item.fixPhotoUrl)} alt="Фото устранения" style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 6 }} />
+                  </button>}
                   {item.status==='На проверке' && <div>
                     <input aria-label="Комментарий к решению" placeholder="Причина возврата" value={comments[item.id]||''}
                       onChange={e=>setComments({...comments,[item.id]:e.target.value})}/>
                     <button disabled={saving} style={btnO} onClick={()=>review(item.id,'Закрыто')}>Принять</button>
                     <button disabled={saving} style={btnG} onClick={()=>review(item.id,'В работе')}>Вернуть</button>
                   </div>}
-                  {item.photoUrl && typeof setShowPhotoModal === 'function' && (
-                    <button type="button" onClick={() => setShowPhotoModal(openFile(String(item.photoUrl).split(',')[0]))}>Открыть фото</button>
-                  )}
                 </article>
               ))}
             </section>

@@ -4,6 +4,7 @@ from fastapi import HTTPException
 from ..warehouse_history.clock import movement_timestamp
 from ..warehouse_history.movements import insert_movement
 from ..material_traceability.guards import guard_main_stock_edit, lock_distribution_compatible_stock
+from ..quality_journals.admission import assert_admitted_for_consumption, inspection_admission
 
 
 def _site_id(cur, company, name, expected=None):
@@ -58,6 +59,18 @@ def writeoff(cur,actor,company,data):
         guard_main_stock_edit(cur,row,name=row['name'],unit=row['unit'],quantity=remaining)
     else:
         project_id = _site_id(cur, company, row["project"])
+        # Rejected batches may still be written off as defect disposal; pending
+        # inspection stock cannot be written off as usable material.
+        admission = inspection_admission(
+            cur, company_id=company, project_id=project_id, material_name=row["name"],
+            unit=row["unit"], work_package=row["work_package"], stock_qty=current,
+        )
+        if admission["pending"] > 0:
+            assert_admitted_for_consumption(
+                cur, company_id=company, project_id=project_id, material_name=row["name"],
+                unit=row["unit"], work_package=row["work_package"], stock_qty=current,
+                quantity=qty, action="списание",
+            )
     cur.execute(f'UPDATE {table} SET quantity=%s WHERE id=%s AND company_id=%s',(remaining,row['id'],company))
     stamp=movement_timestamp()
     insert_movement(cur, company_id=company, project_id=project_id, material=row["name"],

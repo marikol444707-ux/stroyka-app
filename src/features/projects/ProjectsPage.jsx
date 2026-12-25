@@ -215,10 +215,13 @@ export default function ProjectsPage({ ctx }) {
               </div>
               <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'10px',marginTop:'15px'}}><SubmitButton onClick={saveProject} style={btnO}><Check size={14}/>{editingItem?'Сохранить':'Создать'}</SubmitButton><button onClick={()=>{setShowForm(false);setEditingItem(null);}} style={btnG}><X size={14}/>Отмена</button></div>
             </div>)}
-            {visibleProjects((showArchive?projects.filter(projectIsClosed):estimateScope.currentProjects)).map(p=>{
+            {visibleProjects((showArchive?projects.filter(projectIsClosed):[
+              ...estimateScope.currentProjects,
+              ...projects.filter(project => projectIsClosed(project) && (warrantyDefects || []).some(defect => Number(defect.projectId) === Number(project.id) && defect.status !== 'Закрыт' && defect.status !== 'Устранён')),
+            ])).map(p=>{
               const isFinanceUser = hasFinanceRole && canReadProjectFinance(p, ctx.companyContext);
               const summaryKey=[p.companyId??p.company_id??ctx.companyContext?.selectedCompanyId,p.id,summaryRole].join(':');
-              const displayProject={...p,budget:displayedProjectBudget(p,estimatesList)};
+              const displayProject={...p,budget:displayedProjectBudget(p,estimatesList),openWarrantyCount:(warrantyDefects||[]).filter(defect=>Number(defect.projectId)===Number(p.id)&&defect.status!=='Закрыт'&&defect.status!=='Устранён').length};
               const _bs=projectBudgetSpent(p);const total=_bs.total;
               const isOpen=expandedProject===p.id;
               const shouldRenderProjectOverview=isOpen&&activeProjectTab==='Общее';
@@ -671,6 +674,8 @@ export default function ProjectsPage({ ctx }) {
                         projectName={p.name}
                         doPrint={doPrint}
                         prescriptionsList={prescriptionsList}
+                        inspectionOrders={inspectionOrders}
+                        workJournal={workJournal}
                         showForm={showForm}
                         setShowForm={setShowForm}
                         newPrescription={newPrescription}
@@ -918,6 +923,7 @@ export default function ProjectsPage({ ctx }) {
                       setNewWarrantyDefect={setNewWarrantyDefect}
                       setWarrantyEditForm={setWarrantyEditForm}
                       user={user}
+                      uploadPhoto={uploadPhoto}
                       warrantyDefects={warrantyDefects}
                       warrantyEditForm={warrantyEditForm}
                     />

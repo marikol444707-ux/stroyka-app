@@ -29,7 +29,8 @@ export default function ProjectJournalsHubTab({
       warningCount: diagnostics.stockWithoutInspection.length,
       details: [
         { label: 'склад', value: diagnostics.projectStock.length, color: C.textSec },
-        { label: 'контроль', value: diagnostics.inspections.length, color: C.success },
+        { label: 'контроль', value: diagnostics.inspections.filter(row => row.inspected).length, color: C.success },
+        { label: 'ждут', value: diagnostics.inspections.filter(row => !row.inspected).length, color: diagnostics.inspections.some(row => !row.inspected) ? C.warning : C.textMuted },
         { label: 'не связано', value: diagnostics.stockWithoutInspection.length, color: diagnostics.stockWithoutInspection.length ? C.warning : C.textMuted },
       ],
     },

@@ -94,16 +94,26 @@ class WarrantyDefectsTest(unittest.TestCase):
         self.assertIn("JOIN projects p ON p.id=r.project_id AND p.company_id=r.company_id", cursor.calls[0][0])
 
     def test_update_normalizes_empty_fixed_at(self):
-        cursor = FakeCursor()
+        cursor = FakeCursor(fetchone_results=[("Открыт", "", "", "", "")])
         app, connection = build(cursor)
         result = app.routes[("PUT", "/warranty-defects/{id}")](
-            id=4, data={"fixedAt": "", "status": "Устранён"}, current_user={}
+            id=4, data={"fixedAt": "", "status": "Открыт"}, current_user={}
         )
         self.assertEqual(result, {"ok": True})
-        sql, vals = cursor.calls[0]
+        sql, vals = cursor.calls[-1]
         self.assertIn("fixed_at=%s", sql)
         self.assertIsNone(vals[list(vals).index(None)])
         self.assertTrue(connection.committed)
+
+    def test_close_requires_reason_result_and_file(self):
+        from fastapi import HTTPException
+        cursor = FakeCursor(fetchone_results=[("Открыт", "", "", "", "")])
+        app, _connection = build(cursor)
+        with self.assertRaises(HTTPException) as err:
+            app.routes[("PUT", "/warranty-defects/{id}")](
+                id=4, data={"status": "Закрыт", "fixNotes": "Заменили"}, current_user={}
+            )
+        self.assertEqual(err.exception.status_code, 422)
 
     def test_create_returns_new_id(self):
         cursor = FakeCursor(fetchone_results=[(7,)])

@@ -331,6 +331,15 @@ def register_material_transfers_module(app, deps):
                                            line=transfer_control_items[0]):
                     _enforce_supply_estimate_control(transfer_control_items, source="выдача исполнителю")
                 work_package = _supply_work_package(transfer_control_items[0].get("workPackage") or work_package)
+                try:
+                    from backend.features.quality_journals.admission import assert_admitted_for_consumption
+                except ModuleNotFoundError:
+                    from features.quality_journals.admission import assert_admitted_for_consumption
+                assert_admitted_for_consumption(
+                    cur, company_id=company_id, project_id=project_id,
+                    material_name=stock_name or material_name, unit=unit,
+                    work_package=work_package, stock_qty=stock_qty, quantity=qty, action="выдача",
+                )
                 cur.execute("UPDATE materials SET quantity=quantity-%s WHERE id=%s", (qty, stock_id))
                 material_name = stock_name or material_name
 

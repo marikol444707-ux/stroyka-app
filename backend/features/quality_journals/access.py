@@ -23,6 +23,8 @@ EDITABLE = {
     'material_inspection_journal': 'batch_number passport_number certificate_number test_protocol_number visual_inspection_result remarks inspector_name inspected_at inspected normatives'.split(),
     'cable_journal': 'length_installed drum_number manufacturer certificate_number passport_number insulation_before insulation_after installation_location installation_method installed_at responsible_itr normatives'.split(),
 }
+WORKER_CABLE_EDITABLE = 'length_installed insulation_before insulation_after installation_location installation_method installed_at responsible_itr'.split()
+PTO_CABLE_EDITABLE = 'drum_number manufacturer certificate_number passport_number normatives'.split()
 NUMBERS = {'quantity', 'cross_section', 'length_received', 'length_installed', 'insulation_before', 'insulation_after'}
 DATES = {'received_at', 'inspected_at', 'installed_at', 'created_at'}
 BOOLEANS = {'inspected', 'ai_filled'}
@@ -86,12 +88,13 @@ def journal_operation(deps, user, headers, table, *, project_name=None, row_id=N
                     or context.get('membershipId') != locked_membership_id):
                 raise HTTPException(403, 'Членство больше не действует')
             actors = effective_company_actors(user, context)
-            if len(actors) != 1 or actors[0].get('role') not in deps['write_roles' if write else 'read_roles']:
+            allowed_roles = deps['write_roles' if write else 'read_roles']
+            if table == 'cable_journal' and write:
+                allowed_roles = (*allowed_roles, *deps['worker_roles'])
+            if len(actors) != 1 or actors[0].get('role') not in allowed_roles:
                 raise HTTPException(403, 'Нет прав на журнал в выбранной компании')
             actor = actors[0]
             actor['projectName'] = actor['project_name'] = ''
-            if table == 'cable_journal' and actor['role'] in deps['worker_roles']:
-                raise HTTPException(403, 'Нет прав на кабельный журнал')
             where, values = ['j.company_id=%s'], [actor['companyId']]
             allowed = deps['visible_projects'](actor)
             if allowed is not None:
@@ -133,7 +136,10 @@ def journal_operation(deps, user, headers, table, *, project_name=None, row_id=N
                 raise HTTPException(409, 'Запись или права изменились во время подготовки подсказки; обновите журнал')
             if mark_ai and expected_snapshot is None:
                 raise HTTPException(409, 'Не подтверждён исходный снимок журнала')
-            editable = {camel(field): field for field in EDITABLE[table]}
+            editable_fields = EDITABLE[table]
+            if table == 'cable_journal':
+                editable_fields = WORKER_CABLE_EDITABLE if actor['role'] in deps['worker_roles'] else PTO_CABLE_EDITABLE
+            editable = {camel(field): field for field in editable_fields}
             sets, params = [], []
             for key, value in (data or {}).items():
                 if key not in editable:

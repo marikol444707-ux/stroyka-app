@@ -85,7 +85,7 @@ def rehearse(archive):
                 receipts = "SELECT count(*),coalesce(sum(amount),0) FROM project_payments"
                 before_receipts = query(receipts)
                 elapsed = {}
-                release = '0179_project_document_lifecycle'
+                release = '0180_quality_remarks_warranty'
                 for n in range(143, int(release[:4]) + 1):
                     path, = source.glob(f'{n:04d}_*.py')
                     shutil.copy(path,versions)

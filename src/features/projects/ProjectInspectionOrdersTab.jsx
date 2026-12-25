@@ -52,6 +52,8 @@ export default function ProjectInspectionOrdersTab({
         description: newInspOrder.description,
         recommendations: newInspOrder.recommendations || '',
         deadline: newInspOrder.deadline || null,
+        responsible: newInspOrder.responsible || '',
+        priority: newInspOrder.priority || 'Замечание',
         date: newInspOrder.date || new Date().toISOString().split('T')[0],
         status: 'Открыто',
       }),
@@ -102,6 +104,12 @@ export default function ProjectInspectionOrdersTab({
             <input type="date" value={newInspOrder?.date || ''} onChange={event => setNewInspOrder({ ...(newInspOrder || {}), date: event.target.value })} title="Дата проверки" style={{ ...inp, marginBottom: 0, flex: 1 }} />
             <input type="date" value={newInspOrder?.deadline || ''} onChange={event => setNewInspOrder({ ...(newInspOrder || {}), deadline: event.target.value })} title="Срок устранения" style={{ ...inp, marginBottom: 0, flex: 1 }} />
           </div>
+          <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
+            <input placeholder="Ответственный" value={newInspOrder?.responsible || ''} onChange={event => setNewInspOrder({ ...(newInspOrder || {}), responsible: event.target.value })} style={{ ...inp, marginBottom: 0, flex: 1 }} />
+            <select value={newInspOrder?.priority || 'Замечание'} onChange={event => setNewInspOrder({ ...(newInspOrder || {}), priority: event.target.value })} style={{ ...inp, marginBottom: 0, flex: 1 }}>
+              {['Критичное', 'Важное', 'Замечание'].map(value => <option key={value}>{value}</option>)}
+            </select>
+          </div>
           <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
             <SubmitButton onClick={saveOrder} style={btnO}><Check size={14} />Сохранить</SubmitButton>
             <button onClick={() => { setShowForm(false); setNewInspOrder(null); }} style={btnG}>Отмена</button>
@@ -128,7 +136,7 @@ export default function ProjectInspectionOrdersTab({
                   <b style={{ color: C.text, fontSize: '13px' }}>{order.orderNumber + ' · ' + (order.body || 'ГСН') + (order.inspector ? ' · ' + order.inspector : '')}</b>
                   <p style={{ color: C.danger, margin: '4px 0', fontSize: '12px' }}>{order.description || '—'}</p>
                   {order.recommendations && <p style={{ color: C.text, margin: '4px 0', fontSize: '11px' }}><b>Требования:</b> {order.recommendations}</p>}
-                  <p style={{ color: C.textMuted, margin: '4px 0 0', fontSize: '11px' }}>{(order.date || '') + (order.deadline ? ' · срок: ' + order.deadline : '')}</p>
+                  <p style={{ color: C.textMuted, margin: '4px 0 0', fontSize: '11px' }}>{(order.date || '') + (order.deadline ? ' · срок: ' + order.deadline : '') + (order.responsible ? ' · ответственный: ' + order.responsible : '') + (order.priority ? ' · ' + order.priority : '')}</p>
                   {order.response && <div style={{ marginTop: '8px', padding: '8px 10px', backgroundColor: C.successLight, borderRadius: '6px', fontSize: '11px', color: C.success }}><b>Ответ ({order.responseDate || '—'}):</b> {order.response}</div>}
                 </div>
                 <div style={{ display: 'flex', gap: '4px', alignItems: 'flex-start' }}>

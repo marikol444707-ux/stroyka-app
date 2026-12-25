@@ -100,8 +100,10 @@ export default function CustomerWarranty({ project, user, records = [], loadStat
       <b>Обращение № {row.id} · {row.status}</b>
       <p style={{ whiteSpace: 'pre-wrap' }}>{row.description}</p>
       <CustomerAttachment value={row.photoUrl} fileSrc={fileSrc} label="Фотография обращения" />
+      {row.closeReason && <p>Причина закрытия: {row.closeReason}</p>}
       {row.fixNotes && <p style={{ whiteSpace: 'pre-wrap' }}>Ответ подрядчика: {row.fixNotes}</p>}
       {row.fixedAt && <p>Устранено: {row.fixedAt}</p>}
+      {row.fixPhotoUrl && <CustomerAttachment value={row.fixPhotoUrl} fileSrc={fileSrc} label="Подтверждающий файл устранения" />}
     </article>)}
   </section>;
 }

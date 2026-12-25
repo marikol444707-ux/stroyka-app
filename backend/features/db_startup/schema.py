@@ -358,6 +358,8 @@ def init_db():
             severity VARCHAR(50),
             created_at TIMESTAMP DEFAULT NOW()
         );
+        ALTER TABLE warranty_defects ADD COLUMN IF NOT EXISTS close_reason TEXT;
+        ALTER TABLE warranty_defects ADD COLUMN IF NOT EXISTS fix_photo_url TEXT;
         ALTER TABLE projects ADD COLUMN IF NOT EXISTS warranty_start_date DATE;
         ALTER TABLE projects ADD COLUMN IF NOT EXISTS warranty_end_date DATE;
         ALTER TABLE projects ADD COLUMN IF NOT EXISTS warranty_contact VARCHAR(255);
@@ -482,6 +484,8 @@ def init_db():
             response_date DATE,
             created_at TIMESTAMP DEFAULT NOW()
         );
+        ALTER TABLE inspection_orders ADD COLUMN IF NOT EXISTS responsible VARCHAR(255);
+        ALTER TABLE inspection_orders ADD COLUMN IF NOT EXISTS priority TEXT;
         CREATE TABLE IF NOT EXISTS document_versions (
             id SERIAL PRIMARY KEY,
             document_type VARCHAR(100),
@@ -2683,8 +2687,18 @@ def init_db():
             status VARCHAR(50) DEFAULT 'Открыт',
             created_at TIMESTAMP DEFAULT NOW()
         );
+        ALTER TABLE supervisor_acts ADD COLUMN IF NOT EXISTS work_journal_id INT;
+        ALTER TABLE supervisor_acts ADD COLUMN IF NOT EXISTS inspection_order_id INT;
+        ALTER TABLE supervisor_acts ADD COLUMN IF NOT EXISTS prescription_id INT;
+        ALTER TABLE supervisor_acts ADD COLUMN IF NOT EXISTS content_revision INT DEFAULT 1;
+        ALTER TABLE supervisor_acts ADD COLUMN IF NOT EXISTS reviewed_revision INT;
+        ALTER TABLE supervisor_acts ADD COLUMN IF NOT EXISTS review_decision TEXT;
+        ALTER TABLE supervisor_acts ADD COLUMN IF NOT EXISTS review_reason TEXT;
+        ALTER TABLE supervisor_acts ADD COLUMN IF NOT EXISTS reviewed_by TEXT;
+        ALTER TABLE supervisor_acts ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMP;
         ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS photo_url TEXT;
         ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS priority TEXT;
+        ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS work_journal_id INT;
         CREATE TABLE IF NOT EXISTS cable_journal (
             id SERIAL PRIMARY KEY,
             project_name VARCHAR(255),

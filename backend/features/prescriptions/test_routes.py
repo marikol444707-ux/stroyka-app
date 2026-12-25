@@ -163,8 +163,9 @@ class PrescriptionsAndSupervisorActsTest(unittest.TestCase):
         )
         self.assertEqual(result, {"ok": True})
         sql, vals = cursor.calls[0]
-        self.assertIn("SET status=%s WHERE id=%s", sql)
-        self.assertEqual(vals, ("Закрыт", 5))
+        self.assertIn("SET status=%s", sql)
+        self.assertEqual(vals[0], "Закрыт")
+        self.assertEqual(vals[-3], 5)
 
     def test_supervisor_act_autonumbers_when_missing(self):
         cursor = FakeCursor(fetchone_results=[(6,)])

@@ -28,4 +28,7 @@ export const createSupervisorActForm = () => ({
   findings: '',
   recommendations: '',
   date: '',
+  workJournalId: '',
+  inspectionOrderId: '',
+  prescriptionId: '',
 });

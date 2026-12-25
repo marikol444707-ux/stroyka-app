@@ -30,6 +30,7 @@ export default function AppOperationsPages({ activePage, ui, constants, state, a
     invoices,
     listSearch,
     materialReconciliationRows,
+    materialInspections,
     materials,
     materialsPage,
     materialTransfers,
@@ -222,6 +223,7 @@ export default function AppOperationsPages({ activePage, ui, constants, state, a
           tblC={tblC}
           selectedWarehouseProject={selectedWarehouseProject}
           materials={materials}
+          materialInspections={materialInspections || []}
           materialsPage={materialsPage}
           loadMaterialsPage={loadMaterialsPage}
           openReceiveInvoice={openReceiveInvoice}

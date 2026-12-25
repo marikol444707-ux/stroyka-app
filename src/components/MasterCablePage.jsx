@@ -140,6 +140,9 @@ function MasterCableRow({ confirmed, blocked, API, C, btnB, btnO, buildCableJour
                     {cableTypeOf(item) + ' · ' + (item.crossSection ? 'сечение ' + item.crossSection + ' мм²' : 'сечение не указано')}
                     {item.coresCount ? ' · ' + item.coresCount + ' жил' : ''}
                   </p>
+                  <p style={{ color: C.textMuted, margin: '3px 0 0', fontSize: '11px' }}>
+                    {[item.drumNumber ? 'барабан ' + item.drumNumber : '', item.workPackage, item.invoiceId ? 'накладная №' + item.invoiceId : '', item.deliveryId ? 'поставка №' + item.deliveryId : '', item.certificateNumber || item.passportNumber].filter(Boolean).join(' · ') || 'Партия и документ появятся из приёмки'}
+                  </p>
                 </div>
                 <span
                   style={{
