@@ -3,6 +3,7 @@ import { FloatingCompanyChatPanel } from '../app/lazyComponents';
 import { C as DEFAULT_C } from '../constants/uiTheme';
 import SystemStatusModal from './SystemStatusModal';
 import MobileMenuSheet from './MobileMenuSheet';
+import { controlNavigationRole } from './AppMenuItems';
 
 export default function AppOverlayLayer({
   showSystemStatus,
@@ -23,6 +24,7 @@ export default function AppOverlayLayer({
   setShowChatPanel,
   companyMessages,
   user,
+  companyContext,
   companyChatInput,
   setCompanyChatInput,
   sendCompanyChatMessage,
@@ -50,6 +52,7 @@ export default function AppOverlayLayer({
         activePage={activePage}
         navigateTo={navigateTo}
         setActivePage={setActivePage}
+        role={controlNavigationRole(user, companyContext)}
         C={theme}
       />
       {showChatPanel && (
