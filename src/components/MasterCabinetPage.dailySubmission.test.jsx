@@ -324,3 +324,57 @@ test('с пустого склада мастер открывает форму 
   expect(setActivePage).toHaveBeenCalledWith('supply');
   expect(setShowSupplyForm).toHaveBeenCalledWith(true);
 });
+
+test.each(['мастер','бригадир','субподрядчик'])('the first working screen for %s starts with the existing work entry, not expense or finance summaries', role => {
+  const setActivePage = jest.fn();
+  const setShowSupplyForm = jest.fn();
+  renderCabinet([estimate], [contractItem], {
+    user:{id:9,name:'Тестовый исполнитель',role},
+    setActivePage, setShowSupplyForm,
+  });
+  const workEntry = screen.getByRole('region',{name:'Добавить работы'});
+  const summaries = [
+    screen.getByText('✅ Принято'),
+    screen.getByText(/Свои траты на стройке/),
+    screen.getByText(/Не хватает материала/),
+    screen.getByRole('heading',{name:'Последние работы'}),
+  ];
+  summaries.forEach(summary => {
+    expect(workEntry.contains(summary)).toBe(false);
+    expect(workEntry.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  expect(workEntry).toContainElement(screen.getByPlaceholderText('сегодня, м2'));
+  expect(screen.getAllByPlaceholderText('сегодня, м2')).toHaveLength(1);
+  expect(workEntry).toContainElement(screen.getByRole('button',{name:'Сформировать работы в один акт'}));
+  const menu = screen.getByRole('navigation',{name:'Меню'});
+  expect(menu.textContent).toMatch(/Работы.*Поруч.*Склад.*Снабжение/);
+  fireEvent.click(screen.getByRole('button',{name:'Заявка на материал'}));
+  expect(setActivePage).toHaveBeenCalledWith('supply');
+  expect(setShowSupplyForm).toHaveBeenCalledWith(true);
+});
+
+test('the first working section preserves the existing picker and opens only its selected object', async () => {
+  const setMasterProjectId=jest.fn();
+  const setSelectedWorks=jest.fn();
+  const loadPricelistItems=jest.fn();
+  renderCabinet([], [], {
+    user:{id:9,name:'Тестовый мастер',role:'мастер',assignedProjects:['Секция А','Секция Б','Архив']},
+    projects:[
+      {id:11,name:'Секция А',status:'В работе',pricelistId:101},
+      {id:12,name:'Секция Б',status:'В работе',pricelistId:102},
+      {id:13,name:'Архив',archived:true},
+      {id:14,name:'Другой объект',status:'В работе'},
+    ],
+    masterProjectId:'', setMasterProjectId,setSelectedWorks,loadPricelistItems,
+  });
+  const entry = screen.getByRole('region',{name:'Добавить работы'});
+  fireEvent.click(screen.getByRole('button',{name:/Выберите объект/}));
+  expect(entry).toContainElement(screen.getByRole('button',{name:'Секция А'}));
+  expect(entry).toContainElement(screen.getByRole('button',{name:'Секция Б'}));
+  expect(screen.queryByRole('button',{name:'Архив'})).not.toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Другой объект'})).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Секция Б'}));
+  await waitFor(()=>expect(loadPricelistItems).toHaveBeenCalledWith(102));
+  expect(setMasterProjectId.mock.calls).toEqual([['12']]);
+  expect(setSelectedWorks.mock.calls).toEqual([[{}]]);
+});
