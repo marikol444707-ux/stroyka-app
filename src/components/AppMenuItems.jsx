@@ -77,8 +77,11 @@ export const groupMenuItems = (items = [], role) => {
     && original.some(item=>item.id==='projects') && original.some(item=>item.id==='estimates');
   // Navigation composition only: keep the real estimates destination for old
   // links and the editor, and keep the full menu for the estimate specialist.
-  const rows = objectEstimates ? original.filter(item=>item.id!=='estimates')
-    .map(item=>item.id==='projects' ? {...item,pageIds:['projects','estimates']} : item) : original;
+  const objectWeather = ['главный_инженер','прораб'].includes(role)
+    && original.some(item=>item.id==='projects') && original.some(item=>item.id==='weather');
+  const covered = ['projects',...(objectEstimates?['estimates']:[]),...(objectWeather?['weather']:[])];
+  const rows = original.filter(item=>item.id==='projects'||!covered.includes(item.id))
+    .map(item=>item.id==='projects'&&covered.length>1 ? {...item,pageIds:covered} : item);
   const byId = new Map(rows.map(item => [item.id, item]));
   const used = new Set();
   const control = isControlRole(role);
@@ -121,7 +124,7 @@ export const buildAppMenuItems = () => [
   { id: 'users', icon: <Shield size={18} />, label: 'Пользователи' },
 
   { id: 'estimates', icon: <Calculator size={18} />, label: 'Сметы' },
-  { id: 'weather', icon: <CloudSun size={18} />, label: 'Погода / ЖПР' },
+  { id: 'weather', icon: <CloudSun size={18} />, label: 'Погода' },
 
   { id: 'myexpenses', icon: <CreditCard size={18} />, label: 'Мои траты' },
   { id: 'activitylog', icon: <ScrollText size={18} />, label: 'Журнал' },
