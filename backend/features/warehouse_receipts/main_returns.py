@@ -113,6 +113,9 @@ def _state(cur, row, writing):
            or t['supplier_id'] != row['supplier_id'] for t in history):
         conflict('Источник предыдущего возврата изменился')
     returned = sum((t['quantity'] for t in history),Decimal(0))
+    from ..supplier_payments.goods_return_settlement import replaced_quantity
+    returned -= replaced_quantity(cur, row['company_id'], 'main', receipt=row['id'],
+                                  line_index=row['invoice_line_index'])
     stock, available = stock_balance(cur, row, returned, writing)
     return history, returned, stock, available
 
@@ -208,6 +211,8 @@ def _credit(cur, actor, row, identity, data):
         raise HTTPException(404, 'Возврат по этой накладной не найден')
     if day < returned['handed_on']:
         raise HTTPException(400, 'Дата корректировки раньше даты передачи')
+    from ..supplier_payments.goods_return_settlement import assert_credit_allowed, record_credit
+    assert_credit_allowed(cur, company, 'main', identity)
     cur.execute("""SELECT * FROM supplier_main_return_credits WHERE company_id=%s AND return_id=%s""",
                 (company,identity))
     old = cur.fetchone()
@@ -215,6 +220,7 @@ def _credit(cur, actor, row, identity, data):
     if old:
         if (str(old['request_id']),old['actor_id'],old['document_number'],old['document_date']) == (
                 key,actor['id'],number,day):
+            record_credit(cur, company, 'main', identity, actor['id'], key, number, day)
             return result
         conflict('Возврат уже зачтён')
     from ..supplier_payments.settlements import credits
@@ -223,6 +229,7 @@ def _credit(cur, actor, row, identity, data):
     cur.execute("""INSERT INTO supplier_main_return_credits
         (company_id,supplier_invoice_id,return_id,document_number,document_date,actor_id,request_id)
         VALUES (%s,%s,%s,%s,%s,%s,%s)""",(company,invoice,identity,number,day,actor['id'],key))
+    record_credit(cur, company, 'main', identity, actor['id'], key, number, day)
     return result
 
 
@@ -259,9 +266,12 @@ def register_main_returns(app, deps):
                 if action == 'handover':
                     return _handover(cur,actor,row,state,data)
                 history, returned, _, available = state
-                items = [dict(id=t['id'],documentNumber=t['document_number'],documentDate=t['handed_on'].isoformat(),
+                from ..supplier_payments.goods_return_settlement import load_settlements, project_item
+                settlements = load_settlements(cur, company, 'main', [t['id'] for t in history])
+                items = [project_item(dict(id=t['id'],documentNumber=t['document_number'],documentDate=t['handed_on'].isoformat(),
                               quantity=str(t['quantity']),adjusted=bool(t['adjustment']),
-                              **(dict(amount=str(t['amount']),adjustment=t['adjustment']) if finance else {}))
+                              **(dict(amount=str(t['amount']),adjustment=t['adjustment']) if finance else {})),
+                              settlements.get(t['id']), finance)
                          for t in history]
                 return dict(warehouseInvoiceId=receipt,lotId=row['lot_id'],number=row['number'],unit=row['unit'],material=row['material_name'],
                             invoiceLineIndex=index,available=str(available),returned=str(returned),items=items,
@@ -292,6 +302,25 @@ def register_main_returns(app, deps):
     def main_credit(company_id:int, receipt_id:int, line_index:int, return_id:int, data:dict,
                     request:Request, response:Response, user:dict=Depends(deps['get_current_user'])):
         return run(request,response,user,company_id,receipt_id,line_index,data,return_id)
+
+    @app.post(path+'/{return_id}/settlement')
+    def main_settlement(company_id:int, receipt_id:int, line_index:int, return_id:int, data:dict,
+                        request:Request, response:Response, user:dict=Depends(deps['get_current_user'])):
+        from ..supplier_payments.goods_return_settlement import apply_main, settlement_document
+        _headers(request, company_id)
+        _query(request, ())
+        response.headers['Cache-Control'] = 'no-store'
+        kind = (data or {}).get('kind')
+        action = 'handover' if kind == 'replace_receive' else 'credit'
+        conn = deps['get_db']()
+        try:
+            conn.autocommit = False
+            with conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+                actor, _, _ = _authority(cur, deps, user, company_id, action)
+        finally:
+            conn.close()
+        settlement_document(data)
+        return apply_main(deps, user, company_id, receipt_id, line_index, return_id, data, actor)
 
 
 def main_return_lines(cur, receipts, actors, warehouse_roles):

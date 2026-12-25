@@ -2978,6 +2978,15 @@ def init_db():
             )
         ensure_company_money_schema(ensure_cur)
         ensure_tool_custody_schema(ensure_cur)
+        try:
+            from backend.features.supplier_payments.goods_return_schema import (
+                ensure_goods_return_settlement_schema,
+            )
+        except ModuleNotFoundError:
+            from features.supplier_payments.goods_return_schema import (
+                ensure_goods_return_settlement_schema,
+            )
+        ensure_goods_return_settlement_schema(ensure_cur)
     finally:
         ensure_cur.close()
     try:
