@@ -24,6 +24,7 @@ export default function EstimatesListView({
   isGlobalEstimateTemplate,
   isArchivedEstimate,
   estimateGroupKey,
+  projectGroupForEstimate,
   activeEstimateFromList,
   estimateUpdatedTs,
   estimateTypeIcon,
@@ -45,10 +46,15 @@ export default function EstimatesListView({
   const normal = (estimatesList || []).filter(e => !isGlobalEstimateTemplate(e) || e.status === 'Активная');
   const templates = (estimatesList || []).filter(e => isGlobalEstimateTemplate(e) && e.status !== 'Активная');
   const groups = {};
+  const displayProject = e => projectGroupForEstimate?.(e) || {
+    key:e?.projectName || 'Без объекта', label:e?.projectName || 'Без объекта',
+  };
+  const projectLabels = new Map();
 
   normal.forEach(e => {
     if (!showArchivedEstimates && isArchivedEstimate(e)) return;
-    const key = estimateGroupKey(e);
+    const project = displayProject(e);
+    const key = JSON.stringify([project.key,estimateGroupKey(e)]);
     if (!groups[key]) groups[key] = [];
     groups[key].push(e);
   });
@@ -62,9 +68,10 @@ export default function EstimatesListView({
   const projectGroups = {};
   grouped.forEach(([key, items]) => {
     const active = activeEstimateFromList(items);
-    const projectName = active?.projectName || items[0]?.projectName || 'Без объекта';
-    if (!projectGroups[projectName]) projectGroups[projectName] = [];
-    projectGroups[projectName].push([key, items]);
+    const project = displayProject(active || items[0]);
+    projectLabels.set(project.key,project.label);
+    if (!projectGroups[project.key]) projectGroups[project.key] = [];
+    projectGroups[project.key].push([key, items]);
   });
 
   const groupedByProject = Object.entries(projectGroups).sort((a, b) => {
@@ -120,7 +127,7 @@ export default function EstimatesListView({
           btnGr={btnGr}
           btnO={btnO}
           btnR={btnR}
-          projectName={projectName}
+          projectName={projectLabels.get(projectName) || projectName}
           groups={projectEstimateGroups}
           isOpen={isProjectOpen(projectName)}
           onToggle={() => toggleProjectOpen(projectName)}
