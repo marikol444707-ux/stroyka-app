@@ -2,8 +2,9 @@
 
 from ..money import amount_column
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
-import psycopg2
+from pydantic import BaseModel, Field, StrictBool, StringConstraints
+from typing import Annotated, Optional
+import psycopg2.extras
 
 def register_pricelists_module(app, deps):
     PRICELIST_MANAGE_ROLES = deps['PRICELIST_MANAGE_ROLES']
@@ -21,6 +22,17 @@ def register_pricelists_module(app, deps):
         description: str = ""
         forWho: str = ""
         coefficient: float = 1.0
+
+    class ReviewedItem(BaseModel):
+        name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+        unit: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
+        price: float = Field(strict=True, gt=0, allow_inf_nan=False)
+        category: str = ""
+
+    class CreatePricelistModel(PricelistModel):
+        draftCompanyId: Optional[int] = None
+        pricesConfirmed: StrictBool = False
+        reviewedItems: Optional[list[ReviewedItem]] = Field(default=None, min_length=1, max_length=60)
 
     class CopyPricelistModel(BaseModel):
         name: str
@@ -55,14 +67,35 @@ def register_pricelists_module(app, deps):
         return [dict(r) for r in rows]
 
     @router.post("/pricelists")
-    def create_pricelist(p: PricelistModel, _current_user: dict = Depends(require_roles(*PRICELIST_MANAGE_ROLES))):
+    def create_pricelist(p: CreatePricelistModel, _current_user: dict = Depends(require_roles(*PRICELIST_MANAGE_ROLES))):
+        company_id = _current_user["companyId"]
+        if p.reviewedItems is not None or p.draftCompanyId is not None or p.pricesConfirmed:
+            if not p.reviewedItems or not p.pricesConfirmed:
+                raise HTTPException(422, "Подтвердите проверку позиций и цен")
+            if not company_id or p.draftCompanyId != company_id:
+                raise HTTPException(409, "Компания изменилась. Откройте черновик заново")
+            if not p.name.strip() or not 0.5 <= p.coefficient <= 3:
+                raise HTTPException(422, "Проверьте название и коэффициент прайса")
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
-        cur.execute("INSERT INTO pricelists (company_id,name,description,for_who,coefficient) VALUES (%s,%s,%s,%s,%s) RETURNING id,name,description,for_who as \"forWho\",coefficient",
-                    (_current_user["companyId"],p.name,p.description,p.forWho,p.coefficient))
-        row = cur.fetchone()
-        conn.close()
-        return dict(row)
+        try:
+            conn.autocommit = False
+            cur.execute("""INSERT INTO pricelists (company_id,name,description,for_who,coefficient)
+                           VALUES (%s,%s,%s,%s,%s) RETURNING id,name,description,for_who as "forWho",coefficient""",
+                        (company_id, p.name, p.description, p.forWho, p.coefficient))
+            row = cur.fetchone()
+            for item in p.reviewedItems or []:
+                cur.execute("""INSERT INTO pricelist_items (pricelist_id,name,unit,price,category,specialization)
+                               VALUES (%s,%s,%s,%s,%s,%s)""",
+                            (row["id"], item.name, item.unit, item.price, item.category, p.forWho))
+            conn.commit()
+            return dict(row)
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            cur.close()
+            conn.close()
 
     @router.put("/pricelists/{id}")
     def update_pricelist(id: int, p: PricelistModel, _current_user: dict = Depends(require_roles(*PRICELIST_MANAGE_ROLES))):

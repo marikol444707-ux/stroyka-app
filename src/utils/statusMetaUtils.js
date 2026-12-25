@@ -1,5 +1,4 @@
 import { C } from '../constants/uiTheme';
-import { activeEstimateFromList } from './estimateUtils';
 import { fmtMeasure, toNum } from './measureUtils';
 
 export const estimateReconciliationStatusView = (status) => {
@@ -24,11 +23,10 @@ export const workJournalEstimateStatusMeta = (status) => {
   return {color:C.info,bg:C.infoLight,border:C.infoBorder};
 };
 
-export const estimateStatusView = (est, groupItems = []) => {
+export const estimateStatusView = (est) => {
   const status = est?.status || 'Черновик';
   if (status === 'Активная') return {label:'Активная', color:C.success, bg:C.successLight, border:C.successBorder};
   if (status === 'Архив') return {label:'Архив', color:C.textMuted, bg:C.bgGray, border:C.border};
-  if (activeEstimateFromList(groupItems)?.id === est?.id) return {label:'Используется', color:C.info, bg:C.infoLight, border:C.infoBorder};
   return {label:'Черновик', color:C.warning, bg:C.warningLight, border:C.warningBorder};
 };
 

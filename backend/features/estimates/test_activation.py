@@ -22,7 +22,8 @@ class EstimateActivationRoleTests(unittest.TestCase):
         routes = (ROOT / "backend/features/estimates/routes.py").read_text(encoding="utf-8")
         generation = (ROOT / "backend/features/estimate_generation/routes.py").read_text(encoding="utf-8")
         self.assertEqual(routes.count("can_activate_estimate("), 3)
-        self.assertIn("can_activate_estimate(", generation)
+        self.assertNotIn("supersede_other_active_estimates", generation)
+        self.assertIn('status = "Черновик"', generation)
         self.assertNotIn(
             'status == "Активная" and actor.get("role") not in LEADERSHIP_ROLES',
             routes,

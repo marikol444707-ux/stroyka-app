@@ -1,18 +1,7 @@
 import React from 'react';
 import { Bot, Plus, Search } from 'lucide-react';
 
-const emptyGenerateEstimateForm = {
-  description: '',
-  projectId: '',
-  projectName: '',
-  pricelistId: '',
-  area: '',
-  name: '',
-  version: '1.0',
-  smetaType: 'Заказчик',
-  workPackage: 'Основная',
-  status: 'Активная',
-};
+import { createGenerateEstimateForm } from '../features/estimates/estimateInitialForms';
 
 export default function EstimatesListToolbar({
   C,
@@ -28,11 +17,8 @@ export default function EstimatesListToolbar({
   projectOptions = [],
   projectFilter = '',
   setProjectFilter = () => {},
-  showLeadership = false,
-  canActivate,
   canCreate,
 }) {
-  const allowActiveStatus = canActivate == null ? showLeadership : canActivate;
   return (
     <>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'15px',flexWrap:'wrap',gap:'10px'}}>
@@ -40,7 +26,7 @@ export default function EstimatesListToolbar({
         {canCreate && <div className="section-actions" style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
           <button
             onClick={() => {
-              setGenerateForm({...emptyGenerateEstimateForm, status: allowActiveStatus ? 'Активная' : 'Черновик'});
+              setGenerateForm(createGenerateEstimateForm());
               setShowGenerateEstimate(true);
             }}
             style={{...btnB,backgroundColor:'#10b981',color:'white',borderColor:'#059669'}}
