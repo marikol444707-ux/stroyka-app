@@ -8,7 +8,7 @@ jest.mock('./SupplyRequestsList', () => ({ list }) => <div data-testid="request-
 jest.mock('./SupplyRequestForm', () => () => <div data-testid="request-form">Форма заявки</div>);
 jest.mock('./SupplySuppliersPanel', () => () => <div data-testid="supplier-list">Карточки поставщиков</div>);
 jest.mock('./SupplyCatalogPanel', () => () => <div data-testid="catalog-list">Каталог товаров</div>);
-jest.mock('./SupplySupplierInvoicesPanel', () => () => <div data-testid="invoice-list">Реестр счетов</div>);
+jest.mock('./SupplySupplierInvoicesPanel', () => ({canPay}) => <div data-testid="invoice-list" data-can-pay={String(canPay)}>Реестр счетов</div>);
 jest.mock('./SupplyDeliveriesPanel', () => () => <div data-testid="delivery-list">Реестр поставок</div>);
 jest.mock('../features/supply/SupplyClaims', () => () => null);
 jest.mock('../features/participant-support/MyParticipantTickets', () => () => null);
@@ -127,4 +127,18 @@ test('existing approved destination and source list still work for the supply sp
   expect(screen.queryByText('Тестовая новая')).not.toBeInTheDocument();
   fireEvent.click(queue().getByRole('button', {name:'📋 Все'}));
   expect(screen.getByText('Тестовая новая')).toBeInTheDocument();
+});
+
+test.each([
+  ['all', 'Заявки', 'request-list'],
+  ['catalog', 'Поставщики', 'catalog-list'],
+  ['deliveries', 'Поставки', 'delivery-list'],
+  ['invoices', 'Счета', 'invoice-list'],
+])('the supply specialist first-screen destination %s opens the real existing tab without a finance grant', (initialTab,label,panel) => {
+  const select = jest.fn();
+  render(<Harness role="снабженец" initialTab={initialTab} onSelect={select}/>);
+  expect(nav().getByRole('button',{name:label})).toHaveAttribute('aria-pressed','true');
+  expect(screen.getByTestId(panel)).toBeInTheDocument();
+  expect(select).not.toHaveBeenCalled();
+  if (initialTab === 'invoices') expect(screen.getByTestId(panel)).toHaveAttribute('data-can-pay','false');
 });

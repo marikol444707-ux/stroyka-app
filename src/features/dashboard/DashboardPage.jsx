@@ -331,7 +331,14 @@ export default function DashboardPage({
   };
   const canOpenSiteSupply = isSiteWorkRole && typeof actions.canAccess === 'function'
     && actions.canAccess('supply') && typeof setSupplyTab === 'function';
-  const openSiteSupplyTab = tab => {
+  // SupplyPage uses the session role for its tab set. Keep the specialist
+  // shortcuts in a confirmed, matching company context; do not override it.
+  const canOpenSupplyWork = hasCompanyWorkContext && !companyContext?.error
+    && (companyContext?.mode !== 'company' || Boolean(companyContext?.selectedCompany))
+    && currentUserRole === 'снабженец' && subscriptionRole === 'снабженец'
+    && typeof actions.canAccess === 'function' && actions.canAccess('supply')
+    && typeof setSupplyTab === 'function';
+  const openWorkSupplyTab = tab => {
     if (!actions.canAccess('supply')) return;
     safeNavigateTo('supply');
     safeSetSupplyTab(tab);
@@ -400,7 +407,7 @@ export default function DashboardPage({
   };
   const dashboardExtraKey = 'dashboard-extra-panels';
   const showDashboardExtra = !isMobile || !!mobileExpandedRenderListsState[dashboardExtraKey];
-  const showSupplyDashboard = showDashboardExtra && ['директор','зам_директора','бухгалтер','прораб','кладовщик','снабженец'].includes(currentUserRole);
+  const showSupplyDashboard = showDashboardExtra && ['директор','зам_директора','бухгалтер','прораб','кладовщик'].includes(currentUserRole);
   const supplyPendingRequests = showDashboardExtra ? supplyRequestsList.filter(r=>{
     if (currentUserRole==='прораб') return r.status==='Новая';
     if (currentUserRole==='кладовщик') return r.status==='Утверждена';
@@ -442,20 +449,35 @@ export default function DashboardPage({
           <button type="button" style={workShortcutStyle} onClick={openEstimateRegister}>Сметы</button>
         </nav>
       )}
+      {canOpenSupplyWork && (
+        <nav aria-label="Рабочие разделы снабженца" style={{display:'grid',gridTemplateColumns:isMobile?'repeat(2,minmax(0,1fr))':'repeat(4,minmax(0,1fr))',gap:8,margin:'0 0 16px'}}>
+          {[
+            { label:'Заявки и КП', tab:'all', detail:showDashboardExtra ? 'В работе: '+supplyPendingRequests.length+' · Получено КП: '+supplyOffersToReview.length : '' },
+            { label:'Каталоги и цены', tab:'catalog' },
+            { label:'Поставки', tab:'deliveries' },
+            { label:'Счета', tab:'invoices', detail:showDashboardExtra ? 'Не закрыто: '+supplyInvoicesToPay.length : '' },
+          ].map(link => (
+            <button key={link.tab} type="button" style={{...workShortcutStyle,display:'flex',flexDirection:'column',justifyContent:'center',alignItems:'center',gap:4}} onClick={()=>openWorkSupplyTab(link.tab)}>
+              <span>{link.label}</span>
+              {link.detail && <span style={{fontSize:11,fontWeight:500,color:'#cbd5e1'}}>{link.detail}</span>}
+            </button>
+          ))}
+        </nav>
+      )}
       <DashboardStatsGrid isMobile={isMobile} showMoney={showMoney} dashboardProjects={dashboardProjects} budgetTotal={dashboardBudgetTotal} avgProg={avgProg} progressLabel={progressLabel} totalDone={totalDone} totalExpenses={typeof projectBudgetSpent==='function' ? totalDone : dashboardAccountingExpenses} setActivePage={safeSetActivePage} navigateTo={safeNavigateTo} setAccountingTab={safeSetAccountingTab}/>
       {canSeeFinanceSummary && <DirectorSummaryPanel isMobile={isMobile} summaryState={directorSummary.state} recordsState={directorSummary.recordsState} onOpenMetric={directorSummary.openMetric} onCloseMetric={directorSummary.closeMetric} onOpenRecord={openDirectorSummaryRecord} onOpenHistory={()=>directorSummary.openMetric('history')}/>}
       {!companyContext?.loading && <DirectorSectionLinks isMobile={isMobile} role={subscriptionRole} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>}
       {canOpenSiteSupply && (
         <nav aria-label="Снабжение по объектам" style={{display:'flex',flexWrap:'wrap',gap:8,margin:'0 0 16px'}}>
-          <button type="button" style={workShortcutStyle} onClick={()=>openSiteSupplyTab('all')}>Заявки</button>
-          <button type="button" style={workShortcutStyle} onClick={()=>openSiteSupplyTab('deliveries')}>Поставки</button>
+          <button type="button" style={workShortcutStyle} onClick={()=>openWorkSupplyTab('all')}>Заявки</button>
+          <button type="button" style={workShortcutStyle} onClick={()=>openWorkSupplyTab('deliveries')}>Поставки</button>
         </nav>
       )}
       <PlacementPortal API={API} user={user} companyContext={companyContext}
         requests={supplyRequestsList} openKp={actions.openRequestKpModal}/>
       <PilotOffer API={API} user={user} companyContext={companyContext}/>
       {showDashboardExtra&&<DashboardDirectorAiPanel API={API} sabyCompanyId={sabyCompanyId} projects={projectsList} isLeadership={isLeadershipUser} latestDailyBriefState={latestDailyBriefState} directorSkillCards={directorSkillCards} dailyReportDate={dailyReportDate} setDailyReportDate={safeSetDailyReportDate} canUseDirectorAgent={canUseDirectorAgent} directorAgentLoading={directorAgentLoading} askDirectorAgent={safeAskDirectorAgent} directorAgentQuestion={directorAgentQuestion} setDirectorAgentQuestion={safeSetDirectorAgentQuestion} isMobile={isMobile} directorAgentAnswer={directorAgentAnswer} directorAgentError={directorAgentError} directorAgentSteps={directorAgentSteps}/>}
-      {showDashboardExtra&&<DashboardSupplyPanel showSupplyDashboard={showSupplyDashboard} user={user} openSupplyDashboard={openSupplyDashboard} supplyPendingRequests={supplyPendingRequests} supplyOffersToReview={supplyOffersToReview} supplyInvoicesToPay={supplyInvoicesToPay} supplyInvoiceDebt={supplyInvoiceDebt}/>}
+      {showSupplyDashboard&&<DashboardSupplyPanel showSupplyDashboard={showSupplyDashboard} user={user} openSupplyDashboard={openSupplyDashboard} supplyPendingRequests={supplyPendingRequests} supplyOffersToReview={supplyOffersToReview} supplyInvoicesToPay={supplyInvoicesToPay} supplyInvoiceDebt={supplyInvoiceDebt}/>}
       <div style={{display:'grid',gridTemplateColumns:isMobile?'minmax(0,1fr)':'1.3fr 0.7fr',gap:isMobile?'10px':'16px'}}>
         <div style={{background:'rgba(17,24,39,.88)',border:'1px solid rgba(148,163,184,.18)',borderRadius:isMobile?'14px':'22px',padding:isMobile?'12px':'20px',minWidth:0,backdropFilter:isMobile?'none':'blur(24px)'}}>
           <h2 style={{margin:isMobile?'0 0 10px':'0 0 16px',fontSize:isMobile?'16px':'18px',color:'#f8fafc'}}>Ключевые объекты</h2>
