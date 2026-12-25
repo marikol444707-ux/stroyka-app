@@ -33,9 +33,10 @@ class OneActiveEstimateMigrationTests(unittest.TestCase):
         config = Config(str(ROOT / "alembic.ini"))
         config.set_main_option("script_location", str(ROOT / "migrations"))
         graph = ScriptDirectory.from_config(config)
-        self.assertEqual(graph.get_heads(), ["0177_one_active_estimate"])
+        self.assertEqual(graph.get_heads(), ["0178_project_document_lifecycle"])
         revision = graph.get_revision("0177_one_active_estimate")
         self.assertEqual(revision.down_revision, "0176_staff_assignment_history")
+        self.assertEqual(graph.get_revision("0178_project_document_lifecycle").down_revision, "0177_one_active_estimate")
         self.assertLessEqual(len(revision.revision), 32)
 
     def test_upgrade_is_idempotent_and_does_not_drop_history(self):
