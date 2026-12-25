@@ -26,6 +26,65 @@ def owned_snapshot(raw, document_id, company_id, project_name, journal_id, work_
     return snapshot
 
 
+def _project_snapshot(raw, document_id, company_id, project_id):
+    try:
+        snapshot = json.loads(raw) if isinstance(raw, str) else raw
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(snapshot, dict):
+        return None
+    if (type(snapshot.get('id')) is not int or snapshot['id'] != document_id
+            or type(snapshot.get('company_id')) is not int
+            or snapshot['company_id'] != company_id
+            or snapshot.get('project_id') != project_id):
+        return None
+    return snapshot
+
+
+def _read_project_documents(cur, scope, actors, roles, limited_companies, *,
+                            version_id=None, document_id=None, detail=False, remaining=200):
+    clauses, params = [], []
+    for actor in actors:
+        where, values = scope.visible([actor], roles)
+        role = actor.get('role')
+        if role == 'заказчик':
+            where += " AND d.side='customer'"
+        elif role in ('мастер', 'субподрядчик', 'бригадир'):
+            where += " AND d.side='contractor' AND (d.counterparty=%s OR d.created_by_user_id=%s)"
+            values.extend([actor.get('name') or '', actor.get('id')])
+        clauses.append('(' + where + ')')
+        params.extend(values)
+    query = ("SELECT v.id,v.document_type,v.document_id,v.version_label,v.snapshot_json,"
+             "v.changed_by,v.change_reason,v.created_at,d.company_id,d.project_id "
+             "FROM document_versions v JOIN project_documents d "
+             "ON v.document_type='project_document' AND d.id=v.document_id "
+             "JOIN projects p ON p.id=d.project_id AND p.company_id=d.company_id "
+             "WHERE (" + (' OR '.join(clauses) or 'FALSE') + ')'
+             " AND (v.company_id IS NULL OR v.company_id=d.company_id)"
+             " AND COALESCE(d.sign_status,'')<>'Аннулирован'")
+    for column, value in [('v.id', version_id), ('v.document_id', document_id)]:
+        if value is not None:
+            query += ' AND ' + column + '=%s'
+            params.append(value)
+    cur.execute(query + ' ORDER BY v.created_at DESC,v.id DESC LIMIT %s', (*params, remaining))
+    result = []
+    for row in cur:
+        snapshot = _project_snapshot(row[4], row[2], row[8], row[9])
+        if snapshot is None:
+            continue
+        limited = row[8] in limited_companies
+        item = dict(id=row[0], documentType=row[1], documentId=row[2], versionLabel=row[3],
+                    changedBy='' if limited else row[5] or '',
+                    changeReason='' if limited else row[6] or '', createdAt=str(row[7]))
+        if detail:
+            public = {k: v for k, v in snapshot.items()
+                      if k not in ('amount', 'notes', 'party_snapshot_hash')
+                      and not isinstance(v, (dict, list))}
+            item['snapshot'] = public if limited else snapshot
+        result.append(item)
+    return result
+
+
 def register_document_versions_module(app, deps):
     scope = deps['record_scope']
     authenticated = deps['get_current_user']
@@ -61,12 +120,13 @@ def register_document_versions_module(app, deps):
                 query += ' AND ' + column + '=%s'
                 params.append(value)
         cur.execute(query + ' ORDER BY v.created_at DESC,v.id DESC LIMIT 200', params)
+        hidden_rows = list(cur)
         limited_companies = {
             int(actor.get('companyId') or actor.get('company_id') or 0) for actor in actors
             if actor.get('role') in EXTERNAL_ROLES or actor.get('role') in ('прораб', 'стройконтроль', 'технадзор')
         }
         result = []
-        for row in cur:
+        for row in hidden_rows:
             snapshot = owned_snapshot(row[4], row[2], row[8], row[9], row[10], row[11])
             if snapshot is None:
                 continue
@@ -80,6 +140,11 @@ def register_document_versions_module(app, deps):
             result.append(item)
             if len(result) >= 200:
                 break
+        if document_type in (None, 'project_document') and len(result) < 200:
+            result.extend(_read_project_documents(
+                cur, scope, actors, roles, limited_companies,
+                version_id=version_id, document_id=document_id, detail=detail,
+                remaining=200 - len(result)))
         return result
 
     @app.get('/document-versions')

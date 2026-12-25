@@ -6276,6 +6276,19 @@
         }
       ],
       "methods": [
+        "GET"
+      ],
+      "path": "/project-documents/review-queue"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "_current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "DELETE"
       ],
       "path": "/project-documents/{id}"
@@ -6292,6 +6305,45 @@
         "PUT"
       ],
       "path": "/project-documents/{id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "_current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/project-documents/{id}/archive"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "_current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/project-documents/{id}/review"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "_current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/project-documents/{id}/submit"
     },
     {
       "dependencies": [

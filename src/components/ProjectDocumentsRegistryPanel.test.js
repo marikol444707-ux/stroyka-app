@@ -81,6 +81,37 @@ describe('ProjectDocumentsRegistryPanel', () => {
     });
   });
 
+  it('keeps archived documents out of the active registry', () => {
+    const props = buildProps({
+      showDocForm: false,
+      user: {name: 'Директор', role: 'директор'},
+      projectDocuments: [
+        {id: 1, projectName: 'Лицей', side: 'customer', docType: 'Договор', number: '1', signStatus: 'Не подписан', archivedAt: ''},
+        {id: 2, projectName: 'Лицей', side: 'customer', docType: 'Акт', number: '2', signStatus: 'Подписан', archivedAt: '2026-12-20'},
+      ],
+    });
+    const {getByText, queryByText} = render(<ProjectDocumentsRegistryPanel {...props}/>);
+    expect(getByText(/Договор № 1/)).toBeInTheDocument();
+    expect(queryByText(/Акт № 2/)).toBeNull();
+    fireEvent.click(getByText('Архив'));
+    expect(getByText(/Акт № 2/)).toBeInTheDocument();
+    expect(queryByText(/Договор № 1/)).toBeNull();
+  });
+
+  it('does not offer scan replacement after the signed copy is fixed', () => {
+    const props = buildProps({
+      showDocForm: false,
+      user: {name: 'Директор', role: 'директор'},
+      projectDocuments: [{
+        id: 9, projectName: 'Лицей', side: 'contractor', docType: 'Акт выполненных работ',
+        number: '7', signStatus: 'Подписан', scanUrl: '/tenant-files/9/content', signedScanUrl: '/tenant-files/9/content',
+      }],
+    });
+    const {container, queryByLabelText} = render(<ProjectDocumentsRegistryPanel {...props}/>);
+    expect(container.querySelector('input[type="file"]')).toBeNull();
+    expect(queryByLabelText('Удалить запись')).toBeNull();
+  });
+
   it('starts a clean next version from a frozen customer contract', () => {
     const props=buildProps({
       showDocForm:false,
@@ -310,7 +341,9 @@ test('site control can read a technical draft without file or deletion actions',
   const props=buildProps({user:{role:'стройконтроль'}, projectDocuments:[doc]});
   const {getByText, container} = render(<ProjectDocumentsRegistryPanel {...props}/>);
   expect(getByText(/Схема № 42/)).toBeInTheDocument();
-  expect(container.querySelector('input,button,select')).toBeNull();
+  expect(container.querySelector('input,select')).toBeNull();
+  expect(container.querySelector('button[aria-label="Удалить запись"]')).toBeNull();
+  expect([...container.querySelectorAll('button')].every(button => ['Активные', 'Архив'].includes(button.textContent))).toBe(true);
 });
 
 jest.mock('../utils/actionDialogs', () => ({

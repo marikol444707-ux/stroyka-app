@@ -84,7 +84,10 @@ export default function ProjectDocumentsRegistryPanel({
   btnR,
 }) {
   const [docError, setDocError] = useState('');
+  const [archiveView, setArchiveView] = useState(false);
+  const [returnDraft, setReturnDraft] = useState(null);
   const readOnly = user?.role === 'стройконтроль';
+  const canApprove = ['директор', 'зам_директора'].includes(user?.role);
   const showAmounts = !['прораб', 'технадзор', 'стройконтроль'].includes(user?.role);
   const belongs = doc => {
     const owner=doc.companyId ?? doc.company_id;
@@ -210,6 +213,21 @@ export default function ProjectDocumentsRegistryPanel({
     await loadAll();
   };
 
+  const postLifecycle = async (doc, path, body) => {
+    const response = await fetch(API + '/project-documents/' + doc.id + path, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body || {}),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      alert(result.detail || 'Не удалось изменить документ');
+      return false;
+    }
+    await loadAll();
+    return true;
+  };
+
   const createNextVersion = doc => {
     setNewProjectDoc({
       ...createProjectDocumentForm(),
@@ -249,11 +267,15 @@ export default function ProjectDocumentsRegistryPanel({
       {projectId && (readOnly || user?.role==='директор') && projectDocuments.some(d=>belongs(d) && (d.scanUrl || d.originalApprovalRequired)) &&
         <ControlOriginals key={projectId+':'+user.id+':'+user.role} projectId={projectId} director={!readOnly}
           fileSrc={fileSrc} docs={projectDocuments.filter(belongs)}/>}
-      {!readOnly && <div style={{display: 'flex', justifyContent: 'flex-end', marginBottom: '12px'}}>
-        <button onClick={toggleNewDocument} style={btnO}>
+      <div style={{display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: '12px'}}>
+        <div style={{display: 'flex', gap: 8}}>
+          <button type="button" style={btnG} aria-pressed={!archiveView} onClick={() => setArchiveView(false)}>Активные</button>
+          <button type="button" style={btnG} aria-pressed={archiveView} onClick={() => setArchiveView(true)}>Архив</button>
+        </div>
+        {!readOnly && !archiveView && <button onClick={toggleNewDocument} style={btnO}>
           <Plus size={14}/>Добавить документ
-        </button>
-      </div>}
+        </button>}
+      </div>
 
       {!readOnly && showDocForm && (
         <div style={{...card, padding: '18px', marginBottom: '14px'}}>
@@ -327,7 +349,13 @@ export default function ProjectDocumentsRegistryPanel({
             context="project-contract-documents"
             entityType="project_document"
             currentFields={newProjectDoc}
-            onApplyProjectDocument={patch => setNewProjectDoc(prev => ({ ...prev, ...patch }))}
+            onApplyProjectDocument={patch => setNewProjectDoc(prev => {
+              const next = {...prev};
+              Object.entries(patch || {}).forEach(([key, value]) => {
+                if (next[key] === undefined || next[key] === null || next[key] === '') next[key] = value;
+              });
+              return next;
+            })}
           />
           {docError && <p role="alert" style={{color: C.danger, fontSize: '12px'}}>{docError}</p>}
           <div style={{alignItems:'center',flexWrap:'wrap',display: 'flex', gap: '8px', marginTop: '12px'}}>
@@ -346,7 +374,8 @@ export default function ProjectDocumentsRegistryPanel({
         </div>)}
       </section>}
       {GROUPS.map(group => {
-        const docs = projectDocuments.filter(d => belongs(d) && d.side === group.key);
+        const docs = projectDocuments.filter(d => belongs(d) && d.side === group.key
+          && Boolean(d.archivedAt) === archiveView);
 
         return (
           <div key={group.key} style={{...card, padding: '16px', marginBottom: '12px'}}>
@@ -361,8 +390,9 @@ export default function ProjectDocumentsRegistryPanel({
               return (
                 <div key={doc.id} style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', padding: '8px 0', borderBottom: '1px solid ' + C.border, flexWrap: 'wrap'}}>
                   <div style={{flex: 1, minWidth: 0}}>
-                    <b style={{fontSize: '12px', color: C.text}}>{doc.docType}{doc.number ? ' № ' + doc.number : ''}{doc.contractVersion ? ' · версия ' + doc.contractVersion : ''}</b>
-                    <p style={{color: C.textSec, margin: '2px 0', fontSize: '11px'}}>{[doc.docDate, doc.counterparty, doc.notes].filter(Boolean).join(' · ') || '—'}</p>
+                    <b style={{fontSize: '12px', color: C.text}}>{doc.docType}{doc.number ? ' № ' + doc.number : ''}{doc.contractVersion ? ' · версия ' + doc.contractVersion : ''}{doc.contentVersion ? ' · ред. ' + doc.contentVersion : ''}</b>
+                    <p style={{color: C.textSec, margin: '2px 0', fontSize: '11px'}}>{[doc.docDate, doc.counterparty, doc.notes, doc.reviewStatus].filter(Boolean).join(' · ') || '—'}</p>
+                    {doc.reviewReason && <p style={{color: C.warning, margin: '2px 0', fontSize: '11px'}}>Возврат: {doc.reviewReason}{doc.reviewDueAt ? ' · срок ' + doc.reviewDueAt : ''}</p>}
                     {showAmounts&&isCustomerKsAct(doc)&&doc.amount!=null&&<p style={{fontSize:12,margin:'4px 0'}}>За период {rubles(doc.amount)}</p>}
                     {showAmounts&&isKs3(doc)&&doc.partySnapshot?.includedKs2?.length>0&&
                       <p style={{fontSize:12,margin:'4px 0'}}>Включены КС-2 {doc.partySnapshot.includedKs2.map(d=>'№ '+(d.number||d.documentId)+' на '+rubles(d.amount)).join(', ')}</p>}
@@ -384,14 +414,29 @@ export default function ProjectDocumentsRegistryPanel({
                       <Eye size={11}/>Скан
                     </a>
                   )}
-                  {!readOnly && !doc.scanUrl && !doc.partySnapshot && (
+                  {!readOnly && !archiveView && !doc.scanUrl && !doc.partySnapshot && doc.signStatus !== 'Подписан' && (
                     <label style={{...btnG, padding: '4px 8px', fontSize: '11px', cursor: 'pointer', margin: 0}}>
                       📎
                       <input type="file" style={{display: 'none'}} onChange={e => uploadExistingScan(doc, e.target.files[0])}/>
                     </label>
                   )}
-                  {!readOnly&&doc.partySnapshot&&isCustomerContract(doc)&&<SubmitButton type="button" onClick={()=>createNextVersion(doc)} style={{...btnG,padding:'4px 8px',fontSize:'11px'}}>Новая версия</SubmitButton>}
-                  {!readOnly&&doc.scanUrl&&!doc.partySnapshot&&doc.signStatus!=='Подписан'&&(
+                  {!readOnly&&!archiveView&&doc.partySnapshot&&isCustomerContract(doc)&&<SubmitButton type="button" onClick={()=>createNextVersion(doc)} style={{...btnG,padding:'4px 8px',fontSize:'11px'}}>Новая версия</SubmitButton>}
+                  {!readOnly&&!archiveView&&['Черновик','Возвращён',undefined,''].includes(doc.reviewStatus)&&
+                    <SubmitButton type="button" onClick={()=>postLifecycle(doc,'/submit',{contentVersion:doc.contentVersion||1})} style={{...btnG,padding:'4px 8px',fontSize:'11px'}}>На согласование</SubmitButton>}
+                  {canApprove&&!archiveView&&doc.reviewStatus==='На согласовании'&&<>
+                    <SubmitButton type="button" onClick={()=>postLifecycle(doc,'/review',{decision:'approve',contentVersion:doc.contentVersion||1})} style={{...btnO,padding:'4px 8px',fontSize:'11px'}}>Согласовать</SubmitButton>
+                    <button type="button" style={{...btnG,padding:'4px 8px',fontSize:'11px'}} onClick={()=>setReturnDraft({id:doc.id,reason:'',dueAt:''})}>Вернуть</button>
+                  </>}
+                  {returnDraft?.id===doc.id&&<div style={{flexBasis:'100%',display:'flex',gap:8,flexWrap:'wrap'}}>
+                    <input aria-label="Причина возврата" placeholder="Причина возврата" value={returnDraft.reason} onChange={e=>setReturnDraft({...returnDraft,reason:e.target.value})} style={{...inp,marginBottom:0}}/>
+                    <input aria-label="Срок доработки" type="date" value={returnDraft.dueAt} onChange={e=>setReturnDraft({...returnDraft,dueAt:e.target.value})} style={{...inp,marginBottom:0}}/>
+                    <SubmitButton type="button" onClick={async()=>{if(await postLifecycle(doc,'/review',{decision:'return',reason:returnDraft.reason,dueAt:returnDraft.dueAt,assigneeId:doc.createdByUserId,contentVersion:doc.contentVersion||1})) setReturnDraft(null);}} style={{...btnO,padding:'4px 8px',fontSize:'11px'}}>Отправить возврат</SubmitButton>
+                  </div>}
+                  {canApprove&&!archiveView&&(doc.signStatus==='Подписан'||doc.reviewStatus==='Согласован')&&
+                    <SubmitButton type="button" onClick={()=>postLifecycle(doc,'/archive',{})} style={{...btnG,padding:'4px 8px',fontSize:'11px'}}>В архив</SubmitButton>}
+                  {canApprove&&archiveView&&
+                    <SubmitButton type="button" onClick={()=>postLifecycle(doc,'/archive',{restore:true})} style={{...btnG,padding:'4px 8px',fontSize:'11px'}}>Вернуть из архива</SubmitButton>}
+                  {!readOnly&&!archiveView&&doc.scanUrl&&!doc.partySnapshot&&doc.signStatus!=='Подписан'&&(
                     isCustomerKsAct(doc)&&user?.role!=='директор'
                       ? <span style={{fontSize:'12px'}}>Ожидает проверки директора</span>
                       : isKs3(doc) ? <Ks3Review key={doc.id+':'+doc.scanUrl} doc={doc} documents={docs}
@@ -401,7 +446,7 @@ export default function ProjectDocumentsRegistryPanel({
                         </SubmitButton>)}
                   {isCustomerKsAct(doc)&&doc.partySnapshot?.bothSignaturesVerified&&
                     <span style={{fontSize:'12px'}}>Обе подписи проверил директор · {doc.partySnapshot.frozenBy?.name}</span>}
-                  {!readOnly&&!doc.partySnapshot&&<button aria-label="Удалить запись" title="Удалить запись" onClick={() => deleteDocument(doc.id)} style={{...btnR, padding: '4px 8px'}}><Trash2 size={11}/></button>}
+                  {!readOnly&&!archiveView&&!doc.partySnapshot&&doc.signStatus!=='Подписан'&&<button aria-label="Удалить запись" title="Удалить запись" onClick={() => deleteDocument(doc.id)} style={{...btnR, padding: '4px 8px'}}><Trash2 size={11}/></button>}
                 </div>
               );
             })}
