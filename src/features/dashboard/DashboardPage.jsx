@@ -333,11 +333,24 @@ export default function DashboardPage({
     && actions.canAccess('supply') && typeof setSupplyTab === 'function';
   // SupplyPage uses the session role for its tab set. Keep the specialist
   // shortcuts in a confirmed, matching company context; do not override it.
-  const canOpenSupplyWork = hasCompanyWorkContext && !companyContext?.error
-    && (companyContext?.mode !== 'company' || Boolean(companyContext?.selectedCompany))
+  const hasConfirmedWorkContext = hasCompanyWorkContext && !companyContext?.error
+    && (companyContext?.mode !== 'company' || Boolean(companyContext?.selectedCompany));
+  const canOpenSupplyWork = hasConfirmedWorkContext
     && currentUserRole === 'снабженец' && subscriptionRole === 'снабженец'
     && typeof actions.canAccess === 'function' && actions.canAccess('supply')
     && typeof setSupplyTab === 'function';
+  const isStorekeeperWorkRole = hasConfirmedWorkContext
+    && currentUserRole === 'кладовщик' && subscriptionRole === 'кладовщик';
+  const canOpenStorekeeperWarehouse = isStorekeeperWorkRole && typeof actions.canAccess === 'function'
+    && actions.canAccess('warehouse') && typeof setWarehouseTab === 'function';
+  const canOpenStorekeeperSupply = isStorekeeperWorkRole && typeof actions.canAccess === 'function'
+    && actions.canAccess('supply') && typeof setSupplyTab === 'function';
+  const openWorkWarehouseTab = tab => {
+    if (!actions.canAccess('warehouse')) return;
+    safeNavigateTo('warehouse');
+    safeSetWarehouseTab(tab);
+    safeSetShowForm(false);
+  };
   const openWorkSupplyTab = tab => {
     if (!actions.canAccess('supply')) return;
     safeNavigateTo('supply');
@@ -407,7 +420,7 @@ export default function DashboardPage({
   };
   const dashboardExtraKey = 'dashboard-extra-panels';
   const showDashboardExtra = !isMobile || !!mobileExpandedRenderListsState[dashboardExtraKey];
-  const showSupplyDashboard = showDashboardExtra && ['директор','зам_директора','бухгалтер','прораб','кладовщик'].includes(currentUserRole);
+  const showSupplyDashboard = showDashboardExtra && ['директор','зам_директора','бухгалтер','прораб'].includes(currentUserRole);
   const supplyPendingRequests = showDashboardExtra ? supplyRequestsList.filter(r=>{
     if (currentUserRole==='прораб') return r.status==='Новая';
     if (currentUserRole==='кладовщик') return r.status==='Утверждена';
@@ -462,6 +475,28 @@ export default function DashboardPage({
               {link.detail && <span style={{fontSize:11,fontWeight:500,color:'#cbd5e1'}}>{link.detail}</span>}
             </button>
           ))}
+        </nav>
+      )}
+      {canOpenStorekeeperWarehouse && (
+        <nav aria-label="Рабочие разделы кладовщика" style={{display:'grid',gridTemplateColumns:isMobile?'repeat(2,minmax(0,1fr))':'repeat(3,minmax(0,1fr))',gap:8,margin:'0 0 16px'}}>
+          {[
+            ['Приёмка по накладной','invoices'],
+            ['Остатки склада','main'],
+            ['Выдача и возврат','move'],
+            ['Инструмент','tools'],
+            ['Инвентаризация','inventory'],
+            ['Склады','warehouses'],
+          ].map(([label,tab])=>(
+            <button key={tab} type="button" style={workShortcutStyle} onClick={()=>openWorkWarehouseTab(tab)}>{label}</button>
+          ))}
+        </nav>
+      )}
+      {canOpenStorekeeperSupply && (
+        <nav aria-label="Заявки и поставки кладовщика" style={{display:'flex',flexWrap:'wrap',gap:8,margin:'0 0 16px'}}>
+          <button type="button" style={workShortcutStyle} onClick={()=>openWorkSupplyTab('approved')}>
+            Утверждённые заявки{showDashboardExtra ? ' · '+supplyPendingRequests.length : ''}
+          </button>
+          <button type="button" style={workShortcutStyle} onClick={()=>openWorkSupplyTab('deliveries')}>Поставки по заявкам</button>
         </nav>
       )}
       <DashboardStatsGrid isMobile={isMobile} showMoney={showMoney} dashboardProjects={dashboardProjects} budgetTotal={dashboardBudgetTotal} avgProg={avgProg} progressLabel={progressLabel} totalDone={totalDone} totalExpenses={typeof projectBudgetSpent==='function' ? totalDone : dashboardAccountingExpenses} setActivePage={safeSetActivePage} navigateTo={safeNavigateTo} setAccountingTab={safeSetAccountingTab}/>
