@@ -256,3 +256,26 @@ class StaffAccessPostgresTests(unittest.TestCase):
             [(self.fixture['project'], self.fixture['projectId'])],
         )
         self.assertEqual(sorted(row['accessAssignedProjects']), sorted([garden, self.fixture['project']]))
+        garden_id = self.sql('SELECT id FROM projects WHERE company_id=2 AND name=%s', (garden,))[0][0]
+        removed = self.api(actor, 'PUT', f'/staff/{sid}/assignments', {
+            'assignedProjects': [garden], 'systemRole': 'прораб',
+        })
+        self.assertEqual(removed['project'], garden)
+        self.assertEqual(self._staff_row(sid)['project'], garden)
+        self.assertEqual(
+            self.sql('SELECT project_name, project_id FROM users WHERE id=%s', (uid,)),
+            [(garden, garden_id)],
+        )
+        self.assertEqual(self._staff_row(sid)['assignedProjectHistory'].count(self.fixture['project']), 1)
+        repeated = self.api(actor, 'PUT', f'/staff/{sid}/assignments', {
+            'assignedProjects': [garden], 'systemRole': 'прораб',
+        })
+        self.assertEqual(repeated['project'], garden)
+        self.assertEqual(self._staff_row(sid)['project'], garden)
+        self.assertEqual(
+            self.sql('SELECT project_name, project_id FROM users WHERE id=%s', (uid,)),
+            [(garden, garden_id)],
+        )
+        history = self.sql('SELECT assigned_project_history FROM staff WHERE id=%s', (sid,))[0][0]
+        self.assertEqual(history.count(self.fixture['project']), 1)
+        self.assertEqual(self._staff_row(sid)['accessAssignedProjects'], [garden])
