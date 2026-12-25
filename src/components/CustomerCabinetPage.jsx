@@ -21,6 +21,27 @@ import { Search, Eye, Check, X, Plus } from 'lucide-react';
 import { formatQuantity, formatRub } from '../utils/formatMoney';
 import { customerBudgetAmount, roundedContractTotal } from '../features/customer-cabinet/contractTotal';
 
+const CUSTOMER_WORK_LINKS = [
+  ['Объект', 'customer-object'],
+  ['Ход работ', 'customer-progress'],
+  ['Фото и журнал', 'customer-journal'],
+  ['АОСР', 'customer-acts'],
+  ['Согласования', 'customer-approvals'],
+  ['Смета', 'customer-estimate'],
+  ['КС-2 и КС-3', 'customer-statements'],
+  ['Документы', 'customer-documents'],
+  ['Расчёты', 'customer-settlement'],
+  ['Замечания', 'customer-remarks'],
+  ['Гарантия', 'customer-warranty'],
+];
+
+function openWorkSection(id) {
+  const target = document.getElementById(id);
+  if (!target) return;
+  target.scrollIntoView?.({ block: 'start' });
+  target.focus({ preventScroll: true });
+}
+
 export default function CustomerCabinetPage(props) {
   const businessZone = useCompanyZone();
   const {
@@ -107,9 +128,11 @@ export default function CustomerCabinetPage(props) {
             Выйти
           </button>
         </div>
-        <nav aria-label="Меню" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
-          <button type="button" onClick={() => document.getElementById('customer-object')?.scrollIntoView({ block: 'start' })} style={btnG}>Объект</button>
-          <button type="button" onClick={() => document.getElementById('customer-documents')?.scrollIntoView({ block: 'start' })} style={btnG}>Документы</button>
+        <nav id="customer-menu" tabIndex={-1} aria-label="Меню" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,132px),1fr))', gap: '8px', marginBottom: '16px' }}>
+          {CUSTOMER_WORK_LINKS.map(([label, id]) => (
+            <button key={id} type="button" disabled={!myProject} aria-controls={myProject ? id : undefined}
+              onClick={() => openWorkSection(id)} style={{ ...btnG, minHeight: 44, minWidth: 0, overflowWrap: 'anywhere', whiteSpace: 'normal' }}>{label}</button>
+          ))}
         </nav>
 
         {commands.error && <p role="alert" style={{ ...card, color: C.danger, padding: '12px' }}>{commands.error}</p>}
@@ -120,7 +143,7 @@ export default function CustomerCabinetPage(props) {
           </div>
         ) : (
           <div>
-            <div id="customer-object" style={{ ...card, padding: '20px', marginBottom: '16px', background: `linear-gradient(135deg,${C.accent},#5b6cf0)` }}>
+            <div id="customer-object" tabIndex={-1} style={{ ...card, padding: '20px', marginBottom: '16px', background: `linear-gradient(135deg,${C.accent},#5b6cf0)` }}>
               <b style={{ color: 'white', fontSize: '20px', display: 'block' }}>{myProject.name}</b>
               <p style={{ color: 'rgba(255,255,255,0.8)', margin: '4px 0 0', fontSize: '14px' }}>Статус: {myProject.status}</p>
             </div>
@@ -155,6 +178,7 @@ export default function CustomerCabinetPage(props) {
               );
             })()}
 
+            <section id="customer-progress" tabIndex={-1} aria-label="Ход работ">
             {(() => {
               const last30 = confirmedJournal.filter((entry) => {
                 const date = new Date(entry.confirmedAt || entry.date || 0);
@@ -326,10 +350,14 @@ export default function CustomerCabinetPage(props) {
               )}
             </div>
 
-            <CustomerHiddenActs project={myProject} user={user} rows={hiddenActs}
-              loadState={customerRecordsLoadState} refresh={() => refreshData('projects')} C={C} card={card} />
+            </section>
 
-            <div style={{ ...card, padding: '20px', marginBottom: '16px' }}>
+            <div id="customer-acts" tabIndex={-1}>
+              <CustomerHiddenActs project={myProject} user={user} rows={hiddenActs}
+                loadState={customerRecordsLoadState} refresh={() => refreshData('projects')} C={C} card={card} />
+            </div>
+
+            <div id="customer-approvals" tabIndex={-1} style={{ ...card, padding: '20px', marginBottom: '16px' }}>
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>🆕 Изменения к смете</b>
               {(() => {
                 const issue = recordLoadIssue(customerRecordsLoadState, 'extraWorks', myProject, user);
@@ -460,7 +488,7 @@ export default function CustomerCabinetPage(props) {
               })()}
             </div>
 
-            <div style={{ ...card, padding: '20px', marginBottom: '16px' }}>
+            <div id="customer-estimate" tabIndex={-1} style={{ ...card, padding: '20px', marginBottom: '16px' }}>
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>📐 Согласованная смета договора</b>
               {(() => {
                 if (progressUnavailable) return <p>{progressUnavailable}</p>;
@@ -536,7 +564,7 @@ export default function CustomerCabinetPage(props) {
               })()}
             </div>
 
-            <div style={{ ...card, padding: '20px', marginBottom: '16px' }}>
+            <div id="customer-statements" tabIndex={-1} style={{ ...card, padding: '20px', marginBottom: '16px' }}>
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>
                 📄 Расчёты КС-2 и КС-3
               </b>
@@ -555,6 +583,7 @@ export default function CustomerCabinetPage(props) {
               </p>
             </div>
 
+            <section id="customer-journal" tabIndex={-1} aria-label="Фото и журнал">
             <div style={{ ...card, padding: '20px', marginBottom: '16px' }}>
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>📷 Фото-отчёт</b>
               {(() => {
@@ -605,14 +634,18 @@ export default function CustomerCabinetPage(props) {
               )}
             </div>
 
-            <div id="customer-documents">
-            <CustomerDocuments project={myProject} user={user} documents={projectDocuments} letters={projectLetters}
-              loadState={customerRecordsLoadState} refresh={refreshData} fileSrc={fileSrc} C={C} card={card} btnG={btnG} />
-            <CustomerWarranty key={`${user.id}:${myProject.companyId ?? myProject.company_id}:${myProject.id}`} project={myProject} user={user}
-              records={warrantyDefects} loadState={customerRecordsLoadState} refresh={refreshData} fileSrc={fileSrc}
-              C={C} card={card} inp={inp} btnB={btnB} btnG={btnG} />
+            </section>
+
+            <div id="customer-documents" tabIndex={-1}>
+              <CustomerDocuments project={myProject} user={user} documents={projectDocuments} letters={projectLetters}
+                loadState={customerRecordsLoadState} refresh={refreshData} fileSrc={fileSrc} C={C} card={card} btnG={btnG} />
             </div>
-            <div style={{ ...card, padding: '20px', marginBottom: '16px' }}>
+            <div id="customer-warranty" tabIndex={-1}>
+              <CustomerWarranty key={`${user.id}:${myProject.companyId ?? myProject.company_id}:${myProject.id}`} project={myProject} user={user}
+                records={warrantyDefects} loadState={customerRecordsLoadState} refresh={refreshData} fileSrc={fileSrc}
+                C={C} card={card} inp={inp} btnB={btnB} btnG={btnG} />
+            </div>
+            <div id="customer-remarks" tabIndex={-1} style={{ ...card, padding: '20px', marginBottom: '16px' }}>
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>⚠️ Мои замечания подрядчику</b>
               <textarea id="client_remark" placeholder="Опишите замечание..." style={{ ...inp, height: '70px' }} />
               <SubmitButton
@@ -668,6 +701,7 @@ export default function CustomerCabinetPage(props) {
               </div>
             </div>
 
+            <section id="customer-settlement" tabIndex={-1} aria-label="Расчёты и платежи">
             <CustomerSettlementPanel key={['settlement', user.id, myProject.companyId ?? myProject.company_id, myProject.id].join(':')}
               project={myProject} C={C} card={card} btnG={btnG} showPreview={showPreview} />
 
@@ -678,6 +712,9 @@ export default function CustomerCabinetPage(props) {
                 payments={(projectPayments || []).filter(row => customerProjectRecord(row, myProject))}
                 budget={budgetShown} budgetLabel={budgetLabel} />
             </div>
+            </section>
+            <button type="button" style={{ ...btnG, minHeight: 44, marginTop: 12 }}
+              aria-controls="customer-menu" onClick={() => openWorkSection('customer-menu')}>К меню</button>
 
           </div>
         )}
