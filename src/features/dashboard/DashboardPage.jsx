@@ -31,7 +31,12 @@ const SITE_PROJECT_LINKS = [
   { label: 'Журнал работ', tab: 'Производство работ' },
   { label: 'Входной контроль', tab: 'Входной контроль' },
 ];
-const siteShortcutStyle = {
+const ESTIMATOR_PROJECT_LINKS = [
+  { label: 'Обмеры', tab: 'Проект / Обмеры' },
+  { label: 'Сверки смет', tab: 'Сверки смет' },
+  { label: 'Сверка ЖПР', tab: 'Сверка ЖПР' },
+];
+const workShortcutStyle = {
   flex:'1 1 132px', minWidth:0, minHeight:44, padding:'8px 10px',
   border:'1px solid rgba(148,163,184,.28)', borderRadius:10,
   background:'rgba(30,41,59,.72)', color:'#e2e8f0', fontWeight:700,
@@ -296,23 +301,33 @@ export default function DashboardPage({
   const dashboardProjects = getVisibleActiveProjects(projectsList);
   // Reuse the existing page permission and the same tab registry as the object
   // card. Do not guess a role while the selected company is changing.
-  const isSiteWorkRole = !companyContext?.loading && companyContext?.mode !== 'all_companies'
-    && SITE_WORK_ROLES.includes(subscriptionRole);
-  const canOpenSiteProject = isSiteWorkRole && typeof actions.canAccess === 'function'
+  const hasCompanyWorkContext = !companyContext?.loading && companyContext?.mode !== 'all_companies';
+  const isSiteWorkRole = hasCompanyWorkContext && SITE_WORK_ROLES.includes(subscriptionRole);
+  const isEstimatorWorkRole = hasCompanyWorkContext && subscriptionRole === 'сметчик';
+  const workLinks = isSiteWorkRole ? SITE_PROJECT_LINKS : isEstimatorWorkRole ? ESTIMATOR_PROJECT_LINKS : [];
+  const canOpenWorkProject = workLinks.length > 0 && typeof actions.canAccess === 'function'
     && actions.canAccess('projects') && typeof setExpandedProject === 'function'
     && typeof setActiveProjectTab === 'function' && typeof setActiveTabGroup === 'function';
-  const siteProjectLinks = canOpenSiteProject ? SITE_PROJECT_LINKS.flatMap(link => {
+  const projectWorkLinks = canOpenWorkProject ? workLinks.flatMap(link => {
     const group = projectTabGroupsForRole(subscriptionRole)
       .find(item => item.tabs.includes(link.tab));
     return group ? [{ ...link, group: group.id }] : [];
   }) : [];
-  const openSiteProjectTab = (event, projectId, link) => {
+  const openWorkProjectTab = (event, projectId, link) => {
     event.stopPropagation();
     if (!actions.canAccess('projects')) return;
     safeNavigateTo('projects');
     safeSetExpandedProject(projectId);
     setActiveTabGroup(link.group);
     setActiveProjectTab(link.tab);
+  };
+  const canOpenEstimateRegister = isEstimatorWorkRole && typeof actions.canAccess === 'function'
+    && actions.canAccess('estimates') && typeof actions.setEstimatesTab === 'function';
+  const openEstimateRegister = () => {
+    if (!actions.canAccess('estimates')) return;
+    safeNavigateTo('estimates');
+    // Keep the selected estimate/draft; only return to its existing main tab.
+    actions.setEstimatesTab('list');
   };
   const canOpenSiteSupply = isSiteWorkRole && typeof actions.canAccess === 'function'
     && actions.canAccess('supply') && typeof setSupplyTab === 'function';
@@ -422,13 +437,18 @@ export default function DashboardPage({
       />
       <DashboardAssignmentsPanel tasks={aiTasks} user={user} companyContext={companyContext}
         role={subscriptionRole} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>
+      {canOpenEstimateRegister && (
+        <nav aria-label="Рабочие разделы сметчика" style={{display:'flex',gap:8,margin:'0 0 16px'}}>
+          <button type="button" style={workShortcutStyle} onClick={openEstimateRegister}>Сметы</button>
+        </nav>
+      )}
       <DashboardStatsGrid isMobile={isMobile} showMoney={showMoney} dashboardProjects={dashboardProjects} budgetTotal={dashboardBudgetTotal} avgProg={avgProg} progressLabel={progressLabel} totalDone={totalDone} totalExpenses={typeof projectBudgetSpent==='function' ? totalDone : dashboardAccountingExpenses} setActivePage={safeSetActivePage} navigateTo={safeNavigateTo} setAccountingTab={safeSetAccountingTab}/>
       {canSeeFinanceSummary && <DirectorSummaryPanel isMobile={isMobile} summaryState={directorSummary.state} recordsState={directorSummary.recordsState} onOpenMetric={directorSummary.openMetric} onCloseMetric={directorSummary.closeMetric} onOpenRecord={openDirectorSummaryRecord} onOpenHistory={()=>directorSummary.openMetric('history')}/>}
       {!companyContext?.loading && <DirectorSectionLinks isMobile={isMobile} role={subscriptionRole} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>}
       {canOpenSiteSupply && (
         <nav aria-label="Снабжение по объектам" style={{display:'flex',flexWrap:'wrap',gap:8,margin:'0 0 16px'}}>
-          <button type="button" style={siteShortcutStyle} onClick={()=>openSiteSupplyTab('all')}>Заявки</button>
-          <button type="button" style={siteShortcutStyle} onClick={()=>openSiteSupplyTab('deliveries')}>Поставки</button>
+          <button type="button" style={workShortcutStyle} onClick={()=>openSiteSupplyTab('all')}>Заявки</button>
+          <button type="button" style={workShortcutStyle} onClick={()=>openSiteSupplyTab('deliveries')}>Поставки</button>
         </nav>
       )}
       <PlacementPortal API={API} user={user} companyContext={companyContext}
@@ -461,10 +481,10 @@ export default function DashboardPage({
                   {isMobile && profit !== null && <div style={{minWidth:0,overflowWrap:'anywhere'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Прибыль</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{formatRub(profit)}</div></div>}
                 </div>
                 {!isMobile && profit !== null && <div style={{marginTop:8,fontSize:13}}>Прибыль · {formatRub(profit)}</div>}
-                {siteProjectLinks.length > 0 && (
-                  <div role="group" aria-label={'Работа на объекте: '+p.name} style={{display:'flex',flexWrap:'wrap',gap:8,marginTop:10}}>
-                    {siteProjectLinks.map(link => (
-                      <button key={link.tab} type="button" style={siteShortcutStyle} onClick={event=>openSiteProjectTab(event,p.id,link)}>{link.label}</button>
+                {projectWorkLinks.length > 0 && (
+                  <div role="group" aria-label={(isEstimatorWorkRole ? 'Сметы объекта: ' : 'Работа на объекте: ')+p.name} style={{display:'flex',flexWrap:'wrap',gap:8,marginTop:10}}>
+                    {projectWorkLinks.map(link => (
+                      <button key={link.tab} type="button" style={workShortcutStyle} onClick={event=>openWorkProjectTab(event,p.id,link)}>{link.label}</button>
                     ))}
                   </div>
                 )}
