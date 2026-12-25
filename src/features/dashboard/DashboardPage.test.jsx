@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import DashboardPage from './DashboardPage';
 import { projectPaymentSignedAmountValue } from '../../utils/projectPaymentUtils';
 
@@ -118,4 +118,31 @@ test('opening one of two identically named sites selects its ID after navigation
   fireEvent.click(screen.getByText(/Заказчик 2/));
   expect(navigateTo).toHaveBeenCalledWith('projects');
   expect(setExpandedProject.mock.calls).toEqual([[null], [48]]);
+});
+
+test.each([['директор', false], ['зам_директора', true]])('leadership %s opens the five existing pages directly', (role, isMobile) => {
+  const navigateTo = jest.fn();
+  render(<DashboardPage ui={{C:{}, isMobile}} data={{initialDataLoaded:true, user:{role}}}
+    actions={{navigateTo, canAccess: () => true}}/>);
+  const links = within(screen.getByRole('navigation', {name:'Разделы компании'}));
+  const sections = [['Снабжение', 'supply'], ['Склад', 'warehouse'], ['CRM', 'crm'], ['Сайт', 'site'], ['Мои траты', 'myexpenses']];
+  expect(links.getAllByRole('button')).toHaveLength(sections.length);
+  sections.forEach(([label, page]) => {
+    fireEvent.click(links.getByRole('button', {name:label}));
+    expect(navigateTo).toHaveBeenLastCalledWith(page);
+  });
+});
+
+test('direct links follow the established menu filter and disappear outside leadership context', () => {
+  const actions = {navigateTo: jest.fn(), canAccess: page => ['warehouse','myexpenses'].includes(page)};
+  const view = (role, companyContext) => <DashboardPage ui={{C:{}}} data={{initialDataLoaded:true, user:{role}, companyContext}} actions={actions}/>;
+  const {rerender} = render(view('директор'));
+  const links = within(screen.getByRole('navigation', {name:'Разделы компании'}));
+  expect(links.getAllByRole('button').map(button => button.textContent)).toEqual(['Склад', 'Мои траты']);
+  rerender(view('директор', {loading:true}));
+  expect(screen.queryByRole('navigation', {name:'Разделы компании'})).not.toBeInTheDocument();
+  rerender(view('директор', {selectedCompany:{role:'бухгалтер'}}));
+  expect(screen.queryByRole('navigation', {name:'Разделы компании'})).not.toBeInTheDocument();
+  rerender(view('главный_инженер'));
+  expect(screen.queryByRole('navigation', {name:'Разделы компании'})).not.toBeInTheDocument();
 });
