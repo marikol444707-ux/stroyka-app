@@ -1,6 +1,6 @@
 import React from 'react';
 import { C as DEFAULT_C } from '../constants/uiTheme';
-import { groupMenuItems } from './AppMenuItems';
+import { groupMenuItems, isMenuItemActive } from './AppMenuItems';
 
 export default function MobileMenuSheet({showMobileMenu, setShowMobileMenu, menuItems, activePage, navigateTo, setActivePage, C}) {
   if (!showMobileMenu) return null;
@@ -16,14 +16,14 @@ export default function MobileMenuSheet({showMobileMenu, setShowMobileMenu, menu
         <div className="grid-3-mobile-1" style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:'8px'}}>
           {groupMenuItems(items).map(group => (
             <React.Fragment key={group.id}>
-              <div style={{gridColumn:'1 / -1',fontSize:'12px',fontWeight:700,color:theme.textSec,marginTop:'6px'}}>{group.label}</div>
+              {!group.standalone ? <div style={{gridColumn:'1 / -1',fontSize:'12px',fontWeight:700,color:theme.textSec,marginTop:'6px'}}>{group.label}</div> : null}
               {group.items.map(m=>(
-                <button type="button" key={m.id} onClick={()=>{
+                <button type="button" key={m.id} aria-current={isMenuItemActive(m,activePage) ? 'page' : undefined} onClick={()=>{
                   openPage(m.id);
                   closeMenu(false);
-                }} style={{minWidth:'44px',minHeight:'44px',font:'inherit',justifyContent:'center',overflowWrap:'anywhere',display:'flex',flexDirection:'column',alignItems:'center',padding:'12px 8px',borderRadius:'12px',cursor:'pointer',backgroundColor:activePage===m.id?'rgba(249,115,22,0.15)':'rgba(30,41,59,0.6)',border:'1px solid rgba(148,163,184,0.12)'}}>
-                  <span style={{fontSize:'24px',marginBottom:'4px'}}>{m.icon}</span>
-                  <span style={{fontSize:'11px',color:activePage===m.id?'#f97316':'#94a3b8',fontWeight:activePage===m.id?'700':'400',textAlign:'center',lineHeight:'1.3'}}>{m.label}</span>
+                }} style={{gridColumn:group.standalone?'1 / -1':undefined,minWidth:'44px',minHeight:'44px',font:'inherit',justifyContent:'center',overflowWrap:'anywhere',display:'flex',flexDirection:group.standalone?'row':'column',gap:group.standalone?8:0,alignItems:'center',padding:'12px 8px',borderRadius:'12px',cursor:'pointer',backgroundColor:isMenuItemActive(m, activePage)?'rgba(249,115,22,0.15)':'rgba(30,41,59,0.6)',border:'1px solid rgba(148,163,184,0.12)'}}>
+                  <span style={{fontSize:'24px',marginBottom:group.standalone?0:'4px'}}>{m.icon}</span>
+                  <span style={{fontSize:'11px',color:isMenuItemActive(m, activePage)?'#f97316':'#94a3b8',fontWeight:isMenuItemActive(m, activePage)?'700':'400',textAlign:'center',lineHeight:'1.3'}}>{m.label}</span>
                 </button>
               ))}
             </React.Fragment>
