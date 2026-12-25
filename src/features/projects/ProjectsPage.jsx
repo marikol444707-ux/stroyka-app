@@ -6,7 +6,7 @@ import {displayedProjectBudget} from '../../utils/projectBudgetDisplay';
 import React from 'react';
 import ProjectCustomerSelect from './ProjectCustomerSelect';
 import RestoreProject from './RestoreProject';
-import {estimateProjectScope, projectIsClosed} from '../estimates/estimateProjectScope';
+import {estimateProjectScope, openProjectEstimateRegister, projectIsClosed} from '../estimates/estimateProjectScope';
 import ArchivedEstimateDetails from './ArchivedEstimateDetails';
 import { qualityJournalLoadIssue, selectQualityJournalRows } from '../../utils/qualityJournalScope';
 import {
@@ -411,6 +411,7 @@ export default function ProjectsPage({ ctx }) {
 
 	                    {activeProjectTab==='Смета'&&(<div>
 	                      <b style={{color:C.text,display:'block',marginBottom:'15px'}}>Смета проекта</b>
+                      {!projectIsClosed(p)&&estimatesOf(p).length>0&&<button type="button" onClick={()=>openProjectEstimateRegister(p,ctx)} style={{...btnB,marginBottom:12}}>Все сметы этого объекта</button>}
                       <div style={{marginBottom:'14px',position:'relative'}}>
                         <Search size={15} style={{position:'absolute',left:'12px',top:'50%',transform:'translateY(-50%)',color:C.textMuted}}/>
                         <input placeholder='🔍 Поиск по позициям сметы (например: «демонтаж»)' value={estimateSearch||''} onChange={e=>setEstimateSearch(e.target.value)} style={{...inp,marginBottom:0,paddingLeft:'34px'}}/>
@@ -439,7 +440,7 @@ export default function ProjectsPage({ ctx }) {
                                 return;
                               }
                               ctx.focusEstimatePosition(loaded.id,r.si,r.idx);
-                              navigateTo('estimates');
+                              openProjectEstimateRegister(p,ctx,true);
                             }} style={{display:'block',textAlign:'left',width:'100%',cursor:'pointer',padding:'8px 10px',borderRadius:'6px',marginBottom:'4px',backgroundColor:C.bgWhite,border:'1px solid '+C.border}}>
                             <b style={{fontSize:'12px',color:C.text,display:'block'}}>{r.item.name}</b>
                             <p style={{color:C.textMuted,margin:'2px 0 0',fontSize:'10px'}}>{'📂 '+r.section.name+' · '+fmtMeasure(r.item.quantity,r.item.unit)+(r.item.doneQuantity>0?' · сделано '+fmtMeasure(r.item.doneQuantity,r.item.unit):'')}</p>
@@ -454,12 +455,12 @@ export default function ProjectsPage({ ctx }) {
                       })()}
                       {(()=>{
                         const projEstimates=estimatesOf(p);
-                        if(projEstimates.length===0) return(<div style={{textAlign:'center',padding:'30px',color:C.textMuted}}><p>Смета не привязана</p>{!projectIsClosed(p)&&<button onClick={()=>navigateTo('estimates')} style={btnO}>Перейти в Сметы</button>}</div>);
+                        if(projEstimates.length===0) return(<div style={{textAlign:'center',padding:'30px',color:C.textMuted}}><p>Смета не привязана</p>{!projectIsClosed(p)&&<button onClick={()=>openProjectEstimateRegister(p,ctx)} style={btnO}>Сметы этого объекта</button>}</div>);
                         return projEstimates.map(est=>(<div key={est.id} style={{...card,padding:'14px',marginBottom:'10px'}}>
                           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
                             <div><b style={{color:C.text,fontSize:'13px'}}>{est.name}</b><p style={{color:C.textSec,margin:'2px 0',fontSize:'12px'}}>{estimateKind(est)+' · 📁 '+estimatePackage(est)+' · v'+est.version}</p></div>
                             <div style={{display:'flex',gap:'6px'}}>
-                              {!projectIsClosed(p) && <button onClick={()=>{openEstimateDetail(est);navigateTo('estimates');}} style={btnB}><Eye size={13}/>Открыть</button>}
+                              {!projectIsClosed(p) && <button onClick={()=>{openEstimateDetail(est);openProjectEstimateRegister(p,ctx,true);}} style={btnB}><Eye size={13}/>Открыть</button>}
                             </div>
                           </div>
                           {projectIsClosed(p) && <ArchivedEstimateDetails
