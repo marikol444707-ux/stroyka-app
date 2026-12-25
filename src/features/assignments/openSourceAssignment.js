@@ -45,10 +45,15 @@ export async function openOrCreateSourceAssignment({
   user,
   companyId,
   payload,
+  stayOnPage = false,
+  onOpened,
 }) {
   if (typeof createAiTask !== 'function') return null;
   const task = await createAiTask(payload);
   if (!task?.id) return null;
+  const findingLinked = Boolean(task.systemGenerated || task.findingId || payload?.findingId);
+  if (typeof onOpened === 'function') onOpened(task);
+  if (stayOnPage || findingLinked) return task;
   if (typeof setAssignmentLink === 'function' && user?.id && companyId) {
     setAssignmentLink({id: task.id, companyId, userId: user.id});
   }

@@ -2416,12 +2416,18 @@ def init_db():
                source_id=substring(dedupe_key FROM 14)
          WHERE COALESCE(source_type,'')=''
            AND dedupe_key LIKE 'PRESCRIPTION:%';
-        WITH ranked AS (
-            SELECT id,
-                   ROW_NUMBER() OVER (
-                       PARTITION BY company_id, source_type, source_id
-                       ORDER BY updated_at DESC NULLS LAST, id DESC
-                   ) AS rn
+        UPDATE ai_tasks
+           SET source_type='prescription',
+               source_id=split_part(dedupe_key, ':', 2)
+         WHERE COALESCE(source_type,'')=''
+           AND dedupe_key LIKE 'PRESCRIPTION_REVIEW:%';
+        DO $$
+        BEGIN
+          IF to_regclass('public.ai_tasks') IS NULL THEN
+            RETURN;
+          END IF;
+          IF NOT EXISTS (
+            SELECT 1
               FROM ai_tasks
              WHERE owner_scope='company'
                AND company_id IS NOT NULL
@@ -2429,49 +2435,38 @@ def init_db():
                AND COALESCE(source_id,'')<>''
                AND archived_at IS NULL
                AND status NOT IN ('Закрыто','Отклонено','Отменено','Исправлено')
-        )
-        UPDATE ai_tasks t
-           SET status='Закрыто',
-               closed_by=COALESCE(NULLIF(t.closed_by,''),'system'),
-               closed_at=COALESCE(t.closed_at,NOW()),
-               updated_at=NOW()
-          FROM ranked r
-         WHERE t.id=r.id AND r.rn>1;
-        WITH ranked AS (
-            SELECT id,
-                   ROW_NUMBER() OVER (
-                       PARTITION BY company_id, finding_id
-                       ORDER BY updated_at DESC NULLS LAST, id DESC
-                   ) AS rn
+             GROUP BY company_id, source_type, source_id
+            HAVING COUNT(*) > 1
+          ) THEN
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_tasks_open_source
+                ON ai_tasks (company_id, source_type, source_id)
+                WHERE owner_scope='company'
+                  AND company_id IS NOT NULL
+                  AND COALESCE(source_type,'')<>''
+                  AND COALESCE(source_id,'')<>''
+                  AND archived_at IS NULL
+                  AND status NOT IN ('Закрыто','Отклонено','Отменено','Исправлено');
+          END IF;
+          IF NOT EXISTS (
+            SELECT 1
               FROM ai_tasks
              WHERE owner_scope='company'
                AND company_id IS NOT NULL
                AND finding_id IS NOT NULL
                AND archived_at IS NULL
                AND status NOT IN ('Закрыто','Отклонено','Отменено','Исправлено')
-        )
-        UPDATE ai_tasks t
-           SET status='Закрыто',
-               closed_by=COALESCE(NULLIF(t.closed_by,''),'system'),
-               closed_at=COALESCE(t.closed_at,NOW()),
-               updated_at=NOW()
-          FROM ranked r
-         WHERE t.id=r.id AND r.rn>1;
-        CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_tasks_open_source
-            ON ai_tasks (company_id, source_type, source_id)
-            WHERE owner_scope='company'
-              AND company_id IS NOT NULL
-              AND COALESCE(source_type,'')<>''
-              AND COALESCE(source_id,'')<>''
-              AND archived_at IS NULL
-              AND status NOT IN ('Закрыто','Отклонено','Отменено','Исправлено');
-        CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_tasks_open_finding
-            ON ai_tasks (company_id, finding_id)
-            WHERE owner_scope='company'
-              AND company_id IS NOT NULL
-              AND finding_id IS NOT NULL
-              AND archived_at IS NULL
-              AND status NOT IN ('Закрыто','Отклонено','Отменено','Исправлено');
+             GROUP BY company_id, finding_id
+            HAVING COUNT(*) > 1
+          ) THEN
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_tasks_open_finding
+                ON ai_tasks (company_id, finding_id)
+                WHERE owner_scope='company'
+                  AND company_id IS NOT NULL
+                  AND finding_id IS NOT NULL
+                  AND archived_at IS NULL
+                  AND status NOT IN ('Закрыто','Отклонено','Отменено','Исправлено');
+          END IF;
+        END $$;
         CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_task_reports_request
             ON ai_task_reports (task_id, request_key)
             WHERE COALESCE(request_key,'')<>'';

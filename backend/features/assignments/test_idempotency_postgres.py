@@ -6,6 +6,7 @@ import unittest
 
 from fastapi.testclient import TestClient
 
+from backend.features.assignments.schema import ensure_assignments_schema, list_open_assignment_duplicates
 from backend.features.supplier_access.test_postgres_chain_support import build_fixture
 
 
@@ -87,6 +88,70 @@ class AssignmentIdempotencyPostgresTests(unittest.TestCase):
         self.assertTrue(all(item.status_code == 200 for item in results), [item.status_code for item in results])
         self.assertEqual(self.sql("SELECT status FROM ai_tasks WHERE id=%s", (task["id"],)), [("Закрыто",)])
         self.assertEqual(self.sql("SELECT count(*) FROM ai_tasks WHERE id=%s AND status='Закрыто'", (task["id"],)), [(1,)])
+
+    def test_repeat_old_report_key_returns_that_report_not_the_latest(self):
+        project = self.fixture["project"]
+        director = self.fixture["users"]["director"]
+        foreman = self.fixture["users"]["foreman"]
+        task = self.api("director", "POST", "/ai-tasks", dict(
+            title="Два отчёта",
+            projectName=project,
+            assignedRole="прораб",
+            assignedTo=foreman["name"],
+            dueDate="2026-12-31",
+            actionPayload=json.dumps({"type": "manual_assignment"}),
+        ))
+        path = f"/ai-tasks/{task['id']}"
+        self.api("foreman", "POST", path + "/accept", {"status": "Принято к исполнению"})
+        accepted = self.api("foreman", "POST", path + "/accept", {"status": "В работе"})
+        self.assertEqual(accepted["status"], "В работе")
+        first = self.api("foreman", "POST", path + "/reports", dict(
+            text="Первый отчёт", requestKey="report-30",
+            attachments=[{"url": "/files/30.jpg", "type": "photo", "name": "30.jpg"}],
+        ))
+        second = self.api("foreman", "POST", path + "/reports", dict(text="Второй отчёт", requestKey="report-31"))
+        self.assertNotEqual(first["report"]["id"], second["report"]["id"])
+        retry = self.api("foreman", "POST", path + "/reports", dict(
+            text="Первый отчёт", requestKey="report-30",
+            attachments=[{"url": "/files/30.jpg", "type": "photo", "name": "30.jpg"}],
+        ))
+        self.assertEqual(retry["report"]["id"], first["report"]["id"])
+        self.assertEqual(retry["report"]["attachments"][0]["url"], "/files/30.jpg")
+
+    def test_schema_retry_keeps_older_in_progress_finding_duplicate_open(self):
+        project = self.fixture["project"]
+        project_id = self.fixture["projectId"]
+        self.sql("DROP INDEX IF EXISTS uq_ai_tasks_open_finding")
+        self.sql("DROP INDEX IF EXISTS uq_ai_tasks_open_source")
+        self.sql(
+            """
+            INSERT INTO ai_tasks (
+                owner_scope, company_id, project_id, finding_id, project_name, title,
+                assigned_role, status, source_type, source_id, created_at, updated_at
+            ) VALUES
+                ('company', 2, %s, 88001, %s, 'Старое в работе', 'прораб', 'В работе',
+                 'finding', '88001', NOW() - INTERVAL '1 day', NOW() - INTERVAL '1 day'),
+                ('company', 2, %s, 88001, %s, 'Новое открытое', 'прораб', 'Новое',
+                 'finding', '88001', NOW(), NOW())
+            """,
+            (project_id, project, project_id, project),
+        )
+        ensure_assignments_schema(self.main.get_db)
+        ensure_assignments_schema(self.main.get_db)
+        rows = self.sql(
+            "SELECT status, closed_by FROM ai_tasks WHERE company_id=2 AND finding_id=88001 ORDER BY id"
+        )
+        self.assertEqual([row[0] for row in rows], ["В работе", "Новое"])
+        self.assertTrue(all(not row[1] for row in rows))
+        conn = self.main.get_db()
+        try:
+            with conn.cursor() as cur:
+                duplicates = list_open_assignment_duplicates(cur)
+        finally:
+            conn.close()
+        self.assertTrue(any(row[3] == 88001 for row in duplicates))
+        self.sql("DELETE FROM ai_tasks WHERE company_id=2 AND finding_id=88001")
+        ensure_assignments_schema(self.main.get_db)
 
 
 if __name__ == "__main__":

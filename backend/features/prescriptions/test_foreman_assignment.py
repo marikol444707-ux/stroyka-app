@@ -1,6 +1,6 @@
 import unittest
 
-from .routes import queue_prescription_assignment
+from .routes import finish_prescription_tasks, queue_prescription_assignment
 
 
 class Cursor:
@@ -27,9 +27,18 @@ class PrescriptionForemanAssignmentTests(unittest.TestCase):
         self.assertIn('Нет ограждения', params[4])
         self.assertEqual(params[7], 'PRESCRIPTION:15')
         self.assertEqual(params[8], '15')
-        self.assertEqual(params[-2], 'PRESCRIPTION:15')
+        self.assertEqual(params[-3], 'PRESCRIPTION:15')
+        self.assertEqual(params[-2], 'PRESCRIPTION_REVIEW:15:')
         self.assertEqual(params[-1], '15')
         self.assertIn("source_type='prescription'", sql)
+        self.assertIn("starts_with(dedupe_key", sql)
+
+    def test_finish_closes_source_created_prescription_tasks(self):
+        cursor = Cursor()
+        finish_prescription_tasks(cursor, (128, 2), 15)
+        sql, params = cursor.calls[0]
+        self.assertIn("source_type='prescription'", sql)
+        self.assertEqual(params[-1], "15")
 
 
 if __name__ == '__main__':

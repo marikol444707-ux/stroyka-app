@@ -271,7 +271,7 @@ def register_ai_tasks_module(app, deps):
                 payload["dedupeKey"] = key
             existing = find_open_assignment(cur, task_select, owner_sql, owner_params, source, key)
             if existing:
-                if key:
+                if key and not source.get("sourceType") and not source.get("findingId") and not source.get("prescriptionId"):
                     close_duplicates(cur, payload["projectName"], key, existing["id"], actor.get("name") or "system", owner)
                 conn.commit()
                 return dict(existing)

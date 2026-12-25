@@ -399,9 +399,11 @@ function AiFindingCard({
   const task = projectTasks.find(item => Number(item.findingId) === Number(finding.id));
   const linkState = React.useContext(AssignmentLink);
   const setAssignmentLink = Array.isArray(linkState) ? linkState[1] : null;
+  const cardRef = React.useRef(null);
+  const [opened, setOpened] = React.useState(false);
 
   return (
-    <div style={{ padding: '12px', borderRadius: '10px', backgroundColor: meta.bg, border: '1.5px solid ' + meta.border, marginBottom: '8px' }}>
+    <div ref={cardRef} data-finding-id={finding.id} style={{ padding: '12px', borderRadius: '10px', backgroundColor: meta.bg, border: '1.5px solid ' + (opened ? C.accent || meta.border : meta.border), marginBottom: '8px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', flexWrap: 'wrap' }}>
         <div style={{ flex: 1, minWidth: '220px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '5px' }}>
@@ -417,6 +419,13 @@ function AiFindingCard({
             <SubmitButton onClick={() => openOrCreateSourceAssignment({
               createAiTask, navigateTo, setAssignmentLink, user,
               companyId: finding.companyId || project?.companyId,
+              stayOnPage: true,
+              onOpened: () => {
+                setOpened(true);
+                if (cardRef.current && typeof cardRef.current.scrollIntoView === 'function') {
+                  cardRef.current.scrollIntoView({block: 'nearest'});
+                }
+              },
               payload: sourceAssignmentPayload({
                 projectName: finding.projectName || project?.name,
                 title: finding.title,

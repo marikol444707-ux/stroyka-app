@@ -308,7 +308,11 @@ def register_assignments_module(app, deps):
                 cur, actor, task.get("projectName") or "", project_id=task.get("projectId"), for_update=for_update,
             )
             owner = {"scope": "company", "companyId": actor["companyId"], "projectId": project["id"]}
-        if task.get("systemGenerated") and not is_leadership_user(actor):
+        if (
+            task.get("systemGenerated")
+            and not is_leadership_user(actor)
+            and not task.get("findingId")
+        ):
             raise HTTPException(status_code=403, detail="ИИ-поручение доступно только в контуре ИИ-контроля")
         if not can_access_task(actor, task) and not (
             not for_update and actor.get("role") == "главный_инженер"
@@ -418,7 +422,7 @@ def register_assignments_module(app, deps):
                 where.append("status=%s")
                 params.append(status)
             if not include_system:
-                where.append("NOT " + ASSIGNMENT_SYSTEM_CONDITION)
+                where.append("(NOT " + ASSIGNMENT_SYSTEM_CONDITION + " OR finding_id IS NOT NULL)")
             if assigned_only or not is_leadership_user(actor):
                 append_user_task_scope(where, params, actor)
                 if not assigned_only and actor.get("role") == "главный_инженер":
@@ -482,7 +486,7 @@ def register_assignments_module(app, deps):
                     "На доработке", "На проверке", "Закрыто", "Отклонено", "Исправлено", "Отменено",
                 ):
                     raise HTTPException(409, "Статус поручения изменился. Обновите список")
-                if not _task.get("systemGenerated") and _task.get("status") in ("В работе", "Принято к исполнению"):
+                if not _task.get("systemGenerated") and _task.get("status") == next_status:
                     conn.commit()
                     return dict(_task)
             owner_sql, owner_params = task_owner_filter(owner)
@@ -552,11 +556,20 @@ def register_assignments_module(app, deps):
                 existing_report = cur.fetchone()
                 if existing_report:
                     reports_by_task = load_reports(cur, [task_id])
+                    matched = next(
+                        (row for row in reports_by_task.get(task_id, []) if row.get("id") == existing_report.get("id")),
+                        None,
+                    ) or _report_dict(existing_report, [])
+                    same_attachments = [item.get("url") for item in matched.get("attachments") or []] == [
+                        item.get("url") for item in attachments
+                    ]
+                    if (matched.get("text") or "") != text or not same_attachments:
+                        raise HTTPException(409, "Повтор отчёта не совпадает с уже сохранённым содержимым")
                     conn.commit()
                     return {
                         "ok": True,
                         "task": _task_dict(task, reports_by_task.get(task_id, [])),
-                        "report": reports_by_task.get(task_id, [])[0] if reports_by_task.get(task_id) else _report_dict(existing_report, []),
+                        "report": matched,
                     }
             if owner["scope"] == "company" and task.get("status") == "На проверке":
                 latest = (load_reports(cur, [task_id]).get(task_id) or [None])[0]

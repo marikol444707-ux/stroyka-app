@@ -56,6 +56,28 @@ class AssignmentSourceTests(unittest.TestCase):
         self.assertEqual(calls[0][1][:2], (2, 10))
         self.assertIn("SOURCE:finding:17", calls[0][1])
 
+    def test_prescription_lookup_reuses_open_review_step(self):
+        calls = []
+
+        class Cursor:
+            def execute(self, sql, params=()):
+                calls.append((" ".join(sql.split()), params))
+
+            def fetchone(self):
+                return {"id": 9}
+
+        source = resolve_assignment_source({"sourceType": "prescription", "sourceId": 15})
+        self.assertEqual(source["prescriptionId"], 15)
+        find_open_assignment(
+            Cursor(),
+            "SELECT id FROM ai_tasks",
+            "owner_scope='company' AND company_id=%s",
+            (2,),
+            source,
+        )
+        self.assertIn("PRESCRIPTION:15", calls[0][1])
+        self.assertIn("PRESCRIPTION_REVIEW:15:", calls[0][1])
+
 
 if __name__ == "__main__":
     unittest.main()

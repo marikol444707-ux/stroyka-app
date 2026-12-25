@@ -196,6 +196,38 @@ test.each(['empty','error'])('failed upload requires an explicit decision (%s)',
   expect(screen.getByPlaceholderText('Краткий отчет по поручению')).toHaveValue('Готово');
 });
 
+test('retrying a report reuses the key only for the same contents', async () => {
+  const submitAiTaskReport = jest.fn()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({id: 9});
+  render(<AssignmentsPage C={{}} user={{role:'прораб'}} aiTasks={[{id:8, title:'Осмотр', status:'В работе', assignedRole:'прораб'}]}
+    submitAiTaskReport={submitAiTaskReport}/>);
+  fireEvent.change(screen.getByPlaceholderText('Краткий отчет по поручению'), {target:{value:'Готово'}});
+  fireEvent.click(screen.getByRole('button', {name:'Отправить отчет'}));
+  await waitFor(() => expect(submitAiTaskReport).toHaveBeenCalledTimes(1));
+  const firstKey = submitAiTaskReport.mock.calls[0][1].requestKey;
+  fireEvent.click(await screen.findByRole('button', {name:'Отправить отчет'}));
+  await waitFor(() => expect(submitAiTaskReport).toHaveBeenCalledTimes(2));
+  expect(submitAiTaskReport.mock.calls[1][1].requestKey).toBe(firstKey);
+});
+
+test('editing a report after a failed send issues a new request key', async () => {
+  const submitAiTaskReport = jest.fn()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({id: 9});
+  render(<AssignmentsPage C={{}} user={{role:'прораб'}} aiTasks={[{id:8, title:'Осмотр', status:'В работе', assignedRole:'прораб'}]}
+    submitAiTaskReport={submitAiTaskReport}/>);
+  fireEvent.change(screen.getByPlaceholderText('Краткий отчет по поручению'), {target:{value:'Готово'}});
+  fireEvent.click(screen.getByRole('button', {name:'Отправить отчет'}));
+  await waitFor(() => expect(submitAiTaskReport).toHaveBeenCalledTimes(1));
+  const firstKey = submitAiTaskReport.mock.calls[0][1].requestKey;
+  fireEvent.change(await screen.findByPlaceholderText('Краткий отчет по поручению'), {target:{value:'Готово, фото приложено'}});
+  fireEvent.click(await screen.findByRole('button', {name:'Отправить отчет'}));
+  await waitFor(() => expect(submitAiTaskReport).toHaveBeenCalledTimes(2));
+  expect(submitAiTaskReport.mock.calls[1][1].requestKey).not.toBe(firstKey);
+  expect(submitAiTaskReport.mock.calls[1][1].text).toBe('Готово, фото приложено');
+});
+
 test('selecting a person first retains their role and user ID', async () => {
   const createAiTask = jest.fn().mockResolvedValue({id:7});
   render(<AssignmentsPage C={{}} user={{role:'директор'}} projects={[{id:1,name:'Лицей'}]}

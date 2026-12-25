@@ -40,6 +40,8 @@ def resolve_assignment_source(payload):
     prescription_id = _positive_int(
         data.get("prescriptionId") or data.get("prescription_id") or meta.get("prescriptionId")
     )
+    if not prescription_id and source_type == "prescription":
+        prescription_id = _positive_int(source_id)
     document_id = _positive_int(data.get("documentId") or data.get("document_id") or meta.get("documentId"))
     if not source_type or not source_id:
         if finding_id:
@@ -53,6 +55,7 @@ def resolve_assignment_source(payload):
         "sourceType": source_type if source_id else "",
         "sourceId": source_id if source_type else "",
         "findingId": finding_id,
+        "prescriptionId": prescription_id,
         "dedupeKey": dedupe,
     }
 
@@ -79,6 +82,12 @@ def find_open_assignment(cur, task_select, owner_sql, owner_params, source, extr
     if source.get("findingId"):
         clauses.append("finding_id=%s")
         params.append(source["findingId"])
+    if source.get("prescriptionId"):
+        clauses.append("(dedupe_key=%s OR starts_with(dedupe_key,%s))")
+        params.extend([
+            "PRESCRIPTION:" + str(source["prescriptionId"]),
+            "PRESCRIPTION_REVIEW:" + str(source["prescriptionId"]) + ":",
+        ])
     key = extra_key or source.get("dedupeKey") or ""
     if key:
         clauses.append("dedupe_key=%s")

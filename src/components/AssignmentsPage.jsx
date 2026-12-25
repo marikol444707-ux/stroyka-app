@@ -159,6 +159,7 @@ export const isTaskOverdue = (task, today = moscowDateKey(new Date())) => {
 function TaskReportForm({ C, btnG, btnO, inp, isMobile, submitAiTaskReport, task, uploadPhoto }) {
   const fileInputRef = React.useRef(null);
   const requestKeyRef = React.useRef('');
+  const requestPayloadRef = React.useRef('');
   const [text, setText] = React.useState('');
   const [attachments, setAttachments] = React.useState([]);
   const [sending, setSending] = React.useState(false);
@@ -197,7 +198,17 @@ function TaskReportForm({ C, btnG, btnO, inp, isMobile, submitAiTaskReport, task
     if (typeof submitAiTaskReport !== 'function') return;
     setSending(true);
     try {
-      if (!requestKeyRef.current) requestKeyRef.current = 'report-' + task.id + '-' + Date.now();
+      const payloadKey = JSON.stringify({
+        text: clean(text),
+        attachments: attachments.map(item => item.url || ''),
+      });
+      if (requestKeyRef.current && requestPayloadRef.current !== payloadKey) {
+        requestKeyRef.current = '';
+      }
+      if (!requestKeyRef.current) {
+        requestKeyRef.current = 'report-' + task.id + '-' + Date.now();
+        requestPayloadRef.current = payloadKey;
+      }
       const result = await submitAiTaskReport(task.id, {
         text,
         attachments,
@@ -208,6 +219,7 @@ function TaskReportForm({ C, btnG, btnO, inp, isMobile, submitAiTaskReport, task
         setText('');
         setAttachments([]);
         requestKeyRef.current = '';
+        requestPayloadRef.current = '';
       }
     } finally {
       setSending(false);
@@ -513,8 +525,12 @@ export default function AssignmentsPage({
   );
 
   const assignmentTasks = React.useMemo(
-    () => (aiTasks || []).filter(task => showSystemTasks || !task.systemGenerated),
-    [aiTasks, showSystemTasks],
+    () => (aiTasks || []).filter(task => (
+      showSystemTasks
+      || !task.systemGenerated
+      || (filters.link && Number(filters.link.id) === Number(task.id))
+    )),
+    [aiTasks, showSystemTasks, filters.link],
   );
 
   React.useEffect(() => {

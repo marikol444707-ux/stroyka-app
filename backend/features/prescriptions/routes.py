@@ -20,12 +20,14 @@ def queue_prescription_assignment(cur, *, company_id, project_id, project_name, 
                   'Ответить на предписание', %s, %s, 'prescription', %s, %s, %s, NOW(), NOW()
            WHERE NOT EXISTS (
              SELECT 1 FROM ai_tasks WHERE company_id=%s AND (
-                dedupe_key=%s OR (source_type='prescription' AND source_id=%s)
+                dedupe_key=%s OR starts_with(dedupe_key,%s)
+                OR (source_type='prescription' AND source_id=%s)
              ) AND archived_at IS NULL
                AND status NOT IN ('Закрыто','Отклонено','Отменено','Исправлено'))""",
         (company_id, project_id, project_name, title, description, deadline or '',
          '{"prescriptionId":' + str(int(prescription_id)) + '}', dedupe, str(int(prescription_id)),
-         actor.get('name') or '', actor.get('id'), company_id, dedupe, str(int(prescription_id))),
+         actor.get('name') or '', actor.get('id'), company_id, dedupe,
+         'PRESCRIPTION_REVIEW:' + str(int(prescription_id)) + ':', str(int(prescription_id))),
     )
 
 
@@ -33,20 +35,22 @@ def finish_prescription_tasks(cur, owner, record_id):
     # Complete only system-created tasks of this prescription in this project.
     cur.execute("""UPDATE ai_tasks SET status='Закрыто',updated_at=NOW()
                    WHERE owner_scope='company' AND company_id=%s AND project_id=%s
-                     AND (dedupe_key=%s OR starts_with(dedupe_key,%s))
+                     AND (dedupe_key=%s OR starts_with(dedupe_key,%s)
+                          OR (source_type='prescription' AND source_id=%s))
                      AND status IN ('Новое','Принято к исполнению','В работе','На проверке')""",
-                (owner[1], owner[0], f'PRESCRIPTION:{record_id}', f'PRESCRIPTION_REVIEW:{record_id}:'))
+                (owner[1], owner[0], f'PRESCRIPTION:{record_id}', f'PRESCRIPTION_REVIEW:{record_id}:', str(record_id)))
 
 
 def send_review_task(cur, actor, owner, record_id, project, role, title, comment):
     import json
     cur.execute("""INSERT INTO ai_tasks(owner_scope,company_id,project_id,project_name,title,description,
                       assigned_role,assigned_to,status,action_label,action_payload,dedupe_key,
-                      created_by,created_by_id,created_at,updated_at)
+                      source_type,source_id,created_by,created_by_id,created_at,updated_at)
                     VALUES ('company',%s,%s,%s,%s,%s,%s,'','Новое','Открыть предписание',%s,
-                         'PRESCRIPTION_REVIEW:' || %s || ':' || txid_current(),%s,%s,NOW(),NOW())""",
+                         'PRESCRIPTION_REVIEW:' || %s || ':' || txid_current(),
+                         'prescription',%s,%s,%s,NOW(),NOW())""",
                 (owner[1],owner[0],project,title,comment,role,json.dumps({'prescriptionId':record_id}),
-                 str(record_id),actor.get('name',''),actor.get('id')))
+                 str(record_id),str(record_id),actor.get('name',''),actor.get('id')))
 
 
 def register_prescriptions_module(app, deps):

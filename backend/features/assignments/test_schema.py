@@ -41,6 +41,8 @@ class AssignmentSchemaTests(unittest.TestCase):
         self.assertIn("CREATE TABLE IF NOT EXISTS ai_task_attachments", schema_sql)
         self.assertIn("uq_ai_tasks_open_source", schema_sql)
         self.assertIn("source_type", schema_sql)
+        self.assertNotIn("closed_by=COALESCE(NULLIF(t.closed_by,''),'system')", schema_sql)
+        self.assertIn("HAVING COUNT(*) > 1", schema_sql)
         self.assertEqual(schema_sql.count("owner_scope TEXT"), 2)
         self.assertEqual(schema_sql.count("company_id INT"), 2)
         self.assertEqual(schema_sql.count("project_id INT"), 2)

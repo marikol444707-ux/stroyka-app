@@ -20,62 +20,85 @@ UPDATE ai_tasks
        source_id=substring(dedupe_key FROM 14)
  WHERE COALESCE(source_type,'')=''
    AND dedupe_key LIKE 'PRESCRIPTION:%';
-WITH ranked AS (
-    SELECT id,
-           ROW_NUMBER() OVER (
-               PARTITION BY company_id, source_type, source_id
-               ORDER BY updated_at DESC NULLS LAST, id DESC
-           ) AS rn
+UPDATE ai_tasks
+   SET source_type='prescription',
+       source_id=split_part(dedupe_key, ':', 2)
+ WHERE COALESCE(source_type,'')=''
+   AND dedupe_key LIKE 'PRESCRIPTION_REVIEW:%';
+-- Historical open duplicates stay open for reconciliation. Unique indexes are
+-- created only when the current data already has at most one open row.
+DO $$
+BEGIN
+  IF to_regclass('public.ai_tasks') IS NULL THEN
+    RETURN;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1
       FROM ai_tasks
      WHERE owner_scope='company'
        AND company_id IS NOT NULL
        AND COALESCE(source_type,'')<>''
        AND COALESCE(source_id,'')<>''
        AND {OPEN_ASSIGNMENT_WHERE}
-)
-UPDATE ai_tasks t
-   SET status='Закрыто',
-       closed_by=COALESCE(NULLIF(t.closed_by,''),'system'),
-       closed_at=COALESCE(t.closed_at,NOW()),
-       updated_at=NOW()
-  FROM ranked r
- WHERE t.id=r.id AND r.rn>1;
-WITH ranked AS (
-    SELECT id,
-           ROW_NUMBER() OVER (
-               PARTITION BY company_id, finding_id
-               ORDER BY updated_at DESC NULLS LAST, id DESC
-           ) AS rn
+     GROUP BY company_id, source_type, source_id
+    HAVING COUNT(*) > 1
+  ) THEN
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_tasks_open_source
+        ON ai_tasks (company_id, source_type, source_id)
+        WHERE owner_scope='company'
+          AND company_id IS NOT NULL
+          AND COALESCE(source_type,'')<>''
+          AND COALESCE(source_id,'')<>''
+          AND {OPEN_ASSIGNMENT_WHERE};
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1
       FROM ai_tasks
      WHERE owner_scope='company'
        AND company_id IS NOT NULL
        AND finding_id IS NOT NULL
        AND {OPEN_ASSIGNMENT_WHERE}
-)
-UPDATE ai_tasks t
-   SET status='Закрыто',
-       closed_by=COALESCE(NULLIF(t.closed_by,''),'system'),
-       closed_at=COALESCE(t.closed_at,NOW()),
-       updated_at=NOW()
-  FROM ranked r
- WHERE t.id=r.id AND r.rn>1;
-CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_tasks_open_source
-    ON ai_tasks (company_id, source_type, source_id)
-    WHERE owner_scope='company'
-      AND company_id IS NOT NULL
-      AND COALESCE(source_type,'')<>''
-      AND COALESCE(source_id,'')<>''
-      AND {OPEN_ASSIGNMENT_WHERE};
-CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_tasks_open_finding
-    ON ai_tasks (company_id, finding_id)
-    WHERE owner_scope='company'
-      AND company_id IS NOT NULL
-      AND finding_id IS NOT NULL
-      AND {OPEN_ASSIGNMENT_WHERE};
+     GROUP BY company_id, finding_id
+    HAVING COUNT(*) > 1
+  ) THEN
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_tasks_open_finding
+        ON ai_tasks (company_id, finding_id)
+        WHERE owner_scope='company'
+          AND company_id IS NOT NULL
+          AND finding_id IS NOT NULL
+          AND {OPEN_ASSIGNMENT_WHERE};
+  END IF;
+END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_task_reports_request
     ON ai_task_reports (task_id, request_key)
     WHERE COALESCE(request_key,'')<>'';
 """
+
+
+OPEN_ASSIGNMENT_DUPLICATES_SQL = f"""
+SELECT company_id,
+       source_type,
+       source_id,
+       finding_id,
+       ARRAY_AGG(id ORDER BY id) AS task_ids,
+       ARRAY_AGG(status ORDER BY id) AS statuses
+  FROM ai_tasks
+ WHERE owner_scope='company'
+   AND company_id IS NOT NULL
+   AND {OPEN_ASSIGNMENT_WHERE}
+   AND (
+        (COALESCE(source_type,'')<>'' AND COALESCE(source_id,'')<>'')
+        OR finding_id IS NOT NULL
+   )
+ GROUP BY company_id, source_type, source_id, finding_id
+HAVING COUNT(*) > 1
+"""
+
+
+def list_open_assignment_duplicates(cur):
+    cur.execute(OPEN_ASSIGNMENT_DUPLICATES_SQL)
+    return list(cur.fetchall() or [])
+
 
 
 def ensure_assignments_schema(get_db):
