@@ -1,7 +1,7 @@
 import { applyConfirmedEstimateStatuses } from './estimateSaveClient';
 import EstimateSaveNotice from '../../components/EstimateSaveNotice';
 import React from 'react';
-import {estimateProjectScope} from './estimateProjectScope';
+import {estimateProjectScope, estimateRegisterScope} from './estimateProjectScope';
 import { canActivateEstimateForContext, canManageEstimateForContext, canSeeEstimateContractMoney, canSeeEstimateInternalMoney, estimateRoleForContext } from './estimateAccess';
 import EstimateExecutionPricingPanel from '../../components/EstimateExecutionPricingPanel';
 import { estimateInternalTotal } from '../../utils/estimateUtils';
@@ -52,15 +52,19 @@ export default function EstimatesPage({ ctx }) {
   const visibleEstimateList = currentTab === 'list'
     ? (visibleEstimatesForCurrentUser(estimatesList) || []).filter(e => !scope.isClosed(e))
     : [];
-  const nameOf = e => e.projectName || e.project || 'Без объекта';
-  const estimateProjectOptions = Array.from(new Set(visibleEstimateList
-    .filter(e=>!isGlobalEstimateTemplate(e)).map(nameOf))).sort((a,b)=>a.localeCompare(b,'ru'));
-  const currentFilter = estimateProjectOptions.includes(estimateProjectFilter) ? estimateProjectFilter : '';
-  const filteredEstimateList = currentFilter ? visibleEstimateList.filter(e=>nameOf(e)===currentFilter) : visibleEstimateList;
+  const register = React.useMemo(() => estimateRegisterScope(projects, scope), [projects,scope]);
+  const selectedProjectOption = register.resolve(estimateProjectFilter);
+  const returnProjectOption = selectedEstimate && !archivedSelection
+    ? register.options.find(option => scope.belongsTo(selectedEstimate,option.project))
+    : selectedProjectOption;
+  const currentFilter = selectedProjectOption?.value || '';
+  const filteredEstimateList = selectedProjectOption
+    ? visibleEstimateList.filter(e=>scope.belongsTo(e,selectedProjectOption.project))
+    : visibleEstimateList;
   const searchRows = showArchivedEstimates || !isArchivedEstimate ? filteredEstimateList
     : filteredEstimateList.filter(e=>!isArchivedEstimate(e));
   const clearFilter = currentTab==='list' && Boolean(estimateProjectFilter) && !currentFilter
-    && !estimatesPage?.loading && (estimatesList || []).some(e => nameOf(e)===estimateProjectFilter && scope.isClosed(e));
+    && !estimatesPage?.loading;
   React.useEffect(() => {
     if (clearFilter) setEstimateProjectFilter?.('');
   }, [clearFilter,setEstimateProjectFilter]);
@@ -77,7 +81,15 @@ export default function EstimatesPage({ ctx }) {
             />
 
             {currentTab==='list'&&(<div>
-
+              {returnProjectOption && typeof ctx.navigateTo === 'function' && typeof ctx.setExpandedProject === 'function'
+                && typeof ctx.setActiveProjectTab === 'function' && (
+                <button type="button" style={{...btnG,marginBottom:12}} onClick={() => {
+                  ctx.navigateTo('projects');
+                  ctx.setListSearch?.('');
+                  ctx.setExpandedProject(returnProjectOption.project.id ?? returnProjectOption.project.projectId);
+                  ctx.setActiveProjectTab('Смета');
+                }}>К объекту: {returnProjectOption.label}</button>
+              )}
               <EstimatesListToolbar
                 canCreate={canActivateEstimate}
                 C={C}
@@ -90,8 +102,9 @@ export default function EstimatesPage({ ctx }) {
                 setShowGenerateEstimate={setShowGenerateEstimate}
                 estimateSearch={estimateSearch}
                 setEstimateSearch={setEstimateSearch}
-                projectOptions={estimateProjectOptions}
+                projectOptions={register.options}
                 projectFilter={currentFilter}
+                projectFilterDisabled={Boolean(selectedEstimate && !archivedSelection)}
                 setProjectFilter={setEstimateProjectFilter}
                 showLeadership={isLeadershipUser}
                 canActivate={canActivateEstimate}
@@ -273,6 +286,7 @@ export default function EstimatesPage({ ctx }) {
                   isGlobalEstimateTemplate={isGlobalEstimateTemplate}
                   isArchivedEstimate={isArchivedEstimate}
                   estimateGroupKey={estimateGroupKey}
+                  projectGroupForEstimate={register.group}
                   activeEstimateFromList={activeEstimateFromList}
                   estimateUpdatedTs={estimateUpdatedTs}
                   estimateTypeIcon={estimateTypeIcon}
