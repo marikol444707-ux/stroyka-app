@@ -1,46 +1,138 @@
 import React from 'react';
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import ProjectTabsNav, { projectTabGroupsForRole } from './ProjectTabsNav';
 
-describe('projectTabGroupsForRole', () => {
-  it('keeps project materials under Object instead of Finance for leadership', () => {
-    const groups = projectTabGroupsForRole('директор');
-    const finance = groups.find(group => group.id === 'finance');
-    const object = groups.find(group => group.id === 'object');
+const mapEnabled = process.env.REACT_APP_FEATURE_DIRECTOR_MAP !== 'false';
+const planningTabs = mapEnabled ? ['Карта руководителя'] : ['График', 'Этапы'];
+const internalPlanning = mapEnabled ? ['График', 'Этапы'] : [];
+const commonTabs = [
+  'Общее', 'Запуск объекта', ...planningTabs, 'ИИ-контроль', 'Проект / Обмеры',
+  'Помещения', 'Материалы', 'Главный', 'Производство работ', 'АОСР', 'Входной контроль',
+  'Кабельная продукция', 'Журнал ТБ', 'Предписания', 'Чат', '📁 Реестр', '✉️ Переписка',
+  'Акты технадзора', 'Замечания ГСН', 'Гарантия', 'Смета', 'Изменения к смете',
+  'Сверки смет', 'Чек-листы',
+];
+const financeTabs = ['Финансы', 'Паспорт'];
+const statements = ['КС-2', 'КС-3'];
 
-    expect(finance.tabs).toEqual(['Финансы', 'Смета']);
-    expect(object.tabs).toContain('Материалы');
-  });
-
-  it('keeps project materials available to the foreman under Object', () => {
-    const groups = projectTabGroupsForRole('прораб');
-    const object = groups.find(group => group.id === 'object');
-
-    expect(object.tabs).toContain('Материалы');
-  });
+test.each([
+  ['директор', ['Расчёт с бригадой', 'Сверка ЖПР', ...financeTabs, ...statements], false],
+  ['зам_директора', ['Сверка ЖПР', ...financeTabs], false],
+  ['бухгалтер', ['Расчёт с бригадой', 'Сверка ЖПР', ...financeTabs, ...statements], false],
+  ['сметчик', ['Расчёт с бригадой', 'Сверка ЖПР', ...financeTabs, ...statements], false],
+  ['главный_инженер', ['Сверка ЖПР', 'Паспорт', 'Погода'], true],
+  ['прораб', ['Расчёт с бригадой', 'Сверка ЖПР', 'Погода'], true],
+])('retains exactly the original visible and internal tabs for %s', (role, extras, siteRole) => {
+  const groups = projectTabGroupsForRole(role);
+  expect(groups.map(group => group.label)).toEqual([
+    'Обзор', 'Работы', 'Материалы', 'Документы', ...(siteRole ? [] : ['Деньги']),
+  ]);
+  const visible = groups.flatMap(group => group.tabs);
+  expect([...visible].sort()).toEqual([...commonTabs, ...extras].sort());
+  expect(groups.flatMap(group => group.hiddenTabs || []).sort()).toEqual(
+    [...internalPlanning, ...(siteRole ? [] : ['Погода'])].sort(),
+  );
+  expect(new Set(groups.flatMap(group => [...group.tabs, ...(group.hiddenTabs || [])])).size)
+    .toBe(visible.length + internalPlanning.length + (siteRole ? 0 : 1));
 });
 
-it('keeps estimates but removes finance and brigade settlements for chief engineer',()=>{
-  const names=projectTabGroupsForRole('главный_инженер').flatMap(group=>group.tabs);
-  expect(names).toContain('Смета');
-  expect(names).not.toContain('Финансы');
-  expect(names).not.toContain('Расчёт с бригадой');
+test('groups the existing project operations by work area', () => {
+  const groups = projectTabGroupsForRole('директор');
+  expect(groups.find(group => group.id === 'object').tabs).toEqual([
+    'Общее', 'Запуск объекта', ...planningTabs, 'ИИ-контроль', 'Паспорт', 'Чат',
+  ]);
+  expect(groups.find(group => group.id === 'work').tabs).toEqual(expect.arrayContaining([
+    'Смета', 'Проект / Обмеры', 'Помещения', 'Расчёт с бригадой', 'Изменения к смете',
+    'Чек-листы', 'Производство работ', 'Главный',
+  ]));
+  expect(groups.find(group => group.id === 'materials').tabs).toEqual([
+    'Материалы', 'Входной контроль', 'Кабельная продукция',
+  ]);
+  expect(groups.find(group => group.id === 'docs').tabs).toEqual(expect.arrayContaining([
+    'АОСР', 'Журнал ТБ', 'Предписания', '📁 Реестр', '✉️ Переписка', 'КС-2', 'КС-3',
+    'Акты технадзора', 'Замечания ГСН', 'Гарантия',
+  ]));
+  expect(groups.find(group => group.id === 'finance').tabs).toEqual(['Финансы']);
+});
+
+test('all existing tab IDs open their correct group, even with a stale group from a link', () => {
+  const select = jest.fn();
+  const setGroup = jest.fn();
+  const view = tab => <ProjectTabsNav C={{}} role="директор" activeProjectTab={tab}
+    activeTabGroup="journals" setActiveProjectTab={select} setActiveTabGroup={setGroup} />;
+  const { rerender } = render(view('Общее'));
+  for (const group of projectTabGroupsForRole('директор')) {
+    for (const tab of [...group.tabs, ...(group.hiddenTabs || [])]) {
+      rerender(view(tab));
+      const groups = within(screen.getByRole('group', { name: 'Разделы объекта' }));
+      expect(groups.getByRole('button', { name: group.label, pressed: true })).toBeInTheDocument();
+      const row = within(screen.getByRole('group', { name: 'Вкладки: ' + group.label }));
+      const current = row.getByRole('button', { name: tab === 'Финансы' ? 'Сводка' : tab, pressed: true });
+      expect(current.style.minHeight).toBe('44px');
+      expect(row.getAllByRole('button')).toHaveLength(group.tabs.length + (group.tabs.includes(tab) ? 0 : 1));
+    }
+  }
+  expect(select).not.toHaveBeenCalled();
+  expect(setGroup).not.toHaveBeenCalled();
+});
+
+test('a group opens the existing first tab and reselecting it preserves the current form', () => {
+  const select = jest.fn();
+  const setGroup = jest.fn();
+  const Cabinet = () => {
+    const [tab, setTab] = React.useState('Общее');
+    return <ProjectTabsNav C={{}} role="директор" activeProjectTab={tab}
+      setActiveTabGroup={setGroup} setActiveProjectTab={next => { select(next); setTab(next); }} />;
+  };
+  render(<Cabinet />);
+  const groups = within(screen.getByRole('group', { name: 'Разделы объекта' }));
+  for (const group of projectTabGroupsForRole('директор').slice(1)) {
+    fireEvent.click(groups.getByRole('button', { name: group.label }));
+    expect(setGroup).toHaveBeenLastCalledWith(group.id);
+    expect(select).toHaveBeenLastCalledWith(group.tabs[0]);
+    const row = within(screen.getByRole('group', { name: 'Вкладки: ' + group.label }));
+    const tab = group.tabs[group.tabs.length - 1];
+    fireEvent.click(row.getByRole('button', { name: tab === 'Финансы' ? 'Сводка' : tab }));
+    expect(select).toHaveBeenLastCalledWith(tab);
+    const calls = select.mock.calls.length;
+    fireEvent.click(groups.getByRole('button', { name: group.label, pressed: true }));
+    expect(select).toHaveBeenCalledTimes(calls);
+  }
 });
 
 test('keeps a newly selected journal tab inside the scroller on a narrow screen', () => {
   const nav = tab => <ProjectTabsNav C={{}} role="директор" activeProjectTab={tab} />;
-  const {container, rerender, getByText} = render(nav('Журнал ТБ'));
+  const { container, rerender, getByText } = render(nav('Журнал ТБ'));
   const row = container.querySelector('.project-nav-tabs');
-  row.getBoundingClientRect = () => ({left:30, right:290});
-  getByText('Предписания').getBoundingClientRect = () => ({left:210, right:330});
+  row.getBoundingClientRect = () => ({ left: 30, right: 290 });
+  getByText('Предписания').getBoundingClientRect = () => ({ left: 210, right: 330 });
   rerender(nav('Предписания'));
   expect(row.scrollLeft).toEqual(110);
 });
 
+test.each(['главный_инженер', 'прораб'])('site role %s has four groups and no finance entry', role => {
+  render(<ProjectTabsNav C={{}} role={role} activeProjectTab="Производство работ" />);
+  const groups = within(screen.getByRole('group', { name: 'Разделы объекта' }));
+  expect(groups.getAllByRole('button')).toHaveLength(4);
+  expect(groups.queryByRole('button', { name: 'Деньги' })).not.toBeInTheDocument();
+  const row = within(screen.getByRole('group', { name: 'Вкладки: Работы' }));
+  expect(row.getByRole('button', { name: 'Погода' })).toBeInTheDocument();
+  if (role === 'главный_инженер') expect(row.queryByRole('button', { name: 'Расчёт с бригадой' })).not.toBeInTheDocument();
+});
 
-test.each(['главный_инженер','прораб'])('both work journal and weather are in Works for %s',role=>{
-  const groups=projectTabGroupsForRole(role);
-  expect(groups.find(group=>group.id==='work').tabs).toEqual(expect.arrayContaining(['Производство работ','Погода']));
-  expect(groups.find(group=>group.id==='journals').tabs).not.toContain('Производство работ');
-  expect(groups.find(group=>group.id==='journals').hiddenTabs||[]).not.toContain('Погода');
+test('feature flag off keeps the original schedule and stages visible instead of the director map', () => {
+  const flag = process.env.REACT_APP_FEATURE_DIRECTOR_MAP;
+  process.env.REACT_APP_FEATURE_DIRECTOR_MAP = 'false';
+  try {
+    jest.isolateModules(() => {
+      const getGroups = require('./ProjectTabsNav').projectTabGroupsForRole;
+      const group = getGroups('директор').find(item => item.id === 'object');
+      expect(group.tabs).toEqual(expect.arrayContaining(['График', 'Этапы']));
+      expect(group.tabs).not.toContain('Карта руководителя');
+      expect(group.hiddenTabs).toEqual([]);
+    });
+  } finally {
+    if (flag === undefined) delete process.env.REACT_APP_FEATURE_DIRECTOR_MAP;
+    else process.env.REACT_APP_FEATURE_DIRECTOR_MAP = flag;
+  }
 });
