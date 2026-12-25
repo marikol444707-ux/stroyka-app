@@ -29,7 +29,7 @@ export function inspectionAdmission({ inspections = [], material, project, stock
     if (companyId && rowCompany && companyId !== rowCompany) return;
     if (projectId && rowProject && projectId !== rowProject) return;
     if (!rowCompany && !rowProject && String(row.projectName || row.project || '') !== String(project.name || '')) return;
-    const amount = qty(row.quantity);
+    const amount = qty(row.remainingQuantity ?? row.remaining_quantity ?? row.quantity);
     if (!row.inspected) pending += amount;
     else if (REJECTED.has(String(row.visualInspectionResult || row.visual_inspection_result || '').trim())) rejected += amount;
   });

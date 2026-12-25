@@ -16,7 +16,7 @@ def quality_access_enabled():
 
 COMMON = 'id company_id project_id project_name invoice_id delivery_id warehouse_history_id source_type source_id source_item_key work_package supplier received_at normatives ai_filled created_at status'.split()
 FIELDS = {
-    'material_inspection_journal': COMMON + 'material_name unit quantity batch_number passport_number certificate_number test_protocol_number visual_inspection_result remarks inspector_name inspected_at inspected'.split(),
+    'material_inspection_journal': COMMON + 'material_name unit quantity remaining_quantity batch_number passport_number certificate_number test_protocol_number visual_inspection_result remarks inspector_name inspected_at inspected'.split(),
     'cable_journal': COMMON + 'cable_brand cross_section cores_count length_received length_installed drum_number manufacturer certificate_number passport_number insulation_before insulation_after installation_location installation_method installed_at responsible_itr cable_type'.split(),
 }
 EDITABLE = {
@@ -25,7 +25,7 @@ EDITABLE = {
 }
 WORKER_CABLE_EDITABLE = 'length_installed insulation_before insulation_after installation_location installation_method installed_at responsible_itr'.split()
 PTO_CABLE_EDITABLE = 'drum_number manufacturer certificate_number passport_number normatives'.split()
-NUMBERS = {'quantity', 'cross_section', 'length_received', 'length_installed', 'insulation_before', 'insulation_after'}
+NUMBERS = {'quantity', 'remaining_quantity', 'cross_section', 'length_received', 'length_installed', 'insulation_before', 'insulation_after'}
 DATES = {'received_at', 'inspected_at', 'installed_at', 'created_at'}
 BOOLEANS = {'inspected', 'ai_filled'}
 SHORT_TEXT = {'batch_number', 'passport_number', 'certificate_number', 'test_protocol_number', 'drum_number'}
@@ -42,7 +42,10 @@ def serialize(row, table):
     for field in FIELDS[table]:
         value = row[field]
         if field in NUMBERS:
-            value = float(value or 0)
+            if field == 'remaining_quantity' and value is None:
+                value = float(row.get('quantity') or 0)
+            else:
+                value = float(value or 0)
         elif field in BOOLEANS:
             value = bool(value)
         elif field in DATES:

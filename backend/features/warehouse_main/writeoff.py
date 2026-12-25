@@ -4,7 +4,12 @@ from fastapi import HTTPException
 from ..warehouse_history.clock import movement_timestamp
 from ..warehouse_history.movements import insert_movement
 from ..material_traceability.guards import guard_main_stock_edit, lock_distribution_compatible_stock
-from ..quality_journals.admission import assert_admitted_for_consumption, inspection_admission
+from ..quality_journals.admission import (
+    assert_admitted_for_consumption,
+    consume_rejected_remaining,
+    inspection_admission,
+    restore_rejected_remaining,
+)
 
 
 def _site_id(cur, company, name, expected=None):
@@ -71,6 +76,12 @@ def writeoff(cur,actor,company,data):
                 unit=row["unit"], work_package=row["work_package"], stock_qty=current,
                 quantity=qty, action="списание",
             )
+        rejected_disposal = qty - admission["usable"]
+        if rejected_disposal > 0:
+            consume_rejected_remaining(
+                cur, company_id=company, project_id=project_id, material_name=row["name"],
+                unit=row["unit"], work_package=row["work_package"], quantity=rejected_disposal,
+            )
     cur.execute(f'UPDATE {table} SET quantity=%s WHERE id=%s AND company_id=%s',(remaining,row['id'],company))
     stamp=movement_timestamp()
     insert_movement(cur, company_id=company, project_id=project_id, material=row["name"],
@@ -126,6 +137,11 @@ def reverse_writeoff(cur,actor,company,data):
             raise HTTPException(409,'Исходная партия недоступна для возврата')
     elif main:
         guard_main_stock_edit(cur,stock,name=h['material'],unit=h['unit'],quantity=remaining)
+    if not main:
+        restore_rejected_remaining(
+            cur, company_id=company, project_id=project_id, material_name=h["material"],
+            unit=h["unit"], work_package=h["work_package"], quantity=qty,
+        )
     cur.execute(f'UPDATE {table} SET quantity=%s WHERE company_id=%s AND id=%s',(remaining,company,stock['id']))
     stamp=movement_timestamp()
     insert_movement(cur, company_id=company, project_id=project_id, material=h["material"],

@@ -179,7 +179,7 @@ class ReleaseChecks(unittest.TestCase):
             self.assertTrue(checked['rollback_verified'])
             self.assertEqual(checked['duplicate_groups'], 0)
             self.assertEqual(checked['missing_numbers'], 0)
-            self.assertEqual(sorted(int(step[:4]) for step in checked['seconds']), list(range(143, 180)))
+            self.assertEqual(sorted(int(step[:4]) for step in checked['seconds']), list(range(143, 181)))
             self.assertIn('0151_site_rate_money', checked['seconds'])
             self.assertIn('0152_hidden_act_review', checked['seconds'])
             self.assertIn('0153_customer_act_payments', checked['seconds'])
@@ -208,6 +208,7 @@ class ReleaseChecks(unittest.TestCase):
             self.assertIn('0176_staff_assignment_history', checked['seconds'])
             self.assertIn('0177_one_active_estimate', checked['seconds'])
             self.assertIn('0178_customer_ks2_volumes', checked['seconds'])
+            self.assertIn('0179_project_document_lifecycle', checked['seconds'])
             self.assertIn('0180_quality_remarks_warranty', checked['seconds'])
             self.assertEqual(checked['api_columns'], ['company_id','owner_scope','project_id'])
             with self.db.cursor() as cur:

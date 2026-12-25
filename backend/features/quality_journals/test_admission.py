@@ -20,7 +20,10 @@ class FakeCursor:
 
     def fetchone(self):
         if self.calls and 'information_schema.columns' in self.calls[-1][0]:
-            return (2,) if self.table else (0,)
+            names = self.calls[-1][1][0] if self.calls[-1][1] else ()
+            if not self.table:
+                return (0,)
+            return (len(names),)
         return ("material_inspection_journal",) if self.table else (None,)
 
     def fetchall(self):
@@ -72,6 +75,19 @@ class AdmissionTests(unittest.TestCase):
             work_package="Основная", stock_qty=3,
         )
         self.assertEqual(result["usable"], Decimal("3"))
+
+    def test_disposed_rejected_quantity_does_not_block_remaining_good_stock(self):
+        cur = FakeCursor([(0, True, "Не соответствует", "Активна"), (5, True, "Соответствует", "Активна")])
+        result = inspection_admission(
+            cur, company_id=2, project_id=9, material_name="Кабель", unit="м",
+            work_package="Основная", stock_qty=5,
+        )
+        self.assertEqual(result["usable"], Decimal("5"))
+        self.assertEqual(result["rejected"], Decimal("0"))
+        assert_admitted_for_consumption(
+            cur, company_id=2, project_id=9, material_name="Кабель", unit="м",
+            work_package="Основная", stock_qty=5, quantity=5,
+        )
 
 
 if __name__ == "__main__":

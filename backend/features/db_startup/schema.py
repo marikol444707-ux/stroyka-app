@@ -2671,6 +2671,7 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_material_inspection_invoice_id ON material_inspection_journal(invoice_id);
         CREATE INDEX IF NOT EXISTS idx_material_inspection_source ON material_inspection_journal(source_type, source_id, source_item_key);
         ALTER TABLE material_inspection_journal ADD COLUMN IF NOT EXISTS owner_scope TEXT;
+        ALTER TABLE material_inspection_journal ADD COLUMN IF NOT EXISTS remaining_quantity NUMERIC(14,4);
         CREATE TABLE IF NOT EXISTS supervisor_acts (
             id SERIAL PRIMARY KEY,
             project_name VARCHAR(255),

@@ -19,6 +19,16 @@ test('rejected quality quantity is not usable stock', () => {
   })).toBe(0);
 });
 
+test('disposed rejected remainder does not hide accepted stock', () => {
+  expect(admittedStockQty({
+    project, material, stockQty: 5,
+    inspections: [
+      { companyId: 2, projectId: 9, materialName: 'Кабель', unit: 'м', workPackage: 'Основная', quantity: 5, remainingQuantity: 0, inspected: true, visualInspectionResult: 'Не соответствует' },
+      { companyId: 2, projectId: 9, materialName: 'Кабель', unit: 'м', workPackage: 'Основная', quantity: 5, remainingQuantity: 5, inspected: true, visualInspectionResult: 'Соответствует' },
+    ],
+  })).toBe(5);
+});
+
 test('admitted quantity stays usable and foreign rows are ignored', () => {
   expect(admittedStockQty({
     project, material, stockQty: 10,

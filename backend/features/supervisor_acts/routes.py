@@ -117,9 +117,17 @@ def register_supervisor_acts_module(app, deps):
                     raise HTTPException(422, "Укажите решение по текущей редакции")
                 if decision == "returned" and not reason:
                     raise HTTPException(400, "Укажите причину возврата")
-                cur.execute("SELECT COALESCE((to_jsonb(r)->>'content_revision')::int,1) FROM supervisor_acts r WHERE id=%s AND company_id=%s",
+                if data.get("contentRevision") in (None, ""):
+                    raise HTTPException(422, "Укажите редакцию акта")
+                try:
+                    expected_revision = int(data.get("contentRevision"))
+                except (TypeError, ValueError):
+                    raise HTTPException(422, "Некорректная редакция акта")
+                cur.execute("SELECT COALESCE((to_jsonb(r)->>'content_revision')::int,1) FROM supervisor_acts r WHERE id=%s AND company_id=%s FOR UPDATE",
                             (id, owner[1]))
                 revision = cur.fetchone()[0]
+                if expected_revision != revision:
+                    raise HTTPException(409, "Акт изменился. Обновите карточку и повторите решение")
                 cur.execute("""UPDATE supervisor_acts SET review_decision=%s, review_reason=%s, reviewed_revision=%s,
                                reviewed_by=%s, reviewed_at=NOW(), status=%s
                                WHERE id=%s AND company_id=%s AND project_id=%s""",

@@ -813,7 +813,7 @@ export default function SupervisorCabinetPage(props) {
                             <button type="button" style={btnB} onClick={async () => {
                               const saved = await saveRegulatoryRecord(`${API}/supervisor-acts/` + act.id, {
                                 method: 'PUT', headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ reviewDecision: 'accepted' }),
+                                body: JSON.stringify({ reviewDecision: 'accepted', contentRevision: act.contentRevision }),
                               });
                               if (saved) await refreshData();
                             }}>Принять редакцию</button>
@@ -822,7 +822,7 @@ export default function SupervisorCabinetPage(props) {
                               if (!reason) return;
                               const saved = await saveRegulatoryRecord(`${API}/supervisor-acts/` + act.id, {
                                 method: 'PUT', headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ reviewDecision: 'returned', reviewReason: reason }),
+                                body: JSON.stringify({ reviewDecision: 'returned', reviewReason: reason, contentRevision: act.contentRevision }),
                               });
                               if (saved) await refreshData();
                             }}>Вернуть</button>
