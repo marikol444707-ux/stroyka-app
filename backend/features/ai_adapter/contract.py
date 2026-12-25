@@ -538,8 +538,12 @@ def classify_dataset(snapshot, *, company_id, project_id, role):
         try:
             payments = ledger.get("payments") or []
             reserves = ledger.get("reserves") or []
-            if ledger.get("obligation") not in (None, ""):
-                balance = obligation_balance(ledger.get("obligation"), payments, reserves)
+            if ledger.get("obligationConfirmed") is False or ledger.get("reservesConfirmed") is False:
+                extra_status = extra_status or "reconciliation_required"
+                extra_issues.append("obligation or reserve source is not confirmed")
+            if ledger.get("obligation") not in (None, "") and ledger.get("obligationConfirmed") is not False:
+                reserves_for_balance = reserves if ledger.get("reservesConfirmed") is not False else []
+                balance = obligation_balance(ledger.get("obligation"), payments, reserves_for_balance)
                 if not balance["balanced"]:
                     extra_status = "contradictory"
                     extra_issues.append("obligation, payments and remainder do not balance")

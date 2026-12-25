@@ -21,12 +21,21 @@ class FakeCursor:
         if "to_regclass" in self.sql:
             name = self.params[0].split(".")[-1]
             return {"ready": name in self.tables}
+        if "information_schema.columns" in self.sql:
+            table, column = self.params
+            rows = self.tables.get(table) or []
+            if table not in self.tables:
+                return None
+            if not rows:
+                return {"ready": 1}
+            return {"ready": 1} if any(column in row for row in rows) else None
         rows = self._select()
         return rows[0] if rows else None
 
     def fetchall(self):
-        if "to_regclass" in self.sql:
-            return [self.fetchone()]
+        if "to_regclass" in self.sql or "information_schema.columns" in self.sql:
+            row = self.fetchone()
+            return [row] if row else []
         return self._select()
 
     def _select(self):
@@ -34,19 +43,26 @@ class FakeCursor:
         company_id = self.params[0] if self.params else None
         if "from projects" in sql:
             rows = self.tables.get("projects") or []
-            project_id = self.params[0]
-            company_id = self.params[1]
-            return [row for row in rows if row["id"] == project_id and row["company_id"] == company_id]
+            if "id=%s and company_id=%s" in sql.replace(" ", "") or (
+                "id=%s" in sql.replace(" ", "") and len(self.params) > 1
+            ):
+                project_id = self.params[0]
+                company_id = self.params[1]
+                return [row for row in rows if row["id"] == project_id and row["company_id"] == company_id]
+            return [row for row in rows if row.get("company_id") == company_id]
         table = None
-        for name in self.tables:
+        for name in sorted(self.tables, key=len, reverse=True):
             if "from " + name in sql:
                 table = name
                 break
         rows = list(self.tables.get(table) or [])
-        if "company_id=%s" in sql.replace(" ", "") or "company_id = %s" in sql:
+        compact = sql.replace(" ", "")
+        if "company_id=%s" in compact or "company_id=%s" in sql.replace(" ", ""):
             rows = [row for row in rows if row.get("company_id") == company_id]
-        if "project_id=%s" in sql.replace(" ", "") and len(self.params) > 1:
+        if "project_id=%s" in compact and len(self.params) > 1:
             rows = [row for row in rows if row.get("project_id") in (None, self.params[1])]
+        if "project_name=%s" in compact and table == "project_payments":
+            rows = [row for row in rows if row.get("project_name") == self.params[1]]
         if "and id=%s" in sql and table == "supply_requests":
             rows = [row for row in rows if row.get("id") == self.params[1]]
         return rows
@@ -87,7 +103,7 @@ def _tables():
                 "project_id": 8,
                 "version": "est-3",
                 "status": "Активная",
-                "sections_json": '[{"id":"l1"}]',
+                "sections_json": '[{"id":"l1","name":"Кабель","unit":"м"}]',
             }
         ],
         "audit_log": [
@@ -102,7 +118,20 @@ def _tables():
             }
         ],
         "project_documents": [
-            {"id": 5, "project_name": "Объект А", "side": "customer"},
+            {
+                "id": 5,
+                "company_id": 21,
+                "project_id": 8,
+                "project_name": "Объект А",
+                "side": "customer",
+            },
+            {
+                "id": 6,
+                "company_id": 99,
+                "project_id": 9,
+                "project_name": "Объект А",
+                "side": "customer",
+            },
         ],
         "project_contract_terms": [
             {
@@ -177,17 +206,19 @@ def _tables():
                 "project_id": 8,
                 "assigned_to": "user-3",
                 "assigned_role": "снабженец",
-                "finding_id": 12,
+                "finding_id": 4,
+                "action_payload": '{"sourceType":"supply_request","sourceId":"12"}',
             }
         ],
         "supplier_goods_returns": [
             {
                 "id": 11,
                 "company_id": 21,
+                "project_id": 8,
                 "delivery_id": 15,
                 "quantity": "1.00",
-                "status": "Принят",
-                "created_at": "2026-12-23",
+                "handed_on": "2026-12-23",
+                "recorded_at": "2026-12-23",
             }
         ],
     }
@@ -215,6 +246,7 @@ class AdapterCollectTests(unittest.TestCase):
         )
         freight = next(item for item in classified["groups"] if item["group"] == "freight_receipts")
         self.assertEqual(freight["status"], "reconciliation_required")
+        self.assertIn(classified["status"], {"reconciliation_required", "contradictory"})
         self.assertEqual(classified["status"], "reconciliation_required")
         self.assertFalse(classified["rowPresenceConfirmsReadiness"])
 
@@ -252,12 +284,191 @@ class AdapterCollectTests(unittest.TestCase):
         company_queries = [
             params for sql, params in cur.queries
             if params and "from projects" not in sql.lower() and "to_regclass" not in sql.lower()
-            and "from project_documents" not in sql.lower()
+            and "information_schema.columns" not in sql.lower()
         ]
         self.assertTrue(company_queries)
         for params in company_queries:
             self.assertEqual(params[0], 21)
             self.assertNotEqual(params[0], 1)
+
+    def test_two_projects_keep_payments_and_credit_apart(self):
+        tables = _tables()
+        tables["projects"].append(
+            {"id": 10, "company_id": 21, "name": "Объект Б", "budget": "2000.00", "status": "active"}
+        )
+        tables["supplier_payment_documents"] = [
+            {
+                "id": 1,
+                "company_id": 21,
+                "document_kind": "invoice",
+                "document_id": 18,
+                "project_name": "Объект А",
+            },
+            {
+                "id": 2,
+                "company_id": 21,
+                "document_kind": "invoice",
+                "document_id": 28,
+                "project_name": "Объект Б",
+            },
+        ]
+        tables["supplier_payment_operations"] = [
+            {
+                "id": 1,
+                "company_id": 21,
+                "amount": "30.00",
+                "payment_date": "2026-12-22",
+                "kind": "payment",
+                "document_kind": "invoice",
+                "document_id": 18,
+                "reverses_id": None,
+                "project_payment_id": 31,
+                "reason": "Оплата объекта А",
+            },
+            {
+                "id": 2,
+                "company_id": 21,
+                "amount": "10.00",
+                "payment_date": "2026-12-23",
+                "kind": "credit",
+                "document_kind": "invoice",
+                "document_id": 18,
+                "reverses_id": None,
+                "project_payment_id": None,
+                "reason": "Кредит по возврату",
+            },
+            {
+                "id": 3,
+                "company_id": 21,
+                "amount": "90.00",
+                "payment_date": "2026-12-22",
+                "kind": "payment",
+                "document_kind": "invoice",
+                "document_id": 28,
+                "reverses_id": None,
+                "project_payment_id": 32,
+                "reason": "Оплата объекта Б",
+            },
+        ]
+        tables["project_payments"] = [
+            {"id": 31, "company_id": 21, "amount": "30.00", "date": "2026-12-22", "project_name": "Объект А"},
+            {"id": 32, "company_id": 21, "amount": "90.00", "date": "2026-12-22", "project_name": "Объект Б"},
+        ]
+        tables["supplier_invoices"].append({
+            "id": 28,
+            "company_id": 21,
+            "request_id": 22,
+            "amount": "90.00",
+            "status": "Утверждён",
+            "project_name": "Объект Б",
+        })
+
+        from backend.features.ai_adapter.collect import collect_ledger
+
+        groups_a = collect_groups(
+            FakeCursor(tables), company_id=21, project_id=8, role="директор", as_of="2026-12-25"
+        )
+        groups_b = collect_groups(
+            FakeCursor(tables), company_id=21, project_id=10, role="директор", as_of="2026-12-25"
+        )
+        amounts_a = [row["amount"] for row in groups_a["payments"]["records"]]
+        amounts_b = [row["amount"] for row in groups_b["payments"]["records"]]
+        self.assertEqual(amounts_a, ["30.00"])
+        self.assertEqual(amounts_b, ["90.00"])
+        self.assertTrue(all(row.get("kind") != "credit" for row in groups_a["payments"]["records"]))
+        self.assertEqual(groups_a["payment_corrections"]["records"][0]["cancel_amount"], "10.00")
+        self.assertEqual(groups_a["payment_corrections"]["records"][0]["kind"], "credit")
+        self.assertFalse(groups_b["payment_corrections"]["records"])
+
+        ledger_a = collect_ledger(groups_a)
+        ledger_b = collect_ledger(groups_b)
+        self.assertEqual([row["amount"] for row in ledger_a["payments"]], ["30.00"])
+        self.assertEqual([row["amount"] for row in ledger_b["payments"]], ["90.00"])
+        self.assertFalse(ledger_a["reservesConfirmed"])
+        self.assertNotEqual(ledger_a["payments"], ledger_b["payments"])
+
+    def test_ambiguous_payment_link_requires_reconciliation(self):
+        tables = _tables()
+        tables["projects"].append(
+            {"id": 10, "company_id": 21, "name": "Объект А", "budget": "1.00", "status": "active"}
+        )
+        tables["supplier_payment_documents"] = [{
+            "id": 1,
+            "company_id": 21,
+            "document_kind": "invoice",
+            "document_id": 18,
+            "project_name": "Объект А",
+        }]
+        tables["supplier_payment_operations"] = [{
+            "id": 1,
+            "company_id": 21,
+            "amount": "30.00",
+            "payment_date": "2026-12-22",
+            "kind": "payment",
+            "document_kind": "invoice",
+            "document_id": 18,
+            "reverses_id": None,
+            "project_payment_id": None,
+            "reason": "Оплата",
+        }]
+        groups = collect_groups(
+            FakeCursor(tables), company_id=21, project_id=8, role="директор", as_of="2026-12-25"
+        )
+        self.assertFalse(groups["payments"]["confirmed"])
+        self.assertEqual(groups["payments"]["reason"], "ambiguous_project_link")
+        classified = classify_dataset(
+            {"company_id": 21, "project_id": 8, "groups": groups},
+            company_id=21,
+            project_id=8,
+            role="директор",
+        )
+        payments = next(item for item in classified["groups"] if item["group"] == "payments")
+        self.assertEqual(payments["status"], "reconciliation_required")
+        self.assertEqual(classified["statusLabel"], "Требуется сверка")
+
+    def test_budget_and_empty_reserves_do_not_confirm_obligations(self):
+        from backend.features.ai_adapter.collect import collect_ledger
+
+        tables = _tables()
+        tables["supplier_invoices"] = []
+        tables["project_payments"] = []
+        groups = collect_groups(
+            FakeCursor(tables), company_id=21, project_id=8, role="директор", as_of="2026-12-25"
+        )
+        project = groups["projects"]["records"][0]
+        self.assertEqual(project["budget"], "1000.00")
+        self.assertIsNone(project["obligations"])
+        self.assertFalse(groups["projects"]["confirmed"])
+        self.assertEqual(groups["projects"]["reason"], "obligations_unconfirmed")
+        ledger = collect_ledger(groups)
+        self.assertFalse(ledger["obligationConfirmed"])
+        self.assertIsNone(ledger["obligation"])
+        self.assertEqual(ledger["reserves"], [])
+        self.assertFalse(ledger["reservesConfirmed"])
+        classified = classify_dataset(
+            {
+                "company_id": 21,
+                "project_id": 8,
+                "groups": groups,
+                "ledger": ledger,
+            },
+            company_id=21,
+            project_id=8,
+            role="директор",
+        )
+        self.assertEqual(classified["status"], "reconciliation_required")
+        projects = next(item for item in classified["groups"] if item["group"] == "projects")
+        self.assertEqual(projects["status"], "reconciliation_required")
+        self.assertNotEqual(projects["status"], "complete")
+        self.assertNotEqual(projects["status"], "confirmed_empty")
+
+    def test_documents_do_not_cross_companies_with_the_same_project_name(self):
+        groups = collect_groups(
+            FakeCursor(_tables()), company_id=21, project_id=8, role="директор", as_of="2026-12-25"
+        )
+        document_ids = [row["id"] for row in groups["project_documents"]["records"]]
+        self.assertEqual(document_ids, [5])
+        self.assertTrue(all(row["company_id"] == 21 for row in groups["project_documents"]["records"]))
 
 
 if __name__ == "__main__":

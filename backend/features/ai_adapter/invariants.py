@@ -64,6 +64,9 @@ def unique_payments(payments):
         seen.add(key)
         if row.get("posted") is False:
             continue
+        kind = str(row.get("kind") or "payment").strip()
+        if kind == "credit" or row.get("cash") is False:
+            continue
         posted_ids.append(key)
     paid = sum((unique[key] for key in posted_ids), Decimal("0.00"))
     return {

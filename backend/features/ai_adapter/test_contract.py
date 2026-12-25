@@ -390,6 +390,17 @@ class AdapterContractTests(unittest.TestCase):
         result = classify(snapshot)
         self.assertEqual(result["status"], "contradictory")
 
+    def test_credit_correction_is_not_counted_as_cash_payment(self):
+        balance = obligation_balance(
+            "1000.00",
+            [
+                {"id": 31, "amount": "400.00", "posted": True, "kind": "payment"},
+                {"id": 32, "amount": "10.00", "posted": True, "kind": "credit"},
+            ],
+        )
+        self.assertEqual(balance["paid"], Decimal("400.00"))
+        self.assertEqual(balance["remainder"], Decimal("600.00"))
+
     def test_repeated_payment_is_counted_once(self):
         snapshot = complete_snapshot()
         snapshot["ledger"]["payments"] = [

@@ -8,6 +8,15 @@ import psycopg2
 from .collect import collect_groups, collect_ledger, current_decision_version
 from .contract import AdapterContractError, classify_dataset
 
+try:
+    from backend.features.company_context.service import effective_company_user
+except ModuleNotFoundError:
+    from features.company_context.service import effective_company_user
+
+FULL_PROJECT_ROLES = frozenset({
+    "директор", "зам_директора", "бухгалтер", "главный_инженер", "сметчик",
+})
+
 
 def register_ai_adapter_module(app, deps):
     get_current_user = deps["get_current_user"]
@@ -39,7 +48,8 @@ def register_ai_adapter_module(app, deps):
             if company_context.get("mode") != "company" or len(company_ids) != 1:
                 raise HTTPException(409, "Для переходника выберите одну компанию")
             company_id = int(company_ids[0])
-            role = company_context.get("effectiveRole") or current_user.get("role")
+            actor = effective_company_user(current_user, company_context)
+            role = actor.get("role") or company_context.get("effectiveRole") or current_user.get("role")
             cur.execute(
                 "SELECT id, company_id, name FROM projects WHERE id=%s AND company_id=%s",
                 (projectId, company_id),
@@ -47,6 +57,10 @@ def register_ai_adapter_module(app, deps):
             project = cur.fetchone()
             if not project:
                 raise HTTPException(404, "Объект не найден")
+            if role not in FULL_PROJECT_ROLES:
+                assigned = actor.get("assignedProjects") or actor.get("assigned_projects") or []
+                if project.get("name") not in assigned:
+                    raise HTTPException(403, "Нет доступа к объекту")
             as_of = date.today().isoformat()
             groups = collect_groups(
                 cur,
