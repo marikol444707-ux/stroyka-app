@@ -89,3 +89,11 @@ describe('buildAppShellProps work assignment modal', () => {
     expect(screen.getByText('Назначить работы исполнителю')).toBeInTheDocument();
   });
 });
+
+test('all shell navigation surfaces receive the selected company context', () => {
+  const companyContext = { selectedCompany:{role:'бухгалтер'} };
+  const props=buildAppShellProps({companyContext,user:{role:'директор'},ui:{}});
+  expect(props.headerProps.companyContext).toBe(companyContext);
+  expect(props.sidebarProps.companyContext).toBe(companyContext);
+  expect(props.overlayProps.companyContext).toBe(companyContext);
+});
