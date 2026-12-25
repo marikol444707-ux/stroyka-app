@@ -94,10 +94,17 @@ class NamesakeProjects(unittest.TestCase):
                     if table == 'warehouse_invoices':
                         cols['items'] = json.dumps([{'name': tag, 'unit': 'шт', 'quantity': 1,
                                                      'workPackage': f['workPackage']}])
-                    if table == 'estimates':
-                        cols.update(status='Активная', sections_json='[]')
-                    row_id = self.sql('INSERT INTO ' + table + '(' + ','.join(cols) + ') VALUES (' +
-                                      ','.join(['%s'] * len(cols)) + ') RETURNING id', tuple(cols.values()))[0][0]
+                    if table == 'estimates' and company == 2:
+                        # The fixture already holds the one current approved
+                        # estimate for this folder. Rename it for the isolation check.
+                        self.sql("UPDATE estimates SET name=%s WHERE id=%s AND company_id=2",
+                                 (tag, f['estimateId']))
+                        row_id = f['estimateId']
+                    else:
+                        if table == 'estimates':
+                            cols.update(status='Активная', sections_json='[]')
+                        row_id = self.sql('INSERT INTO ' + table + '(' + ','.join(cols) + ') VALUES (' +
+                                          ','.join(['%s'] * len(cols)) + ') RETURNING id', tuple(cols.values()))[0][0]
                     if table == 'supplier_offers':
                         offer_ids[company] = row_id
                     if table == 'brigade_contracts':
@@ -207,10 +214,10 @@ class NamesakeProjects(unittest.TestCase):
         self.sql("ALTER TABLE estimates ADD COLUMN IF NOT EXISTS creator_user_id int")
         sections=json.dumps([{'items':[dict(name='Проверка выполнения',unit='шт',quantity=5,
             priceWork=10.25,priceMaterial=0,doneQuantity=0,estimateItemKey='test-entry',itemType='work')]}])
-        eid=self.sql("""INSERT INTO estimates(company_id,project_id,project_name,name,version,
-                     sections_json,status,is_template,smeta_type,work_package)
-                     VALUES(2,%s,%s,'Ход работ','1',%s,'Активная',FALSE,'Заказчик',%s) RETURNING id""",
-                     (f['projectId'],f['project'],sections,f['workPackage']))[0][0]
+        eid=f['estimateId']
+        self.sql("""UPDATE estimates SET name='Ход работ', sections_json=%s
+                     WHERE id=%s AND company_id=2""",
+                 (sections, eid))
         path=f'/estimates/{eid}'
         initial=self.api('foreman','GET',path)
         line=initial['sections'][0]['items'][0]

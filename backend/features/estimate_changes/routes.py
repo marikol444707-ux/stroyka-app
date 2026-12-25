@@ -1,7 +1,19 @@
 try:
     from backend.features.estimate_concurrency.service import require_estimate_revision
+    from backend.features.estimates.active_version import (
+        lock_estimate_project,
+        normalize_smeta_type,
+        normalize_work_package,
+        supersede_other_active_estimates,
+    )
 except ModuleNotFoundError:
     from features.estimate_concurrency.service import require_estimate_revision
+    from features.estimates.active_version import (
+        lock_estimate_project,
+        normalize_smeta_type,
+        normalize_work_package,
+        supersede_other_active_estimates,
+    )
 
 import copy
 import hashlib
@@ -196,13 +208,13 @@ def register_estimate_changes_module(app, deps):
     def load_estimate_for_change(cur, estimate, *, include_sections):
         columns = (
             "id,company_id,project_id,project_name,name,version,sections_json,"
-            "COALESCE(smeta_type,'Заказчик') AS smeta_type,"
-            "COALESCE(NULLIF(work_package,''),'Основная') AS work_package,status"
+            "COALESCE(NULLIF(BTRIM(COALESCE(smeta_type, '')), ''), 'Заказчик') AS smeta_type,"
+            "COALESCE(NULLIF(BTRIM(COALESCE(work_package, '')), ''), 'Основная') AS work_package,status"
             if include_sections
             else
             "id,company_id,project_id,project_name,"
-            "COALESCE(smeta_type,'Заказчик') AS smeta_type,"
-            "COALESCE(NULLIF(work_package,''),'Основная') AS work_package,status"
+            "COALESCE(NULLIF(BTRIM(COALESCE(smeta_type, '')), ''), 'Заказчик') AS smeta_type,"
+            "COALESCE(NULLIF(BTRIM(COALESCE(work_package, '')), ''), 'Основная') AS work_package,status"
         )
         cur.execute(
             "SELECT " + columns + " FROM estimates "
@@ -1058,6 +1070,7 @@ def register_estimate_changes_module(app, deps):
         conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
         try:
+            lock_estimate_project(cur, id)
             actor, estimate, project = estimate_mutation_scope(
                 cur,
                 current_user,
@@ -1074,8 +1087,8 @@ def register_estimate_changes_module(app, deps):
             project_name = str(estimate.get("projectName") or project.get("name") or "").strip()
             name = str(estimate_row.get("name") or "Смета")
             version = str(estimate_row.get("version") or "1.0")
-            smeta_type = str(estimate_row.get("smeta_type") or "Заказчик")
-            work_package = str(estimate_row.get("work_package") or "Основная")
+            smeta_type = normalize_smeta_type(estimate_row.get("smeta_type"))
+            work_package = normalize_work_package(estimate_row.get("work_package"))
             sections_value = estimate_row.get("sections_json")
             try:
                 sections = sections_value if isinstance(sections_value, list) else json.loads(sections_value or "[]")
@@ -1209,13 +1222,12 @@ def register_estimate_changes_module(app, deps):
                 next_version = version + "+1"
             new_version = str(payload.get("version") or next_version)
             new_name = str(payload.get("name") or name + " — ред. " + new_version)
-            cur.execute(
-                """UPDATE estimates SET status='Архив'
-                     WHERE company_id=%s AND project_id=%s
-                       AND COALESCE(smeta_type,'Заказчик')=%s
-                       AND COALESCE(NULLIF(work_package,''),'Основная')=%s
-                       AND status='Активная'""",
-                (company_id, project_id, smeta_type, work_package),
+            supersede_other_active_estimates(
+                cur,
+                company_id=company_id,
+                project_id=project_id,
+                smeta_type=smeta_type,
+                work_package=work_package,
             )
             cur.execute(
                 """INSERT INTO estimates

@@ -2967,4 +2967,9 @@ def init_db():
         ensure_company_money_schema(ensure_cur)
     finally:
         ensure_cur.close()
+    try:
+        from backend.features.estimates.active_version import apply_one_active_estimate_schema
+    except ModuleNotFoundError:
+        from features.estimates.active_version import apply_one_active_estimate_schema
+    apply_one_active_estimate_schema(cur)
     conn.close()
