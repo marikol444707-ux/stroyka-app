@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import SettingsPage from './SettingsPage';
 
@@ -17,22 +17,22 @@ const props = (role) => ({
 });
 
 beforeEach(() => {
-  global.fetch = jest.fn(async () => ({ok: true, json: async () => ({items: []})}));
+  global.fetch = jest.fn(async () => ({ok: true, json: async () => ({companyId:10,items: [],total:0})}));
 });
 
-test('the director sees the company export entry in settings', () => {
-  render(<SettingsPage {...props('директор')} />);
+test('the director sees the company export entry in settings', async () => {
+  await act(async()=>{render(<SettingsPage {...props('директор')} settingsTab="archive" />);});
   expect(screen.getByRole('button', {name: 'Выгрузить все данные компании'})).toBeEnabled();
 });
 
 test('other roles do not see the company export entry', () => {
-  render(<SettingsPage {...props('бухгалтер')} />);
+  render(<SettingsPage {...props('бухгалтер')} settingsTab="archive" />);
   expect(screen.queryByRole('button', {name: 'Выгрузить все данные компании'})).toBeNull();
 });
 
-test('partial requisites do not look complete',()=>{
+test('partial requisites do not look complete',async()=>{
   global.fetch=jest.fn(async()=>({ok:true,json:async()=>({items:[]})}));
-  render(<SettingsPage {...props('директор')} companyRequisites={{fullName:'Пример'}}/>);
+  await act(async()=>{render(<SettingsPage {...props('директор')} companyRequisites={{fullName:'Пример'}}/>);});
   expect(screen.queryByText(/Реквизиты компании сохранены/)).toBeNull();
   expect(screen.getByText(/Не заполнены/)).toHaveTextContent('ИНН');
 });
@@ -48,7 +48,7 @@ function maxQueue() {
       return {ok:true, json:async () => ({...maxMessage, status: global.fetch.mock.calls.some(call=>call[1]?.method==='POST')?'queued':'sending',
         history: global.fetch.mock.calls.some(call=>call[1]?.method==='POST')?[{description:'Повтор MAX после проверки'}]:[]})};
     }
-    return {ok:true, json:async () => ({items:[]})};
+    return {ok:true, json:async () => ({companyId:10,items:[],total:0})};
   });
 }
 
@@ -56,7 +56,7 @@ test('повтор MAX требует сверки и привязан к пок
   maxQueue();
   const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
   try {
-    const view = render(<SettingsPage {...props('директор')} />);
+    const view = render(<SettingsPage {...props('директор')} settingsTab="maxReview" />);
     fireEvent.click(screen.getByText('Проверить отправки'));
     const retry = await screen.findByText('Отправить повторно');
     expect(screen.getByText(/13.12.2026 13:00/)).toBeInTheDocument();
@@ -70,29 +70,79 @@ test('повтор MAX требует сверки и привязан к пок
       body:JSON.stringify({decision:'retry',confirmed:true,version:maxMessage.version}),
     }));
     expect(screen.getByText('Повтор MAX после проверки')).toBeInTheDocument();
-    view.rerender(<SettingsPage {...props('директор')} selectedCompanyId={11} />);
+    await act(async()=>{view.rerender(<SettingsPage {...props('директор')} selectedCompanyId={11} settingsTab="maxReview" />);});
     expect(screen.queryByText(/Задача остаётся одна/)).toBeNull();
   } finally { confirm.mockRestore(); }
 });
 
 test('режим просмотра администратора позволяет только проверять отправки', async () => {
   maxQueue();
-  const view = render(<SettingsPage {...props('директор')}
+  const view = render(<SettingsPage {...props('директор')} settingsTab="maxReview"
     user={{role:'директор',platformRole:'platform_admin',supportDataSession:{id:7,accessMode:'read'}}} />);
   fireEvent.click(screen.getByText('Проверить отправки'));
   expect(await screen.findByText(/№44/)).toBeInTheDocument();
   expect(screen.queryByText('Отправить повторно')).toBeNull();
   expect(screen.queryByText('Доставлено')).toBeNull();
-  view.rerender(<SettingsPage {...props('прораб')} />);
+  view.rerender(<SettingsPage {...props('прораб')} settingsTab="maxReview" />);
   expect(screen.queryByText('Проверить отправки')).toBeNull();
 });
 
 test('зам может проверить MAX без разрешения на выгрузку компании',async()=>{
  maxQueue();
- render(<SettingsPage {...props('зам_директора')} />);
+ render(<SettingsPage {...props('зам_директора')} settingsTab="maxReview" />);
  expect(screen.queryByText('Выгрузить все данные компании')).toBeNull();
  fireEvent.click(screen.getByText('Проверить отправки'));
  expect(await screen.findByText('Отправить повторно')).toBeEnabled();
+});
+
+test('company tasks are visible in their own tabs and review state survives tab switching', async () => {
+  maxQueue();
+  const fixed = props('директор');
+  function ControlledSettings() {
+    const [tab, setTab] = React.useState('requisites');
+    return <SettingsPage {...fixed} settingsTab={tab} setSettingsTab={setTab}/>;
+  }
+  await act(async()=>{render(<ControlledSettings/>);});
+  const requisites = screen.getByRole('button', {name:'Реквизиты компании'});
+  const archive = screen.getByRole('button', {name:'Архив и выгрузка'});
+  const max = screen.getByRole('button', {name:'Доставка MAX'});
+  expect(requisites).toHaveAttribute('aria-pressed','true');
+  expect(screen.getByPlaceholderText('ИНН')).toBeVisible();
+  expect(screen.queryByRole('button',{name:'Выгрузить все данные компании'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Проверить отправки'})).toBeNull();
+  fireEvent.click(archive);
+  expect(await screen.findByText('Документы не найдены.')).toBeVisible();
+  expect(archive).toHaveAttribute('aria-pressed','true');
+  expect(screen.getByRole('region',{name:'Архив документов компании'})).toBeVisible();
+  expect(screen.getByRole('button',{name:'Выгрузить все данные компании'})).toBeVisible();
+  expect(screen.queryByRole('button',{name:'Проверить отправки'})).toBeNull();
+  fireEvent.click(max);
+  expect(max).toHaveAttribute('aria-pressed','true');
+  expect(screen.queryByRole('button',{name:'Выгрузить все данные компании'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Проверить отправки'}));
+  expect(await screen.findByText(/№44/)).toBeVisible();
+  fireEvent.click(requisites);
+  expect(screen.queryByRole('button',{name:'Проверить отправки'})).toBeNull();
+  fireEvent.click(max);
+  expect(screen.getByText(/№44/)).toBeVisible();
+  expect(global.fetch.mock.calls.filter(([url])=>String(url).endsWith('/max-review'))).toHaveLength(1);
+  expect(global.fetch.mock.calls.every(([,options])=>!options?.method || options.method==='GET')).toBe(true);
+});
+
+test('a no longer available tab falls back to requisites without showing restricted actions', () => {
+  render(<SettingsPage {...props('бухгалтер')} settingsTab="maxReview" />);
+  expect(screen.getByRole('button',{name:'Реквизиты компании'})).toHaveAttribute('aria-pressed','true');
+  expect(screen.getByPlaceholderText('ИНН')).toBeVisible();
+  expect(screen.queryByRole('button',{name:'Доставка MAX'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Архив и выгрузка'})).toBeNull();
+});
+
+test('deputy archive remains available without export', async () => {
+  render(<SettingsPage {...props('зам_директора')} settingsTab="archive" />);
+  expect(await screen.findByText('Документы не найдены.')).toBeVisible();
+  expect(screen.getByRole('button',{name:'Архив документов'})).toHaveAttribute('aria-pressed','true');
+  expect(screen.getByRole('region',{name:'Архив документов компании'})).toBeVisible();
+  expect(screen.queryByRole('button',{name:'Выгрузить все данные компании'})).toBeNull();
 });
 
 jest.mock('../utils/actionDialogs', () => ({

@@ -116,11 +116,12 @@ test('director and deputy menus use the same short groups without new pages', ()
     const logout = jest.fn();
     renderRole(role, logout);
     const menu = screen.getAllByRole('navigation', { name: 'Меню' }).at(-1);
-    ['Работа', 'Снабжение и склад', 'Контроль', 'Деньги', 'Люди', 'Продажи', 'Прочее'].forEach(label => {
+    ['Работа', 'Снабжение и склад', 'Контроль', 'Деньги', 'Люди', 'Продажи', 'Настройки компании'].forEach(label => {
       expect(menu).toHaveTextContent(label);
     });
     expect(within(menu).getAllByRole('button', { name: 'Люди' })).toHaveLength(1);
     expect(within(menu).getAllByRole('button', { name: 'Контроль' })).toHaveLength(1);
+    expect(within(menu).getAllByRole('button', { name: 'Настройки компании' })).toHaveLength(1);
     ['Аналитика','Бухгалтерия','Журнал'].forEach(label => expect(within(menu).queryByRole('button',{name:label})).not.toBeInTheDocument());
     expect(within(menu).queryByRole('button', { name: 'Пользователи' })).not.toBeInTheDocument();
     expect(within(menu).queryByRole('button', { name: 'Персонал' })).not.toBeInTheDocument();
