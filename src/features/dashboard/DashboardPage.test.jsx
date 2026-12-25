@@ -390,3 +390,83 @@ test('supply specialist shortcuts require the existing page access and a consist
   expect(actions.navigateTo).not.toHaveBeenCalled();
   expect(actions.setSupplyTab).not.toHaveBeenCalled();
 });
+
+test.each([false,true])('storekeeper opens the existing warehouse and supply workspaces (mobile: %s)', isMobile => {
+  mockSupplyPanel.mockClear();
+  const actions = {navigateTo:jest.fn(),setWarehouseTab:jest.fn(),setSupplyTab:jest.fn(),
+    setShowForm:jest.fn(),setShowSupplyForm:jest.fn(),setActivePage:jest.fn(),
+    canAccess:page=>['warehouse','supply'].includes(page)};
+  render(<DashboardPage ui={{C:{},isMobile}}
+    data={{initialDataLoaded:true,user:{role:'кладовщик'},companyContext:{mode:'company',selectedCompany:{role:'кладовщик'}},
+      supplyRequests:[{status:'Утверждена'},{status:'Новая'}]}}
+    actions={actions}/>);
+  const nav = within(screen.getByRole('navigation',{name:'Рабочие разделы кладовщика'}));
+  const links = [
+    ['Приёмка по накладной','invoices'],['Остатки склада','main'],['Выдача и возврат','move'],
+    ['Инструмент','tools'],['Инвентаризация','inventory'],['Склады','warehouses'],
+  ];
+  expect(nav.getAllByRole('button')).toHaveLength(links.length);
+  links.forEach(([label,tab])=>{
+    fireEvent.click(nav.getByRole('button',{name:label}));
+    expect(actions.navigateTo).toHaveBeenLastCalledWith('warehouse');
+    expect(actions.setWarehouseTab).toHaveBeenLastCalledWith(tab);
+  });
+  expect(actions.navigateTo.mock.calls).toEqual(Array(6).fill(['warehouse']));
+  expect(actions.setShowForm.mock.calls).toEqual(Array(6).fill([false]));
+  expect(actions.setSupplyTab).not.toHaveBeenCalled();
+  expect(actions.setShowSupplyForm).not.toHaveBeenCalled();
+
+  const supply = within(screen.getByRole('navigation',{name:'Заявки и поставки кладовщика'}));
+  expect(supply.getAllByRole('button')).toHaveLength(2);
+  fireEvent.click(supply.getByRole('button',{name:isMobile?'Утверждённые заявки':'Утверждённые заявки · 1'}));
+  fireEvent.click(supply.getByRole('button',{name:'Поставки по заявкам'}));
+  expect(actions.navigateTo.mock.calls.slice(-2)).toEqual([['supply'],['supply']]);
+  expect(actions.setSupplyTab.mock.calls).toEqual([['approved'],['deliveries']]);
+  expect(actions.setShowSupplyForm.mock.calls).toEqual([[false],[false]]);
+  expect(actions.setActivePage).not.toHaveBeenCalled();
+  expect(mockSupplyPanel).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button',{name:'Счета'})).not.toBeInTheDocument();
+  expect(mockStatsGrid.mock.calls.slice(-1)[0][0].showMoney).toBe(false);
+});
+
+test('storekeeper shortcuts use the confirmed role and independent page permissions, not a new warehouse selection', () => {
+  const actions = {navigateTo:jest.fn(),setWarehouseTab:jest.fn(),setSupplyTab:jest.fn(),
+    setSelectedWarehouseProject:jest.fn(),canAccess:jest.fn(()=>true)};
+  const view = (role,companyContext) => <DashboardPage ui={{C:{}}}
+    data={{initialDataLoaded:true,user:{role},companyContext}} actions={actions}/>;
+  const context = {mode:'company',selectedCompany:{role:'кладовщик'}};
+  const {rerender} = render(view('кладовщик',context));
+  const warehouse = () => screen.queryByRole('navigation',{name:'Рабочие разделы кладовщика'});
+  const supply = () => screen.queryByRole('navigation',{name:'Заявки и поставки кладовщика'});
+  expect(warehouse()).toBeInTheDocument();
+  expect(supply()).toBeInTheDocument();
+
+  actions.canAccess.mockImplementation(page=>page==='warehouse');
+  rerender(view('кладовщик',context));
+  expect(warehouse()).toBeInTheDocument();
+  expect(supply()).not.toBeInTheDocument();
+  actions.canAccess.mockImplementation(page=>page==='supply');
+  rerender(view('кладовщик',context));
+  expect(warehouse()).not.toBeInTheDocument();
+  expect(supply()).toBeInTheDocument();
+
+  actions.canAccess.mockReturnValue(true);
+  for (const [role,companyContext] of [
+    ['кладовщик',{...context,loading:true}],['кладовщик',{...context,error:'Недоступно'}],
+    ['кладовщик',{mode:'all_companies'}],['кладовщик',{mode:'company'}],
+    ['кладовщик',{mode:'company',selectedCompany:{role:'снабженец'}}],['прораб',context],
+    ['снабженец',undefined],['директор',undefined],
+  ]) {
+    rerender(view(role,companyContext));
+    expect(warehouse()).not.toBeInTheDocument();
+    expect(supply()).not.toBeInTheDocument();
+  }
+  rerender(view('кладовщик',context));
+  actions.canAccess.mockReturnValue(false);
+  fireEvent.click(within(warehouse()).getByRole('button',{name:'Склады'}));
+  fireEvent.click(within(supply()).getByRole('button',{name:'Поставки по заявкам'}));
+  expect(actions.navigateTo).not.toHaveBeenCalled();
+  expect(actions.setWarehouseTab).not.toHaveBeenCalled();
+  expect(actions.setSupplyTab).not.toHaveBeenCalled();
+  expect(actions.setSelectedWarehouseProject).not.toHaveBeenCalled();
+});
