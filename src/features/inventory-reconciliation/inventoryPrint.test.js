@@ -44,3 +44,22 @@ test('inventory print clearly marks a draft and names the counter and approving 
   expect(html).toContain('Провёл пересчёт: Кладовщик');
   expect(html).toContain('Утвердил: Директор');
 });
+
+test('approved print lists the 28 to 27 correction with author and reason', () => {
+  const adjustment = { key: 'material:1', before: '28', after: '27', delta: '-1',
+    actorName: 'Директор', reason: 'Недостача 1 м' };
+  const html = buildInventoryReport({
+    inventory: { id: 9, project: 'Основной склад', date: '2026-12-25', status: 'Утверждена',
+      state: 'approved', createdBy: 'Кладовщик', company: { id: 2, fullName: 'ООО Склад' } },
+    rows: [{ key: 'material:1', kind: 'material', name: 'Кабель', expected: '28', unit: 'м',
+      actual: '27', difference: '-1', reason: 'Недостача 1 м', adjustment }],
+    adjustments: [adjustment],
+    history: [{ id: 1, action: 'approve', actorName: 'Директор', createdAt: '2026-12-25T09:00:00Z',
+      reason: 'Комиссия подтвердила недостачу' }],
+  });
+  expect(html).toContain('Применённые корректировки остатка');
+  expect(html).toContain('Корректировка: -1 м');
+  expect(html).toContain('Остаток до проведения: 28 · после проведения: 27');
+  expect(html).toContain('material:1: -1 · 28 → 27 · Директор · Недостача 1 м');
+  expect(html).toContain('Комиссия подтвердила недостачу');
+});

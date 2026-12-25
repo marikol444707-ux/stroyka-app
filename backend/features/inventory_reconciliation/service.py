@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 
 from fastapi import HTTPException
 from psycopg2.extras import Json
@@ -92,30 +93,47 @@ def command(cur, session, actor, data, operation_id, deps):
     return {'ok': True, 'inventoryId': session['inventory_id'], 'eventId': event_id}
 
 
+def applied_adjustments(cur, session):
+    cur.execute('''SELECT a.row_key AS key, a.before_quantity, a.after_quantity, a.reason,
+            e.actor_name, e.created_at
+        FROM inventory_stock_adjustments a
+        JOIN inventory_reconciliation_events e ON e.id=a.event_id AND e.company_id=a.company_id
+        WHERE a.inventory_id=%s AND a.company_id=%s
+        ORDER BY a.id''', (session['inventory_id'], session['company_id']))
+    result = []
+    for row in cur.fetchall():
+        before = policy.decimal_text(row['before_quantity'])
+        after = policy.decimal_text(row['after_quantity'])
+        result.append({
+            'key': row['key'],
+            'before': before,
+            'after': after,
+            'delta': policy.decimal_text(Decimal(after) - Decimal(before)),
+            'reason': row['reason'],
+            'actorName': row['actor_name'],
+            'createdAt': row['created_at'],
+        })
+    return result
+
+
 def view(cur, session, actor):
     cur.execute('''SELECT id,action,reason,actor_name AS "actorName",created_at AS "createdAt",state,counts
         FROM inventory_reconciliation_events WHERE inventory_id=%s AND company_id=%s ORDER BY id''',
         (session['inventory_id'], actor['companyId']))
     history = [dict(r) for r in cur.fetchall()]
+    adjustments_applied = applied_adjustments(cur, session)
+    by_key = {item['key']: item for item in adjustments_applied}
     rows = []
     for row in session['snapshot']['rows']:
         count = session['counts'].get(row['key'], {})
         rows.append({**row, 'actual': None, 'condition': None, 'reason': '', **count,
-                     'difference': policy.difference(row, count) if row['kind'] == 'material' else None})
-    cur.execute('''SELECT row_key AS key, before_quantity AS "beforeQuantity", after_quantity AS "afterQuantity", reason
-        FROM inventory_stock_adjustments WHERE inventory_id=%s AND company_id=%s ORDER BY id''',
-        (session['inventory_id'], actor['companyId']))
-    adjustments = [dict(r) for r in cur.fetchall()]
-    adjusted = {row['key']: row for row in adjustments}
-    for row in rows:
-        change = adjusted.get(row['key'])
-        if change:
-            row['beforeQuantity'] = policy.decimal_text(change['beforeQuantity'])
-            row['afterQuantity'] = policy.decimal_text(change['afterQuantity'])
+                     'difference': policy.difference(row, count) if row['kind'] == 'material' else None,
+                     'adjustment': by_key.get(row['key'])})
     return {'inventory': {'id': session['inventory_id'], 'project': session['project'], 'date': session['date'],
                          'createdBy': session['created_by'], 'notes': session['notes'], 'state': session['state'],
                          'status': policy.STATUSES[session['state']], 'projectId': session['project_id'],
                          'company': session['snapshot'].get('company')},
-            'rows': rows, 'expectedState': state(session), 'history': history, 'adjustments': adjustments,
+            'rows': rows, 'expectedState': state(session), 'history': history,
+            'adjustments': adjustments_applied,
             'canCount': policy.enabled() and actor['role'] in policy.COUNTERS and session['state'] == 'draft',
             'canDecide': policy.enabled() and actor['role'] in policy.DIRECTORS and session['state'] not in ('approved', 'cancelled')}

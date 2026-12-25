@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useLedger } from '../work-material-accounting/ledgerUi';
 import WorkSubmissionRecovery from '../work-material-accounting/WorkSubmissionRecovery';
 import ToolCustodyPanel from '../tool-custody/ToolCustodyPanel';
-import { actions, buildInventoryReport, conditions } from './inventoryPrint';
+import { actions, buildInventoryReport, conditions, rowAdjustment } from './inventoryPrint';
 import '../work-material-accounting/ledger.css';
 import './inventory.css';
 
@@ -37,6 +37,7 @@ function InventoryDetail({ inventoryId, onClose, ...props }) {
     })) } : {}),
   });
   const setDeduction = (key, source, value) => setDeductions(values => ({ ...values, [key]: { ...values[key], [source]: value } }));
+  const applied = data?.adjustments || [];
   return <section className="inventory-detail">
     <div className="ledger-actions"><h3>Ведомость №{inventoryId}</h3><button disabled={busy} onClick={onClose}>К списку</button></div>
     <WorkSubmissionRecovery {...props} onRecovered={recovered} />
@@ -51,6 +52,7 @@ function InventoryDetail({ inventoryId, onClose, ...props }) {
       <fieldset disabled={busy || !data.canCount} className="inventory-fields">
         {data.rows.map(row => {
           const count = counts.find(c => c.key === row.key) || {};
+          const adjustment = rowAdjustment(row, applied);
           return <article key={row.key} className="inventory-row"><div><b>{row.name}</b>
             {row.kind === 'tool' ? <p>№{row.inventoryNumber || row.toolId} · {row.status}{row.holderName ? ` · ${row.holderName}` : ''}</p>
               : <p>По учёту: {row.expected} {row.unit}{row.package ? ` · ${row.package}` : ''}</p>}</div>
@@ -59,7 +61,8 @@ function InventoryDetail({ inventoryId, onClose, ...props }) {
               : <label>Факт: {row.name}<input type="number" min="0" step="any" inputMode="decimal" value={count.actual ?? ''} onChange={e => update(row.key, 'actual', e.target.value)} /></label>}
             <label>Причина: {row.name}<textarea maxLength={4000} value={count.reason || ''} onChange={e => update(row.key, 'reason', e.target.value)} /></label>
             {row.difference != null && <p>Расхождение в сохранённой ведомости: {row.difference} {row.unit}</p>}
-            {row.beforeQuantity != null && row.afterQuantity != null && <p>Остаток до проведения: {row.beforeQuantity} {row.unit} · после проведения: {row.afterQuantity} {row.unit}</p>}
+            {adjustment && <p>Остаток до проведения: {adjustment.before} {row.unit} · после проведения: {adjustment.after} {row.unit}</p>}
+            {adjustment && <p>Применённая корректировка: {adjustment.delta} {row.unit} · автор: {adjustment.actorName}{adjustment.reason ? ` · основание: ${adjustment.reason}` : ''}</p>}
           </article>;
         })}
       </fieldset>

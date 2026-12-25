@@ -77,19 +77,26 @@ test('opening a saved reconciliation restores its actual values and keeps blank 
 });
 
 test('approved reconciliation shows stock before and after the single correction', async () => {
+  const adjustment = { key: 'material:101', before: '28', after: '27', delta: '-1',
+    reason: 'Недостача 1 м', actorName: 'Директор', createdAt: '2026-09-19T11:00:00Z' };
   global.fetch = jest.fn(async url => response(
     url.endsWith('/inventory/41/reconciliation') ? detailView({
       inventory: { id: 41, project: 'Лицей', date: '2026-09-19', status: 'Утверждена', state: 'approved',
         notes: '', createdBy: 'Кладовщик' },
       rows: [{ key: 'material:101', kind: 'material', name: 'Кабель', unit: 'м', expected: '28',
-        actual: '27', difference: '-1', reason: 'Недостача 1 м', beforeQuantity: '28', afterQuantity: '27' }],
+        actual: '27', difference: '-1', reason: 'Недостача 1 м', adjustment }],
+      adjustments: [adjustment],
       canCount: false, canDecide: false,
+      history: [{ id: 73, action: 'approve', actorName: 'Директор', createdAt: '2026-09-19T11:00:00Z',
+        reason: 'Комиссия подтвердила недостачу' }],
     }) : listView(),
   ));
   render(<InventoryWorkspace {...props()} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Открыть' }));
   expect(await screen.findByText(/Остаток до проведения:\s*28\s*м · после проведения:\s*27\s*м/)).toBeInTheDocument();
+  expect(screen.getByText(/Применённая корректировка:\s*-1\s*м · автор:\s*Директор · основание:\s*Недостача 1 м/)).toBeInTheDocument();
   expect(screen.getByText(/Расхождение в сохранённой ведомости:\s*-1\s*м/)).toBeInTheDocument();
+  expect(screen.getByText('Ответственный: Кладовщик')).toBeInTheDocument();
 });
 
 test('save reads the controlled draft on click without blur and sends only row identity, fact and reason', async () => {
