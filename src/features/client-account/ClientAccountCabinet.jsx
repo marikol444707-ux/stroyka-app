@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Building2,
-  CreditCard,
   FileText,
   Headphones,
   RefreshCw,
@@ -10,7 +9,7 @@ import {
   Users,
 } from 'lucide-react';
 import ClientContractsReadOnlyPanel from './ClientContractsReadOnlyPanel';
-import { formatRub } from '../../utils/formatMoney';
+import SubscriptionDocuments from './SubscriptionDocuments';
 
 function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout}) {
   const [dashboard, setDashboard] = useState(null);
@@ -59,11 +58,6 @@ function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout})
       return String(value).slice(0, 10);
     }
   };
-  const formatMoney = value => {
-    const amount = Number(value || 0);
-    if (!amount) return '-';
-    return formatRub(amount);
-  };
   const statusTone = level => {
     if (level === 'danger') return {backgroundColor:C.dangerLight || '#fee2e2', color:C.danger || '#dc2626', borderColor:C.dangerBorder || '#fecaca'};
     if (level === 'warning') return {backgroundColor:C.warningLight || '#fef3c7', color:C.warning || '#b45309', borderColor:C.warningBorder || '#fde68a'};
@@ -91,7 +85,7 @@ function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout})
     {label:'Компании', value:usage.companies ?? 0, hint:`активных: ${usage.activeCompanies ?? 0}`, icon:Building2},
     {label:'Пользователи', value:usage.activeUsers ?? 0, hint:`всего: ${usage.totalUsers ?? 0}`, icon:Users},
     {label:'Объекты', value:usage.projects ?? 0, hint:'только количество, без доступа к объектам', icon:ShieldCheck},
-    {label:'Счета', value:usage.billingDocuments ?? 0, hint:'документы платформы', icon:FileText},
+    {label:'Документы подписки', value:dashboard?.billingDocuments?.length ?? 0, hint:'загружено из сервиса', icon:FileText},
     {label:'Контакты', value:usage.openFollowups ?? 0, hint:'открытые задачи платформы', icon:Headphones},
   ];
 
@@ -246,23 +240,8 @@ function ClientAccountCabinet({user, setUser, C, card, btnG, API, handleLogout})
 
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(300px,1fr))',gap:'14px'}}>
           <section style={{...card,padding:'16px'}}>
-            <h2 style={{...sectionTitle,display:'flex',alignItems:'center',gap:'8px'}}><CreditCard size={18}/> Счета и документы</h2>
-            <div style={{display:'grid',gap:'8px'}}>
-              {(dashboard?.billingDocuments || []).slice(0, 8).map(item => (
-                <div key={item.id} style={{border:'1px solid '+C.border,borderRadius:'8px',padding:'10px'}}>
-                  <div style={{display:'flex',justifyContent:'space-between',gap:'8px',alignItems:'center',marginBottom:'6px'}}>
-                    <b style={{color:C.text}}>{item.documentTypeLabel} {item.number || '#'+item.id}</b>
-                    {chip(item.statusLabel || item.status, item.status === 'closed' ? 'success' : item.status === 'cancelled' ? 'danger' : 'warning')}
-                  </div>
-                  {item.moduleLines?.length > 0 && <div>
-                    <b>Дополнительные услуги · {formatDate(item.periodStart)} — {formatDate(item.periodEnd)}</b>
-                    {item.moduleLines.map(line => <div key={line.code}>{line.name} · {line.quantity} × {formatMoney(line.price)} = {formatMoney(line.amount)}</div>)}
-                  </div>}
-                  <div style={muted}>{item.companyName || 'Аккаунт'} · {formatMoney(item.amount)} · срок {formatDate(item.dueDate)}</div>
-                </div>
-              ))}
-              {!dashboard?.billingDocuments?.length && <p style={{...muted,margin:0}}>Платежные документы еще не выставлялись.</p>}
-            </div>
+            {dashboard && <SubscriptionDocuments key={account.id} documents={dashboard.billingDocuments || []}
+              C={C} btnG={btnG} sectionTitle={sectionTitle} muted={muted} chip={chip} formatDate={formatDate} />}
             <ClientContractsReadOnlyPanel API={API} C={C} card={card} btnG={btnG} embedded />
           </section>
 
