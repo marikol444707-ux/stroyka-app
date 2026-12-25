@@ -3,7 +3,7 @@ import { ChevronUp, FolderKanban, LayoutDashboard, MessageSquare, Package } from
 
 const MOBILE_NAV_ITEMS = [
   {id:'dashboard',icon:<LayoutDashboard size={20}/>,label:'Главная'},
-  {id:'projects',icon:<FolderKanban size={20}/>,label:'Проекты'},
+  {id:'projects',icon:<FolderKanban size={20}/>},
   {id:'warehouse',icon:<Package size={20}/>,label:'Склад'},
   {id:'companychat',icon:<MessageSquare size={20}/>,label:'Чат',isPanel:true},
   {id:'more',icon:<ChevronUp size={20}/>,label:'Ещё'},
@@ -16,8 +16,8 @@ export default function MobileBottomNav({activePage, isMobile, unreadMessagesCou
   const toggleMobileMenu = typeof setShowMobileMenu === 'function' ? setShowMobileMenu : noop;
   const changeQuickActions = typeof setShowQuickActions === 'function' ? setShowQuickActions : noop;
   const toggleChatPanel = typeof setShowChatPanel === 'function' ? setShowChatPanel : noop;
-  const allowedMenuIds = new Set(safeMenuItems.map(item => item.id));
-  const visibleItems = MOBILE_NAV_ITEMS.filter(item => item.id === 'more' || item.id === 'companychat' || allowedMenuIds.has(item.id));
+  const allowedMenuItems = new Map(safeMenuItems.map(item => [item.id, item]));
+  const visibleItems = MOBILE_NAV_ITEMS.filter(item => item.id === 'more' || item.id === 'companychat' || allowedMenuItems.has(item.id));
   const goToPage = (pageId) => {
     openPage(pageId);
   };
@@ -42,7 +42,7 @@ export default function MobileBottomNav({activePage, isMobile, unreadMessagesCou
             {item.icon}
             {item.id==='companychat'&&unreadMessagesCount>0&&<span style={{position:'absolute',top:'-6px',right:'-8px',backgroundColor:'#ef4444',color:'white',borderRadius:'10px',padding:'1px 5px',fontSize:'9px',fontWeight:'700',minWidth:'14px',textAlign:'center',lineHeight:'1.2'}}>{unreadMessagesCount>99?'99+':unreadMessagesCount}</span>}
           </span>
-          <span style={{fontSize:'11px',color:activePage===item.id?(activePage==='dashboard'?'#fb923c':'#c2410c'):activePage==='dashboard'?'#cbd5e1':'#475569',fontWeight:activePage===item.id?'700':'400',marginTop:'2px'}}>{item.label}</span>
+          <span style={{fontSize:'11px',color:activePage===item.id?(activePage==='dashboard'?'#fb923c':'#c2410c'):activePage==='dashboard'?'#cbd5e1':'#475569',fontWeight:activePage===item.id?'700':'400',marginTop:'2px'}}>{item.label || allowedMenuItems.get(item.id)?.label}</span>
         </button>
       ))}
     </nav>

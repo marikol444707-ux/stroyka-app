@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import DashboardPage from './DashboardPage';
 import { projectPaymentSignedAmountValue } from '../../utils/projectPaymentUtils';
 
@@ -105,4 +105,17 @@ test('dashboard does not confuse missing progress with low progress', () => {
   expect(screen.queryByText(/AI: низкий темп/)).toBeNull();
   rerender(<DashboardPage ui={{C:{},isMobile:true}} data={{initialDataLoaded:true,user:{role:'директор'},projects:[{id:1,name:'Рассчитан',status:'В работе',estimateSummary:{source:'confirmed',percent:0}}]}} actions={{}}/>);
   expect(screen.getByText(/AI: низкий темп/)).toBeInTheDocument();
+});
+
+test('opening one of two identically named sites selects its ID after navigation clears the old card', () => {
+  const setExpandedProject = jest.fn();
+  const navigateTo = jest.fn(() => setExpandedProject(null));
+  render(<DashboardPage ui={{C:{}}} data={{initialDataLoaded:true, user:{role:'директор'}, projects:[
+    {id:17, name:'Корпус', client:'Заказчик 1', status:'В работе'},
+    {id:48, name:'Корпус', client:'Заказчик 2', status:'В работе'},
+  ]}} actions={{navigateTo, setExpandedProject}}/>);
+
+  fireEvent.click(screen.getByText(/Заказчик 2/));
+  expect(navigateTo).toHaveBeenCalledWith('projects');
+  expect(setExpandedProject.mock.calls).toEqual([[null], [48]]);
 });
