@@ -48,6 +48,8 @@ class ToolCustodyPostgresSupport:
                         spec.loader.exec_module(migration)
                     with patch.object(migration, "op", SimpleNamespace(execute=cur.execute)):
                         migration.upgrade()
+                from backend.features.tool_custody.schema import ensure_tool_custody_schema
+                ensure_tool_custody_schema(cur)
                 cur.execute("SELECT tablename FROM pg_tables WHERE schemaname='public'")
                 cls.new_tables = sorted(set(cls.new_tables) | ({row[0] for row in cur.fetchall()} - before))
         finally:
@@ -91,10 +93,11 @@ class ToolCustodyPostgresSupport:
         return result
 
     def issue_tool(self, actor="director", **changes):
-        return self.tool_command("issue", actor=actor, **{
+        payload = {
             "recipientId": self.f["users"]["worker"]["id"], "projectId": self.f["projectId"],
-            "contractId": self.contract_id, **changes,
-        })
+            "contractId": self.contract_id, "reason": "Выдача по наряду", **changes,
+        }
+        return self.tool_command("issue", actor=actor, **payload)
 
     def assert_rejected_unchanged(self, actor, method, path, payload=None, expected=409):
         before = self.snapshot()

@@ -93,6 +93,7 @@ test('issue submits project, recipient and contract IDs even when their names ar
   fireEvent.change(await screen.findByLabelText('Объект'), { target: { value: '11' } });
   fireEvent.change(screen.getByLabelText('Получатель'), { target: { value: '21' } });
   fireEvent.change(screen.getByLabelText('Договор ответственности'), { target: { value: '31' } });
+  fireEvent.change(screen.getByLabelText('Причина / примечание'), { target: { value: 'Выдача по наряду' } });
   fireEvent.click(screen.getByRole('button', { name: 'Выдать инструмент' }));
 
   await waitFor(() => expect(posts).toHaveLength(1));
@@ -103,6 +104,7 @@ test('issue submits project, recipient and contract IDs even when their names ar
     projectId: 11,
     recipientId: 21,
     contractId: 31,
+    reason: 'Выдача по наряду',
     expectedCompanyId: 2,
     expectedActorId: 9,
   });
@@ -251,6 +253,59 @@ test('director confirms responsibility with all monetary evidence and the curren
     decision: 'confirmed', amount: '12500', priceEvidence: 'Счёт поставщика №7',
     contractEvidence: 'Пункт 4.2 договора', reason: 'Подтверждено комиссией', expectedDecisionId: null,
   } });
+});
+
+test('issued tool can be transferred to another holder with basis and date', async () => {
+  const posts = [];
+  const issued = custodyView({
+    tool: { ...baseTool, status: 'У мастера', location: 'У мастера', project: 'Объект 11', projectId: 11,
+      masterId: 21, masterName: 'Иван Иванов', contractId: 31, version: 1 },
+    expectedState: 'tool-state-issued',
+  });
+  global.fetch = jest.fn(async (url, options = {}) => {
+    if (options.method === 'POST') {
+      posts.push({ url, payload: JSON.parse(options.body) });
+      return response({ ok: true, toolId: 5, eventId: 104, incidentId: null });
+    }
+    return response(issued);
+  });
+  render(<ToolCustodyPanel {...panelProps()} />);
+  fireEvent.change(await screen.findByLabelText('Объект'), { target: { value: '12' } });
+  fireEvent.change(screen.getByLabelText('Получатель'), { target: { value: '22' } });
+  fireEvent.change(screen.getByLabelText('Дата операции'), { target: { value: '2026-12-21' } });
+  fireEvent.change(screen.getByLabelText('Причина / примечание'), { target: { value: 'Передача другому исполнителю' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Переместить инструмент' }));
+  await waitFor(() => expect(posts).toHaveLength(1));
+  expect(posts[0].payload).toMatchObject({
+    action: 'transfer', expectedState: 'tool-state-issued', projectId: 12, recipientId: 22,
+    reason: 'Передача другому исполнителю', date: '2026-12-21',
+  });
+});
+
+test('warehouse transfer can return a catalog tool to the default main warehouse', async () => {
+  const posts = [];
+  const stored = custodyView({
+    tool: { ...baseTool, location: 'Склад А', warehouseId: 41, version: 2 },
+    expectedState: 'tool-state-warehouse',
+    choices: { ...choices, warehouses: [{ id: 41, name: 'Склад А' }, { id: 42, name: 'Склад Б' }] },
+  });
+  global.fetch = jest.fn(async (url, options = {}) => {
+    if (options.method === 'POST') {
+      posts.push({ url, payload: JSON.parse(options.body) });
+      return response({ ok: true, toolId: 5, eventId: 105, incidentId: null });
+    }
+    return response(stored);
+  });
+  render(<ToolCustodyPanel {...panelProps()} />);
+  await waitFor(() => expect(screen.getByLabelText('Склад')).toHaveValue('41'));
+  fireEvent.change(screen.getByLabelText('Склад'), { target: { value: '' } });
+  fireEvent.change(screen.getByLabelText('Причина / примечание'), { target: { value: 'Возврат на основной склад' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Переместить на склад' }));
+  await waitFor(() => expect(posts).toHaveLength(1));
+  expect(posts[0].payload).toMatchObject({
+    action: 'transfer', expectedState: 'tool-state-warehouse', reason: 'Возврат на основной склад',
+  });
+  expect(posts[0].payload.warehouseId).toBeUndefined();
 });
 
 test('a prior holder can read and dispute their incident but receives no custody controls', async () => {

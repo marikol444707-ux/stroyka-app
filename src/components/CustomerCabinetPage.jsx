@@ -460,7 +460,7 @@ export default function CustomerCabinetPage(props) {
             </div>
 
             <div style={{ ...card, padding: '20px', marginBottom: '16px' }}>
-              <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>📐 Смета объекта</b>
+              <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>📐 Согласованная смета договора</b>
               {(() => {
                 if (progressUnavailable) return <p>{progressUnavailable}</p>;
                 const activeEstimates = progressData.estimates;
@@ -469,12 +469,17 @@ export default function CustomerCabinetPage(props) {
                   return <p style={{ color: C.textMuted, fontSize: '12px' }}>Смета подрядчиком ещё не загружена.</p>;
                 }
                 const planDone = progress;
+                const duplicatePackages = new Set(activeEstimates.map(estimatePackage)).size !== activeEstimates.length;
                 return (
                   <div>
+                    {duplicatePackages && <p role="alert" style={{ color: C.warning, fontSize: '12px', margin: '0 0 8px' }}>Требуется уточнить текущую согласованную версию сметы.</p>}
                     <p style={{ color: C.text, fontSize: '13px', margin: '0 0 8px' }}>
-                      <b>{activeEstimates.length === 1 ? estimate.name : 'Активные сметы: ' + activeEstimates.length}</b>
+                      <b>{activeEstimates.length === 1 ? estimate.name : 'Согласованные пакеты: ' + activeEstimates.length}</b>
                       {activeEstimates.length === 1 ? ' · 📁 ' + estimatePackage(estimate) + ' · v' + (estimate.version || '1.0') : ''}
                     </p>
+                    {activeEstimates.length > 1 && !duplicatePackages && <ul style={{ margin: '0 0 8px', paddingLeft: '18px', color: C.textSec, fontSize: '12px' }}>
+                      {activeEstimates.map(row => <li key={row.id}>{row.name} · {estimatePackage(row)} · v{row.version || '1.0'}</li>)}
+                    </ul>}
                     <div className="grid-2-mobile-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '10px' }}>
                       <div style={{ padding: '10px', backgroundColor: C.bg, borderRadius: '8px' }}>
                         <p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px' }}>Смета с материалами</p>

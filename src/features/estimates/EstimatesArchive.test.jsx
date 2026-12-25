@@ -29,23 +29,23 @@ const ctx={
 test('archiving a project removes its selection, search results, filter and counters without losing versions',()=>{
   const view=(p,more={})=><EstimatesPage ctx={{...ctx,projects:[p,second],...more}}/>;
   const {rerender}=render(view(first));
-  expect(screen.getByText('Активные: 2')).toBeInTheDocument();
+  expect(screen.getByText('Согласованные: 2')).toBeInTheDocument();
   expect(screen.getByText('Демонтаж черновой')).toBeInTheDocument();
   expect(screen.queryByText('Демонтаж версия')).toBeNull();
   rerender(view(closed,{estimateProjectFilter:'Лицей',selectedEstimate:rows[0]}));
   expect(ctx.setEstimateProjectFilter).toHaveBeenCalledWith('');
   expect(screen.getByTitle('Фильтр смет по объекту')).toHaveValue('');
   expect(screen.queryByRole('option',{name:'Лицей'})).toBeNull();
-  expect(screen.getByText('Активные: 1')).toBeInTheDocument();
+  expect(screen.getByText('Согласованные: 1')).toBeInTheDocument();
   expect(screen.getByText('Черновики: 0')).toBeInTheDocument();
-  expect(screen.getByText('Архив: 1')).toBeInTheDocument();
+  expect(screen.getByText('Предыдущие: 1')).toBeInTheDocument();
   expect(screen.getByText('Демонтаж новый')).toBeInTheDocument();
   expect(screen.queryByText('Демонтаж старый')).toBeNull();
   rerender(view(closed,{showArchivedEstimates:true}));
   expect(screen.getByText('Демонтаж версия')).toBeInTheDocument();
   expect(screen.queryByText('Демонтаж прежний')).toBeNull();
   rerender(view(first));
-  expect(screen.getByText('Активные: 2')).toBeInTheDocument();
+  expect(screen.getByText('Согласованные: 2')).toBeInTheDocument();
   expect(screen.getByText('Демонтаж старый')).toBeInTheDocument();
   expect(rows.map(r=>r.status)).toEqual(['Активная','Черновик','Активная','Архив','Архив']);
 });
@@ -56,7 +56,7 @@ test('same name in another company cannot leak a closed row into active search',
     estimatesList:[rows[0],{...rows[2],companyId:3,projectId:13,projectName:'Лицей'}]}}/>);
   expect(screen.getByText('Демонтаж новый')).toBeInTheDocument();
   expect(screen.queryByText('Демонтаж старый')).toBeNull();
-  expect(screen.getByText('Активные: 1')).toBeInTheDocument();
+  expect(screen.getByText('Согласованные: 1')).toBeInTheDocument();
 });
 
 test.each(['list','import'])('only current projects remain selectable on %s',tab=>{

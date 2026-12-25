@@ -27,9 +27,10 @@ def register_tool_custody(app, deps, selected_actor):
                 actor = {**actor, 'companyId': company_id}
                 lock_actor(cur, actor)
                 recipient = None
-                if data and (data.get('action') == 'issue' or
+                if data and (data.get('action') in ('issue', 'transfer') or
                              (data.get('action') == 'reconcile' and data.get('reconciledStatus') == 'У мастера')):
-                    recipient = access.recipient(cur, data.get('recipientId'), company_id, lock=True)
+                    if data.get('action') != 'transfer' or data.get('recipientId'):
+                        recipient = access.recipient(cur, data.get('recipientId'), company_id, lock=True)
                 lock_distribution_compatible_stock(cur)
                 tool = access.require_tool(cur, tool_id, actor, deps)
                 if data is None:

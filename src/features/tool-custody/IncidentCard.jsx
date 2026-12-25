@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { formatMoney } from '../work-material-accounting/ledgerUi';
 
-const statuses = { pending: 'Решение ещё не принято', confirmed: 'Штраф подтверждён', disputed: 'Оспаривается', cancelled: 'Ответственность отменена' };
+const statuses = { pending: 'Решение ещё не принято', confirmed: 'Штраф подтверждён', disputed: 'Оспорено', cancelled: 'Ответственность отменена' };
 
 export default function IncidentCard({ incident, toolId, canDecide, canDispute, submit, busy }) {
   const [reason, setReason] = useState('');
