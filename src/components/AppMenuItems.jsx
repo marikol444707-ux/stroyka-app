@@ -71,7 +71,13 @@ export const menuPageLabel = (items, activePage, role) => {
 };
 
 export const groupMenuItems = (items = [], role) => {
-  const rows = Array.isArray(items) ? items.filter(Boolean) : [];
+  const original = Array.isArray(items) ? items.filter(Boolean) : [];
+  const objectEstimates = ['директор','зам_директора','главный_инженер','прораб'].includes(role)
+    && original.some(item=>item.id==='projects') && original.some(item=>item.id==='estimates');
+  // Navigation composition only: keep the real estimates destination for old
+  // links and the editor, and keep the full menu for the estimate specialist.
+  const rows = objectEstimates ? original.filter(item=>item.id!=='estimates')
+    .map(item=>item.id==='projects' ? {...item,pageIds:['projects','estimates']} : item) : original;
   const byId = new Map(rows.map(item => [item.id, item]));
   const used = new Set();
   const control = isControlRole(role);

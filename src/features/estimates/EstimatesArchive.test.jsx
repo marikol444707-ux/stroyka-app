@@ -75,3 +75,29 @@ test('the project archive opens a read-only estimate without activating the edit
   expect(screen.getByText('11 м')).toBeInTheDocument();
   expect(screen.queryByRole('textbox')).toBeNull();
 });
+
+
+test('same-named projects have distinct cards and scoped search, with a return to the object',()=>{
+  const namesake={...second,name:'Лицей'};
+  const estimates=[rows[0],{...rows[2],projectName:'Лицей'}];
+  const navigateTo=jest.fn(),setExpandedProject=jest.fn(),setActiveProjectTab=jest.fn();
+  const view=(filter='')=><EstimatesPage ctx={{...ctx,projects:[first,namesake],
+    estimatesList:estimates,estimateProjectFilter:filter,navigateTo,setExpandedProject,setActiveProjectTab}}/>;
+  const {rerender}=render(view());
+  expect(screen.getByRole('button',{name:/🏗️ Лицей · объект №11/})).toBeInTheDocument();
+  expect(screen.getByRole('button',{name:/🏗️ Лицей · объект №12/})).toBeInTheDocument();
+  rerender(view('project:2:11'));
+  expect(screen.getByTitle('Фильтр смет по объекту')).toHaveValue('project:2:11');
+  expect(screen.getByText('Демонтаж старый')).toBeInTheDocument();
+  expect(screen.queryByText('Демонтаж новый')).toBeNull();
+  expect(screen.getByText('Согласованные: 1')).toBeInTheDocument();
+  fireEvent.change(screen.getByTitle('Фильтр смет по объекту'),{target:{value:'project:2:12'}});
+  expect(ctx.setEstimateProjectFilter).toHaveBeenCalledWith('project:2:12');
+  rerender(view('project:2:12'));
+  expect(screen.queryByText('Демонтаж старый')).toBeNull();
+  expect(screen.getByText('Демонтаж новый')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'К объекту: Лицей · объект №12'}));
+  expect(navigateTo).toHaveBeenCalledWith('projects');
+  expect(setExpandedProject).toHaveBeenCalledWith(12);
+  expect(setActiveProjectTab).toHaveBeenCalledWith('Смета');
+});

@@ -544,7 +544,11 @@ export function buildAppRenderContext({
 
   const projectsPageContext = buildProjectsPageContext({
     API,
-    actions: { showPreview, focusEstimatePosition: (id, si, idx) => {
+    actions: { showPreview,
+      setEstimateProjectFilter: materialNormsState.setEstimateProjectFilter,
+      estimateSearch: materialNormsState.estimateSearch,
+      setEstimateSearch: materialNormsState.setEstimateSearch,
+      focusEstimatePosition: (id, si, idx) => {
       estimateWorkflowState.setShowEstimateIssuesOnly(false);
       estimateWorkflowState.setEstimateIssueFocusKey(estimateIssueDomId(id,si,idx));
     }},

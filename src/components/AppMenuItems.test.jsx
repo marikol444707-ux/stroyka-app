@@ -17,7 +17,7 @@ test('director items stay inside the short menu groups and do not add pages', ()
     'Работа', 'Снабжение и склад', 'Контроль', 'Деньги', 'Люди', 'Продажи', 'Прочее',
   ]);
   expect(groups.find(group => group.label === 'Работа').items.map(item => item.label)).toEqual([
-    'Главная', 'Объекты', 'Сметы', 'Поручения',
+    'Главная', 'Объекты', 'Поручения',
   ]);
   const control = groups.find(group => group.id === 'control');
   expect(control).toMatchObject({standalone:true, items:[{id:'analytics', label:'Контроль', pageIds:['analytics','accounting','activitylog']}]});
@@ -102,4 +102,21 @@ test('mobile Control highlights the legacy journal page and opens the permitted 
   fireEvent.click(control);
   expect(navigateTo).toHaveBeenCalledWith('analytics');
   expect(close).toHaveBeenCalledWith(false);
+});
+
+
+test.each(['директор','зам_директора','главный_инженер','прораб'])('one Objects entry covers estimates for %s',role=>{
+  const rows = buildAppMenuItems().filter(row=>ROLES[role].includes(row.id));
+  const menu = groupMenuItems(rows,role).flatMap(group=>group.items);
+  expect(menu.find(row=>row.id==='projects').pageIds).toEqual(['projects','estimates']);
+  expect(isMenuItemActive(menu.find(row=>row.id==='projects'),'estimates')).toBe(true);
+  expect(menu.find(row=>row.id==='estimates')).toBeUndefined();
+  expect(groupMenuItems(rows.filter(row=>row.id==='estimates'),role)[0].items[0].id).toBe('estimates');
+});
+
+test('estimator keeps a separate global register',()=>{
+  const rows=buildAppMenuItems().filter(row=>ROLES.сметчик.includes(row.id));
+  const menu=groupMenuItems(rows,'сметчик').flatMap(group=>group.items);
+  expect(menu.find(row=>row.id==='estimates').label).toBe('Сметы');
+  expect(menu.find(row=>row.id==='projects').pageIds).toBeUndefined();
 });
