@@ -162,6 +162,7 @@ export default function ProjectMaterialsTab({ ctx, project, projectJournalDiagno
         warehouseMain={warehouseMain}
         setWarehouseMain={setWarehouseMain}
         materials={materials}
+        materialInspections={ctx.materialInspections || []}
         setMaterials={setMaterials}
         visibleProjects={visibleActiveProjects(projects)}
         supplyRequests={supplyRequests}

@@ -313,8 +313,20 @@ export default function SupervisorCabinetPage(props) {
                               ((prescription.status || 'Открыто') === 'Открыто' && prescription.deadline &&
                                String(prescription.deadline).slice(0,10)<new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Moscow'})
                                 ? 'Просрочено' : prescription.status || 'Открыто') +
-                              (prescription.deadline ? ` · до ${prescription.deadline}` : '')}
+                              (prescription.deadline ? ` · до ${prescription.deadline}` : '') +
+                              (prescription.responsible ? ` · ${prescription.responsible}` : '')}
                           </p>
+                          {prescription.workJournalId && (() => {
+                            const work = (workJournal || []).find(entry => Number(entry.id) === Number(prescription.workJournalId));
+                            if (!work) return <p style={{ fontSize: '11px' }}>Работа №{prescription.workJournalId}</p>;
+                            const materials = Array.isArray(work.materialsUsed) ? work.materialsUsed : [];
+                            return (
+                              <p style={{ fontSize: '11px' }}>
+                                Работа: {work.description || work.id}
+                                {materials.length ? ' · материалы: ' + materials.map(item => item.name || item.materialName).filter(Boolean).join(', ') : ''}
+                              </p>
+                            );
+                          })()}
                         </div>
                         <button aria-label="Распечатать предписание"
                           onClick={() => showPreview(buildPrescriptionContent(prescription), 'Предписание')}
@@ -371,6 +383,12 @@ export default function SupervisorCabinetPage(props) {
                   defaultValue={businessDate(new Date(), businessZone)}
                 />
               </div>
+              <select id="pres_work_tn" aria-label="Работа по замечанию" style={{ ...inp, marginTop: '8px' }}>
+                <option value="">Работа не связана</option>
+                {(workJournal || []).filter(entry => journalRowMatchesProject(entry, myProject, projects)).map(entry => (
+                  <option key={entry.id} value={entry.id}>{entry.description || ('Работа №' + entry.id)}</option>
+                ))}
+              </select>
               <div style={{ marginTop: '10px' }}>
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '6px' }}>
                   <label style={{ ...btnB, padding: '8px 12px', fontSize: '12px', cursor: 'pointer' }}>
@@ -468,6 +486,7 @@ export default function SupervisorCabinetPage(props) {
                       violation: description,
                       priority,
                       deadline,
+                      workJournalId: document.getElementById('pres_work_tn')?.value || undefined,
                       issuedBy: user.name,
                       issuedByRole: 'Технадзор',
                       status: 'Открыто',
@@ -531,7 +550,7 @@ export default function SupervisorCabinetPage(props) {
                             userRole={user.role} setHiddenActs={setHiddenActs} />
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                          {act.signedSupervisor ? (
+                          {act.signedSupervisor && !(act.internalReview && act.internalReview.changed) ? (
                             <span
                               style={{
                                 padding: '2px 8px',
@@ -543,6 +562,10 @@ export default function SupervisorCabinetPage(props) {
                               }}
                             >
                               ✅ Я подписал
+                            </span>
+                          ) : act.internalReview && (act.internalReview.changed || !act.internalReview.complete) ? (
+                            <span style={{ padding: '2px 8px', borderRadius: '10px', fontSize: '10px', fontWeight: '600', backgroundColor: C.warningLight, color: C.warning }}>
+                              {act.internalReview.changed ? 'Нужна проверка текущей редакции' : '⏳ Ждёт решения по текущей редакции'}
                             </span>
                           ) : act.internalReview && !act.internalReview.complete ? null : (
                             <span
@@ -616,6 +639,12 @@ export default function SupervisorCabinetPage(props) {
                     onChange={(e) => setNewSupervisorAct({ ...newSupervisorAct, recommendations: e.target.value })}
                     style={{ ...inp, minHeight: '50px', marginBottom: '8px' }}
                   />
+                  <select aria-label="Исходная работа" value={newSupervisorAct.workJournalId || ''} onChange={(e) => setNewSupervisorAct({ ...newSupervisorAct, workJournalId: e.target.value })} style={{ ...inp, marginBottom: '8px' }}>
+                    <option value="">Исходная работа не выбрана</option>
+                    {(workJournal || []).filter(entry => journalRowMatchesProject(entry, myProject, projects)).map(entry => (
+                      <option key={entry.id} value={entry.id}>{entry.description || ('Работа №' + entry.id)}</option>
+                    ))}
+                  </select>
                   <div style={{ display: 'flex', gap: '8px', marginBottom: '8px', alignItems: 'center' }}>
                     <input
                       type="date"
@@ -721,6 +750,7 @@ export default function SupervisorCabinetPage(props) {
                             issuedByRole: 'Технадзор',
                             photoUrl: supervisorActPhoto,
                             date: newSupervisorAct.date || businessDate(new Date(), businessZone),
+                            workJournalId: newSupervisorAct.workJournalId || undefined,
                           }),
                         });
                         if (!saved) return;
@@ -772,6 +802,32 @@ export default function SupervisorCabinetPage(props) {
                       <div style={{ flex: 1 }}>
                         <b style={{ fontSize: '12px', color: C.text }}>{`${act.actNumber} · ${act.actType}`}</b>
                         <p style={{ color: C.textSec, margin: '4px 0 0', fontSize: '11px' }}>{act.description}</p>
+                        {act.workJournalId ? <p style={{ fontSize: '11px' }}>Исходная работа №{act.workJournalId}</p> : null}
+                        <p style={{ fontSize: '11px' }}>
+                          {act.reviewCurrent
+                            ? ('Решение по текущей редакции: ' + (act.reviewDecision === 'accepted' ? 'принято' : act.reviewDecision === 'returned' ? 'возвращено' : 'ещё нет'))
+                            : 'Старое решение не относится к текущей редакции'}
+                        </p>
+                        {user.role === 'технадзор' && (
+                          <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                            <button type="button" style={btnB} onClick={async () => {
+                              const saved = await saveRegulatoryRecord(`${API}/supervisor-acts/` + act.id, {
+                                method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ reviewDecision: 'accepted', contentRevision: act.contentRevision }),
+                              });
+                              if (saved) await refreshData();
+                            }}>Принять редакцию</button>
+                            <button type="button" style={btnG} onClick={async () => {
+                              const reason = window.prompt('Причина возврата');
+                              if (!reason) return;
+                              const saved = await saveRegulatoryRecord(`${API}/supervisor-acts/` + act.id, {
+                                method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ reviewDecision: 'returned', reviewReason: reason, contentRevision: act.contentRevision }),
+                              });
+                              if (saved) await refreshData();
+                            }}>Вернуть</button>
+                          </div>
+                        )}
                         {act.findings && (
                           <p style={{ color: C.text, margin: '4px 0 0', fontSize: '11px' }}>
                             <b>Обнаружено:</b> {act.findings}

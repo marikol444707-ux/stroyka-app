@@ -40,6 +40,14 @@ export default function ProjectSupervisorActsTab({
               {act.findings && <p style={{ color: C.text, margin: '4px 0', fontSize: '11px' }}><b>Обнаружено:</b> {act.findings}</p>}
               {act.recommendations && <p style={{ color: C.text, margin: '4px 0', fontSize: '11px' }}><b>Рекомендации:</b> {act.recommendations}</p>}
               <p style={{ color: C.textMuted, margin: '4px 0 0', fontSize: '11px' }}>{act.date + ' · ' + (act.issuedBy || '—')}</p>
+              {act.workJournalId ? <p style={{ color: C.textSec, margin: '4px 0 0', fontSize: '11px' }}>Исходная работа №{act.workJournalId}</p> : null}
+              {act.inspectionOrderId ? <p style={{ color: C.textSec, margin: '4px 0 0', fontSize: '11px' }}>Проверка №{act.inspectionOrderId}</p> : null}
+              {act.prescriptionId ? <p style={{ color: C.textSec, margin: '4px 0 0', fontSize: '11px' }}>Предписание №{act.prescriptionId}</p> : null}
+              <p style={{ color: C.text, margin: '4px 0 0', fontSize: '11px' }}>
+                {act.reviewCurrent
+                  ? ('Решение по текущей редакции: ' + (act.reviewDecision === 'accepted' ? 'принято' : act.reviewDecision === 'returned' ? 'возвращено' : 'ещё нет') + (act.reviewReason ? ' · ' + act.reviewReason : ''))
+                  : 'Решение проверяющего относится к предыдущей редакции'}
+              </p>
             </div>
             {act.photoUrl && (
               <img

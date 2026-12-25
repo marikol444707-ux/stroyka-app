@@ -17,7 +17,6 @@ const ACCOUNTING_DATA_ROLES = ['директор', 'зам_директора', 
 const SYSTEM_ASSIGNMENT_ROLES = ['директор', 'зам_директора'];
 
 const EXECUTOR_ROLES = ['мастер', 'субподрядчик', 'бригадир'];
-const isExecutorRole = (role) => EXECUTOR_ROLES.includes(role);
 const executorMayReadActs = (user) => ['бригадир','субподрядчик'].includes(user?.role) || Number(user?.staffId || user?.staff_id) > 0;
 const canLoadPeopleDataForRole = (role) => PEOPLE_DATA_ROLES.includes(role);
 const canLoadUserDirectoryForRole = (role) => USER_DIRECTORY_ROLES.includes(role);
@@ -145,7 +144,7 @@ export const useAppDataLoaders = (ctx) => {
   const reloadQualityJournals = async ({ preserveRows = false } = {}) => {
     const flags = roleFlagsForUser(user);
     const enabled = Boolean(flags.canSeeProjectDocs || flags.isWarehouseRole);
-    const cableEnabled = enabled && !isExecutorRole(user?.role);
+    const cableEnabled = enabled;
     const results = await Promise.all([
       loadQualityJournal('inspections', enabled, preserveRows),
       loadQualityJournal('cables', cableEnabled, preserveRows),
@@ -477,7 +476,7 @@ export const useAppDataLoaders = (ctx) => {
           canLoadEstimates ? getApi('/estimate-reconciliations') : Promise.resolve([]),
           canSeeProjectDocs && role !== 'заказчик' ? getApi('/hidden-works-acts') : Promise.resolve([]),
           loadQualityJournal('inspections', canSeeProjectDocs),
-          loadQualityJournal('cables', canSeeProjectDocs && !isExecutorRole(role)),
+          loadQualityJournal('cables', canSeeProjectDocs),
           canSeeProjectDocs ? getApi('/supervisor-acts') : Promise.resolve([]),
           role !== 'заказчик' && (isInternalRole || isFinanceRole) ? getApi('/project-documents') : Promise.resolve([]),
           canSeeProjectDocs ? getApi('/project-measurements') : Promise.resolve([]),
@@ -649,7 +648,7 @@ export const useAppDataLoaders = (ctx) => {
         (canLoadPeopleData || isWorkerRole) ? getApi('/brigade-contract-items-all') : Promise.resolve([]),
         canSeeProjectDocs && role !== 'заказчик' ? getApi('/hidden-works-acts') : Promise.resolve([]),
         loadQualityJournal('inspections', canSeeProjectDocs || isWarehouseRole),
-        loadQualityJournal('cables', (canSeeProjectDocs || isWarehouseRole) && !isExecutorRole(role)),
+        loadQualityJournal('cables', canSeeProjectDocs || isWarehouseRole),
         canSeeProjectDocs ? getApi('/supervisor-acts') : Promise.resolve([]),
         canSeeProjectDocs ? getApi('/inspection-orders') : Promise.resolve([]),
         role !== 'заказчик' && canSeeProjectDocs ? getApi('/warranty-defects') : Promise.resolve([]),
@@ -762,7 +761,7 @@ export const useAppDataLoaders = (ctx) => {
         canReadWarehouseDirectory(companyContext?.selectedCompany?.role || role) ? getApi('/warehouses') : Promise.resolve([]),
 	        (isWarehouseRole || ['мастер','субподрядчик','бригадир'].includes(role)) ? getApi('/material-transfers') : Promise.resolve([]),
         loadQualityJournal('inspections', canSeeProjectDocs || isWarehouseRole),
-        loadQualityJournal('cables', (canSeeProjectDocs || isWarehouseRole) && !isExecutorRole(role)),
+        loadQualityJournal('cables', canSeeProjectDocs || isWarehouseRole),
         supplyReader ? getApi('/supply-requests') : Promise.resolve([]),
         (isSupplyRole || isWarehouseRole || isFinanceRole) ? getApi('/supply-history') : Promise.resolve([]),
         supplyReader ? getApi('/supply-deliveries') : Promise.resolve([]),

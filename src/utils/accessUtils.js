@@ -136,6 +136,7 @@ export const visibleProjectsForUser = (list, user) => {
   if (['прораб', 'технадзор', 'стройконтроль'].includes(user.role)) {
     const mine = assignedProjectsForUser(user);
     if (mine.length > 0) return rows.filter(project => mine.includes(project.name));
+    if (['технадзор', 'стройконтроль'].includes(user.role)) return [];
   }
   return rows;
 };

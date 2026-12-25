@@ -49,7 +49,8 @@ class JournalAccessPostgresTests(support.OwnerStockPostgresTests):
             self.assertEqual(response.status_code, 200, response.text)
             self.assertEqual(response.json(), [])
             self.assertEqual(response.headers.get('X-Quality-Journal-Snapshot'), 'owned-v1')
-        self.api('worker', 'GET', '/cable-journal', expected=403)
+        worker_rows = self.api('worker', 'GET', '/cable-journal?project_name='+quote(self.f['project']))
+        self.assertIsInstance(worker_rows, list)
 
     def test_project_assignment_ambiguity_fails_closed(self):
         ours, _, _ = self.rows('material_inspection_journal')
@@ -69,7 +70,7 @@ class JournalAccessPostgresTests(support.OwnerStockPostgresTests):
 
     def test_invalid_values_do_not_partially_update(self):
         ours, _, _ = self.rows('cable_journal')
-        self.api('director', 'PUT', '/cable-journal/'+str(ours), {'normatives': 'partial', 'lengthInstalled': -1}, expected=400)
+        self.api('director', 'PUT', '/cable-journal/'+str(ours), {'normatives': 'partial', 'certificateNumber': 'x'*120}, expected=400)
         self.assertEqual(self.sql('SELECT normatives FROM cable_journal WHERE id=%s', (ours,)), [(None,)])
 
     def test_revoked_membership_blocks_mutation(self):
@@ -97,7 +98,11 @@ class JournalAccessPostgresTests(support.OwnerStockPostgresTests):
                 rows = self.api('director', 'GET', path+'?project_name='+quote(self.f['project']))
                 self.assertIn(ours, [row['id'] for row in rows])
                 self.api('director', 'PUT', path+'/'+str(ours), {'normatives': 'legacy'})
-                self.api('worker', 'PUT', path+'/'+str(ours), {'normatives': 'denied'}, expected=403)
+                if table == 'cable_journal':
+                    self.api('worker', 'PUT', path+'/'+str(ours), {'normatives': 'denied'}, expected=409)
+                    self.api('worker', 'PUT', path+'/'+str(ours), {'lengthInstalled': 3})
+                else:
+                    self.api('worker', 'PUT', path+'/'+str(ours), {'normatives': 'denied'}, expected=403)
 
     def test_cleared_membership_projects_do_not_use_legacy_user_project(self):
         ours, _, _ = self.rows('material_inspection_journal')

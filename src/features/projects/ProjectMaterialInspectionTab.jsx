@@ -102,7 +102,7 @@ export default function ProjectMaterialInspectionTab({
           <p style={{ margin: '0 0 8px', fontWeight: '600' }}>Записей пока нет</p>
           <p style={{ fontSize: '12px', margin: 0, lineHeight: 1.6 }}>
             Записи создаются автоматически при приёмке поставки или оформлении приходной накладной на склад.<br />
-            Затем здесь прораб/кладовщик дополняет паспорт, сертификат и отметку об осмотре.
+            Количество на складе и допуск к использованию — разные результаты. Пока партия ждёт проверки, её нельзя выдавать в работу.
           </p>
         </div>
       </div>
@@ -154,7 +154,7 @@ export default function ProjectMaterialInspectionTab({
                 <td style={tblC}>{row.visualInspectionResult || '—'}</td>
                 <td style={tblC}>
                   <span style={{ padding: '2px 8px', borderRadius: '10px', fontSize: '11px', fontWeight: '600', backgroundColor: row.inspected ? (row.visualInspectionResult === 'Не соответствует' ? C.dangerLight : C.successLight) : C.warningLight, color: row.inspected ? (row.visualInspectionResult === 'Не соответствует' ? C.danger : C.success) : C.warning }}>
-                    {row.inspected ? 'Проверено' : 'Ждёт проверки'}
+                    {row.inspected ? (row.visualInspectionResult === 'Не соответствует' || row.visualInspectionResult === 'Брак' ? 'Не допущено' : 'Допущено') : 'Ждёт проверки'}
                   </span>
                 </td>
               </tr>

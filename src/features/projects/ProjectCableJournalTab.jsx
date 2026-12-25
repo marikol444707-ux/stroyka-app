@@ -153,6 +153,7 @@ export default function ProjectCableJournalTab({
               <th style={tblH}>R изол. ДО</th>
               <th style={tblH}>R изол. ПОСЛЕ</th>
               <th style={tblH}>Место прокладки</th>
+              <th style={tblH}>Партия / участок / документ</th>
               <th style={tblH}>Статус</th>
             </tr>
           </thead>
@@ -169,6 +170,9 @@ export default function ProjectCableJournalTab({
                 <td style={tblC}>{row.insulationBefore ? row.insulationBefore + ' МΩ' : '—'}</td>
                 <td style={tblC}>{row.insulationAfter ? row.insulationAfter + ' МΩ' : '—'}</td>
                 <td style={{ ...tblC, maxWidth: '220px', whiteSpace: 'normal' }}>{row.installationLocation || '—'}</td>
+                <td style={{ ...tblC, maxWidth: '240px', whiteSpace: 'normal' }}>
+                  {[row.drumNumber || row.batchNumber, row.workPackage, row.invoiceId ? 'накладная №' + row.invoiceId : '', row.deliveryId ? 'поставка №' + row.deliveryId : '', row.certificateNumber || row.passportNumber].filter(Boolean).join(' · ') || '—'}
+                </td>
                 <td style={tblC}>
                   <span style={{ padding: '2px 8px', borderRadius: '10px', fontSize: '11px', fontWeight: '600', backgroundColor: row.installedAt ? C.successLight : C.warningLight, color: row.installedAt ? C.success : C.warning }}>
                     {row.installedAt ? 'Проложен' : 'На складе'}

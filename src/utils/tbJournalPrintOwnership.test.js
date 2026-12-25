@@ -24,3 +24,16 @@ test('safety print preserves the saved program, instruction, instructor and part
   expect(doc.querySelector('img,script,em')).toBeNull();
   expect(doc.body.textContent).not.toContain('Работник обязан соблюдать правила внутреннего');
 });
+
+test('safety print keeps date, activity, participants and signature state', () => {
+  const html=buildTBContentDoc({type:'Повторный инструктаж',project:'Школа',date:'2026-12-01',
+    instructor:'Инженер',participants:['Иванов'],
+    attendance:{members:[{name:'Петров',confirmedAt:'2026-12-01'},{name:'Сидоров'}]}});
+  const doc=new DOMParser().parseFromString(html,'text/html');
+  expect(doc.body.textContent).toContain('ПОВТОРНЫЙ ИНСТРУКТАЖ');
+  expect(doc.body.textContent).toContain('2026-12-01');
+  expect(doc.body.textContent).toContain('Иванов');
+  expect(doc.body.textContent).toContain('Без электронного подтверждения');
+  expect(doc.body.textContent).toContain('Ознакомлен');
+  expect(doc.body.textContent).toContain('Не ознакомлен');
+});

@@ -214,7 +214,7 @@ export default function WarehousePage(props) {
         ['директор','зам_директора','кладовщик'].includes(companyContext.selectedCompany?.role || user?.role) &&
         <StockWriteoff key={[companyContext.selectedCompanyId,user?.id,warehouseTab].join('/')}
           companyId={companyContext.selectedCompanyId} rows={warehouseTab==='main'?warehouseMain:materials}
-          stock={warehouseTab==='main'?'main':'project'} {...{API,btnO,inp,refreshData}} />}
+          stock={warehouseTab==='main'?'main':'project'} inspections={props.materialInspections || []} projects={projects} {...{API,btnO,inp,refreshData}} />}
       {warehouseTab === 'objects' && (
         <WarehouseObjectsPanel
           companyContext={companyContext}

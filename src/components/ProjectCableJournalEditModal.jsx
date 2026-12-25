@@ -54,13 +54,6 @@ export default function ProjectCableJournalEditModal({
       manufacturer: cable.manufacturer || '',
       certificateNumber: cable.certificateNumber || '',
       passportNumber: cable.passportNumber || '',
-      insulationBefore: Number(cable.insulationBefore) || 0,
-      insulationAfter: Number(cable.insulationAfter) || 0,
-      lengthInstalled: Number(cable.lengthInstalled) || 0,
-      installationLocation: cable.installationLocation || '',
-      installationMethod: cable.installationMethod || '',
-      installedAt: cable.installedAt || '',
-      responsibleItr: cable.responsibleItr || '',
       normatives: cable.normatives || '',
     };
     await mutation.run({ url: API + '/cable-journal/' + cable.id, body,
@@ -102,6 +95,8 @@ export default function ProjectCableJournalEditModal({
             <SummaryCell label="Длина с барабана" labelStyle={labelStyle} valueStyle={summaryValue}>{(cable.lengthReceived || 0) + ' м'}</SummaryCell>
             <SummaryCell label="Поставщик" labelStyle={labelStyle} valueStyle={summaryValue}>{cable.supplier || '—'}</SummaryCell>
             <SummaryCell label="Дата приёмки" labelStyle={labelStyle} valueStyle={summaryValue}>{cable.receivedAt || '—'}</SummaryCell>
+            <SummaryCell label="Участок" labelStyle={labelStyle} valueStyle={summaryValue}>{cable.workPackage || '—'}</SummaryCell>
+            <SummaryCell label="Документ" labelStyle={labelStyle} valueStyle={summaryValue}>{cable.invoiceId ? 'Накладная №' + cable.invoiceId : cable.deliveryId ? 'Поставка №' + cable.deliveryId : '—'}</SummaryCell>
           </div>
 
           <div style={twoColumnGridStyle()}>
@@ -131,11 +126,11 @@ export default function ProjectCableJournalEditModal({
             <div style={twoColumnGridTightStyle()}>
               <div>
                 <label style={labelStyle}>R изоляции ДО прокладки, МΩ</label>
-                <input type="number" inputMode="decimal" step="0.1" value={cable.insulationBefore || ''} onChange={event => updateCable('insulationBefore', event.target.value)} placeholder="напр. 500" style={inp}/>
+                <input type="number" inputMode="decimal" step="0.1" value={cable.insulationBefore || ''} readOnly placeholder="напр. 500" style={inp}/>
               </div>
               <div>
                 <label style={labelStyle}>R изоляции ПОСЛЕ прокладки, МΩ</label>
-                <input type="number" inputMode="decimal" step="0.1" value={cable.insulationAfter || ''} onChange={event => updateCable('insulationAfter', event.target.value)} placeholder="напр. 480" style={inp}/>
+                <input type="number" inputMode="decimal" step="0.1" value={cable.insulationAfter || ''} readOnly placeholder="напр. 480" style={inp}/>
               </div>
             </div>
             <p style={sectionHintStyle(C)}>По ПУЭ для большинства силовых кабелей мин. R изоляции = 0.5 МΩ. AI-подсказка ниже даст точное значение для этой марки.</p>
@@ -143,11 +138,12 @@ export default function ProjectCableJournalEditModal({
 
           <div style={borderedBlockStyle(C)}>
             <b style={sectionTitleStyle(C)}>🔧 Монтаж</b>
+            <p style={sectionHintStyle(C)}>Запись мастера используется при проверке и печати без переписывания. Документы партии заполняет специалист.</p>
             <div style={sectionStyle}>
               <TextareaField
                 label="Место прокладки (объект, этаж, помещение)"
                 value={cable.installationLocation}
-                onChange={value => updateCable('installationLocation', value)}
+                onChange={() => {}}
                 placeholder="напр. этаж 2, эл.щитовая → коридор → квартиры 21-25"
                 inputStyle={inp}
                 labelStyle={labelStyle}
@@ -157,7 +153,7 @@ export default function ProjectCableJournalEditModal({
             <div style={installGridStyle()}>
               <div>
                 <label style={labelStyle}>Способ прокладки</label>
-                <select value={cable.installationMethod || ''} onChange={event => updateCable('installationMethod', event.target.value)} style={inp}>
+                <select value={cable.installationMethod || ''} disabled style={inp}>
                   <option value="">— не указано —</option>
                   <option>Открыто</option>
                   <option>В кабель-канале</option>
@@ -173,18 +169,18 @@ export default function ProjectCableJournalEditModal({
               </div>
               <div>
                 <label style={labelStyle}>Длина проложенная, м</label>
-                <input type="number" inputMode="decimal" step="0.1" value={cable.lengthInstalled || ''} onChange={event => updateCable('lengthInstalled', event.target.value)} style={inp}/>
+                <input type="number" inputMode="decimal" step="0.1" value={cable.lengthInstalled || ''} readOnly style={inp}/>
               </div>
               <div>
                 <label style={labelStyle}>Дата монтажа</label>
-                <input type="date" value={cable.installedAt || ''} onChange={event => updateCable('installedAt', event.target.value)} style={inp}/>
+                <input type="date" value={cable.installedAt || ''} readOnly style={inp}/>
               </div>
             </div>
           </div>
 
           <div style={sectionStyle}>
             <label style={labelStyle}>Ответственный ИТР / мастер</label>
-            <input list="cable-itr-list" value={cable.responsibleItr || ''} onChange={event => updateCable('responsibleItr', event.target.value)} placeholder="ФИО электрика или слаботочника" style={inp}/>
+            <input list="cable-itr-list" value={cable.responsibleItr || ''} readOnly placeholder="ФИО электрика или слаботочника" style={inp}/>
             <datalist id="cable-itr-list">{responsibleNames.map(name => <option key={name} value={name}/>)}</datalist>
           </div>
           <div style={sectionStyle}>

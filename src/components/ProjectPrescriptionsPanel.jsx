@@ -9,6 +9,8 @@ export default function ProjectPrescriptionsPanel({
   projectId,
   projectName,
   prescriptionsList = [],
+  inspectionOrders = [],
+  workJournal = [],
   showForm,
   setShowForm,
   newPrescription,
@@ -34,6 +36,21 @@ export default function ProjectPrescriptionsPanel({
   const prescriptions = prescriptionsList.filter(item => (
     projectId && item.projectId ? Number(item.projectId) === Number(projectId) : String(item.projectName || '').trim() === String(projectName || '').trim()
   ));
+  const orders = (inspectionOrders || []).filter(item => (
+    projectId && item.projectId ? Number(item.projectId) === Number(projectId) : String(item.projectName || '').trim() === String(projectName || '').trim()
+  ));
+  const unified = [
+    ...prescriptions.map(item => ({
+      key: 'prescription-' + item.id, source: item.issuedByRole || 'Предписание', title: item.violation,
+      deadline: item.deadline, responsible: item.responsible, priority: item.priority, status: item.status,
+      history: item.fixNotes, workJournalId: item.workJournalId,
+    })),
+    ...orders.map(item => ({
+      key: 'gsn-' + item.id, source: item.body || 'ГСН', title: item.description,
+      deadline: item.deadline, responsible: item.responsible, priority: item.priority, status: item.status,
+      history: item.response, workJournalId: null,
+    })),
+  ].sort((a, b) => String(a.deadline || '9999').localeCompare(String(b.deadline || '9999')));
   const formOpen = showForm === 'prescription';
 
   const [answers,setAnswers]=React.useState({});
@@ -105,6 +122,14 @@ export default function ProjectPrescriptionsPanel({
               onChange={event => setNewPrescription({...newPrescription, responsible: event.target.value})}
               style={{...inp, marginBottom: 0}}
             />
+            <select
+              aria-label="Приоритет"
+              value={newPrescription.priority || 'Замечание'}
+              onChange={event => setNewPrescription({...newPrescription, priority: event.target.value})}
+              style={{...inp, marginBottom: 0}}
+            >
+              {['Критичное', 'Важное', 'Замечание'].map(value => <option key={value}>{value}</option>)}
+            </select>
           </div>
           <div style={{alignItems:'center',flexWrap:'wrap',display: 'flex', gap: '8px', marginTop: '10px'}}>
             <SubmitButton onClick={() => savePrescription(projectName)} style={btnO}>
@@ -114,6 +139,32 @@ export default function ProjectPrescriptionsPanel({
               <X size={14}/>Отмена
             </button>
           </div>
+        </div>
+      )}
+
+      {unified.length > 0 && (
+        <div style={{...card, padding: 0, overflow: 'auto', marginBottom: 12}}>
+          <table style={{width: '100%', borderCollapse: 'collapse', fontSize: 12}}>
+            <thead>
+              <tr>
+                {['Источник', 'Срок', 'Ответственный', 'Приоритет', 'Статус', 'История'].map(label => (
+                  <th key={label} style={{textAlign: 'left', padding: 8}}>{label}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {unified.map(item => (
+                <tr key={item.key}>
+                  <td style={{padding: 8}}>{item.source}</td>
+                  <td style={{padding: 8}}>{item.deadline || '—'}</td>
+                  <td style={{padding: 8}}>{item.responsible || '—'}</td>
+                  <td style={{padding: 8}}>{item.priority || '—'}</td>
+                  <td style={{padding: 8}}>{item.status || 'Открыто'}</td>
+                  <td style={{padding: 8}}>{item.history || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 
@@ -127,7 +178,8 @@ export default function ProjectPrescriptionsPanel({
               <b style={{fontSize: '13px', color: C.text}}>{'Предписание ' + (item.number ? '№' + item.number : '')}</b>
               <p style={{color: C.textSec, margin: '2px 0', fontSize: '12px'}}>{item.violation}</p>
               <p style={{color: C.textMuted, margin: '0', fontSize: '11px'}}>
-                {'Выдал: ' + item.issuedBy + (item.deadline ? ' · До: ' + item.deadline : '') + (item.responsible ? ' · Ответственный: ' + item.responsible : '')}
+                {'Выдал: ' + item.issuedBy + (item.priority ? ' · ' + item.priority : '') + (item.deadline ? ' · До: ' + item.deadline : '') + (item.responsible ? ' · Ответственный: ' + item.responsible : '')}
+                {item.workJournalId ? ' · Работа №' + item.workJournalId + ((workJournal || []).find(row => Number(row.id) === Number(item.workJournalId))?.description ? ' · ' + (workJournal || []).find(row => Number(row.id) === Number(item.workJournalId)).description : '') : ''}
               </p>
             </div>
             <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', minWidth: 0}}>

@@ -35,7 +35,7 @@ def authorize_customer_read(cur, actor, row):
         ('project_letters', "side='customer' AND COALESCE(status,'')<>'Аннулировано' "
          "AND published_at IS NOT NULL AND delivery_status IN ('sent','received') AND file_url=ANY(%s)", [urls]),
         ('prescriptions', "created_by_user_id=%s AND COALESCE(status,'')<>'Аннулировано' AND (photo_url=ANY(%s) OR fix_photo_url=ANY(%s))", [user_id,urls,urls]),
-        ('warranty_defects', 'created_by_user_id=%s AND photo_url=ANY(%s)', [user_id,urls]),
+        ('warranty_defects', "created_by_user_id=%s AND (photo_url=ANY(%s) OR COALESCE(to_jsonb(warranty_defects)->>'fix_photo_url','')=ANY(%s))", [user_id,urls,urls]),
     )
     for table, predicate, params in sources:
         cur.execute(f'SELECT 1 FROM {table} WHERE company_id=%s AND project_id=%s AND '+predicate+' LIMIT 1',

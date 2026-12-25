@@ -153,6 +153,23 @@ class PrescriptionsAndSupervisorActsTest(unittest.TestCase):
         self.assertIn("SET status='Аннулировано'", cursor.calls[0][0])
         self.assertTrue(connection.committed)
 
+    def test_supervisor_review_requires_the_displayed_revision(self):
+        cursor = FakeCursor(fetchone_results=[(2,)])
+        app = FakeApp()
+        register_supervisor_acts_module(app, deps_for(cursor)[1])
+        put = app.routes[("PUT", "/supervisor-acts/{id}")]
+        with self.assertRaises(HTTPException) as missing:
+            put(5, {"reviewDecision": "accepted"}, {"role": "технадзор", "name": "Надзор"})
+        self.assertEqual(missing.exception.status_code, 422)
+        with self.assertRaises(HTTPException) as stale:
+            put(5, {"reviewDecision": "accepted", "contentRevision": 1}, {"role": "технадзор", "name": "Надзор"})
+        self.assertEqual(stale.exception.status_code, 409)
+        cursor.fetchone_results = [(2,)]
+        result = put(5, {"reviewDecision": "accepted", "contentRevision": 2}, {"role": "технадзор", "name": "Надзор"})
+        self.assertEqual(result, {"ok": True})
+        self.assertIn("reviewed_revision=%s", cursor.calls[-1][0])
+        self.assertEqual(cursor.calls[-1][1][2], 2)
+
     def test_supervisor_act_update_maps_only_known_fields(self):
         cursor = FakeCursor()
         app = FakeApp()
@@ -163,8 +180,9 @@ class PrescriptionsAndSupervisorActsTest(unittest.TestCase):
         )
         self.assertEqual(result, {"ok": True})
         sql, vals = cursor.calls[0]
-        self.assertIn("SET status=%s WHERE id=%s", sql)
-        self.assertEqual(vals, ("Закрыт", 5))
+        self.assertIn("SET status=%s", sql)
+        self.assertEqual(vals[0], "Закрыт")
+        self.assertEqual(vals[-3], 5)
 
     def test_supervisor_act_autonumbers_when_missing(self):
         cursor = FakeCursor(fetchone_results=[(6,)])

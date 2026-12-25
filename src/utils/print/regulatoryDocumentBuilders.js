@@ -440,10 +440,11 @@ export const buildTBContentDoc = (entry = {}, context = {}) => {
   html += instruction;
   html += '<table><tr><th>N</th><th>ФИО</th><th>Должность</th><th>Подпись</th><th>Дата</th></tr>';
   (entry.participants || []).forEach((participant, index) => {
-    html += `<tr><td>${index + 1}</td><td>${docEsc(participant)}</td><td></td><td style="min-width:120px"></td><td>${docEsc(entry.date)}</td></tr>`;
+    html += `<tr><td>${index + 1}</td><td>${docEsc(participant)}</td><td></td><td style="min-width:120px">Без электронного подтверждения</td><td>${docEsc(entry.date)}</td></tr>`;
   });
   (entry.attendance?.members||[]).forEach((m,i)=>{
-    html += `<tr><td>${(entry.participants||[]).length+i+1}</td><td>${docEsc(m.name)}</td><td></td><td></td><td>${docEsc(m.confirmedAt || 'Нет подтверждения')}</td></tr>`;
+    const signed = Boolean(m.confirmedAt);
+    html += `<tr><td>${(entry.participants||[]).length+i+1}</td><td>${docEsc(m.name)}</td><td></td><td>${signed ? 'Ознакомлен' : 'Не ознакомлен'}</td><td>${docEsc(signed ? m.confirmedAt : entry.date)}</td></tr>`;
   });
   html+='</table>';
   if (entry.attendance?.cancelledAt) html+='<p>Аннулировано · '+docEsc(entry.attendance.reason)+'</p>';

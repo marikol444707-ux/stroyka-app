@@ -2,6 +2,7 @@ import { confirmAction } from '../utils/actionDialogs';
 import React from 'react';
 import { API } from '../api';
 import { materialPersonMatches, materialRecipientUserId, materialReturnMatchesPerson } from '../utils/materialPersonIdentity';
+import { inspectionAdmission } from '../utils/materialAdmission';
 import {
   EmptyTransfersState,
   MaterialTransferForm,
@@ -41,6 +42,7 @@ export default function ProjectMaterialsTransferPanel({
   materialTransfers = [],
   setMaterialTransfers,
   materials = [],
+  materialInspections = [],
   setMaterials,
   supplyRequests = [],
   staff = [],
@@ -116,7 +118,17 @@ export default function ProjectMaterialsTransferPanel({
     (m.workPackage || m.work_package || '') === (item.workPackage || '');
   const stockForTransferItem = item => materials.find(m => stockMatches(m, item));
   const transferItemQty = (item) => toNum(item.quantity);
-  const transferItemStockQty = (item) => toNum(stockForTransferItem(item)?.quantity);
+  const transferItemStockQty = (item) => {
+    const stock = stockForTransferItem(item);
+    const raw = toNum(stock?.quantity);
+    if (!stock || sourceProject === 'Основной склад') return raw;
+    return inspectionAdmission({
+      inspections: materialInspections,
+      material: { ...stock, name: item.materialName || stock.name, unit: item.unit || stock.unit, workPackage: item.workPackage || stock.workPackage },
+      project: { id: projectId, companyId, name: projectName },
+      stockQty: raw,
+    }).usable;
+  };
   const transferItemOverStock = (item) => !!item.materialName && transferItemQty(item) > transferItemStockQty(item);
   const updateTransferItems = React.useCallback((itemsOrUpdater) => {
     setNewTransfer(prev => {

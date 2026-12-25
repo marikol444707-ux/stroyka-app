@@ -74,13 +74,23 @@ def register_prescriptions_module(app, deps):
             where = ' OR '.join(clauses) or 'FALSE'
             cur.execute('SELECT r.id,p.name,r.number,r.issued_by,r.issued_by_role,r.violation,'
                         'r.deadline,r.responsible,r.status,r.photo_url,r.fix_photo_url,r.fix_notes,'
-                        "r.company_id,r.project_id,r.created_by_user_id,to_jsonb(r)->>'priority' FROM prescriptions r "
+                        "r.company_id,r.project_id,r.created_by_user_id,to_jsonb(r)->>'priority',"
+                        "to_jsonb(r)->>'work_journal_id' FROM prescriptions r "
                         'JOIN projects p ON p.id=r.project_id AND p.company_id=r.company_id '
                         "WHERE COALESCE(r.status,'') <> 'Аннулировано' AND (" + where + ') ORDER BY r.id DESC', params)
             rows = cur.fetchall()
         keys = ('id','projectName','number','issuedBy','issuedByRole','violation','deadline','responsible',
-                'status','photoUrl','fixPhotoUrl','fixNotes','companyId','projectId','createdByUserId','priority')
-        return [dict(zip(keys, row)) for row in rows]
+                'status','photoUrl','fixPhotoUrl','fixNotes','companyId','projectId','createdByUserId','priority',
+                'workJournalId')
+        result = []
+        for row in rows:
+            item = dict(zip(keys, row))
+            try:
+                item['workJournalId'] = int(item['workJournalId']) if item.get('workJournalId') else None
+            except (TypeError, ValueError):
+                item['workJournalId'] = None
+            result.append(item)
+        return result
 
     @app.post('/prescriptions')
     def create_prescription(data: dict, current_user: dict = Depends(authenticated), request: Request = None):
@@ -109,6 +119,19 @@ def register_prescriptions_module(app, deps):
                     raise HTTPException(422, 'Неизвестный приоритет предписания')
                 cur.execute("UPDATE prescriptions SET priority=%s WHERE id=%s AND company_id=%s",
                             (priority, record_id, parent['companyId']))
+            work_journal_id = data.get('workJournalId')
+            if work_journal_id not in (None, '') and not customer:
+                try:
+                    work_journal_id = int(work_journal_id)
+                except (TypeError, ValueError):
+                    raise HTTPException(422, 'Некорректная работа журнала')
+                cur.execute("""SELECT id FROM work_journal WHERE id=%s AND company_id=%s
+                               AND (project_id=%s OR (project_id IS NULL AND project=%s))""",
+                            (work_journal_id, parent['companyId'], parent['id'], parent['name']))
+                if not cur.fetchone():
+                    raise HTTPException(409, 'Работа журнала не принадлежит этому объекту')
+                cur.execute("UPDATE prescriptions SET work_journal_id=%s WHERE id=%s AND company_id=%s",
+                            (work_journal_id, record_id, parent['companyId']))
             queue_prescription_assignment(
                 cur, company_id=parent['companyId'], project_id=parent['id'],
                 project_name=parent['name'], prescription_id=record_id, text=text.strip(),
@@ -150,7 +173,7 @@ def register_prescriptions_module(app, deps):
                     raise HTTPException(403, 'Можно принять устранение или вернуть на доработку')
                 if not review and (role not in (*worker_roles,'прораб','главный_инженер','директор','зам_директора')
                                    or status != 'На проверке'):
-                    raise HTTPException(403, 'Устранение принимает стройконтроль')
+                    raise HTTPException(403, 'Устранение принимает стройконтроль или технадзор')
                 cur.execute('SELECT status,project_name,fix_notes,issued_by_role FROM prescriptions WHERE id=%s AND company_id=%s FOR UPDATE',
                             (id,owner[1]))
                 previous, project, notes, issuer = cur.fetchone()
@@ -160,7 +183,8 @@ def register_prescriptions_module(app, deps):
                     comment = data.get('comment','')
                     if not isinstance(comment,str) or len(comment)>2000 or (status=='В работе' and not comment.strip()):
                         raise HTTPException(400,'Укажите причину возврата')
-                    text = (notes or '') + ('\nСтройконтроль — '+comment.strip() if comment.strip() else '')
+                    reviewer = 'Технадзор' if role == 'технадзор' else 'Стройконтроль'
+                    text = (notes or '') + ('\n' + reviewer + ' — '+comment.strip() if comment.strip() else '')
                     cur.execute('UPDATE prescriptions SET status=%s,fix_notes=%s WHERE id=%s AND company_id=%s',
                                 (status,text,id,owner[1]))
                     finish_prescription_tasks(cur, owner, id)
