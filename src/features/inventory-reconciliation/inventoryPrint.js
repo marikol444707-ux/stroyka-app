@@ -6,6 +6,18 @@ export function rowAdjustment(row, adjustments) {
   return row?.adjustment || (adjustments || []).find(item => item.key === row?.key) || null;
 }
 
+export function toolDiscrepancyRows(rows) {
+  return (rows || []).filter(row => row.kind === 'tool' && row.condition && row.condition !== 'as_recorded');
+}
+
+export function emptyAdjustmentNotice(data) {
+  if ((data?.adjustments || []).length) return '';
+  if (toolDiscrepancyRows(data?.rows).length) {
+    return 'Корректировок остатков материалов нет. Расхождения по инструменту требуют отдельной операции.';
+  }
+  return 'Расхождений нет: корректировка остатка не создавалась.';
+}
+
 export function buildInventoryReport(data) {
   const { inventory, rows, history } = data;
   const company = inventory.company || {};
@@ -23,7 +35,7 @@ export function buildInventoryReport(data) {
       const adjustment = rowAdjustment(row, applied);
       return `<tr><td>${escape(row.name)}<br>${escape(row.inventoryNumber || row.package)}</td><td>${escape(row.kind === 'tool' ? `${row.status} · ${row.holderName || ''}` : `${row.expected ?? '—'} ${row.unit || ''}`)}</td><td>${escape(row.kind === 'tool' ? conditions[row.condition] || 'Не проверено' : row.actual ?? 'Не пересчитано')}</td><td>${escape(row.difference ?? '')}<br>${escape(row.reason || row.notes)}${adjustment ? `<br>Корректировка: ${escape(adjustment.delta)} ${escape(row.unit || '')}<br>Остаток до проведения: ${escape(adjustment.before)} · после проведения: ${escape(adjustment.after)}` : ''}</td></tr>`;
     }).join('')}
-    </tbody></table>${isApproved ? `<h3>Применённые корректировки остатка</h3>${applied.length ? applied.map(item => `<p>${escape(item.key)}: ${escape(item.delta)} · ${escape(item.before)} → ${escape(item.after)} · ${escape(item.actorName)}${item.reason ? ` · ${escape(item.reason)}` : ''}</p>`).join('') : '<p>Расхождений нет: корректировка остатка не создавалась.</p>'}` : ''}<h3>История решений</h3>
+    </tbody></table>${isApproved ? `<h3>Применённые корректировки остатка</h3>${applied.length ? applied.map(item => `<p>${escape(item.key)}: ${escape(item.delta)} · ${escape(item.before)} → ${escape(item.after)} · ${escape(item.actorName)}${item.reason ? ` · ${escape(item.reason)}` : ''}</p>`).join('') : `<p>${escape(emptyAdjustmentNotice(data))}</p>`}` : ''}<h3>История решений</h3>
     ${history.map(event => `<p>${escape(actions[event.action])} · ${escape(event.actorName)} · ${escape(event.createdAt)}<br>${escape(event.reason)}</p>`).join('')}
     <p>Расхождения по инструменту требуют отдельной операции в истории ответственности. Денежное возмещение этой ведомостью не назначается.</p>
     <p style="margin-top:36px">Провёл пересчёт: ${escape(created?.actorName || inventory.createdBy || inventory.created_by || '____________________')} &nbsp; Утвердил: ${escape(approved?.actorName || '____________________')}</p>
