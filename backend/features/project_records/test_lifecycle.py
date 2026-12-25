@@ -82,6 +82,14 @@ class ProjectDocumentLifecycleUnitTest(unittest.TestCase):
         self.assertEqual(patch['amount'], '1200.50')
         self.assertNotIn('scanUrl', patch)
 
+    def test_snapshot_visibility_follows_saved_recipient(self):
+        from backend.features.document_versions.routes import _snapshot_visible
+        snapshot = {'side': 'contractor', 'counterparty': 'Бригада А', 'created_by_user_id': 9}
+        self.assertTrue(_snapshot_visible(snapshot, [{'companyId': 3, 'role': 'директор'}], 3))
+        self.assertTrue(_snapshot_visible(snapshot, [{'companyId': 3, 'role': 'мастер', 'name': 'Бригада А', 'id': 4}], 3))
+        self.assertFalse(_snapshot_visible(snapshot, [{'companyId': 3, 'role': 'мастер', 'name': 'Бригада Б', 'id': 8}], 3))
+        self.assertFalse(_snapshot_visible(snapshot, [{'companyId': 3, 'role': 'заказчик'}], 3))
+
     def test_due_date_parser_rejects_invalid_values(self):
         self.assertEqual(lifecycle.parse_due('2026-12-30'), date(2026, 12, 30))
         with self.assertRaises(HTTPException) as raised:

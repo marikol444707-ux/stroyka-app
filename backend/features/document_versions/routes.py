@@ -72,6 +72,8 @@ def _read_project_documents(cur, scope, actors, roles, limited_companies, *,
         snapshot = _project_snapshot(row[4], row[2], row[8], row[9])
         if snapshot is None:
             continue
+        if not _snapshot_visible(snapshot, actors, row[8]):
+            continue
         limited = row[8] in limited_companies
         item = dict(id=row[0], documentType=row[1], documentId=row[2], versionLabel=row[3],
                     changedBy='' if limited else row[5] or '',
@@ -83,6 +85,24 @@ def _read_project_documents(cur, scope, actors, roles, limited_companies, *,
             item['snapshot'] = public if limited else snapshot
         result.append(item)
     return result
+
+
+def _snapshot_visible(snapshot, actors, company_id):
+    workers = ('мастер', 'субподрядчик', 'бригадир')
+    for actor in actors:
+        actor_company = int(actor.get('companyId') or actor.get('company_id') or 0)
+        if actor_company != int(company_id or 0):
+            continue
+        role = actor.get('role')
+        if role == 'заказчик' and snapshot.get('side') != 'customer':
+            continue
+        if role in workers:
+            if snapshot.get('side') != 'contractor':
+                continue
+            if (snapshot.get('counterparty') or '') != (actor.get('name') or '') and snapshot.get('created_by_user_id') != actor.get('id'):
+                continue
+        return True
+    return False
 
 
 def register_document_versions_module(app, deps):

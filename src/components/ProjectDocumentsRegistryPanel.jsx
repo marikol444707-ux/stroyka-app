@@ -459,8 +459,8 @@ export default function ProjectDocumentsRegistryPanel({
         </div>)}
       </section>}
       {GROUPS.map(group => {
-        const docs = projectDocuments.filter(d => belongs(d) && d.side === group.key
-          && Boolean(d.archivedAt) === archiveView);
+        const scoped = projectDocuments.filter(d => belongs(d) && d.side === group.key);
+        const docs = scoped.filter(d => Boolean(d.archivedAt) === archiveView);
 
         return (
           <div key={group.key} style={{...card, padding: '16px', marginBottom: '12px'}}>
@@ -517,7 +517,7 @@ export default function ProjectDocumentsRegistryPanel({
                   {returnDraft?.id===doc.id&&<div style={{flexBasis:'100%',display:'flex',gap:8,flexWrap:'wrap'}}>
                     <input aria-label="Причина возврата" placeholder="Причина возврата" value={returnDraft.reason} onChange={e=>setReturnDraft({...returnDraft,reason:e.target.value})} style={{...inp,marginBottom:0}}/>
                     <input aria-label="Срок доработки" type="date" value={returnDraft.dueAt} onChange={e=>setReturnDraft({...returnDraft,dueAt:e.target.value})} style={{...inp,marginBottom:0}}/>
-                    <SubmitButton type="button" onClick={async()=>{if(await postLifecycle(doc,'/review',{decision:'return',reason:returnDraft.reason,dueAt:returnDraft.dueAt,assigneeId:doc.createdByUserId,contentVersion:doc.contentVersion||1})) setReturnDraft(null);}} style={{...btnO,padding:'4px 8px',fontSize:'11px'}}>Отправить возврат</SubmitButton>
+                    <SubmitButton type="button" onClick={async()=>{if(await postLifecycle(doc,'/review',{decision:'return',reason:returnDraft.reason,dueAt:returnDraft.dueAt,...(doc.createdByUserId?{assigneeId:doc.createdByUserId}:{}),contentVersion:doc.contentVersion||1})) setReturnDraft(null);}} style={{...btnO,padding:'4px 8px',fontSize:'11px'}}>Отправить возврат</SubmitButton>
                   </div>}
                   {canApprove&&!archiveView&&(doc.signStatus==='Подписан'||doc.reviewStatus==='Согласован')&&
                     <SubmitButton type="button" onClick={()=>postLifecycle(doc,'/archive',{})} style={{...btnG,padding:'4px 8px',fontSize:'11px'}}>В архив</SubmitButton>}
@@ -526,7 +526,7 @@ export default function ProjectDocumentsRegistryPanel({
                   {!readOnly&&!archiveView&&doc.scanUrl&&!doc.partySnapshot&&doc.signStatus!=='Подписан'&&(
                     isCustomerKsAct(doc)&&user?.role!=='директор'
                       ? <span style={{fontSize:'12px'}}>Ожидает проверки директора</span>
-                      : isKs3(doc) ? <Ks3Review key={doc.id+':'+doc.scanUrl} doc={doc} documents={docs}
+                      : isKs3(doc) ? <Ks3Review key={doc.id+':'+doc.scanUrl} doc={doc} documents={scoped}
                           confirmSigned={confirmSigned} fileSrc={fileSrc} btnO={btnO} C={C}/>
                       : <SubmitButton type="button" onClick={()=>confirmSigned(doc)} style={{...btnO,padding:'5px 9px',fontSize:'12px'}}>
                           {isCustomerKsAct(doc)?'Подтвердить обе подписи':'Подтвердить подпись'}

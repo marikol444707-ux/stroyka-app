@@ -16,6 +16,7 @@ SNAPSHOT_FIELDS = (
     'doc_date', 'counterparty', 'sign_status', 'scan_url', 'amount', 'notes',
     'content_version', 'review_status', 'signed_scan_url', 'archived_at',
     'party_snapshot_hash', 'contract_version', 'revises_document_id',
+    'created_by_user_id',
 )
 FILE_URL = re.compile(r'/tenant-files/([1-9][0-9]*)/content')
 
@@ -292,6 +293,13 @@ def review(cur, actor, document_id, data):
     if due_at is None:
         raise HTTPException(422, 'Укажите срок доработки')
     assignee_id = data.get('assigneeId') or record.get('created_by_user_id')
+    if assignee_id in (None, ''):
+        cur.execute("""SELECT actor_id FROM project_document_reviews
+            WHERE company_id=%s AND document_id=%s AND decision='submit'
+            ORDER BY id DESC LIMIT 1""", (record['company_id'], document_id))
+        submitted = cur.fetchone()
+        if submitted:
+            assignee_id = submitted['actor_id'] if isinstance(submitted, dict) else submitted[0]
     try:
         assignee_id = int(assignee_id)
     except (TypeError, ValueError):
@@ -326,6 +334,8 @@ def archive(cur, actor, document_id, data):
     if not is_signed(record) and (record.get('review_status') or '') != 'Согласован':
         raise HTTPException(409, 'В архив переносится согласованный или подписанный документ')
     snapshot_document(cur, document_id, actor, 'Перенос в архив')
+    retain_scan(cur, record.get('signed_scan_url') or record.get('scan_url'),
+                record['company_id'], record['project_id'])
     cur.execute("""UPDATE project_documents SET archived_at=NOW(), archived_by_id=%s
         WHERE id=%s""", (actor['id'], document_id))
     _history(cur, record, actor, 'archive')

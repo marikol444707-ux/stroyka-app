@@ -98,6 +98,27 @@ describe('ProjectDocumentsRegistryPanel', () => {
     expect(queryByText(/Договор № 1/)).toBeNull();
   });
 
+  it('keeps archived KS-2 acts available for an active KS-3 review', () => {
+    const props = buildProps({
+      showDocForm: false,
+      user: {name: 'Директор', role: 'директор'},
+      projectDocuments: [
+        {id: 40, companyId: 3, projectId: 17, projectName: 'Лицей', side: 'customer', docType: 'Договор',
+          number: '15', signStatus: 'Подписан', partySnapshot: {schemaVersion: 1}, partySnapshotHash: 'a'.repeat(64)},
+        {id: 41, companyId: 3, projectId: 17, projectName: 'Лицей', side: 'customer', docType: 'Акт КС-2',
+          number: '2', signStatus: 'Подписан', amount: 600, scanUrl: '/tenant-files/41/content',
+          basisContractDocumentId: 40, partySnapshotHash: 'b'.repeat(64), archivedAt: '2026-12-20',
+          partySnapshot: {bothSignaturesVerified: true, frozenBy: {role: 'директор'}, source: {fileUrl: '/tenant-files/41/content', fileId: 41}}},
+        {id: 42, companyId: 3, projectId: 17, projectName: 'Лицей', side: 'customer', docType: 'Акт КС-3',
+          number: '3', signStatus: 'На подписи', amount: 600, scanUrl: '/tenant-files/42/content',
+          basisContractDocumentId: 40},
+      ],
+      companyId: 3,
+    });
+    const {getByText} = render(<ProjectDocumentsRegistryPanel {...props}/>);
+    expect(getByText(/КС-2 № 2/)).toBeInTheDocument();
+  });
+
   it('does not offer scan replacement after the signed copy is fixed', () => {
     const props = buildProps({
       showDocForm: false,

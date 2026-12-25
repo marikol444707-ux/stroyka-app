@@ -180,6 +180,8 @@ def register_owned_record_routes(app, deps):
                         except (TypeError, ValueError):
                             raw = {}
                     record.update(lifecycle.lifecycle_fields(raw if isinstance(raw, dict) else {}))
+                    if isinstance(raw, dict) and raw.get('created_by_user_id'):
+                        record['createdByUserId'] = raw.get('created_by_user_id')
                     if record.get('signedScanUrl') and not record.get('scanUrl'):
                         record['scanUrl'] = record['signedScanUrl']
                 if record['companyId'] in technical_companies:
