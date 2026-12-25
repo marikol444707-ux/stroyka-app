@@ -3560,6 +3560,7 @@ register_customer_settlement(app, {
     "get_current_user": get_current_user,
     "resolve_work_company_context": _resolve_work_company_context,
     "effective_company_actors": effective_company_actors,
+    "visible_project_names": visible_project_names,
 })
 try:
     from backend.features.customer_cabinet.document_submission import register_customer_file_submission

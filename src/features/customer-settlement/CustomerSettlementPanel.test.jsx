@@ -36,3 +36,25 @@ test('print uses the same settlement totals', () => {
   expect(html).toContain('100,05 ₽');
   expect(html).toContain('Принято по актам КС-3');
 });
+
+test('print labels an unconfirmed KS-3 as needing reconciliation', () => {
+  const html = customerSettlementPrint({
+    ...settlement,
+    acceptedAmount: '0.00', remainingDebt: '0.00', reconciled: false, issues: ['КС-3 требует подтверждения директора и состава КС-2'],
+    contracts: [{ ...settlement.contracts[0], acceptedAmount: '0.00', remainingDebt: '0.00',
+      statements: [{ ...settlement.contracts[0].statements[0], confirmed: false, remainingDebt: '300.10' }] }],
+  });
+  expect(html).toContain('нужна сверка');
+  expect(html).not.toContain('<td>300,10 ₽</td></tr>');
+});
+
+test('reloads the settlement when the finance journal refreshes', async () => {
+  global.fetch = jest.fn()
+    .mockResolvedValueOnce({ ok: true, json: async () => settlement })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ ...settlement, remainingDebt: '0.00', paidAmount: '300.10' }) });
+  const view = render(<CustomerSettlementPanel project={{ id: 17, companyId: 7 }} C={{}} card={{}} reloadToken={0} />);
+  expect(await screen.findByLabelText('Окончательный расчёт по договору')).toHaveTextContent('100,05 ₽');
+  view.rerender(<CustomerSettlementPanel project={{ id: 17, companyId: 7 }} C={{}} card={{}} reloadToken={1} />);
+  await waitFor(() => expect(screen.getByLabelText('Окончательный расчёт по договору')).toHaveTextContent('0,00 ₽'));
+  expect(global.fetch).toHaveBeenCalledTimes(2);
+});

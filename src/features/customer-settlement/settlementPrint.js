@@ -8,7 +8,7 @@ export function customerSettlementPrint(settlement) {
     const statements = (contract.statements || []).map(row =>
       `<tr><td>КС-3 № ${row.number || row.documentId}</td><td>${formatRub(row.amount)}</td>`
       + `<td>${formatRub(row.paidAmount)}</td><td>${formatRub(row.advanceCredited)}</td>`
-      + `<td>${formatRub(row.remainingDebt)}</td></tr>`).join('');
+      + `<td>${row.confirmed ? formatRub(row.remainingDebt) : 'нужна сверка'}</td></tr>`).join('');
     return `<h3>Договор ${contract.number ? '№ ' + contract.number : '#' + contract.contractId}</h3>`
       + '<table>'
       + line('Сумма договора', contract.contractAmount)

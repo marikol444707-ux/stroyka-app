@@ -13,7 +13,7 @@ const cards = settlement => ([
 ]);
 
 export default function CustomerSettlementPanel({
-  project, C, card, btnG, showPreview, compact = false, onLoaded,
+  project, C, card, btnG, showPreview, compact = false, onLoaded, reloadToken = 0,
 }) {
   const [settlement, setSettlement] = useState(null);
   const [issue, setIssue] = useState('');
@@ -55,7 +55,7 @@ export default function CustomerSettlementPanel({
       }
     });
     return () => { cancelled = true; };
-  }, [companyId, projectId, onLoaded]);
+  }, [companyId, projectId, onLoaded, reloadToken]);
 
   if (issue) return <p role="status">{issue}</p>;
   if (!settlement) return <p role="status">Загружается окончательный расчёт…</p>;

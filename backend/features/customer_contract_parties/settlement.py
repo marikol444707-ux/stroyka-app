@@ -8,6 +8,7 @@ from .act_payments import installed as payments_installed
 from .advances import installed as advances_installed
 from .ks_collection import checked_amount
 from .snapshot import is_customer_contract
+from ..customer_cabinet.record_scope import project_visibility
 from ..project_payment_access.receipt_reversals import payout_label
 
 
@@ -138,9 +139,16 @@ def _ks3_matches_ks2(doc):
 
 
 def _customer_cash(cur, company, project_name):
+    excluded = []
+    for table in ("supplier_payment_operations", "tool_deduction_events"):
+        if _installed(cur, table):
+            excluded.append(
+                f" AND NOT EXISTS (SELECT 1 FROM {table} op WHERE op.company_id=p.company_id"
+                f" AND op.project_payment_id=p.id)")
     cur.execute("""SELECT p.id,p.amount,p.note FROM project_payments p
                    WHERE p.company_id=%s AND p.project_name=%s
-                     AND p.company_scope_verified=TRUE""", (company, project_name))
+                     AND p.company_scope_verified=TRUE""" + "".join(excluded),
+                (company, project_name))
     prepared = []
     reversed_ids = set()
     for row in cur.fetchall():
@@ -185,7 +193,27 @@ def _document_row(row):
         "id": row[0], "doc_type": row[1], "side": row[2], "number": row[3], "amount": row[4],
         "sign_status": row[5], "basis_contract_document_id": row[6],
         "party_snapshot_json": row[7], "party_snapshot_hash": row[8], "contract_version": row[9],
+        "revises_document_id": row[10] if len(row) > 10 else None,
     }
+
+
+def _latest_revision(contracts):
+    children = {}
+    by_id = {doc["id"]: doc for doc in contracts}
+    for doc in contracts:
+        parent = doc.get("revises_document_id")
+        if parent:
+            children.setdefault(parent, []).append(doc["id"])
+    latest = {}
+    for doc in contracts:
+        current = doc["id"]
+        seen = set()
+        while children.get(current) and current not in seen:
+            seen.add(current)
+            current = max(children[current], key=lambda item: (
+                by_id[item].get("contract_version") or 1, item))
+        latest[doc["id"]] = current
+    return latest
 
 
 def load_project_settlement(cur, company, project_id):
@@ -197,16 +225,20 @@ def load_project_settlement(cur, company, project_id):
     if not isinstance(project, dict):
         project = {"id": project[0], "company_id": project[1], "name": project[2], "client_id": project[3]}
     cur.execute("""SELECT id,doc_type,side,number,amount,sign_status,basis_contract_document_id,
-                          party_snapshot_json,party_snapshot_hash,contract_version
+                          party_snapshot_json,party_snapshot_hash,contract_version,revises_document_id
                    FROM project_documents
                    WHERE company_id=%s AND project_id=%s AND side='customer'
                    ORDER BY id""", (company, project_id))
     documents = [_document_row(row) for row in cur.fetchall()]
-    contracts = [doc for doc in documents if is_customer_contract(doc.get("side"), doc.get("doc_type"))
-                 and doc.get("sign_status") == "Подписан"
-                 and "соглаш" not in str(doc.get("doc_type") or "").casefold()]
-    agreements = [doc for doc in documents if doc.get("sign_status") == "Подписан"
-                  and "соглаш" in str(doc.get("doc_type") or "").casefold()]
+    signed_bases = [doc for doc in documents if is_customer_contract(doc.get("side"), doc.get("doc_type"))
+                    and doc.get("sign_status") == "Подписан"]
+    contracts = [doc for doc in signed_bases
+                 if "соглаш" not in str(doc.get("doc_type") or "").casefold()]
+    agreements = [doc for doc in signed_bases
+                  if "соглаш" in str(doc.get("doc_type") or "").casefold()]
+    latest = _latest_revision(contracts)
+    current_contracts = [doc for doc in contracts if latest.get(doc["id"]) == doc["id"]]
+    agreement_parent = {doc["id"]: doc.get("basis_contract_document_id") for doc in agreements}
     statements = [doc for doc in documents if doc.get("doc_type") == "Акт КС-3"]
     cash = _customer_cash(cur, company, project["name"])
     linked_paid, credited_total = _project_payment_totals(cur, company, project_id)
@@ -218,13 +250,26 @@ def load_project_settlement(cur, company, project_id):
     independent_credited = Decimal("0.00")
     independent_retention = Decimal("0.00")
     ks3_ready = _installed(cur, "customer_ks3_items")
-    for contract in contracts:
-        extras = [item for item in agreements if item.get("basis_contract_document_id") == contract["id"]]
-        if len(contracts) == 1:
-            extras += [item for item in agreements if not item.get("basis_contract_document_id")]
+    groups = list(current_contracts)
+    for agreement in agreements:
+        parent = agreement.get("basis_contract_document_id")
+        if (parent and latest.get(parent)) or (not parent and len(current_contracts) == 1):
+            continue
+        if any((doc.get("basis_contract_document_id") == agreement["id"]
+                or (_snapshot(doc).get("contractBasis") or {}).get("documentId") == agreement["id"])
+               for doc in statements):
+            groups.append(agreement)
+    for contract in groups:
+        chain = {doc["id"] for doc in contracts if latest.get(doc["id"]) == contract["id"]}
+        chain.add(contract["id"])
+        extras = [item for item in agreements
+                  if item.get("basis_contract_document_id") in chain
+                  or (len(current_contracts) == 1 and not item.get("basis_contract_document_id")
+                      and contract in current_contracts)]
         contract_amount = money(contract.get("amount"))
-        for extra in extras:
-            contract_amount += money(extra.get("amount"))
+        if contract in current_contracts:
+            for extra in extras:
+                contract_amount += money(extra.get("amount"))
         retention, released = _contract_retention(cur, company, project_id, contract["id"])
         accepted = Decimal("0.00")
         paid = Decimal("0.00")
@@ -232,8 +277,17 @@ def load_project_settlement(cur, company, project_id):
         statement_rows = []
         for doc in statements:
             snap_basis = _snapshot(doc).get("contractBasis") or {}
-            belongs = (doc.get("basis_contract_document_id") == contract["id"]
-                       or snap_basis.get("documentId") == contract["id"])
+            basis_id = doc.get("basis_contract_document_id") or snap_basis.get("documentId")
+            resolved = latest.get(basis_id, basis_id)
+            if basis_id in agreement_parent:
+                parent = agreement_parent[basis_id]
+                if parent:
+                    resolved = latest.get(parent, parent)
+                elif len(current_contracts) == 1:
+                    resolved = current_contracts[0]["id"]
+                else:
+                    resolved = basis_id
+            belongs = resolved == contract["id"] or basis_id == contract["id"]
             if not belongs:
                 continue
             confirmed = _confirmed_ks3(doc)
@@ -346,6 +400,7 @@ def register_customer_settlement(app, deps):
     get_current_user = deps["get_current_user"]
     resolve_work_company_context = deps["resolve_work_company_context"]
     effective_company_actors = deps["effective_company_actors"]
+    visible_project_names = deps["visible_project_names"]
 
     @app.get("/projects/{id}/customer-settlement")
     def customer_settlement(
@@ -380,12 +435,12 @@ def register_customer_settlement(app, deps):
                     allowed = actor
                     break
                 if role in CUSTOMER_ROLES:
-                    assigned = _positive(actor.get("project_id") or actor.get("projectId")
-                                         or current_user.get("project_id") or current_user.get("projectId"))
+                    where, params = project_visibility([actor], CUSTOMER_ROLES, visible_project_names)
+                    cur.execute("SELECT p.id FROM projects p WHERE p.id=%s AND " + where, (id, *params))
+                    if not cur.fetchone():
+                        continue
                     client_id = _positive(actor.get("client_id") or actor.get("clientId")
                                           or current_user.get("client_id") or current_user.get("clientId"))
-                    if assigned and assigned != id:
-                        continue
                     if client_id and project.get("client_id") and client_id != int(project["client_id"]):
                         continue
                     allowed = actor

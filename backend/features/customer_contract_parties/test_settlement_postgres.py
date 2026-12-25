@@ -129,3 +129,88 @@ class CustomerSettlementPostgresTests(unittest.TestCase):
                 CompanyBoundaries.add_role(self, role)
             self.api(self.fixture["users"][role], "GET",
                      f"/projects/{self.project}/customer-settlement", expected=403)
+        other = self.sql("INSERT INTO projects(name,company_id,status,budget,client_id) VALUES(%s,2,'В работе',1,%s) RETURNING id",
+                         ("Другой объект заказчика", self.customer_client_id))[0][0]
+        self.api(self.customer, "GET", f"/projects/{other}/customer-settlement", expected=403)
+
+    def test_supplier_payment_is_not_customer_cash(self):
+        from importlib import import_module
+        from unittest.mock import patch
+        if not self.sql("SELECT to_regclass('public.supplier_payment_operations')")[0][0]:
+            migration = import_module("migrations.versions.0045_supplier_payment_ledger")
+            with patch.object(migration.op, "execute", self.sql):
+                migration.upgrade()
+        before = Decimal(self.settlement()["cashReceived"])
+        conn = self.main.get_db()
+        try:
+            with conn, conn.cursor() as cur:
+                cur.execute("""INSERT INTO supplier_invoices(company_id,supplier_id,amount,paid_amount,project_name,status)
+                    VALUES(2,%s,77.00,0,%s,'К оплате') RETURNING id""",
+                            (self.fixture["supplierId"], self.name))
+                invoice = cur.fetchone()[0]
+                cur.execute("""INSERT INTO project_payments(company_id,project_name,amount,note,date,added_by,company_scope_verified)
+                    VALUES(2,%s,77.00,'Оплата поставщику по счёту','2026-12-16','qa',TRUE) RETURNING id""",
+                            (self.name,))
+                payment = cur.fetchone()[0]
+                cur.execute("""INSERT INTO supplier_payment_documents
+                    (company_id,document_kind,document_id,payer_company_id,supplier_id,amount,opening_paid,project_name,work_package)
+                    VALUES(2,'invoice',%s,2,%s,77.00,0,%s,'') RETURNING id""",
+                            (invoice, self.fixture["supplierId"], self.name))
+                record = cur.fetchone()[0]
+                cur.execute("""INSERT INTO supplier_payment_operations
+                    (company_id,request_id,fingerprint,document_kind,document_id,kind,amount,
+                     payer_company_id,supplier_id,project_payment_id,actor_id,actor_name,reason,payment_date)
+                    VALUES(2,%s,'qa-settlement','invoice',%s,'payment',77.00,2,%s,%s,%s,'qa','Оплата поставщику по счёту','2026-12-16')
+                    RETURNING id""",
+                            (str(uuid4()), invoice, self.fixture["supplierId"], payment, self.director["id"]))
+                operation = cur.fetchone()[0]
+                cur.execute("""INSERT INTO supplier_payment_impacts(operation_id,document_record_id,company_id,delta)
+                    VALUES(%s,%s,2,77.00)""", (operation, record))
+        finally:
+            conn.close()
+        self.assertEqual(Decimal(self.settlement()["cashReceived"]), before)
+
+    def test_revised_contract_amount_is_counted_once(self):
+        revised = self.doc("Договор", "600.00", revisesDocumentId=self.contract["id"])
+        data = self.settlement()
+        current = next(row for row in data["contracts"] if row["contractId"] == revised["id"])
+        self.assertEqual(current["contractAmount"], "600.00")
+        self.assertFalse(any(row["contractId"] == self.contract["id"] for row in data["contracts"]))
+        self.assertEqual(data["contractAmount"], format(
+            sum(Decimal(row["contractAmount"]) for row in data["contracts"]), ".2f"))
+
+    def signed_on(self, kind, amount, basis, **extra):
+        from io import BytesIO
+        from reportlab.pdfgen.canvas import Canvas
+        stream = BytesIO()
+        number = "QA-" + uuid4().hex[:10]
+        canvas = Canvas(stream)
+        canvas.drawString(30, 750, "TRAINING " + number)
+        canvas.save()
+        token = self.main.create_auth_token(self.director, two_factor_passed=True)
+        uploaded = self.client.post("/upload-photo", data=dict(
+            projectId=self.project, projectName=self.name, context="project-documents"),
+            headers={"Authorization": "Bearer " + token, "X-Company-Id": "2", "X-Company-Mode": "company"},
+            files={"file": (number + ".pdf", stream.getvalue(), "application/pdf")})
+        self.assertEqual(uploaded.status_code, 200, uploaded.text)
+        url = uploaded.json()["contentUrl"]
+        body = dict(side="customer", docDate="2026-12-16", projectId=self.project, number=number,
+                    docType=kind, amount=amount, counterparty="ООО Заказчик", signStatus="Подписан",
+                    scanUrl=url, bothSignaturesVerified=True, verifiedScanUrl=url, **extra)
+        if basis:
+            body["basisContractDocumentId"] = basis
+        created = self.api(self.director, "POST", "/project-documents", body)["id"]
+        return next(item for item in self.api(self.director, "GET", "/project-documents") if item["id"] == created)
+
+    def test_ks3_based_on_supplementary_agreement_stays_in_debt(self):
+        agreement = self.signed_on("Доп.соглашение", "80.00", None)
+        act = self.signed_on("Акт КС-2", "80.00", agreement["id"])
+        cert = self.signed_on("Акт КС-3", "80.00", agreement["id"], ks2Documents=[
+            dict(documentId=act["id"], partySnapshotHash=act["partySnapshotHash"])])
+        data = self.settlement()
+        found = [item for row in data["contracts"] for item in row["statements"] if item["documentId"] == cert["id"]]
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["amount"], "80.00")
+        self.assertEqual(found[0]["remainingDebt"], "80.00")
+        self.assertTrue(found[0]["confirmed"])
+        self.assertTrue(data["reconciled"])

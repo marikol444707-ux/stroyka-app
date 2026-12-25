@@ -58,6 +58,11 @@ export default function ProjectFinancePanel({
   const [customerPaymentBusy, setCustomerPaymentBusy] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [serverSettlement, setServerSettlement] = useState(null);
+  const [settlementTick, setSettlementTick] = useState(0);
+  const refreshFinance = async () => {
+    await loadAll();
+    setSettlementTick(value => value + 1);
+  };
   const paymentLocked = customerPaymentBusy || unconfirmed;
   const cat = expByCategory(project);
 
@@ -198,7 +203,7 @@ export default function ProjectFinancePanel({
         setCustomerPaymentError('Поступление №' + result.id + ' уже есть в журнале. Повторно деньги не учтены.');
       }
       try {
-        await loadAll();
+        await refreshFinance();
       } catch {
         setCustomerPaymentError('Платёж №' + result.id + ' сохранён. Обновите страницу для сверки журнала.');
       }
@@ -208,7 +213,7 @@ export default function ProjectFinancePanel({
         ? 'Подтверждение оплаты по КС-3 не получено. Повторите сохранение с теми же данными.'
         : 'Подтверждение не получено. Проверьте журнал перед новым вводом платежа.');
       if (!paymentBasis) {
-        try { await loadAll(); } catch { /* Keep the warning and entered data. */ }
+        try { await refreshFinance(); } catch { /* Keep the warning and entered data. */ }
       }
     } finally {
       setCustomerPaymentBusy(false);
@@ -235,7 +240,7 @@ export default function ProjectFinancePanel({
       window.alert(error.detail || 'Не удалось изменить статус траты');
       return;
     }
-    await loadAll();
+    await refreshFinance();
   };
 
   return (
@@ -390,7 +395,7 @@ export default function ProjectFinancePanel({
         </div>
       </div>
 
-      <CustomerSettlementPanel project={project} C={C} card={card} btnG={btnG} onLoaded={setServerSettlement} />
+      <CustomerSettlementPanel project={project} C={C} card={card} btnG={btnG} onLoaded={setServerSettlement} reloadToken={settlementTick} />
       {verifiedActs.length > 0 && (
         <section aria-label="Расчёты по КС-3" style={{...card,padding:14,marginBottom:12}}>
           <p style={{margin:'0 0 6px'}}>Сумма подтверждённых КС-3 — {formatRub((serverSettlement ? Number(serverSettlement.acceptedAmount) * 100 : certifiedKopecks) / 100)}</p>
@@ -408,7 +413,7 @@ export default function ProjectFinancePanel({
             </div>;
           })}
           <CustomerAdvanceCredit key={[project.companyId,project.id,user?.id].join('/')}
-            project={project} payments={projectPays} acts={verifiedActs} user={user} reload={loadAll} inp={inp} btn={btnG}
+            project={project} payments={projectPays} acts={verifiedActs} user={user} reload={refreshFinance} inp={inp} btn={btnG}
             openFile={basis=>{
               const file=projectDocuments.find(d=>d.id===basis.documentId && d.projectId===project.id &&
                 d.companyId===(project.companyId ?? project.company_id) && d.partySnapshotHash===basis.partySnapshotHash);
