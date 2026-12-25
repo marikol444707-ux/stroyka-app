@@ -31,6 +31,7 @@ import ProjectScheduleTab from './ProjectScheduleTab';
 import ProjectStagesTab from './ProjectStagesTab';
 import ProjectSupervisorActsTab from './ProjectSupervisorActsTab';
 import ProjectWeatherTab from './ProjectWeatherTab';
+import { canWriteProjectWeather } from '../weather/projectWeather';
 import ProjectWarrantyTab from './ProjectWarrantyTab';
 import { createProjectForm } from './projectInitialForms';
 
@@ -771,6 +772,10 @@ export default function ProjectsPage({ ctx }) {
                       card={card}
                       project={p}
                       weatherLog={weatherLog}
+                      scopeKey={[user?.id,ctx.companyContext?.selectedCompanyId,summaryRole,ctx.companyContext?.mode].join('/')}
+                      canWrite={!projectIsClosed(p)&&canWriteProjectWeather(p,ctx.companyContext,user)}
+                      saveWeather={ctx.saveWeather}
+                      inp={inp} btnO={btnO} btnG={btnG}
                     />
                   )}
                   {activeProjectTab==='📁 Реестр'&&(
