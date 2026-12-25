@@ -5,6 +5,7 @@ import DashboardTopBar from '../../components/DashboardTopBar';
 import { buildAppMenuItems } from '../../components/AppMenuItems';
 import DashboardStatsGrid from '../../components/DashboardStatsGrid';
 import DashboardRisksPanel from '../../components/DashboardRisksPanel';
+import DashboardAssignmentsPanel from './DashboardAssignmentsPanel';
 import {
   DashboardActivityPanel,
   DashboardDirectorAiPanel,
@@ -62,6 +63,7 @@ export default function DashboardPage({
   accountablePayments,
   auditLog,
   aiFindings,
+  aiTasks,
   canUseDirectorAgent,
   companyContext,
   dailyReportDate,
@@ -376,6 +378,8 @@ export default function DashboardPage({
         role={subscriptionRole}
         onOpenChat={()=>safeSetShowChatPanel(true)}
       />
+      <DashboardAssignmentsPanel tasks={aiTasks} user={user} companyContext={companyContext}
+        role={subscriptionRole} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>
       <DashboardStatsGrid isMobile={isMobile} showMoney={showMoney} dashboardProjects={dashboardProjects} budgetTotal={dashboardBudgetTotal} avgProg={avgProg} progressLabel={progressLabel} totalDone={totalDone} totalExpenses={typeof projectBudgetSpent==='function' ? totalDone : dashboardAccountingExpenses} setActivePage={safeSetActivePage} navigateTo={safeNavigateTo} setAccountingTab={safeSetAccountingTab}/>
       {canSeeFinanceSummary && <DirectorSummaryPanel isMobile={isMobile} summaryState={directorSummary.state} recordsState={directorSummary.recordsState} onOpenMetric={directorSummary.openMetric} onCloseMetric={directorSummary.closeMetric} onOpenRecord={openDirectorSummaryRecord} onOpenHistory={()=>directorSummary.openMetric('history')}/>}
       {!companyContext?.loading && <DirectorSectionLinks isMobile={isMobile} role={subscriptionRole} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>}
