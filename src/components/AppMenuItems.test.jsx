@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { buildAppMenuItems, groupMenuItems, isMenuItemActive, peopleMenuTabs, menuPageLabel } from './AppMenuItems';
+import { buildAppMenuItems, groupMenuItems, isMenuItemActive, peopleMenuTabs, menuPageLabel, controlMenuTabs, controlNavigationRole } from './AppMenuItems';
 import MobileMenuSheet from './MobileMenuSheet';
 import { ROLES } from '../constants/roles';
 
@@ -12,13 +12,17 @@ test('company user management is reachable for leadership only',()=>{
 test('director items stay inside the short menu groups and do not add pages', () => {
   const allowed = new Set(ROLES.директор);
   const items = buildAppMenuItems().filter(item => allowed.has(item.id));
-  const groups = groupMenuItems(items);
+  const groups = groupMenuItems(items, 'директор');
   expect(groups.map(group => group.label)).toEqual([
-    'Работа', 'Снабжение и склад', 'Деньги', 'Люди', 'Продажи', 'Прочее',
+    'Работа', 'Снабжение и склад', 'Контроль', 'Деньги', 'Люди', 'Продажи', 'Прочее',
   ]);
   expect(groups.find(group => group.label === 'Работа').items.map(item => item.label)).toEqual([
     'Главная', 'Объекты', 'Сметы', 'Поручения',
   ]);
+  const control = groups.find(group => group.id === 'control');
+  expect(control).toMatchObject({standalone:true, items:[{id:'analytics', label:'Контроль', pageIds:['analytics','accounting','activitylog']}]});
+  expect(isMenuItemActive(control.items[0], 'activitylog')).toBe(true);
+  expect(groups.find(group => group.id === 'money').items.map(item=>item.id)).toEqual(['myexpenses']);
   const people = groups.find(group => group.label === 'Люди').items;
   expect(people).toHaveLength(1);
   expect(people[0]).toMatchObject({id:'personnel',label:'Люди',pageIds:['personnel','users']});
@@ -33,7 +37,8 @@ test('director items stay inside the short menu groups and do not add pages', ()
 
 test('the mobile menu sheet uses the same groups', () => {
   const items = buildAppMenuItems().filter(item => ROLES.директор.includes(item.id));
-  render(<MobileMenuSheet showMobileMenu menuItems={items} activePage="dashboard" C={{ textSec: '#333', bgWhite: '#fff', border: '#ddd', borderDark: '#ccc' }} />);
+  render(<MobileMenuSheet showMobileMenu role="директор" menuItems={items} activePage="dashboard" C={{ textSec: '#333', bgWhite: '#fff', border: '#ddd', borderDark: '#ccc' }} />);
+  expect(screen.getByRole('button', {name:'Контроль'})).toBeInTheDocument();
   expect(screen.getByText('Снабжение и склад')).toBeInTheDocument();
   expect(screen.getByText('Люди')).toBeInTheDocument();
   expect(screen.getByText('Продажи')).toBeInTheDocument();
@@ -66,4 +71,35 @@ test('people navigation retains only pages present in the filtered role menu', (
   expect(groupMenuItems(users)[0].items[0]).toMatchObject({id:'users',label:'Люди',pageIds:['users']});
   expect(menuPageLabel(original,'users')).toBe('Люди');
   expect(menuPageLabel(original,'personnel')).toBe('Люди');
+});
+
+
+test('Control preserves only permitted destinations and the accountant keeps accounting', () => {
+  const original = buildAppMenuItems();
+  const subset = original.filter(item => ['accounting','activitylog'].includes(item.id));
+  expect(controlMenuTabs(subset, 'зам_директора').map(tab=>tab.id)).toEqual(['accounting','activitylog']);
+  expect(groupMenuItems(subset, 'директор')[0].items[0]).toMatchObject({
+    id:'accounting',label:'Контроль',pageIds:['accounting','activitylog'],
+  });
+  expect(controlMenuTabs([], 'директор')).toEqual([]);
+  expect(controlMenuTabs(original,'бухгалтер')).toEqual([]);
+  const accountant = original.filter(item => ROLES.бухгалтер.includes(item.id));
+  expect(groupMenuItems(accountant,'бухгалтер').flatMap(group=>group.items).find(item=>item.id==='accounting').label).toBe('Бухгалтерия');
+  expect(menuPageLabel(original,'accounting','бухгалтер')).toBe('Бухгалтерия');
+  expect(menuPageLabel(original,'accounting','директор')).toBe('Контроль');
+  expect(controlNavigationRole({role:'директор'}, {selectedCompany:{role:'бухгалтер'}})).toBe('бухгалтер');
+  expect(controlNavigationRole({role:'бухгалтер'}, {companies:[{role:'зам_директора'}]})).toBe('зам_директора');
+});
+
+test('mobile Control highlights the legacy journal page and opens the permitted overview', () => {
+  const items = buildAppMenuItems().filter(item => ['analytics','accounting','activitylog'].includes(item.id));
+  const navigateTo = jest.fn();
+  const close = jest.fn();
+  render(<MobileMenuSheet showMobileMenu role="зам_директора" menuItems={items} activePage="activitylog" navigateTo={navigateTo} setShowMobileMenu={close}/>);
+  const control = screen.getByRole('button', {name:'Контроль'});
+  expect(control).toHaveAttribute('aria-current','page');
+  expect(screen.getAllByRole('button')).toHaveLength(1);
+  fireEvent.click(control);
+  expect(navigateTo).toHaveBeenCalledWith('analytics');
+  expect(close).toHaveBeenCalledWith(false);
 });
