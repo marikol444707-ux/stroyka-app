@@ -772,3 +772,53 @@ class TestGoodsReturns(unittest.TestCase):
         invoice = next(i for i in self.api('accountant', 'GET', '/supplier-invoices') if i['id'] == self.main_invoice)
         self.assertEqual(invoice['paidAmount'], 800)
         self.assertEqual(self.api('director', 'GET', path)['items'][0]['settlementStatus'], 'refunded')
+
+    def test_previous_settlement_schema_upgrades_old_row_and_confirmation_index(self):
+        from backend.features.supplier_payments.goods_return_schema import (
+            ensure_goods_return_settlement_schema)
+        actor = self.sql('SELECT id FROM users WHERE company_id=2 ORDER BY id LIMIT 1')[0][0]
+        request_id = str(uuid4())
+        conn = self.main.get_db()
+        try:
+            with conn, conn.cursor() as cur:
+                cur.execute('DROP TABLE IF EXISTS supplier_goods_return_settlements')
+                cur.execute("""
+                    CREATE TABLE supplier_goods_return_settlements (
+                        id BIGSERIAL PRIMARY KEY,
+                        company_id INTEGER NOT NULL REFERENCES companies(id),
+                        source_kind TEXT NOT NULL CHECK (source_kind IN ('delivery', 'main')),
+                        return_id BIGINT NOT NULL,
+                        kind TEXT NOT NULL CHECK (kind IN ('credit', 'refund', 'replace')),
+                        status TEXT NOT NULL CHECK (status IN (
+                            'credited', 'awaiting_cash', 'refunded', 'awaiting_replacement', 'replaced')),
+                        document_number TEXT NOT NULL CHECK (btrim(document_number) <> ''),
+                        document_date DATE NOT NULL,
+                        actor_id INTEGER NOT NULL REFERENCES users(id),
+                        request_id UUID NOT NULL,
+                        credit_operation_id BIGINT,
+                        refund_operation_id BIGINT,
+                        recorded_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+                        UNIQUE (company_id, source_kind, return_id),
+                        UNIQUE (company_id, request_id)
+                    )""")
+                cur.execute("""INSERT INTO supplier_goods_return_settlements
+                    (company_id,source_kind,return_id,kind,status,document_number,document_date,actor_id,request_id)
+                    VALUES (2,'delivery',9001,'replace','awaiting_replacement','ДОК-СТАРЫЙ','2026-04-10',%s,%s)""",
+                            (actor, request_id))
+                ensure_goods_return_settlement_schema(cur)
+                ensure_goods_return_settlement_schema(cur)
+                cur.execute("""SELECT column_name FROM information_schema.columns
+                    WHERE table_name='supplier_goods_return_settlements'
+                      AND column_name LIKE 'confirmation_%' ORDER BY column_name""")
+                self.assertEqual([row[0] for row in cur.fetchall()], [
+                    'confirmation_actor_id', 'confirmation_document_date',
+                    'confirmation_document_number', 'confirmation_request_id'])
+                cur.execute("""SELECT indexname FROM pg_indexes
+                    WHERE tablename='supplier_goods_return_settlements'
+                      AND indexname='supplier_goods_return_settlements_confirmation_request'""")
+                self.assertEqual(cur.fetchone()[0], 'supplier_goods_return_settlements_confirmation_request')
+                cur.execute("""SELECT document_number, document_date::text, status, confirmation_request_id
+                    FROM supplier_goods_return_settlements WHERE return_id=9001""")
+                self.assertEqual(cur.fetchone(), ('ДОК-СТАРЫЙ', '2026-04-10', 'awaiting_replacement', None))
+        finally:
+            conn.close()

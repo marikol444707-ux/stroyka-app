@@ -25,9 +25,6 @@ CREATE TABLE IF NOT EXISTS supplier_goods_return_settlements (
 );
 CREATE INDEX IF NOT EXISTS supplier_goods_return_settlements_return
     ON supplier_goods_return_settlements (company_id, source_kind, return_id);
-CREATE UNIQUE INDEX IF NOT EXISTS supplier_goods_return_settlements_confirmation_request
-    ON supplier_goods_return_settlements (company_id, confirmation_request_id)
-    WHERE confirmation_request_id IS NOT NULL;
 """
 
 SCHEMA_UPGRADE_SQL = """
