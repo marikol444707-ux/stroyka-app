@@ -1331,259 +1331,8 @@ export default function MasterCabinetPage(props) {
               )}
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '10px', marginBottom: '14px' }}>
-              <div style={{ ...card, padding: '12px', backgroundColor: C.successLight, border: '1.5px solid ' + C.successBorder }}>
-                <p style={{ color: C.success, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>✅ Принято</p>
-                <b style={{ color: C.success, fontSize: '17px', display: 'block' }}>{formatRub(sumConfirmed)}</b>
-                <span style={{ color: C.textSec, fontSize: '10px' }}>{myConfirmed.length + ' работ'}</span>
-              </div>
-              <div style={{ ...card, padding: '12px', backgroundColor: C.warningLight, border: '1.5px solid ' + C.warningBorder }}>
-                <p style={{ color: C.warning, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>⏳ На проверке</p>
-                <b style={{ color: C.warning, fontSize: '17px', display: 'block' }}>{formatRub(sumPending)}</b>
-                <span style={{ color: C.textSec, fontSize: '10px' }}>{myPending.length + ' работ'}</span>
-              </div>
-              {myRejected.length > 0 && (
-                <div style={{ ...card, padding: '12px', backgroundColor: C.dangerLight, border: '1.5px solid ' + C.dangerBorder }}>
-                  <p style={{ color: C.danger, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>❌ Отклонено · не входит в заработок</p>
-                  <b style={{ color: C.danger, fontSize: '17px', display: 'block' }}>{formatRub(sumRejected)}</b>
-                  <span style={{ color: C.textSec, fontSize: '10px' }}>{myRejected.length + ' работ'}</span>
-                </div>
-              )}
-              <div style={{ ...card, padding: '12px', backgroundColor: C.infoLight, border: '1.5px solid ' + C.infoBorder }}>
-                <p style={{ color: C.info, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>📅 Сегодня</p>
-                <b style={{ color: C.info, fontSize: '17px', display: 'block' }}>{formatRub(sumToday)}</b>
-                <span style={{ color: C.textSec, fontSize: '10px' }}>{myToday.length + ' работ'}</span>
-              </div>
-              <div style={{ ...card, padding: '12px', backgroundColor: C.bg, border: '1.5px solid ' + C.border }}>
-                <p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>📊 За 30 дней</p>
-                <b style={{ color: C.text, fontSize: '17px', display: 'block' }}>{formatRub(sumMonth)}</b>
-                <span style={{ color: C.textSec, fontSize: '10px' }}>{myMonth.length + ' работ'}</span>
-              </div>
-            </div>
-
-            {(() => {
-              const myExp = personalExpenses(ownExpenses, user, selectedCompanyId || undefined);
-              const pending = myExp.filter(expense => expense.status === 'Ожидает');
-              const sumPendingExpenses = pending.reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
-              if (myExp.length === 0) {
-                return (
-                  <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: C.infoLight, border: '1.5px solid ' + C.infoBorder, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                    <div>
-                      <b style={{ color: C.info, fontSize: '13px' }}>💸 Свои траты на стройке?</b>
-                      <p style={{ color: C.textSec, fontSize: '11px', margin: '2px 0 0' }}>Фиксируйте здесь чтобы бухгалтерия возместила</p>
-                    </div>
-                    <button onClick={() => setShowOwnExpenseForm(true)} style={btnO}>
-                      <Plus size={14} />
-                      Новая трата
-                    </button>
-                  </div>
-                );
-              }
-              const rejected = myExp.filter(expense => expense.status === 'Отклонено');
-              const allReimbursed = myExp.every(expense => expense.status === 'Возмещено');
-              const heading = pending.length ? 'ждут возмещения' : rejected.length ? 'есть отклонённые траты'
-                : allReimbursed ? 'все возмещены ✅' : 'проверьте статус';
-              return (
-                <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: allReimbursed ? C.successLight : C.warningLight, border: '1.5px solid ' + (allReimbursed ? C.successBorder : C.warningBorder) }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '8px' }}>
-                    <div>
-                      <b style={{ color: C.text, fontSize: '13px' }}>💸 Мои траты — {heading}</b>
-                      {pending.length > 0 && <p style={{ color: C.warning, margin: '2px 0 0', fontSize: '12px' }}>Сумма к возмещению: <b>{formatRub(sumPendingExpenses)}</b> · {pending.length + ' шт'}</p>}
-                      {rejected.length > 0 && (
-                        <p style={{ color: C.danger, margin: '4px 0 0', fontSize: '12px' }}>
-                          Отклонено {rejected.length} на сумму {formatRub(rejected.reduce((sum, e) => sum + Number(e.amount || 0), 0))}.
-                          {' '}Причина в разделе «Все траты».
-                        </p>
-                      )}
-                    </div>
-                    <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
-                      <button onClick={() => setActivePage('myexpenses')} style={{ ...btnG, padding: '5px 10px', fontSize: '12px' }}>📜 Все траты</button>
-                      <button onClick={() => setShowOwnExpenseForm(true)} style={{ ...btnO, padding: '5px 12px', fontSize: '12px' }}>
-                        <Plus size={12} />
-                        Новая
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })()}
-
-            {(() => {
-              const myReqs = (supplyRequests || []).filter(request => request.createdBy === user.name || request.requestedById === user.id);
-              const pendingReqs = myReqs.filter(request => request.status === 'Новая' || request.status === 'Подтверждена прорабом');
-              const approvedReqs = myReqs.filter(request => request.status === 'Утверждена');
-              const rejectedReqs = myReqs.filter(request => request.status === 'Отклонена');
-              if (myReqs.length === 0) {
-                return (
-                  <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: C.infoLight, border: '1.5px solid ' + C.infoBorder, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                    <div>
-                      <b style={{ color: C.info, fontSize: '13px' }}>🛒 Не хватает материала?</b>
-                      <p style={{ color: C.textSec, fontSize: '11px', margin: '2px 0 0' }}>Создайте заявку — её увидит прораб и директор</p>
-                    </div>
-                    <button onClick={openMaterialRequest} style={btnO}>
-                      <Plus size={14} />
-                      Заявка на материал
-                    </button>
-                  </div>
-                );
-              }
-              return (
-                <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: pendingReqs.length > 0 ? C.warningLight : C.successLight, border: '1.5px solid ' + (pendingReqs.length > 0 ? C.warningBorder : C.successBorder) }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                    <div>
-                      <b style={{ color: C.text, fontSize: '13px' }}>🛒 Мои заявки на материалы</b>
-                      <p style={{ color: C.textSec, margin: '2px 0 0', fontSize: '12px' }}>
-                        {pendingReqs.length > 0 && '⏳ В работе: ' + pendingReqs.length + ' шт. '}
-                        {approvedReqs.length > 0 && '✅ Утверждено: ' + approvedReqs.length + '. '}
-                        {rejectedReqs.length > 0 && '❌ Отклонено: ' + rejectedReqs.length + '.'}
-                      </p>
-                    </div>
-                    <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
-                      <button onClick={() => setActivePage('supply')} style={{ ...btnG, padding: '5px 10px', fontSize: '12px' }}>📋 Открыть</button>
-                      <button onClick={openMaterialRequest} style={{ ...btnO, padding: '5px 12px', fontSize: '12px' }}>
-                        <Plus size={12} />
-                        Заявка
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })()}
-
-            {(() => {
-              const myEstimateChanges = (unexpectedWorksList || [])
-                .filter(item => {
-                  const sameAuthor = String(item.addedBy || '').trim().toLowerCase() === String(user.name || '').trim().toLowerCase();
-                  const sameProject = !selectedMasterProject?.name || item.projectName === selectedMasterProject.name;
-                  return sameAuthor && sameProject && item.status !== 'Аннулировано';
-                })
-                .slice(0, 4);
-              const packageOptions = Array.from(new Set(['Основная', ...userAssignedPackages].filter(Boolean)));
-              return (
-                <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: C.bg, border: '1.5px solid ' + C.border }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                    <div>
-                      <b style={{ color: C.text, fontSize: '13px' }}>Изменение к смете / работа вне сметы</b>
-                      <p style={{ color: C.textSec, margin: '2px 0 0', fontSize: '11px' }}>Черновик уйдет директору и сметчику на согласование</p>
-                    </div>
-                    <button aria-expanded={showEstimateChangeForm} disabled={changeSending || changePhotoBusy} onClick={() => setShowEstimateChangeForm(value => !value)} style={{ ...btnB, minHeight: 40, padding: '6px 10px', fontSize: '12px' }}>
-                      {showEstimateChangeForm ? 'Скрыть' : '+ Допработа'}
-                    </button>
-                  </div>
-                  {changeError && <p role="alert" style={{color:C.danger}}>{changeError}</p>}
-                  {showEstimateChangeForm && (
-                    <fieldset disabled={changeSending} style={{ border:0, padding:0, margin:'12px 0 0', minWidth:0, display:'grid', gap:'8px' }}>
-                      {!selectedMasterProject?.name && (
-                        <div style={{ padding: '10px', borderRadius: '8px', backgroundColor: C.warningLight, border: '1px solid ' + C.warningBorder, color: C.warning, fontSize: '12px', fontWeight: 700 }}>
-                          Сначала выберите объект выше
-                        </div>
-                      )}
-                      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.2fr) minmax(0,.8fr)', gap: '8px' }}>
-                        <select
-                          value={estimateChangeDraft.changeType}
-                          onChange={e => setEstimateChangeDraft(prev => ({ ...prev, changeType: e.target.value }))}
-                          style={{ ...inp, marginBottom: 0 }}
-                        >
-                          <option>Работа вне сметы</option>
-                          <option>Дополнительный объём к строке сметы</option>
-                          <option>Замена решения</option>
-                          <option>Исключение объёма</option>
-                        </select>
-                        <select
-                          value={estimateChangePackage}
-                          onChange={e => setEstimateChangeDraft(prev => ({ ...prev, workPackage: e.target.value }))}
-                          style={{ ...inp, marginBottom: 0 }}
-                        >
-                          {packageOptions.map(option => <option key={option}>{option}</option>)}
-                        </select>
-                      </div>
-                      <input
-                        placeholder="Что нужно выполнить"
-                        value={estimateChangeDraft.description}
-                        onChange={e => setEstimateChangeDraft(prev => ({ ...prev, description: e.target.value }))}
-                        style={{ ...inp, marginBottom: 0 }}
-                      />
-                      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,.8fr) minmax(0,.6fr) minmax(0,1.6fr)', gap: '8px' }}>
-                        <input
-                          type="number"
-                          step="any"
-                          inputMode="decimal"
-                          placeholder="Кол-во"
-                          value={estimateChangeDraft.quantity}
-                          onChange={e => setEstimateChangeDraft(prev => ({ ...prev, quantity: e.target.value }))}
-                          style={{ ...inp, marginBottom: 0 }}
-                        />
-                        <select
-                          value={estimateChangeDraft.unit}
-                          onChange={e => setEstimateChangeDraft(prev => ({ ...prev, unit: e.target.value }))}
-                          style={{ ...inp, marginBottom: 0 }}
-                        >
-                          {(UNITS || ['шт', 'м2', 'м3', 'м.п.', 'кг']).map(unit => <option key={unit}>{unit}</option>)}
-                        </select>
-                        <input
-                          placeholder="Причина"
-                          value={estimateChangeDraft.reason}
-                          onChange={e => setEstimateChangeDraft(prev => ({ ...prev, reason: e.target.value }))}
-                          style={{ ...inp, marginBottom: 0 }}
-                        />
-                      </div>
-                      <select aria-label="Помещение допработы" value={estimateChangeDraft.roomId || ''}
-                        onChange={e=>setEstimateChangeDraft(prev=>({...prev,roomId:e.target.value}))} style={inp}>
-                        <option value="">Без помещения</option>
-                        {projectRooms.map(room=><option key={room.id} value={room.id}>{room.name}</option>)}
-                      </select>
-                      <textarea
-                        placeholder="Комментарий"
-                        value={estimateChangeDraft.notes}
-                        onChange={e => setEstimateChangeDraft(prev => ({ ...prev, notes: e.target.value }))}
-                        style={{ ...inp, minHeight: '72px', marginBottom: 0 }}
-                      />
-                      <PhotoAttachmentField
-                        C={C}
-                        value={estimateChangeDraft.photoUrl}
-                        key={JSON.stringify([user.id, selectedCompanyId, masterProjectId])}
-                        companyId={selectedCompanyId}
-                        projectId={selectedMasterProject?.id}
-                        onBusyChange={busy => { if (changeScope.current === change) setChangePhotoBusy(busy); }}
-                        failedFiles={failedChangePhotos}
-                        onFailedFilesChange={files => { if (changeScope.current === change) setFailedChangePhotos(files); }}
-                        onChange={photoUrl => {
-                          if (changeScope.current === change) setEstimateChangeDraft(prev => ({ ...prev, photoUrl }));
-                        }}
-                        appendPhotos={appendPhotos}
-                        fileSrc={fileSrc}
-                        setShowPhotoModal={setShowPhotoModal}
-                        projectName={selectedMasterProject?.name || ''}
-                        context="estimate-change"
-                        title="Фото основания"
-                        protectedPreview
-                      />
-                      <div style={{alignItems:'center', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                        <SubmitButton onClick={submitEstimateChangeDraft} disabled={changeBlocked || !selectedMasterProject?.name} style={{ ...btnO, opacity: !changeBlocked && selectedMasterProject?.name ? 1 : 0.65 }}>
-                          {changeSending ? 'Отправляем…' : changePhotoBusy ? 'Ждём фото…' : 'Отправить на согласование'}
-                        </SubmitButton>
-                        <button disabled={changePhotoBusy} onClick={() => setShowEstimateChangeForm(false)} style={btnG}>Отмена</button>
-                      </div>
-                    </fieldset>
-                  )}
-                  {myEstimateChanges.length > 0 && (
-                    <div style={{ marginTop: '10px', display: 'grid', gap: '6px' }}>
-                      {myEstimateChanges.map(item => (
-                        <div key={item.id} style={{ padding: '8px 10px', borderRadius: '8px', backgroundColor: C.bgWhite, border: '1px solid ' + C.border }}>
-                          <b style={{ color: C.text, fontSize: '12px' }}>{item.description}</b>
-                          <p style={{ color: C.textSec, margin: '2px 0 0', fontSize: '11px' }}>
-                            {(item.changeType || 'Работа вне сметы') + ' · ' + (item.status || 'Ожидает согласования') + ' · ' + safeFmtMeasure(item.deltaQuantity || item.quantity, item.unit)}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
-
-            <div style={{ ...card, padding: '20px', marginBottom: '15px' }}>
-              <h4 style={{ marginBottom: '15px', color: C.text, fontSize: '14px', fontWeight: '600' }}>Добавить работы</h4>
+            <section aria-labelledby="executor-work-entry-title" style={{ ...card, padding: '20px', marginBottom: '15px' }}>
+              <h4 id="executor-work-entry-title" style={{ marginBottom: '15px', color: C.text, fontSize: '14px', fontWeight: '600' }}>Добавить работы</h4>
               {props.initialDataLoaded !== false && masterProjectOptions.length === 0 && <div style={{ padding: '12px', backgroundColor: C.warningLight, border: '1.5px solid ' + C.warningBorder, borderRadius: '10px', color: C.text, fontSize: '12px', marginBottom: '10px' }}>Нет доступных объектов. Назначьте мастера на объект или привяжите его к договору бригады.</div>}
               <div style={{ marginBottom: '10px' }}>
                 <button
@@ -2148,7 +1897,258 @@ export default function MasterCabinetPage(props) {
                   <button onClick={addMasterWorks} disabled={workPhotoUploads > 0} style={{ ...btnO, width: '100%', padding: '12px', justifyContent: 'center', opacity: workPhotoUploads > 0 ? 0.7 : 1 }}>{workPhotoUploads > 0 ? 'Ждём фото…' : 'Отправить работы'}</button>
                 </>
               )}
+            </section>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '10px', marginBottom: '14px' }}>
+              <div style={{ ...card, padding: '12px', backgroundColor: C.successLight, border: '1.5px solid ' + C.successBorder }}>
+                <p style={{ color: C.success, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>✅ Принято</p>
+                <b style={{ color: C.success, fontSize: '17px', display: 'block' }}>{formatRub(sumConfirmed)}</b>
+                <span style={{ color: C.textSec, fontSize: '10px' }}>{myConfirmed.length + ' работ'}</span>
+              </div>
+              <div style={{ ...card, padding: '12px', backgroundColor: C.warningLight, border: '1.5px solid ' + C.warningBorder }}>
+                <p style={{ color: C.warning, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>⏳ На проверке</p>
+                <b style={{ color: C.warning, fontSize: '17px', display: 'block' }}>{formatRub(sumPending)}</b>
+                <span style={{ color: C.textSec, fontSize: '10px' }}>{myPending.length + ' работ'}</span>
+              </div>
+              {myRejected.length > 0 && (
+                <div style={{ ...card, padding: '12px', backgroundColor: C.dangerLight, border: '1.5px solid ' + C.dangerBorder }}>
+                  <p style={{ color: C.danger, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>❌ Отклонено · не входит в заработок</p>
+                  <b style={{ color: C.danger, fontSize: '17px', display: 'block' }}>{formatRub(sumRejected)}</b>
+                  <span style={{ color: C.textSec, fontSize: '10px' }}>{myRejected.length + ' работ'}</span>
+                </div>
+              )}
+              <div style={{ ...card, padding: '12px', backgroundColor: C.infoLight, border: '1.5px solid ' + C.infoBorder }}>
+                <p style={{ color: C.info, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>📅 Сегодня</p>
+                <b style={{ color: C.info, fontSize: '17px', display: 'block' }}>{formatRub(sumToday)}</b>
+                <span style={{ color: C.textSec, fontSize: '10px' }}>{myToday.length + ' работ'}</span>
+              </div>
+              <div style={{ ...card, padding: '12px', backgroundColor: C.bg, border: '1.5px solid ' + C.border }}>
+                <p style={{ color: C.textSec, fontSize: '11px', margin: '0 0 4px', fontWeight: '600' }}>📊 За 30 дней</p>
+                <b style={{ color: C.text, fontSize: '17px', display: 'block' }}>{formatRub(sumMonth)}</b>
+                <span style={{ color: C.textSec, fontSize: '10px' }}>{myMonth.length + ' работ'}</span>
+              </div>
             </div>
+
+            {(() => {
+              const myExp = personalExpenses(ownExpenses, user, selectedCompanyId || undefined);
+              const pending = myExp.filter(expense => expense.status === 'Ожидает');
+              const sumPendingExpenses = pending.reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
+              if (myExp.length === 0) {
+                return (
+                  <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: C.infoLight, border: '1.5px solid ' + C.infoBorder, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <div>
+                      <b style={{ color: C.info, fontSize: '13px' }}>💸 Свои траты на стройке?</b>
+                      <p style={{ color: C.textSec, fontSize: '11px', margin: '2px 0 0' }}>Фиксируйте здесь чтобы бухгалтерия возместила</p>
+                    </div>
+                    <button onClick={() => setShowOwnExpenseForm(true)} style={btnO}>
+                      <Plus size={14} />
+                      Новая трата
+                    </button>
+                  </div>
+                );
+              }
+              const rejected = myExp.filter(expense => expense.status === 'Отклонено');
+              const allReimbursed = myExp.every(expense => expense.status === 'Возмещено');
+              const heading = pending.length ? 'ждут возмещения' : rejected.length ? 'есть отклонённые траты'
+                : allReimbursed ? 'все возмещены ✅' : 'проверьте статус';
+              return (
+                <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: allReimbursed ? C.successLight : C.warningLight, border: '1.5px solid ' + (allReimbursed ? C.successBorder : C.warningBorder) }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '8px' }}>
+                    <div>
+                      <b style={{ color: C.text, fontSize: '13px' }}>💸 Мои траты — {heading}</b>
+                      {pending.length > 0 && <p style={{ color: C.warning, margin: '2px 0 0', fontSize: '12px' }}>Сумма к возмещению: <b>{formatRub(sumPendingExpenses)}</b> · {pending.length + ' шт'}</p>}
+                      {rejected.length > 0 && (
+                        <p style={{ color: C.danger, margin: '4px 0 0', fontSize: '12px' }}>
+                          Отклонено {rejected.length} на сумму {formatRub(rejected.reduce((sum, e) => sum + Number(e.amount || 0), 0))}.
+                          {' '}Причина в разделе «Все траты».
+                        </p>
+                      )}
+                    </div>
+                    <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
+                      <button onClick={() => setActivePage('myexpenses')} style={{ ...btnG, padding: '5px 10px', fontSize: '12px' }}>📜 Все траты</button>
+                      <button onClick={() => setShowOwnExpenseForm(true)} style={{ ...btnO, padding: '5px 12px', fontSize: '12px' }}>
+                        <Plus size={12} />
+                        Новая
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {(() => {
+              const myReqs = (supplyRequests || []).filter(request => request.createdBy === user.name || request.requestedById === user.id);
+              const pendingReqs = myReqs.filter(request => request.status === 'Новая' || request.status === 'Подтверждена прорабом');
+              const approvedReqs = myReqs.filter(request => request.status === 'Утверждена');
+              const rejectedReqs = myReqs.filter(request => request.status === 'Отклонена');
+              if (myReqs.length === 0) {
+                return (
+                  <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: C.infoLight, border: '1.5px solid ' + C.infoBorder, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <div>
+                      <b style={{ color: C.info, fontSize: '13px' }}>🛒 Не хватает материала?</b>
+                      <p style={{ color: C.textSec, fontSize: '11px', margin: '2px 0 0' }}>Создайте заявку — её увидит прораб и директор</p>
+                    </div>
+                    <button onClick={openMaterialRequest} style={btnO}>
+                      <Plus size={14} />
+                      Заявка на материал
+                    </button>
+                  </div>
+                );
+              }
+              return (
+                <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: pendingReqs.length > 0 ? C.warningLight : C.successLight, border: '1.5px solid ' + (pendingReqs.length > 0 ? C.warningBorder : C.successBorder) }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <div>
+                      <b style={{ color: C.text, fontSize: '13px' }}>🛒 Мои заявки на материалы</b>
+                      <p style={{ color: C.textSec, margin: '2px 0 0', fontSize: '12px' }}>
+                        {pendingReqs.length > 0 && '⏳ В работе: ' + pendingReqs.length + ' шт. '}
+                        {approvedReqs.length > 0 && '✅ Утверждено: ' + approvedReqs.length + '. '}
+                        {rejectedReqs.length > 0 && '❌ Отклонено: ' + rejectedReqs.length + '.'}
+                      </p>
+                    </div>
+                    <div style={{alignItems:'center',flexWrap:'wrap', display: 'flex', gap: '8px' }}>
+                      <button onClick={() => setActivePage('supply')} style={{ ...btnG, padding: '5px 10px', fontSize: '12px' }}>📋 Открыть</button>
+                      <button onClick={openMaterialRequest} style={{ ...btnO, padding: '5px 12px', fontSize: '12px' }}>
+                        <Plus size={12} />
+                        Заявка
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {(() => {
+              const myEstimateChanges = (unexpectedWorksList || [])
+                .filter(item => {
+                  const sameAuthor = String(item.addedBy || '').trim().toLowerCase() === String(user.name || '').trim().toLowerCase();
+                  const sameProject = !selectedMasterProject?.name || item.projectName === selectedMasterProject.name;
+                  return sameAuthor && sameProject && item.status !== 'Аннулировано';
+                })
+                .slice(0, 4);
+              const packageOptions = Array.from(new Set(['Основная', ...userAssignedPackages].filter(Boolean)));
+              return (
+                <div style={{ ...card, padding: '14px', marginBottom: '14px', backgroundColor: C.bg, border: '1.5px solid ' + C.border }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <div>
+                      <b style={{ color: C.text, fontSize: '13px' }}>Изменение к смете / работа вне сметы</b>
+                      <p style={{ color: C.textSec, margin: '2px 0 0', fontSize: '11px' }}>Черновик уйдет директору и сметчику на согласование</p>
+                    </div>
+                    <button aria-expanded={showEstimateChangeForm} disabled={changeSending || changePhotoBusy} onClick={() => setShowEstimateChangeForm(value => !value)} style={{ ...btnB, minHeight: 40, padding: '6px 10px', fontSize: '12px' }}>
+                      {showEstimateChangeForm ? 'Скрыть' : '+ Допработа'}
+                    </button>
+                  </div>
+                  {changeError && <p role="alert" style={{color:C.danger}}>{changeError}</p>}
+                  {showEstimateChangeForm && (
+                    <fieldset disabled={changeSending} style={{ border:0, padding:0, margin:'12px 0 0', minWidth:0, display:'grid', gap:'8px' }}>
+                      {!selectedMasterProject?.name && (
+                        <div style={{ padding: '10px', borderRadius: '8px', backgroundColor: C.warningLight, border: '1px solid ' + C.warningBorder, color: C.warning, fontSize: '12px', fontWeight: 700 }}>
+                          Сначала выберите объект выше
+                        </div>
+                      )}
+                      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.2fr) minmax(0,.8fr)', gap: '8px' }}>
+                        <select
+                          value={estimateChangeDraft.changeType}
+                          onChange={e => setEstimateChangeDraft(prev => ({ ...prev, changeType: e.target.value }))}
+                          style={{ ...inp, marginBottom: 0 }}
+                        >
+                          <option>Работа вне сметы</option>
+                          <option>Дополнительный объём к строке сметы</option>
+                          <option>Замена решения</option>
+                          <option>Исключение объёма</option>
+                        </select>
+                        <select
+                          value={estimateChangePackage}
+                          onChange={e => setEstimateChangeDraft(prev => ({ ...prev, workPackage: e.target.value }))}
+                          style={{ ...inp, marginBottom: 0 }}
+                        >
+                          {packageOptions.map(option => <option key={option}>{option}</option>)}
+                        </select>
+                      </div>
+                      <input
+                        placeholder="Что нужно выполнить"
+                        value={estimateChangeDraft.description}
+                        onChange={e => setEstimateChangeDraft(prev => ({ ...prev, description: e.target.value }))}
+                        style={{ ...inp, marginBottom: 0 }}
+                      />
+                      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,.8fr) minmax(0,.6fr) minmax(0,1.6fr)', gap: '8px' }}>
+                        <input
+                          type="number"
+                          step="any"
+                          inputMode="decimal"
+                          placeholder="Кол-во"
+                          value={estimateChangeDraft.quantity}
+                          onChange={e => setEstimateChangeDraft(prev => ({ ...prev, quantity: e.target.value }))}
+                          style={{ ...inp, marginBottom: 0 }}
+                        />
+                        <select
+                          value={estimateChangeDraft.unit}
+                          onChange={e => setEstimateChangeDraft(prev => ({ ...prev, unit: e.target.value }))}
+                          style={{ ...inp, marginBottom: 0 }}
+                        >
+                          {(UNITS || ['шт', 'м2', 'м3', 'м.п.', 'кг']).map(unit => <option key={unit}>{unit}</option>)}
+                        </select>
+                        <input
+                          placeholder="Причина"
+                          value={estimateChangeDraft.reason}
+                          onChange={e => setEstimateChangeDraft(prev => ({ ...prev, reason: e.target.value }))}
+                          style={{ ...inp, marginBottom: 0 }}
+                        />
+                      </div>
+                      <select aria-label="Помещение допработы" value={estimateChangeDraft.roomId || ''}
+                        onChange={e=>setEstimateChangeDraft(prev=>({...prev,roomId:e.target.value}))} style={inp}>
+                        <option value="">Без помещения</option>
+                        {projectRooms.map(room=><option key={room.id} value={room.id}>{room.name}</option>)}
+                      </select>
+                      <textarea
+                        placeholder="Комментарий"
+                        value={estimateChangeDraft.notes}
+                        onChange={e => setEstimateChangeDraft(prev => ({ ...prev, notes: e.target.value }))}
+                        style={{ ...inp, minHeight: '72px', marginBottom: 0 }}
+                      />
+                      <PhotoAttachmentField
+                        C={C}
+                        value={estimateChangeDraft.photoUrl}
+                        key={JSON.stringify([user.id, selectedCompanyId, masterProjectId])}
+                        companyId={selectedCompanyId}
+                        projectId={selectedMasterProject?.id}
+                        onBusyChange={busy => { if (changeScope.current === change) setChangePhotoBusy(busy); }}
+                        failedFiles={failedChangePhotos}
+                        onFailedFilesChange={files => { if (changeScope.current === change) setFailedChangePhotos(files); }}
+                        onChange={photoUrl => {
+                          if (changeScope.current === change) setEstimateChangeDraft(prev => ({ ...prev, photoUrl }));
+                        }}
+                        appendPhotos={appendPhotos}
+                        fileSrc={fileSrc}
+                        setShowPhotoModal={setShowPhotoModal}
+                        projectName={selectedMasterProject?.name || ''}
+                        context="estimate-change"
+                        title="Фото основания"
+                        protectedPreview
+                      />
+                      <div style={{alignItems:'center', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        <SubmitButton onClick={submitEstimateChangeDraft} disabled={changeBlocked || !selectedMasterProject?.name} style={{ ...btnO, opacity: !changeBlocked && selectedMasterProject?.name ? 1 : 0.65 }}>
+                          {changeSending ? 'Отправляем…' : changePhotoBusy ? 'Ждём фото…' : 'Отправить на согласование'}
+                        </SubmitButton>
+                        <button disabled={changePhotoBusy} onClick={() => setShowEstimateChangeForm(false)} style={btnG}>Отмена</button>
+                      </div>
+                    </fieldset>
+                  )}
+                  {myEstimateChanges.length > 0 && (
+                    <div style={{ marginTop: '10px', display: 'grid', gap: '6px' }}>
+                      {myEstimateChanges.map(item => (
+                        <div key={item.id} style={{ padding: '8px 10px', borderRadius: '8px', backgroundColor: C.bgWhite, border: '1px solid ' + C.border }}>
+                          <b style={{ color: C.text, fontSize: '12px' }}>{item.description}</b>
+                          <p style={{ color: C.textSec, margin: '2px 0 0', fontSize: '11px' }}>
+                            {(item.changeType || 'Работа вне сметы') + ' · ' + (item.status || 'Ожидает согласования') + ' · ' + safeFmtMeasure(item.deltaQuantity || item.quantity, item.unit)}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             <div style={{ ...card, padding: '20px' }}>
               <h4 style={{ marginBottom: '15px', color: C.text, fontSize: '14px', fontWeight: '600' }}>Последние работы</h4>
