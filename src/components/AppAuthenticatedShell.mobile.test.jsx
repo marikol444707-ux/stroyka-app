@@ -16,6 +16,8 @@ jest.mock('./AppOperationsPages', () => () => null);
 jest.mock('./AppProjectEditModals', () => () => null);
 jest.mock('./AppSecondaryPages', () => () => null);
 jest.mock('./AppWorkflowModals', () => () => null);
+jest.mock('./PublicSitePage', () => () => <div data-testid="public-site"/>);
+jest.mock('./ProjectSitePublicationPage', () => () => <div data-testid="publication-editor"/>);
 
 const menuItems = buildAppMenuItems().filter(item => ['dashboard', 'projects', 'warehouse'].includes(item.id));
 const css = readFileSync(path.join(__dirname, '../styles/safeArea.css'), 'utf8');
@@ -56,4 +58,16 @@ test('page switching remains available, with no second safe-area spacer in conte
   rerender(shell(false,'projects'));
   expect(container.querySelector('.app-authenticated-shell')).not.toHaveClass('app-authenticated-shell--mobile');
   expect(container.querySelector('.mobile-bottom-nav')).not.toBeVisible();
+});
+
+test('site opens the customer view; authorized staff can still open publication', () => {
+  const site = role => <AppAuthenticatedShell activePage="site" headerProps={{user:{role}, activePage:'site'}}/>;
+  const {rerender} = render(site('директор'));
+  expect(screen.getByTestId('public-site')).toBeInTheDocument();
+  expect(screen.queryByTestId('publication-editor')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', {name:'Публикация'}));
+  expect(screen.getByTestId('publication-editor')).toBeInTheDocument();
+  rerender(site('менеджер_crm'));
+  expect(screen.getByTestId('public-site')).toBeInTheDocument();
+  expect(screen.queryByTestId('publication-editor')).not.toBeInTheDocument();
 });
