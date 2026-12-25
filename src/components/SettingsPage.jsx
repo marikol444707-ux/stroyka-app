@@ -2,7 +2,7 @@ import MaxDeliveryReview from '../features/settings/MaxDeliveryReview';
 import CompanyDocumentArchive from '../features/counterparty-documents/CompanyDocumentArchive';
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Eye, FileText, Plus, Trash2, Upload, X } from 'lucide-react';
-import SettingsTabsNav from './SettingsTabsNav';
+import SettingsTabsNav, {settingsTabsFor} from './SettingsTabsNav';
 import SitePricingSettingsPanel from './SitePricingSettingsPanel';
 import { createCompanyDocumentForm } from '../features/settings/settingsInitialForms';
 import ClientContractsReadOnlyPanel from '../features/client-account/ClientContractsReadOnlyPanel';
@@ -97,13 +97,20 @@ export default function SettingsPage({
   const canManageMaxSupport = ['system_owner','platform_admin'].includes(user?.platformRole);
   const canManageSitePricing = ['system_owner', 'platform_admin'].includes(user?.role);
   const canManageArchive = ['директор', 'зам_директора'].includes(user?.role);
+  const canExport = user?.role === 'директор';
+  const canReviewMax = canManageArchive && (!user.supportDataSession || canManageMaxSupport);
+  const tabPermissions = {canManageSitePricing,canManageArchive,canExport,canReviewMax};
+  // A saved tab from another role may no longer be visible. Use an available
+  // tab instead of rendering an empty or stale workspace.
+  const activeTab = settingsTabsFor(tabPermissions).some(([id])=>id===settingsTab) ? settingsTab : 'requisites';
+
   const missing = Object.entries({fullName:'Наименование',inn:'ИНН',directorName:'Руководитель',bankName:'Банк',rs:'Расчётный счёт'})
     .filter(([key])=>!String(companyRequisites?.[key] || '').trim()).map(([,label])=>label);
   return (
     <div>
-      <SettingsTabsNav settingsTab={settingsTab} setSettingsTab={setSettingsTab} btnO={btnO} btnG={btnG} canManageSitePricing={canManageSitePricing} canManageArchive={canManageArchive}/>
+      <SettingsTabsNav settingsTab={activeTab} setSettingsTab={setSettingsTab} btnO={btnO} btnG={btnG} {...tabPermissions}/>
 
-      {settingsTab==='requisites'&&(<div>
+      {activeTab==='requisites'&&(<div>
         <div style={{...card,padding:'24px',marginBottom:'20px'}}>
           <h3 style={{color:C.text,marginBottom:'20px',fontWeight:'700',fontSize:'16px'}}>🏢 Реквизиты организации</h3>
           <div className="grid-2-mobile-1" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'12px'}}>
@@ -155,15 +162,7 @@ export default function SettingsPage({
         </div>)}
       </div>)}
 
-      {user?.role === 'директор' && (
-        <CompanyDataExportCard API={API} companyId={companyId} C={C} card={card} btnO={btnO} btnG={btnG} />
-      )}
-      {canManageArchive && (!user.supportDataSession || canManageMaxSupport) && (
-        <MaxDeliveryReview key={[companyId,user.id,user.supportDataSession?.id].join('/')}
-          API={API} companyId={companyId} C={C} card={card} btnO={btnO} btnG={btnG}
-          readOnly={Boolean(user.supportDataSession && user.supportDataSession.accessMode !== 'write')} />
-      )}
-      {settingsTab==='documents'&&(<div>
+      {activeTab==='documents'&&(<div>
         {user?.role==='директор'&&(
           <ClientContractsReadOnlyPanel API={API} C={C} card={card} btnG={btnG}/>
         )}
@@ -200,9 +199,23 @@ export default function SettingsPage({
         {companyId&&visibleDocuments.length===0&&<div style={{...card,padding:'40px',textAlign:'center',color:C.textMuted}}><FileText size={48} style={{marginBottom:'15px',opacity:0.3}}/><p>Документов нет — загрузите первый!</p></div>}
       </div>)}
 
-      {settingsTab==='archive'&&canManageArchive&&<CompanyDocumentArchive API={API} companyId={companyId} C={C} card={card} inp={inp} btnG={btnG} setShowPhotoModal={setShowPhotoModal}/>}
+      {/* Keep the existing operation state when the user switches tabs. */}
+      {canExport && (
+        <div hidden={activeTab!=='archive'} style={{display:activeTab==='archive'?undefined:'none'}}>
+          <CompanyDataExportCard API={API} companyId={companyId} C={C} card={card} btnO={btnO} btnG={btnG} />
+        </div>
+      )}
+      {canReviewMax && (
+        <div hidden={activeTab!=='maxReview'} style={{display:activeTab==='maxReview'?undefined:'none'}}>
+          <MaxDeliveryReview key={[companyId,user.id,user.supportDataSession?.id].join('/')}
+            API={API} companyId={companyId} C={C} card={card} btnO={btnO} btnG={btnG}
+            readOnly={Boolean(user.supportDataSession && user.supportDataSession.accessMode !== 'write')} />
+        </div>
+      )}
 
-      {settingsTab==='sitePricing'&&canManageSitePricing&&(
+      {activeTab==='archive'&&canManageArchive&&<CompanyDocumentArchive API={API} companyId={companyId} C={C} card={card} inp={inp} btnG={btnG} setShowPhotoModal={setShowPhotoModal}/>}
+
+      {activeTab==='sitePricing'&&canManageSitePricing&&(
         <SitePricingSettingsPanel API={API} C={C} card={card} inp={inp} btnO={btnO} btnG={btnG}/>
       )}
     </div>
