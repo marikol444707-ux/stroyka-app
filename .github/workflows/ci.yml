@@ -198,11 +198,12 @@ jobs:
           python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips \
             backend.features.explicit_company.test_project_company_links_postgres
 
-      - name: Run fresh-database expense and budget-adjustment schema checks
+      - name: Run fresh-database expense, budget-adjustment and CRM schema checks
         run: |
           export PATH="$(pg_config --bindir):$PATH"
           python scripts/run_supplier_catalog_postgres_tests.py --require-no-skips \
-            backend.features.db_startup.test_fresh_runtime_schema_postgres
+            backend.features.db_startup.test_fresh_runtime_schema_postgres \
+            backend.features.crm.test_fresh_schema_postgres
 
       - name: Run PostgreSQL checks for accountable and personal expenses
         run: |
