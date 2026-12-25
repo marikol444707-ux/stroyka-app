@@ -308,6 +308,7 @@ def main():
                 "description": "Проверить smoke-цепочку поручений",
                 "assignedRole": "мастер",
                 "assignedTo": TEST_NAME,
+                "dueDate": "2026-12-31",
                 "actionLabel": "Открыть объект",
                 "actionPayload": json.dumps({"type": "manual_assignment", "dedupeKey": f"assignment-smoke:{stamp}"}, ensure_ascii=False),
                 "dedupeKey": f"assignment-smoke:{stamp}",

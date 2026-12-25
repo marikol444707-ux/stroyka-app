@@ -15,14 +15,17 @@ def queue_prescription_assignment(cur, *, company_id, project_id, project_name, 
         """INSERT INTO ai_tasks (
             owner_scope, company_id, project_id, finding_id, project_name, title, description,
             assigned_role, assigned_to, status, due_date, action_label, action_payload, dedupe_key,
-            created_by, created_by_id, created_at, updated_at)
+            source_type, source_id, created_by, created_by_id, created_at, updated_at)
            SELECT 'company', %s, %s, NULL, %s, %s, %s, 'прораб', '', 'Новое', NULLIF(%s,'')::date,
-                  'Ответить на предписание', %s, %s, %s, %s, NOW(), NOW()
+                  'Ответить на предписание', %s, %s, 'prescription', %s, %s, %s, NOW(), NOW()
            WHERE NOT EXISTS (
-             SELECT 1 FROM ai_tasks WHERE company_id=%s AND dedupe_key=%s)""",
+             SELECT 1 FROM ai_tasks WHERE company_id=%s AND (
+                dedupe_key=%s OR (source_type='prescription' AND source_id=%s)
+             ) AND archived_at IS NULL
+               AND status NOT IN ('Закрыто','Отклонено','Отменено','Исправлено'))""",
         (company_id, project_id, project_name, title, description, deadline or '',
-         '{"prescriptionId":' + str(int(prescription_id)) + '}', dedupe,
-         actor.get('name') or '', actor.get('id'), company_id, dedupe),
+         '{"prescriptionId":' + str(int(prescription_id)) + '}', dedupe, str(int(prescription_id)),
+         actor.get('name') or '', actor.get('id'), company_id, dedupe, str(int(prescription_id))),
     )
 
 

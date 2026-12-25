@@ -75,7 +75,7 @@ export default function ProjectsPage({ ctx }) {
     setNewTbEntry, setNewWarrantyDefect, setProjectAiSummaries, setProjectChatMessage,
     setRejectingEntry, setSelectedBrigadeContract, setSelectedChecklist, setShowAccountableForm, setShowArchive, setShowBalanceDetails,
     setShowBrigadeForm, setShowBrigadePayModal, setShowDocForm, setShowForm, setShowJournalTableModal, setShowLetterForm, setShowPhotoModal,
-    setUploadingDoc, setUploadingLetter, setWarrantyEditForm,
+    setUploadingDoc, setUploadingLetter, setWarrantyEditForm, createAiTask,
     showArchive, showBalanceDetails, showBrigadeForm, showDocForm, showForm, showStatement, showLetterForm,
     showPreview, staff, submitAiTaskReport, supervisorActs, supplierInvoices,
     tbJournal, tbl, tblC, tblH, toNum, toggleChecklistItem, updateAiFinding,
@@ -319,6 +319,8 @@ export default function ProjectsPage({ ctx }) {
                         updateAiTask={updateAiTask}
                         uploadPhoto={uploadPhoto}
                         user={user}
+                        createAiTask={createAiTask}
+                        navigateTo={navigateTo}
                       />
                     )}
 
@@ -683,6 +685,10 @@ export default function ProjectsPage({ ctx }) {
                         btnG={btnG}
                         btnGr={btnGr}
                         badge={badge}
+                        createAiTask={createAiTask}
+                        navigateTo={navigateTo}
+                        user={user}
+                        companyId={p.companyId ?? p.company_id ?? ctx.companyContext?.selectedCompanyId}
                       />
                     )}
 
@@ -788,6 +794,8 @@ export default function ProjectsPage({ ctx }) {
                       btnG={btnG}
                       btnB={btnB}
                       btnR={btnR}
+                      createAiTask={createAiTask}
+                      navigateTo={navigateTo}
                     />
                   )}
                   {activeProjectTab==='✉️ Переписка'&&(

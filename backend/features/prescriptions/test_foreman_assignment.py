@@ -26,7 +26,10 @@ class PrescriptionForemanAssignmentTests(unittest.TestCase):
         self.assertEqual(params[1], 128)
         self.assertIn('Нет ограждения', params[4])
         self.assertEqual(params[7], 'PRESCRIPTION:15')
-        self.assertEqual(params[-1], 'PRESCRIPTION:15')
+        self.assertEqual(params[8], '15')
+        self.assertEqual(params[-2], 'PRESCRIPTION:15')
+        self.assertEqual(params[-1], '15')
+        self.assertIn("source_type='prescription'", sql)
 
 
 if __name__ == '__main__':

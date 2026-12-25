@@ -7,6 +7,9 @@ import { Check, Eye, Plus, Trash2, Upload, X } from 'lucide-react';
 import { API } from '../api';
 import DocumentRecognitionPanel from './DocumentRecognitionPanel';
 import { createProjectDocumentForm } from '../features/documents/projectDocumentInitialForms';
+import { AssignmentLink } from '../features/notifications/AssignmentLink';
+import { RecordFocus } from '../features/navigation/RecordFocus';
+import { openOrCreateSourceAssignment, sourceAssignmentPayload } from '../features/assignments/openSourceAssignment';
 
 const DOC_TYPES = ['Договор', 'Акт КС-2', 'Акт КС-3', 'АОСР', 'Доп.соглашение', 'Акт выполненных работ', 'Журнал', 'Счёт', 'Письмо', 'Другое'];
 const SIGN_STATUSES = ['Не подписан', 'На подписи', 'Подписан'];
@@ -82,8 +85,21 @@ export default function ProjectDocumentsRegistryPanel({
   btnG,
   btnB,
   btnR,
+  createAiTask,
+  navigateTo,
 }) {
   const [docError, setDocError] = useState('');
+  const linkState = React.useContext(AssignmentLink);
+  const setAssignmentLink = Array.isArray(linkState) ? linkState[1] : null;
+  const focusState = React.useContext(RecordFocus);
+  const focus = Array.isArray(focusState) ? focusState[0] : null;
+  React.useEffect(() => {
+    if (focus?.recordType !== 'document' || !focus.id) return undefined;
+    const node = document.getElementById('project-document-' + focus.id);
+    node?.scrollIntoView?.({block: 'center'});
+    node?.focus?.({preventScroll: true});
+    return undefined;
+  }, [focus]);
   const readOnly = user?.role === 'стройконтроль';
   const showAmounts = !['прораб', 'технадзор', 'стройконтроль'].includes(user?.role);
   const belongs = doc => {
@@ -359,7 +375,11 @@ export default function ProjectDocumentsRegistryPanel({
               const signed = doc.signStatus === 'Подписан' && doc.scanUrl;
 
               return (
-                <div key={doc.id} style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', padding: '8px 0', borderBottom: '1px solid ' + C.border, flexWrap: 'wrap'}}>
+                <div key={doc.id} id={'project-document-' + doc.id} tabIndex={-1}
+                  style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', padding: '8px 0', borderBottom: '1px solid ' + C.border, flexWrap: 'wrap',
+                    outline: focus?.recordType === 'document' && Number(focus.id) === Number(doc.id)
+                      && (!focus.version || String(focus.version) === String(doc.contractVersion || doc.contract_version || ''))
+                      ? '2px solid ' + (C.accent || '#f97316') : undefined}}>
                   <div style={{flex: 1, minWidth: 0}}>
                     <b style={{fontSize: '12px', color: C.text}}>{doc.docType}{doc.number ? ' № ' + doc.number : ''}{doc.contractVersion ? ' · версия ' + doc.contractVersion : ''}</b>
                     <p style={{color: C.textSec, margin: '2px 0', fontSize: '11px'}}>{[doc.docDate, doc.counterparty, doc.notes].filter(Boolean).join(' · ') || '—'}</p>
@@ -379,6 +399,23 @@ export default function ProjectDocumentsRegistryPanel({
                   }}>
                     {signed ? '✅ Подписан' : doc.scanUrl ? '📎 Скан есть' : '⏳ ' + doc.signStatus}
                   </span>
+                  {typeof createAiTask === 'function' && (
+                    <button type="button" style={{...btnG, padding: '4px 8px', fontSize: '11px'}}
+                      onClick={() => openOrCreateSourceAssignment({
+                        createAiTask, navigateTo, setAssignmentLink, user, companyId: companyId || doc.companyId,
+                        payload: sourceAssignmentPayload({
+                          projectName,
+                          title: 'Документ ' + (doc.docType || '') + (doc.number ? ' №' + doc.number : ''),
+                          description: [doc.counterparty, doc.notes, doc.contractVersion ? 'версия ' + doc.contractVersion : ''].filter(Boolean).join(' · '),
+                          assignedRole: user?.role === 'директор' ? 'прораб' : (user?.role || 'прораб'),
+                          assignedTo: '',
+                          dueDate: '',
+                          sourceType: 'document',
+                          sourceId: doc.id,
+                          documentId: doc.id,
+                        }),
+                      })}>Поручение</button>
+                  )}
                   {!readOnly && doc.scanUrl && (
                     <a href={fileSrc(doc.scanUrl)} target="_blank" rel="noreferrer" style={{...btnB, padding: '4px 8px', fontSize: '11px', textDecoration: 'none'}}>
                       <Eye size={11}/>Скан

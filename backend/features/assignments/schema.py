@@ -1,3 +1,83 @@
+OPEN_ASSIGNMENT_WHERE = (
+    "archived_at IS NULL AND status NOT IN ('Закрыто','Отклонено','Отменено','Исправлено')"
+)
+
+ASSIGNMENT_SOURCE_SCHEMA_SQL = f"""
+ALTER TABLE IF EXISTS ai_tasks
+    ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS archived_by_id INTEGER,
+    ADD COLUMN IF NOT EXISTS source_type VARCHAR(100),
+    ADD COLUMN IF NOT EXISTS source_id TEXT;
+ALTER TABLE IF EXISTS ai_task_reports
+    ADD COLUMN IF NOT EXISTS request_key TEXT;
+UPDATE ai_tasks
+   SET source_type='finding', source_id=finding_id::text
+ WHERE finding_id IS NOT NULL
+   AND COALESCE(source_type,'')=''
+   AND COALESCE(source_id,'')='';
+UPDATE ai_tasks
+   SET source_type='prescription',
+       source_id=substring(dedupe_key FROM 14)
+ WHERE COALESCE(source_type,'')=''
+   AND dedupe_key LIKE 'PRESCRIPTION:%';
+WITH ranked AS (
+    SELECT id,
+           ROW_NUMBER() OVER (
+               PARTITION BY company_id, source_type, source_id
+               ORDER BY updated_at DESC NULLS LAST, id DESC
+           ) AS rn
+      FROM ai_tasks
+     WHERE owner_scope='company'
+       AND company_id IS NOT NULL
+       AND COALESCE(source_type,'')<>''
+       AND COALESCE(source_id,'')<>''
+       AND {OPEN_ASSIGNMENT_WHERE}
+)
+UPDATE ai_tasks t
+   SET status='Закрыто',
+       closed_by=COALESCE(NULLIF(t.closed_by,''),'system'),
+       closed_at=COALESCE(t.closed_at,NOW()),
+       updated_at=NOW()
+  FROM ranked r
+ WHERE t.id=r.id AND r.rn>1;
+WITH ranked AS (
+    SELECT id,
+           ROW_NUMBER() OVER (
+               PARTITION BY company_id, finding_id
+               ORDER BY updated_at DESC NULLS LAST, id DESC
+           ) AS rn
+      FROM ai_tasks
+     WHERE owner_scope='company'
+       AND company_id IS NOT NULL
+       AND finding_id IS NOT NULL
+       AND {OPEN_ASSIGNMENT_WHERE}
+)
+UPDATE ai_tasks t
+   SET status='Закрыто',
+       closed_by=COALESCE(NULLIF(t.closed_by,''),'system'),
+       closed_at=COALESCE(t.closed_at,NOW()),
+       updated_at=NOW()
+  FROM ranked r
+ WHERE t.id=r.id AND r.rn>1;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_tasks_open_source
+    ON ai_tasks (company_id, source_type, source_id)
+    WHERE owner_scope='company'
+      AND company_id IS NOT NULL
+      AND COALESCE(source_type,'')<>''
+      AND COALESCE(source_id,'')<>''
+      AND {OPEN_ASSIGNMENT_WHERE};
+CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_tasks_open_finding
+    ON ai_tasks (company_id, finding_id)
+    WHERE owner_scope='company'
+      AND company_id IS NOT NULL
+      AND finding_id IS NOT NULL
+      AND {OPEN_ASSIGNMENT_WHERE};
+CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_task_reports_request
+    ON ai_task_reports (task_id, request_key)
+    WHERE COALESCE(request_key,'')<>'';
+"""
+
+
 def ensure_assignments_schema(get_db):
     conn = get_db()
     cur = conn.cursor()
@@ -18,6 +98,7 @@ def ensure_assignments_schema(get_db):
                 owner_scope TEXT,
                 company_id INT,
                 project_id INT,
+                request_key TEXT,
                 CONSTRAINT ck_ai_task_reports_owner_scope CHECK (
                     (owner_scope IS NULL AND company_id IS NULL AND project_id IS NULL) OR
                     (owner_scope='company' AND company_id IS NOT NULL AND project_id IS NOT NULL) OR
@@ -53,6 +134,7 @@ def ensure_assignments_schema(get_db):
             ALTER TABLE ai_tasks ADD COLUMN IF NOT EXISTS created_by_id INT;
             """
         )
+        cur.execute(ASSIGNMENT_SOURCE_SCHEMA_SQL)
         conn.commit()
     finally:
         cur.close()

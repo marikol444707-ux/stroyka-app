@@ -265,7 +265,7 @@ class AssignmentTenantRouteTests(unittest.TestCase):
         report_insert = next(call for call in cursor.calls if call[0].startswith("INSERT INTO ai_task_reports"))
         attachment_insert = next(call for call in cursor.calls if call[0].startswith("INSERT INTO ai_task_attachments"))
         self.assertIn("owner_scope,company_id,project_id", report_insert[0])
-        self.assertEqual(report_insert[1][-3:], ("company", 4, 10))
+        self.assertEqual(report_insert[1][-4:-1], ("company", 4, 10))
         self.assertIn("owner_scope,company_id,project_id", attachment_insert[0])
         self.assertEqual(attachment_insert[1][-3:], ("company", 4, 10))
         self.assertTrue(conn.committed)

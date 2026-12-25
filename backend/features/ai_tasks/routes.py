@@ -9,6 +9,7 @@ from .service import (
     TASK_ASSIGNEE_SQL, TASK_CREATOR_SQL, is_prescription_task,
     require_open_prescription_step, resolve_task_owner, task_owner_filter,
 )
+from .source import find_open_assignment, require_manual_assignment_fields, resolve_assignment_source
 
 try:
     from backend.features.ai_findings.service import resolve_project_owner
@@ -28,6 +29,10 @@ class AiTaskPayload(BaseModel):
     actionLabel: str = ""
     actionPayload: str = ""
     dedupeKey: str = ""
+    sourceType: str = ""
+    sourceId: str = ""
+    prescriptionId: Optional[int] = None
+    documentId: Optional[int] = None
 
 
 def _positive_int(value):
@@ -254,21 +259,33 @@ def register_ai_tasks_module(app, deps):
                     owner = resolve_task_owner(cur, payload, system_project_name=system_project_name, project_owner=project)
                 payload["projectName"] = owner["projectName"]
             owner_sql, owner_params = task_owner_filter(owner)
-            key = dedupe_key(payload)
+            require_manual_assignment_fields(payload)
+            source = resolve_assignment_source(payload)
+            if source["sourceType"]:
+                payload["sourceType"] = source["sourceType"]
+                payload["sourceId"] = source["sourceId"]
+            if source["findingId"] and not payload.get("findingId"):
+                payload["findingId"] = source["findingId"]
+            key = dedupe_key(payload) or source["dedupeKey"]
             if key:
                 payload["dedupeKey"] = key
-                cur.execute(
-                    task_select + " WHERE project_name=%s AND dedupe_key=%s "
-                    "AND status NOT IN ('Закрыто','Отклонено') AND " + owner_sql +
-                    " ORDER BY updated_at DESC, id DESC LIMIT 1",
-                    (payload["projectName"], key, *owner_params),
-                )
-                existing = cur.fetchone()
-                if existing:
+            existing = find_open_assignment(cur, task_select, owner_sql, owner_params, source, key)
+            if existing:
+                if key:
                     close_duplicates(cur, payload["projectName"], key, existing["id"], actor.get("name") or "system", owner)
-                    conn.commit()
-                    return dict(existing)
-            task_id = insert_task(cur, payload, actor, owner)
+                conn.commit()
+                return dict(existing)
+            try:
+                task_id = insert_task(cur, payload, actor, owner)
+            except Exception as exc:
+                if getattr(exc, "pgcode", None) != "23505":
+                    raise
+                conn.rollback()
+                existing = find_open_assignment(cur, task_select, owner_sql, owner_params, source, key)
+                if not existing:
+                    raise HTTPException(status_code=409, detail="Поручение из этого источника уже создаётся")
+                conn.commit()
+                return dict(existing)
             cur.execute(task_select + " WHERE id=%s AND " + owner_sql, (task_id, *owner_params))
             row = cur.fetchone()
             if not row:

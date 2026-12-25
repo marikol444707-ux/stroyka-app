@@ -67,6 +67,8 @@ SELECT id,
        action_label as "actionLabel",
        action_payload as "actionPayload",
        dedupe_key as "dedupeKey",
+       source_type as "sourceType",
+       source_id as "sourceId",
        created_by as "createdBy",
        created_by_id as "createdById",
        {ASSIGNMENT_SYSTEM_CONDITION} as "systemGenerated",
@@ -480,6 +482,9 @@ def register_assignments_module(app, deps):
                     "На доработке", "На проверке", "Закрыто", "Отклонено", "Исправлено", "Отменено",
                 ):
                     raise HTTPException(409, "Статус поручения изменился. Обновите список")
+                if not _task.get("systemGenerated") and _task.get("status") in ("В работе", "Принято к исполнению"):
+                    conn.commit()
+                    return dict(_task)
             owner_sql, owner_params = task_owner_filter(owner)
             cur.execute(
                 """
@@ -516,6 +521,7 @@ def register_assignments_module(app, deps):
             raise HTTPException(status_code=400, detail="Нужен текст отчета или вложение")
         report_status = _text(data.get("reportStatus") or data.get("status") or "Отчет отправлен", 100)
         next_task_status = _text(data.get("taskStatus") or data.get("nextStatus") or "На проверке", 100)
+        request_key = _text(data.get("requestKey") or data.get("request_key"), 80)
         conn = get_db()
         conn.autocommit = False
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
@@ -531,12 +537,51 @@ def register_assignments_module(app, deps):
                 if not task.get("systemGenerated") and next_task_status != "На проверке":
                     raise HTTPException(422, "Отчёт можно отправить только на проверку")
             owner_sql, owner_params = task_owner_filter(owner)
+            if request_key:
+                cur.execute(
+                    """
+                    SELECT r.* FROM ai_task_reports r
+                     WHERE r.task_id=%s AND r.request_key=%s
+                       AND r.owner_scope IS NOT DISTINCT FROM %s
+                       AND r.company_id IS NOT DISTINCT FROM %s
+                       AND r.project_id IS NOT DISTINCT FROM %s
+                     ORDER BY r.id DESC LIMIT 1
+                    """,
+                    (task_id, request_key, owner["scope"], owner.get("companyId"), owner.get("projectId")),
+                )
+                existing_report = cur.fetchone()
+                if existing_report:
+                    reports_by_task = load_reports(cur, [task_id])
+                    conn.commit()
+                    return {
+                        "ok": True,
+                        "task": _task_dict(task, reports_by_task.get(task_id, [])),
+                        "report": reports_by_task.get(task_id, [])[0] if reports_by_task.get(task_id) else _report_dict(existing_report, []),
+                    }
+            if owner["scope"] == "company" and task.get("status") == "На проверке":
+                latest = (load_reports(cur, [task_id]).get(task_id) or [None])[0]
+                same_attachments = [item.get("url") for item in (latest or {}).get("attachments") or []] == [
+                    item.get("url") for item in attachments
+                ]
+                if (
+                    latest
+                    and latest.get("authorId") == actor.get("id")
+                    and (latest.get("text") or "") == text
+                    and same_attachments
+                ):
+                    reports_by_task = load_reports(cur, [task_id])
+                    conn.commit()
+                    return {
+                        "ok": True,
+                        "task": _task_dict(task, reports_by_task.get(task_id, [])),
+                        "report": latest,
+                    }
             cur.execute(
                 """
                 INSERT INTO ai_task_reports
                     (task_id,report_text,status,author_id,author_name,author_role,
-                     owner_scope,company_id,project_id)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                     owner_scope,company_id,project_id,request_key)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 RETURNING *
                 """,
                 (
@@ -549,6 +594,7 @@ def register_assignments_module(app, deps):
                     owner["scope"],
                     owner.get("companyId"),
                     owner.get("projectId"),
+                    request_key or None,
                 ),
             )
             report = cur.fetchone()
@@ -639,6 +685,10 @@ def register_assignments_module(app, deps):
                 if ordinary:
                     require_reviewer(actor, _task)
                     if _task.get("status") in ("Закрыто", "Отклонено", "Отменено", "Исправлено"):
+                        if _task.get("status") == next_status:
+                            reports_by_task = load_reports(cur, [task_id])
+                            conn.commit()
+                            return {"ok": True, "task": _task_dict(_task, reports_by_task.get(task_id, []))}
                         raise HTTPException(409, "Поручение уже завершено")
                     if _task.get("status") == "На проверке":
                         latest = load_reports(cur, [task_id]).get(task_id, [])
