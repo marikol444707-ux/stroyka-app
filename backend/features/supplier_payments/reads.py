@@ -145,7 +145,8 @@ def document(cur, deps, actor_id, company_id, kind, document_id):
                 (document_id, company_id))
     status = cur.fetchone()
     _require(status is not None)
-    settlement = settlements.projection(cur,doc)
+    cancelled = (status['status'] or '') in ('Аннулирован', 'Аннулирована')
+    settlement = settlements.projection(cur, doc, cancelled=cancelled)
     settlement['settlementsEnabled'] = settlement['settlementsEnabled'] and len(documents)==1 and record is not None
     return dict(schemaVersion=1, companyId=company_id, documentKind=kind, documentId=document_id,
         canonicalTarget=dict(documentKind=canonical['kind'], documentId=canonical['id']),

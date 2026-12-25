@@ -213,10 +213,10 @@ def register_supplier_invoices_module(app, deps):
         cur.execute(q, params)
         rows = cur.fetchall()
         try:
-            from backend.features.supplier_payments.settlements import invoice_reductions, invoice_fields
+            from backend.features.supplier_payments.obligation_registry import listed_fields, project_invoice_rows
         except ModuleNotFoundError:
-            from features.supplier_payments.settlements import invoice_reductions, invoice_fields
-        reductions = invoice_reductions(cur, rows)
+            from features.supplier_payments.obligation_registry import listed_fields, project_invoice_rows
+        projected = project_invoice_rows(cur, rows)
         cur.close(); conn.close()
         result = []
         for r in rows:
@@ -249,12 +249,13 @@ def register_supplier_invoices_module(app, deps):
                 })
             if not accounting_required:
                 continue
+            obligation = listed_fields(projected[(r.get("company_id"), r.get("id"))])
             result.append({
                 "id": r.get("id"), "companyId": r.get("company_id"), "supplierId": r.get("supplier_id"), "supplierName": r.get("supplier_name") or "",
                 "projectName": r.get("project_name") or "", "invoiceNumber": r.get("invoice_number") or "",
                 "invoiceDate": str(r.get("invoice_date")) if r.get("invoice_date") else "",
                 "amount": float(r.get("amount") or 0), "totalAmount": float(r.get("amount") or 0),
-                **invoice_fields(r, reductions),
+                **obligation,
                 "vatAmount": float(r.get("vat_amount") or 0), "description": r.get("description") or "",
                 "fileUrl": r.get("file_url") or "", "photoUrl": r.get("photo_url") or "",
                 "status": r.get("status") or "На утверждении", "approvedBy": r.get("approved_by") or "",
@@ -262,7 +263,7 @@ def register_supplier_invoices_module(app, deps):
                 "paidAt": str(r.get("paid_at")) if r.get("paid_at") else "",
                 "paidBy": r.get("paid_by") or "", "paidNote": r.get("paid_note") or "",
                 "createdAt": str(r.get("created_at")) if r.get("created_at") else "",
-                "paidAmount": float(r.get("paid_amount") or 0),
+                "paidAmount": obligation["paidAmount"],
                 "offerId": r.get("offer_id"), "requestId": r.get("request_id"),
                 "contractVersionId": r.get("contract_version_id"),
                 "paymentRequisites": payment_requisites,
@@ -670,6 +671,13 @@ def register_supplier_invoices_module(app, deps):
                 normalized_status = invoice_payment_status(data.get('status'), next_amount, next_paid)
                 if 'status' in data:
                     data = {**data, 'status': normalized_status}
+                if data.get('status') == 'Аннулирован':
+                    try:
+                        from backend.features.supplier_payments.obligation_registry import invoice_obligation, require_voidable
+                    except ModuleNotFoundError:
+                        from features.supplier_payments.obligation_registry import invoice_obligation, require_voidable
+                    with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as obligation_cur:
+                        require_voidable(invoice_obligation(obligation_cur, supplier_company_id, id))
             except Exception:
                 cur.close(); conn.close()
                 raise
@@ -901,8 +909,14 @@ def register_supplier_invoices_module(app, deps):
                 raise HTTPException(403, "Нет доступа к пакету счёта")
             if ledger_present:
                 _require_unmanaged_payment_document(cur, 'invoice', id)
+            try:
+                from backend.features.supplier_payments.obligation_registry import invoice_obligation, require_voidable
+            except ModuleNotFoundError:
+                from features.supplier_payments.obligation_registry import invoice_obligation, require_voidable
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as obligation_cur:
+                require_voidable(invoice_obligation(obligation_cur, company_id, id))
             warehouse_invoice_id = _row_get(invoice, "warehouse_invoice_id", 1)
-            cur.execute("UPDATE supplier_invoices SET status='Аннулирован' WHERE id=%s", (id,))
+            cur.execute("UPDATE supplier_invoices SET status='Аннулирован' WHERE id=%s AND company_id=%s", (id, company_id))
             if warehouse_invoice_id:
                 cur.execute("""UPDATE warehouse_invoices SET supplier_invoice_id=NULL
                                WHERE id=%s AND supplier_invoice_id=%s AND company_id=%s""",

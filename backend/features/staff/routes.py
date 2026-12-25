@@ -35,6 +35,14 @@ try:
         apply_staff_assignment_change,
         lock_staff_assignment_targets,
     )
+    from backend.features.staff.lifecycle import (
+        dismiss_staff as apply_staff_dismissal,
+        disable_staff_login,
+        lifecycle_preview,
+        lock_staff_lifecycle_targets,
+        restore_staff as apply_staff_restore,
+        staff_is_fired,
+    )
 except ModuleNotFoundError:
     from auth import hash_password, _revoke_user_sessions, _role_requires_2fa
     from features.personal_data.masking import (
@@ -50,6 +58,14 @@ except ModuleNotFoundError:
     from features.staff.assignment_sync import (
         apply_staff_assignment_change,
         lock_staff_assignment_targets,
+    )
+    from features.staff.lifecycle import (
+        dismiss_staff as apply_staff_dismissal,
+        disable_staff_login,
+        lifecycle_preview,
+        lock_staff_lifecycle_targets,
+        restore_staff as apply_staff_restore,
+        staff_is_fired,
     )
 
 
@@ -915,6 +931,23 @@ def register_staff_module(app, deps):
             company_id = actor["companyId"]
             project = _exact_project(cur, company_id, s.project)
             existing = _exact_staff(cur, company_id, id, lock="update", columns=staff_columns(cur))
+            existing_fired = staff_is_fired(existing.get("status"), existing.get("firedDate"))
+            next_fired = staff_is_fired(s.status, s.firedDate)
+            if next_fired and not existing_fired:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Для увольнения используйте отдельное действие «Уволить»",
+                )
+            if existing_fired and not next_fired:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Для восстановления используйте отдельное действие «Восстановить»",
+                )
+            if existing_fired and (s.password or "").strip():
+                raise HTTPException(
+                    status_code=409,
+                    detail="У уволенного сотрудника нельзя менять вход и назначения. Сначала восстановите карточку.",
+                )
             previous_assignments = current_staff_assignment_names(
                 cur, company_id, id, existing.get("project") or ""
             )
@@ -923,7 +956,7 @@ def register_staff_module(app, deps):
                 if s.salary:
                     raise HTTPException(403, "Нет доступа к зарплате")
                 values[3] = existing.get("salary")
-            values[4] = project["name"]
+            values[4] = existing.get("project") if existing_fired else project["name"]
             cur.execute("""UPDATE staff SET name=%s, role=%s, phone=%s, salary=%s, project=%s, pay_type=%s,
                 last_name=%s, first_name=%s, middle_name=%s, birth_date=%s, citizenship=%s, address=%s, photo_url=%s,
                 email_work=%s, email_personal=%s, phone_extra=%s,
@@ -936,23 +969,27 @@ def register_staff_module(app, deps):
                   AND company_scope_verified IS TRUE""", tuple(values) + (id, company_id))
             if cur.rowcount == 0:
                 raise HTTPException(status_code=404, detail="Сотрудник не найден")
-            access = _sync_staff_access(cur, s, company_id, id, project, actor)
-            if access is None:
-                _link_staff_card_by_email(cur, company_id, id, s)
-            current_assignments = (
-                access.get("assignedProjects")
-                if access
-                else current_staff_assignment_names(
-                    cur, company_id, id, project["name"]
+            access = None
+            if existing_fired:
+                current_assignments = previous_assignments
+            else:
+                access = _sync_staff_access(cur, s, company_id, id, project, actor)
+                if access is None:
+                    _link_staff_card_by_email(cur, company_id, id, s)
+                current_assignments = (
+                    access.get("assignedProjects")
+                    if access
+                    else current_staff_assignment_names(
+                        cur, company_id, id, project["name"]
+                    )
                 )
-            )
-            remember_removed_project_assignments(
-                cur,
-                company_id,
-                id,
-                previous_assignments,
-                current_assignments or [project["name"]],
-            )
+                remember_removed_project_assignments(
+                    cur,
+                    company_id,
+                    id,
+                    previous_assignments,
+                    current_assignments or [project["name"]],
+                )
             conn.commit()
             _notice_staff_password(access, actor)
             log_audit(
@@ -991,6 +1028,15 @@ def register_staff_module(app, deps):
                 raise HTTPException(status_code=403, detail="Недостаточно прав для сотрудников")
             company_id = actor["companyId"]
             lock_staff_assignment_targets(cur, company_id, staff_id)
+            current = _exact_staff(
+                cur, company_id, staff_id, lock="update",
+                columns="id,status,fired_date",
+            )
+            if staff_is_fired(current.get("status"), current.get("fired_date")):
+                raise HTTPException(
+                    status_code=409,
+                    detail="У уволенного сотрудника нельзя менять назначения. Сначала восстановите карточку.",
+                )
             result = apply_staff_assignment_change(
                 cur,
                 company_id,
@@ -1037,46 +1083,134 @@ def register_staff_module(app, deps):
             if actor is None:
                 raise HTTPException(status_code=403, detail="Недостаточно прав для сотрудников")
             company_id = actor["companyId"]
+            lock_staff_lifecycle_targets(cur, company_id, id)
             staff_row = _exact_staff(
                 cur, company_id, id, lock="update",
                 columns=("id,name,role,COALESCE(project,'') AS project,"
-                         "email_work,email_personal"),
+                         "email_work,email_personal,status,fired_date"),
             )
-            emails = sorted(set([
-                str(staff_row.get("email_work") or "").strip().lower(),
-                str(staff_row.get("email_personal") or "").strip().lower(),
-            ]) - {""})
-            cur.execute("""
-                UPDATE staff
-                   SET status='Уволен',
-                       fired_date=COALESCE(fired_date, CURRENT_DATE)
-                 WHERE id=%s AND company_id=%s
-                   AND company_scope_verified IS TRUE
-            """, (id, company_id))
-            cur.execute("""
-                UPDATE public.user_company_roles membership
-                   SET active=FALSE,updated_at=NOW()
-                  FROM public.users linked_user
-                 WHERE membership.user_id=linked_user.id
-                   AND membership.company_id=%s
-                   AND membership.active IS TRUE
-                   AND (
-                       membership.staff_id=%s
-                       OR LOWER(COALESCE(linked_user.email,''))=ANY(%s)
-                   )
-                 RETURNING membership.user_id AS id
-            """, (company_id, id, emails))
-            disabled_users = len(cur.fetchall())
+            result = apply_staff_dismissal(
+                cur, company_id, id, staff_row, revoke_sessions=_revoke_user_sessions,
+            )
             conn.commit()
             log_audit(
                 _actor_name(actor), actor.get("role", ""),
                 "deactivate",
                 "staff",
                 id,
-                ("Сотрудник уволен/отключен: " + str(staff_row.get("name") or "") + ", роль " + str(staff_row.get("role") or ""))[:250],
+                ("Сотрудник уволен: " + str(staff_row.get("name") or "") + ", роль " + str(staff_row.get("role") or ""))[:250],
                 staff_row.get("project") or "",
             )
-            return {"ok": True, "status": "Уволен", "disabledUsers": disabled_users}
+            return result
+        except BaseException:
+            conn.rollback()
+            raise
+        finally:
+            cur.close()
+            conn.close()
+
+    @app.get("/staff/{staff_id}/lifecycle")
+    def get_staff_lifecycle(
+        staff_id: int,
+        x_company_id: Optional[str] = Header(None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(None, alias="X-Company-Mode"),
+        _current_user: dict = Depends(require_roles(*staff_manage_roles)),
+    ):
+        conn = get_db()
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        try:
+            actor = _selected_actor(
+                cur, _current_user, "read", x_company_id, x_company_mode,
+                staff_manage_roles,
+            )
+            if actor is None:
+                raise HTTPException(status_code=403, detail="Недостаточно прав для сотрудников")
+            return lifecycle_preview(cur, actor["companyId"], staff_id, actor)
+        finally:
+            cur.close()
+            conn.close()
+
+    @app.post("/staff/{staff_id}/disable-login")
+    def disable_staff_login_route(
+        staff_id: int,
+        x_company_id: Optional[str] = Header(None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(None, alias="X-Company-Mode"),
+        _current_user: dict = Depends(require_roles(*staff_manage_roles)),
+    ):
+        conn = get_db()
+        conn.autocommit = False
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        try:
+            actor = _selected_actor(
+                cur, _current_user, "write", x_company_id, x_company_mode,
+                staff_manage_roles,
+            )
+            if actor is None:
+                raise HTTPException(status_code=403, detail="Недостаточно прав для сотрудников")
+            company_id = actor["companyId"]
+            lock_staff_lifecycle_targets(cur, company_id, staff_id)
+            staff_row = _exact_staff(
+                cur, company_id, staff_id, lock="update",
+                columns=("id,name,role,COALESCE(project,'') AS project,"
+                         "email_work,email_personal,status,fired_date"),
+            )
+            if staff_is_fired(staff_row.get("status"), staff_row.get("fired_date")):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Сотрудник уже уволен, вход в компанию закрыт",
+                )
+            result = disable_staff_login(
+                cur, company_id, staff_id, staff_row, revoke_sessions=_revoke_user_sessions,
+            )
+            conn.commit()
+            log_audit(
+                _actor_name(actor), actor.get("role", ""),
+                "deactivate",
+                "staff",
+                staff_id,
+                ("Отключён вход сотрудника: " + str(staff_row.get("name") or ""))[:250],
+                staff_row.get("project") or "",
+            )
+            return {"ok": True, "status": staff_row.get("status") or "Активен", **result}
+        except BaseException:
+            conn.rollback()
+            raise
+        finally:
+            cur.close()
+            conn.close()
+
+    @app.post("/staff/{staff_id}/restore")
+    def restore_staff_route(
+        staff_id: int,
+        x_company_id: Optional[str] = Header(None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(None, alias="X-Company-Mode"),
+        _current_user: dict = Depends(require_roles(*staff_manage_roles)),
+    ):
+        conn = get_db()
+        conn.autocommit = False
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        try:
+            actor = _selected_actor(
+                cur, _current_user, "write", x_company_id, x_company_mode,
+                staff_manage_roles,
+            )
+            if actor is None:
+                raise HTTPException(status_code=403, detail="Недостаточно прав для сотрудников")
+            company_id = actor["companyId"]
+            from ..company_limits.service import lock_company
+            lock_company(cur, company_id)
+            lock_staff_lifecycle_targets(cur, company_id, staff_id)
+            result = apply_staff_restore(cur, company_id, staff_id, actor)
+            conn.commit()
+            log_audit(
+                _actor_name(actor), actor.get("role", ""),
+                "restore",
+                "staff",
+                staff_id,
+                "Сотрудник восстановлен",
+                "",
+            )
+            return result
         except BaseException:
             conn.rollback()
             raise

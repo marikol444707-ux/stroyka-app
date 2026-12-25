@@ -383,14 +383,14 @@ def _build_project_document(fields, file_url, current_fields):
     if fields.get("notes"):
         notes = _append_note(notes, fields["notes"])
     patch = {
-        "docType": fields.get("docType") or current_fields.get("docType") or "Другое",
-        "number": fields.get("number") or current_fields.get("number") or "",
-        "docDate": fields.get("docDate") or current_fields.get("docDate") or "",
-        "counterparty": fields.get("counterpartyName") or current_fields.get("counterparty") or "",
-        "amount": fields.get("amount") or current_fields.get("amount") or "",
+        "docType": current_fields.get("docType") or fields.get("docType") or "Другое",
+        "number": current_fields.get("number") or fields.get("number") or "",
+        "docDate": current_fields.get("docDate") or fields.get("docDate") or "",
+        "counterparty": current_fields.get("counterparty") or fields.get("counterpartyName") or "",
+        "amount": current_fields.get("amount") or fields.get("amount") or "",
         "notes": notes,
     }
-    if file_url:
+    if file_url and not current_fields.get("scanUrl"):
         patch["scanUrl"] = file_url
         patch["signStatus"] = current_fields.get("signStatus") or "На подписи"
     return {k: v for k, v in patch.items() if v not in (None, "")}

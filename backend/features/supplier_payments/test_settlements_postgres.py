@@ -244,6 +244,57 @@ class SettlementTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def independent_remainder(self):
+        amount, paid_stored = self.sql(
+            'SELECT amount, paid_amount FROM supplier_invoices WHERE id=%s AND company_id=2',
+            (self.invoice,))[0]
+        opening = self.sql('''SELECT opening_paid FROM supplier_payment_documents
+            WHERE company_id=2 AND document_kind='invoice' AND document_id=%s''', (self.invoice,))
+        opening_paid = opening[0][0] if opening else paid_stored
+        operations = self.sql('''SELECT id, kind, amount, reverses_id
+            FROM supplier_payment_operations
+            WHERE company_id=2 AND document_kind='invoice' AND document_id=%s
+            ORDER BY id''', (self.invoice,))
+        from .obligation_registry import independent_from_operations
+        projected = independent_from_operations(
+            amount, opening_paid,
+            [dict(id=row[0], kind=row[1], amount=row[2], reverses_id=row[3]) for row in operations],
+        )
+        snapshot = self.snapshot()
+        listed = next(row for row in self.api('accountant', 'GET', '/supplier-invoices') if row['id'] == self.invoice)
+        self.assertEqual(snapshot['remainingAmount'], format(projected['remainingAmount'], '.2f'))
+        self.assertEqual(snapshot['paidAmount'], format(projected['paidAmount'], '.2f'))
+        self.assertEqual(snapshot['creditAmount'], format(projected['creditAmount'], '.2f'))
+        self.assertEqual(Decimal(str(listed['remainingAmount'])), projected['remainingAmount'])
+        self.assertEqual(Decimal(str(listed['paidAmount'])), projected['paidAmount'])
+        self.assertEqual(self.sql('SELECT paid_amount FROM supplier_invoices WHERE id=%s',
+                                 (self.invoice,)), [(projected['paidAmount'],)])
+        return projected
+
+    def test_invoice_payment_credit_refund_and_reversal_match_independent_remainder(self):
+        start = self.independent_remainder()
+        self.assertEqual(start['remainingAmount'], Decimal('160.00'))
+        payment, payment_body = self.operation('payment', '50.00')
+        self.assertEqual(self.independent_remainder()['remainingAmount'], Decimal('110.00'))
+        self.assertEqual(self.operation('payment', body=payment_body)[0], payment)
+        self.assertEqual(self.independent_remainder()['remainingAmount'], Decimal('110.00'))
+        credit, _ = self.operation('credit', '30.00')
+        after_credit = self.independent_remainder()
+        self.assertEqual((after_credit['effectiveAmount'], after_credit['remainingAmount']),
+                         (Decimal('170.00'), Decimal('80.00')))
+        refund, _ = self.operation('refund', '25.00')
+        self.assertEqual(self.independent_remainder()['remainingAmount'], Decimal('105.00'))
+        self.operation('reversal', original=refund['operationId'])
+        self.assertEqual(self.independent_remainder()['remainingAmount'], Decimal('80.00'))
+        self.operation('reversal', original=credit['operationId'])
+        self.assertEqual(self.independent_remainder()['remainingAmount'], Decimal('110.00'))
+        self.operation('reversal', original=payment['operationId'])
+        restored = self.independent_remainder()
+        self.assertEqual((restored['paidAmount'], restored['remainingAmount']),
+                         (Decimal('40.00'), Decimal('160.00')))
+        self.api('accountant', 'DELETE', f'/supplier-invoices/{self.invoice}', expected=409)
+        self.assertEqual(self.independent_remainder()['remainingAmount'], Decimal('160.00'))
+
     def test_deputy_can_pay_supplier_and_read_history(self):
         from ..company_context.test_december_boundaries_postgres import CompanyBoundaries
         CompanyBoundaries.add_role(self, 'зам_директора')

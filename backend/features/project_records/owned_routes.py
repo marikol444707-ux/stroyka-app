@@ -15,6 +15,7 @@ from ..customer_contract_parties.ks2_volumes import (
     volumes_by_document,
 )
 from ..customer_contract_parties.snapshot import is_customer_contract
+from . import lifecycle
 
 
 DOCUMENT_FIELDS = {
@@ -65,7 +66,7 @@ def register_owned_record_routes(app, deps):
                        if table == 'project_documents' else default_write_roles)
 
         @app.get(path)
-        def list_records(project_name: str = None, _current_user: dict = Depends(authenticated), request: Request = None):
+        def list_records(project_name: str = None, archived: str = None, _current_user: dict = Depends(authenticated), request: Request = None):
             scope = deps['record_scope']
             with scope.transaction(_current_user, request, read_roles) as (cur, actors):
                 clauses, params = [], []
@@ -98,6 +99,10 @@ def register_owned_record_routes(app, deps):
                 if project_name:
                     where += ' AND p.name=%s'; params.append(project_name)
                 where += f' AND COALESCE(r.{void_column},\'\')<>%s'; params.append(void_value)
+                if (table == 'project_documents' and archived in ('true', '1', 'false', '0')
+                        and lifecycle.schema_ready(cur)):
+                    where += (' AND r.archived_at IS NOT NULL' if archived in ('true', '1')
+                              else ' AND r.archived_at IS NULL')
                 columns = ','.join('r.'+column for column in fields.values())
                 correction_columns = ''
                 correction_keys = []
@@ -124,13 +129,16 @@ def register_owned_record_routes(app, deps):
                     if customer_actors:
                         correction_columns += ',r.created_by_user_id'
                         correction_keys.append('_letterAuthor')
+                extra_json = ',to_jsonb(r)' if table == 'project_documents' else ''
                 cur.execute('SELECT r.id,p.name,' + columns + f',r.{actor_column},r.created_at,r.company_id,r.project_id '
-                            + snapshot_columns + correction_columns + ' '
+                            + snapshot_columns + correction_columns + extra_json + ' '
                             f'FROM {table} r JOIN projects p ON p.id=r.project_id AND p.company_id=r.company_id '
                             'WHERE ' + where + ' ORDER BY r.id DESC', params)
                 rows = cur.fetchall()
                 keys = ['id','projectName',*fields,actor_key,'createdAt','companyId','projectId',
                         *snapshot_keys,*correction_keys]
+                if table == 'project_documents':
+                    keys.append('_row')
                 volume_map = {}
                 if table == 'project_documents' and rows:
                     company_ids = {
@@ -164,6 +172,18 @@ def register_owned_record_routes(app, deps):
                             and record['direction'] == 'incoming' and record['correctionRequestedAt']
                             and not record['correctedByLetterId'])
                     record.pop('notes',None)
+                if table == 'project_documents':
+                    raw = record.pop('_row', None)
+                    if isinstance(raw, str):
+                        try:
+                            raw = json.loads(raw)
+                        except (TypeError, ValueError):
+                            raw = {}
+                    record.update(lifecycle.lifecycle_fields(raw if isinstance(raw, dict) else {}))
+                    if isinstance(raw, dict) and raw.get('created_by_user_id'):
+                        record['createdByUserId'] = raw.get('created_by_user_id')
+                    if record.get('signedScanUrl') and not record.get('scanUrl'):
+                        record['scanUrl'] = record['signedScanUrl']
                 if record['companyId'] in technical_companies:
                     _technical_document(record)
                 if record['companyId'] in controlled and record.get('scanUrl'):
@@ -182,6 +202,11 @@ def register_owned_record_routes(app, deps):
             with scope.transaction(_current_user, request, write_roles, write=True) as (cur, actors):
                 actor = actors[0]
                 parent = scope.parent(cur, actor, data, write_roles)
+                if table == 'project_documents':
+                    replay = lifecycle.find_replay(cur, parent['companyId'],
+                                                   lifecycle.parse_request_id(data.get('clientRequestId') or data.get('requestId')))
+                    if replay:
+                        return {'ok': True, 'id': replay}
                 if table == 'project_letters' and data.get('side', defaults.get('side')) == 'customer':
                     raise HTTPException(409, 'Для заказчика используйте адресную отправку по объекту')
                 contract_version = None
@@ -259,6 +284,7 @@ def register_owned_record_routes(app, deps):
                         elif volumes:
                             raise HTTPException(409, 'Объёмы журнала можно закрепить только за КС-2')
                         freeze_customer_act_if_ready(cur, record_id, actor, confirmation=data)
+                    lifecycle.after_create(cur, record_id, actor, data)
             return {'ok':True,'id':record_id}
 
         if table == 'project_documents':
@@ -288,6 +314,7 @@ def register_owned_record_routes(app, deps):
                                   if is_customer_contract(saved_side, saved_type) or legacy_contract_snapshot
                                   else 'Подписанный документ и его стороны уже зафиксированы')
                         raise HTTPException(409, detail)
+                    lifecycle.before_update(cur, id, actors[0], data)
                     target_side = data.get('side', saved_side)
                     target_type = data.get('docType', saved_type)
                     if is_customer_work_act(target_side, target_type) and 'amount' in data:
@@ -326,6 +353,7 @@ def register_owned_record_routes(app, deps):
                         freeze_customer_contract_if_ready(cur, id, actors[0])
                     elif is_customer_work_act(side, document_type):
                         freeze_customer_act_if_ready(cur, id, actors[0], confirmation=data)
+                    lifecycle.after_update(cur, id, actors[0])
                 return {'ok':True}
 
         @app.delete(path+'/{id}')
@@ -339,6 +367,7 @@ def register_owned_record_routes(app, deps):
                     frozen_snapshot = frozen.get('party_snapshot_json') if isinstance(frozen, dict) else (frozen[0] if frozen else None)
                     if frozen_snapshot is not None:
                         raise HTTPException(409, 'Подписанный документ хранится в истории и не удаляется')
+                    lifecycle.before_delete(cur, id)
                     cur.execute('SELECT company_id,project_id,doc_type FROM project_documents WHERE id=%s', (id,))
                     current = cur.fetchone()
                     current = current if isinstance(current, dict) else dict(zip(
@@ -359,3 +388,68 @@ def register_owned_record_routes(app, deps):
                   {'side':'customer','signStatus':'Не подписан'},'sign_status','Аннулирован')
     register_kind('/project-letters','project_letters',LETTER_FIELDS,'author','author',
                   {'side':'customer','direction':'outgoing'},'status','Аннулировано')
+
+    write_roles = tuple(r for r in default_write_roles if r != 'стройконтроль')
+
+    def _owned_document(cur, actor, document_id, roles):
+        deps['record_scope'].record(cur, actor, 'project_documents', document_id, roles)
+
+    @app.get('/project-documents/review-queue')
+    def review_queue(_current_user: dict = Depends(authenticated), request: Request = None):
+        scope = deps['record_scope']
+        with scope.transaction(_current_user, request, read_roles) as (cur, actors):
+            if not lifecycle.schema_ready(cur):
+                return []
+            clauses, params = [], []
+            for actor in actors:
+                where, values = scope.visible([actor], read_roles)
+                role = actor.get('role')
+                returned = ("(r.review_status='Возвращён' AND r.archived_at IS NULL"
+                            " AND (r.review_assignee_id=%s OR r.created_by_user_id=%s))")
+                if role in lifecycle.APPROVERS:
+                    where += (" AND r.archived_at IS NULL AND (r.review_status='На согласовании' OR "
+                              + returned + ")")
+                    values.extend([actor.get('id'), actor.get('id')])
+                else:
+                    where += " AND " + returned
+                    values.extend([actor.get('id'), actor.get('id')])
+                clauses.append('(' + where + ')')
+                params.extend(values)
+            where = '(' + (' OR '.join(clauses) or 'FALSE') + ')'
+            cur.execute("""SELECT r.id,r.company_id,r.project_id,p.name,r.doc_type,r.number,r.review_status,
+                                  r.review_reason,r.review_assignee_id,r.review_due_at,r.content_version,
+                                  r.created_by_user_id,r.sign_status
+                             FROM project_documents r
+                             JOIN projects p ON p.id=r.project_id AND p.company_id=r.company_id
+                            WHERE """ + where + " AND COALESCE(r.sign_status,'')<>'Аннулирован' ORDER BY r.id DESC",
+                        params)
+            rows = cur.fetchall()
+        result = []
+        for row in rows:
+            item = dict(zip(('id','companyId','projectId','projectName','docType','number','reviewStatus',
+                             'reviewReason','reviewAssigneeId','reviewDueAt','contentVersion',
+                             'createdByUserId','signStatus'), row))
+            item['reviewDueAt'] = str(item['reviewDueAt']) if item['reviewDueAt'] else ''
+            result.append(item)
+        return result
+
+    @app.post('/project-documents/{id}/submit')
+    def submit_document(id: int, data: dict = None, _current_user: dict = Depends(authenticated), request: Request = None):
+        scope = deps['record_scope']
+        with scope.transaction(_current_user, request, write_roles, write=True) as (cur, actors):
+            _owned_document(cur, actors[0], id, write_roles)
+            return lifecycle.public_state(lifecycle.submit(cur, actors[0], id, data or {}))
+
+    @app.post('/project-documents/{id}/review')
+    def review_document(id: int, data: dict, _current_user: dict = Depends(authenticated), request: Request = None):
+        scope = deps['record_scope']
+        with scope.transaction(_current_user, request, tuple(lifecycle.APPROVERS), write=True) as (cur, actors):
+            _owned_document(cur, actors[0], id, tuple(lifecycle.APPROVERS))
+            return lifecycle.public_state(lifecycle.review(cur, actors[0], id, data or {}))
+
+    @app.post('/project-documents/{id}/archive')
+    def archive_document(id: int, data: dict = None, _current_user: dict = Depends(authenticated), request: Request = None):
+        scope = deps['record_scope']
+        with scope.transaction(_current_user, request, tuple(lifecycle.APPROVERS), write=True) as (cur, actors):
+            _owned_document(cur, actors[0], id, tuple(lifecycle.APPROVERS))
+            return lifecycle.public_state(lifecycle.archive(cur, actors[0], id, data or {}))
