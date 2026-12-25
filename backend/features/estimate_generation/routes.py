@@ -4,18 +4,14 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from typing import Optional
 
 try:
-    from backend.features.estimates.activation import can_activate_estimate
     from backend.features.estimates.active_version import (
         normalize_smeta_type,
         normalize_work_package,
-        supersede_other_active_estimates,
     )
 except ModuleNotFoundError:
-    from features.estimates.activation import can_activate_estimate
     from features.estimates.active_version import (
         normalize_smeta_type,
         normalize_work_package,
-        supersede_other_active_estimates,
     )
 
 def register_estimate_generation_module(app, deps):
@@ -25,7 +21,6 @@ def register_estimate_generation_module(app, deps):
     YANDEX_API_KEY = deps["YANDEX_API_KEY"]
     YANDEX_FOLDER_ID = deps["YANDEX_FOLDER_ID"]
     _resolve_work_company_context = deps["_resolve_work_company_context"]
-    _run_project_ai_control_safely = deps["_run_project_ai_control_safely"]
     effective_company_actors = deps["effective_company_actors"]
     generate_yandex_text = deps["generate_yandex_text"]
     get_db = deps["get_db"]
@@ -54,7 +49,8 @@ def register_estimate_generation_module(app, deps):
         name_hint = (data.get("name") or "Сгенерированная смета").strip()
         area = data.get("area")
         smeta_type = normalize_smeta_type(data.get("smetaType") or data.get("smeta_type"))
-        status = data.get("status") or "Активная"
+        # Activation is a separate, reviewed action in the estimate editor.
+        status = "Черновик"
         work_package = normalize_work_package(data.get("workPackage") or data.get("work_package"))
         version = data.get("version") or "1.0"
         if not description:
@@ -108,9 +104,6 @@ def register_estimate_generation_module(app, deps):
         if actor.get("role") in PACKAGE_LIMIT_ROLES and not has_package_access(actor, work_package):
             cur.close(); conn.close()
             raise HTTPException(status_code=403, detail="Нет доступа к пакету сметы")
-        if status == "Активная" and not can_activate_estimate(actor.get("role")):
-            cur.close(); conn.close()
-            raise HTTPException(status_code=403, detail="Активировать смету может сметчик, директор или замдиректора. Сохраните смету черновиком.")
         if pricelist_id:
             cur.execute("SELECT id FROM pricelists WHERE id=%s AND company_id=%s", (pricelist_id, company_id))
             if not cur.fetchone():
@@ -168,9 +161,6 @@ def register_estimate_generation_module(app, deps):
         except ModelGatewayError as error:
             cur.close(); conn.close()
             raise HTTPException(status_code=500, detail="Ошибка ИИ: " + error.code)
-        print("AI-GENERATE RAW LEN:", len(raw))
-        print("AI-GENERATE RAW HEAD:", raw[:300])
-        print("AI-GENERATE RAW TAIL:", raw[-300:] if len(raw) > 300 else "")
 
         import re as _re
         clean = raw.strip()
@@ -221,38 +211,19 @@ def register_estimate_generation_module(app, deps):
 
         final_name = (parsed.get("name") or name_hint or "Сгенерированная смета")
         conn.autocommit = False
-        affected_estimates = []
         try:
-            if status == "Активная" and project_id:
-                affected_estimates = supersede_other_active_estimates(
-                    cur,
-                    company_id=company_id,
-                    project_id=int(project_id),
-                    smeta_type=smeta_type,
-                    work_package=work_package,
-                )
             cur.execute("""INSERT INTO estimates
                            (company_id, project_id, project_name, name, version, sections_json, smeta_type, work_package, status, creator_user_id)
                            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
                 (company_id, int(project_id) if project_id else None, project_name, final_name, version, _json.dumps(sections, ensure_ascii=False), smeta_type, work_package, status, actor.get("id")))
             new_id = cur.fetchone()[0]
             conn.commit()
-        except BaseException as error:
+        except Exception:
             conn.rollback()
-            try:
-                from backend.features.estimates.active_version import is_active_estimate_conflict
-            except ModuleNotFoundError:
-                from features.estimates.active_version import is_active_estimate_conflict
-            if is_active_estimate_conflict(error):
-                raise HTTPException(
-                    status_code=409,
-                    detail="У объекта уже есть текущая согласованная версия этой сметы",
-                ) from error
             raise
         finally:
             cur.close(); conn.close()
-        _run_project_ai_control_safely(project_name, "estimate:ai-generate", company_id, project_id)
 
-        return {"ok": True, "id": new_id, "revision": 1, "name": final_name, "projectId": project_id, "projectName": project_name, "version": version, "sections": sections, "smetaType": smeta_type, "workPackage": work_package, "status": status, "affectedEstimates": affected_estimates}
+        return {"ok": True, "id": new_id, "companyId": company_id, "revision": 1, "name": final_name, "projectId": project_id, "projectName": project_name, "version": version, "sections": sections, "smetaType": smeta_type, "workPackage": work_package, "status": status, "affectedEstimates": []}
 
     app.include_router(router)

@@ -1,6 +1,5 @@
 import React from 'react';
 import {estimateProjectScope} from '../features/estimates/estimateProjectScope';
-import { applyConfirmedEstimateStatuses } from '../features/estimates/estimateSaveClient';
 import { X } from 'lucide-react';
 import { resolveEstimatePackage } from '../utils/estimatePackage';
 
@@ -22,18 +21,14 @@ export default function GenerateEstimateModal({
   nextEstimateVersionFor,
   API,
   enrichEstimateMeasurementBasis,
-  estimatesList,
   setEstimatesList,
   setSelectedEstimate,
-  activeEstimateFromList,
-  isGlobalEstimateTemplate,
-  sameEstimateGroup,
-  applyEstimateActivationState,
-  queueEstimateDiffReviewTask,
-  autoReconcileEstimateChanges,
-  queueEstimateQualityReviewTask,
-  queueEstimateNormReviewTask,
 }) {
+  const mounted = React.useRef(false);
+  React.useEffect(()=>{
+    mounted.current = true;
+    return ()=>{ mounted.current = false; };
+  },[]);
   if (!showGenerateEstimate) return null;
   const scope=estimateProjectScope(projects);
   const closed=scope.isClosed(generateForm);
@@ -43,26 +38,21 @@ export default function GenerateEstimateModal({
     setGenerating(true);
     try{
       const genVersion=generateForm.version||nextEstimateVersionFor(generateForm);
-      const res=await fetch(API+'/ai-generate-estimate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...generateForm,version:genVersion})});
+      const res=await fetch(API+'/ai-generate-estimate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...generateForm,status:'Черновик',version:genVersion})});
       const data=await res.json();
-      if(!res.ok||!data.ok){alert('ИИ не справился: '+(data.detail||'попробуйте ещё раз с более детальным описанием'));setGenerating(false);return;}
-      const est={id:data.id,revision:data.revision,name:data.name,projectId:data.projectId||'',projectName:data.projectName||'',version:data.version||genVersion,smetaType:data.smetaType||generateForm.smetaType||'Заказчик',workPackage:data.workPackage||generateForm.workPackage||'Основная',status:data.status||generateForm.status||'Активная',sections:enrichEstimateMeasurementBasis(data.sections||[])};
-      const previousEstimates=estimatesList||[];
-      const diffBase=activeEstimateFromList(previousEstimates.filter(e=>est.status==='Активная'&&!isGlobalEstimateTemplate(e)&&sameEstimateGroup(e,est)&&e.status==='Активная'));
-      const confirmedEstimates=applyConfirmedEstimateStatuses([...previousEstimates,est], previousEstimates, data.affectedEstimates||[]);
-      const nextEstimates=applyEstimateActivationState ? applyEstimateActivationState(confirmedEstimates, est) : confirmedEstimates;
-      setEstimatesList(nextEstimates);
-      setSelectedEstimate(est);
-      if(diffBase) {
-        await queueEstimateDiffReviewTask(diffBase,est,'ИИ-смета создана');
-        await autoReconcileEstimateChanges(diffBase,est,'ИИ-смета создана');
+      if(!mounted.current) return;
+      if(!res.ok||!data.ok){alert('ИИ не справился: '+(data.detail||'попробуйте ещё раз с более детальным описанием'));return;}
+      if(data.status!=='Черновик' || !data.id || data.affectedEstimates?.length) {
+        alert('Сервер не подтвердил создание отдельного черновика. Обновите список смет.');
+        return;
       }
-      await queueEstimateQualityReviewTask(est, 'ИИ-смета создана');
-      await queueEstimateNormReviewTask(est, 'ИИ-смета создана', nextEstimates);
+      const est={id:data.id,companyId:data.companyId,ownEstimate:true,revision:data.revision,name:data.name,projectId:data.projectId||'',projectName:data.projectName||'',version:data.version||genVersion,smetaType:data.smetaType||generateForm.smetaType||'Заказчик',workPackage:data.workPackage||generateForm.workPackage||'Основная',status:'Черновик',sections:enrichEstimateMeasurementBasis(data.sections||[])};
+      setEstimatesList(previous=>[...(previous || []).filter(row=>row.id!==est.id),est]);
+      setSelectedEstimate(est);
       setShowGenerateEstimate(false);
-      setGenerating(false);
-      alert('Смета создана! Проверьте позиции и объёмы — можно редактировать вручную.');
-    }catch(e){alert('Ошибка: '+e.message);setGenerating(false);}
+      alert('Черновик создан. Проверьте цены, единицы и объёмы до активации. Действующая смета не изменилась.');
+    }catch(e){alert('Ошибка: '+e.message);}
+    finally {setGenerating(false);}
   };
 
   return (
@@ -72,7 +62,7 @@ export default function GenerateEstimateModal({
           <span style={{fontSize:'22px'}}>🤖</span>
           <b style={{color:C.text,fontSize:'15px'}}>Сгенерировать смету через ИИ</b>
         </div>
-        <p style={{color:C.textSec,fontSize:'12px',margin:'0 0 14px'}}>ИИ соберёт черновик из позиций прайс-листа на основе вашего описания. Объёмы и цены потом можно поправить вручную.</p>
+        <p style={{color:C.textSec,fontSize:'12px',margin:'0 0 14px'}}>ИИ создаст отдельный черновик. Действующая смета сохранится. Перед активацией проверьте цены, единицы и объёмы.</p>
         <div className="mobile-two-cols" style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'8px',marginBottom:'10px'}}>
           <select aria-label="Проект" value={closed?'':generateForm.projectId} onChange={e=>{const p=scope.currentProjects.find(pr=>pr.id===Number(e.target.value));const next={...generateForm,projectId:e.target.value,projectName:p?p.name:'',pricelistId:p&&p.pricelistId?String(p.pricelistId):generateForm.pricelistId,name:p?'Смета — '+p.name:generateForm.name};setGenerateForm({...next,version:nextEstimateVersionFor(next)});}} style={{...inp,marginBottom:0}}>
             <option value=''>Без привязки к проекту</option>
@@ -110,7 +100,7 @@ export default function GenerateEstimateModal({
         <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px',justifyContent:'flex-end',marginTop:'8px'}}>
           <button onClick={()=>setShowGenerateEstimate(false)} disabled={generating} style={btnG}><X size={14}/>Отмена</button>
           {closed && <span role="alert">Объект закрыт. Выберите действующий объект.</span>}
-          <button disabled={closed||generating||!generateForm.description.trim()} onClick={generate} style={{...btnO,backgroundColor:'#10b981'}}>{generating?'⏳ ИИ думает... (15-40 сек)':'✨ Сгенерировать'}</button>
+          <button disabled={closed||generating||!generateForm.description.trim()} onClick={generate} style={{...btnO,backgroundColor:'#10b981'}}>{generating?'⏳ ИИ думает... (15-40 сек)':'Создать черновик'}</button>
         </div>
         {generating&&<p style={{color:C.textMuted,fontSize:'11px',marginTop:'10px',textAlign:'center'}}>Не закрывайте окно. ИИ собирает разделы и позиции.</p>}
       </div>

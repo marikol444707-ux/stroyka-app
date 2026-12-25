@@ -8,7 +8,6 @@ def register_pricelist_generation_module(app, deps):
     YANDEX_API_KEY = deps["YANDEX_API_KEY"]
     YANDEX_FOLDER_ID = deps["YANDEX_FOLDER_ID"]
     generate_yandex_text = deps["generate_yandex_text"]
-    get_db = deps["get_db"]
     require_roles = deps["require_roles"]
     router = APIRouter()
 
@@ -18,7 +17,6 @@ def register_pricelist_generation_module(app, deps):
         description = (data.get("description") or "").strip()
         name_hint = (data.get("name") or "Прайс-лист (ИИ)").strip()
         for_who = (data.get("forWho") or "").strip()
-        coefficient = float(data.get("coefficient") or 1.0)
         if not description:
             raise HTTPException(status_code=400, detail="Опишите для каких работ нужен прайс — поле обязательно")
 
@@ -58,8 +56,6 @@ def register_pricelist_generation_module(app, deps):
             ).strip()
         except ModelGatewayError as error:
             raise HTTPException(status_code=502, detail="ИИ не ответил: " + error.code)
-        print("AI-PRICELIST RAW LEN:", len(raw))
-        print("AI-PRICELIST RAW HEAD:", raw[:300])
 
         import re as _re
         clean = raw.strip()
@@ -81,33 +77,31 @@ def register_pricelist_generation_module(app, deps):
                             break
                         except Exception:
                             continue
-        if not parsed or not isinstance(parsed.get("items"), list) or not parsed.get("items"):
+        if not isinstance(parsed, dict) or not isinstance(parsed.get("items"), list) or not parsed.get("items"):
             print("AI-PRICELIST PARSE FAILED")
             raise HTTPException(status_code=500, detail="Не удалось распознать ответ ИИ как JSON. Попробуйте ещё раз или измените описание.")
 
-        final_name = parsed.get("name") or name_hint
-        conn = get_db()
-        cur = conn.cursor()
-        cur.execute("INSERT INTO pricelists (company_id, name, description, for_who, coefficient) VALUES (%s, %s, %s, %s, %s) RETURNING id",
-                    (_current_user["companyId"], final_name, description[:500], for_who, coefficient))
-        pricelist_id = cur.fetchone()[0]
-        inserted = 0
-        for it in parsed.get("items") or []:
-            nm = str(it.get("name") or "").strip()
-            if not nm:
-                continue
-            unit = str(it.get("unit") or "шт")
+        if len(parsed["items"]) > 60:
+            raise HTTPException(422, "В черновике больше 60 позиций. Разделите запрос на части.")
+        # The preview has no persistent ID. Only the ordinary create route
+        # can commit the prices reviewed by the operator.
+        import math
+        items = []
+        for item in parsed["items"]:
+            if not isinstance(item, dict) or not str(item.get("name") or "").strip():
+                raise HTTPException(422, "Не удалось определить название позиции прайса")
+            raw_price = item.get("price")
             try:
-                price = float(it.get("price") or 0)
-            except Exception:
-                price = 0
-            category = str(it.get("category") or "")
-            cur.execute("INSERT INTO pricelist_items (pricelist_id, name, unit, price, category, specialization) VALUES (%s, %s, %s, %s, %s, %s)",
-                        (pricelist_id, nm, unit, price, category, for_who))
-            inserted += 1
-        conn.commit()
-        cur.close(); conn.close()
-
-        return {"ok": True, "id": pricelist_id, "name": final_name, "itemsCount": inserted}
+                price = float(raw_price) if not isinstance(raw_price, bool) else None
+            except (TypeError, ValueError, OverflowError):
+                price = None
+            items.append({
+                "name": str(item["name"]).strip(),
+                "unit": str(item.get("unit") or "").strip(),
+                "price": price if price and math.isfinite(price) and price > 0 else None,
+                "category": str(item.get("category") or ""),
+            })
+        return {"ok": True, "companyId": _current_user["companyId"],
+                "name": str(parsed.get("name") or "").strip() or name_hint or "Прайс-лист (ИИ)", "items": items}
 
     app.include_router(router)

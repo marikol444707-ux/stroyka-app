@@ -45,7 +45,6 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
     companyContext,
     invoices,
     manualExpenses,
-    activeEstimateFromList,
     addExpenseProject,
     aiInput,
     aiLoading,
@@ -69,7 +68,6 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
     generating,
     generatingPricelist,
     isFinanceRole,
-    isGlobalEstimateTemplate,
     newAccountable,
     newExpense,
     newInvoice,
@@ -111,8 +109,6 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
   } = state;
   const {
     appendPhotos,
-    applyEstimateActivationState,
-    autoReconcileEstimateChanges,
     buildEstimateDiffContent,
     buildInvoiceContent,
     clearEstimateChatHistory,
@@ -126,12 +122,8 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
     nextEstimateVersionFor,
     openReceiveInvoice,
     parseSupplyItems,
-    queueEstimateDiffReviewTask,
-    queueEstimateNormReviewTask,
-    queueEstimateQualityReviewTask,
     refreshData,
     renderSupplyRequestOrigin,
-    sameEstimateGroup,
     saveInvoiceNew,
     sendAiAssistantMessage,
     sendEstimateChatMessage,
@@ -390,6 +382,7 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
 
       {showGeneratePricelist && (
         <GeneratePricelistModal
+          key={receiptScope}
           showGeneratePricelist={showGeneratePricelist}
           setShowGeneratePricelist={setShowGeneratePricelist}
           generatingPricelist={generatingPricelist}
@@ -410,6 +403,7 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
 
       {showGenerateEstimate && (
         <GenerateEstimateModal
+          key={receiptScope}
           showGenerateEstimate={showGenerateEstimate}
           setShowGenerateEstimate={setShowGenerateEstimate}
           generating={generating}
@@ -427,17 +421,8 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
           nextEstimateVersionFor={nextEstimateVersionFor}
           API={API}
           enrichEstimateMeasurementBasis={enrichEstimateMeasurementBasis}
-          estimatesList={estimatesList}
           setEstimatesList={setEstimatesList}
           setSelectedEstimate={setSelectedEstimate}
-          activeEstimateFromList={activeEstimateFromList}
-          isGlobalEstimateTemplate={isGlobalEstimateTemplate}
-          sameEstimateGroup={sameEstimateGroup}
-          applyEstimateActivationState={applyEstimateActivationState}
-          queueEstimateDiffReviewTask={queueEstimateDiffReviewTask}
-          autoReconcileEstimateChanges={autoReconcileEstimateChanges}
-          queueEstimateQualityReviewTask={queueEstimateQualityReviewTask}
-          queueEstimateNormReviewTask={queueEstimateNormReviewTask}
         />
       )}
 

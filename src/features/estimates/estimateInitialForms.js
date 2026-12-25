@@ -19,7 +19,7 @@ export const createGenerateEstimateForm = () => ({
   version: '1.0',
   smetaType: 'Заказчик',
   workPackage: 'Основная',
-  status: 'Активная',
+  status: 'Черновик',
 });
 
 export const createGeneratePricelistForm = () => ({
