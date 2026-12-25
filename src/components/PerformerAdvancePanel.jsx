@@ -1,7 +1,7 @@
 import { readRubleInput } from '../utils/paymentMoney';
 import React, { useEffect, useRef, useState } from 'react';
 import { API } from '../api';
-import { actRemaining } from '../utils/actSettlement';
+import { actOperationalRemaining } from '../utils/actSettlement';
 import { formatRub } from '../utils/formatMoney';
 
 const labels = { expense: 'Подотчёт на расходы', salary_advance: 'Зарплатный аванс', unclassified: 'Тип не проверен' };
@@ -69,7 +69,7 @@ function AdvanceRow({ payment, acts, refreshData, C, inp, btnB, btnG }) {
         setAmount(String((payment.allocations || []).find(row => String(row.actId) === e.target.value)?.amount || ''));
       }} style={inp}>
         <option value="">Выберите сохранённый акт пакета</option>
-        {eligible.map(act => <option key={act.id} value={act.id}>№{act.id} · {act.workPackage || 'Основная'} · {act.periodStart} — {act.periodEnd} · остаток {money(actRemaining(act))}</option>)}
+        {eligible.map(act => <option key={act.id} value={act.id}>№{act.id} · {act.workPackage || 'Основная'} · {act.periodStart} — {act.periodEnd} · остаток {money(actOperationalRemaining(act))}</option>)}
       </select>
       <input aria-label={`Сумма зачёта ${payment.id}`} type="text" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} style={inp} />
       <button style={btnB} disabled={!actId || allocation === null || stale}

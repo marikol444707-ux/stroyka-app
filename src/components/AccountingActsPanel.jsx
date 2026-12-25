@@ -1,7 +1,7 @@
 import { checkedWrite } from '../utils/checkedWrite';
 import SubmitButton from './common/SubmitButton';
 import RegistryExcel from './RegistryExcel';
-import { actRemaining, actAdvance, actRetention, actToolDeduction, isDailyReport, actLabel, actRegistryRow } from '../utils/actSettlement';
+import { actRemaining, actAdvance, actRetention, actToolDeduction, isDailyReport, isDraftAct, isReviewedAct, actPlanAmount, actLabel, actRegistryRow } from '../utils/actSettlement';
 import {brigadeBalance, balanceMoney} from './brigadeBalance';
 import React from 'react';
 import {
@@ -335,12 +335,13 @@ export default function AccountingActsPanel({
                 <b style={{ color: C.text, fontSize: '13px' }}>{actLabel(act) + ' №' + act.id + ' · ' + act.masterName}</b>
                 <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>{act.project + ' · ' + (act.workPackage || 'Все разделы') + ' · ' + act.periodStart + ' — ' + act.periodEnd}</p>
                 <div style={{ display: 'flex', gap: '12px', marginTop: '4px', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '12px', color: C.text }}>{(isDailyAct ? 'Стоимость работ: ' : 'Начислено: ') + formatRub(totalAmount)}</span>
-                  {!isDailyAct && <span style={{ fontSize: '12px', color: C.success }}>{'Оплачено: ' + formatRub(paidAmount)}</span>}
+                  <span style={{ fontSize: '12px', color: C.text }}>{(isDailyAct ? 'Стоимость работ: ' : (isDraftAct(act) || isReviewedAct(act) ? 'План: ' : 'Начислено: ')) + formatRub(isDraftAct(act) || isReviewedAct(act) ? (actPlanAmount(act) || totalAmount) : totalAmount)}</span>
+                  {!isDailyAct && !isDraftAct(act) && !isReviewedAct(act) && <span style={{ fontSize: '12px', color: C.success }}>{'Оплачено: ' + formatRub(paidAmount)}</span>}
                   {!isDailyAct && actAdvance(act)>0 && <span>Зачтён аванс: {formatRub(actAdvance(act))}</span>}
                   {actRetention(act)>0 && <span> · Гарантийное удержание: {formatRub(actRetention(act))}</span>}
                   {actToolDeduction(act)>0 && <span> · Инструмент: {formatRub(actToolDeduction(act))}</span>}
                   {isDailyAct && <span style={{ fontSize: '12px', color: C.info }}>Дневной отчёт · оплата по отдельному акту</span>}
+                  {(isDraftAct(act) || isReviewedAct(act)) && <span style={{ fontSize: '12px', color: C.info }}>{isDraftAct(act) ? 'Черновик · план, не подтверждённый долг' : 'Проверенный расчёт · долг ещё не подтверждён'}</span>}
                   {actWorkCount > 0 && <span style={{ fontSize: '12px', color: C.accent }}>{'ЖПР: ' + actWorkCount}</span>}
                   {!isDailyAct && remaining > 0 && <span style={{ fontSize: '12px', color: C.danger, fontWeight: '700', padding: '2px 8px', borderRadius: '6px', backgroundColor: C.dangerLight }}>{'⚠️ Недоплата: ' + formatRub(remaining)}</span>}
                 </div>

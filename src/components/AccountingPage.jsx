@@ -40,6 +40,8 @@ export default function AccountingPage(props) {
     supplierInvoices,
     brigadeContracts,
     piecework,
+    timesheet,
+    daysInMonth,
     isFinanceRole,
     inp,
     btnGr,
@@ -459,6 +461,8 @@ export default function AccountingPage(props) {
           salaryEdits={salaryEdits}
           payrollExtras={payrollExtras}
           piecework={piecework}
+          timesheet={timesheet}
+          daysInMonth={daysInMonth}
           tools={tools}
           staff={staff}
           matchSearch={matchSearch}

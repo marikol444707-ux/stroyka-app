@@ -6,9 +6,9 @@ function show(payments) {
   const month = new Date().toISOString().slice(0, 7);
   render(<AccountingPerformerClosingPanel C={{}} card={{}} inp={{}} projects={[]} listSearch=""
     matchSearch={() => true} staff={[]} workJournal={[{ id: 1, status: 'Подтверждено',
-      date: month + '-01', project: 'Объект', masterName: 'Иван', roomName: 'Комната',
+      date: month + '-01', project: 'Объект', masterName: 'Иван', masterId: 1, masterStaffId: 1, roomName: 'Комната',
       workPackage: 'Основная', executionTotal: 200, quantity: 1 }]}
-    projectPayments={payments.map(row => ({ projectName: 'Объект', workPackage: 'Основная',
+    projectPayments={payments.map(row => ({ projectName: 'Объект', workPackage: 'Основная', staffId: 1,
       note: 'Выплата исполнителю: Иван · ' + month + ' · Основная', ...row }))} />);
 }
 
@@ -39,7 +39,7 @@ test.each(['Иван', 'Старое имя'])('advance to one exact employee is
 
 const closingWork = overrides => ({
   id: 1, status: 'Подтверждено', date: new Date().toISOString().slice(0, 7) + '-01',
-  project: 'Объект', masterName: 'Иван', masterId: 1, roomName: 'Комната',
+  project: 'Объект', masterName: 'Иван', masterId: 1, masterStaffId: 1, roomName: 'Комната',
   executionTotal: 200, quantity: 1, ...overrides,
 });
 const closingPanel = workJournal => <AccountingPerformerClosingPanel C={{}} card={{}} inp={{}}
@@ -145,6 +145,27 @@ test('backend refusal about a repeated journal claim is shown in Russian', async
     workJournal={[closingWork({ masterId: 1 })]} />);
   fireEvent.click(screen.getByText('Сохранить'));
   expect(await screen.findByText(/уже включены в другой акт/)).toBeInTheDocument();
+});
+
+test('two advances and two payments leave one remainder from an 80000 accrual', () => {
+  const month = new Date().toISOString().slice(0, 7);
+  const end = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  render(<AccountingPerformerClosingPanel C={{}} card={{}} inp={{}} projects={[]} staff={[]} listSearch=""
+    workJournal={[closingWork({masterId: 1, executionTotal: 80000})]}
+    interimActs={[{id: 10, companyId: 4, masterId: 1, project: 'Объект', workPackage: 'Основная',
+      periodStart: month + '-01', periodEnd: end, status: 'Подписан', totalAmount: 80000,
+      paidAmount: 30000, advanceAmount: 20000, workJournalIds: [1]}]} />);
+  expect(screen.getByText('К выплате').parentElement.querySelector('b')).toHaveTextContent('30 000,00 ₽');
+});
+
+test('a namesake payment without the same staff id is ignored', () => {
+  const month = new Date().toISOString().slice(0, 7);
+  render(<AccountingPerformerClosingPanel C={{}} card={{}} inp={{}} projects={[]} listSearch=""
+    staff={[{id: 1, name: 'Иван'}, {id: 2, name: 'Иван'}]}
+    workJournal={[closingWork({masterId: 1, masterStaffId: 1, executionTotal: 50000})]}
+    projectPayments={[{amount: -20000, staffId: 2, projectName: 'Объект', workPackage: 'Основная',
+      note: 'Выплата исполнителю: Иван · ' + month + ' · Основная'}]} />);
+  expect(screen.getByText('Выплачено / остаток').parentElement.querySelector('b')).toHaveTextContent('0,00 ₽ / 50 000,00 ₽');
 });
 
 test('closing shows only the reimbursement linked to this employee, company and project', () => {

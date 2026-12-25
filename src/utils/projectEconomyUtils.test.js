@@ -1,4 +1,4 @@
-import { buildProjectEconomy, financeRowMatchesProject, projectExpenseCategories } from './projectEconomyUtils';
+import { buildProjectEconomy, financeRowMatchesProject, projectExpenseCategories, projectFactSpentValue } from './projectEconomyUtils';
 
 const project = { id: 8, name: 'Школа ', companyId: 7 };
 
@@ -52,6 +52,24 @@ test('customer closing follows signed acts even when approved journal rows total
   });
   expect(economy.customerClosed).toBe(400.63);
   expect(economy.customerPlan).toBe(2581705);
+});
+
+test('different journal and registry works are summed instead of taking the larger total', () => {
+  const spent = projectFactSpentValue({
+    project: { id: 8, name: 'Школа', companyId: 7 },
+    workJournal: [{ id: 1, status: 'Подтверждено', projectId: 8, companyId: 7, executionTotal: 30000 }],
+    allBrigadeItems: [{ id: 11, projectId: 8, companyId: 7, doneQuantity: 1, priceSmeta: 50000, status: 'Подтверждено' }],
+  });
+  expect(spent.works).toBe(80000);
+});
+
+test('the same work in the journal and the brigade registry is counted once', () => {
+  const spent = projectFactSpentValue({
+    project: { id: 8, name: 'Школа', companyId: 7 },
+    workJournal: [{ id: 1, status: 'Подтверждено', projectId: 8, companyId: 7, executionTotal: 50000, contractItemId: 11 }],
+    allBrigadeItems: [{ id: 11, projectId: 8, companyId: 7, doneQuantity: 1, priceSmeta: 50000, status: 'Подтверждено' }],
+  });
+  expect(spent.works).toBe(50000);
 });
 
 test('wagon delivery linked to a direct expense is not also kept as the hidden mirror', () => {

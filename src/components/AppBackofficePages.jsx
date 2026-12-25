@@ -184,6 +184,8 @@ export default function AppBackofficePages({ activePage, ui, constants, state, a
           supplyRequests={state.supplyRequests}
           brigadeContracts={brigadeContracts}
           piecework={piecework}
+          timesheet={timesheet}
+          daysInMonth={daysInMonth}
           isFinanceRole={isFinanceRole}
           inp={inp}
           btnGr={btnGr}

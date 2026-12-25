@@ -1,6 +1,7 @@
 import SubmitButton from './common/SubmitButton';
 import { confirmAction } from '../utils/actionDialogs';
-import { actRetention, actToolDeduction } from '../utils/actSettlement';
+import { actRetention, actToolDeduction, isConfirmedDebtAct, isDraftAct, isReviewedAct } from '../utils/actSettlement';
+import { performerDebtRemainder } from '../utils/performerDebt';
 import {brigadeBalance, balanceMoney} from './brigadeBalance';
 import React, { useState } from 'react';
 import { Check, Eye, Plus, Search, Trash2, X } from 'lucide-react';
@@ -222,21 +223,26 @@ export default function AccountingContractsPanel({
       return { accrued, paid, retention, payable, owe, missingDocs };
     }
 
-    const rowActs = acts.filter(act =>
-      Number(act.contractId || 0) === Number(row.id)
-      || (Number(act.masterId || 0) === Number(row.masterId || 0) && (!row.project || act.project === row.project))
-      || (personKey(act.masterName) === personKey(row.masterName) && (!row.project || act.project === row.project))
-    );
-    const accrued = rowActs.reduce((sum, act) => sum + Number(act.totalAmount || 0), 0);
-    const paid = rowActs.reduce((sum, act) => sum + Number(act.paidAmount || 0), 0);
-    const retention = rowActs.reduce((sum, act) => sum + actRetention(act) + actToolDeduction(act), 0);
+    const sameCompany = act => !row.companyId || !act.companyId || Number(act.companyId) === Number(row.companyId);
+    const rowActs = acts.filter(act => {
+      if (!sameCompany(act)) return false;
+      if (Number(act.contractId || 0) === Number(row.id) && Number(row.id) > 0) return true;
+      return Number(act.masterId || 0) === Number(row.masterId || 0) && Number(row.masterId) > 0
+        && (!row.project || act.project === row.project);
+    });
+    const confirmedActs = rowActs.filter(isConfirmedDebtAct);
+    const planActs = rowActs.filter(act => isDraftAct(act) || isReviewedAct(act));
+    const accrued = confirmedActs.reduce((sum, act) => sum + Number(act.totalAmount || 0), 0);
+    const paid = confirmedActs.reduce((sum, act) => sum + Number(act.paidAmount || 0), 0);
+    const retention = confirmedActs.reduce((sum, act) => sum + actRetention(act) + actToolDeduction(act), 0);
     const payable = Math.max(0, accrued - retention);
-    const advance = rowActs.reduce((sum, act) => sum + Number(act.advanceAmount || 0), 0);
-    const owe = Math.max(0, payable - paid - advance);
+    const advance = confirmedActs.reduce((sum, act) => sum + Number(act.advanceAmount || 0), 0);
+    const owe = Math.max(0, performerDebtRemainder({ accrued, advances: advance, retentions: retention, payments: paid }));
+    const planAmount = planActs.reduce((sum, act) => sum + Number(act.totalAmount || 0), 0);
     const missingDocs = [];
-    if (rowActs.some(act => Number(act.totalAmount || 0) > 0 && !act.scanUrl)) missingDocs.push('скан подписанного акта');
+    if (confirmedActs.some(act => Number(act.totalAmount || 0) > 0 && !act.scanUrl)) missingDocs.push('скан подписанного акта');
     if (paid > 0 && type.includes('самозан') && !hasClosingDoc(row, performer, 'self-employed-receipt')) missingDocs.push('чек НПД');
-    return { accrued, paid, retention, payable, owe, missingDocs, actsCount: rowActs.length };
+    return { accrued, paid, retention, payable, owe, missingDocs, actsCount: confirmedActs.length, planAmount };
   };
 
   const isEmptySignedDuplicate = row => row._kind === 'brigade' && row.status === 'Подписан'
@@ -266,7 +272,8 @@ export default function AccountingContractsPanel({
     visibleRows.forEach(row => {
       const performer = resolvePerformer(row);
       const finance = rowFinance(row, performer);
-      const key = personKey(performer.fullName || row.masterName || row.brigadeName) || row._rowKey;
+      const performerId = Number(row.masterId || row.contractorId || performer.id || performer.staffId || 0);
+      const key = performerId > 0 ? ('id:' + performerId) : (row._rowKey || ('row:' + (row.id || '')));
       if (!groups[key]) {
         groups[key] = {
           key,
