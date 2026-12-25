@@ -2368,23 +2368,8 @@ def init_db():
         WHERE t.finding_id=f.id
           AND COALESCE(t.dedupe_key,'')=''
           AND COALESCE(f.dedupe_key,'')<>'';
-        WITH ranked AS (
-            SELECT id,
-                   ROW_NUMBER() OVER (
-                       PARTITION BY project_name, dedupe_key
-                       ORDER BY updated_at DESC NULLS LAST, id DESC
-                   ) AS rn
-            FROM ai_tasks
-            WHERE COALESCE(dedupe_key,'')<>''
-              AND status NOT IN ('Закрыто','Отклонено')
-        )
-        UPDATE ai_tasks t
-        SET status='Закрыто',
-            closed_by=COALESCE(NULLIF(t.closed_by,''),'system'),
-            closed_at=COALESCE(t.closed_at,NOW()),
-            updated_at=NOW()
-        FROM ranked r
-        WHERE t.id=r.id AND r.rn>1;
+        -- Open assignments stay open for reconciliation. Startup must not close
+        -- another company's task just because project_name and dedupe_key match.
         ALTER TABLE IF EXISTS ai_tasks
             ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ,
             ADD COLUMN IF NOT EXISTS archived_by_id INTEGER,

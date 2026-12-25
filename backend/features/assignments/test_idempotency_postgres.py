@@ -153,6 +153,49 @@ class AssignmentIdempotencyPostgresTests(unittest.TestCase):
         self.sql("DELETE FROM ai_tasks WHERE company_id=2 AND finding_id=88001")
         ensure_assignments_schema(self.main.get_db)
 
+    def test_startup_keeps_open_tasks_across_companies_with_same_project_and_key(self):
+        project = self.fixture["project"]
+        project_id = self.fixture["projectId"]
+        dedupe = "SHARED-DEDUPE-STARTUP"
+        other = self.sql(
+            """
+            INSERT INTO projects(name, company_id, status, budget, archived)
+            VALUES(%s, 3, 'В работе', 100000, FALSE)
+            RETURNING id
+            """,
+            (project,),
+        )[0][0]
+        self.sql(
+            """
+            INSERT INTO ai_tasks (
+                owner_scope, company_id, project_id, project_name, title,
+                assigned_role, status, dedupe_key, created_at, updated_at
+            ) VALUES
+                ('company', 2, %s, %s, 'Компания 2 в работе', 'прораб', 'В работе',
+                 %s, NOW() - INTERVAL '1 day', NOW() - INTERVAL '1 day'),
+                ('company', 3, %s, %s, 'Компания 3 в работе', 'прораб', 'В работе',
+                 %s, NOW(), NOW())
+            """,
+            (project_id, project, dedupe, other, project, dedupe),
+        )
+        self.main.init_db()
+        self.main.init_db()
+        ensure_assignments_schema(self.main.get_db)
+        ensure_assignments_schema(self.main.get_db)
+        rows = self.sql(
+            """
+            SELECT company_id, status, closed_by
+              FROM ai_tasks
+             WHERE project_name=%s AND dedupe_key=%s
+             ORDER BY company_id
+            """,
+            (project, dedupe),
+        )
+        self.assertEqual([(row[0], row[1]) for row in rows], [(2, "В работе"), (3, "В работе")])
+        self.assertTrue(all(not row[2] for row in rows))
+        self.sql("DELETE FROM ai_tasks WHERE dedupe_key=%s", (dedupe,))
+        self.sql("DELETE FROM projects WHERE id=%s AND company_id=3", (other,))
+
 
 if __name__ == "__main__":
     unittest.main()
