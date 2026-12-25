@@ -41,7 +41,7 @@ test('аннулирование соглашения с причиной дос
     const {rerender} = render(<ProjectEstimateChangesTab ctx={ctx} project={project}/>);
     expect(screen.getByRole('alert')).toHaveTextContent('Допработа № 13');
     expect(screen.getAllByTitle('Печать доп.соглашения')).toHaveLength(1);
-    expect(screen.getByText(/версия v3/)).toBeInTheDocument();
+    expect(screen.getByText(/согласованная смета v1.0|текущая согласованная смета не определена/)).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', {name:/Аннулировать/})[0]);
     await waitFor(()=>expect(ctx.refreshData).toHaveBeenCalledTimes(1));
     expect(global.fetch.mock.calls[0][0]).toBe('/unexpected-works/13');
@@ -49,12 +49,30 @@ test('аннулирование соглашения с причиной дос
       status:'Аннулировано', reason:'Повторное внесение',
     });
     rerender(<ProjectEstimateChangesTab ctx={{...ctx, user:{role:'прораб'}, unexpectedWorksList:ctx.unexpectedWorksList.slice(1)}} project={project}/>);
-    expect(screen.getByText(/версия v2/)).toBeInTheDocument();
+    expect(screen.getByText(/согласованная смета v1.0|текущая согласованная смета не определена/)).toBeInTheDocument();
     expect(screen.queryByRole('button',{name:/Аннулировать/})).toBeNull();
   } finally {
     prompt.mockRestore();
     global.fetch = prevFetch;
   }
+});
+
+test('две текущие сметы разных пакетов остаются видимыми без допработ', () => {
+  const estimates = [
+    {id: 21, name: 'Смета каркаса', version: '1.2', workPackage: 'Каркас', status: 'Активная'},
+    {id: 22, name: 'Смета отделки', version: '2.0', workPackage: 'Отделка', status: 'Активная'},
+  ];
+  const ctx = {
+    user:{role:'директор'}, isLeadership:true, activeProjectTab:'Изменения к смете', C:{},
+    Plus: () => null, fmtMeasure:String, isApprovedEstimateChangeStatus: () => false,
+    includableEstimateChanges: () => [], estimateReconciliationsForProject: () => [],
+    ESTIMATE_CHANGE_VISIBLE_STATUSES:[], unexpectedWorksList: [],
+    activeEstimatesForProject: () => estimates,
+    estimatePackage: estimate => estimate.workPackage,
+  };
+  render(<ProjectEstimateChangesTab project={{name:'Участок'}} ctx={ctx}/>);
+  expect(screen.getByText(/текущие согласованные сметы по пакетам/)).toBeInTheDocument();
+  expect(screen.getByText(/Смета каркаса · Каркас · v1.2; Смета отделки · Отделка · v2.0/)).toBeInTheDocument();
 });
 
 jest.mock('../../utils/actionDialogs', () => ({

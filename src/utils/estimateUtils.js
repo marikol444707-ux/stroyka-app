@@ -752,8 +752,8 @@ export const estimateTotal = (estimate) => {
   return Number.isFinite(fallback) ? fallback : 0;
 };
 
-export const estimateKind = (estimate) => estimate?.smetaType || 'Заказчик';
-export const estimatePackage = (estimate) => estimate?.workPackage || estimate?.work_package || 'Основная';
+export const estimateKind = (estimate) => String(estimate?.smetaType || '').trim() || 'Заказчик';
+export const estimatePackage = (estimate) => String(estimate?.workPackage || estimate?.work_package || '').trim() || 'Основная';
 export const estimateTypeIcon = (type) => ({ Заказчик: '📋', Работы: '👷', Материалы: '📦' }[type || 'Заказчик'] || '📄');
 export const isArchivedEstimate = (estimate) => (estimate?.status || 'Черновик') === 'Архив';
 export const isGlobalEstimateTemplate = (estimate) => Boolean(estimate?.isTemplate) && !estimate?.projectName && !estimate?.projectId;
@@ -778,7 +778,7 @@ export const applyEstimateActivationState = (list, activated) => {
   return rows.map(estimate => {
     if (!estimate || estimate.id === activated.id) return estimate;
     if (estimate.status === 'Активная' && !isGlobalEstimateTemplate(estimate) && sameEstimateGroup(estimate, activated)) {
-      return { ...estimate, status: 'Черновик' };
+      return { ...estimate, status: 'Архив' };
     }
     return estimate;
   });

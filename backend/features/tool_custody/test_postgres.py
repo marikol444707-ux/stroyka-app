@@ -13,7 +13,7 @@ class ToolCustodyPostgresTests(ToolCustodyPostgresSupport, unittest.TestCase):
     def issue_payload(self, **changes):
         return self.tool_command_payload("issue", **{
             "recipientId": self.f["users"]["worker"]["id"], "projectId": self.f["projectId"],
-            "contractId": self.contract_id, **changes,
+            "contractId": self.contract_id, "reason": "Выдача по наряду", **changes,
         })
 
     def assert_holder(self, status, recipient_id=None):

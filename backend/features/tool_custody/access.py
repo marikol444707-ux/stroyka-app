@@ -65,7 +65,58 @@ def require_tool(cur, tool_id, actor, deps):
                     (tool_id, actor['companyId'], actor['id']))
         if not cur.fetchone():
             raise HTTPException(404, 'Инструмент не найден')
-    return dict(tool)
+    return refresh_warehouse(cur, dict(tool))
+
+
+def warehouses(cur, company_id):
+    cur.execute("SELECT to_regclass('public.warehouses') AS present")
+    row = cur.fetchone()
+    present = row['present'] if isinstance(row, dict) else row[0]
+    if not present:
+        return []
+    cur.execute('''SELECT column_name FROM information_schema.columns
+        WHERE table_schema='public' AND table_name='warehouses' ''')
+    columns = {(item['column_name'] if isinstance(item, dict) else item[0]) for item in cur.fetchall()}
+    if 'company_id' not in columns or 'name' not in columns:
+        return []
+    archived = ' AND NOT COALESCE(archived,FALSE)' if 'archived' in columns else ''
+    cur.execute('SELECT id,name FROM warehouses WHERE company_id=%s' + archived +
+                ' ORDER BY lower(name),id', (company_id,))
+    return [dict(item) for item in cur.fetchall()]
+
+
+def warehouse_location(cur, data, company_id, *, required=False):
+    warehouse_id = data.get('warehouseId')
+    if warehouse_id in (None, ''):
+        if required:
+            raise HTTPException(400, 'Выберите склад')
+        return None, 'Основной склад'
+    identifier = policy.identifier(warehouse_id, 'склад')
+    cards = warehouses(cur, company_id)
+    match = next((card for card in cards if card['id'] == identifier), None)
+    if not match:
+        raise HTTPException(404, 'Склад не найден в выбранной компании')
+    return match['id'], match['name']
+
+
+def current_warehouse(tool):
+    warehouse_id = tool.get('custody_warehouse_id')
+    location = tool.get('location') or 'Основной склад'
+    if warehouse_id:
+        return warehouse_id, location
+    if location in ('', 'Основной склад'):
+        return None, 'Основной склад'
+    return None, location
+
+
+def refresh_warehouse(cur, tool):
+    warehouse_id = tool.get('custody_warehouse_id')
+    if not warehouse_id:
+        return tool
+    match = next((card for card in warehouses(cur, tool['company_id']) if card['id'] == warehouse_id), None)
+    if match:
+        tool = {**tool, 'location': match['name']}
+    return tool
 
 
 def choices(cur, actor, deps):
@@ -87,4 +138,5 @@ def choices(cur, actor, deps):
         FROM brigade_contracts WHERE company_id=%s AND project_id=ANY(%s) AND contractor_id=ANY(%s)
         AND status='Подписан' AND contractor_type=ANY(%s) ORDER BY id''',
         (actor['companyId'], [p['id'] for p in projects], [r['id'] for r in recipients], list(CONTRACT_TYPES)))
-    return {'projects': projects, 'recipients': recipients, 'contracts': [dict(row) for row in cur.fetchall()]}
+    return {'projects': projects, 'recipients': recipients, 'contracts': [dict(row) for row in cur.fetchall()],
+            'warehouses': warehouses(cur, actor['companyId'])}

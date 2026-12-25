@@ -2953,6 +2953,7 @@ def init_db():
         from backend.features.project_budget_adjustments.schema import (
             ensure_runtime_schema,
         )
+        from backend.features.tool_custody.schema import ensure_tool_custody_schema
     except ModuleNotFoundError:
         from features.accounting_exception_checks.schema_contract import (
             ensure_accounting_ownership_schema,
@@ -2960,6 +2961,7 @@ def init_db():
         from features.project_budget_adjustments.schema import (
             ensure_runtime_schema,
         )
+        from features.tool_custody.schema import ensure_tool_custody_schema
     ensure_cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     try:
         ensure_accounting_ownership_schema(ensure_cur)
@@ -2975,6 +2977,12 @@ def init_db():
                 ensure_company_money_schema,
             )
         ensure_company_money_schema(ensure_cur)
+        ensure_tool_custody_schema(ensure_cur)
     finally:
         ensure_cur.close()
+    try:
+        from backend.features.estimates.active_version import apply_one_active_estimate_schema
+    except ModuleNotFoundError:
+        from features.estimates.active_version import apply_one_active_estimate_schema
+    apply_one_active_estimate_schema(cur)
     conn.close()
