@@ -49,6 +49,7 @@ export default function AppDirectoryPages({ activePage, ui, constants, state, ac
     supplyRequests,
     user,
     users,
+    companyContext,
   } = state;
   const {
     approveOffer,
@@ -207,6 +208,7 @@ export default function AppDirectoryPages({ activePage, ui, constants, state, ac
           badge={badge}
           users={users}
           user={user}
+          companyContext={companyContext}
           projects={projects}
           estimatesList={estimatesList}
           ROLES={ROLES}

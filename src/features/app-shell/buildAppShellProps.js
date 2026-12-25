@@ -266,7 +266,7 @@ export function buildAppShellProps({
       activePage,
       ui: uiBase,
       constants: { PRICELISTS_DATA, ROLE_GROUPS, ROLE_LABELS, ROLES, SUPPLIER_CATEGORIES, UNITS },
-      state: sharedState,
+      state: { ...sharedState, companyContext },
       actions: sharedActions
     },
     appOperationsPagesProps: {

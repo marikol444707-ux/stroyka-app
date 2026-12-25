@@ -5,6 +5,13 @@ import React from 'react';
 import { COMPANY_USER_ROLES, PROJECT_OBJECT_ROLES } from '../constants/roles';
 import { Check, ChevronDown, ChevronUp, Copy, Edit2, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { createUserForm } from '../features/personnel/personnelInitialForms';
+import {
+  lifecycleCompanyLabel,
+  lifecycleProjectLabel,
+  lifecycleRoleLabel,
+  lifecycleWarningLines,
+  loadStaffLifecycle,
+} from '../features/personnel/staffLifecycle';
 
 function invitationDate(value) {
   const date = value && new Date(value);
@@ -64,6 +71,7 @@ function UsersPage({
   badge,
   users,
   user,
+  companyContext,
   projects,
   estimatesList = [],
   ROLE_LABELS,
@@ -129,11 +137,22 @@ function UsersPage({
     u.companyId===pendingEnable.companyId && u.active===false);
   const [pendingDisable, setPendingDisable] = React.useState(null);
   const [disableReason, setDisableReason] = React.useState('');
+  const [accessPreview, setAccessPreview] = React.useState(null);
+  const loadAccessPreview = async (target) => {
+    setAccessPreview(null);
+    if (!API || !(Number(target?.staffId) > 0)) return;
+    try {
+      setAccessPreview(await loadStaffLifecycle(API, target.staffId));
+    } catch {
+      setAccessPreview(null);
+    }
+  };
   const disableTarget = pendingDisable && users.find(u => u.id===pendingDisable.id &&
     u.companyId===pendingDisable.companyId && u.active!==false && u.id!==user.id);
   const requestDisable = u => {
     setPendingDisable(u);
     setDisableReason('');
+    loadAccessPreview(u);
   };
   const openNewUser = () => {
     setShowForm(!showForm);
@@ -401,7 +420,12 @@ function UsersPage({
         style={{position:'fixed',inset:0,background:'rgba(0,0,0,.45)',display:'grid',placeItems:'center',zIndex:1850,padding:16}}
         onKeyDown={e=>{if(e.key==='Escape') setPendingEnable(null);}}>
         <div style={{...card,backgroundColor:C.bgWhite||'white',padding:20,maxWidth:460}}>
-          <b>Включить сотрудника?</b><p>{enableTarget.name}</p>
+          <b>Включить вход для {enableTarget.name}?</b>
+          <p>Компания: {lifecycleCompanyLabel(accessPreview, companyContext, enableTarget.companyId)}</p>
+          <p>Объекты: {lifecycleProjectLabel(accessPreview, enableTarget)}</p>
+          <p>Полномочия: {lifecycleRoleLabel(accessPreview, enableTarget, ROLE_LABELS)}</p>
+          {lifecycleWarningLines(accessPreview).map(line => <p key={line} role="status">{line}</p>)}
+          <p>Вернётся прежний доступ без новых прав. Если сотрудник уволен, сначала восстановите карточку в персонале.</p>
           <button type="button" style={btnGr} onClick={()=>{
             setPendingEnable(null);
             changeAccess(enableTarget, true);
@@ -413,8 +437,12 @@ function UsersPage({
         style={{position:'fixed',inset:0,background:'rgba(0,0,0,.45)',display:'grid',placeItems:'center',zIndex:1850,padding:16}}
         onKeyDown={e=>{if(e.key==='Escape') setPendingDisable(null);}}>
         <div style={{...card,backgroundColor:C.bgWhite||'white',padding:20,maxWidth:460}}>
-          <b>Отключить доступ для {disableTarget.name}?</b>
-          <p>История останется в системе. Сотрудник увидит причину при входе.</p>
+          <b>Отключить вход для {disableTarget.name}?</b>
+          <p>Это отключение входа, а не увольнение. История, долги и выдачи останутся в системе. Сотрудник увидит причину при входе.</p>
+          <p>Компания: {lifecycleCompanyLabel(accessPreview, companyContext, disableTarget.companyId)}</p>
+          <p>Объекты: {lifecycleProjectLabel(accessPreview, disableTarget)}</p>
+          <p>Полномочия: {lifecycleRoleLabel(accessPreview, disableTarget, ROLE_LABELS)}</p>
+          {lifecycleWarningLines(accessPreview).map(line => <p key={line} role="status">{line}</p>)}
           <input autoFocus aria-label="Причина отключения" placeholder="Причина отключения" value={disableReason}
             maxLength={240} onChange={e=>setDisableReason(e.target.value)} style={inp}/>
           <div style={{alignItems:'center',display:'flex',flexWrap:'wrap',gap:8,marginTop:12}}>
@@ -552,7 +580,7 @@ function UsersPage({
                 <button aria-label="Редактировать" title="Редактировать" onClick={()=>editUser(u)} style={{...btnG,padding:'5px 10px',fontSize:'11px'}}><Edit2 size={11}/></button>
                 {u.twoFactorEnabled&&<button onClick={()=>resetUserTwoFactor?.(u)} title="Сбросить 2FA" style={{...btnG,padding:'5px 8px',fontSize:'11px'}}>2FA</button>}
                 {accessBusy(u) && <span role="status">Сохраняем…</span>}
-                {u.active===false?<button  title={"Включить доступ " + u.name} disabled={accessBusy(u)} aria-label={"Включить доступ " + u.name} onClick={()=>setPendingEnable(u)} style={{...btnGr,padding:'5px 8px',fontSize:'11px'}}><Check size={11}/></button>:u.id!==user.id&&<button disabled={accessBusy(u)} aria-label={"Отключить доступ " + u.name} title="Отключить доступ. История останется в системе." onClick={()=>requestDisable(u)} style={{...btnR,padding:'5px 8px',fontSize:'11px'}}><X size={11}/> Отключить доступ</button>}
+                {u.active===false?<button  title={"Включить доступ " + u.name} disabled={accessBusy(u)} aria-label={"Включить доступ " + u.name} onClick={()=>{setPendingEnable(u); loadAccessPreview(u);}} style={{...btnGr,padding:'5px 8px',fontSize:'11px'}}><Check size={11}/></button>:u.id!==user.id&&<button disabled={accessBusy(u)} aria-label={"Отключить доступ " + u.name} title="Отключить вход. История останется в системе." onClick={()=>requestDisable(u)} style={{...btnR,padding:'5px 8px',fontSize:'11px'}}><X size={11}/> Отключить доступ</button>}
               </div>
             </div>))}
           </div>)}

@@ -3064,4 +3064,18 @@ def init_db():
     except ModuleNotFoundError:
         from features.estimates.active_version import apply_one_active_estimate_schema
     apply_one_active_estimate_schema(cur)
+    try:
+        from backend.features.project_records.lifecycle_schema import (
+            ensure_project_document_lifecycle_schema,
+        )
+    except ModuleNotFoundError:
+        from features.project_records.lifecycle_schema import (
+            ensure_project_document_lifecycle_schema,
+        )
+    lifecycle_cur = conn.cursor()
+    try:
+        ensure_project_document_lifecycle_schema(lifecycle_cur)
+        conn.commit()
+    finally:
+        lifecycle_cur.close()
     conn.close()

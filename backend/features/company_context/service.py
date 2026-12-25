@@ -554,6 +554,12 @@ def resolve_request_company_context(
         client_account_roles=client_account_roles,
     )
     _assert_platform_account_boundary(user, context)
+    if context.get("mode") == "all_companies" and context.get("companies"):
+        # Scope both actor-based reads and SQL filters before computing IDs.
+        # A trial plan alone does not make a company's own data sample data.
+        context = {**context, "companies": [
+            company for company in context["companies"] if not company.get("isDemo")
+        ]}
     return {
         **context,
         "companyIds": company_ids_for_context(context),

@@ -1,6 +1,7 @@
 import {act,fireEvent, render, waitFor} from '@testing-library/react';
 
 import ProjectDocumentsRegistryPanel from './ProjectDocumentsRegistryPanel';
+import {RecordFocus} from '../features/navigation/RecordFocus';
 
 
 const buildProps = (overrides = {}) => ({
@@ -79,6 +80,77 @@ describe('ProjectDocumentsRegistryPanel', () => {
     expect(updater(props.newProjectDoc)).toMatchObject({
       scanUrl:'/tenant-files/41/content',signStatus:'Не подписан',
     });
+  });
+
+  it('keeps archived documents out of the active registry', () => {
+    const props = buildProps({
+      showDocForm: false,
+      user: {name: 'Директор', role: 'директор'},
+      projectDocuments: [
+        {id: 1, projectName: 'Лицей', side: 'customer', docType: 'Договор', number: '1', signStatus: 'Не подписан', archivedAt: ''},
+        {id: 2, projectName: 'Лицей', side: 'customer', docType: 'Акт', number: '2', signStatus: 'Подписан', archivedAt: '2026-12-20'},
+      ],
+    });
+    const {getByText, queryByText} = render(<ProjectDocumentsRegistryPanel {...props}/>);
+    expect(getByText(/Договор № 1/)).toBeInTheDocument();
+    expect(queryByText(/Акт № 2/)).toBeNull();
+    fireEvent.click(getByText('Архив'));
+    expect(getByText(/Акт № 2/)).toBeInTheDocument();
+    expect(queryByText(/Договор № 1/)).toBeNull();
+  });
+
+  it('opens the archive tab when a notification focuses an archived document', async () => {
+    const props = buildProps({
+      showDocForm: false,
+      user: {name: 'Директор', role: 'директор'},
+      projectDocuments: [
+        {id: 1, projectName: 'Лицей', side: 'customer', docType: 'Договор', number: '1', signStatus: 'Не подписан', archivedAt: ''},
+        {id: 2, projectName: 'Лицей', side: 'customer', docType: 'Акт', number: '2', signStatus: 'Подписан', archivedAt: '2026-12-20'},
+      ],
+    });
+    const {getByText, queryByText} = render(
+      <RecordFocus.Provider value={[{recordType: 'document', id: 2}, jest.fn()]}>
+        <ProjectDocumentsRegistryPanel {...props}/>
+      </RecordFocus.Provider>,
+    );
+    await waitFor(() => expect(getByText(/Акт № 2/)).toBeInTheDocument());
+    expect(queryByText(/Договор № 1/)).toBeNull();
+    expect(document.getElementById('project-document-2')).not.toBeNull();
+  });
+
+  it('keeps archived KS-2 acts available for an active KS-3 review', () => {
+    const props = buildProps({
+      showDocForm: false,
+      user: {name: 'Директор', role: 'директор'},
+      projectDocuments: [
+        {id: 40, companyId: 3, projectId: 17, projectName: 'Лицей', side: 'customer', docType: 'Договор',
+          number: '15', signStatus: 'Подписан', partySnapshot: {schemaVersion: 1}, partySnapshotHash: 'a'.repeat(64)},
+        {id: 41, companyId: 3, projectId: 17, projectName: 'Лицей', side: 'customer', docType: 'Акт КС-2',
+          number: '2', signStatus: 'Подписан', amount: 600, scanUrl: '/tenant-files/41/content',
+          basisContractDocumentId: 40, partySnapshotHash: 'b'.repeat(64), archivedAt: '2026-12-20',
+          partySnapshot: {bothSignaturesVerified: true, frozenBy: {role: 'директор'}, source: {fileUrl: '/tenant-files/41/content', fileId: 41}}},
+        {id: 42, companyId: 3, projectId: 17, projectName: 'Лицей', side: 'customer', docType: 'Акт КС-3',
+          number: '3', signStatus: 'На подписи', amount: 600, scanUrl: '/tenant-files/42/content',
+          basisContractDocumentId: 40},
+      ],
+      companyId: 3,
+    });
+    const {getByText} = render(<ProjectDocumentsRegistryPanel {...props}/>);
+    expect(getByText(/КС-2 № 2/)).toBeInTheDocument();
+  });
+
+  it('does not offer scan replacement after the signed copy is fixed', () => {
+    const props = buildProps({
+      showDocForm: false,
+      user: {name: 'Директор', role: 'директор'},
+      projectDocuments: [{
+        id: 9, projectName: 'Лицей', side: 'contractor', docType: 'Акт выполненных работ',
+        number: '7', signStatus: 'Подписан', scanUrl: '/tenant-files/9/content', signedScanUrl: '/tenant-files/9/content',
+      }],
+    });
+    const {container, queryByLabelText} = render(<ProjectDocumentsRegistryPanel {...props}/>);
+    expect(container.querySelector('input[type="file"]')).toBeNull();
+    expect(queryByLabelText('Удалить запись')).toBeNull();
   });
 
   it('starts a clean next version from a frozen customer contract', () => {
@@ -388,7 +460,9 @@ test('site control can read a technical draft without file or deletion actions',
   const props=buildProps({user:{role:'стройконтроль'}, projectDocuments:[doc]});
   const {getByText, container} = render(<ProjectDocumentsRegistryPanel {...props}/>);
   expect(getByText(/Схема № 42/)).toBeInTheDocument();
-  expect(container.querySelector('input,button,select')).toBeNull();
+  expect(container.querySelector('input,select')).toBeNull();
+  expect(container.querySelector('button[aria-label="Удалить запись"]')).toBeNull();
+  expect([...container.querySelectorAll('button')].every(button => ['Активные', 'Архив'].includes(button.textContent))).toBe(true);
 });
 
 jest.mock('../utils/actionDialogs', () => ({
