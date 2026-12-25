@@ -144,17 +144,17 @@ def record_credit(cur, company, source_kind, return_id, actor_id, request_id, nu
 
 
 def _invoice_balance(cur, company, invoice_id):
-    cur.execute("""SELECT amount, paid_amount FROM supplier_invoices
+    cur.execute("""SELECT amount, paid_amount, status FROM supplier_invoices
         WHERE id=%s AND company_id=%s FOR UPDATE""", (invoice_id, company))
     row = cur.fetchone()
     if not row:
         raise HTTPException(404, 'Счёт возврата не найден')
-    amount = Decimal(str(row['amount']))
-    paid = Decimal(str(row['paid_amount'] or 0))
-    effective = amount - credits(cur, company, invoice_id)
-    return dict(amount=amount, paid=paid, effective=effective,
-                remaining=max(Decimal(0), effective - paid),
-                overpaid=max(Decimal(0), paid - effective))
+    from .obligation_registry import is_cancelled, recalculate
+    projected = recalculate(row['amount'], row['paid_amount'] or 0, credits(cur, company, invoice_id),
+                            cancelled=is_cancelled(row.get('status')))
+    return dict(amount=projected['amount'], paid=projected['paidAmount'],
+                effective=projected['effectiveAmount'], remaining=projected['remainingAmount'],
+                overpaid=projected['overpaidAmount'])
 
 
 def _replay_or_conflict(existing, kind, request_id, actor_id, number, day):

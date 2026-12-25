@@ -69,34 +69,32 @@ def prepare(cur, documents, command, original, amount):
     return effective
 
 
-def projection(cur, doc):
+def projection(cur, doc, *, cancelled=False):
+    from .obligation_registry import formatted_fields, recalculate
     reduction=credits(cur,doc['companyId'],doc['id']) if doc['kind']=='invoice' else Decimal(0)
-    effective=doc['amount']-reduction
-    return dict(creditAmount=format(reduction,'.2f'),effectiveAmount=format(effective,'.2f'),
-                remainingAmount=format(max(Decimal(0),effective-doc['paidAmount']),'.2f'),
-                overpaidAmount=format(max(Decimal(0),doc['paidAmount']-effective),'.2f'),
+    projected=recalculate(doc['amount'], doc['paidAmount'], reduction, cancelled=cancelled)
+    return dict(**formatted_fields(projected),
                 settlementsEnabled=os.getenv('SUPPLIER_SETTLEMENTS_ENABLED')=='1' and doc['kind']=='invoice' and available(cur))
 
 
 def invoice_reductions(cur, rows):
     if not rows or not available(cur):
         return {}
+    company_ids = list({row['company_id'] for row in rows})
     cur.execute('''SELECT company_id,document_id,sum(amount) AS amount FROM supplier_payment_operations o
-        WHERE document_kind='invoice' AND document_id=ANY(%s) AND kind='credit'
-          AND NOT EXISTS(SELECT 1 FROM supplier_payment_operations r WHERE r.reverses_id=o.id)
-        GROUP BY company_id,document_id''',([row['id'] for row in rows],))
+        WHERE company_id=ANY(%s) AND document_kind='invoice' AND document_id=ANY(%s) AND kind='credit'
+          AND NOT EXISTS(SELECT 1 FROM supplier_payment_operations r
+                         WHERE r.company_id=o.company_id AND r.reverses_id=o.id)
+        GROUP BY company_id,document_id''',(company_ids, [row['id'] for row in rows]))
     reductions = {(row['company_id'],row['document_id']):row['amount'] for row in cur.fetchall()}
-    for key, amount in main_reductions(cur,[row['id'] for row in rows],list({row['company_id'] for row in rows})).items():
+    for key, amount in main_reductions(cur,[row['id'] for row in rows],company_ids).items():
         reductions[key] = reductions.get(key, Decimal(0)) + amount
     return reductions
 
 
-def invoice_fields(row, reductions):
-    reduction=reductions.get((row['company_id'],row['id']))
-    if reduction is None:
-        return {}
-    effective=row['amount']-reduction
-    paid=row['paid_amount'] or Decimal(0)
-    return dict(creditAmount=float(reduction),effectiveAmount=float(effective),
-                remainingAmount=float(max(Decimal(0),effective-paid)),
-                overpaidAmount=float(max(Decimal(0),paid-effective)))
+def invoice_fields(row, reductions, paid=None):
+    from .obligation_registry import is_cancelled, listed_fields, recalculate
+    reduction=reductions.get((row['company_id'],row['id']), Decimal(0))
+    paid_amount = paid if paid is not None else (row['paid_amount'] or Decimal(0))
+    return listed_fields(recalculate(
+        row['amount'], paid_amount, reduction, cancelled=is_cancelled(row.get('status'))))
