@@ -298,7 +298,8 @@ class RetentionPostgresTests(unittest.TestCase):
         self.assertEqual(self.sql("""SELECT count(*) FROM interim_acts
             WHERE work_journal_ids LIKE %s AND COALESCE(source_type,'')<>'daily_work'
               AND COALESCE(status,'')<>'Аннулирован'""", ('%42%',)), [(1,)])
-        self.assertEqual(self.client.put(f'/interim-acts/{act_id}', json={'status': 'Подписан'}).status_code, 200)
+        self.assertEqual(self.client.put(f'/interim-acts/{act_id}', json={'status': 'Подписан'}).status_code, 400)
+        self.assertEqual(self.client.put(f'/interim-acts/{act_id}', json={'scanUrl': '/test-signed.pdf', 'status': 'Подписан'}).status_code, 200)
         signed_retry = self.client.post('/interim-acts', json=payload)
         self.assertEqual(signed_retry.status_code, 400, signed_retry.text)
         self.assertIn('уже включены', signed_retry.json()['detail'])

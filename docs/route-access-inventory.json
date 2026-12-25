@@ -7622,6 +7622,27 @@
         }
       ],
       "methods": [
+        "PUT"
+      ],
+      "path": "/staff/{staff_id}/assignments"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "_current_user",
+          "roles": [
+            "директор",
+            "зам_директора"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "POST"
       ],
       "path": "/staff/{staff_id}/documents"

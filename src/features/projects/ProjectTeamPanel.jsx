@@ -1,11 +1,23 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ROLE_LABELS } from '../../constants/roles';
-import { projectTeamFromStaff } from '../../utils/projectTeamUtils';
+import {
+  canManageProjectTeam,
+  projectTeamFromStaff,
+  staffAssignmentPayload,
+  staffCurrentlyAssignedToProject,
+  staffDisplayName,
+  staffHasActiveCompanyBinding,
+} from '../../utils/projectTeamUtils';
 
 const roleLabel = (role) => ROLE_LABELS[role] || role;
 
-function MemberRow({ C, member, archived }) {
+function MemberRow({ C, member, archived, canManage, busy, onRemove, onRoleChange, actorRole }) {
   const packages = (member.packages || []).filter(Boolean);
+  const roleOptions = Object.keys(ROLE_LABELS).filter((role) => {
+    if (['заказчик', 'поставщик', 'system_owner'].includes(role)) return false;
+    if (actorRole === 'зам_директора' && ['директор', 'зам_директора'].includes(role)) return false;
+    return true;
+  });
   return (
     <div
       data-testid={archived ? 'project-team-archive-member' : 'project-team-active-member'}
@@ -30,6 +42,31 @@ function MemberRow({ C, member, archived }) {
           {'Зона ответственности: ' + packages.join(', ')}
         </p>
       )}
+      {canManage && !archived && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
+          {member.accessActive && member.systemRole && (
+            <select
+              aria-label={'Роль на объекте — ' + member.name}
+              value={member.systemRole}
+              disabled={busy}
+              onChange={(event) => onRoleChange(member, event.target.value)}
+              style={{ fontSize: '12px', padding: '4px 6px' }}
+            >
+              {roleOptions.map(role => (
+                <option key={role} value={role}>{roleLabel(role)}</option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onRemove(member)}
+            style={{ fontSize: '12px', padding: '4px 8px' }}
+          >
+            Снять с объекта
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -43,11 +80,71 @@ export default function ProjectTeamPanel({
   staff = [],
   companyId,
   staffAvailable = true,
+  canManage = false,
+  actorRole = '',
+  API = '',
+  refreshData,
 }) {
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [selectedStaffId, setSelectedStaffId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   const team = projectTeamFromStaff({ staff, project, companyId });
+  const manage = Boolean(canManage && canManageProjectTeam(actorRole) && project?.name);
+  const candidates = useMemo(() => (
+    (staff || []).filter((row) => {
+      if (!row || Number(row.companyId) !== Number(companyId)) return false;
+      if (['Уволен', 'Уволена', 'Архив'].includes(String(row.status || '').trim())) return false;
+      return !staffCurrentlyAssignedToProject(row, project);
+    })
+  ), [staff, companyId, project]);
 
   if (!staffAvailable) return null;
+
+  const writeAssignment = async (row, payload) => {
+    if (!row?.id || !API) return;
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch(API + '/staff/' + row.id + '/assignments', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(companyId ? { 'X-Company-Id': String(companyId), 'X-Company-Mode': 'company' } : {}),
+        },
+        body: JSON.stringify(payload),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(typeof body.detail === 'string' ? body.detail : 'Не удалось сохранить назначение');
+      }
+      if (typeof refreshData === 'function') await refreshData('projects', { afterWrite: true });
+    } catch (err) {
+      setError(err.message || 'Не удалось сохранить назначение');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const assignSelected = async () => {
+    const row = (staff || []).find(item => String(item.id) === String(selectedStaffId));
+    if (!row) return;
+    await writeAssignment(row, staffAssignmentPayload(row, project.name, { assign: true }));
+    setSelectedStaffId('');
+  };
+
+  const removeMember = async (member) => {
+    const row = (staff || []).find(item => item.id === member.id);
+    if (!row) return;
+    await writeAssignment(row, staffAssignmentPayload(row, project.name, { assign: false }));
+  };
+
+  const changeRole = async (member, nextRole) => {
+    const row = (staff || []).find(item => item.id === member.id);
+    if (!row || !staffHasActiveCompanyBinding(row) || nextRole === member.systemRole) return;
+    const payload = staffAssignmentPayload(row, project.name, { assign: true });
+    await writeAssignment(row, { ...payload, systemRole: nextRole });
+  };
 
   return (
     <section
@@ -63,12 +160,52 @@ export default function ProjectTeamPanel({
       <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '10px' }}>
         Команда объекта
       </b>
+      {manage && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+          <select
+            aria-label="Сотрудник для назначения на объект"
+            value={selectedStaffId}
+            disabled={busy}
+            onChange={(event) => setSelectedStaffId(event.target.value)}
+            style={{ fontSize: '12px', padding: '6px 8px', minWidth: isMobile ? '100%' : '220px' }}
+          >
+            <option value="">Назначить сотрудника</option>
+            {candidates.map(row => (
+              <option key={row.id} value={row.id}>
+                {staffDisplayName(row) + (
+                  !staffHasActiveCompanyBinding(row) && String(row.project || '').trim()
+                    ? ' · сейчас: ' + String(row.project).trim()
+                    : ''
+                )}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={busy || !selectedStaffId}
+            onClick={assignSelected}
+            style={{ ...btnG, padding: '6px 10px', fontSize: '12px' }}
+          >
+            Добавить в команду
+          </button>
+        </div>
+      )}
+      {error && <p role="alert" style={{ color: C.danger || '#b91c1c', fontSize: '12px' }}>{error}</p>}
       <div
         data-testid="project-team-active"
         style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fit,minmax(220px,1fr))', gap: '8px' }}
       >
         {team.active.map(member => (
-          <MemberRow key={'active-' + member.id} C={C} member={member} />
+          <MemberRow
+            key={'active-' + member.id}
+            C={C}
+            member={member}
+            canManage={manage}
+            busy={busy}
+            actorRole={actorRole}
+            onRemove={removeMember}
+            onRoleChange={changeRole}
+          />
         ))}
       </div>
       {!team.active.length && (

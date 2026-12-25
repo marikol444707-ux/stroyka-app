@@ -1308,7 +1308,6 @@ def _confirmed_execution_total_for_act(cur, master_id, master_name, project, wor
         return row.get(key, 0) if isinstance(row, dict) else row[0]
 
     package = (work_package or "Основная").strip() or "Основная"
-    name = (master_name or "").strip().lower()
     cur.execute(
         f"""SELECT COALESCE(SUM({amount_column("work_journal", "execution_total", cur)}),0) AS total
            FROM work_journal
@@ -1317,8 +1316,8 @@ def _confirmed_execution_total_for_act(cur, master_id, master_name, project, wor
              AND status='Подтверждено'
              AND (room_id IS NOT NULL OR COALESCE(NULLIF(room_name,''),'') <> '')
              AND date BETWEEN %s AND %s
-             AND ((%s::int IS NOT NULL AND {journal_staff_id_sql()}=%s) OR (%s::int IS NULL AND LOWER(TRIM(COALESCE(master_name,'')))=%s))""",
-        (company_id, project, package, period_start, period_end, master_id, master_id, master_id, name),
+             AND %s::int IS NOT NULL AND {journal_staff_id_sql()}=%s""",
+        (company_id, project, package, period_start, period_end, master_id, master_id),
     )
     confirmed_total = cents(scalar(cur.fetchone()) or 0)
     cur.execute(
@@ -1330,8 +1329,8 @@ def _confirmed_execution_total_for_act(cur, master_id, master_name, project, wor
              AND period_end=%s
              AND COALESCE(status,'') <> 'Аннулирован'
              AND COALESCE(source_type,'') <> %s
-             AND ((%s::int IS NOT NULL AND master_id=%s) OR (%s::int IS NULL AND LOWER(TRIM(COALESCE(master_name,'')))=%s))""",
-        (company_id, project, package, period_start, period_end, DAILY_WORK_ACT_SOURCE_TYPE, master_id, master_id, master_id, name),
+             AND %s::int IS NOT NULL AND master_id=%s""",
+        (company_id, project, package, period_start, period_end, DAILY_WORK_ACT_SOURCE_TYPE, master_id, master_id),
     )
     already_acted = cents(scalar(cur.fetchone()) or 0)
     return max(0, confirmed_total - already_acted)

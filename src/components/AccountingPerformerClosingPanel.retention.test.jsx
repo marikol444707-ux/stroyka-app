@@ -11,7 +11,7 @@ test.each([[0,0,0],[2000,0,0],[0,500,0],[2000,500,200]])('closing and printed ac
  const work={id:1,companyId:4,masterId:100,masterName:'Тестовый подрядчик',project:'Объект',
   workPackage:'Отделка',roomName:'Комната',status:'Подтверждено',date:month+'-01',quantity:1,executionTotal:10000};
  const savedAct={id:10,companyId:4,masterId:100,masterName:work.masterName,project:work.project,
-  workPackage:work.workPackage,periodStart:month+'-01',periodEnd:end,totalAmount:10000,paidAmount:0,
+  workPackage:work.workPackage,periodStart:month+'-01',periodEnd:end,status:'Подписан',totalAmount:10000,paidAmount:0,
   advanceAmount,retentionAmount,retentionReleased,remainingAmount:10000-advanceAmount-retentionAmount+retentionReleased,workJournalIds:[1]};
  render(<AccountingPerformerClosingPanel C={{}} card={{}} inp={{}} projects={[]} listSearch=""
   staff={[{id:100,name:work.masterName,role:'подрядчик'}]} workJournal={[work]} interimActs={[savedAct]}/>);

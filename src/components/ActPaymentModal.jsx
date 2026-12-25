@@ -1,5 +1,5 @@
 import SubmitButton from './common/SubmitButton';
-import { actRemaining, actAdvance, actRetention, actToolDeduction } from '../utils/actSettlement';
+import { actOperationalRemaining, actAdvance, actRetention, actToolDeduction } from '../utils/actSettlement';
 import NpdReceipt, {completeReceipt,isNpd} from '../features/payments/NpdReceipt';
 import React from 'react';
 import { Check } from 'lucide-react';
@@ -30,7 +30,7 @@ export default function ActPaymentModal({
       <div style={{...card,padding:'30px',width:'440px',maxWidth:'96vw',maxHeight:'90vh',overflow:'auto',boxSizing:'border-box'}}>
         <h3 style={{color:C.text,marginBottom:'5px',fontWeight:'700'}}>Добавить оплату</h3>
         <p style={{color:C.textSec,fontSize:'13px',marginBottom:'15px'}}>{'Акт №'+showPayActModal.id+' · '+showPayActModal.masterName}</p>
-        <p>Зачтён аванс: {formatRub(actAdvance(showPayActModal))} · Остаток по акту: {formatRub(actRemaining(showPayActModal))}</p>
+        <p>Зачтён аванс: {formatRub(actAdvance(showPayActModal))} · Остаток по акту: {formatRub(actOperationalRemaining(showPayActModal))}</p>
         <p>Гарантийное удержание: {formatRub(actRetention(showPayActModal))}. Освобождается отдельно в разделе «Закрытие» после проверки договора.</p>
         <p>Удержано за инструмент: {formatRub(actToolDeduction(showPayActModal))}</p>
         <FormErrorNotice message={newPayment.saveError} onClose={() => setNewPayment({...newPayment, saveError: ''})} />
