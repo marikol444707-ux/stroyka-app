@@ -15,6 +15,22 @@ import { createSupervisorActForm } from '../features/documents/projectDocumentIn
 import { confirmedQualityJournalRows, qualityJournalOwnerId } from '../utils/projectObjectLinksUtils';
 import { qualityJournalScopeKey } from '../utils/qualityJournalScope';
 
+const SUPERVISOR_WORK_LINKS = [
+  ['Работы', 'supervisor-works'],
+  ['Журнал работ', 'supervisor-journal'],
+  ['Предписания', 'supervisor-remarks-list'],
+  ['Новое предписание', 'supervisor-remarks'],
+  ['АОСР', 'supervisor-acts'],
+  ['Акты осмотра', 'supervisor-inspections'],
+  ['Входной контроль', 'supervisor-materials'],
+];
+
+function openWorkSection(id) {
+  const target = document.getElementById(id);
+  if (!target) return;
+  target.scrollIntoView?.({ block: 'start' });
+  target.focus({ preventScroll: true });
+}
 
 export default function SupervisorCabinetPage(props) {
   const businessZone = useCompanyZone();
@@ -106,10 +122,11 @@ export default function SupervisorCabinetPage(props) {
             Выйти
           </button>
         </div>
-        <nav aria-label="Меню" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
-          <button type="button" onClick={() => document.getElementById('supervisor-works')?.scrollIntoView({ block: 'start' })} style={btnG}>Работы</button>
-          <button type="button" onClick={() => document.getElementById('supervisor-remarks')?.scrollIntoView({ block: 'start' })} style={btnG}>Предписания</button>
-          <button type="button" onClick={() => document.getElementById('supervisor-acts')?.scrollIntoView({ block: 'start' })} style={btnG}>Акты</button>
+        <nav id="supervisor-menu" tabIndex={-1} aria-label="Меню" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,132px),1fr))', gap: '8px', marginBottom: '16px' }}>
+          {SUPERVISOR_WORK_LINKS.map(([label,id]) => (
+            <button key={id} type="button" disabled={!myProject} aria-controls={myProject ? id : undefined}
+              onClick={() => openWorkSection(id)} style={{...btnG,minHeight:44,minWidth:0,overflowWrap:'anywhere',whiteSpace:'normal'}}>{label}</button>
+          ))}
         </nav>
 
         {!myProject ? (
@@ -120,6 +137,7 @@ export default function SupervisorCabinetPage(props) {
           <div>
             <div
               id="supervisor-works"
+              tabIndex={-1}
               style={{
                 ...card,
                 padding: '16px',
@@ -297,7 +315,7 @@ export default function SupervisorCabinetPage(props) {
                   <p style={{ color: C.textMuted, fontSize: '12px' }}>Нет чек-листов</p>
                 )}
               </div>
-              <div style={{ ...card, padding: '16px' }}>
+              <div id="supervisor-remarks-list" tabIndex={-1} style={{ ...card, padding: '16px' }}>
                 <b style={{ color: C.text, fontSize: '13px', display: 'block', marginBottom: '10px' }}>⚠️ Предписания</b>
                 {prescriptionsList
                   .filter((prescription) => prescription.projectId ? prescription.projectId === myProject.id : prescription.projectName === myProject.name)
@@ -367,7 +385,7 @@ export default function SupervisorCabinetPage(props) {
               </div>
             </div>
 
-            <div id="supervisor-remarks" style={{ ...card, padding: '20px', marginBottom: '16px' }}>
+            <div id="supervisor-remarks" tabIndex={-1} style={{ ...card, padding: '20px', marginBottom: '16px' }}>
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>⚠️ Выдать предписание</b>
               <textarea id="pres_desc_tn" placeholder="Описание нарушения *" style={{ ...inp, height: '80px' }} />
               <div className="grid-2-mobile-1" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
@@ -509,7 +527,7 @@ export default function SupervisorCabinetPage(props) {
               </button>
             </div>
 
-            <div id="supervisor-acts" style={{ ...card, padding: '20px', marginBottom: '16px' }}>
+            <div id="supervisor-acts" tabIndex={-1} style={{ ...card, padding: '20px', marginBottom: '16px' }}>
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>
                 🔒 Акты освидетельствования скрытых работ (АОСР)
               </b>
@@ -594,7 +612,7 @@ export default function SupervisorCabinetPage(props) {
               })()}
             </div>
 
-            <div style={{ ...card, padding: '20px', marginBottom: '16px' }}>
+            <div id="supervisor-inspections" tabIndex={-1} style={{ ...card, padding: '20px', marginBottom: '16px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
                 <b style={{ color: C.text, fontSize: '14px' }}>📝 Мои акты осмотра / обследования</b>
                 <button type="button" aria-expanded={showForm === 'svact'} onClick={() => setShowForm(showForm === 'svact' ? false : 'svact')} style={{ ...btnO, minHeight: 40, padding: '8px 12px', fontSize: '13px' }}>
@@ -854,7 +872,7 @@ export default function SupervisorCabinetPage(props) {
               })()}
             </div>
 
-            <div style={{ ...card, padding: '20px', marginBottom: '16px' }}>
+            <div id="supervisor-materials" tabIndex={-1} style={{ ...card, padding: '20px', marginBottom: '16px' }}>
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>📦 Входной контроль материалов</b>
               {(() => {
                 const { rows, issue } = confirmedQualityJournalRows({
@@ -916,7 +934,7 @@ export default function SupervisorCabinetPage(props) {
               })()}
             </div>
 
-            <div style={{ ...card, padding: '20px' }}>
+            <div id="supervisor-journal" tabIndex={-1} style={{ ...card, padding: '20px' }}>
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>📖 Журнал работ</b>
               {workJournal
                 .filter((entry) => journalRowMatchesProject(entry, myProject))
@@ -933,6 +951,7 @@ export default function SupervisorCabinetPage(props) {
                 <p style={{ color: C.textMuted, fontSize: '12px' }}>Записей нет</p>
               )}
             </div>
+            <button type="button" style={{...btnG,minHeight:44,marginTop:12}} onClick={() => openWorkSection('supervisor-menu')}>К меню</button>
           </div>
         )}
       </div>
