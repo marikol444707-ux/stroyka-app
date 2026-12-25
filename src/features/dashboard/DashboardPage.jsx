@@ -372,7 +372,7 @@ export default function DashboardPage({
               ? projectProfit(p, bs.total) : null;
             const { percent: realProg, label } = readings[index];
             return (
-              <div key={p.id} onClick={()=>{safeSetExpandedProject(p.id);safeNavigateTo('projects');}} className="dashboard-project-preview" style={{padding:isMobile?'10px':'16px',borderRadius:isMobile?'10px':'18px',minWidth:0,background:'rgba(30,41,59,.62)',border:'1px solid rgba(148,163,184,.18)',marginBottom:isMobile?'8px':'10px',cursor:'pointer'}}>
+              <div key={p.id} onClick={()=>{safeNavigateTo('projects');safeSetExpandedProject(p.id);}} className="dashboard-project-preview" style={{padding:isMobile?'10px':'16px',borderRadius:isMobile?'10px':'18px',minWidth:0,background:'rgba(30,41,59,.62)',border:'1px solid rgba(148,163,184,.18)',marginBottom:isMobile?'8px':'10px',cursor:'pointer'}}>
                 <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:isMobile?'8px':'12px'}}>
                   <div style={{minWidth:0,overflowWrap:'anywhere'}}><div style={{fontWeight:'800',fontSize:isMobile?'14px':'15px',color:'#f8fafc'}}>{p.name}</div><div style={{color:'#94a3b8',fontSize:'12px',marginTop:'3px'}}>{p.client||'Без заказчика'} · {p.status}</div></div>
                   <span style={{display:'inline-flex',borderRadius:'999px',padding:'4px 10px',fontSize:'11px',fontWeight:'700',background:'rgba(234,88,12,.14)',color:'#fdba74',border:'1px solid rgba(234,88,12,.32)',whiteSpace:'nowrap'}}>{realProg === null ? '—' : realProg + '%'}</span>

@@ -1,3 +1,4 @@
+import { buildAppMenuItems } from './AppMenuItems';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { readFileSync } from 'fs';
 import path from 'path';
@@ -16,7 +17,7 @@ jest.mock('./AppProjectEditModals', () => () => null);
 jest.mock('./AppSecondaryPages', () => () => null);
 jest.mock('./AppWorkflowModals', () => () => null);
 
-const menuItems = [{id:'dashboard', label:'Главная'}, {id:'projects', label:'Проекты'}, {id:'warehouse',label:'Склад'}];
+const menuItems = buildAppMenuItems().filter(item => ['dashboard', 'projects', 'warehouse'].includes(item.id));
 const css = readFileSync(path.join(__dirname, '../styles/safeArea.css'), 'utf8');
 
 function shell(isMobile, activePage='dashboard', navProps={}) {
@@ -46,11 +47,11 @@ test('mobile navigation is the non-scrolling flex sibling of the page, not a vie
 test('page switching remains available, with no second safe-area spacer in content', () => {
   const navigateTo=jest.fn();
   const {container,rerender}=render(shell(true,'dashboard',{navigateTo}));
-  fireEvent.click(screen.getByRole('button',{name:'Проекты'}));
+  fireEvent.click(screen.getByRole('button',{name:'Объекты'}));
   expect(navigateTo).toHaveBeenCalledWith('projects');
   rerender(shell(true,'projects',{navigateTo}));
   const nav=screen.getByRole('navigation',{name:'Нижнее меню'});
-  expect(nav.querySelector('[aria-current="page"]')).toHaveTextContent('Проекты');
+  expect(nav.querySelector('[aria-current="page"]')).toHaveTextContent('Объекты');
   expect(container.querySelector('.app-scroll-content').style.paddingBottom).toBe('16px');
   rerender(shell(false,'projects'));
   expect(container.querySelector('.app-authenticated-shell')).not.toHaveClass('app-authenticated-shell--mobile');
