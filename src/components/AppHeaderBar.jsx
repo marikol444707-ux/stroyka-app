@@ -4,7 +4,7 @@ import { Menu, MessageSquare, Search, Settings, Zap } from 'lucide-react';
 import { C as DEFAULT_C } from '../constants/uiTheme';
 import { CompanyContextSwitcher } from '../features/company-context';
 import NotificationsDropdown from './NotificationsDropdown';
-import { menuPageLabel } from './AppMenuItems';
+import { controlNavigationRole, menuPageLabel } from './AppMenuItems';
 
 export default function AppHeaderBar({
   C,
@@ -87,7 +87,7 @@ export default function AppHeaderBar({
     <div className="app-header-bar safe-top-bar" style={{'--safe-pad-top':phoneLike?'6px':compact?'10px':'12px','--safe-pad-bottom':phoneLike?'6px':compact?'10px':'12px','--safe-pad-x':compact?'12px':'24px',backgroundColor:theme.bgWhite,borderBottom:'1.5px solid '+theme.border,display:'flex',alignItems:compact?'flex-start':'center',gap:phoneLike?'6px':compact?'8px':'15px',flexWrap:'wrap',flexShrink:0,boxShadow:'0 1px 3px rgba(0,0,0,0.04)',width:'100%',maxWidth:'100vw',minWidth:0,boxSizing:'border-box',overflow:phoneLike?'hidden':'visible',justifyContent:compact?'flex-start':'space-between'}}>
       <button aria-label="Открыть меню" onClick={()=>openSidebar(true)} title="Открыть меню" style={headerButtonStyle}><Menu size={18}/></button>
       <div style={{width:'8px',height:'32px',borderRadius:'4px',background:'linear-gradient(135deg,#f97316,#ea580c)',flexShrink:0,display:phoneLike?'none':'block'}}/>
-      <h2 style={{margin:0,color:theme.text,fontSize:phoneLike?'17px':'18px',lineHeight:1.2,fontWeight:'700',flex:compact?'1 1 calc(100% - 56px)':'1 1 auto',minWidth:0,alignSelf:'center',whiteSpace:phoneLike?'normal':'nowrap',overflow:'hidden',textOverflow:'ellipsis',overflowWrap:'anywhere',maxWidth:phoneLike?'calc(100vw - 92px)':'none'}}>{menuPageLabel(menuList, activePage)||'СтройКа'}</h2>
+      <h2 style={{margin:0,color:theme.text,fontSize:phoneLike?'17px':'18px',lineHeight:1.2,fontWeight:'700',flex:compact?'1 1 calc(100% - 56px)':'1 1 auto',minWidth:0,alignSelf:'center',whiteSpace:phoneLike?'normal':'nowrap',overflow:'hidden',textOverflow:'ellipsis',overflowWrap:'anywhere',maxWidth:phoneLike?'calc(100vw - 92px)':'none'}}>{menuPageLabel(menuList, activePage, controlNavigationRole(user, companyContext))||'СтройКа'}</h2>
       <div style={{flex:compact?'1 1 100%':'0 1 320px',maxWidth:compact?'none':'320px',position:'relative',order:compact?3:0,display:phoneLike?'none':'block',minWidth:0}}>
         <Search size={15} style={{position:'absolute',left:'10px',top:'50%',transform:'translateY(-50%)',color:theme.textMuted}}/>
         <input placeholder="Поиск..." value={globalSearch} onChange={e=>{changeGlobalSearch(e.target.value);toggleSearch(e.target.value.length>=2);}} onBlur={()=>setTimeout(()=>toggleSearch(false),200)} style={{...inp,marginBottom:0,paddingLeft:'32px',fontSize:'13px'}}/>
