@@ -137,7 +137,7 @@ def parse_access_mode(value, role):
 
 def _iso(value):
     if isinstance(value, datetime):
-        return value.isoformat(sep=" ")
+        return value.isoformat() if value.tzinfo is not None else value.isoformat(sep=" ")
     if value in (None, ""):
         return None
     return str(value)
@@ -381,8 +381,10 @@ def list_support_access(cur, company_id=None, actor_user_id=None, *, include_jou
         )
     cur.execute(
         """SELECT s.id, s.company_id, s.platform_account_id, s.actor_user_id, s.actor_name,
-                  s.actor_role, s.reason, s.access_mode, s.status, s.expires_at, s.opened_at,
-                  s.closed_at, c.name AS company_name,
+                  s.actor_role, s.reason, s.access_mode, s.status,
+                  s.expires_at::timestamptz AS expires_at,
+                  s.opened_at::timestamptz AS opened_at,
+                  s.closed_at::timestamptz AS closed_at, c.name AS company_name,
                   (s.status='active' AND s.expires_at > NOW()) AS still_valid
            FROM support_data_access_sessions s
            JOIN companies c ON c.id=s.company_id

@@ -12,7 +12,7 @@ test('director sees who is viewing the company and the past visits', async () =>
   global.fetch = jest.fn(async () => ({
     ok: true,
     json: async () => ({
-      active: [{id: 8, actorName: 'Ирина', expiresAt: '2026-12-11T18:00:00', accessMode: 'read'}],
+      active: [{id: 8, actorName: 'Ирина', expiresAt: new Date(Date.now() + 60000).toISOString(), accessMode: 'read'}],
       history: [{id: 3, actorName: 'Владелец', openedAt: '2026-12-01T10:00:00', reason: 'проверяли договор'}],
     }),
   }));
@@ -23,7 +23,7 @@ test('director sees who is viewing the company and the past visits', async () =>
       companyContext={{mode: 'company', selectedCompanyId: 1}}
     />,
   );
-  expect(await screen.findByText(/Сейчас сотрудник поддержки Ирина просматривает данные \(до/)).toBeInTheDocument();
+  expect(await screen.findByText(/Поддержка · Ирина · только просмотр до/)).toBeInTheDocument();
   expect(screen.getByRole('region', {name: 'Прошлые входы поддержки'})).toBeInTheDocument();
   expect(screen.getByText(/проверяли договор/)).toBeInTheDocument();
   expect(global.fetch).toHaveBeenCalledWith(
