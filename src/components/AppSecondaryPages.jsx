@@ -1,4 +1,5 @@
 import React from 'react';
+import { projectIsClosed } from '../features/estimates/estimateProjectScope';
 import {
   ActivityLogPage,
   AnalyticsPage,
@@ -12,7 +13,7 @@ import {
 
 export default function AppSecondaryPages({ activePage, ui, constants, state, actions }) {
   const { API, C, badge, btnB, btnG, btnO, btnR, card, inp, isMobile, tbl, tblC, tblH } = ui;
-  const { CRM_STAGES, EXPENSE_CATEGORIES, ROLE_LABELS, WEATHER_CONDITIONS } = constants;
+  const { CRM_STAGES, EXPENSE_CATEGORIES, ROLE_LABELS } = constants;
   const {
     accountablePayments,
     activityLog,
@@ -36,7 +37,6 @@ export default function AppSecondaryPages({ activePage, ui, constants, state, ac
     newClient,
     newCompanyDoc,
     newLead,
-    newWeather,
     ownExpenses,
     projects,
     settingsTab,
@@ -46,13 +46,11 @@ export default function AppSecondaryPages({ activePage, ui, constants, state, ac
     user,
     users,
     weatherLog,
-    weatherTab,
     workJournal,
   } = state;
   const {
     appendPhotos,
     acceptAiTask,
-    buildJPRContent,
     canAccess,
     closeAiTask,
     createAiTask,
@@ -62,60 +60,53 @@ export default function AppSecondaryPages({ activePage, ui, constants, state, ac
     isFinanceRole,
     loadAll,
     matchSearch,
+    navigateTo,
     roleColor,
     saveClient,
     saveCompanyRequisites,
     saveLead,
-    saveWeather,
     sendCompanyChatMessage,
     setCompanyChatMessage,
     setCompanyReqForm,
     setCompanyRequisites,
     setEditingItem,
     setExpandedClient,
+    setExpandedProject,
+    setActiveProjectTab,
+    setActiveTabGroup,
+    setShowArchive,
     setLeads,
     setListSearch,
     setNewClient,
     setNewCompanyDoc,
     setNewLead,
-    setNewWeather,
     setReportingPayment,
     setSettingsTab,
     setShowForm,
     setShowOwnExpenseForm,
     setShowPhotoModal,
-    setWeatherTab,
     showPreview,
     openAiTaskAction,
     refreshData,
     submitAiTaskReport,
     uploadPhoto,
+    visibleProjects,
   } = actions;
   const isFinanceUser = typeof isFinanceRole === 'function' ? isFinanceRole() : Boolean(isFinanceRole);
 
   return (
     <>
       {activePage === 'weather' && (
-        <WeatherPage
-          C={C}
-          WEATHER_CONDITIONS={WEATHER_CONDITIONS}
-          btnB={btnB}
-          btnG={btnG}
-          btnO={btnO}
-          buildJPRContent={buildJPRContent}
-          card={card}
-          inp={inp}
-          newWeather={newWeather}
-          projects={projects}
-          saveWeather={saveWeather}
-          setNewWeather={setNewWeather}
-          setShowForm={setShowForm}
-          setWeatherTab={setWeatherTab}
-          showForm={showForm}
-          showPreview={showPreview}
+        <WeatherPage C={C} btnG={btnG} card={card}
+          projects={companyContext?.mode==='company'&&typeof visibleProjects==='function'?visibleProjects(projects).filter(p=>Number(p.companyId??p.company_id)===Number(companyContext.selectedCompanyId)):[]}
           weatherLog={weatherLog}
-          weatherTab={weatherTab}
-          workJournal={workJournal}
+          openProjectWeather={canAccess?.('projects') ? project=>{
+            navigateTo('projects');
+            setExpandedProject(project.id);
+            setActiveProjectTab('Погода');
+            setActiveTabGroup('work');
+            setShowArchive(projectIsClosed(project));
+          } : undefined}
         />
       )}
 
