@@ -34,6 +34,27 @@ export const PEOPLE_PAGES = [
   { id: 'users', label: 'Доступ' },
 ];
 
+export const CONTROL_PAGES = [
+  { id: 'analytics', label: 'Сводка' },
+  { id: 'accounting', label: 'Деньги и долги' },
+  { id: 'activitylog', label: 'Журнал действий' },
+];
+
+export const controlNavigationRole = (user, companyContext) => {
+  const company = companyContext?.selectedCompany ||
+    (companyContext?.companies?.length === 1 ? companyContext.companies[0] : null);
+  return company?.role || user?.role || '';
+};
+
+const isControlRole = role => ['директор', 'зам_директора'].includes(role);
+const hasControlPage = id => CONTROL_PAGES.some(page => page.id === id);
+
+export const controlMenuTabs = (items = [], role) => {
+  if (!isControlRole(role)) return [];
+  const allowed = new Set((Array.isArray(items) ? items : []).filter(Boolean).map(item => item.id));
+  return CONTROL_PAGES.filter(page => allowed.has(page.id));
+};
+
 export const peopleMenuTabs = (items = []) => {
   const allowed = new Set((Array.isArray(items) ? items : []).filter(Boolean).map(item => item.id));
   return PEOPLE_PAGES.filter(page => allowed.has(page.id));
@@ -42,22 +63,30 @@ export const peopleMenuTabs = (items = []) => {
 export const isMenuItemActive = (item, activePage) =>
   (item.pageIds || [item.id]).includes(activePage);
 
-export const menuPageLabel = (items, activePage) => {
+export const menuPageLabel = (items, activePage, role) => {
   const item = (Array.isArray(items) ? items : []).find(row => row?.id === activePage);
   if (!item) return undefined;
+  if (isControlRole(role) && hasControlPage(activePage)) return 'Контроль';
   return PEOPLE_PAGES.some(page => page.id === activePage) ? 'Люди' : item.label;
 };
 
-export const groupMenuItems = (items = []) => {
+export const groupMenuItems = (items = [], role) => {
   const rows = Array.isArray(items) ? items.filter(Boolean) : [];
   const byId = new Map(rows.map(item => [item.id, item]));
   const used = new Set();
-  const groups = MENU_GROUPS.map(group => {
+  const control = isControlRole(role);
+  const config = control ? MENU_GROUPS.flatMap(group => {
+    const rest = { ...group, pages: group.pages.filter(id => !hasControlPage(id)) };
+    return group.id === 'money' ? [
+      { id: 'control', label: 'Контроль', pages: CONTROL_PAGES.map(page => page.id) }, rest,
+    ] : [rest];
+  }) : MENU_GROUPS;
+  const groups = config.map(group => {
     const groupItems = group.pages.map(id => byId.get(id)).filter(Boolean);
     groupItems.forEach(item => used.add(item.id));
-    if (group.id === 'people' && groupItems.length) {
+    if (['people','control'].includes(group.id) && groupItems.length) {
       return { id: group.id, label: group.label, standalone: true, items: [{
-        ...groupItems[0], label: 'Люди', pageIds: groupItems.map(item => item.id),
+        ...groupItems[0], label: group.label, pageIds: groupItems.map(item => item.id),
       }] };
     }
     return { id: group.id, label: group.label, items: groupItems };
