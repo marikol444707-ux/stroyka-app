@@ -134,6 +134,9 @@ class StaffRoutesTest(unittest.TestCase):
             ("PUT", "/staff/{id}"),
             ("PUT", "/staff/{staff_id}/assignments"),
             ("DELETE", "/staff/{id}"),
+            ("GET", "/staff/{staff_id}/lifecycle"),
+            ("POST", "/staff/{staff_id}/disable-login"),
+            ("POST", "/staff/{staff_id}/restore"),
             ("GET", "/staff/{staff_id}/profile"),
             ("POST", "/staff/{staff_id}/documents"),
             ("DELETE", "/staff-documents/{doc_id}"),
@@ -690,17 +693,25 @@ class StaffRoutesTest(unittest.TestCase):
             "project": "Объект",
             "email_work": "",
             "email_personal": "",
+            "status": "Активен",
+            "fired_date": None,
         }
         app, conn, cursor = build([
+            {"row": {"id": 5}},
+            {"row": {"user_id": 42}},
+            {"row": {"id": 42}},
+            {"rows": [{"id": 1}]},
+            {"row": {"id": 5}},
             {"row": staff_row},
             {"rowcount": 1},
             {"rows": [{"id": 42}]},
-            {"rows": [{"id": 42}]},
+            {"row": {"shared": False, "company_id": 4}},
+            {"rowcount": 1},
         ])
-        with patch("backend.features.staff.routes._revoke_user_sessions") as revoke:
+        with patch("backend.features.staff.routes._revoke_user_sessions", return_value=1) as revoke:
             result = call(app.routes[("DELETE", "/staff/{id}")], id=5)
         self.assertEqual(result["status"], "Уволен")
-        lookup_sql, lookup_params = cursor.calls[0]
+        lookup_sql, lookup_params = cursor.calls[5]
         self.assertIn("company_id=%s", lookup_sql)
         self.assertIn("company_scope_verified IS TRUE", lookup_sql)
         self.assertIn("FOR UPDATE", lookup_sql)
@@ -709,13 +720,13 @@ class StaffRoutesTest(unittest.TestCase):
         self.assertEqual(len(membership_calls), 1)
         self.assertIn("membership.staff_id=%s", membership_calls[0][0])
         self.assertEqual(membership_calls[0][1], (4, 5, []))
-        global_email_updates = [
+        private_disable = [
             item for item in cursor.calls
-            if item[0].startswith("UPDATE users SET active=FALSE")
-            and "NOT EXISTS" not in item[0]
+            if item[0].startswith("UPDATE public.users SET active=FALSE")
         ]
-        self.assertEqual(global_email_updates, [])
-        revoke.assert_not_called()
+        self.assertEqual(len(private_disable), 1)
+        self.assertEqual(private_disable[0][1], (42,))
+        revoke.assert_called_once()
         self.assertEqual(conn.commits, 1)
 
     def test_foreign_or_quarantined_staff_profile_is_not_found(self):
