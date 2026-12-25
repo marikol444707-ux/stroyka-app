@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import DashboardPage from './DashboardPage';
 import { projectPaymentSignedAmountValue } from '../../utils/projectPaymentUtils';
+import { selectableActiveProjectsForUser } from '../../utils/accessUtils';
 
 const mockTopBar = jest.fn(() => <div data-testid="dashboard-top-bar" />);
 const mockStatsGrid = jest.fn(() => null);
@@ -157,4 +158,93 @@ test('dashboard contains the real assignments entry only for permitted pages',()
   expect(navigateTo).toHaveBeenCalledWith('assignments');
   rerender(view(false));
   expect(screen.queryByRole('region',{name:'Поручения на главной'})).not.toBeInTheDocument();
+});
+
+test.each([['главный_инженер', false], ['прораб', true]])('site role %s opens the work and inspection tabs of the exact object', (role, isMobile) => {
+  const setExpandedProject = jest.fn();
+  const setActiveProjectTab = jest.fn();
+  const setActiveTabGroup = jest.fn();
+  const navigateTo = jest.fn(() => {
+    setExpandedProject(null);
+    setActiveProjectTab('Общее');
+    setActiveTabGroup('object');
+  });
+  render(<DashboardPage ui={{C:{}, isMobile}} data={{initialDataLoaded:true, user:{role}, projects:[
+    {id:17, name:'Корпус', client:'Тестовый заказчик 1', status:'В работе'},
+    {id:48, name:'Корпус', client:'Тестовый заказчик 2', status:'В работе'},
+    {id:61, name:'Архив', archived:true, status:'Завершён'},
+  ]}} actions={{navigateTo, setExpandedProject, setActiveProjectTab, setActiveTabGroup, canAccess: page=>page==='projects'}}/>);
+  const groups = screen.getAllByRole('group', {name:'Работа на объекте: Корпус'});
+  expect(groups).toHaveLength(2);
+  expect(screen.queryByRole('group', {name:'Работа на объекте: Архив'})).not.toBeInTheDocument();
+  fireEvent.click(within(groups[1]).getByRole('button', {name:'Журнал работ'}));
+  expect(navigateTo.mock.calls).toEqual([['projects']]);
+  expect(setExpandedProject.mock.calls).toEqual([[null], [48]]);
+  expect(setActiveProjectTab.mock.calls).toEqual([['Общее'], ['Производство работ']]);
+  expect(setActiveTabGroup.mock.calls).toEqual([['object'], ['work']]);
+  fireEvent.click(within(groups[0]).getByRole('button', {name:'Входной контроль'}));
+  expect(navigateTo.mock.calls).toEqual([['projects'], ['projects']]);
+  expect(setExpandedProject.mock.calls.slice(-2)).toEqual([[null], [17]]);
+  expect(setActiveProjectTab.mock.calls.slice(-2)).toEqual([['Общее'], ['Входной контроль']]);
+  expect(setActiveTabGroup.mock.calls.slice(-2)).toEqual([['object'], ['journals']]);
+  expect(mockStatsGrid.mock.calls.slice(-1)[0][0].showMoney).toBe(false);
+});
+
+test.each(['главный_инженер','прораб'])('site role %s opens the existing supply queues without extra panels on mobile', role => {
+  const actions = {navigateTo:jest.fn(), setSupplyTab:jest.fn(), setShowSupplyForm:jest.fn(),
+    setShowForm:jest.fn(), canAccess: page=>page==='supply'};
+  render(<DashboardPage ui={{C:{},isMobile:true}} data={{initialDataLoaded:true,user:{role}}} actions={actions}/>);
+  const links = within(screen.getByRole('navigation',{name:'Снабжение по объектам'}));
+  fireEvent.click(links.getByRole('button',{name:'Заявки'}));
+  fireEvent.click(links.getByRole('button',{name:'Поставки'}));
+  expect(actions.navigateTo.mock.calls).toEqual([['supply'],['supply']]);
+  expect(actions.setSupplyTab.mock.calls).toEqual([['all'],['deliveries']]);
+  expect(actions.setShowSupplyForm.mock.calls).toEqual([[false],[false]]);
+  expect(actions.setShowForm.mock.calls).toEqual([[false],[false]]);
+  expect(screen.queryByRole('button',{name:'Журнал работ'})).not.toBeInTheDocument();
+});
+
+test('site shortcuts obey the selected company, loading state, known role and existing page permissions', () => {
+  const actions = {navigateTo:jest.fn(), setExpandedProject:jest.fn(), setActiveProjectTab:jest.fn(),
+    setActiveTabGroup:jest.fn(), setSupplyTab:jest.fn(), canAccess:jest.fn(()=>true)};
+  const projects = [{id:5,name:'Тестовый объект',status:'В работе'}];
+  const view = (role,companyContext) => <DashboardPage ui={{C:{}}} data={{initialDataLoaded:true,user:{role},companyContext,projects}} actions={actions}/>;
+  const {rerender} = render(view('директор',{mode:'company',selectedCompany:{role:'прораб'}}));
+  expect(screen.getByRole('button',{name:'Журнал работ'})).toBeInTheDocument();
+  expect(screen.getByRole('navigation',{name:'Снабжение по объектам'})).toBeInTheDocument();
+  actions.canAccess.mockImplementation(page=>page==='supply');
+  rerender(view('прораб'));
+  expect(screen.queryByRole('button',{name:'Журнал работ'})).not.toBeInTheDocument();
+  expect(screen.getByRole('navigation',{name:'Снабжение по объектам'})).toBeInTheDocument();
+  actions.canAccess.mockImplementation(page=>page==='projects');
+  rerender(view('прораб'));
+  expect(screen.getByRole('button',{name:'Журнал работ'})).toBeInTheDocument();
+  expect(screen.queryByRole('navigation',{name:'Снабжение по объектам'})).not.toBeInTheDocument();
+  actions.canAccess.mockReturnValue(true);
+  for (const [role,context] of [
+    ['прораб',{loading:true}], ['прораб',{mode:'all_companies'}],
+    ['прораб',{mode:'company',selectedCompany:{role:'бухгалтер'}}], ['сметчик',undefined],
+  ]) {
+    rerender(view(role,context));
+    expect(screen.queryByRole('button',{name:'Журнал работ'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation',{name:'Снабжение по объектам'})).not.toBeInTheDocument();
+  }
+});
+
+test('foreman shortcuts are limited to the objects from the existing active-project selector', () => {
+  const user = {role:'прораб', assignedProjects:['Назначенный объект','Закрытый объект']};
+  const projects = [
+    {id:12,name:'Назначенный объект',status:'В работе'},
+    {id:13,name:'Другой объект',status:'В работе'},
+    {id:14,name:'Закрытый объект',status:'Завершён'},
+  ];
+  const setExpandedProject = jest.fn();
+  render(<DashboardPage ui={{C:{},isMobile:true}} data={{initialDataLoaded:true,user,projects}}
+    actions={{canAccess:page=>page==='projects', navigateTo:jest.fn(), setExpandedProject,
+      setActiveProjectTab:jest.fn(), setActiveTabGroup:jest.fn(),
+      visibleActiveProjects:rows=>selectableActiveProjectsForUser(rows,user)}}/>);
+  expect(screen.getAllByRole('group',{name:/Работа на объекте:/})).toHaveLength(1);
+  const group = screen.getByRole('group',{name:'Работа на объекте: Назначенный объект'});
+  fireEvent.click(within(group).getByRole('button',{name:'Журнал работ'}));
+  expect(setExpandedProject.mock.calls).toEqual([[12]]);
 });
