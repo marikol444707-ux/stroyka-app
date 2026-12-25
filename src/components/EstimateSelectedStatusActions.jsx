@@ -7,12 +7,12 @@ export default function EstimateSelectedStatusActions({selectedEstimate, btnGr, 
     <>
       {allowStatus && selectedEstimate.status!=='Активная'&&(
         <button onClick={()=>setEstimateStatusRemote(selectedEstimate,'Активная')} style={btnGr}>
-          <CheckCircle size={14}/>Активной
+          <CheckCircle size={14}/>Согласовать
         </button>
       )}
       {allowStatus && selectedEstimate.status==='Активная'&&(
         <button onClick={()=>setEstimateStatusRemote(selectedEstimate,'Черновик')} style={btnG}>
-          Снять активность
+          Снять согласование
         </button>
       )}
       {allowStatus && selectedEstimate.status==='Архив'&&(

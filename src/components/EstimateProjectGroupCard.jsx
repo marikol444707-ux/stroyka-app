@@ -38,7 +38,10 @@ export default function EstimateProjectGroupCard({
   const isLeadershipUser = typeof isLeadership === 'function' ? isLeadership() : Boolean(isLeadership);
   const canActivateEstimate = canActivate == null ? isLeadershipUser : (typeof canActivate === 'function' ? canActivate() : Boolean(canActivate));
   const projectGroups = (groups || []).map(([key, items]) => {
-    const sorted = [...items].sort((a, b) => (estimateUpdatedTs(b) || Number(b.id || 0)) - (estimateUpdatedTs(a) || Number(a.id || 0)));
+    const sorted = [...items].sort((a, b) => {
+      const rank = (estimate) => estimate.status === 'Активная' ? 0 : isArchivedEstimate(estimate) ? 2 : 1;
+      return rank(a) - rank(b) || (estimateUpdatedTs(b) || Number(b.id || 0)) - (estimateUpdatedTs(a) || Number(a.id || 0));
+    });
     const active = sorted.find(e => e.status === 'Активная') || null;
     const kind = estimateKind(active || sorted[0]);
     const pkg = estimatePackage(active || sorted[0]);
@@ -46,7 +49,7 @@ export default function EstimateProjectGroupCard({
     const draftCount = sorted.filter(e => (e.status || 'Черновик') === 'Черновик').length;
     const activeCount = sorted.filter(e => e.status === 'Активная').length;
     const last = sorted[0];
-    const prevForActive = active ? sorted.find(e => e.id !== active.id) : null;
+    const prevForActive = active ? sorted.find(e => e.id !== active.id && isArchivedEstimate(e)) || sorted.find(e => e.id !== active.id) : null;
     const diff = active && prevForActive ? estimateTotal(active) - estimateTotal(prevForActive) : 0;
     return { key, sorted, active, kind, pkg, archivedCount, draftCount, activeCount, last, prevForActive, diff };
   });
@@ -67,7 +70,7 @@ export default function EstimateProjectGroupCard({
         <div style={{ minWidth: '260px', flex: 1 }}>
           <b style={{ color: C.text, fontSize: '15px' }}>{'🏗️ ' + projectName}</b>
           <p style={{ color: C.textSec, margin: '2px 0 0', fontSize: '11px' }}>
-            {'Папок смет: ' + projectGroups.length + ' · активных ' + activeCount + ' · архив ' + archivedCount + (draftCount ? ' · черновиков ' + draftCount : '')}
+            {'Папок смет: ' + projectGroups.length + ' · согласованных ' + activeCount + ' · архив ' + archivedCount + (draftCount ? ' · черновиков ' + draftCount : '')}
           </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: C.textSec }}>
@@ -85,8 +88,12 @@ export default function EstimateProjectGroupCard({
               <div style={{ minWidth: '240px', flex: 1 }}>
                 <b style={{ color: C.text, fontSize: '13px' }}>{estimateTypeIcon(group.kind) + ' ' + group.pkg}</b>
                 <p style={{ color: C.textSec, margin: '2px 0 0', fontSize: '11px' }}>
-                  {group.kind + ' · ' + group.sorted.length + ' верс. · активных ' + group.activeCount + ' · архив ' + group.archivedCount + (group.draftCount ? ' · черновиков ' + group.draftCount : '')}
+                  {group.active
+                    ? ('Текущая согласованная: ' + (group.active.name || 'смета') + ' · ' + estimateDisplayVersion(group.active, group.sorted))
+                    : 'Нет текущей согласованной версии'}
+                  {' · ' + group.kind + ' · черновиков ' + group.draftCount + ' · предыдущих ' + group.archivedCount}
                 </p>
+                {group.activeCount > 1 && <p role="alert" style={{ color: C.warning, margin: '3px 0 0', fontSize: '11px' }}>Найдено несколько согласованных версий. Оставьте одну текущую.</p>}
               </div>
               {!hideMoney && <div style={{ textAlign: 'right' }}>
                 <b style={{ color: C.success, fontSize: '14px' }}>{group.active ? formatRub(estimateTotal(group.active)) : '—'}</b>
@@ -119,8 +126,8 @@ export default function EstimateProjectGroupCard({
                       {!hideMoney && <b style={{ color: C.success, fontSize: '13px' }}>{formatRub(estimateTotal(est))}</b>}
                       {diffBase && <button onClick={e => { e.stopPropagation(); openEstimateDiffPreview(diffBase, est); }} style={{ ...btnB, padding: '4px 8px', fontSize: '11px' }}><FileText size={11} />Ведомость</button>}
                       {diffBase && onCreateReconciliation && <button onClick={e => { e.stopPropagation(); onCreateReconciliation(diffBase, est); }} style={{ ...(btnO || btnB), padding: '4px 8px', fontSize: '11px' }}><GitBranch size={11} />Сверка</button>}
-                      {canActivateEstimate && est.status !== 'Активная' && <button onClick={e => { e.stopPropagation(); setEstimateStatusRemote(est, 'Активная'); }} style={{ ...btnGr, padding: '4px 8px', fontSize: '11px' }}><CheckCircle size={11} />Активной</button>}
-                      {canActivateEstimate && est.status === 'Активная' && <button onClick={e => { e.stopPropagation(); setEstimateStatusRemote(est, 'Черновик'); }} style={{ ...btnG, padding: '4px 8px', fontSize: '11px' }}>Снять активность</button>}
+                      {canActivateEstimate && est.status !== 'Активная' && <button onClick={e => { e.stopPropagation(); setEstimateStatusRemote(est, 'Активная'); }} style={{ ...btnGr, padding: '4px 8px', fontSize: '11px' }}><CheckCircle size={11} />Согласовать</button>}
+                      {canActivateEstimate && est.status === 'Активная' && <button onClick={e => { e.stopPropagation(); setEstimateStatusRemote(est, 'Черновик'); }} style={{ ...btnG, padding: '4px 8px', fontSize: '11px' }}>Снять согласование</button>}
                       {canManageDraft && <button type="button" style={btnG} onClick={async event => {
                         event.stopPropagation();
                         const answer = await promptAction({

@@ -8,8 +8,8 @@ def response(tool):
             'status': tool['status'], 'location': tool['location'], 'project': tool['project'],
             'projectId': tool['project_id'], 'companyId': tool['company_id'],
             'masterId': tool['master_id'], 'masterName': tool['master_name'],
-            'contractId': tool.get('custody_contract_id'), 'cost': tool['cost'],
-            'notes': tool['notes'], 'version': tool.get('custody_version', 0)}
+            'contractId': tool.get('custody_contract_id'), 'warehouseId': tool.get('custody_warehouse_id'),
+            'cost': tool['cost'], 'notes': tool['notes'], 'version': tool.get('custody_version', 0)}
 
 
 def incidents(cur, tool_id, company_id, holder_id=None, project_ids=None):
@@ -37,11 +37,14 @@ def incidents(cur, tool_id, company_id, holder_id=None, project_ids=None):
 
 
 def history(cur, tool_id, company_id, holder_id=None, project_ids=None):
-    cur.execute('''SELECT id,action,condition,reason,actor_name AS "actorName",
-        before_state AS "before",after_state AS "after",created_at AS "createdAt"
-        FROM tool_custody_events WHERE tool_id=%s AND company_id=%s
-        AND (%s IS NULL OR holder_id=%s)
-        AND (%s::int[] IS NULL OR project_id=ANY(%s)) ORDER BY id DESC LIMIT 200''',
+    cur.execute('''SELECT e.id,e.action,e.condition,e.reason,e.actor_name AS "actorName",
+        e.before_state AS "before",e.after_state AS "after",e.created_at AS "createdAt",
+        COALESCE(h.date, e.created_at::date::text) AS "operationDate"
+        FROM tool_custody_events e
+        LEFT JOIN tool_history h ON h.custody_event_id=e.id AND h.company_id=e.company_id
+        WHERE e.tool_id=%s AND e.company_id=%s
+        AND (%s IS NULL OR e.holder_id=%s)
+        AND (%s::int[] IS NULL OR e.project_id=ANY(%s)) ORDER BY e.id DESC LIMIT 200''',
         (tool_id, company_id, holder_id, holder_id, project_ids, project_ids))
     result = [dict(row) for row in cur.fetchall()]
     for event in result:

@@ -5,8 +5,18 @@ from typing import Optional
 
 try:
     from backend.features.estimates.activation import can_activate_estimate
+    from backend.features.estimates.active_version import (
+        normalize_smeta_type,
+        normalize_work_package,
+        supersede_other_active_estimates,
+    )
 except ModuleNotFoundError:
     from features.estimates.activation import can_activate_estimate
+    from features.estimates.active_version import (
+        normalize_smeta_type,
+        normalize_work_package,
+        supersede_other_active_estimates,
+    )
 
 def register_estimate_generation_module(app, deps):
     LEADERSHIP_ROLES = deps["LEADERSHIP_ROLES"]
@@ -43,9 +53,9 @@ def register_estimate_generation_module(app, deps):
         pricelist_id = data.get("pricelistId")
         name_hint = (data.get("name") or "Сгенерированная смета").strip()
         area = data.get("area")
-        smeta_type = data.get("smetaType") or "Заказчик"
+        smeta_type = normalize_smeta_type(data.get("smetaType") or data.get("smeta_type"))
         status = data.get("status") or "Активная"
-        work_package = (data.get("workPackage") or data.get("work_package") or "Основная").strip() or "Основная"
+        work_package = normalize_work_package(data.get("workPackage") or data.get("work_package"))
         version = data.get("version") or "1.0"
         if not description:
             raise HTTPException(status_code=400, detail="Опишите объект — поле обязательно")
@@ -210,15 +220,39 @@ def register_estimate_generation_module(app, deps):
             sections.append({"id": int(_time.time()*1000) + i, "name": str(s.get("name") or ("Раздел " + str(i+1))), "items": items})
 
         final_name = (parsed.get("name") or name_hint or "Сгенерированная смета")
-        cur.execute("""INSERT INTO estimates
-                       (company_id, project_id, project_name, name, version, sections_json, smeta_type, work_package, status, creator_user_id)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-            (company_id, int(project_id) if project_id else None, project_name, final_name, version, _json.dumps(sections, ensure_ascii=False), smeta_type, work_package, status, actor.get("id")))
-        new_id = cur.fetchone()[0]
-        conn.commit()
-        cur.close(); conn.close()
+        conn.autocommit = False
+        affected_estimates = []
+        try:
+            if status == "Активная" and project_id:
+                affected_estimates = supersede_other_active_estimates(
+                    cur,
+                    company_id=company_id,
+                    project_id=int(project_id),
+                    smeta_type=smeta_type,
+                    work_package=work_package,
+                )
+            cur.execute("""INSERT INTO estimates
+                           (company_id, project_id, project_name, name, version, sections_json, smeta_type, work_package, status, creator_user_id)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                (company_id, int(project_id) if project_id else None, project_name, final_name, version, _json.dumps(sections, ensure_ascii=False), smeta_type, work_package, status, actor.get("id")))
+            new_id = cur.fetchone()[0]
+            conn.commit()
+        except BaseException as error:
+            conn.rollback()
+            try:
+                from backend.features.estimates.active_version import is_active_estimate_conflict
+            except ModuleNotFoundError:
+                from features.estimates.active_version import is_active_estimate_conflict
+            if is_active_estimate_conflict(error):
+                raise HTTPException(
+                    status_code=409,
+                    detail="У объекта уже есть текущая согласованная версия этой сметы",
+                ) from error
+            raise
+        finally:
+            cur.close(); conn.close()
         _run_project_ai_control_safely(project_name, "estimate:ai-generate", company_id, project_id)
 
-        return {"ok": True, "id": new_id, "revision": 1, "name": final_name, "projectId": project_id, "projectName": project_name, "version": version, "sections": sections, "smetaType": smeta_type, "workPackage": work_package, "status": status}
+        return {"ok": True, "id": new_id, "revision": 1, "name": final_name, "projectId": project_id, "projectName": project_name, "version": version, "sections": sections, "smetaType": smeta_type, "workPackage": work_package, "status": status, "affectedEstimates": affected_estimates}
 
     app.include_router(router)
