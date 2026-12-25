@@ -64,6 +64,9 @@ def is_company_ai_path(path):
     import re
     if re.fullmatch(r"/ai-tasks(?:/[0-9]+(?:/(?:accept|reports|close))?)?", normalized):
         return False
+    # Dataset classification stays local and does not call a model.
+    if normalized == "/ai-adapter/dataset" or normalized.startswith("/ai-adapter/"):
+        return False
     if any(normalized == prefix or normalized.startswith(prefix + "/") for prefix in _AI_PREFIXES):
         return True
     parts = [part for part in normalized.split("/") if part]

@@ -392,6 +392,19 @@
         }
       ],
       "methods": [
+        "GET"
+      ],
+      "path": "/ai-adapter/dataset"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "POST"
       ],
       "path": "/ai-chat"
