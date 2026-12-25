@@ -10,11 +10,11 @@ jest.mock('../features/estimates/EstimatesPage', () => () => null);
 jest.mock('../features/projects/ProjectsPage', () => () => null);
 jest.mock('../features/work-assignment', () => () => null);
 jest.mock('./AppActionModals', () => () => null);
-jest.mock('./AppBackofficePages', () => props => props.activePage === 'personnel' ? <div data-testid="personnel-page"/> : null);
+jest.mock('./AppBackofficePages', () => props => props.activePage === 'personnel' ? <div data-testid="personnel-page"/> : props.activePage === 'accounting' ? <div data-testid="accounting-page"/> : null);
 jest.mock('./AppDirectoryPages', () => props => props.activePage === 'users' ? <div data-testid="users-page"/> : null);
 jest.mock('./AppOperationsPages', () => () => null);
 jest.mock('./AppProjectEditModals', () => () => null);
-jest.mock('./AppSecondaryPages', () => () => null);
+jest.mock('./AppSecondaryPages', () => props => ['analytics','activitylog'].includes(props.activePage) ? <div data-testid={props.activePage+'-page'}/> : null);
 jest.mock('./AppWorkflowModals', () => () => null);
 jest.mock('./PublicSitePage', () => () => <div data-testid="public-site"/>);
 jest.mock('./ProjectSitePublicationPage', () => () => <div data-testid="publication-editor"/>);
@@ -99,4 +99,34 @@ test.each([false,true])('People tabs preserve the old page IDs and render the ex
   rerender(view('personnel', items.filter(item => item.id === 'personnel')));
   expect(screen.queryByRole('button', {name:'Доступ'})).not.toBeInTheDocument();
   expect(screen.getByTestId('personnel-page')).toBeInTheDocument();
+});
+
+
+test.each([false,true])('Control reuses existing screens and follows selected company (mobile=%s)', isMobile => {
+  const items = buildAppMenuItems().filter(item => ['analytics','accounting','activitylog'].includes(item.id));
+  const open=jest.fn();
+  const view=(activePage, menuItems=items, selectedRole='директор') => <AppAuthenticatedShell isMobile={isMobile} activePage={activePage}
+    headerProps={{isMobile,activePage,allMenuItems:items,menuItems,navigateTo:open,user:{role:'директор'},companyContext:{selectedCompany:{role:selectedRole}}}}
+    sidebarProps={{isMobile,activePage,menuItems,navigateTo:open,user:{role:'директор'},companyContext:{selectedCompany:{role:selectedRole}}}}
+    appBackofficePagesProps={{activePage}} appSecondaryPagesProps={{activePage}}/>;
+  const {rerender}=render(view('analytics'));
+  const tabs=()=>within(screen.getByRole('navigation',{name:'Разделы «Контроль»'}));
+  expect(screen.getByRole('heading',{name:'Контроль'})).toBeInTheDocument();
+  expect(tabs().getByRole('button',{name:'Сводка'})).toHaveAttribute('aria-current','page');
+  expect(screen.getByTestId('analytics-page')).toBeInTheDocument();
+  fireEvent.click(tabs().getByRole('button',{name:'Деньги и долги'}));
+  expect(open).toHaveBeenLastCalledWith('accounting');
+  rerender(view('accounting'));
+  expect(screen.getByTestId('accounting-page')).toBeInTheDocument();
+  expect(tabs().getByRole('button',{name:'Деньги и долги'})).toHaveAttribute('aria-current','page');
+  fireEvent.click(tabs().getByRole('button',{name:'Журнал действий'}));
+  expect(open).toHaveBeenLastCalledWith('activitylog');
+  rerender(view('activitylog',items.filter(item=>item.id!=='accounting')));
+  expect(screen.getByTestId('activitylog-page')).toBeInTheDocument();
+  expect(tabs().getByRole('button',{name:'Журнал действий'})).toHaveAttribute('aria-current','page');
+  expect(tabs().queryByRole('button',{name:'Деньги и долги'})).not.toBeInTheDocument();
+  rerender(view('accounting',items.filter(item=>item.id==='accounting'),'бухгалтер'));
+  expect(screen.queryByRole('navigation',{name:'Разделы «Контроль»'})).not.toBeInTheDocument();
+  expect(screen.getByRole('heading',{name:'Бухгалтерия'})).toBeInTheDocument();
+  expect(screen.getByTestId('accounting-page')).toBeInTheDocument();
 });
