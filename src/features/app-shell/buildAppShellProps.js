@@ -308,7 +308,7 @@ export function buildAppShellProps({
     appWorkflowModalsProps: {
       ui: { API, C, badge, btnB, btnG, btnO, btnR, card, darkMode, inp, isMobile },
       constants: { estimatePackages: selectors.ESTIMATE_PACKAGES, expenseCategories: EXPENSE_CATEGORIES, roleLabels: ROLE_LABELS, supplierCategories: SUPPLIER_CATEGORIES, units: UNITS },
-      state: { ...sharedState, companyContext },
+      state: { ...sharedState, companyContext, menuItems, activePage },
       actions: sharedActions
     },
     C,

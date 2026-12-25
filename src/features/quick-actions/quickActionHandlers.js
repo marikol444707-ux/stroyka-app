@@ -8,6 +8,7 @@ const safeFn = (fn, fallback = noop) => (typeof fn === 'function' ? fn : fallbac
 export function createQuickActionHandlers({
   API,
   close = noop,
+  startAssignment,
   navigateTo,
   openReceiveInvoice,
   projects,
@@ -32,6 +33,7 @@ export function createQuickActionHandlers({
   return {
     [QUICK_ACTION_IDS.ASSIGNMENTS]: () => {
       closeAction();
+      if (startAssignment) startAssignment();
       openPage('assignments');
     },
     [QUICK_ACTION_IDS.RECEIVE_WAREHOUSE]: () => {

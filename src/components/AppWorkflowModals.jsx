@@ -565,6 +565,10 @@ export default function AppWorkflowModals({ ui, constants, state, actions }) {
       {showQuickActions && (
         <QuickActionsModal
           showQuickActions={showQuickActions}
+          menuItems={state.menuItems}
+          companyId={companyContext?.selectedCompanyId}
+          companyMode={companyContext?.mode}
+          projectId={state.activePage === 'projects' ? state.expandedProject : null}
           setShowQuickActions={setShowQuickActions}
           C={C}
           btnG={btnG}

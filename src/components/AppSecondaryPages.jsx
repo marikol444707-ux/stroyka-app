@@ -188,6 +188,7 @@ export default function AppSecondaryPages({ activePage, ui, constants, state, ac
 
       {activePage === 'assignments' && (
         <AssignmentsPage
+          key={`${user?.id}:${companyContext?.mode}:${companyContext?.selectedCompanyId || user?.companyId}`}
           API={API}
           C={C}
           acceptAiTask={acceptAiTask}

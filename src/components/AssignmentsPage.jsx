@@ -1,5 +1,6 @@
 import SubmitButton from './common/SubmitButton';
 import React from 'react';
+import { canCreateAssignment } from '../features/assignments/canCreateAssignment';
 import { AssignmentLink } from '../features/notifications/AssignmentLink';
 import { RecordFocus } from '../features/navigation/RecordFocus';
 import {API as DEFAULT_API} from '../api';
@@ -485,6 +486,7 @@ export default function AssignmentsPage({
   user,
   users = [],
   closeAiTask,
+  selectedCompanyId,
   selectedCompanyRole = '',
 }) {
   const projectOptions = React.useMemo(
@@ -495,7 +497,11 @@ export default function AssignmentsPage({
   const [filters, setFilters] = React.useState({
     scope: leadership ? 'review' : 'mine', project: '', status: '', role: '', search: '',
   });
+  const canCreate = canCreateAssignment(user);
+  const [showCreate, setShowCreate] = React.useState(false);
   const [link, setLink] = React.useContext(AssignmentLink);
+  const quickCreate = link?.intent === 'create' && canCreate && link.userId && link.userId === user?.id
+    && link.companyId && Number(link.companyId) === Number(selectedCompanyId || user?.companyId);
   const focusState = React.useContext(RecordFocus);
   const focus = Array.isArray(focusState) ? focusState[0] : null;
   const setFocus = Array.isArray(focusState) ? focusState[1] : null;
@@ -504,19 +510,25 @@ export default function AssignmentsPage({
     if (!target) return;
     if (link && typeof setLink === 'function') setLink(null);
     if (focus?.recordType === 'assignment' && typeof setFocus === 'function') setFocus(null);
+    if (target.intent === 'create') {
+      if (quickCreate) setShowCreate(true);
+      return;
+    }
     if (target.userId && target.userId !== user?.id) return;
     if (target.companyId && Number(target.companyId) !== Number(user?.companyId)) return;
     setFilters({scope: 'all', project: '', status: '', role: '', search: '', link: target});
-  }, [link, setLink, focus, setFocus, user?.id, user?.companyId]);
-  const [showCreate, setShowCreate] = React.useState(false);
+  }, [link, setLink, focus, setFocus, user?.id, user?.companyId, quickCreate]);
   const [showSystemTasks, setShowSystemTasks] = React.useState(false);
   const [creating, setCreating] = React.useState(false);
   const [createError, setCreateError] = React.useState('');
   const [draft, setDraft] = React.useState(() => ({
     projectName: '',
+    // Navigation may finish before projects have loaded. Never substitute another site.
+    quickCreate: Boolean(quickCreate),
+    projectId: quickCreate ? link.projectId : null,
     rows: [createDraftRow()],
   }));
-  const canCreate = ['директор', 'зам_директора', 'главный_инженер', 'прораб', 'сметчик', 'снабженец', 'кладовщик', 'бухгалтер'].includes(user?.role || '');
+
   const canInspectSystemTasks = ['директор', 'зам_директора'].includes(user?.role || '');
 
   const systemTasksCount = React.useMemo(
@@ -535,8 +547,12 @@ export default function AssignmentsPage({
 
   React.useEffect(() => {
     if (draft.projectName || projectOptions.length === 0) return;
-    setDraft(prev => ({ ...prev, projectName: projectOptions[0].name || '' }));
-  }, [draft.projectName, projectOptions]);
+    if (draft.quickCreate && draft.projectId == null && projectOptions.length > 1) return;
+    const project = draft.projectId != null
+      ? projectOptions.find(item => Number(item.id) === Number(draft.projectId))
+      : projectOptions[0];
+    if (project?.name) setDraft(prev => ({ ...prev, projectName: project.name }));
+  }, [draft.projectName, draft.projectId, draft.quickCreate, projectOptions]);
 
   const uniqueProjects = React.useMemo(() => {
     const names = new Set();
