@@ -703,6 +703,11 @@ class TestGoodsReturns(unittest.TestCase):
         self.assertEqual(pending['settlementDocument'], 'ДОК-А')
         self.assertEqual(pending['settlementDocumentDate'], '2026-04-10')
         self.assertNotIn('confirmationDocument', pending)
+        rejected = self.sql("""SELECT status, document_number, document_date::text,
+                confirmation_document_number, confirmation_document_date
+            FROM supplier_goods_return_settlements
+            WHERE company_id=2 AND source_kind='delivery' AND return_id=%s""", (receipt['id'],))[0]
+        self.assertEqual(rejected, ('awaiting_replacement', 'ДОК-А', '2026-04-10', None, None))
         self.assertEqual(self.stock(), 8)
         receive = dict(self.form('ДОК-Б'), documentDate='2026-04-12', kind='replace_receive')
         received = self.api('foreman', 'POST', settle, receive)
