@@ -2703,6 +2703,32 @@
       "path": "/director-agent/tools"
     },
     {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/director-summary"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/director-summary/records"
+    },
+    {
       "dependencies": [],
       "methods": [
         "GET",

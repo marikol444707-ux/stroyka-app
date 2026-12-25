@@ -1648,6 +1648,19 @@ register_director_agent_module(app, {
 })
 
 try:
+    from backend.features.director_summary.routes import register_director_summary_module
+except ModuleNotFoundError:
+    from features.director_summary.routes import register_director_summary_module
+
+register_director_summary_module(app, {
+    "get_db": get_db,
+    "get_current_user": get_current_user,
+    "resolve_work_company_context": _resolve_work_company_context,
+    "effective_company_actors": effective_company_actors,
+    "finance_roles": FINANCE_ROLES,
+})
+
+try:
     from backend.features.db_startup.schema import (
         DEFAULT_MATERIAL_NORMS,
         OWN_EXPENSE_NO_PROJECT_CATEGORY,
