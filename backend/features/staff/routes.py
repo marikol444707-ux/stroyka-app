@@ -943,9 +943,7 @@ def register_staff_module(app, deps):
                     status_code=409,
                     detail="Для восстановления используйте отдельное действие «Восстановить»",
                 )
-            if existing_fired and (
-                (s.email or s.emailWork or s.password or s.systemRole or s.assignedProjects or s.assignedPackages)
-            ):
+            if existing_fired and (s.password or "").strip():
                 raise HTTPException(
                     status_code=409,
                     detail="У уволенного сотрудника нельзя менять вход и назначения. Сначала восстановите карточку.",
@@ -958,7 +956,7 @@ def register_staff_module(app, deps):
                 if s.salary:
                     raise HTTPException(403, "Нет доступа к зарплате")
                 values[3] = existing.get("salary")
-            values[4] = project["name"]
+            values[4] = existing.get("project") if existing_fired else project["name"]
             cur.execute("""UPDATE staff SET name=%s, role=%s, phone=%s, salary=%s, project=%s, pay_type=%s,
                 last_name=%s, first_name=%s, middle_name=%s, birth_date=%s, citizenship=%s, address=%s, photo_url=%s,
                 email_work=%s, email_personal=%s, phone_extra=%s,
@@ -971,23 +969,27 @@ def register_staff_module(app, deps):
                   AND company_scope_verified IS TRUE""", tuple(values) + (id, company_id))
             if cur.rowcount == 0:
                 raise HTTPException(status_code=404, detail="Сотрудник не найден")
-            access = _sync_staff_access(cur, s, company_id, id, project, actor)
-            if access is None:
-                _link_staff_card_by_email(cur, company_id, id, s)
-            current_assignments = (
-                access.get("assignedProjects")
-                if access
-                else current_staff_assignment_names(
-                    cur, company_id, id, project["name"]
+            access = None
+            if existing_fired:
+                current_assignments = previous_assignments
+            else:
+                access = _sync_staff_access(cur, s, company_id, id, project, actor)
+                if access is None:
+                    _link_staff_card_by_email(cur, company_id, id, s)
+                current_assignments = (
+                    access.get("assignedProjects")
+                    if access
+                    else current_staff_assignment_names(
+                        cur, company_id, id, project["name"]
+                    )
                 )
-            )
-            remember_removed_project_assignments(
-                cur,
-                company_id,
-                id,
-                previous_assignments,
-                current_assignments or [project["name"]],
-            )
+                remember_removed_project_assignments(
+                    cur,
+                    company_id,
+                    id,
+                    previous_assignments,
+                    current_assignments or [project["name"]],
+                )
             conn.commit()
             _notice_staff_password(access, actor)
             log_audit(
@@ -1123,7 +1125,7 @@ def register_staff_module(app, deps):
             )
             if actor is None:
                 raise HTTPException(status_code=403, detail="Недостаточно прав для сотрудников")
-            return lifecycle_preview(cur, actor["companyId"], staff_id)
+            return lifecycle_preview(cur, actor["companyId"], staff_id, actor)
         finally:
             cur.close()
             conn.close()
@@ -1195,6 +1197,8 @@ def register_staff_module(app, deps):
             if actor is None:
                 raise HTTPException(status_code=403, detail="Недостаточно прав для сотрудников")
             company_id = actor["companyId"]
+            from ..company_limits.service import lock_company
+            lock_company(cur, company_id)
             lock_staff_lifecycle_targets(cur, company_id, staff_id)
             result = apply_staff_restore(cur, company_id, staff_id, actor)
             conn.commit()

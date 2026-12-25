@@ -43,6 +43,7 @@ test('dismiss confirmation shows company, objects, role and open items', async (
   const {deleteStaff} = renderPage(staff);
   fireEvent.click(screen.getAllByLabelText('Уволить сотрудника Тестовый сотрудник').slice(-1)[0]);
   const dialog = await screen.findByRole('dialog', {name:'Уволить сотрудника'});
+  expect(screen.getByRole('button', {name:'Уволить'})).toBeDisabled();
   expect(await screen.findByText(/Незакрытые выдачи инструмента/)).toBeInTheDocument();
   expect(dialog).toHaveTextContent('Группа А');
   expect(dialog).toHaveTextContent('Север · Юг');
@@ -55,6 +56,7 @@ test('disable login is a separate action from dismissal', async () => {
   const {disableStaffLogin, deleteStaff} = renderPage(staff);
   fireEvent.click(screen.getAllByLabelText('Отключить вход Тестовый сотрудник').slice(-1)[0]);
   expect(await screen.findByRole('dialog', {name:'Отключить вход'})).toBeInTheDocument();
+  expect(await screen.findByText(/Незакрытые выдачи инструмента/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', {name:'Отключить вход'}));
   await waitFor(() => expect(disableStaffLogin).toHaveBeenCalledWith(7));
   expect(deleteStaff).not.toHaveBeenCalled();
@@ -64,6 +66,7 @@ test('fired employee can be restored from the same card', async () => {
   const {restoreStaff} = renderPage({...staff, status:'Уволен', firedDate:'2026-12-01', accessActive:false, accessUserId:null});
   fireEvent.click(screen.getAllByLabelText('Восстановить сотрудника Тестовый сотрудник').slice(-1)[0]);
   expect(await screen.findByRole('dialog', {name:'Восстановить сотрудника'})).toBeInTheDocument();
+  expect(await screen.findByText(/Незакрытые выдачи инструмента/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', {name:'Восстановить'}));
   await waitFor(() => expect(restoreStaff).toHaveBeenCalledWith(7));
 });

@@ -175,22 +175,27 @@ export default function PersonnelPage({
   const [lifecycleAction, setLifecycleAction] = React.useState(null);
   const [lifecyclePreview, setLifecyclePreview] = React.useState(null);
   const [lifecycleBusy, setLifecycleBusy] = React.useState(false);
+  const [lifecyclePreviewStatus, setLifecyclePreviewStatus] = React.useState('loading');
   const openLifecycle = async (row, action) => {
     setLifecycleAction({row, action});
     setLifecyclePreview(null);
+    setLifecyclePreviewStatus('loading');
     try {
       setLifecyclePreview(await loadStaffLifecycle(API, row.id));
+      setLifecyclePreviewStatus('ready');
     } catch (error) {
-      setLifecyclePreview({companyId: row.companyId, assignedProjects: row.accessAssignedProjects || row.lastAssignedProjects || []});
+      setLifecyclePreview(null);
+      setLifecyclePreviewStatus('error');
     }
   };
   const closeLifecycle = () => {
     if (lifecycleBusy) return;
     setLifecycleAction(null);
     setLifecyclePreview(null);
+    setLifecyclePreviewStatus('loading');
   };
   const confirmLifecycle = async () => {
-    if (!lifecycleAction || lifecycleBusy) return;
+    if (!lifecycleAction || lifecycleBusy || lifecyclePreviewStatus !== 'ready') return;
     setLifecycleBusy(true);
     try {
       if (lifecycleAction.action === 'disable-login') await disableStaffLogin(lifecycleAction.row.id);
@@ -198,6 +203,7 @@ export default function PersonnelPage({
       else await deleteStaff(lifecycleAction.row.id);
       setLifecycleAction(null);
       setLifecyclePreview(null);
+      setLifecyclePreviewStatus('loading');
     } finally {
       setLifecycleBusy(false);
     }
@@ -1181,6 +1187,7 @@ export default function PersonnelPage({
           btnR={btnR}
           btnGr={btnG}
           busy={lifecycleBusy}
+          previewStatus={lifecyclePreviewStatus}
           onCancel={closeLifecycle}
           onConfirm={confirmLifecycle}
         />

@@ -36,12 +36,14 @@ export default function StaffLifecycleDialog({
   btnR = {},
   btnGr = {},
   busy = false,
+  previewStatus = 'ready',
   onCancel,
   onConfirm,
 }) {
   const copy = COPY[action];
   if (!copy || !row) return null;
-  const warnings = lifecycleWarningLines(preview);
+  const previewReady = previewStatus === 'ready' && preview;
+  const warnings = previewReady ? lifecycleWarningLines(preview) : [];
   return (
     <div role="dialog" aria-modal="true" aria-label={copy.title}
       style={{position:'fixed',inset:0,background:'rgba(0,0,0,.45)',display:'grid',placeItems:'center',zIndex:1900,padding:16}}
@@ -54,15 +56,21 @@ export default function StaffLifecycleDialog({
           <div><dt style={{fontSize:12,color:C.textSec}}>Текущие объекты</dt><dd style={{margin:0,fontWeight:600}}>{lifecycleProjectLabel(preview, row)}</dd></div>
           <div><dt style={{fontSize:12,color:C.textSec}}>Полномочия</dt><dd style={{margin:0,fontWeight:600}}>{lifecycleRoleLabel(preview, row, roleLabels)}</dd></div>
         </dl>
-        {warnings.map(line => (
+        {previewStatus === 'loading' && (
+          <p role="status" style={{margin:'0 0 8px',color:C.textSec,fontSize:13}}>Загружаем долги и выдачи сотрудника…</p>
+        )}
+        {previewStatus === 'error' && (
+          <p role="alert" style={{margin:'0 0 8px',color:C.danger,fontSize:13}}>Не удалось загрузить долги и выдачи. Подтверждение недоступно, пока сведения не будут получены.</p>
+        )}
+        {previewReady && warnings.map(line => (
           <p key={line} role="status" style={{margin:'0 0 8px',color:C.warning || C.danger,fontSize:13}}>{line}</p>
         ))}
-        {!warnings.length && (
+        {previewReady && !warnings.length && (
           <p style={{margin:'0 0 8px',color:C.textSec,fontSize:12}}>Незакрытых долгов и выдач по этой карточке не видно. История работ сохранится.</p>
         )}
         <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}}>
           <button type="button" style={btnG} onClick={onCancel} disabled={busy}>Отмена</button>
-          <button type="button" style={action === 'restore' ? btnGr : btnR} onClick={onConfirm} disabled={busy}>
+          <button type="button" style={action === 'restore' ? btnGr : btnR} onClick={onConfirm} disabled={busy || !previewReady}>
             {busy ? 'Сохраняем…' : copy.confirm}
           </button>
         </div>

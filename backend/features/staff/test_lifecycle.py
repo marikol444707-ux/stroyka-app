@@ -65,13 +65,37 @@ class StaffLifecycleTests(unittest.TestCase):
             ("FROM public.salary_payments", {"total": 400}),
             ("FROM public.companies", {"name": "Учебная компания"}),
         ])
-        preview = lifecycle_preview(cursor, 4, 5)
+        preview = lifecycle_preview(cursor, 4, 5, {"role": "директор"})
         self.assertEqual(preview["companyName"], "Учебная компания")
         self.assertEqual(preview["assignedProjects"], ["Школа", "Сад"])
         self.assertEqual(preview["accessRole"], "мастер")
         self.assertTrue(preview["hasOpenSettlements"])
         self.assertEqual(preview["outstandingTools"][0]["inventoryNumber"], "INV-3")
+        self.assertEqual(preview["salaryPaidTotal"], 400)
         self.assertEqual(cursor.handlers, [])
+        self.assertIn("membership.updated_at DESC", cursor.calls[1][0])
+
+    def test_deputy_preview_hides_payroll_amounts(self):
+        cursor = PatternCursor([
+            ("FROM public.staff", {
+                "id": 5, "name": "Мастер", "role": "мастер", "status": "Активен",
+                "project": "Школа", "fired_date": None, "email_work": "", "email_personal": "",
+            }),
+            ("FROM public.user_company_roles membership", {
+                "id": 9, "user_id": 42, "role": "мастер",
+                "assigned_projects": ["Школа"], "assigned_packages": [],
+                "active": True, "user_company_id": 4, "email": "master@example.test",
+                "user_active": True, "shared": False,
+            }),
+            ("FROM public.tools", []),
+            ("FROM public.piecework", {"total": 1500}),
+            ("FROM public.salary_payments", {"total": 400}),
+            ("FROM public.companies", {"name": "Учебная компания"}),
+        ])
+        preview = lifecycle_preview(cursor, 4, 5, {"role": "зам_директора"})
+        self.assertTrue(preview["hasOpenSettlements"])
+        self.assertNotIn("pieceworkTotal", preview)
+        self.assertNotIn("salaryPaidTotal", preview)
 
     def test_disable_login_does_not_change_staff_status(self):
         revoked = []

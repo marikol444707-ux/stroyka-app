@@ -111,7 +111,9 @@ def latest_staff_membership(cur, company_id, staff_id):
              JOIN public.users account ON account.id=membership.user_id
             WHERE membership.company_id=%s
               AND membership.staff_id=%s
-            ORDER BY COALESCE(membership.active, TRUE) DESC, membership.id DESC
+            ORDER BY COALESCE(membership.active, TRUE) DESC,
+                     membership.updated_at DESC NULLS LAST,
+                     membership.id DESC
             LIMIT 1""",
         (company_id, company_id, staff_id),
     )
@@ -158,7 +160,7 @@ def _money_total(cur, sql, params):
         return 0.0
 
 
-def lifecycle_preview(cur, company_id, staff_id):
+def lifecycle_preview(cur, company_id, staff_id, actor=None):
     cur.execute(
         """SELECT id, name, COALESCE(role, '') AS role, COALESCE(status, '') AS status,
                   COALESCE(project, '') AS project, fired_date,
@@ -207,7 +209,7 @@ def lifecycle_preview(cur, company_id, staff_id):
     )
     open_settlement = piecework_total > paid_total + 0.001
     fired = staff_is_fired(_row_value(staff, "status", 3), _row_value(staff, "fired_date", 5))
-    return {
+    preview = {
         "staffId": staff_id,
         "companyId": company_id,
         "companyName": _company_name(cur, company_id) or ("Компания №" + str(company_id)),
@@ -223,11 +225,13 @@ def lifecycle_preview(cur, company_id, staff_id):
         "assignedProjects": assigned,
         "assignedPackages": packages,
         "outstandingTools": tools,
-        "pieceworkTotal": piecework_total,
-        "salaryPaidTotal": paid_total,
         "hasOpenSettlements": open_settlement,
         "hasOpenIssues": bool(tools) or open_settlement,
     }
+    if str((actor or {}).get("role") or "") == "директор":
+        preview["pieceworkTotal"] = piecework_total
+        preview["salaryPaidTotal"] = paid_total
+    return preview
 
 
 def _staff_emails(staff_row):
