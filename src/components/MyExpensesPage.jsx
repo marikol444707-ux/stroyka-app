@@ -13,7 +13,23 @@ export function personalExpenses(rows, user, companyId = user?.companyId) {
     (!companyId || Number(row.companyId) === Number(companyId)));
 }
 
-export default function MyExpensesPage({
+// A reviewer receives the company list, not personalUserId markers. Resolve the
+// existing account-to-staff link in the selected company, never by name or user ID.
+function linkedStaffId(staff, user, companyId) {
+  if (!(Number(user?.id) > 0) || !(Number(companyId) > 0)) return null;
+  const linked = (staff || []).filter(row => Number(row.companyId) === Number(companyId) &&
+    Number(row.accessUserId) === Number(user.id) && row.accessActive === true && Number(row.id) > 0);
+  return linked.length === 1 ? Number(linked[0].id) : null;
+}
+
+export default function MyExpensesPage(props) {
+  const { companyContext, user } = props;
+  const scope = JSON.stringify([companyContext?.mode, companyContext?.selectedCompanyId,
+    user?.id, companyContext?.selectedCompany?.role || user?.role]);
+  return <MyExpensesView key={scope} {...props} />;
+}
+
+function MyExpensesView({
   C,
   EXPENSE_CATEGORIES,
   API,
@@ -22,6 +38,7 @@ export default function MyExpensesPage({
   card,
   fileSrc,
   ownExpenses,
+  staff = [],
   projectOptions = [],
   companyContext,
   setReportingPayment,
@@ -30,14 +47,27 @@ export default function MyExpensesPage({
   user,
 }) {
   const currentUser = user || {};
+  const [view, setView] = useState('personal');
   const [projectFilter, setProjectFilter] = useState('');
   const [employeeFilter, setEmployeeFilter] = useState('');
   const [openEmployeeGroups, setOpenEmployeeGroups] = useState({});
   const reviewerRoles = ['директор','зам_директора','бухгалтер'];
   const actorRole = companyContext?.selectedCompany?.role || currentUser.role;
   const canReviewAll = reviewerRoles.includes(actorRole);
-  const canReportAccountable = canReviewAll || canReportAccountableReceipts(actorRole);
-  const baseExp = canReviewAll ? (ownExpenses||[]) : personalExpenses(ownExpenses, currentUser, companyContext?.selectedCompanyId);
+  const reviewing = canReviewAll && view === 'employees';
+  const companyId = companyContext?.selectedCompanyId ?? currentUser.companyId;
+  const staffId = companyContext?.mode === 'all_companies' ? null : linkedStaffId(staff, currentUser, companyId);
+  const personalLinkMissing = canReviewAll && !reviewing && staffId === null;
+  const baseExp = reviewing ? (ownExpenses||[]) : canReviewAll
+    ? (ownExpenses||[]).filter(row => staffId !== null && Number(row.employeeId) === staffId && Number(row.companyId) === Number(companyId))
+    : personalExpenses(ownExpenses, currentUser, companyContext?.selectedCompanyId);
+  const chooseView = next => {
+    if (next === view) return;
+    setView(next);
+    setProjectFilter('');
+    setEmployeeFilter('');
+    setOpenEmployeeGroups({});
+  };
   const projectNames = useMemo(() => {
     const names = new Set((projectOptions||[]).map(p=>p.name).filter(Boolean));
     (ownExpenses||[]).forEach(e=>{ if(e.projectName) names.add(e.projectName); });
@@ -48,8 +78,8 @@ export default function MyExpensesPage({
     return Array.from(names).sort((a,b)=>a.localeCompare(b,'ru'));
   }, [ownExpenses]);
   const myExp=baseExp.filter(e=>
-    (!projectFilter || (projectFilter==='__none__' ? !e.projectName : e.projectName===projectFilter)) &&
-    (!employeeFilter || e.employeeName===employeeFilter)
+    (!reviewing || !projectFilter || (projectFilter==='__none__' ? !e.projectName : e.projectName===projectFilter)) &&
+    (!reviewing || !employeeFilter || e.employeeName===employeeFilter)
   );
   const pending=myExp.filter(e=>e.status==='Ожидает');
   const approved=myExp.filter(e=>e.status==='Возмещено');
@@ -57,9 +87,8 @@ export default function MyExpensesPage({
   const sumP=pending.reduce((s,e)=>s+Number(e.amount||0),0);
   const sumA=approved.reduce((s,e)=>s+Number(e.amount||0),0);
   const sumR=rejected.reduce((s,e)=>s+Number(e.amount||0),0);
-  const staffId = Number(companyContext?.selectedCompany?.staffId || currentUser.staffId);
-  const myAcc = canReviewAll && staffId > 0 ? (accountablePayments || []).filter(row =>
-    Number(row.givenToId) === staffId && Number(row.companyId) === Number(companyContext?.selectedCompanyId) &&
+  const myAcc = canReviewAll && !reviewing && staffId > 0 ? (accountablePayments || []).filter(row =>
+    Number(row.givenToId) === staffId && Number(row.companyId) === Number(companyId) &&
     row.paymentKind !== 'salary_advance' && accountableBalance(row) > 0) : [];
   const sortExpenseRows = (items) => [...items].sort((a,b)=>{
     const dateA = String(a.date || a.createdAt || '');
@@ -80,22 +109,31 @@ export default function MyExpensesPage({
     });
     return Array.from(map.values()).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
   };
-  const toggleEmployeeGroup = (key) => setOpenEmployeeGroups(prev=>({...prev,[key]:!prev[key]}));
+  const personalGroupsOpen = canReviewAll && !reviewing;
+  const toggleEmployeeGroup = (key) => setOpenEmployeeGroups(prev=>({...prev,[key]:!(prev[key] ?? personalGroupsOpen)}));
 
   return (
     <div>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'18px',flexWrap:'wrap',gap:'10px'}}>
-        <b style={{color:C.text,fontSize:'18px',fontWeight:'700'}}>{canReviewAll?'💸 Траты сотрудников на возмещении':'💸 Мои траты на возмещении'}</b>
+        <b style={{color:C.text,fontSize:'18px',fontWeight:'700'}}>💸 Мои траты</b>
         <button onClick={()=>setShowOwnExpenseForm(true)} style={btnO}><Plus size={14}/>Новая трата</button>
       </div>
-      {canReviewAll&&(
+      {canReviewAll && <nav aria-label="Вид трат" style={{display:'flex',flexWrap:'wrap',gap:8,marginBottom:14}}>
+        {[['personal','Мои чеки'],['employees','Траты сотрудников']].map(([id,label]) =>
+          <button key={id} type="button" aria-pressed={view === id} onClick={() => chooseView(id)}
+            style={{...btnO,backgroundColor:view === id ? C.accent : C.bgWhite,color:view === id ? C.bgWhite : C.text,border:'1.5px solid '+C.border}}>{label}</button>)}
+      </nav>}
+      {personalLinkMissing && <p role="status" style={{...card,padding:12,color:C.textSec}}>
+        Не определена ваша карточка сотрудника в выбранной компании. Обновите данные или проверьте связь в разделе «Люди». Список сотрудников доступен отдельно.
+      </p>}
+      {reviewing&&(
         <div style={{...card,padding:'12px',marginBottom:'14px',display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:'10px'}}>
-          <select value={projectFilter} onChange={e=>setProjectFilter(e.target.value)} style={{padding:'10px 12px',borderRadius:'10px',border:'1.5px solid '+C.border,backgroundColor:C.bgWhite,color:C.text,fontSize:'13px'}}>
+          <select aria-label="Фильтр по объекту" value={projectFilter} onChange={e=>setProjectFilter(e.target.value)} style={{padding:'10px 12px',borderRadius:'10px',border:'1.5px solid '+C.border,backgroundColor:C.bgWhite,color:C.text,fontSize:'13px'}}>
             <option value=''>Все объекты</option>
             {projectNames.map(name=><option key={name} value={name}>{name}</option>)}
             <option value='__none__'>Личные/без объекта</option>
           </select>
-          <select value={employeeFilter} onChange={e=>setEmployeeFilter(e.target.value)} style={{padding:'10px 12px',borderRadius:'10px',border:'1.5px solid '+C.border,backgroundColor:C.bgWhite,color:C.text,fontSize:'13px'}}>
+          <select aria-label="Фильтр по сотруднику" value={employeeFilter} onChange={e=>setEmployeeFilter(e.target.value)} style={{padding:'10px 12px',borderRadius:'10px',border:'1.5px solid '+C.border,backgroundColor:C.bgWhite,color:C.text,fontSize:'13px'}}>
             <option value=''>Все сотрудники</option>
             {employeeNames.map(name=><option key={name} value={name}>{name}</option>)}
           </select>
@@ -113,25 +151,25 @@ export default function MyExpensesPage({
           <button disabled={a.paymentKind!=='expense'} onClick={()=>setReportingPayment(a)} style={btnO}><FileText size={14}/>Отчитаться</button>
         </div>);})}
       </div>)}
-      {API !== undefined && canReportAccountable &&
-        <AccountableReceipts key={String(companyContext?.selectedCompanyId)+'/'+currentUser.id+'/'+canReviewAll}
-          API={API} reviewer={canReviewAll} setReportingPayment={setReportingPayment}
+      {API !== undefined && (reviewing || canReportAccountableReceipts(actorRole)) &&
+        <AccountableReceipts key={String(companyContext?.selectedCompanyId)+'/'+currentUser.id+'/'+reviewing}
+          API={API} reviewer={reviewing} setReportingPayment={setReportingPayment}
           fileSrc={fileSrc} onOpen={setShowPhotoModal} card={card} btnO={btnO} C={C}/>}
-      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:'12px',marginBottom:'18px'}}>
+      {!personalLinkMissing && <><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:'12px',marginBottom:'18px'}}>
         <div style={{...card,padding:'14px',backgroundColor:C.warningLight,border:'1.5px solid '+C.warningBorder}}><p style={{color:C.warning,fontSize:'11px',margin:'0 0 4px'}}>⏳ Ожидают возмещения</p><b style={{color:C.warning,fontSize:'18px'}}>{formatRub(sumP)}</b><p style={{color:C.textSec,fontSize:'11px',margin:'2px 0 0'}}>{pending.length+' шт'}</p></div>
         <div style={{...card,padding:'14px',backgroundColor:C.successLight,border:'1.5px solid '+C.successBorder}}><p style={{color:C.success,fontSize:'11px',margin:'0 0 4px'}}>✅ Возмещено</p><b style={{color:C.success,fontSize:'18px'}}>{formatRub(sumA)}</b><p style={{color:C.textSec,fontSize:'11px',margin:'2px 0 0'}}>{approved.length+' шт'}</p></div>
         <div style={{...card,padding:'14px',backgroundColor:C.dangerLight,border:'1.5px solid '+C.dangerBorder}}><p style={{color:C.danger,fontSize:'11px',margin:'0 0 4px'}}>❌ Отклонено</p><b style={{color:C.danger,fontSize:'18px'}}>{formatRub(sumR)}</b><p style={{color:C.textSec,fontSize:'11px',margin:'2px 0 0'}}>{rejected.length+' шт'}</p></div>
       </div>
       <p style={{color:C.textMuted,fontSize:'12px',marginBottom:'12px'}}>
-        {canReviewAll
+        {reviewing
           ? 'Здесь видны траты сотрудников из веба и Telegram. Трата с объектом сразу попадает в расходы объекта как «Прочее», без объекта — в «Личные/без объекта».'
           : 'Здесь видны все ваши траты собственными деньгами. Трата с объектом сразу попадает в расходы объекта как «Прочее», без объекта — в «Личные/без объекта».'}
       </p>
       {myExp.length===0?<div style={{...card,padding:'40px',textAlign:'center',color:C.textMuted}}>Трат пока нет.<br/>Нажмите «Новая трата» чтобы зафиксировать расход.</div>:
         ['Ожидает','Возмещено','Отклонено'].map(st=>{const items=myExp.filter(e=>e.status===st);if(items.length===0) return null;const stColor=st==='Возмещено'?C.success:st==='Отклонено'?C.danger:C.warning;const stBg=st==='Возмещено'?C.successLight:st==='Отклонено'?C.dangerLight:C.warningLight;const groups=employeeExpenseGroups(items);return(<div key={st} style={{marginBottom:'18px'}}>
           <b style={{color:stColor,fontSize:'12px',display:'block',marginBottom:'8px'}}>{st==='Ожидает'?'⏳':st==='Возмещено'?'✅':'❌'} {st} ({items.length})</b>
-          {groups.map(group=>{const groupKey=st+':'+group.key;const isOpen=!!openEmployeeGroups[groupKey];return(<div key={group.key} style={{marginBottom:'8px',border:'1.5px solid '+C.border,borderRadius:'12px',overflow:'hidden',backgroundColor:C.bgWhite}}>
-            <button type='button' onClick={()=>toggleEmployeeGroup(groupKey)} style={{width:'100%',border:0,background:'transparent',padding:'12px 14px',display:'flex',justifyContent:'space-between',alignItems:'center',gap:'10px',cursor:'pointer',textAlign:'left'}}>
+          {groups.map(group=>{const groupKey=st+':'+group.key;const isOpen=openEmployeeGroups[groupKey] ?? personalGroupsOpen;return(<div key={group.key} style={{marginBottom:'8px',border:'1.5px solid '+C.border,borderRadius:'12px',overflow:'hidden',backgroundColor:C.bgWhite}}>
+            <button type='button' aria-expanded={isOpen} onClick={()=>toggleEmployeeGroup(groupKey)} style={{width:'100%',border:0,background:'transparent',padding:'12px 14px',display:'flex',justifyContent:'space-between',alignItems:'center',gap:'10px',cursor:'pointer',textAlign:'left'}}>
               <span style={{display:'flex',alignItems:'center',gap:'8px',minWidth:0}}>
                 {isOpen?<ChevronDown size={16} color={C.textSec}/>:<ChevronRight size={16} color={C.textSec}/>}
                 <b style={{color:C.text,fontSize:'13px',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>👤 {group.name}</b>
@@ -159,6 +197,7 @@ export default function MyExpensesPage({
           </div>);})}
         </div>);})
       }
+      </>}
     </div>
   );
 }
