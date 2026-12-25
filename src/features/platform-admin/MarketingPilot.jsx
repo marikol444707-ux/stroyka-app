@@ -24,6 +24,17 @@ export default function MarketingPilot({sendJson, head, locked}) {
   const topic=head?.content?.topic;
   const excluded=['partner','extra_users','extra_projects'].includes(topic);
   const jev=topic==='jev_procurement';
+  const target=info?.companies.find(item=>String(item.id)===company);
+  const recipient=jev?'director':group;
+  // Date-only ISO values are parsed at UTC midnight. Both endpoints count.
+  const days=(Date.parse(ends)-Date.parse(starts))/86400000+1;
+  const periodError=!starts || !ends ? 'Укажите обе даты.'
+    : starts<info?.today ? 'Начало не может быть раньше сегодняшнего дня.'
+    : days<1 ? 'Последний день не может быть раньше начала.'
+    : !Number.isInteger(days) || ends>='9999-01-01' ? 'Проверьте даты показа.'
+    : days>31
+      ? 'Выберите период до 31 дня включительно.' : '';
+  const canApprove=Boolean(target && !periodError && head && !locked && !excluded);
 
   useEffect(()=>{
     let active=true;
@@ -59,8 +70,9 @@ export default function MarketingPilot({sendJson, head, locked}) {
     } finally {pending.current=false;setBusy(false);}
   }
   function launch() {
-    if (!company || !approved || !head || locked || excluded || !info) return;
-    run('/launch/'+head.id,{version:head.version,companyId:Number(company),audience:jev?'director':group,
+    if (!canApprove || !approved) return;
+    setApproved(false);
+    run('/launch/'+head.id,{version:head.version,companyId:Number(target.id),audience:recipient,
       interval:frequency,starts,ends,confirmed:true,run:info.run},'Тестовый показ назначен.');
   }
   return <section className="mk-card mk-pilot" aria-label="Тестовые показы">
@@ -87,7 +99,7 @@ export default function MarketingPilot({sendJson, head, locked}) {
               <option value="">Выберите компанию</option>
               {info.companies.map(c=><option key={c.id} value={c.id}>{c.name} · №{c.id}</option>)}
             </select></label>
-            <label>Аудитория<select disabled={jev} value={jev?'director':group} onChange={e=>setGroup(e.target.value)}>
+            <label>Аудитория<select disabled={jev} value={recipient} onChange={e=>setGroup(e.target.value)}>
               {Object.entries(audience).map(([key,value])=><option key={key} value={key}>{value}</option>)}
             </select></label>
             <label>Частота<select value={frequency} onChange={e=>setFrequency(Number(e.target.value))}>
@@ -98,13 +110,20 @@ export default function MarketingPilot({sendJson, head, locked}) {
             <label>Начало<input type="date" min={info.today} value={starts} onChange={e=>setStarts(e.target.value)}/></label>
             <label>Последний день<input type="date" min={starts} value={ends} onChange={e=>setEnds(e.target.value)}/></label>
           </div>
-          <p>До 31 дня по Москве. Один баннер на главной в день. Кнопка откроет условия без заказа и оплаты.</p>
-          <label className="mk-check"><input type="checkbox" checked={approved}
+          <small>Период показа — до 31 дня включительно.</small>
+          {periodError && <p role="alert">{periodError}</p>}
+          {canApprove && <section aria-label="Условия пробного показа" className="mk-plan">
+            <strong>{target.name} · №{target.id}</strong>
+            <p>{audience[recipient]} · {intervals[frequency]}</p>
+            <p>{human(starts)} — {human(ends)} по Москве. Один баннер на главной в день.</p>
+            <p>Стоимость показа — 0 ₽. Публичная карточка не изменится. Кнопка откроет условия без заказа и оплаты.</p>
+          </section>}
+          <label className="mk-check"><input type="checkbox" disabled={!canApprove} checked={approved}
             onChange={e=>{e.stopPropagation();setApproved(e.target.checked);}}/>
             Проверил текст, права на материалы и аудиторию. Разрешаю учебный показ собственного предложения.
           </label>
           <button type="button" className="mk-save" onClick={launch}
-            disabled={!company || !approved || !starts || !ends || starts>ends || starts<info.today}>Назначить показ</button>
+            disabled={!canApprove || !approved}>Назначить показ</button>
         </fieldset>}
       {info.items.length>0 && <h3>Мои назначения</h3>}
       {info.items.map(item=>{

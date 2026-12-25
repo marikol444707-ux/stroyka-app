@@ -1,4 +1,5 @@
 import React from 'react';
+import { registryRows, registryCsv, filterRegistryRows } from './supplierRegistryQuery';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import SupplierRequestRegistry from './SupplierRequestRegistry';
 
@@ -75,8 +76,23 @@ test('receipts cross midnight and customer filter only has addressed companies',
   const requests=['Тест А','Тест Б','Тест В'].map((companyName,i)=>({companyName,companyId:i+1,id:i+1}));
   const offers=[1,2].map(requestId=>({requestId,status:'Ожидает ответа',requestedAt:'2026-12-13T23:17:24Z'}));
   render(<SupplierRequestRegistry C={{}} requests={requests} offers={offers}/>);
-  expect(screen.getByRole('option',{name:'Тест А'})).toBeInTheDocument();
-  expect(screen.getByRole('option',{name:'Тест Б'})).toBeInTheDocument();
+  expect(screen.getByRole('option',{name:'Тест А · №1'})).toBeInTheDocument();
+  expect(screen.getByRole('option',{name:'Тест Б · №2'})).toBeInTheDocument();
   expect(screen.queryByText('Тест В')).toBeNull();
   expect(screen.getAllByText(/14.12.2026, 02:17 МСК/)).toHaveLength(2);
+});
+
+it('keeps 50 namesakes distinct in the selector, filtered rows and CSV', () => {
+  const requests=Array.from({length:50},(_,i)=>({id:i+101,companyId:i+1,companyName:'Снабжение',materialName:'Кабель'}));
+  const offers=requests.map(r=>({id:r.id,companyId:r.companyId,requestId:r.id,status:'Получено'}));
+  render(<SupplierRequestRegistry C={{}} requests={requests} offers={offers} onOpen={()=>{}} />);
+  const select=screen.getByLabelText('Заказчик');
+  expect(new Set(Array.from(select.options,o=>o.text)).size).toBe(51);
+  fireEvent.change(select,{target:{value:'50'}});
+  expect(screen.getByText('Снабжение · №50',{selector:'div'})).toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'Открыть заявку №150'})).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Открыть заявку №149'})).toBeNull();
+  const csv=registryCsv(filterRegistryRows(registryRows(requests,offers),{company:'50'}));
+  expect(csv).toContain('Снабжение · №50');
+  expect(csv).not.toContain('Снабжение · №49');
 });

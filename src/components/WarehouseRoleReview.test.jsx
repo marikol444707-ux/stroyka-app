@@ -16,7 +16,7 @@ test('tool list has empty state and no cost',()=>{
 });
 test('author, Moscow timestamp and transfer direction',()=>{
   render(<WarehouseHistoryPanel {...props} history={[{id:1,material:'Материал',issuedBy:'Сотрудник',dateTime:'2026-12-12T22:10:00Z',type:'перемещение: приход'}]}/>);
-  expect(screen.getByText(/Сотрудник/)).toBeInTheDocument();
+  expect(screen.getAllByText(/Сотрудник/).length).toBeGreaterThan(0);
   expect(screen.getByText(/13.12.2026.*01:10/)).toBeInTheDocument();
   expect(screen.getByText('перемещение: приход').style.color).toBe('green');
 });

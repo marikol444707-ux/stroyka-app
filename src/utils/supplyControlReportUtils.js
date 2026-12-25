@@ -1,4 +1,5 @@
 import { toNum } from './measureUtils';
+import { supplierInvoiceSettlement } from './supplierInvoiceSettlement';
 
 export const buildSupplyControlIssues = ({
   lowMainStock = [],
@@ -120,6 +121,6 @@ export const buildSupplyControlReportData = ({
     !invoice.status
   );
   const debt = invoicesToPay.reduce((sum, invoice) =>
-    sum + Math.max(0, Number(invoice.effectiveAmount ?? invoice.amount ?? invoice.totalAmount ?? 0) - Number(invoice.paidAmount || 0)), 0);
+    sum + supplierInvoiceSettlement(invoice).debt, 0);
   return { issues, inWorkRequests, offersToReview, invoicesToPay, debt };
 };

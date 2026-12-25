@@ -143,6 +143,7 @@ export default function WarehouseOperationsPanel({
         <div style={{marginBottom:'16px'}}>
           <h2 style={{color:C.text,margin:'0 0 4px',fontSize:compactRows?'19px':'22px'}}>Перемещение материалов</h2>
           <p style={{color:C.textSec,margin:0,fontSize:'13px'}}>Выберите склад и материалы. Перед отправкой проверьте количество и источник прихода.</p>
+          <p style={{color:C.textSec,margin:'6px 0 0',fontSize:'13px'}}>Ответственный: {user?.name || 'войдите под своей учётной записью'}</p>
         </div>
         <div style={{display:'grid',gridTemplateColumns:compactRows?'minmax(0,1fr)':'minmax(0,1fr) minmax(270px,320px)',
           gridTemplateAreas:compactRows?'"route" "materials" "review"':'"route review" "materials review"',gap:'14px',marginBottom:'18px',alignItems:'start'}}>
@@ -378,6 +379,7 @@ export default function WarehouseOperationsPanel({
                   <span style={{overflowWrap:'anywhere'}}><b style={{color:C.text}}>Куда:</b> {movement.toLocation || '—'}</span>
                   <span><b style={{color:C.text}}>Кол-во:</b> {movement.quantity} {movement.unit}</span>
                   <span><b style={{color:C.text}}>Дата:</b> {warehouseStamp(movement,zone)}</span>
+                  <span style={{gridColumn:'1 / -1'}}><b style={{color:C.text}}>Ответственный:</b> {movement.createdBy || '—'}</span>
                 </div>
                 {movement.documentSnapshot && <button type="button" onClick={() => printSavedMovement(movement)} style={btnG}>Открыть М-11</button>}
               </div>
@@ -392,6 +394,7 @@ export default function WarehouseOperationsPanel({
               <th style={tblH}>Куда</th>
               <th style={tblH}>Кол-во</th>
               <th style={tblH}>Дата</th>
+              <th style={tblH}>Ответственный</th>
               <th style={tblH}>Документ</th>
             </tr>
           </thead>
@@ -405,6 +408,7 @@ export default function WarehouseOperationsPanel({
                 <td style={tblC}>{movement.toLocation}</td>
                 <td style={tblC}>{movement.quantity + ' ' + movement.unit}</td>
                 <td style={tblC}>{warehouseStamp(movement,zone)}</td>
+                <td style={tblC}>{movement.createdBy || '—'}</td>
                 <td style={{...tblC,fontSize:'10px',color:movement.documentSnapshot?C.textMuted:C.warning}}>
                   {movement.documentSnapshot
                     ? <button type="button" onClick={() => printSavedMovement(movement)} style={btnG}>Открыть М-11</button>

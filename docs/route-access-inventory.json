@@ -6328,6 +6328,19 @@
         }
       ],
       "methods": [
+        "GET"
+      ],
+      "path": "/project-documents/review-queue"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "_current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "DELETE"
       ],
       "path": "/project-documents/{id}"
@@ -6344,6 +6357,45 @@
         "PUT"
       ],
       "path": "/project-documents/{id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "_current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/project-documents/{id}/archive"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "_current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/project-documents/{id}/review"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "_current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/project-documents/{id}/submit"
     },
     {
       "dependencies": [
@@ -6874,6 +6926,19 @@
         "GET"
       ],
       "path": "/projects/{id}/closure-check"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/projects/{id}/customer-settlement"
     },
     {
       "dependencies": [
@@ -7671,7 +7736,49 @@
       "methods": [
         "POST"
       ],
+      "path": "/staff/{staff_id}/disable-login"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "_current_user",
+          "roles": [
+            "директор",
+            "зам_директора"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
       "path": "/staff/{staff_id}/documents"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "_current_user",
+          "roles": [
+            "директор",
+            "зам_директора"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "GET"
+      ],
+      "path": "/staff/{staff_id}/lifecycle"
     },
     {
       "dependencies": [
@@ -7696,6 +7803,27 @@
         "GET"
       ],
       "path": "/staff/{staff_id}/profile"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "_dep",
+          "parameter": "_current_user",
+          "roles": [
+            "директор",
+            "зам_директора"
+          ]
+        },
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/staff/{staff_id}/restore"
     },
     {
       "dependencies": [

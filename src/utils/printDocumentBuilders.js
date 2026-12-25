@@ -12,6 +12,7 @@ import {
   formatShortDate,
 } from './printDocumentShared';
 import { formatMoney, formatRub } from './formatMoney';
+import { supplierInvoiceSettlement } from './supplierInvoiceSettlement';
 
 export { directorDocStyles, fmtDocMoney } from './printDocumentShared';
 
@@ -64,7 +65,7 @@ export const buildDirectorBriefReportDocContent = (date, context = {}) => {
     invoice.status === 'На утверждении' || invoice.status === 'Утверждён' || invoice.status === 'Частично оплачен' || !invoice.status
   ));
   const supplierDebt = supplierInvoiceRows.reduce((sum, invoice) => (
-    sum + Math.max(0, Number(invoice.effectiveAmount ?? invoice.amount ?? invoice.totalAmount ?? 0) - Number(invoice.paidAmount || 0))
+    sum + supplierInvoiceSettlement(invoice).debt
   ), 0);
   const totalBudget = activeProjects.reduce((sum, project) => sum + displayedProjectBudget(project,context.estimatesList), 0);
   const totalSpent = activeProjects.reduce((sum, project) => sum + projectBudgetSpent(project).total, 0);

@@ -143,6 +143,23 @@ test('enable through a single explicit dialog',()=>{
   expect(enable).toHaveBeenCalledWith(users[1],true);
 });
 
+test('disable login confirmation shows company, objects and role',()=>{
+  const remove=jest.fn();
+  const users=[
+    {id:1,companyId:12,role:'директор',active:true,name:'Директор'},
+    {id:2,companyId:12,role:'мастер',active:true,name:'Мастер объекта',assignedProjects:['Север'],projectName:'Север'},
+  ];
+  render(<UsersPage C={{}} users={users} projects={[]} user={users[0]} roleColor={()=>''} badge={()=>({})}
+    companyContext={{selectedCompanyId:12,selectedCompany:{companyId:12,companyName:'Группа А'}}}
+    ROLES={ROLES} ROLE_LABELS={ROLE_LABELS} ROLE_GROUPS={ROLE_GROUPS} expandedGroup="рабочие"
+    searchUser="" deleteUser={remove}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Отключить доступ Мастер объекта'}));
+  expect(screen.getByText(/Это отключение входа, а не увольнение/)).toBeInTheDocument();
+  expect(screen.getByText(/Компания: Группа А/)).toBeInTheDocument();
+  expect(screen.getByRole('dialog', {name:'Отключение доступа'})).toHaveTextContent('Объекты: Север');
+  expect(screen.getByRole('dialog', {name:'Отключение доступа'})).toHaveTextContent('Полномочия: 👷 Мастер');
+});
+
 test('a slow activation can only be submitted once and releases the employee for a retry', async () => {
   let finish;
   const enable = jest.fn().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));

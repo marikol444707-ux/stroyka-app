@@ -20,7 +20,7 @@ def register_inventory_reconciliation(app, deps, selected_actor):
                     if actor['role'] != 'прораб' or r['name'] in deps['user_project_names'](actor)]
         project_ids = [p['id'] for p in projects]
         extra = ' AND i.project_id=ANY(%s)' if actor['role'] == 'прораб' else ''
-        cur.execute('''SELECT i.id,i.project,i.date,i.status,i.notes,(r.inventory_id IS NULL) AS legacy
+        cur.execute('''SELECT i.id,i.project,i.date,i.status,i.notes,i.created_by AS "createdBy",(r.inventory_id IS NULL) AS legacy
             FROM inventory i LEFT JOIN inventory_reconciliations r ON r.inventory_id=i.id
             WHERE i.company_id=%s''' + extra + ' ORDER BY i.id DESC LIMIT 501',
             [actor['companyId'], *([project_ids] if extra else [])])

@@ -12,6 +12,7 @@ import { confirmedCustomerPayment, customerPaymentBody } from '../features/payme
 import { createAccountablePaymentForm, createManualExpenseForm } from '../features/payments/paymentInitialForms';
 import { financeRowMatchesProject } from '../utils/projectEconomyUtils';
 import { accountableBalance, formatRub } from '../utils/formatMoney';
+import CustomerSettlementPanel, { settlementRemaining } from '../features/customer-settlement/CustomerSettlementPanel';
 
 export default function ProjectFinancePanel({
   project,
@@ -56,6 +57,12 @@ export default function ProjectFinancePanel({
   const [customerPaymentError, setCustomerPaymentError] = useState('');
   const [customerPaymentBusy, setCustomerPaymentBusy] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState(false);
+  const [serverSettlement, setServerSettlement] = useState(null);
+  const [settlementTick, setSettlementTick] = useState(0);
+  const refreshFinance = async () => {
+    await loadAll();
+    setSettlementTick(value => value + 1);
+  };
   const paymentLocked = customerPaymentBusy || unconfirmed;
   const cat = expByCategory(project);
 
@@ -112,9 +119,13 @@ export default function ProjectFinancePanel({
   const paymentBasis = verifiedActs.find(doc => String(doc.id) === customerPaymentForm.actId &&
     doc.partySnapshotHash === customerPaymentForm.snapshot);
   const advanceEntries = projectPays.flatMap(pay=>creditsOf(pay,project));
-  const remaining = doc => (Math.round(Number(doc.amount || 0) * 100)
-    - appliedCents(advanceEntries.filter(row=>row.documentId===doc.id)) - projectPays.reduce((n, pay) =>
-    Number(pay.customerActDocumentId) === Number(doc.id) ? n + Math.round(Number(pay.amount) * 100) : n, 0)) / 100;
+  const remaining = doc => {
+    const server = settlementRemaining(serverSettlement, doc.id);
+    if (server != null && Number.isFinite(server)) return server;
+    return (Math.round(Number(doc.amount || 0) * 100)
+      - appliedCents(advanceEntries.filter(row=>row.documentId===doc.id)) - projectPays.reduce((n, pay) =>
+      Number(pay.customerActDocumentId) === Number(doc.id) ? n + Math.round(Number(pay.amount) * 100) : n, 0)) / 100;
+  };
   const certifiedKopecks = verifiedActs.reduce((sum, doc) =>
     sum + Math.round(Number(doc.amount || 0) * 100), 0);
   // An unlinked receipt is already included in cash received. Never use its
@@ -192,7 +203,7 @@ export default function ProjectFinancePanel({
         setCustomerPaymentError('Поступление №' + result.id + ' уже есть в журнале. Повторно деньги не учтены.');
       }
       try {
-        await loadAll();
+        await refreshFinance();
       } catch {
         setCustomerPaymentError('Платёж №' + result.id + ' сохранён. Обновите страницу для сверки журнала.');
       }
@@ -202,7 +213,7 @@ export default function ProjectFinancePanel({
         ? 'Подтверждение оплаты по КС-3 не получено. Повторите сохранение с теми же данными.'
         : 'Подтверждение не получено. Проверьте журнал перед новым вводом платежа.');
       if (!paymentBasis) {
-        try { await loadAll(); } catch { /* Keep the warning and entered data. */ }
+        try { await refreshFinance(); } catch { /* Keep the warning and entered data. */ }
       }
     } finally {
       setCustomerPaymentBusy(false);
@@ -229,7 +240,7 @@ export default function ProjectFinancePanel({
       window.alert(error.detail || 'Не удалось изменить статус траты');
       return;
     }
-    await loadAll();
+    await refreshFinance();
   };
 
   return (
@@ -384,10 +395,11 @@ export default function ProjectFinancePanel({
         </div>
       </div>
 
+      <CustomerSettlementPanel project={project} C={C} card={card} btnG={btnG} onLoaded={setServerSettlement} reloadToken={settlementTick} />
       {verifiedActs.length > 0 && (
         <section aria-label="Расчёты по КС-3" style={{...card,padding:14,marginBottom:12}}>
-          <p style={{margin:'0 0 6px'}}>Сумма подтверждённых КС-3 — {formatRub(certifiedKopecks / 100)}</p>
-          <b>Остаток по подтверждённым КС-3 — {formatRub(openKopecks / 100)}</b>
+          <p style={{margin:'0 0 6px'}}>Сумма подтверждённых КС-3 — {formatRub((serverSettlement ? Number(serverSettlement.acceptedAmount) * 100 : certifiedKopecks) / 100)}</p>
+          <b>Остаток по подтверждённым КС-3 — {formatRub((serverSettlement ? Number(serverSettlement.remainingDebt) * 100 : openKopecks) / 100)}</b>
           {unlinkedKopecks > 0 && <p style={{fontSize:13,margin:'8px 0'}}>
             Поступления без привязки к КС-3 — {formatRub(unlinkedKopecks / 100)}.
             {' '}Эти деньги уже входят в поступления от заказчика. Сверьте их с договором перед запросом оплаты.
@@ -401,7 +413,7 @@ export default function ProjectFinancePanel({
             </div>;
           })}
           <CustomerAdvanceCredit key={[project.companyId,project.id,user?.id].join('/')}
-            project={project} payments={projectPays} acts={verifiedActs} user={user} reload={loadAll} inp={inp} btn={btnG}
+            project={project} payments={projectPays} acts={verifiedActs} user={user} reload={refreshFinance} inp={inp} btn={btnG}
             openFile={basis=>{
               const file=projectDocuments.find(d=>d.id===basis.documentId && d.projectId===project.id &&
                 d.companyId===(project.companyId ?? project.company_id) && d.partySnapshotHash===basis.partySnapshotHash);

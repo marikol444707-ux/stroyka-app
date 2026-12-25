@@ -345,8 +345,17 @@ export const createPersonnelActions = ({
   };
 
   const deleteStaff = async (id) => {
-    if (!(await confirmAction('Отключить сотрудника? Запись останется в истории, доступ в систему будет выключен.'))) return;
     await readApiResult(await fetch(API + '/staff/' + id, {method: 'DELETE'}));
+    await refreshData();
+  };
+
+  const disableStaffLogin = async (id) => {
+    await readApiResult(await fetch(API + '/staff/' + id + '/disable-login', {method: 'POST'}));
+    await refreshData();
+  };
+
+  const restoreStaff = async (id) => {
+    await readApiResult(await fetch(API + '/staff/' + id + '/restore', {method: 'POST'}));
     await refreshData();
   };
 
@@ -506,6 +515,8 @@ export const createPersonnelActions = ({
     deleteInterimAct,
     deletePiecework,
     deleteStaff: reportStaffError(deleteStaff),
+    disableStaffLogin: reportStaffError(disableStaffLogin),
+    restoreStaff: reportStaffError(restoreStaff),
     findUserForStaff,
     linkCurrentUserToStaff,
     openStaffProfile,

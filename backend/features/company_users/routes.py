@@ -8,6 +8,7 @@ from ..company_limits.service import require_user_capacity, user_capacity
 from .access import ADMIN_ROLES, COMPANY_ROLES, transaction, target, assignments, require_role, save_membership, string_list, audit
 from ..staff.assignment_history import current_staff_assignment_names
 from ..staff.assignment_sync import staff_primary_project, sync_staff_card_assignments
+from ..staff.lifecycle import assert_login_allowed_for_staff
 
 class Deactivation(BaseModel):
     reason: str = Field(default='', max_length=240)
@@ -52,6 +53,7 @@ def register_company_users(app,deps):
                 COALESCE(m.role,u.role) AS role,
                 CASE WHEN m.id IS NULL THEN u.assigned_projects ELSE m.assigned_projects END AS assigned_projects,
                 CASE WHEN m.id IS NULL THEN u.assigned_packages ELSE m.assigned_packages END AS assigned_packages,
+                m.staff_id AS staff_id,
                 COALESCE(u.active,TRUE) AND COALESCE(m.active,TRUE) AS active,
                 u.two_factor_required,u.two_factor_enabled,u.two_factor_confirmed_at
                 FROM users u LEFT JOIN LATERAL (SELECT * FROM user_company_roles
@@ -80,6 +82,7 @@ def register_company_users(app,deps):
                 result.append({'id':row['id'],'companyId':company,'name':row['name'],'email':row['email'],
                     'role':row['role'],'active':row['active'],'assignedProjects':names,
                     'assignedPackages':string_list(row['assigned_packages']),
+                    'staffId':row.get('staff_id'),
                     'projectId':row['project_id'] if row['company_id']==company else None,
                     'projectName':row['project_name'] if row['company_id']==company else (names[0] if len(names)==1 else ''),
                     'twoFactorRequired':bool(row['two_factor_required']) or requires_2fa(row['role']),
@@ -141,7 +144,9 @@ def register_company_users(app,deps):
         active=membership.get('active') is not False if values.get('active') is None else values['active'] is not False
         if user_id==actor['id'] and (not active or role!=membership['role']):
             raise HTTPException(400,'Нельзя отключить себя или изменить собственную роль')
-        if active:require_user_capacity(cur,company,user_id)
+        if active:
+            assert_login_allowed_for_staff(cur, company, membership.get('staff_id'))
+            require_user_capacity(cur,company,user_id)
         source=dict(values,role=role)
         if only_assignments:source.update(projectName='',projectId='')
         project_id,project_name,names,packages=assignments(cur,company,source)
