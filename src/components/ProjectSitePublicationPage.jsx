@@ -52,7 +52,7 @@ export default function ProjectSitePublicationPage({
   const draft = selectedProject && typeof projectSiteDraft === 'function' ? projectSiteDraft(selectedProject) : null;
   const publicationReadiness = isProjectSitePublicationReady(draft || {});
   const publicationPreview = projectSitePublicationPreview(draft || {});
-  const [previewConfirmed, setPreviewConfirmed] = useState(false);
+  const previewConfirmed = Boolean(draft && draft.previewConfirmed);
   const visibleCount = activeProjects.filter(project => project.publicShowOnSite).length;
   const liveCount = activeProjects.filter(project => project.publicIsLive).length;
   const needsPhotoCount = activeProjects.filter(project => !project.publicMainImageUrl && project.publicShowOnSite).length;
@@ -320,7 +320,6 @@ export default function ProjectSitePublicationPage({
               ))}
               <label style={{display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, color: C.text, fontSize: 12}}>
                 <input type="checkbox" checked={previewConfirmed} onChange={event => {
-                  setPreviewConfirmed(event.target.checked);
                   patch({ previewConfirmed: event.target.checked });
                 }} />
                 Проверил фото, данные и цены, которые увидят посетители сайта

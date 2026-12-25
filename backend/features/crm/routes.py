@@ -694,6 +694,12 @@ def register_crm_module(app, deps):
                 (lead_id, owner["companyId"]),
             )
             cur.execute(
+                """UPDATE crm_job_candidates
+                      SET lead_id=NULL
+                    WHERE lead_id=%s AND company_id=%s""",
+                (lead_id, owner["companyId"]),
+            )
+            cur.execute(
                 """DELETE FROM crm_lead_documents
                     WHERE lead_id=%s AND company_id=%s AND project_id IS NOT DISTINCT FROM %s""",
                 owner_params,

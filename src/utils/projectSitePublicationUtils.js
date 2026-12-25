@@ -43,10 +43,14 @@ export const projectSitePublicationPreview = (draft = {}) => ({
   summary: String(draft.publicSummary || '').trim(),
 });
 
+const unpublishedPublicStatuses = new Set(['', 'Черновик', 'Снят с публикации']);
+
 export const projectSitePublicationPayload = (project = {}, draft = {}) => ({
   publicShowOnSite: !!draft.publicShowOnSite,
   publicIsLive: !!draft.publicIsLive,
-  publicStatus: draft.publicShowOnSite ? (draft.publicStatus && draft.publicStatus !== 'Черновик' ? draft.publicStatus : 'Опубликован') : (draft.publicShowOnSite === false ? 'Снят с публикации' : (draft.publicStatus || 'Черновик')),
+  publicStatus: draft.publicShowOnSite
+    ? (unpublishedPublicStatuses.has(String(draft.publicStatus || '').trim()) ? 'Опубликован' : draft.publicStatus)
+    : (draft.publicShowOnSite === false ? 'Снят с публикации' : (draft.publicStatus || 'Черновик')),
   previewConfirmed: !!draft.previewConfirmed,
   publicTitle: String(draft.publicTitle || '').trim(),
   publicCategory: draft.publicCategory || 'house',

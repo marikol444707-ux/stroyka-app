@@ -814,7 +814,10 @@ def register_public_site_routes(app, deps):
                     detail="Перед публикацией подтвердите предпросмотр фото, данных и цен",
                 )
             if publishing:
-                data = {**data, "publicStatus": data.get("publicStatus") or "Опубликован"}
+                status = str(data.get("publicStatus") or "").strip()
+                if status in {"", "Черновик", "Снят с публикации"}:
+                    status = "Опубликован"
+                data = {**data, "publicStatus": status}
             elif "publicShowOnSite" in data and not publishing:
                 data = {**data, "publicStatus": "Снят с публикации"}
             fields = [

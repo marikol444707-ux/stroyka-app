@@ -122,12 +122,22 @@ def _accept_candidate_as_lead(cur, *, company_id, candidate_id, actor_name, revi
     }
     existing_lead_id = candidate.get("lead_id") or candidate.get("leadId")
     if existing_lead_id:
+        cur.execute(
+            "SELECT id FROM crm_leads WHERE id=%s AND company_id=%s",
+            (existing_lead_id, company_id),
+        )
+        if cur.fetchone():
+            cur.execute("""
+                UPDATE public.crm_job_candidates
+                   SET status='Подходит', reviewed_by=%s, reviewed_at=NOW(), review_note=%s, updated_at=NOW()
+                 WHERE company_id=%s AND id=%s
+            """, (actor_name, review_note, company_id, candidate_id))
+            return int(existing_lead_id), True
         cur.execute("""
             UPDATE public.crm_job_candidates
-               SET status='Подходит', reviewed_by=%s, reviewed_at=NOW(), review_note=%s, updated_at=NOW()
-             WHERE company_id=%s AND id=%s
-        """, (actor_name, review_note, company_id, candidate_id))
-        return int(existing_lead_id), True
+               SET lead_id=NULL, updated_at=NOW()
+             WHERE company_id=%s AND id=%s AND lead_id=%s
+        """, (company_id, candidate_id, existing_lead_id))
 
     source_label = str(candidate.get("source_name") or candidate.get("sourceName") or candidate.get("source") or "JEV")
     notes = "\n".join(part for part in (

@@ -119,7 +119,7 @@ class JobCandidateRouteTests(unittest.TestCase):
             "id": 12, "title": "Ремонт школы", "url": "https://example.org/12",
             "source": "eis", "source_name": "ЕИС", "description": "Кровля",
             "price": 1000, "region": "Ставропольский край", "lead_id": 88, "status": "Подходит",
-        }]
+        }, {"id": 88}]
         cursor.calls = []
         again = app.routes[("PUT", "/crm/job-candidates/{candidate_id}/review")](
             12, {"status": "Подходит"},
@@ -128,6 +128,31 @@ class JobCandidateRouteTests(unittest.TestCase):
         self.assertEqual(again["leadId"], 88)
         self.assertTrue(again["alreadyAccepted"])
         self.assertFalse(any(call[0].startswith("INSERT INTO crm_leads") for call in cursor.calls))
+
+    def test_accepting_a_candidate_recreates_the_card_when_the_lead_was_deleted(self):
+        cursor = FakeCursor()
+        cursor.fetchone = lambda: (
+            cursor._rows.pop(0) if cursor._rows else None
+        )
+        cursor._rows = [
+            {
+                "id": 12, "title": "Ремонт школы", "url": "https://example.org/12",
+                "source": "eis", "source_name": "ЕИС", "description": "Кровля",
+                "price": 1000, "region": "Ставропольский край", "lead_id": 88, "status": "Подходит",
+            },
+            None,
+            {"id": 91},
+        ]
+        app, conn, _ = self.build(cursor)
+        response = app.routes[("PUT", "/crm/job-candidates/{candidate_id}/review")](
+            12, {"status": "Подходит"},
+            current_user={"name": "Анна"}, x_company_id="8", x_company_mode="company",
+        )
+        self.assertEqual(response["leadId"], 91)
+        self.assertFalse(response["alreadyAccepted"])
+        self.assertTrue(any(call[0].startswith("INSERT INTO crm_leads") for call in cursor.calls))
+        self.assertTrue(any("SET lead_id=NULL" in call[0] for call in cursor.calls))
+        self.assertEqual(conn.commits, 1)
 
     def test_parser_error_is_not_a_public_message(self):
         app, _, _ = self.build(FakeCursor())

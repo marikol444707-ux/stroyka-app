@@ -25,6 +25,19 @@ test('requires a public title and at least one public image', () => {
   })).toEqual({ ready: true, missing: [] });
 });
 
+test('republishing restores an approved public status after the card was hidden', () => {
+  const payload = projectSitePublicationPayload({}, {
+    publicShowOnSite: true,
+    publicStatus: 'Снят с публикации',
+    publicTitle: 'Дом с террасой',
+  });
+  expect(payload.publicStatus).toBe('Опубликован');
+  expect(projectSitePublicationPayload({}, {
+    publicShowOnSite: true,
+    publicStatus: 'Одобрен',
+  }).publicStatus).toBe('Одобрен');
+});
+
 test('preview lists the photos, data and prices that would become public', () => {
   expect(projectSitePublicationPreview({
     publicTitle: 'Дом с террасой',

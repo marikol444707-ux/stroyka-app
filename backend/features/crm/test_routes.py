@@ -374,6 +374,8 @@ class CrmRouteOwnershipTests(unittest.TestCase):
 
         delete_calls = [call for call in cursor.calls if call[0].startswith("DELETE FROM crm_")]
         self.assertEqual(len(delete_calls), 4)
+        unlink_call = next(call for call in cursor.calls if call[0].startswith("UPDATE crm_job_candidates"))
+        self.assertEqual(unlink_call[1], (10, 4))
         history_delete = next(call for call in delete_calls if "crm_lead_stage_history" in call[0])
         self.assertEqual(history_delete[1], (10, 4))
         for sql, params in delete_calls:

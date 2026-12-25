@@ -24,25 +24,32 @@ BEGIN
     IF to_regclass('public.crm_job_candidates') IS NOT NULL THEN
         ALTER TABLE crm_job_candidates
             ADD COLUMN IF NOT EXISTS lead_id INT;
-        CREATE UNIQUE INDEX IF NOT EXISTS uq_crm_job_candidates_lead
-            ON crm_job_candidates (company_id, lead_id)
-            WHERE lead_id IS NOT NULL;
+        IF EXISTS (
+            SELECT 1 FROM information_schema.columns
+             WHERE table_schema='public' AND table_name='crm_job_candidates' AND column_name='company_id'
+        ) THEN
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_crm_job_candidates_lead
+                ON crm_job_candidates (company_id, lead_id)
+                WHERE lead_id IS NOT NULL;
+        END IF;
     END IF;
 
-    IF to_regclass('public.crm_leads') IS NOT NULL
-       AND EXISTS (
+    IF to_regclass('public.crm_leads') IS NOT NULL THEN
+        IF EXISTS (
             SELECT 1 FROM information_schema.columns
              WHERE table_schema='public' AND table_name='crm_leads' AND column_name='project_id'
-       )
-       AND NOT EXISTS (
-            SELECT 1 FROM crm_leads
-             WHERE project_id IS NOT NULL
-             GROUP BY project_id
-            HAVING COUNT(*) > 1
-       ) THEN
-        CREATE UNIQUE INDEX IF NOT EXISTS uq_crm_leads_project_id
-            ON crm_leads (project_id)
-            WHERE project_id IS NOT NULL;
+        ) THEN
+            IF NOT EXISTS (
+                SELECT 1 FROM crm_leads
+                 WHERE project_id IS NOT NULL
+                 GROUP BY project_id
+                HAVING COUNT(*) > 1
+            ) THEN
+                CREATE UNIQUE INDEX IF NOT EXISTS uq_crm_leads_project_id
+                    ON crm_leads (project_id)
+                    WHERE project_id IS NOT NULL;
+            END IF;
+        END IF;
     END IF;
 
     IF EXISTS (

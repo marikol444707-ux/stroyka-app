@@ -11,7 +11,7 @@ export default function useCrmDueTodayCount({ API = '', enabled = false, leads =
   }, [leads]);
 
   useEffect(() => {
-    if (!enabled || !API) return undefined;
+    if (!enabled) return undefined;
     let cancelled = false;
     fetch(API + '/crm/lead-summaries')
       .then(response => (response.ok ? response.json() : []))

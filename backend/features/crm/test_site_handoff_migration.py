@@ -21,6 +21,7 @@ class CrmSiteHandoffMigrationTests(unittest.TestCase):
         self.assertIn("ADD COLUMN IF NOT EXISTS lead_id INT", sql)
         self.assertIn("to_regclass('public.crm_job_candidates')", sql)
         self.assertIn("to_regclass('public.crm_leads')", sql)
+        self.assertIn("IF to_regclass('public.crm_leads') IS NOT NULL THEN", sql)
         self.assertIn("column_name='public_status'", sql)
         self.assertIn("op.execute(SCHEMA_SQL)\n    op.execute(SCHEMA_SQL)", sql)
         self.assertLessEqual(len(revision.revision), 32)
