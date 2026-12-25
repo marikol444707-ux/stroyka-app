@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import SettingsPage from './SettingsPage';
 
@@ -37,9 +37,19 @@ test('partial requisites do not look complete',()=>{
   expect(screen.getByText(/Не заполнены/)).toHaveTextContent('ИНН');
 });
 
-const maxMessage = {id: 44, title: 'Поставка', recipient: 'Получатель', ready: true, canRetry: true, version: '2026-12-13T10:00:00'};
+const maxMessage = {id: 44, title: 'Поставка', recipient: 'Получатель', ready: true, canRetry: true, version: '2026-12-13T10:00:00', status:'sending', attempts:1, entityId:8};
 function maxQueue() {
-  global.fetch = jest.fn(async url => ({ok:true, json:async () => ({items:url.endsWith('/max-review') ? [maxMessage] : []})}));
+  global.fetch = jest.fn(async (url, options={}) => {
+    if (String(url).endsWith('/max-review')) return {ok:true, json:async () => ({items:[maxMessage]})};
+    if (String(url).endsWith('/max-review/44') && options.method==='POST') {
+      return {ok:true, json:async () => ({id:44,status:'queued',attempts:1,entityId:8,history:[{description:'Повтор MAX после проверки'}],duplicateTask:false})};
+    }
+    if (String(url).endsWith('/max-review/44')) {
+      return {ok:true, json:async () => ({...maxMessage, status: global.fetch.mock.calls.some(call=>call[1]?.method==='POST')?'queued':'sending',
+        history: global.fetch.mock.calls.some(call=>call[1]?.method==='POST')?[{description:'Повтор MAX после проверки'}]:[]})};
+    }
+    return {ok:true, json:async () => ({items:[]})};
+  });
 }
 
 test('повтор MAX требует сверки и привязан к показанной попытке и компании', async () => {
@@ -51,15 +61,17 @@ test('повтор MAX требует сверки и привязан к пок
     const retry = await screen.findByText('Отправить повторно');
     expect(screen.getByText(/13.12.2026 13:00/)).toBeInTheDocument();
     fireEvent.click(retry);
-    expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/max-review/44'))).toBe(false);
-    fireEvent.click(retry);
-    expect(await screen.findByText(/поставлено в очередь MAX повторно/)).toBeInTheDocument();
+    await waitFor(()=>expect(global.fetch.mock.calls.some(([url]) => String(url).endsWith('/max-review/44'))).toBe(true));
+    expect(global.fetch.mock.calls.some(([url, options]) => String(url).endsWith('/max-review/44') && options?.method==='POST')).toBe(false);
+    fireEvent.click(await screen.findByText('Отправить повторно'));
+    expect(await screen.findByText(/Задача остаётся одна/)).toBeInTheDocument();
     expect(global.fetch).toHaveBeenCalledWith('/messenger-outbox/max-review/44',expect.objectContaining({
       method:'POST', headers:expect.objectContaining({'X-Company-Id':'10'}),
       body:JSON.stringify({decision:'retry',confirmed:true,version:maxMessage.version}),
     }));
+    expect(screen.getByText('Повтор MAX после проверки')).toBeInTheDocument();
     view.rerender(<SettingsPage {...props('директор')} selectedCompanyId={11} />);
-    expect(screen.queryByText(/поставлено в очередь MAX/)).toBeNull();
+    expect(screen.queryByText(/Задача остаётся одна/)).toBeNull();
   } finally { confirm.mockRestore(); }
 });
 

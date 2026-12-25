@@ -2,6 +2,16 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import UsersPage from './UsersPage';
 import { ROLES, ROLE_LABELS, ROLE_GROUPS } from '../constants/roles';
 
+test('MAX binding is an optional extra channel and does not create a second task', async () => {
+  global.fetch = jest.fn(async () => ({ok:true, json: async () => ({items:[]})}));
+  const users=[{id:1,role:'директор',active:true,name:'Директор'},{id:2,role:'прораб',active:true,name:'Прораб'}];
+  render(<UsersPage C={{}} users={users} projects={[]} user={users[0]} roleColor={()=>''} badge={()=>({})}
+    ROLES={ROLES} ROLE_LABELS={ROLE_LABELS} ROLE_GROUPS={ROLE_GROUPS} expandedGroup="инженер" searchUser=""/>);
+  fireEvent.click(await screen.findByRole('button',{name:'MAX'}));
+  expect(await screen.findByText(/дополнительный канал по выбору/)).toBeVisible();
+  expect(screen.getByText(/не создаёт вторую задачу/)).toBeVisible();
+});
+
 test('new user password is masked', () => {
   render(<UsersPage C={{}} users={[]} projects={[]} user={{role:'директор'}}
     ROLES={ROLES} ROLE_LABELS={ROLE_LABELS} ROLE_GROUPS={ROLE_GROUPS}

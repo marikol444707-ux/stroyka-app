@@ -136,6 +136,22 @@ def _check(cur, company, project, name, actor, rows):
     return result
 
 
+def reconciliation_summary(rows):
+    """Classify a preview: new rows, already posted duplicates, and errors."""
+    summary = dict(new=0, posted=0, skipped=0, errors=0, confirmed=0)
+    for row in rows:
+        state = row.get('state')
+        if state in ('ready', 'review'):
+            summary['new'] += 1
+        elif state == 'posted':
+            summary['posted'] += 1
+            summary['skipped'] += 1
+            summary['confirmed'] += 1
+        else:
+            summary['errors'] += 1
+    return summary
+
+
 def exchange(cur, body, current, company_header, mode_header, resolve):
     data = _validated(body)
     company, project, rows = data['companyId'], data['projectId'], data['payments']
@@ -149,7 +165,9 @@ def exchange(cur, body, current, company_header, mode_header, resolve):
         raise HTTPException(409, 'Для сверки оплат требуется обновить базу')
     name = actor['resolvedProjectName']
     if body.get('action') == 'preview':
-        return dict(companyId=company, projectId=project, rows=_check(cur,company,project,name,actor,rows))
+        checked = _check(cur,company,project,name,actor,rows)
+        return dict(companyId=company, projectId=project, rows=checked,
+                    summary=reconciliation_summary(checked), autoSync=False)
     if (body.get('action') != 'confirm' or len(rows) != 1 or body.get('confirmed') is not True
             or not isinstance(body.get('preview'),str) or len(body['preview']) != 64):
         raise HTTPException(422, 'Подтвердите одну проверенную строку')

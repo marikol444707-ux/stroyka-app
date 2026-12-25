@@ -78,6 +78,30 @@ test('pending XML is explicitly assigned and compared on the selected VAT basis'
   expect(global.fetch.mock.calls[5][0]).toBe('/company-documents/saby/2/3/review/8?basis=gross');
 });
 
+test('saved incoming XML waits for reconciliation and does not confirm payment',async()=>{
+  const saved={id:25,direction:'in',state:'received',filename:'upd.xml',needsReview:true,paymentConfirmed:false};
+  global.fetch=jest.fn().mockResolvedValueOnce(result(data))
+    .mockResolvedValueOnce(result({...documentRow,filename:'upd.xml'}))
+    .mockResolvedValueOnce(result({id:25})).mockResolvedValue(result({...data,history:[saved]}));
+  open();
+  const file=new File(['<xml/>'],'upd.xml');
+  fireEvent.change(await screen.findByLabelText(/Загрузить из файла/),{target:{files:[file]}});
+  fireEvent.click(await screen.findByText('Сохранить на объекте'));
+  await screen.findByText(/Ждёт сверки/);
+  expect(screen.getByText(/Документ ждёт сверки. Оплата не создана и не закрыта/)).toBeVisible();
+});
+
+test('unknown draft status requires reconciliation and blocks a blind retry',async()=>{
+  const unknown={id:9,direction:'out',state:'unknown',kind:'Договор',needsReconcile:true,paymentConfirmed:false};
+  global.fetch=jest.fn().mockResolvedValue(result({...data,history:[unknown]}));
+  open();
+  fireEvent.click(await screen.findByText('Журнал'));
+  expect(await screen.findByText(/Неизвестный статус/)).toBeVisible();
+  expect(screen.getAllByText(/Сначала сверьте результат/).length).toBeGreaterThan(0);
+  expect(screen.getByText('Сверить без отправки')).toBeEnabled();
+  expect(screen.queryByText('Создать черновик')).toBeNull();
+});
+
 test('connection check makes one read request and saves no documents',async()=>{
   global.fetch=jest.fn().mockResolvedValueOnce(result(data)).mockResolvedValueOnce(result({ok:true,addressConfirmed:true}));
   open();
