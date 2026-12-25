@@ -103,6 +103,7 @@ class CompanyAiFlagTests(unittest.TestCase):
     def test_local_assignments_do_not_enable_ai_generation(self):
         for path in ("/ai-tasks", "/ai-tasks/12", "/ai-tasks/12/reports", "/ai-tasks/12/close", "/ai-tasks/12/accept"):
             self.assertFalse(is_company_ai_path(path))
+        self.assertFalse(is_company_ai_path("/ai-adapter/dataset"))
         for path in ("/ai-tasks/12/ai-chat", "/ai-tasks/generate", "/ai-control", "/scan-invoice"):
             self.assertTrue(is_company_ai_path(path))
 

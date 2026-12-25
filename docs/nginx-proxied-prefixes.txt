@@ -6,6 +6,7 @@ account
 accountable-expenses
 accountable-payments
 agent-jobs
+ai-adapter
 ai-chat
 ai-control
 ai-findings

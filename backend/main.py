@@ -3457,6 +3457,18 @@ register_ai_chat_module(app, {
 
 
 try:
+    from backend.features.ai_adapter.routes import register_ai_adapter_module
+except ModuleNotFoundError:
+    from features.ai_adapter.routes import register_ai_adapter_module
+
+register_ai_adapter_module(app, {
+    "_resolve_work_company_context": _resolve_work_company_context,
+    "get_current_user": get_current_user,
+    "get_db": get_db,
+})
+
+
+try:
     from backend.features.company_warehouses.routes import register_company_warehouses
 except ModuleNotFoundError:
     from features.company_warehouses.routes import register_company_warehouses
