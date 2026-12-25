@@ -1,5 +1,5 @@
 import { isLeadershipUser, isProrabUser, roleColorForRole } from '../../utils/accessUtils';
-import { createFileSrc, daysInMonth, matchSearchFields } from '../../utils/appRuntimeUtils';
+import { createFileSrc, daysInMonthFor, matchSearchFields, payrollMonthNow } from '../../utils/appRuntimeUtils';
 import { calcStaffSalary, workedDaysForStaff } from '../../utils/payrollUtils';
 import { projectFactSpentValue } from '../../utils/projectEconomyUtils';
 import {
@@ -18,7 +18,7 @@ export function unreadCompanyMessagesCount(companyMessages, user) {
 export function createAppRoleRuntime({ piecework, timesheet, user, users }) {
   return {
     canUseDirectorAgent: () => ['директор', 'system_owner'].includes(user ? user.role : ''),
-    calcSalary: staff => calcStaffSalary(staff, timesheet, piecework, daysInMonth),
+    calcSalary: (staff, month = payrollMonthNow()) => calcStaffSalary(staff, timesheet, piecework, daysInMonthFor(month), month),
     financeUsers: (users || []).filter(item => ['директор', 'зам_директора', 'бухгалтер'].includes(item.role)),
     formatSignedRub: amount => formatSignedRubValue(amount),
     isDirector: () => (user ? user.role : '') === 'директор',
@@ -28,7 +28,7 @@ export function createAppRoleRuntime({ piecework, timesheet, user, users }) {
     projectPaymentInAmount: pay => projectPaymentIncomingAmount(pay),
     projectPaymentSignedAmount: pay => projectPaymentSignedAmountValue(pay),
     roleColor: role => roleColorForRole(role),
-    workedDays: id => workedDaysForStaff(id, timesheet, daysInMonth),
+    workedDays: (id, month = payrollMonthNow()) => workedDaysForStaff(id, timesheet, daysInMonthFor(month), month),
   };
 }
 

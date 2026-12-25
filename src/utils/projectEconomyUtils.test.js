@@ -72,6 +72,21 @@ test('the same work in the journal and the brigade registry is counted once', ()
   expect(spent.works).toBe(50000);
 });
 
+test('a manual contract item without an estimate key is counted once by contractItemId', () => {
+  const spent = projectFactSpentValue({
+    project: { id: 8, name: 'Школа', companyId: 7 },
+    workJournal: [{
+      id: 1, status: 'Подтверждено', projectId: 8, companyId: 7,
+      executionTotal: 50000, contractItemId: 21, estimateItemKey: '',
+    }],
+    allBrigadeItems: [{
+      id: 21, projectId: 8, companyId: 7, doneQuantity: 1, priceSmeta: 50000,
+      status: 'Подтверждено', estimateItemKey: '',
+    }],
+  });
+  expect(spent.works).toBe(50000);
+});
+
 test('wagon delivery linked to a direct expense is not also kept as the hidden mirror', () => {
   const categories = projectExpenseCategories({
     project: { id: 127, companyId: 2, name: 'Анатолий фасад остров мира' },

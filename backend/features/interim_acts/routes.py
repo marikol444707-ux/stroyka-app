@@ -285,7 +285,30 @@ def register_interim_acts_module(app, deps):
             ):
                 cur.close(); conn.close()
                 raise HTTPException(status_code=403, detail="Финансовые поля и оплату акта меняет только директор, замдиректора или бухгалтер")
+            incoming_scan = data["scanUrl"] if "scanUrl" in data else scan_url
+            signable_statuses = ("", "Новый", "Проверен", "На проверке")
+            if (
+                "scanUrl" in data
+                and str(incoming_scan or "").strip()
+                and str(current_status or "") in signable_statuses
+                and "status" not in data
+                and str(source_type or "") != daily_work_act_source_type
+            ):
+                data = {**data, "status": "Подписан"}
             next_status = data.get("status", current_status)
+            if str(next_status or "") == "Подписан" and str(current_status or "") != "Подписан":
+                if str(source_type or "") == daily_work_act_source_type:
+                    cur.close(); conn.close()
+                    raise HTTPException(status_code=400, detail="Дневной акт является контрольным пакетом и не подписывается как долг")
+                if str(current_status or "") in ("Оплачен", "Частично оплачен", "Оплачен частично", "Аннулирован"):
+                    cur.close(); conn.close()
+                    raise HTTPException(status_code=400, detail="Этот акт уже нельзя перевести в статус «Подписан»")
+                if str(current_status or "") not in signable_statuses and str(current_status or "") != "Подписан":
+                    cur.close(); conn.close()
+                    raise HTTPException(status_code=400, detail="Подписать можно только новый или проверенный акт")
+                if not str(incoming_scan or "").strip():
+                    cur.close(); conn.close()
+                    raise HTTPException(status_code=400, detail="Чтобы признать долг, сначала загрузите скан подписанного акта")
             # Only /pay updates both the act and the project ledger. A direct
             # reset would leave the expense in place and allow a second payout.
             if new_paid != current_paid:

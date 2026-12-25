@@ -4,6 +4,7 @@ from fastapi import HTTPException
 
 from pathlib import Path
 
+
 from backend.features.work_journal.service import (
     mask_journal_submission,
     mask_work_journal_money,
@@ -358,6 +359,10 @@ class WorkJournalProjectLinkTests(unittest.TestCase):
         self.assertIn("project_id IS NULL", frozen[0])
         self.assertFalse(any(params[:2] == ("Лицей 2", 17) for _sql, params in shared.calls))
         self.assertIn("project_id=%s", shared.calls[-1][0])
+
+    def test_get_projection_returns_contract_item_id_for_manual_items(self):
+        source = Path(__file__).with_name("routes.py").read_text(encoding="utf-8")
+        self.assertIn('wj.contract_item_id as "contractItemId"', source)
 
     def test_rename_does_not_touch_rows_when_the_name_or_company_is_missing(self):
         class Cursor:

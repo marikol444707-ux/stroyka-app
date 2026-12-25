@@ -10,6 +10,7 @@ import { API } from '../api';
 import NpdReceipt, {isNpd, completeReceipt} from '../features/payments/NpdReceipt';
 import { formatRub } from '../utils/formatMoney';
 import { confirmedHoursForStaff } from '../utils/payrollUtils';
+import { daysInMonthFor } from '../utils/appRuntimeUtils';
 import { uniqueAccrualTotal } from '../utils/performerDebt';
 
 function SalaryField({value,revision,onSave,label,style,onDirty}) {
@@ -129,7 +130,8 @@ export default function AccountingSalaryPanel({
     const remaining = acts.reduce((s,a)=>s+a.remaining,0);
     const salary = Number(staffRow.salary || 0);
     const payTypeKind = contractorRole(staffRow) && !salary ? 'piecework' : normalizePayType(staffRow.payType);
-    const confirmedHours = confirmedHoursForStaff(staffRow.id, timesheet, daysInMonth, monthStr);
+    const monthDays = daysInMonthFor(monthStr);
+    const confirmedHours = confirmedHoursForStaff(staffRow.id, timesheet, monthDays, monthStr);
     const hourlyBase = Math.round(salary * confirmedHours * 100) / 100;
     const uniqueJournal = uniqueAccrualTotal(pieceworkRows.map(row => ({
       basis: row.workJournalId ? ('journal:' + row.workJournalId) : ('piecework:' + row.id),

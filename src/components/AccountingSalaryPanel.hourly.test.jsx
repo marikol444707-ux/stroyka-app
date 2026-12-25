@@ -1,8 +1,9 @@
 import React from 'react';
 import {render, screen, waitFor} from '@testing-library/react';
 import AccountingSalaryPanel from './AccountingSalaryPanel';
+import { daysInMonthFor } from '../utils/appRuntimeUtils';
 
-const days = Array.from({length: 20}, (_, i) => `2026-12-${String(i + 1).padStart(2, '0')}`);
+const days = daysInMonthFor('2026-12').slice(0, 20);
 const timesheet = Object.fromEntries(days.map(day => [`100-${day}`, true]));
 
 test('hourly salary uses confirmed hours instead of the bare rate', async () => {
@@ -16,6 +17,19 @@ test('hourly salary uses confirmed hours instead of the bare rate', async () => 
     timesheet={timesheet} daysInMonth={days} salaryPayments={[]} />);
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   expect(screen.getByText('Начислено').parentElement.querySelector('b')).toHaveTextContent('80 000,00 ₽');
+});
+
+test('hourly salary from December marks is zero after switching to January', async () => {
+  global.fetch = jest.fn(async () => ({ok: true, json: async () => ({
+    companyId: 4, month: '2027-01', rows: [{staffId: 100, amount: 0, state: 'checked'}],
+  })}));
+  render(<AccountingSalaryPanel C={{}} card={{}} inp={{}} salaryEdits={{}} payrollExtras={{}}
+    piecework={[]} listSearch="" matchSearch={() => true} salaryMonth="2027-01"
+    companyContext={{mode: 'company', selectedCompanyId: 4}}
+    staff={[{id: 100, companyId: 4, name: 'Иван', salary: 500, payType: 'почасово', employmentType: 'Штат'}]}
+    timesheet={timesheet} daysInMonth={daysInMonthFor('2027-01')} salaryPayments={[]} />);
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  expect(screen.getByText('Начислено').parentElement.querySelector('b')).toHaveTextContent('0,00 ₽');
 });
 
 test('registry and journal accruals for different works are summed once each', async () => {

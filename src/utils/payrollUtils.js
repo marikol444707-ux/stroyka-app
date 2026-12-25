@@ -1,5 +1,7 @@
 export const STANDARD_DAY_HOURS = 8;
 
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
 const payTypeKind = value => {
   const text = String(value || '').trim().toLowerCase();
   if (['сдельно', 'сдельная', 'сдельщик', 'subcontract', 'piecework'].includes(text)) return 'piecework';
@@ -7,22 +9,32 @@ const payTypeKind = value => {
   return 'salary';
 };
 
-const timesheetValue = (staffId, day, timesheet = {}) => (
-  timesheet[`${staffId}-${day}`] ?? timesheet[`${staffId}-${String(day).padStart(2, '0')}`]
+export const isIsoTimesheetDay = day => ISO_DAY.test(String(day || ''));
+
+const timesheetValue = (staffId, day, timesheet = {}) => {
+  if (!isIsoTimesheetDay(day)) return undefined;
+  return timesheet[`${staffId}-${day}`];
+};
+
+const scopedTimesheetDays = (days = [], month = '') => (
+  (days || []).filter(day => isIsoTimesheetDay(day) && (!month || String(day).slice(0, 7) === month))
 );
 
-export const workedDaysForStaff = (staffId, timesheet = {}, days = []) => (
-  (days || []).filter(day => timesheetValue(staffId, day, timesheet)).length
+export const workedDaysForStaff = (staffId, timesheet = {}, days = [], month = '') => (
+  scopedTimesheetDays(days, month).filter(day => timesheetValue(staffId, day, timesheet)).length
 );
 
 export const confirmedHoursForStaff = (staffId, timesheet = {}, days = [], month = '') => {
-  const keys = days && days.length
-    ? days.map(day => [`${staffId}-${day}`, timesheetValue(staffId, day, timesheet)])
-    : Object.entries(timesheet || {}).filter(([key]) => key.startsWith(`${staffId}-`)).map(([key, value]) => [key, value]);
-  return keys.reduce((sum, [key, value]) => {
+  const scopedDays = scopedTimesheetDays(days, month);
+  const keys = scopedDays.length
+    ? scopedDays.map(day => [`${staffId}-${day}`, timesheetValue(staffId, day, timesheet)])
+    : Object.entries(timesheet || {}).filter(([key]) => {
+      if (!key.startsWith(`${staffId}-`)) return false;
+      const day = key.slice(String(staffId).length + 1);
+      return isIsoTimesheetDay(day) && (!month || day.slice(0, 7) === month);
+    });
+  return keys.reduce((sum, [, value]) => {
     if (!value) return sum;
-    const day = String(key).slice(String(staffId).length + 1);
-    if (month && /^\d{4}-\d{2}/.test(day) && day.slice(0, 7) !== month) return sum;
     const hours = value === true ? STANDARD_DAY_HOURS : Number(value);
     return sum + (Number.isFinite(hours) && hours > 0 ? hours : 0);
   }, 0);

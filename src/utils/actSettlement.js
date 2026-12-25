@@ -10,6 +10,7 @@ export const isReviewedAct = act => isSettlementAct(act) && (
 ) && !isConfirmedDebtAct(act);
 export const isDraftAct = act => isSettlementAct(act) && !isConfirmedDebtAct(act) && !isReviewedAct(act);
 export const actCashPaid = act => Number(act?.paidAmount ?? act?.paid_amount ?? 0);
+export const canSignAct = act => isSettlementAct(act) && !isConfirmedDebtAct(act) && actCashPaid(act) <= 0;
 export const actAdvance = act => Number(act?.advanceAmount || 0);
 export const actRetention = act => Math.max(0, Number(act?.retentionOutstanding ?? (Number(act?.retentionAmount || 0) - Number(act?.retentionReleased || 0))));
 export const actToolDeduction = act => Number(act?.toolDeductionAmount || 0);

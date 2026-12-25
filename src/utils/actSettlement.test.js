@@ -41,6 +41,7 @@ test('draft settlement acts stay a plan and do not become confirmed debt', () =>
   expect(actRegistryRow(draft).slice(7)).toEqual([null,null,null,null,null,null,80000]);
   expect(actRemaining({...draft, status:'Проверен'})).toBe(0);
   expect(actRemaining({...draft, status:'Подписан'})).toBe(80000);
+  expect(actRemaining({...draft, status:'Новый', scanUrl:'/signed.pdf'})).toBe(0);
 });
 
 test.each([{sourceType:'daily_work'}, {source_type:'daily_work'}, {status:'Аннулирован'}])(
