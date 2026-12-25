@@ -121,6 +121,7 @@ export default function AppSecondaryPages({ activePage, ui, constants, state, ac
           card={card}
           fileSrc={fileSrc}
           ownExpenses={ownExpenses}
+          staff={staff}
           projectOptions={projects}
           setReportingPayment={setReportingPayment}
           setShowOwnExpenseForm={setShowOwnExpenseForm}
