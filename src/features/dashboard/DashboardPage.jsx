@@ -2,6 +2,7 @@ import React from 'react';
 import { projectProfit, projectProgressReading } from '../../utils/projectEconomyUtils';
 import { Bot, Calculator, FileText, Package } from 'lucide-react';
 import DashboardTopBar from '../../components/DashboardTopBar';
+import { buildAppMenuItems } from '../../components/AppMenuItems';
 import DashboardStatsGrid from '../../components/DashboardStatsGrid';
 import DashboardRisksPanel from '../../components/DashboardRisksPanel';
 import {
@@ -20,6 +21,25 @@ import PlacementPortal from '../marketing/PlacementPortal';
 import { projectPaymentObjectCost } from '../../utils/projectPaymentUtils';
 import { displayedProjectBudget } from '../../utils/projectBudgetDisplay';
 import { accountableOutflow, formatRub } from '../../utils/formatMoney';
+
+const DIRECTOR_SECTION_IDS = ['supply', 'warehouse', 'crm', 'site', 'myexpenses'];
+
+function DirectorSectionLinks({ isMobile, role, canAccess, navigateTo }) {
+  if (!['директор', 'зам_директора'].includes(role) || typeof canAccess !== 'function') return null;
+  const menuById = new Map(buildAppMenuItems().map(item => [item.id, item]));
+  const sections = DIRECTOR_SECTION_IDS.map(id => menuById.get(id)).filter(item => item && canAccess(item.id));
+  if (!sections.length) return null;
+  return (
+    <nav aria-label="Разделы компании" style={{display:'grid',gridTemplateColumns:isMobile?'repeat(2,minmax(0,1fr))':'repeat(5,minmax(0,1fr))',gap:8,margin:'0 0 16px'}}>
+      {sections.map(item => (
+        <button key={item.id} type="button" onClick={()=>navigateTo(item.id)} style={{display:'flex',alignItems:'center',justifyContent:'center',gap:8,minWidth:0,minHeight:44,padding:'10px 8px',background:'rgba(30,41,59,.72)',border:'1px solid rgba(148,163,184,.28)',borderRadius:12,color:'#e2e8f0',fontWeight:700,cursor:'pointer'}}>
+          <span aria-hidden="true" style={{display:'flex',flexShrink:0}}>{item.icon}</span>
+          <span style={{minWidth:0,overflowWrap:'anywhere'}}>{item.label}</span>
+        </button>
+      ))}
+    </nav>
+  );
+}
 
 export default function DashboardPage({
   actions = {},
@@ -358,6 +378,7 @@ export default function DashboardPage({
       />
       <DashboardStatsGrid isMobile={isMobile} showMoney={showMoney} dashboardProjects={dashboardProjects} budgetTotal={dashboardBudgetTotal} avgProg={avgProg} progressLabel={progressLabel} totalDone={totalDone} totalExpenses={typeof projectBudgetSpent==='function' ? totalDone : dashboardAccountingExpenses} setActivePage={safeSetActivePage} navigateTo={safeNavigateTo} setAccountingTab={safeSetAccountingTab}/>
       {canSeeFinanceSummary && <DirectorSummaryPanel isMobile={isMobile} summaryState={directorSummary.state} recordsState={directorSummary.recordsState} onOpenMetric={directorSummary.openMetric} onCloseMetric={directorSummary.closeMetric} onOpenRecord={openDirectorSummaryRecord} onOpenHistory={()=>directorSummary.openMetric('history')}/>}
+      {!companyContext?.loading && <DirectorSectionLinks isMobile={isMobile} role={subscriptionRole} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>}
       <PlacementPortal API={API} user={user} companyContext={companyContext}
         requests={supplyRequestsList} openKp={actions.openRequestKpModal}/>
       <PilotOffer API={API} user={user} companyContext={companyContext}/>
