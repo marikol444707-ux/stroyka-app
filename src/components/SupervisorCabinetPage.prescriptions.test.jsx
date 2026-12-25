@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import SupervisorCabinetPage from './SupervisorCabinetPage';
 
 const project = { id: 41, companyId: 3, name: 'Объект', status: 'В работе' };
@@ -79,3 +79,76 @@ test.each([
   expect(screen.getByText(t => t.includes(label))).toBeInTheDocument();
   expect(screen.queryByText(/₽/)).toBeNull();
 });
+
+test('first-screen links move focus and scroll to the existing working sections without creating records', () => {
+  const { refreshData } = renderCabinet({
+    prescriptionsList:[{id:9,projectId:41,violation:'Открытый шов',status:'На проверке',fixNotes:'Выполнено'}],
+    setShowForm:jest.fn(),
+  });
+  const menu = screen.getByRole('navigation',{name:'Меню'});
+  const links = [
+    ['Работы','supervisor-works','Объект'],
+    ['Журнал работ','supervisor-journal','Журнал работ'],
+    ['Предписания','supervisor-remarks-list','Открытый шов'],
+    ['Новое предписание','supervisor-remarks','Выдать предписание'],
+    ['АОСР','supervisor-acts','АОСР'],
+    ['Акты осмотра','supervisor-inspections','Мои акты осмотра'],
+    ['Входной контроль','supervisor-materials','Входной контроль материалов'],
+  ];
+  expect(within(menu).getAllByRole('button')).toHaveLength(links.length);
+  for (const [label,id,content] of links) {
+    const button=within(menu).getByRole('button',{name:label});
+    const section=document.getElementById(id);
+    section.scrollIntoView=jest.fn();
+    expect(button).toHaveAttribute('aria-controls',id);
+    fireEvent.click(button);
+    expect(section.scrollIntoView).toHaveBeenCalledWith({block:'start'});
+    expect(section).toHaveFocus();
+    expect(section).toHaveTextContent(content);
+  }
+  const list=document.getElementById('supervisor-remarks-list');
+  expect(within(list).getByRole('button',{name:'Принять'})).toBeInTheDocument();
+  expect(within(list).queryByRole('button',{name:/Выдать предписание/})).not.toBeInTheDocument();
+  expect(screen.getAllByRole('button',{name:/Выдать предписание/})).toHaveLength(1);
+  expect(screen.getByRole('button',{name:'Новый акт'})).toHaveAttribute('aria-expanded','false');
+  menu.scrollIntoView=jest.fn();
+  fireEvent.click(screen.getByRole('button',{name:'К меню'}));
+  expect(menu.scrollIntoView).toHaveBeenCalledWith({block:'start'});
+  expect(menu).toHaveFocus();
+  expect(refreshData).not.toHaveBeenCalled();
+});
+
+test('without a confirmed object the role menu remains available but work links cannot be activated', () => {
+  renderCabinet({projects:[]});
+  const menu=screen.getByRole('navigation',{name:'Меню'});
+  expect(within(menu).getAllByRole('button')).toHaveLength(7);
+  within(menu).getAllByRole('button').forEach(button=>{
+    expect(button).toBeDisabled();
+    expect(button).not.toHaveAttribute('aria-controls');
+    fireEvent.click(button);
+  });
+  expect(screen.getByRole('alert')).toHaveTextContent('Объект не подтвержден');
+  expect(screen.queryByRole('button',{name:'Новый акт'})).not.toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'Выйти'})).toBeEnabled();
+});
+
+test.each([['Вернуть','В работе','Нужно повторное подтверждение'],['Принять','Закрыто','Повторная сдача проверена']])(
+  'existing tech supervisor decision %s is still available from the remarks list', async (label,status,comment) => {
+    const previousFetch=global.fetch;
+    global.fetch=jest.fn(async()=>({ok:true,json:async()=>({ok:true})}));
+    try {
+      const {refreshData}=renderCabinet({
+        prescriptionsList:[{id:9,projectId:41,violation:'Открытый шов',status:'На проверке',fixNotes:'Выполнено'}],
+      });
+      fireEvent.click(within(screen.getByRole('navigation',{name:'Меню'})).getByRole('button',{name:'Предписания'}));
+      const list=within(document.getElementById('supervisor-remarks-list'));
+      fireEvent.change(list.getByLabelText('Комментарий к устранению'),{target:{value:comment}});
+      fireEvent.click(list.getByRole('button',{name:label}));
+      await waitFor(()=>expect(refreshData).toHaveBeenCalledWith('project-prescriptions'));
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining('/prescriptions/9'),expect.objectContaining({
+        method:'PUT',body:JSON.stringify({status,comment}),
+      }));
+    } finally {global.fetch=previousFetch;}
+  },
+);
