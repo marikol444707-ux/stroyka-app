@@ -14,7 +14,7 @@ test('director items stay inside the short menu groups and do not add pages', ()
   const items = buildAppMenuItems().filter(item => allowed.has(item.id));
   const groups = groupMenuItems(items, 'директор');
   expect(groups.map(group => group.label)).toEqual([
-    'Работа', 'Снабжение и склад', 'Контроль', 'Деньги', 'Люди', 'Продажи', 'Прочее',
+    'Работа', 'Снабжение и склад', 'Контроль', 'Деньги', 'Люди', 'Продажи', 'Компания',
   ]);
   expect(groups.find(group => group.label === 'Работа').items.map(item => item.label)).toEqual([
     'Главная', 'Объекты', 'Поручения',
@@ -119,4 +119,21 @@ test('estimator keeps a separate global register',()=>{
   const menu=groupMenuItems(rows,'сметчик').flatMap(group=>group.items);
   expect(menu.find(row=>row.id==='estimates').label).toBe('Сметы');
   expect(menu.find(row=>row.id==='projects').pageIds).toBeUndefined();
+});
+
+
+test('company settings have one standalone menu entry and the old settings destination remains intact',()=>{
+  const original=buildAppMenuItems(), rows=original.filter(row=>ROLES.директор.includes(row.id));
+  const company=groupMenuItems(rows,'директор').find(group=>group.id==='company');
+  expect(company).toMatchObject({label:'Компания',standalone:true,items:[{id:'settings',label:'Настройки компании'}]});
+  expect(menuPageLabel(original,'settings','директор')).toBe('Настройки компании');
+  expect(groupMenuItems(rows.filter(row=>row.id!=='settings'),'директор').find(group=>group.id==='company')).toBeUndefined();
+  const navigateTo=jest.fn(), close=jest.fn();
+  render(<MobileMenuSheet showMobileMenu role="директор" menuItems={rows} activePage="settings" navigateTo={navigateTo} setShowMobileMenu={close}/>);
+  const settings=screen.getByRole('button',{name:'Настройки компании'});
+  expect(settings).toHaveAttribute('aria-current','page');
+  expect(settings).toHaveStyle({gridColumn:'1 / -1'});
+  fireEvent.click(settings);
+  expect(navigateTo).toHaveBeenCalledWith('settings');
+  expect(close).toHaveBeenCalledWith(false);
 });
