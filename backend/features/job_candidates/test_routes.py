@@ -90,6 +90,45 @@ class JobCandidateRouteTests(unittest.TestCase):
         })
         return app, conn, resolve_calls
 
+    def test_accepting_a_candidate_creates_one_crm_card_with_source_and_owner(self):
+        cursor = FakeCursor()
+        cursor.fetchone = lambda: (
+            cursor._rows.pop(0) if cursor._rows else None
+        )
+        cursor._rows = [
+            {
+                "id": 12, "title": "Ремонт школы", "url": "https://example.org/12",
+                "source": "eis", "source_name": "ЕИС", "description": "Кровля",
+                "price": 1000, "region": "Ставропольский край", "lead_id": None, "status": "Нужно проверить",
+            },
+            {"id": 88},
+        ]
+        app, conn, _ = self.build(cursor)
+        response = app.routes[("PUT", "/crm/job-candidates/{candidate_id}/review")](
+            12, {"status": "Подходит"},
+            current_user={"name": "Анна"}, x_company_id="8", x_company_mode="company",
+        )
+        self.assertEqual(response["leadId"], 88)
+        self.assertFalse(response["alreadyAccepted"])
+        insert_sql, insert_params = next(call for call in cursor.calls if call[0].startswith("INSERT INTO crm_leads"))
+        self.assertIn("Возможный заказ / ЕИС", insert_params)
+        self.assertIn("Анна", insert_params)
+        self.assertEqual(conn.commits, 1)
+
+        cursor._rows = [{
+            "id": 12, "title": "Ремонт школы", "url": "https://example.org/12",
+            "source": "eis", "source_name": "ЕИС", "description": "Кровля",
+            "price": 1000, "region": "Ставропольский край", "lead_id": 88, "status": "Подходит",
+        }]
+        cursor.calls = []
+        again = app.routes[("PUT", "/crm/job-candidates/{candidate_id}/review")](
+            12, {"status": "Подходит"},
+            current_user={"name": "Анна"}, x_company_id="8", x_company_mode="company",
+        )
+        self.assertEqual(again["leadId"], 88)
+        self.assertTrue(again["alreadyAccepted"])
+        self.assertFalse(any(call[0].startswith("INSERT INTO crm_leads") for call in cursor.calls))
+
     def test_parser_error_is_not_a_public_message(self):
         app, _, _ = self.build(FakeCursor())
         with self.assertRaises(HTTPException) as failure:

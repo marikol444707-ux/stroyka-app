@@ -106,6 +106,77 @@ def _matches_search_terms(candidate, settings):
     return False
 
 
+def _accept_candidate_as_lead(cur, *, company_id, candidate_id, actor_name, review_note=""):
+    cur.execute("""
+        SELECT id, title, url, source, source_name, description, price, region, lead_id, status
+          FROM public.crm_job_candidates
+         WHERE company_id=%s AND id=%s
+         FOR UPDATE
+    """, (company_id, candidate_id))
+    row = cur.fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Кандидат не найден в выбранной организации")
+    candidate = dict(row) if isinstance(row, dict) else {
+        "id": row[0], "title": row[1], "url": row[2], "source": row[3], "source_name": row[4],
+        "description": row[5], "price": row[6], "region": row[7], "lead_id": row[8], "status": row[9],
+    }
+    existing_lead_id = candidate.get("lead_id") or candidate.get("leadId")
+    if existing_lead_id:
+        cur.execute("""
+            UPDATE public.crm_job_candidates
+               SET status='Подходит', reviewed_by=%s, reviewed_at=NOW(), review_note=%s, updated_at=NOW()
+             WHERE company_id=%s AND id=%s
+        """, (actor_name, review_note, company_id, candidate_id))
+        return int(existing_lead_id), True
+
+    source_label = str(candidate.get("source_name") or candidate.get("sourceName") or candidate.get("source") or "JEV")
+    notes = "\n".join(part for part in (
+        "Возможный заказ, не обращение клиента и не договор.",
+        "Источник: " + source_label,
+        "Ссылка: " + str(candidate.get("url") or ""),
+        str(candidate.get("description") or ""),
+        ("Регион: " + str(candidate.get("region"))) if candidate.get("region") else "",
+    ) if part)
+    cur.execute("""
+        INSERT INTO crm_leads (
+            company_id, name, phone, email, source, budget, notes, stage, created_by, created_at,
+            lead_type, responsible_name, address, work_type, review_status
+        ) VALUES (%s,%s,'','',%s,%s,%s,'Новый',%s,CURRENT_DATE,'Клиент',%s,%s,'Возможный заказ','Новая')
+        RETURNING id
+    """, (
+        company_id,
+        str(candidate.get("title") or "Возможный заказ")[:255],
+        "Возможный заказ / " + source_label,
+        candidate.get("price") or 0,
+        notes[:4000],
+        actor_name,
+        actor_name,
+        str(candidate.get("region") or "")[:500],
+    ))
+    created = cur.fetchone()
+    lead_id = created.get("id") if isinstance(created, dict) else created[0]
+    cur.execute("""
+        INSERT INTO crm_lead_stage_history (company_id, lead_id, from_stage, to_stage, changed_by)
+        VALUES (%s,%s,'','Новый',%s)
+    """, (company_id, lead_id, actor_name))
+    cur.execute("""
+        UPDATE public.crm_job_candidates
+           SET status='Подходит', lead_id=%s, reviewed_by=%s, reviewed_at=NOW(), review_note=%s, updated_at=NOW()
+         WHERE company_id=%s AND id=%s AND lead_id IS NULL
+    """, (lead_id, actor_name, review_note, company_id, candidate_id))
+    if cur.rowcount != 1:
+        cur.execute(
+            "SELECT lead_id FROM public.crm_job_candidates WHERE company_id=%s AND id=%s",
+            (company_id, candidate_id),
+        )
+        raced = cur.fetchone()
+        raced_id = (raced.get("lead_id") if isinstance(raced, dict) else (raced[0] if raced else None))
+        if raced_id:
+            return int(raced_id), True
+        raise HTTPException(status_code=409, detail="Кандидат уже принят в другую карточку CRM")
+    return int(lead_id), False
+
+
 def register_job_candidates_module(app, deps):
     get_db = deps["get_db"]
     get_current_user = deps["get_current_user"]
@@ -205,7 +276,8 @@ def register_job_candidates_module(app, deps):
                        url, title, description, published_at AS "publishedAt", region,
                        work_types AS "workTypes", price, deadline, evidence, status,
                        collected_at AS "collectedAt", last_seen_at AS "lastSeenAt",
-                       reviewed_by AS "reviewedBy", reviewed_at AS "reviewedAt", review_note AS "reviewNote"
+                       reviewed_by AS "reviewedBy", reviewed_at AS "reviewedAt", review_note AS "reviewNote",
+                       lead_id AS "leadId"
                 FROM public.crm_job_candidates
                 WHERE company_id=%s
             """ + status_sql + " ORDER BY collected_at DESC, id DESC LIMIT 500", tuple(params))
@@ -515,15 +587,31 @@ def register_job_candidates_module(app, deps):
         try:
             company_id = selected_company(cur, current_user, "write", x_company_id, x_company_mode)
             require_feature(cur, company_id)
-            cur.execute("""
-                UPDATE public.crm_job_candidates
-                SET status=%s, reviewed_by=%s, reviewed_at=NOW(), review_note=%s, updated_at=NOW()
-                WHERE company_id=%s AND id=%s
-            """, (status, str(current_user.get("name") or current_user.get("email") or ""), note, company_id, candidate_id))
-            if cur.rowcount != 1:
-                raise HTTPException(status_code=404, detail="Кандидат не найден в выбранной организации")
+            actor_name = str(current_user.get("name") or current_user.get("email") or "")
+            lead_id = None
+            already_accepted = False
+            if status == "Подходит":
+                lead_id, already_accepted = _accept_candidate_as_lead(
+                    cur,
+                    company_id=company_id,
+                    candidate_id=candidate_id,
+                    actor_name=actor_name,
+                    review_note=note,
+                )
+            else:
+                cur.execute("""
+                    UPDATE public.crm_job_candidates
+                    SET status=%s, reviewed_by=%s, reviewed_at=NOW(), review_note=%s, updated_at=NOW()
+                    WHERE company_id=%s AND id=%s
+                """, (status, actor_name, note, company_id, candidate_id))
+                if cur.rowcount != 1:
+                    raise HTTPException(status_code=404, detail="Кандидат не найден в выбранной организации")
             conn.commit()
-            return {"ok": True, "id": candidate_id, "status": status}
+            payload = {"ok": True, "id": candidate_id, "status": status}
+            if lead_id:
+                payload["leadId"] = lead_id
+                payload["alreadyAccepted"] = already_accepted
+            return payload
         except HTTPException:
             conn.rollback()
             raise

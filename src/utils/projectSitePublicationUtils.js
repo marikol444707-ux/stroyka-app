@@ -30,10 +30,24 @@ export const projectSitePublicationDraft = (project = {}, draftByProjectId = {})
   };
 };
 
+export const projectSitePublicationPreview = (draft = {}) => ({
+  title: String(draft.publicTitle || '').trim(),
+  photos: [
+    draft.publicMainImageUrl,
+    draft.publicEnhancedImagesText,
+    draft.publicImagesText,
+    draft.publicOriginalImagesText,
+  ].flatMap(value => String(value || '').split(/\n|,/).map(item => item.trim()).filter(Boolean)),
+  price: String(draft.publicPriceLabel || '').trim(),
+  location: String(draft.publicLocation || '').trim(),
+  summary: String(draft.publicSummary || '').trim(),
+});
+
 export const projectSitePublicationPayload = (project = {}, draft = {}) => ({
   publicShowOnSite: !!draft.publicShowOnSite,
   publicIsLive: !!draft.publicIsLive,
-  publicStatus: draft.publicStatus || 'Черновик',
+  publicStatus: draft.publicShowOnSite ? (draft.publicStatus && draft.publicStatus !== 'Черновик' ? draft.publicStatus : 'Опубликован') : (draft.publicShowOnSite === false ? 'Снят с публикации' : (draft.publicStatus || 'Черновик')),
+  previewConfirmed: !!draft.previewConfirmed,
   publicTitle: String(draft.publicTitle || '').trim(),
   publicCategory: draft.publicCategory || 'house',
   publicLocation: draft.publicLocation || '',

@@ -2,7 +2,7 @@ import SubmitButton from './common/SubmitButton';
 import { checkedWrite } from '../utils/checkedWrite';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Globe2, Image, Megaphone, Plus, Radio, RefreshCw, Save, Send } from 'lucide-react';
-import { isProjectSitePublicationReady } from '../utils/projectSitePublicationUtils';
+import { isProjectSitePublicationReady, projectSitePublicationPreview } from '../utils/projectSitePublicationUtils';
 
 const PUBLIC_CATEGORIES = [
   { value: 'house', label: 'Дом' },
@@ -51,6 +51,8 @@ export default function ProjectSitePublicationPage({
   const selectedProject = activeProjects.find(project => String(project.id) === String(selectedProjectId)) || activeProjects[0];
   const draft = selectedProject && typeof projectSiteDraft === 'function' ? projectSiteDraft(selectedProject) : null;
   const publicationReadiness = isProjectSitePublicationReady(draft || {});
+  const publicationPreview = projectSitePublicationPreview(draft || {});
+  const [previewConfirmed, setPreviewConfirmed] = useState(false);
   const visibleCount = activeProjects.filter(project => project.publicShowOnSite).length;
   const liveCount = activeProjects.filter(project => project.publicIsLive).length;
   const needsPhotoCount = activeProjects.filter(project => !project.publicMainImageUrl && project.publicShowOnSite).length;
@@ -307,9 +309,33 @@ export default function ProjectSitePublicationPage({
               <textarea placeholder="AI-фото для сайта, по одной ссылке в строке" value={draft.publicEnhancedImagesText || ''} onChange={event => patch({publicEnhancedImagesText: event.target.value})} style={{...textarea, minHeight: '104px'}}/>
             </div>
 
+            <section aria-label="Предпросмотр публикации" style={{marginTop: '14px', padding: '12px', border: '1px solid ' + C.border, borderRadius: '10px', background: C.bgWhite || '#fff'}}>
+              <b style={{color: C.text, fontSize: '13px'}}>Перед публикацией: что станет общедоступным</b>
+              <p style={{margin: '6px 0 0', color: C.textSec, fontSize: '12px'}}>
+                Название: {publicationPreview.title || 'не указано'} · фото: {publicationPreview.photos.length} · цена: {publicationPreview.price || 'не показывается'} · место: {publicationPreview.location || 'не указано'}
+              </p>
+              {publicationPreview.summary && <p style={{margin: '6px 0 0', color: C.text, fontSize: '12px'}}>{publicationPreview.summary}</p>}
+              {publicationPreview.photos.slice(0, 4).map(url => (
+                <img key={url} src={url} alt="" style={{width: 56, height: 56, objectFit: 'cover', borderRadius: 8, margin: '8px 8px 0 0', border: '1px solid ' + C.border}} />
+              ))}
+              <label style={{display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, color: C.text, fontSize: 12}}>
+                <input type="checkbox" checked={previewConfirmed} onChange={event => {
+                  setPreviewConfirmed(event.target.checked);
+                  patch({ previewConfirmed: event.target.checked });
+                }} />
+                Проверил фото, данные и цены, которые увидят посетители сайта
+              </label>
+            </section>
+
             <div style={{display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '14px', alignItems: 'center'}}>
-              <SubmitButton type="button" onClick={() => saveProjectSitePublication(selectedProject)} style={btnO}><Save size={14}/>Сохранить публикацию</SubmitButton>
-              <span style={{fontSize: '12px', color: C.textSec}}><Check size={13} style={{verticalAlign: '-2px'}}/> AI-фото пока сохраняем как подготовленную версию. Реальную обработку подключим отдельным шагом.</span>
+              <SubmitButton type="button" onClick={() => {
+                if (draft.publicShowOnSite && !previewConfirmed) {
+                  alert('Перед публикацией подтвердите предпросмотр фото, данных и цен');
+                  return;
+                }
+                saveProjectSitePublication(selectedProject);
+              }} style={btnO}><Save size={14}/>Сохранить публикацию</SubmitButton>
+              <span style={{fontSize: '12px', color: C.textSec}}><Check size={13} style={{verticalAlign: '-2px'}}/> Снятие с публикации скрывает карточку на сайте и сохраняет внутренний объект.</span>
             </div>
           </div>
         )}

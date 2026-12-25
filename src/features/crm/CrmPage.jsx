@@ -11,6 +11,8 @@ import { formatRub } from '../../utils/formatMoney';
 import { promptAction } from '../../utils/actionDialogs';
 import FormErrorNotice from '../../components/common/FormErrorNotice';
 import ClientsPage from '../../components/ClientsPage';
+import OpportunityCandidatesPanel from './OpportunityCandidatesPanel';
+import { isCrmDueToday } from './crmDueToday';
 
 const EMPTY_LEAD = {
   name: '',
@@ -95,7 +97,7 @@ export default function CrmPage({
   setExpandedClient,
   matchSearch,
 }) {
-  const [details, setDetails] = React.useState({ documents: [], tasks: [] });
+  const [details, setDetails] = React.useState({ documents: [], tasks: [], stageHistory: [] });
   const [objectDraft, setObjectDraft] = React.useState(null);
   const [objectError, setObjectError] = React.useState('');
   const [detailsLoading, setDetailsLoading] = React.useState(false);
@@ -107,6 +109,7 @@ export default function CrmPage({
   const [saving, setSaving] = React.useState(false);
   const [formError, setFormError] = React.useState('');
   const [crmSection, setCrmSection] = React.useState('leads');
+  const [possibleOrders, setPossibleOrders] = React.useState(false);
   const fail = message => { setFormError(message || 'Не удалось выполнить действие'); };
   const compact = isMobile || (typeof window !== 'undefined' && window.innerWidth <= 1100);
   const today = React.useMemo(() => new Date().toISOString().slice(0, 10), []);
@@ -134,10 +137,10 @@ export default function CrmPage({
     setDetailsError(false);
     if (!leadId) {
       setDetailsLoading(false);
-      setDetails({ documents: [], tasks: [] });
+      setDetails({ documents: [], tasks: [], stageHistory: [] });
       return;
     }
-    setDetails({ documents: [], tasks: [] });
+    setDetails({ documents: [], tasks: [], stageHistory: [] });
     setDetailsLoading(true);
     const data = await fetch(API + '/crm/leads/' + leadId + '/details').then(r => r.ok ? r.json() : null).catch(() => null);
     if (request !== detailRequest.current) return;
@@ -145,6 +148,7 @@ export default function CrmPage({
     setDetails({
       documents: safeList(data?.documents),
       tasks: safeList(data?.tasks),
+      stageHistory: safeList(data?.stageHistory),
     });
     setDetailsLoading(false);
   }, [API]);
@@ -154,7 +158,7 @@ export default function CrmPage({
     setShowForm(!showForm);
     setEditingItem(null);
     setNewLead(EMPTY_LEAD);
-    setDetails({ documents: [], tasks: [] });
+    setDetails({ documents: [], tasks: [], stageHistory: [] });
   };
 
   const editLead = (lead) => {
@@ -174,7 +178,7 @@ export default function CrmPage({
       if (result?.error) return fail(result.error);
       setShowForm(false);
       setEditingItem(null);
-      setDetails({ documents: [], tasks: [] });
+      setDetails({ documents: [], tasks: [], stageHistory: [] });
       if (result?.warning) fail(result.warning);
     } catch {
       fail('Не удалось сохранить заявку');
@@ -194,7 +198,7 @@ export default function CrmPage({
         detailRequest.current += 1;
         setEditingItem(null);
         setShowForm(false);
-        setDetails({ documents: [], tasks: [] });
+        setDetails({ documents: [], tasks: [], stageHistory: [] });
       }
       if (result?.warning) fail(result.warning);
     } catch {
@@ -394,11 +398,11 @@ export default function CrmPage({
   }, [allLeads, loadDetails, setEditingItem, setInviteResult, setNewLead, setShowForm, showForm]);
   const attentionForLead = React.useCallback((lead) => ({
     overdue: isPastDue(lead.nextContactAt) || isPastDue(lead.nextTaskDueDate),
-    today: isDueToday(lead.nextContactAt) || isDueToday(lead.nextTaskDueDate),
+    today: isCrmDueToday(lead, today) || isDueToday(lead.nextContactAt) || isDueToday(lead.nextTaskDueDate),
     noResponsible: !String(lead.responsibleName || '').trim(),
     noDocuments: Number(lead.documentsCount || 0) === 0 && !['Отказ', 'Новый'].includes(lead.stage || ''),
     openTasks: Number(lead.openTasksCount || 0) > 0,
-  }), [isDueToday, isPastDue]);
+  }), [isDueToday, isPastDue, today]);
 
   const filteredLeads = React.useMemo(() => {
     const query = filters.search.trim().toLowerCase();
@@ -499,7 +503,9 @@ export default function CrmPage({
             {lead.nextContactAt ? 'Следующий контакт: ' + lead.nextContactAt : 'Ближайшая задача: ' + lead.nextTaskDueDate}
           </p>
         )}
-        {lead.budget ? <p style={{ color: C.success, margin: '7px 0 0', fontSize: '13px', fontWeight: 800 }}>{formatRub(Number(lead.budget))}</p> : null}
+        {lead.responsibleName ? <p style={{ color: C.textSec, margin: '7px 0 0', fontSize: '12px' }}>Ответственный: {lead.responsibleName}</p> : null}
+        {lead.budget ? <p style={{ color: C.success, margin: '7px 0 0', fontSize: '13px', fontWeight: 800 }}>{String(lead.createdBy || '').trim().toLowerCase() === 'сайт' || String(lead.source || '').includes('Сайт') ? 'Предварительная оценка: ' : ''}{formatRub(Number(lead.budget))}{lead.createdAt ? ' · ' + String(lead.createdAt).slice(0, 10) : ''}</p> : null}
+        {lead.projectId ? <p style={{ color: C.success, margin: '7px 0 0', fontSize: '12px' }}>Связанный объект #{lead.projectId}</p> : null}
         {photos.length > 0 && (
           <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', marginTop: '8px' }}>
             {photos.slice(0, 4).map((url, index) => (
@@ -611,6 +617,17 @@ export default function CrmPage({
 
       <CrmSummary C={C} card={card} compact={compact} summary={summary} />
       <PublicSiteLeadStats C={C} card={card} compact={compact} leads={publicSiteLeads} />
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        <button type="button" aria-pressed={!possibleOrders} onClick={() => setPossibleOrders(false)} style={btnG}>Обращения</button>
+        <button type="button" aria-pressed={possibleOrders} onClick={() => setPossibleOrders(true)} style={btnG}>Возможные заказы</button>
+        <button type="button" onClick={() => setFilters(current => ({ ...current, attention: 'today' }))} style={btnG}>
+          Ждут ответа сегодня: {summary.today}
+        </button>
+      </div>
+      {possibleOrders ? (
+        <OpportunityCandidatesPanel API={API} C={C} compact={compact} />
+      ) : (
+      <>
       <CrmFilters
         C={C}
         inp={inp}
@@ -691,6 +708,18 @@ export default function CrmPage({
           </FormGrid>
 
           <textarea placeholder="Заметки" value={newLead.notes || ''} onChange={e => setNewLead({ ...newLead, notes: e.target.value })} style={{ ...field(inp), height: '86px', resize: 'vertical', marginTop: '10px' }} />
+          {editingItem?.id && (
+            <section aria-label="История смены статуса" style={{ marginTop: 12 }}>
+              <b style={{ color: C.text, fontSize: 12 }}>История смены статуса</b>
+              {safeList(details.stageHistory).length === 0 ? (
+                <p style={{ color: C.textSec, fontSize: 12, margin: '6px 0 0' }}>Смена статуса ещё не записывалась.</p>
+              ) : safeList(details.stageHistory).map(item => (
+                <p key={item.id || item.changedAt} style={{ color: C.textSec, fontSize: 12, margin: '4px 0 0' }}>
+                  {(item.fromStage || 'создание') + ' → ' + (item.toStage || '')}{item.changedBy ? ' · ' + item.changedBy : ''}{item.changedAt ? ' · ' + String(item.changedAt).slice(0, 16) : ''}
+                </p>
+              ))}
+            </section>
+          )}
           <div style={{ marginTop: '10px' }}>
             <PhotoAttachmentField
               C={C}
@@ -780,6 +809,8 @@ export default function CrmPage({
           );
         })}
       </div>
+      </>
+      )}
       </>}
     </div>
   );

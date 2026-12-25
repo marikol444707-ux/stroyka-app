@@ -25,7 +25,7 @@ test('loads candidates and records a human review in the selected company API', 
   const title = await screen.findByText('Капитальный ремонт кровли');
   expect(title).toBeInTheDocument();
   const candidateCard = within(title.closest('article'));
-  fireEvent.click(candidateCard.getByRole('button', { name: 'Подходит' }));
+  fireEvent.click(candidateCard.getByRole('button', { name: 'Принять в CRM' }));
 
   await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/crm/job-candidates/12/review', expect.objectContaining({ method: 'PUT' })));
   expect(candidateCard.getByRole('link', { name: 'Открыть источник' })).toHaveAttribute('href', candidate.url);

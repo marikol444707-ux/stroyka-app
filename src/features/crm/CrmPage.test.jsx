@@ -189,6 +189,48 @@ test('object creation uses a dialog and keeps the object-limit error', async () 
   prompt.mockRestore();
 });
 
+test('shows today queue, possible orders separately and saved deal fields', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const lead = {
+    id: 4, name: 'Иван', stage: 'Договор', leadType: 'Клиент',
+    responsibleName: 'Анна', nextContactAt: today, budget: 1500000,
+    createdBy: 'Сайт', createdAt: today, source: 'Сайт', projectId: 47,
+  };
+  const original = global.fetch;
+  global.fetch = jest.fn(async url => ({
+    ok: true,
+    json: async () => String(url).includes('/details')
+      ? { documents: [], tasks: [], stageHistory: [{ id: 1, fromStage: 'Новый', toStage: 'Договор', changedBy: 'Анна' }] }
+      : String(url).endsWith('/access') ? { enabled: true } : [],
+  }));
+  try {
+    render(
+      <CrmPage
+        API="/api"
+        C={crmColors}
+        CRM_STAGES={['Новый', 'Договор']}
+        btnG={{}} btnB={{}} btnO={{}} btnR={{}} card={{}} inp={{}}
+        leads={[lead]}
+        newLead={lead}
+        editingItem={lead}
+        setEditingItem={jest.fn()} setLeads={jest.fn()} setNewLead={jest.fn()} setShowForm={jest.fn()}
+        showForm
+      />,
+    );
+    expect(screen.getByRole('button', { name: /Ждут ответа сегодня: 1/ })).toBeInTheDocument();
+    expect(screen.getByText('Ответственный: Анна')).toBeInTheDocument();
+    expect(screen.getByText(/Предварительная оценка:/)).toBeInTheDocument();
+    expect(screen.getByText('Связанный объект #47')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть' }));
+    expect(await screen.findByText(/Новый → Договор/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Возможные заказы' }));
+    expect(await screen.findByRole('region', { name: 'Кандидаты заказов' })).toBeInTheDocument();
+    expect(screen.queryByText('Иван')).not.toBeInTheDocument();
+  } finally {
+    global.fetch = original;
+  }
+});
+
 test('открывает задачи заявки на одном домене с API', async () => {
   const original = global.fetch;
   global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ tasks: [{ id: 3, title: 'Тестовый звонок' }] }) }));
@@ -217,6 +259,7 @@ test.each([false, true])('CRM opens leads without the procurement feed or JEV re
     fireEvent.click(screen.getByRole('tab', {name: 'Заявки'}));
     expect(screen.getByText('Новая школа')).toBeInTheDocument();
     expect(screen.queryByRole('region', {name: 'Кандидаты заказов'})).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Возможные заказы'})).toBeInTheDocument();
     expect(screen.queryByText(/поиск коммерческих заказов|импорт отчёта JEV/i)).not.toBeInTheDocument();
     expect(global.fetch.mock.calls.filter(([url]) => String(url).includes('/crm/job-candidates'))).toHaveLength(0);
   } finally {

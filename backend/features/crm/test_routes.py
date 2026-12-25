@@ -211,7 +211,7 @@ class CrmRouteOwnershipTests(unittest.TestCase):
         task = {"id": 41, "lead_id": 10, "company_id": 4, "project_id": 21}
         cursor = FakeCursor(
             fetchone_values=[lead_row()],
-            fetchall_values=[[document], [task]],
+            fetchall_values=[[document], [task], []],
         )
         app, connection, _, _ = self.build_app(cursor)
 
@@ -373,8 +373,12 @@ class CrmRouteOwnershipTests(unittest.TestCase):
         )
 
         delete_calls = [call for call in cursor.calls if call[0].startswith("DELETE FROM crm_")]
-        self.assertEqual(len(delete_calls), 3)
+        self.assertEqual(len(delete_calls), 4)
+        history_delete = next(call for call in delete_calls if "crm_lead_stage_history" in call[0])
+        self.assertEqual(history_delete[1], (10, 4))
         for sql, params in delete_calls:
+            if "crm_lead_stage_history" in sql:
+                continue
             self.assertIn("company_id=%s", sql)
             self.assertIn("project_id IS NOT DISTINCT FROM %s", sql)
             self.assertEqual(params, (10, 4, 21))
@@ -891,6 +895,44 @@ class CrmRouteOwnershipTests(unittest.TestCase):
         self.assertEqual(resource_calls, [])
         self.assertEqual(connection.rollbacks, 1)
         self.assertTrue(connection.closed)
+
+    def test_stage_change_is_written_to_history(self):
+        cursor = FakeCursor(fetchone_values=[dict(lead_row(), stage="Квалификация")])
+        app, connection, _, _ = self.build_app(cursor)
+        app.routes[("PUT", "/crm/leads/{lead_id}")](
+            10,
+            {"name": "Лид", "stage": "Договор", "responsibleName": "Анна", "nextContactAt": "2026-12-25"},
+            x_company_id="4",
+            x_company_mode="company",
+            current_user={"id": 9, "name": "Анна", "role": "менеджер_crm"},
+        )
+        history_sql, history_params = next(
+            call for call in cursor.calls if call[0].startswith("INSERT INTO crm_lead_stage_history")
+        )
+        self.assertEqual(history_params, (4, 10, "Квалификация", "Договор", "Анна"))
+        self.assertEqual(connection.commits, 1)
+
+    def test_repeat_project_handoff_returns_the_same_object(self):
+        project = {
+            "id": 21, "company_id": 4, "name": "Связанный объект", "budget": 0, "tasks": [],
+        }
+        cursor = FakeCursor(fetchone_values=[lead_row(), project])
+        app, _, _, _ = self.build_app(cursor)
+        first = app.routes[("POST", "/crm/leads/{lead_id}/create-project")](
+            10, {}, x_company_id="4", x_company_mode="company",
+            current_user={"id": 9, "role": "директор"},
+        )
+        retry_cursor = FakeCursor(fetchone_values=[lead_row(), project])
+        retry_app, _, _, _ = self.build_app(retry_cursor)
+        second = retry_app.routes[("POST", "/crm/leads/{lead_id}/create-project")](
+            10, {}, x_company_id="4", x_company_mode="company",
+            current_user={"id": 9, "role": "директор"},
+        )
+        self.assertTrue(first["alreadyExists"])
+        self.assertTrue(second["alreadyExists"])
+        self.assertEqual(first["project"]["id"], second["project"]["id"])
+        self.assertFalse(any(call[0].startswith("INSERT INTO projects") for call in cursor.calls))
+        self.assertFalse(any(call[0].startswith("INSERT INTO projects") for call in retry_cursor.calls))
 
 
 if __name__ == "__main__":
