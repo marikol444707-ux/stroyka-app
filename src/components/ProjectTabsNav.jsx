@@ -11,34 +11,46 @@ const groupContainsTab = (group, tab) => [
 ].includes(tab);
 
 const projectTabGroupsForRole = (role) => {
-  const canSeeJournalReconcile = canSeeJournalReconcileRole(role);
-  if (role === 'прораб') {
-    return [
-      {id:'work',icon:'🔨',label:'Работы',tabs:['Расчёт с бригадой','Изменения к смете','Сверки смет',...(canSeeJournalReconcile?['Сверка ЖПР']:[]),'Чек-листы','Смета','Производство работ','Погода']},
-      {id:'object',icon:'🏗️',label:'Объект',tabs:['Общее','Запуск объекта','ИИ-контроль','Проект / Обмеры','Помещения',...OBJECT_PLANNING_TABS,'Материалы'],hiddenTabs:OBJECT_INTERNAL_TABS},
-      {id:'journals',icon:'📚',label:'Журналы',tabs:['Главный','АОСР','Входной контроль','Кабельная продукция','Журнал ТБ','Предписания','Чат']},
-      {id:'docs',icon:'📋',label:'Документы',tabs:['📁 Реестр','✉️ Переписка','Акты технадзора','Замечания ГСН','Гарантия']},
-    ];
-  }
-  return [
-    {id:'work',icon:'🔨',label:'Работы',tabs:[...(['главный_инженер','зам_директора'].includes(role)?[]:['Расчёт с бригадой']),'Изменения к смете','Сверки смет',...(canSeeJournalReconcile?['Сверка ЖПР']:[]),'Чек-листы',...(role==='главный_инженер'?['Производство работ','Погода']:[])]},
-    role==='главный_инженер' ? {id:'estimate',icon:'📋',label:'Смета',tabs:['Смета']} : {id:'finance',icon:'💰',label:'Финансы',tabs:['Финансы','Смета']},
-    {id:'object',icon:'🏗️',label:'Объект',tabs:['Общее','Запуск объекта','ИИ-контроль','Проект / Обмеры','Помещения',...OBJECT_PLANNING_TABS,'Материалы'],hiddenTabs:OBJECT_INTERNAL_TABS},
-    {id:'journals',icon:'📚',label:'Журналы',tabs:['Главный',...(role==='главный_инженер'?[]:['Производство работ']),'АОСР','Входной контроль','Кабельная продукция','Журнал ТБ','Предписания','Чат'],hiddenTabs:role==='главный_инженер'?[]:['Погода']},
-    {id:'docs',icon:'📋',label:'Документы',tabs:['📁 Реестр','✉️ Переписка',...(['директор','бухгалтер','сметчик'].includes(role)?['КС-2','КС-3']:[]),'Паспорт','Акты технадзора','Замечания ГСН','Гарантия']},
+  const foreman = role === 'прораб';
+  const chiefEngineer = role === 'главный_инженер';
+  const siteRole = foreman || chiefEngineer;
+  const groups = [
+    { id: 'object', icon: '🏗️', label: 'Обзор',
+      tabs: ['Общее', 'Запуск объекта', ...OBJECT_PLANNING_TABS, 'ИИ-контроль',
+        ...(foreman ? [] : ['Паспорт']), 'Чат'],
+      hiddenTabs: OBJECT_INTERNAL_TABS },
+    { id: 'work', icon: '🔨', label: 'Работы',
+      tabs: ['Смета', 'Проект / Обмеры', 'Помещения',
+        ...(chiefEngineer || role === 'зам_директора' ? [] : ['Расчёт с бригадой']),
+        'Изменения к смете', 'Сверки смет',
+        ...(canSeeJournalReconcileRole(role) ? ['Сверка ЖПР'] : []),
+        'Чек-листы', 'Производство работ', 'Главный', ...(siteRole ? ['Погода'] : [])],
+      hiddenTabs: siteRole ? [] : ['Погода'] },
+    { id: 'materials', icon: '📦', label: 'Материалы',
+      tabs: ['Материалы', 'Входной контроль', 'Кабельная продукция'] },
+    { id: 'docs', icon: '📋', label: 'Документы',
+      tabs: ['📁 Реестр', '✉️ Переписка', 'АОСР', 'Журнал ТБ', 'Предписания',
+        ...(['директор', 'бухгалтер', 'сметчик'].includes(role) ? ['КС-2', 'КС-3'] : []),
+        'Акты технадзора', 'Замечания ГСН', 'Гарантия'] },
   ];
+  // Keep the existing set of finance tabs for each role; grouping is not authorization.
+  if (!siteRole) groups.push({ id: 'finance', icon: '💰', label: 'Деньги', tabs: ['Финансы'] });
+  return groups;
 };
 
 function ProjectTabsNav({
   C,
   role,
   activeProjectTab,
-  activeTabGroup,
   setActiveProjectTab,
   setActiveTabGroup,
 }) {
   const tabGroups = projectTabGroupsForRole(role);
+  // The actual tab is the source of truth, including legacy deep links.
   const activeGroup = tabGroups.find(group=>groupContainsTab(group, activeProjectTab));
+  const visibleTabs = activeGroup && (activeGroup.tabs.includes(activeProjectTab)
+    ? activeGroup.tabs
+    : [...activeGroup.tabs, activeProjectTab]);
 
   const selectedTab = React.useRef(null);
   React.useLayoutEffect(() => {
@@ -62,7 +74,7 @@ function ProjectTabsNav({
 
   return (
     <div className="project-nav">
-      <div className="project-nav-groups" style={{'--group-count':tabGroups.length}}>
+      <div className="project-nav-groups" role="group" aria-label="Разделы объекта" style={{'--group-count':tabGroups.length}}>
         {tabGroups.map(group=>(
           <button type="button" key={group.id} aria-pressed={activeGroup?.id === group.id}
             onClick={()=>{if(activeGroup?.id===group.id)return;setActiveTabGroup(group.id);if(group.tabs.length>0)setActiveProjectTab(group.tabs[0]);}}
@@ -74,9 +86,9 @@ function ProjectTabsNav({
         ))}
       </div>
       {activeGroup&&(
-        <div key={activeGroup.id} className="project-nav-tabs" style={{display:'flex',gap:'4px',overflowX:'auto',minHeight:'34px',alignItems:'center',paddingBottom:'2px'}}>
-          {activeGroup.tabs.map(tab=>(
-            <button type="button" ref={activeProjectTab===tab ? selectedTab : null} aria-pressed={activeProjectTab===tab} key={tab} onClick={()=>setActiveProjectTab(tab)} style={{padding:'6px 12px',backgroundColor:activeProjectTab===tab?C.accent:C.bgWhite,cursor:'pointer',fontSize:'12px',fontWeight:activeProjectTab===tab?'700':'400',color:activeProjectTab===tab?'white':C.textSec,borderRadius:'20px',border:'1.5px solid '+(activeProjectTab===tab?C.accent:C.border),flexShrink:0,whiteSpace:'nowrap'}}>
+        <div key={activeGroup.id} className="project-nav-tabs" role="group" aria-label={'Вкладки: '+activeGroup.label} style={{display:'flex',gap:'4px',overflowX:'auto',minHeight:'34px',alignItems:'center',paddingBottom:'2px'}}>
+          {visibleTabs.map(tab=>(
+            <button type="button" ref={activeProjectTab===tab ? selectedTab : null} aria-pressed={activeProjectTab===tab} key={tab} onClick={()=>setActiveProjectTab(tab)} style={{padding:'6px 12px',minHeight:44,backgroundColor:activeProjectTab===tab?C.accent:C.bgWhite,cursor:'pointer',fontSize:'12px',fontWeight:activeProjectTab===tab?'700':'400',color:activeProjectTab===tab?'white':C.textSec,borderRadius:'20px',border:'1.5px solid '+(activeProjectTab===tab?C.accent:C.border),flexShrink:0,whiteSpace:'nowrap'}}>
               {tab==='Финансы'?'Сводка':tab}
             </button>
           ))}

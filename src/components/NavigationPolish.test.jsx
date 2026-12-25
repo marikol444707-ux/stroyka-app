@@ -10,7 +10,7 @@ test('активная группа сохраняет выбранный раз
   fireEvent.click(screen.getByRole('button',{name:'Документы'}));
   expect(change).not.toHaveBeenCalled();
   expect(screen.getByRole('button',{name:'Гарантия'})).toHaveAttribute('aria-pressed','true');
-  fireEvent.click(screen.getByRole('button',{name:'Объект'}));
+  fireEvent.click(screen.getByRole('button',{name:'Обзор'}));
   expect(change).toHaveBeenLastCalledWith('Общее');
 });
 
