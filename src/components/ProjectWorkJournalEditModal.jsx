@@ -1,3 +1,4 @@
+import { weatherForDate } from '../features/weather/projectWeather';
 import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { Bot, Check, Eye } from 'lucide-react';
@@ -35,7 +36,7 @@ export default function ProjectWorkJournalEditModal({
   if (!journal) return null;
 
   const updateJournal = (key, value) => setEditingJournal({...journal, [key]: value});
-  const todayWeather = weatherLog.find(item => (item.projectId ? Number(item.projectId) === Number(journal.projectId) : item.projectName === journal.project) && item.date === journal.date);
+  const todayWeather = weatherForDate(weatherLog,{id:journal.projectId??journal.project_id,companyId:journal.companyId,company_id:journal.company_id},journal.date);
   const prorabNames = users
     .filter(user => ['прораб', 'главный_инженер', 'зам_директора'].includes(user.role))
     .map(user => user.name)
@@ -167,7 +168,7 @@ export default function ProjectWorkJournalEditModal({
               <div style={{display: 'flex', gap: '4px'}}>
                 <input value={journal.weather || ''} onChange={event => updateJournal('weather', event.target.value)} placeholder="напр. +12°C, без осадков, ветер 3 м/с" style={{...inp, marginBottom: 0, flex: 1}}/>
                 {todayWeather && (
-                  <SubmitButton onClick={() => updateJournal('weather', (todayWeather.condition || '') + ', ' + (todayWeather.temperature || '') + '°C, ветер ' + (todayWeather.windSpeed || '') + ' м/с')} title="Подтянуть из журнала погоды" style={smallIconButtonStyle(btnG)}>📡</SubmitButton>
+                  <SubmitButton onClick={() => updateJournal('weather', (todayWeather.condition || '') + ', ' + (todayWeather.temperature ?? '') + '°C, ветер ' + (todayWeather.windSpeed ?? '') + ' м/с')} title="Подтянуть из журнала погоды" style={smallIconButtonStyle(btnG)}>📡</SubmitButton>
                 )}
               </div>
             </div>
