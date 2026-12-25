@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useLedger } from '../work-material-accounting/ledgerUi';
 import WorkSubmissionRecovery from '../work-material-accounting/WorkSubmissionRecovery';
 import ToolCustodyPanel from '../tool-custody/ToolCustodyPanel';
-import { actions, buildInventoryReport, conditions } from './inventoryPrint';
+import { actions, buildInventoryReport, conditions, emptyAdjustmentNotice } from './inventoryPrint';
 import '../work-material-accounting/ledger.css';
 import './inventory.css';
 
@@ -69,8 +69,8 @@ function InventoryDetail({ inventoryId, onClose, ...props }) {
       <fieldset disabled={busy || !data.canCount} className="inventory-fields">
         {data.rows.map(row => {
           const count = counts.find(c => c.key === row.key) || {};
+          const draftBlank = count.actual === '' || count.actual == null;
           const live = row.kind === 'material' ? quantityDifference(row.expected, count.actual) : null;
-          const difference = live ?? row.difference;
           const adjustment = row.adjustment || applied.find(item => item.key === row.key);
           return <article key={row.key} className="inventory-row"><div><b>{row.name}</b>
             {row.kind === 'tool' ? <p>№{row.inventoryNumber || row.toolId} · {row.status}{row.holderName ? ` · ${row.holderName}` : ''}</p>
@@ -79,8 +79,9 @@ function InventoryDetail({ inventoryId, onClose, ...props }) {
               ? <label>Проверка: {row.name}<select value={count.condition || ''} onChange={e => update(row.key, 'condition', e.target.value)}><option value="">Не проверено</option>{Object.entries(conditions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
               : <label>Факт: {row.name}<input type="number" min="0" step="any" inputMode="decimal" value={count.actual ?? ''} onChange={e => update(row.key, 'actual', e.target.value)} /></label>}
             <label>Причина: {row.name}<textarea maxLength={4000} value={count.reason || ''} onChange={e => update(row.key, 'reason', e.target.value)} /></label>
-            {row.kind === 'material' && count.actual !== '' && count.actual != null && <p>Факт: {count.actual} {row.unit}</p>}
-            {difference != null && <p>Расхождение: {difference} {row.unit}</p>}
+            {row.kind === 'material' && !draftBlank && <p>Факт: {count.actual} {row.unit}</p>}
+            {live != null && <p>Расхождение: {live} {row.unit}</p>}
+            {live == null && draftBlank && row.difference != null && <p>Расхождение в сохранённой ведомости: {row.difference} {row.unit}</p>}
             {data.inventory.state === 'approved' && row.kind === 'material' && (adjustment
               ? <p>Применённая корректировка: {adjustment.delta} {row.unit}</p>
               : <p>Корректировка остатка не применялась</p>)}
@@ -110,7 +111,7 @@ function InventoryDetail({ inventoryId, onClose, ...props }) {
         {applied.length ? applied.map(item => {
           const row = data.rows.find(r => r.key === item.key);
           return <p key={item.key}>{row?.name || item.key}: {item.delta} {row?.unit || ''} · {item.before} → {item.after} · {item.actorName}{item.reason ? ` · ${item.reason}` : ''}</p>;
-        }) : <p>Расхождений нет: корректировка остатка не создавалась.</p>}
+        }) : <p>{emptyAdjustmentNotice(data)}</p>}
       </section>}
       {data.inventory.state === 'approved' && data.rows.filter(r => r.kind === 'tool' && r.condition !== 'as_recorded').map(row => <article key={row.key} className="inventory-row"><b>{row.name}: {conditions[row.condition]}</b><p>Оформите отдельную операцию инструмента по результату проверки.</p><button onClick={() => setTool({ id: row.toolId })}>Операции и ответственность</button></article>)}
       <h4>История сверки</h4>{data.history.map(event => <article key={event.id}><b>{actions[event.action]}</b><p>{event.actorName} · {new Date(event.createdAt).toLocaleString('ru-RU')}</p>{event.reason && <p>{event.reason}</p>}</article>)}

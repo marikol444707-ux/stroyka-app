@@ -284,6 +284,46 @@ test('approved sheet shows one applied correction of minus one metre without dup
   expect(screen.queryByRole('button', { name: 'Утвердить и скорректировать остатки' })).not.toBeInTheDocument();
 });
 
+test('clearing a saved actual count does not keep showing the saved discrepancy as a live difference', async () => {
+  global.fetch = jest.fn(async url => response(
+    url.endsWith('/inventory/41/reconciliation') ? detailView({
+      inventory: { id: 41, project: 'Лицей', date: '2026-09-19', status: 'Черновик', state: 'draft', notes: '' },
+      rows: [{ key: 'material:101', kind: 'material', name: 'Кабель', unit: 'м', expected: '28',
+        actual: '27', difference: '-1', reason: 'Недостача', condition: null, lots: [], untrackedQuantity: '0' }],
+      adjustments: [],
+    }) : listView(),
+  ));
+  render(<InventoryWorkspace {...props()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Открыть' }));
+  const actual = await screen.findByLabelText('Факт: Кабель');
+  expect(screen.getByText(/Расхождение:\s*-1\s*м/)).toBeInTheDocument();
+  fireEvent.change(actual, { target: { value: '' } });
+  expect(actual).toHaveValue(null);
+  expect(screen.queryByText(/^Расхождение:\s*-1\s*м$/)).not.toBeInTheDocument();
+  expect(screen.getByText(/Расхождение в сохранённой ведомости:\s*-1\s*м/)).toBeInTheDocument();
+});
+
+test('approved sheet with a missing tool does not claim that there are no discrepancies', async () => {
+  global.fetch = jest.fn(async url => response(
+    url.endsWith('/inventory/41/reconciliation') ? detailView({
+      inventory: { id: 41, project: 'Основной склад', date: '2026-09-19', status: 'Утверждена', state: 'approved', notes: '' },
+      rows: [
+        { key: 'material:101', kind: 'material', name: 'Кабель', unit: 'м', expected: '28',
+          actual: '28', difference: '0', reason: '', condition: null, lots: [], untrackedQuantity: '0',
+          adjustment: null },
+        { key: 'tool:5', kind: 'tool', name: 'Перфоратор', inventoryNumber: 'INV-005', toolId: 5,
+          status: 'На складе', holderName: '', condition: 'missing', reason: 'Не найден при пересчёте' },
+      ],
+      expectedState: 'inventory-approved-state', canCount: false, canDecide: false, adjustments: [],
+    }) : listView(),
+  ));
+  render(<InventoryWorkspace {...props()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Открыть' }));
+  expect(await screen.findByText('Корректировок остатков материалов нет. Расхождения по инструменту требуют отдельной операции.')).toBeInTheDocument();
+  expect(screen.queryByText('Расхождений нет: корректировка остатка не создавалась.')).not.toBeInTheDocument();
+  expect(screen.getByText(/Перфоратор: Не найден/)).toBeInTheDocument();
+});
+
 test('approved sheet with zero difference reports that no stock correction was created', async () => {
   global.fetch = jest.fn(async url => response(
     url.endsWith('/inventory/41/reconciliation') ? detailView({

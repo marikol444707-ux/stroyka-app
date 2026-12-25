@@ -61,3 +61,22 @@ test('approved print lists the applied stock correction once', () => {
   expect(html).toContain('Корректировка: -1 м');
   expect(html).toContain('material:1: -1 · 28 → 27 · Директор · Недостача 1 м');
 });
+
+test('approved print with a missing tool does not declare that there are no discrepancies', () => {
+  const html = buildInventoryReport({
+    inventory: { id: 10, project: 'Основной склад', date: '2026-12-25', status: 'Утверждена',
+      state: 'approved', company: { id: 2, fullName: 'ООО Склад' } },
+    rows: [
+      { key: 'material:1', kind: 'material', name: 'Кабель', expected: '28', unit: 'м',
+        actual: '28', difference: '0', reason: '' },
+      { key: 'tool:5', kind: 'tool', name: 'Перфоратор', inventoryNumber: 'INV-005',
+        status: 'На складе', holderName: '', condition: 'missing', reason: 'Не найден' },
+    ],
+    adjustments: [],
+    history: [{ id: 1, action: 'approve', actorName: 'Директор', createdAt: '2026-12-25T09:00:00Z',
+      reason: 'Инструмент передан в разбор ответственности' }],
+  });
+  expect(html).toContain('Корректировок остатков материалов нет. Расхождения по инструменту требуют отдельной операции.');
+  expect(html).not.toContain('Расхождений нет: корректировка остатка не создавалась.');
+  expect(html).toContain('Не найден');
+});
