@@ -173,15 +173,14 @@ def credit(cur, body, current, company_header, mode_header, resolve):
         raise HTTPException(409,'Проверьте договор, процент и ранее проведённые зачёты')
     if any(r['payment_hash']!=fingerprint for r in tied):
         raise HTTPException(409,'Поступление изменилось. Сверьте исходный платёж.')
-    cur.execute("""SELECT COALESCE(SUM(p.amount),0) paid FROM customer_act_payments k
-                    JOIN project_payments p ON p.id=k.payment_id AND p.company_id=k.company_id
-                    WHERE k.company_id=%s AND k.project_id=%s AND k.document_id=%s""",(company,project,doc_id))
-    paid=Decimal(str(cur.fetchone()['paid']))
-    total=checked_amount(doc['amount'])
+    from .settlement import statement_balance
+    balance=statement_balance(cur,company,project,doc_id,doc['amount'])
+    paid=balance['paidAmount']
+    total=balance['acceptedAmount']
     available=checked_amount(payment['amount'])-sum(r['amount'] for r in tied)
-    prior=sum((r['amount'] for r in rows if r['document_id']==doc_id),Decimal(0))
+    prior=balance['advanceCredited']
     cap=(total*rate/10000).quantize(Decimal('.01'),rounding=ROUND_HALF_UP)
-    remaining=total-paid-prior
+    remaining=balance['remainingDebt']
     reverse=body.get('reverseId')
     if reverse:
         active=next((r for r in tied if r['id']==reverse and r['document_id']==doc_id),None)

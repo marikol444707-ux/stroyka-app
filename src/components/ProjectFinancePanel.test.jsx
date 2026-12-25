@@ -58,8 +58,8 @@ test('balance keeps this company payment and save sends the object id with the c
   fireEvent.change(screen.getByDisplayValue(/\d{4}-\d{2}-\d{2}/), { target: { value: '2026-12-07' } });
   fireEvent.click(screen.getByRole('button', { name: 'Сохранить оплату' }));
 
-  await waitFor(() => expect(global.fetch).toHaveBeenCalled());
-  const [url, request] = global.fetch.mock.calls[0];
+  await waitFor(() => expect(global.fetch.mock.calls.some(([url]) => String(url).includes('/project-payments'))).toBe(true));
+  const [url, request] = global.fetch.mock.calls.find(([item]) => String(item).includes('/project-payments'));
   expect(String(url)).toContain('/project-payments');
   expect(JSON.parse(request.body)).toEqual(expect.objectContaining({
     projectId: 17,
@@ -77,7 +77,7 @@ test('a fraction of a kopeck is not posted or silently rounded', () => {
   fireEvent.click(screen.getByRole('button', {name: /Оплата от заказчика/}));
   fireEvent.change(screen.getByPlaceholderText('Сумма, ₽'), {target:{value:'100.005'}});
   fireEvent.click(screen.getByRole('button', {name:'Сохранить оплату'}));
-  expect(global.fetch).not.toHaveBeenCalled();
+  expect(global.fetch.mock.calls.filter(([url]) => String(url).includes('/project-payments'))).toHaveLength(0);
   expect(screen.getByText(/точностью до копейки/)).toBeInTheDocument();
 });
 
@@ -99,9 +99,13 @@ test('act payment sends the approved original, not another project or unconfirme
   // The old random bytes could produce a UUIDv8 reserved for 1C.
   Object.defineProperty(window,'crypto',{
     value:{getRandomValues:arr=>arr.fill(0x88)},configurable:true});
-  global.fetch=jest.fn()
-    .mockResolvedValueOnce({ok:true,json:async()=>({ok:true,id:93,companyId:7,customerActDocumentId:6})})
-    .mockResolvedValueOnce({ok:true,json:async()=>({ok:true,id:93,companyId:7,customerActDocumentId:5,duplicate:true})});
+  const paymentReplies=[
+    {ok:true,json:async()=>({ok:true,id:93,companyId:7,customerActDocumentId:6})},
+    {ok:true,json:async()=>({ok:true,id:93,companyId:7,customerActDocumentId:5,duplicate:true})},
+  ];
+  global.fetch=jest.fn(url=>String(url).includes('/customer-settlement')
+    ? Promise.resolve({ok:false,json:async()=>({})})
+    : Promise.resolve(paymentReplies.shift()));
   try {
     const file='/tenant-files/23/content';
     const act={id:5,side:'customer',companyId:7,projectId:17,docType:'Акт КС-3',number:'Д-5',
@@ -116,17 +120,18 @@ test('act payment sends the approved original, not another project or unconfirme
     fireEvent.change(choice,{target:{value:'5'}});
     fireEvent.change(screen.getByPlaceholderText('Сумма, ₽'),{target:{value:'301'}});
     fireEvent.click(screen.getByRole('button',{name:'Сохранить оплату'}));
-    expect(global.fetch).not.toHaveBeenCalled();
+    expect(global.fetch.mock.calls.filter(([url]) => String(url).includes('/project-payments'))).toHaveLength(0);
     fireEvent.change(screen.getByPlaceholderText('Сумма, ₽'),{target:{value:'100'}});
     fireEvent.click(screen.getByRole('button',{name:'Сохранить оплату'}));
-    await waitFor(()=>expect(global.fetch).toHaveBeenCalledTimes(1));
-    expect(JSON.parse(global.fetch.mock.calls[0][1].body)).toMatchObject({
+    await waitFor(()=>expect(global.fetch.mock.calls.filter(([url]) => String(url).includes('/project-payments'))).toHaveLength(1));
+    expect(JSON.parse(global.fetch.mock.calls.find(([url]) => String(url).includes('/project-payments'))[1].body)).toMatchObject({
       projectId:17,companyId:7,amount:100,customerActDocumentId:5,customerActSnapshotHash:act.partySnapshotHash,
       customerActPaymentKey:expect.stringMatching(/^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/)});
     expect(await screen.findByText(/подтверждение/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button',{name:'Сохранить оплату'}));
     await waitFor(()=>expect(screen.queryByPlaceholderText('Сумма, ₽')).toBeNull());
-    expect(global.fetch.mock.calls[1][1].body).toBe(global.fetch.mock.calls[0][1].body);
+    const payments=global.fetch.mock.calls.filter(([url]) => String(url).includes('/project-payments'));
+    expect(payments[1][1].body).toBe(payments[0][1].body);
     expect(screen.getByText(/Поступление №93 уже есть в журнале/)).toBeInTheDocument();
   } finally {
     global.fetch=prior;
@@ -205,5 +210,5 @@ test('warns about a matching receipt without blocking another, and explains a de
   fireEvent.click(screen.getByRole('button', {name: 'Сохранить оплату'}));
   expect(await screen.findByRole('alert')).toHaveTextContent('Сервер отклонил эту попытку');
   expect(amount).toHaveValue('12500.75');
-  expect(global.fetch).toHaveBeenCalledTimes(1);
+  expect(global.fetch.mock.calls.filter(([url]) => String(url).includes('/project-payments'))).toHaveLength(1);
 });
