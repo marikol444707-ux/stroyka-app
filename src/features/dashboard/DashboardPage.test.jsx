@@ -187,7 +187,7 @@ test.each([['главный_инженер', false], ['прораб', true]])('s
   expect(navigateTo.mock.calls).toEqual([['projects'], ['projects']]);
   expect(setExpandedProject.mock.calls.slice(-2)).toEqual([[null], [17]]);
   expect(setActiveProjectTab.mock.calls.slice(-2)).toEqual([['Общее'], ['Входной контроль']]);
-  expect(setActiveTabGroup.mock.calls.slice(-2)).toEqual([['object'], ['journals']]);
+  expect(setActiveTabGroup.mock.calls.slice(-2)).toEqual([['object'], ['materials']]);
   expect(mockStatsGrid.mock.calls.slice(-1)[0][0].showMoney).toBe(false);
 });
 
@@ -282,7 +282,7 @@ test.each([false,true])('estimator opens the existing estimate workspace and exa
   expect(within(groups[0]).getAllByRole('button').map(button=>button.textContent))
     .toEqual(['Обмеры','Сверки смет','Сверка ЖПР']);
   for (const [group, label, id, tab, tabGroup] of [
-    [groups[1], 'Обмеры', 48, 'Проект / Обмеры', 'object'],
+    [groups[1], 'Обмеры', 48, 'Проект / Обмеры', 'work'],
     [groups[0], 'Сверки смет', 17, 'Сверки смет', 'work'],
     [groups[1], 'Сверка ЖПР', 48, 'Сверка ЖПР', 'work'],
   ]) {
