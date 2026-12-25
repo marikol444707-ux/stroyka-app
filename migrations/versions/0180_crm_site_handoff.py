@@ -19,30 +19,46 @@ CREATE TABLE IF NOT EXISTS crm_lead_stage_history (
 CREATE INDEX IF NOT EXISTS idx_crm_lead_stage_history_lead
     ON crm_lead_stage_history (company_id, lead_id, id);
 
-ALTER TABLE IF EXISTS crm_job_candidates
-    ADD COLUMN IF NOT EXISTS lead_id INT;
-CREATE UNIQUE INDEX IF NOT EXISTS uq_crm_job_candidates_lead
-    ON crm_job_candidates (company_id, lead_id)
-    WHERE lead_id IS NOT NULL;
-
 DO $$
 BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM crm_leads
-         WHERE project_id IS NOT NULL
-         GROUP BY project_id
-        HAVING COUNT(*) > 1
-    ) THEN
+    IF to_regclass('public.crm_job_candidates') IS NOT NULL THEN
+        ALTER TABLE crm_job_candidates
+            ADD COLUMN IF NOT EXISTS lead_id INT;
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_crm_job_candidates_lead
+            ON crm_job_candidates (company_id, lead_id)
+            WHERE lead_id IS NOT NULL;
+    END IF;
+
+    IF to_regclass('public.crm_leads') IS NOT NULL
+       AND EXISTS (
+            SELECT 1 FROM information_schema.columns
+             WHERE table_schema='public' AND table_name='crm_leads' AND column_name='project_id'
+       )
+       AND NOT EXISTS (
+            SELECT 1 FROM crm_leads
+             WHERE project_id IS NOT NULL
+             GROUP BY project_id
+            HAVING COUNT(*) > 1
+       ) THEN
         CREATE UNIQUE INDEX IF NOT EXISTS uq_crm_leads_project_id
             ON crm_leads (project_id)
             WHERE project_id IS NOT NULL;
     END IF;
-END $$;
 
-UPDATE projects
-   SET public_status='Опубликован'
- WHERE COALESCE(public_show_on_site,false)=true
-   AND COALESCE(NULLIF(BTRIM(public_status),''),'Черновик') IN ('Черновик','');
+    IF EXISTS (
+            SELECT 1 FROM information_schema.columns
+             WHERE table_schema='public' AND table_name='projects' AND column_name='public_status'
+       )
+       AND EXISTS (
+            SELECT 1 FROM information_schema.columns
+             WHERE table_schema='public' AND table_name='projects' AND column_name='public_show_on_site'
+       ) THEN
+        UPDATE projects
+           SET public_status='Опубликован'
+         WHERE COALESCE(public_show_on_site,false)=true
+           AND COALESCE(NULLIF(BTRIM(public_status),''),'Черновик') IN ('Черновик','');
+    END IF;
+END $$;
 """
 
 
