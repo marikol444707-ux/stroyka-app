@@ -1,3 +1,4 @@
+import { weatherForDate } from '../features/weather/projectWeather';
 import {canPrepareStatement} from '../features/documents/statementPreview';
 import React from 'react';
 import { Check, FileText, ImageOff, LoaderCircle, ScrollText, Search, X } from 'lucide-react';
@@ -179,7 +180,7 @@ export default function ProjectWorkJournalPanel({
       </div>
 
       {Object.keys(groupedByDate).sort().reverse().map(date => {
-        const weather = weatherLog.find(item => (item.projectId ? Number(item.projectId) === Number(project.id) : item.projectName === projectName) && item.date === date);
+        const weather = weatherForDate(weatherLog,project,date);
         return (
           <div key={date} style={{marginBottom: '16px'}}>
             <div style={{display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px'}}>
