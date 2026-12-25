@@ -4,6 +4,7 @@ import secrets
 
 import psycopg2.extras
 from ..audit_ownership.runtime import insert_audit_event
+from ..crm_ownership.schema import ensure_crm_owner_schema
 from ..input_validation import internal_error
 from fastapi import Depends, Header, HTTPException
 
@@ -147,6 +148,7 @@ def _ensure_crm_schema(get_db):
             ON crm_lead_stage_history (company_id, lead_id, id);
         ALTER TABLE IF EXISTS crm_job_candidates ADD COLUMN IF NOT EXISTS lead_id INT;
     """)
+    ensure_crm_owner_schema(cur)
     conn.commit()
     cur.close()
     conn.close()

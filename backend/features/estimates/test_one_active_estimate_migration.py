@@ -33,7 +33,7 @@ class OneActiveEstimateMigrationTests(unittest.TestCase):
         config = Config(str(ROOT / "alembic.ini"))
         config.set_main_option("script_location", str(ROOT / "migrations"))
         graph = ScriptDirectory.from_config(config)
-        self.assertEqual(graph.get_heads(), ["0181_quality_remarks_warranty"])
+        self.assertEqual(graph.get_heads(), ["0182_crm_owner_schema"])
         revision = graph.get_revision("0177_one_active_estimate")
         self.assertEqual(revision.down_revision, "0176_staff_assignment_history")
         self.assertEqual(graph.get_revision("0178_customer_ks2_volumes").down_revision, "0177_one_active_estimate")
