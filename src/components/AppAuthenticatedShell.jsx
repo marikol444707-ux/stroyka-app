@@ -25,7 +25,7 @@ import PublicSitePage from './PublicSitePage';
 
 function SiteWorkspace({ role, projectSiteProps }) {
   const canEditPublication = ['директор', 'зам_директора', 'system_owner', 'platform_admin'].includes(role);
-  const [mode, setMode] = React.useState(canEditPublication ? 'edit' : 'view');
+  const [mode, setMode] = React.useState('view');
   if (!canEditPublication) {
     return <PublicSitePage onLogin={() => {}} />;
   }
