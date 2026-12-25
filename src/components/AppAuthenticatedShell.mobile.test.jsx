@@ -1,5 +1,5 @@
 import { buildAppMenuItems } from './AppMenuItems';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { readFileSync } from 'fs';
 import path from 'path';
 import AppAuthenticatedShell from './AppAuthenticatedShell';
@@ -10,8 +10,8 @@ jest.mock('../features/estimates/EstimatesPage', () => () => null);
 jest.mock('../features/projects/ProjectsPage', () => () => null);
 jest.mock('../features/work-assignment', () => () => null);
 jest.mock('./AppActionModals', () => () => null);
-jest.mock('./AppBackofficePages', () => () => null);
-jest.mock('./AppDirectoryPages', () => () => null);
+jest.mock('./AppBackofficePages', () => props => props.activePage === 'personnel' ? <div data-testid="personnel-page"/> : null);
+jest.mock('./AppDirectoryPages', () => props => props.activePage === 'users' ? <div data-testid="users-page"/> : null);
 jest.mock('./AppOperationsPages', () => () => null);
 jest.mock('./AppProjectEditModals', () => () => null);
 jest.mock('./AppSecondaryPages', () => () => null);
@@ -70,4 +70,33 @@ test('site opens the customer view; authorized staff can still open publication'
   rerender(site('менеджер_crm'));
   expect(screen.getByTestId('public-site')).toBeInTheDocument();
   expect(screen.queryByTestId('publication-editor')).not.toBeInTheDocument();
+});
+
+test.each([false,true])('People tabs preserve the old page IDs and render the existing screen (mobile=%s)', isMobile => {
+  const items = buildAppMenuItems().filter(item => ['personnel','users'].includes(item.id));
+  const open = jest.fn();
+  function view(activePage, menuItems=items) {
+    return <AppAuthenticatedShell activePage={activePage} isMobile={isMobile}
+      headerProps={{isMobile,activePage,allMenuItems:items,menuItems,navigateTo:open}}
+      sidebarProps={{isMobile,activePage,menuItems,navigateTo:open}}
+      appBackofficePagesProps={{activePage}} appDirectoryPagesProps={{activePage}}/>;
+  }
+  const {rerender} = render(view('personnel'));
+  const tabs = () => within(screen.getByRole('navigation', {name:'Разделы «Люди»'}));
+  expect(screen.getByRole('heading', {name:'Люди'})).toBeInTheDocument();
+  expect(tabs().getByRole('button', {name:'Сотрудники'})).toHaveAttribute('aria-current','page');
+  expect(screen.getByTestId('personnel-page')).toBeInTheDocument();
+  expect(screen.queryByTestId('users-page')).not.toBeInTheDocument();
+  fireEvent.click(tabs().getByRole('button', {name:'Доступ'}));
+  expect(open).toHaveBeenLastCalledWith('users');
+  // Direct navigation to the old users ID selects the Access tab without redirect.
+  rerender(view('users'));
+  expect(tabs().getByRole('button', {name:'Доступ'})).toHaveAttribute('aria-current','page');
+  expect(screen.getByTestId('users-page')).toBeInTheDocument();
+  expect(screen.queryByTestId('personnel-page')).not.toBeInTheDocument();
+  fireEvent.click(tabs().getByRole('button', {name:'Сотрудники'}));
+  expect(open).toHaveBeenLastCalledWith('personnel');
+  rerender(view('personnel', items.filter(item => item.id === 'personnel')));
+  expect(screen.queryByRole('button', {name:'Доступ'})).not.toBeInTheDocument();
+  expect(screen.getByTestId('personnel-page')).toBeInTheDocument();
 });
