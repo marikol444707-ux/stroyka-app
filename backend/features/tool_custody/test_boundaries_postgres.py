@@ -15,7 +15,7 @@ class ToolCustodyBoundaryPostgresTests(ToolCustodyPostgresSupport, unittest.Test
     def issue_payload(self, **changes):
         return self.tool_command_payload("issue", **{
             "recipientId": self.f["users"]["worker"]["id"], "projectId": self.f["projectId"],
-            "contractId": self.contract_id, **changes,
+            "contractId": self.contract_id, "reason": "Выдача по наряду", **changes,
         })
 
     def wait_for_lock(self, prefix, future, event="Lock"):

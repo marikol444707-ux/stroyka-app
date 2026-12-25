@@ -84,3 +84,22 @@ test('read-only view cannot submit payments even for a finance user', () => {
   expect(screen.queryByText('Записать оплату')).toBeNull();
   expect(screen.queryByText(/Сформировать акт/)).toBeNull();
 });
+
+test('disputed tool deduction restores the full payable amount from the server preview', () => {
+  useLedger.mockReturnValue({
+    data: {
+      ...data,
+      acts: [],
+      eligibleWorks: [{ id: 1, date: '2026-12-20', description: 'Работа', room_name: 'Комната', quantity: 1, unit: 'шт', execution_total: 10 }],
+      grossAmount: 10,
+      fineAmount: 0,
+      netAmount: 10,
+      fineAllocations: [],
+      carryFineAmount: 0,
+    },
+    submit,
+  });
+  render(<ContractSettlementPanel {...props} />);
+  expect(screen.getByText('К оплате').parentElement).toHaveTextContent('10');
+  expect(screen.getByText('Штрафы').parentElement).toHaveTextContent('0');
+});

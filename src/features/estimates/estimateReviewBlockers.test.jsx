@@ -104,8 +104,8 @@ test('activation uses server revisions for both estimates and preserves unrelate
   await act(async()=>{saving=actions.setEstimateStatusRemote(b,'Активная');});
   const unrelated={id:99,name:'new local draft',revision:1};
   act(()=>result.current.setEstimatesList(prev=>[...prev,unrelated]));
-  await act(async()=>{pending.resolve(response({revision:4,affectedEstimates:[{id:7,previousRevision:1,revision:12,status:'Черновик'},{id:8,previousRevision:1,revision:4,status:'Активная'}]}));await saving;});
-  expect(result.current.estimatesList.find(e=>e.id===7)).toMatchObject({revision:12,status:'Черновик'});
+  await act(async()=>{pending.resolve(response({revision:4,affectedEstimates:[{id:7,previousRevision:1,revision:12,status:'Архив'},{id:8,previousRevision:1,revision:4,status:'Активная'}]}));await saving;});
+  expect(result.current.estimatesList.find(e=>e.id===7)).toMatchObject({revision:12,status:'Архив'});
   expect(result.current.estimatesList.find(e=>e.id===8)).toMatchObject({revision:4,status:'Активная'});
   expect(result.current.estimatesList.find(e=>e.id===99)).toBe(unrelated);
 });
@@ -143,7 +143,7 @@ test('normalization current save runs follow-up but a close during review suppre
 test('activation must not rebase a previous estimate whose server snapshot was unknown',async()=>{
   const result=setup(null);
   const actions=createEstimateWorkflowActions({...result.current,API:'/api',estimateReconciliations:[{baseEstimateId:7,nextEstimateId:8}],
-    fetchFn:async()=>response({revision:2,affectedEstimates:[{id:7,previousRevision:9,revision:10,status:'Черновик'},{id:8,previousRevision:1,revision:2,status:'Активная'}]})});
+    fetchFn:async()=>response({revision:2,affectedEstimates:[{id:7,previousRevision:9,revision:10,status:'Архив'},{id:8,previousRevision:1,revision:2,status:'Активная'}]})});
   await act(async()=>{await actions.setEstimateStatusRemote(b,'Активная');});
   // The next PUT must conflict; adopting revision 10 would allow overwriting unseen changes.
   expect(result.current.estimatesList.find(e=>e.id===7)).toBe(a);
@@ -154,7 +154,7 @@ test('importing a new active estimate acknowledges the previous estimate revisio
   const result=setup(null),noop=jest.fn();
   const fetchFn=jest.fn(async url=>{
     if(url.endsWith('/parse-smeta')) return response({items:[{section:'Section',name:'Work',unit:'шт',quantity:1,type:'work'}],count:1});
-    if(url.endsWith('/estimates')) return response({id:99,revision:1,affectedEstimates:[{id:7,previousRevision:1,revision:2,status:'Черновик'}]});
+    if(url.endsWith('/estimates')) return response({id:99,revision:1,affectedEstimates:[{id:7,previousRevision:1,revision:2,status:'Архив'}]});
     return response({response:'{"warnings":[]}'});
   });
   const actions=createEstimatePageActions({...result.current,API:'/api',fetchFn,readApiResult:r=>r.json(),
@@ -164,7 +164,7 @@ test('importing a new active estimate acknowledges the previous estimate revisio
     queueEstimateQualityReviewTask:noop,queueEstimateNormReviewTask:noop,estimateQualityRows:()=>[],alertFn:noop,
     setImportValidating:noop,setImportValidationWarnings:noop});
   await act(async()=>{await actions.handleEstimateImportFile({target:{files:[new File(['local'],'estimate.xlsx')],value:'file'}});});
-  expect(result.current.estimatesList.find(e=>e.id===7)).toMatchObject({status:'Черновик',revision:2});
+  expect(result.current.estimatesList.find(e=>e.id===7)).toMatchObject({status:'Архив',revision:2});
   expect(result.current.estimatesList.find(e=>e.id===99)).toMatchObject({status:'Активная',revision:1});
 });
 
@@ -172,9 +172,9 @@ test('activation also acknowledges the unchanged open previous estimate without 
   const result=setup(a);
   act(()=>result.current.setSelectedEstimate({...a,name:'local unsaved title'}));
   const actions=createEstimateWorkflowActions({...result.current,API:'/api',estimateReconciliations:[{baseEstimateId:7,nextEstimateId:8}],
-    fetchFn:async()=>response({revision:2,affectedEstimates:[{id:7,previousRevision:1,revision:2,status:'Черновик'},{id:8,previousRevision:1,revision:2,status:'Активная'}]})});
+    fetchFn:async()=>response({revision:2,affectedEstimates:[{id:7,previousRevision:1,revision:2,status:'Архив'},{id:8,previousRevision:1,revision:2,status:'Активная'}]})});
   await act(async()=>{await actions.setEstimateStatusRemote(b,'Активная');});
-  expect(result.current.selectedEstimate).toMatchObject({id:7,name:'local unsaved title',revision:2,status:'Черновик'});
+  expect(result.current.selectedEstimate).toMatchObject({id:7,name:'local unsaved title',revision:2,status:'Архив'});
   expect(result.current.hasUnsavedEstimateChanges).toBe(true);
   expect(result.current.estimateSaveState.status).toBe('dirty');
 });
