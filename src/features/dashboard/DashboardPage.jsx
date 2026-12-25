@@ -345,6 +345,23 @@ export default function DashboardPage({
     && actions.canAccess('warehouse') && typeof setWarehouseTab === 'function';
   const canOpenStorekeeperSupply = isStorekeeperWorkRole && typeof actions.canAccess === 'function'
     && actions.canAccess('supply') && typeof setSupplyTab === 'function';
+  // Cash and financial registries work in the selected company, not in the
+  // group view. Only offer these navigation shortcuts after that choice resolves.
+  const accountantCompanyId = Number(companyContext?.selectedCompanyId);
+  const isAccountantWorkRole = hasConfirmedWorkContext && companyContext?.mode === 'company'
+    && Number.isSafeInteger(accountantCompanyId) && accountantCompanyId > 0
+    && Number(companyContext?.selectedCompany?.companyId) === accountantCompanyId
+    && currentUserRole === 'бухгалтер' && subscriptionRole === 'бухгалтер';
+  const canOpenAccountantWork = isAccountantWorkRole && typeof actions.canAccess === 'function'
+    && actions.canAccess('accounting') && typeof setAccountingTab === 'function';
+  const canOpenAccountantSupply = isAccountantWorkRole && typeof actions.canAccess === 'function'
+    && actions.canAccess('supply') && typeof setSupplyTab === 'function';
+  const openWorkAccountingTab = tab => {
+    if (!actions.canAccess('accounting')) return;
+    safeNavigateTo('accounting');
+    safeSetAccountingTab(tab);
+    safeSetShowForm(false);
+  };
   const openWorkWarehouseTab = tab => {
     if (!actions.canAccess('warehouse')) return;
     safeNavigateTo('warehouse');
@@ -497,6 +514,25 @@ export default function DashboardPage({
             Утверждённые заявки{showDashboardExtra ? ' · '+supplyPendingRequests.length : ''}
           </button>
           <button type="button" style={workShortcutStyle} onClick={()=>openWorkSupplyTab('deliveries')}>Поставки по заявкам</button>
+        </nav>
+      )}
+      {(canOpenAccountantWork || canOpenAccountantSupply) && (
+        <nav aria-label="Рабочие разделы бухгалтера" style={{display:'grid',gridTemplateColumns:isMobile?'repeat(2,minmax(0,1fr))':'repeat(3,minmax(0,1fr))',gap:8,margin:'0 0 16px'}}>
+          {canOpenAccountantWork && [
+            ['Входящие документы','incoming'],
+            ['Документы поставщиков','supplierDocs'],
+            ['Платежи','payments'],
+            ['Касса','cash'],
+            ['Расчёты с исполнителями','performerClosing'],
+            ['Зарплата','salary'],
+            ['Авансовые отчёты','expenses'],
+            ['Сводка и сверки','summary'],
+          ].map(([label,tab])=>(
+            <button key={tab} type="button" style={workShortcutStyle} onClick={()=>openWorkAccountingTab(tab)}>{label}</button>
+          ))}
+          {canOpenAccountantSupply && (
+            <button type="button" style={workShortcutStyle} onClick={()=>openWorkSupplyTab('invoices')}>Счета поставщиков</button>
+          )}
         </nav>
       )}
       <DashboardStatsGrid isMobile={isMobile} showMoney={showMoney} dashboardProjects={dashboardProjects} budgetTotal={dashboardBudgetTotal} avgProg={avgProg} progressLabel={progressLabel} totalDone={totalDone} totalExpenses={typeof projectBudgetSpent==='function' ? totalDone : dashboardAccountingExpenses} setActivePage={safeSetActivePage} navigateTo={safeNavigateTo} setAccountingTab={safeSetAccountingTab}/>
