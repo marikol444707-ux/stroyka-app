@@ -4,3 +4,6 @@
 .inventory-workspace label,.inventory-workspace input,.inventory-workspace select,.inventory-workspace textarea {min-width:0;max-width:100%;box-sizing:border-box}
 .inventory-workspace .inventory-list-row {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 0;border-bottom:1px solid var(--ledger-border)}
 .inventory-workspace .ledger-actions {flex-wrap:wrap}.inventory-workspace button {white-space:normal;overflow-wrap:anywhere}.inventory-workspace p {margin:6px 0 10px}
+.inventory-workspace .inventory-stage,.inventory-workspace .inventory-decision,.inventory-workspace .inventory-applied {margin:12px 0;padding:12px;border:1px solid var(--ledger-border);border-radius:10px}
+.inventory-workspace .inventory-decision {border-color:#b45309}
+.inventory-workspace .inventory-applied {border-color:#166534}

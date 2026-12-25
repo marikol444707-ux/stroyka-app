@@ -221,6 +221,86 @@ test('a successful detail reload clears the previous read error', async () => {
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
+test('count stage shows live difference without treating it as an applied stock correction', async () => {
+  global.fetch = jest.fn(async url => response(
+    url.endsWith('/inventory/41/reconciliation') ? detailView({
+      inventory: { id: 41, project: 'Лицей', date: '2026-09-19', status: 'Черновик', state: 'draft', notes: '' },
+      rows: [{ key: 'material:101', kind: 'material', name: 'Кабель', unit: 'м', expected: '28',
+        actual: '28', reason: '', condition: null, lots: [], untrackedQuantity: '0', difference: '0' }],
+      adjustments: [],
+    }) : listView(),
+  ));
+  render(<InventoryWorkspace {...props()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Открыть' }));
+  const actual = await screen.findByLabelText('Факт: Кабель');
+  expect(screen.getByText(/Этап сверки/)).toBeInTheDocument();
+  expect(screen.getByText(/По учёту:\s*28\s*м/)).toBeInTheDocument();
+  fireEvent.change(actual, { target: { value: '27' } });
+  expect(screen.getByText(/Расхождение:\s*-1\s*м/)).toBeInTheDocument();
+  expect(screen.queryByText(/Применённая корректировка/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Утвердить и скорректировать остатки' })).not.toBeInTheDocument();
+});
+
+test('submitted count stays separate from the confirmed stock decision and storekeeper cannot approve', async () => {
+  global.fetch = jest.fn(async url => response(
+    url.endsWith('/inventory/41/reconciliation') ? detailView({
+      inventory: { id: 41, project: 'Лицей', date: '2026-09-19', status: 'На проверке', state: 'submitted', notes: '' },
+      rows: [{ key: 'material:101', kind: 'material', name: 'Кабель', unit: 'м', expected: '28',
+        actual: '27', difference: '-1', reason: 'Недостача', condition: null, lots: [], untrackedQuantity: '0' }],
+      expectedState: 'inventory-submitted-state', canCount: false, canDecide: false, adjustments: [],
+    }) : listView(),
+  ));
+  render(<InventoryWorkspace {...props()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Открыть' }));
+  expect(await screen.findByText(/Остаток склада ещё не изменён/)).toBeInTheDocument();
+  expect(screen.getByText(/По учёту:\s*28\s*м/)).toBeInTheDocument();
+  expect(screen.getByText(/Факт:\s*27\s*м/)).toBeInTheDocument();
+  expect(screen.getByText(/Расхождение:\s*-1\s*м/)).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Решение о корректировке остатка' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Утвердить и скорректировать остатки' })).not.toBeInTheDocument();
+});
+
+test('approved sheet shows one applied correction of minus one metre without duplicates', async () => {
+  const adjustment = { key: 'material:101', before: '28', after: '27', delta: '-1',
+    reason: 'Недостача', actorName: 'Директор', createdAt: '2026-09-19T11:00:00Z' };
+  global.fetch = jest.fn(async url => response(
+    url.endsWith('/inventory/41/reconciliation') ? detailView({
+      inventory: { id: 41, project: 'Лицей', date: '2026-09-19', status: 'Утверждена', state: 'approved', notes: '' },
+      rows: [{ key: 'material:101', kind: 'material', name: 'Кабель', unit: 'м', expected: '28',
+        actual: '27', difference: '-1', reason: 'Недостача', condition: null, lots: [], untrackedQuantity: '0',
+        adjustment }],
+      expectedState: 'inventory-approved-state', canCount: false, canDecide: false,
+      adjustments: [adjustment],
+      history: [{ id: 73, action: 'approve', actorName: 'Директор', createdAt: '2026-09-19T11:00:00Z',
+        reason: 'Комиссия подтвердила недостачу 1 м' }],
+    }) : listView(),
+  ));
+  render(<InventoryWorkspace {...props({ user: { id: 8, role: 'директор', name: 'Директор' } })} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Открыть' }));
+  expect(await screen.findByRole('heading', { name: 'Применённые корректировки остатка' })).toBeInTheDocument();
+  expect(screen.getAllByText(/Применённая корректировка:\s*-1\s*м/)).toHaveLength(1);
+  expect(screen.getByText(/Кабель:\s*-1\s*м\s*·\s*28\s*→\s*27/)).toBeInTheDocument();
+  expect(screen.getByText(/Комиссия подтвердила недостачу 1 м/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Утвердить и скорректировать остатки' })).not.toBeInTheDocument();
+});
+
+test('approved sheet with zero difference reports that no stock correction was created', async () => {
+  global.fetch = jest.fn(async url => response(
+    url.endsWith('/inventory/41/reconciliation') ? detailView({
+      inventory: { id: 41, project: 'Лицей', date: '2026-09-19', status: 'Утверждена', state: 'approved', notes: '' },
+      rows: [{ key: 'material:101', kind: 'material', name: 'Кабель', unit: 'м', expected: '28',
+        actual: '28', difference: '0', reason: '', condition: null, lots: [], untrackedQuantity: '0',
+        adjustment: null }],
+      expectedState: 'inventory-approved-state', canCount: false, canDecide: false, adjustments: [],
+    }) : listView(),
+  ));
+  render(<InventoryWorkspace {...props()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Открыть' }));
+  expect(await screen.findByText('Корректировка остатка не применялась')).toBeInTheDocument();
+  expect(screen.getByText('Расхождений нет: корректировка остатка не создавалась.')).toBeInTheDocument();
+  expect(screen.queryByText(/Применённая корректировка:/)).not.toBeInTheDocument();
+});
+
 test('changing company clears the open reconciliation and loads only the new company list', async () => {
   const requests = [];
   global.fetch = jest.fn(async (url, options = {}) => {

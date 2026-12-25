@@ -17,6 +17,12 @@ class InventoryCountPolicyTests(TestCase):
         self.assertEqual(policy.difference(self.rows[0], counts['material:1']), '-5.25')
         policy.require_complete(self.rows, counts)
 
+    def test_f070_book_28_and_fact_27_yield_minus_one(self):
+        row = {'key': 'material:28', 'kind': 'material', 'expected': '28'}
+        counts = policy.validate_counts([row], [{'key': 'material:28', 'actual': '27', 'reason': 'Недостача 1 м'}])
+        self.assertEqual(policy.difference(row, counts['material:28']), '-1')
+        policy.require_complete([row], counts)
+
     def test_blank_is_not_zero_and_cannot_be_submitted(self):
         counts = policy.validate_counts(self.rows, [{'key': 'material:1', 'actual': '', 'reason': ''}])
         self.assertIsNone(counts['material:1']['actual'])

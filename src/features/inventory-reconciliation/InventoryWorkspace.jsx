@@ -14,6 +14,24 @@ function draftRows(rows) {
     : { key: row.key, actual: row.actual == null ? '' : String(row.actual), reason: row.reason || row.notes || '' });
 }
 
+function quantityDifference(expected, actual) {
+  if (actual === '' || actual == null) return null;
+  const fact = Number(String(actual).replace(',', '.'));
+  const book = Number(expected);
+  if (!Number.isFinite(fact) || !Number.isFinite(book)) return null;
+  const delta = fact - book;
+  return Number.isInteger(delta) ? String(delta) : String(Number(delta.toFixed(6)));
+}
+
+function stageHint(inventory, canCount) {
+  if (inventory?.legacy) return 'Прежняя ведомость сохранена для чтения. Для нового пересчёта создайте новую сверку.';
+  if (inventory?.state === 'approved') return 'Решение подтверждено. Складской остаток изменён только применённой корректировкой.';
+  if (inventory?.state === 'cancelled') return 'Ведомость отменена. Складской остаток не менялся.';
+  if (inventory?.state === 'submitted') return 'Этап сверки завершён. Остаток склада ещё не изменён: корректировка проводится только отдельным подтверждённым решением.';
+  if (canCount) return 'Этап сверки: введите фактическое наличие. Пустое поле означает «не пересчитано»; ноль укажите явно. Материалы на руках и в пути в складской остаток не входят. Сохранение пересчёта не меняет складской остаток.';
+  return 'Сверка фактического наличия с учётом. Остаток склада меняется только после подтверждённого решения.';
+}
+
 function InventoryDetail({ inventoryId, onClose, ...props }) {
   const path = `/inventory/${inventoryId}/reconciliation`;
   const { data, error, busy, submit, recovered, reload, setError } = useLedger({ ...props, path, onRecovered: () => setError('') });
@@ -37,6 +55,7 @@ function InventoryDetail({ inventoryId, onClose, ...props }) {
     })) } : {}),
   });
   const setDeduction = (key, source, value) => setDeductions(values => ({ ...values, [key]: { ...values[key], [source]: value } }));
+  const applied = data?.adjustments || [];
   return <section className="inventory-detail">
     <div className="ledger-actions"><h3>Ведомость №{inventoryId}</h3><button disabled={busy} onClick={onClose}>К списку</button></div>
     <WorkSubmissionRecovery {...props} onRecovered={recovered} />
@@ -45,11 +64,14 @@ function InventoryDetail({ inventoryId, onClose, ...props }) {
     {data && <>
       <p><b>{data.inventory.project}</b> · {data.inventory.date} · {data.inventory.status}</p>
       {data.inventory.notes && <p>{data.inventory.notes}</p>}
-      {data.inventory.legacy && <p>Прежняя ведомость сохранена для чтения. Для нового пересчёта создайте новую сверку.</p>}
-      {data.canCount && <p>Введите фактическое наличие. Пустое поле означает «не пересчитано»; ноль укажите явно. Материалы на руках и в пути в складской остаток не входят.</p>}
+      <p className="inventory-stage">{stageHint(data.inventory, data.canCount)}</p>
+      <h4>Сверка фактического наличия</h4>
       <fieldset disabled={busy || !data.canCount} className="inventory-fields">
         {data.rows.map(row => {
           const count = counts.find(c => c.key === row.key) || {};
+          const live = row.kind === 'material' ? quantityDifference(row.expected, count.actual) : null;
+          const difference = live ?? row.difference;
+          const adjustment = row.adjustment || applied.find(item => item.key === row.key);
           return <article key={row.key} className="inventory-row"><div><b>{row.name}</b>
             {row.kind === 'tool' ? <p>№{row.inventoryNumber || row.toolId} · {row.status}{row.holderName ? ` · ${row.holderName}` : ''}</p>
               : <p>По учёту: {row.expected} {row.unit}{row.package ? ` · ${row.package}` : ''}</p>}</div>
@@ -57,7 +79,11 @@ function InventoryDetail({ inventoryId, onClose, ...props }) {
               ? <label>Проверка: {row.name}<select value={count.condition || ''} onChange={e => update(row.key, 'condition', e.target.value)}><option value="">Не проверено</option>{Object.entries(conditions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
               : <label>Факт: {row.name}<input type="number" min="0" step="any" inputMode="decimal" value={count.actual ?? ''} onChange={e => update(row.key, 'actual', e.target.value)} /></label>}
             <label>Причина: {row.name}<textarea maxLength={4000} value={count.reason || ''} onChange={e => update(row.key, 'reason', e.target.value)} /></label>
-            {row.difference != null && <p>Расхождение в сохранённой ведомости: {row.difference} {row.unit}</p>}
+            {row.kind === 'material' && count.actual !== '' && count.actual != null && <p>Факт: {count.actual} {row.unit}</p>}
+            {difference != null && <p>Расхождение: {difference} {row.unit}</p>}
+            {data.inventory.state === 'approved' && row.kind === 'material' && (adjustment
+              ? <p>Применённая корректировка: {adjustment.delta} {row.unit}</p>
+              : <p>Корректировка остатка не применялась</p>)}
           </article>;
         })}
       </fieldset>
@@ -66,7 +92,7 @@ function InventoryDetail({ inventoryId, onClose, ...props }) {
         {props.showPreview && <button disabled={busy || dirty} onClick={() => props.showPreview(buildInventoryReport(data), 'Ведомость инвентаризации')}>Печатная ведомость</button>}
       </div>
       {dirty && <p>Есть несохранённые изменения. Сохраните пересчёт перед передачей директору или печатью.</p>}
-      {data.canDecide && <section><h4>Решение директора</h4><fieldset disabled={busy} className="inventory-fields">
+      {data.canDecide && <section className="inventory-decision"><h4>Решение о корректировке остатка</h4><fieldset disabled={busy} className="inventory-fields">
         {data.inventory.state === 'submitted' && shortageRows.map(row => <article key={row.key} className="inventory-row"><b>{row.name}: распределение недостачи {Math.abs(Number(row.difference)).toLocaleString('ru-RU')} {row.unit}</b>
           <p>Укажите, из каких партий отсутствует материал. Учётное количество каждой партии сохранено при начале сверки.</p>
           <label>Без привязки к партии (доступно {row.untrackedQuantity})<input type="number" min="0" step="any" value={deductions[row.key]?.untrackedQuantity || ''} onChange={e => setDeduction(row.key, 'untrackedQuantity', e.target.value)} /></label>
@@ -77,8 +103,15 @@ function InventoryDetail({ inventoryId, onClose, ...props }) {
           {data.inventory.state === 'submitted' && <><button className="primary" disabled={!reason.trim()} onClick={() => command('approve')}>Утвердить и скорректировать остатки</button><button disabled={!reason.trim()} onClick={() => command('return')}>Вернуть на пересчёт</button></>}
           <button disabled={!reason.trim()} onClick={() => command('cancel')}>Отменить ведомость</button>
         </div>
-        <p>Утверждение проводит разницу материалов отдельными складскими операциями. Штрафы этой ведомостью не назначаются.</p>
+        <p>Подтверждённое решение проводит разницу материалов отдельными складскими операциями. Повторное утверждение той же ведомости вторую корректировку не создаёт. Штрафы этой ведомостью не назначаются.</p>
       </fieldset></section>}
+      {data.inventory.state === 'approved' && <section className="inventory-applied">
+        <h4>Применённые корректировки остатка</h4>
+        {applied.length ? applied.map(item => {
+          const row = data.rows.find(r => r.key === item.key);
+          return <p key={item.key}>{row?.name || item.key}: {item.delta} {row?.unit || ''} · {item.before} → {item.after} · {item.actorName}{item.reason ? ` · ${item.reason}` : ''}</p>;
+        }) : <p>Расхождений нет: корректировка остатка не создавалась.</p>}
+      </section>}
       {data.inventory.state === 'approved' && data.rows.filter(r => r.kind === 'tool' && r.condition !== 'as_recorded').map(row => <article key={row.key} className="inventory-row"><b>{row.name}: {conditions[row.condition]}</b><p>Оформите отдельную операцию инструмента по результату проверки.</p><button onClick={() => setTool({ id: row.toolId })}>Операции и ответственность</button></article>)}
       <h4>История сверки</h4>{data.history.map(event => <article key={event.id}><b>{actions[event.action]}</b><p>{event.actorName} · {new Date(event.createdAt).toLocaleString('ru-RU')}</p>{event.reason && <p>{event.reason}</p>}</article>)}
     </>}

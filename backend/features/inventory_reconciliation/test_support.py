@@ -108,3 +108,25 @@ class InventoryReconciliationPostgresSupport(ToolCustodyPostgresSupport):
         before = self.snapshot()
         self.api(actor, "POST", self.path, payload, expected=expected, **headers)
         self.assertEqual(self.snapshot(), before)
+
+    def storekeeper(self):
+        if "storekeeper" in self.f["users"]:
+            return self.f["users"]["storekeeper"]
+        from psycopg2.extras import Json, RealDictCursor
+        uid = self.sql("""INSERT INTO users(name,email,password,role,active,company_id,
+                       assigned_projects,assigned_packages)
+                       VALUES(%s,%s,%s,'кладовщик',TRUE,2,%s,%s) RETURNING id""",
+                       ("Кладовщик склада", "storekeeper-" + uuid4().hex + "@supply-chain.invalid",
+                        self.f["users"]["director"]["password"], Json([]), Json([])))[0][0]
+        self.sql("""INSERT INTO user_company_roles(user_id,company_id,platform_account_id,
+                    role,assigned_projects,assigned_packages,active,is_default)
+                    VALUES(%s,2,1,'кладовщик',%s,%s,TRUE,TRUE)""",
+                 (uid, Json([]), Json([])))
+        conn = self.main.get_db()
+        try:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("SELECT * FROM users WHERE id=%s", (uid,))
+                self.f["users"]["storekeeper"] = dict(cur.fetchone())
+        finally:
+            conn.close()
+        return self.f["users"]["storekeeper"]
