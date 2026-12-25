@@ -90,6 +90,8 @@ class FakeCursor:
                     ]
             if "project_name=%s" in lowered.replace(" ", "") and len(params) >= 2 and table == "project_payments":
                 rows = [row for row in rows if row.get("project_name") == params[1]]
+            if "project=%s" in lowered.replace(" ", "") and len(params) >= 2 and table in {"warehouse_invoices", "work_journal"}:
+                rows = [row for row in rows if row.get("project") == params[-1]]
             if "name=%s" in lowered.replace(" ", "") and table == "projects" and len(params) >= 2:
                 rows = [row for row in rows if row.get("name") == params[1]]
             if "kind <> 'cash'" in lowered or "kind<>'cash'" in lowered.replace(" ", ""):
@@ -121,12 +123,13 @@ def fixture_tables():
     return {
         "_columns": {
             "projects": {"deleted"},
-            "supplier_invoices": {"project_id"},
+            "supplier_invoices": {"project_id", "due_date"},
             "interim_acts": {"project_id"},
             "project_documents": {"company_id", "project_id"},
             "own_expenses": {"company_id"},
             "brigade_contracts": {"paid_amount"},
-            "audit_log": {"user_name", "details", "action", "created_at", "company_id"},
+            "audit_log": {"user_name", "description", "action", "created_at", "company_id"},
+            "supplier_invoices": {"project_id", "due_date"},
         },
         "companies": [
             {"id": 2, "is_demo": False, "active": True},
@@ -177,7 +180,7 @@ def fixture_tables():
             {"id": 31, "company_id": 2, "supplier_name": "Поставщик", "project_name": "Школа",
              "invoice_number": "С-1", "invoice_date": "2026-12-01", "amount": Decimal("200.00"),
              "paid_amount": Decimal("50.00"), "status": "Частично оплачен", "paid_at": None,
-             "project_id": 11},
+             "project_id": 11, "due_date": "2026-12-10"},
             {"id": 32, "company_id": 2, "supplier_name": "Поставщик", "project_name": "Архив",
              "invoice_number": "С-2", "invoice_date": "2026-10-01", "amount": Decimal("150.03"),
              "paid_amount": Decimal("0.00"), "status": "Утверждён", "paid_at": None,
@@ -193,6 +196,9 @@ def fixture_tables():
              "project_name": "Школа", "counterparty": "Заказчик"},
             {"id": 52, "company_id": 2, "doc_type": "КС-3", "number": "черновик", "doc_date": "2026-12-11",
              "sign_status": "Черновик", "amount": Decimal("80.00"), "project_id": 11,
+             "project_name": "Школа", "counterparty": "Заказчик"},
+            {"id": 53, "company_id": 2, "doc_type": "КС-2", "number": "2", "doc_date": "2026-12-09",
+             "sign_status": "Подписан", "amount": Decimal("400.00"), "project_id": 11,
              "project_name": "Школа", "counterparty": "Заказчик"},
             {"id": 61, "company_id": 3, "doc_type": "КС-3", "number": "9", "doc_date": "2026-12-10",
              "sign_status": "Подписан", "amount": Decimal("900.00"), "project_id": 21,
@@ -241,9 +247,9 @@ def fixture_tables():
         ],
         "audit_log": [
             {"id": 131, "company_id": 2, "action": "invoice.approved", "created_at": "2026-12-04",
-             "user_name": "Директор", "details": "Счёт С-1"},
+             "user_name": "Директор", "description": "Счёт С-1"},
             {"id": 141, "company_id": 3, "action": "secret", "created_at": "2026-12-04",
-             "user_name": "Чужой", "details": "не показывать"},
+             "user_name": "Чужой", "description": "не показывать"},
         ],
         "own_expenses": [],
     }
@@ -293,7 +299,7 @@ class DirectorSummaryQueryTests(unittest.TestCase):
         budget = records_for_metric(self.cur, 2, "budgetDeviation", today=self.today)
         self.assertTrue(budget["matched"])
         self.assertEqual(budget["records"][0]["projectId"], 11)
-        self.assertEqual(budget["amount"], "-890.00")
+        self.assertEqual(budget["amount"], "-960.00")
         deadlines = records_for_metric(self.cur, 2, "deadlineOverdue", today=self.today)
         self.assertEqual(deadlines["records"][0]["id"], 11)
         history = records_for_metric(self.cur, 2, "history", today=self.today)
@@ -307,6 +313,7 @@ class DirectorSummaryQueryTests(unittest.TestCase):
         self.assertNotIn(41, {row["id"] for row in payables["records"]})
         receivables = records_for_metric(self.cur, 2, "receivables", today=self.today)
         self.assertNotIn(52, {row["id"] for row in receivables["records"]})
+        self.assertNotIn(53, {row["id"] for row in receivables["records"]})
         self.assertNotIn(61, {row["id"] for row in receivables["records"]})
         cash = records_for_metric(self.cur, 2, "cash", today=self.today)
         self.assertNotIn(9, {row["id"] for row in cash["records"]})
@@ -315,6 +322,42 @@ class DirectorSummaryQueryTests(unittest.TestCase):
         self.assertIn(32, {row["id"] for row in archived_payables["records"]})
         self.assertEqual(self.metric(archived, "payables")["amount"], "300.03")
         self.assertNotEqual(self.metric(summary, "payables")["amount"], "300.03")
+
+    def test_reopened_cash_shift_does_not_double_the_carried_balance(self):
+        tables = fixture_tables()
+        tables["company_cash_events"].extend([
+            {"id": 4, "company_id": 2, "kind": "close", "amount": Decimal("60.00"),
+             "balance": Decimal("60.00"), "note": "Закрытие", "actor_name": "Кассир",
+             "occurred_at": "2026-12-03", "payment_id": None},
+            {"id": 5, "company_id": 2, "kind": "open", "amount": Decimal("60.00"),
+             "balance": Decimal("60.00"), "note": "Повторное открытие", "actor_name": "Кассир",
+             "occurred_at": "2026-12-04", "payment_id": None},
+        ])
+        cash = records_for_metric(FakeCursor(tables), 2, "cash", today=self.today)
+        self.assertEqual(cash["amount"], "60.00")
+        self.assertEqual(cash["recordSum"], "60.00")
+        self.assertTrue(cash["matched"])
+
+    def test_archived_only_company_keeps_archive_invoices_out_until_requested(self):
+        tables = fixture_tables()
+        for project in tables["projects"]:
+            if project["company_id"] == 2:
+                project["archived"] = True
+        hidden = records_for_metric(FakeCursor(tables), 2, "payables", today=self.today)
+        self.assertEqual(hidden["records"], [])
+        shown = records_for_metric(FakeCursor(tables), 2, "payables", include_archived=True, today=self.today)
+        self.assertEqual({row["id"] for row in shown["records"]}, {31, 32})
+
+    def test_partially_paid_performer_act_stays_in_overdue_debt(self):
+        tables = fixture_tables()
+        tables["interim_acts"][0]["status"] = "Частично оплачен"
+        overdue = records_for_metric(FakeCursor(tables), 2, "overdueActs", today=self.today)
+        self.assertIn(91, {row["id"] for row in overdue["records"]})
+
+    def test_estimate_quantity_keeps_fractional_precision(self):
+        from backend.features.director_summary.query import _estimate_total
+        total = _estimate_total('[{"items":[{"quantity":0.125,"priceWork":1000,"priceMaterial":0}]}]')
+        self.assertEqual(str(total), "125.00")
 
     def test_demo_company_is_visible_only_when_selected(self):
         demo = build_summary(self.cur, 9, today=self.today)

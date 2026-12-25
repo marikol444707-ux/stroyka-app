@@ -19,7 +19,10 @@ CANCELLED_STATUSES = {
     "удалена",
 }
 PAID_STATUSES = {"оплачен", "оплачена", "закрыт", "закрыта"}
-SIGNED_ACT_STATUSES = {"подписан", "подписана", "утверждён", "утвержден", "подтверждён", "подтвержден"}
+SIGNED_ACT_STATUSES = {
+    "подписан", "подписана", "утверждён", "утвержден", "подтверждён", "подтвержден",
+    "частично оплачен", "оплачен частично", "оплачен", "оплачена",
+}
 DRAFT_ACT_STATUSES = {"новый", "черновик", "на проверке", "план"}
 APPROVED_CHANGE_STATUSES = {"утверждено", "утверждён", "утвержден", "согласовано", "согласован"}
 CASH_IN_KINDS = {"open", "deposit", "return", "transfer_in"}
@@ -56,6 +59,16 @@ def money(value) -> Decimal:
 
 def money_text(value) -> str:
     return format(money(value), "f")
+
+
+def _quantity(value) -> Decimal:
+    if value is None or value == "":
+        return Decimal("0")
+    try:
+        amount = Decimal(str(value))
+    except (InvalidOperation, ValueError, TypeError):
+        return Decimal("0")
+    return amount if amount.is_finite() else Decimal("0")
 
 
 def _as_date(value) -> Optional[date]:
@@ -230,7 +243,9 @@ def _cash_balance(cur, company_id: int) -> tuple[Decimal, list[dict]]:
             kind = str(event.get("kind") or "")
             amount = money(event.get("amount"))
             if kind == "open":
-                signed = amount
+                # A reopened shift carries the previous closing balance; counting
+                # that opening again would double the cash remainder.
+                signed = Decimal("0.00") if opened else amount
                 journal_total = amount
                 opened = True
             elif kind in CASH_IN_KINDS:
@@ -389,11 +404,13 @@ def _payables(cur, company_id: int, projects: list[dict], today: date) -> dict:
     names = {str(item.get("name") or "") for item in projects}
     ids = _project_ids(projects)
     has_project_id = column_exists(cur, "supplier_invoices", "project_id")
+    has_due = column_exists(cur, "supplier_invoices", "due_date")
     project_select = ", project_id" if has_project_id else ", NULL::int AS project_id"
+    due_select = ", due_date" if has_due else ", NULL::date AS due_date"
     rows = _fetchall(
         cur,
         f"""SELECT id, supplier_name, project_name, invoice_number, invoice_date,
-                   amount, paid_amount, status, paid_at{project_select}
+                   amount, paid_amount, status, paid_at{project_select}{due_select}
               FROM supplier_invoices
              WHERE company_id=%s
              ORDER BY id""",
@@ -408,11 +425,8 @@ def _payables(cur, company_id: int, projects: list[dict], today: date) -> dict:
             continue
         project_id = row.get("project_id")
         project_name = str(row.get("project_name") or "")
-        if project_id and ids and int(project_id) not in ids:
+        if not _in_project_scope(project_id, project_name, ids, names, cur, company_id):
             continue
-        if not project_id and project_name and names and project_name not in names:
-            if not _project_name_allowed(cur, company_id, project_name, ids):
-                continue
         record = make_record(
             record_id=row.get("id"),
             record_type="supplier_invoice",
@@ -427,10 +441,57 @@ def _payables(cur, company_id: int, projects: list[dict], today: date) -> dict:
             href=_href("accounting", tab="incoming", documentId=row.get("id"), projectId=project_id),
         )
         records.append(record)
-        invoice_date = _as_date(row.get("invoice_date"))
-        if invoice_date and invoice_date < today:
+        if _invoice_overdue(cur, company_id, row, today):
             overdue.append(dict(record, status=f"{status} · просрочен"))
     return {"payables": records, "overdueInvoices": overdue}
+
+
+def _in_project_scope(project_id, project_name, ids, names, cur, company_id) -> bool:
+    if project_id not in (None, ""):
+        return int(project_id) in ids
+    if project_name:
+        if project_name in names:
+            return True
+        return _project_name_allowed(cur, company_id, project_name, ids)
+    return True
+
+
+def _invoice_overdue(cur, company_id, row, today) -> bool:
+    due = _as_date(row.get("due_date") or row.get("payment_due"))
+    if due:
+        return due < today
+    try:
+        from backend.features.supplier_deal_parties.payment_deferral import (
+            INVOICE_DEADLINE_SELECT,
+            payment_deadline,
+        )
+    except ModuleNotFoundError:
+        try:
+            from features.supplier_deal_parties.payment_deferral import (
+                INVOICE_DEADLINE_SELECT,
+                payment_deadline,
+            )
+        except ModuleNotFoundError:
+            return False
+    if not table_exists(cur, "supplier_contract_versions"):
+        return False
+    try:
+        found = _fetchone(
+            cur,
+            "SELECT invoice.* FROM (" + INVOICE_DEADLINE_SELECT + ") invoice WHERE invoice.invoice_id=%s AND invoice.company_id=%s",
+            (row.get("id"), company_id),
+        )
+    except Exception:
+        return False
+    if not found:
+        return False
+    projection = payment_deadline(found, today)
+    if not projection or projection.get("status") in {"waiting_acceptance", "paid", "cancelled", "review_required"}:
+        return False
+    return any(
+        stage.get("remainingDays") is not None and int(stage.get("remainingDays")) < 0
+        for stage in (projection.get("stages") or [])
+    )
 
 
 def _project_name_allowed(cur, company_id: int, project_name: str, allowed_ids: set[int]) -> bool:
@@ -455,13 +516,15 @@ def _customer_receivables(cur, company_id: int, projects: list[dict], today: dat
     ids = _project_ids(projects)
     has_company = column_exists(cur, "project_documents", "company_id")
     has_project = column_exists(cur, "project_documents", "project_id")
+    has_side = column_exists(cur, "project_documents", "side")
     if not has_company:
         return {"receivables": records, "overdueActs": overdue}
     project_select = "project_id" if has_project else "NULL::int AS project_id"
+    side_select = ", side" if has_side else ", 'customer' AS side"
     rows = _fetchall(
         cur,
         f"""SELECT id, doc_type, number, doc_date, sign_status, amount, {project_select},
-                   project_name, counterparty
+                   project_name, counterparty{side_select}
               FROM project_documents
              WHERE company_id=%s
              ORDER BY id""",
@@ -480,18 +543,45 @@ def _customer_receivables(cur, company_id: int, projects: list[dict], today: dat
             (company_id,),
         )
         paid_by_doc = {row.get("document_id"): money(row.get("paid")) for row in payments}
+    advanced_by_doc = {}
+    if table_exists(cur, "customer_advance_entries"):
+        advances = _fetchall(
+            cur,
+            """SELECT document_id, COALESCE(SUM(amount),0) AS applied
+                 FROM customer_advance_entries
+                WHERE company_id=%s
+                GROUP BY document_id""",
+            (company_id,),
+        )
+        advanced_by_doc = {row.get("document_id"): money(row.get("applied")) for row in advances}
+    reviewed_ks3 = None
+    if table_exists(cur, "customer_ks3_items"):
+        reviewed_ks3 = {
+            row.get("ks3_id")
+            for row in _fetchall(
+                cur,
+                """SELECT DISTINCT ks3_id FROM customer_ks3_items WHERE company_id=%s""",
+                (company_id,),
+            )
+        }
+    names = {str(item.get("name") or "") for item in projects}
     for row in rows:
         doc_type = str(row.get("doc_type") or "")
-        if "кс-3" not in _norm(doc_type) and "кс-2" not in _norm(doc_type) and "акт" not in _norm(doc_type):
+        if "кс-3" not in _norm(doc_type):
+            continue
+        if has_side and _norm(row.get("side") or "customer") not in {"customer", "заказчик"}:
+            continue
+        if reviewed_ks3 is not None and row.get("id") not in reviewed_ks3:
             continue
         status = str(row.get("sign_status") or "")
         if _norm(status) in DRAFT_ACT_STATUSES or _norm(status) not in SIGNED_ACT_STATUSES:
             continue
         project_id = row.get("project_id")
-        if projects and project_id and int(project_id) not in ids:
+        if not _in_project_scope(project_id, row.get("project_name"), ids, names, cur, company_id):
             continue
         paid = paid_by_doc.get(row.get("id"), Decimal("0.00"))
-        remaining = money(row.get("amount")) - paid
+        advanced = advanced_by_doc.get(row.get("id"), Decimal("0.00"))
+        remaining = money(row.get("amount")) - paid - advanced
         if remaining <= 0:
             continue
         record = make_record(
@@ -505,7 +595,7 @@ def _customer_receivables(cur, company_id: int, projects: list[dict], today: dat
             project_id=project_id,
             project_name=row.get("project_name"),
             basis=row.get("counterparty"),
-            href=_href("projects", tab="Документы", documentId=row.get("id"), projectId=project_id),
+            href=_href("projects", tab="📁 Реестр", documentId=row.get("id"), projectId=project_id),
         )
         records.append(record)
         doc_date = _as_date(row.get("doc_date"))
@@ -533,18 +623,17 @@ def _performer_acts_overdue(cur, company_id: int, projects: list[dict], today: d
     )
     for row in rows:
         status = str(row.get("status") or "")
-        if _norm(status) in DRAFT_ACT_STATUSES or _norm(status) not in SIGNED_ACT_STATUSES:
+        if _norm(status) in DRAFT_ACT_STATUSES or _norm(status) in CANCELLED_STATUSES:
+            continue
+        if _norm(status) not in SIGNED_ACT_STATUSES:
             continue
         remaining = money(row.get("total_amount")) - money(row.get("paid_amount"))
         if remaining <= 0:
             continue
         project_id = row.get("project_id")
         project_name = str(row.get("project") or "")
-        if projects and project_id and int(project_id) not in ids:
+        if not _in_project_scope(project_id, project_name, ids, set(names), cur, company_id):
             continue
-        if projects and not project_id and project_name and project_name not in names:
-            if not _project_name_allowed(cur, company_id, project_name, ids):
-                continue
         period_end = _as_date(row.get("period_end"))
         if not period_end or period_end >= today:
             continue
@@ -594,7 +683,7 @@ def _overdue_payouts(cur, company_id: int, projects: list[dict], today: date) ->
             if _norm(status) in CANCELLED_STATUSES or _norm(status) in DRAFT_ACT_STATUSES:
                 continue
             project_id = row.get("project_id")
-            if projects and project_id and int(project_id) not in ids:
+            if not _in_project_scope(project_id, row.get("project_name"), ids, {}, cur, company_id):
                 continue
             paid = paid_map.get(row.get("id"), money(row.get("paid_amount")))
             remaining = money(row.get("total_amount")) - paid
@@ -655,7 +744,7 @@ def _estimate_total(sections_json) -> Decimal:
     total = Decimal("0.00")
     for section in sections or []:
         for item in (section or {}).get("items") or []:
-            qty = money(item.get("quantity") or 0)
+            qty = _quantity(item.get("quantity") or 0)
             if item.get("lineTotal") or item.get("currentTotal") or item.get("total"):
                 total += money(item.get("lineTotal") or item.get("currentTotal") or item.get("total"))
                 continue
@@ -699,44 +788,100 @@ def _project_spend(cur, company_id: int, project: dict) -> tuple[Decimal, list[d
                 basis=row.get("note"),
                 href=_href("accounting", tab="payments", documentId=row.get("id"), projectId=project_id),
             ))
-    if table_exists(cur, "project_payments"):
+    if table_exists(cur, "work_journal"):
+        has_project = column_exists(cur, "work_journal", "project_id")
+        project_clause = "(project_id=%s OR (project_id IS NULL AND project=%s))" if has_project else "project=%s"
+        params = (company_id, project_id, project_name) if has_project else (company_id, project_name)
         rows = _fetchall(
             cur,
-            """SELECT id, amount, date, note, added_by, project_name
-                 FROM project_payments
-                WHERE company_id=%s AND project_name=%s
+            f"""SELECT id, execution_total, total, date, description, status, confirmed_by, project
+                      {', project_id' if has_project else ', NULL::int AS project_id'}
+                 FROM work_journal
+                WHERE company_id=%s AND {project_clause}
+                ORDER BY id""",
+            params,
+        )
+        labor = Decimal("0.00")
+        labor_records = []
+        for row in rows:
+            if _norm(row.get("status")) != "подтверждено":
+                continue
+            amount = money(row.get("execution_total") if row.get("execution_total") not in (None, "") else row.get("total"))
+            labor += amount
+            labor_records.append(make_record(
+                record_id=row.get("id"),
+                record_type="work_journal",
+                document_type="Подтверждённая работа",
+                amount=amount,
+                status=row.get("status") or "",
+                date_value=row.get("date"),
+                title=row.get("description") or f"Работа {row.get('id')}",
+                project_id=project_id,
+                project_name=project_name,
+                actor=row.get("confirmed_by"),
+                href=_href("projects", tab="Производство работ", documentId=row.get("id"), projectId=project_id),
+            ))
+        total += labor
+        records.extend(labor_records)
+    if table_exists(cur, "warehouse_invoices"):
+        rows = _fetchall(
+            cur,
+            """SELECT id, total_with_vat, date, number, status, supplier_name, project
+                 FROM warehouse_invoices
+                WHERE company_id=%s AND project=%s
                 ORDER BY id""",
             (company_id, project_name),
         )
         for row in rows:
-            amount = money(row.get("amount"))
-            note = _norm(row.get("note"))
-            outgoing = (
-                amount < 0
-                or note.startswith("оплата счёта")
-                or note.startswith("оплата счета")
-                or note.startswith("оплата бригаде")
-                or note.startswith("оплата исполнителю")
-                or note.startswith("возмещение")
-                or note.startswith("выплата")
-            )
-            if not outgoing:
+            if _norm(row.get("status")) in CANCELLED_STATUSES:
                 continue
-            spent = abs(amount)
-            total += spent
+            amount = money(row.get("total_with_vat"))
+            total += amount
             records.append(make_record(
                 record_id=row.get("id"),
-                record_type="project_payment",
-                document_type="Платёж",
-                amount=spent,
-                status="исходящий",
+                record_type="warehouse_invoice",
+                document_type="Поставка материалов",
+                amount=amount,
+                status=row.get("status") or "",
                 date_value=row.get("date"),
-                title=row.get("note") or f"Платёж {row.get('id')}",
+                title=f"Накладная {row.get('number') or row.get('id')}",
                 project_id=project_id,
                 project_name=project_name,
-                actor=row.get("added_by"),
-                basis=row.get("note"),
-                href=_href("accounting", tab="payments", documentId=row.get("id"), projectId=project_id),
+                basis=row.get("supplier_name"),
+                href=_href("warehouse", documentId=row.get("id"), projectId=project_id),
+            ))
+    if table_exists(cur, "accountable_payments"):
+        has_project = column_exists(cur, "accountable_payments", "project_id")
+        project_clause = "(project_id=%s OR (project_id IS NULL AND project_name=%s))" if has_project else "project_name=%s"
+        params = (company_id, project_id, project_name) if has_project else (company_id, project_name)
+        company_clause = "company_id=%s AND " if column_exists(cur, "accountable_payments", "company_id") else ""
+        if not company_clause:
+            params = params[1:]
+        rows = _fetchall(
+            cur,
+            f"""SELECT id, spent_amount, date, purpose, given_to, project_name, status
+                 FROM accountable_payments
+                WHERE {company_clause}{project_clause}
+                ORDER BY id""",
+            params,
+        )
+        for row in rows:
+            amount = money(row.get("spent_amount"))
+            if amount <= 0:
+                continue
+            total += amount
+            records.append(make_record(
+                record_id=row.get("id"),
+                record_type="accountable_payment",
+                document_type="Подотчёт",
+                amount=amount,
+                status=row.get("status") or "",
+                date_value=row.get("date"),
+                title=row.get("purpose") or f"Выдача {row.get('id')}",
+                project_id=project_id,
+                project_name=project_name,
+                actor=row.get("given_to"),
+                href=_href("accounting", tab="expenses", documentId=row.get("id"), projectId=project_id),
             ))
     return money(total), records
 
@@ -843,8 +988,10 @@ def _history_records(cur, company_id: int) -> list[dict]:
     actor_col = "user_name" if column_exists(cur, "audit_log", "user_name") else (
         "actor_name" if column_exists(cur, "audit_log", "actor_name") else None
     )
-    details_col = "details" if column_exists(cur, "audit_log", "details") else (
-        "detail" if column_exists(cur, "audit_log", "detail") else None
+    details_col = "description" if column_exists(cur, "audit_log", "description") else (
+        "details" if column_exists(cur, "audit_log", "details") else (
+            "detail" if column_exists(cur, "audit_log", "detail") else None
+        )
     )
     action_col = "action" if column_exists(cur, "audit_log", "action") else "event"
     created_col = "created_at" if column_exists(cur, "audit_log", "created_at") else "occurred_at"
@@ -871,7 +1018,7 @@ def _history_records(cur, company_id: int) -> list[dict]:
             date_value=row.get("created_at") or row.get("occurred_at"),
             title=str(row.get("action") or row.get("event") or f"Событие {row.get('id')}"),
             actor=row.get("actor") or row.get("user_name") or row.get("actor_name"),
-            basis=row.get("details") or row.get("detail"),
+            basis=row.get("details") or row.get("description") or row.get("detail"),
             href=_href("activitylog", documentId=row.get("id")),
         ))
     return records

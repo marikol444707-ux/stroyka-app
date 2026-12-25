@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useState} from 'react';
 
 const EMPTY = {status: 'idle', data: null, error: ''};
 
@@ -35,6 +35,7 @@ export function useDirectorSummary({
   const contextLoading = Boolean(companyContext?.loading);
   const mode = companyContext?.mode || 'company';
   const companyId = companyIdOf(companyContext, fallbackCompanyId);
+  const recordsRequest = React.useRef({id: 0, controller: null});
 
   useEffect(() => {
     if (!enabled) {
@@ -54,6 +55,8 @@ export function useDirectorSummary({
     let active = true;
     setState({status: 'loading', data: null, error: ''});
     setRecordsState({metric: '', status: 'idle', data: null, error: ''});
+    recordsRequest.current.controller?.abort();
+    recordsRequest.current = {id: recordsRequest.current.id + 1, controller: null};
     readJson((API || '') + '/director-summary', controller.signal, companyId)
       .then((payload) => {
         if (!active) return;
@@ -74,18 +77,24 @@ export function useDirectorSummary({
 
   const openMetric = useCallback(async (metric) => {
     if (!metric || mode !== 'company' || companyId <= 0) return;
+    recordsRequest.current.controller?.abort();
+    const controller = new AbortController();
+    const requestId = recordsRequest.current.id + 1;
+    recordsRequest.current = {id: requestId, controller};
     setRecordsState({metric, status: 'loading', data: null, error: ''});
     try {
       const payload = await readJson(
         (API || '') + '/director-summary/records?metric=' + encodeURIComponent(metric),
-        undefined,
+        controller.signal,
         companyId,
       );
-      if (payload?.metric !== metric || !Array.isArray(payload.records)) {
+      if (recordsRequest.current.id !== requestId) return;
+      if (payload?.metric !== metric || !Array.isArray(payload.records) || Number(payload.companyId) !== companyId) {
         throw new Error('Некорректный ответ сервера');
       }
       setRecordsState({metric, status: payload.records.length ? 'ready' : 'empty', data: payload, error: ''});
     } catch (error) {
+      if (error?.name === 'AbortError' || recordsRequest.current.id !== requestId) return;
       setRecordsState({
         metric,
         status: 'error',
@@ -96,6 +105,8 @@ export function useDirectorSummary({
   }, [API, companyId, mode]);
 
   const closeMetric = useCallback(() => {
+    recordsRequest.current.controller?.abort();
+    recordsRequest.current = {id: recordsRequest.current.id + 1, controller: null};
     setRecordsState({metric: '', status: 'idle', data: null, error: ''});
   }, []);
 
