@@ -99,6 +99,8 @@ export default function AppBackofficePages({ activePage, ui, constants, state, a
     deleteInterimAct,
     deletePiecework,
     deleteStaff,
+    disableStaffLogin,
+    restoreStaff,
     findUserForStaff,
     fmtMeasure,
     isApprovedEstimateChangeStatus,
@@ -303,6 +305,8 @@ export default function AppBackofficePages({ activePage, ui, constants, state, a
           daysInMonth={daysInMonth}
           deletePiecework={deletePiecework}
           deleteStaff={deleteStaff}
+          disableStaffLogin={disableStaffLogin}
+          restoreStaff={restoreStaff}
           editingItem={editingItem}
           expandedMaster={expandedMaster}
           expandedMasterProject={expandedMasterProject}

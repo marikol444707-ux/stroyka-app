@@ -4,6 +4,8 @@ import SubmitButton from './common/SubmitButton';
 import {signedPiecework} from '../utils/signedPiecework';
 import React from 'react';
 import StaffAssignmentSummary, { staffAssignment } from '../features/personnel/StaffAssignmentSummary';
+import StaffLifecycleDialog from '../features/personnel/StaffLifecycleDialog';
+import { loadStaffLifecycle, staffIsFired } from '../features/personnel/staffLifecycle';
 import { Check, CheckCircle, ChevronDown, ChevronUp, Edit2, Eye, FileText, Plus, Search, Trash2, X } from 'lucide-react';
 import DocumentRecognitionPanel from './DocumentRecognitionPanel';
 import { canEditTimesheet } from '../features/personnel/personnelActions';
@@ -107,6 +109,8 @@ export default function PersonnelPage({
   currentUser,
   daysInMonth,
   deleteStaff,
+  disableStaffLogin,
+  restoreStaff,
   editingItem,
   expandedMaster,
   expandedMasterProject,
@@ -168,6 +172,36 @@ export default function PersonnelPage({
   const payrollAllowed = !['зам_директора', 'главный_инженер'].includes(companyContext?.selectedCompany?.role || currentUser?.role);
   const pdContext = useCompanyPdContext(API);
   const [staffGroupFilter, setStaffGroupFilter] = React.useState('all');
+  const [lifecycleAction, setLifecycleAction] = React.useState(null);
+  const [lifecyclePreview, setLifecyclePreview] = React.useState(null);
+  const [lifecycleBusy, setLifecycleBusy] = React.useState(false);
+  const openLifecycle = async (row, action) => {
+    setLifecycleAction({row, action});
+    setLifecyclePreview(null);
+    try {
+      setLifecyclePreview(await loadStaffLifecycle(API, row.id));
+    } catch (error) {
+      setLifecyclePreview({companyId: row.companyId, assignedProjects: row.accessAssignedProjects || row.lastAssignedProjects || []});
+    }
+  };
+  const closeLifecycle = () => {
+    if (lifecycleBusy) return;
+    setLifecycleAction(null);
+    setLifecyclePreview(null);
+  };
+  const confirmLifecycle = async () => {
+    if (!lifecycleAction || lifecycleBusy) return;
+    setLifecycleBusy(true);
+    try {
+      if (lifecycleAction.action === 'disable-login') await disableStaffLogin(lifecycleAction.row.id);
+      else if (lifecycleAction.action === 'restore') await restoreStaff(lifecycleAction.row.id);
+      else await deleteStaff(lifecycleAction.row.id);
+      setLifecycleAction(null);
+      setLifecyclePreview(null);
+    } finally {
+      setLifecycleBusy(false);
+    }
+  };
   const [staffOpenGroups, setStaffOpenGroups] = React.useState({});
   const [linkingCurrentUser, setLinkingCurrentUser] = React.useState(false);
   const workPayTotal = (work) => Number(work.executionTotal ?? work.execution_total ?? 0);
@@ -548,7 +582,7 @@ export default function PersonnelPage({
                 <select value={newStaff.project} onChange={e=>setNewStaff({...newStaff,project:e.target.value})} style={{...inp,marginBottom:0}}><option value=''>Объект</option>{projects.map(p=><option key={p.id} value={p.name}>{p.name}</option>)}</select>
                 <select value={newStaff.payType} onChange={e=>setNewStaff({...newStaff,payType:e.target.value})} style={{...inp,marginBottom:0}}><option value='оклад'>Оклад</option><option value='сдельно'>Сдельно</option><option value='почасово'>Почасово</option></select>
                 {payrollAllowed && newStaff.payType!=='сдельно'&&<input placeholder={newStaff.payType==='почасово'?'Ставка ₽/ч':'Оклад (₽)'} type='number' step='any' inputMode='decimal' value={newStaff.salary} onChange={e=>setNewStaff({...newStaff,salary:e.target.value})} style={{...inp,marginBottom:0}}/>}
-                <select value={newStaff.status} onChange={e=>setNewStaff({...newStaff,status:e.target.value})} style={{...inp,marginBottom:0}}><option>Активен</option><option>Отпуск</option><option>Больничный</option><option>Уволен</option></select>
+                <select value={newStaff.status} onChange={e=>setNewStaff({...newStaff,status:e.target.value})} style={{...inp,marginBottom:0}} disabled={staffIsFired(newStaff)}><option>Активен</option><option>Отпуск</option><option>Больничный</option>{staffIsFired(newStaff) && <option>Уволен</option>}</select>
                 <select value={newStaff.employmentType} onChange={e=>setNewStaff({...newStaff,employmentType:e.target.value})} style={{...inp,marginBottom:0}}><option value=''>Тип занятости</option><option>Трудовой договор</option><option>ГПХ</option><option>Самозанятый</option><option>ИП</option><option>ООО</option></select>
               </div>
 
@@ -665,7 +699,7 @@ export default function PersonnelPage({
                     <input placeholder='Email личный' value={newStaff.emailPersonal} onChange={e=>setNewStaff({...newStaff,emailPersonal:e.target.value})} style={{...inp,marginBottom:0}}/>
                     <input placeholder='Доп. телефон (родственник)' value={newStaff.phoneExtra} onChange={e=>setNewStaff({...newStaff,phoneExtra:e.target.value})} style={{...inp,marginBottom:0}}/>
                     <label className="form-date"><span>Дата приёма на работу · дд.мм.гггг</span><input title="Дата приёма на работу · ДД.ММ.ГГГГ" aria-label="Дата приёма на работу" type='date' placeholder='Дата приёма' value={newStaff.hiredDate} onChange={e=>setNewStaff({...newStaff,hiredDate:e.target.value})} style={{...inp,marginBottom:0}}/></label>
-                    <label className="form-date"><span>Дата увольнения · дд.мм.гггг</span><input title="Дата увольнения · ДД.ММ.ГГГГ" aria-label="Дата увольнения" type='date' placeholder='Дата увольнения' value={newStaff.firedDate} onChange={e=>setNewStaff({...newStaff,firedDate:e.target.value})} style={{...inp,marginBottom:0}}/></label>
+                    <label className="form-date"><span>Дата увольнения · дд.мм.гггг</span><input title="Дата увольнения · ДД.ММ.ГГГГ" aria-label="Дата увольнения" type='date' placeholder='Дата увольнения' value={newStaff.firedDate} readOnly style={{...inp,marginBottom:0}}/></label>
                     <input placeholder='Бригада/Подразделение' value={newStaff.brigade} onChange={e=>setNewStaff({...newStaff,brigade:e.target.value})} style={{...inp,marginBottom:0}}/>
                     <input placeholder='Категория/разряд' value={newStaff.category} onChange={e=>setNewStaff({...newStaff,category:e.target.value})} style={{...inp,marginBottom:0}}/>
                     <textarea placeholder='Заметки' value={newStaff.notes} onChange={e=>setNewStaff({...newStaff,notes:e.target.value})} style={{...fullWidthInput,minHeight:'60px',fontFamily:'inherit'}}/>
@@ -829,7 +863,12 @@ export default function PersonnelPage({
                                         ? null
                                         : <SubmitButton onClick={()=>createStaffAccessFromPrompt(s)} style={{...btnB,padding:'6px 9px',fontSize:'11px'}}>🔐 Доступ</SubmitButton>}
                                     <button aria-label={"Изменить сотрудника " + s.name} title="Изменить данные, email и роль" onClick={()=>openStaffEdit(s)} style={{...btnG,padding:'6px 9px',fontSize:'11px'}}><Edit2 size={11}/>Изменить</button>
-                                    <button aria-label={"Отключить сотрудника " + s.name} title="Отключить доступ, сохранить историю" onClick={()=>deleteStaff(s.id)} style={{...btnR,padding:'6px 9px',fontSize:'11px'}}><Trash2 size={11}/>Отключить</button>
+                                    {staffIsFired(s)
+                                      ? <button aria-label={"Восстановить сотрудника " + s.name} title="Восстановить сотрудника и прежние назначения" onClick={()=>openLifecycle(s,'restore')} style={{...btnG,padding:'6px 9px',fontSize:'11px'}}>Восстановить</button>
+                                      : <>
+                                          {Number(s.accessUserId || 0) > 0 && s.accessActive !== false && <button aria-label={"Отключить вход " + s.name} title="Отключить вход, сотрудник остаётся в штате" onClick={()=>openLifecycle(s,'disable-login')} style={{...btnR,padding:'6px 9px',fontSize:'11px'}}>Отключить вход</button>}
+                                          <button aria-label={"Уволить сотрудника " + s.name} title="Уволить, сохранить историю работ" onClick={()=>openLifecycle(s,'dismiss')} style={{...btnR,padding:'6px 9px',fontSize:'11px'}}><Trash2 size={11}/>Уволить</button>
+                                        </>}
                                   </div>
                                 </div>
                               )}
@@ -910,7 +949,12 @@ export default function PersonnelPage({
                           <td style={tblC} onClick={e=>e.stopPropagation()}>
                             <div style={{alignItems:'center',flexWrap:'wrap',display:'flex',gap:'8px'}}>
                               <button aria-label={"Изменить сотрудника " + s.name} title="Изменить данные, email и роль" onClick={()=>openStaffEdit(s)} style={{...btnG,padding:'3px 7px'}}><Edit2 size={11}/></button>
-                              <button aria-label={"Отключить сотрудника " + s.name} title="Отключить доступ, сохранить историю" onClick={()=>deleteStaff(s.id)} style={{...btnR,padding:'3px 7px'}}><Trash2 size={11}/></button>
+                              {staffIsFired(s)
+                                ? <button aria-label={"Восстановить сотрудника " + s.name} title="Восстановить сотрудника" onClick={()=>openLifecycle(s,'restore')} style={{...btnG,padding:'3px 7px',fontSize:'11px'}}>Восстановить</button>
+                                : <>
+                                    {Number(s.accessUserId || 0) > 0 && s.accessActive !== false && <button aria-label={"Отключить вход " + s.name} title="Отключить вход" onClick={()=>openLifecycle(s,'disable-login')} style={{...btnR,padding:'3px 7px',fontSize:'11px'}}>Вход</button>}
+                                    <button aria-label={"Уволить сотрудника " + s.name} title="Уволить, сохранить историю" onClick={()=>openLifecycle(s,'dismiss')} style={{...btnR,padding:'3px 7px'}}><Trash2 size={11}/></button>
+                                  </>}
                             </div>
                           </td>
                         </tr>
@@ -1123,6 +1167,23 @@ export default function PersonnelPage({
             );
           })}
         </div>
+      )}
+      {lifecycleAction && (
+        <StaffLifecycleDialog
+          action={lifecycleAction.action}
+          preview={lifecyclePreview}
+          row={lifecycleAction.row}
+          companyContext={companyContext}
+          roleLabels={ROLE_LABELS}
+          C={C}
+          card={card}
+          btnG={btnG}
+          btnR={btnR}
+          btnGr={btnG}
+          busy={lifecycleBusy}
+          onCancel={closeLifecycle}
+          onConfirm={confirmLifecycle}
+        />
       )}
     </div>
   );
