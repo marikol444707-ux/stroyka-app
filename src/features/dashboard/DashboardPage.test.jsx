@@ -146,3 +146,15 @@ test('direct links follow the established menu filter and disappear outside lead
   rerender(view('главный_инженер'));
   expect(screen.queryByRole('navigation', {name:'Разделы компании'})).not.toBeInTheDocument();
 });
+
+test('dashboard contains the real assignments entry only for permitted pages',()=>{
+  const navigateTo=jest.fn();
+  const data={initialDataLoaded:true,user:{id:7,role:'директор',companyId:12},aiTasks:[]};
+  const view=allowed=><DashboardPage ui={{C:{}}} data={data}
+    actions={{navigateTo,canAccess:page=>allowed && page==='assignments'}}/>;
+  const {rerender}=render(view(true));
+  fireEvent.click(screen.getByRole('button',{name:'Реестр поручений'}));
+  expect(navigateTo).toHaveBeenCalledWith('assignments');
+  rerender(view(false));
+  expect(screen.queryByRole('region',{name:'Поручения на главной'})).not.toBeInTheDocument();
+});
