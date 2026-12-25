@@ -27,6 +27,27 @@ export const MENU_GROUPS = [
   { id: 'other', label: 'Прочее', pages: ['analytics', 'activitylog', 'settings'] },
 ];
 
+// Presentation only: the underlying route IDs remain separate for permissions,
+// notifications and navigation to existing records.
+export const PEOPLE_PAGES = [
+  { id: 'personnel', label: 'Сотрудники' },
+  { id: 'users', label: 'Доступ' },
+];
+
+export const peopleMenuTabs = (items = []) => {
+  const allowed = new Set((Array.isArray(items) ? items : []).filter(Boolean).map(item => item.id));
+  return PEOPLE_PAGES.filter(page => allowed.has(page.id));
+};
+
+export const isMenuItemActive = (item, activePage) =>
+  (item.pageIds || [item.id]).includes(activePage);
+
+export const menuPageLabel = (items, activePage) => {
+  const item = (Array.isArray(items) ? items : []).find(row => row?.id === activePage);
+  if (!item) return undefined;
+  return PEOPLE_PAGES.some(page => page.id === activePage) ? 'Люди' : item.label;
+};
+
 export const groupMenuItems = (items = []) => {
   const rows = Array.isArray(items) ? items.filter(Boolean) : [];
   const byId = new Map(rows.map(item => [item.id, item]));
@@ -34,6 +55,11 @@ export const groupMenuItems = (items = []) => {
   const groups = MENU_GROUPS.map(group => {
     const groupItems = group.pages.map(id => byId.get(id)).filter(Boolean);
     groupItems.forEach(item => used.add(item.id));
+    if (group.id === 'people' && groupItems.length) {
+      return { id: group.id, label: group.label, standalone: true, items: [{
+        ...groupItems[0], label: 'Люди', pageIds: groupItems.map(item => item.id),
+      }] };
+    }
     return { id: group.id, label: group.label, items: groupItems };
   }).filter(group => group.items.length);
   const rest = rows.filter(item => item.id !== 'companychat' && !used.has(item.id));
