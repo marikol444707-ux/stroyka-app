@@ -36,7 +36,7 @@ function Documents({API, fileSrc, C}) {
     {state.error && <p role="alert">{state.error}</p>}
     {state.items?.length===0 && <p>Договоров пока нет. Они появятся после сохранения заказчиком.</p>}
     {state.items?.map(item => <article key={item.id} style={{background:C.bg,border:`1px solid ${C.border}`,borderRadius:12,padding:16,marginBottom:12}}>
-      <p style={{color:C.textMuted,marginTop:0}}>{item.customer}</p>
+      <p style={{color:C.textMuted,marginTop:0}}>{item.customer}{item.companyId ? ' · №'+item.companyId : ''}</p>
       <h4 style={{margin:'8px 0'}}>Договор № {item.number} от {date(item.date)}</h4>
       <p>Версия {item.version}{item.archived ? ' · В архиве' : ''}</p>
       <SupplyFileLink url={item.fileUrl} fileSrc={fileSrc}>Скачать договор</SupplyFileLink>
