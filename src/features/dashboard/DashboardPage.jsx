@@ -5,6 +5,7 @@ import DashboardTopBar from '../../components/DashboardTopBar';
 import { buildAppMenuItems } from '../../components/AppMenuItems';
 import DashboardStatsGrid from '../../components/DashboardStatsGrid';
 import DashboardRisksPanel from '../../components/DashboardRisksPanel';
+import { projectTabGroupsForRole } from '../../components/ProjectTabsNav';
 import DashboardAssignmentsPanel from './DashboardAssignmentsPanel';
 import {
   DashboardActivityPanel,
@@ -24,6 +25,18 @@ import { displayedProjectBudget } from '../../utils/projectBudgetDisplay';
 import { accountableOutflow, formatRub } from '../../utils/formatMoney';
 
 const DIRECTOR_SECTION_IDS = ['supply', 'warehouse', 'crm', 'site', 'myexpenses'];
+
+const SITE_WORK_ROLES = ['главный_инженер', 'прораб'];
+const SITE_PROJECT_LINKS = [
+  { label: 'Журнал работ', tab: 'Производство работ' },
+  { label: 'Входной контроль', tab: 'Входной контроль' },
+];
+const siteShortcutStyle = {
+  flex:'1 1 132px', minWidth:0, minHeight:44, padding:'8px 10px',
+  border:'1px solid rgba(148,163,184,.28)', borderRadius:10,
+  background:'rgba(30,41,59,.72)', color:'#e2e8f0', fontWeight:700,
+  cursor:'pointer', overflowWrap:'anywhere',
+};
 
 function DirectorSectionLinks({ isMobile, role, canAccess, navigateTo }) {
   if (!['директор', 'зам_директора'].includes(role) || typeof canAccess !== 'function') return null;
@@ -281,6 +294,35 @@ export default function DashboardPage({
     ? visibleActiveProjects
     : (list = []) => (list || []).filter(project => !project?.archived);
   const dashboardProjects = getVisibleActiveProjects(projectsList);
+  // Reuse the existing page permission and the same tab registry as the object
+  // card. Do not guess a role while the selected company is changing.
+  const isSiteWorkRole = !companyContext?.loading && companyContext?.mode !== 'all_companies'
+    && SITE_WORK_ROLES.includes(subscriptionRole);
+  const canOpenSiteProject = isSiteWorkRole && typeof actions.canAccess === 'function'
+    && actions.canAccess('projects') && typeof setExpandedProject === 'function'
+    && typeof setActiveProjectTab === 'function' && typeof setActiveTabGroup === 'function';
+  const siteProjectLinks = canOpenSiteProject ? SITE_PROJECT_LINKS.flatMap(link => {
+    const group = projectTabGroupsForRole(subscriptionRole)
+      .find(item => item.tabs.includes(link.tab));
+    return group ? [{ ...link, group: group.id }] : [];
+  }) : [];
+  const openSiteProjectTab = (event, projectId, link) => {
+    event.stopPropagation();
+    if (!actions.canAccess('projects')) return;
+    safeNavigateTo('projects');
+    safeSetExpandedProject(projectId);
+    setActiveTabGroup(link.group);
+    setActiveProjectTab(link.tab);
+  };
+  const canOpenSiteSupply = isSiteWorkRole && typeof actions.canAccess === 'function'
+    && actions.canAccess('supply') && typeof setSupplyTab === 'function';
+  const openSiteSupplyTab = tab => {
+    if (!actions.canAccess('supply')) return;
+    safeNavigateTo('supply');
+    safeSetSupplyTab(tab);
+    safeSetShowSupplyForm(false);
+    safeSetShowForm(false);
+  };
   const dashboardBudgetTotal = dashboardProjects.reduce((sum, project) => sum + displayedProjectBudget(project, estimatesList), 0);
   const risks = [];
   lowStockList.slice(0,2).forEach(m=>risks.push({icon:'📦',text:'Мало на объекте: '+m.name,severity:'warn',page:'warehouse'}));
@@ -383,6 +425,12 @@ export default function DashboardPage({
       <DashboardStatsGrid isMobile={isMobile} showMoney={showMoney} dashboardProjects={dashboardProjects} budgetTotal={dashboardBudgetTotal} avgProg={avgProg} progressLabel={progressLabel} totalDone={totalDone} totalExpenses={typeof projectBudgetSpent==='function' ? totalDone : dashboardAccountingExpenses} setActivePage={safeSetActivePage} navigateTo={safeNavigateTo} setAccountingTab={safeSetAccountingTab}/>
       {canSeeFinanceSummary && <DirectorSummaryPanel isMobile={isMobile} summaryState={directorSummary.state} recordsState={directorSummary.recordsState} onOpenMetric={directorSummary.openMetric} onCloseMetric={directorSummary.closeMetric} onOpenRecord={openDirectorSummaryRecord} onOpenHistory={()=>directorSummary.openMetric('history')}/>}
       {!companyContext?.loading && <DirectorSectionLinks isMobile={isMobile} role={subscriptionRole} canAccess={actions.canAccess} navigateTo={safeNavigateTo}/>}
+      {canOpenSiteSupply && (
+        <nav aria-label="Снабжение по объектам" style={{display:'flex',flexWrap:'wrap',gap:8,margin:'0 0 16px'}}>
+          <button type="button" style={siteShortcutStyle} onClick={()=>openSiteSupplyTab('all')}>Заявки</button>
+          <button type="button" style={siteShortcutStyle} onClick={()=>openSiteSupplyTab('deliveries')}>Поставки</button>
+        </nav>
+      )}
       <PlacementPortal API={API} user={user} companyContext={companyContext}
         requests={supplyRequestsList} openKp={actions.openRequestKpModal}/>
       <PilotOffer API={API} user={user} companyContext={companyContext}/>
@@ -413,6 +461,13 @@ export default function DashboardPage({
                   {isMobile && profit !== null && <div style={{minWidth:0,overflowWrap:'anywhere'}}><div style={{color:'#94a3b8',fontSize:'11px'}}>Прибыль</div><div style={{fontWeight:'700',color:'#f8fafc',fontSize:'13px',marginTop:'3px'}}>{formatRub(profit)}</div></div>}
                 </div>
                 {!isMobile && profit !== null && <div style={{marginTop:8,fontSize:13}}>Прибыль · {formatRub(profit)}</div>}
+                {siteProjectLinks.length > 0 && (
+                  <div role="group" aria-label={'Работа на объекте: '+p.name} style={{display:'flex',flexWrap:'wrap',gap:8,marginTop:10}}>
+                    {siteProjectLinks.map(link => (
+                      <button key={link.tab} type="button" style={siteShortcutStyle} onClick={event=>openSiteProjectTab(event,p.id,link)}>{link.label}</button>
+                    ))}
+                  </div>
+                )}
                 {realProg !== null && <div style={{marginTop:isMobile?'8px':'10px',padding:isMobile?'5px 8px':'8px 12px',borderRadius:isMobile?'8px':'12px',background:'rgba(234,88,12,.12)',border:'1px solid rgba(234,88,12,.24)',color:'#fed7aa',fontSize:'12px',fontWeight:'700'}}>{realProg<40?'⚠️ AI: низкий темп':realProg>80?'✅ AI: близко к сдаче':'🔵 AI: темп в норме'}</div>}
               </div>
             );
