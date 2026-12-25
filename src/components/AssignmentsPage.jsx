@@ -20,9 +20,14 @@ import {
   UserCheck,
   XCircle,
 } from 'lucide-react';
-import { isOpenAiStatus } from '../utils/statusMetaUtils';
+import {
+  assignmentScopeFromLink, assignmentStats, isClosedTask, isMyOpenTask, isOpenTask,
+  isTaskAssignedToUser, isTaskOverdue, moscowDateKey, visibleAssignmentTasks,
+} from '../features/assignments/assignmentListScope';
 
-const CLOSED_STATUSES = ['Закрыто', 'Отклонено', 'Отменено', 'Исправлено'];
+// Preserve legacy imports used by existing screens/tests.
+export { isTaskAssignedToUser, isTaskOverdue, moscowDateKey };
+
 const REVIEW_STATUS = 'На проверке';
 const DEFAULT_ROLE_OPTIONS = [
   'прораб',
@@ -52,22 +57,6 @@ let assignmentDraftSeq = 0;
 const clean = value => String(value || '').trim();
 const lower = value => clean(value).toLowerCase();
 
-export const moscowDateKey = (value) => {
-  if (value instanceof Date) {
-    if (Number.isNaN(value.getTime())) return '';
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit',
-    }).format(value);
-  }
-  const text = clean(value);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
-  if (!text) return '';
-  const date = new Date(text);
-  if (Number.isNaN(date.getTime())) return '';
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(date);
-};
 const roleOrder = role => ROLE_ORDER.has(role) ? ROLE_ORDER.get(role) : ROLE_OPTIONS.length + 1;
 const userDisplayName = item => clean(item?.name) || clean(item?.email);
 const createDraftRow = () => ({
@@ -136,25 +125,6 @@ const latestReportOf = task => {
   }
   const reports = Array.isArray(task?.reports) ? task.reports : [];
   return reports[0] || null;
-};
-
-const isClosedTask = task => CLOSED_STATUSES.includes(task?.status || '');
-const isOpenTask = task => isOpenAiStatus(task?.status) && !isClosedTask(task);
-
-export const isTaskAssignedToUser = (task, user, companyRole = '') => {
-  if (!task || !user) return false;
-  const assignedRole = lower(task.assignedRole);
-  const assignedTo = lower(task.assignedTo);
-  const role = lower(companyRole || user.role);
-  const identityMatch = [user.name, user.email, user.id].some(value => lower(value) && assignedTo === lower(value));
-  if (identityMatch) return true;
-  if (assignedTo && assignedTo !== assignedRole) return false;
-  return Boolean(assignedRole && assignedRole === role);
-};
-
-export const isTaskOverdue = (task, today = moscowDateKey(new Date())) => {
-  const due = moscowDateKey(task?.dueDate);
-  return Boolean(due && today) && due < today && isOpenTask(task);
 };
 
 function TaskReportForm({ C, btnG, btnO, inp, isMobile, submitAiTaskReport, task, uploadPhoto }) {
@@ -488,6 +458,7 @@ export default function AssignmentsPage({
   closeAiTask,
   selectedCompanyId,
   selectedCompanyRole = '',
+  selectedCompanyMode,
 }) {
   const projectOptions = React.useMemo(
     () => (projects || []).filter(project => !project.archived && project.status !== 'Завершён'),
@@ -514,10 +485,15 @@ export default function AssignmentsPage({
       if (quickCreate) setShowCreate(true);
       return;
     }
+    if (target.intent === 'scope') {
+      const scope = assignmentScopeFromLink(target, user, selectedCompanyId, selectedCompanyMode);
+      if (scope) setFilters({scope, project: '', status: '', role: '', search: ''});
+      return;
+    }
     if (target.userId && target.userId !== user?.id) return;
     if (target.companyId && Number(target.companyId) !== Number(user?.companyId)) return;
     setFilters({scope: 'all', project: '', status: '', role: '', search: '', link: target});
-  }, [link, setLink, focus, setFocus, user?.id, user?.companyId, quickCreate]);
+  }, [link, setLink, focus, setFocus, user, selectedCompanyId, selectedCompanyMode, quickCreate]);
   const [showSystemTasks, setShowSystemTasks] = React.useState(false);
   const [creating, setCreating] = React.useState(false);
   const [createError, setCreateError] = React.useState('');
@@ -537,11 +513,7 @@ export default function AssignmentsPage({
   );
 
   const assignmentTasks = React.useMemo(
-    () => (aiTasks || []).filter(task => (
-      showSystemTasks
-      || !task.systemGenerated
-      || (filters.link && Number(filters.link.id) === Number(task.id))
-    )),
+    () => visibleAssignmentTasks(aiTasks, showSystemTasks, filters.link?.id),
     [aiTasks, showSystemTasks, filters.link],
   );
 
@@ -568,17 +540,10 @@ export default function AssignmentsPage({
     return ROLE_OPTIONS.filter(role => roles.has(role));
   }, [assignmentTasks]);
 
-  const stats = React.useMemo(() => {
-    const rows = assignmentTasks.filter(task => !task.archivedAt);
-    const archived = assignmentTasks.length - rows.length;
-    return {
-      all: rows.length, archived,
-      open: rows.filter(isOpenTask).length,
-      mine: rows.filter(task => isTaskAssignedToUser(task, user, selectedCompanyRole) && isOpenTask(task)).length,
-      review: rows.filter(task => task.status === REVIEW_STATUS).length,
-      overdue: rows.filter(isTaskOverdue).length,
-    };
-  }, [assignmentTasks, selectedCompanyRole, user]);
+  const stats = React.useMemo(
+    () => assignmentStats(assignmentTasks, user, selectedCompanyRole),
+    [assignmentTasks, selectedCompanyRole, user],
+  );
 
   const filteredTasks = React.useMemo(() => {
     const term = lower(filters.search);
@@ -589,7 +554,7 @@ export default function AssignmentsPage({
         if (filters.status && (task.status || 'Новое') !== filters.status) return false;
         if (filters.role && task.assignedRole !== filters.role) return false;
         if (filters.scope === 'open' && !isOpenTask(task)) return false;
-        if (filters.scope === 'mine' && !isTaskAssignedToUser(task, user, selectedCompanyRole)) return false;
+        if (filters.scope === 'mine' && !isMyOpenTask(task, user, selectedCompanyRole)) return false;
         if (filters.scope === 'review' && task.status !== REVIEW_STATUS) return false;
         if (filters.scope === 'overdue' && !isTaskOverdue(task)) return false;
         if (filters.scope === 'closed' && !isClosedTask(task)) return false;

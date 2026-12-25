@@ -208,6 +208,7 @@ export default function AppSecondaryPages({ activePage, ui, constants, state, ac
           refreshData={refreshData}
           selectedCompanyId={companyContext?.selectedCompanyId}
           selectedCompanyRole={companyContext?.selectedCompany?.role}
+          selectedCompanyMode={companyContext?.mode}
           showPreview={showPreview}
           submitAiTaskReport={submitAiTaskReport}
           uploadPhoto={uploadPhoto}
