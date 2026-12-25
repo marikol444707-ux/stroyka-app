@@ -84,3 +84,22 @@ describe('buildAppRenderContext company context wiring', () => {
     expect(qualityJournalLoadIssue(ctx.qualityJournalLoadState, project, { ...ctx.companyContext, mode: 'all_companies' }, ctx.user)).not.toBe('');
   });
 });
+
+
+test('both project and global estimate pages share the register scope and search state', () => {
+  const materialNormsState={estimateProjectFilter:'project:4:12',estimateSearch:'демонтаж',
+    setEstimateProjectFilter:jest.fn(),setEstimateSearch:jest.fn()};
+  const appMainState={setEstimatesTab:jest.fn(),setSelectedEstimate:jest.fn()};
+  const {appShellProps}=buildAppRenderContext({
+    actionGroups:{documentActions:{},personnelActions:{},pricelistActions:{},projectCrudActions:{},
+      projectOperationActions:{},supplyActions:{},supplyPlanningUi:{},userAccessActions:{},warehouseActions:{},workJournalActions:{}},
+    appCoreRuntime:{myNotifications:()=>[]},appMainState,materialNormsState,
+    user:{id:7,role:'директор'},
+  });
+  const project=appShellProps.projectsPageContext;
+  expect(project.estimateSearch).toBe(materialNormsState.estimateSearch);
+  expect(project.setEstimateSearch).toBe(materialNormsState.setEstimateSearch);
+  expect(project.setEstimateProjectFilter).toBe(materialNormsState.setEstimateProjectFilter);
+  expect(project.setEstimatesTab).toBe(appMainState.setEstimatesTab);
+  expect(project.setSelectedEstimate).toBe(appMainState.setSelectedEstimate);
+});
