@@ -408,6 +408,7 @@ export function buildAppShellProps({
     },
     overlayProps: {
       C,
+      companyContext,
       activePage,
       badge,
       btnG,
@@ -456,6 +457,7 @@ export function buildAppShellProps({
     sidebarProps: {
       API,
       C,
+      companyContext,
       activePage,
       handleLogout: safeFn(handleLogout),
       isLeadership,

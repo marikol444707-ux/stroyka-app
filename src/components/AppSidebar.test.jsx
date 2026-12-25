@@ -64,3 +64,18 @@ test('the single People menu item is active on the existing access page', () => 
   fireEvent.click(people);
   expect(props.navigateTo).toHaveBeenCalledWith('personnel');
 });
+
+
+test('Control menu follows selected company role without adding any page', () => {
+  const menuItems = buildAppMenuItems().filter(item => ['analytics','accounting','activitylog'].includes(item.id));
+  const props=makeProps({user:{role:'директор'},activePage:'activitylog',menuItems});
+  const {rerender}=render(<AppSidebar {...props}/>);
+  const entry=screen.getByRole('button',{name:'Контроль'});
+  expect(entry).toHaveAttribute('aria-current','page');
+  expect(screen.queryByRole('button',{name:'Журнал'})).not.toBeInTheDocument();
+  fireEvent.click(entry);
+  expect(props.navigateTo).toHaveBeenCalledWith('analytics');
+  rerender(<AppSidebar {...props} companyContext={{selectedCompany:{role:'бухгалтер'}}} activePage="accounting" menuItems={menuItems.filter(item=>item.id==='accounting')}/>);
+  expect(screen.queryByRole('button',{name:'Контроль'})).not.toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'Бухгалтерия'})).toHaveAttribute('aria-current','page');
+});

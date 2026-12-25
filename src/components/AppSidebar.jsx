@@ -1,7 +1,7 @@
 import React from 'react';
 import { ChevronRight, LogOut } from 'lucide-react';
 import { C as DEFAULT_C } from '../constants/uiTheme';
-import { groupMenuItems, isMenuItemActive } from './AppMenuItems';
+import { controlNavigationRole, groupMenuItems, isMenuItemActive } from './AppMenuItems';
 import useCrmDueTodayCount from '../features/crm/useCrmDueTodayCount';
 
 export default function AppSidebar({
@@ -12,6 +12,7 @@ export default function AppSidebar({
   setSidebarVisible,
   C,
   user,
+  companyContext,
   roleLabels,
   roleColor,
   menuItems,
@@ -65,7 +66,7 @@ export default function AppSidebar({
         <div style={{padding:'22px 20px',borderBottom:'1px solid rgba(255,255,255,0.08)'}}><img src="/site-assets/brand/logo-c2-dark.svg" alt="СтройКа" width="130" height="36" style={{display:'block',height:'36px',width:'auto'}} /><p style={{margin:'8px 0 0',color:'rgba(255,255,255,0.4)',fontSize:'11px'}}>ERP система</p></div>
         <div style={{padding:'14px',borderBottom:'1px solid rgba(255,255,255,0.08)'}}><div style={{backgroundColor:'rgba(255,255,255,0.06)',borderRadius:'10px',padding:'12px',display:'flex',alignItems:'center',gap:'10px'}}><div style={{width:'36px',height:'36px',borderRadius:'10px',backgroundColor:colorForRole(currentRole),display:'flex',alignItems:'center',justifyContent:'center',fontSize:'14px',color:'white',fontWeight:'800',flexShrink:0}}>{currentName.charAt(0)}</div><div style={{overflow:'hidden'}}><div style={{fontSize:'13px',fontWeight:'600',color:'white',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{currentName}</div><div style={{fontSize:'11px',color:'rgba(255,255,255,0.4)',marginTop:'1px'}}>{labels[currentRole]||currentRole}</div></div></div></div>
         <nav aria-label="Меню" style={{padding:'10px',flex:1,overflowY:'auto'}}>
-          {groupMenuItems(items).map(group => (<div key={group.id} style={{marginTop:group.standalone?14:0}}>
+          {groupMenuItems(items, controlNavigationRole(user, companyContext)).map(group => (<div key={group.id} style={{marginTop:group.standalone?14:0}}>
             {!group.standalone ? <p style={{margin:'14px 12px 4px',fontSize:'11px',fontWeight:'700',letterSpacing:'0.02em',color:'rgba(255,255,255,0.45)'}}>{group.label}</p> : null}
             {group.items.map(item => {
             const active = isMenuItemActive(item, activePage);
