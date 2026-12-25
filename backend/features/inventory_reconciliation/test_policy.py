@@ -45,6 +45,18 @@ class InventoryCountPolicyTests(TestCase):
             with self.assertRaises(HTTPException):
                 policy.require_complete(self.rows, counts)
 
+    def test_count_28_and_fact_27_yields_a_single_minus_one_discrepancy(self):
+        row = {'key': 'material:28', 'kind': 'material', 'expected': '28'}
+        counts = policy.validate_counts([row], [{'key': 'material:28', 'actual': '27', 'reason': 'Недостача 1 м'}])
+        self.assertEqual(policy.difference(row, counts['material:28']), '-1')
+        policy.require_complete([row], counts)
+
+    def test_f070_book_28_and_fact_27_yield_minus_one(self):
+        row = {'key': 'material:28', 'kind': 'material', 'expected': '28'}
+        counts = policy.validate_counts([row], [{'key': 'material:28', 'actual': '27', 'reason': 'Недостача 1 м'}])
+        self.assertEqual(policy.difference(row, counts['material:28']), '-1')
+        policy.require_complete([row], counts)
+
     def test_approval_compares_stock_state_without_replacing_frozen_company_identity(self):
         rows = [{'key': 'material:1', 'kind': 'material', 'expected': '5.25'}]
         opened = {'projectId': 7, 'project': 'Старое название', 'company': {'fullName': 'ООО Старое'}, 'rows': rows}

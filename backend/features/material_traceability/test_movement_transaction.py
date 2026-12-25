@@ -69,12 +69,12 @@ class MovementTransactionTest(unittest.TestCase):
                 model = SimpleNamespace(materialName='Кабель', fromLocation='Основной склад', toLocation='Школа', workPackage='', quantity=5)
                 if fail:
                     with self.assertRaises(ValueError):
-                        route(model, _current_user={'role': 'директор'})
+                        route(model, _current_user={'role': 'директор', 'name': 'Директор', 'id': 1})
                     conn.rollback.assert_called_once()
                     conn.commit.assert_not_called()
                     after.assert_not_called()
                 else:
-                    self.assertEqual(route(model, _current_user={'role': 'директор'}), {'id': 7})
+                    self.assertEqual(route(model, _current_user={'role': 'директор', 'name': 'Директор', 'id': 1}), {'id': 7})
                     conn.commit.assert_called_once()
                     conn.rollback.assert_not_called()
                 cur.close.assert_called_once()
