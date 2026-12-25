@@ -2,7 +2,7 @@ import React from 'react';
 import { C as DEFAULT_C } from '../constants/uiTheme';
 import { groupMenuItems, isMenuItemActive } from './AppMenuItems';
 
-export default function MobileMenuSheet({showMobileMenu, setShowMobileMenu, menuItems, activePage, navigateTo, setActivePage, C}) {
+export default function MobileMenuSheet({showMobileMenu, setShowMobileMenu, menuItems, activePage, navigateTo, setActivePage, role, C}) {
   if (!showMobileMenu) return null;
   const theme = C || DEFAULT_C;
   const items = Array.isArray(menuItems) ? menuItems : [];
@@ -14,7 +14,7 @@ export default function MobileMenuSheet({showMobileMenu, setShowMobileMenu, menu
       <div className="safe-sheet" style={{bottom:'var(--app-mobile-nav-height)',left:0,right:0,backgroundColor:theme.bgWhite,borderRadius:'16px 16px 0 0',paddingTop:'16px',paddingRight:'calc(16px + var(--safe-right))',paddingBottom:'16px',paddingLeft:'calc(16px + var(--safe-left))',zIndex:300,maxHeight:'min(60%, calc(100% - var(--app-mobile-nav-height)))',overflowY:'auto',boxShadow:'0 -8px 30px rgba(0,0,0,0.15)',borderTop:'1.5px solid '+theme.border,boxSizing:'border-box'}}>
         <div style={{textAlign:'center',marginBottom:'12px'}}><div style={{width:'36px',height:'4px',backgroundColor:theme.borderDark,borderRadius:'2px',margin:'0 auto'}}/></div>
         <div className="grid-3-mobile-1" style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:'8px'}}>
-          {groupMenuItems(items).map(group => (
+          {groupMenuItems(items, role).map(group => (
             <React.Fragment key={group.id}>
               {!group.standalone ? <div style={{gridColumn:'1 / -1',fontSize:'12px',fontWeight:700,color:theme.textSec,marginTop:'6px'}}>{group.label}</div> : null}
               {group.items.map(m=>(
