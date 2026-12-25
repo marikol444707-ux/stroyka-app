@@ -1,6 +1,6 @@
 import json
 import unittest
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -454,6 +454,25 @@ class SupportDataAccessTests(unittest.TestCase):
         )
         self.assertEqual(visible["companyId"], 1)
         self.assertEqual([item["reason"] for item in visible["active"]], ["смотрели смету"])
+
+    def test_notice_preserves_expiry_offset_and_distinguishes_early_close(self):
+        zone = timezone(timedelta(hours=3))
+        end = datetime(2025, 4, 10, 12, 0, tzinfo=zone)
+        opened = end - timedelta(hours=1)
+        closed = end - timedelta(minutes=20)
+        cur = NoticeCursor([], [
+            inserted_session(id=7, expires_at=end, opened_at=opened, still_valid=False),
+            inserted_session(id=8, expires_at=end, opened_at=opened, status="closed",
+                             closed_at=closed, still_valid=False),
+        ])
+        result = director_notice(cur, 2)
+        self.assertEqual(result["active"], [])
+        expired, stopped = result["history"]
+        self.assertEqual(expired["status"], "expired")
+        self.assertEqual(expired["expiresAt"], "2025-04-10T12:00:00+03:00")
+        self.assertEqual(stopped["status"], "closed")
+        self.assertEqual(stopped["closedAt"], closed.isoformat())
+        self.assertEqual(stopped["openedAt"], opened.isoformat())
 
     def test_migration_is_the_single_head_after_demo_company(self):
         from alembic.config import Config
