@@ -150,6 +150,9 @@ def register_interim_acts_module(app, deps):
             row['remainingAmount'] = float(max(0, advances.money(row['totalAmount'] or 0)-advances.money(row['paidAmount'] or 0)-advances.money(row['advanceAmount'])-advances.money(row['retentionOutstanding'])-advances.money(row.get('toolDeductionAmount') or 0)))
             if row.get('sourceType') == daily_work_act_source_type or row.get('status') == 'Аннулирован':
                 row['remainingAmount'] = 0
+            confirmed = str(row.get('status') or '') in ('Подписан', 'Оплачен', 'Частично оплачен', 'Оплачен частично')
+            row['planAmount'] = 0 if confirmed or row.get('sourceType') == daily_work_act_source_type or row.get('status') == 'Аннулирован' else float(row.get('totalAmount') or 0)
+            row['confirmedRemainingAmount'] = float(row['remainingAmount']) if confirmed else 0
         return result
 
     @app.post("/interim-acts")
@@ -194,7 +197,9 @@ def register_interim_acts_module(app, deps):
                 cur.close(); conn.close()
                 raise HTTPException(status_code=400, detail="Акт должен быть привязан к конкретным подтверждённым работам ЖПР")
             package = (a.workPackage or "Основная").strip() or "Основная"
-            master_name = (a.masterName or "").strip().lower()
+            if type(a.masterId) is not int or a.masterId <= 0:
+                cur.close(); conn.close()
+                raise HTTPException(status_code=400, detail="Акт сверяется только по идентификатору исполнителя")
             cur.execute(f"""SELECT id, COALESCE({amount_column('work_journal','execution_total', cur)},0) AS execution_total
                            FROM work_journal
                            WHERE id = ANY(%s)
@@ -203,8 +208,8 @@ def register_interim_acts_module(app, deps):
                              AND status='Подтверждено'
                              AND (room_id IS NOT NULL OR COALESCE(NULLIF(room_name,''),'') <> '')
                              AND date BETWEEN %s AND %s
-                             AND ((%s::int IS NOT NULL AND {journal_staff_id_sql()}=%s) OR (%s::int IS NULL AND LOWER(TRIM(COALESCE(master_name,'')))=%s))""",
-                        (work_journal_ids, company_id, a.project, package, a.periodStart, a.periodEnd, a.masterId, a.masterId, a.masterId, master_name))
+                             AND {journal_staff_id_sql()}=%s""",
+                        (work_journal_ids, company_id, a.project, package, a.periodStart, a.periodEnd, a.masterId))
             selected_rows = cur.fetchall() or []
             selected_ids = {int(r["id"]) for r in selected_rows}
             missing_ids = sorted(set(work_journal_ids) - selected_ids)
@@ -280,7 +285,30 @@ def register_interim_acts_module(app, deps):
             ):
                 cur.close(); conn.close()
                 raise HTTPException(status_code=403, detail="Финансовые поля и оплату акта меняет только директор, замдиректора или бухгалтер")
+            incoming_scan = data["scanUrl"] if "scanUrl" in data else scan_url
+            signable_statuses = ("", "Новый", "Проверен", "На проверке")
+            if (
+                "scanUrl" in data
+                and str(incoming_scan or "").strip()
+                and str(current_status or "") in signable_statuses
+                and "status" not in data
+                and str(source_type or "") != daily_work_act_source_type
+            ):
+                data = {**data, "status": "Подписан"}
             next_status = data.get("status", current_status)
+            if str(next_status or "") == "Подписан" and str(current_status or "") != "Подписан":
+                if str(source_type or "") == daily_work_act_source_type:
+                    cur.close(); conn.close()
+                    raise HTTPException(status_code=400, detail="Дневной акт является контрольным пакетом и не подписывается как долг")
+                if str(current_status or "") in ("Оплачен", "Частично оплачен", "Оплачен частично", "Аннулирован"):
+                    cur.close(); conn.close()
+                    raise HTTPException(status_code=400, detail="Этот акт уже нельзя перевести в статус «Подписан»")
+                if str(current_status or "") not in signable_statuses and str(current_status or "") != "Подписан":
+                    cur.close(); conn.close()
+                    raise HTTPException(status_code=400, detail="Подписать можно только новый или проверенный акт")
+                if not str(incoming_scan or "").strip():
+                    cur.close(); conn.close()
+                    raise HTTPException(status_code=400, detail="Чтобы признать долг, сначала загрузите скан подписанного акта")
             # Only /pay updates both the act and the project ledger. A direct
             # reset would leave the expense in place and allow a second payout.
             if new_paid != current_paid:

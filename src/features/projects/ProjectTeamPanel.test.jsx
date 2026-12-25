@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import ProjectTeamPanel from './ProjectTeamPanel';
 import ProjectOverviewTab from './ProjectOverviewTab';
 
@@ -68,6 +68,60 @@ test.each(['сметчик', 'стройконтроль', 'технадзор']
   })} />);
   expect(screen.queryByRole('region', { name: 'Команда объекта' })).toBeNull();
   expect(screen.queryByText('На объект пока никто не назначен.')).toBeNull();
+});
+
+test('director can assign and remove a team member from the object card', async () => {
+  const refreshData = jest.fn().mockResolvedValue(undefined);
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ ok: true }) }));
+  const extra = {
+    id: 8, companyId: 2, name: 'Новый мастер', role: 'мастер', project: 'Сад', status: 'Активен',
+    accessUserId: 58, accessRole: 'мастер', accessActive: true,
+    accessAssignedProjects: ['Сад'], accessAssignedPackages: ['Отделка'],
+  };
+  render(<ProjectTeamPanel
+    C={{}}
+    project={project}
+    staff={[...staff, extra]}
+    companyId={2}
+    canManage
+    actorRole="директор"
+    API="/api"
+    refreshData={refreshData}
+  />);
+  fireEvent.change(screen.getByLabelText('Сотрудник для назначения на объект'), { target: { value: '8' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Добавить в команду' }));
+  expect(fetch).toHaveBeenCalledWith('/api/staff/8/assignments', expect.objectContaining({
+    method: 'PUT',
+    headers: expect.objectContaining({ 'X-Company-Id': '2', 'X-Company-Mode': 'company' }),
+  }));
+  const assigned = JSON.parse(fetch.mock.calls[0][1].body);
+  expect(assigned.assignedProjects).toEqual(['Сад', 'Школа']);
+  await waitFor(() => expect(refreshData).toHaveBeenCalledWith('projects', { afterWrite: true }));
+});
+
+test('unlinked staff already on another object are transferred with one project', async () => {
+  const refreshData = jest.fn().mockResolvedValue(undefined);
+  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ ok: true }) }));
+  const unlinked = {
+    id: 7, companyId: 2, name: 'Карточка без входа', role: 'мастер', project: 'Сад', status: 'Активен',
+  };
+  render(<ProjectTeamPanel
+    C={{}}
+    project={project}
+    staff={[...staff, unlinked]}
+    companyId={2}
+    canManage
+    actorRole="директор"
+    API="/api"
+    refreshData={refreshData}
+  />);
+  expect(screen.getByRole('option', { name: 'Карточка без входа · сейчас: Сад' })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Сотрудник для назначения на объект'), { target: { value: '7' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Добавить в команду' }));
+  const assigned = JSON.parse(fetch.mock.calls[0][1].body);
+  expect(assigned.assignedProjects).toEqual(['Школа']);
+  expect(assigned.systemRole).toBeUndefined();
+  await waitFor(() => expect(refreshData).toHaveBeenCalledWith('projects', { afterWrite: true }));
 });
 
 test('overview desktop and mobile keep company isolation and skip name-based role binding', () => {

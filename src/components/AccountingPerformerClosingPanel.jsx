@@ -1,7 +1,8 @@
 import {isNpd} from '../features/payments/NpdReceipt';
 import RegistryExcel from './RegistryExcel';
 import ToolDeductionPanel from './ToolDeductionPanel';
-import { isSettlementAct, actRetention, actToolDeduction } from '../utils/actSettlement';
+import { isSettlementAct, actRetention, actToolDeduction, isDraftAct } from '../utils/actSettlement';
+import { performerDebtRemainder } from '../utils/performerDebt';
 import PerformerRetentionPanel from './PerformerRetentionPanel';
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, CreditCard, FileText, Printer, Save, Search } from 'lucide-react';
@@ -19,7 +20,6 @@ const safeText = value => String(value ?? '').trim();
 const monthNow = () => new Date().toISOString().slice(0, 7);
 const dateOnly = value => safeText(value).split('T')[0];
 const monthOf = value => dateOnly(value).slice(0, 7);
-const personKey = value => safeText(value).toLowerCase().replace(/\s+/g, ' ');
 const workExecutionTotal = work => toNumber(work?.executionTotal ?? work?.execution_total ?? 0);
 const workCustomerTotal = work => toNumber(work?.customerTotal ?? work?.customer_total ?? work?.total);
 const periodStartForMonth = month => month ? month + '-01' : '';
@@ -84,14 +84,17 @@ const missingActWorkIds = (act, actGroup) => {
 };
 const canAmendAct = act => act && !lockedActStatuses.has(safeText(act.status));
 
+const paymentStaffId = payment => Number(payment?.staffId ?? payment?.staff_id ?? payment?.performerId ?? payment?.masterId ?? payment?.master_id ?? 0);
 const performerPaymentAmount = (payment, group, month) => {
   if (isSupplierLedgerPayment(payment)) return 0;
   const amount = paymentSignedAmount(payment);
   if (amount >= 0) return 0;
+  if (!(group.staffId > 0) || paymentStaffId(payment) !== Number(group.staffId)) return 0;
+  if (group.companyId && payment.companyId && Number(payment.companyId) !== Number(group.companyId)) return 0;
   if (safeText(payment.projectName || payment.project) !== group.project) return 0;
   const note = safeText(payment.note);
   if (!note.startsWith('Выплата исполнителю:')) return 0;
-  if (!note.includes(group.performerName) || !note.includes(month)) return 0;
+  if (!note.includes(month)) return 0;
   if (group.workPackage && safeText(payment.workPackage || payment.work_package) && safeText(payment.workPackage || payment.work_package) !== group.workPackage) return 0;
   if (group.workPackage && !safeText(payment.workPackage || payment.work_package) && !note.includes(group.workPackage)) return 0;
   return Math.abs(amount);
@@ -221,7 +224,7 @@ export default function AccountingPerformerClosingPanel({
   const groups = useMemo(() => {
     const byKey = {};
     rows.forEach(row => {
-      const performerKey = row.staffId ? 'staff:' + row.staffId : 'name:' + personKey(row.performerName);
+      const performerKey = row.staffId ? 'staff:' + row.staffId : 'row:' + row.id;
       const key = performerKey + '|' + row.project + '|' + row.workPackage;
       if (!byKey[key]) {
         byKey[key] = {
@@ -230,6 +233,7 @@ export default function AccountingPerformerClosingPanel({
           project: row.project,
           workPackage: row.workPackage,
           staffId: row.staffId,
+          companyId: row.companyId,
           isContractor: row.isContractor,
           rows: [],
           accrued: 0,
@@ -243,6 +247,8 @@ export default function AccountingPerformerClosingPanel({
     Object.values(byKey).forEach(group => {
       const matchingActs = (interimActs || []).filter(act => coversClosingRows(act, group, periodStart, periodEnd)
         && Number(act.masterId) === Number(group.staffId) && group.staffId > 0
+        && (!group.companyId || !act.companyId || Number(act.companyId) === Number(group.companyId))
+        && (!act.contractId || !group.contractId || Number(act.contractId) === Number(group.contractId))
         && safeText(act.project) === group.project
         && safeText(act.workPackage || 'Основная') === group.workPackage);
       const advances = matchingActs.reduce((sum, act) => sum + toNumber(act.advanceAmount), 0);
@@ -258,7 +264,13 @@ export default function AccountingPerformerClosingPanel({
       group.retention = matchingActs.reduce((sum, act) => sum + actRetention(act), 0);
       group.toolDeductions = matchingActs.reduce((sum, act) => sum + actToolDeduction(act), 0);
       group.paid = paid;
-      group.payable = Math.max(0, group.accrued - group.advances - group.retention - group.toolDeductions - group.paid);
+      group.planAmount = matchingActs.filter(isDraftAct).reduce((sum, act) => sum + toNumber(act.totalAmount), 0);
+      group.payable = Math.max(0, performerDebtRemainder({
+        accrued: group.accrued,
+        advances: group.advances,
+        retentions: group.retention + group.toolDeductions,
+        payments: group.paid,
+      }));
       group.margin = group.customer - group.accrued;
     });
     return Object.values(byKey).sort((a, b) => b.accrued - a.accrued);
@@ -291,6 +303,7 @@ export default function AccountingPerformerClosingPanel({
     return groups.map(group => ({
       key: group.key,
       staffId: group.staffId,
+      companyId: group.companyId,
       performerName: group.performerName,
       project: group.project,
       workPackage: group.workPackage,
@@ -301,17 +314,17 @@ export default function AccountingPerformerClosingPanel({
     }));
   }, [groups]);
 
-  const existingActFor = (staffId, performerName, project, workPackage) => {
-    const normalizedName = personKey(performerName);
+  const existingActFor = (staffId, performerName, project, workPackage, companyId, contractId) => {
     const normalizedPackage = safeText(workPackage || 'Основная');
+    if (!(Number(staffId) > 0)) return undefined;
     return (interimActs || []).find(act => {
       if (!isSettlementAct(act)) return false;
+      if (companyId && act.companyId && Number(act.companyId) !== Number(companyId)) return false;
+      if (contractId && act.contractId && Number(act.contractId) !== Number(contractId)) return false;
       if (safeText(act.project) !== safeText(project)) return false;
       if (safeText(act.workPackage || act.work_package || 'Основная') !== normalizedPackage) return false;
       if (dateOnly(act.periodStart) !== periodStart || dateOnly(act.periodEnd) !== periodEnd) return false;
-      const idMatch = staffId && Number(act.masterId) === Number(staffId);
-      const nameMatch = personKey(act.masterName) === normalizedName;
-      return staffId ? idMatch : nameMatch;
+      return Number(act.masterId) === Number(staffId);
     });
   };
 
@@ -330,7 +343,7 @@ export default function AccountingPerformerClosingPanel({
 
   const saveClosingAct = async actGroup => {
     if (!actGroup || !actGroup.project || !periodStart || !periodEnd || savingKey) return;
-    const existingAct = existingActFor(actGroup.staffId, actGroup.performerName, actGroup.project, actGroup.workPackage);
+    const existingAct = existingActFor(actGroup.staffId, actGroup.performerName, actGroup.project, actGroup.workPackage, actGroup.companyId);
     const payload = unactedGroupPayload(actGroup, existingAct);
     if (existingAct) {
       const missingIds = missingActWorkIds(existingAct, { workJournalIds: payload.workJournalIds });
@@ -399,7 +412,7 @@ export default function AccountingPerformerClosingPanel({
 
   const saveAllClosingActs = async () => {
     const unsaved = actGroups.filter(group => {
-      const act = existingActFor(group.staffId, group.performerName, group.project, group.workPackage);
+      const act = existingActFor(group.staffId, group.performerName, group.project, group.workPackage, group.companyId);
       const payload = unactedGroupPayload(group, act);
       if (!act) return payload.workJournalIds.length > 0;
       return canAmendAct(act) && missingActWorkIds(act, { workJournalIds: payload.workJournalIds }).length > 0;
@@ -411,7 +424,7 @@ export default function AccountingPerformerClosingPanel({
 
   const payPerformerGroup = async group => {
     if (!group?.project || group.payable <= 0) return;
-    const savedAct = existingActFor(group.staffId, group.performerName, group.project, group.workPackage);
+    const savedAct = existingActFor(group.staffId, group.performerName, group.project, group.workPackage, group.companyId);
     if (!savedAct) {
       setActionError('Сначала зафиксируйте акт по подтверждённым работам. Оплата без акта заблокирована.');
       return;
@@ -472,10 +485,10 @@ export default function AccountingPerformerClosingPanel({
         <div style={{alignItems:'center', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
             onClick={saveAllClosingActs}
-            disabled={savingKey || actGroups.every(group => existingActFor(group.staffId, group.performerName, group.project, group.workPackage))}
+            disabled={savingKey || actGroups.every(group => existingActFor(group.staffId, group.performerName, group.project, group.workPackage, group.companyId))}
             style={{
               ...(btnO || btnG),
-              opacity: savingKey || actGroups.every(group => existingActFor(group.staffId, group.performerName, group.project, group.workPackage)) ? 0.55 : 1,
+              opacity: savingKey || actGroups.every(group => existingActFor(group.staffId, group.performerName, group.project, group.workPackage, group.companyId)) ? 0.55 : 1,
             }}
           >
             <Save size={14} />
@@ -540,7 +553,7 @@ export default function AccountingPerformerClosingPanel({
             item.performerName === group.performerName &&
             Number(item.staffId || 0) === Number(group.staffId || 0)
           );
-          const savedAct = existingActFor(group.staffId, group.performerName, group.project, group.workPackage);
+          const savedAct = existingActFor(group.staffId, group.performerName, group.project, group.workPackage, group.companyId);
           const missingIds = missingActWorkIds(savedAct, actGroup);
           return (
             <div key={group.key} style={{ ...card, padding: 0, marginBottom: '10px', overflow: 'hidden', borderLeft: '3px solid ' + (group.payable > 0 ? C.accent : C.success) }}>

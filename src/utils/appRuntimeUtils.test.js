@@ -1,5 +1,18 @@
 import QRCode from 'qrcode';
-import {doPrint, generateQR, loadStoredUser} from './appRuntimeUtils';
+import {daysInMonth, daysInMonthFor, doPrint, generateQR, loadStoredUser, payrollMonthNow, timesheetMapFromRows} from './appRuntimeUtils';
+
+test('timesheet days are bound to the selected year and month', () => {
+  expect(daysInMonthFor('2026-12')[0]).toBe('2026-12-01');
+  expect(daysInMonthFor('2026-12')).toHaveLength(31);
+  expect(daysInMonthFor('2027-01')[0]).toBe('2027-01-01');
+  expect(daysInMonthFor('2026-02')).toHaveLength(28);
+  expect(daysInMonthFor('2024-02')).toHaveLength(29);
+  expect(daysInMonth).toEqual(daysInMonthFor(payrollMonthNow()));
+  expect(timesheetMapFromRows([
+    {staffId: 5, day: '2026-12-01'},
+    {staffId: 5, day: '1'},
+  ])).toEqual({'5-2026-12-01': true});
+});
 
 test('builds a QR image in the browser without a foreign service', () => {
   const image = generateQR('otpauth://totp/Stroyka:person@example.test?secret=LOCALONLY', 180);

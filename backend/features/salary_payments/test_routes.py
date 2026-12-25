@@ -187,6 +187,25 @@ class SalaryPaymentsRoutesTest(unittest.TestCase):
         self.assertEqual(delete_params, (3, 4, 5))
         self.assertEqual(conn.commits, 1)
 
+    def test_second_ordinary_payment_for_same_staff_month_company_is_blocked(self):
+        app, conn, cursor = build([
+            {"row": {"id": 5, "name": "Точный мастер"}},
+            {"rows": []},
+            {"rows": [{"id": 9, "amount": 100}]},
+        ])
+        with self.assertRaises(HTTPException) as blocked:
+            call(app.routes[("POST", "/salary-payments")], data={
+                "staffId": 5,
+                "expectedToolState": digest({"company": 4, "staff": 5, "month": "2026-07", "rows": []}),
+                "toolDeductionAmount": 0,
+                "month": "2026-07",
+                "amount": 100,
+            })
+        self.assertEqual(blocked.exception.status_code, 409)
+        self.assertIn("уже записана", blocked.exception.detail)
+        self.assertEqual(conn.rollbacks, 1)
+        self.assertTrue(any("FOR UPDATE" in sql for sql, _params in cursor.calls))
+
     def test_aggregate_mode_is_rejected_before_salary_read(self):
         app, _conn, cursor = build(context={"mode": "aggregate"})
         with self.assertRaises(HTTPException) as ctx:
