@@ -189,12 +189,12 @@ export function createProjectOperationActions({
     return true;
   };
 
-  const saveWeather = () => {
-    if (!newWeather.projectName || !newWeather.date) return false;
+  const saveWeather = (draft = newWeather) => {
+    if (!draft?.projectName || !draft.date || !Number.isSafeInteger(Number(draft.projectId)) || Number(draft.projectId)<=0) return false;
     return (async()=>{
-      const saved=await saveCompanyRecord({...newWeather,kind:'weather',
-        temperature:Number(newWeather.temperature||0),windSpeed:Number(newWeather.windSpeed||0)});
-      if(saved) setNewWeather(createWeatherForm());
+      const saved=await saveCompanyRecord({...draft,kind:'weather',
+        temperature:Number(draft.temperature||0),windSpeed:Number(draft.windSpeed||0)});
+      if(saved && draft===newWeather) setNewWeather(createWeatherForm());
       return saved;
     })();
   };

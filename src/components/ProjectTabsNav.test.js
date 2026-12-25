@@ -36,3 +36,11 @@ test('keeps a newly selected journal tab inside the scroller on a narrow screen'
   rerender(nav('Предписания'));
   expect(row.scrollLeft).toEqual(110);
 });
+
+
+test.each(['главный_инженер','прораб'])('both work journal and weather are in Works for %s',role=>{
+  const groups=projectTabGroupsForRole(role);
+  expect(groups.find(group=>group.id==='work').tabs).toEqual(expect.arrayContaining(['Производство работ','Погода']));
+  expect(groups.find(group=>group.id==='journals').tabs).not.toContain('Производство работ');
+  expect(groups.find(group=>group.id==='journals').hiddenTabs||[]).not.toContain('Погода');
+});

@@ -108,7 +108,7 @@ test('mobile Control highlights the legacy journal page and opens the permitted 
 test.each(['директор','зам_директора','главный_инженер','прораб'])('one Objects entry covers estimates for %s',role=>{
   const rows = buildAppMenuItems().filter(row=>ROLES[role].includes(row.id));
   const menu = groupMenuItems(rows,role).flatMap(group=>group.items);
-  expect(menu.find(row=>row.id==='projects').pageIds).toEqual(['projects','estimates']);
+  expect(menu.find(row=>row.id==='projects').pageIds).toEqual(['projects','estimates',...(ROLES[role].includes('weather')?['weather']:[])]);
   expect(isMenuItemActive(menu.find(row=>row.id==='projects'),'estimates')).toBe(true);
   expect(menu.find(row=>row.id==='estimates')).toBeUndefined();
   expect(groupMenuItems(rows.filter(row=>row.id==='estimates'),role)[0].items[0].id).toBe('estimates');
@@ -136,4 +136,14 @@ test('company settings have one standalone menu entry and the old settings desti
   fireEvent.click(settings);
   expect(navigateTo).toHaveBeenCalledWith('settings');
   expect(close).toHaveBeenCalledWith(false);
+});
+
+
+test.each(['главный_инженер','прораб'])('weather is covered by Objects while its existing destination is retained for %s',role=>{
+  const rows=buildAppMenuItems().filter(row=>ROLES[role].includes(row.id));
+  expect(rows.find(row=>row.id==='weather')).toBeDefined();
+  const grouped=groupMenuItems(rows,role).flatMap(group=>group.items);
+  expect(grouped.find(row=>row.id==='weather')).toBeUndefined();
+  expect(isMenuItemActive(grouped.find(row=>row.id==='projects'),'weather')).toBe(true);
+  expect(groupMenuItems(rows.filter(row=>row.id==='weather'),role)[0].items[0].id).toBe('weather');
 });
