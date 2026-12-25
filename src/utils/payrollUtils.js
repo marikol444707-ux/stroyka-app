@@ -1,6 +1,8 @@
 export const STANDARD_DAY_HOURS = 8;
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_NUMBER = /^\d{1,2}$/;
+const MONTH = /^\d{4}-\d{2}$/;
 
 const payTypeKind = value => {
   const text = String(value || '').trim().toLowerCase();
@@ -11,28 +13,47 @@ const payTypeKind = value => {
 
 export const isIsoTimesheetDay = day => ISO_DAY.test(String(day || ''));
 
-const timesheetValue = (staffId, day, timesheet = {}) => {
-  if (!isIsoTimesheetDay(day)) return undefined;
-  return timesheet[`${staffId}-${day}`];
+export const isRealIsoTimesheetDay = day => {
+  const text = String(day || '');
+  if (!ISO_DAY.test(text)) return false;
+  const [year, month, date] = text.split('-').map(Number);
+  const value = new Date(Date.UTC(year, month - 1, date));
+  return value.getUTCFullYear() === year && value.getUTCMonth() === month - 1 && value.getUTCDate() === date;
+};
+
+export const timesheetDayKey = (day, month = '') => {
+  const text = String(day || '');
+  if (isRealIsoTimesheetDay(text)) return text;
+  if (DAY_NUMBER.test(text) && MONTH.test(String(month || ''))) {
+    const iso = `${month}-${text.padStart(2, '0')}`;
+    return isRealIsoTimesheetDay(iso) ? iso : '';
+  }
+  return '';
+};
+
+const timesheetValue = (staffId, day, timesheet = {}, month = '') => {
+  const iso = timesheetDayKey(day, month);
+  if (!iso) return undefined;
+  return timesheet[`${staffId}-${iso}`];
 };
 
 const scopedTimesheetDays = (days = [], month = '') => (
-  (days || []).filter(day => isIsoTimesheetDay(day) && (!month || String(day).slice(0, 7) === month))
+  (days || []).map(day => timesheetDayKey(day, month)).filter(day => day && (!month || day.slice(0, 7) === month))
 );
 
 export const workedDaysForStaff = (staffId, timesheet = {}, days = [], month = '') => (
-  scopedTimesheetDays(days, month).filter(day => timesheetValue(staffId, day, timesheet)).length
+  scopedTimesheetDays(days, month).filter(day => timesheetValue(staffId, day, timesheet, month)).length
 );
 
 export const confirmedHoursForStaff = (staffId, timesheet = {}, days = [], month = '') => {
   const scopedDays = scopedTimesheetDays(days, month);
   const keys = scopedDays.length
-    ? scopedDays.map(day => [`${staffId}-${day}`, timesheetValue(staffId, day, timesheet)])
+    ? scopedDays.map(day => [day, timesheetValue(staffId, day, timesheet, month)])
     : Object.entries(timesheet || {}).filter(([key]) => {
       if (!key.startsWith(`${staffId}-`)) return false;
       const day = key.slice(String(staffId).length + 1);
-      return isIsoTimesheetDay(day) && (!month || day.slice(0, 7) === month);
-    });
+      return isRealIsoTimesheetDay(day) && (!month || day.slice(0, 7) === month);
+    }).map(([key, value]) => [key, value]);
   return keys.reduce((sum, [, value]) => {
     if (!value) return sum;
     const hours = value === true ? STANDARD_DAY_HOURS : Number(value);

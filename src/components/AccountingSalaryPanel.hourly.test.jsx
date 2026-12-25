@@ -1,10 +1,11 @@
 import React from 'react';
 import {render, screen, waitFor} from '@testing-library/react';
 import AccountingSalaryPanel from './AccountingSalaryPanel';
-import { daysInMonthFor } from '../utils/appRuntimeUtils';
+import { daysInMonth, daysInMonthFor, timesheetMapFromRows } from '../utils/appRuntimeUtils';
 
-const days = daysInMonthFor('2026-12').slice(0, 20);
-const timesheet = Object.fromEntries(days.map(day => [`100-${day}`, true]));
+const timesheet = timesheetMapFromRows(
+  daysInMonthFor('2026-12').slice(0, 20).map(day => ({ staffId: 100, day })),
+);
 
 test('hourly salary uses confirmed hours instead of the bare rate', async () => {
   global.fetch = jest.fn(async () => ({ok: true, json: async () => ({
@@ -14,7 +15,7 @@ test('hourly salary uses confirmed hours instead of the bare rate', async () => 
     piecework={[]} listSearch="" matchSearch={() => true} salaryMonth="2026-12"
     companyContext={{mode: 'company', selectedCompanyId: 4}}
     staff={[{id: 100, companyId: 4, name: 'Иван', salary: 500, payType: 'почасово', employmentType: 'Штат'}]}
-    timesheet={timesheet} daysInMonth={days} salaryPayments={[]} />);
+    timesheet={timesheet} daysInMonth={daysInMonth} salaryPayments={[]} />);
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   expect(screen.getByText('Начислено').parentElement.querySelector('b')).toHaveTextContent('80 000,00 ₽');
 });
@@ -27,7 +28,7 @@ test('hourly salary from December marks is zero after switching to January', asy
     piecework={[]} listSearch="" matchSearch={() => true} salaryMonth="2027-01"
     companyContext={{mode: 'company', selectedCompanyId: 4}}
     staff={[{id: 100, companyId: 4, name: 'Иван', salary: 500, payType: 'почасово', employmentType: 'Штат'}]}
-    timesheet={timesheet} daysInMonth={daysInMonthFor('2027-01')} salaryPayments={[]} />);
+    timesheet={timesheet} daysInMonth={daysInMonth} salaryPayments={[]} />);
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   expect(screen.getByText('Начислено').parentElement.querySelector('b')).toHaveTextContent('0,00 ₽');
 });
