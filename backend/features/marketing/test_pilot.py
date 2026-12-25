@@ -85,6 +85,30 @@ class PilotTests(unittest.TestCase):
         h={'X-Company-Id':str(self.viewer['companyId']),'X-Company-Mode':'company',**headers}
         return self.client.put(VIEW+'/'+(ticket or str(uuid4())),headers=h,json={'action':action})
 
+    def test_demo_offer_is_explicitly_test_only_and_does_not_publish_or_bill(self):
+        with closing(self.connection()) as db, db.cursor() as cur:
+            # Check the actual insert, independently of the default on a fresh schema.
+            cur.execute("""ALTER TABLE marketing_pilot_issues ALTER COLUMN is_test DROP DEFAULT;
+                           CREATE TABLE projects(id int, company_id int, name text, public_show_on_site bool);
+                           INSERT INTO projects VALUES(7,11,'Образец',TRUE);
+                           CREATE TABLE marketing_publications(id int, title text, status text);
+                           INSERT INTO marketing_publications VALUES(1,'Образец','Черновик')""")
+            self.assertEqual(self.launch().status_code, 200)
+            ticket = str(uuid4())
+            self.assertTrue(self.issue('offer', ticket).json()['available'])
+            self.assertTrue(self.issue('visible', ticket).json()['available'])
+            self.assertTrue(self.issue('details', ticket).json()['available'])
+            cur.execute("SELECT is_test, seen_at IS NOT NULL FROM marketing_pilot_issues")
+            self.assertEqual(cur.fetchall(), [(True, True)])
+            cur.execute("SELECT * FROM projects")
+            self.assertEqual(cur.fetchall(), [(7, 11, 'Образец', True)])
+            cur.execute("SELECT * FROM marketing_publications")
+            self.assertEqual(cur.fetchall(), [(1, 'Образец', 'Черновик')])
+            cur.execute("""SELECT (SELECT count(*) FROM platform_billing_documents),
+                                  (SELECT count(*) FROM platform_company_features),
+                                  (SELECT count(*) FROM marketing_requests)""")
+            self.assertEqual(cur.fetchone(), (0, 0, 0))
+
     def test_role_matrix_and_demo_eligibility(self):
         self.assertEqual([c['id'] for c in self.client.get(ADMIN).json()['companies']], [11,12])
         for changes in (dict(companyId=13),dict(companyId=14),dict(confirmed=False),dict(version=2),

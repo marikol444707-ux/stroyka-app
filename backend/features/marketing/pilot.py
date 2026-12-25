@@ -232,8 +232,8 @@ def register_pilot(app, get_db, require_roles, scoped_user, audit):
             if not row:
                 return {'available': False}
             if action == 'offer':
-                cur.execute("""INSERT INTO marketing_pilot_issues(id,company_id,viewer_id,campaign_id,issued_day)
-                               VALUES(%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
+                cur.execute("""INSERT INTO marketing_pilot_issues(id,company_id,viewer_id,campaign_id,issued_day,is_test)
+                               VALUES(%s,%s,%s,%s,%s,TRUE) ON CONFLICT DO NOTHING""",
                             (issue, cid, uid, row['id'], day))
                 if not cur.rowcount:
                     return {'available': False}
