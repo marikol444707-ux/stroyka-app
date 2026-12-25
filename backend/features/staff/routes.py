@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from typing import Optional
 
 try:
-    from backend.auth import hash_password, _revoke_user_sessions
+    from backend.auth import hash_password, _revoke_user_sessions, _role_requires_2fa
     from backend.features.personal_data.masking import (
         PURPOSE_ACTIONS,
         access_description,
@@ -31,8 +31,12 @@ try:
         current_staff_assignment_names,
         remember_removed_project_assignments,
     )
+    from backend.features.staff.assignment_sync import (
+        apply_staff_assignment_change,
+        lock_staff_assignment_targets,
+    )
 except ModuleNotFoundError:
-    from auth import hash_password, _revoke_user_sessions
+    from auth import hash_password, _revoke_user_sessions, _role_requires_2fa
     from features.personal_data.masking import (
         PURPOSE_ACTIONS,
         access_description,
@@ -42,6 +46,10 @@ except ModuleNotFoundError:
     from features.staff.assignment_history import (
         current_staff_assignment_names,
         remember_removed_project_assignments,
+    )
+    from features.staff.assignment_sync import (
+        apply_staff_assignment_change,
+        lock_staff_assignment_targets,
     )
 
 
@@ -88,6 +96,12 @@ class StaffModel(BaseModel):
     systemRole: Optional[str] = ""
     assignedProjects: list[str] = Field(default_factory=list)
     assignedPackages: list[str] = Field(default_factory=list)
+
+
+class StaffAssignmentsModel(BaseModel):
+    assignedProjects: list[str] = Field(default_factory=list)
+    assignedPackages: Optional[list[str]] = None
+    systemRole: Optional[str] = None
 
 
 def register_staff_module(app, deps):
@@ -950,6 +964,54 @@ def register_staff_module(app, deps):
                 s.project or "",
             )
             return {"ok": True, "access": access}
+        except BaseException:
+            conn.rollback()
+            raise
+        finally:
+            cur.close()
+            conn.close()
+
+    @app.put("/staff/{staff_id}/assignments")
+    def update_staff_assignments(
+        staff_id: int,
+        data: StaffAssignmentsModel,
+        x_company_id: Optional[str] = Header(None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(None, alias="X-Company-Mode"),
+        _current_user: dict = Depends(require_roles(*staff_manage_roles)),
+    ):
+        conn = get_db()
+        conn.autocommit = False
+        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        try:
+            actor = _selected_actor(
+                cur, _current_user, "write", x_company_id, x_company_mode,
+                staff_manage_roles,
+            )
+            if actor is None:
+                raise HTTPException(status_code=403, detail="Недостаточно прав для сотрудников")
+            company_id = actor["companyId"]
+            lock_staff_assignment_targets(cur, company_id, staff_id)
+            result = apply_staff_assignment_change(
+                cur,
+                company_id,
+                staff_id,
+                assigned_projects=data.assignedProjects,
+                assigned_packages=data.assignedPackages,
+                system_role=data.systemRole,
+                actor=actor,
+                revoke_sessions=_revoke_user_sessions,
+                requires_2fa=_role_requires_2fa,
+            )
+            conn.commit()
+            log_audit(
+                _actor_name(actor), actor.get("role", ""),
+                "update",
+                "staff",
+                staff_id,
+                "Обновлены назначения сотрудника",
+                result.get("project") or "",
+            )
+            return {"ok": True, **result}
         except BaseException:
             conn.rollback()
             raise

@@ -6,7 +6,7 @@ import { customerProjectRecord } from './projectSelection';
 const invalid = () => { throw new Error('Не все подтверждённые работы связаны с актуальными условиями. Подрядчику нужно проверить строки и объёмы перед формированием расчёта.'); };
 const positive = value => Number.isFinite(Number(value)) && Number(value) > 0;
 
-export function customerActRows(project, estimates = [], journal = [], offers = [], previous = []) {
+export function customerActRows(project, estimates = [], journal = [], offers = [], previous = [], options = {}) {
   if (estimates.some(row => row.sectionsLoaded !== true || !customerProjectRecord(row, project))
       || new Set(estimates.map(estimatePackage)).size !== estimates.length) invalid();
   const lines = new Map();
@@ -27,9 +27,18 @@ export function customerActRows(project, estimates = [], journal = [], offers = 
     && ['Утверждено', 'Утверждено отдельной допработой'].includes(row.status)).map(row => [Number(row.id), row]));
   const grouped = new Map();
   const prior=new Set(previous);
+  const priorIds = new Set();
+  const currentIds = new Set();
   for (const entry of [...previous, ...journal]) {
     if (!customerProjectRecord(entry, project) || entry.status !== 'Подтверждено') continue;
-    if (!acceptId(entry) || !positive(entry.quantity)) invalid();
+    const split = options.allowQuantitySplit === true;
+    const id = entry.id;
+    if (split && id != null) {
+      const bucket = prior.has(entry) ? priorIds : currentIds;
+      if (bucket.has(Number(id))) invalid();
+      bucket.add(Number(id));
+    } else if (!acceptId(entry)) invalid();
+    if (!positive(entry.quantity)) invalid();
     let line, key;
     if (entry.unexpectedWorkId) {
       const offer = extra.get(Number(entry.unexpectedWorkId));

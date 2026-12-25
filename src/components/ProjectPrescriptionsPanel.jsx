@@ -2,6 +2,8 @@ import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { Check, Plus, X } from 'lucide-react';
 import { API } from '../api';
+import { AssignmentLink } from '../features/notifications/AssignmentLink';
+import { openOrCreateSourceAssignment, sourceAssignmentPayload } from '../features/assignments/openSourceAssignment';
 
 export default function ProjectPrescriptionsPanel({
   projectId,
@@ -22,7 +24,13 @@ export default function ProjectPrescriptionsPanel({
   btnGr,
   badge,
   doPrint,
+  createAiTask,
+  navigateTo,
+  user,
+  companyId,
 }) {
+  const linkState = React.useContext(AssignmentLink);
+  const setAssignmentLink = Array.isArray(linkState) ? linkState[1] : null;
   const prescriptions = prescriptionsList.filter(item => (
     projectId && item.projectId ? Number(item.projectId) === Number(projectId) : String(item.projectName || '').trim() === String(projectName || '').trim()
   ));
@@ -128,6 +136,23 @@ export default function ProjectPrescriptionsPanel({
                 const html = '<h2>Предписание' + (item.number ? ' № ' + item.number : '') + '</h2><p>Объект: ' + (item.projectName || projectName || '') + '</p><p>' + (item.violation || '') + '</p><p>Срок: ' + (item.deadline || '—') + '</p><p>Статус: ' + (item.status || 'Открыто') + '</p>';
                 if (typeof doPrint === 'function') doPrint(html);
               }} style={{...btnG, padding: '4px 8px', fontSize: '11px'}}>Распечатать</button>
+              {typeof createAiTask === 'function' && item.status !== 'Закрыто' && (
+                <button type="button" disabled={busy} style={{...btnO, padding: '4px 8px', fontSize: '11px'}}
+                  onClick={() => openOrCreateSourceAssignment({
+                    createAiTask, navigateTo, setAssignmentLink, user, companyId: companyId || item.companyId,
+                    payload: sourceAssignmentPayload({
+                      projectName: item.projectName || projectName,
+                      title: 'Предписание' + (item.number ? ' №' + item.number : ''),
+                      description: item.violation || '',
+                      assignedRole: 'прораб',
+                      assignedTo: item.responsible || '',
+                      dueDate: String(item.deadline || '').slice(0, 10),
+                      sourceType: 'prescription',
+                      sourceId: item.id,
+                      prescriptionId: item.id,
+                    }),
+                  })}>Поручение</button>
+              )}
               {['Открыто','В работе'].includes(item.status) && <div style={{display:'grid', gap:8, flexBasis:'100%', minWidth:0, gridTemplateColumns:'minmax(0,1fr)'}}>
                 <textarea style={{...inp, width:"100%", minWidth:0, boxSizing:"border-box", minHeight:72, resize:"vertical"}} aria-label="Комментарий об устранении" placeholder="Что исправлено" value={answers[item.id]?.note||''}
                   onChange={e=>setAnswers({...answers,[item.id]:{...answers[item.id],note:e.target.value}})}/>

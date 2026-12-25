@@ -22,6 +22,13 @@ test('documents expose only published exact-owner records and safe attachment pa
   expect(screen.getAllByRole('link')).toHaveLength(1);
   expect(screen.getByRole('link').getAttribute('href')).toBe('/tenant-files/1/content');
 });
+test('customer does not see an unsigned KS draft or its scan', () => {
+  const draft={id:8,companyId:2,projectId:3,side:'customer',docType:'Акт КС-2',number:'8',
+    signStatus:'На подписи',scanUrl:'/tenant-files/8/content'};
+  render(<CustomerDocuments {...base} loadState={{documents:ready,letters:ready}} documents={[draft]}/>);
+  expect(screen.queryByText(/КС-2/)).toBeNull();
+  expect(screen.queryByRole('link')).toBeNull();
+});
 test('customer sees frozen KS parties and the exact contract basis', () => {
   const doc={id:6,companyId:2,projectId:3,side:'customer',docType:'Акт КС-2',number:'2',
     signStatus:'Подписан',scanUrl:'/tenant-files/6/content',partySnapshot:{

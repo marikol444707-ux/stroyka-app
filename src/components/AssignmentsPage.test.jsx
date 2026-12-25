@@ -6,6 +6,25 @@ jest.mock('../features/assignment-daily-drafts/AssignmentDailyDraftPreviewPanel'
   <div>Дублирующий черновик назначений</div>
 ));
 
+test('executor sees my tasks and a manager sees review and overdue filters', () => {
+  const tasks = [
+    {id: 1, companyId: 2, title: 'Моя работа', status: 'Новое', assignedRole: 'прораб', assignedTo: 'Пётр'},
+    {id: 2, companyId: 2, title: 'Чужой отчёт', status: 'На проверке', assignedRole: 'мастер', assignedTo: 'Иван',
+      latestReport: {id: 9, authorId: 4, text: 'Готово'}},
+  ];
+  const executor = render(<AssignmentsPage C={{}} user={{id: 3, name: 'Пётр', role: 'прораб', companyId: 2}}
+    aiTasks={tasks} projects={[]} users={[]}/>);
+  expect(screen.getByText('Мои задачи')).toBeInTheDocument();
+  expect(screen.getByText('Моя работа')).toBeInTheDocument();
+  expect(screen.queryByText('Чужой отчёт')).toBeNull();
+  executor.unmount();
+  render(<AssignmentsPage C={{}} user={{id: 8, name: 'Автор', role: 'директор', companyId: 2}}
+    aiTasks={tasks} projects={[]} users={[]}/>);
+  expect(screen.getAllByText('На проверке').length).toBeGreaterThan(0);
+  expect(screen.getByText('Просрочены')).toBeInTheDocument();
+  expect(screen.getByText('Чужой отчёт')).toBeInTheDocument();
+});
+
 test('keeps brigade work assignment out of the general поручения page', () => {
   render(
     <AssignmentsPage
@@ -122,13 +141,16 @@ test.each(['rejected', 'offline'])('only retries unconfirmed assignments after a
   const createAiTask = jest.fn().mockResolvedValue({id:3}).mockResolvedValueOnce({id:1});
   if (failure === 'offline') createAiTask.mockRejectedValueOnce(new Error('offline'));
   else createAiTask.mockResolvedValueOnce(null);
-  render(<AssignmentsPage C={{}} user={{role:'директор'}} projects={[{id:1, name:'Лицей'}]} createAiTask={createAiTask}/>);
+  render(<AssignmentsPage C={{}} user={{role:'директор'}} projects={[{id:1, name:'Лицей'}]}
+    users={[{id:1,name:'Директор',role:'директор'}]} createAiTask={createAiTask}/>);
   fireEvent.click(screen.getByRole('button', {name:'Поручение'}));
   fireEvent.change(screen.getByLabelText('Объект поручения'), {target:{value:'Лицей'}});
   fireEvent.click(screen.getByText('Еще поручение'));
   const titles = screen.getAllByPlaceholderText('Что нужно сделать');
   fireEvent.change(titles[0], {target:{value:'Снять размеры'}});
   fireEvent.change(titles[1], {target:{value:'Сдать акт'}});
+  screen.getAllByLabelText('Исполнитель').forEach(select => fireEvent.change(select, {target:{value:'Директор'}}));
+  screen.getAllByLabelText('Срок поручения').forEach(input => fireEvent.change(input, {target:{value:'2026-12-31'}}));
   fireEvent.click(screen.getByText('Создать 2'));
   expect(screen.getByLabelText('Объект поручения')).toBeDisabled();
   expect(await screen.findByRole('alert')).toBeInTheDocument();
@@ -174,6 +196,38 @@ test.each(['empty','error'])('failed upload requires an explicit decision (%s)',
   expect(screen.getByPlaceholderText('Краткий отчет по поручению')).toHaveValue('Готово');
 });
 
+test('retrying a report reuses the key only for the same contents', async () => {
+  const submitAiTaskReport = jest.fn()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({id: 9});
+  render(<AssignmentsPage C={{}} user={{role:'прораб'}} aiTasks={[{id:8, title:'Осмотр', status:'В работе', assignedRole:'прораб'}]}
+    submitAiTaskReport={submitAiTaskReport}/>);
+  fireEvent.change(screen.getByPlaceholderText('Краткий отчет по поручению'), {target:{value:'Готово'}});
+  fireEvent.click(screen.getByRole('button', {name:'Отправить отчет'}));
+  await waitFor(() => expect(submitAiTaskReport).toHaveBeenCalledTimes(1));
+  const firstKey = submitAiTaskReport.mock.calls[0][1].requestKey;
+  fireEvent.click(await screen.findByRole('button', {name:'Отправить отчет'}));
+  await waitFor(() => expect(submitAiTaskReport).toHaveBeenCalledTimes(2));
+  expect(submitAiTaskReport.mock.calls[1][1].requestKey).toBe(firstKey);
+});
+
+test('editing a report after a failed send issues a new request key', async () => {
+  const submitAiTaskReport = jest.fn()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({id: 9});
+  render(<AssignmentsPage C={{}} user={{role:'прораб'}} aiTasks={[{id:8, title:'Осмотр', status:'В работе', assignedRole:'прораб'}]}
+    submitAiTaskReport={submitAiTaskReport}/>);
+  fireEvent.change(screen.getByPlaceholderText('Краткий отчет по поручению'), {target:{value:'Готово'}});
+  fireEvent.click(screen.getByRole('button', {name:'Отправить отчет'}));
+  await waitFor(() => expect(submitAiTaskReport).toHaveBeenCalledTimes(1));
+  const firstKey = submitAiTaskReport.mock.calls[0][1].requestKey;
+  fireEvent.change(await screen.findByPlaceholderText('Краткий отчет по поручению'), {target:{value:'Готово, фото приложено'}});
+  fireEvent.click(await screen.findByRole('button', {name:'Отправить отчет'}));
+  await waitFor(() => expect(submitAiTaskReport).toHaveBeenCalledTimes(2));
+  expect(submitAiTaskReport.mock.calls[1][1].requestKey).not.toBe(firstKey);
+  expect(submitAiTaskReport.mock.calls[1][1].text).toBe('Готово, фото приложено');
+});
+
 test('selecting a person first retains their role and user ID', async () => {
   const createAiTask = jest.fn().mockResolvedValue({id:7});
   render(<AssignmentsPage C={{}} user={{role:'директор'}} projects={[{id:1,name:'Лицей'}]}
@@ -182,6 +236,7 @@ test('selecting a person first retains their role and user ID', async () => {
   fireEvent.change(screen.getByLabelText('Объект поручения'),{target:{value:'Лицей'}});
   fireEvent.change(screen.getByPlaceholderText('Что нужно сделать'),{target:{value:'Сверка'}});
   fireEvent.change(screen.getByLabelText('Исполнитель'),{target:{value:'Заместитель А'}});
+  fireEvent.change(screen.getByLabelText('Срок поручения'),{target:{value:'2026-12-31'}});
   expect(screen.getByLabelText('Роль исполнителя')).toHaveValue('зам_директора');
   fireEvent.click(screen.getByText('Создать'));
   await waitFor(() => expect(screen.queryByText('Новое поручение')).toBeNull());

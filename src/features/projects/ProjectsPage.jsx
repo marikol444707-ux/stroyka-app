@@ -75,7 +75,7 @@ export default function ProjectsPage({ ctx }) {
     setNewTbEntry, setNewWarrantyDefect, setProjectAiSummaries, setProjectChatMessage,
     setRejectingEntry, setSelectedBrigadeContract, setSelectedChecklist, setShowAccountableForm, setShowArchive, setShowBalanceDetails,
     setShowBrigadeForm, setShowBrigadePayModal, setShowDocForm, setShowForm, setShowJournalTableModal, setShowLetterForm, setShowPhotoModal,
-    setUploadingDoc, setUploadingLetter, setWarrantyEditForm,
+    setUploadingDoc, setUploadingLetter, setWarrantyEditForm, createAiTask,
     showArchive, showBalanceDetails, showBrigadeForm, showDocForm, showForm, showStatement, showLetterForm,
     showPreview, staff, submitAiTaskReport, supervisorActs, supplierInvoices,
     tbJournal, tbl, tblC, tblH, toNum, toggleChecklistItem, updateAiFinding,
@@ -319,6 +319,8 @@ export default function ProjectsPage({ ctx }) {
                         updateAiTask={updateAiTask}
                         uploadPhoto={uploadPhoto}
                         user={user}
+                        createAiTask={createAiTask}
+                        navigateTo={navigateTo}
                       />
                     )}
 
@@ -683,6 +685,10 @@ export default function ProjectsPage({ ctx }) {
                         btnG={btnG}
                         btnGr={btnGr}
                         badge={badge}
+                        createAiTask={createAiTask}
+                        navigateTo={navigateTo}
+                        user={user}
+                        companyId={p.companyId ?? p.company_id ?? ctx.companyContext?.selectedCompanyId}
                       />
                     )}
 
@@ -771,6 +777,7 @@ export default function ProjectsPage({ ctx }) {
                         [ctx.interimActs,'Акт исполнителя'],[ctx.hiddenActs,'АОСР'],[projectLetters,'Письмо']]
                         .flatMap(([rows,kind])=>(rows||[]).map(row=>({...row,kind})))}
                       projectDocuments={projectDocuments}
+                      workJournal={workJournal}
                       newProjectDoc={newProjectDoc}
                       setNewProjectDoc={setNewProjectDoc}
                       showDocForm={showDocForm}
@@ -788,6 +795,8 @@ export default function ProjectsPage({ ctx }) {
                       btnG={btnG}
                       btnB={btnB}
                       btnR={btnR}
+                      createAiTask={createAiTask}
+                      navigateTo={navigateTo}
                     />
                   )}
                   {activeProjectTab==='✉️ Переписка'&&(
@@ -821,7 +830,7 @@ export default function ProjectsPage({ ctx }) {
                       Eye={Eye}
                       btnO={btnO}
                       card={card}
-                      description="Черновик по смете заказчика. Учитываются подтверждённые работы из подписанных актов и принятые объёмы допработ."
+                      description="Черновик по смете заказчика. Показывает ранее включённые объёмы и остаток после предыдущих КС-2. Подписи сторон и подтверждение директора фиксируются отдельно в реестре."
                       icon="📄"
                       openLabel="КС-2"
                       onOpen={()=>showStatement('КС-2',p)}
@@ -834,7 +843,7 @@ export default function ProjectsPage({ ctx }) {
                       Eye={Eye}
                       btnO={btnO}
                       card={card}
-                      description="Стоимость по тем же объёмам и расценкам заказчика, что и в КС-2. Период и реквизиты можно указать в бухгалтерии."
+                      description="Справка по подтверждённым КС-2 одного договора. Сумма КС-3 не складывается повторно с этими актами. Оплата учитывается только по КС-3."
                       icon="📋"
                       openLabel="КС-3"
                       onOpen={()=>showStatement('КС-3',p)}

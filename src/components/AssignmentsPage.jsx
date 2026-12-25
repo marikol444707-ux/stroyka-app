@@ -1,6 +1,7 @@
 import SubmitButton from './common/SubmitButton';
 import React from 'react';
 import { AssignmentLink } from '../features/notifications/AssignmentLink';
+import { RecordFocus } from '../features/navigation/RecordFocus';
 import {API as DEFAULT_API} from '../api';
 import useProtectedFileObjectUrl from '../features/uploads/useProtectedFileObjectUrl';
 import {
@@ -157,6 +158,8 @@ export const isTaskOverdue = (task, today = moscowDateKey(new Date())) => {
 
 function TaskReportForm({ C, btnG, btnO, inp, isMobile, submitAiTaskReport, task, uploadPhoto }) {
   const fileInputRef = React.useRef(null);
+  const requestKeyRef = React.useRef('');
+  const requestPayloadRef = React.useRef('');
   const [text, setText] = React.useState('');
   const [attachments, setAttachments] = React.useState([]);
   const [sending, setSending] = React.useState(false);
@@ -195,14 +198,28 @@ function TaskReportForm({ C, btnG, btnO, inp, isMobile, submitAiTaskReport, task
     if (typeof submitAiTaskReport !== 'function') return;
     setSending(true);
     try {
+      const payloadKey = JSON.stringify({
+        text: clean(text),
+        attachments: attachments.map(item => item.url || ''),
+      });
+      if (requestKeyRef.current && requestPayloadRef.current !== payloadKey) {
+        requestKeyRef.current = '';
+      }
+      if (!requestKeyRef.current) {
+        requestKeyRef.current = 'report-' + task.id + '-' + Date.now();
+        requestPayloadRef.current = payloadKey;
+      }
       const result = await submitAiTaskReport(task.id, {
         text,
         attachments,
         nextStatus: REVIEW_STATUS,
+        requestKey: requestKeyRef.current,
       });
       if (result) {
         setText('');
         setAttachments([]);
+        requestKeyRef.current = '';
+        requestPayloadRef.current = '';
       }
     } finally {
       setSending(false);
@@ -474,14 +491,23 @@ export default function AssignmentsPage({
     () => (projects || []).filter(project => !project.archived && project.status !== 'Завершён'),
     [projects],
   );
-  const [filters, setFilters] = React.useState({ scope: 'open', project: '', status: '', role: '', search: '' });
+  const leadership = ['директор', 'зам_директора'].includes(user?.role || selectedCompanyRole || '');
+  const [filters, setFilters] = React.useState({
+    scope: leadership ? 'review' : 'mine', project: '', status: '', role: '', search: '',
+  });
   const [link, setLink] = React.useContext(AssignmentLink);
+  const focusState = React.useContext(RecordFocus);
+  const focus = Array.isArray(focusState) ? focusState[0] : null;
+  const setFocus = Array.isArray(focusState) ? focusState[1] : null;
   React.useLayoutEffect(() => {
-    if (!link) return;
-    setLink(null);
-    if (link.userId !== user?.id || Number(link.companyId) !== Number(user?.companyId)) return;
-    setFilters({scope: 'all', project: '', status: '', role: '', search: '', link});
-  }, [link, setLink, user?.id, user?.companyId]);
+    const target = link || (focus?.recordType === 'assignment' ? {id: focus.id, companyId: focus.companyId, userId: user?.id} : null);
+    if (!target) return;
+    if (link && typeof setLink === 'function') setLink(null);
+    if (focus?.recordType === 'assignment' && typeof setFocus === 'function') setFocus(null);
+    if (target.userId && target.userId !== user?.id) return;
+    if (target.companyId && Number(target.companyId) !== Number(user?.companyId)) return;
+    setFilters({scope: 'all', project: '', status: '', role: '', search: '', link: target});
+  }, [link, setLink, focus, setFocus, user?.id, user?.companyId]);
   const [showCreate, setShowCreate] = React.useState(false);
   const [showSystemTasks, setShowSystemTasks] = React.useState(false);
   const [creating, setCreating] = React.useState(false);
@@ -499,8 +525,12 @@ export default function AssignmentsPage({
   );
 
   const assignmentTasks = React.useMemo(
-    () => (aiTasks || []).filter(task => showSystemTasks || !task.systemGenerated),
-    [aiTasks, showSystemTasks],
+    () => (aiTasks || []).filter(task => (
+      showSystemTasks
+      || !task.systemGenerated
+      || (filters.link && Number(filters.link.id) === Number(task.id))
+    )),
+    [aiTasks, showSystemTasks, filters.link],
   );
 
   React.useEffect(() => {
@@ -621,6 +651,10 @@ export default function AssignmentsPage({
     const projectName = clean(draft.projectName);
     const rows = (draft.rows || []).filter(row => clean(row.title));
     if (!projectName || rows.length === 0 || typeof createAiTask !== 'function' || creating) return;
+    if (rows.some(row => !clean(row.assignedTo) || !clean(row.dueDate))) {
+      setCreateError('Укажите одного ответственного и срок по каждому поручению.');
+      return;
+    }
     setCreateError('');
     setCreating(true);
     try {
@@ -658,7 +692,8 @@ export default function AssignmentsPage({
   };
 
   const draftRows = draft.rows || [];
-  const canSubmitDraft = clean(draft.projectName) && validDraftRows.length > 0 && !creating;
+  const canSubmitDraft = clean(draft.projectName) && validDraftRows.length > 0 && !creating
+    && validDraftRows.every(row => clean(row.assignedTo) && clean(row.dueDate));
 
   const statButton = (id, label, value) => {
     const active = filters.scope === id;
@@ -707,7 +742,7 @@ export default function AssignmentsPage({
 
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(110px, 1fr))', gap: '10px', marginBottom: '14px' }}>
         {statButton('open', 'Открытые', stats.open)}
-        {statButton('mine', 'Мои', stats.mine)}
+        {statButton('mine', 'Мои задачи', stats.mine)}
         {statButton('review', 'На проверке', stats.review)}
         {statButton('overdue', 'Просрочены', stats.overdue)}
         {statButton('all', 'Все', stats.all)}

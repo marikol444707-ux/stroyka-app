@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { formatSupportWhen, startSupportDataView } from './supportDataAccess';
+import { useSupportTimeline } from './useSupportTimeline';
 
 const EMPTY = {active: [], history: [], actors: [], requests: []};
 
@@ -18,6 +19,7 @@ export default function SupportDataAccessPanel({
   sendJson,
 }) {
   const [payload, setPayload] = useState(EMPTY);
+  const {active, history} = useSupportTimeline(payload);
   const [formCompanyId, setFormCompanyId] = useState('');
   const [filterCompanyId, setFilterCompanyId] = useState('');
   const [actorUserId, setActorUserId] = useState('');
@@ -66,7 +68,7 @@ export default function SupportDataAccessPanel({
       setReason('');
       setAllowWrite(false);
       setMinutes(60);
-      setMessage('Доступ открыт. Нажмите «Смотреть данные», чтобы войти в компанию.');
+      setMessage('Доступ открыт. Запись добавлена в журнал.');
       await load();
     } finally {
       setBusy(false);
@@ -141,9 +143,9 @@ export default function SupportDataAccessPanel({
         </label>
       </div>
 
-      <b style={{color: C.text, fontSize: '14px'}}>Активные сессии ({payload.active.length})</b>
-      {payload.active.length === 0 && <p style={{color: C.textMuted || C.textSec}}>Активных сессий нет.</p>}
-      {payload.active.map((session) => (
+      <b style={{color: C.text, fontSize: '14px'}}>Активные сессии ({active.length})</b>
+      {active.length === 0 && <p style={{color: C.textMuted || C.textSec}}>Активных сессий нет.</p>}
+      {active.map((session) => (
         <article key={session.id} style={{...card, padding: '12px', marginBottom: '8px'}}>
           <b style={{color: C.text}}>{session.companyName || ('Компания ' + session.companyId)}</b>
           <p style={{color: C.textSec, margin: '4px 0'}}>{session.reason}</p>
@@ -160,13 +162,14 @@ export default function SupportDataAccessPanel({
       ))}
 
       <b style={{color: C.text, fontSize: '14px', display: 'block', marginTop: '16px'}}>История</b>
-      {payload.history.length === 0 && <p style={{color: C.textMuted || C.textSec}}>Закрытых сессий по этому фильтру нет.</p>}
+      {history.length === 0 && <p style={{color: C.textMuted || C.textSec}}>Закрытых сессий по этому фильтру нет.</p>}
       <ul>
-        {payload.history.map((session) => (
+        {history.map((session) => (
           <li key={session.id} style={{color: C.textSec, marginBottom: '6px'}}>
             {session.companyName || session.companyId} · {session.actorName} · {formatSupportWhen(session.openedAt)} · {session.reason}
             {' '}
             <span style={badge(C.textMuted || C.textSec, C.bg, C.border)}>{session.status === 'expired' ? 'срок истёк' : 'закрыта'}</span>
+            {' '}{formatSupportWhen(session.status === 'expired' ? session.expiresAt : session.closedAt)}
           </li>
         ))}
       </ul>

@@ -14,6 +14,7 @@ import {
 import { formatRub, roundKopecks } from '../../utils/formatMoney';
 import { settlementClaimedWorkIds } from '../../utils/actedWorkJournal';
 import { confirmAction, promptAction } from '../../utils/actionDialogs';
+import { isIsoTimesheetDay } from '../../utils/appRuntimeUtils';
 
 export const canEditTimesheet = (companyContext) => companyContext?.mode !== 'all_companies';
 
@@ -381,6 +382,10 @@ export const createPersonnelActions = ({
   const toggleDay = async (staffId, day) => {
     if (!canEditTimesheet(companyContext)) {
       notify?.('Чтобы отметить день, выберите одну компанию', 'staff');
+      return;
+    }
+    if (!isIsoTimesheetDay(day)) {
+      notify?.('День табеля должен быть датой выбранного месяца', 'staff');
       return;
     }
     try {

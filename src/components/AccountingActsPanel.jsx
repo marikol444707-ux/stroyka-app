@@ -1,7 +1,7 @@
 import { checkedWrite } from '../utils/checkedWrite';
 import SubmitButton from './common/SubmitButton';
 import RegistryExcel from './RegistryExcel';
-import { actRemaining, actAdvance, actRetention, actToolDeduction, isDailyReport, actLabel, actRegistryRow } from '../utils/actSettlement';
+import { actRemaining, actAdvance, actRetention, actToolDeduction, isDailyReport, isDraftAct, isReviewedAct, actPlanAmount, actLabel, actRegistryRow, canSignAct } from '../utils/actSettlement';
 import {brigadeBalance, balanceMoney} from './brigadeBalance';
 import React from 'react';
 import {
@@ -65,8 +65,17 @@ export default function AccountingActsPanel({
 }) {
   const [settlementContract, setSettlementContract] = React.useState(null);
   const [actionError, setActionError] = React.useState('');
+  const [statusFilter, setStatusFilter] = React.useState('all');
   const isFinanceUser = typeof isFinanceRole === 'function' ? isFinanceRole() : Boolean(isFinanceRole);
-  const filteredInterimActs = (interimActs || []).filter(act => matchSearch(listSearch, act.masterName, act.project));
+  const filteredInterimActs = (interimActs || []).filter(act => {
+    if (!matchSearch(listSearch, act.masterName, act.project)) return false;
+    if (statusFilter === 'all') return true;
+    if (statusFilter === 'draft') return isDraftAct(act);
+    if (statusFilter === 'reviewed') return isReviewedAct(act);
+    if (statusFilter === 'signed') return String(act.status || '') === 'Подписан';
+    if (statusFilter === 'paid') return ['Оплачен', 'Частично оплачен', 'Оплачен частично'].includes(String(act.status || ''));
+    return String(act.status || '') === statusFilter;
+  });
   const journalClaims = journalActClaims(interimActs);
   const workPayTotal = (work) => Number(work.executionTotal ?? work.execution_total ?? 0);
   const parseActWorkIds = (act) => {
@@ -244,6 +253,13 @@ export default function AccountingActsPanel({
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
         <b style={{ color: C.text, fontSize: '15px', fontWeight: '700' }}>📄 Акты и дневные отчёты</b>
+        <select aria-label="Фильтр статуса акта" value={statusFilter} onChange={event => setStatusFilter(event.target.value)} style={{ ...inp, marginBottom: 0, width: 'auto', padding: '5px 8px', fontSize: '12px' }}>
+          <option value="all">Все статусы</option>
+          <option value="draft">Черновик</option>
+          <option value="reviewed">Проверен</option>
+          <option value="signed">Подписан</option>
+          <option value="paid">Оплачен</option>
+        </select>
         {isFinanceUser && <RegistryExcel style={btnO} title="Акты" moneyFrom={7} disabled={!filteredInterimActs.length}
           columns={['Документ','Объект','Исполнитель','Раздел','Начало','Окончание','Статус','Начислено, ₽','Оплачено, ₽','Аванс, ₽','Удержание, ₽','Инструмент, ₽','Остаток, ₽','Справочно, ₽']}
           rows={() => filteredInterimActs.map(actRegistryRow)}/>}
@@ -335,12 +351,13 @@ export default function AccountingActsPanel({
                 <b style={{ color: C.text, fontSize: '13px' }}>{actLabel(act) + ' №' + act.id + ' · ' + act.masterName}</b>
                 <p style={{ color: C.textSec, margin: '2px 0', fontSize: '12px' }}>{act.project + ' · ' + (act.workPackage || 'Все разделы') + ' · ' + act.periodStart + ' — ' + act.periodEnd}</p>
                 <div style={{ display: 'flex', gap: '12px', marginTop: '4px', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '12px', color: C.text }}>{(isDailyAct ? 'Стоимость работ: ' : 'Начислено: ') + formatRub(totalAmount)}</span>
-                  {!isDailyAct && <span style={{ fontSize: '12px', color: C.success }}>{'Оплачено: ' + formatRub(paidAmount)}</span>}
+                  <span style={{ fontSize: '12px', color: C.text }}>{(isDailyAct ? 'Стоимость работ: ' : (isDraftAct(act) || isReviewedAct(act) ? 'План: ' : 'Начислено: ')) + formatRub(isDraftAct(act) || isReviewedAct(act) ? (actPlanAmount(act) || totalAmount) : totalAmount)}</span>
+                  {!isDailyAct && !isDraftAct(act) && !isReviewedAct(act) && <span style={{ fontSize: '12px', color: C.success }}>{'Оплачено: ' + formatRub(paidAmount)}</span>}
                   {!isDailyAct && actAdvance(act)>0 && <span>Зачтён аванс: {formatRub(actAdvance(act))}</span>}
                   {actRetention(act)>0 && <span> · Гарантийное удержание: {formatRub(actRetention(act))}</span>}
                   {actToolDeduction(act)>0 && <span> · Инструмент: {formatRub(actToolDeduction(act))}</span>}
                   {isDailyAct && <span style={{ fontSize: '12px', color: C.info }}>Дневной отчёт · оплата по отдельному акту</span>}
+                  {(isDraftAct(act) || isReviewedAct(act)) && <span style={{ fontSize: '12px', color: C.info }}>{isDraftAct(act) ? 'Черновик · план, не подтверждённый долг' : 'Проверенный расчёт · долг ещё не подтверждён'}</span>}
                   {actWorkCount > 0 && <span style={{ fontSize: '12px', color: C.accent }}>{'ЖПР: ' + actWorkCount}</span>}
                   {!isDailyAct && remaining > 0 && <span style={{ fontSize: '12px', color: C.danger, fontWeight: '700', padding: '2px 8px', borderRadius: '6px', backgroundColor: C.dangerLight }}>{'⚠️ Недоплата: ' + formatRub(remaining)}</span>}
                 </div>
@@ -371,7 +388,7 @@ export default function AccountingActsPanel({
                           if (!await checkedWrite(API + '/interim-acts/' + act.id, {
                             method: 'PUT',
                             headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ scanUrl: url }),
+                            body: JSON.stringify({ scanUrl: url, status: 'Подписан' }),
                           })) return false;
                           await refreshData();
                         }}
@@ -382,6 +399,18 @@ export default function AccountingActsPanel({
                 {isFinanceUser && isDailyAct && (
                   <button onClick={() => setActionError('Это контрольный дневной пакет. Для оплаты сформируйте акт подрядчику за месяц, период или всё время работ.')} style={{ ...btnG, opacity: 0.65 }} title='Контрольный дневной пакет'>
                     Контроль
+                  </button>
+                )}
+                {isFinanceUser && !isDailyAct && canSignAct(act) && act.scanUrl && (
+                  <button onClick={async () => {
+                    if (!await checkedWrite(API + '/interim-acts/' + act.id, {
+                      method: 'PUT',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ status: 'Подписан' }),
+                    })) return false;
+                    await refreshData();
+                  }} style={btnO}>
+                    Подписать
                   </button>
                 )}
                 {isFinanceUser && !isDailyAct && (

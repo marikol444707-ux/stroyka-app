@@ -144,13 +144,23 @@ export const projectFactSpentValue = ({
   materials = [],
 } = {}) => {
   if (!project) return { works: 0, materials: 0, total: 0 };
-  const journal = (workJournal || [])
-    .filter(work => work.status==='Подтверждено' && journalRowMatchesProject(work, project))
-    .reduce((sum, work) => sum + Number(work.total || 0), 0);
-  const brigades = (allBrigadeItems || [])
-    .filter(item => postedCost(item) && financeRowMatchesProject(item, project) && Number(item.doneQuantity || 0) > 0)
+  const journalRows = (workJournal || [])
+    .filter(work => work.status==='Подтверждено' && journalRowMatchesProject(work, project));
+  const brigadeRows = (allBrigadeItems || [])
+    .filter(item => postedCost(item) && financeRowMatchesProject(item, project) && Number(item.doneQuantity || 0) > 0);
+  const claimedBrigadeIds = new Set(journalRows.map(work => Number(work.contractItemId || work.contract_item_id)).filter(id => id > 0));
+  const claimedEstimateKeys = new Set(journalRows.map(work => String(work.estimateItemKey || work.estimate_item_key || '').trim()).filter(Boolean));
+  const journal = journalRows.reduce((sum, work) => sum + Number(work.executionTotal ?? work.execution_total ?? work.total ?? 0), 0);
+  const brigades = brigadeRows
+    .filter(item => {
+      const itemId = Number(item.id);
+      const key = String(item.estimateItemKey || item.estimate_item_key || '').trim();
+      if (itemId > 0 && claimedBrigadeIds.has(itemId)) return false;
+      if (key && claimedEstimateKeys.has(key)) return false;
+      return true;
+    })
     .reduce((sum, item) => sum + Number(item.doneQuantity || 0) * Number(item.priceSmeta || 0), 0);
-  const works = Math.max(journal, brigades);
+  const works = journal + brigades;
   const materialTotal = (materials || [])
     .filter(material => financeRowMatchesProject(material, project))
     .reduce((sum, material) => sum + Number(material.quantity || 0) * Number(material.price || 0), 0);

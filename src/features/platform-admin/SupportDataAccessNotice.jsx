@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
 
 import { clearSupportDataView, formatSupportWhen, readSupportDataView } from './supportDataAccess';
+import { useSupportTimeline } from './useSupportTimeline';
 
 const LEADERSHIP = ['директор', 'зам_директора'];
 
 export default function SupportDataAccessNotice({user, API = '', companyContext}) {
   const view = user?.supportView ? readSupportDataView() : null;
   const [notice, setNotice] = useState(null);
+  const scope = JSON.stringify([API, user?.id, user?.role, companyContext?.mode, companyContext?.selectedCompanyId]);
+  const {active, history} = useSupportTimeline(notice?.scope === scope ? notice.data : null);
 
   useEffect(() => {
     if (!user || view?.id || !LEADERSHIP.includes(user.role)) {
@@ -23,7 +26,7 @@ export default function SupportDataAccessNotice({user, API = '', companyContext}
       fetch(String(API || '') + '/company/support-data-access', {credentials: 'include', headers})
         .then((response) => (response.ok ? response.json() : null))
         .then((data) => {
-          if (!cancelled) setNotice(data && typeof data === 'object' ? data : null);
+          if (!cancelled) setNotice(data && typeof data === 'object' ? {scope, data} : null);
         })
         .catch(() => {
           if (!cancelled) setNotice(null);
@@ -40,7 +43,7 @@ export default function SupportDataAccessNotice({user, API = '', companyContext}
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [API, companyContext?.mode, companyContext?.selectedCompanyId, user, view?.id]);
+  }, [API, scope, companyContext?.mode, companyContext?.selectedCompanyId, user, view?.id]);
 
   if (view) {
     const until = formatSupportWhen(view.expiresAt);
@@ -65,15 +68,13 @@ export default function SupportDataAccessNotice({user, API = '', companyContext}
     );
   }
 
-  const active = Array.isArray(notice?.active) ? notice.active : [];
-  const history = Array.isArray(notice?.history) ? notice.history : [];
   if (!active.length && !history.length) return null;
 
   return (
     <div style={{background: '#fff7ed', color: '#7c2d12', borderBottom: '2px solid #d97706'}}>
       {active.map((session) => (
         <p key={session.id} role="status" style={{margin: 0, padding: '10px 16px', fontWeight: 700}}>
-          Сейчас сотрудник поддержки {session.actorName || 'платформы'} просматривает данные (до {formatSupportWhen(session.expiresAt)})
+          Поддержка · {session.actorName || 'Сотрудник платформы'} · {session.accessMode === 'write' ? 'с изменениями' : 'только просмотр'} до {formatSupportWhen(session.expiresAt)}
         </p>
       ))}
       {history.length > 0 && (
@@ -83,6 +84,8 @@ export default function SupportDataAccessNotice({user, API = '', companyContext}
             {history.map((session) => (
               <li key={session.id}>
                 {session.actorName || 'Сотрудник поддержки'} · {formatSupportWhen(session.openedAt)} · {session.reason}
+                {session.status === 'expired' && ' · срок истёк ' + formatSupportWhen(session.expiresAt)}
+                {session.status === 'closed' && session.closedAt && ' · закрыта ' + formatSupportWhen(session.closedAt)}
               </li>
             ))}
           </ul>

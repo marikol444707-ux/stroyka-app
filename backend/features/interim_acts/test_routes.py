@@ -158,6 +158,8 @@ class InterimActsRoutesTest(unittest.TestCase):
         for sql, args in cursor.calls:
             self.assertIn("company_id=%s", sql)
             self.assertIn(7, args)
+        self.assertNotIn("master_name", cursor.calls[0][0].lower())
+        self.assertIn("master_id=%s", cursor.calls[1][0])
 
     def test_create_rejects_amount_above_confirmed_work(self):
         app, _conn = build(FakeCursor(), confirmed_total=100.0)

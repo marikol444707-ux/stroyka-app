@@ -1,4 +1,5 @@
 import {customerActRows} from '../../features/customer-cabinet/actAmounts';
+import {groupUnusedKs2ByContract, occupiedJournalSlice, occupiedKs2Quantities} from '../../features/documents/ks2Volumes';
 import {customerProjectRecord} from '../../features/customer-cabinet/projectSelection';
 import {docEsc} from '../documentFormatUtils';
 import {companyOrganizationLine} from '../printDocumentShared';
@@ -17,7 +18,7 @@ const sections=[
 // Signed contractor acts determine eligibility and period only. Their rates,
 // amounts and payees must never become values in a customer document.
 export function customerStatement(kind,project,context,settings,selection) {
-  const {workJournal,customerEstimates,offers,companyRequisites,companyName}=context;
+  const {workJournal,customerEstimates,offers,companyRequisites,companyName,projectDocuments}=context;
   const {acts,allActs,start,end,workIds}=selection;
   const selected=new Set(acts);
   const links=new Map();
@@ -27,6 +28,9 @@ export function customerStatement(kind,project,context,settings,selection) {
     if(journal.has(Number(row.id))) return warn('В журнале повторяются номера работ. Проверьте журнал.');
     journal.set(Number(row.id),row);
   }
+  const occupiedQty=occupiedKs2Quantities(projectDocuments,project);
+  const occupied=occupiedQty.size>0;
+  const contractGroups=kind==='КС-3' ? groupUnusedKs2ByContract(projectDocuments,project,settings.contract) : [];
   const rows=[],previous=[];
   for(const act of allActs) {
     const ids=workIds(act);
@@ -36,17 +40,25 @@ export function customerStatement(kind,project,context,settings,selection) {
       links.set(id,act.id);
       const work=journal.get(id);
       if(!work || work.status!=='Подтверждено') return warn('Проверьте подтверждение работы № '+id+' по акту № '+act.id+'.');
-      if(selected.has(act)) rows.push(work);
-      else if((act.periodEnd ?? act.period_end)<start) previous.push(work);
+      if(selected.has(act)) {
+        if(!occupied) rows.push(work);
+        else {
+          const slice=occupiedJournalSlice(work, occupiedQty.get(id) || 0);
+          if(slice.previous) previous.push(slice.previous);
+          if(slice.current) rows.push(slice.current);
+        }
+      } else if((act.periodEnd ?? act.period_end)<start) previous.push(work);
     }
   }
-  let data;
-  try {
-    // Also check the signed volume across periods, not just the selection.
-    if(allActs.length!==acts.length) customerActRows(project,customerEstimates,[...links.keys()].map(id=>journal.get(id)),offers);
-    data=customerActRows(project,customerEstimates,rows,offers,previous);
-  } catch {
-    return warn('Проверьте привязку работ к строкам действующей сметы заказчика, единицы, объёмы и цены согласованных допработ.');
+  let data={sourceItems:[],additionalVolumeItems:[],outsideEstimateItems:[]};
+  if(!(kind==='КС-3' && contractGroups.length)) {
+    try {
+      // Also check the signed volume across periods, not just the selection.
+      if(allActs.length!==acts.length) customerActRows(project,customerEstimates,[...links.keys()].map(id=>journal.get(id)),offers);
+      data=customerActRows(project,customerEstimates,rows,offers,previous,{allowQuantitySplit:occupied});
+    } catch {
+      return warn('Проверьте привязку работ к строкам действующей сметы заказчика, единицы, объёмы и цены согласованных допработ.');
+    }
   }
   const detailed=kind==='КС-2';
   const title=detailed?'Акт о приёмке выполненных работ':'Справка о стоимости выполненных работ';
@@ -62,6 +74,23 @@ export function customerStatement(kind,project,context,settings,selection) {
     +'<p>Период с '+text(actDate(start))+' по '+text(actDate(end))+'</p>'
     +'<p>Подрядчик — '+text(contractor)+'</p><p>Заказчик — '+text(customer)+'</p>'
     +'<p>Основание — подтверждённые объёмы по подписанным актам и расценки сметы заказчика с согласованными изменениями.</p>';
+  if(kind==='КС-3' && contractGroups.length) {
+    if(contractGroups.length>1 && !String(settings.contract||'').trim()) {
+      html+='<p>На объекте есть подтверждённые КС-2 по разным договорам. Ниже каждая справка собрана отдельно.</p>';
+    }
+    for(const pending of contractGroups) {
+      const basis=pending[0].partySnapshot?.contractBasis || {};
+      const total=pending.reduce((sum,doc)=>sum+Math.round(Number(doc.amount||0)*100),0);
+      if(!total) return warn('Проверьте суммы подтверждённых КС-2 перед формированием КС-3.');
+      html+='<h3>Договор '+text(basis.number || pending[0].basisContractDocumentId || contract)
+        +(basis.version ? ' · версия '+text(basis.version) : '')+'</h3>'
+        +'<p>Подтверждённые КС-2, ещё не включённые в КС-3:</p><table><tr><th>КС-2</th><th>Сумма</th></tr>'
+        +pending.map(doc=>'<tr><td>№ '+text(doc.number||doc.id)+'</td><td>'+formatRub(doc.amount)+'</td></tr>').join('')
+        +'</table><table><tr><td><b>Стоимость выполненных работ</b></td><td><b>'+formatRub(total/100)+'</b></td></tr></table>'
+        +'<p>Сумма КС-3 равна сумме этих актов одного договора и повторно с ними не складывается.</p>';
+    }
+    return html+'<p>Сдал — '+text(settings.sender)+'</p><p>Принял — '+text(receiver)+'</p></section>';
+  }
   let total=0,number=0;
   let summary='<table><tr><th>Вид работ</th><th>Сумма</th></tr>';
   for(const [key,label] of sections) {
