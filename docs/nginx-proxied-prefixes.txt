@@ -39,6 +39,7 @@ csrf-token
 demo-request
 demo-requests
 director-agent
+director-summary
 docs
 document-recognition
 document-versions

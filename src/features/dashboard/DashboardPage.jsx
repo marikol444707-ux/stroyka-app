@@ -12,6 +12,8 @@ import {
 } from '../../app/lazyComponents';
 import { isOpenAiStatus } from '../../utils/statusMetaUtils';
 import {useLatestDirectorDailyBrief} from './useLatestDirectorDailyBrief';
+import {useDirectorSummary} from './useDirectorSummary';
+import DirectorSummaryPanel from './DirectorSummaryPanel';
 import SubscriptionExpiryNotice from './SubscriptionExpiryNotice';
 import PilotOffer from './PilotOffer';
 import PlacementPortal from '../marketing/PlacementPortal';
@@ -201,6 +203,22 @@ export default function DashboardPage({
     companyContext,
     fallbackCompanyId: user?.companyId || user?.company_id,
   });
+  const canSeeFinanceSummary = ['директор', 'зам_директора', 'бухгалтер'].includes(subscriptionRole);
+  const directorSummary = useDirectorSummary({
+    API,
+    enabled: Boolean(initialDataLoaded && canSeeFinanceSummary),
+    companyContext,
+    fallbackCompanyId: user?.companyId || user?.company_id,
+  });
+  const openDirectorSummaryRecord = (record) => {
+    const href = record?.href || {};
+    if (href.projectId) {
+      safeSetExpandedProject(href.projectId);
+      if (typeof setActiveProjectTab === 'function' && href.tab) setActiveProjectTab(href.tab);
+    }
+    if (href.page === 'accounting' && href.tab) safeSetAccountingTab(href.tab);
+    if (href.page) safeNavigateTo(href.page === 'activity' ? 'activitylog' : href.page);
+  };
 
   if (!initialDataLoaded) {
     return (
@@ -339,6 +357,7 @@ export default function DashboardPage({
         onOpenChat={()=>safeSetShowChatPanel(true)}
       />
       <DashboardStatsGrid isMobile={isMobile} showMoney={showMoney} dashboardProjects={dashboardProjects} budgetTotal={dashboardBudgetTotal} avgProg={avgProg} progressLabel={progressLabel} totalDone={totalDone} totalExpenses={typeof projectBudgetSpent==='function' ? totalDone : dashboardAccountingExpenses} setActivePage={safeSetActivePage} navigateTo={safeNavigateTo} setAccountingTab={safeSetAccountingTab}/>
+      {canSeeFinanceSummary && <DirectorSummaryPanel isMobile={isMobile} summaryState={directorSummary.state} recordsState={directorSummary.recordsState} onOpenMetric={directorSummary.openMetric} onCloseMetric={directorSummary.closeMetric} onOpenRecord={openDirectorSummaryRecord} onOpenHistory={()=>directorSummary.openMetric('history')}/>}
       <PlacementPortal API={API} user={user} companyContext={companyContext}
         requests={supplyRequestsList} openKp={actions.openRequestKpModal}/>
       <PilotOffer API={API} user={user} companyContext={companyContext}/>

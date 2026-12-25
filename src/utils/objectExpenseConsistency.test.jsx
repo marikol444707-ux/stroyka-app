@@ -18,6 +18,14 @@ jest.mock('../app/lazyComponents', () => ({
 jest.mock('../features/dashboard/useLatestDirectorDailyBrief', () => ({
   useLatestDirectorDailyBrief: () => ({}),
 }));
+jest.mock('../features/dashboard/useDirectorSummary', () => ({
+  useDirectorSummary: () => ({
+    state: {status: 'idle', data: null, error: ''},
+    recordsState: {metric: '', status: 'idle', data: null, error: ''},
+    openMetric: () => {},
+    closeMetric: () => {},
+  }),
+}));
 
 const project = {
   id: 128,

@@ -17,6 +17,14 @@ jest.mock('../../components/DashboardTopBar', () => (props) => mockTopBar(props)
 jest.mock('./useLatestDirectorDailyBrief', () => ({
   useLatestDirectorDailyBrief: () => ({}),
 }));
+jest.mock('./useDirectorSummary', () => ({
+  useDirectorSummary: () => ({
+    state: {status: 'idle', data: null, error: ''},
+    recordsState: {metric: '', status: 'idle', data: null, error: ''},
+    openMetric: () => {},
+    closeMetric: () => {},
+  }),
+}));
 
 test.each(['Аванс', 'Оплата счёта', 'Оплата бригаде'])('dashboard nets ledger reversal regardless of reason %s', note => {
   mockStatsGrid.mockClear();
