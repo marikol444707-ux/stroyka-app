@@ -11,6 +11,7 @@ from fastapi import HTTPException
 
 from backend.features.company_context.service import (
     build_company_context_response,
+    company_id_scope_filter,
     company_ids_for_context,
     effective_company_actors,
     effective_company_user,
@@ -18,6 +19,7 @@ from backend.features.company_context.service import (
     resolve_resource_company_actor,
     user_company_memberships,
 )
+from backend.features.project_access.service import project_visibility_filter
 
 
 class SqlCursor:
@@ -146,6 +148,55 @@ class MembershipSecurityTests(unittest.TestCase):
         actors = effective_company_actors(self.user, context)
         self.assertEqual([(a["companyId"], a["role"]) for a in actors], [(7, "прораб")])
         self.assert_forbidden(lambda: self.selected(8))
+
+    def test_demo_budget_never_changes_work_summary_but_remains_selectable(self):
+        self.db.executescript("""
+            UPDATE companies SET plan='demo' WHERE id=7;
+            UPDATE companies SET is_demo=TRUE WHERE id=8;
+            INSERT INTO companies (id, platform_account_id, name, active) VALUES (10,5,'D',TRUE);
+            CREATE TABLE projects (company_id INTEGER, budget INTEGER);
+            INSERT INTO projects VALUES (7,120), (8,900), (9,5000), (10,80);
+        """)
+        for company in (7, 8, 10):
+            self.add_member(company, "директор")
+
+        def budget(context):
+            actors = effective_company_actors(self.user, context)
+            where, params = project_visibility_filter(actors, ("директор",))
+            self.cur.execute(f"SELECT SUM(p.budget) AS total FROM projects p WHERE {where}", params)
+            return self.cur.fetchone()["total"]
+
+        def summary():
+            return resolve_request_company_context(self.cur, self.user, x_company_mode="all_companies")
+
+        self.assertEqual(budget(summary()), 200)
+        self.db.execute("INSERT INTO projects VALUES (8,100)")
+        context = summary()
+        self.assertEqual(budget(context), 200)
+        self.assertEqual(context["companyIds"], [7, 10])
+        self.assertEqual(company_ids_for_context(context), [7, 10])
+        self.assertEqual(company_id_scope_filter(context)[1], [[7, 10]])
+        self.assertEqual(budget(self.selected(8)), 1000)
+        self.assertEqual(budget(self.selected(7)), 120)
+        choices = build_company_context_response(self.cur, self.user)["companies"]
+        self.assertEqual({c["companyId"] for c in choices if c["isDemo"]}, {8})
+
+    def test_account_summary_omits_demo_and_demo_only_summary_stays_empty(self):
+        self.db.execute("UPDATE companies SET is_demo=TRUE WHERE id=8")
+        user = {"id": 43, "role": "обзор", "platformAccountId": 5}
+
+        def summary():
+            return resolve_request_company_context(
+                self.cur, user, x_company_mode="all_companies", client_account_roles=("обзор",),
+            )
+
+        self.assertEqual(summary()["companyIds"], [7])
+        self.db.execute("UPDATE companies SET is_demo=TRUE WHERE id=7")
+        context = summary()
+        self.assertEqual(context["companies"], [])
+        self.assertEqual(context["companyIds"], [])
+        self.assertEqual(effective_company_actors(user, context), [])
+        self.assertEqual(company_id_scope_filter(context), (" AND FALSE", []))
 
     def test_valid_nondefault_company_survives_invalid_default(self):
         self.add_member(7, None)
