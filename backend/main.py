@@ -3564,6 +3564,17 @@ except ModuleNotFoundError:
 register_customer_extra_works(app, project_record_scope, get_current_user)
 register_customer_payments(app, project_record_scope, get_current_user)
 try:
+    from backend.features.customer_contract_parties.settlement import register_customer_settlement
+except ModuleNotFoundError:
+    from features.customer_contract_parties.settlement import register_customer_settlement
+register_customer_settlement(app, {
+    "get_db": get_db,
+    "get_current_user": get_current_user,
+    "resolve_work_company_context": _resolve_work_company_context,
+    "effective_company_actors": effective_company_actors,
+    "visible_project_names": visible_project_names,
+})
+try:
     from backend.features.customer_cabinet.document_submission import register_customer_file_submission
 except ModuleNotFoundError:
     from features.customer_cabinet.document_submission import register_customer_file_submission

@@ -10,21 +10,21 @@ afterEach(()=>{global.fetch=oldFetch;if(oldFlag===undefined)delete process.env[f
 const reply=(items=[item],nextCursor=null)=>({ok:true,json:async()=>({items,nextCursor})});
 test('shows customer and downloadable original without approval steps',async()=>{
  global.fetch=jest.fn(async()=>reply());render(<SupplierContractDocuments {...props}/>);
- await screen.findByText('Договор № 362 от 22.09.2026');expect(screen.getByText('Заказчик А')).toBeTruthy();
+ await screen.findByText('Договор № 362 от 22.09.2026');expect(screen.getByText('Заказчик А · №1')).toBeTruthy();
  expect(screen.getByRole('button',{name:'Скачать договор'})).toBeTruthy();expect(screen.queryByRole('checkbox')).toBeNull();
  expect(global.fetch.mock.calls[0][0]).toBe('/api/supplier-documents/contracts');
  expect(global.fetch.mock.calls[0][1]).toMatchObject({credentials:'include',cache:'no-store'});
 });
 test('refresh removes old documents when access is revoked',async()=>{
- global.fetch=jest.fn(async()=>reply());render(<SupplierContractDocuments {...props}/>);await screen.findByText('Заказчик А');
+ global.fetch=jest.fn(async()=>reply());render(<SupplierContractDocuments {...props}/>);await screen.findByText('Заказчик А · №1');
  global.fetch=jest.fn(async()=>({ok:false,json:async()=>({})}));fireEvent.click(screen.getByRole('button',{name:'Обновить'}));
- await screen.findByRole('alert');expect(screen.queryByText('Заказчик А')).toBeNull();
+ await screen.findByRole('alert');expect(screen.queryByText('Заказчик А · №1')).toBeNull();
 });
 test('actor change cannot keep the old actor documents or delayed response',async()=>{
  let resolve;global.fetch=jest.fn(()=>new Promise(r=>{resolve=r;}));
  const view=render(<SupplierContractDocuments {...props}/>);
  global.fetch=jest.fn(async()=>reply([]));view.rerender(<SupplierContractDocuments {...props} userId={4}/>);
- await screen.findByText(/Договоров пока нет/);resolve(reply());await waitFor(()=>expect(screen.queryByText('Заказчик А')).toBeNull());
+ await screen.findByText(/Договоров пока нет/);resolve(reply());await waitFor(()=>expect(screen.queryByText('Заказчик А · №1')).toBeNull());
 });
 test('paginates and refresh returns to first page',async()=>{
  global.fetch=jest.fn(async url=>url.includes('before=8')?reply([{...item,id:7,number:'7'}]):reply([item],8));

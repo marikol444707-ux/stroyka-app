@@ -72,6 +72,12 @@ test('a company switch while the reason dialog is open cancels the command even 
   expect(global.fetch).not.toHaveBeenCalled();
 });
 
+test('history shows the responsible person for a saved movement', () => {
+  render(panel({history:[{...entry, issuedBy:'Кладовщик', type:'перемещение: приход'}]}));
+  expect(screen.getAllByText(/Кладовщик/).length).toBeGreaterThan(0);
+  expect(screen.getByText('Ответственный')).toBeInTheDocument();
+});
+
 test.each([{loading:true},{readOnly:true},{mode:'all'},{error:'Нет доступа'}])(
   'no reversal action outside a writable company %j', fields=>{
     render(panel({companyContext:{mode:'company',selectedCompanyId:2,...fields}}));

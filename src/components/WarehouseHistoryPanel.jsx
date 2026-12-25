@@ -155,6 +155,7 @@ export default function WarehouseHistoryPanel({
           Дата:warehouseStamp(item,zone),
           Проект:item.project,
           Кому:item.issuedTo||'',
+          Ответственный:item.issuedBy||'',
         })), 'История_склада')} style={{...btnG,...(isMobile ? {width:'100%',justifyContent:'center'} : {})}}><Download size={14}/>Excel</button>
       </div>
       {isMobile ? (
@@ -235,6 +236,7 @@ export default function WarehouseHistoryPanel({
                         <span><b style={{color:C.text}}>Кол-во:</b> {item.quantity || '—'}</span>
                         <span><b style={{color:C.text}}>Дата:</b> {warehouseStamp(item,zone)}</span>
                         {item.issuedTo && <span style={{gridColumn:'1 / -1',overflowWrap:'anywhere'}}><b style={{color:C.text}}>Кому:</b> {item.issuedTo}</span>}
+                        <span style={{gridColumn:'1 / -1',overflowWrap:'anywhere'}}><b style={{color:C.text}}>Ответственный:</b> {item.issuedBy || '—'}</span>
                       </div>
                     </div>
                   );
@@ -251,7 +253,7 @@ export default function WarehouseHistoryPanel({
       ) : (
       <table style={tbl}>
         <thead>
-          <tr><th style={tblH}>Материал</th><th style={tblH}>Тип</th><th style={tblH}>Кол-во</th><th style={tblH}>Проект</th><th style={tblH}>Дата</th></tr>
+          <tr><th style={tblH}>Материал</th><th style={tblH}>Тип</th><th style={tblH}>Кол-во</th><th style={tblH}>Проект</th><th style={tblH}>Дата</th><th style={tblH}>Ответственный</th></tr>
         </thead>
         <tbody>
           {displayedRows.map((item, index) => (
@@ -261,6 +263,7 @@ export default function WarehouseHistoryPanel({
               <td style={tblC}>{item.quantity}</td>
               <td style={tblC}>{item.project}</td>
               <td style={tblC}>{warehouseStamp(item,zone)}</td>
+              <td style={tblC}>{item.issuedBy || '—'}</td>
             </tr>
           ))}
         </tbody>

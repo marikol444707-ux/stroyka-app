@@ -98,13 +98,10 @@ def record_receipt(cur, data, actor, company, project, name, package, amount, da
             raise HTTPException(409, "Поступление по КС-3 отменено. Проверьте журнал перед новой оплатой.")
         return {"ok": True, "duplicate": True, "id": previous["payment_id"],
                 "companyId": company, "customerActDocumentId": doc_id}
-    cur.execute("""SELECT COALESCE(SUM(pp.amount),0) AS paid FROM customer_act_payments k
-                   JOIN project_payments pp ON pp.company_id=k.company_id AND pp.id=k.payment_id
-                   WHERE k.company_id=%s AND k.project_id=%s AND k.document_id=%s""",
-                (company, project, doc_id))
-    from .advances import credited_amount
-    paid = Decimal(str(cur.fetchone()["paid"])) + credited_amount(cur, company, project, doc_id)
-    limit = Decimal(str(doc["amount"] or 0))
+    from .settlement import statement_balance
+    balance = statement_balance(cur, company, project, doc_id, doc["amount"])
+    paid = balance["paidAmount"] + balance["advanceCredited"]
+    limit = balance["acceptedAmount"]
     if paid < 0 or paid + value > limit:
         raise HTTPException(409, "Сумма превышает неоплаченный остаток по выбранной КС-3")
     cur.execute("""INSERT INTO project_payments(company_id,project_name,work_package,amount,note,date,added_by)
@@ -115,8 +112,10 @@ def record_receipt(cur, data, actor, company, project, name, package, amount, da
                    (payment_id,company_id,project_id,document_id,snapshot_hash,command_id,recorded_by)
                    VALUES(%s,%s,%s,%s,%s,%s,%s)""",
                 (payment,company,project,doc_id,doc["party_snapshot_hash"],command,actor["id"]))
+    remaining = statement_balance(cur, company, project, doc_id, doc["amount"])
     return {"ok":True,"id":payment,"companyId":company,"customerActDocumentId":doc_id,
-            "paidOnAct":paid+value,"remainingOnAct":limit-paid-value}
+            "paidOnAct":remaining["paidAmount"]+remaining["advanceCredited"],
+            "remainingOnAct":remaining["remainingDebt"]}
 
 
 def original_link(cur, company, payment):

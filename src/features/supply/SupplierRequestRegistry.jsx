@@ -13,7 +13,7 @@ export default function SupplierRequestRegistry({requests=[], offers=[], onOpen,
   React.useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),30000);return ()=>clearInterval(timer);},[]);
   const rows=useMemo(()=>registryRows(requests,offers,invoices,deliveries,now),[requests,offers,invoices,deliveries,now]);
   const filtered=useMemo(()=>filterRegistryRows(rows,filters),[rows,filters]);
-  const companies=[...new Map(rows.filter(row=>row.company).map(row=>[row.company,row.companyName]))];
+  const companies=[...new Map(rows.filter(row=>row.company).map(row=>[row.company,row.customerLabel || row.companyName]))];
   const statuses=[...new Set(rows.flatMap(row=>row.statuses))];
   const pages=Math.max(1,Math.ceil(filtered.length/PAGE_SIZE));
   const currentPage=Math.min(page,pages);
@@ -32,7 +32,7 @@ export default function SupplierRequestRegistry({requests=[], offers=[], onOpen,
     <p className="supplier-registry-count" role="status">Найдено: {filtered.length} из {rows.length}{filters.attention && ' · '+attentionLabels[filters.attention]}</p>
     <table><thead><tr><th>Заявка / заказчик</th><th>Материалы / объект</th><th>Запрос КП получен</th><th>Состояние КП</th><th><span className="supplier-sr-only">Открыть</span></th></tr></thead>
       <tbody>{visible.map(row=><tr key={row.id} aria-selected={String(selectedId)===String(row.id)}>
-        <td data-label="Заявка / заказчик"><strong>№{row.id}</strong><div>{row.companyName}</div></td>
+        <td data-label="Заявка / заказчик"><strong>№{row.id}</strong><div>{row.customerLabel || row.companyName}</div></td>
         <td data-label="Материалы / объект"><strong>{row.material}</strong><div>{row.project}</div></td>
         <td data-label="Запрос КП получен">{registryDate(row.requestedAt,zone)}<div>Ответить до: {responseDeadlineLabel(row.responseDueAt,zone)}</div></td>
         <td data-label="Состояние КП">{row.statusLabel}</td>

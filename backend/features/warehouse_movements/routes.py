@@ -40,6 +40,7 @@ def register_warehouse_movements_module(app, deps):
         invoiceId: Optional[int] = None
         invoiceLineIndex: Optional[int] = None
         recordSourceOnly: bool = False
+        requestId: Optional[str] = None
 
     @router.get("/warehouse-movements")
     def get_warehouse_movements(
@@ -120,6 +121,11 @@ def register_warehouse_movements_module(app, deps):
             raise HTTPException(status_code=403, detail="Нет доступа к пакету материалов")
         if from_location == "Основной склад" and _current_user.get("role") not in MAIN_WAREHOUSE_WRITE_ROLES:
             raise HTTPException(status_code=403, detail="Перемещать материал с основного склада на объект может директор, замдиректора, снабженец или кладовщик")
+        try:
+            from backend.features.record_access.guards import warehouse_movement_responsible
+        except ModuleNotFoundError:
+            from features.record_access.guards import warehouse_movement_responsible
+        warehouse_movement_responsible(_current_user)
 
         conn = get_db()
         cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
@@ -145,20 +151,42 @@ def register_warehouse_movements_module(app, deps):
             cur.close(); conn.close()
             raise HTTPException(status_code=409, detail="Компания перемещения не определена")
         conn.autocommit = False
+        replayed = False
         try:
             try:
                 from backend.features.material_traceability.guards import lock_distribution_compatible_stock
             except ModuleNotFoundError:
                 from features.material_traceability.guards import lock_distribution_compatible_stock
             lock_distribution_compatible_stock(cur)
-            row = _apply_warehouse_movement(cur, m, company_id, _current_user)
-
-            conn.commit()
+            request_id = getattr(m, "requestId", None)
+            operation_id = None
+            if request_id:
+                if not _current_user.get("id"):
+                    raise HTTPException(status_code=400, detail="Не удалось определить ответственного за перемещение")
+                try:
+                    from backend.features.work_material_accounting import runtime
+                except ModuleNotFoundError:
+                    from features.work_material_accounting import runtime
+                payload = m.model_dump() if hasattr(m, "model_dump") else m.dict()
+                payload.pop("createdBy", None)
+                operation_id, replay = runtime.begin_operation(
+                    cur, {**_current_user, "companyId": company_id}, request_id, "warehouse-movement", payload)
+                if replay is not None:
+                    conn.commit()
+                    replayed = True
+                    row = replay
+            if not replayed:
+                row = _apply_warehouse_movement(cur, m, company_id, _current_user)
+                if operation_id is not None:
+                    runtime.finish_operation(cur, operation_id, dict(row))
+                conn.commit()
         except Exception:
             conn.rollback()
             raise
         finally:
             cur.close(); conn.close()
+        if replayed:
+            return dict(row)
         movement_result = dict(row)
         review_task = _create_warehouse_movement_review_task_safely(
             movement_result,
