@@ -24,7 +24,8 @@ export const MENU_GROUPS = [
   { id: 'money', label: 'Деньги', pages: ['accounting', 'myexpenses'] },
   { id: 'people', label: 'Люди', pages: ['personnel', 'users'] },
   { id: 'sales', label: 'Продажи', pages: ['crm', 'site'] },
-  { id: 'other', label: 'Прочее', pages: ['analytics', 'activitylog', 'settings'] },
+  { id: 'other', label: 'Прочее', pages: ['analytics', 'activitylog'] },
+  { id: 'company', label: 'Компания', pages: ['settings'] },
 ];
 
 // Presentation only: the underlying route IDs remain separate for permissions,
@@ -95,6 +96,9 @@ export const groupMenuItems = (items = [], role) => {
         ...groupItems[0], label: group.label, pageIds: groupItems.map(item => item.id),
       }] };
     }
+    if (group.id === 'company' && groupItems.length) {
+      return { id: group.id, label: group.label, standalone: true, items: groupItems };
+    }
     return { id: group.id, label: group.label, items: groupItems };
   }).filter(group => group.items.length);
   const rest = rows.filter(item => item.id !== 'companychat' && !used.has(item.id));
@@ -121,5 +125,5 @@ export const buildAppMenuItems = () => [
 
   { id: 'myexpenses', icon: <CreditCard size={18} />, label: 'Мои траты' },
   { id: 'activitylog', icon: <ScrollText size={18} />, label: 'Журнал' },
-  { id: 'settings', icon: <Settings size={18} />, label: 'Настройки' },
+  { id: 'settings', icon: <Settings size={18} />, label: 'Настройки компании' },
 ];
