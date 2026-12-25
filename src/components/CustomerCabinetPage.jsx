@@ -12,6 +12,7 @@ import { customerActRows } from '../features/customer-cabinet/actAmounts';
 import { buildCustomerActPreview } from '../features/customer-cabinet/actPreview';
 import CustomerDocuments, { recordLoadIssue } from '../features/customer-cabinet/CustomerDocuments';
 import CustomerPayments from '../features/customer-cabinet/CustomerPayments';
+import CustomerSettlementPanel from '../features/customer-settlement/CustomerSettlementPanel';
 import CustomerWarranty from '../features/customer-cabinet/CustomerWarranty';
 import CustomerHiddenActs from '../features/customer-cabinet/CustomerHiddenActs';
 import PreviewModal from './PreviewModal';
@@ -666,6 +667,9 @@ export default function CustomerCabinetPage(props) {
                   ))}
               </div>
             </div>
+
+            <CustomerSettlementPanel key={['settlement', user.id, myProject.companyId ?? myProject.company_id, myProject.id].join(':')}
+              project={myProject} C={C} card={card} btnG={btnG} showPreview={showPreview} />
 
             <div style={{ ...card, padding: '20px', marginBottom: '16px' }}>
               <b style={{ color: C.text, fontSize: '14px', display: 'block', marginBottom: '12px' }}>💰 Платежи по объекту</b>
