@@ -463,7 +463,8 @@ class SupportDataAccessTests(unittest.TestCase):
         config = Config(str(root / "alembic.ini"))
         config.set_main_option("script_location", str(root / "migrations"))
         graph = ScriptDirectory.from_config(config)
-        self.assertEqual(graph.get_heads(), ["0178_project_document_lifecycle"])
+        self.assertEqual(graph.get_heads(), ["0179_project_document_lifecycle"])
+
         revision = graph.get_revision("0134_support_data_access")
         self.assertEqual(revision.down_revision, "0133_company_is_demo")
         deleted = graph.get_revision("0135_user_deleted_at")

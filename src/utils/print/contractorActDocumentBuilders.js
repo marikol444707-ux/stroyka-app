@@ -1,4 +1,4 @@
-import { actAdvance, actRetention, actToolDeduction, actRemaining, isDailyReport, isSettlementAct } from '../actSettlement';
+import { actAdvance, actRetention, actToolDeduction, actRemaining, actPlanAmount, isDailyReport, isSettlementAct, isConfirmedDebtAct } from '../actSettlement';
 import { docEsc } from '../documentFormatUtils';
 import { formatMoney } from '../formatMoney';
 import { actDate, actQuantity, actUnit, brigadeAmounts, lineCents } from './actAmounts';
@@ -78,9 +78,9 @@ export const buildMasterActDocContent = (act = {}, context = {}) => {
     html += '<tr><td>' + (index + 1) + '</td><td>' + docEsc(work.description) + '</td><td>' + docEsc((work.roomName || work.room_name || '—')) + '</td><td>' + docEsc(actUnit(work.unit)) + '</td><td>' + actQuantity(work.quantity) + '</td><td>' + formatMoney(workPayUnitPrice(work)) + '</td><td>' + formatMoney(workPayTotal(work)) + '</td></tr>';
   });
   const totalAmt = Number(act.totalAmount ?? act.total_amount ?? 0);
-  if (!isSettlementAct(act)) {
-    return html + '<tr><td colspan="6"><b>Стоимость работ справочно</b></td><td><b>' +
-      formatMoney(totalAmt) + ' руб.</b></td></tr></table>';
+  if (!isSettlementAct(act) || !isConfirmedDebtAct(act)) {
+    return html + '<tr><td colspan="6"><b>' + (isSettlementAct(act) ? 'План по черновику' : 'Стоимость работ справочно') + '</b></td><td><b>' +
+      formatMoney(isSettlementAct(act) ? (actPlanAmount(act) || totalAmt) : totalAmt) + ' руб.</b></td></tr></table>';
   }
   const paidAmt = Number(act.paidAmount ?? act.paid_amount ?? 0);
   html += '<tr><td colspan="6"><b>ИТОГО начислено:</b></td><td><b>' + formatMoney(totalAmt) + ' руб.</b></td></tr>';

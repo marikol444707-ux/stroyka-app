@@ -167,9 +167,10 @@ def salary_state(cur, company, staff_id, month):
     return {'staffId': staff_id, 'month': month, 'amount': float(amount), 'state': digest({'company': company, 'staff': staff_id, 'month': month, 'rows': rows}), 'allocations': rows}
 
 
-def salary_paid(cur, company, staff_id, month):
+def salary_paid(cur, company, staff_id, month, *, lock=False):
     cur.execute('''SELECT id,amount,tool_deduction_snapshot FROM salary_payments
-        WHERE company_id=%s AND staff_id=%s AND month=%s AND company_scope_verified IS TRUE''', (company, staff_id, month))
+        WHERE company_id=%s AND staff_id=%s AND month=%s AND company_scope_verified IS TRUE'''
+        + (' FOR UPDATE' if lock else ''), (company, staff_id, month))
     return cur.fetchall()
 
 
@@ -329,7 +330,7 @@ def prepare_salary(cur, company, staff_id, month, data):
         raise HTTPException(409, 'Удержания за инструмент не сверены или изменились. Обновите расчёт зарплаты; выплата не записана')
     if money(data.get('toolDeductionAmount')) != money(current['amount']):
         raise HTTPException(409, 'Удержание не совпадает с серверным распределением')
-    if salary_paid(cur, company, staff_id, month):
+    if salary_paid(cur, company, staff_id, month, lock=True):
         raise HTTPException(409, 'Выплата за этот месяц уже записана. Повторная выплата не создана')
     return current
 

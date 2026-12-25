@@ -134,7 +134,7 @@ class TimesheetRoutesTest(unittest.TestCase):
             "rows": [{"staff_id": 101, "day": "2026-07-01"}],
         }])
         rows = call(app.routes[("GET", "/timesheet")])
-        self.assertEqual(rows, [{"staffId": 101, "day": "2026-07-01"}])
+        self.assertEqual(rows, [{"staffId": 101, "day": "2026-07-01", "month": "2026-07"}])
         sql, params = cursor.calls[-1]
         self.assertIn("JOIN public.staff s ON s.id = t.staff_id", sql)
         self.assertIn("company_scope_verified IS TRUE", sql)
@@ -190,6 +190,24 @@ class TimesheetRoutesTest(unittest.TestCase):
         ])
         result = call(app.routes[("GET", "/timesheet/{staff_id}")], staff_id=101)
         self.assertEqual(result, {"days": []})
+
+    def test_unscoped_day_number_is_rejected(self):
+        app, connection, cursor, _audits = build()
+        with self.assertRaises(HTTPException) as error:
+            call(app.routes[("POST", "/timesheet")], TimesheetModel(staffId=101, day="9"))
+        self.assertEqual(error.exception.status_code, 400)
+        self.assertEqual(cursor.calls, [])
+        self.assertEqual(connection.commits, 0)
+
+    def test_list_can_filter_one_payroll_month(self):
+        app, _conn, cursor, _audits = build(effects=[{
+            "rows": [{"staff_id": 101, "day": "2026-12-20"}],
+        }])
+        rows = call(app.routes[("GET", "/timesheet")], month="2026-12")
+        self.assertEqual(rows, [{"staffId": 101, "day": "2026-12-20", "month": "2026-12"}])
+        sql, params = cursor.calls[-1]
+        self.assertIn("t.day LIKE %s", sql)
+        self.assertEqual(params[-1], "2026-12-%")
 
     def test_toggle_adds_day_through_verified_staff_and_audits_company(self):
         app, connection, cursor, audits = build(effects=[
@@ -282,7 +300,7 @@ class TimesheetRoutesTest(unittest.TestCase):
             effects=[{"row": {"id": 101, "name": "Анна", "project": "Б"}}],
             actors=[{"companyId": 10, "role": "прораб", "assignedProjects": ["А"]}])
         with self.assertRaises(HTTPException) as err:
-            call(app.routes[("POST", "/timesheet")], TimesheetModel(staffId=101, day="9"))
+            call(app.routes[("POST", "/timesheet")], TimesheetModel(staffId=101, day="2026-07-09"))
         self.assertEqual(err.exception.status_code, 404)
         self.assertFalse(audits)
 
@@ -530,7 +548,7 @@ class TimesheetCompanyIsolationTest(unittest.TestCase):
         )
 
         self.assertEqual(listed.status_code, 200)
-        self.assertEqual(listed.json(), [{"staffId": 101, "day": "2026-07-01"}])
+        self.assertEqual(listed.json(), [{"staffId": 101, "day": "2026-07-01", "month": "2026-07"}])
         self.assertNotIn("Борис", listed.text)
         self.assertNotIn("2026-07-03", listed.text)
         self.assertNotIn("2026-07-04", listed.text)
@@ -545,15 +563,15 @@ class TimesheetCompanyIsolationTest(unittest.TestCase):
     def test_default_company_without_header_stays_inside_membership(self):
         listed = self.client.get("/timesheet")
         self.assertEqual(listed.status_code, 200)
-        self.assertEqual(listed.json(), [{"staffId": 101, "day": "2026-07-01"}])
+        self.assertEqual(listed.json(), [{"staffId": 101, "day": "2026-07-01", "month": "2026-07"}])
 
     def test_all_companies_read_includes_only_memberships_with_view_role(self):
         self.user = {"id": 2, "name": "Две компании", "role": "подмена"}
         both = self.client.get("/timesheet", headers={"X-Company-Mode": "all_companies"})
         self.assertEqual(both.status_code, 200)
         self.assertEqual(both.json(), [
-            {"staffId": 101, "day": "2026-07-01"},
-            {"staffId": 201, "day": "2026-07-03"},
+            {"staffId": 101, "day": "2026-07-01", "month": "2026-07"},
+            {"staffId": 201, "day": "2026-07-03", "month": "2026-07"},
         ])
         foreign = self.client.get(
             "/timesheet/301",
@@ -567,7 +585,7 @@ class TimesheetCompanyIsolationTest(unittest.TestCase):
             "/timesheet/201",
             headers={"X-Company-Id": "20", "X-Company-Mode": "company"},
         )
-        self.assertEqual(limited.json(), [{"staffId": 101, "day": "2026-07-01"}])
+        self.assertEqual(limited.json(), [{"staffId": 101, "day": "2026-07-01", "month": "2026-07"}])
         self.assertEqual(denied_company.status_code, 403)
 
     def test_all_companies_write_and_other_company_toggle_are_rejected(self):

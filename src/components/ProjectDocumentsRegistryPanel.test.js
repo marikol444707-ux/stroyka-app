@@ -200,15 +200,93 @@ describe('ProjectDocumentsRegistryPanel', () => {
     }));
   });
 
-  it('does not save a customer KS act without a contract basis', () => {
+  it('does not save KS-2 without the remaining accepted volume', async () => {
+    const props=buildProps({newProjectDoc:{...buildProps().newProjectDoc,
+      docType:'Акт КС-2',signStatus:'На подписи',basisContractDocumentId:40,amount:'100.05',
+    }});
+    global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>[]});
+    const {getByRole}=render(<ProjectDocumentsRegistryPanel {...props}/>);
+    await waitFor(()=>expect(global.fetch).toHaveBeenCalled());
+    await waitFor(()=>expect(document.body.textContent).toContain('Нет свободного принятого объёма'));
+    fireEvent.click(getByRole('button',{name:/Сохранить/i}));
+    expect(getByRole('alert')).toHaveTextContent('оставшийся принятый объём');
+    expect(global.fetch.mock.calls.every(([url])=>String(url).includes('/work-journal'))).toBe(true);
+  });
+
+  it('shows remaining accepted volume after an earlier KS-2 occupied part of the journal row', async () => {
+    global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>[
+      {id:8,companyId:3,projectId:17,status:'Подтверждено',quantity:25,unit:'м',description:'Кладка'},
+    ]});
+    const props=buildProps({
+      companyId:3,
+      projectDocuments:[{id:44,companyId:3,projectId:17,side:'customer',docType:'Акт КС-2',
+        signStatus:'На подписи',ks2Volumes:[{journalId:8,quantity:'20'}]}],
+      newProjectDoc:{...buildProps().newProjectDoc,docType:'Акт КС-2',signStatus:'На подписи',
+        basisContractDocumentId:40,amount:'50'},
+    });
+    const {findByText}=render(<ProjectDocumentsRegistryPanel {...props}/>);
+    expect(await findByText(/принято 25 м · уже в КС-2 20 · доступно 5/)).toBeInTheDocument();
+    expect(global.fetch.mock.calls[0][0]).toContain('/work-journal?project_id=17');
+  });
+
+  it('loads older accepted journal rows that are outside the paged screen journal', async () => {
+    global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>[
+      {id:99,companyId:3,projectId:17,status:'Подтверждено',quantity:12,unit:'м',description:'Старая кладка'},
+    ]});
+    const props=buildProps({
+      companyId:3,
+      workJournal:[],
+      newProjectDoc:{...buildProps().newProjectDoc,docType:'Акт КС-2',signStatus:'На подписи',
+        basisContractDocumentId:40,amount:'50'},
+    });
+    const {findByText}=render(<ProjectDocumentsRegistryPanel {...props}/>);
+    expect(await findByText(/Старая кладка/)).toBeInTheDocument();
+  });
+
+  it('lets the user reserve only part of a selected journal row', async () => {
+    global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>[
+      {id:8,companyId:3,projectId:17,status:'Подтверждено',quantity:25,unit:'м',description:'Кладка'},
+    ]});
+    const props=buildProps({
+      companyId:3,
+      newProjectDoc:{...buildProps().newProjectDoc,docType:'Акт КС-2',signStatus:'На подписи',
+        basisContractDocumentId:40,amount:'50'},
+    });
+    const {findByRole,getByLabelText,rerender}=render(<ProjectDocumentsRegistryPanel {...props}/>);
+    fireEvent.click(await findByRole('checkbox'));
+    expect(props.setNewProjectDoc).toHaveBeenCalledWith(expect.objectContaining({
+      journalVolumes:[{journalId:8,quantity:25}],
+    }));
+    rerender(<ProjectDocumentsRegistryPanel {...props} newProjectDoc={{...props.newProjectDoc,
+      journalVolumes:[{journalId:8,quantity:25}]}}/>);
+    fireEvent.change(getByLabelText('Объём работы № 8'),{target:{value:'20'}});
+    expect(props.setNewProjectDoc).toHaveBeenCalledWith(expect.objectContaining({
+      journalVolumes:[{journalId:8,quantity:'20'}],
+    }));
+  });
+
+  it('clears journal volumes when the document type leaves KS-2', () => {
+    const props=buildProps({newProjectDoc:{...buildProps().newProjectDoc,
+      docType:'Акт КС-2',signStatus:'На подписи',journalVolumes:[{journalId:8,quantity:20}],
+    }});
+    global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>[]});
+    const {getByDisplayValue}=render(<ProjectDocumentsRegistryPanel {...props}/>);
+    fireEvent.change(getByDisplayValue('Акт КС-2'),{target:{value:'Акт КС-3'}});
+    expect(props.setNewProjectDoc).toHaveBeenCalledWith(expect.objectContaining({
+      docType:'Акт КС-3',journalVolumes:undefined,
+    }));
+  });
+
+  it('does not save a customer KS act without a contract basis', async () => {
     const props=buildProps({newProjectDoc:{...buildProps().newProjectDoc,
       docType:'Акт КС-2',signStatus:'Не подписан',
     }});
-    global.fetch=jest.fn();
+    global.fetch=jest.fn().mockResolvedValue({ok:true,json:async()=>[]});
     const {getByRole}=render(<ProjectDocumentsRegistryPanel {...props}/>);
+    await waitFor(()=>expect(global.fetch).toHaveBeenCalled());
     fireEvent.click(getByRole('button',{name:/Сохранить/i}));
     expect(getByRole('alert')).toHaveTextContent('договор-основание');
-    expect(global.fetch).not.toHaveBeenCalled();
+    expect(global.fetch.mock.calls.every(([url])=>String(url).includes('/work-journal'))).toBe(true);
   });
 
   it('shows the frozen KS contract basis without offering a contract revision', () => {

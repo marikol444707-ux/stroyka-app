@@ -9,6 +9,11 @@ from ..customer_contract_parties.customer_act_storage import (
     freeze_customer_act_if_ready,
     is_customer_work_act,
 )
+from ..customer_contract_parties.ks2_volumes import (
+    occupy_ks2_volumes,
+    release_ks2_volumes,
+    volumes_by_document,
+)
 from ..customer_contract_parties.snapshot import is_customer_contract
 from . import lifecycle
 
@@ -79,6 +84,8 @@ def register_owned_record_routes(app, deps):
                         where += " AND r.side='customer'"
                         if table == 'project_documents':
                             where += " AND (r.doc_type IS DISTINCT FROM 'Сверка смет' OR r.sign_status='Подписан')"
+                            where += (" AND (COALESCE(r.doc_type,'') NOT IN ('Акт КС-2','Акт КС-3')"
+                                      " OR (r.sign_status='Подписан' AND r.party_snapshot_json IS NOT NULL))")
                         if table == 'project_letters':
                             where += " AND r.published_at IS NOT NULL AND r.delivery_status IN ('sent','received')"
                         customer_actors[int(actor.get('companyId') or actor.get('company_id'))] = actor.get('id')
@@ -128,10 +135,17 @@ def register_owned_record_routes(app, deps):
                             f'FROM {table} r JOIN projects p ON p.id=r.project_id AND p.company_id=r.company_id '
                             'WHERE ' + where + ' ORDER BY r.id DESC', params)
                 rows = cur.fetchall()
-            keys = ['id','projectName',*fields,actor_key,'createdAt','companyId','projectId',
-                    *snapshot_keys,*correction_keys]
-            if table == 'project_documents':
-                keys.append('_row')
+                keys = ['id','projectName',*fields,actor_key,'createdAt','companyId','projectId',
+                        *snapshot_keys,*correction_keys]
+                if table == 'project_documents':
+                    keys.append('_row')
+                volume_map = {}
+                if table == 'project_documents' and rows:
+                    company_ids = {
+                        int((row.get('company_id') if isinstance(row, dict) else row[keys.index('companyId')]) or 0)
+                        for row in rows
+                    }
+                    volume_map = volumes_by_document(cur, company_ids)
             result = []
             for row in rows:
                 record = dict(zip(keys,row))
@@ -174,6 +188,10 @@ def register_owned_record_routes(app, deps):
                     record['scanUrl'] = ''
                     record['originalApprovalRequired'] = True
                 result.append(record)
+            if table == 'project_documents':
+                for record in result:
+                    if record.get('docType') == 'Акт КС-2':
+                        record['ks2Volumes'] = volume_map.get(int(record['id']), [])
             return result
 
         @app.post(path)
@@ -254,6 +272,15 @@ def register_owned_record_routes(app, deps):
                     if is_customer_contract(side, document_type):
                         freeze_customer_contract_if_ready(cur, record_id, actor)
                     elif is_customer_work_act(side, document_type):
+                        volumes = data.get('journalVolumes')
+                        if str(document_type).casefold() == 'акт кс-2' and volumes:
+                            occupy_ks2_volumes(cur, {
+                                'id': record_id, 'company_id': parent['companyId'],
+                                'project_id': parent['id'], 'project_name': parent['name'],
+                                'doc_type': document_type,
+                            }, volumes)
+                        elif volumes:
+                            raise HTTPException(409, 'Объёмы журнала можно закрепить только за КС-2')
                         freeze_customer_act_if_ready(cur, record_id, actor, confirmation=data)
                     lifecycle.after_create(cur, record_id, actor, data)
             return {'ok':True,'id':record_id}
@@ -277,7 +304,7 @@ def register_owned_record_routes(app, deps):
                         saved_side = frozen[1] if frozen and len(frozen) > 1 else None
                         saved_type = frozen[2] if frozen and len(frozen) > 2 else None
                         saved_basis = frozen[3] if frozen and len(frozen) > 3 else None
-                    protected = (set(fields) - {'notes'}) | {'ks2Documents','bothSignaturesVerified','verifiedScanUrl'}
+                    protected = (set(fields) - {'notes'}) | {'ks2Documents','bothSignaturesVerified','verifiedScanUrl','journalVolumes'}
                     if frozen_snapshot is not None and any(key in data for key in protected):
                         legacy_contract_snapshot = (not saved_side and isinstance(frozen_snapshot, dict)
                                                     and frozen_snapshot.get('documentKind') != 'customerWorkAct')
@@ -301,6 +328,25 @@ def register_owned_record_routes(app, deps):
                                     +' WHERE id=%s',[value for _,value in selected]+[id])
                     side = data.get('side', saved_side)
                     document_type = data.get('docType', saved_type)
+                    was_ks2 = (str(saved_side or '').casefold() == 'customer'
+                               and str(saved_type or '').casefold() == 'акт кс-2')
+                    is_ks2 = (str(side or '').casefold() == 'customer'
+                              and str(document_type or '').casefold() == 'акт кс-2')
+                    volumes_sent = 'journalVolumes' in data
+                    volumes = data.get('journalVolumes')
+                    if volumes_sent and volumes and not is_ks2:
+                        raise HTTPException(409, 'Объёмы журнала можно закрепить только за КС-2')
+                    if was_ks2 or (is_ks2 and volumes_sent):
+                        cur.execute('''SELECT company_id,project_id,project_name,doc_type,side,sign_status
+                            FROM project_documents WHERE id=%s''', (id,))
+                        current = cur.fetchone()
+                        current = current if isinstance(current, dict) else dict(zip(
+                            ('company_id','project_id','project_name','doc_type','side','sign_status'), current))
+                        cancelled = str(current.get('sign_status') or '') == 'Аннулирован'
+                        if was_ks2 and (not is_ks2 or cancelled or (volumes_sent and not volumes)):
+                            release_ks2_volumes(cur, current['company_id'], current['project_id'], id)
+                        elif is_ks2 and volumes:
+                            occupy_ks2_volumes(cur, {**current, 'id': id}, volumes)
                     if is_customer_contract(side, document_type):
                         freeze_customer_contract_if_ready(cur, id, actors[0])
                     elif is_customer_work_act(side, document_type):
@@ -320,6 +366,12 @@ def register_owned_record_routes(app, deps):
                     if frozen_snapshot is not None:
                         raise HTTPException(409, 'Подписанный документ хранится в истории и не удаляется')
                     lifecycle.before_delete(cur, id)
+                    cur.execute('SELECT company_id,project_id,doc_type FROM project_documents WHERE id=%s', (id,))
+                    current = cur.fetchone()
+                    current = current if isinstance(current, dict) else dict(zip(
+                        ('company_id','project_id','doc_type'), current or ()))
+                    if str(current.get('doc_type') or '').casefold() == 'акт кс-2':
+                        release_ks2_volumes(cur, current['company_id'], current['project_id'], id)
                 if table == 'project_letters':
                     cur.execute('''SELECT correction_requested_at,corrected_by_letter_id,replaces_letter_id,
                                           delivery_status,published_at

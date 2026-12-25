@@ -1,7 +1,7 @@
 import { readRubleInput, rubleInputText } from '../utils/paymentMoney';
 import React, { useEffect, useRef, useState } from 'react';
 import { API } from '../api';
-import { actRetention, actRemaining } from '../utils/actSettlement';
+import { actRetention, actOperationalRemaining } from '../utils/actSettlement';
 import { formatRub } from '../utils/formatMoney';
 
 const money = value => formatRub(Number(value || 0));
@@ -57,7 +57,7 @@ function RetentionRow({ savedAct, refreshData, C, inp, btnB, btnG }) {
   return <fieldset disabled={busy} style={{ border: '1px solid ' + C.border, padding: 12, marginBottom: 8 }}>
     <legend>Акт №{savedAct.id} · {savedAct.masterName} · {savedAct.project} · {savedAct.workPackage || 'Основная'}</legend>
     <p>{savedAct.periodStart} — {savedAct.periodEnd} · Установлено {money(savedAct.retentionAmount)} · Освобождено {money(savedAct.retentionReleased)}</p>
-    <p>Удержано {money(actRetention(savedAct))} · Доступно к оплате {money(actRemaining(savedAct))}</p>
+    <p>Удержано {money(actRetention(savedAct))} · Доступно к оплате {money(actOperationalRemaining(savedAct))}</p>
     {error && <p role="alert" style={{ color: C.danger }}>{error}</p>}
     {notice && <p role="status">{notice}</p>}
     {stale && <p role="alert">Данные акта изменились. Сверьте удержание и остаток. Ваши значения сохранены; автоматического повтора нет.</p>}

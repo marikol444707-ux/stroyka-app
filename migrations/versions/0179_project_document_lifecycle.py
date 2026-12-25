@@ -1,8 +1,8 @@
 """Keep project-document versions, review decisions and archive separately."""
 from alembic import op
 
-revision = "0178_project_document_lifecycle"
-down_revision = "0177_one_active_estimate"
+revision = "0179_project_document_lifecycle"
+down_revision = "0178_customer_ks2_volumes"
 branch_labels = None
 depends_on = None
 

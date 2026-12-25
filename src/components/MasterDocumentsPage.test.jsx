@@ -155,8 +155,8 @@ describe('consent upload failures', () => {
 });
 
 test('unallocated tool cost is not subtracted from every saved act of the worker',()=>{
-  renderPage({myActs:[{id:701,project:'Объект',totalAmount:10000,paidAmount:0,remainingAmount:10000},
-    {id:702,project:'Объект',totalAmount:10000,paidAmount:0,remainingAmount:10000}],
+  renderPage({myActs:[{id:701,project:'Объект',status:'Подписан',totalAmount:10000,paidAmount:0,remainingAmount:10000},
+    {id:702,project:'Объект',status:'Подписан',totalAmount:10000,paidAmount:0,remainingAmount:10000}],
     myTools:[{id:10,cost:1000,issueType:'В счёт зарплаты'}]});
   const texts=screen.getAllByText(/^Остаток:/).map(node=>{
     const match=node.textContent.replace(/[\s\u00a0\u202f]/g,'').match(/-?\d+(?:,\d+)?/);

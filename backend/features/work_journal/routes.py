@@ -112,7 +112,7 @@ def register_work_journal_read_module(app, deps):
                                   wj.ai_filled as "aiFilled",wj.unexpected_work_id as "unexpectedWorkId",
                                   wj.work_package as "workPackage",wj.room_id as "roomId",wj.room_name as "roomName",
                                   wj.surface,wj.estimate_item_name as "estimateItemName",
-                                  wj.estimate_item_key as "estimateItemKey",wj.company_id as "_companyId",
+                                  wj.estimate_item_key as "estimateItemKey",wj.contract_item_id as "contractItemId",wj.company_id as "_companyId",
                                   p.id as "projectId"
                              FROM work_journal wj
                              """ + work_journal_project_join_sql()
