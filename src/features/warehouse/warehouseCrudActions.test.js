@@ -106,10 +106,37 @@ test('applyWarehouseMovement keeps only unprocessed rows after a partial server 
   expect(result).toEqual({success:false});
   expect(refreshData).toHaveBeenCalledTimes(1);
   expect(setNewMovement).toHaveBeenCalledWith(expect.objectContaining({
-    selectedMaterials: draft.selectedMaterials.slice(1),
+    selectedMaterials: [
+      expect.objectContaining({name: 'Краска', quantity: 5, unit: 'л', requestId: expect.any(String)}),
+      expect.objectContaining({name: 'Грунт', quantity: 2, unit: 'кг', requestId: expect.any(String)}),
+    ],
     saveError: expect.stringContaining('Перемещено позиций: 1'),
   }));
   expect(global.alert).not.toHaveBeenCalled();
+});
+
+test('applyWarehouseMovement sends a stable requestId and does not trust a client responsible name', async () => {
+  const posts = [];
+  global.fetch = jest.fn(async (_url, options) => {
+    posts.push(JSON.parse(options.body));
+    return {ok: true, json: async () => ({id: 17, createdBy: 'Кладовщик'})};
+  });
+  const draft = {
+    fromLocation: 'Основной склад', toLocation: 'Объект 1', notes: 'На объект',
+    selectedMaterials: [{name: 'Кабель', quantity: 20, unit: 'м', requestId: '11111111-1111-4111-8111-111111111111'}],
+  };
+  const actions = createActions({
+    newMovement: draft, notify: jest.fn(), refreshData: jest.fn(), setNewMovement: jest.fn(),
+    user: {name: 'Кладовщик'},
+  });
+
+  await actions.applyWarehouseMovement();
+  await actions.applyWarehouseMovement();
+
+  expect(posts).toHaveLength(2);
+  expect(posts[0].requestId).toBe('11111111-1111-4111-8111-111111111111');
+  expect(posts[1].requestId).toBe(posts[0].requestId);
+  expect(posts[0]).not.toHaveProperty('createdBy');
 });
 
 test('applyWarehouseMovement reports a rejected operation and keeps the draft', async () => {

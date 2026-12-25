@@ -44,6 +44,7 @@ function InventoryDetail({ inventoryId, onClose, ...props }) {
     {!data && !error && <p role="status">Загрузка ведомости…</p>}
     {data && <>
       <p><b>{data.inventory.project}</b> · {data.inventory.date} · {data.inventory.status}</p>
+      <p>Ответственный: {data.inventory.createdBy || data.inventory.created_by || '—'}</p>
       {data.inventory.notes && <p>{data.inventory.notes}</p>}
       {data.inventory.legacy && <p>Прежняя ведомость сохранена для чтения. Для нового пересчёта создайте новую сверку.</p>}
       {data.canCount && <p>Введите фактическое наличие. Пустое поле означает «не пересчитано»; ноль укажите явно. Материалы на руках и в пути в складской остаток не входят.</p>}
@@ -58,6 +59,7 @@ function InventoryDetail({ inventoryId, onClose, ...props }) {
               : <label>Факт: {row.name}<input type="number" min="0" step="any" inputMode="decimal" value={count.actual ?? ''} onChange={e => update(row.key, 'actual', e.target.value)} /></label>}
             <label>Причина: {row.name}<textarea maxLength={4000} value={count.reason || ''} onChange={e => update(row.key, 'reason', e.target.value)} /></label>
             {row.difference != null && <p>Расхождение в сохранённой ведомости: {row.difference} {row.unit}</p>}
+            {row.beforeQuantity != null && row.afterQuantity != null && <p>Остаток до проведения: {row.beforeQuantity} {row.unit} · после проведения: {row.afterQuantity} {row.unit}</p>}
           </article>;
         })}
       </fieldset>
@@ -104,7 +106,7 @@ function Workspace(props) {
       <label>Примечание<textarea maxLength={4000} value={notes} onChange={e => setNotes(e.target.value)} /></label>
       <button className="primary" disabled={!project} onClick={async () => { if (await submit('/inventory/reconciliation', { projectId: project === 'main' ? null : Number(project), notes })) { setCreating(false); setNotes(''); } }}>Начать пересчёт</button>
     </fieldset>}
-    {data?.items.map(inv => <article key={inv.id} className="inventory-list-row"><div><b>{inv.project}</b><p>№{inv.id} · {inv.date} · {inv.status}{inv.legacy ? ' · прежняя ведомость' : ''}</p></div><button onClick={() => setSelected(inv.id)}>Открыть</button></article>)}
+    {data?.items.map(inv => <article key={inv.id} className="inventory-list-row"><div><b>{inv.project}</b><p>№{inv.id} · {inv.date} · {inv.status}{inv.legacy ? ' · прежняя ведомость' : ''}{inv.createdBy ? ` · Ответственный: ${inv.createdBy}` : ''}</p></div><button onClick={() => setSelected(inv.id)}>Открыть</button></article>)}
     {data && !data.items.length && <p>Ведомостей пока нет. Новая сверка сохранит снимок учёта для пересчёта.</p>}
     {data?.truncated && <p>Показаны последние 500 ведомостей.</p>}
   </>;

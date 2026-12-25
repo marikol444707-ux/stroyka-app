@@ -215,6 +215,28 @@ class InventoryReconciliationPostgresTests(InventoryReconciliationPostgresSuppor
                  expected=403, **{"X-Company-Id": "3", "X-Company-Mode": "company"})
         self.assertEqual(self.snapshot(), before)
 
+    def test_count_28_fact_27_adjusts_once_and_records_before_after_stock(self):
+        self.sql("UPDATE materials SET quantity=28 WHERE id=%s", (self.stock_id,))
+        self.create_inventory()
+        self.assertEqual(self.detail()["inventory"]["createdBy"], self.f["users"]["foreman"]["name"])
+        self.count_and_submit("27", reason="Недостача одного метра")
+        view = self.detail()
+        row = self.material_row(view)
+        self.assertEqual(Decimal(str(row["expected"])), 28)
+        self.assertEqual(Decimal(str(row["actual"])), 27)
+        self.assertEqual(Decimal(str(row["difference"])), -1)
+        self.assertEqual(self.stock_quantity(), 28, "Saved facts alone never adjust stock")
+        result, payload = self.command("approve", actor="director", reason="Комиссия подтвердила недостачу")
+        self.assertEqual(self.stock_quantity(), 27)
+        approved = self.detail()
+        approved_row = self.material_row(approved)
+        self.assertEqual(Decimal(str(approved_row["beforeQuantity"])), 28)
+        self.assertEqual(Decimal(str(approved_row["afterQuantity"])), 27)
+        self.assertEqual(len(approved["adjustments"]), 1)
+        self.assertEqual(self.api("director", "POST", self.path, payload), result)
+        self.assertEqual(self.stock_quantity(), 27)
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM inventory_stock_adjustments"), [(1,)])
+
     def test_new_inventory_legacy_writes_are_blocked_even_when_feature_disabled(self):
         self.create_inventory()
         legacy = f"/inventory/{self.inventory_id}"

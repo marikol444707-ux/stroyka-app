@@ -102,10 +102,20 @@ def view(cur, session, actor):
         count = session['counts'].get(row['key'], {})
         rows.append({**row, 'actual': None, 'condition': None, 'reason': '', **count,
                      'difference': policy.difference(row, count) if row['kind'] == 'material' else None})
+    cur.execute('''SELECT row_key AS key, before_quantity AS "beforeQuantity", after_quantity AS "afterQuantity", reason
+        FROM inventory_stock_adjustments WHERE inventory_id=%s AND company_id=%s ORDER BY id''',
+        (session['inventory_id'], actor['companyId']))
+    adjustments = [dict(r) for r in cur.fetchall()]
+    adjusted = {row['key']: row for row in adjustments}
+    for row in rows:
+        change = adjusted.get(row['key'])
+        if change:
+            row['beforeQuantity'] = policy.decimal_text(change['beforeQuantity'])
+            row['afterQuantity'] = policy.decimal_text(change['afterQuantity'])
     return {'inventory': {'id': session['inventory_id'], 'project': session['project'], 'date': session['date'],
                          'createdBy': session['created_by'], 'notes': session['notes'], 'state': session['state'],
                          'status': policy.STATUSES[session['state']], 'projectId': session['project_id'],
                          'company': session['snapshot'].get('company')},
-            'rows': rows, 'expectedState': state(session), 'history': history,
+            'rows': rows, 'expectedState': state(session), 'history': history, 'adjustments': adjustments,
             'canCount': policy.enabled() and actor['role'] in policy.COUNTERS and session['state'] == 'draft',
             'canDecide': policy.enabled() and actor['role'] in policy.DIRECTORS and session['state'] not in ('approved', 'cancelled')}

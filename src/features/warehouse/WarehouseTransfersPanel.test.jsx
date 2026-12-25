@@ -27,6 +27,7 @@ afterAll(() => {
 });
 async function fillDispatch() {
   await screen.findByText('В пути: 10 м');
+  expect(screen.getByText(/Ответственный: Иван/)).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Объект назначения'), { target: { value: '13' } });
   fireEvent.change(screen.getByLabelText('Количество отправки'), { target: { value: '10' } });
   fireEvent.change(screen.getByLabelText('Основание отправки'), { target: { value: 'По заявке' } });

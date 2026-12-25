@@ -13,7 +13,7 @@ const listView = (overrides = {}) => ({
 });
 
 const detailView = (overrides = {}) => ({
-  inventory: { id: 41, project: 'Лицей', date: '2026-09-19', status: 'Черновик', notes: 'Плановая сверка' },
+  inventory: { id: 41, project: 'Лицей', date: '2026-09-19', status: 'Черновик', notes: 'Плановая сверка', createdBy: 'Кладовщик' },
   rows: [
     { key: 'material:101', kind: 'material', name: 'Цемент М500', unit: 'кг', expected: '12.5',
       actual: '9.25', reason: 'Повреждён мешок', condition: null, lots: [], untrackedQuantity: '0' },
@@ -73,6 +73,23 @@ test('opening a saved reconciliation restores its actual values and keeps blank 
   expect(screen.getByLabelText('Причина: Цемент М500')).toHaveValue('Повреждён мешок');
   expect(screen.getByLabelText('Факт: Шпаклёвка')).toHaveValue(null);
   expect(screen.getByText(/По учёту:\s*12[.,]5\s*кг/)).toBeInTheDocument();
+  expect(screen.getByText('Ответственный: Кладовщик')).toBeInTheDocument();
+});
+
+test('approved reconciliation shows stock before and after the single correction', async () => {
+  global.fetch = jest.fn(async url => response(
+    url.endsWith('/inventory/41/reconciliation') ? detailView({
+      inventory: { id: 41, project: 'Лицей', date: '2026-09-19', status: 'Утверждена', state: 'approved',
+        notes: '', createdBy: 'Кладовщик' },
+      rows: [{ key: 'material:101', kind: 'material', name: 'Кабель', unit: 'м', expected: '28',
+        actual: '27', difference: '-1', reason: 'Недостача 1 м', beforeQuantity: '28', afterQuantity: '27' }],
+      canCount: false, canDecide: false,
+    }) : listView(),
+  ));
+  render(<InventoryWorkspace {...props()} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Открыть' }));
+  expect(await screen.findByText(/Остаток до проведения:\s*28\s*м · после проведения:\s*27\s*м/)).toBeInTheDocument();
+  expect(screen.getByText(/Расхождение в сохранённой ведомости:\s*-1\s*м/)).toBeInTheDocument();
 });
 
 test('save reads the controlled draft on click without blur and sends only row identity, fact and reason', async () => {

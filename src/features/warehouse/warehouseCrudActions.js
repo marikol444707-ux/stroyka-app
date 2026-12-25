@@ -242,6 +242,13 @@ export const createWarehouseCrudActions = ({
     return true;
   };
 
+  const movementRequestId = () => (window.crypto?.randomUUID
+    ? window.crypto.randomUUID()
+    : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, char => {
+      const value = (Math.random() * 16) | 0;
+      return (char === 'x' ? value : ((value & 0x3) | 0x8)).toString(16);
+    }));
+
   const applyWarehouseMovement = async () => {
     const refreshWarehouse = async () => {
       try { await refreshData(); } catch (_error) { /* Operation result remains authoritative. */ }
@@ -251,11 +258,16 @@ export const createWarehouseCrudActions = ({
       return { success: false };
     };
     if (!newMovement.toLocation) return movementError('Выберите куда переместить');
-    const selected = newMovement.selectedMaterials||[];
+    const selected = (newMovement.selectedMaterials||[]).map(item => ({
+      ...item,
+      requestId: item.requestId || movementRequestId(),
+    }));
+    const movementDate = newMovement.date || new Date().toISOString().split('T')[0];
     if (selected.length===0) return movementError('Выберите материалы');
     if (selected.some(item => !Number.isFinite(Number(item.quantity)) || Number(item.quantity) <= 0)) {
       return movementError('Укажите положительное количество для каждого выбранного материала');
     }
+    setNewMovement({ ...newMovement, date: movementDate, selectedMaterials: selected, saveError: '' });
     let reviewRequired = 0;
     let reviewTasksCreated = 0;
     const createdMovements = [];
@@ -264,7 +276,7 @@ export const createWarehouseCrudActions = ({
       const itemWorkPackage = item.workPackage || item.work_package || newMovement.workPackage || '';
       let res;
       try {
-        res = await fetch(API+'/warehouse-movements',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({materialName:item.name,fromLocation:newMovement.fromLocation,toLocation:newMovement.toLocation,quantity:Number(item.quantity),unit:item.unit,workPackage:itemWorkPackage,date:new Date().toISOString().split('T')[0],createdBy:user.name,notes:newMovement.notes,invoiceId:item.invoiceId ?? null,invoiceLineIndex:item.invoiceLineIndex ?? null})});
+        res = await fetch(API+'/warehouse-movements',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({materialName:item.name,fromLocation:newMovement.fromLocation,toLocation:newMovement.toLocation,quantity:Number(item.quantity),unit:item.unit,workPackage:itemWorkPackage,date:movementDate,notes:newMovement.notes,invoiceId:item.invoiceId ?? null,invoiceLineIndex:item.invoiceLineIndex ?? null,requestId:item.requestId})});
       } catch (_error) {
         if (index > 0) await refreshWarehouse();
         return movementError(index > 0
