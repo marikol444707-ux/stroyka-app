@@ -470,3 +470,79 @@ test('storekeeper shortcuts use the confirmed role and independent page permissi
   expect(actions.setSupplyTab).not.toHaveBeenCalled();
   expect(actions.setSelectedWarehouseProject).not.toHaveBeenCalled();
 });
+
+test.each([false,true])('accountant opens the existing accounting registers from the first screen (mobile: %s)', isMobile => {
+  const actions = {navigateTo:jest.fn(),setAccountingTab:jest.fn(),setSupplyTab:jest.fn(),
+    setShowForm:jest.fn(),setShowSupplyForm:jest.fn(),setActivePage:jest.fn(),
+    canAccess:page=>['accounting','supply'].includes(page)};
+  render(<DashboardPage ui={{C:{},isMobile}}
+    data={{initialDataLoaded:true,user:{role:'бухгалтер'},companyContext:{
+      mode:'company',selectedCompanyId:4,selectedCompany:{companyId:4,role:'бухгалтер'}
+    }}} actions={actions}/>);
+  const navElement = screen.getByRole('navigation',{name:'Рабочие разделы бухгалтера'});
+  expect(navElement.style.gridTemplateColumns).toBe(isMobile?'repeat(2,minmax(0,1fr))':'repeat(3,minmax(0,1fr))');
+  const nav = within(navElement);
+  const links = [
+    ['Входящие документы','incoming'],['Документы поставщиков','supplierDocs'],
+    ['Платежи','payments'],['Касса','cash'],['Расчёты с исполнителями','performerClosing'],
+    ['Зарплата','salary'],['Авансовые отчёты','expenses'],['Сводка и сверки','summary'],
+  ];
+  expect(nav.getAllByRole('button')).toHaveLength(links.length+1);
+  links.forEach(([label,tab])=>{
+    fireEvent.click(nav.getByRole('button',{name:label}));
+    expect(actions.navigateTo).toHaveBeenLastCalledWith('accounting');
+    expect(actions.setAccountingTab).toHaveBeenLastCalledWith(tab);
+  });
+  expect(actions.navigateTo.mock.calls).toEqual(Array(8).fill(['accounting']));
+  expect(actions.setShowForm.mock.calls).toEqual(Array(8).fill([false]));
+  fireEvent.click(nav.getByRole('button',{name:'Счета поставщиков'}));
+  expect(actions.navigateTo).toHaveBeenLastCalledWith('supply');
+  expect(actions.setSupplyTab.mock.calls).toEqual([['invoices']]);
+  expect(actions.setShowSupplyForm.mock.calls).toEqual([[false]]);
+  expect(actions.setAccountingTab).toHaveBeenCalledTimes(8);
+  expect(actions.setActivePage).not.toHaveBeenCalled();
+  expect(nav.queryByText(/₽|Оплатить|Создать/)).not.toBeInTheDocument();
+});
+
+test('accountant links require independent page access and a resolved company; do not change it', () => {
+  const actions = {navigateTo:jest.fn(),setAccountingTab:jest.fn(),setSupplyTab:jest.fn(),
+    setShowForm:jest.fn(),setSelectedCompanyId:jest.fn(),canAccess:jest.fn(()=>true)};
+  const context = {mode:'company',selectedCompanyId:4,selectedCompany:{companyId:4,role:'бухгалтер'}};
+  const view = (role,companyContext) => <DashboardPage ui={{C:{}}}
+    data={{initialDataLoaded:true,user:{role},companyContext}} actions={actions}/>;
+  const {rerender} = render(view('бухгалтер',context));
+  const nav = () => screen.queryByRole('navigation',{name:'Рабочие разделы бухгалтера'});
+  expect(nav()).toBeInTheDocument();
+
+  actions.canAccess.mockImplementation(page=>page==='accounting');
+  rerender(view('бухгалтер',context));
+  expect(within(nav()).getAllByRole('button')).toHaveLength(8);
+  expect(within(nav()).queryByRole('button',{name:'Счета поставщиков'})).not.toBeInTheDocument();
+  actions.canAccess.mockImplementation(page=>page==='supply');
+  rerender(view('бухгалтер',context));
+  expect(within(nav()).getAllByRole('button')).toHaveLength(1);
+  expect(within(nav()).getByRole('button',{name:'Счета поставщиков'})).toBeInTheDocument();
+  actions.canAccess.mockReturnValue(false);
+  rerender(view('бухгалтер',context));
+  expect(nav()).not.toBeInTheDocument();
+
+  actions.canAccess.mockReturnValue(true);
+  for (const [role,companyContext] of [
+    ['бухгалтер',{...context,loading:true}],['бухгалтер',{...context,error:'Недоступно'}],
+    ['бухгалтер',{...context,mode:'all_companies'}],['бухгалтер',{mode:'company'}],
+    ['бухгалтер',{...context,selectedCompanyId:null}],['бухгалтер',{...context,selectedCompanyId:5}],
+    ['бухгалтер',{...context,selectedCompany:{companyId:4,role:'прораб'}}],
+    ['бухгалтер',undefined],['прораб',context],['директор',context],
+  ]) {
+    rerender(view(role,companyContext));
+    expect(nav()).not.toBeInTheDocument();
+  }
+  rerender(view('бухгалтер',context));
+  actions.canAccess.mockReturnValue(false);
+  fireEvent.click(within(nav()).getByRole('button',{name:'Касса'}));
+  fireEvent.click(within(nav()).getByRole('button',{name:'Счета поставщиков'}));
+  expect(actions.navigateTo).not.toHaveBeenCalled();
+  expect(actions.setAccountingTab).not.toHaveBeenCalled();
+  expect(actions.setSupplyTab).not.toHaveBeenCalled();
+  expect(actions.setSelectedCompanyId).not.toHaveBeenCalled();
+});
