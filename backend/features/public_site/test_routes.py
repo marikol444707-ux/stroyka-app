@@ -108,6 +108,31 @@ class PublicLeadNotesTests(unittest.TestCase):
         self.assertNotIn("aiStatus", project)
         self.assertNotIn("ул. Частная", str(project))
 
+    def test_unapproved_or_unpublished_project_stays_off_the_public_showcase(self):
+        self.assertIsNone(_public_site_project({
+            "id": 19,
+            "publicShowOnSite": True,
+            "publicStatus": "Черновик",
+            "publicAiStatus": "Не обработано",
+            "publicTitle": "Черновик дома",
+            "publicImages": ["https://cdn.example.test/draft.webp"],
+        }))
+        self.assertIsNone(_public_site_project({
+            "id": 20,
+            "publicShowOnSite": False,
+            "publicStatus": "Опубликован",
+            "publicTitle": "Снятый дом",
+            "publicImages": ["https://cdn.example.test/hidden.webp"],
+        }))
+        approved = _public_site_project({
+            "id": 21,
+            "publicShowOnSite": True,
+            "publicStatus": "Опубликован",
+            "publicTitle": "Дом с террасой",
+            "publicImages": ["https://cdn.example.test/house.webp"],
+        })
+        self.assertEqual(approved["title"], "Дом с террасой")
+
     def test_public_project_requires_public_title_and_real_image(self):
         self.assertIsNone(_public_site_project({
             "id": 17,
@@ -143,6 +168,34 @@ class PublicLeadNotesTests(unittest.TestCase):
         self.assertIn("ориентир: 9,6-11,2 млн ₽", notes)
         self.assertIn("карточка: https://stroyka26.pro/?project=H1-01#projects", notes)
         self.assertNotIn("private-or-large-media", notes)
+
+    def test_selected_variant_package_and_layout_question_are_kept_for_crm(self):
+        notes = _public_lead_notes({
+            "comment": "Можно ли кабинет у входа?",
+            "submittedAt": "2026-12-25T10:00:00Z",
+            "calculation": {
+                "typeLabel": "Дом",
+                "summary": "142 м2, тёплый контур",
+                "rangeText": "9-11 млн ₽",
+            },
+            "selectedProject": {
+                "projectTitle": "Дом 110 м2",
+                "variantLabel": "Зеркальный вариант",
+                "packageLabel": "Тёплый контур",
+                "layoutPreferences": {
+                    "spaces": 4,
+                    "bathrooms": 2,
+                    "garage": False,
+                    "notes": "кабинет у входа",
+                },
+            },
+        })
+        self.assertIn("вариант: Зеркальный вариант", notes)
+        self.assertIn("комплектация: Тёплый контур", notes)
+        self.assertIn("вопрос клиента: кабинет у входа", notes)
+        self.assertIn("Предварительная оценка сайта:", notes)
+        self.assertIn("дата: 2026-12-25T10:00:00Z", notes)
+        self.assertIn("это не утверждённая смета и не график поступлений объекта", notes)
 
     def test_includes_plot_check_in_crm_notes(self):
         notes = _public_lead_notes({

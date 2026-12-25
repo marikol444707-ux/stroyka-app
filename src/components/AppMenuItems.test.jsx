@@ -20,7 +20,7 @@ test('director items stay inside the short menu groups and do not add pages', ()
     'Главная', 'Проекты', 'Сметы', 'Поручения',
   ]);
   expect(groups.find(group => group.label === 'Люди').items.map(item => item.id)).toEqual(['personnel', 'users']);
-  expect(groups.find(group => group.label === 'Продажи').items.map(item => item.id)).toEqual(['crm']);
+  expect(groups.find(group => group.label === 'Продажи').items.map(item => item.id)).toEqual(['crm', 'site']);
   expect(items.map(item => item.id)).not.toContain('weather');
   expect(items.map(item => item.id).sort()).toEqual(
     buildAppMenuItems().map(item => item.id).filter(id => allowed.has(id)).sort(),
