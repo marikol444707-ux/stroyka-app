@@ -6,12 +6,13 @@ import { selectableActiveProjectsForUser } from '../../utils/accessUtils';
 
 const mockTopBar = jest.fn(() => <div data-testid="dashboard-top-bar" />);
 const mockStatsGrid = jest.fn(() => null);
+const mockSupplyPanel = jest.fn(() => null);
 jest.mock('../../components/DashboardStatsGrid', () => props => mockStatsGrid(props));
 jest.mock('../../app/lazyComponents', () => ({
   DashboardActivityPanel: () => null,
   DashboardDirectorAiPanel: () => null,
   DashboardProductionSummaryPanel: () => null,
-  DashboardSupplyPanel: () => null,
+  DashboardSupplyPanel: props => mockSupplyPanel(props),
 }));
 
 jest.mock('../../components/DashboardTopBar', () => (props) => mockTopBar(props));
@@ -326,4 +327,66 @@ test('estimator shortcuts follow the current company role and existing page perm
     expect(nav()).not.toBeInTheDocument();
     expect(group()).not.toBeInTheDocument();
   }
+});
+
+test.each([false,true])('supply specialist has existing workspaces on the first screen (mobile: %s)', isMobile => {
+  mockSupplyPanel.mockClear();
+  const actions = {navigateTo:jest.fn(), setSupplyTab:jest.fn(), setShowSupplyForm:jest.fn(),
+    setShowForm:jest.fn(), setActivePage:jest.fn(), canAccess:page=>page==='supply'};
+  const data = {initialDataLoaded:true,user:{role:'снабженец'},
+    companyContext:{mode:'company',selectedCompany:{role:'снабженец'}},
+    supplyRequests:[{status:'Утверждена'},{status:'КП запрошены'},{status:'Отклонена'}],
+    supplierOffers:[{status:'Получено'},{status:'Отклонено'}],
+    supplierInvoices:[{status:'На утверждении'},{status:'Частично оплачен'},{status:'Оплачен'}]};
+  render(<DashboardPage ui={{C:{},isMobile}} data={data} actions={actions}/>);
+  const nav = within(screen.getByRole('navigation',{name:'Рабочие разделы снабженца'}));
+  const links = [[/^Заявки и КП/,'all'],[/^Каталоги и цены/,'catalog'],[/^Поставки/,'deliveries'],[/^Счета/,'invoices']];
+  expect(nav.getAllByRole('button')).toHaveLength(4);
+  for (const [label,tab] of links) {
+    fireEvent.click(nav.getByRole('button',{name:label}));
+    expect(actions.navigateTo).toHaveBeenLastCalledWith('supply');
+    expect(actions.setSupplyTab).toHaveBeenLastCalledWith(tab);
+  }
+  expect(actions.navigateTo.mock.calls).toEqual(Array(4).fill(['supply']));
+  expect(actions.setShowSupplyForm.mock.calls).toEqual(Array(4).fill([false]));
+  expect(actions.setShowForm.mock.calls).toEqual(Array(4).fill([false]));
+  expect(actions.setActivePage).not.toHaveBeenCalled();
+  expect(mockSupplyPanel).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button',{name:'Утвердить счёт'})).not.toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Оплата и история'})).not.toBeInTheDocument();
+  if (!isMobile) {
+    expect(nav.getByText('В работе: 2 · Получено КП: 1')).toBeInTheDocument();
+    expect(nav.getByText('Не закрыто: 2')).toBeInTheDocument();
+  } else {
+    expect(nav.queryByText(/В работе:/)).not.toBeInTheDocument();
+  }
+});
+
+test('supply specialist shortcuts require the existing page access and a consistent company role', () => {
+  const actions = {navigateTo:jest.fn(),setSupplyTab:jest.fn(),canAccess:jest.fn(()=>true)};
+  const view = (role,companyContext) => <DashboardPage ui={{C:{}}}
+    data={{initialDataLoaded:true,user:{role},companyContext}} actions={actions}/>;
+  const context = {mode:'company',selectedCompany:{role:'снабженец'}};
+  const {rerender} = render(view('снабженец',context));
+  const nav = () => screen.queryByRole('navigation',{name:'Рабочие разделы снабженца'});
+  expect(nav()).toBeInTheDocument();
+  actions.canAccess.mockReturnValue(false);
+  rerender(view('снабженец',context));
+  expect(nav()).not.toBeInTheDocument();
+  actions.canAccess.mockReturnValue(true);
+  for (const [role,companyContext] of [
+    ['снабженец',{...context,loading:true}], ['снабженец',{...context,error:'Недоступно'}],
+    ['снабженец',{mode:'all_companies'}], ['снабженец',{mode:'company'}],
+    ['снабженец',{mode:'company',selectedCompany:{role:'кладовщик'}}],
+    ['прораб',context], ['кладовщик',undefined], ['директор',undefined],
+  ]) {
+    rerender(view(role,companyContext));
+    expect(nav()).not.toBeInTheDocument();
+  }
+  rerender(view('снабженец',context));
+  expect(nav()).toBeInTheDocument();
+  actions.canAccess.mockReturnValue(false);
+  fireEvent.click(within(nav()).getByRole('button',{name:/Заявки и КП/}));
+  expect(actions.navigateTo).not.toHaveBeenCalled();
+  expect(actions.setSupplyTab).not.toHaveBeenCalled();
 });
