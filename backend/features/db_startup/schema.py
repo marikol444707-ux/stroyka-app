@@ -3072,6 +3072,11 @@ def init_db():
                 ensure_goods_return_settlement_schema,
             )
         ensure_goods_return_settlement_schema(ensure_cur)
+        try:
+            from backend.features.crm_ownership.schema import ensure_crm_owner_schema
+        except ModuleNotFoundError:
+            from features.crm_ownership.schema import ensure_crm_owner_schema
+        ensure_crm_owner_schema(ensure_cur)
     finally:
         ensure_cur.close()
     try:
