@@ -232,3 +232,27 @@ class StaffAccessPostgresTests(unittest.TestCase):
         self.assertEqual(row['project'], garden)
         self.assertIn(self.fixture['project'], row['assignedProjectHistory'])
         self.assertFalse(row.get('accessUserId'))
+
+    def test_reordering_assignments_keeps_the_existing_primary_object(self):
+        actor = self.fixture['users']['director']
+        garden = 'Сад основного объекта'
+        self.sql("INSERT INTO projects(name,company_id,status,budget,archived) VALUES(%s,2,'В работе',1,FALSE)", (garden,))
+        email = 'sync-primary@staff.test'
+        body = {
+            'name': 'Основной объект', 'email': email, 'password': 'Original-password-2026',
+            'systemRole': 'прораб', 'project': self.fixture['project'],
+            'assignedProjects': [self.fixture['project']],
+        }
+        sid = self.api(actor, 'POST', '/staff', body)['id']
+        uid = self.sql('SELECT id FROM users WHERE email=%s', (email,))[0][0]
+        result = self.api(actor, 'PUT', f'/staff/{sid}/assignments', {
+            'assignedProjects': [garden, self.fixture['project']], 'systemRole': 'прораб',
+        })
+        row = self._staff_row(sid)
+        self.assertEqual(result['project'], self.fixture['project'])
+        self.assertEqual(row['project'], self.fixture['project'])
+        self.assertEqual(
+            self.sql('SELECT project_name, project_id FROM users WHERE id=%s', (uid,)),
+            [(self.fixture['project'], self.fixture['projectId'])],
+        )
+        self.assertEqual(sorted(row['accessAssignedProjects']), sorted([garden, self.fixture['project']]))

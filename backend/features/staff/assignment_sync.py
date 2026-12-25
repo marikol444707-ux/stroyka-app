@@ -222,6 +222,13 @@ def apply_staff_assignment_change(
         else _as_names(_row_value(membership, "assigned_packages", 3) if membership else [])
     )
     names = exact_company_project_names(cur, company_id, assigned_projects)
+    if not membership and len(names) > 1:
+        raise HTTPException(
+            status_code=400,
+            detail="Для карточки без доступа можно указать один основной объект",
+        )
+    current_names = names if membership else names[:1]
+    primary = next_primary_project(primary_before, current_names)
     if membership:
         if not next_role:
             raise HTTPException(status_code=400, detail="Для доступа сотрудника нужны системная роль и email")
@@ -260,7 +267,6 @@ def apply_staff_assignment_change(
         user_company_id = _row_value(membership, "user_company_id", 4)
         role_requires_2fa = bool(callable(requires_2fa) and requires_2fa(next_role))
         if not shared and user_company_id == company_id:
-            primary = next_primary_project("", names)
             project_id = None
             if primary:
                 cur.execute(
@@ -288,12 +294,6 @@ def apply_staff_assignment_change(
                 "UPDATE public.users SET two_factor_required=TRUE WHERE id=%s",
                 (user_id,),
             )
-    elif len(names) > 1:
-        raise HTTPException(
-            status_code=400,
-            detail="Для карточки без доступа можно указать один основной объект",
-        )
-    current_names = names if membership else names[:1]
     primary = sync_staff_card_assignments(
         cur,
         company_id,
