@@ -152,6 +152,10 @@ function ReturnEditor({ API, companyId, deliveryId, receiptId, lineIndex, refres
         {item.amount != null && <span> · {money(item.amount)}</span>}
         <p style={{margin:'4px 0'}}>Движение товара: передано поставщику, остаток уменьшен</p>
         <p style={{margin:'4px 0'}}>Денежный расчёт / замена: {settlementLabel(item)}</p>
+        {item.settlementDocument && <p style={{margin:'4px 0'}}>Документ решения: № {item.settlementDocument}
+          {item.settlementDocumentDate ? ' от ' + day(item.settlementDocumentDate) : ''}</p>}
+        {item.confirmationDocument && <p style={{margin:'4px 0'}}>Документ подтверждения: № {item.confirmationDocument}
+          {item.confirmationDocumentDate ? ' от ' + day(item.confirmationDocumentDate) : ''}</p>}
         <p style={{margin:'4px 0'}}>{item.adjusted ?
           'Корректировка учтена' + (item.adjustment ? ' № ' + item.adjustment : '') :
           item.settlementStatus === 'replaced' ? 'Замена закрыта без второго долга.' :

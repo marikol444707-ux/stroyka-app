@@ -57,6 +57,12 @@ def project_item(item, settlement, finance):
     if finance and settlement:
         if settlement.get('document_number'):
             item['settlementDocument'] = settlement['document_number']
+        if settlement.get('document_date'):
+            item['settlementDocumentDate'] = settlement['document_date'].isoformat()
+        if settlement.get('confirmation_document_number'):
+            item['confirmationDocument'] = settlement['confirmation_document_number']
+        if settlement.get('confirmation_document_date'):
+            item['confirmationDocumentDate'] = settlement['confirmation_document_date'].isoformat()
     return item
 
 
@@ -154,17 +160,28 @@ def _invoice_balance(cur, company, invoice_id):
 def _replay_or_conflict(existing, kind, request_id, actor_id, number, day):
     if not existing:
         return None
-    same_request = (str(existing['request_id']), existing['actor_id'], existing['document_number'],
-                    existing['document_date']) == (str(request_id), actor_id, number, day)
-    if kind == 'refund_cash' and existing['kind'] == 'refund' and existing['status'] == 'refunded' and same_request:
+    same_decision = (str(existing['request_id']), existing['actor_id'], existing['document_number'],
+                     existing['document_date']) == (str(request_id), actor_id, number, day)
+    same_confirmation = (
+        str(existing.get('confirmation_request_id') or ''), existing.get('confirmation_actor_id'),
+        existing.get('confirmation_document_number'), existing.get('confirmation_document_date')
+    ) == (str(request_id), actor_id, number, day)
+    if kind == 'refund_cash' and existing['kind'] == 'refund' and existing['status'] == 'refunded' and same_confirmation:
         return existing
-    if kind == 'replace_receive' and existing['kind'] == 'replace' and existing['status'] == 'replaced' and same_request:
+    if kind == 'replace_receive' and existing['kind'] == 'replace' and existing['status'] == 'replaced' and same_confirmation:
         return existing
-    if kind in ('credit', 'refund', 'replace') and existing['kind'] == kind and same_request:
+    if kind in ('credit', 'refund', 'replace') and existing['kind'] == kind and same_decision:
         return existing
     if kind in ('refund_cash', 'replace_receive'):
         return None
     raise HTTPException(409, 'По возврату уже зафиксировано решение поставщика')
+
+
+def require_confirmation_chronology(day, row, existing):
+    if day < row['handed_on']:
+        raise HTTPException(400, 'Подтверждение не может быть раньше передачи поставщику')
+    if existing and day < existing['document_date']:
+        raise HTTPException(400, 'Подтверждение не может быть раньше решения поставщика')
 
 
 def payment_authorize(deps):
@@ -271,6 +288,8 @@ def _dispatch(cur, deps, authorize, user, actor, company, row, kind, key, number
     if existing and kind == 'replace_receive' and not (
             existing['kind'] == 'replace' and existing['status'] == 'awaiting_replacement'):
         raise HTTPException(409, 'Сначала зафиксируйте решение о замене')
+    if kind in ('refund_cash', 'replace_receive'):
+        require_confirmation_chronology(day, row, existing)
     if kind == 'credit':
         return _credit(cur, deps, authorize, user, actor, company, row, key, number, day, source_kind)
     if kind == 'refund':
@@ -350,8 +369,9 @@ def _confirm_cash(cur, deps, authorize, user, actor, company, row, existing, key
         result = execute_in_transaction(cur, authorize, user['id'], company, command,
                                         validate_new=validate_dispatch)
     cur.execute("""UPDATE supplier_goods_return_settlements
-        SET status='refunded', refund_operation_id=%s, document_number=%s, document_date=%s,
-            actor_id=%s, request_id=%s
+        SET status='refunded', refund_operation_id=%s,
+            confirmation_document_number=%s, confirmation_document_date=%s,
+            confirmation_actor_id=%s, confirmation_request_id=%s
         WHERE company_id=%s AND source_kind=%s AND return_id=%s AND status='awaiting_cash'
         RETURNING *""",
                 (result.get('operationId'), number, day, actor['id'], key, company, source_kind, row['id']))
@@ -452,7 +472,8 @@ def _receive_replace(cur, deps, actor, company, row, existing, key, number, day,
     else:
         _restore_main_stock(cur, actor, company, row, qty, day, number)
     cur.execute("""UPDATE supplier_goods_return_settlements
-        SET status='replaced', document_number=%s, document_date=%s, actor_id=%s, request_id=%s
+        SET status='replaced', confirmation_document_number=%s, confirmation_document_date=%s,
+            confirmation_actor_id=%s, confirmation_request_id=%s
         WHERE company_id=%s AND source_kind=%s AND return_id=%s AND status='awaiting_replacement'
         RETURNING *""", (number, day, actor['id'], key, company, source_kind, row['id']))
     if not cur.fetchone():

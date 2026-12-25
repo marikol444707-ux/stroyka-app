@@ -681,6 +681,70 @@ class TestGoodsReturns(unittest.TestCase):
         self.assertEqual(self.snapshot()['remainingAmount'], '300.00')
         self.assertEqual(self.stock(), 8)
 
+    def test_replacement_confirmation_keeps_decision_document_and_chronology(self):
+        self.receive_ten()
+        card = self.api('foreman', 'GET', self.url)
+        receipt = self.api('foreman', 'POST', self.url, dict(
+            self.form('В-ХР'), quantity='2', expectedReturned=card['returned'],
+            warehouseInvoiceId=card['warehouseInvoiceId']))
+        self.sql("UPDATE supplier_goods_returns SET handed_on='2026-04-01' WHERE id=%s AND company_id=2",
+                 (receipt['id'],))
+        settle = f"/companies/2/supplier-returns/{receipt['id']}/settlement"
+        self.api('accountant', 'POST', settle, dict(
+            self.form('З-РАНО'), documentDate='2026-03-31', kind='replace'), expected=400)
+        decided = self.api('accountant', 'POST', settle, dict(
+            self.form('ДОК-А'), documentDate='2026-04-10', kind='replace'))
+        self.assertEqual(decided['status'], 'awaiting_replacement')
+        early = self.api('foreman', 'POST', settle, dict(
+            self.form('ДОК-Б'), documentDate='2026-04-05', kind='replace_receive'), expected=400)
+        self.assertIn('раньше решения', early['detail'])
+        pending = self.api('director', 'GET', self.url)['items'][0]
+        self.assertEqual(pending['settlementStatus'], 'awaiting_replacement')
+        self.assertEqual(pending['settlementDocument'], 'ДОК-А')
+        self.assertEqual(pending['settlementDocumentDate'], '2026-04-10')
+        self.assertNotIn('confirmationDocument', pending)
+        self.assertEqual(self.stock(), 8)
+        receive = dict(self.form('ДОК-Б'), documentDate='2026-04-12', kind='replace_receive')
+        received = self.api('foreman', 'POST', settle, receive)
+        self.assertEqual(received['status'], 'replaced')
+        self.assertEqual(self.api('foreman', 'POST', settle, receive)['status'], 'replaced')
+        closed = self.api('director', 'GET', self.url)['items'][0]
+        self.assertEqual(closed['settlementStatus'], 'replaced')
+        self.assertEqual(closed['settlementDocument'], 'ДОК-А')
+        self.assertEqual(closed['settlementDocumentDate'], '2026-04-10')
+        self.assertEqual(closed['confirmationDocument'], 'ДОК-Б')
+        self.assertEqual(closed['confirmationDocumentDate'], '2026-04-12')
+        saved = self.sql("""SELECT document_number, document_date::text, confirmation_document_number,
+                confirmation_document_date::text FROM supplier_goods_return_settlements
+            WHERE company_id=2 AND source_kind='delivery' AND return_id=%s""", (receipt['id'],))[0]
+        self.assertEqual(saved, ('ДОК-А', '2026-04-10', 'ДОК-Б', '2026-04-12'))
+        self.assertEqual(self.stock(), 10)
+
+        other = self.api('foreman', 'GET', '/companies/2/supplier-returns/delivery/' + str(self.other))
+        second = self.api('foreman', 'POST', '/companies/2/supplier-returns/delivery/' + str(self.other), dict(
+            self.form('В-ХР2'), quantity='2', expectedReturned=other['returned'],
+            warehouseInvoiceId=other['warehouseInvoiceId']))
+        self.sql("UPDATE supplier_goods_returns SET handed_on='2026-04-01' WHERE id=%s AND company_id=2",
+                 (second['id'],))
+        self.pay('500.00')
+        cash = f"/companies/2/supplier-returns/{second['id']}/settlement"
+        self.api('accountant', 'POST', cash, dict(
+            self.form('ДОК-В'), documentDate='2026-04-10', kind='refund'))
+        early_cash = self.api('accountant', 'POST', cash, dict(
+            self.form('ДОК-Г'), documentDate='2026-04-05', kind='refund_cash'), expected=400)
+        self.assertIn('раньше решения', early_cash['detail'])
+        waiting = self.api('director', 'GET',
+                           '/companies/2/supplier-returns/delivery/' + str(self.other))['items'][0]
+        self.assertEqual(waiting['settlementStatus'], 'awaiting_cash')
+        self.assertEqual(waiting['settlementDocument'], 'ДОК-В')
+        paid = self.api('accountant', 'POST', cash, dict(
+            self.form('ДОК-Г'), documentDate='2026-04-12', kind='refund_cash'))
+        self.assertEqual(paid['status'], 'refunded')
+        closed_cash = self.api('director', 'GET',
+                               '/companies/2/supplier-returns/delivery/' + str(self.other))['items'][0]
+        self.assertEqual(closed_cash['settlementDocument'], 'ДОК-В')
+        self.assertEqual(closed_cash['confirmationDocument'], 'ДОК-Г')
+
     def test_main_warehouse_refund_uses_standalone_receipt_accounting(self):
         self.main_receipt([10])
         self.sql("UPDATE supplier_invoices SET paid_amount=1000,status='Оплачен' WHERE id=%s", (self.main_invoice,))

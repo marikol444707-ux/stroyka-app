@@ -29,6 +29,15 @@ test('warehouse replacement receipt is confirmed without a financial amount',()=
   expect(confirmedSettlement({id:8, kind:'replace', status:'awaiting_replacement', stockUnchanged:true}, note, 'replace_receive')).toBe(false);
 });
 
+test('closed replacement keeps the decision document beside the confirmation document',async()=>{
+  await open({...pending, canAdjust:true, items:[{...row, amount:'200.00', goodsMovement:'handed',
+    stockReduced:true, settlementStatus:'replaced', settled:true, settlementDocument:'ДОК-А',
+    settlementDocumentDate:'2026-04-10', confirmationDocument:'ДОК-Б',
+    confirmationDocumentDate:'2026-04-12'}]});
+  expect(screen.getByText('Документ решения: № ДОК-А от 10.04.2026')).toBeInTheDocument();
+  expect(screen.getByText('Документ подтверждения: № ДОК-Б от 12.04.2026')).toBeInTheDocument();
+});
+
 test('return card shows goods movement separately from settlement',async()=>{
   await open({...pending, items:[{...row, goodsMovement:'handed', stockReduced:true,
     settlementStatus:'pending', settled:false}]});

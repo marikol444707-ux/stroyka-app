@@ -13,6 +13,10 @@ CREATE TABLE IF NOT EXISTS supplier_goods_return_settlements (
     document_date DATE NOT NULL,
     actor_id INTEGER NOT NULL REFERENCES users(id),
     request_id UUID NOT NULL,
+    confirmation_document_number TEXT,
+    confirmation_document_date DATE,
+    confirmation_actor_id INTEGER REFERENCES users(id),
+    confirmation_request_id UUID,
     credit_operation_id BIGINT,
     refund_operation_id BIGINT,
     recorded_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
@@ -21,6 +25,20 @@ CREATE TABLE IF NOT EXISTS supplier_goods_return_settlements (
 );
 CREATE INDEX IF NOT EXISTS supplier_goods_return_settlements_return
     ON supplier_goods_return_settlements (company_id, source_kind, return_id);
+CREATE UNIQUE INDEX IF NOT EXISTS supplier_goods_return_settlements_confirmation_request
+    ON supplier_goods_return_settlements (company_id, confirmation_request_id)
+    WHERE confirmation_request_id IS NOT NULL;
+"""
+
+SCHEMA_UPGRADE_SQL = """
+ALTER TABLE supplier_goods_return_settlements
+    ADD COLUMN IF NOT EXISTS confirmation_document_number TEXT,
+    ADD COLUMN IF NOT EXISTS confirmation_document_date DATE,
+    ADD COLUMN IF NOT EXISTS confirmation_actor_id INTEGER REFERENCES users(id),
+    ADD COLUMN IF NOT EXISTS confirmation_request_id UUID;
+CREATE UNIQUE INDEX IF NOT EXISTS supplier_goods_return_settlements_confirmation_request
+    ON supplier_goods_return_settlements (company_id, confirmation_request_id)
+    WHERE confirmation_request_id IS NOT NULL;
 """
 
 
@@ -34,6 +52,7 @@ def ensure_goods_return_settlement_schema(cur):
     if not ready:
         return
     cur.execute(SCHEMA_SQL)
+    cur.execute(SCHEMA_UPGRADE_SQL)
 
 
 def settlements_ready(cur):
