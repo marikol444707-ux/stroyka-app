@@ -197,6 +197,32 @@ def _document_row(row):
     }
 
 
+def _resolve_group(basis_id, latest, agreement_parent, current_contracts):
+    if not basis_id:
+        return None
+    if basis_id in agreement_parent:
+        parent = agreement_parent[basis_id]
+        if parent:
+            return latest.get(parent, parent)
+        if len(current_contracts) == 1:
+            return current_contracts[0]["id"]
+        return basis_id
+    return latest.get(basis_id, basis_id)
+
+
+def _statement_group(doc, latest, agreement_parent, current_contracts, group_ids):
+    column = _positive(doc.get("basis_contract_document_id"))
+    snapshot = _positive((_snapshot(doc).get("contractBasis") or {}).get("documentId"))
+    column_group = _resolve_group(column, latest, agreement_parent, current_contracts)
+    snapshot_group = _resolve_group(snapshot, latest, agreement_parent, current_contracts)
+    if column and snapshot and column_group != snapshot_group:
+        return None, "Основание КС-3 расходится со снимком договора"
+    group = column_group or snapshot_group
+    if not group or group not in group_ids:
+        return None, "КС-3 не привязана к подписанному договору объекта"
+    return group, None
+
+
 def _latest_revision(contracts):
     children = {}
     by_id = {doc["id"]: doc for doc in contracts}
@@ -255,10 +281,19 @@ def load_project_settlement(cur, company, project_id):
         parent = agreement.get("basis_contract_document_id")
         if (parent and latest.get(parent)) or (not parent and len(current_contracts) == 1):
             continue
-        if any((doc.get("basis_contract_document_id") == agreement["id"]
-                or (_snapshot(doc).get("contractBasis") or {}).get("documentId") == agreement["id"])
+        if any(agreement["id"] in (
+                doc.get("basis_contract_document_id"),
+                (_snapshot(doc).get("contractBasis") or {}).get("documentId"))
                for doc in statements):
             groups.append(agreement)
+    group_ids = {doc["id"] for doc in groups}
+    assigned = {group_id: [] for group_id in group_ids}
+    for doc in statements:
+        group, issue = _statement_group(doc, latest, agreement_parent, current_contracts, group_ids)
+        if issue:
+            issues.append(issue)
+            continue
+        assigned[group].append(doc)
     for contract in groups:
         chain = {doc["id"] for doc in contracts if latest.get(doc["id"]) == contract["id"]}
         chain.add(contract["id"])
@@ -275,21 +310,7 @@ def load_project_settlement(cur, company, project_id):
         paid = Decimal("0.00")
         credited = Decimal("0.00")
         statement_rows = []
-        for doc in statements:
-            snap_basis = _snapshot(doc).get("contractBasis") or {}
-            basis_id = doc.get("basis_contract_document_id") or snap_basis.get("documentId")
-            resolved = latest.get(basis_id, basis_id)
-            if basis_id in agreement_parent:
-                parent = agreement_parent[basis_id]
-                if parent:
-                    resolved = latest.get(parent, parent)
-                elif len(current_contracts) == 1:
-                    resolved = current_contracts[0]["id"]
-                else:
-                    resolved = basis_id
-            belongs = resolved == contract["id"] or basis_id == contract["id"]
-            if not belongs:
-                continue
+        for doc in assigned[contract["id"]]:
             confirmed = _confirmed_ks3(doc)
             reviewed = False
             if confirmed and ks3_ready:

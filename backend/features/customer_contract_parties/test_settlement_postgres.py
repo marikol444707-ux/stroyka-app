@@ -1,5 +1,6 @@
 """End-to-end customer contract settlement on an isolated database."""
 from decimal import Decimal
+import json
 import os
 import unittest
 from uuid import uuid4
@@ -214,3 +215,50 @@ class CustomerSettlementPostgresTests(unittest.TestCase):
         self.assertEqual(found[0]["remainingDebt"], "80.00")
         self.assertTrue(found[0]["confirmed"])
         self.assertTrue(data["reconciled"])
+
+    def rewrite_basis(self, document_id, basis_id):
+        self.sql("ALTER TABLE project_documents DISABLE TRIGGER trg_customer_contract_party_snapshot_guard")
+        try:
+            self.sql("UPDATE project_documents SET basis_contract_document_id=%s WHERE id=%s AND company_id=2",
+                     (basis_id, document_id))
+        finally:
+            self.sql("ALTER TABLE project_documents ENABLE TRIGGER trg_customer_contract_party_snapshot_guard")
+
+    def test_mismatched_contract_basis_is_not_counted_twice(self):
+        cert = self.statement("100.00")
+        other = self.doc("Договор", "400.00")
+        before = Decimal(self.settlement()["acceptedAmount"])
+        self.rewrite_basis(cert["id"], other["id"])
+        try:
+            data = self.settlement()
+            self.assertEqual(Decimal(data["acceptedAmount"]), before - Decimal("100.00"))
+            self.assertFalse(data["reconciled"])
+            self.assertIn("Основание КС-3 расходится со снимком договора", data["issues"])
+            attached = [item for row in data["contracts"] for item in row["statements"] if item["documentId"] == cert["id"]]
+            self.assertEqual(attached, [])
+            for row in data["contracts"]:
+                self.assertNotEqual(row["acceptedAmount"], "200.00")
+        finally:
+            self.rewrite_basis(cert["id"], self.contract["id"])
+
+    def test_ks3_without_matching_contract_requires_reconciliation(self):
+        cert = self.statement("100.00")
+        stray = self.signed_on("Письмо", "1.00", None)
+        before = Decimal(self.settlement()["acceptedAmount"])
+        saved = self.sql("SELECT party_snapshot_json FROM project_documents WHERE id=%s", (cert["id"],))[0][0]
+        self.rewrite_basis(cert["id"], stray["id"])
+        self.sql("ALTER TABLE project_documents DISABLE TRIGGER trg_customer_contract_party_snapshot_guard")
+        try:
+            self.sql("""UPDATE project_documents
+                        SET party_snapshot_json = jsonb_set(party_snapshot_json, '{contractBasis,documentId}', to_jsonb(%s::int))
+                        WHERE id=%s AND company_id=2""", (stray["id"], cert["id"]))
+            data = self.settlement()
+            self.assertEqual(Decimal(data["acceptedAmount"]), before - Decimal("100.00"))
+            self.assertFalse(data["reconciled"])
+            self.assertIn("КС-3 не привязана к подписанному договору объекта", data["issues"])
+        finally:
+            self.sql("""UPDATE project_documents
+                        SET basis_contract_document_id=%s, party_snapshot_json=%s
+                        WHERE id=%s AND company_id=2""",
+                     (self.contract["id"], json.dumps(saved) if not isinstance(saved, str) else saved, cert["id"]))
+            self.sql("ALTER TABLE project_documents ENABLE TRIGGER trg_customer_contract_party_snapshot_guard")
