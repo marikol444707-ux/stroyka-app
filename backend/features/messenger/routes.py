@@ -3661,16 +3661,64 @@ def register_messenger_module(app, deps):
         try:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 company = review_company(cur, current_user, x_company_id, x_company_mode, "read")
-                cur.execute(f"""SELECT o.id,o.title,o.event_type,o.entity_id,
+                cur.execute(f"""SELECT o.id,o.title,o.event_type,o.entity_id,o.entity_type,o.status,
+                            COALESCE(o.attempts,0) AS attempts, COALESCE(o.last_error,'') AS last_error,
                             COALESCE(NULLIF(u.name,''),o.chat_id,o.external_user_id) AS recipient,
                             {review_time} AS started, {review_ready} AS ready, {retry_allowed} AS eligible,
                             {review_time} < NOW() - interval '15 minutes' AS overdue
                         FROM messenger_outbox o LEFT JOIN users u ON u.id=o.user_id
                         WHERE {review_scope} ORDER BY started,o.id""", (company,))
                 return {"items": [dict(id=r["id"], title=r["title"], eventType=r["event_type"],
-                    entityId=r["entity_id"], recipient=r["recipient"], version=_iso_value(r["started"]),
+                    entityId=r["entity_id"], entityType=r["entity_type"], status=r["status"],
+                    attempts=int(r["attempts"] or 0), lastError=r["last_error"] or "",
+                    recipient=r["recipient"], version=_iso_value(r["started"]),
                     overdue=bool(r["overdue"]), ready=bool(r["ready"]), canRetry=bool(r["ready"] and r["eligible"]))
                     for r in cur.fetchall()]}
+        finally:
+            conn.close()
+
+    def review_history(cur, company, message_id):
+        cur.execute("""SELECT action, description, created_at AS "createdAt"
+                       FROM audit_log
+                       WHERE company_id=%s AND entity_type='messenger_outbox' AND entity_id=%s
+                         AND action LIKE 'max_review_%%'
+                       ORDER BY id""", (company, message_id))
+        return [dict(action=row["action"], description=row["description"] or "",
+                     createdAt=_iso_value(row["createdAt"])) for row in cur.fetchall()]
+
+    def review_snapshot(cur, company, message_id):
+        cur.execute(f"""SELECT o.id,o.title,o.event_type,o.entity_id,o.entity_type,o.status,
+                            COALESCE(o.attempts,0) AS attempts, COALESCE(o.last_error,'') AS last_error,
+                            COALESCE(NULLIF(u.name,''),o.chat_id,o.external_user_id) AS recipient,
+                            {review_time} AS started, {review_ready} AS ready, {retry_allowed} AS eligible
+                        FROM messenger_outbox o LEFT JOIN users u ON u.id=o.user_id
+                        WHERE o.provider='max' AND o.owner_scope='company'
+                          AND o.company_id=%s AND o.id=%s""", (company, message_id))
+        row = cur.fetchone()
+        if not row:
+            raise HTTPException(404, "Сообщение MAX недоступно в выбранной компании")
+        sending = row["status"] == "sending"
+        return dict(id=row["id"], title=row["title"], eventType=row["event_type"],
+                    entityId=row["entity_id"], entityType=row["entity_type"], status=row["status"],
+                    attempts=int(row["attempts"] or 0), lastError=row["last_error"] or "",
+                    recipient=row["recipient"], version=_iso_value(row["started"]),
+                    ready=bool(sending and row["ready"]),
+                    canRetry=bool(sending and row["ready"] and row["eligible"]),
+                    needsStatusCheck=sending,
+                    history=review_history(cur, company, message_id))
+
+    @app.get("/messenger-outbox/max-review/{message_id}")
+    def get_max_review(
+        message_id: int,
+        x_company_id: Optional[str] = Header(default=None, alias="X-Company-Id"),
+        x_company_mode: Optional[str] = Header(default=None, alias="X-Company-Mode"),
+        current_user: dict = Depends(get_current_user),
+    ):
+        conn = get_db()
+        try:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                company = review_company(cur, current_user, x_company_id, x_company_mode, "read")
+                return review_snapshot(cur, company, message_id)
         finally:
             conn.close()
 
@@ -3698,21 +3746,36 @@ def register_messenger_module(app, deps):
         try:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 company = review_company(cur, current_user, x_company_id, x_company_mode, "update")
+                try:
+                    current = review_snapshot(cur, company, message_id)
+                except HTTPException as exc:
+                    if exc.status_code == 404:
+                        raise HTTPException(409, "Сообщение ещё отправляется, изменилось или недоступно. Обновите список.") from None
+                    raise
+                if current["status"] != "sending":
+                    raise HTTPException(409, "Сначала проверьте текущий статус доставки. Повтор без сверки недоступен.")
+                if retry and not current["canRetry"]:
+                    raise HTTPException(409, "Сообщение ещё отправляется, изменилось или недоступно. Обновите список.")
                 cur.execute(f"""UPDATE messenger_outbox o SET status=%s, updated_at=clock_timestamp(),
                         next_attempt_at=NULL, last_error='', failed_at=NULL,
                         sent_at=CASE WHEN %s THEN NULL ELSE NOW() END
                     WHERE {review_scope} AND o.id=%s AND {review_ready} AND {review_time}=%s
                         AND (NOT %s OR {retry_allowed})
-                    RETURNING o.id""", (status,retry,company,message_id,version,retry))
-                if not cur.fetchone():
+                    RETURNING o.id, o.status, COALESCE(o.attempts,0) AS attempts,
+                              o.entity_id, o.entity_type""", (status,retry,company,message_id,version,retry))
+                saved = cur.fetchone()
+                if not saved:
                     raise HTTPException(409, "Сообщение ещё отправляется, изменилось или недоступно. Обновите список.")
                 insert_audit_event(cur, user_id=current_user["id"], user_name=current_user.get("name"),
                     user_role=current_user.get("platformRole") or current_user.get("role"),
                     action="max_review_"+decision, entity_type="messenger_outbox", entity_id=message_id,
                     description="Повтор MAX после проверки" if retry else "Доставка MAX подтверждена вручную",
                     owner_scope="company", company_id=company)
+                snapshot = review_snapshot(cur, company, message_id)
             conn.commit()
-            return {"id": message_id, "status": status}
+            return {"id": message_id, "status": snapshot["status"], "attempts": snapshot["attempts"],
+                    "entityId": snapshot["entityId"], "entityType": snapshot["entityType"],
+                    "history": snapshot["history"], "duplicateTask": False}
         except Exception:
             conn.rollback()
             raise

@@ -324,8 +324,14 @@ class AdvanceTests(unittest.TestCase):
         self.assertEqual(preview.status_code,200,preview.text)
         self.assertFalse(call()['history'])
         self.assertEqual(raw('/xml',files=files,data={'confirmation':'wrong'}).status_code,409)
+        payments_before=self.sql('SELECT count(*) FROM project_payments')
         saved=raw('/xml',files=files,data={'confirmation':preview.json()['stamp']}).json()
         self.assertFalse(saved['duplicate'])
+        waiting=call()['history'][0]
+        self.assertEqual(waiting['state'],'received')
+        self.assertTrue(waiting['needsReview'])
+        self.assertFalse(waiting['paymentConfirmed'])
+        self.assertEqual(payments_before,self.sql('SELECT count(*) FROM project_payments'))
         attachment='/in/'+str(saved['id'])
         self.assertEqual(raw(attachment,self.director).content,XML)
         self.assertIn(raw(attachment,self.customer).status_code,(403,409))
@@ -386,10 +392,15 @@ class AdvanceTests(unittest.TestCase):
             self.assertEqual(base64.b64decode(issued[0]['Вложение'][0]['Файл']['ДвоичныеДанные']),source.content)
             path='/draft/'+str(self.contract['id'])
             payload=dict(stamp=self.contract['partySnapshotHash'],confirm=True)
+            payments_before=self.sql('SELECT count(*) FROM project_payments')
             call(path,payload,502)
             call(path,payload,409)
             self.assertEqual(len(issued),2)
-            self.assertEqual(call()['history'][0]['state'],'unknown')
+            unknown=call()['history'][0]
+            self.assertEqual(unknown['state'],'unknown')
+            self.assertTrue(unknown['needsReconcile'])
+            self.assertFalse(unknown['paymentConfirmed'])
+            self.assertEqual(payments_before,self.sql('SELECT count(*) FROM project_payments'))
             self.assertEqual(issued[1]['Тип'],'ДоговорДок')
 
             check='/check/'+str(call()['history'][0]['id'])
@@ -545,3 +556,29 @@ class AdvanceTests(unittest.TestCase):
         batch.append(dict(sample,externalId='demo-501'))
         self.exchange(body,422)
         self.assertEqual(before,self.money())
+
+    def test_one_c_reimport_keeps_confirmed_count_and_reports_duplicates(self):
+        cert = self.statement(300)
+        body = self.one_c(cert, '18.35')
+        preview = self.exchange(body)
+        self.assertEqual(preview['summary'], dict(new=1, posted=0, skipped=0, errors=0, confirmed=0))
+        self.assertFalse(preview.get('autoSync'))
+        confirm = dict(body, action='confirm', confirmed=True, preview=preview['rows'][0]['preview'],
+                       distinctPayment=preview['rows'][0]['state']=='review')
+        saved = self.exchange(confirm)
+        before = self.money()
+        again = self.exchange(body)
+        self.assertEqual(again['rows'][0]['state'], 'posted')
+        self.assertEqual(again['summary'], dict(new=0, posted=1, skipped=1, errors=0, confirmed=1))
+        duplicate = self.exchange(confirm)
+        self.assertTrue(duplicate.get('duplicate'))
+        self.assertEqual(duplicate['id'], saved['id'])
+        self.assertEqual(before, self.money())
+        mixed = dict(body, file=dict(body['file'], payments=[
+            body['file']['payments'][0],
+            dict(body['file']['payments'][0], externalId='bank-other', amount='10.00'),
+        ]))
+        report = self.exchange(mixed)
+        self.assertEqual(report['summary']['skipped'], 1)
+        self.assertEqual(report['summary']['new'], 1)
+        self.assertEqual(before, self.money())

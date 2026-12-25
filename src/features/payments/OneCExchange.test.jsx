@@ -1,7 +1,7 @@
 import React from 'react';
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import OneCExchange from './OneCExchange';
-import {checkedPayments,comparePayments,documentPacket,paymentFile,reconciliationFile} from './oneCFiles';
+import {checkedPayments,comparePayments,documentPacket,paymentFile,reconciliationFile,reconciliationSummary} from './oneCFiles';
 
 const saved=global.fetch;
 afterEach(()=>{global.fetch=saved;});
@@ -60,6 +60,37 @@ test('possible manual receipt requires explicit verification and the ledger refr
   expect(JSON.parse(global.fetch.mock.calls[2][1].body)).toMatchObject({
     action:'confirm',file:input,preview:hit.preview,confirmed:true,distinctPayment:true});
   expect(screen.queryByText('Подтвердить оплату')).toBeNull();
+});
+
+test('reconciliation report separates new rows from already posted duplicates',async()=>{
+  const posted={...result,state:'posted',paymentId:22};
+  global.fetch=jest.fn().mockResolvedValueOnce(ok([document])).mockResolvedValueOnce(ok(answer(result)))
+    .mockResolvedValueOnce(ok({ok:true,id:22,companyId:2,customerActDocumentId:4}))
+    .mockResolvedValueOnce(ok({...answer(posted),summary:{new:0,posted:1,skipped:1,errors:0,confirmed:1}}));
+  await start();
+  expect(await screen.findByText(/Сверка: новые 1 · уже учтены 0 · ошибки 0 · подтверждено 0/)).toBeVisible();
+  fireEvent.click(screen.getByText('Подтвердить оплату'));
+  await screen.findByText('Уже зарегистрировано ранее №22');
+  expect(screen.getByText(/Сверка: новые 0 · уже учтены 1 · ошибки 0 · подтверждено 1/)).toBeVisible();
+  expect(reconciliationSummary([{check:posted}])).toEqual({new:0,posted:1,skipped:1,errors:0,confirmed:1});
+});
+
+test('reloading the same file after confirmation does not add another receipt',async()=>{
+  const posted={...result,state:'posted',paymentId:22};
+  global.fetch=jest.fn()
+    .mockResolvedValueOnce(ok([document])).mockResolvedValueOnce(ok(answer(result)))
+    .mockResolvedValueOnce(ok({ok:true,id:22,companyId:2,customerActDocumentId:4}))
+    .mockResolvedValueOnce(ok(answer(posted)))
+    .mockResolvedValueOnce(ok(answer(posted)));
+  await start();
+  fireEvent.click(await screen.findByText('Подтвердить оплату'));
+  await screen.findByText('Уже зарегистрировано ранее №22');
+  const picker=screen.getByLabelText(/Проверить файл/);
+  await act(async()=>{fireEvent.change(picker,{target:{files:[{size:500,text:async()=>JSON.stringify(input)}]}});});
+  await screen.findByText('Уже зарегистрировано ранее №22');
+  expect(screen.queryByText('Подтвердить оплату')).toBeNull();
+  expect(screen.getByText(/подтверждено 1/)).toBeVisible();
+  expect(global.fetch.mock.calls.filter(call=>JSON.parse(call[1]?.body||'{}').action==='confirm')).toHaveLength(1);
 });
 
 test('no retry without a fresh preview after an uncertain server response',async()=>{

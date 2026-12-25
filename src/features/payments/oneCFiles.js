@@ -79,6 +79,18 @@ export function comparePayments(rows,packet,result) {
   });
 }
 
+export function reconciliationSummary(rows) {
+  const summary={new:0,posted:0,skipped:0,errors:0,confirmed:0};
+  for (const row of rows) {
+    const state=row.check?.state || row.state;
+    if (state==='ready' || state==='review') summary.new+=1;
+    else if (state==='posted') {
+      summary.posted+=1; summary.skipped+=1; summary.confirmed+=1;
+    } else summary.errors+=1;
+  }
+  return summary;
+}
+
 export function reconciliationFile(rows,packet) {
   const input=paymentFile(rows,packet);
   return {...input,schema:'stroyka.reconciliation.v1',payments:input.payments.map((row,i)=>{

@@ -5505,6 +5505,19 @@
         }
       ],
       "methods": [
+        "GET"
+      ],
+      "path": "/messenger-outbox/max-review/{message_id}"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "current_user",
+          "roles": null
+        }
+      ],
+      "methods": [
         "POST"
       ],
       "path": "/messenger-outbox/max-review/{message_id}"

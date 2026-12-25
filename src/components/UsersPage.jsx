@@ -358,6 +358,7 @@ function UsersPage({
               <div>
                 <h3 style={{color:C.text,margin:'0 0 4px',fontWeight:'800'}}>Привязка MAX</h3>
                 <p style={{color:C.textSec,margin:0,fontSize:'12px'}}>{maxBindingUser.name} · {ROLE_LABELS[maxBindingUser.role] || maxBindingUser.role}</p>
+                <p style={{color:C.textSec,margin:'6px 0 0',fontSize:'12px'}}>MAX — дополнительный канал по выбору. Повтор доставки не создаёт вторую задачу.</p>
               </div>
               <button aria-label="Закрыть" title="Закрыть" onClick={()=>setMaxBindingUser(null)} style={{...btnG,padding:'6px 8px'}}><X size={14}/></button>
             </div>

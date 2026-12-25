@@ -3,8 +3,10 @@ import '../payments/CashDesk.css';
 import './SabyExchange.css';
 import Review from './Review';
 
-const states={received:'Сохранено в «Стройке»',draft:'Черновик создан в СБИС',
-  creating:'Идёт создание. Если статус не изменится, проверьте СБИС',unknown:'Нет подтверждения. Сверьте черновики в СБИС'};
+const states={received:'Сохранено. Ждёт сверки. Получение не подтверждает оплату',
+  draft:'Черновик создан в СБИС',
+  creating:'Идёт создание. Если статус не изменится, проверьте СБИС',
+  unknown:'Неизвестный статус. Сначала сверьте результат. Повторная отправка заблокирована'};
 const sections={in:'Из СБИС',queue:'Очередь УПД',out:'В СБИС',log:'Журнал'};
 const day=delta=>new Date(Date.now()+10800000-delta*86400000).toISOString().slice(0,10);
 
@@ -177,7 +179,7 @@ function Exchange({API,companyId,project}) {
           onClick={()=>{setTab(key);review(null);setMessage('');setError('');setReport(null);
             if(key==='queue'){setQueue(null);pending();}}}>{sections[key]}</button>)}</nav>
       {tab==='in' && data.hasIdentity && <>
-        <p>Вложения сохраняются в журнале объекта «{project.name}». Оплата и складские операции оформляются отдельно. Электронные подписи проверяйте в СБИС.</p>
+        <p>Вложения сохраняются в журнале объекта «{project.name}». Загруженный документ ждёт сверки. Само получение не подтверждает оплату. Складские операции оформляются отдельно. Электронные подписи проверяйте в СБИС.</p>
         <label>Загрузить из файла · XML продавца до 2 МБ
           <input type="file" accept=".xml" onChange={preview} disabled={busy}/>
         </label>
@@ -213,7 +215,7 @@ function Exchange({API,companyId,project}) {
       </>}
       {tab==='queue' && <>
         <h3>Неразобранные УПД компании</h3>
-        <p>Здесь появятся XML после фоновой загрузки. Выберите объект для каждого документа. Приход и оплату оформляйте отдельно.</p>
+        <p>Здесь появятся XML после фоновой загрузки. Выберите объект для каждого документа. Привязка сохраняет файл и оставляет его на сверке. Приход и оплату оформляйте отдельно.</p>
         {queue?.rows.length===0 && <p>Очередь пуста. Проверьте подключение и запуск загрузки на сервере.</p>}
         {queue?.rows.map(row=><Row key={row.id} item={{...row,kind:'УПД / счёт-фактура'}}>
           <button type="button" disabled={busy} onClick={()=>report?.id===row.id?setReport(null):reconcile(row.id)}>
@@ -227,7 +229,7 @@ function Exchange({API,companyId,project}) {
         {queue?.before && <button type="button" disabled={busy} onClick={()=>pending(queue.before)}>Показать ещё</button>}
       </>}
       {tab==='out' && data.hasIdentity && <>
-        <p>Подписанные договоры, КС-2 и КС-3 заказчика. {data.configured?'СБИС получит черновик. Подпишите и отправьте его отдельно в СБИС.':'Скачайте оригинал для ручной загрузки в СБИС.'}</p>
+        <p>Подписанные договоры, КС-2 и КС-3 заказчика. {data.configured?'СБИС получит черновик. Подпишите и отправьте его отдельно в СБИС. Автоотправки нет.':'Скачайте оригинал для ручной загрузки в СБИС.'}</p>
         {data.skipped>0 && <p>Пропущено документов без подтверждённых реквизитов или версии — {data.skipped}.</p>}
         {!data.documents.length && <p>Нет доступных оригиналов.</p>}
         {data.documents.map(row=><Row key={row.documentId} item={row}>
@@ -246,6 +248,8 @@ function Exchange({API,companyId,project}) {
           <div><b>№{row.id} · {states[row.state]}</b>
             <div>{row.actorName} · {new Date(row.createdAt).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})} МСК</div>
             {row.remoteId && <small>СБИС · {row.remoteId}</small>}
+            {row.needsReview && <div>Документ ждёт сверки. Оплата не создана и не закрыта.</div>}
+            {row.needsReconcile && <div>Сначала сверьте результат. Повторная отправка или проведение без сверки недоступны.</div>}
           </div>
           {data.configured && ['unknown','creating'].includes(row.state) && <form onSubmit={event=>{
             event.preventDefault();

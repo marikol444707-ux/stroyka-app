@@ -111,6 +111,11 @@ def register_saby(app, deps, load_file, authorize_file, build_response):
                          WHERE company_id=%s AND project_id=%s AND (%s=0 OR id<%s)
                          ORDER BY id DESC LIMIT 101""",(cid,pid,before,before))
             history=cur.fetchall()
+            for row in history:
+                inbound=row['direction']=='in'
+                row['needsReview']=inbound and row['state']=='received'
+                row['paymentConfirmed']=False
+                row['needsReconcile']=row['state'] in ('creating','unknown')
             chunk={'history':history[:100],'before':history[99]['id'] if len(history)>100 else None}
             if before:
                 return chunk

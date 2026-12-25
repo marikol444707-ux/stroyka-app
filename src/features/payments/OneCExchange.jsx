@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {formatRub} from '../../utils/formatMoney';
-import {checkedPayments,documentPacket,paymentFile,comparePayments,reconciliationFile} from './oneCFiles';
+import {checkedPayments,documentPacket,paymentFile,comparePayments,reconciliationFile,reconciliationSummary} from './oneCFiles';
 import './CashDesk.css';
 
 function download(packet,prefix='stroyka') {
@@ -18,7 +18,7 @@ export default function OneCExchange({projects=[],...props}) {
   const project=options.find(p=>String(p.id)===projectId);
   return <section className="finance-desk">
     <h2>Обмен с 1С</h2>
-    <p>Тестовый формат JSON для отдельной обработки в 1С. Автоматического подключения нет. В файл входят реквизиты подписанных документов заказчика без сканов.</p>
+    <p>Тестовый формат JSON для отдельной обработки в 1С. Режим включается по выбору бухгалтерии. Автоматической синхронизации нет. В файл входят реквизиты подписанных документов заказчика без сканов.</p>
     <label>Объект<select value={projectId} onChange={e=>setProject(e.target.value)}>
       <option value="">Выберите объект</option>
       {options.map(p=><option key={p.id} value={p.id}>{p.name} · №{p.id}</option>)}
@@ -110,6 +110,7 @@ function ExchangeProject({API,companyId,project,role,refreshData}) {
   }
   const count=group=>rows.filter(row=>groupOf(row)===group).length;
   const shown=rows.filter(row=>filter==='all'||groupOf(row)===filter);
+  const report=rows.length?reconciliationSummary(rows):null;
   return <>
     {error && <p role="alert">{error}</p>}
     {packet && <>
@@ -118,7 +119,7 @@ function ExchangeProject({API,companyId,project,role,refreshData}) {
       {packet.documents.map(d=><article key={d.documentId}>{d.kind} №{d.number} от {d.date} · {formatRub(d.amount)}</article>)}
       {role==='бухгалтер' && packet.documents.some(d=>d.acceptsPayments) && <>
         <h3>Поступления от заказчика</h3>
-        <p>Загрузите файл из 1С и сверьте поступления с выпиской. Каждая оплата записывается отдельно после подтверждения по КС-3. Совпадения по дате и сумме требуют проверки. Загрузка файла сама по себе деньги не проводит.</p>
+        <p>Загрузите файл из 1С и сверьте поступления с выпиской. Каждая оплата записывается отдельно после подтверждения по КС-3. Совпадения по дате и сумме требуют проверки. Загрузка файла сама по себе деньги не проводит. Повторная загрузка того же файла не создаёт повторных подтверждений.</p>
         <label>Проверить файл оплат<input type="file" accept=".json,application/json" disabled={busy} onChange={preview}/></label>
         {busy && <p role="status">Обновляем данные…</p>}
         {notice && <p role="status">{notice}</p>}
@@ -129,6 +130,7 @@ function ExchangeProject({API,companyId,project,role,refreshData}) {
           {rows.length>0 && <button type="button" disabled={busy}
             onClick={()=>download(reconciliationFile(rows,packet),'sverka')}>Скачать сверку JSON</button>}
         </header>}
+        {report && <p role="status">Сверка: новые {report.new} · уже учтены {report.skipped} · ошибки {report.errors} · подтверждено {report.confirmed}</p>}
         {rows.length>0 && <>
           <label>Показать строки<select value={filter} onChange={e=>setFilter(e.target.value)}>
             <option value="all">Все · {rows.length}</option>
