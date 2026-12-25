@@ -18,6 +18,7 @@ const source={
   '/interim-acts?statement_project_id=10':[...acts,{...acts[0],id:1,sourceType:'daily_work'},{...acts[0],id:2,status:'Аннулирован'},
     {...acts[0],id:3,companyId:9}],
   '/work-journal?project_id=10':journal, '/unexpected-works':[], '/estimates?summary=true':estimates, '/estimates?ids=8':estimates,
+  '/project-documents':[],
 };
 const before=global.fetch;
 afterEach(()=>{global.fetch=before;});

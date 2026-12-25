@@ -1535,6 +1535,16 @@ def init_db():
             uploaded_by VARCHAR(255),
             created_at TIMESTAMP DEFAULT NOW()
         );
+        CREATE TABLE IF NOT EXISTS customer_ks2_volumes (
+            company_id BIGINT NOT NULL,
+            project_id BIGINT NOT NULL,
+            ks2_id BIGINT NOT NULL REFERENCES project_documents(id),
+            journal_id BIGINT NOT NULL,
+            quantity NUMERIC(14,6) NOT NULL CHECK (quantity > 0),
+            PRIMARY KEY (ks2_id, journal_id)
+        );
+        CREATE INDEX IF NOT EXISTS customer_ks2_volumes_journal
+            ON customer_ks2_volumes(company_id, project_id, journal_id);
         CREATE TABLE IF NOT EXISTS project_measurements (
             id SERIAL PRIMARY KEY,
             project_name VARCHAR(255),
