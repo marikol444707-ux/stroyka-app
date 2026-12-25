@@ -34,15 +34,30 @@ def _supplier_return_quantities(cur, rows):
     cur.execute("SELECT to_regclass('supplier_goods_returns') IS NOT NULL AS ready")
     if not cur.fetchone()['ready']:
         return
-    cur.execute("""SELECT company_id, supplier_id, delivery_id, sum(quantity) AS returned
-                     FROM supplier_goods_returns
-                    WHERE delivery_id = ANY(%s) AND company_id = ANY(%s)
-                    GROUP BY company_id, supplier_id, delivery_id""",
+    cur.execute("SELECT to_regclass('supplier_goods_return_settlements') IS NOT NULL AS ready")
+    settlements_ready = bool(cur.fetchone()['ready'])
+    replaced_sql = (
+        "COALESCE(sum(t.quantity) FILTER (WHERE s.status='replaced'),0)"
+        if settlements_ready else "0"
+    )
+    join_sql = (
+        """LEFT JOIN supplier_goods_return_settlements s
+             ON s.company_id=t.company_id AND s.source_kind='delivery' AND s.return_id=t.id"""
+        if settlements_ready else ""
+    )
+    cur.execute(f"""SELECT t.company_id, t.supplier_id, t.delivery_id,
+                          sum(t.quantity) AS returned,
+                          {replaced_sql} AS replaced
+                     FROM supplier_goods_returns t
+                     {join_sql}
+                    WHERE t.delivery_id = ANY(%s) AND t.company_id = ANY(%s)
+                    GROUP BY t.company_id, t.supplier_id, t.delivery_id""",
                 ([key[2] for key in visible], list({key[0] for key in visible})))
     for row in cur.fetchall():
         delivery = visible.get((row['company_id'], row['supplier_id'], row['delivery_id']))
         if delivery is not None:
             delivery['returnedToSupplierQuantity'] = float(row['returned'])
+            delivery['replacedToSupplierQuantity'] = float(row['replaced'] or 0)
 
 
 def project_delivery_prices(rows, visibility_roles, default_role):

@@ -36,13 +36,14 @@ export function SupplierOrderCards({orders,onOpen,fileSrc,showBalance=true}) {
    <div className="supplier-order-lines">{order.lines.map((line,index)=><div key={index}>
     <h4>{line.materialName} · {line.unit}{line.workPackage?' · '+line.workPackage:''}</h4>
     <dl>{[['Заказано',line.ordered],['Отгружено',line.shipped],['Принято',line.received],
-      ...(!order.review && line.returned>0 ? [['Возвращено',line.returned],['Принято за вычетом возврата',line.netReceived]] : []),
+      ...(!order.review && (line.returnedGross>0 || line.returned>0) ? [['Возвращено',line.returnedGross ?? line.returned], ...(line.replaced>0 ? [['Заменено',line.replaced]] : []), ['Принято за вычетом возврата',line.netReceived]] : []),
       ['Осталось отгрузить',line.toShip],['В пути',line.inTransit],['Осталось принять',line.toReceive]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{order.review && ['Осталось отгрузить','В пути','Осталось принять'].includes(label)?'Требует сверки':value}</dd></div>)}</dl>
    </div>)}</div>
    {order.lines.some(l=>l.toReceive>0) && order.shipments.some(d=>d.receivedAt || ['Принято','Проблема','Принято с замечаниями'].includes(d.status)) && <p>Остаток к отгрузке можно отправить новой партией по этому КП. Недостача и брак разбираются по претензии.</p>}
    <details><summary>Поставки и документы ({order.shipments.length + order.documents.length})</summary>
     {order.shipments.map(d=><p key={'d'+d.id}>Поставка №{d.id} · {d.materialName} · {d.status}
       {d.returnedToSupplierQuantity>0 && <> · Возвращено {d.returnedToSupplierQuantity} {d.unit}</>}
+      {d.replacedToSupplierQuantity>0 && <> · Заменено {d.replacedToSupplierQuantity} {d.unit}</>}
       {supplierDocumentUrl(d.documentUrl,fileSrc) && <> · <a href={supplierDocumentUrl(d.documentUrl,fileSrc)} target="_blank" rel="noopener noreferrer">Накладная {d.waybillNumber || d.id}</a></>}</p>)}
     {order.documents.map(i=><p key={'i'+i.id}>Счёт №{i.invoiceNumber || i.id} · {i.status}{supplierDocumentUrl(i.fileUrl,fileSrc) && <> · <SupplierDocumentButton url={i.fileUrl} fileSrc={fileSrc} label="Открыть счёт"/></>}</p>)}
     {!order.shipments.length && !order.documents.length && <p>Поставок и документов пока нет.</p>}

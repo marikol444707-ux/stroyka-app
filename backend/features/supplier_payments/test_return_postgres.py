@@ -660,6 +660,9 @@ class TestGoodsReturns(unittest.TestCase):
         self.assertEqual(float(restored['available']), 6)
         self.assertEqual(float(restored['returned']), 0)
         self.assertEqual(self.stock(), 10)
+        supplier_delivery = next(d for d in self.api('supplier', 'GET', '/supply-deliveries') if d['id'] == self.delivery)
+        self.assertEqual(supplier_delivery['returnedToSupplierQuantity'], 2)
+        self.assertEqual(supplier_delivery['replacedToSupplierQuantity'], 2)
         f = self.fixture
         issue = dict(companyId=2, projectName=f['project'], fromLocation=f['project'], projectId=f['projectId'],
                      materialName=f['materialName'], unit='шт', workPackage=f['workPackage'], quantity=7,

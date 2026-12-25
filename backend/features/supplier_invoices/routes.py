@@ -23,10 +23,12 @@ _SUPPLIER_RECEIPTS = """
                 (to_jsonb(d)->>'source_supplier_invoice_id')::bigint = si.id
                 OR (to_jsonb(d)->>'source_supplier_invoice_id' IS NULL
                     AND d.offer_id = si.offer_id
+                    AND COALESCE(si.status,'') NOT IN ('Аннулирован','Черновик','')
                     AND NOT EXISTS (
                         SELECT 1 FROM supplier_invoices other
                          WHERE other.company_id = si.company_id AND other.offer_id = si.offer_id
                            AND other.supplier_id = si.supplier_id AND other.id <> si.id
+                           AND COALESCE(other.status,'') NOT IN ('Аннулирован','Черновик','')
                     ))
            )
     ) shipments ON TRUE

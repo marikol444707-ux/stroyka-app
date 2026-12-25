@@ -101,8 +101,12 @@ class ShipmentPostgresTests(unittest.TestCase):
         buyer = self.api('accountant', 'GET', '/supplier-invoices')
         self.assertIn(issued['id'], [row['id'] for row in buyer if row['status'] == 'На утверждении'])
         self.assertNotIn(issued['id'], [row['id'] for row in self.api('stranger', 'GET', '/supplier-invoices')])
-        self.api('supplier', 'POST', ship_path, dict(requestId=str(uuid4()), shippedQuantity=1,
+        delivery = self.api('supplier', 'POST', ship_path, dict(requestId=str(uuid4()), shippedQuantity=1,
                  waybillNumber=str(uuid4()), waybillDate='2026-09-16'))
+        self.receipt(delivery, 1)
+        bills = {row['id']: row for row in self.api('supplier', 'GET', '/supplier-invoices')}
+        self.assertEqual(bills[issued['id']].get('deliveryIds'), [delivery['id']])
+        self.assertFalse(bills[draft['id']].get('deliveryIds'))
 
     def test_postpayment_after_receipt_and_partial_payment_status(self):
         offer, ship_path, _ = self.approved(invoiced=False)

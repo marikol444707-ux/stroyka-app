@@ -32,7 +32,7 @@ export function supplierOrders(requests,offers,deliveries,invoices) {
   }
   const lines=[...grouped].map(([id,item])=>{
    const matching=shipments.filter(d=>key(d)===id);
-   let shipped=0,received=0,inTransit=0,returned=0;
+   let shipped=0,received=0,inTransit=0,returned=0,returnedGross=0,replaced=0;
    for(const d of matching){
     if(!['Отгружено','В пути','Доставлено','Принято','Проблема','Принято с замечаниями'].includes(d.status))review=true;
     const s=quantity(d.shippedQuantity),r=quantity(d.receivedQuantity ?? 0);
@@ -43,14 +43,16 @@ export function supplierOrders(requests,offers,deliveries,invoices) {
     // the supplier to ship the same quantity again or imply a cash refund.
     const accepted=['Брак','Несоответствие'].includes(d.qualityStatus) ? 0 : r;
     const back=quantity(d.returnedToSupplierQuantity ?? 0);
-    if(back===null || back>accepted)review=true;
-    else returned+=back;
+    const restored=quantity(d.replacedToSupplierQuantity ?? 0);
+    const outstanding=back===null || restored===null ? null : back-restored;
+    if(back===null || restored===null || restored>back || outstanding>accepted)review=true;
+    else {returnedGross+=back;replaced+=restored;returned+=outstanding;}
     received+=accepted;
     if(!['Принято','Проблема','Принято с замечаниями'].includes(d.status) && !d.receivedAt)inTransit+=Math.max(0,s-r);
     if(['Проблема','Принято с замечаниями'].includes(d.status) && !d.claimResolved)review=true;
    }
    if(received>item.ordered+0.000001 || shipped>item.ordered+0.000001)review=true;
-   return {...item,materialName:item.materialName || item.name,shipped:clean(shipped),received:clean(received),returned:clean(returned),netReceived:clean(received-returned),inTransit:clean(inTransit),toShip:clean(Math.max(0,item.ordered-shipped)),toReceive:clean(Math.max(0,item.ordered-received))};
+   return {...item,materialName:item.materialName || item.name,shipped:clean(shipped),received:clean(received),returned:clean(returned),returnedGross:clean(returnedGross),replaced:clean(replaced),netReceived:clean(received-returned),inTransit:clean(inTransit),toShip:clean(Math.max(0,item.ordered-shipped)),toReceive:clean(Math.max(0,item.ordered-received))};
   });
   if(!lines.length || shipments.some(d=>!grouped.has(key(d))))review=true;
   const complete=lines.length>0 && lines.every(l=>l.toReceive<=0.000001);

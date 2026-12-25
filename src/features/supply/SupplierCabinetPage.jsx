@@ -794,6 +794,7 @@ export default function SupplierCabinetPage({
                   <SupplyFileLink url={d.documentUrl} fileSrc={fileSrc}>Скачать накладную / УПД</SupplyFileLink>
                   <SupplyFileLink url={d.photoUrl} fileSrc={fileSrc}>Скачать фото отгрузки</SupplyFileLink>
                   {d.returnedToSupplierQuantity>0 && <p>Возвращено {d.returnedToSupplierQuantity} {d.unit}</p>}
+                  {d.replacedToSupplierQuantity>0 && <p>Заменено {d.replacedToSupplierQuantity} {d.unit}</p>}
                   {d.receivedBy&&<p style={{color:C.textMuted,margin:0,fontSize:'11px'}}>Принял: {d.receivedBy} · принято {d.receivedQuantity||0} {d.unit}</p>}
                   {claim&&<p style={{color:C.danger,margin:'4px 0 0',fontSize:'11px'}}>⚠️ Претензия: {claim.claimType} · {claim.status}</p>}
                 </div>
@@ -842,11 +843,13 @@ export default function SupplierCabinetPage({
                           Поставка №{row.id}{row.waybillNumber && ' · накл. '+row.waybillNumber} · {row.status}
                           {row.receivedQuantity>0 && <> · Принято {row.receivedQuantity} {row.unit}</>}
                           {row.returnedToSupplierQuantity>0 && <> · Возвращено {row.returnedToSupplierQuantity} {row.unit}</>}
+                          {row.replacedToSupplierQuantity>0 && <> · Заменено {row.replacedToSupplierQuantity} {row.unit}</>}
                         </p>
                       ) : <p key={inv.deliveryIds[index]}>Данные поставки недоступны</p>)
                         : <b style={{color:C.text,fontSize:'12px'}}>{delivery ? delivery.status : 'отгрузка не найдена'}</b>}
                       {delivery?.receivedQuantity>0&&<p style={{color:C.textSec,margin:'3px 0 0',fontSize:'10px'}}>Принято: {delivery.receivedQuantity} {delivery.unit}</p>}
                       {delivery?.returnedToSupplierQuantity>0 && <p>Возвращено {delivery.returnedToSupplierQuantity} {delivery.unit}</p>}
+                      {delivery?.replacedToSupplierQuantity>0 && <p>Заменено {delivery.replacedToSupplierQuantity} {delivery.unit}</p>}
                       {delivery?.receivedBy&&<p style={{color:C.textSec,margin:'3px 0 0',fontSize:'10px'}}>Принял: {delivery.receivedBy}</p>}
                     </div>
                   </div>

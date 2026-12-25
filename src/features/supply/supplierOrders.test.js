@@ -75,6 +75,24 @@ it('separates physical returns from fulfilment and never reopens shipped units',
  expect(order(-1,0).review).toBe(true);
 });
 
+it('keeps gross return history after a completed replacement and restores net received', () => {
+ const scoped={...offer,awardedItemsJson:JSON.stringify([request.items[0]])};
+ const bill={...offer,id:21,offerId:4,status:'Оплачен'};
+ const replaced=supplierOrders([request],[scoped],[
+  {...delivery,shippedQuantity:10,receivedQuantity:10,returnedToSupplierQuantity:2,replacedToSupplierQuantity:2}
+ ],[bill])[0];
+ expect(replaced.review).toBe(false);
+ expect(replaced.status).toBe('Принято полностью');
+ expect(replaced.lines[0]).toMatchObject({received:10,returned:0,returnedGross:2,replaced:2,netReceived:10,toShip:0});
+ const again=supplierOrders([request],[scoped],[
+  {...delivery,shippedQuantity:10,receivedQuantity:10,returnedToSupplierQuantity:4,replacedToSupplierQuantity:2}
+ ],[bill])[0];
+ expect(again.review).toBe(false);
+ expect(again.status).toBe('Частичный возврат');
+ expect(again.lines[0]).toMatchObject({returned:2,returnedGross:4,replaced:2,netReceived:8});
+ expect(shipmentLimits([{...delivery,shippedQuantity:1}],again).lines[0].error).toMatch(/не больше 0/);
+});
+
 it('links the exact shipment, leaving ambiguous and unrelated bills unmatched', () => {
  const second={...delivery,id:8};
  const bill={...offer,id:21,offerId:4};
