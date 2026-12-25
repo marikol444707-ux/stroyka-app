@@ -223,7 +223,7 @@ class ReleaseChecks(unittest.TestCase):
             upgrade()
             with self.db.cursor() as cur:
                 cur.execute('SELECT version_num FROM alembic_version')
-                self.assertEqual(cur.fetchone()[0],'0181_quality_remarks_warranty')
+                self.assertEqual(cur.fetchone()[0],'0182_crm_owner_schema')
                 cur.execute("SELECT count(*) FROM company_records WHERE company_id IS NULL")
                 self.assertEqual(cur.fetchone()[0], 0)
                 cur.execute("""SELECT p.company_id,p.amount::text,k.document_id FROM project_payments p
