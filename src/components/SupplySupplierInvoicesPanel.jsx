@@ -11,6 +11,7 @@ import { createSupplierInvoiceForm } from '../features/supply/supplyInitialForms
 import { groupSuppliers } from '../utils/supplierUtils';
 import { invoicePaymentRequisitesLabel } from '../utils/supplyUtils';
 import { formatRub } from '../utils/formatMoney';
+import { supplierInvoiceSettlement } from '../utils/supplierInvoiceSettlement';
 
 function InvoiceApproval({ invoice, total, approve, btnGr, btnG }) {
   const [state, setState] = React.useState('idle');
@@ -45,7 +46,7 @@ function InvoiceApproval({ invoice, total, approve, btnGr, btnG }) {
 }
 
 const invoiceDebt = invoice => ['Утверждён','Частично оплачен'].includes(invoice.status)
-  ? Math.max(0, Number(invoice.effectiveAmount ?? invoice.amount ?? 0) - Number(invoice.paidAmount || 0)) : 0;
+  ? supplierInvoiceSettlement(invoice).debt : 0;
 
 function SupplySupplierInvoicesPanel({
   C,
@@ -267,9 +268,10 @@ function SupplySupplierInvoicesPanel({
             {isOpen&&(
               <div style={{borderTop:'1px solid '+C.border}}>
                 {list.map(invoice=>{
-                  const total = Number(invoice.effectiveAmount ?? invoice.amount ?? 0);
-                  const paidAmount = Number(invoice.paidAmount||0);
-                  const owe = Math.max(0, Math.round(total*100)-Math.round(paidAmount*100))/100;
+                  const settlement = supplierInvoiceSettlement(invoice);
+                  const total = settlement.effective;
+                  const paidAmount = settlement.paid;
+                  const owe = settlement.debt;
                   const requisitesLabel = invoicePaymentRequisitesLabel(invoice);
                   return (
                     <div key={invoice.id} style={{padding:'12px 14px',borderBottom:'1px solid '+C.border,borderLeft:'3px solid '+(invoice.status==='Оплачен'?C.success:owe>0&&paidAmount>0?C.warning:invoice.status==='Утверждён'?C.accent:C.warning),marginLeft:'10px'}}>

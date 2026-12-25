@@ -279,3 +279,51 @@ class StaffAccessPostgresTests(unittest.TestCase):
         history = self.sql('SELECT assigned_project_history FROM staff WHERE id=%s', (sid,))[0][0]
         self.assertEqual(history.count(self.fixture['project']), 1)
         self.assertEqual(self._staff_row(sid)['accessAssignedProjects'], [garden])
+
+    def test_dismiss_and_restore_keep_history_and_revoke_company_access(self):
+        actor = self.fixture['users']['director']
+        email = 'lifecycle-restore@staff.test'
+        body = {
+            'name': 'Мастер жизненного цикла', 'email': email, 'password': 'Original-password-2026',
+            'systemRole': 'прораб', 'project': self.fixture['project'],
+            'assignedProjects': [self.fixture['project']],
+        }
+        sid = self.api(actor, 'POST', '/staff', body)['id']
+        uid = self.sql('SELECT id FROM users WHERE email=%s', (email,))[0][0]
+        self.sql("INSERT INTO timesheet(staff_id, day) VALUES(%s,'2026-12-01')", (sid,))
+        preview = self.api(actor, 'GET', f'/staff/{sid}/lifecycle')
+        self.assertEqual(preview['companyId'], 2)
+        self.assertIn(self.fixture['project'], preview['assignedProjects'])
+        self.assertEqual(preview['accessRole'], 'прораб')
+        login = self.client.post('/login', json={'email': email, 'password': body['password']})
+        self.assertEqual(login.status_code, 200, login.text)
+        token = login.json().get('token') or login.json().get('authToken')
+        self.api(actor, 'POST', f'/staff/{sid}/disable-login')
+        row = self._staff_row(sid)
+        self.assertEqual(row['status'], 'Активен')
+        self.assertFalse(row.get('accessActive'))
+        self.assertEqual(self.client.get('/staff', headers={'Authorization': 'Bearer ' + token, 'X-Company-Id': '2', 'X-Company-Mode': 'company'}).status_code, 403)
+        self.api(actor, 'PUT', f'/users/{uid}', {
+            'name': body['name'], 'email': email, 'role': 'прораб', 'password': '',
+            'assignedProjects': [self.fixture['project']], 'active': True,
+        })
+        dismissed = self.api(actor, 'DELETE', f'/staff/{sid}')
+        self.assertEqual(dismissed['status'], 'Уволен')
+        fired = self._staff_row(sid)
+        self.assertEqual(fired['status'], 'Уволен')
+        self.assertTrue(fired.get('firedDate'))
+        self.assertEqual(self.sql('SELECT staff_id FROM timesheet WHERE staff_id=%s AND day=%s', (sid, '2026-12-01')), [(sid,)])
+        self.api(actor, 'PUT', f'/users/{uid}', {
+            'name': body['name'], 'email': email, 'role': 'прораб', 'password': '',
+            'assignedProjects': [self.fixture['project']], 'active': True,
+        }, expected=409)
+        restored = self.api(actor, 'POST', f'/staff/{sid}/restore')
+        self.assertEqual(restored['status'], 'Активен')
+        self.assertEqual(restored['accessRole'], 'прораб')
+        self.assertEqual(restored['assignedProjects'], [self.fixture['project']])
+        row = self._staff_row(sid)
+        self.assertEqual(row['status'], 'Активен')
+        self.assertEqual(row['accessAssignedProjects'], [self.fixture['project']])
+        self.assertEqual(self.sql('SELECT COUNT(*) FROM staff WHERE company_id=2 AND id=%s', (sid,)), [(1,)])
+        self.api(self.fixture['users']['accountant'], 'POST', f'/staff/{sid}/restore', expected=403)
+        self.api(actor, 'POST', '/staff/999999/restore', expected=404)

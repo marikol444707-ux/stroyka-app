@@ -99,6 +99,16 @@ describe('Утверждение и долг по объекту',()=>{
   expect(screen.getByText('⚠️ Долг 2 499,75 ₽')).toBeInTheDocument();
   expect(screen.getByText('2 499,75 ₽')).toBeInTheDocument();
  });
+ it('uses the server remainder after a credit and hides debt on a cancelled invoice',()=>{
+  render(<SupplySupplierInvoicesPanel {...base} supplierInvoices={[
+   {...invoice,id:5,status:'Частично оплачен',amount:1000,paidAmount:500,creditAmount:200,
+    effectiveAmount:800,remainingAmount:300},
+   {...invoice,id:6,status:'Аннулирован',amount:400,paidAmount:0,remainingAmount:400},
+  ]}/>);
+  expect(screen.getByText('⚠️ Долг 300,00 ₽')).toBeInTheDocument();
+  expect(screen.getByText('Аннулирован')).toBeInTheDocument();
+  expect(screen.queryByText(/Недоплата: 400/)).toBeNull();
+ });
 });
 
 jest.mock('../utils/actionDialogs', () => ({
