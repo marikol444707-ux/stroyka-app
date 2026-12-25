@@ -67,15 +67,18 @@ export const createNotificationActions = ({
     writePrivateJson('notifications', updated);
   };
 
-  const notify = (text, type) => {
+  const notify = (text, type, extra = {}) => {
     const n = {
-      id: Date.now(),
+      id: extra.id || Date.now(),
       text,
       type,
       time: new Date().toLocaleString('ru-RU'),
       read: false,
+      companyId: extra.companyId || user?.companyId,
+      ...extra,
     };
     setNotifications((prev) => {
+      if (prev.some(row => String(row.id) === String(n.id))) return prev;
       const updated = [
         ...[n, ...prev.filter(row => !isReadReceipt(row))].slice(0, 50),
         ...prev.filter(isReadReceipt),

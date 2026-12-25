@@ -93,6 +93,7 @@ export default function NotificationsDropdown({
   user,
   setUser,
   API,
+  companyId,
   isMobile = false,
   buttonStyle = {},
   bellSize = 18,
@@ -116,7 +117,10 @@ export default function NotificationsDropdown({
   const fullListRaw = typeof myNotifications === 'function'
     ? myNotifications(notifications)
     : (Array.isArray(myNotifications) ? myNotifications : []);
-  const fullList = Array.isArray(fullListRaw) ? fullListRaw : [];
+  const selectedCompanyId = Number(companyId || user?.companyId);
+  const fullList = (Array.isArray(fullListRaw) ? fullListRaw : []).filter(item => (
+    !item?.companyId || !selectedCompanyId || Number(item.companyId) === selectedCompanyId
+  ));
   const list = fullList.slice(0, compactDropdown ? 20 : 50);
   const width = dropdownWidth || '360px';
   const right = dropdownRight !== undefined ? dropdownRight : 0;
@@ -155,11 +159,11 @@ export default function NotificationsDropdown({
   const markReadAndOpen = (n) => {
     const resolveNotifPage = typeof getNotifPage === 'function' ? getNotifPage : () => 'dashboard';
     if (typeof navigateTo === 'function') {
+      if (n.companyId && selectedCompanyId && Number(n.companyId) !== selectedCompanyId) return;
       if (n.type === 'assignment' && n.taskId && n.companyId && n.recipientUserId === user?.id) {
         setAssignmentLink?.({id: n.taskId, companyId: n.companyId, userId: user.id});
       }
-      if (n.hiddenActId || n.supplyRequestId || n.supplyInvoiceId || n.supplyDeliveryId) navigateTo(resolveNotifPage(n.type), n);
-      else navigateTo(resolveNotifPage(n.type));
+      navigateTo(resolveNotifPage(n.type), n);
     }
     if (typeof setShowNotifications === 'function') setShowNotifications(false);
     const sourceNotifications = Array.isArray(notifications) ? notifications : [];

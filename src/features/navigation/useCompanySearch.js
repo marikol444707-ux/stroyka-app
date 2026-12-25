@@ -22,6 +22,7 @@ export default function useCompanySearch(API,user,context,query,enabled,local) {
   },[API,key,company,term]);
   const current=key && answer?.key===key ? answer : null;
   const combined=[...local,...(current?.items || [])];
-  return {rows:combined.filter((r,i)=>combined.findIndex(t=>r.page===t.page && r.title===t.title && r.subtitle===t.subtitle)===i),
+  const identity = row => [row.recordType || row.page, row.id || '', row.version || '', row.title, row.subtitle].join('|');
+  return {rows:combined.filter((r,i)=>combined.findIndex(t=>identity(t)===identity(r))===i),
     status:current?.failed?'Не удалось выполнить поиск по компании':key&&!current?'Ищем…':'Ничего не найдено'};
 }

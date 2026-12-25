@@ -1074,7 +1074,8 @@ class CompanyBoundaries(unittest.TestCase):
     def test_manual_recipient_does_not_fall_back_to_another_person(self):
         employee = self.fixture['users']['foreman']
         payload = dict(title='Направить выбранному сотруднику', projectName=self.fixture['project'],
-                       assignedTo=employee['name'], actionPayload=json.dumps({'type':'manual_assignment'}))
+                       assignedTo=employee['name'], dueDate='2026-12-31',
+                       actionPayload=json.dumps({'type':'manual_assignment'}))
         task = self.api('director','POST','/ai-tasks',payload)
         self.assertEqual((task['assignedRole'], task['assignedTo']), ('прораб', employee['name']))
         before = self.sql('SELECT count(*) FROM ai_tasks WHERE title=%s', (payload['title'],))
@@ -1106,6 +1107,9 @@ class CompanyBoundaries(unittest.TestCase):
         self.api("зам_директора", "POST", path+"/close", dict(reportId=-1), expected=409)
         result = self.api("зам_директора", "POST", path+"/close", {})
         self.assertEqual(result["task"]["status"], "Закрыто")
+        again = self.api("зам_директора", "POST", path+"/close", {})
+        self.assertEqual(again["task"]["status"], "Закрыто")
+        self.assertEqual(again["task"]["id"], result["task"]["id"])
 
     def test_archived_card_cannot_be_changed_by_an_open_editor(self):
         pid = self.sql("INSERT INTO projects(name,company_id,status,budget) VALUES ('Сохранить архив',2,'В работе',150) RETURNING id")[0][0]

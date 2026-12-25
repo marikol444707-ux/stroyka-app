@@ -52,6 +52,12 @@ class BaselineLockTest(unittest.TestCase):
 
 
 class FreshRuntimeSchemaSourceTests(unittest.TestCase):
+    def test_init_db_does_not_auto_close_open_assignment_duplicates(self):
+        source = SCHEMA_PATH.read_text(encoding="utf-8")
+        self.assertNotIn("PARTITION BY project_name, dedupe_key", source)
+        self.assertNotIn("closed_by=COALESCE(NULLIF(t.closed_by,''),'system')", source)
+        self.assertIn("Open assignments stay open for reconciliation", source)
+
     def test_init_db_creates_verified_expense_owner_columns(self):
         source = SCHEMA_PATH.read_text(encoding="utf-8")
         self.assertIn("company_scope_verified BOOLEAN NOT NULL DEFAULT FALSE", source)

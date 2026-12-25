@@ -28,6 +28,7 @@ class PrescriptionPostgresTest(unittest.TestCase):
                 id SERIAL PRIMARY KEY, owner_scope TEXT, company_id INT, project_id INT, finding_id INT,
                 project_name TEXT, title TEXT, description TEXT, assigned_role TEXT, assigned_to TEXT,
                 status TEXT, due_date DATE, action_label TEXT, action_payload TEXT, dedupe_key TEXT,
+                source_type VARCHAR(100), source_id TEXT, archived_at TIMESTAMPTZ,
                 created_by TEXT, created_by_id INT, created_at TIMESTAMP DEFAULT NOW(), updated_at TIMESTAMP DEFAULT NOW(),
                 CONSTRAINT ck_ai_tasks_owner_scope CHECK (
                     owner_scope IS NULL OR

@@ -1,5 +1,7 @@
 import SubmitButton from '../../components/common/SubmitButton';
 import React from 'react';
+import { AssignmentLink } from '../notifications/AssignmentLink';
+import { openOrCreateSourceAssignment, sourceAssignmentPayload } from '../assignments/openSourceAssignment';
 
 const AI_TASK_GROUP_ORDER = ['materials', 'rooms', 'estimate', 'changes', 'other'];
 const MATERIAL_TASK_TYPES = [
@@ -51,6 +53,8 @@ export default function ProjectAiControlTab({
   updateAiTask,
   uploadPhoto,
   user,
+  createAiTask,
+  navigateTo,
 }) {
   const projectFindings = aiFindingsForProject(project.name);
   const projectTasks = aiTasksForProject(project.name);
@@ -205,6 +209,10 @@ export default function ProjectAiControlTab({
               updateAiTask={updateAiTask}
               submitAiTaskReport={submitAiTaskReport}
               uploadPhoto={uploadPhoto}
+              createAiTask={createAiTask}
+              navigateTo={navigateTo}
+              user={user}
+              project={project}
             />
           ))}
         </div>
@@ -382,12 +390,20 @@ function AiFindingCard({
   updateAiTask,
   submitAiTaskReport,
   uploadPhoto,
+  createAiTask,
+  navigateTo,
+  user,
+  project,
 }) {
   const meta = aiSeverityMeta(finding.severity);
   const task = projectTasks.find(item => Number(item.findingId) === Number(finding.id));
+  const linkState = React.useContext(AssignmentLink);
+  const setAssignmentLink = Array.isArray(linkState) ? linkState[1] : null;
+  const cardRef = React.useRef(null);
+  const [opened, setOpened] = React.useState(false);
 
   return (
-    <div style={{ padding: '12px', borderRadius: '10px', backgroundColor: meta.bg, border: '1.5px solid ' + meta.border, marginBottom: '8px' }}>
+    <div ref={cardRef} data-finding-id={finding.id} style={{ padding: '12px', borderRadius: '10px', backgroundColor: meta.bg, border: '1.5px solid ' + (opened ? C.accent || meta.border : meta.border), marginBottom: '8px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', flexWrap: 'wrap' }}>
         <div style={{ flex: 1, minWidth: '220px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '5px' }}>
@@ -399,6 +415,30 @@ function AiFindingCard({
           {finding.suggestedAction && <p style={{ color: C.text, fontSize: '12px', margin: '6px 0 0' }}><b>Что сделать:</b> {finding.suggestedAction}</p>}
         </div>
         <div style={{alignItems:'center', display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          {typeof createAiTask === 'function' && (
+            <SubmitButton onClick={() => openOrCreateSourceAssignment({
+              createAiTask, navigateTo, setAssignmentLink, user,
+              companyId: finding.companyId || project?.companyId,
+              stayOnPage: true,
+              onOpened: () => {
+                setOpened(true);
+                if (cardRef.current && typeof cardRef.current.scrollIntoView === 'function') {
+                  cardRef.current.scrollIntoView({block: 'nearest'});
+                }
+              },
+              payload: sourceAssignmentPayload({
+                projectName: finding.projectName || project?.name,
+                title: finding.title,
+                description: finding.suggestedAction || finding.description || '',
+                assignedRole: finding.assignedRole || 'прораб',
+                assignedTo: finding.assignedTo || '',
+                dueDate: '',
+                sourceType: 'finding',
+                sourceId: finding.id,
+                findingId: finding.id,
+              }),
+            })} style={{ ...btnO, padding: '5px 9px', fontSize: '11px' }}>{task ? 'Открыть поручение' : 'Создать поручение'}</SubmitButton>
+          )}
           {task && task.status === 'Новое' && <SubmitButton onClick={() => updateAiTask(task.id, { status: 'Принято к исполнению' })} style={{ ...btnG, padding: '5px 9px', fontSize: '11px' }}>Принять</SubmitButton>}
           {task && ['Новое', 'Принято к исполнению'].includes(task.status || '') && <SubmitButton onClick={() => updateAiTask(task.id, { status: 'В работе' })} style={{ ...btnO, padding: '5px 9px', fontSize: '11px' }}>В работу</SubmitButton>}
           <SubmitButton onClick={() => updateAiFinding(finding.id, { status: 'Исправлено' })} style={{ ...btnGr, padding: '5px 9px', fontSize: '11px' }}>Исправлено</SubmitButton>

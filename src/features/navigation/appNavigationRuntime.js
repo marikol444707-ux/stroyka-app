@@ -108,30 +108,39 @@ export function useAppNavigationRuntime({
       ? state.companyContext.companies?.some(member => member.active !== false && Number(member.companyId) === Number(id))
       : Number(id) === company);
   });
-  const extraMatches = (rows, page, icon, name, detail) => {
+  const extraMatches = (rows, page, icon, name, detail, recordType) => {
     if (!canAccess(page)) return [];
     return scoped(rows).filter(row => Number(row.companyId ?? row.company_id) > 0)
-      .map(row => ({icon, title:name(row), subtitle:detail(row), page}))
-      .filter(row => row.title && [row.title,row.subtitle].some(v => String(v || '').toLowerCase().includes(searchTerm)));
+      .map(row => ({icon, title:name(row), subtitle:detail(row), page, id: row.id, recordType,
+        projectId: row.projectId ?? row.project_id, companyId: row.companyId ?? row.company_id,
+        version: row.contractVersion || row.contract_version || row.version || '',
+        taskId: recordType === 'assignment' ? row.id : undefined}))
+      .filter(row => row.title && [row.title,row.subtitle,row.version].some(v => String(v || '').toLowerCase().includes(searchTerm)));
   };
   const searchResults = (!isMobile && searchTerm.length >= 2) ? [
     ...scoped(projects)
       .filter(project => String(project.name || '').toLowerCase().includes(searchTerm))
-      .map(project => ({ icon: '📋', title: project.name, subtitle: project.client, page: 'projects' })),
-    ...extraMatches(data.brigadeContracts,'projects','📄',r=>r.number || 'БР-'+r.id,r=>[r.brigadeName,r.projectName].filter(Boolean).join(' · ')),
-    ...extraMatches(data.contracts,'projects','📄',r=>r.number || r.contractNumber || r.name,r=>r.projectName || r.project),
-    ...extraMatches(data.projectDocuments,'projects','📄',r=>r.name || r.title || r.fileName,r=>r.projectName || r.project),
-    ...extraMatches(data.interimActs,'accounting','📄',r=>'Акт № '+r.id,r=>r.project),
-    ...extraMatches(data.staff,'personnel','👤',r=>r.name || r.fullName,r=>r.position || r.role),
+      .map(project => ({ icon: '📋', title: project.name, subtitle: project.client, page: 'projects',
+        id: project.id, recordType: 'project', projectId: project.id, companyId: project.companyId ?? project.company_id })),
+    ...extraMatches(data.brigadeContracts,'projects','📄',r=>r.number || 'БР-'+r.id,r=>[r.brigadeName,r.projectName].filter(Boolean).join(' · '), 'brigade_contract'),
+    ...extraMatches(data.contracts,'projects','📄',r=>r.number || r.contractNumber || r.name,r=>r.projectName || r.project, 'contract'),
+    ...extraMatches(data.projectDocuments,'projects','📄',r=>r.name || r.title || r.fileName || [r.docType, r.number].filter(Boolean).join(' '),
+      r=>[r.projectName || r.project, r.contractVersion || r.contract_version ? 'версия ' + (r.contractVersion || r.contract_version) : ''].filter(Boolean).join(' · '), 'document'),
+    ...extraMatches(data.interimActs,'accounting','📄',r=>'Акт № '+r.id,r=>r.project, 'interim_act'),
+    ...extraMatches(data.staff,'personnel','👤',r=>r.name || r.fullName,r=>r.position || r.role, 'staff'),
+    ...extraMatches(data.aiTasks,'assignments','📌',r=>r.title,r=>[r.assignedTo,r.status,r.dueDate].filter(Boolean).join(' · '), 'assignment'),
     ...scoped(clients)
       .filter(client => String(client.name || '').toLowerCase().includes(searchTerm))
-      .map(client => ({ icon: '👥', title: client.name, subtitle: client.phone, page: 'clients' })),
+      .map(client => ({ icon: '👥', title: client.name, subtitle: client.phone, page: 'clients',
+        id: client.id, recordType: 'client', companyId: client.companyId ?? client.company_id })),
     ...scoped(materials)
       .filter(material => String(material.name || '').toLowerCase().includes(searchTerm))
-      .map(material => ({ icon: '📦', title: material.name, subtitle: `${material.quantity} ${material.unit}`, page: 'warehouse' })),
+      .map(material => ({ icon: '📦', title: material.name, subtitle: `${material.quantity} ${material.unit}`, page: 'warehouse',
+        id: material.id, recordType: 'material', companyId: material.companyId ?? material.company_id })),
     ...scoped(tools)
       .filter(tool => String(tool.name || '').toLowerCase().includes(searchTerm))
-      .map(tool => ({ icon: '🔧', title: tool.name, subtitle: tool.status, page: 'warehouse' })),
+      .map(tool => ({ icon: '🔧', title: tool.name, subtitle: tool.status, page: 'warehouse',
+        id: tool.id, recordType: 'tool', companyId: tool.companyId ?? tool.company_id })),
   ].slice(0, 8) : [];
 
   return {

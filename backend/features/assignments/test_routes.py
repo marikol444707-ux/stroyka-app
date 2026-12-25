@@ -139,6 +139,7 @@ class AssignmentTenantRouteTests(unittest.TestCase):
         self.assertIn("project_id=ANY(%s)", cursor.calls[1][0])
         self.assertIn("assigned_role = %s", cursor.calls[1][0])
         self.assertIn("мастер", cursor.calls[1][1])
+        self.assertIn("finding_id IS NOT NULL", cursor.calls[1][0])
 
     def test_accept_hides_task_owned_by_another_company(self):
         cursor = FakeCursor([None])
@@ -150,6 +151,58 @@ class AssignmentTenantRouteTests(unittest.TestCase):
         self.assertEqual(caught.exception.status_code, 404)
         self.assertEqual(cursor.calls[0][1], (20, 4))
         self.assertTrue(conn.rolled_back)
+
+    def test_accepted_assignment_can_move_into_work(self):
+        task = {
+            "id": 20, "ownerScope": "company", "companyId": 4, "projectId": 10,
+            "projectName": "Объект A", "assignedRole": "мастер", "assignedTo": "",
+            "createdBy": "Директор", "systemGenerated": False, "status": "Принято к исполнению",
+        }
+        updated = dict(task, status="В работе")
+        cursor = FakeCursor([
+            task,
+            [{"id": 10, "company_id": 4, "name": "Объект A"}],
+            task,
+            None,
+            updated,
+        ])
+        app, conn = self.build_app(cursor)
+        result = app.routes[("POST", "/ai-tasks/{task_id}/accept")](
+            20, {"status": "В работе"}, "4", "company", {"role": "директор", "name": "Директор"},
+        )
+        self.assertEqual(result["status"], "В работе")
+        self.assertTrue(any(call[0].startswith("UPDATE ai_tasks") for call in cursor.calls))
+        self.assertTrue(conn.committed)
+
+    def test_repeat_report_key_returns_the_original_report_and_attachments(self):
+        task = {
+            "id": 20, "ownerScope": "company", "companyId": 4, "projectId": 10,
+            "projectName": "Объект A", "assignedRole": "мастер", "assignedTo": "",
+            "createdBy": "Директор", "systemGenerated": False, "status": "На проверке",
+        }
+        first = {"id": 30, "task_id": 20, "report_text": "Первый", "author_id": 1}
+        second = {"id": 31, "task_id": 20, "report_text": "Второй", "author_id": 1}
+        attachment = {
+            "id": 7, "report_id": 30, "task_id": 20, "file_url": "/files/30.jpg",
+            "file_type": "photo", "file_name": "30.jpg", "source": "assignments-page",
+        }
+        cursor = FakeCursor([
+            task,
+            [{"id": 10, "company_id": 4, "name": "Объект A"}],
+            task,
+            first,
+            [second, first],
+            [attachment],
+        ])
+        app, conn = self.build_app(cursor)
+        result = app.routes[("POST", "/ai-tasks/{task_id}/reports")](
+            20, {"text": "Первый", "requestKey": "report-30", "attachments": [{"url": "/files/30.jpg"}]},
+            "4", "company", {"role": "директор", "name": "Директор"},
+        )
+        self.assertEqual(result["report"]["id"], 30)
+        self.assertEqual(result["report"]["attachments"][0]["url"], "/files/30.jpg")
+        self.assertFalse(any(call[0].startswith("INSERT INTO ai_task_reports") for call in cursor.calls))
+        self.assertTrue(conn.committed)
 
     def test_accept_update_and_refetch_keep_complete_owner(self):
         task = {
@@ -265,7 +318,7 @@ class AssignmentTenantRouteTests(unittest.TestCase):
         report_insert = next(call for call in cursor.calls if call[0].startswith("INSERT INTO ai_task_reports"))
         attachment_insert = next(call for call in cursor.calls if call[0].startswith("INSERT INTO ai_task_attachments"))
         self.assertIn("owner_scope,company_id,project_id", report_insert[0])
-        self.assertEqual(report_insert[1][-3:], ("company", 4, 10))
+        self.assertEqual(report_insert[1][-4:-1], ("company", 4, 10))
         self.assertIn("owner_scope,company_id,project_id", attachment_insert[0])
         self.assertEqual(attachment_insert[1][-3:], ("company", 4, 10))
         self.assertTrue(conn.committed)
