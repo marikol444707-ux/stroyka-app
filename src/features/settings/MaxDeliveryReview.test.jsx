@@ -36,6 +36,39 @@ test('manual retry checks current status first and keeps one task with attempt h
   expect(screen.getByText(/задача\/запись №44/)).toBeVisible();
 });
 
+test('after retry the later GET status and attempts replace the older POST snapshot',async()=>{
+  const sent={...queued,status:'sent',attempts:2,history:queued.history};
+  global.fetch=jest.fn()
+    .mockResolvedValueOnce({ok:true,json:async()=>({items:[item]})})
+    .mockResolvedValueOnce({ok:true,json:async()=>sending})
+    .mockResolvedValueOnce({ok:true,json:async()=>({id:17,status:'queued',attempts:1,entityId:44,history:queued.history,duplicateTask:false})})
+    .mockResolvedValueOnce({ok:true,json:async()=>sent});
+  render(<MaxDeliveryReview {...props}/>);
+  fireEvent.click(screen.getByText('Проверить отправки'));
+  fireEvent.click(await screen.findByText('Отправить повторно'));
+  await screen.findByText(/Задача остаётся одна/);
+  expect(screen.getByText(/Доставка подтверждена · попыток 2/)).toBeVisible();
+  expect(screen.queryByText(/Поставлено в очередь повторно · попыток 1/)).toBeNull();
+  expect(screen.getByText(/задача\/запись №44/)).toBeVisible();
+});
+
+test('failed delivery after retry shows the latest GET status and attempt count',async()=>{
+  const failed={...queued,status:'failed',attempts:2,lastError:'timeout',
+    history:[...queued.history,{description:'Доставка MAX не удалась'}]};
+  global.fetch=jest.fn()
+    .mockResolvedValueOnce({ok:true,json:async()=>({items:[item]})})
+    .mockResolvedValueOnce({ok:true,json:async()=>sending})
+    .mockResolvedValueOnce({ok:true,json:async()=>({id:17,status:'queued',attempts:1,entityId:44,history:queued.history,duplicateTask:false})})
+    .mockResolvedValueOnce({ok:true,json:async()=>failed});
+  render(<MaxDeliveryReview {...props}/>);
+  fireEvent.click(screen.getByText('Проверить отправки'));
+  fireEvent.click(await screen.findByText('Отправить повторно'));
+  await screen.findByText(/Задача остаётся одна/);
+  expect(screen.getByText(/Доставка не удалась · попыток 2/)).toBeVisible();
+  expect(screen.queryByText(/Поставлено в очередь повторно · попыток 1/)).toBeNull();
+  expect(screen.getByText('Доставка MAX не удалась')).toBeVisible();
+});
+
 test('already delivered status blocks retry and does not create a second task',async()=>{
   global.fetch=jest.fn()
     .mockResolvedValueOnce({ok:true,json:async()=>({items:[item]})})

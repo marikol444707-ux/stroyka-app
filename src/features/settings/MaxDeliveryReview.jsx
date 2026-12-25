@@ -62,7 +62,7 @@ export default function MaxDeliveryReview({ API, companyId, readOnly, C, card, b
         window.dispatchEvent(new Event('max-review-changed'));
         const after = await currentStatus(item.id);
         setItems(previous => (previous || []).filter(row => row.id !== item.id));
-        setResult({...after, ...saved, history: after.history || saved.history || []});
+        setResult({...saved, ...after, history: after.history || saved.history || []});
         setNotice(retry
           ? 'Повтор выполнен. Задача остаётся одна. Ниже видны результат и история попыток.'
           : 'Доставка подтверждена.');
