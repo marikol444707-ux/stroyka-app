@@ -20,9 +20,53 @@ class FakeCursor:
         text = " ".join(str(sql).split())
         lowered = text.lower()
         params = tuple(params or ())
+        if "to_regprocedure" in lowered:
+            names = []
+            if params:
+                names.append(str(params[0]))
+            else:
+                import re
+                names.extend(re.findall(r"to_regprocedure\('([^']+)'\)", text))
+            procedures = set(self.tables.get("_procedures") or ())
+            ready = bool(names) and all(
+                name in procedures or name.split("(")[0].split(".")[-1] in procedures
+                for name in names
+            )
+            self._result = [{"ready": ready}]
+            return
         if "to_regclass" in lowered:
-            name = str(params[0]).split(".")[-1]
-            self._result = [{"rel": name if name in self.tables else None}]
+            if params:
+                name = str(params[0]).split(".")[-1]
+                self._result = [{"rel": name if name in self.tables else None}]
+                return
+            import re
+            names = [item.split(".")[-1] for item in re.findall(r"to_regclass\('([^']+)'\)", text)]
+            ready = bool(names) and all(name in self.tables for name in names)
+            self._result = [{"ready": ready, "rel": names[0] if ready and names else None}]
+            return
+        if "from supplier_payment_operations" in lowered and "kind='credit'" in lowered.replace(" ", ""):
+            company_ids = set(params[0] or [])
+            invoice_ids = set(params[1] or [])
+            operations = self.tables.get("supplier_payment_operations") or []
+            reversed_ids = {
+                (row.get("company_id"), row.get("reverses_id"))
+                for row in operations
+                if row.get("kind") == "reversal" and row.get("reverses_id") is not None
+            }
+            totals = {}
+            for row in operations:
+                if row.get("company_id") not in company_ids or row.get("document_id") not in invoice_ids:
+                    continue
+                if row.get("document_kind") != "invoice" or row.get("kind") != "credit":
+                    continue
+                if (row.get("company_id"), row.get("id")) in reversed_ids:
+                    continue
+                key = (row.get("company_id"), row.get("document_id"))
+                totals[key] = totals.get(key, Decimal("0")) + Decimal(str(row.get("amount") or 0))
+            self._result = [
+                {"company_id": company_id, "document_id": document_id, "amount": amount}
+                for (company_id, document_id), amount in totals.items()
+            ]
             return
         if "information_schema.columns" in lowered:
             table, column = params
@@ -365,6 +409,48 @@ class DirectorSummaryQueryTests(unittest.TestCase):
         selected = build_summary(self.cur, 2, today=self.today)
         self.assertFalse(selected["isDemo"])
         self.assertEqual(selected["companyId"], 2)
+
+    def test_payables_use_shared_remainder_with_active_credit_and_storno(self):
+        tables = fixture_tables()
+        tables["_procedures"] = {"supplier_invoice_credits(integer,integer)"}
+        tables["supplier_invoices"].append({
+            "id": 33, "company_id": 2, "supplier_name": "Поставщик", "project_name": "Школа",
+            "invoice_number": "С-3", "invoice_date": "2026-12-01", "amount": Decimal("100.00"),
+            "paid_amount": Decimal("30.00"), "status": "Частично оплачен", "paid_at": None,
+            "project_id": 11, "due_date": "2026-12-10",
+        })
+        tables["supplier_payment_operations"] = [
+            {"id": 1, "company_id": 2, "document_kind": "invoice", "document_id": 33,
+             "kind": "credit", "amount": Decimal("10.00"), "reverses_id": None},
+            {"id": 9, "company_id": 3, "document_kind": "invoice", "document_id": 33,
+             "kind": "credit", "amount": Decimal("40.00"), "reverses_id": None},
+        ]
+        credited_cur = FakeCursor(tables)
+        credited = records_for_metric(credited_cur, 2, "payables", today=self.today)
+        credited_row = next(item for item in credited["records"] if item["id"] == 33)
+        self.assertEqual(credited_row["amount"], "60.00")
+        self.assertEqual(credited["amount"], "210.00")
+        self.assertTrue(credited["matched"])
+        overdue = records_for_metric(credited_cur, 2, "overdueInvoices", today=self.today)
+        overdue_row = next(item for item in overdue["records"] if item["id"] == 33)
+        self.assertEqual(overdue_row["amount"], "60.00")
+        summary = build_summary(credited_cur, 2, today=self.today)
+        self.assertEqual(self.metric(summary, "payables")["amount"], "210.00")
+        self.assertEqual(self.metric(summary, "overdueInvoices")["amount"], "210.00")
+
+        tables["supplier_payment_operations"].append({
+            "id": 2, "company_id": 2, "document_kind": "invoice", "document_id": 33,
+            "kind": "reversal", "amount": Decimal("10.00"), "reverses_id": 1,
+        })
+        storno_cur = FakeCursor(tables)
+        storno = records_for_metric(storno_cur, 2, "payables", today=self.today)
+        storno_row = next(item for item in storno["records"] if item["id"] == 33)
+        self.assertEqual(storno_row["amount"], "70.00")
+        self.assertEqual(storno["amount"], "220.00")
+        storno_overdue = records_for_metric(storno_cur, 2, "overdueInvoices", today=self.today)
+        self.assertEqual(next(item for item in storno_overdue["records"] if item["id"] == 33)["amount"], "70.00")
+        storno_summary = build_summary(storno_cur, 2, today=self.today)
+        self.assertEqual(self.metric(storno_summary, "payables")["amount"], "220.00")
 
 
 if __name__ == "__main__":

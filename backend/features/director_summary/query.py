@@ -18,7 +18,6 @@ CANCELLED_STATUSES = {
     "удален",
     "удалена",
 }
-PAID_STATUSES = {"оплачен", "оплачена", "закрыт", "закрыта"}
 SIGNED_ACT_STATUSES = {
     "подписан", "подписана", "утверждён", "утвержден", "подтверждён", "подтвержден",
     "частично оплачен", "оплачен частично", "оплачен", "оплачена",
@@ -389,10 +388,18 @@ def _internal_transfers(cur, company_id: int) -> tuple[Decimal, list[dict]]:
     return Decimal("0.00"), records
 
 
-def _invoice_remaining(row: dict) -> Decimal:
-    amount = money(row.get("amount"))
-    paid = money(row.get("paid_amount"))
-    remaining = amount - paid
+def _invoice_obligation_rows(cur, rows: list[dict]) -> dict:
+    if not rows:
+        return {}
+    try:
+        from backend.features.supplier_payments.obligation_registry import project_invoice_rows
+    except ModuleNotFoundError:
+        from features.supplier_payments.obligation_registry import project_invoice_rows
+    return project_invoice_rows(cur, rows)
+
+
+def _invoice_remaining(projection: dict) -> Decimal:
+    remaining = money((projection or {}).get("remainingAmount"))
     return remaining if remaining > 0 else Decimal("0.00")
 
 
@@ -409,19 +416,20 @@ def _payables(cur, company_id: int, projects: list[dict], today: date) -> dict:
     due_select = ", due_date" if has_due else ", NULL::date AS due_date"
     rows = _fetchall(
         cur,
-        f"""SELECT id, supplier_name, project_name, invoice_number, invoice_date,
+        f"""SELECT id, company_id, supplier_name, project_name, invoice_number, invoice_date,
                    amount, paid_amount, status, paid_at{project_select}{due_select}
               FROM supplier_invoices
              WHERE company_id=%s
              ORDER BY id""",
         (company_id,),
     )
+    projected = _invoice_obligation_rows(cur, rows)
     for row in rows:
         status = str(row.get("status") or "")
         if _norm(status) in CANCELLED_STATUSES:
             continue
-        remaining = _invoice_remaining(row)
-        if remaining <= 0 or _norm(status) in PAID_STATUSES:
+        remaining = _invoice_remaining(projected.get((row.get("company_id"), row.get("id"))))
+        if remaining <= 0:
             continue
         project_id = row.get("project_id")
         project_name = str(row.get("project_name") or "")
