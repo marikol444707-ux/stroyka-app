@@ -218,6 +218,37 @@ it('opens an author decision and stores its read ID without copying the message'
   expect(setNotifications).toHaveBeenCalledWith([{id: decision.id, supplyDecisionRead: true, read: true}]);
 });
 
+test('hides notifications from the previous company after the active company changes', () => {
+  const previous = {id: 'assignment:3:11', type: 'assignment', companyId: 3, text: 'Поручение старой компании'};
+  const next = {id: 'assignment:8:22', type: 'assignment', companyId: 8, text: 'Поручение новой компании'};
+  const {rerender} = renderDropdown({companyId: 3, notifications: [previous, next], user: {id: 7, companyId: 3}});
+  expect(screen.getByText(previous.text)).toBeInTheDocument();
+  expect(screen.queryByText(next.text)).toBeNull();
+  rerender(
+    <NotificationsDropdown
+      showNotifications
+      toggleNotifications={jest.fn()}
+      unreadNotifications={1}
+      C={theme}
+      btnG={{}}
+      btnO={{}}
+      myNotifications={(items) => items}
+      notifications={[previous, next]}
+      markMyNotificationsRead={jest.fn()}
+      closeNotifications={jest.fn()}
+      navigateTo={jest.fn()}
+      setShowNotifications={jest.fn()}
+      setNotifications={jest.fn()}
+      user={{id: 7, companyId: 8}}
+      setUser={jest.fn()}
+      API="/api"
+      companyId={8}
+    />,
+  );
+  expect(screen.queryByText(previous.text)).toBeNull();
+  expect(screen.getByText(next.text)).toBeInTheDocument();
+});
+
 test('clicking a hidden work review passes its project and revision to navigation', () => {
   const navigateTo = jest.fn();
   const item = {id: 'aosr:4:17:6:rev', type: 'work', hiddenActId: 6, projectId: 17, text: 'АОСР ждёт согласования'};

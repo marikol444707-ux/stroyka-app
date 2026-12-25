@@ -122,6 +122,17 @@ describe('Переход из уведомления', () => {
           {id: 3, companyId: 2, status: 'Новое', title: 'Сверить акт'}]}/>
     </AssignmentLink.Provider>;
   }
+  it('показывает связанное системное поручение по ссылке', () => {
+    function Inbox() {
+      const intent = React.useState({companyId: 2, id: 4, userId: 11});
+      return <AssignmentLink.Provider value={intent}>
+        <AssignmentsPage C={{}} user={{companyId: 2, id: 11, role: 'прораб'}}
+          aiTasks={[{id: 4, companyId: 2, status: 'Новое', title: 'Замечание ИИ', systemGenerated: true, findingId: 17}]}/>
+      </AssignmentLink.Provider>;
+    }
+    render(<Inbox/>);
+    expect(screen.getByRole('region', {name: 'Замечание ИИ'})).toBeVisible();
+  });
   it('раскрывает нужное закрытое поручение', () => {
     render(<Inbox/>);
     expect(screen.getByRole('region', {name: 'Проверить крепление'})).toBeVisible();

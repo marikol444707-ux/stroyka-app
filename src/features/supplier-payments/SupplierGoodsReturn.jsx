@@ -1,4 +1,4 @@
-import { confirmedReturn, validReturnNote, readReturnResponse, validReturnSource } from './returnConfirmation';
+import { confirmedReturn, confirmedSettlement, settlementLabel, validReturnNote, readReturnResponse, validReturnSource } from './returnConfirmation';
 import React, { useRef, useState } from 'react';
 import { commandUuid } from '../../utils/commandUuid';
 import { formatRub } from '../../utils/formatMoney';
@@ -74,16 +74,23 @@ function ReturnEditor({ API, companyId, deliveryId, receiptId, lineIndex, refres
         if (!form?.confirmed || !validQuantity || !form.number.trim() || !form.date) return;
         const payload = {requestId:form.id, documentNumber:form.number.trim(), documentDate:form.date, confirmed:true};
         const confirmation = note
-          ? await request((main ? delivery + '/' : root) + note.id + '/credit', payload)
+          ? (form.kind && form.kind !== 'credit'
+            ? await request((main ? delivery + '/' : root) + note.id + '/settlement', {...payload, kind:form.kind})
+            : await request((main ? delivery + '/' : root) + note.id + '/credit', payload))
           : await request(delivery, {...payload, quantity:form.quantity, expectedReturned:card.returned,
               warehouseInvoiceId:card.warehouseInvoiceId, ...(main ? {lotId:card.lotId} : {})});
         if (!active.current) return;
-        if (!confirmedReturn(confirmation, note, main)) {
+        const settled = note && form.kind && form.kind !== 'credit';
+        if (settled ? !confirmedSettlement(confirmation, note, form.kind) : !confirmedReturn(confirmation, note, main)) {
           throw new Error('Нет подтверждения операции. Сверьте возвраты перед повтором.');
         }
         saved = true;
-        setResult(note ? 'Корректировка учтена. Оплаты не изменились.' :
-          'Материал списан со склада. Долг пока не изменился.');
+        setResult(!note ? 'Материал списан со склада. Долг пока не изменился.' :
+          form.kind === 'replace' ? 'Замена согласована. Долг и остаток не изменились.' :
+          form.kind === 'replace_receive' ? 'Замена принята на склад. Второй долг не создан.' :
+          form.kind === 'refund' ? 'Требование вернуть деньги записано. Остаток склада не менялся.' :
+          form.kind === 'refund_cash' ? 'Возврат денег подтверждён. Остаток склада не менялся.' :
+          'Корректировка учтена. Оплаты не изменились.');
         setForm(null);
         setCard(null);
       }
@@ -113,11 +120,11 @@ function ReturnEditor({ API, companyId, deliveryId, receiptId, lineIndex, refres
     }
   }
 
-  function begin(item) {
+  function begin(item, kind = 'credit') {
     setError('');
     setResult('');
     try {
-      setForm({id:commandUuid(), number:'', date:'', quantity:'', item, confirmed:false});
+      setForm({id:commandUuid(), number:'', date:'', quantity:'', item, kind, confirmed:false});
     } catch (e) { setError(e.message); }
   }
   function change(values) {
@@ -143,38 +150,76 @@ function ReturnEditor({ API, companyId, deliveryId, receiptId, lineIndex, refres
       {card.items.map(item=><div key={item.id} style={{marginBottom:10}}>
         <b>Акт № {item.documentNumber} от {day(item.documentDate)} · {quantity(item.quantity)} {card.unit}</b>
         {item.amount != null && <span> · {money(item.amount)}</span>}
+        <p style={{margin:'4px 0'}}>Движение товара: передано поставщику, остаток уменьшен</p>
+        <p style={{margin:'4px 0'}}>Денежный расчёт / замена: {settlementLabel(item)}</p>
+        {item.settlementDocument && <p style={{margin:'4px 0'}}>Документ решения: № {item.settlementDocument}
+          {item.settlementDocumentDate ? ' от ' + day(item.settlementDocumentDate) : ''}</p>}
+        {item.confirmationDocument && <p style={{margin:'4px 0'}}>Документ подтверждения: № {item.confirmationDocument}
+          {item.confirmationDocumentDate ? ' от ' + day(item.confirmationDocumentDate) : ''}</p>}
         <p style={{margin:'4px 0'}}>{item.adjusted ?
           'Корректировка учтена' + (item.adjustment ? ' № ' + item.adjustment : '') :
+          item.settlementStatus === 'replaced' ? 'Замена закрыта без второго долга.' :
+          item.settlementStatus === 'awaiting_replacement' ? 'Ожидает приёмки замены. Долг не увеличен.' :
+          item.settlementStatus === 'awaiting_cash' ? 'Ожидает подтверждения возврата денег. Остаток склада уже уменьшен.' :
+          item.settlementStatus === 'refunded' ? 'Деньги возвращены. Остаток склада не менялся повторно.' :
           'Ожидает корректировки. Долг по возврату не уменьшен.'}</p>
-        {!form && !item.adjusted && card.canAdjust === true &&
-          <button type="button" style={btn} disabled={busy} onClick={()=>begin(item)}>Внести корректировку</button>}
-        {!item.adjusted && !card.canAdjust && item.amount != null && <span>Корректировки отключены.</span>}
+        {!form && !item.adjusted && !item.settled && (!item.settlementStatus || item.settlementStatus === 'pending') && card.canAdjust === true && <>
+          <button type="button" style={btn} disabled={busy} onClick={()=>begin(item)}>Внести корректировку</button>
+          {' '}
+          <button type="button" style={btn} disabled={busy} onClick={()=>begin(item, 'refund')}>Оформить возврат денег</button>
+          {' '}
+          <button type="button" style={btn} disabled={busy} onClick={()=>begin(item, 'replace')}>Замена / допоставка</button>
+        </>}
+        {!form && item.settlementStatus === 'awaiting_cash' && card.canAdjust === true &&
+          <button type="button" style={btn} disabled={busy} onClick={()=>begin(item, 'refund_cash')}>Подтвердить возврат денег</button>}
+        {!form && item.settlementStatus === 'awaiting_replacement' && card.canReturn === true &&
+          <button type="button" style={btn} disabled={busy} onClick={()=>begin(item, 'replace_receive')}>Принять замену</button>}
+        {!item.adjusted && !item.settled && (!item.settlementStatus || item.settlementStatus === 'pending') && !card.canAdjust && item.amount != null && <span>Корректировки отключены.</span>}
       </div>)}
       {!form && card.canReturn === true && Number(card.available)>0 &&
         <button type="button" style={btn} disabled={busy} onClick={()=>begin(null)}>Оформить передачу поставщику</button>}
     </>}
     {form && card && <fieldset disabled={busy} style={{border:0, padding:0, margin:'8px 0', minWidth:0}}>
-      <legend><b>{note ? 'Корректировка по акту № ' + note.documentNumber + ' на ' + money(note.amount) :
-        'Передача годного материала поставщику'}</b></legend>
+      <legend><b>{!note ? 'Передача годного материала поставщику' :
+        form.kind === 'refund' ? 'Возврат денег по акту № ' + note.documentNumber + ' на ' + money(note.amount) :
+        form.kind === 'refund_cash' ? 'Подтверждение возврата денег по акту № ' + note.documentNumber :
+        form.kind === 'replace' ? 'Замена по акту № ' + note.documentNumber :
+        form.kind === 'replace_receive' ? 'Приём замены по акту № ' + note.documentNumber :
+        'Корректировка по акту № ' + note.documentNumber + ' на ' + money(note.amount)}</b></legend>
       <div style={{...line, margin:'10px 0'}}>
         {!note && <label style={{flex:'1 1 125px'}}>Количество, {card.unit}
           <input style={field} inputMode="decimal" value={form.quantity} onChange={e=>change({quantity:e.target.value})}/>
         </label>}
-        <label style={{flex:'1 1 158px'}}>{note ? 'Номер корректировки' : 'Номер акта возврата'}
+        <label style={{flex:'1 1 158px'}}>{!note ? 'Номер акта возврата' :
+          form.kind === 'refund' || form.kind === 'refund_cash' ? 'Номер возврата денег' :
+          form.kind === 'replace' || form.kind === 'replace_receive' ? 'Номер документа замены' :
+          'Номер корректировки'}
           <input style={field} maxLength={80} value={form.number} onChange={e=>change({number:e.target.value})}/>
         </label>
-        <label style={{flex:'1 1 148px'}}>{note ? 'Дата корректировки' : 'Дата передачи'}
+        <label style={{flex:'1 1 148px'}}>{!note ? 'Дата передачи' :
+          form.kind === 'refund' || form.kind === 'refund_cash' ? 'Дата возврата денег' :
+          form.kind === 'replace' || form.kind === 'replace_receive' ? 'Дата замены' :
+          'Дата корректировки'}
           <input style={field} type="date" min={note?.documentDate} value={form.date} onChange={e=>change({date:e.target.value})}/>
         </label>
       </div>
       {form.quantity && !validQuantity && <p role="alert">Введите количество до {quantity(card.available)} {card.unit}, не более четырёх знаков после запятой.</p>}
       <label><input type="checkbox" checked={form.confirmed} onChange={e=>change({confirmed:e.target.checked})}/>{' '}
-        {note ? 'Документ поставщика сверил. Подтверждаю уменьшение суммы счёта на ' + money(note.amount) + '.' :
-          'Материал фактически передан поставщику. Списать со склада без изменения долга.'}</label>
+        {!note ? 'Материал фактически передан поставщику. Списать со склада без изменения долга.' :
+          form.kind === 'refund' ? 'Подтверждаю требование вернуть ' + money(note.amount) + ' без повторного списания склада.' :
+          form.kind === 'refund_cash' ? 'Возврат денег фактически получен. Склад повторно не списывать.' :
+          form.kind === 'replace' ? 'Поставщик заменит товар. Долг за тот же материал не создавать.' :
+          form.kind === 'replace_receive' ? 'Замена фактически принята. Вернуть количество на склад без нового долга.' :
+          'Документ поставщика сверил. Подтверждаю уменьшение суммы счёта на ' + money(note.amount) + '.'}</label>
       <div style={{...line,marginTop:10}}>
         <button type="button" style={submit} disabled={busy || !form.confirmed || !validQuantity || !form.number.trim() ||
           !form.date || (note && form.date<note.documentDate)} onClick={()=>load(true)}>
-          {note ? 'Подтвердить корректировку' : 'Подтвердить передачу'}</button>
+          {!note ? 'Подтвердить передачу' :
+            form.kind === 'refund' ? 'Подтвердить требование возврата денег' :
+            form.kind === 'refund_cash' ? 'Подтвердить возврат денег' :
+            form.kind === 'replace' ? 'Подтвердить замену' :
+            form.kind === 'replace_receive' ? 'Подтвердить приём замены' :
+            'Подтвердить корректировку'}</button>
         <button type="button" style={btn} onClick={()=>{setForm(null);setError('');}}>Отмена</button>
       </div>
     </fieldset>}

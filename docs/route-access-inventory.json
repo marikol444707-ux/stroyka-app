@@ -1458,6 +1458,19 @@
     {
       "dependencies": [
         {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/companies/{company_id}/supplier-returns/main/{receipt_id}/{line_index}/{return_id}/settlement"
+    },
+    {
+      "dependencies": [
+        {
           "callable": "require_enabled",
           "parameter": null,
           "roles": null
@@ -1472,6 +1485,19 @@
         "POST"
       ],
       "path": "/companies/{company_id}/supplier-returns/{return_id}/credit"
+    },
+    {
+      "dependencies": [
+        {
+          "callable": "get_current_user",
+          "parameter": "user",
+          "roles": null
+        }
+      ],
+      "methods": [
+        "POST"
+      ],
+      "path": "/companies/{company_id}/supplier-returns/{return_id}/settlement"
     },
     {
       "dependencies": [

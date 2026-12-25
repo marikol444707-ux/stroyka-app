@@ -47,6 +47,8 @@ export function useAppCoreRuntime({
   appMainState,
   authEntryState,
   companyContext,
+  setAssignmentLink,
+  setRecordFocus,
   shellOverlayState,
   supplyWorkflowState,
   aiAssistantState,
@@ -569,7 +571,8 @@ export function useAppCoreRuntime({
     ROLES,
     data: { clients: appMainState.clients, materials, projects, tools, staff:appMainState.staff,
       contracts:appMainState.contracts, brigadeContracts:appMainState.brigadeContracts,
-      projectDocuments:appMainState.projectDocuments, interimActs:appMainState.interimActs },
+      projectDocuments:appMainState.projectDocuments, interimActs:appMainState.interimActs,
+      aiTasks: appMainState.aiTasks },
     state: { globalSearch, isMobile, masterProjectId, user: currentUser, companyContext },
     actions: {
       loadPricelistItems,
@@ -631,6 +634,19 @@ export function useAppCoreRuntime({
     myNotifications,
     navigateTo: (page, notification) => {
       navigateTo(page);
+      const companyId = Number(companyContext?.selectedCompanyId);
+      const sameCompany = !notification?.companyId || !companyId || Number(notification.companyId) === companyId;
+      if (!sameCompany) return;
+      if ((page === 'assignments' || notification?.type === 'assignment' || notification?.recordType === 'assignment')
+          && (notification?.taskId || notification?.id) && canAccess('assignments')) {
+        const taskId = notification.taskId || notification.id;
+        if (typeof setAssignmentLink === 'function' && (!notification.recipientUserId || notification.recipientUserId === currentUser?.id)) {
+          setAssignmentLink({id: taskId, companyId: notification.companyId || companyId, userId: currentUser?.id});
+        }
+        if (typeof setRecordFocus === 'function') {
+          setRecordFocus({recordType: 'assignment', id: taskId, companyId: notification.companyId || companyId});
+        }
+      }
       if (page === 'projects' && canAccess(page) && notification?.hiddenActId) {
         const current = reviewAlerts.find(item => item.id === notification.id
           && item.recipientUserId === notification.recipientUserId);
@@ -639,6 +655,34 @@ export function useAppCoreRuntime({
           appMainState.setActiveProjectTab('АОСР');
           appMainState.setActiveTabGroup('journals');
           appMainState.setListSearch('');
+          if (typeof setRecordFocus === 'function') {
+            setRecordFocus({recordType: 'hidden_act', id: current.hiddenActId, version: notification.version || '',
+              projectId: current.projectId, companyId});
+          }
+        }
+      }
+      if (page === 'projects' && canAccess(page) && (notification?.recordType === 'document' || notification?.documentId)) {
+        const projectId = notification.projectId;
+        if (projectId) setExpandedProject(projectId);
+        appMainState.setActiveProjectTab('📁 Реестр');
+        appMainState.setActiveTabGroup('docs');
+        if (typeof setRecordFocus === 'function') {
+          setRecordFocus({recordType: 'document', id: notification.documentId || notification.id,
+            version: notification.version || '', projectId, companyId});
+        }
+      }
+      if (page === 'projects' && canAccess(page) && (notification?.recordType === 'prescription' || notification?.prescriptionId)) {
+        const projectId = notification.projectId;
+        if (projectId) setExpandedProject(projectId);
+        appMainState.setActiveProjectTab('Предписания');
+        if (typeof setRecordFocus === 'function') {
+          setRecordFocus({recordType: 'prescription', id: notification.prescriptionId || notification.id, projectId, companyId});
+        }
+      }
+      if (page === 'projects' && canAccess(page) && notification?.recordType === 'project' && (notification.projectId || notification.id)) {
+        setExpandedProject(notification.projectId || notification.id);
+        if (typeof setRecordFocus === 'function') {
+          setRecordFocus({recordType: 'project', id: notification.projectId || notification.id, companyId});
         }
       }
       if (page === 'supply' && canAccess(page) && (notification?.supplyRequestId

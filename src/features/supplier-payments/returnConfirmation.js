@@ -28,6 +28,38 @@ export function confirmedReturn(data, note, main) {
     recordId(data.operationId) && data.kind === 'credit' && data.projectPaymentId === null;
 }
 
+export function confirmedSettlement(data, note, kind) {
+  if (!recordId(data?.id) || data.id !== note?.id) return false;
+  if (kind === 'replace_receive') {
+    return data.kind === 'replace' && data.status === 'replaced' && data.stockUnchanged === false;
+  }
+  if (!decimal(note.amount) || !decimal(data.amount) ||
+      normalized(data.amount) !== normalized(note.amount)) return false;
+  if (kind === 'refund_cash') {
+    return data.kind === 'refund' && data.status === 'refunded' && data.nonCash === false &&
+      data.stockUnchanged === true && (recordId(data.operationId) || recordId(data.projectPaymentId));
+  }
+  if (kind === 'replace') {
+    return data.kind === 'replace' && data.status === 'awaiting_replacement' &&
+      data.nonCash === true && data.stockUnchanged === true;
+  }
+  if (kind === 'refund') {
+    return data.kind === 'refund' && data.status === 'awaiting_cash' &&
+      data.nonCash === true && data.stockUnchanged === true;
+  }
+  return false;
+}
+
+export function settlementLabel(item) {
+  const status = item?.settlementStatus || (item?.adjusted ? 'credited' : 'pending');
+  if (status === 'credited') return 'зачтено в долг';
+  if (status === 'awaiting_cash') return 'ожидает подтверждения возврата денег';
+  if (status === 'refunded') return 'возвращено';
+  if (status === 'awaiting_replacement') return 'ожидает подтверждения замены';
+  if (status === 'replaced') return 'заменено';
+  return 'ожидает подтверждения';
+}
+
 export function validReturnSource(card) {
   return recordId(card.warehouseInvoiceId) && decimal(card.available) && decimal(card.returned);
 }

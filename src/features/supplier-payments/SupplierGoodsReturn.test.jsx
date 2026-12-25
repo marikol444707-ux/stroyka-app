@@ -1,6 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import SupplierGoodsReturn, {MainWarehouseReturn} from './SupplierGoodsReturn';
+import {confirmedSettlement} from './returnConfirmation';
 
 jest.mock('../../utils/commandUuid', () => ({commandUuid:()=> 'aaf39fd9-1f8e-4571-84fe-ac1e4ccdee12'}));
 const original = global.fetch;
@@ -20,6 +21,29 @@ async function open(card) {
   await screen.findByText(/Доступно к возврату/);
   return refresh;
 }
+
+test('warehouse replacement receipt is confirmed without a financial amount',()=>{
+  const note = {id:8, documentNumber:'В-1', documentDate:'2026-12-15', quantity:'2', adjusted:false};
+  expect(confirmedSettlement({id:8, kind:'replace', status:'replaced', stockUnchanged:false}, note, 'replace_receive')).toBe(true);
+  expect(confirmedSettlement({id:8, kind:'replace', status:'replaced', stockUnchanged:false, amount:'200.00'}, note, 'replace_receive')).toBe(true);
+  expect(confirmedSettlement({id:8, kind:'replace', status:'awaiting_replacement', stockUnchanged:true}, note, 'replace_receive')).toBe(false);
+});
+
+test('closed replacement keeps the decision document beside the confirmation document',async()=>{
+  await open({...pending, canAdjust:true, items:[{...row, amount:'200.00', goodsMovement:'handed',
+    stockReduced:true, settlementStatus:'replaced', settled:true, settlementDocument:'ДОК-А',
+    settlementDocumentDate:'2026-04-10', confirmationDocument:'ДОК-Б',
+    confirmationDocumentDate:'2026-04-12'}]});
+  expect(screen.getByText('Документ решения: № ДОК-А от 10.04.2026')).toBeInTheDocument();
+  expect(screen.getByText('Документ подтверждения: № ДОК-Б от 12.04.2026')).toBeInTheDocument();
+});
+
+test('return card shows goods movement separately from settlement',async()=>{
+  await open({...pending, items:[{...row, goodsMovement:'handed', stockReduced:true,
+    settlementStatus:'pending', settled:false}]});
+  expect(screen.getByText('Движение товара: передано поставщику, остаток уменьшен')).toBeInTheDocument();
+  expect(screen.getByText('Денежный расчёт / замена: ожидает подтверждения')).toBeInTheDocument();
+});
 
 test('physical handover needs a fresh confirmation and never sends a financial amount',async()=>{
   const refresh = await open(opened);

@@ -6516,6 +6516,8 @@ _receipt_workflow_deps = {
         cur, user, company, project, package, company_id, mode, receipt_only=True),
     'warehouse_roles': PHYSICAL_RECEIPT_ROLES,
     'finance_read': build_payment_access(_supplier_payment_access_deps, operation='read'),
+    'authorize_write': build_payment_access(_supplier_payment_access_deps, operation='update'),
+    'resolve_documents': build_document_resolver(build_payment_access(_supplier_payment_access_deps)),
     'main_warehouse_roles': MAIN_WAREHOUSE_WRITE_ROLES,
     'main_finance_write': build_payment_membership(_supplier_payment_access_deps),
     'main_finance_read': build_payment_membership(_supplier_payment_access_deps, operation='read'),

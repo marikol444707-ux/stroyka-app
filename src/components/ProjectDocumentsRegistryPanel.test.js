@@ -1,6 +1,7 @@
 import {act,fireEvent, render, waitFor} from '@testing-library/react';
 
 import ProjectDocumentsRegistryPanel from './ProjectDocumentsRegistryPanel';
+import {RecordFocus} from '../features/navigation/RecordFocus';
 
 
 const buildProps = (overrides = {}) => ({
@@ -96,6 +97,25 @@ describe('ProjectDocumentsRegistryPanel', () => {
     fireEvent.click(getByText('Архив'));
     expect(getByText(/Акт № 2/)).toBeInTheDocument();
     expect(queryByText(/Договор № 1/)).toBeNull();
+  });
+
+  it('opens the archive tab when a notification focuses an archived document', async () => {
+    const props = buildProps({
+      showDocForm: false,
+      user: {name: 'Директор', role: 'директор'},
+      projectDocuments: [
+        {id: 1, projectName: 'Лицей', side: 'customer', docType: 'Договор', number: '1', signStatus: 'Не подписан', archivedAt: ''},
+        {id: 2, projectName: 'Лицей', side: 'customer', docType: 'Акт', number: '2', signStatus: 'Подписан', archivedAt: '2026-12-20'},
+      ],
+    });
+    const {getByText, queryByText} = render(
+      <RecordFocus.Provider value={[{recordType: 'document', id: 2}, jest.fn()]}>
+        <ProjectDocumentsRegistryPanel {...props}/>
+      </RecordFocus.Provider>,
+    );
+    await waitFor(() => expect(getByText(/Акт № 2/)).toBeInTheDocument());
+    expect(queryByText(/Договор № 1/)).toBeNull();
+    expect(document.getElementById('project-document-2')).not.toBeNull();
   });
 
   it('keeps archived KS-2 acts available for an active KS-3 review', () => {

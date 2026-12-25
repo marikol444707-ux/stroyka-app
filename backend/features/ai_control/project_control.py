@@ -82,6 +82,8 @@ SELECT id,
        action_label as "actionLabel",
        action_payload as "actionPayload",
        dedupe_key as "dedupeKey",
+       source_type as "sourceType",
+       source_id as "sourceId",
        COALESCE((SELECT COUNT(*) FROM ai_task_reports r WHERE {AI_TASK_REPORT_OWNER_MATCH}),0) as "reportsCount",
        COALESCE((SELECT r.report_text FROM ai_task_reports r WHERE {AI_TASK_REPORT_OWNER_MATCH} ORDER BY r.created_at DESC, r.id DESC LIMIT 1),'') as "latestReportText",
        COALESCE((SELECT r.author_name FROM ai_task_reports r WHERE {AI_TASK_REPORT_OWNER_MATCH} ORDER BY r.created_at DESC, r.id DESC LIMIT 1),'') as "latestReportAuthor",
@@ -173,18 +175,23 @@ def _insert_ai_task(cur, data: dict, current_user: dict, task_owner: dict = None
             data.get("assignmentGroup") or data.get("assignment_group") or "",
             company_id=owner.get("companyId"),
         )
+    try:
+        from backend.features.ai_tasks.source import resolve_assignment_source
+    except ModuleNotFoundError:
+        from features.ai_tasks.source import resolve_assignment_source
+    source = resolve_assignment_source(data)
     cur.execute("""
         INSERT INTO ai_tasks (
             owner_scope, company_id, project_id, finding_id, project_name, title, description, assigned_role, assigned_to,
-            status, due_date, action_label, action_payload, dedupe_key, created_by,
+            status, due_date, action_label, action_payload, dedupe_key, source_type, source_id, created_by,
             created_by_id, created_at, updated_at
-        ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NULLIF(%s,'')::date,%s,%s,%s,%s,%s,NOW(),NOW())
+        ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NULLIF(%s,'')::date,%s,%s,%s,%s,%s,%s,%s,NOW(),NOW())
         RETURNING id
     """, (
         owner["scope"],
         owner.get("companyId"),
         owner.get("projectId"),
-        data.get("findingId") or data.get("finding_id"),
+        data.get("findingId") or data.get("finding_id") or source.get("findingId"),
         project_name,
         data.get("title") or "",
         data.get("description") or "",
@@ -194,7 +201,9 @@ def _insert_ai_task(cur, data: dict, current_user: dict, task_owner: dict = None
         data.get("dueDate") or data.get("due_date") or "",
         data.get("actionLabel") or data.get("action_label") or "Принять к исполнению",
         data.get("actionPayload") or data.get("action_payload") or "",
-        dedupe_key,
+        dedupe_key or source.get("dedupeKey") or "",
+        source.get("sourceType") or None,
+        source.get("sourceId") or None,
         current_user.get("name") or current_user.get("email") or "",
         current_user.get("id"),
     ))
