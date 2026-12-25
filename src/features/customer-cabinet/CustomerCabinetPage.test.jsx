@@ -1,9 +1,16 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import CustomerCabinetPage from '../../components/CustomerCabinetPage';
 import useProgressData from './useProgressData';
 
 jest.mock('./useProgressData');
+const nativeFetch = global.fetch;
+beforeEach(() => {
+  // The unrelated settlement panel may mount in every cabinet test.
+  // Keep its request pending unless the scenario explicitly supplies a response.
+  global.fetch = jest.fn(() => new Promise(() => {}));
+});
+afterEach(() => { global.fetch = nativeFetch; });
 const props = {
   user: { id: 1, projectId: 3, companyId: 2, name: 'Customer' },
   projects: [{ id: 3, companyId: 2, name: 'Site', progress: 40 }],
@@ -102,4 +109,89 @@ test('a warranty draft resets when the active company changes with snake-case pr
   fireEvent.change(screen.getByLabelText('Что нужно исправить'), { target: { value: 'Первый объект' } });
   view.rerender(cabin(4));
   expect(screen.getByLabelText('Что нужно исправить')).toHaveValue('');
+});
+
+
+test('customer work menu reaches the existing sections without new requests or losing a draft', async () => {
+  useProgressData.mockReturnValue({ loading: false, estimates: [], journal: [] });
+  const originalFetch = global.fetch;
+  const fetchMock = jest.fn(async () => ({
+    ok: true, json: async () => ({
+      companyId: 2, projectId: 3, contractAmount: '500.00', acceptedAmount: '300.00',
+      paidAmount: '200.00', advanceCredited: '0.00', retentionAmount: '0.00',
+      cashReceived: '200.00', unlinkedAmount: '0.00', remainingDebt: '100.00',
+      reconciled: true, issues: [], contracts: [],
+    }),
+  }));
+  global.fetch = fetchMock;
+  try {
+    render(<CustomerCabinetPage {...paymentProps} />);
+    await screen.findByText('Остаток долга заказчика');
+    const menu = screen.getByRole('navigation', { name: 'Меню' });
+    const expected = [
+      ['Объект', 'customer-object', 'Site'],
+      ['Ход работ', 'customer-progress', 'Этапы не добавлены'],
+      ['Фото и журнал', 'customer-journal', 'Журнал производства работ'],
+      ['АОСР', 'customer-acts', 'Акты освидетельствования скрытых работ'],
+      ['Согласования', 'customer-approvals', 'Изменения к смете'],
+      ['Смета', 'customer-estimate', 'Согласованная смета договора'],
+      ['КС-2 и КС-3', 'customer-statements', 'Расчёты КС-2 и КС-3'],
+      ['Документы', 'customer-documents', 'Документы и письма'],
+      ['Расчёты', 'customer-settlement', 'Платежи по объекту'],
+      ['Замечания', 'customer-remarks', 'Мои замечания подрядчику'],
+      ['Гарантия', 'customer-warranty', 'Гарантийные обращения'],
+    ];
+    expect(within(menu).getAllByRole('button')).toHaveLength(expected.length);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toContain('/customer-settlement');
+    fireEvent.change(screen.getByLabelText('Что нужно исправить'), { target: { value: 'Черновик обращения' } });
+    for (const [label, id, content] of expected) {
+      const button = within(menu).getByRole('button', { name: label });
+      expect(button).toBeEnabled();
+      expect(button).toHaveAttribute('aria-controls', id);
+      expect(button.style.minHeight).toBe('44px');
+      const targets = document.querySelectorAll('#' + id);
+      expect(targets).toHaveLength(1);
+      const target = targets[0];
+      expect(target).toHaveTextContent(content);
+      target.scrollIntoView = jest.fn();
+      fireEvent.click(button);
+      expect(target.scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+      expect(target).toHaveFocus();
+    }
+    expect(document.getElementById('customer-progress')).toHaveTextContent('Прогресс');
+    expect(document.getElementById('customer-journal')).toHaveTextContent('Фото-отчёт');
+    expect(document.getElementById('customer-settlement')).toHaveTextContent('Окончательный расчёт по договору');
+    expect(document.getElementById('customer-settlement')).toHaveTextContent('120,75 ₽');
+    expect(screen.getByLabelText('Что нужно исправить')).toHaveValue('Черновик обращения');
+    menu.scrollIntoView = jest.fn();
+    fireEvent.click(screen.getByRole('button', { name: 'К меню' }));
+    expect(menu.scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+    expect(menu).toHaveFocus();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('without an assigned object the customer menu contains no active section links', () => {
+  useProgressData.mockReturnValue({ loading: false, estimates: [], journal: [] });
+  const originalFetch = global.fetch;
+  const fetchMock = jest.fn();
+  global.fetch = fetchMock;
+  try {
+    render(<CustomerCabinetPage {...props} projects={[]} />);
+    const menu = screen.getByRole('navigation', { name: 'Меню' });
+    const buttons = within(menu).getAllByRole('button');
+    expect(buttons).toHaveLength(11);
+    buttons.forEach(button => {
+      expect(button).toBeDisabled();
+      expect(button).not.toHaveAttribute('aria-controls');
+    });
+    expect(screen.getByText('Объект не найден. Обратитесь к подрядчику.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'К меню' })).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  } finally {
+    global.fetch = originalFetch;
+  }
 });
