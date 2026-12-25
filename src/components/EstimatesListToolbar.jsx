@@ -16,6 +16,7 @@ export default function EstimatesListToolbar({
   setEstimateSearch,
   projectOptions = [],
   projectFilter = '',
+  projectFilterDisabled = false,
   setProjectFilter = () => {},
   canCreate,
 }) {
@@ -41,14 +42,17 @@ export default function EstimatesListToolbar({
       <div style={{marginBottom:'14px',display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(240px,1fr))',gap:'8px',alignItems:'center'}}>
         <select
           value={projectFilter||''}
+          disabled={projectFilterDisabled}
           onChange={e=>setProjectFilter(e.target.value)}
           style={{...inp,marginBottom:0}}
           title="Фильтр смет по объекту"
         >
           <option value="">Все объекты</option>
-          {projectOptions.map(projectName => (
-            <option key={projectName} value={projectName}>{projectName}</option>
-          ))}
+          {projectOptions.map(option => {
+            const value = typeof option === 'string' ? option : option.value;
+            const label = typeof option === 'string' ? option : option.label;
+            return <option key={value} value={value}>{label}</option>;
+          })}
         </select>
         <div style={{position:'relative'}}>
           <Search size={15} style={{position:'absolute',left:'12px',top:'50%',transform:'translateY(-50%)',color:C.textMuted}}/>
