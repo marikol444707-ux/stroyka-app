@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 import AppSidebar from './AppSidebar';
+import { buildAppMenuItems } from './AppMenuItems';
 
 const makeProps = (overrides = {}) => ({
   isMobile: false,
@@ -52,4 +53,14 @@ test('logout is an accessible button and preserves logout behavior', () => {
   expect(logout).toHaveAttribute('type', 'button');
   fireEvent.click(logout);
   expect(props.handleLogout).toHaveBeenCalledTimes(1);
+});
+
+test('the single People menu item is active on the existing access page', () => {
+  const props = makeProps({activePage:'users',menuItems:buildAppMenuItems().filter(item => ['personnel','users'].includes(item.id))});
+  render(<AppSidebar {...props}/>);
+  const people = screen.getByRole('button', {name:'Люди'});
+  expect(people).toHaveAttribute('aria-current','page');
+  expect(screen.queryByRole('button', {name:'Пользователи'})).not.toBeInTheDocument();
+  fireEvent.click(people);
+  expect(props.navigateTo).toHaveBeenCalledWith('personnel');
 });
